@@ -191,6 +191,19 @@ constexpr EmitterPropertyDesc kVertexWarp[] = {
 };
 static_assert(std::size(kVertexWarp) == static_cast<std::size_t>(VertexWarpProperty::Count));
 
+// `active` is a u32 flag the game keys in SDFG, read as 0 or 1 like a
+// visibility.
+constexpr EmitterPropertyDesc kProjector[] = {
+    {"active", AttrType::F32},
+    {"boxOffsetZBottom", AttrType::F32, false, kLength},
+    {"boxOffsetZTop", AttrType::F32, false, kLength},
+    {"boxOffsetXLeft", AttrType::F32, false, kLength},
+    {"boxOffsetXRight", AttrType::F32, false, kLength},
+    {"boxOffsetYFront", AttrType::F32, false, kLength},
+    {"boxOffsetYBack", AttrType::F32, false, kLength},
+};
+static_assert(std::size(kProjector) == static_cast<std::size_t>(ProjectorProperty::Count));
+
 std::span<const EmitterPropertyDesc> PropertiesOf(NodeKind kind) {
     switch (kind) {
     case NodeKind::Wc3ParticleEmitter1:
@@ -211,6 +224,8 @@ std::span<const EmitterPropertyDesc> PropertiesOf(NodeKind kind) {
         return kForceField;
     case NodeKind::VertexWarp:
         return kVertexWarp;
+    case NodeKind::Projector:
+        return kProjector;
     default:
         return {};
     }

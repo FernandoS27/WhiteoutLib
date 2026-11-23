@@ -544,6 +544,10 @@ struct CollisionShapeDesc {
     }
 };
 
+/// A projector's animatable properties, in `EmitterProperty` sub order: the
+/// refs shipped files key. The rest is the record's `initValue`.
+enum class ProjectorProperty : u32 { Active, ZBottom, ZTop, XLeft, XRight, YFront, YBack, Count };
+
 /**
  * @brief An `.m3` projector (`PROJ`): a splat or a decal cast from the node.
  *

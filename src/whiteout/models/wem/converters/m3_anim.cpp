@@ -829,6 +829,22 @@ private:
                 m3_physics::ForEachWarpRef(source_.warps[w], declareOn(node, NodeKind::VertexWarp));
             }
         }
+        // A projector's ref is a channel where its header says a track drives
+        // it, here or in an `.m3a`. One stated unbound -- unkeyed, or keyed
+        // all the same, as an ultralisk's `active` is -- rides its record
+        // whole and its stream through as read: a channel would rebind it.
+        for (std::size_t p = 0; p < source_.projections.size(); ++p) {
+            const u32 node = context_.bases.projector + static_cast<u32>(p);
+            if (node >= model_.nodes.size() || model_.nodes.nodes[node].kind != NodeKind::Projector) {
+                continue;
+            }
+            const auto declareProjector = declareOn(node, NodeKind::Projector);
+            m3_emitters::ForEachProjectorRef(source_.projections[p], [&](u32 sub, const auto& ref) {
+                if ((ref.flags & 0x2u) != 0) {
+                    declareProjector(sub, ref);
+                }
+            });
+        }
     }
 
     /// A body's `dynamicState` and a cloth's `active` (WEM_PHYSICS_DESIGN.md
@@ -1555,16 +1571,17 @@ private:
         if (channel.target.kind == TrackTarget::Kind::Physics) {
             return Stream::Sdfg;
         }
-        // Two emitter properties are not the stream their type suggests: a
-        // ribbon's `active` is a flag in SDFG (248 of 248 shipped keys), and a
-        // particle's squirt a count in SDS6 (7,281 of 7,281).
+        // Three emitter properties are not the stream their type suggests: a
+        // ribbon's `active` is a flag in SDFG (248 of 248 shipped keys), a
+        // projector's too, and a particle's squirt a count in SDS6 (7,281 of
+        // 7,281).
         if (channel.target.kind == TrackTarget::Kind::Node &&
             channel.target.channel == Channel::EmitterProperty &&
             channel.target.node < model_.nodes.size()) {
             const NodeKind kind = model_.nodes.nodes[channel.target.node].kind;
             const u32 property = EmitterPropertyOf(channel.target.sub);
-            if (kind == NodeKind::Sc2RibbonEmitter &&
-                property == static_cast<u32>(Sc2RibbonProperty::Active)) {
+            if ((kind == NodeKind::Sc2RibbonEmitter && property == static_cast<u32>(Sc2RibbonProperty::Active)) ||
+                (kind == NodeKind::Projector && property == static_cast<u32>(ProjectorProperty::Active))) {
                 return Stream::Sdfg;
             }
             if (kind == NodeKind::Sc2ParticleEmitter &&
@@ -2425,6 +2442,11 @@ private:
         case ExportContext::Slot::Warp:
             if (slot.index < out_.warps.size()) {
                 m3_physics::ForEachWarpRef(out_.warps[slot.index], match);
+            }
+            return;
+        case ExportContext::Slot::Projector:
+            if (slot.index < out_.projections.size()) {
+                m3_emitters::ForEachProjectorRef(out_.projections[slot.index], match);
             }
             return;
         default:

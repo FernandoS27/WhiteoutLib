@@ -175,6 +175,18 @@ void ForEachRibbonRef(Record& record, F&& f) {
     }
 }
 
+/// A `PROJ`'s keyable refs (`ProjectorProperty`).
+template <class Record, class F>
+void ForEachProjectorRef(Record& record, F&& f) {
+    f(EmitterPropertySub(static_cast<u32>(ProjectorProperty::Active)), record.active);
+    f(EmitterPropertySub(static_cast<u32>(ProjectorProperty::ZBottom)), record.boxOffsetZBottom);
+    f(EmitterPropertySub(static_cast<u32>(ProjectorProperty::ZTop)), record.boxOffsetZTop);
+    f(EmitterPropertySub(static_cast<u32>(ProjectorProperty::XLeft)), record.boxOffsetXLeft);
+    f(EmitterPropertySub(static_cast<u32>(ProjectorProperty::XRight)), record.boxOffsetXRight);
+    f(EmitterPropertySub(static_cast<u32>(ProjectorProperty::YFront)), record.boxOffsetYFront);
+    f(EmitterPropertySub(static_cast<u32>(ProjectorProperty::YBack)), record.boxOffsetYBack);
+}
+
 // ============================================================================
 // Records <-> payloads
 // ============================================================================

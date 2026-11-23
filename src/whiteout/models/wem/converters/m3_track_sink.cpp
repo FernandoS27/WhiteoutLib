@@ -761,6 +761,10 @@ std::vector<u32*> KeyableAnimIds(m3::Model& out) {
     }
     for (m3::Projector& projector : out.projections) {
         Note(ids, projector.active);
+        for (m3::AnimRef<f32>* edge : {&projector.boxOffsetZBottom, &projector.boxOffsetZTop, &projector.boxOffsetXLeft,
+                                       &projector.boxOffsetXRight, &projector.boxOffsetYFront, &projector.boxOffsetYBack}) {
+            Note(ids, *edge);
+        }
     }
     return ids;
 }

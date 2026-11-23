@@ -538,6 +538,246 @@ TEST_CASE("wem m3 a projector's box edges never rest at their nulls", "[wem][m3]
     CHECK((static_cast<u32>(out.flags) & 0x4u) == 0u);
 }
 
+namespace {
+
+/// The block @p id plays in slot @p slot of any container, or null.
+template <class Key>
+const m3::AnimBlock<Key>* playedBlock(const m3::Model& model, u32 id, u32 slot,
+                                      std::vector<m3::AnimBlock<Key>> m3::SubTrackContainer::*blocks) {
+    for (const m3::SubTrackContainer& stc : model.subTrackCollections) {
+        for (std::size_t i = 0; i < stc.animIds.size(); ++i) {
+            if (stc.animIds[i] == id && (stc.animRefs[i] >> 16) == slot) {
+                return &(stc.*blocks)[stc.animRefs[i] & 0xFFFFu];
+            }
+        }
+    }
+    return nullptr;
+}
+
+u32 projectorNode(const Model& model) {
+    for (u32 n = 0; n < model.nodes.size(); ++n) {
+        if (model.nodes.nodes[n].kind == NodeKind::Projector) {
+            return n;
+        }
+    }
+    return kInvalidNode;
+}
+
+} // namespace
+
+TEST_CASE("wem m3 a projector's keyed switch and edges are channels on its node, and come back keyed",
+          "[wem][m3][projector]") {
+    constexpr u32 kActive = 0x9A0C0001u;
+    constexpr u32 kTop = 0x9A0C0002u;
+    m3::Model model = shippedModel();
+    m3::Projector& p = model.projections[0];
+    p.active = still(1u);
+    p.active.animId = kActive;
+    p.active.flags = 0x6;
+    p.boxOffsetZTop = still(1.0f);
+    p.boxOffsetZTop.animId = kTop;
+    // As 117 shipped models key an edge: bound, and bit 0x8 beside it.
+    p.boxOffsetZTop.flags = 0xE;
+    m3::SubTrackContainer& stc = model.subTrackCollections[0];
+    m3::AnimBlock<m3::Flag> on{};
+    on.timestamps = {0, 500, 1000};
+    on.keys.resize(3);
+    on.keys[0].value = 1;
+    on.keys[2].value = 1;
+    stc.sdfg.push_back(on);
+    stc.animIds.push_back(kActive);
+    stc.animRefs.push_back((11u << 16) | static_cast<u32>(stc.sdfg.size() - 1));
+    m3::AnimBlock<f32> top{};
+    top.timestamps = {0, 1000};
+    top.keys = {1.0f, 3.0f};
+    stc.sdr3.push_back(top);
+    stc.animIds.push_back(kTop);
+    stc.animRefs.push_back((5u << 16) | static_cast<u32>(stc.sdr3.size() - 1));
+
+    M3Converter converter;
+    Result<Document> read = converter.fromM3(model, ProfileId::Sc2);
+    REQUIRE(read.ok());
+    const Model& wem = read.value->models[0];
+    for (const auto& [id, property] :
+         {std::pair{kActive, ProjectorProperty::Active}, std::pair{kTop, ProjectorProperty::ZTop}}) {
+        const AnimChannel* channel = wem.animChannels.find(id);
+        REQUIRE(channel != nullptr);
+        CHECK(channel->target.channel == Channel::EmitterProperty);
+        CHECK(channel->target.sub == EmitterPropertySub(static_cast<u32>(property)));
+        CHECK(channel->target.node == projectorNode(wem));
+    }
+
+    const Result<m3::Model> written = converter.toM3(*read.value, ProfileId::Sc2, 29);
+    REQUIRE(written.ok());
+    REQUIRE(written->projections.size() == 1u);
+    const m3::Projector& out = written->projections[0];
+    CHECK((out.active.flags & 0x2u) != 0u);
+    CHECK(out.boxOffsetZTop.flags == 0xE);
+    // The switch is a flag, in SDFG as shipped; the edge a float in SDR3.
+    const m3::AnimBlock<m3::Flag>* flags = playedBlock(*written, out.active.animId, 11u, &m3::SubTrackContainer::sdfg);
+    REQUIRE(flags != nullptr);
+    REQUIRE(flags->keys.size() == 3u);
+    CHECK(flags->keys[0].value == 1u);
+    CHECK(flags->keys[1].value == 0u);
+    CHECK(flags->keys[2].value == 1u);
+    const m3::AnimBlock<f32>* edge = playedBlock(*written, out.boxOffsetZTop.animId, 5u, &m3::SubTrackContainer::sdr3);
+    REQUIRE(edge != nullptr);
+    CHECK(edge->keys == std::vector<f32>{1.0f, 3.0f});
+}
+
+TEST_CASE("wem m3 a projector switch keyed but stated unbound rides as read", "[wem][m3][projector]") {
+    // As the ultralisks state theirs.
+    constexpr u32 kActive = 0x9A0D0001u;
+    m3::Model model = shippedModel();
+    m3::Projector& p = model.projections[0];
+    p.active = still(1u);
+    p.active.animId = kActive;
+    m3::SubTrackContainer& stc = model.subTrackCollections[0];
+    m3::AnimBlock<m3::Flag> on{};
+    on.timestamps = {0, 500};
+    on.keys.resize(2);
+    on.keys[0].value = 1;
+    stc.sdfg.push_back(on);
+    stc.animIds.push_back(kActive);
+    stc.animRefs.push_back((11u << 16) | static_cast<u32>(stc.sdfg.size() - 1));
+
+    const M3Converter converter;
+    Result<Document> read = converter.fromM3(model, ProfileId::Sc2);
+    REQUIRE(read.ok());
+    const AnimChannel* channel = read.value->models[0].animChannels.find(kActive);
+    CHECK((channel == nullptr || channel->target.channel != Channel::EmitterProperty));
+    const Result<m3::Model> written = converter.toM3(*read.value, ProfileId::Sc2, 29);
+    REQUIRE(written.ok());
+    REQUIRE(written->projections.size() == 1u);
+    CHECK(written->projections[0].active.animId == kActive);
+    CHECK(written->projections[0].active.flags == 0u);
+    CHECK(playedBlock(*written, kActive, 11u, &m3::SubTrackContainer::sdfg) != nullptr);
+}
+
+TEST_CASE("wem m3 a projector keyed in the document writes a played switch", "[wem][m3][projector]") {
+    const M3Converter converter;
+    Result<Document> read = converter.fromM3(shippedModel(), ProfileId::Sc2);
+    REQUIRE(read.ok());
+    Document document = *read.value;
+    Model& model = document.models[0];
+    const u32 node = projectorNode(model);
+    REQUIRE(node != kInvalidNode);
+    AnimChannel channel;
+    channel.id = model.animChannels.nextFreeId();
+    channel.target.kind = TrackTarget::Kind::Node;
+    channel.target.node = node;
+    channel.target.channel = Channel::EmitterProperty;
+    channel.target.sub = EmitterPropertySub(static_cast<u32>(ProjectorProperty::Active));
+    channel.valueType = geom::AttrType::F32;
+    channel.initValue = bytesOf(1.0f);
+    model.animChannels.add(channel);
+    REQUIRE_FALSE(document.clips.empty());
+    SubTrack track;
+    track.channel = channel.id;
+    track.times = {0.0f, 0.5f};
+    for (const f32 on : {1.0f, 0.0f}) {
+        const std::vector<u8> bytes = bytesOf(on);
+        track.values.insert(track.values.end(), bytes.begin(), bytes.end());
+    }
+    document.clips[0].containers[0].subTracks.push_back(track);
+
+    const Result<m3::Model> written = converter.toM3(document, ProfileId::Sc2, 29);
+    REQUIRE(written.ok());
+    REQUIRE(written->projections.size() == 1u);
+    const m3::AnimRef<u32>& active = written->projections[0].active;
+    CHECK(active.animId != 0u);
+    CHECK((active.flags & 0x2u) != 0u);
+    const m3::AnimBlock<m3::Flag>* flags = playedBlock(*written, active.animId, 11u, &m3::SubTrackContainer::sdfg);
+    REQUIRE(flags != nullptr);
+    REQUIRE(flags->keys.size() == 2u);
+    CHECK(flags->keys[0].value == 1u);
+    CHECK(flags->keys[1].value == 0u);
+}
+
+TEST_CASE("wem m3 a projector or emitter set to no material is not written", "[wem][m3][projector]") {
+    m3::Model model = shippedModel();
+    m3::ParticleEmitter splatting;
+    splatting.boneIndex = 4;
+    splatting.splatProjectionIndex = 1;
+    m3::ParticleEmitter plain;
+    plain.boneIndex = 5;
+    model.particleEmitters = {splatting, plain};
+    m3::RibbonEmitter ribbon;
+    ribbon.boneIndex = 5;
+    model.ribbonEmitters = {ribbon};
+    model.projections.push_back(model.projections[0]);
+    const M3Converter converter;
+    Result<Document> read = converter.fromM3(model, ProfileId::Sc2);
+    REQUIRE(read.ok());
+    Document document = *read.value;
+    std::vector<u32> particles, ribbons, projectors;
+    for (u32 n = 0; n < document.models[0].nodes.size(); ++n) {
+        const Node& node = document.models[0].nodes.nodes[n];
+        if (std::holds_alternative<Sc2ParticleEmitterPayload>(node.payload))
+            particles.push_back(n);
+        if (std::holds_alternative<Sc2RibbonEmitterPayload>(node.payload))
+            ribbons.push_back(n);
+        if (node.kind == NodeKind::Projector)
+            projectors.push_back(n);
+    }
+    REQUIRE(particles.size() == 2u);
+    REQUIRE(ribbons.size() == 1u);
+    REQUIRE(projectors.size() == 2u);
+    auto& nodes = document.models[0].nodes.nodes;
+    std::get<ProjectorPayload>(nodes[projectors[1]].payload).materialSlot = kInvalidIndex;
+    std::get<Sc2ParticleEmitterPayload>(nodes[particles[1]].payload).materialSlot = kInvalidIndex;
+    std::get<Sc2RibbonEmitterPayload>(nodes[ribbons[0]].payload).materialSlot = kInvalidIndex;
+
+    const Result<m3::Model> written = converter.toM3(document, ProfileId::Sc2, 29);
+    REQUIRE(written.ok());
+    CHECK(written->projections.size() == 1u);
+    CHECK(written->ribbonEmitters.empty());
+    REQUIRE(written->particleEmitters.size() == 1u);
+    // It named the projector that was not written: it names none.
+    CHECK(written->particleEmitters[0].splatProjectionIndex == -1);
+    u32 reported = 0;
+    for (const Diagnostic& d : written.diagnostics.byCode(DiagCode::FeatureDropped)) {
+        reported += d.message.find("so it draws nothing") != std::string::npos ? 1u : 0u;
+    }
+    CHECK(reported == 3u);
+}
+
+TEST_CASE("wem m3 a record with no bone above it rides a still root", "[wem][m3][projector]") {
+    const M3Converter converter;
+    const auto written = [&](const m3::Model& model) {
+        Result<Document> read = converter.fromM3(model, ProfileId::Sc2);
+        REQUIRE(read.ok());
+        Result<m3::Model> out = converter.toM3(*read.value, ProfileId::Sc2, 29);
+        REQUIRE(out.ok());
+        REQUIRE(out->projections.size() == 1u);
+        return *out.value;
+    };
+    const std::size_t bones = written(shippedModel()).bones.size();
+
+    SECTION("bone 0 is a still root: it rides that") {
+        m3::Model model = shippedModel();
+        model.projections[0].bone = 0xFFFFu;
+        const m3::Model out = written(model);
+        CHECK(out.bones.size() == bones);
+        CHECK(out.projections[0].bone == 0u);
+    }
+    SECTION("bone 0 moves: it rides a root of its own") {
+        m3::Model model = shippedModel();
+        model.projections[0].bone = 0xFFFFu;
+        model.bones[0].position = still(Vector3f{0, 0, 2});
+        const m3::Model out = written(model);
+        REQUIRE(out.bones.size() == bones + 1u);
+        const u32 origin = out.projections[0].bone;
+        REQUIRE(origin < out.bones.size());
+        CHECK(origin != 0u);
+        CHECK(trimmed(out.bones[origin].name) == "Origin");
+        CHECK(out.bones[origin].parentIndex == 0xFFFFu);
+        CHECK(out.bones[origin].position.initValue.z == 0.0f);
+        CHECK(out.bones[origin].visibility.initValue == 1u);
+        CHECK(out.initialReference.size() == out.bones.size());
+    }
+}
+
 TEST_CASE("wem m3 a camera's keyed lens is a channel on its node, and comes back keyed", "[wem][m3][camera]") {
     constexpr u32 kFov = 0xCA3E0001u;
     m3::Model model = shippedModel();

@@ -171,6 +171,16 @@ auto bindBufferVector(py::module_& m, const char* name) {
 } // namespace
 // Part 2 of bind_wem(), which calls the parts in order.
 void bind_wem_2(py::module_& m) {
+    py::enum_<whiteout::models::wem::ClothCageKind>(m, "ClothCageKind", R"doc(The simulation mesh the editor builds (EDIT_MODE_PHYSICS_CLOTH_DESIGN.md §5.2): picked by *Auto*, the faces themselves, a grid flowing from the pinned edge, a strip down a chain, an edge collapse, or faces of the user's own.)doc")
+        .value("AUTO", whiteout::models::wem::ClothCageKind::Auto)
+        .value("AS_MODELLED", whiteout::models::wem::ClothCageKind::AsModelled)
+        .value("GRID", whiteout::models::wem::ClothCageKind::Grid)
+        .value("STRIP", whiteout::models::wem::ClothCageKind::Strip)
+        .value("REDUCED", whiteout::models::wem::ClothCageKind::Reduced)
+        .value("FROM_FACES", whiteout::models::wem::ClothCageKind::FromFaces)
+        .value("COUNT", whiteout::models::wem::ClothCageKind::Count)
+    ;
+
     py::enum_<whiteout::models::wem::ClothBakeInto>(m, "ClothBakeInto", R"doc(Where a bake writes a cloth's motion (§10.1): keys on its cloth bones, or a driver track per free particle that only an export makes bones of.)doc")
         .value("BONES", whiteout::models::wem::ClothBakeInto::Bones)
         .value("FULL_DETAIL", whiteout::models::wem::ClothBakeInto::FullDetail)

@@ -114,6 +114,7 @@ struct ExportContext {
         RibbonEmitter,
         Force,
         Warp,
+        Projector,
     };
 
     struct NodeSlot {

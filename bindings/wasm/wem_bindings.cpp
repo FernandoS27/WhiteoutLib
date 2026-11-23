@@ -720,6 +720,16 @@ EMSCRIPTEN_BINDINGS(wem) {
         .value("Tight", whiteout::models::wem::Sc2HitTest::Tight)
         .value("Fuzzy", whiteout::models::wem::Sc2HitTest::Fuzzy);
 
+    enum_<whiteout::models::wem::ProjectorProperty>("WemProjectorProperty")
+        .value("Active", whiteout::models::wem::ProjectorProperty::Active)
+        .value("ZBottom", whiteout::models::wem::ProjectorProperty::ZBottom)
+        .value("ZTop", whiteout::models::wem::ProjectorProperty::ZTop)
+        .value("XLeft", whiteout::models::wem::ProjectorProperty::XLeft)
+        .value("XRight", whiteout::models::wem::ProjectorProperty::XRight)
+        .value("YFront", whiteout::models::wem::ProjectorProperty::YFront)
+        .value("YBack", whiteout::models::wem::ProjectorProperty::YBack)
+        .value("Count", whiteout::models::wem::ProjectorProperty::Count);
+
     enum_<whiteout::models::wem::PoseSpace>("WemPoseSpace")
         .value("Model", whiteout::models::wem::PoseSpace::Model)
         .value("ParentRelative", whiteout::models::wem::PoseSpace::ParentRelative);

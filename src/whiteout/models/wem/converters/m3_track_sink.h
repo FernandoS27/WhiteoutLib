@@ -100,6 +100,13 @@ public:
             moving_.insert(animId);
         }
         const bool step = interp == Interpolation::Step && moving_.count(animId) == 0;
+        // A record kept whole that already states this binding keeps its own
+        // spelling of it: 117 shipped models key projector edges 0xE, and
+        // Heroes states some stepped switches 0x16 over a row of 0xFFFF.
+        const bool statesStep = (ref.flags & kStep) != 0 || ref.interpType == 0;
+        if ((ref.flags & kBound) == kBound && statesStep == step) {
+            return;
+        }
         ref.flags = kBound;
         // A moving track states a non-zero row; one a record kept whole
         // already states (a few shipped refs say 0xFFFF) reads the same.
@@ -112,6 +119,8 @@ public:
     /// over 1,169 shipped self-animated models write exactly this and all 56,519
     /// unbound ones write 0 -- there is no third value.
     static constexpr u16 kBound = 0x6;
+    /// The step bit the loader sets where a row states 0 (see above).
+    static constexpr u16 kStep = 0x10;
 
 private:
     std::set<u32> moving_;
@@ -145,7 +154,7 @@ void ShareAnimationStates(m3::Model& out);
 
 /// The `animId` of every AnimRef an export can key: bones, lights, standard
 /// material layers, particle and ribbon emitters, force fields, vertex warps and
-/// the physics switches and projectors' `active`. The pointers stay valid while
+/// the physics switches and projectors' `active` and box edges. The pointers stay valid while
 /// no record is added to @p out.
 std::vector<u32*> KeyableAnimIds(m3::Model& out);
 

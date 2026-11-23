@@ -273,6 +273,17 @@ The game reads it off the object's name (`EventCallback`, 3.0): the first three 
         .value("FUZZY", whiteout::models::wem::Sc2HitTest::Fuzzy)
     ;
 
+    py::enum_<whiteout::models::wem::ProjectorProperty>(m, "ProjectorProperty", R"doc(A projector's animatable properties, in `EmitterProperty` sub order: the refs shipped files key. The rest is the record's `initValue`.)doc")
+        .value("ACTIVE", whiteout::models::wem::ProjectorProperty::Active)
+        .value("Z_BOTTOM", whiteout::models::wem::ProjectorProperty::ZBottom)
+        .value("Z_TOP", whiteout::models::wem::ProjectorProperty::ZTop)
+        .value("X_LEFT", whiteout::models::wem::ProjectorProperty::XLeft)
+        .value("X_RIGHT", whiteout::models::wem::ProjectorProperty::XRight)
+        .value("Y_FRONT", whiteout::models::wem::ProjectorProperty::YFront)
+        .value("Y_BACK", whiteout::models::wem::ProjectorProperty::YBack)
+        .value("COUNT", whiteout::models::wem::ProjectorProperty::Count)
+    ;
+
     py::enum_<whiteout::models::wem::PoseSpace>(m, "PoseSpace")
         .value("MODEL", whiteout::models::wem::PoseSpace::Model, R"doc(Relative to the model root.)doc")
         .value("PARENT_RELATIVE", whiteout::models::wem::PoseSpace::ParentRelative, R"doc(Relative to the node's parent — the same space as `local`.)doc")
@@ -606,16 +617,6 @@ Stored, because a conversion rewrites the keys for another game and the rule has
         .value("CAPSULE", whiteout::models::wem::ClothColliderKind::Capsule)
         .value("PLANE", whiteout::models::wem::ClothColliderKind::Plane)
         .value("COUNT", whiteout::models::wem::ClothColliderKind::Count)
-    ;
-
-    py::enum_<whiteout::models::wem::ClothCageKind>(m, "ClothCageKind", R"doc(The simulation mesh the editor builds (EDIT_MODE_PHYSICS_CLOTH_DESIGN.md §5.2): picked by *Auto*, the faces themselves, a grid flowing from the pinned edge, a strip down a chain, an edge collapse, or faces of the user's own.)doc")
-        .value("AUTO", whiteout::models::wem::ClothCageKind::Auto)
-        .value("AS_MODELLED", whiteout::models::wem::ClothCageKind::AsModelled)
-        .value("GRID", whiteout::models::wem::ClothCageKind::Grid)
-        .value("STRIP", whiteout::models::wem::ClothCageKind::Strip)
-        .value("REDUCED", whiteout::models::wem::ClothCageKind::Reduced)
-        .value("FROM_FACES", whiteout::models::wem::ClothCageKind::FromFaces)
-        .value("COUNT", whiteout::models::wem::ClothCageKind::Count)
     ;
 
 }

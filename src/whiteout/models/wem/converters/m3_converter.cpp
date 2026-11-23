@@ -1670,6 +1670,28 @@ Result<m3::Model> M3Converter::toM3(const Document& document, ProfileId profile,
     // skin -- so the hierarchy and the skin keep their transforms.
     const std::vector<NodePresence> presence = NodePresenceIn(model.nodes, profile);
     const auto held = [&](std::size_t n) { return n >= presence.size() || presence[n] == NodePresence::Present; };
+    // A projector or an emitter set to no material draws nothing, in the game
+    // as here, and is not written: a projector's old index would name another
+    // material, an emitter's -1 none. An index a file stated is kept as read.
+    const auto noMaterial = [&](std::size_t n) {
+        const Node& node = model.nodes.nodes[n];
+        switch (node.kind) {
+        case NodeKind::Projector: {
+            const auto* payload = std::get_if<ProjectorPayload>(&node.payload);
+            return payload != nullptr && payload->materialSlot == kInvalidIndex;
+        }
+        case NodeKind::Sc2ParticleEmitter: {
+            const auto* payload = std::get_if<Sc2ParticleEmitterPayload>(&node.payload);
+            return payload != nullptr && !payload->isCopy() && payload->materialSlot == kInvalidIndex;
+        }
+        case NodeKind::Sc2RibbonEmitter: {
+            const auto* payload = std::get_if<Sc2RibbonEmitterPayload>(&node.payload);
+            return payload != nullptr && payload->materialSlot == kInvalidIndex;
+        }
+        default:
+            return false;
+        }
+    };
     for (const u32 n : topological) {
         const Node& node = model.nodes.nodes[n];
         // A record the import folded into its bone is that bone too.
@@ -1900,6 +1922,80 @@ Result<m3::Model> M3Converter::toM3(const Document& document, ProfileId profile,
         reference.matrix = UnrebaseMatrix(model.nodes.inverseBindMatrix(n) * AffineInverse(field->transform));
         out.initialReference.push_back(reference);
     }
+    // A record with no bone at or above it (one made at the root, say) would
+    // ride whatever bone 0 is. It rides a still root instead: bone 0 where
+    // that is one, else a bone added for every such record.
+    u32 originBone = 0xFFFFu;
+    {
+        const auto writesRecord = [&](u32 n) {
+            const Node& node = model.nodes.nodes[n];
+            switch (node.kind) {
+            case NodeKind::Attachment:
+            case NodeKind::Projector:
+            case NodeKind::Light:
+            case NodeKind::Camera:
+            case NodeKind::Sc2ParticleEmitter:
+            case NodeKind::Sc2RibbonEmitter:
+            case NodeKind::ForceField:
+            case NodeKind::VertexWarp:
+                return true;
+            default:
+                return node.sc2ShadowBox.has_value();
+            }
+        };
+        bool orphan = false;
+        for (u32 n = 0; n < nodeCount && !orphan; ++n) {
+            orphan = held(n) && writesRecord(n) && !noMaterial(n) && boneOf[n] == 0xFFFFu &&
+                     visBoneOf[n] == 0xFFFFu && frameBoneOf[n] == 0xFFFFu && nearestBone(n) == 0xFFFFu;
+        }
+        const auto still = [&](u32 owner) {
+            const m3::Bone& bone = out.bones[0];
+            const auto is = [](f32 a, f32 b) { return std::abs(a - b) <= 1e-6f; };
+            const Vector3f& t = bone.position.initValue;
+            const Quaternion& r = bone.rotation.initValue;
+            const Vector3f& s = bone.scale.initValue;
+            if (bone.parentIndex != 0xFFFFu || bone.visibility.initValue != 1u || keyedTransform[owner] ||
+                !is(t.x, 0) || !is(t.y, 0) || !is(t.z, 0) || !is(r.x, 0) || !is(r.y, 0) || !is(r.z, 0) ||
+                !is(std::abs(r.w), 1) || !is(s.x, 1) || !is(s.y, 1) || !is(s.z, 1)) {
+                return false;
+            }
+            for (const AnimChannel& channel : model.animChannels.channels) {
+                if (channel.target.kind == TrackTarget::Kind::Node && channel.target.node == owner &&
+                    channel.target.channel == Channel::Visibility) {
+                    return false;
+                }
+            }
+            return true;
+        };
+        if (orphan) {
+            u32 owner = kInvalidNode;
+            for (u32 n = 0; n < nodeCount && owner == kInvalidNode; ++n) {
+                owner = boneOf[n] == 0u ? n : kInvalidNode;
+            }
+            if (owner != kInvalidNode && still(owner)) {
+                originBone = 0;
+            } else {
+                m3::Bone origin;
+                origin.name = "Origin";
+                origin.parentIndex = 0xFFFFu;
+                origin.rotation.initValue = Quaternion{0, 0, 0, 1};
+                origin.scale.initValue = Vector3f{1, 1, 1};
+                origin.visibility.initValue = 1u;
+                originBone = static_cast<u32>(out.bones.size());
+                out.bones.push_back(std::move(origin));
+                m3::InitialReference reference;
+                reference.matrix = Matrix44f::identity();
+                out.initialReference.push_back(reference);
+                diagnostics.info(DiagCode::RigConventionChanged,
+                                 "records with no bone above them ride an added still root bone, 'Origin'",
+                                 ElementRef(ElementKind::Document, 0), profile);
+            }
+        }
+    }
+    // The bone a record rides when nothing above it has one.
+    const auto boneOrOrigin = [originBone](u32 bone) -> u32 {
+        return bone != 0xFFFFu ? bone : originBone != 0xFFFFu ? originBone : 0u;
+    };
     out.skinBoneCount = static_cast<u32>(out.bones.size());
 
     // --- billboards (WC3_TO_SC2_COMPLETION_PLAN.md §4.2) ---------------------
@@ -2040,7 +2136,7 @@ Result<m3::Model> M3Converter::toM3(const Document& document, ProfileId profile,
         }
         m3::ShadowBox box = RecordOf<m3::ShadowBox>(*node.sc2ShadowBox);
         const u32 bone = boneOf[n] != 0xFFFFu ? boneOf[n] : nearestBone(n);
-        box.boneIndex = static_cast<u16>(bone == 0xFFFFu ? 0u : bone);
+        box.boneIndex = static_cast<u16>(boneOrOrigin(bone));
         out.shadowBoxes.push_back(std::move(box));
     }
 
@@ -2102,6 +2198,13 @@ Result<m3::Model> M3Converter::toM3(const Document& document, ProfileId profile,
             const Node& node = model.nodes.nodes[n];
             const u32 bone = recordBoneOf(n);
             recordBone[n] = bone == 0xFFFFu ? kInvalidIndex : bone;
+            // Numbered never, so what names it names nothing and its copies go.
+            if (held(n) && noMaterial(n)) {
+                diagnostics.info(DiagCode::FeatureDropped,
+                                 "'" + node.name + "' has no material, so it draws nothing; not written",
+                                 ElementRef(ElementKind::Node, n), profile);
+                continue;
+            }
             if (const auto* particle = particleAt(n); particle != nullptr && !particle->isCopy()) {
                 particleOf[n] = particles++;
             } else if (!held(n)) {
@@ -2134,17 +2237,24 @@ Result<m3::Model> M3Converter::toM3(const Document& document, ProfileId profile,
         }
     }
     // A Warcraft III projector (a splat written in) casts while what it hangs
-    // from shows: the nearest keyed visibility at or above it is its `active`.
+    // from shows: the nearest keyed visibility at or above it is its `active`,
+    // unless it keys its own.
     if (IsWc3(document.assetSource())) {
         std::vector<bool> keyedVisibility(nodeCount, false);
+        std::vector<bool> ownActive(nodeCount, false);
+        const u32 activeSub = EmitterPropertySub(static_cast<u32>(ProjectorProperty::Active));
         for (const AnimChannel& channel : model.animChannels.channels) {
-            if (channel.target.kind == TrackTarget::Kind::Node && channel.target.node < nodeCount &&
-                channel.target.channel == Channel::Visibility) {
+            if (channel.target.kind != TrackTarget::Kind::Node || channel.target.node >= nodeCount) {
+                continue;
+            }
+            if (channel.target.channel == Channel::Visibility) {
                 keyedVisibility[channel.target.node] = true;
+            } else if (channel.target.channel == Channel::EmitterProperty && channel.target.sub == activeSub) {
+                ownActive[channel.target.node] = true;
             }
         }
         for (u32 n = 0; n < nodeCount; ++n) {
-            if (projectorOf[n] == kInvalidIndex) {
+            if (projectorOf[n] == kInvalidIndex || ownActive[n]) {
                 continue;
             }
             for (u32 up = n; up < nodeCount; up = model.nodes.nodes[up].parent) {
@@ -2202,7 +2312,7 @@ Result<m3::Model> M3Converter::toM3(const Document& document, ProfileId profile,
             // -1, as every shipped ATT_ states it.
             point.unknown = 0xFFFFFFFFu;
             point.name = node.name;
-            point.boneIndex = parentBone == 0xFFFFu ? 0u : parentBone;
+            point.boneIndex = boneOrOrigin(parentBone);
             if (boneOf[n] == 0xFFFFu) {
                 animContext.nodeSlots[n] = {m3_anim::ExportContext::Slot::Attachment,
                                             static_cast<u32>(out.attachmentPoints.size())};
@@ -2227,14 +2337,13 @@ Result<m3::Model> M3Converter::toM3(const Document& document, ProfileId profile,
         }
         case NodeKind::Projector: {
             const auto* payload = std::get_if<ProjectorPayload>(&node.payload);
-            if (payload == nullptr) {
+            if (payload == nullptr || projectorOf[n] == kInvalidIndex) {
                 break;
             }
             m3::Projector projector = RecordOf<m3::Projector>(payload->record);
-            projector.bone = parentBone == 0xFFFFu ? 0u : parentBone;
-            if (payload->materialSlot != kInvalidIndex) {
-                projector.materialReferenceIndex = payload->materialSlot;
-            }
+            projector.bone = boneOrOrigin(parentBone);
+            projector.materialReferenceIndex = payload->materialSlot;
+            animContext.nodeSlots[n] = {m3_anim::ExportContext::Slot::Projector, projectorOf[n]};
             out.projections.push_back(std::move(projector));
             break;
         }
@@ -2260,7 +2369,7 @@ Result<m3::Model> M3Converter::toM3(const Document& document, ProfileId profile,
             // The record as read when there is one; the fields the document
             // edits go over it.
             m3::Light light = read != nullptr && read->sc2 ? RecordOf<m3::Light>(*read->sc2) : m3::Light{};
-            light.boneIndex = static_cast<u16>(parentBone == 0xFFFFu ? 0u : parentBone);
+            light.boneIndex = static_cast<u16>(boneOrOrigin(parentBone));
             // Every shipped light states LightOpaque (0x08 on 1,440 of 1,440,
             // Blizzard's two War3_* lights included), so a light no `.m3`
             // authored states it too.
@@ -2311,7 +2420,7 @@ Result<m3::Model> M3Converter::toM3(const Document& document, ProfileId profile,
             const auto* read = std::get_if<CameraPayload>(&node.payload);
             m3::Camera camera = read != nullptr && read->sc2 ? RecordOf<m3::Camera>(*read->sc2) : m3::Camera{};
             camera.name = node.name;
-            camera.boneIndex = parentBone == 0xFFFFu ? 0u : parentBone;
+            camera.boneIndex = boneOrOrigin(parentBone);
             if (const auto* payload = std::get_if<CameraPayload>(&node.payload)) {
                 camera.fieldOfView.initValue = payload->fov;
                 camera.nearClip.initValue = payload->nearClip;
@@ -2339,14 +2448,17 @@ Result<m3::Model> M3Converter::toM3(const Document& document, ProfileId profile,
                     break;
                 }
                 m3::ParticleEmitterCopy copy = m3_emitters::ExportCopy(*payload);
-                copy.boneIndex = parentBone == 0xFFFFu ? 0u : parentBone;
+                copy.boneIndex = boneOrOrigin(parentBone);
                 animContext.nodeSlots[n] = {m3_anim::ExportContext::Slot::ParticleCopy,
                                             copyRecordOf[n]};
                 out.particleEmitterCopies[copyRecordOf[n]] = std::move(copy);
                 break;
             }
+            if (particleOf[n] == kInvalidIndex) {
+                break;
+            }
             m3::ParticleEmitter emitter = m3_emitters::ExportParticle(*payload, emitterLinks);
-            emitter.boneIndex = parentBone == 0xFFFFu ? 0u : parentBone;
+            emitter.boneIndex = boneOrOrigin(parentBone);
             // A copy names its source, and the source lists its copies: every
             // node copying this one, in record order -- the slot order.
             for (const u32 c : recordOrder) {
@@ -2362,11 +2474,11 @@ Result<m3::Model> M3Converter::toM3(const Document& document, ProfileId profile,
         }
         case NodeKind::Sc2RibbonEmitter: {
             const auto* payload = std::get_if<Sc2RibbonEmitterPayload>(&node.payload);
-            if (payload == nullptr) {
+            if (payload == nullptr || ribbonOf[n] == kInvalidIndex) {
                 break;
             }
             m3::RibbonEmitter ribbon = m3_emitters::ExportRibbon(*payload, emitterLinks);
-            ribbon.boneIndex = static_cast<u16>(parentBone == 0xFFFFu ? 0u : parentBone);
+            ribbon.boneIndex = static_cast<u16>(boneOrOrigin(parentBone));
             animContext.nodeSlots[n] = {m3_anim::ExportContext::Slot::RibbonEmitter,
                                         ribbonOf[n]};
             out.ribbonEmitters.push_back(std::move(ribbon));
@@ -2378,7 +2490,7 @@ Result<m3::Model> M3Converter::toM3(const Document& document, ProfileId profile,
                 break;
             }
             m3::Force force = m3_physics::ExportForce(*payload);
-            force.boneIndex = frameBoneOf[n] != 0xFFFFu ? frameBoneOf[n] : parentBone == 0xFFFFu ? 0u : parentBone;
+            force.boneIndex = frameBoneOf[n] != 0xFFFFu ? frameBoneOf[n] : boneOrOrigin(parentBone);
             force.forceVersion(m3::kCurrentForceVersion);
             animContext.nodeSlots[n] = {m3_anim::ExportContext::Slot::Force,
                                         static_cast<u32>(out.forces.size())};
@@ -2391,7 +2503,7 @@ Result<m3::Model> M3Converter::toM3(const Document& document, ProfileId profile,
                 break;
             }
             m3::Warp warp = m3_physics::ExportWarp(*payload);
-            warp.boneIndex = parentBone == 0xFFFFu ? 0u : parentBone;
+            warp.boneIndex = boneOrOrigin(parentBone);
             warp.forceVersion(m3::kCurrentWarpVersion);
             animContext.nodeSlots[n] = {m3_anim::ExportContext::Slot::Warp,
                                         static_cast<u32>(out.warps.size())};
