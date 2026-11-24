@@ -13,6 +13,7 @@
  */
 
 #include <algorithm>
+#include <cmath>
 #include <cstring>
 
 #include <whiteout/vector_types.h>
@@ -54,6 +55,22 @@ inline void EncodeTangent(u8* out, const Vector3f& tangent) {
 inline void EncodeStockUv(u8* out, const Vector2f& uv) {
     const i16 u = static_cast<i16>(std::clamp(uv.x * kStockUvUnit, -32768.0f, 32767.0f));
     const i16 v = static_cast<i16>(std::clamp(uv.y * kStockUvUnit, -32768.0f, 32767.0f));
+    std::memcpy(out, &u, 2);
+    std::memcpy(out + 2, &v, 2);
+}
+
+/// The coordinate span the stock pair reads: [-16, 16).
+inline constexpr f32 kStockUvSpan = 16.0f;
+
+/// A UV pair at a region's own pair, which REGN v5 reads back as
+/// `raw * uvScale / 32767 + uvOffset`: rounded, and clamped to that span.
+inline void EncodeRegionUv(u8* out, const Vector2f& uv, f32 uvScale, f32 uvOffset) {
+    const f32 unit = 32767.0f / uvScale;
+    const auto raw = [&](f32 value) {
+        return static_cast<i16>(std::clamp(std::round((value - uvOffset) * unit), -32767.0f, 32767.0f));
+    };
+    const i16 u = raw(uv.x);
+    const i16 v = raw(uv.y);
     std::memcpy(out, &u, 2);
     std::memcpy(out + 2, &v, 2);
 }

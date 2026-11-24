@@ -1949,6 +1949,10 @@ inline constexpr const char* kNodeM3BoneName = "m3BoneName";
 /// which is the order `toM3` writes them in; a node without one goes after
 /// every node with one, in node order.
 inline constexpr const char* kNodeM3Place = "m3Place";
+/// A node native key: a StarCraft II event object whose keys the file placed
+/// at the model's origin (an identity transform) where most place theirs at
+/// the bone's rest; `toM3` keeps them there.
+inline constexpr const char* kNodeM3EventAtOrigin = "m3EventAtOrigin";
 
 } // namespace wem
 } // namespace models

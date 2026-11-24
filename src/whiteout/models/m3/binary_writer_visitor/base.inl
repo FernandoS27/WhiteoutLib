@@ -193,6 +193,8 @@ void BinaryWriterVisitor::visitCharBlob(const std::vector<u8>& blob) {
         writer.setPosition(entry.offset);
         writer.writeBytes(reinterpret_cast<const char*>(blob.data()),
                           static_cast<u32>(blob.size()));
+        // As every chunk is padded: the one after starts on 16 bytes.
+        writer.AlignTo(16, 0xAA);
     });
 }
 

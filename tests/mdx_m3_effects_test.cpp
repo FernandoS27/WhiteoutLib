@@ -275,6 +275,41 @@ TEST_CASE("wem m3 sink: a colour stream resamples its alpha and rounds to the by
     CHECK(block.keys[2].a == 64);
 }
 
+// A stepping alpha (Warcraft III's DontInterp KRAL) under a moving colour: on
+// its own key it is that key's value, and it holds until just before the next,
+// since the merged track is linear. It came out one key late and ramping.
+TEST_CASE("wem m3 sink: a stepped alpha merged under a moving colour still steps", "[wem][m3][sink]") {
+    SubTrack color;
+    color.interp = Interpolation::Linear;
+    color.times = {0.0f, 1.0f};
+    const f32 colorKeys[] = {0.0f, 0.0f, 0.0f, 1.0f, 1.0f, 1.0f};
+    color.values.assign(reinterpret_cast<const u8*>(colorKeys),
+                        reinterpret_cast<const u8*>(colorKeys) + sizeof(colorKeys));
+    SubTrack alpha;
+    alpha.interp = Interpolation::Step;
+    alpha.times = {0.0f, 0.5f, 1.0f};
+    const f32 alphaKeys[] = {1.0f, 0.0f, 1.0f};
+    alpha.values.assign(reinterpret_cast<const u8*>(alphaKeys),
+                        reinterpret_cast<const u8*>(alphaKeys) + sizeof(alphaKeys));
+
+    const SubTrack merged = m3_sink::MergeColorAlpha(&color, &alpha, Vector3f{1, 1, 1}, 1.0f);
+    CHECK(merged.interp == Interpolation::Linear);
+    const auto alphaAt = [&merged](f32 time) {
+        for (std::size_t k = 0; k < merged.times.size(); ++k) {
+            if (std::fabs(merged.times[k] - time) < 1e-5f) {
+                f32 a = -1.0f;
+                std::memcpy(&a, merged.values.data() + (k * 4 + 3) * sizeof(f32), sizeof(f32));
+                return a;
+            }
+        }
+        return -1.0f;
+    };
+    CHECK(alphaAt(0.5f) == 0.0f);                              // the key's own value
+    CHECK(alphaAt(0.5f - m3_sink::kHoldBeforeStep) == 1.0f);  // held up to it
+    CHECK(alphaAt(1.0f - m3_sink::kHoldBeforeStep) == 0.0f);
+    CHECK(alphaAt(1.0f) == 1.0f);
+}
+
 TEST_CASE("wem m3 sink: a container stays sorted and its state lists the same ids",
           "[wem][m3][sink]") {
     m3::Model model;
@@ -647,6 +682,7 @@ struct Crossed {
         u32 ribbonRecords = 0;
         u32 cameraRecords = 0;
         u32 hitTests = 0;
+        u32 tightHitTests = 0;
         Diagnostics diagnostics; ///< Both crossings'.
     } report;
 };
@@ -699,6 +735,7 @@ Crossed crossDocument(Document document, const mdx::Model& source, const Plan& p
     out.report.ribbonRecords = crossed.ribbonRecords;
     out.report.cameraRecords = effects.cameraRecords;
     out.report.hitTests = effects.hitTests;
+    out.report.tightHitTests = effects.tightHitTests;
     out.report.diagnostics.append(crossed.diagnostics);
     out.report.diagnostics.append(effects.diagnostics);
     m3::Writer writer;
@@ -993,7 +1030,8 @@ TEST_CASE("wem m3 a squirt bursts on each rising edge of its rate and keeps no v
     CHECK(bursts[0].second == 20);
     CHECK(bursts[1].first == 600);
     CHECK(bursts[1].second == 30);
-    CHECK(p.maxParticles == 30u + 16u);
+    // Each lives a second: at 600 the 20 born at 200 are still up beside the 30.
+    CHECK(p.maxParticles == 50u + 16u);
     // §A9: its bursts ignore the track in Warcraft III, so no bone keys it.
     CHECK_FALSE(out.model.bones.at(p.boneIndex).visibility.isAnimated());
 }
@@ -2863,7 +2901,7 @@ TEST_CASE("wem m3 what an event fires late in Death plays on into the Decay", "[
     CHECK(spans[1].played == Catch::Approx(0.5f));
 }
 
-TEST_CASE("wem m3 a collision shape is a fuzzy hit test on its node's bone",
+TEST_CASE("wem m3 a collision shape is a hit test on its node's bone, tight where it never moves",
           "[wem][m3][hittests]") {
     mdx::Model model = makeModel();
     // A sphere states its centre in model space; a box its corners about the
@@ -2889,18 +2927,20 @@ TEST_CASE("wem m3 a collision shape is a fuzzy hit test on its node's bone",
     setPivot(model, 3, Vector3f{0, 0, 0});
 
     const Crossed out = crossAndRead(model);
-    REQUIRE(out.model.fuzzyHitTestObjects.size() == 2u);
+    // Both still: the larger, the sphere, is the one tight test, the box fuzzy.
+    REQUIRE(out.model.fuzzyHitTestObjects.size() == 1u);
     CHECK(out.report.hitTests == 2u);
+    CHECK(out.report.tightHitTests == 1u);
     CHECK(out.report.diagnostics.countOf(DiagCode::FeatureDropped) >= 1u);
     const auto restOf = [&out](u32 bone) {
         const Matrix44f inv = Matrix44f::inverse(out.model.initialReference.at(bone).matrix);
         return Vector3f{inv.data[3][0], inv.data[3][1], inv.data[3][2]};
     };
 
-    const m3::HitTestShape& s = out.model.fuzzyHitTestObjects[0];
+    const m3::HitTestShape& s = out.model.tightHitTestObject;
     CHECK(s.shapeType == m3::HitTestShapeType::Sphere);
     CHECK(s.sizeX == Catch::Approx(0.4f));
-    const u32 sphereBone = boneNamed(out.model, "Collision Sphere");
+    const u32 sphereBone = boneNamed(out.model, "HitTestTight");
     REQUIRE(sphereBone != kInvalidIndex);
     CHECK(s.boneIndex == sphereBone);
     CHECK(out.model.bones[sphereBone].parentIndex == 0xFFFFu);
@@ -2911,13 +2951,13 @@ TEST_CASE("wem m3 a collision shape is a fuzzy hit test on its node's bone",
     CHECK(s.transform.data[3][0] == Catch::Approx(0.0f).margin(1e-5));
     CHECK(s.transform.data[3][2] == Catch::Approx(0.0f).margin(1e-5));
 
-    const m3::HitTestShape& b = out.model.fuzzyHitTestObjects[1];
+    const m3::HitTestShape& b = out.model.fuzzyHitTestObjects[0];
     CHECK(b.shapeType == m3::HitTestShapeType::Box);
     // Half extents, the ground axes swapped by the basis change.
     CHECK(b.sizeX == Catch::Approx(0.2f));
     CHECK(b.sizeY == Catch::Approx(0.1f));
     CHECK(b.sizeZ == Catch::Approx(0.25f));
-    const u32 boxBone = boneNamed(out.model, "Collision Box");
+    const u32 boxBone = boneNamed(out.model, "HitTestFuzzy");
     REQUIRE(boxBone != kInvalidIndex);
     CHECK(b.boneIndex == boxBone);
     CHECK(out.model.bones[boxBone].parentIndex == boneNamed(out.model, "root"));

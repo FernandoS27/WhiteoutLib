@@ -964,9 +964,14 @@ m3::TextureLayer layerFrom(const TextureInput& input, const Context& context) {
             input.uvSet <= 1 ? input.uvSet : (input.uvSet == 2 ? 9 : 10));
         break;
     }
-    layer.color.initValue = m3::ColorBGRA{
-        static_cast<u8>(input.constant.z * 255.0f), static_cast<u8>(input.constant.y * 255.0f),
-        static_cast<u8>(input.constant.x * 255.0f), static_cast<u8>(input.constant.w * 255.0f)};
+    const auto byte = [](f32 v) { return static_cast<u8>(std::clamp(v, 0.0f, 1.0f) * 255.0f + 0.5f); };
+    layer.color.initValue = m3::ColorBGRA{byte(input.constant.z), byte(input.constant.y), byte(input.constant.x),
+                                          byte(input.constant.w)};
+    // No texture: the constant is the layer, as `inputFor` reads a Color-flag
+    // layer back, and the engine draws a layer with neither as nothing.
+    if (!input.hasTexture()) {
+        layer.flags |= m3::TextureLayerFlag::Color;
+    }
     SetUvTransform(input.uvTransform, layer);
     layer.mapAlpha.initValue = input.weight;
     // The multiply rests at ONE. The struct's default is zero, and a zero
@@ -1251,6 +1256,12 @@ void exportCombiners(const CombinersBody& body, const CommonMaterial& common,
     }
 }
 
+/// Whether a base colour factor tints what it multiplies, past rounding.
+bool Tinted(const Vector4f& factor) {
+    constexpr f32 kWhite = 0.98f;
+    return factor.x < kWhite || factor.y < kWhite || factor.z < kWhite;
+}
+
 /// A Diablo III slot map onto the fixed slots — D3_TO_SC2_DESIGN.md §2.
 ///
 /// `LegacySlot` is this generation's own vocabulary, so most of the table is a
@@ -1274,7 +1285,7 @@ void exportCombiners(const CombinersBody& body, const CommonMaterial& common,
 ///   (`color += gloss.rgb * env.rgb * 0.5`), and it carries no highlight, so a
 ///   Diablo III body has no specular slot at all.
 void exportLegacy(const LegacyDeferredBody& body, const CommonMaterial& common,
-                  const Context& context, ProfileId profile, m3::StandardMaterial& standard,
+                  const Context& context, ProfileId profile, bool generic, m3::StandardMaterial& standard,
                   Diagnostics& out, std::vector<u32>* layerOrdinals) {
     const auto record = [&](StandardLayer slot, std::size_t ordinal) {
         if (layerOrdinals != nullptr) {
@@ -1301,8 +1312,15 @@ void exportLegacy(const LegacyDeferredBody& body, const CommonMaterial& common,
             // hot half rendered every character at two-thirds brightness with
             // the hue already right — the composite path never folded it
             // either, and pixel ratios (g/r, b/r) match native without it.
+            // An interchange source's tint (an OBJ `Kd` over its `map_Kd`)
+            // has no home either: no M3 layer tints its texture.
             standard.diffuseLayer = layerFrom(input, context);
             record(StandardLayer::Diffuse, ordinal);
+            if (generic && input.hasTexture() && Tinted(body.diffuseFactor)) {
+                out.info(DiagCode::LossyKindConversion,
+                         "material '" + standard.name + "': its base colour tint over the texture is not carried",
+                         ElementRef(), profile);
+            }
             break;
         case LegacySlot::Normal:
             standard.normalLayer = layerFrom(input, context);
@@ -1389,12 +1407,21 @@ void exportLegacy(const LegacyDeferredBody& body, const CommonMaterial& common,
         }
     }
 
+    // An interchange body whose colour is its factor alone (an OBJ `Kd` with
+    // no `map_Kd`) is a solid diffuse; with no layer it drew no colour at all.
+    if (generic && !standard.diffuseLayer.has_value()) {
+        TextureInput solid;
+        solid.constant = body.diffuseFactor;
+        standard.diffuseLayer = layerFrom(solid, context);
+    }
+
     // A keyed or blended surface tests the COMPOSED alpha (`cFinal.a =
     // mask1.a * mask2.a`), so the diffuse's own alpha must become a mask or
     // nothing is ever cut — the composite path's rule, verbatim.
     if (!standard.alphaLayer1.has_value() &&
         (common.blend == BlendMode::AlphaKey || common.blend == BlendMode::Transparent ||
-         common.blend == BlendMode::AlphaBlend || common.blend == BlendMode::AdditiveAlpha) &&
+         common.blend == BlendMode::AlphaBlend || common.blend == BlendMode::AdditiveAlpha ||
+         common.blend == BlendMode::PremultipliedAlpha) &&
         standard.diffuseLayer.has_value() && !standard.diffuseLayer->texturePath.empty()) {
         standard.alphaLayer1 = *standard.diffuseLayer;
         standard.alphaLayer1->colorType = m3::ColorChannelSelect::Alpha;
@@ -2556,7 +2583,8 @@ m3::MaterialMap exportPasses(std::vector<Pass> passes, const CompositeBody* body
     }
     m3::CompositeMaterial composite;
     composite.name = material.name;
-    composite.priority = common.priorityPlane;
+    // CMP_'s priority is unsigned: a negative plane would wrap to the last draw.
+    composite.priority = static_cast<u32>((std::max)(common.priorityPlane, 0));
     for (std::size_t k = 0; k < sections.size(); ++k) {
         const m3::MaterialMap entry =
             pushStandard(std::move(sections[k].standard), model, profile, out);
@@ -2723,8 +2751,24 @@ m3::MaterialMap ExportMaterial(const Material& material, ProfileId profile, cons
     // through the pass fold, which may answer with a composite of its own.
     const CommonMaterial& common = material.Common();
     if (const CompositeBody* body = common.composite()) {
-        return exportPasses(passesOf(*body, common, context, hints), body, material, profile,
-                            context, model, out, layerOrdinals, report);
+        std::vector<Pass> passes = passesOf(*body, common, context, hints);
+        // An interchange material's base colour (a glTF `baseColorFactor`):
+        // alone, it is the colour, one constant pass past every ordinal; over
+        // a texture it is a tint no M3 layer holds.
+        if (material.nativeKind() == NativeKind::None) {
+            if (passes.empty()) {
+                TextureInput solid;
+                solid.constant = body->diffuseFactor;
+                passes.push_back(passOf(static_cast<u32>(body->layers.size()), solid, CompositeOp::Set, common,
+                                        context, hints));
+            } else if (Tinted(body->diffuseFactor)) {
+                out.info(DiagCode::LossyKindConversion,
+                         "material '" + material.name + "': its base colour tint over the texture is not carried",
+                         ElementRef(), profile);
+            }
+        }
+        return exportPasses(std::move(passes), body, material, profile, context, model, out, layerOrdinals,
+                            report);
     }
     if (const CombinersBody* chain = common.combiners();
         chain != nullptr && context.warcraftPasses) {
@@ -2781,7 +2825,8 @@ m3::MaterialMap ExportMaterial(const Material& material, ProfileId profile, cons
         standard.hdrEnvironmentConstant = 0.0f;
         exportCombiners(*chain, common, context, profile, standard, out, layerOrdinals);
     } else if (const LegacyDeferredBody* legacy = common.legacy()) {
-        exportLegacy(*legacy, common, context, profile, standard, out, layerOrdinals);
+        exportLegacy(*legacy, common, context, profile, material.nativeKind() == NativeKind::None, standard, out,
+                     layerOrdinals);
     } else {
         out.warn(DiagCode::LossyKindConversion,
                  std::string("an M3 export flattens a ") + ToString(common.kind()) +

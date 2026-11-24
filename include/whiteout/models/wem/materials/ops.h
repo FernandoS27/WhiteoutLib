@@ -22,6 +22,7 @@
  * | `AnimChannel` | `target.material` | `(profile, slot, look)` + `sub` (§10.8) |
  * | `MeshSection` | `materialSlot` | `Model::materialSlots` — §6.3's coverage rule |
  * | node payload | `ForEachMaterialLink` | `Model::materialSlots` — an emitter's material (§10.9) |
+ * | `.m3` composite block | `sections[].materialIndex` | `Model::materialSlots` — the slot each section draws with |
  *
  * A new structure that stores a material-axis index adds itself to that table,
  * and `Validate` cross-checks every listed field. `CheckMaterialReferencers` is

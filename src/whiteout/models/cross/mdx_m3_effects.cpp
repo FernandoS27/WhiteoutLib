@@ -6,7 +6,9 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <map>
 #include <set>
+#include <string>
 
 #include "../wem/converters/m3_anim.h"
 #include "../wem/converters/m3_track_sink.h"
@@ -234,22 +236,42 @@ public:
           streams_(streams), report_(report) {}
 
     void run() {
-        // `toM3` writes a CAM_ per camera node in node order, and the import
-        // appends the `.mdx` cameras as the document's camera nodes in theirs.
-        std::vector<u32> nodes;
-        if (!staged_.models.empty()) {
-            const wem::NodeTree& tree = staged_.models.front().nodes;
-            for (u32 n = 0; n < tree.size(); ++n) {
-                if (tree.nodes[n].kind == wem::NodeKind::Camera) {
-                    nodes.push_back(n);
+        if (staged_.models.empty()) {
+            return;
+        }
+        // By name, not order: a camera one profile alone holds is in one file
+        // and not the other. The import names a camera node as the `.mdx`
+        // does, and `toM3` names its CAM_ as the node.
+        const wem::NodeTree& tree = staged_.models.front().nodes;
+        std::vector<u8> nodeTaken(tree.size(), 0);
+        std::vector<u8> recordTaken(out_.cameras.size(), 0);
+        for (const mdx::Camera& camera : source_.cameras) {
+            u32 node = kInvalidIndex;
+            for (u32 n = 0; n < tree.size() && node == kInvalidIndex; ++n) {
+                if (!nodeTaken[n] && tree.nodes[n].kind == wem::NodeKind::Camera &&
+                    tree.nodes[n].name == camera.name) {
+                    node = n;
                 }
             }
-        }
-        for (std::size_t c = 0; c < source_.cameras.size(); ++c) {
-            if (c >= nodes.size() || c >= out_.cameras.size()) {
-                break;
+            u32 record = kInvalidIndex;
+            for (u32 c = 0; c < out_.cameras.size() && record == kInvalidIndex; ++c) {
+                if (!recordTaken[c] && out_.cameras[c].name == camera.name) {
+                    record = c;
+                }
             }
-            cross(source_.cameras[c], nodes[c], out_.cameras[c]);
+            if (node == kInvalidIndex || record == kInvalidIndex) {
+                continue;
+            }
+            nodeTaken[node] = 1;
+            recordTaken[record] = 1;
+            // One given StarCraft II's own fields is a StarCraft II camera
+            // already: drawn by its node there, and written as it is drawn.
+            const auto* lens = std::get_if<wem::CameraPayload>(&tree.nodes[node].payload);
+            if (lens != nullptr && lens->sc2) {
+                ++report_.camerasAsAuthored;
+                continue;
+            }
+            cross(camera, node, out_.cameras[record]);
         }
     }
 
@@ -408,20 +430,95 @@ private:
 };
 
 // ----------------------------------------------------------------------------
-// CLID -> MODL fuzzy hit tests (C8.2)
+// CLID -> MODL hit tests (C8.2)
 // ----------------------------------------------------------------------------
 
-/// Each Warcraft III collision shape as the fuzzy hit test StarCraft II picks a
-/// model with, on the shape node's own bone, which rests at its pivot. A
-/// sphere states its centre in model space and a box its corners about the
-/// pivot (AzureDragon's three boxes all centre on (0, 0, z), one per pivot).
-/// Blizzard's conversions put 523 of 550 sphere tests on a bone at the centre
-/// sized by the radius (532), and 151 of 174 box tests on a bone at the pivot
-/// with sizes scaled by hand in Max. An M3 box's sizes are half extents.
+bool Same(const Vector3f& a, const Vector3f& b) {
+    return std::fabs(a.x - b.x) <= 1e-6f && std::fabs(a.y - b.y) <= 1e-6f && std::fabs(a.z - b.z) <= 1e-6f;
+}
+
+bool Same(const Quaternion& a, const Quaternion& b) {
+    return std::fabs(a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w) >= 1.0f - 1e-6f;
+}
+
+/// Whether @p track's keys hold more than one value. One key, or keys that all
+/// agree, place the node once for every sequence.
+template <class T>
+bool Varies(const mdx::Track<T>& track) {
+    if (!Keyed(track) || !mdx_slice::WellFormed(track)) {
+        return false;
+    }
+    const u32 perKey = ValuesPerKey(
+        mdx_slice::InterpOf(track.interpolationType, mdx_slice::ValueTrait<T>::kType));
+    for (std::size_t k = 1; k < track.timestamps.size(); ++k) {
+        if (!Same(track.keys_data[k * perKey], track.keys_data[0])) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/// Every node of @p model by object id: whatever a node may hang from.
+std::map<u32, const mdx::Node*> NodesById(const mdx::Model& model) {
+    std::map<u32, const mdx::Node*> byId;
+    const auto add = [&byId](const auto& records) {
+        for (const auto& record : records) {
+            byId.emplace(record.node.objectId, &record.node);
+        }
+    };
+    add(model.bones);
+    add(model.helpers);
+    add(model.lights);
+    add(model.attachments);
+    add(model.particleEmitters);
+    add(model.particleEmitters2);
+    add(model.cornEmitters);
+    add(model.ribbonEmitters);
+    add(model.eventObjects);
+    add(model.collisionShapes);
+    return byId;
+}
+
+/// Whether a shape on @p node moves: the node, or one it hangs from, keys a
+/// placement that changes.
+bool Moves(const std::map<u32, const mdx::Node*>& byId, const mdx::Node& node) {
+    const mdx::Node* at = &node;
+    for (std::size_t depth = 0; at != nullptr && depth <= byId.size(); ++depth) {
+        if (Varies(at->translationTracks) || Varies(at->rotationTracks) || Varies(at->scalingTracks)) {
+            return true;
+        }
+        const auto parent = byId.find(at->parentId);
+        at = at->parentId == mdx::Node::NO_PARENT || parent == byId.end() ? nullptr : parent->second;
+    }
+    return false;
+}
+
+/// Each Warcraft III collision shape as a hit test on the shape node's own
+/// bone, which rests at its pivot. A sphere states its centre in model space
+/// and a box its corners about the pivot (AzureDragon's three boxes all centre
+/// on (0, 0, z), one per pivot). Blizzard's conversions put 523 of 550 sphere
+/// tests on a bone at the centre sized by the radius (532), and 151 of 174 box
+/// tests on a bone at the pivot with sizes scaled by hand in Max. An M3 box's
+/// sizes are half extents.
+///
+/// A shape that never moves is tight and one that moves is fuzzy (the user's
+/// rule). `MODL` holds one tight shape, so of the still ones the largest is
+/// it and the rest are fuzzy too: the game runs its tight, fuzzy and mesh
+/// tests as passes of their own and takes what any of them hits. Each bone
+/// is named for its test, as every shipped one is (`HitTestTight`, and
+/// `HitTestFuzzy` on all 418 fuzzy tests of 1,500 models).
 void CrossHitTests(const mdx::Model& source, const wem::Document& staged,
                    const wem::M3ExportMap& map, const Wc3EffectOptions& options, m3::Model& out,
                    Wc3EffectReport& report) {
     const f32 L = options.lengthScale;
+    struct Crossed {
+        m3::HitTestShape hit;
+        bool moves = false;
+        f32 volume = 0.0f;
+        std::string name;
+    };
+    std::vector<Crossed> crossed;
+    const std::map<u32, const mdx::Node*> byId = NodesById(source);
     for (const mdx::CollisionShape& shape : source.collisionShapes) {
         const std::string& name = shape.node.name;
         const ElementRef where(ElementKind::Node, shape.node.objectId);
@@ -466,7 +563,56 @@ void CrossHitTests(const mdx::Model& source, const wem::Document& staged,
         hit.transform.data[3][0] = at.x;
         hit.transform.data[3][1] = at.y;
         hit.transform.data[3][2] = at.z;
-        out.fuzzyHitTestObjects.push_back(std::move(hit));
+        Crossed made;
+        made.volume = hit.shapeType == m3::HitTestShapeType::Sphere
+                          ? hit.sizeX * hit.sizeX * hit.sizeX * 4.18879f // 4/3 pi r^3
+                          : 8.0f * hit.sizeX * hit.sizeY * hit.sizeZ;
+        made.hit = std::move(hit);
+        made.moves = Moves(byId, shape.node);
+        made.name = name;
+        crossed.push_back(std::move(made));
+    }
+
+    // A StarCraft II hit test the document states already holds the one slot.
+    const bool slotTaken = out.tightHitTestObject.boneIndex != 0xFFFFu;
+    std::size_t tight = crossed.size();
+    std::size_t still = 0;
+    for (std::size_t c = 0; c < crossed.size(); ++c) {
+        if (crossed[c].moves) {
+            continue;
+        }
+        ++still;
+        if (!slotTaken && (tight == crossed.size() || crossed[c].volume > crossed[tight].volume)) {
+            tight = c;
+        }
+    }
+    if (still > 1 || (still == 1 && slotTaken)) {
+        report.diagnostics.info(DiagCode::LossyKindConversion,
+                                slotTaken ? "the model states a tight hit test already; every still "
+                                            "collision shape is a fuzzy one"
+                                          : "collision shape '" + crossed[tight].name +
+                                                "' is the tight hit test, the largest of " +
+                                                std::to_string(still) +
+                                                " still ones; StarCraft II holds one, so the rest "
+                                                "are fuzzy",
+                                ElementRef());
+    }
+    // The bone is the shape's own (`effectNodeBones`) unless a node shares it.
+    std::map<u32, u32> riders;
+    for (const u32 bone : map.nodeBone) {
+        ++riders[bone];
+    }
+    for (std::size_t c = 0; c < crossed.size(); ++c) {
+        const u32 bone = crossed[c].hit.boneIndex;
+        if (riders[bone] == 1) {
+            out.bones[bone].name = c == tight ? "HitTestTight" : "HitTestFuzzy";
+        }
+        if (c == tight) {
+            out.tightHitTestObject = std::move(crossed[c].hit);
+            ++report.tightHitTests;
+        } else {
+            out.fuzzyHitTestObjects.push_back(std::move(crossed[c].hit));
+        }
         ++report.hitTests;
     }
 }

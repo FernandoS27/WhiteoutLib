@@ -173,6 +173,14 @@ void UnshareAnimIds(m3::Model& out);
 SubTrack MergeColorAlpha(const SubTrack* color, const SubTrack* alpha, const Vector3f& restColor,
                          f32 restAlpha);
 
+/// How long before its next key a stepped track's hold is restated as a key,
+/// where it plays under a linear AnimRef: one millisecond, a stream's tick.
+inline constexpr f32 kHoldBeforeStep = 0.001f;
+
+/// A stepped @p track as a linear one that plays the same: each key's value
+/// restated just before the next key, where the span leaves room.
+SubTrack HoldSteps(const SubTrack& track);
+
 } // namespace m3_sink
 } // namespace wem
 } // namespace models

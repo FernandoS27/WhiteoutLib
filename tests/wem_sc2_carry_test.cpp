@@ -18,6 +18,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <whiteout/models/m3/parser.h>
 #include <whiteout/models/m3/physics_upgrade.h>
 #include <whiteout/models/m3/writer.h>
 #include <whiteout/models/wem/anim/m3_math.h>
@@ -286,7 +287,8 @@ void checkRecords(const m3::Model& out) {
     CHECK(boneName(out, hit->boneIndex) == "Bone_Gun");
     CHECK(trimmed(hit->optionString) == "Splash");
     CHECK(hit->extraParameter == 7u);
-    CHECK(hit->unknown == 3u);
+    // -1 whatever was read: the game caches an event's id there, and a 0 fires Evt_Fade.
+    CHECK(hit->unknown == 0xFFFFFFFFu);
     CHECK(hit->rttChannelIndex == 2u);
     CHECK(hit->transform.data[3][2] == 2.5f);
 }
@@ -978,6 +980,83 @@ TEST_CASE("wem a .wem written before S1 reads with none of its blocks", "[wem][f
     CHECK(key.extra == 0u);
 }
 
+// The stock pair (16, 0) reads UVs in [-16, 16) and clamped a texture tiled
+// further; a region whose UVs leave it states its own, which the game reads
+// back as `raw * uvScale / 32767 + uvOffset`. The others stay stock.
+TEST_CASE("wem m3 a region whose UVs pass 16 states its own pair", "[wem][m3][s3]") {
+    Document document = wemfix::makeDocument(ProfileId::Sc2);
+    Mesh& mesh = document.models[0].meshes[0];
+    std::span<Vector2f> uv =
+        mesh.attributes.getOrCreate<Vector2f>(geom::names::uv(0), geom::Domain::Halfedge, geom::AttrType::F32x2);
+    // The first face's corners tile 40 times across; every other sits in [0, 1].
+    const geom::Topology& topology = mesh.topology();
+    bool stretched = false;
+    for (std::size_t h = 0; h < uv.size(); ++h) {
+        const geom::FaceId face = topology.face(geom::HalfedgeId(static_cast<u32>(h)));
+        const bool first = face.valid() && face.index() == 0;
+        uv[h] = Vector2f{first && !stretched ? 40.0f : 0.25f, 0.5f};
+        stretched = stretched || first;
+    }
+    const Result<m3::Model> made = M3Converter{}.toM3(document, ProfileId::Sc2);
+    REQUIRE(made.ok());
+    // Read back from the file, where the vertex layout is the parser's.
+    const std::vector<u8> bytes = m3::Writer().write(*made);
+    const std::optional<m3::Model> written = m3::Parser().parse(std::span<const u8>(bytes.data(), bytes.size()));
+    REQUIRE(written->divisions.size() == 1u);
+    const std::vector<m3::Region>& regions = written->divisions[0].regions;
+    REQUIRE(regions.size() >= 2u);
+    CHECK(regions[0].uvScale == 20.0f);
+    CHECK(regions[0].uvOffset == 20.0f);
+    CHECK(regions[1].uvScale == 16.0f);
+    CHECK(regions[1].uvOffset == 0.0f);
+    const std::vector<Vector2f> read =
+        written->vertices.getUVs(0, regions[0].uvScale / 32767.0f, regions[0].uvOffset);
+    f32 widest = 0.0f;
+    for (u32 v = regions[0].firstVertex; v < regions[0].firstVertex + regions[0].vertexCount; ++v) {
+        widest = (std::max)(widest, read[v].x);
+    }
+    CHECK(std::fabs(widest - 40.0f) < 1e-3f);
+}
+
+// An interchange material whose colour is its factor alone -- an OBJ `Kd`
+// with no `map_Kd`, a glTF `baseColorFactor` with no texture -- is a solid
+// diffuse layer; it wrote none, and the surface drew no colour at all.
+TEST_CASE("wem m3 an interchange material's untextured base colour is a solid diffuse", "[wem][m3][materials]") {
+    Document document = wemfix::makeDocument(ProfileId::Sc2);
+    ProfileMaterialSet& set = *document.models[0].setFor(ProfileId::Sc2);
+    REQUIRE(set.materials.size() >= 2u);
+    const Vector4f kd{0.8f, 0.2f, 0.1f, 1.0f};
+    {
+        Material legacy;
+        legacy.name = "obj";
+        CommonMaterial& common = legacy.InitCommon();
+        common.setKind(MaterialKind::LegacyDeferred);
+        common.legacy()->diffuseFactor = kd;
+        set.materials[0] = std::move(legacy);
+    }
+    {
+        Material pbr;
+        pbr.name = "gltf";
+        CompositeBody body;
+        body.diffuseFactor = kd;
+        pbr.InitCommon().body = std::move(body);
+        set.materials[1] = std::move(pbr);
+    }
+    const Result<m3::Model> written = M3Converter{}.toM3(document, ProfileId::Sc2);
+    REQUIRE(written.ok());
+    for (const char* name : {"obj", "gltf"}) {
+        CAPTURE(name);
+        const auto found = std::find_if(written->standardMaterials.begin(), written->standardMaterials.end(),
+                                        [&](const m3::StandardMaterial& m) { return trimmed(m.name) == name; });
+        REQUIRE(found != written->standardMaterials.end());
+        REQUIRE(found->diffuseLayer.has_value());
+        CHECK(m3::hasFlag(found->diffuseLayer->flags, m3::TextureLayerFlag::Color));
+        CHECK(found->diffuseLayer->color.initValue.r == 204);
+        CHECK(found->diffuseLayer->color.initValue.g == 51);
+        CHECK(found->diffuseLayer->color.initValue.b == 26);
+    }
+}
+
 TEST_CASE("wem m3 the export map names each region's section, vertices and faces", "[wem][m3][s3]") {
     // EDIT_MODE_SC2_PROFILE_PLAN.md S3.2: the drawn file's M3 arm reaches a
     // drawn vertex or triangle through these, so each must be the export's.
@@ -1173,6 +1252,74 @@ TEST_CASE("wem m3 a light's kind is its LITE type, and an older file's is re-typ
     Document old = reread();
     CHECK(lightsOf(old)[0]->kind == LightKind::Omni);
     CHECK(lightsOf(old)[1]->kind == LightKind::Spot);
+}
+
+// The panel edits the record's flags; the import's copy of them went out over
+// those, so shadows and specular never reached the file. A record the editor
+// made states version 0, which no shipped LITE does: it goes out current.
+TEST_CASE("wem m3 a light's flags are its record's, and a made one is no v0 chunk", "[wem][m3][s3]") {
+    M3Converter converter;
+    Result<Document> read = converter.fromM3(shippedModel(), ProfileId::Sc2);
+    REQUIRE(read.ok());
+    Document document = *read.value;
+    LightPayload* light = nullptr;
+    for (Node& node : document.models[0].nodes.nodes)
+        if (auto* payload = std::get_if<LightPayload>(&node.payload))
+            light = payload;
+    REQUIRE(light != nullptr);
+    REQUIRE(light->sc2);
+    light->sc2->flags = static_cast<native::M3LightFlag>(static_cast<u32>(m3::LightFlag::LightOpaque) |
+                                                         static_cast<u32>(m3::LightFlag::Shadows));
+    light->sc2->sourceVersion = 0;
+    const Result<m3::Model> written = converter.toM3(document, ProfileId::Sc2, 29);
+    REQUIRE(written.ok());
+    REQUIRE(written->lights.size() == 1u);
+    CHECK(m3::hasFlag(written->lights[0].flags, m3::LightFlag::Shadows));
+    CHECK(m3::hasFlag(written->lights[0].flags, m3::LightFlag::LightOpaque));
+    CHECK(written->lights[0].getVersion() != 0);
+}
+
+// `MODL` holds one tight hit test: of two on bones the first keeps it and the
+// next is written fuzzy, and said so. The import's tight on no bone, a model
+// without one, states none and gives way to one the editor placed.
+TEST_CASE("wem m3 a second tight hit test is written fuzzy, never lost", "[wem][m3][hittest]") {
+    M3Converter converter;
+    const auto promoteFuzzy = [](Document& document) {
+        for (Node& node : document.models[0].nodes.nodes)
+            if (auto* collision = std::get_if<CollisionPayload>(&node.payload);
+                collision != nullptr && collision->shape.hitTest == Sc2HitTest::Fuzzy)
+                collision->shape.hitTest = Sc2HitTest::Tight;
+    };
+    const auto said = [](const Result<m3::Model>& written) {
+        for (const Diagnostic& d : written.diagnostics.all())
+            if (d.message.find("second tight") != std::string::npos)
+                return true;
+        return false;
+    };
+
+    SECTION("two on bones") {
+        Result<Document> read = converter.fromM3(shippedModel(), ProfileId::Sc2);
+        REQUIRE(read.ok());
+        promoteFuzzy(*read.value);
+        const Result<m3::Model> written = converter.toM3(*read.value, ProfileId::Sc2, 29);
+        REQUIRE(written.ok());
+        CHECK(boneName(*written, written->tightHitTestObject.boneIndex) == "Bone_Root");
+        REQUIRE(written->fuzzyHitTestObjects.size() == 1u);
+        CHECK(boneName(*written, written->fuzzyHitTestObjects[0].boneIndex) == "Bone_Gun");
+        CHECK(said(written));
+    }
+    SECTION("the import's empty one gives way") {
+        m3::Model shipped = shippedModel();
+        shipped.tightHitTestObject.boneIndex = 0xFFFF;
+        Result<Document> read = converter.fromM3(shipped, ProfileId::Sc2);
+        REQUIRE(read.ok());
+        promoteFuzzy(*read.value);
+        const Result<m3::Model> written = converter.toM3(*read.value, ProfileId::Sc2, 29);
+        REQUIRE(written.ok());
+        CHECK(boneName(*written, written->tightHitTestObject.boneIndex) == "Bone_Gun");
+        CHECK(written->fuzzyHitTestObjects.empty());
+        CHECK_FALSE(said(written));
+    }
 }
 
 namespace {

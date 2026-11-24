@@ -48,6 +48,7 @@ set(_whiteout_models_sources
     src/whiteout/models/m3/binary_parse_visitor.cpp
     src/whiteout/models/m3/binary_writer_visitor.cpp
     src/whiteout/models/m3/data_driven_material.cpp
+    src/whiteout/models/m3/data_driven_restore.cpp
     src/whiteout/models/m3/data_driven_to_standard.cpp
     src/whiteout/models/m3/engine_compat.cpp
     src/whiteout/models/m3/parser.cpp

@@ -7,7 +7,7 @@
  * @file m3_emitters.h
  * @brief `PAR_`, `PARC` and `RIB_` <-> the StarCraft II emitter payloads (§10.9).
  *
- * Every AnimRef the three records carry is listed once, in the tables below,
+ * Every AnimRef the three records carry is listed once, in `sc2_emitter_refs.h`,
  * beside the payload field it rests in and the `EmitterProperty` it keys as. The
  * import, the export, the channel declarations and the wiring all walk those
  * tables, so a property cannot cross in one direction and be forgotten in the
@@ -25,114 +25,12 @@
 #include <whiteout/models/m3/structures.h>
 #include <whiteout/models/wem/nodes/node.h>
 
+#include "../nodes/sc2_emitter_refs.h"
+
 namespace whiteout {
 namespace models {
 namespace wem {
 namespace m3_emitters {
-
-// ============================================================================
-// The AnimRef tables: (property, M3 field, payload field)
-// ============================================================================
-
-#define WHITEOUT_SC2_PARTICLE_REFS(X)                                                              \
-    X(InitialSpeed, initialSpeed, initialSpeed)                                                    \
-    X(InitialSpeedRandom, initialSpeedRandom, initialSpeedRandom)                                  \
-    X(InitialYaw, initialYaw, initialYaw)                                                          \
-    X(InitialPitch, initialPitch, initialPitch)                                                    \
-    X(InitialHorizontal, initialHorizontal, initialHorizontal)                                     \
-    X(InitialVertical, initialVertical, initialVertical)                                           \
-    X(Lifetime, lifetime, lifetime)                                                                \
-    X(LifetimeRandom, lifetimeRandom, lifetimeRandom)                                              \
-    X(SizeAnimation, sizeAnimation, sizeAnimation)                                                 \
-    X(RotationAnimation, rotationAnimation, rotationAnimation)                                     \
-    X(ColorStart, colorStart, colorStart)                                                          \
-    X(ColorMid, colorMid, colorMid)                                                                \
-    X(ColorEnd, colorEnd, colorEnd)                                                                \
-    X(EmissionRate, emissionRate, emissionRate)                                                    \
-    X(ShapeOuter, shapeOuter, shapeOuter)                                                          \
-    X(ShapeInner, shapeInner, shapeInner)                                                          \
-    X(OuterRadius, outerRadius, outerRadius)                                                       \
-    X(InnerRadius, innerRadius, innerRadius)                                                       \
-    X(SizeRandomAnimation, sizeRandomAnimation, sizeRandomAnimation)                               \
-    X(RotationRandomAnimation, rotationRandomAnimation, rotationRandomAnimation)                   \
-    X(ColorStartRandom, colorStartRandom, colorStartRandom)                                        \
-    X(ColorMidRandom, colorMidRandom, colorMidRandom)                                              \
-    X(ColorEndRandom, colorEndRandom, colorEndRandom)                                              \
-    X(SquirtAmount, squirtAmount, squirtAmount)                                                    \
-    X(PitchAmplitude, pitchAmplitude, pitch.amplitude)                                             \
-    X(PitchFrequency, pitchFrequency, pitch.frequency)                                             \
-    X(YawAmplitude, yawAmplitude, yaw.amplitude)                                                   \
-    X(YawFrequency, yawFrequency, yaw.frequency)                                                   \
-    X(SpeedAmplitude, speedAmplitude, speed.amplitude)                                             \
-    X(SpeedFrequency, speedFrequency, speed.frequency)                                             \
-    X(SizeAmplitude, sizeAmplitude, size.amplitude)                                                \
-    X(SizeFrequency, sizeFrequency, size.frequency)                                                \
-    X(AlphaAmplitude, alphaAmplitude, alpha.amplitude)                                             \
-    X(AlphaFrequency, alphaFrequency, alpha.frequency)                                             \
-    X(ColorAmplitude, colorAmplitude, color.amplitude)                                             \
-    X(ColorFrequency, colorFrequency, color.frequency)                                             \
-    X(RotationAmplitude, rotationAmplitude, rotation.amplitude)                                    \
-    X(RotationFrequency, rotationFrequency, rotation.frequency)                                    \
-    X(HorizontalAmplitude, horizontalAmplitude, horizontal.amplitude)                              \
-    X(HorizontalFrequency, horizontalFrequency, horizontal.frequency)                              \
-    X(VerticalAmplitude, verticalAmplitude, vertical.amplitude)                                    \
-    X(VerticalFrequency, verticalFrequency, vertical.frequency)                                    \
-    X(ParticleVelocity, particleVelocity, particleVelocity)                                        \
-    X(PhaseShift, phaseShift, phaseShift)                                                          \
-    X(AlphaThreshold, alphaThreshold, alphaThreshold)                                              \
-    X(UvOffset, uvOffset, uvOffset)                                                                \
-    X(UvAngle, uvAngle, uvAngle)                                                                   \
-    X(UvTiling, uvTiling, uvTiling)                                                                \
-    X(LowerBound, lowerBound, lowerBound)                                                          \
-    X(UpperBound, upperBound, upperBound)                                                          \
-    X(TrailEmissionRate, trailEmissionRate, trailEmissionRate)
-
-/// A `PARC` keys two: the same properties as its source's, on its own node.
-#define WHITEOUT_SC2_COPY_REFS(X)                                                                  \
-    X(EmissionRate, emissionRate, emissionRate)                                                    \
-    X(SquirtAmount, squirtAmount, squirtAmount)
-
-#define WHITEOUT_SC2_RIBBON_REFS(X)                                                                \
-    X(InitialSpeed, initialSpeed, initialSpeed)                                                    \
-    X(InitialSpeedRandom, initialSpeedRandom, initialSpeedRandom)                                  \
-    X(InitialYaw, initialYaw, initialYaw)                                                          \
-    X(InitialPitch, initialPitch, initialPitch)                                                    \
-    X(InitialHorizontal, initialHorizontal, initialHorizontal)                                     \
-    X(InitialVertical, initialVertical, initialVertical)                                           \
-    X(Lifetime, lifetime, lifetime)                                                                \
-    X(LifetimeRandom, lifetimeRandom, lifetimeRandom)                                              \
-    X(SizeAnimation, sizeAnimation, sizeAnimation)                                                 \
-    X(RotationAnimation, rotationAnimation, rotationAnimation)                                     \
-    X(ColorStart, colorStart, colorStart)                                                          \
-    X(ColorMid, colorMid, colorMid)                                                                \
-    X(ColorEnd, colorEnd, colorEnd)                                                                \
-    X(MaxLength, maxLength, maxLength)                                                             \
-    X(Active, active, active)                                                                      \
-    X(YawAmplitude, yawAmplitude, yaw.amplitude)                                                   \
-    X(YawFrequency, yawFrequency, yaw.frequency)                                                   \
-    X(PitchAmplitude, pitchAmplitude, pitch.amplitude)                                             \
-    X(PitchFrequency, pitchFrequency, pitch.frequency)                                             \
-    X(SpeedAmplitude, speedAmplitude, speed.amplitude)                                             \
-    X(SpeedFrequency, speedFrequency, speed.frequency)                                             \
-    X(SizeAmplitude, sizeAmplitude, size.amplitude)                                                \
-    X(SizeFrequency, sizeFrequency, size.frequency)                                                \
-    X(AlphaAmplitude, alphaAmplitude, alpha.amplitude)                                             \
-    X(AlphaFrequency, alphaFrequency, alpha.frequency)                                             \
-    X(ParticleVelocity, particleVelocity, particleVelocity)                                        \
-    X(Overlay, overlay, overlay)
-
-/// One `SRIB`'s, keyed per element of the ribbon's spline.
-#define WHITEOUT_SC2_SPLINE_REFS(X)                                                                \
-    X(SplineVelocityBaseFactor, velocityBaseFactor, velocityBaseFactor)                            \
-    X(SplineVelocityEndFactor, velocityEndFactor, velocityEndFactor)                               \
-    X(SplineYawAmplitude, yawAmplitude, yawVariation.amplitude)                                    \
-    X(SplineYawFrequency, yawFrequency, yawVariation.frequency)                                    \
-    X(SplinePitchAmplitude, pitchAmplitude, pitchVariation.amplitude)                              \
-    X(SplinePitchFrequency, pitchFrequency, pitchVariation.frequency)                              \
-    X(SplineVelocityAmplitude, velocityAmplitude, velocityVariation.amplitude)                     \
-    X(SplineVelocityFrequency, velocityFrequency, velocityVariation.frequency)                     \
-    X(SplineYaw, yaw, yaw)                                                                         \
-    X(SplinePitch, pitch, pitch)
 
 /// Every AnimRef of a `PAR_` with the `EmitterProperty` sub it keys as:
 /// `f(u32 sub, AnimRef<T>&)`. @p record may be const.

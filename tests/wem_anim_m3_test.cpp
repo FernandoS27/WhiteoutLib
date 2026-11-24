@@ -2022,3 +2022,174 @@ TEST_CASE("wem m3 a record its bone holds alone becomes the bone, keys and all",
     REQUIRE(plain.ok());
     CHECK(plain->models[0].nodes.size() == tree.size() + 2);
 }
+
+namespace {
+
+/// @p model's first container fires @p name with @p option at @p bone, at 250 ms.
+void addEventKey(m3::Model& model, const char* name, const char* option, u16 bone) {
+    m3::AnimBlock<m3::Event> events{};
+    events.timestamps = {250};
+    events.keys.push_back(m3::Event{});
+    events.keys[0].name = name;
+    events.keys[0].optionString = option;
+    events.keys[0].eventType = 2;
+    events.keys[0].boneIndex = bone;
+    model.subTrackCollections[0].sdev.push_back(events);
+    model.subTrackCollections[0].animIds.push_back(0x063F6D59u);
+    model.subTrackCollections[0].animRefs.push_back(Ref(0, 0));
+}
+
+bool isIdentity(const Matrix44f& m) {
+    for (int r = 0; r < 4; ++r)
+        for (int c = 0; c < 4; ++c)
+            if (m.data[r][c] != (r == c ? 1.0f : 0.0f))
+                return false;
+    return true;
+}
+
+/// Every key of @p model named @p name.
+std::vector<m3::Event> keysNamed(const m3::Model& model, const std::string& name) {
+    std::vector<m3::Event> out;
+    for (const m3::SubTrackContainer& stc : model.subTrackCollections)
+        for (const m3::AnimBlock<m3::Event>& events : stc.sdev)
+            for (const m3::Event& key : events.keys)
+                if (std::string(key.name.c_str()) == name)
+                    out.push_back(key);
+    return out;
+}
+
+} // namespace
+
+TEST_CASE("wem m3 an Evt_ bone is an event object, and is written back as one", "[wem][anim][m3][fold][events]") {
+    // What every shipped event is: a leaf bone named after its event, whose
+    // keys fire that event with one option.
+    m3::Model model = makeModel();
+    addChildBone(model);
+    model.bones[1].name = "Evt_Sound 01";
+    addEventKey(model, "Evt_Sound", "Terran_ExplosionLarge", 1);
+
+    M3Converter converter;
+    M3ImportOptions options;
+    options.foldRecordBones = true;
+    Result<Document> read = converter.fromM3(model, ProfileId::Sc2, options);
+    REQUIRE(read.ok());
+    Document& document = *read.value;
+    Node& object = document.models[0].nodes.nodes[1];
+    REQUIRE(object.kind == NodeKind::Event);
+    CHECK(object.name == "Evt_Sound 01");
+    auto& payload = std::get<EventPayload>(object.payload);
+    CHECK(payload.sc2Event == "Evt_Sound");
+    CHECK(payload.sc2Option == "Terran_ExplosionLarge");
+    CHECK(document.models[0].nodes.nodes[0].kind == NodeKind::Bone);
+
+    // Unchanged, it writes back as read.
+    Result<m3::Model> same = converter.toM3(document, ProfileId::Sc2, 29);
+    REQUIRE(same.ok());
+    REQUIRE(same->bones.size() == 2);
+    CHECK(std::string(same->bones[1].name.c_str()) == "Evt_Sound 01");
+    std::vector<m3::Event> sounds = keysNamed(*same, "Evt_Sound");
+    REQUIRE(sounds.size() == 1);
+    CHECK(sounds[0].boneIndex == 1u);
+    CHECK(std::string(sounds[0].optionString.c_str()) == "Terran_ExplosionLarge");
+    // The file kept its keys at the origin, and so does the export; the game
+    // reads -1 as no event id of its own.
+    CHECK(isIdentity(sounds[0].transform));
+    CHECK(sounds[0].unknown == 0xFFFFFFFFu);
+
+    // The object says what its keys fire, and its bone starts with the event.
+    payload.sc2Event = "Evt_Splat";
+    payload.sc2Option = "Splat_ProtossBuildingDeath.m3";
+    object.name = "Boom";
+    Result<m3::Model> edited = converter.toM3(document, ProfileId::Sc2, 29);
+    REQUIRE(edited.ok());
+    CHECK(std::string(edited->bones[1].name.c_str()) == "Evt_Splat Boom");
+    CHECK(keysNamed(*edited, "Evt_Sound").empty());
+    std::vector<m3::Event> splats = keysNamed(*edited, "Evt_Splat");
+    REQUIRE(splats.size() == 1);
+    CHECK(splats[0].boneIndex == 1u);
+    CHECK(std::string(splats[0].optionString.c_str()) == "Splat_ProtossBuildingDeath.m3");
+
+    // One made in the editor gets a bone of its own too, and its keys are
+    // placed where that bone rests: the game places an event by the key alone.
+    Node made;
+    made.kind = NodeKind::Event;
+    made.name = "Evt_Simulate";
+    made.parent = 0;
+    made.local.translation = Vector3f{1, 2, 3};
+    EventPayload simulate;
+    simulate.sc2Event = "Evt_Simulate";
+    made.payload = simulate;
+    document.models[0].nodes.nodes.push_back(made);
+    document.models[0].nodes.invalidateHierarchy();
+    ClipEvent firing;
+    firing.time = 0.5f;
+    firing.node = document.models[0].nodes.size() - 1;
+    document.clips[0].events.push_back(firing);
+    Result<m3::Model> grown = converter.toM3(document, ProfileId::Sc2, 29);
+    REQUIRE(grown.ok());
+    REQUIRE(grown->bones.size() == 3);
+    CHECK(std::string(grown->bones[2].name.c_str()) == "Evt_Simulate");
+    std::vector<m3::Event> simulated = keysNamed(*grown, "Evt_Simulate");
+    REQUIRE(simulated.size() == 1);
+    CHECK(simulated[0].boneIndex == 2u);
+    REQUIRE(grown->initialReference.size() == 3);
+    const Matrix44f rest = Matrix44f::inverse(grown->initialReference[2].matrix);
+    for (int r = 0; r < 4; ++r)
+        for (int c = 0; c < 4; ++c)
+            CHECK(simulated[0].transform.data[r][c] == Catch::Approx(rest.data[r][c]).margin(1e-5));
+    CHECK_FALSE(isIdentity(simulated[0].transform));
+
+    // A bone that is not a leaf, or whose keys fire another event, stays a bone.
+    m3::Model parent = makeModel();
+    addChildBone(parent);
+    parent.bones[0].name = "Evt_Sound";
+    addEventKey(parent, "Evt_Sound", "", 0);
+    m3::Model other = makeModel();
+    addChildBone(other);
+    other.bones[1].name = "Evt_Sound";
+    addEventKey(other, "Evt_Splat", "", 1);
+    for (const m3::Model* kept : {&parent, &other}) {
+        Result<Document> bone = converter.fromM3(*kept, ProfileId::Sc2, options);
+        REQUIRE(bone.ok());
+        for (const Node& node : bone->models[0].nodes.nodes)
+            CHECK(node.kind != NodeKind::Event);
+    }
+}
+
+TEST_CASE("wem m3 an external file's events find their bones by name", "[wem][anim][m3][events]") {
+    // The `.m3a` numbers its own bones: the event bone is its third, the
+    // model's second. The model fires it nowhere, so the object takes the
+    // option the `.m3a` fires.
+    m3::Model model = makeModel();
+    addChildBone(model);
+    model.bones[1].name = "Evt_Sound";
+    M3Converter converter;
+    M3ImportOptions options;
+    options.foldRecordBones = true;
+    Result<Document> read = converter.fromM3(model, ProfileId::Sc2, options);
+    REQUIRE(read.ok());
+    Document& document = *read.value;
+    REQUIRE(document.models[0].nodes.nodes[1].kind == NodeKind::Event);
+    CHECK(std::get<EventPayload>(document.models[0].nodes.nodes[1].payload).sc2Option.empty());
+
+    m3::Model external = makeModel();
+    external.sequences[0].name = "Dialogue";
+    external.animationGroups[0].name = "Dialogue";
+    addChildBone(external);
+    addChildBone(external);
+    external.bones[1].name = "Bone_Other";
+    external.bones[2].name = "Evt_Sound";
+    addEventKey(external, "Evt_Sound", "TScene01Mengsk011", 2);
+    // And one on a bone the model does not have, which fires at none.
+    external.subTrackCollections[0].sdev[0].timestamps.push_back(300);
+    m3::Event stray = external.subTrackCollections[0].sdev[0].keys[0];
+    stray.boneIndex = 1;
+    external.subTrackCollections[0].sdev[0].keys.push_back(stray);
+
+    REQUIRE(converter.mergeAnimation(document, 0, external).ok());
+    const Clip& dialogue = clipNamed(document, "Dialogue");
+    REQUIRE(dialogue.events.size() >= 2);
+    CHECK(dialogue.events[0].node == 1u);
+    CHECK(dialogue.events[1].node == kInvalidNode);
+    CHECK(std::get<EventPayload>(document.models[0].nodes.nodes[1].payload).sc2Option == "TScene01Mengsk011");
+}

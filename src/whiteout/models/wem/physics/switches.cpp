@@ -142,6 +142,21 @@ bool EndsDynamic(const Document& document, u32 clip, u32 id, u32 depth) {
            EndsDynamic(document, from.clip, id, depth + 1);
 }
 
+/// Whether @p clip simulates the whole model by its end: it keys
+/// `Evt_Simulate`, or is a corpse's clip and the clip it continues does.
+bool EndsSimulating(const Document& document, u32 clip, u32 depth) {
+    if (clip >= document.clips.size() || depth > kMaxChain) {
+        return false;
+    }
+    const Clip& owner = document.clips[clip];
+    if (SimulateKeyTime(owner) >= 0.0f) {
+        return true;
+    }
+    const BakeLeadIn from = BakeComesFrom(document, clip);
+    return IsCorpseClipName(owner.name) && from.kind == BakeFrom::Clip && from.clip != clip &&
+           EndsSimulating(document, from.clip, depth + 1);
+}
+
 /// The model's first looping clip whose base name is @p base.
 u32 FirstLoopNamed(const Document& document, u32 model, std::string_view base) {
     for (u32 c = 0; c < document.clips.size(); ++c) {
@@ -177,8 +192,6 @@ SwitchReader::SwitchReader(const Document& document, u32 model, u32 clip, Switch
     const PhysicsSet& physics = owner.physics;
     const NodeTree& tree = owner.nodes;
     const bool starcraft = GameOf(document.defaultProfile) == Game::StarCraft;
-    // The game spawns a death model as its unit dies, every body dropped.
-    const bool whole = starcraft && IsDeathModel(document, model);
 
     rigs_.resize(physics.rigs.size());
     for (u32 r = 0; r < physics.rigs.size(); ++r) {
@@ -215,6 +228,18 @@ SwitchReader::SwitchReader(const Document& document, u32 model, u32 clip, Switch
             continues = from.clip;
         }
     }
+    // StarCraft II's model-wide simulate (`CModelPhysics+24`): set by an
+    // `Evt_Simulate` key, set as the game spawns a death model, and never
+    // cleared, so a corpse's clip keeps it from the death it continues.
+    if (starcraft && IsDeathModel(document, model)) {
+        simulateAt_ = 0.0f;
+        simulateWhy_ = SwitchWhy::Death;
+    } else if (starcraft && continues != kInvalidIndex && EndsSimulating(document, continues, 0)) {
+        simulateAt_ = 0.0f;
+        simulateWhy_ = SwitchWhy::Carried;
+    } else if (starcraft && clip_ != nullptr) {
+        simulateAt_ = SimulateKeyTime(*clip_);
+    }
     bodies_.resize(physics.bodies.size());
     for (u32 b = 0; b < physics.bodies.size(); ++b) {
         const PhysicsBody& body = physics.bodies[b];
@@ -230,7 +255,6 @@ SwitchReader::SwitchReader(const Document& document, u32 model, u32 clip, Switch
         }
         const bool onlyNever = held && std::all_of(out.rigs.begin(), out.rigs.end(), [&](u32 r) { return rigs_[r].never; });
         out.still = body.motion == BodyMotion::Static || onlyNever;
-        out.whole = whole;
         // StarCraft II runs a body no rig holds by its own switch, never by its
         // creation type (`simulationType`); elsewhere the Test runs one.
         const bool own = !held && starcraft;
@@ -314,15 +338,17 @@ void SwitchReader::read(f32 seconds, std::span<const BodySwitch> previous, std::
     if (baked_) {
         return;
     }
+    const bool simulating = simulateAt_ >= 0.0f && seconds >= simulateAt_;
     for (u32 i = 0; i < bodies_.size(); ++i) {
         const Body& body = bodies_[i];
         BodySwitch& now = out[i];
         if (body.still) {
             continue;
         }
-        if (body.whole) {
+        // An exempt body reads its own switches, as the game's does.
+        if (simulating && !body.exempt) {
             now.active = true;
-            now.why = SwitchWhy::Death;
+            now.why = simulateWhy_;
             continue;
         }
         // Dropped by a rig holding it, unless it ignores the drop.
@@ -364,7 +390,8 @@ void SwitchReader::read(f32 seconds, std::span<const BodySwitch> previous, std::
         const bool forced = dropper != kInvalidIndex;
         now.active = forced || own;
         if (!now.active) {
-            now.why = ignored ? SwitchWhy::Exempt : (body.dynamic != nullptr ? SwitchWhy::Keyed : SwitchWhy::Still);
+            now.why = ignored || simulating ? SwitchWhy::Exempt
+                                            : (body.dynamic != nullptr ? SwitchWhy::Keyed : SwitchWhy::Still);
             continue;
         }
         // A body moving by its own switch keeps its own blend through its
@@ -428,6 +455,18 @@ bool IsDeathModel(const Document& document, u32 model) {
         any = true;
     }
     return any;
+}
+
+f32 SimulateKeyTime(const Clip& clip) {
+    f32 at = -1.0f;
+    for (const ClipEvent& event : clip.events) {
+        // The game reads a key's name to its first space.
+        const std::string_view name(event.name.c_str());
+        if (name.substr(0, name.find(' ')) == "Evt_Simulate" && (at < 0.0f || event.time < at)) {
+            at = std::max(event.time, 0.0f);
+        }
+    }
+    return at;
 }
 
 bool PlaysOnce(std::string_view name) {

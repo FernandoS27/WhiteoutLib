@@ -5,6 +5,7 @@
 
 #include <whiteout/models/wem/physics/references.h>
 
+#include "../native/m3_block_edit.h"
 #include "../native/m3_walk.h"
 
 #include <algorithm>
@@ -442,6 +443,27 @@ bool SlotCanReplace(const Model& model, u32 slot, u32 replacement, std::string* 
             }
         }
     }
+    // A `.m3` composite draws each of its sections with the slot it names.
+    for (const ProfileMaterialSet& set : model.profileSets) {
+        for (const Material& material : set.materials) {
+            const auto* block = std::get_if<native::M3Material>(&material.Native());
+            const auto* composite = block != nullptr ? std::get_if<native::M3Composite>(&block->body) : nullptr;
+            if (composite == nullptr ||
+                std::none_of(composite->sections.begin(), composite->sections.end(),
+                             [slot](const native::M3CompositeSection& section) { return section.materialIndex == slot; })) {
+                continue;
+            }
+            if (!named) {
+                return refuse("composite material '" + material.name + "' draws a section with slot '" +
+                              model.materialSlots[slot] + "' and no other slot was named for it");
+            }
+            if (!boundEverywhere(set, replacement)) {
+                return refuse("slot '" + model.materialSlots[replacement] + "' is not bound in " +
+                              ToString(set.profile) + ", which composite material '" + material.name +
+                              "' draws in");
+            }
+        }
+    }
     return true;
 }
 
@@ -502,6 +524,29 @@ RemovalResult RemoveSlot(Model& model, u32 slot, u32 replacement) {
                 ++result.rewritten;
             }
         });
+    }
+
+    // A `.m3` composite's sections name slots too.
+    for (ProfileMaterialSet& set : model.profileSets) {
+        for (Material& material : set.materials) {
+            EditM3Block(material, [&](native::M3Material& block) {
+                auto* composite = std::get_if<native::M3Composite>(&block.body);
+                if (composite == nullptr) {
+                    return false;
+                }
+                bool changed = false;
+                for (native::M3CompositeSection& section : composite->sections) {
+                    const u32 was = section.materialIndex;
+                    if (section.materialIndex == slot) {
+                        section.materialIndex = replacement;
+                    }
+                    section.materialIndex = renumber(section.materialIndex);
+                    changed = changed || section.materialIndex != was;
+                }
+                result.rewritten += changed ? 1 : 0;
+                return changed;
+            });
+        }
     }
 
     // --- the channels: they animated this slot, and die with it ---------------
@@ -1029,6 +1074,26 @@ void CheckMaterialReferencers(const Model& model, u32 modelIndex, Diagnostics& o
                           number(model.materialSlots.size()),
                       ElementRef(ElementKind::Node, static_cast<u32>(n)));
         });
+    }
+
+    // --- .m3 composite section -> materialSlots --------------------------------
+    for (const ProfileMaterialSet& set : model.profileSets) {
+        for (std::size_t m = 0; m < set.materials.size(); ++m) {
+            const auto* block = std::get_if<native::M3Material>(&set.materials[m].Native());
+            const auto* composite = block != nullptr ? std::get_if<native::M3Composite>(&block->body) : nullptr;
+            if (composite == nullptr) {
+                continue;
+            }
+            for (const native::M3CompositeSection& section : composite->sections) {
+                if (section.materialIndex < model.materialSlots.size()) {
+                    continue;
+                }
+                out.error(DiagCode::IndexOutOfRange,
+                          "composite section names material slot " + number(section.materialIndex) + " of " +
+                              number(model.materialSlots.size()),
+                          ElementRef(ElementKind::Material, static_cast<u32>(m)), set.profile);
+            }
+        }
     }
 
     // --- AnimChannel -> target.material ---------------------------------------

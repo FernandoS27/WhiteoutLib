@@ -496,7 +496,8 @@ struct M3ImportOptions {
     /// projector that is its bone's only child becomes that bone: one node,
     /// where the bone was, with the bone's keys, bind and setups (its billboard,
     /// its shadow box). A bone that skins, gates a draw or carries physics, an
-    /// IK joint or a turret stays a bone.
+    /// IK joint or a turret stays a bone. A leaf `Evt_` bone that fires its own
+    /// event becomes an event object (`EventPayload::sc2Event`), bone kept.
     bool foldRecordBones = false;
     /// A division becomes one mesh per material and visibility gate: the
     /// regions that share both draw as one mesh of one section. The cloth

@@ -324,6 +324,15 @@ std::string SlotName(std::size_t materialMapIndex) {
     return "material_" + std::to_string(materialMapIndex);
 }
 
+/// The UV pair a region reads its vertices at (REGN v5).
+struct RegionUvPair {
+    f32 scale = m3::kStockUvSpan;
+    f32 offset = 0.0f;
+    bool stock() const {
+        return scale == m3::kStockUvSpan && offset == 0.0f;
+    }
+};
+
 /// One vertex of the `.m3` blob, as the parser reads it back.
 ///
 /// The layout is not declared anywhere in the file — it is derived from
@@ -346,9 +355,11 @@ struct M3VertexEncoder {
         stride = kBaseSize + (hasColor ? 4 : 0) + uvCount * 4 + 4;
     }
 
+    using UvPair = RegionUvPair;
+
     void push(const Vector3f& position, const Vector3f& normal, const Vector4f& tangent,
               const std::array<Vector2f, kMaxUvSets>& uvs, const std::array<u8, 4>& color,
-              const std::array<u8, 4>& boneIndices, const std::array<u8, 4>& boneWeights) {
+              const std::array<u8, 4>& boneIndices, const std::array<u8, 4>& boneWeights, UvPair pair = {}) {
         const std::size_t base = data.size();
         data.resize(base + stride, 0);
         u8* out = data.data() + base;
@@ -367,7 +378,11 @@ struct M3VertexEncoder {
             at += 4;
         }
         for (std::size_t set = 0; set < uvCount; ++set) {
-            m3::EncodeStockUv(out + at, uvs[set]);
+            if (pair.stock()) {
+                m3::EncodeStockUv(out + at, uvs[set]);
+            } else {
+                m3::EncodeRegionUv(out + at, uvs[set], pair.scale, pair.offset);
+            }
             at += 4;
         }
         m3::EncodeTangent(out + stride - 4, Vector3f{tangent.x, tangent.y, tangent.z});
@@ -461,6 +476,19 @@ Record RecordOf(const Mirror& mirror) {
     Record record;
     CopyFromNative(mirror, record);
     record.setVersion(static_cast<i32>(mirror.sourceVersion));
+    return record;
+}
+
+/// As `RecordOf`, for a kind no shipped file holds at v0 (`LITE` is v7 on all
+/// 783 sampled, `SSGS` v1 on all 1,009): a mirror stating 0 is one the editor
+/// made, and goes out at the writer's current version, not as a v0 chunk.
+template <class Record, class Mirror>
+Record MadeRecordOf(const Mirror& mirror) {
+    if (mirror.sourceVersion != 0) {
+        return RecordOf<Record>(mirror);
+    }
+    Record record;
+    CopyFromNative(mirror, record);
     return record;
 }
 
@@ -876,22 +904,14 @@ bool FoldsIntoBone(NodeKind kind) {
 /// keeps its kind and payload; an attachment and a camera keep the name the
 /// game finds them by, the rest take the bone's over the import's numbered
 /// one. Returns how many folded.
-u32 FoldRecordBones(Document& document, u32 modelIndex, Diagnostics& out) {
-    Model& model = document.models[modelIndex];
-    NodeTree& tree = model.nodes;
-    const u32 count = tree.size();
-    std::vector<u32> children(count, 0);
-    for (const Node& node : tree.nodes) {
-        if (node.parent < count) {
-            ++children[node.parent];
-        }
-    }
-    // What keeps a bone a bone: anything but its own keys, its bounds and the
-    // events it fires, which the record takes over with it.
+/// What keeps each of @p model's bones a bone: anything but its own keys, its
+/// bounds and the events it fires -- it skins, roots a region, gates a draw, or
+/// carries a stage or physics.
+std::vector<u8> HeldBones(const Model& model) {
+    const u32 count = model.nodes.size();
     std::vector<u8> held(count, 0);
-    const NodeTree& view = tree;
-    ForEachNodeReference(view, std::span<const Mesh>(model.meshes), &std::as_const(model.animChannels),
-                         &std::as_const(model.poseStages), &std::as_const(model.physics), std::span<const Clip>(),
+    ForEachNodeReference(model.nodes, std::span<const Mesh>(model.meshes), &model.animChannels, &model.poseStages,
+                         &model.physics, std::span<const Clip>(),
                          [&](NodeReference row, const u32& node, u32, u32) {
                              switch (row) {
                              case NodeReference::Channel:
@@ -906,6 +926,21 @@ u32 FoldRecordBones(Document& document, u32 modelIndex, Diagnostics& out) {
                                  }
                              }
                          });
+    return held;
+}
+
+u32 FoldRecordBones(Document& document, u32 modelIndex, Diagnostics& out) {
+    Model& model = document.models[modelIndex];
+    NodeTree& tree = model.nodes;
+    const u32 count = tree.size();
+    std::vector<u32> children(count, 0);
+    for (const Node& node : tree.nodes) {
+        if (node.parent < count) {
+            ++children[node.parent];
+        }
+    }
+    // The record takes the bone's keys, bounds and events over with it.
+    const std::vector<u8> held = HeldBones(model);
     std::vector<std::vector<std::pair<Channel, u32>>> keyed(count);
     for (const AnimChannel& channel : model.animChannels.channels) {
         if (channel.target.kind == TrackTarget::Kind::Node && channel.target.node < count) {
@@ -1000,6 +1035,62 @@ u32 FoldRecordBones(Document& document, u32 modelIndex, Diagnostics& out) {
         }
     }
     return folded;
+}
+
+/// `M3ImportOptions::foldRecordBones`' event half on model @p modelIndex: a
+/// leaf bone named `Evt_<event>[ ...]` that fires that event alone, with one
+/// option, becomes an event object -- what every shipped event bone is. It
+/// keeps its place, its keys and its bone (`kNodeM3Bone`); a bone that skins or
+/// carries anything else stays a bone. Returns how many became events.
+u32 EventBones(Document& document, u32 modelIndex) {
+    Model& model = document.models[modelIndex];
+    NodeTree& tree = model.nodes;
+    const u32 count = tree.size();
+    std::vector<u32> children(count, 0);
+    for (const Node& node : tree.nodes) {
+        if (node.parent < count) {
+            ++children[node.parent];
+        }
+    }
+    const std::vector<u8> held = HeldBones(model);
+    u32 made = 0;
+    for (u32 n = 0; n < count; ++n) {
+        Node& node = tree.nodes[n];
+        const std::string fired = node.name.substr(0, node.name.find(' '));
+        if (node.kind != NodeKind::Bone || children[n] != 0 || held[n] != 0 || fired.size() <= 4 ||
+            fired.compare(0, 4, "Evt_") != 0 || fired == "Evt_SeqEnd") {
+            continue;
+        }
+        // What its keys fire, which an `.m3a` may bring later instead, and
+        // whether they all sit at the origin.
+        bool agrees = true;
+        bool atOrigin = true;
+        const ClipEvent* first = nullptr;
+        for (const Clip& clip : document.clips) {
+            for (const ClipEvent& event : clip.events) {
+                if (clip.model != modelIndex || event.node != n) {
+                    continue;
+                }
+                first = first != nullptr ? first : &event;
+                agrees = agrees && event.name == fired && event.option == first->option;
+                atOrigin = atOrigin && IsIdentityFrame(event.transform);
+            }
+        }
+        if (!agrees) {
+            continue;
+        }
+        EventPayload payload;
+        payload.sc2Event = fired;
+        payload.sc2Option = first != nullptr ? first->option : std::string();
+        node.kind = NodeKind::Event;
+        node.payload = std::move(payload);
+        node.native.set(kNodeM3Bone, 1);
+        if (first != nullptr && atOrigin) {
+            node.native.set(kNodeM3EventAtOrigin, 1);
+        }
+        ++made;
+    }
+    return made;
 }
 
 } // namespace
@@ -1500,6 +1591,7 @@ Result<Document> M3Converter::fromM3(const m3::Model& source, ProfileId profileO
     // Last, over the keys the animation import declared on the bones.
     if (options.foldRecordBones) {
         FoldRecordBones(document, modelIndex, diagnostics);
+        EventBones(document, modelIndex);
     }
 
     result.value = std::move(document);
@@ -1526,6 +1618,10 @@ Result<m3::Model> M3Converter::toM3(const Document& document, ProfileId profile,
     // one chunk version the caller has always chosen, because it is also how
     // `ProfileForVersion` decides which game a file came from.
     out.setVersion(static_cast<i32>(targetVersion != 0 ? targetVersion : ExportVersionFor(profile)));
+    // No tight hit test until a node states one. Bone 0xFFFF is the game's
+    // "none" (1,338 of 1,500 shipped models), which sends its tight test to the
+    // drawn mesh; the struct's bone 0 was a zero sphere nothing hits.
+    out.tightHitTestObject.boneIndex = 0xFFFFu;
     if (document.models.empty()) {
         result.value = std::move(out);
         return result;
@@ -1755,6 +1851,13 @@ Result<m3::Model> M3Converter::toM3(const Document& document, ProfileId profile,
         case NodeKind::Projector:
             carries = !identityLocal(node) || keyedTransform[n];
             break;
+        // A StarCraft II event object fires from a bone of its own, as every
+        // shipped one does; another game's fires from its nearest bone.
+        case NodeKind::Event: {
+            const auto* event = std::get_if<EventPayload>(&node.payload);
+            carries = event != nullptr && !event->sc2Event.empty();
+            break;
+        }
         default:
             break;
         }
@@ -1765,15 +1868,20 @@ Result<m3::Model> M3Converter::toM3(const Document& document, ProfileId profile,
     }
     // The nearest ancestor that owns a bone -- a parent that stayed boneless
     // (an event node, say) must not re-root its children.
+    // Bounded: a damaged document's parent past the table, or a loop of nodes
+    // with no bone, ends the walk rather than reading past it or spinning.
     const auto nearestBone = [&](std::size_t n) -> u32 {
-        for (u32 p = model.nodes.nodes[n].parent; p != kInvalidNode;
-             p = model.nodes.nodes[p].parent) {
+        std::size_t steps = 0;
+        for (u32 p = model.nodes.nodes[n].parent; p < model.nodes.size() && steps <= model.nodes.size();
+             p = model.nodes.nodes[p].parent, ++steps) {
             if (p < boneOf.size() && boneOf[p] != 0xFFFFu) {
                 return boneOf[p];
             }
         }
         return 0xFFFFu;
     };
+    // Skin influences on such a node, sent to `nearestBone` (the meshes below).
+    u32 influencesRedirected = 0;
     for (std::size_t n = 0; n < model.nodes.size(); ++n) {
         if (boneOf[n] == 0xFFFFu) {
             continue;
@@ -1788,10 +1896,12 @@ Result<m3::Model> M3Converter::toM3(const Document& document, ProfileId profile,
         m3::Bone bone;
         // A bone with no name still names one: shipped files spell it as the
         // lone terminator, and an empty string is written as no name at all.
-        // A folded record's bone keeps its own name where the record's differs.
-        const std::string& boneName = node.native.text(kNodeM3BoneName).empty()
-                                          ? node.name
-                                          : node.native.text(kNodeM3BoneName);
+        // A folded record's bone keeps its own name where the record's differs,
+        // and an event object's bone starts with its event.
+        const auto* event = std::get_if<EventPayload>(&node.payload);
+        const std::string boneName = !node.native.text(kNodeM3BoneName).empty() ? node.native.text(kNodeM3BoneName)
+                                     : event != nullptr ? Sc2EventBoneName(node.name, *event)
+                                                        : node.name;
         bone.name = boneName.empty() ? std::string(1, '\0') : boneName;
         bone.flags = FromNodeFlags(node.flags, static_cast<u32>(node.native.value("m3FlagBits")));
         // A `ModelSpace` node's local is its world (`NodeTree::worldBind` stops
@@ -1939,6 +2049,12 @@ Result<m3::Model> M3Converter::toM3(const Document& document, ProfileId profile,
             case NodeKind::ForceField:
             case NodeKind::VertexWarp:
                 return true;
+            case NodeKind::CollisionShape: {
+                // A fuzzy hit test; a tight one on no bone states none.
+                const auto* collision = std::get_if<CollisionPayload>(&node.payload);
+                return collision != nullptr && collision->shape.sc2 &&
+                       collision->shape.hitTest == Sc2HitTest::Fuzzy;
+            }
             default:
                 return node.sc2ShadowBox.has_value();
             }
@@ -2354,12 +2470,26 @@ Result<m3::Model> M3Converter::toM3(const Document& document, ProfileId profile,
             if (payload == nullptr || payload->shape.hitTest == Sc2HitTest::None || !payload->shape.sc2) {
                 break;
             }
-            m3::HitTestShape shape = RecordOf<m3::HitTestShape>(*payload->shape.sc2);
+            m3::HitTestShape shape = MadeRecordOf<m3::HitTestShape>(*payload->shape.sc2);
+            if (payload->shape.hitTest != Sc2HitTest::Tight) {
+                // The game tests a fuzzy shape on its bone: one on no bone
+                // rides the still root, as every other record does.
+                shape.boneIndex = static_cast<u16>(boneOrOrigin(parentBone));
+                out.fuzzyHitTestObjects.push_back(std::move(shape));
+                break;
+            }
             // 0xFFFF is the unset tight shape's own "no bone".
             shape.boneIndex = static_cast<u16>(parentBone);
-            if (payload->shape.hitTest == Sc2HitTest::Tight) {
+            // `MODL` holds one tight shape. One on no bone states none (the
+            // import's for a model without), so any other takes the slot; of
+            // two on bones the first keeps it and the next is tested fuzzy.
+            if (out.tightHitTestObject.boneIndex == 0xFFFFu) {
                 out.tightHitTestObject = std::move(shape);
-            } else {
+            } else if (shape.boneIndex != 0xFFFFu) {
+                diagnostics.warn(DiagCode::LossyKindConversion,
+                                 "hit test '" + node.name +
+                                     "' is a second tight one; the model holds one, so it is written fuzzy",
+                                 ElementRef(ElementKind::Node, static_cast<u32>(n)), profile);
                 out.fuzzyHitTestObjects.push_back(std::move(shape));
             }
             break;
@@ -2368,15 +2498,18 @@ Result<m3::Model> M3Converter::toM3(const Document& document, ProfileId profile,
             const auto* read = std::get_if<LightPayload>(&node.payload);
             // The record as read when there is one; the fields the document
             // edits go over it.
-            m3::Light light = read != nullptr && read->sc2 ? RecordOf<m3::Light>(*read->sc2) : m3::Light{};
+            m3::Light light = read != nullptr && read->sc2 ? MadeRecordOf<m3::Light>(*read->sc2) : m3::Light{};
             light.boneIndex = static_cast<u16>(boneOrOrigin(parentBone));
-            // Every shipped light states LightOpaque (0x08 on 1,440 of 1,440,
-            // Blizzard's two War3_* lights included), so a light no `.m3`
-            // authored states it too.
-            light.flags = static_cast<m3::LightFlag>(
-                node.native.find("m3LightFlags") != nullptr
-                    ? static_cast<u32>(node.native.value("m3LightFlags"))
-                    : static_cast<u32>(m3::LightFlag::LightOpaque));
+            // The record's flags are the ones the editor edits. Without one,
+            // the import's copy of them; without that, LightOpaque, which
+            // every shipped light states (0x08 on 1,440 of 1,440, Blizzard's
+            // two War3_* lights included).
+            if (read == nullptr || !read->sc2) {
+                light.flags = static_cast<m3::LightFlag>(
+                    node.native.find("m3LightFlags") != nullptr
+                        ? static_cast<u32>(node.native.value("m3LightFlags"))
+                        : static_cast<u32>(m3::LightFlag::LightOpaque));
+            }
             if (const auto* payload = std::get_if<LightPayload>(&node.payload)) {
                 switch (payload->kind) {
                 case LightKind::Spot:
@@ -3229,6 +3362,30 @@ Result<m3::Model> M3Converter::toM3(const Document& document, ProfileId profile,
                                      ElementRef(ElementKind::Mesh, static_cast<u32>(m)), profile);
                 }
 
+                // The stock pair spans [-16, 16); a region whose UVs leave it (a
+                // texture tiled past 16 times) reads its own, centred on them,
+                // where the stock one clamped them.
+                M3VertexEncoder::UvPair uvPair;
+                {
+                    f32 lo = 0.0f;
+                    f32 hi = 0.0f;
+                    for (const u32 source : sourceOf) {
+                        for (std::size_t u = 0; u < uvCount; ++u) {
+                            if (source < uvSets[u].size()) {
+                                const Vector2f& uv = uvSets[u][source];
+                                lo = (std::min)({lo, uv.x, uv.y});
+                                hi = (std::max)({hi, uv.x, uv.y});
+                            }
+                        }
+                    }
+                    if (lo < -m3::kStockUvSpan || hi >= m3::kStockUvSpan) {
+                        uvPair.offset = 0.5f * (lo + hi);
+                        uvPair.scale = 0.5f * (hi - lo);
+                        region.uvScale = uvPair.scale;
+                        region.uvOffset = uvPair.offset;
+                    }
+                }
+
                 bool rigid = true;
                 WrittenGeosetSkin writtenSkin;
                 for (u32 source : sourceOf) {
@@ -3244,7 +3401,14 @@ Result<m3::Model> M3Converter::toM3(const Document& document, ProfileId profile,
                             continue;
                         }
                         const u32 node = boneIndices[source][k];
-                        const u32 bone = node < boneOf.size() ? boneOf[node] : 0xFFFFu;
+                        u32 bone = node < boneOf.size() ? boneOf[node] : 0xFFFFu;
+                        // A node with no bone of its own (an identity attachment,
+                        // an event) moves with the nearest bone above it; dropped,
+                        // its vertices lost that weight, or all of it.
+                        if (bone == 0xFFFFu && node < model.nodes.size()) {
+                            bone = nearestBone(node);
+                            influencesRedirected += bone != 0xFFFFu ? 1u : 0u;
+                        }
                         if (bone == 0xFFFFu) {
                             continue;
                         }
@@ -3320,7 +3484,7 @@ Result<m3::Model> M3Converter::toM3(const Document& document, ProfileId profile,
                     encoder.push(Unrebase(positions[source]),
                                  source < normals.size() ? Unrebase(normals[source])
                                                          : Vector3f{0, 0, 1},
-                                 tangent, uvs, color, indices, weights);
+                                 tangent, uvs, color, indices, weights, uvPair);
                 }
                 region.vertexCount = static_cast<u32>(sourceOf.size());
                 // One weight pair where no vertex blends: all 730 shipped regions whose
@@ -3672,6 +3836,24 @@ Result<m3::Model> M3Converter::toM3(const Document& document, ProfileId profile,
     // D3DERR_INVALIDCALL, so the mesh is there, bound to nothing, and the
     // viewport stays black.
     division.instances = 1;
+    if (influencesRedirected != 0) {
+        diagnostics.info(DiagCode::RigConventionChanged,
+                         std::to_string(influencesRedirected) +
+                             " skin influence(s) named a node with no bone of its own; they ride the nearest "
+                             "bone above it",
+                         ElementRef(ElementKind::Document, 0), profile);
+    }
+    // A region names its first lookup entry and a batch its region in a u16:
+    // past that the indices would wrap onto other regions' bones and faces.
+    constexpr std::size_t kU16Indices = 0x10000;
+    if (division.regions.size() > kU16Indices || out.boneLookup.size() > kU16Indices) {
+        diagnostics.error(DiagCode::IndexWidthExceeded,
+                          "the model needs " + std::to_string(division.regions.size()) + " regions and " +
+                              std::to_string(out.boneLookup.size()) +
+                              " bone lookup entries; an .m3 indexes 65,536 of each",
+                          ElementRef(ElementKind::Document, 0), profile);
+        return result;
+    }
     out.divisions.push_back(std::move(division));
 
     // Last, because the gate bones the material pass raises are bones too.

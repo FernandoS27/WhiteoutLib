@@ -235,6 +235,19 @@ TEST_CASE("wem an event is written under the name its payload spells", "[wem][no
     CHECK(EventObjectName(makeNode("SNDxAHEA", NodeKind::Bone, kInvalidNode, Vector3f{0, 0, 0})) == "SNDxAHEA");
 }
 
+TEST_CASE("wem a StarCraft II event's bone starts with its event", "[wem][nodes]") {
+    EventPayload event;
+    // Another game's event, or none said: the node's name.
+    CHECK(Sc2EventBoneName("Left foot", event) == "Left foot");
+    event.sc2Event = "Evt_Sound";
+    CHECK(Sc2EventBoneName("Evt_Sound", event) == "Evt_Sound");
+    CHECK(Sc2EventBoneName("Evt_Sound 01", event) == "Evt_Sound 01");
+    CHECK(Sc2EventBoneName("Left foot", event) == "Evt_Sound Left foot");
+    // Begun with the event but not apart from it, and empty.
+    CHECK(Sc2EventBoneName("Evt_Sounds", event) == "Evt_Sound Evt_Sounds");
+    CHECK(Sc2EventBoneName("", event) == "Evt_Sound");
+}
+
 TEST_CASE("wem node visitation dispatches per kind", "[wem][nodes]") {
     NodeTree tree = makeRig();
 

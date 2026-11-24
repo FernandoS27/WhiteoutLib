@@ -16,6 +16,7 @@
 
 #include <whiteout/models/wem/anim/clip.h>
 #include <whiteout/models/wem/anim/curves.h>
+#include <whiteout/models/wem/native/m3_native.h>
 
 #include "../materials/m3_core.h"
 #include "m3_track_sink.h"
@@ -256,6 +257,28 @@ ClipEvent EventOf(const m3::Event& event, f32 time, u32 node) {
     out.unknown = event.unknown;
     out.rtt = event.rttChannelIndex;
     return out;
+}
+
+/// The node of @p target an `.m3a` event key on @p bone fires at. The `.m3a`
+/// numbers bones of its own, found in the model by name: a death ragdoll's
+/// `Evt_Simulate` is its bone 19 and the model's 15. A key whose bone the
+/// model lacks fires at none; a file that names no bones keeps the index.
+u32 ExternalBoneNode(const m3::Model& external, const Model& target, u16 bone) {
+    if (bone == kNoBone) {
+        return kInvalidNode;
+    }
+    if (bone >= external.bones.size()) {
+        return bone < target.nodes.size() ? bone : kInvalidNode;
+    }
+    const std::string name = TrimEventText(external.bones[bone].name);
+    for (u32 n = 0; n < target.nodes.size(); ++n) {
+        const Node& node = target.nodes.nodes[n];
+        const std::string& boneName = node.native.text(kNodeM3BoneName);
+        if ((boneName.empty() ? node.name : boneName) == name) {
+            return n;
+        }
+    }
+    return kInvalidNode;
 }
 
 /// The name a container crosses under. Formats with no container of their own
@@ -1309,19 +1332,25 @@ u32 Merge(const m3::Model& external, Document& document, u32 model, Diagnostics&
             flag.empty = stc.animIds.empty();
 
             for (std::size_t j = 0; j < stc.animIds.size() && j < stc.animRefs.size(); ++j) {
-                // The events, which an external file carries as the model's do:
-                // its bones are the model's, which import first.
+                // The events, which an external file carries as the model's do.
                 if (SlotOf(stc.animRefs[j]) == kSdev) {
                     const u32 block = BlockOf(stc.animRefs[j]);
                     if (block < stc.sdev.size()) {
                         const auto& keys = stc.sdev[block];
                         for (std::size_t k = 0; k < keys.timestamps.size() && k < keys.keys.size(); ++k) {
                             const m3::Event& event = keys.keys[k];
-                            clip.events.push_back(EventOf(
-                                event, Seconds(static_cast<f32>(keys.timestamps[k]) - origin),
-                                event.boneIndex != kNoBone && event.boneIndex < target.nodes.size()
-                                    ? static_cast<u32>(event.boneIndex)
-                                    : kInvalidNode));
+                            const u32 node = ExternalBoneNode(external, target, event.boneIndex);
+                            clip.events.push_back(
+                                EventOf(event, Seconds(static_cast<f32>(keys.timestamps[k]) - origin), node));
+                            // An event object the model fires nowhere takes the
+                            // option its keys here fire.
+                            if (node < target.nodes.size()) {
+                                auto* object = std::get_if<EventPayload>(&target.nodes.nodes[node].payload);
+                                if (object != nullptr && object->sc2Event == clip.events.back().name &&
+                                    object->sc2Option.empty()) {
+                                    object->sc2Option = clip.events.back().option;
+                                }
+                            }
                         }
                     }
                     if (stc.animIds[j] != kEventStreamAnimId) {
@@ -1533,6 +1562,14 @@ void UvCompose(const f32 t[3], const f32 q[4], const f32 s[3], f32& angle, Vecto
     offset = Vector2f{-t[0], -t[1]};
 }
 
+/// How long a clip plays in the file. A looping clip of no length (a global
+/// sequence or loop of 0 ms, held at its first instant) gets one tick: the game
+/// wraps a looping sequence on its length, and a length of 0 is no wrap at all.
+f32 WrittenDuration(const Clip& clip) {
+    constexpr f32 kOneTick = 0.001f;
+    return clip.looping && clip.duration <= 0.0f ? kOneTick : clip.duration;
+}
+
 class Exporter {
 public:
     Exporter(const Document& document, u32 modelIndex, const ExportContext& context, m3::Model& out,
@@ -1543,6 +1580,21 @@ public:
     void run() {
         buildMaterialOrdinals();
         nameEmitterRefs();
+        // One AnimRef serves every sequence, and a clip that moves a channel
+        // makes it linear for all (`m3_sink::Wiring`): the channels some clip
+        // moves, whose stepped tracks elsewhere then hold by keys.
+        for (const Clip& clip : document_.clips) {
+            if (clip.model != modelIndex_) {
+                continue;
+            }
+            for (const SubTrackContainer& container : clip.containers) {
+                for (const SubTrack& track : container.subTracks) {
+                    if (track.interp != Interpolation::Step) {
+                        movingChannels_.insert(track.channel);
+                    }
+                }
+            }
+        }
         if (map_ != nullptr) {
             map_->clipSequence.assign(document_.clips.size(), kInvalidIndex);
             map_->sequenceStc.clear();
@@ -1645,19 +1697,26 @@ private:
         SubTrack track;
     };
 
-    /// The container's section colour tracks a tint carrier reads
-    /// (`sectionColorLayers`), widened to the RGBA its SDCC stream holds: the
-    /// colour at each key, opaque, and linear where the source was smooth.
+    /// The container's RGB colour tracks a layer's colour reads -- a section's
+    /// a tint carrier reads (`sectionColorLayers`), and a whole material's the
+    /// diffuse reads (`M2Color`) -- widened to the RGBA its SDCC stream holds:
+    /// the colour at each key, opaque, and linear where the source was smooth.
+    /// Left RGB, it went out as an SD3V block the colour AnimRef never reads.
     std::vector<ConvertedTrack> convertTintTracks(const SubTrackContainer& source,
                                                   std::set<u32>& consumed) {
         std::vector<ConvertedTrack> out;
         for (const SubTrack& track : source.subTracks) {
             const AnimChannel* channel = model_.animChannels.find(track.channel);
-            if (channel == nullptr || channel->target.kind != TrackTarget::Kind::Section ||
-                channel->target.channel != Channel::Color ||
-                channel->valueType != geom::AttrType::F32x3 ||
-                context_.sectionColorLayers.count(channel->id) == 0 ||
-                !track.wellSized(channel->valueType)) {
+            if (channel == nullptr || channel->target.channel != Channel::Color ||
+                channel->valueType != geom::AttrType::F32x3 || !track.wellSized(channel->valueType)) {
+                continue;
+            }
+            const bool sectionTint = channel->target.kind == TrackTarget::Kind::Section &&
+                                     context_.sectionColorLayers.count(channel->id) != 0;
+            const bool materialTint = channel->target.kind == TrackTarget::Kind::MaterialLayer &&
+                                      channel->target.sub == kWholeMaterial &&
+                                      channel->target.material.profile == profile();
+            if (!sectionTint && !materialTint) {
                 continue;
             }
             consumed.insert(channel->id);
@@ -1863,7 +1922,7 @@ private:
         sequence.blendTime = static_cast<u32>(clip.native.value("blendTime", 100));
         const i32 origin = static_cast<i32>(clip.native.value("startFrame", 0));
         sequence.startFrame = static_cast<u32>(origin);
-        sequence.endFrame = static_cast<u32>(origin + Ticks(clip.duration));
+        sequence.endFrame = static_cast<u32>(origin + Ticks(WrittenDuration(clip)));
         sequence.bounds = UnrebaseExtent(HasExtent(clip.bounds) ? clip.bounds : model_.bounds);
 
         m3::AnimationGroup group;
@@ -2015,14 +2074,33 @@ private:
                                   ElementRef(ElementKind::Track, channel->id), profile());
                 continue;
             }
+            // Warcraft III holds an integer key whatever its track says
+            // (`EvaluateTrackU32`), and WEM reads every one so; StarCraft II
+            // interpolates one a linear AnimRef names, which slid a flipbook
+            // saved Linear through its cells.
+            SubTrack held;
+            const SubTrack* keys = &track;
+            if (channel->valueType == geom::AttrType::U32 && clip.readRule != ReadRule::Sc2 &&
+                track.interp == Interpolation::Linear) {
+                held = track;
+                held.interp = Interpolation::Step;
+                keys = &held;
+            }
+            // A stepped track of a channel another clip moves plays under a
+            // linear AnimRef: its holds become keys, or it ramps.
+            if (keys->interp == Interpolation::Step && movingChannels_.count(channel->id) != 0 &&
+                !(channel->valueType == geom::AttrType::U32 && clip.readRule != ReadRule::Sc2)) {
+                held = m3_sink::HoldSteps(*keys);
+                keys = &held;
+            }
             const u32 animRef =
-                writeStream(stc, *channel, track, origin, clip, warcraft);
+                writeStream(stc, *channel, *keys, origin, clip, warcraft);
             if (animRef == kInvalidIndex) {
                 continue;
             }
             stc.animIds.push_back(exportId(channel->id));
             stc.animRefs.push_back(animRef);
-            wireAnimRef(*channel, track);
+            wireAnimRef(*channel, *keys);
         }
 
         for (const ConvertedTrack& entry : convertedUv) {
@@ -2117,7 +2195,7 @@ private:
     /// says the clip is a Warcraft III window (`WarcraftWindow`).
     u32 writeStream(m3::SubTrackContainer& stc, const AnimChannel& channel, const SubTrack& track,
                     i32 origin, const Clip& clip, bool warcraft) {
-        const f32 duration = clip.duration;
+        const f32 duration = WrittenDuration(clip);
         m3_sink::StreamSpec spec;
         spec.rule = clip.readRule;
         spec.looping = clip.looping;
@@ -2148,7 +2226,7 @@ private:
         for (const f32 time : track.times) {
             stamps.push_back(origin + Ticks(time));
         }
-        const u32 endFrame = static_cast<u32>(origin + Ticks(clip.duration));
+        const u32 endFrame = static_cast<u32>(origin + Ticks(WrittenDuration(clip)));
         const auto put = [&](auto& blocks, auto&& value) -> u32 {
             using Block = typename std::decay_t<decltype(blocks)>::value_type;
             Block block{};
@@ -2210,6 +2288,38 @@ private:
         }
     }
 
+    /// A StarCraft II event object's key: what the object fires, where its
+    /// bone rests. The game places the event by the key's matrix alone, never
+    /// by its bone, so the Art Tools write the bone's rest there (the inverse
+    /// of its IREF); a matrix read that still says so is kept as read, and an
+    /// object the file kept at the origin stays there.
+    void placeEventObject(m3::Event& key, const ClipEvent& event) const {
+        if (event.node >= model_.nodes.size()) {
+            return;
+        }
+        const Node& node = model_.nodes.nodes[event.node];
+        const auto* object = std::get_if<EventPayload>(&node.payload);
+        if (object == nullptr || object->sc2Event.empty()) {
+            return;
+        }
+        key.name = object->sc2Event;
+        key.optionString = object->sc2Option;
+        if (node.native.find(kNodeM3EventAtOrigin) != nullptr || key.boneIndex >= out_.initialReference.size()) {
+            return;
+        }
+        const Matrix44f rest = Matrix44f::inverse(out_.initialReference[key.boneIndex].matrix);
+        constexpr f32 kSameRest = 1e-4f;
+        for (int r = 0; r < 4; ++r) {
+            for (int c = 0; c < 4; ++c) {
+                if (std::abs(event.transform.data[r][c] - rest.data[r][c]) >
+                    kSameRest * std::max(1.0f, std::abs(rest.data[r][c]))) {
+                    key.transform = rest;
+                    return;
+                }
+            }
+        }
+    }
+
     u32 writeEvents(m3::SubTrackContainer& stc, const Clip& clip, i32 origin) {
         m3::AnimBlock<m3::Event> entry;
         // An `.m3` that made the round trip brings its own end marker back as
@@ -2230,7 +2340,10 @@ private:
             key.optionString = event.option;
             key.transform = event.transform;
             key.extraParameter = event.extra;
-            key.unknown = event.unknown;
+            // The game caches the event's id here for a name it knows and
+            // keeps what the file says for one it does not: 0 there fires
+            // `Evt_Fade`, a screen fade. Every shipped key says -1.
+            key.unknown = 0xFFFFFFFFu;
             key.rttChannelIndex = event.rtt;
             // The node is a bone here, because that is what an `.m3` event
             // names — the kind is not fixed across formats, and this is the one
@@ -2247,7 +2360,10 @@ private:
                     key.boneIndex = static_cast<u16>(context_.nodeBone[event.node]);
                 }
             }
-            entry.timestamps.push_back(origin + Ticks(event.time));
+            placeEventObject(key, event);
+            // Inside the sequence: a World of Warcraft event may key past its
+            // end, and one there the game never reaches.
+            entry.timestamps.push_back(origin + Ticks(std::clamp(event.time, 0.0f, WrittenDuration(clip))));
             entry.keys.push_back(std::move(key));
         }
         if (!ended) {
@@ -2256,7 +2372,7 @@ private:
             end.eventType = kSequenceEndType;
             end.boneIndex = kNoBone;
             end.unknown = 0xFFFFFFFFu;
-            entry.timestamps.push_back(origin + Ticks(clip.duration));
+            entry.timestamps.push_back(origin + Ticks(WrittenDuration(clip)));
             entry.keys.push_back(std::move(end));
         }
         // The game walks the keys in order, so they go by time whatever order
@@ -2276,6 +2392,11 @@ private:
         for (const std::size_t i : order) {
             times.push_back(entry.timestamps[i]);
             keys.push_back(std::move(entry.keys[i]));
+        }
+        // A round-trip end marker may sit a frame short of the end; nothing
+        // keys after it, or the block runs backwards.
+        for (i32& time : times) {
+            time = (std::min)(time, times.back());
         }
         entry.timestamps = std::move(times);
         entry.keys = std::move(keys);
@@ -2793,9 +2914,17 @@ private:
 
             if (channel.target.kind == TrackTarget::Kind::MaterialLayer) {
                 switch (channel.target.channel) {
-                case Channel::Alpha:
+                case Channel::Alpha: {
+                    // The base stage's weight fades through its carrier above;
+                    // the mask that stage planted (`exportCombiners`) would
+                    // square it, and bind a gated weight's flag block to a float.
+                    const std::size_t base = section.ordinalBase + static_cast<std::size_t>(m3_core::StandardLayer::Diffuse);
+                    if (!native && base < ordinals.size() && ordinals[base] == ordinal) {
+                        continue;
+                    }
                     wire(layer->mapAlpha);
                     continue;
+                }
                 case Channel::Color:
                     wire(layer->color);
                     continue;
@@ -3029,6 +3158,8 @@ private:
     std::set<u32> cameraDropped_;
     /// Channels some clip interpolates, so no clip may leave them stepped.
     m3_sink::Wiring wiring_;
+    /// The channels some clip of the model moves (`run`).
+    std::set<u32> movingChannels_;
 };
 
 } // namespace

@@ -6,6 +6,7 @@
 #include <bit>
 #include <cstring>
 #include <optional>
+#include <type_traits>
 #include <variant>
 
 #include "whiteout/models/wem/anim/mdx_uv.h"
@@ -13,6 +14,8 @@
 #include "whiteout/models/wem/native/mdx_bag.h"
 #include "whiteout/models/wem/native/mdx_native.h"
 #include "whiteout/models/wem/physics/switch_rule.h"
+
+#include "../nodes/sc2_emitter_refs.h"
 
 namespace whiteout {
 namespace models {
@@ -96,6 +99,66 @@ std::optional<f32> EmitterStatic(const Node& node, u32 sub) {
         default: return std::nullopt;
         }
     }
+    return std::nullopt;
+}
+
+/// One StarCraft II property's rest as @p type's bytes; nothing where the
+/// sizes part. A flag keyed as a float reads 0 or 1, as the import's does.
+template <class T>
+std::optional<std::vector<u8>> Sc2RestBytes(const Sc2Property<T>& property, geom::AttrType type) {
+    std::vector<u8> bytes;
+    if constexpr (std::is_same_v<T, u32>)
+        bytes = type == geom::AttrType::F32 ? Bytes(property.initValue != 0 ? 1.0f : 0.0f) : Bytes(property.initValue);
+    else
+        bytes = Bytes(property.initValue);
+    if (bytes.size() != geom::AttrTypeSize(type))
+        return std::nullopt;
+    return bytes;
+}
+
+/// A StarCraft II emitter's property where no clip keys it: the payload's
+/// `initValue`, which `toM3` writes as the AnimRef's whatever the channel
+/// holds (`m3_emitters`), so a form edit and a property never keyed rest
+/// where the game does.
+std::optional<std::vector<u8>> Sc2EmitterRest(const Node& node, u32 sub, geom::AttrType type) {
+    const u32 property = EmitterPropertyOf(sub);
+    const u32 element = EmitterElementOf(sub);
+#define WHITEOUT_REST(name, m3Field, wemField)                                                     \
+    case P::name:                                                                                  \
+        return Sc2RestBytes(payload.wemField, type);
+    if (const auto* particle = std::get_if<Sc2ParticleEmitterPayload>(&node.payload)) {
+        using P = Sc2ParticleProperty;
+        const Sc2ParticleEmitterPayload& payload = *particle;
+        switch (static_cast<P>(property)) {
+            WHITEOUT_SC2_PARTICLE_REFS(WHITEOUT_REST)
+        case P::SplinePoint:
+            if (element < payload.splinePoints.size())
+                return Sc2RestBytes(payload.splinePoints[element], type);
+            return std::nullopt;
+        default:
+            return std::nullopt;
+        }
+    }
+    if (const auto* ribbon = std::get_if<Sc2RibbonEmitterPayload>(&node.payload)) {
+        using P = Sc2RibbonProperty;
+        {
+            const Sc2RibbonEmitterPayload& payload = *ribbon;
+            switch (static_cast<P>(property)) {
+                WHITEOUT_SC2_RIBBON_REFS(WHITEOUT_REST)
+            default:
+                break;
+            }
+        }
+        if (element >= ribbon->splinePoints.size())
+            return std::nullopt;
+        const Sc2RibbonSplinePoint& payload = ribbon->splinePoints[element];
+        switch (static_cast<P>(property)) {
+            WHITEOUT_SC2_SPLINE_REFS(WHITEOUT_REST)
+        default:
+            return std::nullopt;
+        }
+    }
+#undef WHITEOUT_REST
     return std::nullopt;
 }
 
@@ -434,6 +497,10 @@ TrackRests StarCraftRests(const Document& document, u32 model, const TrackTarget
     if (target.kind == TrackTarget::Kind::Node && target.channel == Channel::Visibility) {
         return Same(AsType(type, VisibilityRest(source, target.node)));
     }
+    if (target.kind == TrackTarget::Kind::Node && target.channel == Channel::EmitterProperty &&
+        target.node < source.nodes.size())
+        if (std::optional<std::vector<u8>> rest = Sc2EmitterRest(source.nodes.nodes[target.node], target.sub, type))
+            return Same(std::move(*rest));
     // One rest: an STC that does not key a channel falls to the AnimRef's
     // `initValue`, which `toM3` writes from the channel's own where it has one
     // and from the static field where it does not.

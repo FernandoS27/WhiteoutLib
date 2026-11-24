@@ -34,13 +34,6 @@ std::string count_of(std::size_t n, const char* singular, const char* plural) {
     return std::to_string(n) + ' ' + (n == 1 ? singular : plural);
 }
 
-std::string materialLabel(const DataDrivenMaterial& material, std::size_t index) {
-    if (!material.materialName.empty()) {
-        return material.materialName;
-    }
-    return "MADD[" + std::to_string(index) + ']';
-}
-
 } // namespace
 
 u32 CurrentChunkVersion(u32 tag, u32 librarySupported, Engine engine) {
@@ -147,63 +140,34 @@ EngineConversion toStarCraft2(const Model& model, const StarCraft2ConversionOpti
     Model& dst = out.model;
 
     // The writer takes a chunk's version from its first element, so appended
-    // materials have to agree with the ones already there.
-    i32 standardVersion = HOTS_MAX_STANDARD_MATERIAL_VERSION;
-    if (!dst.standardMaterials.empty()) {
-        standardVersion = dst.standardMaterials.front().getVersion();
-        if (standardVersion < HOTS_MAX_STANDARD_MATERIAL_VERSION) {
-            out.lossy.push_back("converted materials written at the model's MAT_ v" +
-                                std::to_string(standardVersion) +
-                                "; normal-blend layers and blend factors are dropped");
-        }
+    // materials agree with the ones already there.
+    if (!dst.standardMaterials.empty() &&
+        dst.standardMaterials.front().getVersion() < HOTS_MAX_STANDARD_MATERIAL_VERSION) {
+        out.lossy.push_back("converted materials written at the model's MAT_ v" +
+                            std::to_string(dst.standardMaterials.front().getVersion()) +
+                            "; normal-blend layers and blend factors are dropped");
     }
 
-    std::vector<u32> standardIndexOf(dst.dataDrivenMaterials.size(), NO_DATA_DRIVEN_LINK);
-    std::vector<std::string> refused;
-
-    for (std::size_t i = 0; i < dst.dataDrivenMaterials.size(); ++i) {
-        const DataDrivenMaterial& source = dst.dataDrivenMaterials[i];
-        StandardMaterialConversion conversion = source.toStandardMaterial();
-        if (!conversion.converted && options.approximate) {
-            conversion = source.approximateStandardMaterial();
-        }
-
-        const std::string label = materialLabel(source, i);
-        if (!conversion.converted) {
-            refused.push_back(label + " (" + conversion.blocker + ')');
-            continue;
-        }
-        for (const std::string& reason : conversion.lossy) {
-            out.lossy.push_back(label + ": " + reason);
-        }
-
-        conversion.material.forceVersion(standardVersion);
-        standardIndexOf[i] = static_cast<u32>(dst.standardMaterials.size());
-        dst.standardMaterials.push_back(std::move(conversion.material));
-    }
-
-    if (!refused.empty()) {
-        out.blocker =
-            count_of(refused.size(), "data-driven material has", "data-driven materials have") +
-            " no StandardMaterial equivalent: ";
-        for (std::size_t i = 0; i < refused.size(); ++i) {
-            out.blocker += (i == 0 ? "" : ", ") + refused[i];
+    DataDrivenRestore restored = restoreDataDrivenMaterials(dst, options.approximate);
+    if (!restored.refused.empty()) {
+        out.blocker = count_of(restored.refused.size(), "data-driven material has",
+                               "data-driven materials have") +
+                      " no StandardMaterial equivalent: ";
+        for (std::size_t i = 0; i < restored.refused.size(); ++i) {
+            out.blocker += (i == 0 ? "" : ", ") + restored.refused[i];
         }
         return out;
     }
-
-    for (MaterialMap& map : dst.materialMaps) {
-        if (map.materialType != MaterialType::DataDriven) {
-            continue;
-        }
-        if (map.materialIndex >= standardIndexOf.size()) {
+    for (std::string& reason : restored.lossy) {
+        out.lossy.push_back(std::move(reason));
+    }
+    for (const MaterialMap& map : dst.materialMaps) {
+        if (map.materialType == MaterialType::DataDriven) {
             out.blocker = "material map references MADD index " +
                           std::to_string(map.materialIndex) + " but the model holds " +
-                          count_of(standardIndexOf.size(), "record", "records");
+                          count_of(dst.dataDrivenMaterials.size(), "record", "records");
             return out;
         }
-        map.materialType = MaterialType::Standard;
-        map.materialIndex = standardIndexOf[map.materialIndex];
     }
     dst.dataDrivenMaterials.clear();
 

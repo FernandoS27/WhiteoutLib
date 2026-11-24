@@ -9,6 +9,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <whiteout/models/wem/materials/ops.h>
+#include <whiteout/models/wem/native/m3_material.h>
 #include <whiteout/models/wem/reflect_bytes.h>
 #include <whiteout/models/wem/validate.h>
 
@@ -336,6 +337,74 @@ TEST_CASE("wem remove slot: an unused slot goes at once, with the material only 
     CHECK(set.slotBindings.size() == 3u);
     CHECK(set.materials.size() == 3u);
     CHECK(result.remap == std::vector<u32>{0, 1, 2, kInvalidIndex});
+}
+
+namespace {
+
+/// @p model with a fourth slot bound to an `.m3` composite whose sections draw
+/// with @p slots.
+void addComposite(Model& model, std::initializer_list<u32> slots) {
+    model.materialSlots.push_back("cmp");
+    ProfileMaterialSet& set = *model.setFor(ProfileId::Sc2);
+    Material composite = makeComposite("cmp");
+    native::M3Material block;
+    block.kind = native::M3MaterialKind::Composite;
+    native::M3Composite body;
+    for (const u32 slot : slots) {
+        native::M3CompositeSection section;
+        section.materialIndex = slot;
+        body.sections.push_back(section);
+    }
+    block.body = body;
+    composite.SetNativeAuthoritative(block);
+    set.materials.push_back(std::move(composite));
+    set.resizeBindings(model.materialSlots.size());
+    set.slotBindings.back().byLook[0] = static_cast<u32>(set.materials.size() - 1);
+}
+
+std::vector<u32> compositeSlots(const Model& model) {
+    std::vector<u32> out;
+    for (const Material& material : model.setFor(ProfileId::Sc2)->materials) {
+        const auto* block = std::get_if<native::M3Material>(&material.Native());
+        if (block == nullptr) {
+            continue;
+        }
+        for (const native::M3CompositeSection& section : std::get<native::M3Composite>(block->body).sections) {
+            out.push_back(section.materialIndex);
+        }
+    }
+    return out;
+}
+
+} // namespace
+
+// A `.m3` composite's sections name slots: a removal renumbers them as it does
+// mesh sections, and a slot only a composite draws with is still a used one.
+TEST_CASE("wem remove slot: a composite's sections renumber, and count as users", "[wem][materials][ops]") {
+    SECTION("renumbered") {
+        Model model = makeThreeSlotModel();
+        addComposite(model, {1, 2});
+        REQUIRE(RemoveSlot(model, 0, 1).removed);
+        CHECK(compositeSlots(model) == std::vector<u32>{0, 1});
+    }
+    SECTION("the replacement takes the composite's section") {
+        Model model = makeThreeSlotModel();
+        addComposite(model, {1, 2});
+        REQUIRE(RemoveSlot(model, 2, 0).removed);
+        CHECK(compositeSlots(model) == std::vector<u32>{1, 0});
+    }
+    SECTION("used by a composite alone") {
+        Model model = makeThreeSlotModel();
+        model.materialSlots.push_back("only the composite's");
+        ProfileMaterialSet& set = *model.setFor(ProfileId::Sc2);
+        set.materials.push_back(makeComposite("m3"));
+        set.resizeBindings(model.materialSlots.size());
+        set.slotBindings[3].byLook[0] = 3;
+        addComposite(model, {3});
+        const RemovalResult refused = RemoveSlot(model, 3);
+        CHECK_FALSE(refused.removed);
+        CHECK(codes(refused.diagnostics) == "SlotNotBoundx1");
+    }
 }
 
 TEST_CASE("wem remove slot: a used slot is refused without a replacement",

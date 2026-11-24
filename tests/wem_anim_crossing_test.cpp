@@ -294,3 +294,83 @@ TEST_CASE("wem StarCraft II rests a channel at its own initValue", "[wem][anim][
     CHECK(rests.unkeyed == alpha.initValue);
     CHECK(rests.keyedElsewhere == alpha.initValue);
 }
+
+TEST_CASE("wem a StarCraft II emitter property rests at its payload's value", "[wem][anim][crossing]") {
+    Document document;
+    document.profiles = {ProfileId::Sc2};
+    document.defaultProfile = ProfileId::Sc2;
+    document.models.emplace_back();
+    Model& model = document.models.back();
+    Node particle;
+    particle.kind = NodeKind::Sc2ParticleEmitter;
+    Sc2ParticleEmitterPayload p;
+    p.emissionRate.initValue = 25.0f;
+    p.colorStart.initValue = Vector4f{1.0f, 0.5f, 0.25f, 0.75f};
+    p.yaw.amplitude.initValue = 0.3f;
+    p.splinePoints.resize(2);
+    p.splinePoints[1].initValue = Vector3f{1.0f, 2.0f, 3.0f};
+    particle.payload = p;
+    model.nodes.add(particle);
+    Node ribbon;
+    ribbon.kind = NodeKind::Sc2RibbonEmitter;
+    Sc2RibbonEmitterPayload r;
+    r.active.initValue = 1;
+    r.splinePoints.resize(1);
+    r.splinePoints[0].velocityBaseFactor.initValue = 0.4f;
+    ribbon.payload = r;
+    model.nodes.add(ribbon);
+
+    const auto target = [](u32 node, u32 sub) {
+        TrackTarget t;
+        t.kind = TrackTarget::Kind::Node;
+        t.node = node;
+        t.channel = Channel::EmitterProperty;
+        t.sub = sub;
+        return t;
+    };
+    const auto f32At = [](const std::vector<u8>& bytes, std::size_t i = 0) {
+        f32 v = 0;
+        std::memcpy(&v, bytes.data() + i * sizeof(f32), sizeof(f32));
+        return v;
+    };
+    using PP = Sc2ParticleProperty;
+    using RP = Sc2RibbonProperty;
+
+    // Nothing keys it yet: the payload's, not zero.
+    const TrackRests rate = RestsOf(document, 0, target(0, EmitterPropertySub(static_cast<u32>(PP::EmissionRate))),
+                                    geom::AttrType::F32, Game::StarCraft);
+    REQUIRE(rate.unkeyed.size() == sizeof(f32));
+    CHECK(f32At(rate.unkeyed) == 25.0f);
+    CHECK(rate.keyedElsewhere == rate.unkeyed);
+    const TrackRests colour = RestsOf(document, 0, target(0, EmitterPropertySub(static_cast<u32>(PP::ColorStart))),
+                                      geom::AttrType::F32x4, Game::StarCraft);
+    REQUIRE(colour.unkeyed.size() == 4 * sizeof(f32));
+    CHECK(f32At(colour.unkeyed, 3) == 0.75f);
+    const TrackRests wave = RestsOf(document, 0, target(0, EmitterPropertySub(static_cast<u32>(PP::YawAmplitude))),
+                                    geom::AttrType::F32, Game::StarCraft);
+    CHECK(f32At(wave.unkeyed) == 0.3f);
+    const TrackRests point = RestsOf(document, 0, target(0, EmitterPropertySub(static_cast<u32>(PP::SplinePoint), 1)),
+                                     geom::AttrType::F32x3, Game::StarCraft);
+    REQUIRE(point.unkeyed.size() == 3 * sizeof(f32));
+    CHECK(f32At(point.unkeyed, 2) == 3.0f);
+
+    // A flag keyed as a float, and a spline point's own.
+    const TrackRests active = RestsOf(document, 0, target(1, EmitterPropertySub(static_cast<u32>(RP::Active))),
+                                      geom::AttrType::F32, Game::StarCraft);
+    CHECK(f32At(active.unkeyed) == 1.0f);
+    const TrackRests base = RestsOf(
+        document, 0, target(1, EmitterPropertySub(static_cast<u32>(RP::SplineVelocityBaseFactor), 0)),
+        geom::AttrType::F32, Game::StarCraft);
+    CHECK(f32At(base.unkeyed) == 0.4f);
+
+    // A channel whose copy of the rest went stale under a form edit: the
+    // payload's, which is what the export writes.
+    AnimChannel stale;
+    stale.id = 1;
+    stale.target = target(0, EmitterPropertySub(static_cast<u32>(PP::EmissionRate)));
+    stale.valueType = geom::AttrType::F32;
+    const f32 old = 10.0f;
+    const u8* bytes = reinterpret_cast<const u8*>(&old);
+    stale.initValue.assign(bytes, bytes + sizeof(old));
+    CHECK(f32At(RestsOf(document, 0, stale, Game::StarCraft).unkeyed) == 25.0f);
+}

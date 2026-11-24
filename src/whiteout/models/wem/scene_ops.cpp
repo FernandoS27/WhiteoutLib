@@ -10,6 +10,7 @@
 #include <whiteout/models/wem/physics/references.h>
 #include <whiteout/models/wem/native/m3_native.h>
 
+#include "native/m3_block_edit.h"
 #include "native/m3_walk.h"
 
 #include <algorithm>
@@ -1070,29 +1071,6 @@ std::vector<u32> KeepMeshes(Model& model, const std::vector<u8>& keep) {
                std::find(lost.begin(), lost.end(), channel.target.sub) != lost.end();
     });
     return remap;
-}
-
-/// @p edit over @p material's `.m3` block, when it holds one and @p edit says
-/// it changed it: the sync state carries over, both halves moving together.
-template <class F>
-void EditM3Block(Material& material, F&& edit) {
-    const auto* found = std::get_if<native::M3Material>(&material.Native());
-    if (found == nullptr) {
-        return;
-    }
-    native::M3Material block = *found;
-    if (!edit(block)) {
-        return;
-    }
-    const NativeSync sync = material.sync();
-    if (sync == NativeSync::NativeAuthoritative) {
-        material.SetNativeAuthoritative(std::move(block));
-    } else {
-        material.SetNativeInSync(std::move(block));
-        if (sync == NativeSync::CommonEdited) {
-            material.MutableCommon();
-        }
-    }
 }
 
 /// The channel of @p table on @p target's node, sub and channel, or null.

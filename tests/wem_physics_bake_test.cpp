@@ -442,6 +442,50 @@ TEST_CASE("G-SW a StarCraft II death model drops every body throughout", "[physi
     CHECK(Actives(warcraft.at(0, 0.5f)) == std::vector<bool>{false});
 }
 
+TEST_CASE("G-SW an Evt_Simulate key drops a StarCraft II model but its exempt bodies", "[physics][bake][switches][sc2]") {
+    // `M3Physics_UpdateBodyDrivenState`: a body its own switch leaves off goes
+    // dynamic once the model simulates, unless flagged 0x100.
+    Rig rig(RigStart::Always, {false, false}, {"Stand", "Death", "Dead"});
+    Shipped(rig);
+    PhysicsSet& physics = rig.model().physics;
+    physics.bodies[0].simulates = false;
+    physics.bodies[1].simulates = false;
+    physics.bodies[1].exemptFromRagdoll = true;
+    ClipEvent simulate;
+    simulate.time = 0.25f;
+    simulate.name = "Evt_Simulate";
+    rig.document.clips[1].events.push_back(simulate);
+    REQUIRE_FALSE(IsDeathModel(rig.document, 0));
+    CHECK(SimulateKeyTime(rig.document.clips[1]) == Approx(0.25f));
+    CHECK(SimulateKeyTime(rig.document.clips[0]) < 0.0f);
+
+    CHECK(Actives(rig.at(1, 0.1f)) == std::vector<bool>{false, false});
+    const std::vector<BodySwitch> fallen = rig.at(1, 0.5f);
+    CHECK(Actives(fallen) == std::vector<bool>{true, false});
+    CHECK(fallen[0].why == SwitchWhy::Simulate);
+    CHECK(fallen[1].why == SwitchWhy::Exempt);
+    CHECK(Actives(rig.at(0, 0.5f)) == std::vector<bool>{false, false});
+    // The game never clears it: a set-up corpse's clip keeps the death's.
+    CHECK(Actives(rig.at(2, 0.0f)) == std::vector<bool>{false, false});
+    SetUpClip(rig.document.clips[2]);
+    const std::vector<BodySwitch> corpse = rig.at(2, 0.0f);
+    CHECK(Actives(corpse) == std::vector<bool>{true, false});
+    CHECK(corpse[0].why == SwitchWhy::Carried);
+
+    // A death model is spawned simulating, and its exempt body stays out too.
+    Rig death(RigStart::Always, {false, false}, {"Death"});
+    Shipped(death);
+    death.model().physics.bodies[0].simulates = false;
+    death.model().physics.bodies[1].simulates = false;
+    death.model().physics.bodies[1].exemptFromRagdoll = true;
+    CHECK(Actives(death.at(0, 0.0f)) == std::vector<bool>{true, false});
+    // Warcraft III has no such event.
+    Rig warcraft(RigStart::Always, {false}, {"Death"});
+    warcraft.model().physics.rigs.clear();
+    warcraft.document.clips[0].events.push_back(simulate);
+    CHECK(Actives(warcraft.at(0, 0.5f)) == std::vector<bool>{false});
+}
+
 TEST_CASE("G-SW a switch on the wrong kind of record is invalid", "[physics][bake][switches]") {
     Rig rig(RigStart::Always, {true}, {"Stand"});
     rig.key(0, rig.bodies[0], Channel::PhysicsRagdoll, {0.0f}, {1.0f});

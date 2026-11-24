@@ -556,6 +556,20 @@ u64 Inputs(const Document& document, u32 clip, bool bounds) {
         const u8 death = 1;
         Hash(hash, std::span<const u8>(&death, 1));
     }
+    // An `Evt_Simulate` key drops a StarCraft II model, and a body exempt from
+    // the drop stays out of a death model's (2026-11-24). Said only of a run
+    // either changes.
+    if (GameOf(document.defaultProfile) == Game::StarCraft) {
+        const bool simulates = std::any_of(clips.begin(), clips.end(),
+                                           [&](u32 c) { return SimulateKeyTime(document.clips[c]) >= 0.0f; });
+        const bool exempt = IsDeathModel(document, owner) &&
+                            std::any_of(model.physics.bodies.begin(), model.physics.bodies.end(),
+                                        [](const PhysicsBody& body) { return body.exemptFromRagdoll; });
+        if (simulates || exempt) {
+            const u8 simulate = 1;
+            Hash(hash, std::span<const u8>(&simulate, 1));
+        }
+    }
     // How a soft body's lumps are fitted is the library's, and a clip baked by
     // a fit since changed holds keys the tool no longer shows (soft design §7).
     // Said only of a model with a soft body, so every other key reads as it did.

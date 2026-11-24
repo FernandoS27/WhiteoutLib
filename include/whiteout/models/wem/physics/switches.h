@@ -16,8 +16,10 @@
  * now"), each keyed per clip. A document with no keys plays as it always did.
  * In a StarCraft II or Heroes document a body no rig holds switches as the
  * game switches it, in every scope: by its key where a clip keys it, else by
- * whether it `simulates`, whatever its creation type but Static. A death
- * model's are all on, as the game drops them (`IsDeathModel`).
+ * whether it `simulates`, whatever its creation type but Static. Over those
+ * sits the game's model-wide *simulate*: from a clip's `Evt_Simulate` key on,
+ * and throughout a death model (`IsDeathModel`), every body but an exempt one
+ * is on.
  *
  * The driver, the timeline, the `.m3` export and Problems all read the rule
  * here, so none of them can disagree about a body.
@@ -44,9 +46,10 @@ enum class SwitchWhy : u8 {
     Keyed,     ///< This clip's own switch key.
     Dropped,   ///< Its ragdoll's *Ragdoll now* key.
     Death,     ///< An *On death* ragdoll in a clip named Death, or any body of a StarCraft II death model.
-    Carried,   ///< A drop, or in a corpse's clip the body's own key, carried from the clip this one comes from.
+    Carried,   ///< A drop, a corpse's clip's own key or `Evt_Simulate`, carried from the clip this one comes from.
     Inherited, ///< Its nearest bodied ancestor's state.
-    Exempt,    ///< Its ragdoll is dropped, and it ignores the drop.
+    Exempt,    ///< Its ragdoll or its model is dropped, and it ignores the drop.
+    Simulate,  ///< The clip's `Evt_Simulate` key: StarCraft II drops the whole model.
 };
 
 /// One body's state at one step.
@@ -131,7 +134,6 @@ private:
         bool carried = false; ///< A corpse's clip: on, as the clip it continues ends by the body's key.
         bool exempt = false;
         bool inherit = false;
-        bool whole = false; ///< A StarCraft II death model's: on throughout.
         u32 ancestor = kInvalidIndex; ///< The nearest bodied ancestor, by index.
         std::vector<u32> rigs;         ///< The rigs holding it, in rig order.
         const SubTrack* dynamic = nullptr;
@@ -155,6 +157,9 @@ private:
     const Document* document_ = nullptr;
     const Clip* clip_ = nullptr;
     bool baked_ = false;
+    /// When the model-wide simulate turns on, seconds; negative for never.
+    f32 simulateAt_ = -1.0f;
+    SwitchWhy simulateWhy_ = SwitchWhy::Simulate;
     std::vector<Body> bodies_;
     std::vector<Rig> rigs_;
     std::vector<ClothRow> cloths_;
@@ -185,6 +190,10 @@ bool IsCorpseClipName(std::string_view name);
 /// a StarCraft II death model (`*_deathragdoll.m3`, a lone Death), which the
 /// game spawns as its unit dies with every body dropped. Global loops aside.
 bool IsDeathModel(const Document& document, u32 model);
+
+/// @p clip's earliest `Evt_Simulate` key, seconds, or negative for none: the
+/// moment StarCraft II simulates every body of the model but the exempt.
+f32 SimulateKeyTime(const Clip& clip);
 
 /// Whether the games play a clip of @p name once, whatever its loop flag says
 /// (§7.1): Attack, Spell but Spell Channel, Death, Decay, Birth, Dissipate,

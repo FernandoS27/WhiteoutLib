@@ -506,6 +506,8 @@ In the file it is a model-level entry — a name and the actor's path, with no t
         .def_readwrite("id", &whiteout::models::wem::EventPayload::id, R"doc(World of Warcraft's event identifier. From a Warcraft III file, the global sequence it named, as read: the one written is the global loop the event's times are keyed in.)doc")
         .def_readwrite("category", &whiteout::models::wem::EventPayload::category, R"doc(What the event does and which row of that table it names (`NODE` v19), so the node's name is free to say what the event is FOR. With `None` the name is the whole event, as an imported object's was before v19.)doc")
         .def_readwrite("code", &whiteout::models::wem::EventPayload::code)
+        .def_readwrite("sc2_event", &whiteout::models::wem::EventPayload::sc2Event, R"doc(What a StarCraft II or Heroes event object fires (`NODE` v27): the engine's event its keys name (`Evt_Sound`) and the option string each passes with it (a sound, a splat model, a fade). Every shipped object fires one of each, from a leaf bone named after the event; `toM3` writes the object's keys with these. Empty on another game's event.)doc")
+        .def_readwrite("sc2_option", &whiteout::models::wem::EventPayload::sc2Option)
     ;
 
     py::class_<whiteout::models::wem::EventName>(m, "EventName", R"doc(A Warcraft III event object's name, read: `SNDxAHEA` is `Sound`, `AHEA`. `None` and no code for a name the game does nothing with.)doc")

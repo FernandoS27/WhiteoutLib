@@ -3,6 +3,8 @@
 
 #include "m3_track_sink.h"
 
+#include "m3_emitters.h"
+
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -211,6 +213,11 @@ void SampleAt(const SubTrack& track, u32 comps, f32 time, f32* out) {
     while (hi < count && track.times[hi] < time) {
         ++hi;
     }
+    // On a key, that key: a step span would otherwise answer the one before.
+    if (track.times[hi] <= time) {
+        KeyValue(track, comps, hi, out);
+        return;
+    }
     f32 a[4] = {};
     f32 b[4] = {};
     KeyValue(track, comps, hi - 1, a);
@@ -227,7 +234,9 @@ void SampleAt(const SubTrack& track, u32 comps, f32 time, f32* out) {
 } // namespace
 
 i32 Ticks(f32 seconds) {
-    return static_cast<i32>(seconds * 1000.0f + (seconds < 0.0f ? -0.5f : 0.5f));
+    // The widest f32 an i32 holds: a clip past ~24.8 days is clamped, not UB.
+    constexpr f32 kWidest = 2147483520.0f;
+    return static_cast<i32>(std::clamp(seconds * 1000.0f + (seconds < 0.0f ? -0.5f : 0.5f), -kWidest, kWidest));
 }
 
 bool WarcraftWindow(const Clip& clip) {
@@ -273,7 +282,8 @@ u32 WriteStream(m3::SubTrackContainer& stc, const StreamSpec& spec, const SubTra
     // the engine answers its rest value, and so does the AnimRef's own.
     std::vector<std::size_t> kept;
     std::ptrdiff_t entry = -1;
-    const f32 slack = duration > 0 ? duration : track.times.empty() ? 0 : track.times.back();
+    // A clip of no length plays its first instant alone, not its keys past it.
+    const f32 slack = duration > 0 ? duration : 0.0f;
     for (std::size_t k = 0; k < track.times.size(); ++k) {
         const f32 time = track.times[k];
         if (keyForKey) {
@@ -358,8 +368,34 @@ u32 WriteStream(m3::SubTrackContainer& stc, const StreamSpec& spec, const SubTra
         const bool floats = spec.type != geom::AttrType::U32;
         held.assign(at(kept.back()), at(kept.back()) + size);
         if (floats && track.times.back() > track.times[kept.back()]) {
-            SampleAt(track, static_cast<u32>(size / sizeof(f32)), duration,
-                     reinterpret_cast<f32*>(held.data()));
+            f32* value = reinterpret_cast<f32*>(held.data());
+            SampleAt(track, static_cast<u32>(size / sizeof(f32)), duration, value);
+            // A rotation sampled as four floats shrinks where its two keys lie
+            // on opposite hemispheres: the turn between them, normalised.
+            if (spec.type == geom::AttrType::Quat && track.interp != Interpolation::Step) {
+                std::size_t hi = 1;
+                while (hi < track.times.size() && track.times[hi] < duration) {
+                    ++hi;
+                }
+                if (hi < track.times.size()) {
+                    f32 a[4] = {};
+                    f32 b[4] = {};
+                    KeyValue(track, 4, hi - 1, a);
+                    KeyValue(track, 4, hi, b);
+                    const f32 sign = a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3] < 0.0f ? -1.0f : 1.0f;
+                    const f32 span = track.times[hi] - track.times[hi - 1];
+                    const f32 t = span > 0.0f ? (duration - track.times[hi - 1]) / span : 0.0f;
+                    f32 length = 0.0f;
+                    for (int c = 0; c < 4; ++c) {
+                        value[c] = a[c] + (b[c] * sign - a[c]) * t;
+                        length += value[c] * value[c];
+                    }
+                    length = std::sqrt(length);
+                    for (int c = 0; c < 4 && length > 1e-8f; ++c) {
+                        value[c] /= length;
+                    }
+                }
+            }
         }
         stamps.push_back(origin + Ticks(duration));
         values.push_back(held.data());
@@ -575,6 +611,30 @@ void ShareAnimationStates(m3::Model& out) {
     out.animationStates = std::move(shared);
 }
 
+SubTrack HoldSteps(const SubTrack& track) {
+    SubTrack out = track;
+    out.interp = Interpolation::Linear;
+    if (track.times.size() < 2 || !track.tcb.empty() || track.values.size() % track.times.size() != 0) {
+        return out;
+    }
+    const std::size_t keySize = track.values.size() / track.times.size();
+    const auto keyBytes = [&](std::size_t k) { return track.values.begin() + static_cast<std::ptrdiff_t>(k * keySize); };
+    out.times.clear();
+    out.values.clear();
+    for (std::size_t k = 0; k < track.times.size(); ++k) {
+        if (k > 0) {
+            const f32 hold = track.times[k] - kHoldBeforeStep;
+            if (hold > track.times[k - 1] + 0.5f * kHoldBeforeStep) {
+                out.times.push_back(hold);
+                out.values.insert(out.values.end(), keyBytes(k - 1), keyBytes(k));
+            }
+        }
+        out.times.push_back(track.times[k]);
+        out.values.insert(out.values.end(), keyBytes(k), keyBytes(k + 1));
+    }
+    return out;
+}
+
 SubTrack MergeColorAlpha(const SubTrack* color, const SubTrack* alpha, const Vector3f& restColor,
                          f32 restAlpha) {
     SubTrack merged;
@@ -587,6 +647,22 @@ SubTrack MergeColorAlpha(const SubTrack* color, const SubTrack* alpha, const Vec
     }
     if (alpha != nullptr) {
         times.insert(times.end(), alpha->times.begin(), alpha->times.end());
+    }
+    // A stepping half under a moving one: the merged track is linear, so each
+    // step holds until just before its next key, or it ramps across the span.
+    const SubTrack* steps = nullptr;
+    if (!stepped) {
+        steps = color != nullptr && color->interp == Interpolation::Step   ? color
+                : alpha != nullptr && alpha->interp == Interpolation::Step ? alpha
+                                                                           : nullptr;
+    }
+    if (steps != nullptr) {
+        for (std::size_t k = 1; k < steps->times.size(); ++k) {
+            const f32 hold = steps->times[k] - kHoldBeforeStep;
+            if (hold > steps->times[k - 1] + 0.5f * kHoldBeforeStep) {
+                times.push_back(hold);
+            }
+        }
     }
     std::sort(times.begin(), times.end());
     times.erase(std::unique(times.begin(), times.end()), times.end());
@@ -710,38 +786,30 @@ std::vector<u32*> KeyableAnimIds(m3::Model& out) {
             NoteLayer(ids, *layer);
         }
     }
+    // Every emitter ref the field tables name (`m3_emitters.h`), so no fresh id
+    // lands on one this list left out.
+    const auto note = [&ids](u32, auto& ref) { Note(ids, ref); };
     for (m3::ParticleEmitter& p : out.particleEmitters) {
-        for (m3::AnimRef<f32>* ref :
-             {&p.initialSpeed, &p.initialSpeedRandom, &p.initialYaw, &p.initialPitch,
-              &p.initialHorizontal, &p.initialVertical, &p.lifetime, &p.lifetimeRandom,
-              &p.emissionRate, &p.outerRadius, &p.innerRadius}) {
-            Note(ids, *ref);
-        }
-        for (m3::AnimRef<Vector3f>* ref : {&p.sizeAnimation, &p.rotationAnimation, &p.shapeOuter,
-                                           &p.shapeInner, &p.sizeRandomAnimation,
-                                           &p.rotationRandomAnimation}) {
-            Note(ids, *ref);
-        }
-        for (m3::AnimRef<m3::ColorBGRA>* ref : {&p.colorStart, &p.colorMid, &p.colorEnd,
-                                                &p.colorStartRandom, &p.colorMidRandom,
-                                                &p.colorEndRandom}) {
-            Note(ids, *ref);
-        }
-        Note(ids, p.squirtAmount);
+        m3_emitters::ForEachParticleRef(p, note);
+    }
+    for (m3::ParticleEmitterCopy& copy : out.particleEmitterCopies) {
+        m3_emitters::ForEachCopyRef(copy, note);
     }
     for (m3::RibbonEmitter& r : out.ribbonEmitters) {
+        m3_emitters::ForEachRibbonRef(r, note);
+    }
+    for (m3::Camera& camera : out.cameras) {
         for (m3::AnimRef<f32>* ref :
-             {&r.initialSpeed, &r.initialSpeedRandom, &r.initialYaw, &r.initialPitch,
-              &r.initialHorizontal, &r.initialVertical, &r.lifetime, &r.lifetimeRandom,
-              &r.maxLength}) {
+             {&camera.fieldOfView, &camera.farClip, &camera.nearClip, &camera.shadowClipDistance,
+              &camera.focusDistance, &camera.farFocusRange, &camera.nearFocusRange, &camera.nearFalloffStart,
+              &camera.nearFalloffEnd, &camera.dofAmount, &camera.bokehFStop, &camera.bokehMaxCoCDiameter}) {
             Note(ids, *ref);
         }
-        Note(ids, r.sizeAnimation);
-        Note(ids, r.rotationAnimation);
-        Note(ids, r.colorStart);
-        Note(ids, r.colorMid);
-        Note(ids, r.colorEnd);
-        Note(ids, r.active);
+    }
+    for (m3::CompositeMaterial& composite : out.compositeMaterials) {
+        for (m3::CompositeSection& section : composite.sections) {
+            Note(ids, section.mapMultiplier);
+        }
     }
     for (m3::Force& f : out.forces) {
         for (m3::AnimRef<f32>* ref : {&f.strength, &f.width, &f.height, &f.length}) {
@@ -760,11 +828,7 @@ std::vector<u32*> KeyableAnimIds(m3::Model& out) {
         Note(ids, cloth.active);
     }
     for (m3::Projector& projector : out.projections) {
-        Note(ids, projector.active);
-        for (m3::AnimRef<f32>* edge : {&projector.boxOffsetZBottom, &projector.boxOffsetZTop, &projector.boxOffsetXLeft,
-                                       &projector.boxOffsetXRight, &projector.boxOffsetYFront, &projector.boxOffsetYBack}) {
-            Note(ids, *edge);
-        }
+        m3_emitters::ForEachProjectorRef(projector, note);
     }
     return ids;
 }

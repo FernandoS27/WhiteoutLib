@@ -121,6 +121,30 @@ EngineSupport checkEngineSupport(const Model& model);
 /// @brief True when StarCraft II will not load this model but Heroes will
 bool isHeroesOnly(const Model& model);
 
+/// @brief What restoreDataDrivenMaterials() made of a model's MADD records
+struct DataDrivenRestore {
+    u32 restored = 0;                  ///< Rebuilt exactly from a fixed-function record
+    u32 approximated = 0;              ///< Inferred from a shader graph
+    u32 displacements = 0;             ///< Rebuilt as the DIS_ they were converted from
+    std::vector<std::string> refused;  ///< "<material> (<why>)" for each record with no form
+    std::vector<std::string> lossy;    ///< "<material>: <what>" its rebuilt form cannot hold
+};
+
+/**
+ * @brief Rebuild every MADD record a MaterialMap entry names as a MAT_ (or, for
+ * a converted DIS_, a DIS_), and repoint the entries at it
+ *
+ * MADD is what the engine converts every MAT_, DIS_ and REF_ into at load, and
+ * Heroes of the Storm ships models already in that form. This is the inverse:
+ * DataDrivenMaterial::toStandardMaterial() for the property blob, then what the
+ * record keeps beside it -- blend, priority, flags, HDR multipliers, motion
+ * blur, the reflection's op, wrap -- and the tracks the engine binds by name,
+ * marked bound where @p model holds them. With @p approximate a shader graph
+ * gets DataDrivenMaterial::approximateStandardMaterial(). A record no entry
+ * names is left alone, and so is the MADD array itself.
+ */
+DataDrivenRestore restoreDataDrivenMaterials(Model& model, bool approximate = true);
+
 /// @brief How hard toStarCraft2() should try when a MADD has no exact standard form
 struct StarCraft2ConversionOptions {
     /**
@@ -153,10 +177,10 @@ struct EngineConversion {
 /**
  * @brief Rewrite a Heroes-only model into one StarCraft II will load
  *
- * Reverses every MADD record into a StandardMaterial, repoints the MaterialMap
- * entries that named them, drops the REF_ v3 back-reference field, and lowers
- * MODL to v29. A model that already loads on StarCraft II is returned
- * unchanged.
+ * Reverses every MADD record a MaterialMap entry names
+ * (restoreDataDrivenMaterials()), drops the MADD array, drops the REF_ v3
+ * back-reference field, and lowers MODL to v29. A model that already loads on
+ * StarCraft II is returned unchanged.
  *
  * The conversion is lossy in the ways DataDrivenMaterial::toStandardMaterial()
  * documents, and `lossy` names them per material.

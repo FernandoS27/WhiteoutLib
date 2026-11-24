@@ -146,6 +146,16 @@ std::string EventObjectName(const Node& node) {
     return name;
 }
 
+std::string Sc2EventBoneName(const std::string& nodeName, const EventPayload& event) {
+    const std::string& fired = event.sc2Event;
+    if (fired.empty() || nodeName == fired ||
+        (nodeName.size() > fired.size() && nodeName.compare(0, fired.size(), fired) == 0 &&
+         nodeName[fired.size()] == ' ')) {
+        return nodeName;
+    }
+    return nodeName.empty() ? fired : fired + ' ' + nodeName;
+}
+
 NodeFlags Sc2BillboardFlags(u8 type) {
     switch (type) {
     case 0:

@@ -426,6 +426,76 @@ TEST_CASE("M3 toStarCraft2 on synthetic models", "[m3][compat]") {
     }
 }
 
+namespace {
+
+u32 TrackCrc(const std::string& name) {
+    u32 c = 0xFFFFFFFFu;
+    for (const unsigned char ch : name) {
+        c ^= ch;
+        for (int k = 0; k < 8; ++k) {
+            c = (c & 1u) ? 0xEDB88320u ^ (c >> 1) : c >> 1;
+        }
+    }
+    return ~c & 0x7FFFFFFFu;
+}
+
+/// A Heroes model with one MADD record and the map naming it.
+Model HeroesMaterial(const DataDrivenMaterial& madd) {
+    Model model = modelAt(30);
+    model.dataDrivenMaterials.push_back(madd);
+    model.materialMaps.push_back(mapTo(MaterialType::DataDriven, 0));
+    return model;
+}
+
+} // namespace
+
+// What the game's converter keeps outside the property blob comes back: the
+// blend (+124), the priority (+132) and the flags packed at +136. Without them
+// every additive Heroes material was written Opaque.
+TEST_CASE("M3 a Heroes material keeps its blend, priority and flags in StarCraft II",
+          "[m3][compat][madd]") {
+    DataDrivenMaterial madd;
+    madd.materialName = "Sparkles";
+    madd.unknown124 = static_cast<u32>(BlendMode::Add);
+    madd.unknown132 = 3;
+    madd.unknown136 = 0x0110u; // +136 bit 4 two-sided, +137 bit 0 vertex colour
+    const EngineConversion result = toStarCraft2(HeroesMaterial(madd));
+    REQUIRE(result.converted);
+    CHECK(result.model.dataDrivenMaterials.empty());
+    REQUIRE(result.model.materialMaps.size() == 1);
+    CHECK(result.model.materialMaps[0].materialType == MaterialType::Standard);
+    REQUIRE(result.model.standardMaterials.size() == 1);
+    const StandardMaterial& mat = result.model.standardMaterials[0];
+    CHECK(mat.blendMode == BlendMode::Add);
+    CHECK(mat.priority == 3);
+    CHECK(hasFlag(mat.flags, MaterialFlag::TwoSided));
+    CHECK(hasFlag(mat.additionalFlags, MaterialAdditionalFlag::VertexColor));
+}
+
+// The engine binds a record's tracks by the crc of a name built from the
+// material; a ref the model holds a track for is marked bound, as the game's
+// editor needs, and one it does not is left unbound.
+TEST_CASE("M3 a Heroes material's tracks are bound where the model holds them", "[m3][compat][madd]") {
+    DataDrivenMaterial madd;
+    madd.materialName = std::string("Wings", 6); // stored with its NUL
+    madd.unknown136 = 0x04000000u;              // +139 bit 2: binds tracks by name
+    const u32 parallax = TrackCrc("SMaterialData_Wings_" + std::to_string(1 + (3 << 7)) + "_parallaxHeight");
+
+    Model held = HeroesMaterial(madd);
+    SubTrackContainer stc;
+    stc.animIds = {parallax};
+    held.subTrackCollections.push_back(stc);
+    const EngineConversion bound = toStarCraft2(held);
+    REQUIRE(bound.converted);
+    REQUIRE(bound.model.standardMaterials.size() == 1);
+    CHECK(bound.model.standardMaterials[0].parallaxHeight.animId == parallax);
+    CHECK(bound.model.standardMaterials[0].parallaxHeight.flags == 0x6u);
+
+    const EngineConversion unheld = toStarCraft2(HeroesMaterial(madd));
+    REQUIRE(unheld.converted);
+    CHECK(unheld.model.standardMaterials[0].parallaxHeight.flags == 0u);
+}
+
 TEST_CASE("M3 Heroes -> StarCraft II conversion over the corpus", "[m3][corpus][compat]") {
     const std::vector<fs::path> files = hotsCorpus();
     if (files.empty())

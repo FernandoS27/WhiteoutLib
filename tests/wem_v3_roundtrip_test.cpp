@@ -471,6 +471,26 @@ TEST_CASE("wem an event's category and code survive write and read", "[wem][form
     CHECK(dump(original) == dump(reread));
 }
 
+TEST_CASE("wem a StarCraft II event's event and option survive write and read", "[wem][format][nodes]") {
+    Document original = makeDocument();
+    NodeTree& nodes = original.models.front().nodes;
+    const u32 event = nodes.ofKind(NodeKind::Event)[0];
+    // A name Warcraft III would read as a sound: this one is StarCraft's.
+    nodes.nodes[event].name = "SNDyAHEA";
+    auto& payload = std::get<EventPayload>(nodes.nodes[event].payload);
+    payload.sc2Event = "Evt_Fade";
+    payload.sc2Option = "OUT 0 FF000000";
+
+    std::vector<std::string> issues;
+    const Document reread = readDocument(writeDocument(original), issues);
+    CHECK(issues.empty());
+    const auto& read = std::get<EventPayload>(reread.models.front().nodes.nodes[event].payload);
+    CHECK(read.sc2Event == "Evt_Fade");
+    CHECK(read.sc2Option == "OUT 0 FF000000");
+    CHECK(read.category == EventCategory::None);
+    CHECK(dump(original) == dump(reread));
+}
+
 TEST_CASE("wem an event that says no category is read out of its name", "[wem][format][nodes]") {
     // What a `NODE` before v19 held: the event in the name alone.
     Document original = makeDocument();

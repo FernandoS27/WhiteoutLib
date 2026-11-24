@@ -499,13 +499,28 @@ struct EventPayload {
     EventCategory category = EventCategory::None;
     std::string code;
 
+    /// What a StarCraft II or Heroes event object fires (`NODE` v27): the
+    /// engine's event its keys name (`Evt_Sound`) and the option string each
+    /// passes with it (a sound, a splat model, a fade). Every shipped object
+    /// fires one of each, from a leaf bone named after the event; `toM3`
+    /// writes the object's keys with these. Empty on another game's event.
+    std::string sc2Event;
+    std::string sc2Option;
+
     template <class V>
     void reflect(V& v) {
         v.field("id", id);
         v.since(19).field("category", category);
         v.since(19).field("code", code);
+        v.since(27).field("sc2Event", sc2Event);
+        v.since(27).field("sc2Option", sc2Option);
     }
 };
+
+/// The `.m3` bone a StarCraft II event object is written as: its own name where
+/// that starts with the event's (`Evt_Sound 01`), else the event's and then
+/// its name, the Art Tools' spelling that every shipped event bone has.
+std::string Sc2EventBoneName(const std::string& nodeName, const EventPayload& event);
 
 /// A Warcraft III event object's name, read: `SNDxAHEA` is `Sound`, `AHEA`.
 /// `None` and no code for a name the game does nothing with.
@@ -921,7 +936,8 @@ private:
     /// Reading the name is the same event, so a newer chunk that left the
     /// category unsaid is read the same way.
     void migrateEventName(EventPayload& event) {
-        if (event.category != EventCategory::None) {
+        // A StarCraft II event's name is its own.
+        if (event.category != EventCategory::None || !event.sc2Event.empty()) {
             return;
         }
         EventName read = ParseEventObjectName(name);

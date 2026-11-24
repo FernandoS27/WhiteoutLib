@@ -12,7 +12,7 @@
  * just wrote, joined through the node's `objectId` and `M3ExportMap`
  * (WC3_TO_SC2_COMPLETION_PLAN.md §2): a camera's aim, which WEM does not hold
  * (a `CameraPayload` is a lens, not a target), and each collision shape's
- * fuzzy hit test. Nothing here makes a bone: a hit test rides the bone `toM3`
+ * hit test. Nothing here makes a bone: a hit test rides the bone `toM3`
  * made under `M3ExportSettings::effectNodeBones`, and a keyed aim is cut into
  * the same clip windows the node's own tracks were, then written through the
  * one stream writer the animation export uses.
@@ -35,21 +35,25 @@ struct Wc3EffectOptions {
     f32 lengthScale = 0.01f;
     /// Each CAM_ aimed at its Warcraft III target, with Blizzard's field of view.
     bool cameras = true;
-    /// Each sphere or box collision shape (CLID) as a fuzzy hit test.
+    /// Each sphere or box collision shape (CLID) as a hit test: tight where it
+    /// never moves, fuzzy where it does.
     bool hitTests = true;
 };
 
 struct Wc3EffectReport {
-    u32 cameraRecords = 0; ///< CAM_ bones turned toward their targets.
-    u32 hitTests = 0;      ///< Fuzzy hit tests written for collision shapes.
-    u32 keyedStreams = 0;  ///< SD blocks written for keyed aims.
+    u32 cameraRecords = 0;     ///< CAM_ bones turned toward their targets.
+    u32 camerasAsAuthored = 0; ///< Cameras with StarCraft II's own fields, left as `toM3` wrote them.
+    u32 hitTests = 0;          ///< Hit tests written for collision shapes, tight and fuzzy.
+    u32 tightHitTests = 0;     ///< Of them, the tight one (`MODL` holds one).
+    u32 keyedStreams = 0;      ///< SD blocks written for keyed aims.
     wem::Diagnostics diagnostics;
 };
 
 /// After `toM3`: turns each camera's bone toward its target (its rest, its
 /// IREF, and a rotation stream where the camera, its target or its roll is
-/// keyed), and writes a fuzzy hit test per sphere or box collision shape on its
-/// node's bone.
+/// keyed), and writes a hit test per sphere or box collision shape on its
+/// node's bone. A camera node that carries StarCraft II's own fields is left
+/// as written, and cameras pair with their nodes by name.
 ///
 /// @p staged is the document `toM3` was given and @p map what it reported; the
 /// collision nodes must have bones (`M3ExportSettings::effectNodeBones`).

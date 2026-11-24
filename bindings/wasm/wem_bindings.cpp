@@ -1903,6 +1903,8 @@ EMSCRIPTEN_BINDINGS(wem) {
         .property("id", &whiteout::models::wem::EventPayload::id)
         .property("category", &whiteout::models::wem::EventPayload::category)
         .property("code", &whiteout::models::wem::EventPayload::code)
+        .property("sc2Event", &whiteout::models::wem::EventPayload::sc2Event)
+        .property("sc2Option", &whiteout::models::wem::EventPayload::sc2Option)
     ;
 
     class_<whiteout::models::wem::EventName>("WemEventName")

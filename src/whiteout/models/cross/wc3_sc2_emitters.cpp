@@ -23,6 +23,7 @@
 #include "../wem/converters/m3_emitters.h"
 #include "../wem/converters/m3_track_sink.h"
 #include "../wem/materials/m3_core.h"
+#include "../wem/materials/mdx_core.h"
 
 namespace whiteout {
 namespace models {
@@ -343,6 +344,41 @@ Keyed Squirt(const Cuts& rate, const Document& document, u32& largest) {
         }
     }
     return out;
+}
+
+/// The most particles @p bursts keep alive at once, each living @p lifespan:
+/// at every burst, the bursts before it still living summed, a looping clip's
+/// earlier passes among them. A pool sized to one burst thinned the next.
+u32 AliveFromBursts(const Keyed& bursts, const Document& document, f32 lifespan) {
+    // Enough passes for any loop a particle outlives; a shorter one is the
+    // effect firing faster than it could ever be seen.
+    constexpr int kPasses = 256;
+    u32 most = 0;
+    for (const auto& [clip, track] : bursts) {
+        const f32 period = document.clips[clip].looping ? document.clips[clip].duration : 0.0f;
+        const auto countOf = [&track](std::size_t k) {
+            u32 count = 0;
+            std::memcpy(&count, track.values.data() + k * sizeof(u32), sizeof(u32));
+            return count;
+        };
+        for (std::size_t k = 0; k < track.times.size(); ++k) {
+            u64 alive = 0;
+            for (std::size_t j = 0; j < track.times.size(); ++j) {
+                for (int pass = 0; pass < kPasses && (pass == 0 || period > 0.0f); ++pass) {
+                    const f32 born = track.times[j] - static_cast<f32>(pass) * period;
+                    if (born > track.times[k]) {
+                        continue;
+                    }
+                    if (track.times[k] - born >= lifespan) {
+                        break;
+                    }
+                    alive += countOf(j);
+                }
+            }
+            most = static_cast<u32>((std::min)(static_cast<u64>(0xFFFFFFFFu), (std::max)(static_cast<u64>(most), alive)));
+        }
+    }
+    return most;
 }
 
 /// A colour and an alpha as one `RGBA` property, clip by clip; either may be
@@ -1131,8 +1167,8 @@ public:
     /// as @p channel's track on the loop of @p period, closed on its first
     /// key; the keys a line through their neighbours draws within @p tolerance
     /// dropped.
-    void keyLoop(AnimChannel channel, u32 width, const std::vector<f32>& values, f32 period,
-                 f32 tolerance) {
+    u32 keyLoop(AnimChannel channel, u32 width, const std::vector<f32>& values, f32 period,
+                f32 tolerance) {
         const std::size_t count = values.size() / width;
         channel.id = nextId_++;
         model_.animChannels.add(channel);
@@ -1145,6 +1181,7 @@ public:
         document_.clips[loopClip(period)].containers.front().subTracks.push_back(
             thinned(channel.id, times, keys, width, tolerance));
         ++report_.keyedChannels;
+        return channel.id;
     }
 
     /// @p keys (@p width floats each) at @p times as @p channel's linear
@@ -1198,8 +1235,8 @@ public:
     /// birth there up to the next, held at its first key from the clip's
     /// start and at its last to the clip's end (StarCraft II wraps a track at
     /// its own last key while a sequence loops).
-    void keyLives(AnimChannel channel, u32 width, const std::vector<f32>& values, f32 period,
-                  f32 tolerance, const std::vector<std::pair<u32, f32>>& born) {
+    u32 keyLives(AnimChannel channel, u32 width, const std::vector<f32>& values, f32 period,
+                 f32 tolerance, const std::vector<std::pair<u32, f32>>& born) {
         // A hold's key lies this long before the birth it holds to, where
         // the last key lies more than twice that before it.
         constexpr f32 kHoldLead = 1e-3f;
@@ -1254,17 +1291,17 @@ public:
             clip.containers.front().subTracks.push_back(
                 thinned(channel.id, times, keys, width, tolerance));
         }
+        return channel.id;
     }
 
     /// A stream of @p sprite that moves: on its period's loop, or, of one
     /// that lives and dies, from each of its births.
-    void keyStream(const Sc2BakedSprite& sprite, const AnimChannel& channel, u32 width,
-                   const std::vector<f32>& values, f32 period) {
-        if (sprite.life > 0.0f) {
-            keyLives(channel, width, values, period, toleranceOf(values, width), sprite.born);
-        } else {
-            keyLoop(channel, width, values, period, toleranceOf(values, width));
-        }
+    /// The id the channel was keyed under.
+    u32 keyStream(const Sc2BakedSprite& sprite, const AnimChannel& channel, u32 width,
+                  const std::vector<f32>& values, f32 period) {
+        return sprite.life > 0.0f
+                   ? keyLives(channel, width, values, period, toleranceOf(values, width), sprite.born)
+                   : keyLoop(channel, width, values, period, toleranceOf(values, width));
     }
 
     /// @p channel, a visibility's, stepped to 1 over each life of @p sprite
@@ -1602,8 +1639,7 @@ public:
             const f32 rest = values.front();
             channel.initValue.assign(reinterpret_cast<const u8*>(&rest),
                                      reinterpret_cast<const u8*>(&rest) + sizeof rest);
-            layer->rgbMultiply.animId = nextId_;
-            keyStream(sprite, channel, 1, values, loop.period);
+            layer->rgbMultiply.animId = keyStream(sprite, channel, 1, values, loop.period);
         };
         keyLayer(colour, sprite.brightness);
         keyLayer(coverage, sprite.alpha);
@@ -1896,7 +1932,9 @@ private:
         if (squirt) {
             RestEmission(p.emissionRate, 0.0f);
             if (rateKeys.keyed()) {
-                bind(Squirt(rateKeys, document_, maxSquirt), {&p.squirtAmount});
+                Keyed bursts = Squirt(rateKeys, document_, maxSquirt);
+                maxSquirt = (std::max)(maxSquirt, AliveFromBursts(bursts, document_, (std::max)(pe.lifespan, 0.0f)));
+                bind(std::move(bursts), {&p.squirtAmount});
             } else if (pe.emissionRate > kSquirtEdge) {
                 report_.diagnostics.warn(DiagCode::AnimTrackDropped,
                                          "particle emitter '" + name +
@@ -2431,6 +2469,28 @@ private:
                                              "crosses",
                                          where);
             }
+            // The ribbon's own colour and alpha are what fade it here; its
+            // layer's are not read.
+            const bool alphaKeyed = std::any_of(
+                model_.animChannels.channels.begin(), model_.animChannels.channels.end(), [&](const AnimChannel& c) {
+                    return c.target.kind == TrackTarget::Kind::MaterialLayer &&
+                           c.target.material.slot == rb.materialSlot && c.target.channel == Channel::Alpha;
+                });
+            if (layer.alpha < 0.999f || alphaKeyed) {
+                report_.diagnostics.info(DiagCode::AnimTrackDropped,
+                                         "ribbon '" + name + "': its layer's alpha is not carried, only the ribbon's",
+                                         where);
+            }
+            if (layer.textureAnimationId != wem::mdx_core::kNoTextureAnimation) {
+                report_.diagnostics.info(DiagCode::AnimTrackDropped,
+                                         "ribbon '" + name + "': its layer's texture animation is not carried",
+                                         where);
+            }
+        }
+        if (key.texture.empty()) {
+            report_.diagnostics.warn(DiagCode::TextureUnresolved,
+                                     "ribbon '" + name + "' names no texture with a path; it draws untextured",
+                                     where);
         }
         r.materialIndex = materials_.slot(key);
 
@@ -2563,6 +2623,9 @@ private:
             channel.initValue = RestBytes(ref.initValue);
             model_.animChannels.add(channel);
             for (const auto& [clip, track] : pool_[id - 1]) {
+                if (clip >= document_.clips.size()) {
+                    continue;
+                }
                 wem::Clip& target = document_.clips[clip];
                 if (target.containers.empty()) {
                     target.containers.emplace_back();
