@@ -6,9 +6,11 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <functional>
 #include <set>
 
 #include "whiteout/models/wem/anim/crossing.h"
+#include "whiteout/models/wem/anim/key_exact.h"
 #include "whiteout/models/wem/anim/track_read.h"
 #include "whiteout/models/wem/physics/switch_rule.h"
 #include "whiteout/models/wem/rigging/followers.h"
@@ -28,6 +30,12 @@ constexpr i64 kSnapshotEvery = 30;
 /// The bake keys a stage 60 times a second, and blends a physics loop's seam
 /// over its last tenth of a second.
 constexpr f32 kBakeRate = 60.0f;
+/// A limb baked at its key times under StarCraft II keeps a sample halfway
+/// across a span when what its keys would play there stands off what the
+/// stage plays by more than this share of the model's height: a baked joint's
+/// origin or the ends of its axes at a tenth of the height, or any node's
+/// origin.
+constexpr f32 kSplitShare = 0.001f;
 constexpr f32 kSeamSeconds = 0.1f;
 
 Vector3f Origin(const Matrix44f& m) {
@@ -106,6 +114,67 @@ Transform LocalOf(const NodeTree& tree, const Pose& pose, u32 node, const Matrix
 void Place(const Animator& animator, const NodeTree& tree, Pose& pose, u32 node, const Matrix44f& frame,
            f32 weight) {
     pose.local[node] = Blend(pose.local[node], LocalOf(tree, pose, node, frame), weight);
+    animator.compose(pose);
+}
+
+Matrix44f Linear3(const Matrix44f& m) {
+    Matrix44f out = Matrix44f::identity();
+    for (int r = 0; r < 3; ++r) {
+        for (int c = 0; c < 3; ++c) {
+            out.data[r][c] = m.data[r][c];
+        }
+    }
+    return out;
+}
+
+/// The rotation nearest @p m's linear part: polar decomposition by Newton's
+/// iteration, `M <- (M + M^-T) / 2`, which is the identity on a rotation.
+Matrix44f NearestRotation(Matrix44f m) {
+    for (int k = 0; k < 12; ++k) {
+        const Matrix44f inverse = Matrix44f::inverse(m);
+        Matrix44f next = m;
+        for (int r = 0; r < 3; ++r) {
+            for (int c = 0; c < 3; ++c) {
+                next.data[r][c] = 0.5f * (m.data[r][c] + inverse.data[c][r]);
+            }
+        }
+        m = next;
+    }
+    return m;
+}
+
+/// Turns @p node by @p turn (row convention, about its own origin), weighted
+/// as `Place` is. On an explicit-bind rig only its local rotation changes:
+/// its linear part is `S·R·P`, so the turned one is `R' = R·(P·D·P⁻¹)`, the
+/// nearest rotation where an unevenly scaled parent makes that none. Its
+/// translation and scale stay as the clip keys them: a frame no translation,
+/// rotation and scale states -- a child of an unevenly scaled parent -- is
+/// not restated through them, and a turn of nothing moves nothing
+/// (EDIT_MODE_SC2_RIG_REBUILD_PLAN.md R4). A pivot rig is `Place`d.
+void Turn(const Animator& animator, const NodeTree& tree, Pose& pose, u32 node, const Matrix44f& turn, f32 weight) {
+    if (tree.rig == RigConvention::PivotRelative) {
+        Place(animator, tree, pose, node, pose.frame[node] * turn, weight);
+        return;
+    }
+    const Matrix44f d = Linear3(turn);
+    bool none = true;
+    for (int r = 0; r < 3 && none; ++r) {
+        for (int c = 0; c < 3 && none; ++c) {
+            none = std::fabs(d.data[r][c] - (r == c ? 1.0f : 0.0f)) < 1e-7f;
+        }
+    }
+    if (none) {
+        return;
+    }
+    const Node& self = tree.nodes[node];
+    const bool rooted =
+        self.parent < tree.size() && self.parent != node && !hasFlag(self.flags, NodeFlags::ModelSpace);
+    const Matrix44f parent = rooted ? Linear3(pose.frame[self.parent]) : Matrix44f::identity();
+    const Matrix44f inBasis = NearestRotation(parent * d * Matrix44f::inverse(parent));
+    Transform local = pose.local[node];
+    const Matrix44f rowR = Linear3(Matrix44f::rotation(local.rotation).transpose());
+    local.rotation = FromMatrix(NearestRotation(rowR * inBasis)).rotation.normalized();
+    pose.local[node] = Blend(pose.local[node], local, weight);
     animator.compose(pose);
 }
 
@@ -784,11 +853,9 @@ void StageRunner::constrainOne(const Animator& animator, const Mix& mix, Pose& p
                                    PoleSwingWeight(solved));
         }
         // Each turn about where the turns before it left the joint.
-        Place(animator, tree, pose, upper, pose.frame[upper] * TurnAbout(solve.upperDelta, Origin(pose.frame[upper])),
-              weight);
-        Place(animator, tree, pose, lower, pose.frame[lower] * TurnAbout(solve.lowerDelta, Origin(pose.frame[lower])),
-              weight);
-        Place(animator, tree, pose, end, pose.frame[end] * TurnAbout(solve.endDelta, Origin(pose.frame[end])), weight);
+        Turn(animator, tree, pose, upper, TurnAbout(solve.upperDelta, Origin(pose.frame[upper])), weight);
+        Turn(animator, tree, pose, lower, TurnAbout(solve.lowerDelta, Origin(pose.frame[lower])), weight);
+        Turn(animator, tree, pose, end, TurnAbout(solve.endDelta, Origin(pose.frame[end])), weight);
         // The forearm's twist bones take the shares their record gives them
         // (EDIT_MODE_ANIMATION_NEXT_PLAN.md K5); a share the clips show is the
         // editor's to key. A bone the hand rides turns it too, so the hand
@@ -799,12 +866,11 @@ void StageRunner::constrainOne(const Animator& animator, const Mix& mix, Pose& p
             for (const u32 twist : twists) {
                 const Quaternion turn =
                     TwistFollowTurn(pose.frame, rest, limb, twist, tree.nodes[twist].rig.twistShare, endTwist);
-                Place(animator, tree, pose, twist, pose.frame[twist] * TurnAbout(turn, Origin(pose.frame[twist])),
-                      weight);
+                Turn(animator, tree, pose, twist, TurnAbout(turn, Origin(pose.frame[twist])), weight);
             }
             const Quaternion now = FromMatrix(Orientation(pose.frame[end])).rotation;
             const Quaternion back = (goal.orientation * now.inverse()).normalized();
-            Place(animator, tree, pose, end, pose.frame[end] * TurnAbout(back, Origin(pose.frame[end])), weight);
+            Turn(animator, tree, pose, end, TurnAbout(back, Origin(pose.frame[end])), weight);
         }
         return;
     }
@@ -1598,7 +1664,63 @@ u32 BakeStageKeys(Document& document, ProfileId target, const StageHooks* hooks,
                 }
             }
         }
-        if (!written.empty()) {
+        // What is written at one set of times. Under StarCraft II, where every
+        // stage to bake is a limb's, each limb is, at the times its joints,
+        // their lines and its goal are keyed rather than at `kBakeRate`: a limb
+        // rebuilt from a 3ds Max export goes out about as densely as it moves
+        // (EDIT_MODE_SC2_RIG_REBUILD_PLAN.md Q9).
+        struct Group {
+            std::vector<std::pair<u32, Channel>> written;
+            std::vector<u8> line; ///< The nodes whose keys give the times; empty: `kBakeRate`.
+        };
+        std::vector<Group> groups;
+        if (GameOf(target) == Game::StarCraft &&
+            std::all_of(model.poseStages.begin(), model.poseStages.end(), [](const PoseStage& s) {
+                return !s.enabled || IsGameStage(s.kind) || s.kind == StageKind::LimbIk;
+            })) {
+            std::set<std::pair<u32, Channel>> placed;
+            for (const PoseStage& stage : model.poseStages) {
+                if (!stage.enabled || stage.kind != StageKind::LimbIk) {
+                    continue;
+                }
+                Group group;
+                group.line.assign(model.nodes.size(), 0);
+                std::vector<u32> from = stage.driven;
+                from.insert(from.end(), stage.targets.begin(), stage.targets.end());
+                for (u32 node : from) {
+                    for (u32 steps = 0; node < model.nodes.size() && steps <= model.nodes.size(); ++steps) {
+                        group.line[node] = 1;
+                        const u32 parent = model.nodes.nodes[node].parent;
+                        if (parent == node) {
+                            break;
+                        }
+                        node = parent;
+                    }
+                }
+                std::set<u32> own(stage.driven.begin(), stage.driven.end());
+                if (stage.driven.size() >= 3 && stage.driven[1] < model.nodes.size() &&
+                    stage.driven[2] < model.nodes.size()) {
+                    Limb limb;
+                    limb.upper = stage.driven[0];
+                    limb.lower = stage.driven[1];
+                    limb.end = stage.driven[2];
+                    for (const u32 twist : SharedTwists(model.nodes, limb)) {
+                        own.insert(twist);
+                    }
+                }
+                for (const auto& entry : written) {
+                    if (own.contains(entry.first) && placed.insert(entry).second) {
+                        group.written.push_back(entry);
+                    }
+                }
+                if (!group.written.empty()) {
+                    groups.push_back(std::move(group));
+                }
+            }
+        } else if (!written.empty()) {
+            groups.push_back(Group{std::vector<std::pair<u32, Channel>>(written.begin(), written.end()), {}});
+        }
+        if (!groups.empty()) {
             // Sampled on the document as it stands, then written.
             const Document source = document;
             const Animator animator(source, m);
@@ -1612,61 +1734,195 @@ u32 BakeStageKeys(Document& document, ProfileId target, const StageHooks* hooks,
                 runner.reset(hooks);
                 const f32 loop = clip.looping ? clip.duration : 0.0f;
                 const u32 count = std::max<u32>(1, static_cast<u32>(std::ceil(clip.duration * kBakeRate)));
-                std::vector<f32> times;
-                std::vector<Pose> poses;
-                for (u32 k = 0; k <= count; ++k) {
-                    const f32 at = std::min(static_cast<f32>(k) / kBakeRate, clip.duration);
+                const auto sample = [&](f32 at) {
                     Mix mix;
                     mix.plays.push_back(Play{c, at, 1.0f, clip.looping});
                     mix.worldSeconds = at;
                     Pose pose;
                     animator.evaluate(mix, pose);
                     runner.run(animator, mix, pose, at, loop, hooks);
-                    times.push_back(at);
-                    poses.push_back(std::move(pose));
-                }
-                // A physics loop's seam, blended over its last tenth of a
-                // second back into the first frame.
-                const bool physical = std::any_of(model.poseStages.begin(), model.poseStages.end(),
-                                                  [](const PoseStage& s) { return s.enabled && IsPhysicsStage(s.kind); });
-                if (physical && loop > 0.0f) {
-                    for (std::size_t k = 0; k < times.size(); ++k) {
-                        const f32 into = times[k] - (clip.duration - kSeamSeconds);
-                        if (into <= 0.0f) {
+                    return pose;
+                };
+                for (const Group& group : groups) {
+                    std::vector<f32> grid;
+                    if (!group.line.empty()) {
+                        std::set<f32> keyed{0.0f, clip.duration};
+                        for (const SubTrackContainer& container : clip.containers) {
+                            for (const SubTrack& track : container.subTracks) {
+                                const AnimChannel* channel = model.animChannels.find(track.channel);
+                                if (channel == nullptr || channel->target.kind != TrackTarget::Kind::Node ||
+                                    channel->target.node >= group.line.size() || !group.line[channel->target.node]) {
+                                    continue;
+                                }
+                                for (const f32 t : track.times) {
+                                    if (t > 0.0f && t < clip.duration) {
+                                        keyed.insert(t);
+                                    }
+                                }
+                            }
+                        }
+                        grid.assign(keyed.begin(), keyed.end());
+                    } else {
+                        for (u32 k = 0; k <= count; ++k) {
+                            grid.push_back(std::min(static_cast<f32>(k) / kBakeRate, clip.duration));
+                        }
+                    }
+                    std::vector<f32> times;
+                    std::vector<Pose> poses;
+                    for (const f32 at : grid) {
+                        times.push_back(at);
+                        poses.push_back(sample(at));
+                    }
+                    // A limb stage is a turn, not a line: where the key times
+                    // leave a span the keys would play otherwise than the stage
+                    // does, its middle is kept, and each half looked at again,
+                    // never finer than `kBakeRate`. Limb stages hold no state, so
+                    // a sample taken late, or again for the next limb, reads as one
+                    // taken in order.
+                    if (!group.line.empty()) {
+                        const f32 height = ModelHeight(model);
+                        const f32 reach = kSplitShare * height;
+                        const f32 probe = 0.1f * height;
+                        const auto stands = [&](const Matrix44f& x, const Matrix44f& y) {
+                            f32 worst = (Origin(x) - Origin(y)).length();
+                            for (int row = 0; row < 3; ++row) {
+                                const Vector3f ax{x.data[row][0], x.data[row][1], x.data[row][2]};
+                                const Vector3f ay{y.data[row][0], y.data[row][1], y.data[row][2]};
+                                worst = std::max(worst, (Origin(x) + Normalized(ax) * probe - Origin(y) -
+                                                         Normalized(ay) * probe)
+                                                            .length());
+                            }
+                            return worst;
+                        };
+                        // What the written tracks play halfway between @p from and
+                        // @p to, everything else as @p mid has it.
+                        const auto parts = [&](const Pose& from, const Pose& to, const Pose& mid) {
+                            Pose played = mid;
+                            for (const auto& [node, channel] : group.written) {
+                                if (node >= played.local.size()) {
+                                    continue;
+                                }
+                                const Transform halfway = Blend(from.local[node], to.local[node], 0.5f);
+                                if (channel == Channel::Rotation) {
+                                    played.local[node].rotation = halfway.rotation;
+                                } else if (channel == Channel::Translation) {
+                                    played.local[node].translation = halfway.translation;
+                                } else if (channel == Channel::Scale) {
+                                    played.local[node].scale = halfway.scale;
+                                }
+                            }
+                            animator.compose(played);
+                            for (const auto& [node, channel] : group.written) {
+                                if (node < played.frame.size() && stands(played.frame[node], mid.frame[node]) > reach) {
+                                    return true;
+                                }
+                            }
+                            // And everything they carry: a toe at the end of a foot
+                            // moves further than the foot's own frame shows.
+                            for (std::size_t n = 0; n < played.frame.size() && n < mid.frame.size(); ++n) {
+                                if ((Origin(played.frame[n]) - Origin(mid.frame[n])).length() > reach) {
+                                    return true;
+                                }
+                            }
+                            return false;
+                        };
+                        std::vector<std::pair<f32, Pose>> kept;
+                        const std::function<void(f32, const Pose&, f32, const Pose&)> refine =
+                            [&](f32 t0, const Pose& p0, f32 t1, const Pose& p1) {
+                                if (t1 - t0 <= 1.0f / kBakeRate) {
+                                    return;
+                                }
+                                const f32 half = 0.5f * (t0 + t1);
+                                Pose mid = sample(half);
+                                if (!parts(p0, p1, mid)) {
+                                    return;
+                                }
+                                // `mid` stays here while both halves read it: `kept`
+                                // grows under them.
+                                refine(t0, p0, half, mid);
+                                refine(half, mid, t1, p1);
+                                kept.emplace_back(half, std::move(mid));
+                            };
+                        std::vector<f32> nextTimes;
+                        std::vector<Pose> nextPoses;
+                        for (std::size_t k = 0; k < times.size(); ++k) {
+                            nextTimes.push_back(times[k]);
+                            nextPoses.push_back(poses[k]);
+                            if (k + 1 == times.size()) {
+                                break;
+                            }
+                            kept.clear();
+                            refine(times[k], poses[k], times[k + 1], poses[k + 1]);
+                            std::sort(kept.begin(), kept.end(),
+                                      [](const auto& x, const auto& y) { return x.first < y.first; });
+                            for (auto& [t, pose] : kept) {
+                                nextTimes.push_back(t);
+                                nextPoses.push_back(std::move(pose));
+                            }
+                        }
+                        times = std::move(nextTimes);
+                        poses = std::move(nextPoses);
+                    }
+                    // A physics loop's seam, blended over its last tenth of a
+                    // second back into the first frame.
+                    const bool physical = std::any_of(model.poseStages.begin(), model.poseStages.end(),
+                                                      [](const PoseStage& s) { return s.enabled && IsPhysicsStage(s.kind); });
+                    if (physical && loop > 0.0f) {
+                        for (std::size_t k = 0; k < times.size(); ++k) {
+                            const f32 into = times[k] - (clip.duration - kSeamSeconds);
+                            if (into <= 0.0f) {
+                                continue;
+                            }
+                            const f32 w = std::min(into / kSeamSeconds, 1.0f);
+                            for (u32 n = 0; n < poses[k].local.size(); ++n) {
+                                poses[k].local[n] = Blend(poses[k].local[n], poses.front().local[n], w);
+                            }
+                        }
+                    }
+                    Model& owner = document.models[m];
+                    Clip& out = document.clips[c];
+                    for (const auto& [node, channel] : group.written) {
+                        if (node >= owner.nodes.size()) {
                             continue;
                         }
-                        const f32 w = std::min(into / kSeamSeconds, 1.0f);
-                        for (u32 n = 0; n < poses[k].local.size(); ++n) {
-                            poses[k].local[n] = Blend(poses[k].local[n], poses.front().local[n], w);
+                        const u32 id = NodeChannel(owner, node, channel);
+                        SubTrack track;
+                        track.channel = id;
+                        track.interp = channel == Channel::Rotation ? Interpolation::Slerp : Interpolation::Linear;
+                        // Every key in the hemisphere of the one before: a clip read
+                        // by StarCraft II's rule lerps a rotation's components raw,
+                        // and a sign the stage's solve flipped between two keys
+                        // would turn the limb through nothing.
+                        Quaternion last{0, 0, 0, 1};
+                        for (std::size_t k = 0; k < times.size(); ++k) {
+                            track.times.push_back(times[k]);
+                            const Transform& local = poses[k].local[node];
+                            if (channel == Channel::Rotation) {
+                                Quaternion q = local.rotation;
+                                if (k > 0 && q.dot(last) < 0.0f) {
+                                    q = Quaternion{-q.x, -q.y, -q.z, -q.w};
+                                }
+                                last = q;
+                                Append(track.values, q);
+                            } else if (channel == Channel::Translation) {
+                                Append(track.values, local.translation);
+                            } else {
+                                Append(track.values, local.scale);
+                            }
                         }
-                    }
-                }
-                Model& owner = document.models[m];
-                Clip& out = document.clips[c];
-                for (const auto& [node, channel] : written) {
-                    if (node >= owner.nodes.size()) {
-                        continue;
-                    }
-                    const u32 id = NodeChannel(owner, node, channel);
-                    SubTrack track;
-                    track.channel = id;
-                    track.interp = channel == Channel::Rotation ? Interpolation::Slerp : Interpolation::Linear;
-                    for (std::size_t k = 0; k < times.size(); ++k) {
-                        track.times.push_back(times[k]);
-                        const Transform& local = poses[k].local[node];
-                        if (channel == Channel::Rotation) {
-                            Append(track.values, local.rotation);
-                        } else if (channel == Channel::Translation) {
-                            Append(track.values, local.translation);
-                        } else {
-                            Append(track.values, local.scale);
+                        // The stage's output is what plays, over every layer: in the
+                        // one StarCraft II's blend spends its weight on first, the
+                        // highest priority, so no opaque layer under it plays the
+                        // channel's rest instead. Anything else is one layer by now.
+                        std::size_t top = 0;
+                        for (std::size_t l = 0; l < out.containers.size(); ++l) {
+                            std::erase_if(out.containers[l].subTracks, [&](const SubTrack& t) { return t.channel == id; });
+                            if (out.containers[l].priority > out.containers[top].priority) {
+                                top = l;
+                            }
                         }
+                        out.containers[top].subTracks.push_back(std::move(track));
                     }
-                    // The stage's output is what plays, over every layer.
-                    for (SubTrackContainer& container : out.containers) {
-                        std::erase_if(container.subTracks, [&](const SubTrack& t) { return t.channel == id; });
-                    }
-                    out.containers.front().subTracks.push_back(std::move(track));
                 }
                 ++rewritten;
             }

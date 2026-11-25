@@ -199,6 +199,8 @@ whiteout_add_test(wem_anim_stage_test wem_anim_stage_test.cpp LINK whiteout_wem_
 whiteout_add_test(wem_anim_physics_test wem_anim_physics_test.cpp LINK whiteout_wem_edit)
 whiteout_add_test(wem_rigging_ik_test wem_rigging_ik_test.cpp LINK whiteout_wem_edit)
 whiteout_test_src(wem_rigging_ik_test)
+whiteout_add_test(wem_rigging_ik_joints_test wem_rigging_ik_joints_test.cpp LINK whiteout_wem_edit)
+whiteout_test_src(wem_rigging_ik_joints_test)
 whiteout_test_src(wem_anim_stage_test)
 whiteout_test_src(wem_anim_rule_test)
 whiteout_test_src(wem_anim_d3_test)

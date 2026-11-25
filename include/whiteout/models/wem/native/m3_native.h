@@ -1939,6 +1939,13 @@ inline constexpr std::size_t kM3ManualFieldCount = 0;
 /// the helper an effect crossing plants under its emitter says so.
 inline constexpr const char* kNodeSharesParentVisibility = "sharesParentVisibility";
 
+/// A node native key: the editor relinked this node under another parent and
+/// keyed it there (EDIT_MODE_SC2_RIG_REBUILD_PLAN.md R2), so its transform keys
+/// mean nothing under the parent it shipped with. A `.m3` export writes them
+/// under new animation ids, which a shared `.m3a` keyed by the old ones cannot
+/// drive (the plan's Q7).
+inline constexpr const char* kNodeRelinked = "relinked";
+
 /// A node native key: the node is a `BONE` of the file as well as its own
 /// record -- `M3ImportOptions::foldRecordBones` made the two one -- so `toM3`
 /// writes it a bone whatever its transform says.

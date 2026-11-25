@@ -1764,7 +1764,8 @@ Result<m3::Model> M3Converter::toM3(const Document& document, ProfileId profile,
     }
     // A node the profile does not hold writes no record (presence.h). It stays
     // a bone where something hangs off it -- a placement, or a bone that may
-    // skin -- so the hierarchy and the skin keep their transforms.
+    // skin -- so the hierarchy and the skin keep their transforms. An IK goal
+    // or pole skins nothing: its stage is keys by now.
     const std::vector<NodePresence> presence = NodePresenceIn(model.nodes, profile);
     const auto held = [&](std::size_t n) { return n >= presence.size() || presence[n] == NodePresence::Present; };
     // A projector or an emitter set to no material draws nothing, in the game
@@ -1794,8 +1795,8 @@ Result<m3::Model> M3Converter::toM3(const Document& document, ProfileId profile,
         // A record the import folded into its bone is that bone too.
         bool carries = node.native.find(kNodeM3Bone) != nullptr;
         if (!held(n)) {
-            if (presence[n] == NodePresence::Placement || carries || node.kind == NodeKind::Bone ||
-                node.kind == NodeKind::Helper) {
+            if (presence[n] == NodePresence::Placement || carries ||
+                ((node.kind == NodeKind::Bone || node.kind == NodeKind::Helper) && !IsAuthoringNode(node))) {
                 boneOf[n] = static_cast<u32>(out.bones.size());
                 out.bones.emplace_back();
             }
