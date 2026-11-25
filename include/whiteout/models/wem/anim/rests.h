@@ -40,10 +40,10 @@ namespace wem {
 /// keys wherever the document does not. One element of @p type each.
 ///
 /// StarCraft II has one rest: an STC that does not key a channel falls back to
-/// the AnimRef's `initValue`, which `toM3` writes from the bone's `local` (on
-/// an explicit-bind rig; a pivot rig keys offsets, which rest at identity),
-/// from `VisibilityRest`, and from the channel's own `initValue` or else the
-/// static field otherwise.
+/// the AnimRef's `initValue`, which `toM3` writes from the channel's own
+/// `initValue` where it has one, else from the bone's `local` (on an
+/// explicit-bind rig; a pivot rig keys offsets, which rest at identity), from
+/// `VisibilityRest`, or from the static field.
 struct TrackRests {
     std::vector<u8> unkeyed;
     std::vector<u8> keyedElsewhere;
@@ -66,7 +66,8 @@ TrackRests RestsOf(const Document& document, u32 model, const AnimChannel& chann
 
 /// The rests an opaque layer of the `Animator` fills @p channel with under
 /// @p storage: `RestsOf`, except that a bone of an explicit-bind rig rests at
-/// its own local transform either way, whichever game stores it.
+/// its own local transform either way, whichever game stores it, unless
+/// StarCraft II's channel declares an `initValue` (an `.m3`'s BONE value).
 TrackRests RestsPlayed(const Document& document, u32 model, const AnimChannel& channel, Game storage);
 
 /// The first of @p model's clips, in document order, that keys @p channelId.

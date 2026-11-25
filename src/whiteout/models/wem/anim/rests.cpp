@@ -546,7 +546,11 @@ TrackRests RestsPlayed(const Document& document, u32 model, const AnimChannel& c
     const bool transform = target.kind == TrackTarget::Kind::Node &&
                            (target.channel == Channel::Translation ||
                             target.channel == Channel::Rotation || target.channel == Channel::Scale);
-    if (model < document.models.size() && transform) {
+    // But a StarCraft II channel that declares a rest plays it: an `.m3`
+    // import keeps the BONE value there, apart from the T-pose `local`, and
+    // `toM3` writes it back as the AnimRef's `initValue`.
+    if (model < document.models.size() && transform &&
+        !(storage == Game::StarCraft && channel.hasInitValue())) {
         const NodeTree& tree = document.models[model].nodes;
         if (tree.rig == RigConvention::ExplicitBind && target.node < tree.size()) {
             // A bone keyed absolutely rests at its own local transform; a pivot
