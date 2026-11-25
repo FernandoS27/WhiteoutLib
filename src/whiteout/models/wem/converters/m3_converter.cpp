@@ -1028,6 +1028,7 @@ u32 FoldRecordBones(Document& document, u32 modelIndex, Diagnostics& out) {
     referencers.channels = &model.animChannels;
     referencers.stages = &model.poseStages;
     referencers.physics = &model.physics;
+    referencers.poses = &model.poses;
     RemapNodeReferencers(tree, remap, referencers, out);
     for (Clip& clip : document.clips) {
         if (clip.model == modelIndex) {

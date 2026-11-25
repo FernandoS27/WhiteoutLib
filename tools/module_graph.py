@@ -78,7 +78,6 @@ MODULE_MAP = [
     (W + 'skinning/solid', 'wem_edit'),
     (W + 'skinning/transfer', 'wem_edit'),
     (W + 'rigging/detect*', 'wem_edit'),
-    (W + 'rigging/limbs', 'wem_edit'),
     (W + 'rigging/names', 'wem_edit'),
     (W + 'rigging/rebind', 'wem_edit'),
     (W + 'rigging/shape', 'wem_edit'),

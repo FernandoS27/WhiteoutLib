@@ -345,6 +345,136 @@ TEST_CASE("S1 setup: a reorder moves an override with its node", "[wem][skin][se
     CHECK(model.nodes.nodes[remap[1]].skin.mirror == remap[3]);
 }
 
+// ---- The pose library (EDIT_MODE_ANIMATION_NEXT_PLAN.md P3) ------------------
+
+namespace {
+
+SavedPose MakeSaved(const std::string& name, std::vector<u32> nodes) {
+    SavedPose pose;
+    pose.name = name;
+    for (const u32 node : nodes) {
+        Transform local = Transform::identity();
+        local.translation = Vector3f{static_cast<f32>(node), 2, 3};
+        local.rotation = Quaternion{0, 0, 0.6f, 0.8f};
+        local.scale = Vector3f{1, 1.5f, 1};
+        pose.locals.push_back(local);
+    }
+    pose.nodes = std::move(nodes);
+    return pose;
+}
+
+bool SameLocals(const SavedPose& a, const SavedPose& b) {
+    if (a.locals.size() != b.locals.size()) {
+        return false;
+    }
+    for (std::size_t i = 0; i < a.locals.size(); ++i) {
+        const Transform &x = a.locals[i], &y = b.locals[i];
+        if (std::memcmp(&x.translation, &y.translation, sizeof(Vector3f)) != 0 ||
+            std::memcmp(&x.rotation, &y.rotation, sizeof(Quaternion)) != 0 ||
+            std::memcmp(&x.scale, &y.scale, sizeof(Vector3f)) != 0) {
+            return false;
+        }
+    }
+    return true;
+}
+
+} // namespace
+
+TEST_CASE("P3 poses: a wem round trip keeps the saved poses, and a MODL v9 reads with none", "[wem][poses]") {
+    Document original = makeDocument();
+    original.models.front().poses.push_back(MakeSaved("contact", {0, 2, 3}));
+    original.models.front().poses.push_back(MakeSaved("passing", {1}));
+    std::vector<std::string> issues;
+    const Document reread = readDocument(writeDocument(original), issues);
+    CHECK(issues.empty());
+    REQUIRE(reread.models.size() == 1u);
+    const std::vector<SavedPose>& poses = reread.models.front().poses;
+    REQUIRE(poses.size() == 2u);
+    for (std::size_t p = 0; p < poses.size(); ++p) {
+        const SavedPose& want = original.models.front().poses[p];
+        CHECK(poses[p].name == want.name);
+        CHECK(poses[p].nodes == want.nodes);
+        CHECK(SameLocals(poses[p], want));
+    }
+
+    // The v9 file an older writer made: the model's last field, the empty
+    // reference to its poses, cut, the fill slid in behind it, the chunk v9.
+    std::vector<u8> old = writeDocument(makeDocument());
+    WEMHeader header{};
+    std::memcpy(&header, old.data(), sizeof(header));
+    bool cut = false;
+    for (u32 i = 0; i < header.indexCount; ++i) {
+        IndexEntry entry{};
+        const std::size_t at = header.indexOffset + i * sizeof(IndexEntry);
+        std::memcpy(&entry, old.data() + at, sizeof(entry));
+        if (entry.tag != ChunkTagTraits<Model>::value) {
+            continue;
+        }
+        REQUIRE(entry.version == 10u);
+        u32 end = header.indexOffset > entry.offset ? header.indexOffset : static_cast<u32>(old.size());
+        for (u32 j = 0; j < header.indexCount; ++j) {
+            IndexEntry other{};
+            std::memcpy(&other, old.data() + header.indexOffset + j * sizeof(IndexEntry), sizeof(other));
+            if (other.offset > entry.offset && other.offset < end) {
+                end = other.offset;
+            }
+        }
+        u32 last = end;
+        while (last > entry.offset && old[last - 1] == 0xAA) {
+            --last;
+        }
+        REQUIRE(last >= entry.offset + sizeof(Reference));
+        Reference none{};
+        std::memcpy(&none, old.data() + last - sizeof(Reference), sizeof(none));
+        REQUIRE(none.entries == 0u);
+        std::memmove(old.data() + last - sizeof(Reference), old.data() + last, end - last);
+        std::memset(old.data() + end - sizeof(Reference), 0xAA, sizeof(Reference));
+        entry.version = 9;
+        std::memcpy(old.data() + at, &entry, sizeof(entry));
+        cut = true;
+    }
+    REQUIRE(cut);
+    const Document older = readDocument(old, issues);
+    REQUIRE(older.models.size() == 1u);
+    CHECK(older.models.front().poses.empty());
+    CHECK(older.models.front().nodes.size() == 4u);
+}
+
+TEST_CASE("P3 poses: a removed node leaves every pose, and a reorder renumbers them", "[wem][poses]") {
+    Document document = makeDocument();
+    Model& model = document.models.front();
+    model.poses.push_back(MakeSaved("both", {1, 2}));
+    model.poses.push_back(MakeSaved("gone", {2}));
+    const Transform kept = model.poses[0].locals[0];
+
+    Diagnostics out;
+    NodeReferencers referencers;
+    referencers.meshes = std::span<Mesh>(model.meshes.data(), model.meshes.size());
+    referencers.channels = &model.animChannels;
+    referencers.poses = &model.poses;
+    RemoveNode(model.nodes, 2, RemovePolicy::ReparentChildren, SkinPolicy::ReassignToParent,
+               /*preserveWorld=*/true, referencers);
+    CompactNodes(model.nodes, referencers, out);
+    // Node 2 left the first pose; the second held nothing else and went.
+    REQUIRE(model.poses.size() == 1u);
+    CHECK(model.poses[0].name == "both");
+    CHECK(model.poses[0].nodes == std::vector<u32>{1});
+    REQUIRE(model.poses[0].locals.size() == 1u);
+    CHECK(std::memcmp(&model.poses[0].locals[0].translation, &kept.translation, sizeof(Vector3f)) == 0);
+
+    // A permutation renumbers them, sorted again.
+    model.poses[0] = MakeSaved("order", {0, 2});
+    const std::vector<u32> remap{2, 1, 0};
+    Diagnostics again;
+    NodeReferencers poses;
+    poses.poses = &model.poses;
+    RemapNodeReferencers(model.nodes, remap, poses, again);
+    CHECK(model.poses[0].nodes == std::vector<u32>{0, 2});
+    // Each local rode its node: the one that was node 2's now leads.
+    CHECK(model.poses[0].locals[0].translation.x == 2.0f);
+    CHECK(model.poses[0].locals[1].translation.x == 0.0f);
+}
+
 TEST_CASE("S1 setup: the pivot conversion remaps what names a node", "[wem][skin][setup]") {
     // `ToPivotRelative` inserts a shear helper immediately before the bone it
     // stretches, which renumbers every node after it. It kept its own copy of

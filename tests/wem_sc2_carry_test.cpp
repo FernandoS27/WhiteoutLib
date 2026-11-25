@@ -922,11 +922,12 @@ TEST_CASE("wem a .wem written before S1 reads with none of its blocks", "[wem][f
     document.clips.push_back(clip);
 
     std::vector<u8> bytes = writeWem(document);
-    const std::vector<u8> twoEmptyOptionals(2, 0);
+    // Two empty optionals, then v4's `orient` off.
+    const std::vector<u8> twoEmptyOptionals(3, 0);
     // NODE v21: no billboards (an empty list's count), no shadow box, after
     // the helper's gizmo.
     CHECK(forgeAfter(bytes, ChunkTagTraits<Node>::value, kNodeMarker, std::vector<u8>(5, 0), 21) == 2u);
-    // PSTG v2: no leg IK, no turret, after `cloth`.
+    // PSTG v2: no leg IK, no turret, no orient, after `cloth`.
     CHECK(forgeAfter(bytes, ChunkTagTraits<PoseStage>::value, kStageMarker, twoEmptyOptionals, 2) == 1u);
     // CTSU v1: no opacity, after the priority.
     CHECK(forgeAfter(bytes, ChunkTagTraits<ClipTrackSet>::value, kSetMarker, std::vector<u8>{0}, 1) == 1u);

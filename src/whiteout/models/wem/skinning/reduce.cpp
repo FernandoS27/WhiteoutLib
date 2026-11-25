@@ -375,6 +375,7 @@ bool ApplyBoneReduction(Document& document, u32 model, const BoneReducePlan& pla
     referencers.channels = &owner.animChannels;
     referencers.stages = &owner.poseStages;
     referencers.physics = &owner.physics;
+    referencers.poses = &owner.poses;
     for (const u32 node : plan.dropped) {
         if (node < owner.nodes.size() && !IsNodeRemoved(owner.nodes, node)) {
             RemoveNode(owner.nodes, node, RemovePolicy::ReparentChildren, SkinPolicy::ReassignToParent,

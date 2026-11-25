@@ -79,7 +79,10 @@ set(_whiteout_wem_sources
     src/whiteout/models/wem/retarget.cpp
 
     src/whiteout/models/wem/rigging/engine_names.cpp
+    src/whiteout/models/wem/rigging/followers.cpp
     src/whiteout/models/wem/rigging/ik.cpp
+    src/whiteout/models/wem/rigging/limb_setup.cpp
+    src/whiteout/models/wem/rigging/limbs.cpp
     src/whiteout/models/wem/rigging/record.cpp
 
     src/whiteout/models/wem/skeleton_retarget.cpp

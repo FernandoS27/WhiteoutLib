@@ -190,11 +190,12 @@ struct ChunkTagTraits<Document> {
 /// `LodExport` setting (EDIT_MODE_MODELLING_DESIGN.md §8.2); v5 `tPose`, which
 /// of those poses is the recovered T (EDIT_MODE_TPOSE_DESIGN.md §7); v6 the
 /// track sets; v7 the pose stages; v8 the physics set (WEM_PHYSICS_DESIGN.md §3);
-/// v9 the set's soft bodies, inline as the set is (EDIT_MODE_SOFTBODY_DESIGN.md §13).
+/// v9 the set's soft bodies, inline as the set is (EDIT_MODE_SOFTBODY_DESIGN.md §13);
+/// v10 the saved poses (EDIT_MODE_ANIMATION_NEXT_PLAN.md P3).
 template <>
 struct ChunkTagTraits<Model> {
     static constexpr u32 value = kTag("MODL");
-    static constexpr u32 max_version = 9;
+    static constexpr u32 max_version = 10;
     static constexpr bool is_trivial = false;
 };
 
@@ -560,8 +561,9 @@ struct ChunkTagTraits<TrackSet> {
 template <>
 struct ChunkTagTraits<PoseStage> {
     static constexpr u32 value = kTag("PSTG");
-    // v3: StarCraft II's leg IK and turret blocks (EDIT_MODE_SC2_PROFILE_PLAN.md P1).
-    static constexpr u32 max_version = 3;
+    // v3: StarCraft II's leg IK and turret blocks (EDIT_MODE_SC2_PROFILE_PLAN.md P1);
+    // v4: a limb stage's `orient` (EDIT_MODE_ANIMATION_NEXT_PLAN.md K1).
+    static constexpr u32 max_version = 4;
     static constexpr bool is_trivial = false;
 };
 
@@ -569,6 +571,15 @@ struct ChunkTagTraits<PoseStage> {
 template <>
 struct ChunkTagTraits<StageSource> {
     static constexpr u32 value = kTag("PSRC");
+    static constexpr u32 max_version = 1;
+    static constexpr bool is_trivial = false;
+};
+
+/// A pose of the editor's pose library (`Model::poses`,
+/// EDIT_MODE_ANIMATION_NEXT_PLAN.md P3).
+template <>
+struct ChunkTagTraits<SavedPose> {
+    static constexpr u32 value = kTag("SPOS");
     static constexpr u32 max_version = 1;
     static constexpr bool is_trivial = false;
 };
@@ -762,6 +773,7 @@ inline constexpr u32 kKnownChunkTags[] = {
     ChunkTagTraits<TrackSet>::value,
     ChunkTagTraits<PoseStage>::value,
     ChunkTagTraits<StageSource>::value,
+    ChunkTagTraits<SavedPose>::value,
     ChunkTagTraits<ClipTrackSet>::value,
     ChunkTagTraits<PhysicsBody>::value,
     ChunkTagTraits<PhysicsShape>::value,

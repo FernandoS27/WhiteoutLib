@@ -487,9 +487,9 @@ TEST_CASE("wem soft the records survive a .wem, and an older file reads with non
     // The layers go with the mesh.
     CHECK(ReflectBytes(read->models[0].meshes[0]) == ReflectBytes(f.model().meshes[0]));
 
-    // The v8 file an older writer made: the model's last field, the empty
-    // reference to its soft bodies, cut, the fill slid in behind it, and the
-    // chunk stamped v8.
+    // The v8 file an older writer made: the model's last two fields, the empty
+    // references to its soft bodies and (v10) its saved poses, cut, the fill
+    // slid in behind them, and the chunk stamped v8.
     Figure plain = MakeTube(Skinned::Two);
     std::vector<u8> old = Writer().write(plain.document);
     WEMHeader header{};
@@ -503,7 +503,7 @@ TEST_CASE("wem soft the records survive a .wem, and an older file reads with non
             continue;
         }
         REQUIRE(entry.count == 1u);
-        REQUIRE(entry.version == 9u);
+        REQUIRE(entry.version == 10u);
         u32 end = header.indexOffset > entry.offset ? header.indexOffset : static_cast<u32>(old.size());
         for (u32 j = 0; j < header.indexCount; ++j) {
             IndexEntry other{};
@@ -516,12 +516,15 @@ TEST_CASE("wem soft the records survive a .wem, and an older file reads with non
         while (last > entry.offset && old[last - 1] == 0xAA) {
             --last;
         }
-        REQUIRE(last >= entry.offset + sizeof(Reference));
-        Reference none{};
-        std::memcpy(&none, old.data() + last - sizeof(Reference), sizeof(none));
-        REQUIRE(none.entries == 0u);
-        std::memmove(old.data() + last - sizeof(Reference), old.data() + last, end - last);
-        std::memset(old.data() + end - sizeof(Reference), 0xAA, sizeof(Reference));
+        constexpr u32 kTail = 2 * sizeof(Reference);
+        REQUIRE(last >= entry.offset + kTail);
+        for (u32 r = 1; r <= 2; ++r) {
+            Reference none{};
+            std::memcpy(&none, old.data() + last - r * sizeof(Reference), sizeof(none));
+            REQUIRE(none.entries == 0u);
+        }
+        std::memmove(old.data() + last - kTail, old.data() + last, end - last);
+        std::memset(old.data() + end - kTail, 0xAA, kTail);
         entry.version = 8;
         std::memcpy(old.data() + at, &entry, sizeof(entry));
         cut = true;

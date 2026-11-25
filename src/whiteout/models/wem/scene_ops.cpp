@@ -1149,6 +1149,7 @@ MergeResult MergeModel(Document& into, u32 model, Document donor, u32 from, cons
             });
         }
         kept.testPoses.clear();
+        kept.poses.clear();
         kept.tPose = kInvalidIndex;
         kept.animSet = kInvalidIndex;
         for (Node& node : kept.nodes.nodes) {
@@ -1206,6 +1207,7 @@ MergeResult MergeModel(Document& into, u32 model, Document donor, u32 from, cons
             referencers.clips = donor.clips;
             referencers.stages = &kept.poseStages;
             referencers.physics = &kept.physics;
+            referencers.poses = &kept.poses;
             for (u32 n = tree.size(); n-- > 0;) {
                 if (skipped[n] != 0) {
                     RemoveNode(tree, n, RemovePolicy::ReparentChildren, SkinPolicy::ReassignToParent,

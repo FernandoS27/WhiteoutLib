@@ -37,6 +37,7 @@
 
 #include "anim/channel.h"
 #include "anim/pose_stage.h"
+#include "anim/saved_pose.h"
 #include "bounds.h"
 #include "geometry/mesh.h"
 #include "materials/looks.h"
@@ -209,6 +210,10 @@ struct Model {
     /// not bakes it.
     PhysicsSet physics;
 
+    /// The editor's pose library (`SavedPose`): poses kept by name. No file
+    /// carries them.
+    std::vector<SavedPose> poses;
+
     template <class V>
     void reflect(V& v) {
         v.field("name", name);
@@ -238,6 +243,8 @@ struct Model {
         // v8: the physics set; none before. v9: its soft bodies, read inside
         // `PhysicsSet::reflect`.
         v.since(8).field("physics", physics);
+        // v10: the saved poses; none before.
+        v.since(10).field("poses", poses);
     }
 };
 

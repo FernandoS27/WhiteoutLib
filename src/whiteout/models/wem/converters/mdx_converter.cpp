@@ -2433,6 +2433,7 @@ u32 DropUnfiredEvents(Document& document, Diagnostics& out) {
         referencers.channels = &model.animChannels;
         referencers.stages = &model.poseStages;
         referencers.physics = &model.physics;
+        referencers.poses = &model.poses;
         std::vector<u32> channels;
         u32 removed = 0;
         // From the end, so an event under an event is gone before its parent

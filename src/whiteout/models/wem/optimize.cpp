@@ -615,6 +615,7 @@ std::vector<u32> ReduceNodes(Document& document, u32 model, const OptimizeOption
     referencers.channels = &owner.animChannels;
     referencers.stages = &owner.poseStages;
     referencers.physics = &owner.physics;
+    referencers.poses = &owner.poses;
 
     // Parents first, as the roots' subtrees give them: an `.mdx` import is in
     // object-id order, which is not.

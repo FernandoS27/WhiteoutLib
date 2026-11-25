@@ -58,6 +58,10 @@ struct Mix {
     /// The world clock stands still on a global loop's timeline: a loop it is
     /// at the end of reads its end (`ClipWindow`'s `holdEnd`).
     bool holdLoopEnds = false;
+    /// Blocking (EDIT_MODE_ANIMATION_NEXT_PLAN.md T2): every node transform
+    /// track holds its key before, whatever its controller says, so a play goes
+    /// pose to pose. Other channels play as they are keyed.
+    bool held = false;
 };
 
 /// One model's pose.

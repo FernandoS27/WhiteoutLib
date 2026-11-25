@@ -414,6 +414,28 @@ void RemapNodeReferencers(NodeTree& tree, std::span<const u32> remap, NodeRefere
         }
     }
 
+    // A saved pose keeps the rest of itself: a node that went leaves it, and a
+    // pose left holding none goes. Renumbered, it is sorted again.
+    if (referencers.poses != nullptr) {
+        for (SavedPose& pose : *referencers.poses) {
+            std::vector<std::pair<u32, Transform>> kept;
+            for (std::size_t i = 0; i < pose.nodes.size() && i < pose.locals.size(); ++i) {
+                if (const u32 node = renumbered(pose.nodes[i]); node != kInvalidNode) {
+                    kept.emplace_back(node, pose.locals[i]);
+                }
+            }
+            std::stable_sort(kept.begin(), kept.end(),
+                             [](const auto& a, const auto& b) { return a.first < b.first; });
+            pose.nodes.clear();
+            pose.locals.clear();
+            for (const auto& [node, local] : kept) {
+                pose.nodes.push_back(node);
+                pose.locals.push_back(local);
+            }
+        }
+        std::erase_if(*referencers.poses, [](const SavedPose& pose) { return pose.nodes.empty(); });
+    }
+
     // A body or a collider whose node is gone goes with it, and so its rows
     // are the physics' own to renumber (WEM_PHYSICS_DESIGN.md §3.10).
     if (referencers.physics != nullptr) {

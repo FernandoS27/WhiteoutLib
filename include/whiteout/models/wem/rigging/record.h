@@ -11,8 +11,9 @@
  * Authoring state, like the skin setup: it says which nodes are a limb's joints,
  * which roots move as one body and what rides what, so a drag can move a figure
  * the way the rig was built to move. It is filled once when a model enters WEM
- * (`DetectRig`), a correction made in the editor is saved with the `.wem`, and
- * every exporter ignores it.
+ * (`DetectRig`), and a correction made in the editor is saved with the `.wem`.
+ * Exporters read one thing of it: a node whose role is `Goal` or `Pole` is an
+ * editor's control, and no written file holds it (`NodePresenceIn`).
  *
  * It does not repeat what WEM already has: a knee's hinge and its bend limits
  * are `NodeSkinSetup::joint`, and a node's left/right partner is the mirror map
@@ -47,7 +48,17 @@ enum class RigRole : u8 {
     Twist,    ///< A passenger that only shares a turn: a forearm's twist bones.
     Pad,      ///< A kneecap, an armpad, a pauldron: hangs off a joint.
     Prop,     ///< A weapon, a shield, a book.
+    /// An IK stage's goal, and its pole (EDIT_MODE_ANIMATION_NEXT_PLAN.md K2):
+    /// controls the editor animates and no exporter writes. Never detected.
+    Goal,
+    Pole,
 };
+
+/// Whether @p role is an authoring control: a node kept in the `.wem` and the
+/// editor, and in no exported file.
+constexpr bool IsAuthoringRole(RigRole role) {
+    return role == RigRole::Goal || role == RigRole::Pole;
+}
 
 /// Which side a node is on. +Y is the figure's left in the Blizzard space.
 /// @bind
@@ -106,8 +117,8 @@ struct NodeRig {
     u32 ridesWith = kInvalidNode;
     /// Meaningful on an End.
     RigPlant plant = RigPlant::ByRole;
-    /// On a Twist bone, its share of the End's twist (§9); 0 until followers
-    /// read one from the clips.
+    /// On a Twist bone, its share of the End's twist (§9): above 0 that share,
+    /// below 0 none, 0 what the clips show (`MeasureTwistShares`).
     f32 twistShare = 0.0f;
     RigSource source = RigSource::None;
     RigSource ridesSource = RigSource::None;

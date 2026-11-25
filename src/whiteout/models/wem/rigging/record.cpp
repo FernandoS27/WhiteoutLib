@@ -37,6 +37,10 @@ const char* ToString(RigRole role) {
         return "pad";
     case RigRole::Prop:
         return "prop";
+    case RigRole::Goal:
+        return "goal";
+    case RigRole::Pole:
+        return "pole";
     }
     return "invalid";
 }

@@ -212,6 +212,10 @@ struct PoseStage {
     /// older chunk, which holds neither kind.
     std::optional<Sc2LegIkParams> legIk;
     std::optional<Sc2TurretParams> turret;
+    /// Limb IK: the End takes its goal's rotation, as it stood against the goal
+    /// at rest, instead of keeping the animation's. PSTG v4; off on an older
+    /// chunk, so a stage a file already holds plays as it did.
+    bool orient = false;
 
     template <class V>
     void reflect(V& v) {
@@ -234,6 +238,7 @@ struct PoseStage {
         v.since(2).field("cloth", cloth);
         v.since(3).optional("legIk", legIk);
         v.since(3).optional("turret", turret);
+        v.since(4).field("orient", orient);
     }
 };
 

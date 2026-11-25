@@ -71,7 +71,6 @@ set(_whiteout_wem_edit_sources
     src/whiteout/models/wem/physics/switches.cpp
 
     src/whiteout/models/wem/rigging/detect.cpp
-    src/whiteout/models/wem/rigging/limbs.cpp
     src/whiteout/models/wem/rigging/names.cpp
     src/whiteout/models/wem/rigging/rebind.cpp
     src/whiteout/models/wem/rigging/shape.cpp

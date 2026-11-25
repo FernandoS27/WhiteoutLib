@@ -3,6 +3,10 @@
 
 #include <whiteout/models/wem/nodes/presence.h>
 
+#include <algorithm>
+
+#include <whiteout/models/wem/nodes/remove.h>
+
 namespace whiteout {
 namespace models {
 namespace wem {
@@ -12,7 +16,7 @@ std::vector<NodePresence> NodePresenceIn(const NodeTree& tree, ProfileId profile
     std::vector<NodePresence> out(count, NodePresence::Absent);
     for (u32 n = 0; n < count; ++n) {
         const Node& node = tree.nodes[n];
-        if (node.removed || !HasProfile(node.profiles, profile)) {
+        if (node.removed || !HasProfile(node.profiles, profile) || IsAuthoringNode(node)) {
             continue;
         }
         // Over a Placement an earlier child's walk left, when the tree lists
@@ -30,6 +34,61 @@ std::vector<NodePresence> NodePresenceIn(const NodeTree& tree, ProfileId profile
         }
     }
     return out;
+}
+
+u32 DropAuthoringNodes(Document& document) {
+    u32 dropped = 0;
+    for (u32 m = 0; m < document.models.size(); ++m) {
+        Model& model = document.models[m];
+        NodeTree& tree = model.nodes;
+        NodeReferencers referencers;
+        referencers.meshes = model.meshes;
+        referencers.channels = &model.animChannels;
+        referencers.stages = &model.poseStages;
+        referencers.physics = &model.physics;
+        referencers.poses = &model.poses;
+        std::vector<u32> channels;
+        u32 removed = 0;
+        for (u32 n = tree.size(); n-- > 0;) {
+            if (tree.nodes[n].removed || !IsAuthoringNode(tree.nodes[n])) {
+                continue;
+            }
+            for (const AnimChannel& channel : model.animChannels.channels) {
+                if (channel.target.kind == TrackTarget::Kind::Node && channel.target.node == n) {
+                    channels.push_back(channel.id);
+                }
+            }
+            removed += RemoveNode(tree, n, RemovePolicy::ReparentChildren, SkinPolicy::ReassignToParent, true,
+                                  referencers)
+                               .removed
+                           ? 1u
+                           : 0u;
+        }
+        if (removed == 0) {
+            continue;
+        }
+        // Its channels go with it, keys and all, rather than be left joining on
+        // nothing.
+        const auto gone = [&](u32 id) { return std::find(channels.begin(), channels.end(), id) != channels.end(); };
+        std::erase_if(model.animChannels.channels, [&](const AnimChannel& channel) { return gone(channel.id); });
+        for (Clip& clip : document.clips) {
+            if (clip.model != m) {
+                continue;
+            }
+            for (SubTrackContainer& container : clip.containers) {
+                std::erase_if(container.subTracks, [&](const SubTrack& track) { return gone(track.channel); });
+            }
+        }
+        Diagnostics report;
+        const NodeRemaps remaps = CompactNodes(tree, referencers, report);
+        for (Clip& clip : document.clips) {
+            if (clip.model == m) {
+                RemapClipNodes(clip, remaps.nodes);
+            }
+        }
+        dropped += removed;
+    }
+    return dropped;
 }
 
 void CopyProfileMasks(Document& document, ProfileId from, ProfileId to) {

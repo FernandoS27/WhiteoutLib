@@ -153,6 +153,33 @@ TEST_CASE("wem animator reads a track by its clip's rule", "[wem][anim][animator
     CHECK(Length(s.local[0].rotation) < 0.9f);
 }
 
+TEST_CASE("wem animator holds every node transform at its key before when the mix is held",
+          "[wem][anim][animator]") {
+    // EDIT_MODE_ANIMATION_NEXT_PLAN.md T2: blocking plays pose to pose; a
+    // channel that is no node transform plays as keyed.
+    Fixture f;
+    const u32 c = f.clip(ReadRule::Wc3);
+    f.key<Vector3f>(c, f.translation, {0.0f, 0.4f, 1.0f}, {Vector3f{0, 0, 0}, Vector3f{10, 0, 0}, Vector3f{4, 0, 0}});
+    f.key<Quaternion>(c, f.rotation, {0.0f, 0.6f}, {AboutZ(0), AboutZ(90)});
+    f.key<u32>(c, f.texture, {0.0f, 0.5f}, {1u, 2u}, Interpolation::Linear);
+    Mix mix;
+    mix.plays = {Play{c, 0.3f}};
+    mix.held = true;
+    Pose held;
+    Animator(f.document, 0).evaluate(mix, held);
+    // Each channel its own key before: the translation's at 0, the rotation's at 0.
+    CHECK(f.t(held).x == Approx(0.0f).margin(1e-6));
+    CHECK(held.local[0].rotation.z == Approx(0.0f).margin(1e-6));
+    mix.plays = {Play{c, 0.5f}};
+    Animator(f.document, 0).evaluate(mix, held);
+    CHECK(f.t(held).x == Approx(10.0f));
+    CHECK(held.local[0].rotation.z == Approx(0.0f).margin(1e-6));
+    // Unheld, the same time is between keys.
+    const Pose played = f.pose({Play{c, 0.5f}});
+    CHECK(f.t(played).x < 10.0f);
+    CHECK(played.local[0].rotation.z > 0.1f);
+}
+
 TEST_CASE("wem animator wraps an Sc2 track at its own last key and holds a Wc3 one",
           "[wem][anim][animator]") {
     Fixture f;

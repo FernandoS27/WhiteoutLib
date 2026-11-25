@@ -396,6 +396,11 @@ void Animator::sampleOnly(const Mix& mix, Pose& out, bool nodesOnly, const std::
         // they take `SampleRefOverride`'s rule.
         const bool discrete = channel.valueType == geom::AttrType::U32 ||
                               channel.target.channel == Channel::Visibility;
+        // Held by the renderer, or by a blocking preview's node transforms.
+        const bool hold = held_[c] != 0 ||
+                          (mix.held && channel.target.kind == TrackTarget::Kind::Node &&
+                           (channel.target.channel == Channel::Translation ||
+                            channel.target.channel == Channel::Rotation || channel.target.channel == Channel::Scale));
         contributions.clear();
         f32 budget = kM3StartBudget;
         visited.assign(plays, 0);
@@ -411,10 +416,8 @@ void Animator::sampleOnly(const Mix& mix, Pose& out, bool nodesOnly, const std::
                 if (!track->wellSized(channel.valueType)) {
                     unusable = true;
                 } else {
-                    read = prepared_ ? prepared_->read(*layer.clip, *track, channel.valueType, layer.window,
-                                                       held_[c] != 0)
-                                     : ReadTrack(*layer.clip, *track, channel.valueType, layer.window,
-                                                 held_[c] != 0);
+                    read = prepared_ ? prepared_->read(*layer.clip, *track, channel.valueType, layer.window, hold)
+                                     : ReadTrack(*layer.clip, *track, channel.valueType, layer.window, hold);
                     // Only keys the rule reads count: a `Wc3` track keyed
                     // only outside its window is no track at all.
                     if (!read) {

@@ -29,6 +29,7 @@
  * | A node | its links — `ForEachNodeLink` (§10.9, §13.4) |
  * | `PhysicsBody`, `ClothCollider` | `node` — `RemapPhysicsNodes` (physics/references.h) |
  * | `ClothRecipe`, `FractureRecipe` | their bones, gates, helper and field |
+ * | `SavedPose` | `nodes` -- renumbered here alone: a saved pose keeps no node |
  *
  * The table is code: `nodes/references.h` walks every row, and both the
  * renumbering here and anything that asks what names a node go through it.
@@ -51,6 +52,7 @@
 
 #include "../anim/clip.h"
 #include "../anim/pose_stage.h"
+#include "../anim/saved_pose.h"
 #include "../physics/physics.h"
 #include "../diagnostics.h"
 #include "../geometry/mesh.h"
@@ -108,6 +110,10 @@ struct NodeReferencers {
     /// and so does every joint on such a body; their channels are invalidated
     /// like a node's.
     PhysicsSet* physics = nullptr;
+
+    /// This model's saved poses (`Model::poses`). A node that dies leaves every
+    /// pose; a pose left with none goes.
+    std::vector<SavedPose>* poses = nullptr;
 };
 
 /**

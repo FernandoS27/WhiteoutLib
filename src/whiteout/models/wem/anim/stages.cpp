@@ -11,7 +11,9 @@
 #include "whiteout/models/wem/anim/crossing.h"
 #include "whiteout/models/wem/anim/track_read.h"
 #include "whiteout/models/wem/physics/switch_rule.h"
+#include "whiteout/models/wem/rigging/followers.h"
 #include "whiteout/models/wem/rigging/ik.h"
+#include "whiteout/models/wem/rigging/limb_setup.h"
 
 namespace whiteout {
 namespace models {
@@ -184,6 +186,20 @@ bool ValidNode(const NodeTree& tree, u32 node) {
     return node < tree.size();
 }
 
+/// @p limb's forearm twist bones whose record gives them a share of the
+/// hand's turn, elbow first. Most rigs have none, and pay one scan for it.
+std::vector<u32> SharedTwists(const NodeTree& tree, const Limb& limb) {
+    const bool any = std::any_of(tree.nodes.begin(), tree.nodes.end(), [](const Node& node) {
+        return !node.removed && node.rig.role == RigRole::Twist && node.rig.twistShare > 0.0f;
+    });
+    if (!any) {
+        return {};
+    }
+    std::vector<u32> out = ForearmTwists(tree, limb, RestFrames(tree));
+    std::erase_if(out, [&](u32 n) { return tree.nodes[n].rig.twistShare <= 0.0f; });
+    return out;
+}
+
 /// @p rotation as a matrix.
 Matrix44f Turn(const Quaternion& rotation) {
     return ToMatrix(Transform{Vector3f{0, 0, 0}, rotation, Vector3f{1, 1, 1}});
@@ -256,6 +272,25 @@ SourceBlend BlendSources(const Model& model, const PoseStage& stage, const Pose&
 
 /// A share this small carries nothing.
 constexpr f32 kShareEpsilon = 1e-6f;
+
+/// How far a limb stands off its Upper-to-End line, as a share of the line,
+/// below which its knee's side is too short to read (the swing toward a pole
+/// fades to nothing there), and from which it is read whole.
+constexpr f32 kPoleStraight = 1e-3f;
+constexpr f32 kPoleBent = 1e-2f;
+
+/// How much of a pole's swing @p solved takes: none where the limb is all but
+/// straight, whose knee's side of the line is float noise, so it keeps the turn
+/// it came with rather than spinning about its own line; all of it once bent.
+f32 PoleSwingWeight(const LimbPress& solved) {
+    const Vector3f line = solved.end - solved.upper;
+    if (line.length() < 1e-6f)
+        return 0.0f;
+    const Vector3f axis = line.normalized();
+    const Vector3f d = solved.lower - solved.upper;
+    const f32 off = (d - axis * d.dot(axis)).length() / line.length();
+    return std::clamp((off - kPoleStraight) / (kPoleBent - kPoleStraight), 0.0f, 1.0f);
+}
 
 /// The frames that can carry a Link's @p node in @p pose: its own parent's,
 /// then each source's in order — the identity for the world, the parent's for
@@ -710,28 +745,43 @@ void StageRunner::constrainOne(const Animator& animator, const Mix& mix, Pose& p
             return;
         }
         const u32 upper = stage.driven[0], lower = stage.driven[1], end = stage.driven[2];
-        LimbPress press;
-        press.upper = Origin(pose.frame[upper]);
-        press.lower = Origin(pose.frame[lower]);
-        press.end = Origin(pose.frame[end]);
-        press.endWorld = FromMatrix(Orientation(pose.frame[end])).rotation;
-        LimbSetup setup;
-        setup.hinge = Normalized(cross(press.lower - press.upper, press.end - press.lower));
-        if (setup.hinge.length() < 0.5f && stage.targets.size() > 1 && ValidNode(tree, stage.targets[1])) {
-            // Straight: the pole names the plane it bends in.
-            const Vector3f pole = Origin(pose.frame[stage.targets[1]]);
-            setup.hinge = Normalized(cross(pole - press.upper, press.end - press.upper));
+        // The setup the drag solves with (EDIT_MODE_ANIMATION_NEXT_PLAN.md K1):
+        // the joint's hinge and limits, and a three-joint leg's Hock when the
+        // record names this limb whole.
+        Limb limb;
+        limb.upper = upper;
+        limb.lower = lower;
+        limb.end = end;
+        if (const std::optional<Limb> named = LimbOf(tree, end);
+            named.has_value() && named->upper == upper && named->lower == lower) {
+            limb.hock = named->hock;
         }
+        const LimbPress press = LimbPressOf(pose.frame, limb);
+        const LimbSetup setup = LimbSetupOf(tree, pose.frame, limb, press);
         if (setup.hinge.length() < 0.5f) {
             return;
         }
+        const u32 target = stage.targets.front();
         IkGoal goal;
-        goal.position = Origin(pose.frame[stage.targets.front()]);
-        goal.orientation = press.endWorld;
+        goal.position = Origin(pose.frame[target]);
+        goal.orientation = stage.orient
+                               ? EndRotationFromGoal(tree, target, end, FromMatrix(Orientation(pose.frame[target])).rotation)
+                               : press.endWorld;
         goal.holdOrientation = true;
-        const LimbSolve solve = SolveLimb(press, setup, goal);
+        LimbSolve solve = SolveLimb(press, setup, goal);
         if (!solve.ok) {
             return;
+        }
+        if (stage.targets.size() > 1 && ValidNode(tree, stage.targets[1])) {
+            // The pole names the side the knee points to. All but straight,
+            // that side is noise, and the swing fades out as the solve's own
+            // swivel does.
+            LimbPress solved = press;
+            solved.lower = solve.lower;
+            solved.end = solve.end;
+            solve = SwungSolve(press, solve,
+                               PoleSwivel(solved, Origin(pose.frame[stage.targets[1]])).value_or(0.0f) *
+                                   PoleSwingWeight(solved));
         }
         // Each turn about where the turns before it left the joint.
         Place(animator, tree, pose, upper, pose.frame[upper] * TurnAbout(solve.upperDelta, Origin(pose.frame[upper])),
@@ -739,6 +789,23 @@ void StageRunner::constrainOne(const Animator& animator, const Mix& mix, Pose& p
         Place(animator, tree, pose, lower, pose.frame[lower] * TurnAbout(solve.lowerDelta, Origin(pose.frame[lower])),
               weight);
         Place(animator, tree, pose, end, pose.frame[end] * TurnAbout(solve.endDelta, Origin(pose.frame[end])), weight);
+        // The forearm's twist bones take the shares their record gives them
+        // (EDIT_MODE_ANIMATION_NEXT_PLAN.md K5); a share the clips show is the
+        // editor's to key. A bone the hand rides turns it too, so the hand
+        // goes back to its goal after them.
+        if (const std::vector<u32> twists = SharedTwists(tree, limb); !twists.empty()) {
+            const std::vector<Matrix44f> rest = RestFrames(tree);
+            const f32 endTwist = ForearmTwist(pose.frame, rest, limb, end);
+            for (const u32 twist : twists) {
+                const Quaternion turn =
+                    TwistFollowTurn(pose.frame, rest, limb, twist, tree.nodes[twist].rig.twistShare, endTwist);
+                Place(animator, tree, pose, twist, pose.frame[twist] * TurnAbout(turn, Origin(pose.frame[twist])),
+                      weight);
+            }
+            const Quaternion now = FromMatrix(Orientation(pose.frame[end])).rotation;
+            const Quaternion back = (goal.orientation * now.inverse()).normalized();
+            Place(animator, tree, pose, end, pose.frame[end] * TurnAbout(back, Origin(pose.frame[end])), weight);
+        }
         return;
     }
     case StageKind::ChainIk: {
@@ -1515,6 +1582,19 @@ u32 BakeStageKeys(Document& document, ProfileId target, const StageHooks* hooks,
             for (const u32 node : stage.driven) {
                 for (const Channel channel : WrittenBy(stage.kind)) {
                     written.insert({node, channel});
+                }
+            }
+            // A limb's twist bones turn with it where their record shares the
+            // hand's turn (K5).
+            if (stage.kind == StageKind::LimbIk && stage.driven.size() >= 3) {
+                Limb limb;
+                limb.upper = stage.driven[0];
+                limb.lower = stage.driven[1];
+                limb.end = stage.driven[2];
+                if (limb.lower < model.nodes.size() && limb.end < model.nodes.size()) {
+                    for (const u32 twist : SharedTwists(model.nodes, limb)) {
+                        written.insert({twist, Channel::Rotation});
+                    }
                 }
             }
         }

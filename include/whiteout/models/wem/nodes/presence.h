@@ -34,8 +34,22 @@ enum class NodePresence : u8 {
     Absent,    ///< Outside it, and nothing under it is in: not written.
 };
 
-/// Per node of @p tree, its presence in @p profile. A removed node is absent.
+/// An editor's control: an IK goal or pole (EDIT_MODE_ANIMATION_NEXT_PLAN.md
+/// K2). Treated as outside every profile's mask, so no written file holds it;
+/// the editor shows it all the same.
+inline bool IsAuthoringNode(const Node& node) {
+    return IsAuthoringRole(node.rig.role);
+}
+
+/// Per node of @p tree, its presence in @p profile. A removed node is absent,
+/// and so is an authoring node, unless a written node hangs under it.
 std::vector<NodePresence> NodePresenceIn(const NodeTree& tree, ProfileId profile);
+
+/// Every authoring node removed from @p document, with its channels and
+/// their keys, for a writer that writes every node (glTF, FBX, OBJ) after
+/// the stages that read them are baked. A node under one is kept, moved up to
+/// its parent. Returns how many went.
+u32 DropAuthoringNodes(Document& document);
 
 /// The kind @p node is written as under @p presence: its own, a helper for a
 /// placement. Meaningless for an absent node.

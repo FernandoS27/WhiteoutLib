@@ -51,7 +51,8 @@ struct Limb {
     u32 hock = kInvalidNode;
     u32 end = kInvalidNode;
     /// What lies between and rides: the Twist bones, and any Hock after the
-    /// first. Never keyed.
+    /// first. A Twist bone is keyed by its share of the End's twist
+    /// (`rigging/followers.h`); the rest never are.
     std::vector<u32> riders;
 };
 
