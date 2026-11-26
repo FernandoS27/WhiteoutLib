@@ -486,6 +486,42 @@ TEST_CASE("G-SW an Evt_Simulate key drops a StarCraft II model but its exempt bo
     CHECK(Actives(warcraft.at(0, 0.5f)) == std::vector<bool>{false});
 }
 
+TEST_CASE("G-M4a a caller's model-wide simulate drops a StarCraft II model from the start",
+          "[physics][bake][switches][sc2]") {
+    // The editor's Test, *The whole model* (EDIT_MODE_PHYSICS_MODES_PLAN.md
+    // P11): every body but a Static one and an exempt one, from 0 s.
+    Rig rig(RigStart::Always, {false, false, false}, {"Stand"});
+    Shipped(rig);
+    PhysicsSet& physics = rig.model().physics;
+    for (PhysicsBody& body : physics.bodies) {
+        body.simulates = false;
+    }
+    physics.bodies[1].exemptFromRagdoll = true;
+    physics.bodies[2].motion = BodyMotion::Static;
+    const auto read = [&](u32 clip, bool whole) {
+        std::vector<BodySwitch> out;
+        SwitchReader(rig.document, 0, clip, SwitchScope::Test, false, whole).read(0.0f, {}, out);
+        return out;
+    };
+    for (const u32 clip : {0u, kInvalidIndex}) {
+        const std::vector<BodySwitch> whole = read(clip, true);
+        CHECK(Actives(whole) == std::vector<bool>{true, false, false});
+        CHECK(whole[0].why == SwitchWhy::Simulate);
+        CHECK(whole[1].why == SwitchWhy::Exempt);
+        // Off, as before.
+        CHECK(Actives(read(clip, false)) == std::vector<bool>{false, false, false});
+    }
+    std::vector<BodySwitch> once;
+    PhysicsSwitches(rig.document, 0, 0, 0.0f, SwitchScope::Test, {}, once, true);
+    CHECK(Actives(once) == std::vector<bool>{true, false, false});
+    // Warcraft III has no model-wide simulate: the option changes nothing.
+    Rig warcraft(RigStart::Always, {false}, {"Stand"});
+    warcraft.model().physics.rigs.clear();
+    std::vector<BodySwitch> still;
+    SwitchReader(warcraft.document, 0, 0, SwitchScope::Test, false, true).read(0.0f, {}, still);
+    CHECK(Actives(still) == std::vector<bool>{false});
+}
+
 TEST_CASE("G-SW a switch on the wrong kind of record is invalid", "[physics][bake][switches]") {
     Rig rig(RigStart::Always, {true}, {"Stand"});
     rig.key(0, rig.bodies[0], Channel::PhysicsRagdoll, {0.0f}, {1.0f});

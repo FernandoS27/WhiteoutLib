@@ -180,7 +180,8 @@ u32 FindPhysicsChannel(const Model& model, u32 record, Channel channel) {
     return kInvalidIndex;
 }
 
-SwitchReader::SwitchReader(const Document& document, u32 model, u32 clip, SwitchScope scope, bool chained) {
+SwitchReader::SwitchReader(const Document& document, u32 model, u32 clip, SwitchScope scope, bool chained,
+                           bool modelSimulating) {
     if (model >= document.models.size()) {
         return;
     }
@@ -234,6 +235,9 @@ SwitchReader::SwitchReader(const Document& document, u32 model, u32 clip, Switch
     if (starcraft && IsDeathModel(document, model)) {
         simulateAt_ = 0.0f;
         simulateWhy_ = SwitchWhy::Death;
+    } else if (starcraft && modelSimulating) {
+        simulateAt_ = 0.0f;
+        simulateWhy_ = SwitchWhy::Simulate;
     } else if (starcraft && continues != kInvalidIndex && EndsSimulating(document, continues, 0)) {
         simulateAt_ = 0.0f;
         simulateWhy_ = SwitchWhy::Carried;
@@ -407,8 +411,8 @@ void SwitchReader::read(f32 seconds, std::span<const BodySwitch> previous, std::
 }
 
 void PhysicsSwitches(const Document& document, u32 model, u32 clip, f32 seconds, SwitchScope scope,
-                     std::span<const BodySwitch> previous, std::vector<BodySwitch>& out) {
-    SwitchReader(document, model, clip, scope).read(seconds, previous, out);
+                     std::span<const BodySwitch> previous, std::vector<BodySwitch>& out, bool modelSimulating) {
+    SwitchReader(document, model, clip, scope, false, modelSimulating).read(seconds, previous, out);
 }
 
 std::string BaseSequenceName(std::string_view name) {

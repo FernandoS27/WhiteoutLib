@@ -19,7 +19,8 @@
  * whether it `simulates`, whatever its creation type but Static. Over those
  * sits the game's model-wide *simulate*: from a clip's `Evt_Simulate` key on,
  * and throughout a death model (`IsDeathModel`), every body but an exempt one
- * is on.
+ * is on -- and from the start where a caller says the model simulates, as the
+ * editor's Test does for *The whole model*, the one scope that sets it.
  *
  * The driver, the timeline, the `.m3` export and Problems all read the rule
  * here, so none of them can disagree about a body.
@@ -94,8 +95,11 @@ public:
     /// @p clip is a document clip index, or `kInvalidIndex` for no clip: the
     /// model at rest, which keys nothing. @p chained: the clip runs in a
     /// set-up clip's lead-in, so it carries a drop even with no settings of its
-    /// own (§4.3).
-    SwitchReader(const Document& document, u32 model, u32 clip, SwitchScope scope, bool chained = false);
+    /// own (§4.3). @p modelSimulating: in a StarCraft II or Heroes document,
+    /// the model-wide simulate is on from 0 s, `SwitchWhy::Simulate`, as after
+    /// the game's own call; elsewhere it changes nothing.
+    SwitchReader(const Document& document, u32 model, u32 clip, SwitchScope scope, bool chained = false,
+                 bool modelSimulating = false);
 
     /// Every body's state at @p seconds of the clip, in body order. An
     /// *Inherit* body whose ancestor comes after it in that order reads the
@@ -168,7 +172,8 @@ private:
 /// Every body's state at @p seconds of @p clip, as a `SwitchReader` answers:
 /// for a caller that asks once.
 void PhysicsSwitches(const Document& document, u32 model, u32 clip, f32 seconds, SwitchScope scope,
-                     std::span<const BodySwitch> previous, std::vector<BodySwitch>& out);
+                     std::span<const BodySwitch> previous, std::vector<BodySwitch>& out,
+                     bool modelSimulating = false);
 
 // ----------------------------------------------------------------------------
 // The clips around a bake (§7)
