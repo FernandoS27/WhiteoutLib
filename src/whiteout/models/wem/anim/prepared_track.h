@@ -144,8 +144,8 @@ T EdgeValue(const SubTrack& track, const std::vector<T>& values, bool quat, f32 
 /// The keys the export writes for @p track in @p clip, on the clip's own
 /// timeline in milliseconds (mdx_anim.cpp's `gather`, for one part).
 ///
-/// A clip that keeps its window has its keys written as they stand, bracket
-/// keys and all. Any other gets the keys inside `[0, endMs]` plus a made-up key
+/// A clip that keeps its window has the keys inside `[0, endMs]` written as they
+/// stand, its bracket keys left out. Any other gets those plus a made-up key
 /// at each edge it does not key, holding what it shows there; on a tangent
 /// stream that key is flat, and so is the side of its neighbour facing it.
 template <class T>
@@ -165,14 +165,17 @@ std::vector<Key<T>> ExportedKeys(const Clip& clip, const SubTrack& track, bool q
 
     std::vector<Key<T>> keys;
     if (KeepsWindow(clip)) {
-        const i64 stored = clip.native.value("intervalStart", -1);
-        const i64 start = IsGlobalLoop(clip) || stored < 0 ? 0 : stored;
+        // The keys inside the window, as `gather` writes them where the clip is
+        // placed now: the bracket keys the import kept of its neighbours stay
+        // behind, and the game never reads one (`SetSequenceIndices`). Held as
+        // they stood, one clamped onto the window's first millisecond took it
+        // from the key the file plays there.
         for (std::size_t k = 0; k < raw.size(); ++k) {
-            const f32 absolute = track.times[k] * 1000.0f + static_cast<f32>(start);
-            const i64 ms =
-                absolute <= 0.0f ? 0 : static_cast<i64>(static_cast<u32>(absolute + 0.5f));
+            const i32 ms = static_cast<i32>(std::floor(track.times[k] * 1000.0f + 0.5f));
+            if (ms < 0 || ms > std::max(endMs, 0))
+                continue;
             Key<T> key = raw[k];
-            key.ms = static_cast<i32>(ms - start);
+            key.ms = ms;
             keys.push_back(key);
         }
     } else {

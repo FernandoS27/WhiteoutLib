@@ -1268,6 +1268,17 @@ private:
                 merged.add(static_cast<i32>(end), edge(clip.duration));
             }
         }
+        // An `.mdx` track keyed outside every window is still a track: the game
+        // plays its caller's default in each sequence, not the static field
+        // (`InterpolateRetained`), and so does the sampler (`RestsOf`). Its one
+        // key goes in the lead-in no window reaches, so the file says so too
+        // (EmeraldRanger's geoset alphas, keyed once at 0 before Stand's 500).
+        if (merged.pending.empty() && parts.front().window->globalSequenceId == kNoGlobalSequence &&
+            KeepsWindow(*parts.front().clip) && !parts.front().track->values.empty()) {
+            const SubTrack& track = *parts.front().track;
+            const std::size_t size = std::min(track.values.size(), merged.valueSize);
+            merged.add(0, merged.own(std::vector<u8>(track.values.begin(), track.values.begin() + size)));
+        }
         merged.finish();
         return merged;
     }
