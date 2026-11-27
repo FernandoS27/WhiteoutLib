@@ -1156,6 +1156,23 @@ struct Sc2RibbonSplinePoint {
     }
 };
 
+/// The norm factors the Art Tools write for @p point: one over each end's
+/// speed, which they export as 0.01 x speed, so 0.01 over each tangent's
+/// length; both 1 where either tangent is nil. Every shipped `SRIB` holds them.
+struct Sc2SplineNorms {
+    f32 emissionVector = 1;
+    f32 velocity = 1;
+};
+inline Sc2SplineNorms Sc2SplineNormFactors(const Sc2RibbonSplinePoint& point) {
+    constexpr f32 kNil = 1e-5f; // the exporter's 0.001 Max units
+    const f32 start = point.emissionVector.length();
+    const f32 end = point.endTangent.length();
+    if (start <= kNil || end <= kNil) {
+        return {};
+    }
+    return {0.01f / start, 0.01f / end};
+}
+
 /**
  * @brief `RIB_` — the StarCraft II ribbon.
  *

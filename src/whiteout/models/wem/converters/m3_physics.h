@@ -58,6 +58,11 @@ void ForEachForceRef(Record& record, F&& f) {
     f(EmitterPropertySub(static_cast<u32>(ForceFieldProperty::Length)), record.length);
 }
 
+/// An unbounded `FOR_`'s sizes, as the Art Tools export one: 100000 Max units
+/// scaled by 0.01 for the width (half that for a height), the length unscaled.
+inline constexpr f32 kUnboundedForceWidth = 1000.0f;
+inline constexpr f32 kUnboundedForceLength = 100000.0f;
+
 /// A `WRP_`'s.
 template <class Record, class F>
 void ForEachWarpRef(Record& record, F&& f) {

@@ -3,6 +3,8 @@
 
 #include "m3_emitters.h"
 
+#include <cmath>
+
 namespace whiteout {
 namespace models {
 namespace wem {
@@ -432,8 +434,14 @@ m3::RibbonEmitter ExportRibbon(const Sc2RibbonEmitterPayload& w, const ExportLin
         out.yawType = static_cast<u32>(point.yawVariation.type);
         out.pitchType = static_cast<u32>(point.pitchVariation.type);
         out.velocityType = static_cast<u32>(point.velocityVariation.type);
-        out.emissionVectorNormFactor = point.emissionVectorNormFactor;
-        out.velocityNormFactor = point.velocityNormFactor;
+        // The exporter's, from the tangents, so a tangent edited keeps its waves'
+        // reach; a file's own where it agrees, to the last bit as read.
+        const Sc2SplineNorms norms = Sc2SplineNormFactors(point);
+        const auto norm = [](f32 stored, f32 derived) {
+            return std::abs(stored - derived) <= derived * 1e-3f ? stored : derived;
+        };
+        out.emissionVectorNormFactor = norm(point.emissionVectorNormFactor, norms.emissionVector);
+        out.velocityNormFactor = norm(point.velocityNormFactor, norms.velocity);
     }
 
     r.materialIndex = w.materialSlot;

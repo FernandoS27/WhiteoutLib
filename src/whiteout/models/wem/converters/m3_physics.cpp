@@ -247,6 +247,14 @@ m3::Force ExportForce(const ForceFieldPayload& payload) {
     record.width = Rest(payload.width);
     record.height = Rest(payload.height);
     record.length = Rest(payload.length);
+    if (payload.unbounded) {
+        // As the Art Tools write one (`ExportForceField`): every size 100000 Max
+        // units through their finalize, a cone's angle clamped to 180 degrees.
+        // The game reads the width still, in a falloff and the world reach.
+        record.width = Rest(kUnboundedForceWidth);
+        record.height = Rest(payload.volume == ForceVolume::Cone ? -1.0f : kUnboundedForceWidth * 0.5f);
+        record.length = Rest(kUnboundedForceLength);
+    }
     return record;
 }
 

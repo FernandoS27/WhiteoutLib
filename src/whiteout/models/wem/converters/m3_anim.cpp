@@ -2557,7 +2557,15 @@ private:
             return;
         case ExportContext::Slot::Force:
             if (slot.index < out_.forces.size()) {
-                m3_physics::ForEachForceRef(out_.forces[slot.index], match);
+                // Unbounded, its sizes are the Art Tools' constants, keyed by none.
+                m3::Force& force = out_.forces[slot.index];
+                const bool unbounded = m3::hasFlag(force.flags, m3::ForceFlag::Unbounded);
+                const u32 strength = EmitterPropertySub(static_cast<u32>(ForceFieldProperty::Strength));
+                m3_physics::ForEachForceRef(force, [&](u32 sub, auto& ref) {
+                    if (!unbounded || sub == strength) {
+                        match(sub, ref);
+                    }
+                });
             }
             return;
         case ExportContext::Slot::Warp:
