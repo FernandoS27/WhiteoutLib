@@ -15,6 +15,7 @@
  */
 
 #include <optional>
+#include <span>
 #include <vector>
 
 #include <whiteout/common_types.h>
@@ -64,6 +65,60 @@ std::optional<Limb> LimbOf(const NodeTree& tree, u32 node);
 /// helpers, Twist bones skipped, and never a Body or a root — those move the
 /// figure, they do not reach.
 std::vector<u32> ChainAbove(const NodeTree& tree, u32 tip, u32 length);
+
+// ---- A hand's digits (EDIT_MODE_TPOSE_NEXT_PLAN.md N0) -------------------------------
+
+/// One finger or thumb: a chain of joints under a hand.
+struct Digit {
+    /// Knuckle first, tip last; two or more.
+    std::vector<u32> joints;
+    /// The joint it hangs from: the hand, or the palm joint it grows out of.
+    u32 base = kInvalidNode;
+};
+
+/// A hand's digits, and which of them is the thumb.
+struct HandDigits {
+    std::vector<Digit> digits;
+    /// Into `digits`, or -1: the digit a name calls the thumb.
+    i32 thumb = -1;
+    /// The two readings apart. The shape's — the knuckle nearest the wrist,
+    /// under 60% of the others' median — agrees with the names on 86% of named
+    /// hands (N0), short of the 95% it needed: measured, never used.
+    i32 thumbByName = -1;
+    i32 thumbByShape = -1;
+};
+
+/// A first joint standing nearer the joint above it than this share of its own
+/// bone is the palm's: mGear's `meta_L0_3_jnt` sits 1.0 from `meta_L0_2_jnt`
+/// and 6.4 from the finger it carries.
+inline constexpr f32 kDigitStubShare = 0.25f;
+
+/**
+ * @brief The digits under arm End @p end, as the record names them: every run
+ *        of `Digit` joints below it, knuckle to tip. A hand the record names no
+ *        digit under is read by its shape (@ref DigitsByShape) — a record saved
+ *        before digits had a role.
+ *
+ * The thumb is the digit named `thumb` or `tmb`.
+ */
+HandDigits DigitsOf(const NodeTree& tree, u32 end);
+
+/**
+ * @brief The digits under arm End @p end by shape alone, every role read from
+ *        @p rig (one per node) — the record a detection is writing.
+ *
+ * Every chain below the End that ends in a leaf, from the joint under the last
+ * branch down, two joints or more; props and pads are not part of a hand. A
+ * first joint that is a stub (`kDigitStubShare`) or named `meta`, `palm` or
+ * `carpal` is the palm's, and the digit starts below it. Walks `children`,
+ * never index order: an imported tree is not parent-first.
+ */
+HandDigits DigitsByShape(const NodeTree& tree, u32 end, std::span<const NodeRig> rig);
+
+/// The head the trunk rule turns (N1): a Head no other Head carries, a centre
+/// one before a sided one, one with a Neck or a Spine above it before one
+/// without, then the first. `kInvalidNode` for a rig with no Head.
+u32 HeadOf(const NodeTree& tree);
 
 } // namespace wem
 } // namespace models

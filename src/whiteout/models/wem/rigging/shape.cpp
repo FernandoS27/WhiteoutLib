@@ -17,6 +17,8 @@
 
 #include "detect_parts.h"
 
+#include <whiteout/models/wem/rigging/limbs.h>
+
 #include <algorithm>
 #include <cmath>
 #include <limits>
@@ -271,6 +273,17 @@ void GroundLegs(Work& work, Shape& shape) {
             std::abs(work.point[n].y) < 0.02f * tall) {
             continue;
         }
+        // A foot never hangs from a hand. A portrait's background bone, a
+        // thousand units up, stretches "the ground" to the hands, and their
+        // leaves were read as feet: the fingers once, a palm's `meta` line
+        // once fingers were digits (EDIT_MODE_TPOSE_NEXT_PLAN.md N1).
+        bool underHand = false;
+        for (u32 up = work.Parent(n); up != kInvalidNode && !underHand; up = work.Parent(up)) {
+            underHand = work.rig[up].role == RigRole::End && work.rig[up].limb == RigLimb::Arm;
+        }
+        if (underHand) {
+            continue;
+        }
         const u32 up = work.Parent(n);
         const bool ankle = up != kInvalidNode && work.Free(up) && work.point[up].z - low < 0.2f * tall &&
                            shape.Segment(n) >= shape.tiny;
@@ -414,6 +427,38 @@ void ShapeTier(Work& work) {
                         break;
                     }
                 }
+            }
+        }
+    }
+}
+
+void DigitTier(Work& work) {
+    const u32 count = work.tree.size();
+    for (u32 end = 0; end < count; ++end) {
+        const NodeRig& hand = work.rig[end];
+        if (!work.IsJoint(end) || hand.role != RigRole::End || hand.limb != RigLimb::Arm) {
+            continue;
+        }
+        // A chain under a hand is a finger unless a name says it is something
+        // else: a ribbon, cloth, or a joint another source already named.
+        for (const Digit& digit : DigitsByShape(work.tree, end, work.rig).digits) {
+            const bool other = std::any_of(digit.joints.begin(), digit.joints.end(), [&](u32 j) {
+                return work.names[j].excluded || (!work.Free(j) && work.rig[j].role != RigRole::Digit);
+            });
+            if (other) {
+                continue;
+            }
+            for (const u32 j : digit.joints) {
+                work.Set(j, RigRole::Digit, hand.side, RigLimb::Arm, RigSource::Shape);
+            }
+        }
+        // Every digit takes its hand's side and limb, named or not.
+        for (const u32 n : work.tree.subtree(end)) {
+            NodeRig& rig = work.rig[n];
+            if (n != end && rig.role == RigRole::Digit && rig.source != RigSource::You &&
+                rig.source != RigSource::File) {
+                rig.side = hand.side;
+                rig.limb = hand.limb;
             }
         }
     }

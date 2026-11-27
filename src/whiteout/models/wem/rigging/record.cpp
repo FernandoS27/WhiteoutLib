@@ -41,6 +41,8 @@ const char* ToString(RigRole role) {
         return "goal";
     case RigRole::Pole:
         return "pole";
+    case RigRole::Digit:
+        return "digit";
     }
     return "invalid";
 }

@@ -141,8 +141,12 @@ constexpr const char* kGluedSides[] = {"hand",     "uparm",   "lowarm",  "upperl
 
 } // namespace
 
-NameRead ReadName(const std::string& name) {
+NameRead ReadName(const std::string& full) {
     NameRead read;
+    // A namespace is not a name: Mixamo's `mixamorig:LeftArm`, a Maya path's
+    // `|` (EDIT_MODE_TPOSE_NEXT_PLAN.md N1).
+    const std::size_t cut = full.find_last_of(":|");
+    const std::string name = cut == std::string::npos ? full : full.substr(cut + 1);
     std::vector<std::string> words = Words(name);
 
     // What every scheme wraps a name in: HD's `_bind_jnt`, Diablo III's
@@ -200,6 +204,7 @@ NameRead ReadName(const std::string& name) {
     // cloth, straps and hair hang off a limb without being one.
     if (AnyOf(words, {"ribbon", "fx", "sfx", "vfx", "cloth", "loincloth", "tassel", "rein", "stirrup",
                       "mane", "cape", "hair", "skirt", "strap", "stretch", "nub", "spell", "wing"})) {
+        read.excluded = true;
         return read;
     }
     if (Matches(words, {"hd", "anim"})) {
@@ -225,7 +230,20 @@ NameRead ReadName(const std::string& name) {
         read.limb = limb;
         return read;
     }
-    if (Contains(words, "finger") || AnyOf(words, {"tmb", "thumb", "pinky", "digit", "claw"})) {
+    // A finger or a thumb (N1), before the hand words: HumanIK's
+    // `LeftHandIndex1` is a digit, not a second hand. A finger's own name
+    // (`index`, `ring`) says so only beside a hand or a finger word. A claw
+    // stays unread: it may be a whole hand's.
+    const bool fingerWord = Contains(words, "finger") || AnyOf(words, {"tmb", "thumb", "pinky", "pinkie", "digit"});
+    const bool handWord = Has(words, "hand") || Contains(words, "finger");
+    if (!Contains(words, "toe") &&
+        (fingerWord ||
+         (handWord && AnyOf(words, {"index", "ind", "middle", "mid", "ring", "rng", "little", "pnk"})))) {
+        read.role = RigRole::Digit;
+        read.limb = RigLimb::Arm;
+        return read;
+    }
+    if (Has(words, "claw")) {
         return read;
     }
     if (Contains(words, "toe")) {
@@ -244,8 +262,9 @@ NameRead ReadName(const std::string& name) {
                         : RigLimb::Arm;
         return read;
     }
-    if (AnyOf(words, {"weapon", "shield", "sword", "book", "axe", "hammer", "mace", "staff", "spear",
-                      "bow", "gun", "rifle", "blade", "lance", "dagger", "polearm", "club", "wand",
+    // `wep`, `wpn`: Deluxe Edition's `Wep01_R0_0_jnt` (N1, Q6).
+    if (AnyOf(words, {"weapon", "wep", "wpn", "shield", "sword", "book", "axe", "hammer", "mace", "staff",
+                      "spear", "bow", "gun", "rifle", "blade", "lance", "dagger", "polearm", "club", "wand",
                       "scythe", "halberd", "banner", "torch"})) {
         read.role = RigRole::Prop;
         return read;
@@ -289,6 +308,15 @@ NameRead ReadName(const std::string& name) {
         read.terminator = true;
         return read;
     }
+    // mGear's `neck_C0_head_jnt` is the head joint of the neck component: a
+    // neck word and then a head word is the Head (N1). What grows on a head is
+    // not one (`HeadFrill_R0_0_jnt`).
+    const auto neck = std::find(words.begin(), words.end(), "neck");
+    const bool neckHead = neck != words.end() && std::find(neck + 1, words.end(), "head") != words.end();
+    // In any word (`HeadFrills_C0_0_jnt`), but `ear` only whole: it is in `rear`.
+    const bool headGrowth = AnyOf(words, {"ear", "ears"}) || Contains(words, "frill") || Contains(words, "feather") ||
+                            Contains(words, "spike") || Contains(words, "leaf") || Contains(words, "horn") ||
+                            Contains(words, "plume") || Contains(words, "crest");
     if (MatchesAny(words, {{"upr", "arm"}, {"up", "arm"}, {"upper", "arm"}, {"bicep"}})) {
         read.role = RigRole::Upper;
         read.limb = RigLimb::Arm;
@@ -326,9 +354,9 @@ NameRead ReadName(const std::string& name) {
     } else if (AnyOf(words, {"clavicle", "collar", "shoulder", "scapula"})) {
         read.role = RigRole::Clavicle;
         read.limb = RigLimb::Arm;
-    } else if (Has(words, "neck")) {
+    } else if (Has(words, "neck") && !neckHead) {
         read.role = RigRole::Neck;
-    } else if (Has(words, "head")) {
+    } else if (Has(words, "head") && !headGrowth) {
         read.role = RigRole::Head;
     } else if (AnyOf(words, {"pelvis", "turret", "root", "com", "cog", "hips", "hip", "body"})) {
         read.body = true;
@@ -444,6 +472,33 @@ void LineTier(Work& work) {
                 rig.source = RigSource::None;
                 break;
             }
+        }
+    }
+    // A bare sided `leg` under an Upper of its limb with no knee between, and a
+    // named foot below, is the shin: HumanIK's `LeftUpLeg` -> `LeftLeg` ->
+    // `LeftFoot` (EDIT_MODE_TPOSE_NEXT_PLAN.md N1). HD's `bone_leg_left` has
+    // its knee between; StarCraft II's `Bone Leg R` has no Upper above it.
+    for (u32 n = 0; n < count; ++n) {
+        const NodeRig& rig = work.rig[n];
+        if (rig.role != RigRole::End || !work.names[n].bareLeg || !guessed(n) || rig.side == RigSide::Centre) {
+            continue;
+        }
+        bool upperAbove = false;
+        for (u32 up = work.Parent(n); up != kInvalidNode; up = work.Parent(up)) {
+            const RigRole role = work.rig[up].role;
+            if (role == RigRole::Twist) {
+                continue;
+            }
+            upperAbove = role == RigRole::Upper && work.rig[up].limb == RigLimb::Leg;
+            break;
+        }
+        bool footBelow = false;
+        for (const u32 below : work.tree.subtree(n)) {
+            footBelow = footBelow || (below != n && work.rig[below].role == RigRole::End &&
+                                      !work.names[below].bareLeg && work.names[below].index == 0);
+        }
+        if (upperAbove && footBelow) {
+            work.rig[n].role = RigRole::Lower;
         }
     }
     // A bare `leg` with a knee or a foot below it in its line is the thigh.

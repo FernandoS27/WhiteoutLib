@@ -52,6 +52,9 @@ enum class RigRole : u8 {
     /// controls the editor animates and no exporter writes. Never detected.
     Goal,
     Pole,
+    /// A finger's or a thumb's joint (EDIT_MODE_TPOSE_NEXT_PLAN.md N1); its
+    /// side and limb are its hand's. Appended: the role is a byte in `NODE`.
+    Digit,
 };
 
 /// Whether @p role is an authoring control: a node kept in the `.wem` and the

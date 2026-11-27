@@ -48,6 +48,9 @@ struct NameRead {
     /// `LeftHip`: a thigh where the rig names its joints by where they turn,
     /// but a joint above the thigh where it names the thigh too (`LineTier`).
     bool sidedHip = false;
+    /// A ribbon, an effect, cloth or hair: what hangs off a limb without being
+    /// one, and never a finger however it is shaped (`DigitTier`).
+    bool excluded = false;
 };
 
 NameRead ReadName(const std::string& name);
@@ -113,6 +116,10 @@ void NumberedTier(Work& work);
 /// `lwr_knee`, `hand`, `hand_01`. What the file or you set is left alone.
 void LineTier(Work& work);
 void ShapeTier(Work& work);
+/// The digits (EDIT_MODE_TPOSE_NEXT_PLAN.md N1): under every arm End, the
+/// chains `DigitsOf` finds by shape become Digits unless a name excludes
+/// them, and every Digit under a hand takes its side and limb.
+void DigitTier(Work& work);
 
 } // namespace rig_detect
 } // namespace wem

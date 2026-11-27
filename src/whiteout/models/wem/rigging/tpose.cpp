@@ -8,9 +8,11 @@
 #include "whiteout/models/wem/skinning/mirror.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstring>
 #include <limits>
+#include <string>
 
 namespace whiteout {
 namespace models {
@@ -350,6 +352,9 @@ namespace {
 
 /// How far above a head the spine rule looks for joints to turn.
 constexpr u32 kSpineChain = 8;
+/// A trunk segment shorter than this share of the chain is a stub, and is not
+/// aimed (N3).
+constexpr f32 kTrunkStubShare = 0.05f;
 
 constexpr f32 kDeg = 180.0f / kPi;
 
@@ -437,6 +442,286 @@ Quaternion RollOnto(const Vector3f& from, const Vector3f& to, const Vector3f& ax
         psi += kPi;
     }
     return Quaternion::from_axis_angle(u, psi);
+}
+
+/// The turn about @p axis that lays @p from on @p to, both read square to it,
+/// signed and the whole way round: a direction, where `RollOnto` lays a line.
+Quaternion TurnOnto(const Vector3f& from, const Vector3f& to, const Vector3f& axis) {
+    const Vector3f u = Unit(axis);
+    const Vector3f a = Unit(from - u * from.dot(u));
+    const Vector3f b = Unit(to - u * to.dot(u));
+    if (u.length_squared() == 0 || a.length_squared() == 0 || b.length_squared() == 0) {
+        return Quaternion::identity();
+    }
+    return Quaternion::from_axis_angle(u, std::atan2(u.dot(::whiteout::cross(a, b)), a.dot(b)));
+}
+
+/// Fingers curled less than this at the median say nothing of which side of
+/// a hand its palm is.
+constexpr f32 kCurledDeg = 10.0f;
+
+f32 Gap(const Vector3f& a, const Vector3f& b);
+Vector3f Turned(const Vector3f& direction, const Matrix44f& move);
+
+f32 MedianOf(std::vector<f32> xs) {
+    if (xs.empty()) {
+        return 0.0f;
+    }
+    std::nth_element(xs.begin(), xs.begin() + xs.size() / 2, xs.end());
+    return xs[xs.size() / 2];
+}
+
+/// Whether @p hand says which side its palm is (`ReadHand`): a named thumb
+/// does, else fingers that curl.
+bool PalmSided(const LimbDirections& hand) {
+    if (hand.normal.length_squared() == 0) {
+        return false;
+    }
+    std::vector<f32> curls;
+    bool thumb = false;
+    for (const DigitDirections& digit : hand.digits) {
+        curls.push_back(digit.curl);
+        thumb = thumb || digit.thumb;
+    }
+    return thumb || MedianOf(std::move(curls)) >= kCurledDeg;
+}
+
+/// @p out's bend off @p in, in degrees, signed by the side of @p in it bends
+/// to: toward @p palm positive. Unsigned when @p palm has no length.
+f32 SignedBend(const Vector3f& in, const Vector3f& out, const Vector3f& palm) {
+    const f32 bend = AngleDeg(in, out);
+    const Vector3f u = Unit(in);
+    const Vector3f off = out - u * u.dot(out);
+    return palm.length_squared() > 0 && off.dot(palm) < 0 ? -bend : bend;
+}
+
+/// A hand's frame and its digits at a rest (`LimbDirections::palm`, `digits`),
+/// every point read through @p at.
+template <class At>
+void ReadHand(const NodeTree& tree, u32 end, const At& at, LimbDirections& d) {
+    const HandDigits hand = DigitsOf(tree, end);
+    if (hand.digits.empty()) {
+        return;
+    }
+    const auto pointsOf = [&](const Digit& digit) {
+        std::vector<Vector3f> points{at(digit.base)};
+        for (const u32 joint : digit.joints) {
+            points.push_back(at(joint));
+        }
+        return points;
+    };
+    // The palm runs to the middle of the fingers' knuckles, and their line is
+    // the principal one through them square to it.
+    std::vector<Vector3f> knuckles;
+    for (std::size_t i = 0; i < hand.digits.size(); ++i) {
+        if (static_cast<i32>(i) != hand.thumb) {
+            knuckles.push_back(at(hand.digits[i].joints[0]));
+        }
+    }
+    Vector3f middle{0, 0, 0};
+    for (const Vector3f& k : knuckles) {
+        middle = middle + k;
+    }
+    if (!knuckles.empty()) {
+        middle = middle * (1.0f / static_cast<f32>(knuckles.size()));
+    }
+    const Vector3f palm = knuckles.size() >= 2 ? Unit(middle - at(end)) : Vector3f{0, 0, 0};
+    Vector3f normal{0, 0, 0};
+    if (palm.length_squared() > 0) {
+        f64 scatter[3][3] = {{0, 0, 0}, {0, 0, 0}, {0, 0, 0}};
+        for (const Vector3f& k : knuckles) {
+            const Vector3f off = k - middle;
+            const Vector3f square = off - palm * off.dot(palm);
+            const f64 v[3] = {square.x, square.y, square.z};
+            for (u32 r = 0; r < 3; ++r) {
+                for (u32 c = 0; c < 3; ++c) {
+                    scatter[r][c] += v[r] * v[c];
+                }
+            }
+        }
+        const Eigen eigen = Symmetric3(scatter);
+        if (eigen.value[0] > 1e-12) {
+            const Vector3f line{static_cast<f32>(eigen.vector[0][0]), static_cast<f32>(eigen.vector[0][1]),
+                                static_cast<f32>(eigen.vector[0][2])};
+            normal = Unit(::whiteout::cross(palm, line));
+        }
+    }
+    // Which side of the hand the palm is. Where a thumb is named, its side of
+    // the knuckles says: a left palm faces `palm x thumbward`, a right one the
+    // other way. Else the side most of the fingers bend to, each weighted by
+    // its bend: at the joints past the knuckle, which are hinges and bend one
+    // way only — a knuckle's bend is read off the joint the digit hangs from,
+    // the wrist on HD and a palm joint on DE, and can read backwards; digits
+    // of two joints have only their knuckles to say it. The vote alone rolled
+    // a pandaren's hand onto its back against a twin whose fingers lie nearly
+    // straight.
+    bool sided = false;
+    if (normal.length_squared() > 0 && hand.thumb >= 0 && d.side != RigSide::Centre) {
+        const Vector3f off = at(hand.digits[static_cast<std::size_t>(hand.thumb)].joints[0]) - middle;
+        const Vector3f thumbward = off - palm * off.dot(palm);
+        const Vector3f facing = d.side == RigSide::Left ? ::whiteout::cross(palm, thumbward)
+                                                        : ::whiteout::cross(thumbward, palm);
+        if (facing.length() > 1e-6f) {
+            normal = normal.dot(facing) < 0 ? normal * -1.0f : normal;
+            sided = true;
+        }
+    }
+    if (normal.length_squared() > 0) {
+        const auto voteFrom = [&](std::size_t first) {
+            f32 sum = 0;
+            for (std::size_t i = 0; i < hand.digits.size(); ++i) {
+                if (static_cast<i32>(i) == hand.thumb) {
+                    continue;
+                }
+                const std::vector<Vector3f> p = pointsOf(hand.digits[i]);
+                for (std::size_t j = first; j + 2 < p.size(); ++j) {
+                    sum += SignedBend(p[j + 1] - p[j], p[j + 2] - p[j + 1], normal);
+                }
+            }
+            return sum;
+        };
+        if (!sided) {
+            f32 vote = voteFrom(1);
+            if (std::fabs(vote) < 1e-3f) {
+                vote = voteFrom(0);
+            }
+            if (vote < 0) {
+                normal = normal * -1.0f;
+            }
+        }
+        d.palm = palm;
+        d.normal = normal;
+        d.knuckles = Unit(::whiteout::cross(normal, palm));
+    }
+    // Each knuckle's place along the line, the thumb's side first.
+    const auto along = [&](const Digit& digit) { return (at(digit.joints[0]) - middle).dot(d.knuckles); };
+    f32 low = std::numeric_limits<f32>::max();
+    f32 high = std::numeric_limits<f32>::lowest();
+    for (std::size_t i = 0; i < hand.digits.size(); ++i) {
+        if (static_cast<i32>(i) != hand.thumb) {
+            low = std::min(low, along(hand.digits[i]));
+            high = std::max(high, along(hand.digits[i]));
+        }
+    }
+    const bool flip = hand.thumb >= 0 && along(hand.digits[static_cast<std::size_t>(hand.thumb)]) > 0.5f * (low + high);
+    for (std::size_t i = 0; i < hand.digits.size(); ++i) {
+        const Digit& digit = hand.digits[i];
+        DigitDirections g;
+        g.first = digit.joints[0];
+        g.joints = static_cast<u32>(digit.joints.size());
+        g.thumb = static_cast<i32>(i) == hand.thumb;
+        if (!g.thumb && high > low) {
+            const f32 share = (along(digit) - low) / (high - low);
+            g.across = flip ? 1.0f - share : share;
+        }
+        // The knuckle bends off the palm's line where the hand has one: the
+        // joint a digit hangs from is the wrist on HD and a palm joint across
+        // the hand on DE, and off it a thumb copied exactly read 132 degrees
+        // against its twin's 16.
+        const std::vector<Vector3f> p = pointsOf(digit);
+        for (std::size_t j = 0; j + 2 < p.size(); ++j) {
+            const Vector3f in = j == 0 && d.palm.length_squared() > 0 ? d.palm : p[j + 1] - p[j];
+            g.bends.push_back(SignedBend(in, p[j + 2] - p[j + 1], d.normal));
+            g.curl += std::fabs(g.bends.back());
+        }
+        if (d.palm.length_squared() > 0) {
+            const Vector3f first = Unit(p[2] - p[1]);
+            g.firstDir = Vector3f{first.dot(d.palm), first.dot(d.knuckles), first.dot(d.normal)};
+        }
+        d.digits.push_back(std::move(g));
+    }
+}
+
+/// @p node's bind frame axes once @p motion — its model-space motion from the
+/// bind — has carried them: unit rows. False when the tree has no frame row.
+bool FrameAxes(const NodeTree& tree, u32 node, const Matrix44f& motion, Vector3f (&axes)[3]) {
+    if (node >= tree.size() || tree.bindFrameEntry() == kInvalidIndex) {
+        return false;
+    }
+    const Matrix44f frame = tree.bindFrame(node);
+    for (u32 r = 0; r < 3; ++r) {
+        const Vector3f row{frame.data[r][0], frame.data[r][1], frame.data[r][2]};
+        axes[r] = Unit(Turned(row, motion));
+    }
+    return true;
+}
+
+/// Of @p axes, the one nearest the line @p across, signed along it.
+Vector3f SidewaysOf(const Vector3f (&axes)[3], const Vector3f& across) {
+    u32 best = 0;
+    for (u32 r = 1; r < 3; ++r) {
+        if (std::fabs(axes[r].dot(across)) > std::fabs(axes[best].dot(across))) {
+            best = r;
+        }
+    }
+    return axes[best].dot(across) < 0 ? axes[best] * -1.0f : axes[best];
+}
+
+/// The chain the trunk rule turns ends here: the head (`HeadOf`), else the
+/// first neck.
+u32 TrunkTip(const NodeTree& tree) {
+    const u32 head = HeadOf(tree);
+    if (head != kInvalidNode) {
+        return head;
+    }
+    for (u32 n = 0; n < tree.size(); ++n) {
+        if (IsJoint(tree, n) && RoleOf(tree, n) == RigRole::Neck) {
+            return n;
+        }
+    }
+    return kInvalidNode;
+}
+
+/// Where each of a trunk's @p points stands along it, 0 at the bottom and 1 at
+/// the tip (`TrunkSampling`). @p from is the hips' middle the rise starts at.
+std::vector<f32> TrunkPlaces(const std::vector<Vector3f>& points, const Vector3f& from, TrunkSampling sampling) {
+    std::vector<f32> place(points.size(), 0.0f);
+    if (points.size() < 2) {
+        return place;
+    }
+    if (sampling == TrunkSampling::Length) {
+        for (std::size_t i = 0; i + 1 < points.size(); ++i) {
+            place[i + 1] = place[i] + Gap(points[i + 1], points[i]);
+        }
+        const f32 total = place.back();
+        for (f32& p : place) {
+            p = total > 1e-9f ? p / total : 0.0f;
+        }
+        return place;
+    }
+    const Vector3f rise = points.back() - from;
+    const f32 squared = rise.length_squared();
+    for (std::size_t i = 0; i < points.size(); ++i) {
+        place[i] = squared > 1e-12f ? (points[i] - from).dot(rise) / squared : 0.0f;
+    }
+    return place;
+}
+
+/// The segment of @p points (segment i runs from point i to i + 1: joint i's
+/// bone) that place @p s lies on, stepping off any of no length.
+u32 SegmentAt(const std::vector<Vector3f>& points, const std::vector<f32>& place, f32 s) {
+    const u32 segments = static_cast<u32>(points.size()) - 1;
+    u32 seg = 0;
+    while (seg + 1 < segments && place[seg + 1] < s) {
+        ++seg;
+    }
+    const auto real = [&](u32 i) { return Gap(points[i + 1], points[i]) > 1e-4f; };
+    for (u32 back = seg + 1; back-- > 0;) {
+        if (real(back)) {
+            return back;
+        }
+    }
+    for (u32 next = seg + 1; next < segments; ++next) {
+        if (real(next)) {
+            return next;
+        }
+    }
+    return seg;
+}
+
+/// The place of each trunk sample, bottom to top.
+constexpr f32 SampleShare(u32 k) {
+    return 0.1f * static_cast<f32>(k + 1);
 }
 
 /// Where a role’s bone aims (R§3.0’s ladder): the donor’s direction for the same
@@ -1048,6 +1333,460 @@ void SquareFigure(const NodeTree& tree, const std::vector<u32>& order, Held& you
     }
 }
 
+/// The twin's segment at place @p s along its trunk, for a segment @p share of
+/// the way along its own chain: of the twin's segments with a length, one whose
+/// two places hold @p s, else the nearest to it; between several, the one at
+/// the nearest share of the twin's chain. A chain that dips below a place it
+/// already passed holds it twice, and a rig solved against itself must find
+/// its own segment.
+std::size_t TwinSegment(const RigDirections& twin, f32 s, f32 share) {
+    const std::size_t segments = twin.trunkSegments.size();
+    std::size_t best = 0;
+    f32 bestOff = std::numeric_limits<f32>::max();
+    f32 bestShare = std::numeric_limits<f32>::max();
+    for (std::size_t j = 0; j < segments && j + 1 < twin.trunkPlaces.size(); ++j) {
+        if (twin.trunkSegments[j].length_squared() == 0) {
+            continue;
+        }
+        const f32 low = std::min(twin.trunkPlaces[j], twin.trunkPlaces[j + 1]);
+        const f32 high = std::max(twin.trunkPlaces[j], twin.trunkPlaces[j + 1]);
+        const f32 off = s < low ? low - s : s > high ? s - high : 0.0f;
+        const f32 at = segments > 1 ? static_cast<f32>(j) / static_cast<f32>(segments - 1) : 0.0f;
+        const f32 shareOff = std::fabs(at - share);
+        if (off < bestOff - 1e-6f || (off <= bestOff + 1e-6f && shareOff < bestShare)) {
+            best = j;
+            bestOff = off;
+            bestShare = shareOff;
+        }
+    }
+    return best;
+}
+
+/// Segment @p i's share of the way along a chain of @p joints.
+f32 SegmentShare(std::size_t i, std::size_t joints) {
+    return joints > 2 ? static_cast<f32>(i) / static_cast<f32>(joints - 2) : 0.0f;
+}
+
+/// Which way a head's face looks at the bind: from @p tip to the middle of the
+/// face joints under it, named so (a jaw, eyes, brows, lips, a nose, cheeks,
+/// teeth, a tongue). Zero with fewer than two.
+Vector3f FaceAtBind(const NodeTree& tree, u32 tip) {
+    if (tip >= tree.size()) {
+        return {0, 0, 0};
+    }
+    Vector3f sum{0, 0, 0};
+    u32 count = 0;
+    for (const u32 n : tree.subtree(tip)) {
+        std::string name = tree.nodes[n].name;
+        for (char& c : name) {
+            c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        }
+        bool face = false;
+        for (const char* word : {"jaw", "eye", "brow", "lip", "mouth", "nose", "cheek", "teeth", "tongue"}) {
+            face = face || name.find(word) != std::string::npos;
+        }
+        if (n != tip && IsJoint(tree, n) && face) {
+            sum = sum + RestPoint(tree, n);
+            ++count;
+        }
+    }
+    return count >= 2 ? Unit(sum * (1.0f / static_cast<f32>(count)) - RestPoint(tree, tip)) : Vector3f{0, 0, 0};
+}
+
+/// A trunk the rule turns: its chain, bottom first and the tip last.
+std::vector<u32> TrunkChainOf(const NodeTree& tree) {
+    const u32 tip = TrunkTip(tree);
+    std::vector<u32> chain = tip == kInvalidNode ? std::vector<u32>{} : ChainAbove(tree, tip, kSpineChain);
+    if (!chain.empty()) {
+        chain.push_back(tip);
+    }
+    return chain;
+}
+
+/// Each joint of @p chain's place along it, where the turns so far leave it.
+std::vector<f32> ChainPlaces(const NodeTree& tree, const std::vector<u32>& chain,
+                             const std::vector<Matrix44f>& carried) {
+    std::vector<Vector3f> points;
+    for (const u32 n : chain) {
+        points.push_back(Moved(RestPoint(tree, n), carried[n]));
+    }
+    const Sides legs = SidesOf(tree, RigLimb::Leg);
+    const Vector3f from = legs.both()
+                              ? (MiddleOf(tree, legs.left, carried) + MiddleOf(tree, legs.right, carried)) * 0.5f
+                              : points.front();
+    return TrunkPlaces(points, from, kTrunkSampling);
+}
+
+/**
+ * N2's side rule over @p chain: bottom first, each joint whose @p skip is
+ * unset turns until its sideways axis lies on its line — the twin's joint's
+ * at its place where the twin has frames, else the hip line the square stood
+ * the figure on. One arc, which leaves its turn about that axis, its lean,
+ * alone. The largest turn each joint takes goes into @p turned.
+ */
+void TrunkSideRule(const NodeTree& tree, const std::vector<u32>& order, Held& yours, const RigDirections* donor,
+                   TPoseResult& result, std::vector<Matrix44f>& carried, const std::vector<u32>& chain,
+                   const std::vector<u8>& skip, std::vector<f32>& turned) {
+    const auto squareLine = [&](const Vector3f& twin) {
+        const Vector3f flat{twin.x, twin.y, 0};
+        return donor != nullptr && flat.length() > 1e-6f ? Unit(twin) : Vector3f{0, 1, 0};
+    };
+    const Vector3f line = SidesOf(tree, RigLimb::Leg).both()   ? squareLine(donor != nullptr ? donor->hips : Vector3f{0, 0, 0})
+                          : SidesOf(tree, RigLimb::Arm).both() ? squareLine(donor != nullptr ? donor->shoulders : Vector3f{0, 0, 0})
+                                                               : Vector3f{0, 1, 0};
+    const bool twinFrames = donor != nullptr && !donor->trunkSideways.empty() &&
+                            std::all_of(donor->trunkSideways.begin(), donor->trunkSideways.end(),
+                                        [](const Vector3f& v) { return v.length_squared() > 0; });
+    // Which of a joint's axes is its sideways one is read at the bind, against
+    // the figure's own line there: read where the turns have left a joint,
+    // another axis can lie nearer the line, and laying that one on it turned
+    // the DE headhunter's face 90 degrees off. A head bound turned half away —
+    // the DE grunt's — has its forward axis nearer the hips than its sideways
+    // one, so the axis its face looks along is set aside first. (Taking each
+    // joint's axis from the one below it instead fixed the grunt and broke the
+    // trolls, whose frames change convention from neck to head.)
+    const auto middleAtBind = [&](const std::vector<u32>& nodes) {
+        Vector3f sum{0, 0, 0};
+        for (const u32 n : nodes) {
+            sum = sum + RestPoint(tree, n);
+        }
+        return sum * (1.0f / static_cast<f32>(nodes.size()));
+    };
+    const Sides legs = SidesOf(tree, RigLimb::Leg);
+    const Sides arms = SidesOf(tree, RigLimb::Arm);
+    const Vector3f bindLine = legs.both()   ? Unit(middleAtBind(legs.left) - middleAtBind(legs.right))
+                              : arms.both() ? Unit(middleAtBind(arms.left) - middleAtBind(arms.right))
+                                            : Vector3f{0, 1, 0};
+    const std::vector<f32> place = ChainPlaces(tree, chain, carried);
+    const Vector3f face = FaceAtBind(tree, chain.back());
+    std::vector<Quaternion> turns;
+    Quaternion asked = Quaternion::identity();
+    for (std::size_t i = 0; i < chain.size(); ++i) {
+        Quaternion turn = Quaternion::identity();
+        Vector3f atBind[3];
+        Vector3f axes[3];
+        if (!skip[i] && FrameAxes(tree, chain[i], Matrix44f::identity(), atBind) &&
+            FrameAxes(tree, chain[i], carried[chain[i]], axes)) {
+            u32 forward = 3;
+            if (i + 1 == chain.size() && face.length_squared() > 0) {
+                forward = 0;
+                for (u32 r = 1; r < 3; ++r) {
+                    forward = std::fabs(atBind[r].dot(face)) > std::fabs(atBind[forward].dot(face)) ? r : forward;
+                }
+            }
+            u32 row = forward == 0 ? 1 : 0;
+            for (u32 r = 0; r < 3; ++r) {
+                if (r != forward && std::fabs(atBind[r].dot(bindLine)) > std::fabs(atBind[row].dot(bindLine))) {
+                    row = r;
+                }
+            }
+            const f32 sign = atBind[row].dot(bindLine) < 0 ? -1.0f : 1.0f;
+            const Vector3f sideways = Rotate(asked, axes[row]) * sign;
+            Vector3f want = line;
+            if (twinFrames) {
+                want = i + 1 < chain.size()
+                           ? donor->trunkSideways[TwinSegment(*donor, 0.5f * (place[i] + place[i + 1]), SegmentShare(i, chain.size()))]
+                           : donor->trunkSideways.back();
+            }
+            turn = ArcBetween(sideways, want);
+            if (DegreesOf(turn) < kSquareFloor) {
+                turn = Quaternion::identity();
+            }
+        }
+        turns.push_back(turn);
+        turned[i] = std::max(turned[i], DegreesOf(turn));
+        asked = (turn * asked).normalized();
+    }
+    PushChain(result, chain, turns, yours, donor != nullptr ? TPoseSource::Donor : TPoseSource::BindFrame);
+    carried = Carry(tree, order, yours, result);
+}
+
+/**
+ * The spine, neck and head (EDIT_MODE_TPOSE_NEXT_PLAN.md N2, N3).
+ *
+ * With a twin, the trunk takes its shape: bottom first, each joint's segment
+ * aimed by the shortest arc at the twin's segment at its middle's place — the
+ * one into the tip at the twin's own, its head bone — and the tip held: it
+ * takes back what the chain gave it, as a foot is held, so its pitch is the
+ * bind's and the face does not ride the neck. Then, where the tree carries
+ * bind frames, `TrunkSideRule` over every joint, the tip included. Nothing is
+ * reached for: a goal at full reach is answered with a straight line, which
+ * is what flattened HD's spines when this rule was a `SolveChain`.
+ */
+TPoseTrunk SolveTrunk(const NodeTree& tree, const std::vector<u32>& order, Held& yours, const RigDirections* donor,
+                      TPoseResult& result, std::vector<Matrix44f>& carried, std::vector<f32>& turned) {
+    TPoseTrunk row;
+    const std::vector<u32> chain = TrunkChainOf(tree);
+    turned.assign(chain.size(), 0.0f);
+    if (chain.empty()) {
+        return row;
+    }
+    row.tip = chain.back();
+    row.frames = tree.bindFrameEntry() != kInvalidIndex;
+
+    // N3: the twin's shape, the tip held. A segment that is a stub of the
+    // chain points anywhere, and aimed it turns its joint by as much: mGear's
+    // `neck_C0_2_jnt` stands 0.3 units under its head joint.
+    if (donor != nullptr && !donor->trunkSegments.empty()) {
+        const std::vector<f32> place = ChainPlaces(tree, chain, carried);
+        std::vector<f32> lengths;
+        f32 total = 0;
+        for (std::size_t i = 0; i + 1 < chain.size(); ++i) {
+            lengths.push_back(Gap(Moved(RestPoint(tree, chain[i + 1]), carried[chain[i + 1]]),
+                                  Moved(RestPoint(tree, chain[i]), carried[chain[i]])));
+            total += lengths.back();
+        }
+        // The head's own bone is the last segment of a length, whatever stubs
+        // stand between it and the head (as `DirectionsOf` reads `headBone`):
+        // it takes the twin's.
+        std::size_t headSegment = lengths.size() - 1;
+        while (headSegment > 0 && lengths[headSegment] <= kTrunkStubShare * total) {
+            --headSegment;
+        }
+        std::vector<Quaternion> turns;
+        Quaternion asked = Quaternion::identity();
+        for (std::size_t i = 0; i + 1 < chain.size(); ++i) {
+            const bool intoTip = i == headSegment && donor->headBone.length_squared() > 0;
+            // The head's bone runs on to the head, over any stub.
+            const u32 to = intoTip ? chain.back() : chain[i + 1];
+            const Vector3f segment = Rotate(asked, Moved(RestPoint(tree, to), carried[to]) -
+                                                       Moved(RestPoint(tree, chain[i]), carried[chain[i]]));
+            const Vector3f want = intoTip ? donor->headBone
+                                          : donor->trunkSegments[TwinSegment(*donor, 0.5f * (place[i] + place[i + 1]), SegmentShare(i, chain.size()))];
+            const Quaternion turn =
+                segment.length() > kTrunkStubShare * total ? ArcBetween(segment, want) : Quaternion::identity();
+            turns.push_back(turn);
+            turned[i] = std::max(turned[i], DegreesOf(turn));
+            asked = (turn * asked).normalized();
+        }
+        turns.push_back(asked.conjugate());
+        PushChain(result, chain, turns, yours, TPoseSource::Donor);
+        carried = Carry(tree, order, yours, result);
+        row.fromTwin = true;
+    }
+
+    // N2: each joint's sideways axis onto its line.
+    if (row.frames) {
+        TrunkSideRule(tree, order, yours, donor, result, carried, chain, std::vector<u8>(chain.size(), 0), turned);
+    }
+    return row;
+}
+
+/// After the second square: the square stood the shoulders on their line by
+/// turning the joint the arms hang from, and what stands above that joint —
+/// the neck, the head — turned with it, so it faces again. The joints that
+/// carry an arm are the square's.
+void UntwistAboveShoulders(const NodeTree& tree, const std::vector<u32>& order, Held& yours,
+                           const RigDirections* donor, TPoseResult& result, std::vector<Matrix44f>& carried,
+                           std::vector<f32>& turned) {
+    const std::vector<u32> chain = TrunkChainOf(tree);
+    if (chain.empty() || tree.bindFrameEntry() == kInvalidIndex || turned.size() != chain.size()) {
+        return;
+    }
+    const Sides arms = SidesOf(tree, RigLimb::Arm);
+    std::vector<u8> skip(chain.size(), 0);
+    for (std::size_t i = 0; i < chain.size(); ++i) {
+        for (const std::vector<u32>* side : {&arms.left, &arms.right}) {
+            for (const u32 upper : *side) {
+                skip[i] = skip[i] || Holds(tree, chain[i], upper);
+            }
+        }
+    }
+    TrunkSideRule(tree, order, yours, donor, result, carried, chain, skip, turned);
+}
+
+/// The trunk row's count and largest turn, once every rule on it has run.
+void CountTrunk(const NodeTree& tree, const Held& yours, const std::vector<f32>& turned, TPoseTrunk& row) {
+    const std::vector<u32> chain = TrunkChainOf(tree);
+    row.joints = 0;
+    row.turnDeg = 0;
+    for (std::size_t i = 0; i < chain.size() && i < turned.size(); ++i) {
+        if (turned[i] >= kSquareFloor && !yours.kept(chain[i])) {
+            ++row.joints;
+            row.turnDeg = std::max(row.turnDeg, turned[i]);
+        }
+    }
+}
+
+f32 CanonCurl(const TPoseCanon& canon, const DigitDirections& digit);
+f32 HandCurl(const std::vector<DigitDirections>& digits, const TPoseCanon* canon = nullptr);
+
+/**
+ * One hand's fingers (EDIT_MODE_TPOSE_NEXT_PLAN.md N5), read where the hand
+ * was left. With a twin, each digit is paired — thumb with thumb, the rest in
+ * order across the knuckle line from the thumb's side, by share of it where
+ * the counts differ — and its first bone takes the twin's in this hand's frame
+ * (one arc), every further joint the twin's bend at the same share along the
+ * digit. Without one, every joint takes the canon's relaxed bend, unless the
+ * hand's curl already sits in the canon's band. A bend is a turn about the
+ * joint's own axis, never a shortest arc, so no finger twists: the normal of
+ * its two bones where it bends; else the hinge its clips show; else its bind
+ * frame's axis nearest the knuckles; else the knuckles. A digit with a joint
+ * set by hand is held whole, through @p hold, and its neighbours are solved.
+ */
+template <class Hold>
+bool SolveDigits(const Document& document, u32 model, const NodeTree& tree, const std::vector<u32>& order,
+                 Held& yours, const Hold& hold, const TPoseCanon& canon, u32 end, const LimbDirections* twin,
+                 TPoseResult& result, std::vector<Matrix44f>& carried, TPoseLimb* row) {
+    const auto at = [&](u32 j) { return Moved(RestPoint(tree, j), carried[j]); };
+    const HandDigits hand = DigitsOf(tree, end);
+    if (hand.digits.empty()) {
+        return false;
+    }
+    LimbDirections frame;
+    frame.side = tree.nodes[end].rig.side;
+    ReadHand(tree, end, at, frame);
+    const bool palmed = frame.palm.length_squared() > 0;
+    const bool twinned = twin != nullptr && !twin->digits.empty() && twin->palm.length_squared() > 0 && palmed;
+    // A twin's hand with no palm to read a digit in — a mitten, a wing — says
+    // nothing a finger can be bent to, and the canon does not outrank it.
+    if (twin != nullptr && !twinned) {
+        return true;
+    }
+    if (!twinned && std::fabs(HandCurl(frame.digits) - HandCurl(frame.digits, &canon)) <= canon.fingerSpreadDeg) {
+        return true;
+    }
+    // The pairing: thumb with thumb, the fingers across the knuckle line.
+    std::vector<i32> pairOf(hand.digits.size(), -1);
+    if (twinned) {
+        std::vector<std::size_t> mine, theirs;
+        for (std::size_t i = 0; i < frame.digits.size(); ++i) {
+            if (!frame.digits[i].thumb) {
+                mine.push_back(i);
+            }
+        }
+        for (std::size_t j = 0; j < twin->digits.size(); ++j) {
+            if (twin->digits[j].thumb) {
+                for (std::size_t i = 0; i < frame.digits.size(); ++i) {
+                    if (frame.digits[i].thumb) {
+                        pairOf[i] = static_cast<i32>(j);
+                    }
+                }
+            } else {
+                theirs.push_back(j);
+            }
+        }
+        const auto byPlace = [](const std::vector<DigitDirections>& digits) {
+            return [&digits](std::size_t a, std::size_t b) { return digits[a].across < digits[b].across; };
+        };
+        std::sort(mine.begin(), mine.end(), byPlace(frame.digits));
+        std::sort(theirs.begin(), theirs.end(), byPlace(twin->digits));
+        for (std::size_t k = 0; k < mine.size() && !theirs.empty(); ++k) {
+            std::size_t pick = k;
+            if (mine.size() != theirs.size()) {
+                pick = 0;
+                for (std::size_t t = 1; t < theirs.size(); ++t) {
+                    if (std::fabs(twin->digits[theirs[t]].across - frame.digits[mine[k]].across) <
+                        std::fabs(twin->digits[theirs[pick]].across - frame.digits[mine[k]].across)) {
+                        pick = t;
+                    }
+                }
+            }
+            pairOf[mine[k]] = static_cast<i32>(theirs[pick]);
+        }
+    }
+    u32 solved = 0, held = 0, skipped = 0;
+    for (std::size_t i = 0; i < hand.digits.size(); ++i) {
+        const Digit& digit = hand.digits[i];
+        const DigitDirections& now = frame.digits[i];
+        if (std::any_of(digit.joints.begin(), digit.joints.end(), [&](u32 j) { return yours.kept(j); })) {
+            for (const u32 j : digit.joints) {
+                hold(j);
+            }
+            ++held;
+            continue;
+        }
+        std::vector<Vector3f> p{at(digit.base)};
+        for (const u32 j : digit.joints) {
+            p.push_back(at(j));
+        }
+        bool zero = false;
+        for (std::size_t k = 0; k + 1 < p.size(); ++k) {
+            zero = zero || Gap(p[k + 1], p[k]) < 1e-4f;
+        }
+        if (zero) {
+            ++skipped;
+            continue;
+        }
+        const DigitDirections* want = pairOf[i] >= 0 ? &twin->digits[static_cast<std::size_t>(pairOf[i])] : nullptr;
+        const std::array<f32, 3>& canonBend = now.thumb ? canon.thumbBendDeg : canon.fingerBendDeg;
+        const std::size_t bends = digit.joints.size() - 1;
+        std::vector<Quaternion> turns;
+        Quaternion asked = Quaternion::identity();
+        for (std::size_t k = 0; k < bends; ++k) {
+            const u32 joint = digit.joints[k];
+            // A knuckle bends off the palm's line, as `ReadHand` reads it.
+            const Vector3f in = k == 0 && palmed ? frame.palm : Rotate(asked, p[k + 1] - p[k]);
+            const Vector3f out = Rotate(asked, p[k + 2] - p[k + 1]);
+            Quaternion turn = Quaternion::identity();
+            if (want != nullptr && k == 0) {
+                const Vector3f& d = want->firstDir;
+                turn = ArcBetween(out, frame.palm * d.x + frame.knuckles * d.y + frame.normal * d.z);
+            } else {
+                f32 wantBend = canonBend[std::min<std::size_t>(k, canonBend.size() - 1)];
+                if (want != nullptr) {
+                    // Joint by joint from the knuckle. A twin's digit with
+                    // fewer joints leaves the rest straight; one with more
+                    // folds its last bends into this digit's last, so the
+                    // curl is the twin's either way.
+                    const std::size_t m = want->bends.size();
+                    wantBend = k < m ? want->bends[k] : 0.0f;
+                    for (std::size_t j = bends; k + 1 == bends && j < m; ++j) {
+                        wantBend += want->bends[j];
+                    }
+                }
+                // The joint's own axis, turned so a positive bend goes to the
+                // palm. A hand with no palm says nothing of which way that is:
+                // its digit bends on the way it already bends, and a straight
+                // one is left.
+                Vector3f axis{0, 0, 0};
+                if (AngleDeg(in, out) > 5.0f) {
+                    axis = Unit(::whiteout::cross(in, out));
+                } else if (palmed) {
+                    const HingeFit fit = HingeFromClips(document, model, joint);
+                    const u32 parent = ParentOf(tree, joint);
+                    Vector3f axes[3];
+                    if (fit.source == HingeSource::Clips && fit.share >= kHingeShare && parent != kInvalidNode) {
+                        axis = Unit(Rotate(asked, Turned(fit.axis, carried[parent])));
+                    } else if (FrameAxes(tree, joint, carried[joint], axes)) {
+                        for (Vector3f& a : axes) {
+                            a = Rotate(asked, a);
+                        }
+                        axis = SidewaysOf(axes, frame.knuckles);
+                    } else {
+                        axis = frame.knuckles;
+                    }
+                }
+                if (axis.length_squared() > 0) {
+                    if (palmed && axis.dot(::whiteout::cross(in, frame.normal)) < 0) {
+                        axis = axis * -1.0f;
+                    }
+                    // Read as the target is: the bend, signed by the palm.
+                    const f32 current = palmed ? SignedBend(in, out, frame.normal) : AngleDeg(in, out);
+                    turn = Quaternion::from_axis_angle(axis, (wantBend - current) / kDeg);
+                }
+            }
+            turns.push_back(turn);
+            asked = (turn * asked).normalized();
+        }
+        turns.push_back(Quaternion::identity());
+        PushChain(result, digit.joints, turns, yours, want != nullptr ? TPoseSource::Donor : TPoseSource::Record);
+        // Counted where it bends: a digit already where its target is, as on
+        // a rig that is its own twin, is not one the panel says it bent.
+        solved += std::any_of(turns.begin(), turns.end(),
+                              [](const Quaternion& turn) { return DegreesOf(turn) >= kSquareFloor; })
+                      ? 1u
+                      : 0u;
+    }
+    carried = Carry(tree, order, yours, result);
+    if (row != nullptr) {
+        row->digits = solved;
+        row->digitsHeld = held;
+        row->digitsSkipped = skipped;
+    }
+    return false;
+}
+
 } // namespace
 
 const char* ToString(TPoseRefusal refusal) {
@@ -1165,86 +1904,17 @@ TPoseResult SolveTPose(const Document& document, u32 model, const TPoseRules& ru
     std::vector<u8> framed(tree.size(), 0);
     SquareFigure(tree, order, yours, donor, result, carried, framed);
 
-    // --- the spine, neck and head (§3.2; R§3.6: before the limbs) ------------
+    // --- the spine, neck and head (§3.2; EDIT_MODE_TPOSE_NEXT_PLAN.md N2, N3) --
     //
     // The trunk moves what the limbs hang from, so it goes first and the
     // limbs are pressed where it leaves them; the square then runs once more
     // on the trunk it left, and nothing after it turns the root again.
     if (rules.spineAndHead) {
-        u32 tip = kInvalidNode;
-        for (u32 n = 0; n < tree.size(); ++n) {
-            const RigRole role = RoleOf(tree, n);
-            if (role == RigRole::Head) {
-                tip = n;
-                break;
-            }
-            if (role == RigRole::Neck && tip == kInvalidNode) {
-                tip = n;
-            }
-        }
-        const std::vector<u32> above =
-            tip == kInvalidNode ? std::vector<u32>{} : ChainAbove(tree, tip, kSpineChain);
-        if (!above.empty() && !yours.kept(tip)) {
-            // Where the spine stands NOW, for the reason `RestOf` says: the
-            // square has already moved it, and a press taken from the file's
-            // rest would solve a figure that is no longer there.
-            std::vector<Vector3f> press;
-            press.reserve(above.size() + 1);
-            for (const u32 joint : above) {
-                press.push_back(Moved(RestPoint(tree, joint), carried[joint]));
-            }
-            press.push_back(Moved(RestPoint(tree, tip), carried[tip]));
-            f32 reach = 0;
-            for (std::size_t i = 0; i + 1 < press.size(); ++i) {
-                reach += Gap(press[i + 1], press[i]);
-            }
-            if (reach > 1e-4f) {
-                // R§3.6: the head where the twin's trunk puts it, the chain's
-                // own span kept so a curve that is the twin's stays one; else
-                // straight up. The twin's neck is its last segment's aim, not
-                // the whole trunk's — along it the figure would pitch by the
-                // neck's lean — so with a neck to lean, the chain below it
-                // reaches for where the neck must stand for the head to land
-                // there, and the neck then leans as the twin's.
-                const bool twinned = donor != nullptr && donor->trunk.length_squared() > 0;
-                const bool leans = twinned && donor->headBone.length_squared() > 0 && above.size() >= 2;
-                const Vector3f head = twinned ? press.front() + Unit(donor->trunk) * Gap(press.back(), press.front())
-                                              : press.front() + Vector3f{0, 0, 1} * reach;
-                const Vector3f neck = press.back() - press[press.size() - 2];
-                IkGoal goal;
-                goal.position = leans ? head - Unit(donor->headBone) * neck.length() : head;
-                goal.holdOrientation = false;
-                const ChainSolve solve = SolveChain(
-                    std::span<const Vector3f>(press.data(), leans ? above.size() : press.size()),
-                    Quaternion::identity(), goal);
-                if (solve.ok) {
-                    // Composed onto what each joint already holds — the square
-                    // may have turned one — given what its parent now does.
-                    std::vector<u32> chain = above;
-                    chain.push_back(tip);
-                    std::vector<Quaternion> turns(solve.deltas.begin(), solve.deltas.end());
-                    if (leans) {
-                        // The neck's own turn: its segment, carried by the turns
-                        // below it, onto the twin's. The head rides it.
-                        Quaternion asked = Quaternion::identity();
-                        for (const Quaternion& turn : turns) {
-                            asked = (turn * asked).normalized();
-                        }
-                        turns.push_back(ArcBetween(Rotate(asked, neck), donor->headBone));
-                        turns.push_back(Quaternion::identity());
-                    } else {
-                        turns.resize(above.size(), Quaternion::identity());
-                        turns.push_back(solve.endDelta);
-                    }
-                    PushChain(result, chain, turns, yours, TPoseSource::Record);
-                    carried = Carry(tree, order, yours, result);
-                }
-            }
-        }
-    }
-
-    if (rules.spineAndHead) {
+        std::vector<f32> turned;
+        result.trunk = SolveTrunk(tree, order, yours, donor, result, carried, turned);
         SquareFigure(tree, order, yours, donor, result, carried, framed);
+        UntwistAboveShoulders(tree, order, yours, donor, result, carried, turned);
+        CountTrunk(tree, yours, turned, result.trunk);
     }
 
     // --- the hinges, one per mirrored pair (R§3.2) ---------------------------
@@ -1567,16 +2237,31 @@ TPoseResult SolveTPose(const Document& document, u32 model, const TPoseRules& ru
         if (rules.handsAndFeet) {
             // R§3.4. The End's rest bone is carried by the turns above it
             // first — for a foot that is nothing, it was held — so what is
-            // left is the turn from there to the target.
-            const Vector3f bone = BoneOf(tree, limb->end, carried);
+            // left is the turn from there to the target. N4: a hand with a
+            // palm is aimed by it, not by its first child — the thumb on HD
+            // and a palm stub on DE, 41 and 36 degrees off it.
+            LimbDirections hand;
+            hand.side = rig.side;
+            if (rig.limb == RigLimb::Arm) {
+                ReadHand(tree, limb->end, [&](u32 j) { return Moved(RestPoint(tree, j), carried[j]); }, hand);
+            }
+            const bool palmed = hand.palm.length_squared() > 0;
+            const Vector3f bone = palmed ? hand.palm : BoneOf(tree, limb->end, carried);
             if (bone.length_squared() > 1e-12f) {
                 const auto carry = [&](const Vector3f& v) {
                     return Rotate(endTurn, Rotate(solve.lowerDelta, Rotate(solve.upperDelta, v)));
                 };
                 const Vector3f now = carry(bone);
                 bool endFromDonor = false;
-                const Vector3f want =
-                    TargetOf(rig.limb, rig.side, RigRole::End, rules, twinOf[n], &endFromDonor);
+                Vector3f want = TargetOf(rig.limb, rig.side, RigRole::End, rules, twinOf[n], &endFromDonor);
+                if (palmed && endFromDonor && twinOf[n]->palm.length_squared() == 0) {
+                    // A twin's hand with no palm has a bone of another kind:
+                    // the palm continues its forearm.
+                    want = Unit(twinOf[n]->lowerDir);
+                } else if (palmed && !endFromDonor) {
+                    want = rules.canon.Palm(solve.end - solve.lower, carry(hand.normal), carry(hand.knuckles),
+                                            rig.side);
+                }
                 if (rig.limb == RigLimb::Leg) {
                     // A foot turns about +Z only, from its heading to the
                     // target's (level by construction): its pitch and its roll
@@ -1587,15 +2272,28 @@ TPoseResult SolveTPose(const Document& document, u32 model, const TPoseRules& ru
                         endTurn = ArcBetween(flat, want) * endTurn;
                     }
                 } else {
-                    // A hand aims its bone, then rolls about it until its
-                    // fingers spread along the twin's. Without a twin, or a
-                    // hand with no fingers, it keeps the roll the arm gave it.
-                    endTurn = ArcBetween(now, want) * endTurn;
+                    // A hand aims its palm (or its bone), then rolls about it
+                    // onto the twin's: the palm's normal onto theirs where both
+                    // hands say which side the palm is (`PalmSided`), else the
+                    // knuckles' line, else the line its joints spread along.
+                    // Without a twin it keeps the roll the arm gave it: HD's
+                    // own roll sits within 15 degrees of its median on 77% of
+                    // hands, short of the 80% a canon needed (N4's no-go). A
+                    // correct palm within the canon's band is left alone.
                     const LimbDirections* twin = twinOf[n];
-                    if (twin != nullptr && twin->spread.length_squared() > 0) {
-                        const Vector3f own = SpreadOf(tree, limb->end, bone, [&](u32 j) {
-                            return Moved(RestPoint(tree, j), carried[j]);
-                        });
+                    if (endFromDonor || !palmed || AngleDeg(now, want) > rules.canon.palmSpreadDeg) {
+                        endTurn = ArcBetween(now, want) * endTurn;
+                    }
+                    if (twin != nullptr && palmed && PalmSided(hand) && PalmSided(*twin)) {
+                        endTurn = TurnOnto(carry(hand.normal), twin->normal, want) * endTurn;
+                    } else if (twin != nullptr && palmed && twin->knuckles.length_squared() > 0) {
+                        endTurn = RollOnto(carry(hand.knuckles), twin->knuckles, want) * endTurn;
+                    } else if (twin != nullptr && twin->spread.length_squared() > 0) {
+                        // Read across the End's own first bone, as
+                        // `DirectionsOf` reads the twin's, not across the palm.
+                        const Vector3f first = BoneOf(tree, limb->end, carried);
+                        const Vector3f own = SpreadOf(tree, limb->end, first.length_squared() > 0 ? first : bone,
+                                                      [&](u32 j) { return Moved(RestPoint(tree, j), carried[j]); });
                         if (own.length_squared() > 0) {
                             endTurn = RollOnto(carry(own), twin->spread, want) * endTurn;
                         }
@@ -1622,6 +2320,40 @@ TPoseResult SolveTPose(const Document& document, u32 model, const TPoseRules& ru
         result.limbs.push_back(row);
         // The next limb down is pressed where this one has left it.
         carried = Carry(tree, order, yours, result);
+    }
+
+    // --- the fingers (EDIT_MODE_TPOSE_NEXT_PLAN.md N5) -----------------------
+    //
+    // After every hand has turned, so each digit is read where its hand was
+    // left: a hand whose arm the band left alone still has its fingers solved.
+    // Fingers the canon's band leaves are as left as a limb in it, and the
+    // symmetry rule mirrors nothing onto them.
+    if (rules.fingers) {
+        for (const u32 n : order) {
+            const NodeRig& rig = tree.nodes[n].rig;
+            if (!IsJoint(tree, n) || rig.role != RigRole::End || rig.limb != RigLimb::Arm) {
+                continue;
+            }
+            TPoseLimb* row = nullptr;
+            for (TPoseLimb& limb : result.limbs) {
+                row = limb.end == n ? &limb : row;
+            }
+            // A twin speaks for the whole rig: a hand it has no hand for — an
+            // arm no record names whole — is left as it is, not taken to the
+            // canon. An HD gnoll's fist is its own.
+            const bool left = donor != nullptr && twinOf[n] == nullptr
+                                  ? true
+                                  : SolveDigits(document, model, tree, order, yours,
+                                                [&](u32 j) { hold(j, Held::Kept); }, rules.canon, n, twinOf[n],
+                                                result, carried, row);
+            if (left) {
+                for (const Digit& digit : DigitsOf(tree, n).digits) {
+                    for (const u32 j : digit.joints) {
+                        inBand[j] = 1;
+                    }
+                }
+            }
+        }
     }
 
     // --- the ankles, level (R§3.5) -------------------------------------------
@@ -1874,6 +2606,11 @@ TPoseCanon TPoseCanon::StrictT() {
     t.armDownDeg = t.armBackDeg = t.elbowDeg = t.legOutDeg = t.legForwardDeg = t.kneeDeg = t.footOutDeg = 0;
     // A T is asked for, not measured: nothing is close enough to it to be left.
     t.spreadDeg = 0;
+    // Its fingers lie flat, and its palms run on along its forearms.
+    t.fingerBendDeg = {0, 0, 0};
+    t.thumbBendDeg = {0, 0, 0};
+    t.fingerSpreadDeg = 0;
+    t.palmFlexDeg = t.palmDeviateDeg = t.palmSpreadDeg = 0;
     return t;
 }
 
@@ -1903,6 +2640,14 @@ Vector3f TPoseCanon::Direction(RigLimb limb, RigSide side, RigRole role) const {
     }
     // The forearm goes forward from an elbow that points back; the hand rides it.
     return Toward(upper, {1, 0, 0}, elbowDeg);
+}
+
+Vector3f TPoseCanon::Palm(const Vector3f& forearm, const Vector3f& normal, const Vector3f& knuckles,
+                          RigSide side) const {
+    const Vector3f f = Unit(forearm);
+    const auto square = [&](const Vector3f& v) { return Unit(v - f * f.dot(v)); };
+    return Unit(f + square(normal) * std::tan(palmFlexDeg / kDeg) +
+                square(knuckles) * std::tan(SideSign(side) * palmDeviateDeg / kDeg));
 }
 
 std::vector<const LimbDirections*> PairLimbs(std::span<const LimbDirections> figure,
@@ -1995,7 +2740,7 @@ const LimbDirections* RigDirections::Find(RigLimb limb, RigSide side, u32 ordina
     return nullptr;
 }
 
-RigDirections DirectionsOf(const Model& model, std::span<const Transform> rest) {
+RigDirections DirectionsOf(const Model& model, std::span<const Transform> rest, TrunkSampling sampling) {
     RigDirections out;
     const NodeTree& tree = model.nodes;
     if (rest.size() < tree.size()) {
@@ -2033,12 +2778,17 @@ RigDirections DirectionsOf(const Model& model, std::span<const Transform> rest) 
             d.up = Rotate(rest[n].rotation, Vector3f{0, 0, 1});
             d.spread = SpreadOf(tree, n, toe == kInvalidNode ? d.lowerDir : d.bone, at);
             d.endHeight = at(n).z;
+            if (rig.limb == RigLimb::Arm) {
+                ReadHand(tree, n, at, d);
+                // N4: a hand with a palm is aimed by it.
+                if (d.palm.length_squared() > 0) {
+                    d.bone = d.palm;
+                }
+            }
             out.limbs.push_back(d);
         }
-        if (rig.role == RigRole::Head && out.head == kInvalidNode) {
-            out.head = n;
-        }
     }
+    out.head = HeadOf(tree);
     out.height = high > low ? high - low : 0;
     if (!out.limbs.empty()) {
         Vector3f centre{0, 0, 0};
@@ -2052,13 +2802,29 @@ RigDirections DirectionsOf(const Model& model, std::span<const Transform> rest) 
         }
     }
     if (out.head != kInvalidNode) {
-        const u32 parent = ParentOf(tree, out.head);
-        if (parent != kInvalidNode) {
-            out.headBone = Unit(at(out.head) - at(parent));
+        // The bone up to the head from the nearest joint below it that stands
+        // a length away: mGear's `neck_C0_2_jnt` is 0.3 units under its head
+        // joint, and a stub points anywhere (`kTrunkStubShare`).
+        const std::vector<u32> chain = ChainAbove(tree, out.head, kSpineChain);
+        f32 length = 0;
+        for (std::size_t i = 0; i < chain.size(); ++i) {
+            length += Gap(at(i + 1 < chain.size() ? chain[i + 1] : out.head), at(chain[i]));
+        }
+        u32 below = ParentOf(tree, out.head);
+        for (std::size_t steps = 0; below != kInvalidNode && steps < tree.size() &&
+                                    Gap(at(out.head), at(below)) <= kTrunkStubShare * length;
+             ++steps) {
+            const u32 next = ParentOf(tree, below);
+            if (next == kInvalidNode) {
+                break;
+            }
+            below = next;
+        }
+        if (below != kInvalidNode) {
+            out.headBone = Unit(at(out.head) - at(below));
         }
         out.headUp = Rotate(rest[out.head].rotation, Vector3f{0, 0, 1});
         // The chain the spine rule turns, read the way it reads it.
-        const std::vector<u32> chain = ChainAbove(tree, out.head, kSpineChain);
         if (!chain.empty()) {
             out.trunk = Unit(at(out.head) - at(chain.front()));
         }
@@ -2082,6 +2848,51 @@ RigDirections DirectionsOf(const Model& model, std::span<const Transform> rest) 
     };
     out.hips = axis(RigLimb::Leg);
     out.shoulders = axis(RigLimb::Arm);
+
+    // The trunk (N0): its chain sampled, and each sample's sideways axis.
+    const u32 tip = TrunkTip(tree);
+    std::vector<u32> chain = tip == kInvalidNode ? std::vector<u32>{} : ChainAbove(tree, tip, kSpineChain);
+    if (!chain.empty()) {
+        chain.push_back(tip);
+        out.trunkChain = chain;
+        std::vector<Vector3f> points;
+        for (const u32 n : chain) {
+            points.push_back(at(n));
+        }
+        Vector3f from = points.front();
+        const Sides legs = SidesOf(tree, RigLimb::Leg);
+        if (legs.both()) {
+            from = Vector3f{0, 0, 0};
+            for (const u32 n : legs.left) {
+                from = from + at(n) * (0.5f / static_cast<f32>(legs.left.size()));
+            }
+            for (const u32 n : legs.right) {
+                from = from + at(n) * (0.5f / static_cast<f32>(legs.right.size()));
+            }
+        }
+        const Vector3f across = out.hips.length_squared() > 0       ? out.hips
+                                : out.shoulders.length_squared() > 0 ? out.shoulders
+                                                                     : Vector3f{0, 1, 0};
+        const auto sideOf = [&](u32 n) {
+            Vector3f axes[3];
+            const Matrix44f motion = Matrix44f::inverse(ToMatrix(tree.worldBind(n))) * ToMatrix(rest[n]);
+            return FrameAxes(tree, n, motion, axes) ? SidewaysOf(axes, across) : Vector3f{0, 0, 0};
+        };
+        const std::vector<f32> place = TrunkPlaces(points, from, sampling);
+        for (u32 k = 0; k < kTrunkSamples; ++k) {
+            const u32 seg = SegmentAt(points, place, SampleShare(k));
+            out.tangent[k] = Unit(points[seg + 1] - points[seg]);
+            out.sideways[k] = sideOf(chain[seg]);
+        }
+        out.headSide = sideOf(tip);
+        out.trunkPlaces = place;
+        for (std::size_t i = 0; i < chain.size(); ++i) {
+            if (i + 1 < chain.size()) {
+                out.trunkSegments.push_back(Unit(points[i + 1] - points[i]));
+            }
+            out.trunkSideways.push_back(sideOf(chain[i]));
+        }
+    }
     return out;
 }
 
@@ -2158,6 +2969,13 @@ std::vector<u32> TPoseNodes(const Document& document, u32 model) {
             }
         }
     }
+    // The trunk the spine rule turns and samples (EDIT_MODE_TPOSE_NEXT_PLAN.md N5).
+    if (const u32 tip = TrunkTip(tree); tip != kInvalidNode) {
+        for (const u32 joint : ChainAbove(tree, tip, kSpineChain)) {
+            keep(joint);
+        }
+        keep(tip);
+    }
     return out;
 }
 
@@ -2200,6 +3018,23 @@ f32 LineAngleDeg(const Vector3f& a, const Vector3f& b) {
     return std::min(deg, 180.0f - deg);
 }
 
+std::optional<f32> HandRollDeg(const LimbDirections& hand) {
+    const Vector3f f = Unit(hand.lowerDir);
+    const Vector3f hinge = ::whiteout::cross(hand.upperDir, hand.lowerDir);
+    if (hinge.length() < std::sin(5.0f / kDeg) || hand.normal.length_squared() == 0 || f.length_squared() == 0) {
+        return std::nullopt;
+    }
+    const Vector3f h = hinge - f * f.dot(hinge);
+    const Vector3f n = hand.normal - f * f.dot(hand.normal);
+    if (h.length() < 1e-4f || n.length() < 1e-4f) {
+        return std::nullopt;
+    }
+    const f32 roll = std::atan2(f.dot(::whiteout::cross(h, n)), h.dot(n)) * kDeg;
+    // A mirror turns the elbow's axis over, so a right hand's roll is the
+    // supplement of the left one it mirrors.
+    return hand.side == RigSide::Right ? WrapDeg(180.0f - roll) : roll;
+}
+
 const char* ToString(TPoseScoreKind kind) {
     switch (kind) {
     case TPoseScoreKind::Aim:
@@ -2218,9 +3053,43 @@ const char* ToString(TPoseScoreKind kind) {
         return "Head";
     case TPoseScoreKind::Hips:
         return "Hips";
+    case TPoseScoreKind::Curl:
+        return "Curl";
+    case TPoseScoreKind::Palm:
+        return "Palm";
+    case TPoseScoreKind::Trunk:
+        return "Trunk";
+    case TPoseScoreKind::Twist:
+        return "Twist";
+    case TPoseScoreKind::Facing:
+        return "Facing";
     }
     return "Aim";
 }
+
+namespace {
+
+/// The curl the canon asks of @p digit: the canon's bends, one for each of its
+/// own, unsigned and summed.
+f32 CanonCurl(const TPoseCanon& canon, const DigitDirections& digit) {
+    const std::array<f32, 3>& bend = digit.thumb ? canon.thumbBendDeg : canon.fingerBendDeg;
+    f32 sum = 0;
+    for (std::size_t i = 0; i < digit.bends.size(); ++i) {
+        sum += std::fabs(bend[std::min<std::size_t>(i, bend.size() - 1)]);
+    }
+    return sum;
+}
+
+/// A hand's median digit curl, as it stands or as the canon asks it.
+f32 HandCurl(const std::vector<DigitDirections>& digits, const TPoseCanon* canon) {
+    std::vector<f32> curls;
+    for (const DigitDirections& digit : digits) {
+        curls.push_back(canon != nullptr ? CanonCurl(*canon, digit) : digit.curl);
+    }
+    return MedianOf(std::move(curls));
+}
+
+} // namespace
 
 TPoseScore MeasureTPose(const Model& model, std::span<const Transform> rest,
                         const TPoseCanon& canon, const RigDirections* donor) {
@@ -2255,7 +3124,10 @@ TPoseScore MeasureTPose(const Model& model, std::span<const Transform> rest,
                 push(d.end, d.limb, d.side, RigRole::End, TPoseScoreKind::Heading,
                      std::fabs(WrapDeg(HeadingDeg(d.bone) - want)));
             } else {
-                const Vector3f want = twin && have(twin->bone) ? twin->bone : d.lowerDir;
+                // A palm's target with no twin is the canon's (N4).
+                const Vector3f want = twin && have(twin->bone) ? twin->bone
+                                      : have(d.palm) ? canon.Palm(d.lowerDir, d.normal, d.knuckles, d.side)
+                                                     : d.lowerDir;
                 push(d.end, d.limb, d.side, RigRole::End, TPoseScoreKind::Aim, AngleDeg(d.bone, want));
             }
         }
@@ -2264,12 +3136,32 @@ TPoseScore MeasureTPose(const Model& model, std::span<const Transform> rest,
         if (d.limb == RigLimb::Leg) {
             push(d.end, d.limb, d.side, RigRole::End, TPoseScoreKind::Level, AngleDeg(d.up, Vector3f{0, 0, 1}));
         }
-        if (d.limb == RigLimb::Arm && twin != nullptr && have(d.spread) && have(twin->spread)) {
-            // Both read square to the twin's hand bone, the axis the roll is about.
-            const Vector3f axis = have(twin->bone) ? twin->bone : twin->lowerDir;
-            const Vector3f a = d.spread - Unit(axis) * d.spread.dot(Unit(axis));
-            const Vector3f b = twin->spread - Unit(axis) * twin->spread.dot(Unit(axis));
-            push(d.end, d.limb, d.side, RigRole::End, TPoseScoreKind::Roll, LineAngleDeg(a, b));
+        if (d.limb == RigLimb::Arm && twin != nullptr) {
+            // Both read square to the twin's hand bone, the axis the roll is
+            // about: the palms' normals where both hands say which side the
+            // palm is (`PalmSided`, N4), else as lines.
+            const Vector3f axis = Unit(have(twin->bone) ? twin->bone : twin->lowerDir);
+            const auto square = [&](const Vector3f& v) { return v - axis * v.dot(axis); };
+            if (PalmSided(d) && PalmSided(*twin)) {
+                push(d.end, d.limb, d.side, RigRole::End, TPoseScoreKind::Roll,
+                     AngleDeg(square(d.normal), square(twin->normal)));
+            } else if (have(d.knuckles) && have(twin->knuckles)) {
+                push(d.end, d.limb, d.side, RigRole::End, TPoseScoreKind::Roll,
+                     LineAngleDeg(square(d.knuckles), square(twin->knuckles)));
+            } else if (have(d.spread) && have(twin->spread)) {
+                push(d.end, d.limb, d.side, RigRole::End, TPoseScoreKind::Roll,
+                     LineAngleDeg(square(d.spread), square(twin->spread)));
+            }
+        }
+        // N0: the hand's palm and its fingers' curl, against the twin's hand
+        // where it has one, else the canon's.
+        if (d.limb == RigLimb::Arm && have(d.palm) && (twin == nullptr || have(twin->palm))) {
+            push(d.end, d.limb, d.side, RigRole::End, TPoseScoreKind::Palm,
+                 AngleDeg(d.palm, twin != nullptr ? twin->palm : canon.Palm(d.lowerDir, d.normal, d.knuckles, d.side)));
+        }
+        if (d.limb == RigLimb::Arm && !d.digits.empty() && (twin == nullptr || !twin->digits.empty())) {
+            const f32 want = twin != nullptr ? HandCurl(twin->digits) : HandCurl(d.digits, &canon);
+            push(d.end, d.limb, d.side, RigRole::End, TPoseScoreKind::Curl, std::fabs(HandCurl(d.digits) - want));
         }
     }
     // The figure against itself: each left limb and the right one of its kind
@@ -2321,6 +3213,35 @@ TPoseScore MeasureTPose(const Model& model, std::span<const Transform> rest,
     if (have(dirs.hips)) {
         push(kInvalidNode, RigLimb::Leg, RigSide::Centre, RigRole::Upper, TPoseScoreKind::Hips,
              LineAngleDeg(dirs.hips, donor && have(donor->hips) ? donor->hips : Vector3f{0, 1, 0}));
+    }
+    // N0: the trunk's shape against the twin's, its twist out of the figure's
+    // middle plane, and which way its tip faces.
+    if (!dirs.trunkChain.empty()) {
+        const u32 tip = dirs.trunkChain.back();
+        const RigRole tipRole = RoleOf(model.nodes, tip);
+        if (donor != nullptr && !donor->trunkChain.empty()) {
+            f32 sum = 0;
+            for (u32 k = 0; k < kTrunkSamples; ++k) {
+                sum += AngleDeg(dirs.tangent[k], donor->tangent[k]);
+            }
+            push(tip, RigLimb::Other, RigSide::Centre, RigRole::Spine, TPoseScoreKind::Trunk,
+                 sum / static_cast<f32>(kTrunkSamples));
+        }
+        const Vector3f line = have(dirs.hips) ? dirs.hips : have(dirs.shoulders) ? dirs.shoulders : Vector3f{0, 1, 0};
+        const Vector3f across = Unit(Vector3f{line.x, line.y, 0});
+        if (have(across)) {
+            f32 sum = 0;
+            for (u32 k = 0; k < kTrunkSamples; ++k) {
+                sum += std::asin(std::clamp(std::fabs(dirs.tangent[k].dot(across)), 0.0f, 1.0f)) * kDeg;
+            }
+            push(tip, RigLimb::Other, RigSide::Centre, RigRole::Spine, TPoseScoreKind::Twist,
+                 sum / static_cast<f32>(kTrunkSamples));
+        }
+        if (have(dirs.headSide)) {
+            const Vector3f want = donor != nullptr && have(donor->headSide) ? donor->headSide : line;
+            push(tip, RigLimb::Other, RigSide::Centre, tipRole, TPoseScoreKind::Facing,
+                 LineAngleDeg(dirs.headSide, want));
+        }
     }
     return score;
 }

@@ -400,6 +400,7 @@ bool IsLimbRole(RigRole role) {
     case RigRole::Toe:
     case RigRole::Twist:
     case RigRole::Pad:
+    case RigRole::Digit:
         return true;
     default:
         return false;
@@ -871,6 +872,7 @@ void DetectRig(Model& model, const RigDetectOptions& options) {
     rig_detect::NumberedTier(work);
     rig_detect::LineTier(work);
     rig_detect::ShapeTier(work);
+    rig_detect::DigitTier(work);
     BodyTier(work);
     LimbKinds(work);
     SidesByPlace(work);

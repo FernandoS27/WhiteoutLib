@@ -25,6 +25,8 @@
  *    through @ref TPoseRest.
  */
 
+#include <array>
+#include <optional>
 #include <span>
 #include <vector>
 
@@ -143,6 +145,25 @@ struct TPoseCanon {
     /// elbow. Read only while `spreadDeg` is on.
     f32 elbowSpreadDeg = 24.0f;
     f32 kneeSpreadDeg = 39.0f;
+    /// A relaxed finger's bend at each joint, knuckle first, toward the palm
+    /// (EDIT_MODE_TPOSE_NEXT_PLAN.md N5): HD's medians over 451 person rigs,
+    /// the knuckle's off the palm's line. A digit with more than three bends
+    /// repeats the last. A thumb stands well off the palm and bends back out
+    /// past its knuckle.
+    std::array<f32, 3> fingerBendDeg{15.0f, 13.1f, 5.3f};
+    std::array<f32, 3> thumbBendDeg{57.9f, -5.2f, -5.1f};
+    /// How far a hand's median curl may sit from the canon's for its fingers to
+    /// be left as they are: HD's 95th percentile. A DE hand that differs curls
+    /// 52 degrees past its twin's at the median.
+    f32 fingerSpreadDeg = 39.1f;
+    /// A palm's line off its forearm (N4): toward the palm's normal, and along
+    /// the knuckles, a right hand mirrored. HD's palm sits 11.4 degrees off its
+    /// forearm at the median, too far for the forearm alone to be the target.
+    f32 palmFlexDeg = 2.7f;
+    f32 palmDeviateDeg = -7.9f;
+    /// How far a palm may sit from the canon's for its hand to be left
+    /// unturned: HD's 95th percentile, as the limbs' bands are.
+    f32 palmSpreadDeg = 19.0f;
 
     static TPoseCanon StrictT();
 
@@ -152,6 +173,29 @@ struct TPoseCanon {
     /// +Y being the figure's left. A foot's is its heading, level; a hand's is
     /// its forearm's.
     Vector3f Direction(RigLimb limb, RigSide side, RigRole role) const;
+    /// Where a hand's palm aims under this canon (N4): @p forearm turned by
+    /// `palmFlexDeg` toward the hand's own @p normal and by `palmDeviateDeg`
+    /// along its @p knuckles, as the hand stands now.
+    Vector3f Palm(const Vector3f& forearm, const Vector3f& normal, const Vector3f& knuckles, RigSide side) const;
+};
+
+/// One finger or thumb at a rest, in its hand's frame (EDIT_MODE_TPOSE_NEXT_PLAN.md N0).
+struct DigitDirections {
+    u32 first = kInvalidNode; ///< Its knuckle (`Digit::joints[0]`).
+    u32 joints = 0;
+    bool thumb = false;
+    /// Its knuckle's place along the knuckle line: 0 on the thumb's side, 1 on
+    /// the far one; 0 for the thumb itself.
+    f32 across = 0;
+    /// Its first bone, in the hand's frame: along `palm`, `knuckles`, `normal`.
+    /// Zero for a hand with no palm.
+    Vector3f firstDir{0, 0, 0};
+    /// Each joint's bend in degrees, knuckle first: the knuckle's against the
+    /// line from the joint the digit hangs from, every other against the bone
+    /// before it. Toward the palm is positive; unsigned on a hand with no palm.
+    std::vector<f32> bends;
+    /// Its bends, unsigned, summed.
+    f32 curl = 0;
 };
 
 /// One limb's bones at a rest, as unit directions in the model's space. The
@@ -173,7 +217,10 @@ struct LimbDirections {
     Vector3f knee{0, 0, 0};
     Vector3f upperDir{0, 0, 0}; ///< Upper -> Lower.
     Vector3f lowerDir{0, 0, 0}; ///< Lower -> End.
-    Vector3f bone{0, 0, 0};     ///< The End's own bone, to its first joint child with a length, props and pads aside; zero for a leaf.
+    /// The End's own bone, to its first joint child with a length, props and
+    /// pads aside; zero for a leaf. A hand with a palm is aimed by it, and its
+    /// bone is `palm` (N4).
+    Vector3f bone{0, 0, 0};
     Vector3f up{0, 0, 0};       ///< The End's +Z, as the rest turns it.
     /// The line the End's own joints spread along across its bone — a hand's
     /// fingers from the first to the last: the principal axis of every joint
@@ -182,6 +229,27 @@ struct LimbDirections {
     /// without trusting names or bind frames (R§3.4).
     Vector3f spread{0, 0, 0};
     f32 endHeight = 0;          ///< The End's z.
+    /// A hand's frame (N0), zero for one with fewer than two fingers: `palm`
+    /// runs from the End to the middle of the fingers' knuckles, the thumb's
+    /// left out; `normal` is the side the fingers bend to, square to the palm
+    /// and the knuckles' line; `knuckles` is `normal x palm`, along that line.
+    Vector3f palm{0, 0, 0};
+    Vector3f knuckles{0, 0, 0};
+    Vector3f normal{0, 0, 0};
+    /// A hand's digits (`DigitsOf`), in its order.
+    std::vector<DigitDirections> digits;
+};
+
+/// The places a trunk is sampled at, bottom to top: tenths of the way.
+inline constexpr u32 kTrunkSamples = 9;
+
+/// How a trunk's samples are placed (N0): by share of the chain's own length,
+/// or of the rise from the hips' middle to the head, projected on that line —
+/// two chains that start at different heights (HD above its turret, DE at
+/// `spine_C0_0_jnt`) then sample the same part of the body.
+enum class TrunkSampling : u8 {
+    Length,
+    Rise,
 };
 
 /// What a rig looks like at a rest, role by role: every limb `LimbOf` names,
@@ -198,6 +266,25 @@ struct RigDirections {
     Vector3f hips{0, 0, 0};      ///< The right legs' starts -> the left ones', averaged; zero without both.
     Vector3f shoulders{0, 0, 0}; ///< The same for the arms.
     f32 height = 0;             ///< The joints' extent along +Z.
+    /// The chain the trunk rule turns, bottom first, its tip last: the head,
+    /// else the first neck. Empty when nothing stands above the tip.
+    std::vector<u32> trunkChain;
+    /// The trunk's direction at each sample (`kTrunkSamples`), and the
+    /// sideways axis of the joint whose bone the sample lies on — the axis of
+    /// its bind frame nearest the hip line, signed along it. Zero without a
+    /// chain; `sideways` zero where the tree carries no bind frame.
+    std::array<Vector3f, kTrunkSamples> tangent{};
+    std::array<Vector3f, kTrunkSamples> sideways{};
+    /// The chain's tip's sideways axis, the same way.
+    Vector3f headSide{0, 0, 0};
+    /// The trunk as the rule copies it (N3): each chain joint's place along it
+    /// (by `kTrunkSampling`), each segment's direction (segment i runs from
+    /// joint i to i + 1) and each joint's sideways axis. Read whole, because a
+    /// sample between two segments blends them, and a rig solved against
+    /// itself would turn by the blend.
+    std::vector<f32> trunkPlaces;
+    std::vector<Vector3f> trunkSegments;
+    std::vector<Vector3f> trunkSideways;
 
     /// The @p ordinal-th limb of @p limb on @p side, or null.
     const LimbDirections* Find(RigLimb limb, RigSide side, u32 ordinal = 0) const;
@@ -212,9 +299,15 @@ struct RigDirections {
 std::vector<const LimbDirections*> PairLimbs(std::span<const LimbDirections> figure,
                                              const RigDirections& twin);
 
+/// The sampling a trunk is read by unless asked for another: by the rise,
+/// which pairs a DE trunk with its twin's at 19.5 degrees median against the
+/// length's 20.3, and at 34 against 40 at the 90th percentile (N0).
+inline constexpr TrunkSampling kTrunkSampling = TrunkSampling::Rise;
+
 /// @p model at @p rest — one `Transform` per node in the model's space, as
 /// @ref TPoseRest hands back — or at its bind.
-RigDirections DirectionsOf(const Model& model, std::span<const Transform> rest);
+RigDirections DirectionsOf(const Model& model, std::span<const Transform> rest,
+                           TrunkSampling sampling = kTrunkSampling);
 RigDirections DirectionsAtBind(const Model& model);
 
 /// The nodes the solve reads a limb by: each limb's joints from its Upper down
@@ -240,6 +333,12 @@ f32 HeadingDeg(const Vector3f& direction);
 f32 AngleDeg(const Vector3f& a, const Vector3f& b);
 /// Between two lines: the angle or its supplement, whichever is smaller.
 f32 LineAngleDeg(const Vector3f& a, const Vector3f& b);
+/// A hand's roll about its forearm (EDIT_MODE_TPOSE_NEXT_PLAN.md N4): its
+/// palm's `normal` against the elbow's own axis (`upperDir x lowerDir`), both
+/// read square to the forearm, signed about it and in (-180, 180]; a right hand
+/// mirrored so it reads as a left one. None for a straight elbow or a hand with
+/// no palm.
+std::optional<f32> HandRollDeg(const LimbDirections& hand);
 
 // ============================================================================
 // The solve (§3.2, §4)
@@ -250,11 +349,19 @@ f32 LineAngleDeg(const Vector3f& a, const Vector3f& b);
 struct TPoseRules {
     bool arms = true;
     bool legs = true;
-    /// Q1: off on a fresh model — a spine is posed, not rested.
-    bool spineAndHead = false;
+    /// On (EDIT_MODE_TPOSE_NEXT_PLAN.md Q3): the trunk takes its twin's shape,
+    /// and its bind frames take its twist out (N2, N3). Nothing is reached
+    /// for, so a trunk with no twin keeps its lean, and one with no frames as
+    /// well is left as bound. (It was off while the rule straightened a spine
+    /// with no twin onto +Z.)
+    bool spineAndHead = true;
     /// Aim a hand along its arm and roll it to the twin's; turn a foot about
     /// +Z to its heading (R§3.4). A foot never rides the leg's turn either way.
     bool handsAndFeet = true;
+    /// Bend each finger as the twin's are bent, else to the canon's relaxed
+    /// curl (EDIT_MODE_TPOSE_NEXT_PLAN.md N5, Q2): a switch of its own, so a
+    /// hand can be turned and its grip kept.
+    bool fingers = true;
     bool symmetry = true;
     /// Where the rules aim (R§2): HD’s relaxed A by default, `TPoseCanon::StrictT()`
     /// for a T. A donor outranks it role by role (`TPoseInputs::donor`).
@@ -329,6 +436,13 @@ struct TPoseLimb {
     /// partner's (R§3.5), by that many units; 0 for every other limb. Its
     /// angles above are then measured where the raise left it.
     f32 raised = 0;
+    /// An arm's fingers (N5): how many were bent to their target, how many
+    /// were kept because a joint of them was set by hand, and how many were
+    /// skipped for a bone with no length. All 0 for a hand whose curl the
+    /// canon's band left alone.
+    u32 digits = 0;
+    u32 digitsHeld = 0;
+    u32 digitsSkipped = 0;
 };
 
 /// Where the solve may start from, beyond the model itself.
@@ -347,9 +461,25 @@ struct TPoseInputs {
     const RigDirections* donor = nullptr;
 };
 
+/// The trunk, as the panel lists it (EDIT_MODE_TPOSE_NEXT_PLAN.md N3).
+struct TPoseTrunk {
+    /// The chain's tip — the head, else a neck — or `kInvalidNode` when the
+    /// rule was off or found no trunk.
+    u32 tip = kInvalidNode;
+    /// How many of its joints the trunk rules turned, and the largest turn.
+    u32 joints = 0;
+    f32 turnDeg = 0;
+    /// Its shape came from the twin. Without one its lean is the bind's.
+    bool fromTwin = false;
+    /// The tree carries bind frames, so its twist came out. Without them a
+    /// trunk with no twin is left as it is.
+    bool frames = false;
+};
+
 struct TPoseResult {
     std::vector<TPoseJoint> joints;
     std::vector<TPoseLimb> limbs;
+    TPoseTrunk trunk;
 
     bool empty() const {
         return joints.empty();
@@ -362,7 +492,8 @@ struct TPoseResult {
  * No new solver: each limb the record names goes through `SolveLimb` with its
  * End placed where the two target directions put it — the twin's, else the
  * canon's — so the bend is kept (R§3.5), then `SwivelLimb` turns the bend
- * plane onto the target's (R§3.3); a spine goes through `SolveChain`. A limb
+ * plane onto the target's (R§3.3); a trunk takes its twin's shape and its bind
+ * frames' sideways axes (EDIT_MODE_TPOSE_NEXT_PLAN.md N2, N3). A limb
  * its `Bend` limits or its hinge stop short of the target is **applied and
  * reported off** (R§3.8), never forced further.
  *
@@ -418,6 +549,11 @@ enum class TPoseScoreKind : u8 {
     AnkleHeight, ///< The two ankles' height gap off the twin's (to scale) or off level, in units.
     Head,        ///< The head's bone off its target.
     Hips,        ///< The hip axis off the twin's, or off +Y.
+    Curl,        ///< A hand's median digit curl off its target's: the twin's, else the canon's.
+    Palm,        ///< A hand's palm line off the twin's, else off its own forearm.
+    Trunk,       ///< The trunk's samples off the twin's, mean; no row without a twin.
+    Twist,       ///< The trunk's samples out of the figure's middle plane, mean.
+    Facing,      ///< The trunk tip's sideways axis off the twin's, else off the hip line.
 };
 
 const char* ToString(TPoseScoreKind kind);
