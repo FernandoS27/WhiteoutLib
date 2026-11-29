@@ -184,7 +184,7 @@ void whiteout_host_JobGroup_add(whiteout_JobGroup* self, uint64_t n);
 /*  */
 /* @note done() calls must be balanced with prior add() calls. */
 void whiteout_host_JobGroup_done(whiteout_JobGroup* self);
-/* Java's Object.wait() is final so the generated wrapper would fail to compile; expose as await(). Block until all pending jobs in the group are completed. */
+/* Block until all pending jobs in the group are completed. */
 void whiteout_host_JobGroup_await(whiteout_JobGroup* self);
 /* Check whether the group has no pending jobs. */
 /*  */

@@ -13,9 +13,9 @@
 //                                     (only when -PnativeLibPath= resolves to a real file)
 //
 // The published Maven coordinates default to:
-//   io.github.sahmkow:whiteout:<ver>
+//   io.github.fernandos27:whiteout:<ver>
 // and for the host's natives:
-//   io.github.sahmkow:whiteout:<ver>:natives-<os>-<arch>
+//   io.github.fernandos27:whiteout:<ver>:natives-<os>-<arch>
 //
 // Use the standard tasks:
 //
@@ -31,7 +31,7 @@ plugins {
     signing
 }
 
-group   = (project.findProperty("group")      ?: "io.github.sahmkow").toString()
+group   = (project.findProperty("group")      ?: "io.github.fernandos27").toString()
 version = (project.findProperty("version")    ?: "0.1.0").toString()
 
 // ── Source layout — points at the codegen output ────────────────────────
@@ -184,7 +184,7 @@ publishing {
                         + "for Blizzard model, texture, and archive formats "
                         + "(MDX, M2, M3, BLP, DDS, PNG, JPEG, BMP, TGA, GIF, MPQ, CASC).",
                 )
-                url.set("https://github.com/Sahmkow/WhiteoutLib")
+                url.set("https://github.com/FernandoS27/WhiteoutLib")
                 licenses {
                     license {
                         name.set("BSD 3-Clause License")
@@ -193,14 +193,14 @@ publishing {
                 }
                 developers {
                     developer {
-                        id.set("sahmkow")
+                        id.set("FernandoS27")
                         name.set("Fernando Sahmkow")
                     }
                 }
                 scm {
-                    url.set("https://github.com/Sahmkow/WhiteoutLib")
-                    connection.set("scm:git:https://github.com/Sahmkow/WhiteoutLib.git")
-                    developerConnection.set("scm:git:git@github.com:Sahmkow/WhiteoutLib.git")
+                    url.set("https://github.com/FernandoS27/WhiteoutLib")
+                    connection.set("scm:git:https://github.com/FernandoS27/WhiteoutLib.git")
+                    developerConnection.set("scm:git:git@github.com:FernandoS27/WhiteoutLib.git")
                 }
             }
         }

@@ -27,6 +27,7 @@ members and module constants UPPER_SNAKE_CASE.
 
 from __future__ import annotations
 
+from collections import Counter
 from io import StringIO
 from .ir import (
     BindClass, BindEnum, BindField, BindMethod, BindModule,
@@ -34,6 +35,7 @@ from .ir import (
 )
 from .emit_pybind import (
     to_snake_case, to_upper_snake, _py_name, _py_enum_value_name,
+    _is_pod_value_object, py_identifier, py_method_name,
 )
 from .parser import _short_name
 
@@ -198,17 +200,20 @@ def _emit_class_body(buf: StringIO, c: BindClass, ctx: _NameContext):
     # POD value_objects also expose a positional/kwargs ctor that matches
     # the field list (mirrors what emit_pybind emits via aggregate init).
     pod_ctor_sig: str | None = None
-    if c.is_value_object and c.fields and all(
-            f.type.kind == TypeKind.PRIMITIVE for f in c.fields):
+    if _is_pod_value_object(c):
+        default = '' if c.no_default_ctor else ' = ...'
         pod_ctor_sig = ', '.join(
-            f'{to_snake_case(f.name)}: {_py_type(f.type, ctx)}'
+            f'{py_identifier(f.name)}: {_py_type(f.type, ctx)}{default}'
             for f in c.fields
         )
 
     # Constructors. Multiple overloads need @overload; the no-arg variant
     # is always present.
+    # A keyword ctor whose every field has a default covers the no-arg call.
     overloads: list[str] = ['']
     if pod_ctor_sig is not None:
+        if not c.no_default_ctor:
+            overloads = []
         overloads.append(pod_ctor_sig)
     for ctor in c.constructors:
         overloads.append(', '.join(
@@ -222,14 +227,15 @@ def _emit_class_body(buf: StringIO, c: BindClass, ctx: _NameContext):
             else:
                 buf.write('    def __init__(self) -> None: ...\n')
     else:
-        buf.write('    def __init__(self) -> None: ...\n')
+        sig = f', {overloads[0]}' if overloads and overloads[0] else ''
+        buf.write(f'    def __init__(self{sig}) -> None: ...\n')
 
     # Fields.
     for f in c.fields:
         if f.type.kind == TypeKind.ARRAY:
             array_helpers.append(f)
             continue
-        py_field = to_snake_case(f.name)
+        py_field = py_identifier(f.name)
         py_type = _py_type(f.type, ctx)
         if f.doc:
             buf.write(f'    # {f.doc}\n')
@@ -244,28 +250,30 @@ def _emit_class_body(buf: StringIO, c: BindClass, ctx: _NameContext):
         buf.write(f'    def get_{py_field}(self) -> list[{elem}]: ...\n')
         buf.write(f'    def set_{py_field}(self, values: list[{elem}]) -> None: ...\n')
 
-    # Methods.
+    # Methods, named and shaped as emit_pybind binds them.
+    overload_count = Counter(py_method_name(m) for m in c.methods)
     for m in c.methods:
-        py_name = to_snake_case(m.name)
-        if m.bytes_in:
-            params = ['self'] + [
-                f'{p.name}: bytes' if i == 0 else
-                f'{p.name}: {_py_type(p.type, ctx)}'
-                for i, p in enumerate(m.params)
-            ]
-        else:
-            params = ['self'] + [
-                f'{p.name}: {_py_type(p.type, ctx)}' for p in m.params
-            ]
+        py_name = py_method_name(m)
+        params = [] if m.is_static else ['self']
+        for p in m.params:
+            if p.span_scalar is None:
+                annotation = _py_type(p.type, ctx)
+            else:
+                annotation = 'bytes' if p.span_scalar[0] == 'u8' else 'Any'
+            default = ' = ...' if p.has_default else ''
+            params.append(f'{p.name}: {annotation}{default}')
         if m.bytes_out:
-            ret = 'bytes'
-        elif m.return_type.kind.value == 'optional':
-            ret = _py_type(m.return_type.element, ctx)
+            optional = m.return_type.kind.value == 'optional'
+            ret = 'bytes | None' if optional else 'bytes'
         elif m.return_type.cpp_text == 'void':
             ret = 'None'
         else:
             ret = _py_type(m.return_type, ctx)
         sig = ', '.join(params)
+        if m.is_static:
+            buf.write('    @staticmethod\n')
+        if overload_count[py_name] > 1:
+            buf.write('    @overload\n')
         if m.doc:
             buf.write(f'    def {py_name}({sig}) -> {ret}:\n')
             _emit_docstring(buf, m.doc, indent='        ')

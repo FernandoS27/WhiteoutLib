@@ -130,6 +130,13 @@ auto bindBufferVector(py::module_& m, const char* name) {
 void bind_mdx_1(py::module_& m);
 
 void bind_mdx(py::module_& m) {
+    // Sentinel value: the track follows no global sequence.
+    m.attr("NO_GLOBAL_SEQUENCE") = static_cast<whiteout::u32>(whiteout::mdx::Track<whiteout::f32>::kNoGlobalSequence);
+    // Value indicating no parent node.
+    m.attr("NO_PARENT") = static_cast<whiteout::u32>(whiteout::mdx::Node::NO_PARENT);
+    // Bone affects all geosets.
+    m.attr("MULTIPLE_GEOSETS") = static_cast<whiteout::u32>(whiteout::mdx::Bone::MULTIPLE_GEOSETS);
+
     py::enum_<whiteout::mdx::InterpolationType>(m, "InterpolationType")
         .value("NONE", whiteout::mdx::InterpolationType::None)
         .value("LINEAR", whiteout::mdx::InterpolationType::Linear)
@@ -309,7 +316,7 @@ Only affects the .mdl text output path; MDX binary is unchanged.)doc")
         .def(py::init<>())
         .def(py::init([](whiteout::f32 x, whiteout::f32 y) {
             return whiteout::Vector2f{x, y};
-        }), py::arg("x"), py::arg("y"))
+        }), py::arg("x") = whiteout::Vector2f{}.x, py::arg("y") = whiteout::Vector2f{}.y)
         .def("__repr__", [](const whiteout::Vector2f& self) {
             std::ostringstream oss;
             oss << "Vector2f(";
@@ -325,7 +332,7 @@ Only affects the .mdl text output path; MDX binary is unchanged.)doc")
         .def(py::init<>())
         .def(py::init([](whiteout::f32 x, whiteout::f32 y, whiteout::f32 z) {
             return whiteout::Vector3f{x, y, z};
-        }), py::arg("x"), py::arg("y"), py::arg("z"))
+        }), py::arg("x") = whiteout::Vector3f{}.x, py::arg("y") = whiteout::Vector3f{}.y, py::arg("z") = whiteout::Vector3f{}.z)
         .def("__repr__", [](const whiteout::Vector3f& self) {
             std::ostringstream oss;
             oss << "Vector3f(";
@@ -343,7 +350,7 @@ Only affects the .mdl text output path; MDX binary is unchanged.)doc")
         .def(py::init<>())
         .def(py::init([](whiteout::f32 x, whiteout::f32 y, whiteout::f32 z, whiteout::f32 w) {
             return whiteout::Vector4f{x, y, z, w};
-        }), py::arg("x"), py::arg("y"), py::arg("z"), py::arg("w"))
+        }), py::arg("x") = whiteout::Vector4f{}.x, py::arg("y") = whiteout::Vector4f{}.y, py::arg("z") = whiteout::Vector4f{}.z, py::arg("w") = whiteout::Vector4f{}.w)
         .def("__repr__", [](const whiteout::Vector4f& self) {
             std::ostringstream oss;
             oss << "Vector4f(";
@@ -363,7 +370,7 @@ Only affects the .mdl text output path; MDX binary is unchanged.)doc")
         .def(py::init<>())
         .def(py::init([](whiteout::f32 x, whiteout::f32 y, whiteout::f32 z, whiteout::f32 w) {
             return whiteout::Quaternion{x, y, z, w};
-        }), py::arg("x"), py::arg("y"), py::arg("z"), py::arg("w"))
+        }), py::arg("x") = whiteout::Quaternion{}.x, py::arg("y") = whiteout::Quaternion{}.y, py::arg("z") = whiteout::Quaternion{}.z, py::arg("w") = whiteout::Quaternion{}.w)
         .def("__repr__", [](const whiteout::Quaternion& self) {
             std::ostringstream oss;
             oss << "Quaternion(";
@@ -875,7 +882,7 @@ The format is detected from the file extension: `.mdl` for text MDL format, `.md
                 std::string __s_0 = __py_bytes_0;
                 std::span<const whiteout::u8> buffer(reinterpret_cast<const whiteout::u8*>(__s_0.data()), __s_0.size());
                 return self.parse(buffer, format);
-            }, py::arg("buffer"), py::arg("format") = whiteout::mdx::MDLXFormat{}, R"doc(Parse an MDX/MDL file from memory buffer @param buffer Memory buffer containing MDX/MDL data @param format Source format (MDX binary or MDL text) @return Parsed MDX file data @throws std::runtime_error If parsing fails in strict mode)doc")
+            }, py::arg("buffer"), py::arg("format") = whiteout::mdx::MDLXFormat::MDX, R"doc(Parse an MDX/MDL file from memory buffer @param buffer Memory buffer containing MDX/MDL data @param format Source format (MDX binary or MDL text) @return Parsed MDX file data @throws std::runtime_error If parsing fails in strict mode)doc")
         .def("has_issues", &whiteout::mdx::Parser::hasIssues, R"doc(Check if parsing encountered any issues @return True if there were warnings or recoverable errors)doc")
         .def("get_issues", &whiteout::mdx::Parser::getIssues, R"doc(Get list of issues encountered during parsing @return Vector of issue description strings)doc")
     ;
@@ -890,7 +897,7 @@ What is written is the model made loadable (`makeLoadable`): a model built by ha
 
 Uses the PImpl (Pointer to Implementation) idiom to hide implementation details.)doc")
         .def(py::init<>())
-        .def("write", py::overload_cast<const std::string&, const whiteout::mdx::Model&, whiteout::mdx::MdlFormat>(&whiteout::mdx::Writer::write), py::arg("filePath"), py::arg("mdlx"), py::arg("mdlFormat") = whiteout::mdx::MdlFormat{}, R"doc(Write a model file to disk
+        .def("write", py::overload_cast<const std::string&, const whiteout::mdx::Model&, whiteout::mdx::MdlFormat>(&whiteout::mdx::Writer::write), py::arg("filePath"), py::arg("mdlx"), py::arg("mdlFormat") = whiteout::mdx::MdlFormat::WarcraftIII, R"doc(Write a model file to disk
 
 The format is detected from the file extension: `.mdl` for text MDL format, `.mdx` (or any other extension) for binary MDX format.
 
@@ -900,7 +907,7 @@ The format is detected from the file extension: `.mdl` for text MDL format, `.md
                 auto __v = self.write(mdx, format, mdlFormat);
                 return py::bytes(
                     reinterpret_cast<const char*>(__v.data()), __v.size());
-            }, py::arg("mdx"), py::arg("format") = whiteout::mdx::MDLXFormat{}, py::arg("mdlFormat") = whiteout::mdx::MdlFormat{}, R"doc(Write a model to a byte buffer @param mdx       Model data to write @param format    Output format (MDX binary or MDL text, defaults to MDX) @param mdlFormat MDL text dialect (only used when format == MDL); defaults to WarcraftIII (engine-faithful). @return Vector containing the binary MDX data or UTF-8 MDL text)doc")
+            }, py::arg("mdx"), py::arg("format") = whiteout::mdx::MDLXFormat::MDX, py::arg("mdlFormat") = whiteout::mdx::MdlFormat::WarcraftIII, R"doc(Write a model to a byte buffer @param mdx       Model data to write @param format    Output format (MDX binary or MDL text, defaults to MDX) @param mdlFormat MDL text dialect (only used when format == MDL); defaults to WarcraftIII (engine-faithful). @return Vector containing the binary MDX data or UTF-8 MDL text)doc")
     ;
 
     py::class_<whiteout::mdx::Track<whiteout::Vector3f>>(m, "TrackVector3f", R"doc(Generic animation track with keyframe data

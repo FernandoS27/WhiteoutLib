@@ -562,10 +562,15 @@ def collect_methods(cursor, bind_class, known_classes, known_enums,
         def _is_default_expr(c):
             kn = c.kind.name
             return '_EXPR' in kn or '_LITERAL' in kn
+        has_default = any(_is_default_expr(c) for c in arg_cursor.get_children())
+        tokens = [t.spelling for t in arg_cursor.get_tokens()]
+        default_expr = (''.join(tokens[tokens.index('=') + 1:])
+                        if has_default and '=' in tokens else '')
         return BindMethodParam(
             name=arg_cursor.spelling or 'arg',
             type=tref,
-            has_default=any(_is_default_expr(c) for c in arg_cursor.get_children()),
+            has_default=has_default,
+            default_expr=default_expr,
             cpp_raw=cpp_raw,
             span_scalar=_span_scalar(tref),
             callback_target=callback_target,
@@ -1089,6 +1094,7 @@ def parse_module(config: ModuleConfig, repo_root: Path) -> BindModule:
             doc=extract_doc(cursor.raw_comment),
             base_class=ann.get('extends', ''),
             no_default_ctor=auto_no_default or 'no_default_ctor' in ann,
+            release_gil_on_destroy='release_gil_on_destroy' in ann,
             is_move_only=auto_move_only or 'move_only' in ann,
             is_subclassable='subclassable' in ann,
             jni_package=ann.get('jni_package', '') or '',

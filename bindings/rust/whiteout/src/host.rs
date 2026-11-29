@@ -710,7 +710,7 @@ impl JobGroup {
         }
     }
 
-    /// Java's Object.wait() is final so the generated wrapper would fail to compile; expose as await(). Block until all pending jobs in the group are completed.
+    /// Block until all pending jobs in the group are completed.
     pub fn await_(&mut self) {
         // SAFETY: handle is live for the duration of the call.
         unsafe {

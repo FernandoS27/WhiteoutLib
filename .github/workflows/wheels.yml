@@ -1,26 +1,20 @@
 # Build per-platform Python wheels via cibuildwheel + a single sdist.
 #
-# Triggers:
-#   - Push to main: build everything, attach to a draft prerelease.
-#   - Tag push (v*): build everything, attach to the matching GitHub release.
-#   - Manual dispatch.
+# Run by hand only (Actions tab, or `gh workflow run wheels.yml`). The wheels
+# and sdist are left as run artifacts. Dispatched on a v* tag, they are also
+# attached to a draft GitHub release. Nothing is uploaded to PyPI.
 #
 # Matrix:
 #   Linux  x86_64 + aarch64  (manylinux_2_28)
 #   macOS  x86_64 + arm64    (deploy target 11.0)
 #   Windows x86_64
-#   Each × CPython 3.9-3.14
+#   Each × CPython 3.10-3.15
 #
 # All build configuration lives in pyproject.toml ([tool.cibuildwheel]).
 
 name: wheels
 
 on:
-  push:
-    branches: [main]
-    tags:     ["v*"]
-  pull_request:
-    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -59,8 +53,8 @@ jobs:
         include:
           - { os: ubuntu-latest,   archs: "x86_64"  }
           - { os: ubuntu-24.04-arm, archs: "aarch64" }
-          - { os: macos-13,        archs: "x86_64"  }   # Intel runner
-          - { os: macos-14,        archs: "arm64"   }   # Apple Silicon runner
+          - { os: macos-15-intel,  archs: "x86_64"  }   # Intel runner
+          - { os: macos-15,        archs: "arm64"   }   # Apple Silicon runner
           - { os: windows-latest,  archs: "AMD64"   }
     steps:
       - uses: actions/checkout@v4
@@ -72,7 +66,7 @@ jobs:
           python-version: "3.12"
 
       - name: Build wheels
-        uses: pypa/cibuildwheel@v2.21
+        uses: pypa/cibuildwheel@v4.3
         with:
           output-dir: packages/python/dist
         env:

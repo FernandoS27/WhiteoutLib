@@ -125,7 +125,7 @@ The numeric value matches the zero-based channel index used by every uncompresse
         .def(py::init<>())
         .def(py::init([](whiteout::u32 width, whiteout::u32 height, whiteout::u32 depth, whiteout::u64 offset, whiteout::u64 size) {
             return whiteout::textures::MipLevel{width, height, depth, offset, size};
-        }), py::arg("width"), py::arg("height"), py::arg("depth"), py::arg("offset"), py::arg("size"))
+        }), py::arg("width") = whiteout::textures::MipLevel{}.width, py::arg("height") = whiteout::textures::MipLevel{}.height, py::arg("depth") = whiteout::textures::MipLevel{}.depth, py::arg("offset") = whiteout::textures::MipLevel{}.offset, py::arg("size") = whiteout::textures::MipLevel{}.size)
         .def("__repr__", [](const whiteout::textures::MipLevel& self) {
             std::ostringstream oss;
             oss << "MipLevel(";
@@ -147,7 +147,7 @@ The numeric value matches the zero-based channel index used by every uncompresse
         .def(py::init<>())
         .def(py::init([](whiteout::u32 width, whiteout::u32 height, whiteout::u32 x_offset, whiteout::u32 y_offset, whiteout::u32 delay_ms, whiteout::u32 dispose_op, whiteout::u32 blend_op) {
             return whiteout::textures::png::ApngFrameInfo{width, height, x_offset, y_offset, delay_ms, dispose_op, blend_op};
-        }), py::arg("width"), py::arg("height"), py::arg("x_offset"), py::arg("y_offset"), py::arg("delay_ms"), py::arg("dispose_op"), py::arg("blend_op"))
+        }), py::arg("width") = whiteout::textures::png::ApngFrameInfo{}.width, py::arg("height") = whiteout::textures::png::ApngFrameInfo{}.height, py::arg("x_offset") = whiteout::textures::png::ApngFrameInfo{}.xOffset, py::arg("y_offset") = whiteout::textures::png::ApngFrameInfo{}.yOffset, py::arg("delay_ms") = whiteout::textures::png::ApngFrameInfo{}.delayMs, py::arg("dispose_op") = whiteout::textures::png::ApngFrameInfo{}.disposeOp, py::arg("blend_op") = whiteout::textures::png::ApngFrameInfo{}.blendOp)
         .def("__repr__", [](const whiteout::textures::png::ApngFrameInfo& self) {
             std::ostringstream oss;
             oss << "PngApngFrameInfo(";
@@ -179,7 +179,7 @@ The numeric value matches the zero-based channel index used by every uncompresse
         .def(py::init<>())
         .def(py::init([](whiteout::u32 loop_count) {
             return whiteout::textures::png::ApngSaveOptions{loop_count};
-        }), py::arg("loop_count"))
+        }), py::arg("loop_count") = whiteout::textures::png::ApngSaveOptions{}.loopCount)
         .def("__repr__", [](const whiteout::textures::png::ApngSaveOptions& self) {
             std::ostringstream oss;
             oss << "PngApngSaveOptions(";
@@ -193,7 +193,7 @@ The numeric value matches the zero-based channel index used by every uncompresse
         .def(py::init<>())
         .def(py::init([](whiteout::u16 delay_cs, whiteout::u16 loop_count, bool dither, whiteout::f32 dither_strength, bool transparent) {
             return whiteout::textures::gif::SaveOptions{delay_cs, loop_count, dither, dither_strength, transparent};
-        }), py::arg("delay_cs"), py::arg("loop_count"), py::arg("dither"), py::arg("dither_strength"), py::arg("transparent"))
+        }), py::arg("delay_cs") = whiteout::textures::gif::SaveOptions{}.delayCs, py::arg("loop_count") = whiteout::textures::gif::SaveOptions{}.loopCount, py::arg("dither") = whiteout::textures::gif::SaveOptions{}.dither, py::arg("dither_strength") = whiteout::textures::gif::SaveOptions{}.ditherStrength, py::arg("transparent") = whiteout::textures::gif::SaveOptions{}.transparent)
         .def("__repr__", [](const whiteout::textures::gif::SaveOptions& self) {
             std::ostringstream oss;
             oss << "GifSaveOptions(";
@@ -299,7 +299,7 @@ The texture must use an uncompressed pixel format.  BCn textures should be decom
 
 @param newMipCount Desired number of mip levels in the output texture. Pass kKeepMipCount (0) to preserve the existing mip count. Must be between 1 and computeMaxMipCount(width, height, depth). When 1, the mip chain is truncated to the base level only and the function returns immediately. @param pool Optional WorkerPool used to parallelize mip generation across mip levels and layers. If null, generation runs on the calling thread. @return std::nullopt on success; std::optional<std::string> with error message on failure. No exceptions are thrown.)doc")
         .def("generate_mipmaps", py::overload_cast<whiteout::interfaces::WorkerPool*>(&whiteout::textures::Texture::generateMipmaps), py::arg("pool") = nullptr, R"doc(@overload Preserves existing mip count; optional worker pool.)doc")
-        .def("downscale", &whiteout::textures::Texture::downscale, py::arg("levels") = whiteout::u32{}, py::arg("pool") = nullptr, R"doc(Downscale the texture by dropping leading mip levels.
+        .def("downscale", &whiteout::textures::Texture::downscale, py::arg("levels") = static_cast<whiteout::u32>(1), py::arg("pool") = nullptr, R"doc(Downscale the texture by dropping leading mip levels.
 
 Increases the mip count by @p levels (clamped to the maximum), regenerates all mip levels from the base image, then drops the first @p levels mips — effectively halving the resolution @p levels times while preserving the original mip chain length.
 

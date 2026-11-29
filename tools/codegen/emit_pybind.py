@@ -27,6 +27,7 @@ etc.
 
 from __future__ import annotations
 
+import keyword
 import re
 from io import StringIO
 from .ir import (
@@ -64,6 +65,26 @@ def to_upper_snake(name: str) -> str:
     """`NoParent` -> `NO_PARENT`. `WrapWidth` -> `WRAP_WIDTH`. Already-
     upper-snake names pass through."""
     return to_snake_case(name).upper()
+
+
+def py_identifier(name: str) -> str:
+    """snake_case, with PEP 8's trailing underscore on a reserved word
+    (`from` -> `from_`): `obj.from` would be a syntax error."""
+    s = to_snake_case(name)
+    return s + '_' if keyword.iskeyword(s) else s
+
+
+def py_method_name(m) -> str:
+    """A method's Python name, shared by the binding and its stub.
+
+    The C++ name, so overloads collapse onto it and dispatch on signature
+    (`m.name` carries the suffix only the C symbols need). `@bind rename=`
+    takes precedence unless it is a reserved word here: Java's `await`.
+    """
+    rename = m.annotations.get('rename') if m.annotations else None
+    if rename and not keyword.iskeyword(to_snake_case(rename)):
+        return to_snake_case(rename)
+    return py_identifier(m.cpp_name)
 
 
 def _qualified(short: str, ns: str) -> str:
@@ -234,6 +255,22 @@ def _default_value_expr(cpp_type: str) -> str:
     return f'{cpp_type}{{}}'
 
 
+_ZERO_LITERAL = re.compile(r'0[uUlLfF]*|0\.0*f?|false')
+
+
+def _param_default(p, ns: str) -> str:
+    """The pybind11 default of a parameter: what the header writes, when that
+    is a literal or an enumerator; otherwise a value-initialised `T`."""
+    cpp_type = _cpp_type(p.type, ns)
+    expr = p.default_expr
+    if (re.fullmatch(r'-?\d[\w.+-]*|true', expr)
+            and not _ZERO_LITERAL.fullmatch(expr)):
+        return f'static_cast<{cpp_type}>({expr})'
+    if p.type.kind == TypeKind.ENUM and re.fullmatch(r'(\w+::)+\w+', expr):
+        return f'{cpp_type}::{expr.rsplit("::", 1)[1]}'
+    return _default_value_expr(cpp_type)
+
+
 def _cpp_string_lit(s: str) -> str:
     """Render `s` as a C++ raw string literal, suitable as a docstring arg."""
     if not s:
@@ -287,16 +324,12 @@ def _emit_method(out: StringIO, m, cls_qual: str, ns: str):
       - std::optional<T>   → return None when empty
       - std::optional<std::vector<u8>> → bytes or None  (bytes_out + optional)
     """
-    # Python method name: use cpp_name so overloads collapse onto the
-    # original C++ name and pybind11's overload dispatch picks the right
-    # one via signature matching. m.name carries the disambiguating
-    # suffix needed by the C symbol layer only (not Python). The rename
-    # annotation still takes precedence so `@bind rename=foo` works.
-    py_method_name = m.annotations.get('rename') if m.annotations else None
-    if not py_method_name:
-        py_method_name = m.cpp_name
-    py_name = to_snake_case(py_method_name)
+    py_name = py_method_name(m)
     doc_arg = f', {_cpp_string_lit(m.doc)}' if m.doc else ''
+    # `@bind release_gil`: the call blocks until other threads make progress,
+    # and those may need the interpreter.
+    if m.annotations and m.annotations.get('release_gil'):
+        doc_arg = ', py::call_guard<py::gil_scoped_release>()' + doc_arg
     binder = 'def_static' if m.is_static else 'def'
 
     ret = m.return_type
@@ -362,7 +395,7 @@ def _emit_method(out: StringIO, m, cls_qual: str, ns: str):
                     arg_clauses.append(f'py::arg("{p.name}") = nullptr')
                 else:
                     arg_clauses.append(
-                        f'py::arg("{p.name}") = {_default_value_expr(_cpp_type(p.type, ns))}')
+                        f'py::arg("{p.name}") = {_param_default(p, ns)}')
             else:
                 arg_clauses.append(f'py::arg("{p.name}")')
         args_tail = ', ' + ', '.join(arg_clauses) if arg_clauses else ''
@@ -477,7 +510,7 @@ def _emit_method(out: StringIO, m, cls_qual: str, ns: str):
                 arg_clauses.append(f'py::arg("{p.name}") = nullptr')
             else:
                 arg_clauses.append(
-                    f'py::arg("{p.name}") = {_default_value_expr(_cpp_type(p.type, ns))}')
+                    f'py::arg("{p.name}") = {_param_default(p, ns)}')
         else:
             arg_clauses.append(f'py::arg("{p.name}")')
     if arg_clauses:
@@ -508,11 +541,12 @@ def _emit_class(out: StringIO, c: BindClass, ns: str, prefix: str):
 
     # `py::class_<C, Base>` when @bind extends= sets a base class.
     base_part = f', {c.base_class}' if c.base_class else ''
+    extras = [f'"{py_name}"']
     if c.doc:
-        out.write(f'    py::class_<{cpp_qual}{base_part}>(m, "{py_name}", '
-                  f'{_cpp_string_lit(c.doc)})\n')
-    else:
-        out.write(f'    py::class_<{cpp_qual}{base_part}>(m, "{py_name}")\n')
+        extras.append(_cpp_string_lit(c.doc))
+    if c.release_gil_on_destroy:
+        extras.append('py::release_gil_before_calling_cpp_dtor()')
+    out.write(f'    py::class_<{cpp_qual}{base_part}>(m, {", ".join(extras)})\n')
     if not c.no_default_ctor:
         out.write('        .def(py::init<>())\n')
 
@@ -539,12 +573,16 @@ def _emit_class(out: StringIO, c: BindClass, ns: str, prefix: str):
     # underlying C++ type has a matching numeric constructor.
     if _is_pod_value_object(c):
         params = ', '.join(
-            f'{_cpp_type(f.type, ns)} {to_snake_case(f.name)}'
+            f'{_cpp_type(f.type, ns)} {py_identifier(f.name)}'
             for f in c.fields
         )
-        body = ', '.join(to_snake_case(f.name) for f in c.fields)
+        body = ', '.join(py_identifier(f.name) for f in c.fields)
+        # Each keyword defaults to the struct's own initialiser, so a field
+        # added later does not break the callers that never name it.
         py_args = ', '.join(
-            f'py::arg("{to_snake_case(f.name)}")' for f in c.fields
+            f'py::arg("{py_identifier(f.name)}")'
+            + ('' if c.no_default_ctor else f' = {cpp_qual}{{}}.{f.cpp_name}')
+            for f in c.fields
         )
         out.write(f'        .def(py::init([]({params}) {{\n')
         out.write(f'            return {cpp_qual}{{{body}}};\n')
@@ -556,7 +594,7 @@ def _emit_class(out: StringIO, c: BindClass, ns: str, prefix: str):
         out.write(f'            oss << "{py_name}(";\n')
         for i, f in enumerate(c.fields):
             sep = '", "' if i < len(c.fields) - 1 else '")"'
-            py_field = to_snake_case(f.name)
+            py_field = py_identifier(f.name)
             # u8/i8 stream as characters; enum class types don't stream at
             # all without a cast. Route both through `static_cast<int>`.
             short_t = _short_name(f.type.cpp_text)
@@ -589,7 +627,7 @@ def _emit_class(out: StringIO, c: BindClass, ns: str, prefix: str):
         if f.type.kind == TypeKind.ARRAY:
             array_helpers.append(f)
             continue
-        py_field = to_snake_case(f.name)
+        py_field = py_identifier(f.name)
         if f.doc:
             out.write(f'        .def_readwrite("{py_field}", '
                       f'&{cpp_qual}::{f.cpp_name}, '

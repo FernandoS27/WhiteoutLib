@@ -1,6 +1,6 @@
 # whiteout
 
-Python bindings for [WhiteoutLib](https://github.com/Sahmkow/WhiteoutLib) —
+Python bindings for [WhiteoutLib](https://github.com/FernandoS27/WhiteoutLib) —
 pure-C++ parsers and writers for Blizzard model, texture, and archive
 formats.
 
@@ -8,13 +8,14 @@ formats.
 | --------- | -------------------------------------------------------------------------------- |
 | Models    | MDX / MDL (Warcraft III), M2 (WoW), M3 (StarCraft II / HotS)                     |
 | Textures  | BLP, DDS, PNG, JPEG, BMP, TGA, GIF (write), APNG                                 |
-| Archives  | MPQ (read + write), CASC (read, local or online)                                 |
+| Archives  | MPQ (read + write), CASC (local installs)                                        |
 | Host extras | `OsFileSystem` (disk I/O), `SimpleThreadPool`, subclassable `HttpHandler`      |
 | Math      | `Vector{2,3,4}f`, `Quaternion`, `Matrix33f`, `Matrix44f` — NumPy-friendly        |
 
-The wheel is a single self-contained extension module (`whiteout.pyd` on
-Windows, `.so` on Linux / macOS). No native deps to install — everything
-is statically linked.
+The wheel is a single extension module (`whiteout.pyd` on Windows, `.so` on
+Linux / macOS) with the library linked into it; NumPy is its only Python
+dependency. It uses the system for the rest: the Microsoft Visual C++
+runtime on Windows, and on Linux, for `SimpleHttpHandler` only, libcurl.
 
 ---
 
@@ -25,8 +26,7 @@ pip install whiteout
 ```
 
 The package ships PEP 561 type stubs (`whiteout-stubs/`), so PyCharm,
-VS Code / Pyright, and mypy get full autocomplete + type checking on
-every generated class, enum, and constant.
+VS Code / Pyright, and mypy get autocomplete and type checking.
 
 ---
 
@@ -39,15 +39,14 @@ import whiteout as w
 # Field names are snake_case in Python (camelCase in C++); enums are
 # UPPER_SNAKE_CASE.
 parser = w.mdx.Parser()
-model = parser.parse_buffer_format(open("model.mdx", "rb").read(),
-                                    w.mdx.MDLXFormat.MDX)
+model = parser.parse(open("model.mdx", "rb").read(), w.mdx.MDLXFormat.MDX)
 print(f"{model.model_name} v{model.version}: {len(model.geosets)} geosets")
 if parser.has_issues():
     for issue in parser.get_issues():
         print(f"  warning: {issue}")
 
 # Encode as MDL text (HiveWorkshop dialect):
-mdl_bytes = w.mdx.Writer().write_mdx_format_mdl_format(
+mdl_bytes = w.mdx.Writer().write(
     model, w.mdx.MDLXFormat.MDL, w.mdx.MdlFormat.HIVEWORKSHOP,
 )
 
@@ -58,7 +57,7 @@ fs.add_file("models/character00.skin", open("character00.skin", "rb").read())
 m2_model = w.m2.Parser().parse(fs, "models/character.m2")
 
 # Real-disk variant (uses the host extras):
-disk_fs = w.host.OsFileSystem("C:/path/to/models")
+disk_fs = w.OsFileSystem("C:/path/to/models")
 m2_model = w.m2.Parser().parse(disk_fs, "character.m2")
 
 # ── M3 (StarCraft II / HotS) ────────────────────────────────────────────
@@ -121,24 +120,20 @@ finally:
     mpq.close()
 
 # ── CASC (WoW retail, Diablo, Overwatch) — local install ────────────────
-casc = w.casc.Storage.open_local("/path/to/Game/Data")
+casc = w.casc.Storage.open("/path/to/Game")
 try:
-    print(f"{casc.file_count()} files indexed")
-    data = casc.read_file_by_name("World/Maps/Azeroth/Azeroth_31_46.adt")
+    print(f"{casc.total_file_count()} files indexed")
+    data = casc.read_file("World/Maps/Azeroth/Azeroth_31_46.adt")
 finally:
     casc.close()
-
-# ── CASC — online (CDN-backed, opt-in HTTP handler) ─────────────────────
-http = w.host.SimpleHttpHandler()           # uses WinHTTP / libcurl
-casc = w.casc.Storage.open_online("wow", http)
 ```
 
-`open_local` / `open_online` accept an optional `WorkerPool` for parallel
-BLTE decoding:
+`casc.Storage.open` accepts an optional `WorkerPool` for parallel BLTE
+decoding:
 
 ```python
-pool = w.host.SimpleThreadPool(8)
-casc = w.casc.Storage.open_local("/path/to/Game/Data", pool)
+pool = w.SimpleThreadPool(8)
+casc = w.casc.Storage.open("/path/to/Game", pool)
 ```
 
 ---
@@ -148,68 +143,56 @@ casc = w.casc.Storage.open_local("/path/to/Game/Data", pool)
 ```python
 import whiteout as w
 
-pool = w.host.SimpleThreadPool(8)
+pool = w.SimpleThreadPool(8)
 tex  = w.PngParser().parse(open("source.png", "rb").read())
 
-# Mipmap generation, BC7 encode — both fan out across the pool.
-tex.generate_mipmaps_pool(pool)
-tex.format(w.PixelFormat.BC7, pool)         # in-place transcode
+tex.generate_mipmaps(pool)                  # fans out across the pool
+tex.format(w.PixelFormat.BC7)               # in-place transcode
 open("out.dds", "wb").write(w.DdsWriter().write(tex))
 ```
 
-Without a pool the library still runs the same operations on the calling
-thread — slower but correct.
+Without a pool `generate_mipmaps` runs on the calling thread — slower but
+correct.
 
 ---
 
 ## Types & stubs
 
-The wheel ships `whiteout-stubs/` (PEP 561 marker file `py.typed`). Every
-class, enum, field, and method has a typed declaration:
+The wheel ships `whiteout-stubs/` (PEP 561 marker file `py.typed`):
 
 ```
 whiteout-stubs/
-├── __init__.pyi      whiteout.* (math types, format facades, InMemoryFileSystem)
+├── __init__.pyi      whiteout.* (math types, filesystems, threading, HTTP)
 ├── mdx.pyi           whiteout.mdx
 ├── m2.pyi            whiteout.m2
 ├── m3.pyi            whiteout.m3
-├── textures.pyi      whiteout.textures (low-level Texture API)
-├── mpq.pyi
-├── casc.pyi
-├── host.pyi          OsFileSystem, SimpleThreadPool, SimpleHttpHandler
-└── utils.pyi         VertexBuffer, VertexBufferBuilder, math helpers
+├── textures.pyi      Texture, PixelFormat, parsers, writers (all on whiteout.*)
+├── mpq.pyi           whiteout.mpq
+├── casc.pyi          whiteout.casc
+└── utils.pyi         whiteout.utils
 ```
 
-A type-checker that walks `import whiteout` will resolve everything
-through these stubs without loading the native extension.
+A type-checker reads these without loading the native extension.
+`whiteout.wem` has no stubs yet.
 
 ---
 
 ## Building from source
 
-Requires Python ≥ 3.10 with the `clang` package (`pip install clang`)
-plus a C++ 20 toolchain (MSVC 2022 / Clang 16+ / GCC 13+) and CMake.
+Requires Python ≥ 3.10, a C++ 20 toolchain (MSVC 2022 / Clang 16+ /
+GCC 13+) and CMake. From the repo root:
 
-```pwsh
-# From repo root
-.\scripts\build-python.ps1
+```bash
+pip install .
 ```
 
-The script:
-
-1. Regenerates `bindings/python/*_bindings.cpp` via the codegen for every
-   module (`mdx`, `m2`, `m3`, `textures`, `mpq`, `utils`, `host`, `casc`).
-2. Regenerates the matching `.pyi` stubs into `packages/python/whiteout-stubs/`.
-3. Configures cmake (Release) and builds the extension.
-4. Stages `whiteout.<abi>.pyd` into `packages/python/`.
-
-Codegen-only (no native rebuild):
+pip fetches pybind11 and libclang for the build, which also generates the
+`.pyi` stubs. The `*_bindings.cpp` files are committed; regenerate them after
+changing a C++ header:
 
 ```pwsh
-$env:Path = "C:\Projects\WhiteoutLib\.venv\Scripts;$env:Path"
 foreach ($mod in 'mdx','m2','m3','textures','mpq','utils','host','casc') {
     python -m tools.codegen.codegen $mod --backend pybind11
-    python -m tools.codegen.codegen $mod --backend pyi
 }
 ```
 
@@ -239,6 +222,8 @@ hand-editing.
   Issues are surfaced through `parser.has_issues()` / `get_issues()`.
 - **Automatic lifetime** — pybind11 manages ownership; you don't have
   to call `.delete()` like in the WASM bindings.
+- **HTTP callbacks** run on the handler's worker threads. An exception one
+  raises is reported through `sys.unraisablehook`; the handler carries on.
 - **Buffer views are not stable across resize.** See the NumPy caveat
   above — re-acquire the view after any operation that may reallocate.
 - **Native exceptions in Python** — programming errors that *do* abort
@@ -253,6 +238,7 @@ hand-editing.
 | Symptom                                                  | Cause / fix                                                                                              |
 | -------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
 | `ImportError: DLL load failed` (Windows)                 | Missing VC++ 2022 runtime. Install [Microsoft VC++ Redistributable x64](https://aka.ms/vs/17/release/vc_redist.x64.exe). |
+| `libcurl: not installed on this system` (Linux)          | `SimpleHttpHandler` loads libcurl when first used. Install it (`libcurl4` on Debian/Ubuntu, `libcurl` on Fedora). |
 | `AttributeError: module 'whiteout' has no attribute 'X'` | Stub / runtime drift. Reinstall (`pip install --force-reinstall whiteout`) to align stubs and `.pyd`.   |
 | `RuntimeError: Cannot register type 'X' twice`           | Two binding TUs registered the same type. Hits only source builds — re-run codegen and rebuild.          |
 | NumPy view returns garbage after `.append(...)`          | The C++ vector reallocated and the view points at freed memory. Re-acquire with `np.asarray(vec)`.       |
@@ -262,10 +248,9 @@ hand-editing.
 
 ## See also
 
-- [`packages/python/`](../../packages/python/) — the built extension + stubs that ship in the wheel.
-- [`bindings/wasm/README.md`](../wasm/README.md) — the browser / Node.js sibling bindings.
-- [`tests/python/`](../../tests/python/) — pytest suite covering every binding category.
-- [`tools/codegen/README.md`](../../tools/codegen/README.md) — how the `*_bindings.cpp` and `.pyi` files are generated.
+- [`bindings/wasm/README.md`](https://github.com/FernandoS27/WhiteoutLib/blob/master/bindings/wasm/README.md) — the browser / Node.js sibling bindings.
+- [`tests/python/`](https://github.com/FernandoS27/WhiteoutLib/tree/master/tests/python) — pytest suite covering every binding category.
+- [`tools/codegen/README.md`](https://github.com/FernandoS27/WhiteoutLib/blob/master/tools/codegen/README.md) — how the `*_bindings.cpp` and `.pyi` files are generated.
 
 ## License
 

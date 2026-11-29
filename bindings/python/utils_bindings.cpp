@@ -70,7 +70,7 @@ void bind_utils(py::module_& m) {
         .def(py::init<>())
         .def(py::init([](whiteout::utils::AttributeClass attr_class, whiteout::utils::AttributeEncoding encoding, whiteout::u64 component_count, whiteout::u64 offset) {
             return whiteout::utils::VertexBuffer::Attribute{attr_class, encoding, component_count, offset};
-        }), py::arg("attr_class"), py::arg("encoding"), py::arg("component_count"), py::arg("offset"))
+        }), py::arg("attr_class") = whiteout::utils::VertexBuffer::Attribute{}.attr_class, py::arg("encoding") = whiteout::utils::VertexBuffer::Attribute{}.encoding, py::arg("component_count") = whiteout::utils::VertexBuffer::Attribute{}.component_count, py::arg("offset") = whiteout::utils::VertexBuffer::Attribute{}.offset)
         .def("__repr__", [](const whiteout::utils::VertexBuffer::Attribute& self) {
             std::ostringstream oss;
             oss << "VertexBufferAttribute(";

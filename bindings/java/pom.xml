@@ -34,7 +34,7 @@
                              http://maven.apache.org/xsd/maven-4.0.0.xsd">
     <modelVersion>4.0.0</modelVersion>
 
-    <groupId>io.github.sahmkow</groupId>
+    <groupId>io.github.fernandos27</groupId>
     <artifactId>whiteout</artifactId>
     <version>0.1.0</version>
     <packaging>jar</packaging>
@@ -45,7 +45,7 @@
         Blizzard model, texture, and archive formats (MDX, M2, M3, BLP, DDS,
         PNG, JPEG, BMP, TGA, GIF, MPQ, CASC).
     </description>
-    <url>https://github.com/Sahmkow/WhiteoutLib</url>
+    <url>https://github.com/FernandoS27/WhiteoutLib</url>
 
     <licenses>
         <license>
@@ -56,15 +56,15 @@
 
     <developers>
         <developer>
-            <id>sahmkow</id>
+            <id>FernandoS27</id>
             <name>Fernando Sahmkow</name>
         </developer>
     </developers>
 
     <scm>
-        <url>https://github.com/Sahmkow/WhiteoutLib</url>
-        <connection>scm:git:https://github.com/Sahmkow/WhiteoutLib.git</connection>
-        <developerConnection>scm:git:git@github.com:Sahmkow/WhiteoutLib.git</developerConnection>
+        <url>https://github.com/FernandoS27/WhiteoutLib</url>
+        <connection>scm:git:https://github.com/FernandoS27/WhiteoutLib.git</connection>
+        <developerConnection>scm:git:git@github.com:FernandoS27/WhiteoutLib.git</developerConnection>
     </scm>
 
     <properties>

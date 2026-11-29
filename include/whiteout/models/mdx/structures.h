@@ -201,8 +201,9 @@ struct Node {
         XYQuad = 0x100000          ///< XY quad billboarding
     };
 
-    static constexpr u32 NO_PARENT =
-        0xFFFFFFFF; ///< @bind js_name=MdxNoParent — Value indicating no parent node
+    /// Value indicating no parent node.
+    /// @bind js_name=MdxNoParent
+    static constexpr u32 NO_PARENT = 0xFFFFFFFF;
 
     std::string name;                 ///< Node name (for debugging/reference)
     u32 objectId = 0;                 ///< Unique ID for this node
@@ -504,8 +505,9 @@ WHITEOUT_MDX_DEFINE_FLAG_OPERATORS(GeosetAnimation::Flag)
  * in the hierarchy and can affect one or more geosets.
  */
 struct Bone {
-    static constexpr u32 MULTIPLE_GEOSETS =
-        0xFFFFFFFF; ///< @bind js_name=MdxMultipleGeosets — Bone affects all geosets
+    /// Bone affects all geosets.
+    /// @bind js_name=MdxMultipleGeosets
+    static constexpr u32 MULTIPLE_GEOSETS = 0xFFFFFFFF;
 
     Node node;                                ///< Base node data with transform
     u32 geosetId = MULTIPLE_GEOSETS;          ///< Geoset this bone affects

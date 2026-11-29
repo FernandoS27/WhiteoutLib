@@ -114,7 +114,7 @@ Tasks are executed by a fixed number of worker threads created at construction t
 
     py::class_<whiteout::utils::SimpleHttpHandler, whiteout::interfaces::HttpHandler>(m, "SimpleHttpHandler", R"doc(Basic HTTP handler with two platform backends: * Windows  — WinHTTP * Other    — libcurl (linked at build time)
 
-Requests are dispatched asynchronously onto an internal thread pool; each worker owns one backend handle and keeps its connection cache warm. Thread-safe: multiple threads may call getAsync / getRangeAsync concurrently.)doc")
+Requests are dispatched asynchronously onto an internal thread pool; each worker owns one backend handle and keeps its connection cache warm. Thread-safe: multiple threads may call getAsync / getRangeAsync concurrently.)doc", py::release_gil_before_calling_cpp_dtor())
         .def(py::init<>())
         .def(py::init<size_t>(), py::arg("n_threads"))
         .def("capabilities", &whiteout::utils::SimpleHttpHandler::capabilities, R"doc(Reported handler capability flags.)doc")
@@ -126,7 +126,7 @@ A JobGroup starts with zero pending jobs. Call add() before submitting work, the
 
 Typical usage pattern: 1. add(N) 2. submit N tasks 3. each task calls done() on completion 4. wait() to join the group)doc")
         .def(py::init<>())
-        .def("add", &whiteout::utils::JobGroup::add, py::arg("n") = size_t{}, R"doc(Increment the number of pending jobs.
+        .def("add", &whiteout::utils::JobGroup::add, py::arg("n") = static_cast<size_t>(1), R"doc(Increment the number of pending jobs.
 
 @param n Number of jobs to add to the group.)doc")
         .def("done", &whiteout::utils::JobGroup::done, R"doc(Mark one pending job as completed.
@@ -134,7 +134,7 @@ Typical usage pattern: 1. add(N) 2. submit N tasks 3. each task calls done() on 
 When the pending count reaches zero, all waiters are notified.
 
 @note done() calls must be balanced with prior add() calls.)doc")
-        .def("await", &whiteout::utils::JobGroup::wait, R"doc(Java's Object.wait() is final so the generated wrapper would fail to compile; expose as await(). Block until all pending jobs in the group are completed.)doc")
+        .def("wait", &whiteout::utils::JobGroup::wait, py::call_guard<py::gil_scoped_release>(), R"doc(Block until all pending jobs in the group are completed.)doc")
         .def("is_ready", &whiteout::utils::JobGroup::isReady, R"doc(Check whether the group has no pending jobs.
 
 @return true if pending count is zero, false otherwise.)doc")

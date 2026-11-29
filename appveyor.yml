@@ -378,6 +378,10 @@ install:
       "$PY" -m pip install $PIP_FLAGS --upgrade pip
       # ninja: tools/build-ci.sh builds with it when it finds it beside $PY.
       "$PY" -m pip install $PIP_FLAGS pybind11 libclang wheel packaging tomli ninja
+      # auditwheel retags the Linux wheel for PyPI; patchelf is its tool.
+      if [ "$(uname -s)" = "Linux" ]; then
+        "$PY" -m pip install $PIP_FLAGS auditwheel patchelf
+      fi
 
 # ─── Configure + build (unified) ────────────────────────────────────────────
 # One cmake build per job produces the C++ static lib, the Java FFM native,
@@ -636,6 +640,15 @@ for:
               "$PY" tools/pack_python_wheel.py \
                   --build-dir build-ci \
                   --out-dir   packages/python/dist
+              # PyPI refuses linux_x86_64. auditwheel checks what the module
+              # needs and retags it, or fails the job.
+              if [ "$(uname -s)" = "Linux" ]; then
+                  PATH="$(dirname "$PY"):$HOME/.local/bin:$PATH" \
+                      "$PY" -m auditwheel repair --plat manylinux_2_34_x86_64 \
+                      -w wheel-repaired packages/python/dist/*.whl
+                  rm packages/python/dist/*.whl
+                  mv wheel-repaired/*.whl packages/python/dist/
+              fi
               # Same fail-loud check as the Windows path: AppVeyor's artifact
               # upload silently no-ops on glob mismatches, so verify both
               # outputs exist while we can still surface a usable error.
@@ -1025,11 +1038,12 @@ for:
 
           # ── Python: collate wheels + build sdist ───────────────────────
           mkdir -p "${APPVEYOR_BUILD_FOLDER}/packages/python/dist"
-          # AppVeyor's "name" prefix on the artifact creates a directory
-          # in the listing — fileName is like "python-wheels/whiteout-...whl".
-          # `cp ${dl}/*whiteout*.whl` would skip these because of the
-          # prefix; use find to pull anything wheel-shaped.
-          find "${dl}" -name '*.whl' -exec cp {} "${APPVEYOR_BUILD_FOLDER}/packages/python/dist/" \;
+          # Drop the <jobkey>__ prefix of each download: PyPI reads the
+          # package's name and tags from the file name.
+          for whl in "${dl}"/*.whl; do
+              name="$(basename "${whl}")"
+              cp "${whl}" "${APPVEYOR_BUILD_FOLDER}/packages/python/dist/${name#*__}"
+          done
 
           # Source distribution for consumers on platforms we don't ship a
           # binary wheel for (FreeBSD, linux-arm64, etc.). pip falls back

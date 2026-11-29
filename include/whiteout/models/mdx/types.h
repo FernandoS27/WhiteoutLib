@@ -290,10 +290,10 @@ struct Track {
         T outTan{}; ///< Outgoing tangent for curve interpolation
     };
 
-    static constexpr u32 kNoGlobalSequence =
-        0xFFFFFFFF; ///< @bind js_name=MdxNoGlobalSequence,
-                    ///< cpp_expr=whiteout::mdx::Track<whiteout::f32>::kNoGlobalSequence
-                    ///< — Sentinel value
+    /// Sentinel value: the track follows no global sequence.
+    /// @bind js_name=MdxNoGlobalSequence
+    /// @bind cpp_expr=whiteout::mdx::Track<whiteout::f32>::kNoGlobalSequence
+    static constexpr u32 kNoGlobalSequence = 0xFFFFFFFF;
 
     bool isUsed = false; ///< Whether this track contains animation data
     InterpolationType interpolationType = InterpolationType::None; ///< Interpolation type

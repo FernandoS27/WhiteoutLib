@@ -91,7 +91,7 @@ void bind_casc(py::module_& m) {
         .def(py::init<>())
         .def(py::init([](whiteout::u32 locale_flags, whiteout::u32 content_flags, bool compress) {
             return whiteout::storages::casc::WriteOptions{locale_flags, content_flags, compress};
-        }), py::arg("locale_flags"), py::arg("content_flags"), py::arg("compress"))
+        }), py::arg("locale_flags") = whiteout::storages::casc::WriteOptions{}.localeFlags, py::arg("content_flags") = whiteout::storages::casc::WriteOptions{}.contentFlags, py::arg("compress") = whiteout::storages::casc::WriteOptions{}.compress)
         .def("__repr__", [](const whiteout::storages::casc::WriteOptions& self) {
             std::ostringstream oss;
             oss << "WriteOptions(";
@@ -162,18 +162,18 @@ Cheap — the root manifest already knows — but it forces the deferred load on
                 if (!__r) return py::object(py::none());
                 return py::object(py::bytes(
                     reinterpret_cast<const char*>(__r->data()), __r->size()));
-            }, py::arg("fileId"), py::arg("hint") = whiteout::storages::casc::FileIdHint{}, R"doc(@overload Read a file by WoW-style FileDataId.)doc")
+            }, py::arg("fileId"), py::arg("hint") = whiteout::storages::casc::FileIdHint::None, R"doc(@overload Read a file by WoW-style FileDataId.)doc")
         .def("read_file",
             [](whiteout::storages::casc::Storage& self, whiteout::i32 fileId, whiteout::u32 localeFlags, whiteout::u32 openFlags, whiteout::storages::casc::FileIdHint hint) {
                 auto __r = self.readFile(fileId, localeFlags, openFlags, hint);
                 if (!__r) return py::object(py::none());
                 return py::object(py::bytes(
                     reinterpret_cast<const char*>(__r->data()), __r->size()));
-            }, py::arg("fileId"), py::arg("localeFlags"), py::arg("openFlags") = whiteout::u32{}, py::arg("hint") = whiteout::storages::casc::FileIdHint{}, R"doc(@overload Read a file by FileDataId with locale and open flags.)doc")
+            }, py::arg("fileId"), py::arg("localeFlags"), py::arg("openFlags") = whiteout::u32{}, py::arg("hint") = whiteout::storages::casc::FileIdHint::None, R"doc(@overload Read a file by FileDataId with locale and open flags.)doc")
         .def("file_exists", py::overload_cast<const std::string&>(&whiteout::storages::casc::Storage::fileExists, py::const_), py::arg("cascPath"), R"doc(@return True if the path resolves to a known file.)doc")
-        .def("file_exists", py::overload_cast<whiteout::i32, whiteout::storages::casc::FileIdHint>(&whiteout::storages::casc::Storage::fileExists, py::const_), py::arg("fileId"), py::arg("hint") = whiteout::storages::casc::FileIdHint{}, R"doc(@overload Check existence by FileDataId.)doc")
+        .def("file_exists", py::overload_cast<whiteout::i32, whiteout::storages::casc::FileIdHint>(&whiteout::storages::casc::Storage::fileExists, py::const_), py::arg("fileId"), py::arg("hint") = whiteout::storages::casc::FileIdHint::None, R"doc(@overload Check existence by FileDataId.)doc")
         .def("file_size", py::overload_cast<const std::string&>(&whiteout::storages::casc::Storage::fileSize, py::const_), py::arg("cascPath"), R"doc(@return Uncompressed file size, or std::nullopt if not found.)doc")
-        .def("file_size", py::overload_cast<whiteout::i32, whiteout::storages::casc::FileIdHint>(&whiteout::storages::casc::Storage::fileSize, py::const_), py::arg("fileId"), py::arg("hint") = whiteout::storages::casc::FileIdHint{}, R"doc(@overload)doc")
+        .def("file_size", py::overload_cast<whiteout::i32, whiteout::storages::casc::FileIdHint>(&whiteout::storages::casc::Storage::fileSize, py::const_), py::arg("fileId"), py::arg("hint") = whiteout::storages::casc::FileIdHint::None, R"doc(@overload)doc")
         .def("list_files", &whiteout::storages::casc::Storage::listFiles, R"doc(@return All known file paths.)doc")
         .def("list_entries", &whiteout::storages::casc::Storage::listEntries, R"doc(@return All entries with metadata.)doc")
         .def("total_file_count", &whiteout::storages::casc::Storage::totalFileCount, R"doc(@return Total number of files in the root manifest.)doc")
@@ -214,9 +214,9 @@ Returns @c std::nullopt if the name already exists in the root or in a previous 
 Data is stored in an in-memory overlay until save() is called.
 
 @param path CASC path for the new or updated file. @param data File contents. @param opts Write options (locale, content flags, compression). @return True on success.)doc")
-        .def("write_file", py::overload_cast<whiteout::i32, const std::vector<whiteout::u8>&, whiteout::storages::casc::WriteOptions, whiteout::storages::casc::FileIdHint>(&whiteout::storages::casc::StorageWritable::writeFile), py::arg("fileId"), py::arg("data"), py::arg("opts") = whiteout::storages::casc::WriteOptions{}, py::arg("hint") = whiteout::storages::casc::FileIdHint{}, R"doc(@overload Write a file by FileDataId.)doc")
+        .def("write_file", py::overload_cast<whiteout::i32, const std::vector<whiteout::u8>&, whiteout::storages::casc::WriteOptions, whiteout::storages::casc::FileIdHint>(&whiteout::storages::casc::StorageWritable::writeFile), py::arg("fileId"), py::arg("data"), py::arg("opts") = whiteout::storages::casc::WriteOptions{}, py::arg("hint") = whiteout::storages::casc::FileIdHint::None, R"doc(@overload Write a file by FileDataId.)doc")
         .def("delete_file", py::overload_cast<const std::string&>(&whiteout::storages::casc::StorageWritable::deleteFile), py::arg("path"), R"doc(Mark a file for deletion (effective on next save).)doc")
-        .def("delete_file", py::overload_cast<whiteout::i32, whiteout::storages::casc::FileIdHint>(&whiteout::storages::casc::StorageWritable::deleteFile), py::arg("fileId"), py::arg("hint") = whiteout::storages::casc::FileIdHint{}, R"doc(@overload)doc")
+        .def("delete_file", py::overload_cast<whiteout::i32, whiteout::storages::casc::FileIdHint>(&whiteout::storages::casc::StorageWritable::deleteFile), py::arg("fileId"), py::arg("hint") = whiteout::storages::casc::FileIdHint::None, R"doc(@overload)doc")
         .def("save", py::overload_cast<>(&whiteout::storages::casc::StorageWritable::save), R"doc(Persist all pending changes to disk (writes to the original location).)doc")
         .def("save", py::overload_cast<const std::string&>(&whiteout::storages::casc::StorageWritable::save), py::arg("path"), R"doc(@overload Persist to a specific output path.)doc")
     ;

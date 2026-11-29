@@ -11,6 +11,7 @@ Pre-requisite: build the extension with `scripts\\build-python.ps1`.
 
 from __future__ import annotations
 
+import subprocess
 import sys
 import threading
 from pathlib import Path
@@ -129,6 +130,80 @@ def test_simple_http_handler_constructs() -> None:
     # Should be either NONE or HTTP2_MULTIPLEXING depending on backend.
     assert caps in (w.HTTP_CAPABILITY_NONE,
                     w.HTTP_CAPABILITY_HTTP2_MULTIPLEXING)
+
+
+# ── Waiting on other threads ─────────────────────────────────────────────
+# Each of these froze Python: C++ blocked while holding the GIL that the thread
+# it waited for needed. A child process turns a freeze into a failure.
+
+def _run_child(script: str) -> subprocess.CompletedProcess:
+    root = str(Path(w.__file__).resolve().parent)
+    done = subprocess.run(
+        [sys.executable, "-c", f"import sys; sys.path.insert(0, {root!r})\n{script}"],
+        timeout=60, capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr
+    return done
+
+
+_LOCAL_SERVER = """
+import http.server, threading
+import whiteout as w
+
+class Serve(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        self.send_response(200)
+        self.send_header("Content-Length", "2")
+        self.end_headers()
+        self.wfile.write(b"ok")
+    def log_message(self, *args):
+        pass
+
+server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Serve)
+threading.Thread(target=server.serve_forever, daemon=True).start()
+url = f"http://127.0.0.1:{server.server_port}/"
+"""
+
+
+def test_deleting_a_handler_after_a_request_does_not_freeze() -> None:
+    _run_child(_LOCAL_SERVER + """
+for _ in range(50):
+    handler = w.SimpleHttpHandler(1)
+    done = threading.Event()
+    handler.get_async(url, lambda response: done.set())
+    done.wait(10)
+    del handler
+    # And with the request still in flight.
+    handler = w.SimpleHttpHandler(1)
+    handler.get_async(url, lambda response: None)
+    del handler
+server.shutdown()
+""")
+
+
+def test_a_raising_callback_is_reported_not_fatal() -> None:
+    done = _run_child(_LOCAL_SERVER + """
+handler = w.SimpleHttpHandler(1)
+handler.get_async(url, lambda response: 1 / 0)
+again = threading.Event()
+handler.get_async(url, lambda response: again.set())
+assert again.wait(10), "the worker stopped serving"
+del handler
+server.shutdown()
+""")
+    assert "ZeroDivisionError" in done.stderr
+
+
+def test_job_group_wait_lets_python_call_done() -> None:
+    _run_child("""
+import threading
+import whiteout as w
+group = w.JobGroup()
+group.add()                     # the C++ default: one job
+assert not group.is_ready()
+threading.Timer(0.1, group.done).start()
+group.wait()
+assert group.is_ready()
+""")
 
 
 # ── HttpResponse value type ──────────────────────────────────────────────

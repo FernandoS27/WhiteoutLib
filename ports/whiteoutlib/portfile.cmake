@@ -10,10 +10,10 @@ vcpkg_check_linkage(ONLY_STATIC_LIBRARY)
 
 vcpkg_from_github(
     OUT_SOURCE_PATH SOURCE_PATH
-    REPO            fsahmkow/WhiteoutLib
+    REPO            FernandoS27/WhiteoutLib
     REF             v${VERSION}
     SHA512          0
-    HEAD_REF        main
+    HEAD_REF        master
 )
 
 vcpkg_check_features(OUT_FEATURE_OPTIONS FEATURE_OPTIONS

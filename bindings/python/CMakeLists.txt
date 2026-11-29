@@ -28,7 +28,7 @@ if(NOT _pybind11_exit EQUAL 0)
                         "install it with `pip install pybind11`")
 endif()
 
-find_package(pybind11 CONFIG REQUIRED)
+find_package(pybind11 3.0 CONFIG REQUIRED)  # release_gil_before_calling_cpp_dtor
 
 # The large modules are split across several TUs by codegen (pybind_parts
 # in tools/codegen/modules/<mod>.py); keep these lists in step with it.
@@ -74,6 +74,10 @@ target_include_directories(whiteout PRIVATE
 # Match the rest of the project's C++ standard.
 target_compile_features(whiteout PRIVATE cxx_std_20)
 
+if(WHITEOUT_STATIC_STDCXX)
+    target_link_options(whiteout PRIVATE -static-libstdc++ -Wl,--exclude-libs,ALL)
+endif()
+
 # Stage the resulting .pyd / .so into a flat directory next to the source
 # so a Python user can `sys.path.insert(0, '<repo>/bindings/python')` and
 # `import whiteout` without an install step.
@@ -90,7 +94,7 @@ if(WHITEOUT_BUILD_PYTHON_WHEEL)
 
     # Codegen: produce <stub>.pyi for every module. Runs at configure time
     # so the generated files are present when install() rules fire below.
-    foreach(_mod IN ITEMS mdx m2 m3 textures)
+    foreach(_mod IN ITEMS mdx m2 m3 textures utils mpq casc)
         # CI ships the stubs with the codegen job's sources (.codegen-done);
         # generating them again took 3 minutes of macOS configure.
         if(NOT (EXISTS "${CMAKE_SOURCE_DIR}/.codegen-done" AND

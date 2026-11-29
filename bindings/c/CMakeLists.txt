@@ -78,6 +78,12 @@ if(WHITEOUT_BUILD_JNI_BINDINGS)
 endif()
 target_compile_features(whiteout_c PRIVATE cxx_std_20)
 
+if(WHITEOUT_STATIC_STDCXX)
+    # Only libstdc++'s symbols are hidden: the C ABI stays exported as it was.
+    target_link_options(whiteout_c PRIVATE
+        -static-libstdc++ -Wl,--exclude-libs,libstdc++.a)
+endif()
+
 # Disable exceptions for the C-ABI TUs only — see header comment.
 # When the JNI bridge is bundled in (WHITEOUT_BUILD_JNI_BINDINGS=ON),
 # the bridge sources need exceptions, so we keep them enabled at the

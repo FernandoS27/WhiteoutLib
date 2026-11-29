@@ -35,6 +35,7 @@ import argparse
 import os
 import re
 import shutil
+import struct
 import subprocess
 import sys
 import sysconfig
@@ -55,12 +56,13 @@ def load_pyproject(repo_root: Path) -> dict:
         return tomllib.load(fp)
 
 
-def metadata_2_1_lines(project: dict, readme_path: Path | None) -> list[str]:
-    """Build METADATA per Core Metadata 2.1 (PEP 566)."""
+def metadata_lines(project: dict, readme_path: Path | None,
+                   license_files: list[str]) -> list[str]:
+    """Build METADATA per Core Metadata 2.4 (PEP 639 added the license fields)."""
     name = project["name"]
     version = project["version"]
     lines: list[str] = [
-        "Metadata-Version: 2.1",
+        "Metadata-Version: 2.4",
         f"Name: {name}",
         f"Version: {version}",
     ]
@@ -81,6 +83,8 @@ def metadata_2_1_lines(project: dict, readme_path: Path | None) -> list[str]:
         lic = project["license"]
         if isinstance(lic, str):
             lines.append(f"License-Expression: {lic}")
+    for rel in license_files:
+        lines.append(f"License-File: {rel}")
 
     for url_name, url in project.get("urls", {}).items():
         lines.append(f"Project-URL: {url_name}, {url}")
@@ -157,18 +161,37 @@ def macos_binary_arch(ext: Path) -> str | None:
     return archs[0] if len(archs) == 1 else None
 
 
-def retag_for_macos_cross_build(plat: str, ext: Path) -> str:
-    """Re-point a macOS platform tag at the architecture actually built.
+def macos_binary_minos(ext: Path) -> tuple[int, int] | None:
+    """The oldest macOS a thin 64-bit Mach-O file runs on, or None."""
+    data = ext.read_bytes()
+    if data[:4] != b"\xcf\xfa\xed\xfe":
+        return None
+    ncmds = struct.unpack_from("<I", data, 16)[0]
+    offset = 32
+    for _ in range(ncmds):
+        cmd, size = struct.unpack_from("<II", data, offset)
+        # LC_BUILD_VERSION, or LC_VERSION_MIN_MACOSX from older linkers.
+        field = {0x32: 12, 0x24: 8}.get(cmd)
+        if field is not None:
+            version = struct.unpack_from("<I", data, offset + field)[0]
+            return version >> 16, (version >> 8) & 0xFF
+        offset += size
+    return None
 
-    CI cross-compiles the arm64 extension on an Intel worker, where
-    `sys_tags()` reports x86_64 — pip would then refuse to install the wheel
-    on exactly the machines it was built for.
+
+def retag_for_macos(plat: str, ext: Path) -> str:
+    """Re-point a macOS platform tag at what was actually built.
+
+    `sys_tags()` describes the build machine. CI cross-compiles arm64 on an
+    Intel worker, where pip would then refuse the wheel on exactly the machines
+    it was built for; and the worker runs a newer macOS than the extension's
+    deployment target, which would shut out every older one.
     """
     arch = macos_binary_arch(ext)
     m = re.match(r"^macosx_(\d+)_(\d+)_(.+)$", plat)
-    if arch is None or m is None or m.group(3) == arch:
+    if arch is None or m is None:
         return plat
-    major, minor = int(m.group(1)), int(m.group(2))
+    major, minor = macos_binary_minos(ext) or (int(m.group(1)), int(m.group(2)))
     # arm64 slices don't exist below macOS 11; pip rejects macosx_10_*_arm64.
     if arch in ("arm64", "universal2") and major < 11:
         major, minor = 11, 0
@@ -245,10 +268,21 @@ def write_dist_info(
     di = stage_dir / f"{name}-{version}.dist-info"
     di.mkdir(parents=True, exist_ok=True)
 
+    # License files sit under licenses/, each named by a License-File field.
+    license_files = sorted(
+        path.relative_to(repo_root).as_posix()
+        for pattern in project.get("license-files", [])
+        for path in repo_root.glob(pattern))
+    for rel in license_files:
+        dest = di / "licenses" / rel
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(repo_root / rel, dest)
+
     # METADATA — read README path from pyproject if specified.
     readme_rel = project.get("readme")
     readme_path = repo_root / readme_rel if isinstance(readme_rel, str) else None
-    metadata_text = "\n".join(metadata_2_1_lines(project, readme_path)) + "\n"
+    metadata_text = "\n".join(
+        metadata_lines(project, readme_path, license_files)) + "\n"
     (di / "METADATA").write_text(metadata_text, encoding="utf-8")
 
     # WHEEL — PEP 427.
@@ -259,11 +293,6 @@ def write_dist_info(
         f"Tag: {tag}\n",
         encoding="utf-8",
     )
-
-    # LICENSE — if present at repo root.
-    license_src = repo_root / "LICENSE"
-    if license_src.exists():
-        shutil.copyfile(license_src, di / "LICENSE")
 
     return di
 
@@ -353,7 +382,7 @@ def main() -> int:
         #    cross-builds).
         plat = args.plat_tag or platform_tag()
         if not args.plat_tag and sys.platform == "darwin":
-            plat = retag_for_macos_cross_build(plat, ext)
+            plat = retag_for_macos(plat, ext)
         tag = f"{python_tag()}-{abi_tag()}-{plat}"
         print(f"wheel tag: {tag}")
 

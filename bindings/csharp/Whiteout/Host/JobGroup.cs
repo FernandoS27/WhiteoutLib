@@ -42,7 +42,7 @@ public sealed class JobGroup : WhiteoutHandle
     }
 
 
-    /// <summary>Java's Object.wait() is final so the generated wrapper would fail to compile; expose as await(). Block until all pending jobs in the group are completed.</summary>
+    /// <summary>Block until all pending jobs in the group are completed.</summary>
     public void Await()
     {
         NativeMethods.whiteout_host_JobGroup_await(DangerousGet());

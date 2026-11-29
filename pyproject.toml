@@ -20,8 +20,8 @@
 
 [build-system]
 requires = [
-    "scikit-build-core>=0.10",
-    "pybind11>=2.10",
+    "scikit-build-core>=0.11",  # license-files (PEP 639)
+    "pybind11>=3.0",          # release_gil_before_calling_cpp_dtor
     "libclang>=14",          # codegen reads C++ headers via libclang
 ]
 build-backend = "scikit_build_core.build"
@@ -31,8 +31,9 @@ name = "whiteout"
 version = "0.1.0"
 description = "Pure-C++ parsers/writers for Blizzard model and texture formats (MDX, M2, M3, BLP, DDS, PNG, JPEG, BMP, TGA), with a numpy-friendly Python surface."
 readme = "bindings/python/README.md"
-requires-python = ">=3.9"
+requires-python = ">=3.10"   # find_package(Python 3.10)
 license = "BSD-3-Clause"
+license-files = ["LICENSE", "THIRD-PARTY-NOTICES.md"]
 authors = [
     { name = "Fernando Sahmkow", email = "fsahmkow27@gmail.com" },
 ]
@@ -40,12 +41,12 @@ keywords = ["wow", "warcraft", "starcraft", "mdx", "m2", "m3", "blp", "models", 
 classifiers = [
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3 :: Only",
-    "Programming Language :: Python :: 3.9",
     "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
     "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3.15",
     "Programming Language :: C++",
     "Topic :: Multimedia :: Graphics",
     "Topic :: Games/Entertainment",
@@ -57,8 +58,8 @@ dependencies = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/Sahmkow/WhiteoutLib"
-Issues   = "https://github.com/Sahmkow/WhiteoutLib/issues"
+Homepage = "https://github.com/FernandoS27/WhiteoutLib"
+Issues   = "https://github.com/FernandoS27/WhiteoutLib/issues"
 
 
 # ── scikit-build-core: drive the existing CMakeLists ─────────────────────
@@ -70,11 +71,15 @@ cmake.source-dir = "."
 build.targets    = ["whiteout"]
 cmake.args = [
     "-DWHITEOUT_BUILD_PYTHON_BINDINGS=ON",
-    "-DWHITEOUT_ENABLE_CASC=OFF",
+    "-DWHITEOUT_ENABLE_CASC=ON",
     "-DWHITEOUT_ENABLE_MPQ=ON",
     "-DWHITEOUT_BUILD_EXAMPLES=OFF",
     "-DWHITEOUT_BUILD_TESTS=OFF",
     "-DWHITEOUT_BUILD_PYTHON_WHEEL=ON",  # toggles the install() rules
+    # Only the module and its stubs belong in a wheel, not headers and libs.
+    "-DWHITEOUT_INSTALL=OFF",
+    # A newer compiler's warnings must not fail a source install.
+    "-DWHITEOUT_WARNINGS_AS_ERRORS=OFF",
 ]
 build.verbose = false
 logging.level = "INFO"
@@ -104,6 +109,10 @@ sdist.exclude = [
     "build-*",
     "build-*/**",
     "*.log",
+    # CI's package job downloads the other jobs' binaries into the checkout.
+    "_dl",
+    "_dl/**",
+    "*.env",
     "packages",
     "packages/**",
     "tests",
@@ -145,24 +154,22 @@ sdist.exclude = [
 
 [tool.cibuildwheel]
 build = [
-    "cp39-*", "cp310-*", "cp311-*", "cp312-*", "cp313-*", "cp314-*",
+    "cp310-*", "cp311-*", "cp312-*", "cp313-*", "cp314-*", "cp315-*",
 ]
-# PyPy and musllinux are skipped — they'd need separate libclang wheels and
-# the audience is small. Add later if requested.
-skip = [
-    "pp*",
-    "*-musllinux_*",
-    "cp36-*", "cp37-*", "cp38-*",
-]
+# musllinux is skipped — it'd need separate libclang wheels and the audience
+# is small. Add later if requested.
+skip = ["*-musllinux_*"]
 build-frontend = "build"
 test-command   = 'python -c "import whiteout; print(whiteout.__file__); v=whiteout.Vector3f(1,2,3); assert repr(v)==\"Vector3f(x=1, y=2, z=3)\""'
 
 [tool.cibuildwheel.linux]
 archs = ["x86_64", "aarch64"]
-# manylinux_2_28 ships GCC 12 (C++20), libclang available.
+# manylinux_2_28 ships a C++20 GCC, libclang available.
 manylinux-x86_64-image = "manylinux_2_28"
 manylinux-aarch64-image = "manylinux_2_28"
-before-all = "yum install -y cmake clang clang-devel"
+before-all = "yum install -y cmake clang clang-devel libcurl-devel"
+# Load libcurl at run time: linked, auditwheel would bundle it and its TLS stack.
+environment = { CMAKE_ARGS = "-DWHITEOUT_CURL_DLOPEN=ON" }
 
 [tool.cibuildwheel.macos]
 archs = ["x86_64", "arm64"]

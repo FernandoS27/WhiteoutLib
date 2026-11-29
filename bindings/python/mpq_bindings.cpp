@@ -74,7 +74,7 @@ void bind_mpq(py::module_& m) {
         .def(py::init<>())
         .def(py::init([](whiteout::u16 format_version, whiteout::u32 hash_table_entries, whiteout::u32 block_table_entries, whiteout::u32 sector_size, whiteout::u64 archive_size) {
             return whiteout::storages::mpq::ArchiveInfo{format_version, hash_table_entries, block_table_entries, sector_size, archive_size};
-        }), py::arg("format_version"), py::arg("hash_table_entries"), py::arg("block_table_entries"), py::arg("sector_size"), py::arg("archive_size"))
+        }), py::arg("format_version") = whiteout::storages::mpq::ArchiveInfo{}.formatVersion, py::arg("hash_table_entries") = whiteout::storages::mpq::ArchiveInfo{}.hashTableEntries, py::arg("block_table_entries") = whiteout::storages::mpq::ArchiveInfo{}.blockTableEntries, py::arg("sector_size") = whiteout::storages::mpq::ArchiveInfo{}.sectorSize, py::arg("archive_size") = whiteout::storages::mpq::ArchiveInfo{}.archiveSize)
         .def("__repr__", [](const whiteout::storages::mpq::ArchiveInfo& self) {
             std::ostringstream oss;
             oss << "ArchiveInfo(";
@@ -96,7 +96,7 @@ void bind_mpq(py::module_& m) {
         .def(py::init<>())
         .def(py::init([](whiteout::storages::mpq::Compression compression, whiteout::u16 locale, bool encrypt, bool single_unit) {
             return whiteout::storages::mpq::WriteOptions{compression, locale, encrypt, single_unit};
-        }), py::arg("compression"), py::arg("locale"), py::arg("encrypt"), py::arg("single_unit"))
+        }), py::arg("compression") = whiteout::storages::mpq::WriteOptions{}.compression, py::arg("locale") = whiteout::storages::mpq::WriteOptions{}.locale, py::arg("encrypt") = whiteout::storages::mpq::WriteOptions{}.encrypt, py::arg("single_unit") = whiteout::storages::mpq::WriteOptions{}.singleUnit)
         .def("__repr__", [](const whiteout::storages::mpq::WriteOptions& self) {
             std::ostringstream oss;
             oss << "WriteOptions(";
@@ -116,7 +116,7 @@ void bind_mpq(py::module_& m) {
         .def(py::init<>())
         .def(py::init([](whiteout::storages::mpq::FormatVersion version, whiteout::u32 hash_table_size, whiteout::u16 sector_size_shift, bool file_hashes) {
             return whiteout::storages::mpq::CreateOptions{version, hash_table_size, sector_size_shift, file_hashes};
-        }), py::arg("version"), py::arg("hash_table_size"), py::arg("sector_size_shift"), py::arg("file_hashes"))
+        }), py::arg("version") = whiteout::storages::mpq::CreateOptions{}.version, py::arg("hash_table_size") = whiteout::storages::mpq::CreateOptions{}.hashTableSize, py::arg("sector_size_shift") = whiteout::storages::mpq::CreateOptions{}.sectorSizeShift, py::arg("file_hashes") = whiteout::storages::mpq::CreateOptions{}.fileHashes)
         .def("__repr__", [](const whiteout::storages::mpq::CreateOptions& self) {
             std::ostringstream oss;
             oss << "CreateOptions(";

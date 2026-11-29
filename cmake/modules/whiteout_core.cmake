@@ -61,10 +61,18 @@ elseif(NOT EMSCRIPTEN)
     # should provide their own HttpHandler implementation.
     option(WHITEOUT_ENABLE_CURL_HTTP
         "Enable libcurl backend for SimpleHttpHandler on non-Windows hosts" ON)
+    option(WHITEOUT_CURL_DLOPEN
+        "Load libcurl at run time instead of linking it (for distributed binaries)" OFF)
     if(WHITEOUT_ENABLE_CURL_HTTP)
         find_package(CURL)
         if(CURL_FOUND)
-            list(APPEND _whiteout_core_private_link CURL::libcurl)
+            if(WHITEOUT_CURL_DLOPEN)
+                # Only the headers are needed to build.
+                list(APPEND _whiteout_core_private_link ${CMAKE_DL_LIBS})
+                list(APPEND _whiteout_core_private_define WHITEOUT_CURL_DLOPEN=1)
+            else()
+                list(APPEND _whiteout_core_private_link CURL::libcurl)
+            endif()
             list(APPEND _whiteout_core_private_define WHITEOUT_HAVE_CURL=1)
             message(STATUS "WhiteoutLib: SimpleHttpHandler using libcurl ${CURL_VERSION_STRING}")
         else()
@@ -82,3 +90,8 @@ whiteout_add_module(whiteout_core
     PUBLIC_LINK ${_whiteout_core_public_link}
     PRIVATE_LINK ${_whiteout_core_private_link}
     PRIVATE_DEFINE ${_whiteout_core_private_define})
+
+# Not linking CURL::libcurl, so its headers need naming.
+if(WHITEOUT_CURL_DLOPEN AND CURL_FOUND)
+    target_include_directories(whiteout_core PRIVATE ${CURL_INCLUDE_DIRS})
+endif()

@@ -25,6 +25,11 @@ option(WHITEOUT_BUILD_C_STATIC
        "Also build whiteout_c as a static library (whiteout_c_static). Rust links this by default." OFF)
 option(WHITEOUT_BUILD_JNI_BINDINGS
     "Build the Java JNI bridge (whiteout_jni) for callback-direction interop" OFF)
+# For distributed Linux binaries: the shared bindings must not ask for the build
+# host's newer libstdc++. libgcc stays shared: linked statically it needs glibc
+# 2.35 (_dl_find_object).
+option(WHITEOUT_STATIC_STDCXX
+    "Link libstdc++ statically into the shared binding libraries" OFF)
 option(WHITEOUT_ENABLE_CLANG_TIDY "Run clang-tidy on whiteout sources during build" OFF)
 option(WHITEOUT_USE_ZLIBNG
     "Use zlib-ng for the DEFLATE codec instead of the built-in implementation" OFF)

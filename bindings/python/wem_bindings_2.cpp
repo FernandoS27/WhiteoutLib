@@ -288,10 +288,10 @@ A Reforged (HD) model uses all four of Warcraft III's model shaders — SD and S
 
 Order is insertion order and is stable, because a recorded expected-loss list is diffed literally. Nothing here iterates an unordered container.)doc")
         .def(py::init<>())
-        .def("add", &whiteout::models::wem::Diagnostics::add, py::arg("severity"), py::arg("code"), py::arg("message"), py::arg("where") = whiteout::models::wem::ElementRef{}, py::arg("profile") = whiteout::models::wem::ProfileId{})
-        .def("info", &whiteout::models::wem::Diagnostics::info, py::arg("code"), py::arg("message"), py::arg("where") = whiteout::models::wem::ElementRef{}, py::arg("profile") = whiteout::models::wem::ProfileId{})
-        .def("warn", &whiteout::models::wem::Diagnostics::warn, py::arg("code"), py::arg("message"), py::arg("where") = whiteout::models::wem::ElementRef{}, py::arg("profile") = whiteout::models::wem::ProfileId{})
-        .def("error", &whiteout::models::wem::Diagnostics::error, py::arg("code"), py::arg("message"), py::arg("where") = whiteout::models::wem::ElementRef{}, py::arg("profile") = whiteout::models::wem::ProfileId{})
+        .def("add", &whiteout::models::wem::Diagnostics::add, py::arg("severity"), py::arg("code"), py::arg("message"), py::arg("where") = whiteout::models::wem::ElementRef{}, py::arg("profile") = whiteout::models::wem::ProfileId::Count)
+        .def("info", &whiteout::models::wem::Diagnostics::info, py::arg("code"), py::arg("message"), py::arg("where") = whiteout::models::wem::ElementRef{}, py::arg("profile") = whiteout::models::wem::ProfileId::Count)
+        .def("warn", &whiteout::models::wem::Diagnostics::warn, py::arg("code"), py::arg("message"), py::arg("where") = whiteout::models::wem::ElementRef{}, py::arg("profile") = whiteout::models::wem::ProfileId::Count)
+        .def("error", &whiteout::models::wem::Diagnostics::error, py::arg("code"), py::arg("message"), py::arg("where") = whiteout::models::wem::ElementRef{}, py::arg("profile") = whiteout::models::wem::ProfileId::Count)
         .def("append", &whiteout::models::wem::Diagnostics::append, py::arg("other"), R"doc(Append another report, preserving its order after this one's.)doc")
         .def("has_errors", &whiteout::models::wem::Diagnostics::hasErrors)
         .def("empty", &whiteout::models::wem::Diagnostics::empty)
@@ -557,7 +557,7 @@ The vertex is left sorted heaviest first, with ties by bone, which is the order 
                 self.remapVertices(remap, newCount);
             }, py::arg("remap"), py::arg("newCount"), R"doc(Rebuilds through a `GarbageCollection` table; `remap[old] == kInvalidId` drops the vertex.)doc")
         .def("normalize", &whiteout::models::wem::geom::SkinBinding::normalize, R"doc(Scales each vertex's weights to sum to 1. Vertices with no influence, or with a total of zero, are left alone.)doc")
-        .def("is_normalized", &whiteout::models::wem::geom::SkinBinding::isNormalized, py::arg("tolerance") = whiteout::f32{}, R"doc(True when every skinned vertex's weights sum to 1 within @p tolerance.)doc")
+        .def("is_normalized", &whiteout::models::wem::geom::SkinBinding::isNormalized, py::arg("tolerance") = static_cast<whiteout::f32>(1e-4f), R"doc(True when every skinned vertex's weights sum to 1 within @p tolerance.)doc")
         .def("sort_by_weight", &whiteout::models::wem::geom::SkinBinding::sortByWeight, R"doc(Sorts each vertex's influences by descending weight — the documented order, which import must establish and edits must preserve.)doc")
     ;
 

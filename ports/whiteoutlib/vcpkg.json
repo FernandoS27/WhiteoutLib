@@ -2,7 +2,7 @@
     "name": "whiteoutlib",
     "version": "1.0.0",
     "description": "C++20 library for parsing & writing Blizzard model and texture formats (MDX, M2, M3, BLP, DDS, …), plus CASC and MPQ storage backends.",
-    "homepage": "https://github.com/fsahmkow/WhiteoutLib",
+    "homepage": "https://github.com/FernandoS27/WhiteoutLib",
     "license": "BSD-3-Clause",
     "supports": "!uwp",
     "default-features": [

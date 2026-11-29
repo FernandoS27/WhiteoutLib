@@ -81,7 +81,7 @@ public final class JobGroup implements AutoCloseable {
     }
 
     /**
-     * Java's Object.wait() is final so the generated wrapper would fail to compile; expose as await(). Block until all pending jobs in the group are completed.
+     * Block until all pending jobs in the group are completed.
      */
     public void await() {
         NativeCommon.invokeNative(Native.whiteout_host_JobGroup_await, handle);

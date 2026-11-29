@@ -53,6 +53,11 @@ void vecToArray(std::array<T, N>& a, const std::vector<T>& v) {
 EMSCRIPTEN_BINDINGS(mdx) {
     using namespace emscripten;
 
+    // ── Sentinel constants ───────────────────────────────────────────────
+    constant("MdxNoGlobalSequence", static_cast<whiteout::u32>(whiteout::mdx::Track<whiteout::f32>::kNoGlobalSequence));
+    constant("MdxNoParent", static_cast<whiteout::u32>(whiteout::mdx::Node::NO_PARENT));
+    constant("MdxMultipleGeosets", static_cast<whiteout::u32>(whiteout::mdx::Bone::MULTIPLE_GEOSETS));
+
     // ── Enums ────────────────────────────────────────────────────────────
     enum_<whiteout::mdx::InterpolationType>("MdxInterpolationType")
         .value("None", whiteout::mdx::InterpolationType::None)

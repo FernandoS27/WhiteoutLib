@@ -289,7 +289,7 @@ void bind_wem_4(py::module_& m) {
         .def_readwrite("reach", &whiteout::models::wem::ClothRecipe::reach, R"doc(How far a drawn point may be from the cage and still follow it, as a share of the cloth's size (Blizzard's *Max Influence Distance*).)doc")
         .def_readwrite("pins_by_hand", &whiteout::models::wem::ClothRecipe::pinsByHand, R"doc(Painted pins win over the rule when the cloth is remade.)doc")
         .def_readwrite("bake_into", &whiteout::models::wem::ClothRecipe::bakeInto)
-        .def_readwrite("from", &whiteout::models::wem::ClothRecipe::from, R"doc(Each bound section's section of origin, in `Cloth::bindings` order: where *Delete cloth* merges its faces back.)doc")
+        .def_readwrite("from_", &whiteout::models::wem::ClothRecipe::from, R"doc(Each bound section's section of origin, in `Cloth::bindings` order: where *Delete cloth* merges its faces back.)doc")
         .def_readwrite("cage_from", &whiteout::models::wem::ClothRecipe::cageFrom, R"doc(*From other faces*: the section the cage's faces came from, where they go back; `kInvalidIndex` for a cage the editor built.)doc")
     ;
 

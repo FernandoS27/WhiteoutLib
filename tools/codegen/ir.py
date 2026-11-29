@@ -62,6 +62,9 @@ class BindMethodParam:
     name: str
     type: TypeRef
     has_default: bool = False
+    # The default as written in the header ("1", "ProfileId::Count"); '' when
+    # there is none.
+    default_expr: str = ''
     # Raw C++ argument type spelling (preserves const/ref qualifiers).
     # Used when the emit-side needs the full signature: ctor parameter
     # types (`Storage&`), `py::overload_cast` disambiguation, etc.
@@ -194,6 +197,10 @@ class BindClass:
     # for classes that are only constructed via static factory methods
     # (move-only types like `mpq::Storage`). Set via `@bind no_default_ctor`.
     no_default_ctor: bool = False
+    # If True, the destructor waits on threads that call back into the host
+    # language, so a binding with an interpreter lock releases it there. Set
+    # via `@bind release_gil_on_destroy`.
+    release_gil_on_destroy: bool = False
     # If True, the class has a deleted copy constructor and can only be
     # produced by-value via move. WASM/Embind needs explicit `val(std::move(...))`
     # for these so the binding doesn't try to invoke the absent copy.

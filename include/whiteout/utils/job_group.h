@@ -47,9 +47,11 @@ public:
     /// @note done() calls must be balanced with prior add() calls.
     void done();
 
-    /// @bind rename=await — Java's Object.wait() is final so the
-    /// generated wrapper would fail to compile; expose as await().
+    // `rename=await`: Java's Object.wait() is final, so its wrapper cannot
+    // take the name. `release_gil`: done() may come from the host language.
+
     /// Block until all pending jobs in the group are completed.
+    /// @bind rename=await, release_gil
     void wait();
 
     /// Check whether the group has no pending jobs.

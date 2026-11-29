@@ -14,7 +14,8 @@ if(@WHITEOUT_USE_ZLIBNG@)
     find_dependency(zlib-ng CONFIG)
 endif()
 
-if(@CURL_FOUND@)
+# A build that loads libcurl at run time does not link it.
+if("@CURL_FOUND@" AND NOT "@WHITEOUT_CURL_DLOPEN@")
     find_dependency(CURL)
 endif()
 

@@ -113,6 +113,11 @@ if [ "$(uname -s)" = "Darwin" ]; then
         -DCMAKE_OSX_DEPLOYMENT_TARGET="${WHITEOUT_OSX_DEPLOYMENT_TARGET:-11.0}"
     )
 fi
+# The Linux binaries ship to other distributions: load libcurl at run time, and
+# keep this host's newer libstdc++ out of what they require.
+if [ "$(uname -s)" = "Linux" ]; then
+    cmake_platform_args+=(-DWHITEOUT_CURL_DLOPEN=ON -DWHITEOUT_STATIC_STDCXX=ON)
+fi
 
 # Ninja when there is one (CI pip-installs it beside the Python it picked):
 # Makefiles build each library before starting the next, which idles the

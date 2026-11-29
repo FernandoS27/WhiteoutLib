@@ -2,7 +2,7 @@
 
 A minimal Vite + TypeScript app that converts Warcraft III models between
 binary `.mdx` and text `.mdl`, entirely client-side via the
-[WhiteoutLib](https://github.com/FernandoSahmkow/WhiteoutLib) WASM bindings.
+[WhiteoutLib](https://github.com/FernandoS27/WhiteoutLib) WASM bindings.
 
 Drop a file → pick the MDL dialect → download the result. Nothing leaves
 the browser.

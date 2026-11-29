@@ -13,6 +13,7 @@
 #include <span>
 #include <stdexcept>
 #include <string>
+#include <thread>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -85,6 +86,23 @@ private:
 
 py::bytes vecToPyBytes(const std::vector<u8>& v) {
     return py::bytes(reinterpret_cast<const char*>(v.data()), v.size());
+}
+
+// A completion callback may run on the handler's own thread, where a Python
+// exception has nowhere to go and would abort the process. There it is
+// reported as Python reports one from a destructor; on the calling thread it
+// still reaches the caller.
+interfaces::HttpCallback guarded(interfaces::HttpCallback callback) {
+    const auto caller = std::this_thread::get_id();
+    return [callback = std::move(callback), caller](interfaces::HttpResponse response) {
+        try {
+            callback(std::move(response));
+        } catch (py::error_already_set& e) {
+            if (std::this_thread::get_id() == caller) throw;
+            py::gil_scoped_acquire gil;
+            e.discard_as_unraisable("HttpHandler completion callback");
+        }
+    };
 }
 
 // ── HttpHandler trampoline — lets Python users subclass HttpHandler ──────
@@ -196,13 +214,13 @@ void bind_supplementary(py::module_& m) {
         .def("get_async",
              [](interfaces::HttpHandler& self, const std::string& url,
                 interfaces::HttpCallback cb) {
-                 self.getAsync(url, std::move(cb));
+                 self.getAsync(url, guarded(std::move(cb)));
              },
              py::arg("url"), py::arg("complete"))
         .def("get_range_async",
              [](interfaces::HttpHandler& self, const std::string& url,
                 u64 start, u64 end, interfaces::HttpCallback cb) {
-                 self.getRangeAsync(url, start, end, std::move(cb));
+                 self.getRangeAsync(url, start, end, guarded(std::move(cb)));
              },
              py::arg("url"), py::arg("start"), py::arg("end"),
              py::arg("complete"));

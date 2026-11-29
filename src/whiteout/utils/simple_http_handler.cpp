@@ -291,6 +291,9 @@ void SimpleHttpHandler::getRangeAsync(const std::string& url, u64 start, u64 end
 // ── libcurl backend (Linux, macOS, BSD, …) ───────────────────────────
 
 #include <curl/curl.h>
+#if defined(WHITEOUT_CURL_DLOPEN)
+#include <dlfcn.h>
+#endif
 
 #include <atomic>
 #include <condition_variable>
@@ -299,11 +302,70 @@ void SimpleHttpHandler::getRangeAsync(const std::string& url, u64 start, u64 end
 #include <mutex>
 #include <string>
 #include <thread>
+#include <type_traits>
 #include <vector>
 
 namespace whiteout::utils {
 
 namespace {
+
+// The libcurl functions this backend calls.
+struct CurlApi {
+    decltype(&curl_global_init) globalInit;
+    decltype(&curl_global_cleanup) globalCleanup;
+    decltype(&curl_easy_init) easyInit;
+    decltype(&curl_easy_cleanup) easyCleanup;
+    decltype(&curl_easy_reset) easyReset;
+    decltype(&curl_easy_setopt) easySetopt;
+    decltype(&curl_easy_perform) easyPerform;
+    decltype(&curl_easy_getinfo) easyGetinfo;
+    decltype(&curl_easy_strerror) easyStrerror;
+};
+
+#if defined(WHITEOUT_CURL_DLOPEN)
+// Looked up by name, so the binary loads on a machine without libcurl and runs
+// with whichever build of it the distribution installs.
+const CurlApi* loadCurlApi() {
+    void* lib = nullptr;
+    for (const char* name : {"libcurl.so.4", "libcurl-gnutls.so.4", "libcurl.4.dylib"}) {
+        lib = dlopen(name, RTLD_NOW | RTLD_LOCAL);
+        if (lib)
+            break;
+    }
+    if (!lib)
+        return nullptr;
+
+    static CurlApi api;
+    bool complete = true;
+    const auto find = [&](auto& function, const char* symbol) {
+        function = reinterpret_cast<std::remove_reference_t<decltype(function)>>(dlsym(lib, symbol));
+        complete = complete && function != nullptr;
+    };
+    find(api.globalInit, "curl_global_init");
+    find(api.globalCleanup, "curl_global_cleanup");
+    find(api.easyInit, "curl_easy_init");
+    find(api.easyCleanup, "curl_easy_cleanup");
+    find(api.easyReset, "curl_easy_reset");
+    find(api.easySetopt, "curl_easy_setopt");
+    find(api.easyPerform, "curl_easy_perform");
+    find(api.easyGetinfo, "curl_easy_getinfo");
+    find(api.easyStrerror, "curl_easy_strerror");
+    return complete ? &api : nullptr;
+}
+#else
+const CurlApi* loadCurlApi() {
+    static const CurlApi api{&curl_global_init,   &curl_global_cleanup, &curl_easy_init,
+                             &curl_easy_cleanup,  &curl_easy_reset,     &curl_easy_setopt,
+                             &curl_easy_perform,  &curl_easy_getinfo,   &curl_easy_strerror};
+    return &api;
+}
+#endif
+
+// Null when libcurl cannot be loaded.
+const CurlApi* curlApi() {
+    static const CurlApi* const api = loadCurlApi();
+    return api;
+}
 
 // Lazily one-shot-init libcurl.  curl_global_init touches process-wide state
 // (TLS engine, signal handlers, etc.) and is not safe to call concurrently;
@@ -311,8 +373,10 @@ namespace {
 std::once_flag g_curl_init_flag;
 void ensureCurlInit() {
     std::call_once(g_curl_init_flag, [] {
-        curl_global_init(CURL_GLOBAL_DEFAULT);
-        std::atexit([] { curl_global_cleanup(); });
+        if (const CurlApi* api = curlApi()) {
+            api->globalInit(CURL_GLOBAL_DEFAULT);
+            std::atexit([] { curlApi()->globalCleanup(); });
+        }
     });
 }
 
@@ -373,7 +437,8 @@ struct SimpleHttpHandler::Impl {
         // cache across curl_easy_perform calls on the same handle, so we
         // get keep-alive for free without sharing handles across threads
         // (which is not safe).
-        CURL* curl = curl_easy_init();
+        const CurlApi* api = curlApi();
+        CURL* curl = api ? api->easyInit() : nullptr;
         if (!curl) {
             // Drain pending jobs with a clear error so callers don't hang.
             while (true) {
@@ -389,7 +454,8 @@ struct SimpleHttpHandler::Impl {
                     queue.pop_front();
                 }
                 interfaces::HttpResponse resp;
-                resp.error = "libcurl: curl_easy_init failed";
+                resp.error = api ? "libcurl: curl_easy_init failed"
+                                 : "libcurl: not installed on this system";
                 job.callback(std::move(resp));
             }
         }
@@ -401,7 +467,7 @@ struct SimpleHttpHandler::Impl {
                 cv.wait(lk,
                         [&] { return shutdown.load(std::memory_order_relaxed) || !queue.empty(); });
                 if (shutdown.load(std::memory_order_relaxed) && queue.empty()) {
-                    curl_easy_cleanup(curl);
+                    api->easyCleanup(curl);
                     return;
                 }
                 job = std::move(queue.front());
@@ -414,38 +480,41 @@ struct SimpleHttpHandler::Impl {
     void executeJob(CURL* curl, HttpJob job) {
         interfaces::HttpResponse resp;
 
-        // Wipe per-request options but keep the connection cache.
-        curl_easy_reset(curl);
+        // Only a worker holding a handle gets here, so the library is loaded.
+        const CurlApi& api = *curlApi();
 
-        curl_easy_setopt(curl, CURLOPT_URL, job.url.c_str());
-        curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 1L);
-        curl_easy_setopt(curl, CURLOPT_USERAGENT, "WhiteoutLib/1.0");
+        // Wipe per-request options but keep the connection cache.
+        api.easyReset(curl);
+
+        api.easySetopt(curl, CURLOPT_URL, job.url.c_str());
+        api.easySetopt(curl, CURLOPT_FOLLOWLOCATION, 1L);
+        api.easySetopt(curl, CURLOPT_USERAGENT, "WhiteoutLib/1.0");
         // NOSIGNAL: libcurl's default DNS resolver uses SIGALRM for timeouts
         // and is not thread-safe under that mode.  Disabling signals forces
         // the threaded resolver path (built in by default on modern libcurl).
-        curl_easy_setopt(curl, CURLOPT_NOSIGNAL, 1L);
-        curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT_MS, 15000L);
-        curl_easy_setopt(curl, CURLOPT_TIMEOUT_MS, 60000L);
-        curl_easy_setopt(curl, CURLOPT_HTTP_VERSION, static_cast<long>(CURL_HTTP_VERSION_2TLS));
-        curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, &writeCb);
-        curl_easy_setopt(curl, CURLOPT_WRITEDATA, &resp.body);
+        api.easySetopt(curl, CURLOPT_NOSIGNAL, 1L);
+        api.easySetopt(curl, CURLOPT_CONNECTTIMEOUT_MS, 15000L);
+        api.easySetopt(curl, CURLOPT_TIMEOUT_MS, 60000L);
+        api.easySetopt(curl, CURLOPT_HTTP_VERSION, static_cast<long>(CURL_HTTP_VERSION_2TLS));
+        api.easySetopt(curl, CURLOPT_WRITEFUNCTION, &writeCb);
+        api.easySetopt(curl, CURLOPT_WRITEDATA, &resp.body);
 
         std::string rangeStr;
         if (job.rangeRequest) {
             rangeStr = std::to_string(job.rangeStart) + "-" + std::to_string(job.rangeEnd);
-            curl_easy_setopt(curl, CURLOPT_RANGE, rangeStr.c_str());
+            api.easySetopt(curl, CURLOPT_RANGE, rangeStr.c_str());
         }
 
-        const CURLcode rc = curl_easy_perform(curl);
+        const CURLcode rc = api.easyPerform(curl);
         if (rc != CURLE_OK) {
             resp.body.clear();
-            resp.error = std::string("libcurl: ") + curl_easy_strerror(rc);
+            resp.error = std::string("libcurl: ") + api.easyStrerror(rc);
             job.callback(std::move(resp));
             return;
         }
 
         long code = 0;
-        curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &code);
+        api.easyGetinfo(curl, CURLINFO_RESPONSE_CODE, &code);
         resp.statusCode = static_cast<i32>(code);
 
         job.callback(std::move(resp));
