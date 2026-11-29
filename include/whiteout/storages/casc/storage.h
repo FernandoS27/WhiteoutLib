@@ -64,6 +64,7 @@ class StorageWritable;
  * @see StorageWritable for write + persist operations.
  */
 /// @bind methods, move_only, no_default_ctor, js_name=CascStorage
+/// @bind release_gil, release_gil_on_destroy
 class Storage {
 public:
     /// Destructor (defined in .cpp for incomplete type).

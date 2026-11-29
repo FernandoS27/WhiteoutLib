@@ -265,7 +265,9 @@ void WoWFileSystem::scanBones() {
     if (!m_pathFs || m_baseStem.empty()) {
         return;
     }
-    while (m_pathFs->fileExists(buildBonePath(m_boneCount))) {
+    // Bounded: a file system that answers yes to any name would never stop it.
+    constexpr u32 kMaxBoneSiblings = 4096;
+    while (m_boneCount < kMaxBoneSiblings && m_pathFs->fileExists(buildBonePath(m_boneCount))) {
         ++m_boneCount;
     }
 }

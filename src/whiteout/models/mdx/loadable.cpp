@@ -5,6 +5,8 @@
 #include <whiteout/models/mdx/prune.h>
 #include <whiteout/models/mdx/track_walk.h>
 
+#include "../../common/text.h"
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -22,7 +24,7 @@ constexpr u32 kNoGlobalSequence = Track<f32>::kNoGlobalSequence;
 constexpr u32 kNone = 0xFFFFFFFFu;
 
 std::string TagText(u32 tag) {
-    return std::string(reinterpret_cast<const char*>(&tag), 4);
+    return text::Printable(std::string(reinterpret_cast<const char*>(&tag), 4));
 }
 
 /// Whether every float of @p value is a number. A key's value is a float, a

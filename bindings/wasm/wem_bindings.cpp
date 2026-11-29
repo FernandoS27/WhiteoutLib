@@ -1725,6 +1725,12 @@ EMSCRIPTEN_BINDINGS(wem) {
         .property("endOffset", &whiteout::models::wem::Sc2RibbonSplinePoint::endOffset)
     ;
 
+    class_<whiteout::models::wem::Sc2SplineNorms>("WemSc2SplineNorms")
+        .constructor<>()
+        .property("emissionVector", &whiteout::models::wem::Sc2SplineNorms::emissionVector)
+        .property("velocity", &whiteout::models::wem::Sc2SplineNorms::velocity)
+    ;
+
     class_<whiteout::models::wem::Sc2RibbonEmitterPayload>("WemSc2RibbonEmitterPayload")
         .constructor<>()
         .property("materialSlot", &whiteout::models::wem::Sc2RibbonEmitterPayload::materialSlot)

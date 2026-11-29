@@ -98,7 +98,7 @@ public final class TrackVector3f implements AutoCloseable {
         NativeCommon.invokeNative(Native.whiteout_mdx_MdxTrackVector3f_set_keyCount, handle, value);
     }
     /**
-     * Keyframe timestamps (in frames)
+     * Keyframe times, in milliseconds (see `keyTime`)
      * @return the timestamps field of this MdxTrackVector3f.
      */
     public int getTimestampsCount() {

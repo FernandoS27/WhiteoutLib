@@ -51,7 +51,7 @@ public sealed class RevoluteJoint : WhiteoutHandle
     }
 
 
-    /// <summary>REV2</summary>
+    /// <summary>REV2; the upgrader's value for a REVJ</summary>
     public float MotorFrequencyHz
     {
         get => NativeMethods.whiteout_m2_M2RevoluteJoint_get_motorFrequencyHz(DangerousGet());

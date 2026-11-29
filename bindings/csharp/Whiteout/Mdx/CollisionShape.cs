@@ -29,7 +29,7 @@ public sealed class CollisionShape : WhiteoutHandle
     }
 
 
-    /// <summary>Shape vertices (box only)</summary>
+    /// <summary>Shape vertices (see the type list above)</summary>
     public unsafe ReadOnlySpan<Vector3f> Vertices
     {
         get

@@ -113,7 +113,7 @@ public final class RevoluteJoint implements AutoCloseable {
         handle.set(ValueLayout.JAVA_INT, 108L, value);
     }
     /**
-     * REV2
+     * REV2; the upgrader's value for a REVJ
      * @return the motorFrequencyHz field of this M2RevoluteJoint.
      */
     public float getMotorFrequencyHz() {

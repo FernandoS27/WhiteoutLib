@@ -643,13 +643,13 @@ The Parser reads binary M3 files and converts them into the Model structure. It 
 
 Uses the PImpl (Pointer to Implementation) idiom to hide implementation details.)doc")
         .def(py::init<>())
-        .def("parse", py::overload_cast<const std::string&>(&whiteout::m3::Parser::parse), py::arg("filePath"), R"doc(Parse an M3 file from disk @param filePath Path to the M3 file @return Parsed M3 model data @throws std::runtime_error If file cannot be opened or parsing fails in strict mode)doc")
         .def("parse",
             [](whiteout::m3::Parser& self, py::bytes __py_bytes_0) {
                 std::string __s_0 = __py_bytes_0;
                 std::span<const whiteout::u8> buffer(reinterpret_cast<const whiteout::u8*>(__s_0.data()), __s_0.size());
                 return self.parse(buffer);
             }, py::arg("buffer"), R"doc(Parse an M3 file from memory buffer @param buffer Memory buffer containing M3 data @return Parsed M3 model data @throws std::runtime_error If parsing fails in strict mode)doc")
+        .def("parse", py::overload_cast<const std::string&>(&whiteout::m3::Parser::parse), py::arg("filePath"), R"doc(Parse an M3 file from disk @param filePath Path to the M3 file @return Parsed M3 model data @throws std::runtime_error If file cannot be opened or parsing fails in strict mode)doc")
         .def("has_issues", &whiteout::m3::Parser::hasIssues, R"doc(Check if parsing encountered any issues @return True if there were warnings or recoverable errors)doc")
         .def("get_issues", &whiteout::m3::Parser::getIssues, R"doc(Get list of issues encountered during parsing @return Vector of issue description strings)doc")
     ;

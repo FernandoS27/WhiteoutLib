@@ -20,6 +20,18 @@
 namespace whiteout {
 namespace text {
 
+/// @p raw with every byte that is not printable ASCII as `?`. A tag read from a
+/// file goes into an issue message through this: the bindings hand messages to
+/// languages that refuse invalid UTF-8.
+inline std::string Printable(std::string raw) {
+    for (char& c : raw) {
+        if (c < 0x20 || c > 0x7E) {
+            c = '?';
+        }
+    }
+    return raw;
+}
+
 inline bool IsSpace(char c) {
     return c == ' ' || c == '\t' || c == '\r' || c == '\n' || c == '\f' || c == '\v';
 }

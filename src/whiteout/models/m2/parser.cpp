@@ -3,6 +3,7 @@
 #include <whiteout/models/m2/sequence_loader.h>
 #include "../../common/binary_reader.h"
 #include "../../common/streams.h"
+#include "../../common/text.h"
 #include "binary_parse_visitor.h"
 #include "chunk_parser.h"
 #include "sequence_loader_internal.h"
@@ -30,7 +31,8 @@ public:
     void parseModel(std::shared_ptr<WoWFileSystem> wfs, Model& result);
 
     void parse(WoWFileSystem& wfs, Model& result);
-    void parseBase(BinaryReader& reader, BaseFile& file, WoWFileSystem* wfs);
+    /// False when the data is not an `.m2` at all.
+    bool parseBase(BinaryReader& reader, BaseFile& file, WoWFileSystem* wfs);
     void parseSkin(BinaryReader& reader, SkinFile& skinFile, WoWFileSystem* wfs);
 
     void reportIssue(const std::string& message);
@@ -113,7 +115,9 @@ void Parser::Impl::parse(WoWFileSystem& wfs, Model& result) {
         common::span_streambuf sbuf(m2Data);
         std::istream in(&sbuf);
         BinaryReader reader(in);
-        parseBase(reader, m2, &wfs);
+        // Nothing about a file that is not a model says it has siblings.
+        if (!parseBase(reader, m2, &wfs))
+            return;
     }
     result = std::move(m2.header.model);
     result.fileVersion = m2.header.version;
@@ -317,7 +321,7 @@ void Parser::Impl::parse(WoWFileSystem& wfs, Model& result) {
     }
 }
 
-void Parser::Impl::parseBase(BinaryReader& reader, BaseFile& file, WoWFileSystem* wfs) {
+bool Parser::Impl::parseBase(BinaryReader& reader, BaseFile& file, WoWFileSystem* wfs) {
     u32 magic = reader.read<u32>();
     reader.setPosition(0);
 
@@ -326,15 +330,17 @@ void Parser::Impl::parseBase(BinaryReader& reader, BaseFile& file, WoWFileSystem
         wfs->exploratorySearch();
         BinaryParseVisitor parser(reader, wfs);
         parser.read(file.header);
-        return;
+        return true;
     } else if (magic == MD21_TAG) {
         file.format = Format::LegionMD21;
         chunkParser.parseChunkedBase(reader, file, wfs);
-        return;
+        return true;
     }
-    std::string const error = "Invalid M2 magic: expected MD20 or MD21, got '" +
-                              std::string(reinterpret_cast<char*>(&magic), 4) + "'";
+    std::string const error =
+        "Invalid M2 magic: expected MD20 or MD21, got '" +
+        text::Printable(std::string(reinterpret_cast<char*>(&magic), 4)) + "'";
     issues.push_back(error);
+    return false;
 }
 
 void Parser::Impl::parseSkin(BinaryReader& reader, SkinFile& skinFile, WoWFileSystem* wfs) {
@@ -348,8 +354,9 @@ void Parser::Impl::parseSkin(BinaryReader& reader, SkinFile& skinFile, WoWFileSy
         parser.read(skinFile.profile);
         return;
     }
-    std::string const error = "Invalid M2 magic: expected SKIN, got '" +
-                              std::string(reinterpret_cast<char*>(&magic), 4) + "'";
+    std::string const error =
+        "Invalid M2 magic: expected SKIN, got '" +
+        text::Printable(std::string(reinterpret_cast<char*>(&magic), 4)) + "'";
     issues.push_back(error);
 }
 

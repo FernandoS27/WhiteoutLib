@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Fernando Sahmkow
 
 #include "../../common/binary_reader.h"
+#include "../../common/text.h"
 #include "binary_parse_visitor.h"
 #include "chunk_traits.h"
 

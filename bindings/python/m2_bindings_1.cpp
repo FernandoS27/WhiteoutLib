@@ -555,13 +555,13 @@ On disk this is two parallel chunks — `BIDA` holds the bone ids and `BOMT` the
 
     py::class_<whiteout::m2::Parser>(m, "Parser")
         .def(py::init<>())
-        .def("parse", py::overload_cast<whiteout::interfaces::VirtualPathFileSystem&, const std::string&>(&whiteout::m2::Parser::parse), py::arg("fs"), py::arg("filePath"))
         .def("parse",
             [](whiteout::m2::Parser& self, whiteout::interfaces::CascFileSystem& cascFs, py::bytes __py_bytes_1) {
                 std::string __s_1 = __py_bytes_1;
                 std::span<const whiteout::u8> buffer(reinterpret_cast<const whiteout::u8*>(__s_1.data()), __s_1.size());
                 return self.parse(cascFs, buffer);
             }, py::arg("cascFs"), py::arg("buffer"))
+        .def("parse", py::overload_cast<whiteout::interfaces::VirtualPathFileSystem&, const std::string&>(&whiteout::m2::Parser::parse), py::arg("fs"), py::arg("filePath"))
         .def("set_lazy_animations", &whiteout::m2::Parser::setLazyAnimations, py::arg("enable"), R"doc(Leave the keys of sequences stored in `.anim` siblings unread until m2::loadSequence() asks for them. Off by default.
 
 This is what the client does — nothing reads a `.anim` until something plays that sequence — and on a character model with a hundred of them it is the difference between a load that reads one file and one that reads a hundred. See sequence_loader.h.

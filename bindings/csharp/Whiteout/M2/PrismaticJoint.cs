@@ -66,7 +66,7 @@ public sealed class PrismaticJoint : WhiteoutHandle
     }
 
 
-    /// <summary>PRS2</summary>
+    /// <summary>PRS2; the upgrader's value for a PRSJ</summary>
     public float MotorFrequencyHz
     {
         get => NativeMethods.whiteout_m2_M2PrismaticJoint_get_motorFrequencyHz(DangerousGet());

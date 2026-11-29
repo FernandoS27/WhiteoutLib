@@ -156,6 +156,12 @@ def _emit_module_docstring(buf: StringIO, doc: str):
               else f'"""\n{doc}\n"""\n\n')
 
 
+def _emit_comment(buf: StringIO, doc: str, indent: str = ''):
+    """A doc as `#` comments. Every line needs its own `#`."""
+    for line in doc.splitlines():
+        buf.write(f'{indent}# {line}\n' if line else f'{indent}#\n')
+
+
 def _emit_constants(buf: StringIO, module: BindModule):
     if not module.constants:
         return
@@ -163,7 +169,7 @@ def _emit_constants(buf: StringIO, module: BindModule):
     for c in module.constants:
         py_const = to_upper_snake(_py_name(c.js_name, module.js_prefix))
         if c.doc:
-            buf.write(f'# {c.doc}\n')
+            _emit_comment(buf, c.doc)
         buf.write(f'{py_const}: int\n')
     buf.write('\n')
 
@@ -180,7 +186,7 @@ def _emit_enum(buf: StringIO, e: BindEnum, ctx: _NameContext):
             continue
         seen.add(py)
         if v.doc:
-            buf.write(f'    # {v.doc}\n')
+            _emit_comment(buf, v.doc, '    ')
         buf.write(f'    {py}: ClassVar[{py_name}]\n')
     if not seen and not e.doc:
         # all-empty: keep `...`
@@ -238,7 +244,7 @@ def _emit_class_body(buf: StringIO, c: BindClass, ctx: _NameContext):
         py_field = py_identifier(f.name)
         py_type = _py_type(f.type, ctx)
         if f.doc:
-            buf.write(f'    # {f.doc}\n')
+            _emit_comment(buf, f.doc, '    ')
         buf.write(f'    {py_field}: {py_type}\n')
         if f.array_with_view:
             buf.write(f'    def {py_field}_view(self) -> memoryview: ...\n')
@@ -290,10 +296,31 @@ def _emit_value_object(buf: StringIO, c: BindClass, ctx: _NameContext):
     buf.write('\n')
 
 
-def _emit_class(buf: StringIO, c: BindClass, ctx: _NameContext):
+# Abstract bases module.cpp binds on the package root.
+_ROOT_BASES = {'VirtualPathFileSystem', 'WorkerPool', 'HttpHandler'}
+
+
+def _base_name(c: BindClass, ctx: _NameContext) -> str | None:
+    """The stub base of `c`, matching the `py::class_<C, Base>` it binds as."""
+    if not c.base_class:
+        return None
+    local = ctx.cpp_to_py.get(c.base_class)
+    if local is not None:
+        return local
+    short = c.base_class.rsplit('::', 1)[-1]
+    if short in _ROOT_BASES:
+        ctx.shared_uses.add(short)
+        return short
+    return None
+
+
+def _emit_class(buf: StringIO, c: BindClass, ctx: _NameContext,
+                extra: str = ''):
     name = _py_name(c.js_name, ctx.prefix)
-    buf.write(f'class {name}:\n')
+    base = _base_name(c, ctx)
+    buf.write(f'class {name}({base}):\n' if base else f'class {name}:\n')
     _emit_class_body(buf, c, ctx)
+    buf.write(extra)
     buf.write('\n')
 
 
@@ -394,9 +421,11 @@ def emit(module: BindModule) -> str:
     if other_classes:
         body.write('# ── Classes ────────────────────────────────────────────────────────\n')
         for c in other_classes:
-            _emit_class(body, c, ctx)
+            extra = module.pyi_class_extras.get(_py_name(c.js_name, ctx.prefix), '')
+            _emit_class(body, c, ctx, extra)
 
     _emit_vector_classes(body, module, ctx)
+    ctx.shared_uses.update(module.pyi_root_imports)
 
     # Shared imports come from the package root (`whiteout/__init__.pyi`).
     if ctx.shared_uses:

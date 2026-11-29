@@ -59,7 +59,7 @@ public sealed class ShoulderJoint : WhiteoutHandle
     }
 
 
-    /// <summary>SHJ2</summary>
+    /// <summary>SHJ2. A SHOJ gets the upgrader's 1.0 Hz and 0.7 (`PHYS_FORMAT.md` §5).</summary>
     public float MotorFrequencyHz
     {
         get => NativeMethods.whiteout_m2_M2ShoulderJoint_get_motorFrequencyHz(DangerousGet());

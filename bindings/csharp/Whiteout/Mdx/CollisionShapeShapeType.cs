@@ -4,6 +4,7 @@
 
 namespace Whiteout.Mdx;
 
+/// <summary>The enumerators' values are this library's, not the file's: `CLID` numbers a cylinder 1 and a plane 3 (`collisionShapeFileType`).</summary>
 public enum CollisionShapeShapeType : int
 {
     Box = 0,

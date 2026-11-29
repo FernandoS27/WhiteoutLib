@@ -1,6 +1,7 @@
 
 #include "../../common/binary_reader.h"
 #include "../../common/streams.h"
+#include "../../common/text.h"
 #include "binary_parse_visitor.h"
 #include "chunk_parser.h"
 #include "wow_file_system.h"
@@ -20,8 +21,9 @@ void ChunkParser::reportIssue(const std::string& message) {
 }
 
 void ChunkParser::skipUnknownChunk(BinaryReader& reader, u32 tag, u32 size) {
-    std::string const error = "Unknown chunk: " + std::string(reinterpret_cast<char*>(&tag), 4) +
-                              " (size: " + std::to_string(size) + ")";
+    std::string const error =
+        "Unknown chunk: " + text::Printable(std::string(reinterpret_cast<char*>(&tag), 4)) +
+        " (size: " + std::to_string(size) + ")";
     reportIssue(error);
     reader.skip(size);
 }
@@ -40,7 +42,8 @@ std::vector<ChunkParser::ChunkEntry> ChunkParser::collectChunks(BinaryReader& re
         // A size past the end of the buffer means this is not a chunk header —
         // scanning on from garbage yields garbage entries until memory runs out.
         if (size > reader.getRemainingBytes()) {
-            reportIssue("Malformed chunk " + std::string(reinterpret_cast<const char*>(&tag), 4) +
+            reportIssue("Malformed chunk " +
+                        text::Printable(std::string(reinterpret_cast<const char*>(&tag), 4)) +
                         ": size " + std::to_string(size) + " exceeds remaining bytes");
             break;
         }
@@ -56,7 +59,7 @@ namespace {
 std::string tagName(u32 tag) {
     char chars[4];
     std::memcpy(chars, &tag, 4);
-    return std::string(chars, 4);
+    return text::Printable(std::string(chars, 4));
 }
 
 } // namespace

@@ -111,7 +111,13 @@ protected:
     // PHCT the client never reads), marking the chunk used.
     Reference skipReference();
 
+    // The chunk @p ref names, marked used; nullptr when it names none. A damaged
+    // file must not index past the table, nor ask for more entries than it has
+    // bytes.
+    const IndexEntry* follow(const Reference& ref);
+
     std::function<Reference(void)> readReferenceFunc;
+    u32 fileBytes = 0;
 
     std::vector<IndexEntry> indexTable;
     std::vector<bool> indexUsed; // tracks which index entries have been used for validation

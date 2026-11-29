@@ -42,4 +42,21 @@ CONFIG = ModuleConfig(
     include_dirs=['include'],
     skip_vector_js_names=['VectorU8', 'VectorString'],
     auto_bind=False,
+    # Bound by hand in bindings/python/module.cpp (`bind_casc_online`).
+    pyi_root_imports=['HttpHandler', 'WorkerPool'],
+    pyi_class_extras={
+        'Storage': (
+            '    @staticmethod\n'
+            '    def open_online(\n'
+            '        product: str,\n'
+            '        http: HttpHandler,\n'
+            '        region: str = ...,\n'
+            '        build_key: str = ...,\n'
+            '        cache_dir: str = ...,\n'
+            '        locale_mask: int = ...,\n'
+            '        flags: int = ...,\n'
+            '        pool: WorkerPool | None = ...,\n'
+            '    ) -> Storage | None: ...\n'
+        ),
+    },
 )

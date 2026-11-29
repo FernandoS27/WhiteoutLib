@@ -35,8 +35,9 @@ namespace whiteout::storages::casc {
  *
  * Only local-backed storages can be writable (CDN is read-only).
  */
-/// @bind methods, move_only, no_default_ctor, js_name=CascStorageWritable,
-/// extends=whiteout::storages::casc::Storage
+/// @bind methods, move_only, no_default_ctor, js_name=CascStorageWritable
+/// @bind extends=whiteout::storages::casc::Storage
+/// @bind release_gil, release_gil_on_destroy
 class StorageWritable : public Storage {
 public:
     StorageWritable();

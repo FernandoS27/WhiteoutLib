@@ -140,8 +140,8 @@ All public methods are thread-safe: read operations acquire a shared lock; write
         .def_static("open",
             [](const std::string& path, whiteout::interfaces::WorkerPool* pool) {
                 return whiteout::storages::mpq::Storage::open(path, pool);
-            }, py::arg("path"), py::arg("pool") = nullptr, R"doc(Open an existing MPQ archive. Memory-maps the file and parses tables. A Warcraft III map (an HM3W block, or a .w3x or .w3m name) is read as the game reads one, so a protected map opens. @param path  Path to the .mpq file. @param pool  Optional WorkerPool for parallel compress/decompress (non-owning). @return A valid Storage, or std::nullopt on failure.)doc")
-        .def_static("create", &whiteout::storages::mpq::Storage::create, py::arg("opts") = whiteout::storages::mpq::CreateOptions{}, py::arg("pool") = nullptr, R"doc(Create a new empty archive in memory. No file on disk until save(path).)doc")
+            }, py::arg("path"), py::arg("pool") = nullptr, py::keep_alive<0, 2>(), R"doc(Open an existing MPQ archive. Memory-maps the file and parses tables. A Warcraft III map (an HM3W block, or a .w3x or .w3m name) is read as the game reads one, so a protected map opens. @param path  Path to the .mpq file. @param pool  Optional WorkerPool for parallel compress/decompress (non-owning). @return A valid Storage, or std::nullopt on failure.)doc")
+        .def_static("create", &whiteout::storages::mpq::Storage::create, py::arg("opts") = whiteout::storages::mpq::CreateOptions{}, py::arg("pool") = nullptr, py::keep_alive<0, 2>(), R"doc(Create a new empty archive in memory. No file on disk until save(path).)doc")
         .def("close", &whiteout::storages::mpq::Storage::close, R"doc(Release all resources. Same effect as letting the Storage go out of scope.)doc")
         .def("read_file",
             [](whiteout::storages::mpq::Storage& self, const std::string& name) {
@@ -187,7 +187,7 @@ Path separators: both '/' and '\\' are accepted and treated identically. Filenam
 Requires the `whiteout_mpq` CMake target.
 
 Example: auto storage = mpq::Storage::open("War3.mpq"); utils::MpqFileSystem fs(*storage); auto data = fs.readFile("units\\orc\\grunt\\grunt.mdx");)doc")
-        .def(py::init<whiteout::storages::mpq::Storage&>(), py::arg("storage"))
+        .def(py::init<whiteout::storages::mpq::Storage&>(), py::arg("storage"), py::keep_alive<1, 2>())
         .def("read_file",
             [](whiteout::utils::MpqFileSystem& self, const std::string& path) {
                 auto __v = self.readFile(path);

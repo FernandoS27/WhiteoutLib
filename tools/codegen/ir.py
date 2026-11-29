@@ -201,6 +201,10 @@ class BindClass:
     # language, so a binding with an interpreter lock releases it there. Set
     # via `@bind release_gil_on_destroy`.
     release_gil_on_destroy: bool = False
+    # If True, every method may block on a reply that comes from the host
+    # language, so a binding with an interpreter lock releases it around each
+    # call. Set via `@bind release_gil`.
+    release_gil: bool = False
     # If True, the class has a deleted copy constructor and can only be
     # produced by-value via move. WASM/Embind needs explicit `val(std::move(...))`
     # for these so the binding doesn't try to invoke the absent copy.
@@ -304,6 +308,8 @@ class BindModule:
     templates: list[BindTemplate] = field(default_factory=list)
     skip_vector_js_names: list[str] = field(default_factory=list)
     skip_class_js_names: list[str] = field(default_factory=list)
+    pyi_class_extras: dict = field(default_factory=dict)
+    pyi_root_imports: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -318,6 +324,11 @@ class ModuleConfig:
     pybind_parts: int = 1            # pybind11 TUs: <out>.cpp + <out>_1.cpp.. (see emit_pybind.PART_BUDGET_GB)
     dts_output_path: str = ''        # TypeScript .d.ts output (defaults to packages/js-ts/types/<name>.d.ts)
     pyi_output_path: str = ''        # Python .pyi stub (defaults to packages/python/whiteout-stubs/<name>.pyi)
+    # Stub lines for methods that bindings/python/module.cpp adds by hand,
+    # keyed by Python class name and written at the end of that class. The
+    # names they take from the package root go in `pyi_root_imports`.
+    pyi_class_extras: dict = field(default_factory=dict)
+    pyi_root_imports: list[str] = field(default_factory=list)
     c_header_output_path: str = ''   # C ABI header (defaults to bindings/c/whiteout_<name>.h)
     c_source_output_path: str = ''   # C ABI source (defaults to bindings/c/whiteout_<name>.cpp)
     csharp_output_dir: str = ''      # C# output dir (defaults to bindings/csharp/Whiteout/<Module>/)

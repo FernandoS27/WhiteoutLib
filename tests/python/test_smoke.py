@@ -19,6 +19,8 @@ import sys
 import zlib
 from pathlib import Path
 
+import pytest
+
 # packages/python/whiteout.<plat>.pyd is staged here by build-python.ps1.
 # Adding it to sys.path lets us `import whiteout` without a pip install.
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'packages' / 'python'))
@@ -199,3 +201,74 @@ def test_blp_parser_constructs():
     # ParseMode/WriteMode enums are gone — parsers are always lenient.
     parser = w.BlpParser()
     assert parser is not None
+
+
+# ── Wrong and damaged model files ─────────────────────────────────────────
+
+def _m3_with_wild_references() -> bytes:
+    """A sound header and index table, and a MODL whose every reference names a
+    chunk far outside the table."""
+    import struct
+    header = b"43DM" + struct.pack("<II", 32, 2) + struct.pack("<III", 1, 1, 0) + bytes(8)
+    table = struct.pack("<4sIII", b"43DM", 0, 1, 11) + struct.pack("<4sIII", b"LDOM", 64, 1, 29)
+    return header + table + b"\xff" * 2048
+
+
+_WRONG_FILES = {
+    "empty": b"",
+    "three bytes": b"\xff\xfe\xfd",
+    "a png": b"\x89PNG\r\n\x1a\n" + bytes(32),
+    "high bytes": b"\xd2" * 64,
+    "mdx, bad chunk": b"MDLX" + b"\xd2" * 32,
+    "m3, table outside": b"43DM" + b"\xff" * 60,
+    "m3, wild references": _m3_with_wild_references(),
+}
+
+
+def _parse_m2(data):
+    fs = w.InMemoryFileSystem()
+    fs.add_file("models/x.m2", data)
+    parser = w.m2.Parser()
+    parser.parse(fs, "models/x.m2")
+    return parser
+
+
+def _parse_m3(data):
+    parser = w.m3.Parser()
+    parser.parse(data)
+    return parser
+
+
+def _parse_mdx(data):
+    parser = w.mdx.Parser()
+    parser.parse(data, w.mdx.MDLXFormat.MDX)
+    return parser
+
+
+# A `std::string` parameter accepts `bytes`, so with the path overload bound
+# first these parsed the file's contents as its name.
+
+def test_m3_parses_bytes_rather_than_taking_them_for_a_path():
+    model = w.m3.Model()
+    model.name = "from bytes"
+    parser = w.m3.Parser()
+    # M3 strings keep the file's terminating NUL.
+    assert parser.parse(w.m3.Writer().write(model)).name.rstrip("\0") == "from bytes"
+    assert not any("Failed to open" in issue for issue in parser.get_issues())
+
+
+def test_wem_parses_bytes_rather_than_taking_them_for_a_path():
+    assert w.wem.Parser().parse(w.wem.Writer().write(w.wem.Document())) is not None
+
+
+def test_tex_parses_bytes_rather_than_taking_them_for_a_path():
+    parser = w.TexParser()
+    parser.parse(b"not a texture")
+    assert not any("open" in issue.lower() for issue in parser.get_issues())
+
+
+@pytest.mark.parametrize("data", _WRONG_FILES.values(), ids=list(_WRONG_FILES))
+@pytest.mark.parametrize("parse", [_parse_m2, _parse_m3, _parse_mdx], ids=["m2", "m3", "mdx"])
+def test_a_wrong_file_is_reported_not_fatal(parse, data):
+    issues = list(parse(data).get_issues())     # raised UnicodeDecodeError
+    assert all(isinstance(issue, str) and issue.isprintable() for issue in issues)

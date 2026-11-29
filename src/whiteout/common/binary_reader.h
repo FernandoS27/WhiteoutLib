@@ -36,7 +36,7 @@ public:
 
     template <BinaryBlob T>
     T read() {
-        T value;
+        T value{}; // a short read must not hand back stack contents
         file.read(reinterpret_cast<char*>(&value), sizeof(T));
         return value;
     }

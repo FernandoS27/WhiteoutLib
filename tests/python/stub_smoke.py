@@ -55,6 +55,21 @@ for b in model.bones:
     _ = b.geoset_id
 
 
+# ── WEM ──────────────────────────────────────────────────────────────────
+
+doc: w.wem.Document = w.wem.Document()
+written: bytes = w.wem.Writer().write(doc)
+reread: w.wem.Document | None = w.wem.Parser().parse(written)
+
+
+# ── CASC: a writable storage is a storage; online takes any handler ──────
+
+writable: w.casc.Storage = w.casc.StorageWritable.create()
+online: w.casc.Storage | None = w.casc.Storage.open_online(
+    "w3", w.SimpleHttpHandler(), region="eu", pool=w.SimpleThreadPool(2))
+contents: bytes | None = writable.read_file("data\\hello.txt")
+
+
 # ── Texture surface (root-level) ─────────────────────────────────────────
 
 tex_data: bytes = b"\x89PNG\x0d\x0a\x1a\x0a"

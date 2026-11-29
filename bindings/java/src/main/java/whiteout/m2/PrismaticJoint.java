@@ -130,7 +130,7 @@ public final class PrismaticJoint implements AutoCloseable {
         handle.set(ValueLayout.JAVA_INT, 116L, value);
     }
     /**
-     * PRS2
+     * PRS2; the upgrader's value for a PRSJ
      * @return the motorFrequencyHz field of this M2PrismaticJoint.
      */
     public float getMotorFrequencyHz() {

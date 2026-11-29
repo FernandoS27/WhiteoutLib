@@ -560,15 +560,15 @@ The parser fills it and the writer reads it, so a read-edit-write round trip pre
     py::class_<whiteout::models::wem::Parser>(m, "Parser")
         .def(py::init<>())
         .def("parse",
-            [](whiteout::models::wem::Parser& self, const std::string& filePath, const whiteout::models::wem::ReadOptions& options) {
-                return self.parse(filePath, options);
-            }, py::arg("filePath"), py::arg("options") = whiteout::models::wem::ReadOptions{})
-        .def("parse",
             [](whiteout::models::wem::Parser& self, py::bytes __py_bytes_0, const whiteout::models::wem::ReadOptions& options) {
                 std::string __s_0 = __py_bytes_0;
                 std::span<const whiteout::u8> bytes(reinterpret_cast<const whiteout::u8*>(__s_0.data()), __s_0.size());
                 return self.parse(bytes, options);
             }, py::arg("bytes"), py::arg("options") = whiteout::models::wem::ReadOptions{})
+        .def("parse",
+            [](whiteout::models::wem::Parser& self, const std::string& filePath, const whiteout::models::wem::ReadOptions& options) {
+                return self.parse(filePath, options);
+            }, py::arg("filePath"), py::arg("options") = whiteout::models::wem::ReadOptions{})
         .def("unknown_chunks", &whiteout::models::wem::Parser::unknownChunks, R"doc(Chunks the read preserved rather than parsed — unknown tags, and the native blocks `ReadOptions` asked to skip. Hand these back to `Writer` or they are dropped on the next write.)doc")
         .def("diagnostics", &whiteout::models::wem::Parser::diagnostics)
     ;

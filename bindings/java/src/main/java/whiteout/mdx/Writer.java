@@ -17,6 +17,8 @@ import whiteout.mdx.internal.Native;
  * 
  * The format is selected either by file extension (.mdl → text, .mdx → binary) or by an explicit MDLXFormat parameter.
  * 
+ * What is written is the model made loadable (`makeLoadable`): a model built by hand, converted, or read from a file another tool wrote can hold what Warcraft III fails a whole model on, and no route to a file should be able to skip the check. The caller's model is never changed -- the repairs are made on a copy -- and `lastReport` says what they were. `setRepairs(false)` writes the model exactly as given, for a tool that is after the bytes.
+ * 
  * Uses the PImpl (Pointer to Implementation) idiom to hide implementation details.
  *
  * <p><b>Lifecycle.</b> Instances hold a handle to a native

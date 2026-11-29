@@ -221,8 +221,7 @@ install:
           # come from deadsnakes/ppa on Ubuntu — install + select before the
           # candidate loop below runs.
           sudo add-apt-repository -y ppa:deadsnakes/ppa
-          sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends \
+          bash "${APPVEYOR_BUILD_FOLDER}/tools/ci-apt.sh" \
               maven python3-pip python3-venv \
               python3.12 python3.12-venv python3.12-dev \
               clang
@@ -687,12 +686,21 @@ for:
     install:
       - sh: |
           set -e
-          sudo apt-get update -qq
-          # codegen needs: python3 + libclang (Python wrapper + native DLL),
-          # clang (for `clang -print-resource-dir` so libclang finds
-          # stddef.h/stdarg.h), tar.
-          sudo apt-get install -y --no-install-recommends \
-              python3-pip python3-venv python3.10-venv clang
+          # codegen needs python3 with pip, and a clang whose resource dir has
+          # stddef.h/stdarg.h for libclang. The image ships both, clang only
+          # under its versioned name, so nothing is downloaded from the Ubuntu
+          # mirror: one dropped connection there failed build 1.0.173, and this
+          # job's failure cancels every other one.
+          CLANG="$(command -v clang || command -v clang-14 || true)"
+          if [ -z "$CLANG" ]; then
+              bash "${APPVEYOR_BUILD_FOLDER}/tools/ci-apt.sh" clang
+              CLANG="$(command -v clang)"
+          fi
+          # Without these headers codegen still "succeeds", and writes
+          # bindings full of `std::whiteout`.
+          [ -f "$("$CLANG" -print-resource-dir)/include/stddef.h" ] || {
+              echo "$CLANG has no builtin headers" >&2; exit 1; }
+          echo "clang: $CLANG"
           # AppVeyor's Ubuntu 22.04 image puts pyenv shims for several
           # Python versions on PATH, but only one is "global"-selected.
           # The unselected shims print `pyenv: <ver>: command not found`
@@ -709,25 +717,15 @@ for:
           [ -n "${BASE_PY}" ] || { echo "no python >=3.10 on PATH" >&2; exit 1; }
           echo "base python: ${BASE_PY} ($(${BASE_PY} --version))"
 
-          VENV="${APPVEYOR_BUILD_FOLDER}/.ci-venv"
-          VENV_ERR="${APPVEYOR_BUILD_FOLDER}/.ci-venv.err"
-          PIP_FLAGS=""
-          if "$BASE_PY" -m venv "$VENV" 2>"$VENV_ERR" && [ -x "$VENV/bin/python" ] && \
-             "$VENV/bin/python" -m pip --version >/dev/null 2>&1; then
-              PY="${VENV}/bin/python"
-          else
-              echo "venv unavailable; venv stderr was:" >&2
-              cat "$VENV_ERR" >&2 || true
-              PY="$BASE_PY"
-              PIP_FLAGS="--user"
-              # See native job: ensurepip bypasses the broken Debian
-              # python3-pip when Python 3.12 is in use.
-              "$PY" -m ensurepip --upgrade --user
-              export PATH="$HOME/.local/bin:$PATH"
-          fi
-          echo "export CI_PYTHON=$PY" > "${APPVEYOR_BUILD_FOLDER}/ci_python.env"
-          "$PY" -m pip install $PIP_FLAGS --upgrade pip
-          "$PY" -m pip install $PIP_FLAGS libclang packaging tomli
+          # Into the user site with the image's own pip: no virtualenv, so no
+          # python3-venv package to fetch.
+          "$BASE_PY" -m pip --version >/dev/null 2>&1 || \
+              bash "${APPVEYOR_BUILD_FOLDER}/tools/ci-apt.sh" python3-pip
+          "$BASE_PY" -m pip install --user libclang packaging tomli
+          {
+              echo "export CI_PYTHON=$BASE_PY"
+              echo "export WHITEOUT_CLANG=$CLANG"
+          } > "${APPVEYOR_BUILD_FOLDER}/ci_python.env"
 
     # Codegen-only — no native compile, no before_build poll.
     before_build: []
@@ -766,6 +764,8 @@ for:
               cg "${mod}" --backend pybind11
               cg "${mod}" --backend pyi
           done
+          # wem's bindings are committed; only its stubs are generated here.
+          cg wem --backend pyi
 
           # C#.
           for mod in "${modules[@]}"; do
@@ -813,8 +813,7 @@ for:
           set -e
           # System deps: cmake, ninja, python, node — Ubuntu2204 ships node
           # 18 but a newer one is fine; cmake/ninja need installing.
-          sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends \
+          bash "${APPVEYOR_BUILD_FOLDER}/tools/ci-apt.sh" \
               cmake ninja-build python3-pip nodejs npm
           python3 -m pip install --upgrade pip
           python3 -m pip install libclang
@@ -870,8 +869,7 @@ for:
           # the universal Java jar. python3.12 + build module: produce the
           # platform-independent Python sdist for unsupported targets.
           sudo add-apt-repository -y ppa:deadsnakes/ppa
-          sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends \
+          bash "${APPVEYOR_BUILD_FOLDER}/tools/ci-apt.sh" \
               jq unzip curl maven \
               python3.12 python3.12-venv python3.12-dev
           # Bootstrap a modern pip via ensurepip. Ubuntu's python3-pip

@@ -98,7 +98,7 @@ public final class TrackQuaternion implements AutoCloseable {
         NativeCommon.invokeNative(Native.whiteout_mdx_MdxTrackQuaternion_set_keyCount, handle, value);
     }
     /**
-     * Keyframe timestamps (in frames)
+     * Keyframe times, in milliseconds (see `keyTime`)
      * @return the timestamps field of this MdxTrackQuaternion.
      */
     public int getTimestampsCount() {

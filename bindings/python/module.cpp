@@ -10,6 +10,9 @@
 
 #include <pybind11/pybind11.h>
 
+#include <atomic>
+#include <exception>
+#include <memory>
 #include <span>
 #include <stdexcept>
 #include <string>
@@ -37,6 +40,9 @@ PYBIND11_MAKE_OPAQUE(std::vector<std::string>);
 #include <whiteout/models/m3/writer.h>
 #include <whiteout/models/m2/parser.h>
 #include <whiteout/interfaces.h>
+#if defined(WHITEOUT_HAS_CASC)
+#include <whiteout/storages/casc/storage.h>
+#endif
 
 namespace py = pybind11;
 using namespace whiteout;
@@ -125,17 +131,94 @@ public:
     }
     void getAsync(const std::string& url,
                   interfaces::HttpCallback callback) override {
-        PYBIND11_OVERRIDE_PURE_NAME(void, interfaces::HttpHandler,
-                                    "get_async", getAsync,
-                                    url, std::move(callback));
+        dispatch("HttpHandler.get_async", std::move(callback),
+                 [&](interfaces::HttpCallback complete) {
+                     PYBIND11_OVERRIDE_PURE_NAME(void, interfaces::HttpHandler,
+                                                 "get_async", getAsync,
+                                                 url, std::move(complete));
+                 });
     }
     void getRangeAsync(const std::string& url, u64 start, u64 end,
                        interfaces::HttpCallback callback) override {
-        PYBIND11_OVERRIDE_PURE_NAME(void, interfaces::HttpHandler,
-                                    "get_range_async", getRangeAsync,
-                                    url, start, end, std::move(callback));
+        dispatch("HttpHandler.get_range_async", std::move(callback),
+                 [&](interfaces::HttpCallback complete) {
+                     PYBIND11_OVERRIDE_PURE_NAME(void, interfaces::HttpHandler,
+                                                 "get_range_async", getRangeAsync,
+                                                 url, start, end, std::move(complete));
+                 });
+    }
+
+private:
+    // The library calling this is built without exceptions and may be on a pool
+    // thread, so nothing may unwind into it. A handler that raises is reported,
+    // and answered for, or the library would wait out its 60 second timeout.
+    template <class Call>
+    static void dispatch(const char* where, interfaces::HttpCallback callback, Call&& call) {
+        py::gil_scoped_acquire gil;
+        auto answered = std::make_shared<std::atomic<bool>>(false);
+        // Python's `complete`. The library behind it takes locks of its own, so
+        // it runs without the interpreter.
+        interfaces::HttpCallback complete = [callback, answered](interfaces::HttpResponse r) {
+            if (answered->exchange(true)) return;
+            py::gil_scoped_release release;
+            callback(std::move(r));
+        };
+        std::string failure;
+        try {
+            call(std::move(complete));
+            return;
+        } catch (py::error_already_set& e) {
+            failure = e.what();
+            e.discard_as_unraisable(where);
+        } catch (const std::exception& e) {
+            failure = e.what();
+            py::set_error(PyExc_RuntimeError, e.what());
+            PyErr_WriteUnraisable(py::str(where).ptr());
+        }
+        if (answered->exchange(true)) return;
+        interfaces::HttpResponse response;
+        response.error = std::move(failure);
+        py::gil_scoped_release release;
+        callback(std::move(response));
     }
 };
+
+#if defined(WHITEOUT_HAS_CASC)
+// `Storage::openOnline` takes an options struct holding an interface pointer
+// and a std::function, which the codegen cannot express.
+void bindCascOnline(py::module_& casc) {
+    using storages::casc::OnlineOpenOptions;
+    using storages::casc::Storage;
+
+    auto storage = py::reinterpret_borrow<py::class_<Storage>>(casc.attr("Storage"));
+    storage.def_static(
+        "open_online",
+        [](const std::string& product, interfaces::HttpHandler& http, const std::string& region,
+           const std::string& build_key, const std::string& cache_dir, u32 locale_mask, u32 flags,
+           interfaces::WorkerPool* pool) {
+            OnlineOpenOptions options;
+            options.product = product;
+            options.http = &http;
+            if (!region.empty()) options.region = region;
+            options.buildKey = build_key;
+            options.cacheDir = cache_dir;
+            options.localeMask = locale_mask;
+            options.flags = flags;
+            options.pool = pool;
+            return Storage::openOnline(options);
+        },
+        py::arg("product"), py::arg("http"), py::arg("region") = OnlineOpenOptions{}.region,
+        py::arg("build_key") = "", py::arg("cache_dir") = "",
+        py::arg("locale_mask") = OnlineOpenOptions{}.localeMask,
+        py::arg("flags") = OnlineOpenOptions{}.flags, py::arg("pool") = nullptr,
+        // The storage keeps both pointers, so it keeps their Python owners.
+        py::keep_alive<0, 2>(), py::keep_alive<0, 8>(),
+        py::call_guard<py::gil_scoped_release>(),
+        "Open CDN-backed storage for a product code such as \"wow\" or \"w3\". "
+        "`http` fetches the data: a SimpleHttpHandler, or your own HttpHandler. "
+        "Returns None on failure (see `last_error`).");
+}
+#endif
 
 } // namespace
 
@@ -312,6 +395,7 @@ PYBIND11_MODULE(whiteout, root) {
 #if defined(WHITEOUT_HAS_CASC)
     auto casc_m = root.def_submodule("casc", "CASC archives (modern Blizzard games).");
     bind_casc(casc_m);
+    bindCascOnline(casc_m);
 #endif
 
     auto m2_m = root.def_submodule("m2", "World of Warcraft M2");

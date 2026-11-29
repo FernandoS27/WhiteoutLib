@@ -669,8 +669,6 @@ impl Storage {
 /// Inherits all read operations from Storage. Adds write overlay and persist-to-disk support.
 ///
 /// Only local-backed storages can be writable (CDN is read-only).
-///
-/// extends=whiteout::storages::casc::Storage
 pub struct StorageWritable {
     pub(crate) raw: core::ptr::NonNull<ffi::whiteout_CascStorageWritable>,
 }

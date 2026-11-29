@@ -94,7 +94,7 @@ if(WHITEOUT_BUILD_PYTHON_WHEEL)
 
     # Codegen: produce <stub>.pyi for every module. Runs at configure time
     # so the generated files are present when install() rules fire below.
-    foreach(_mod IN ITEMS mdx m2 m3 textures utils mpq casc)
+    foreach(_mod IN ITEMS mdx m2 m3 wem textures utils mpq casc)
         # CI ships the stubs with the codegen job's sources (.codegen-done);
         # generating them again took 3 minutes of macOS configure.
         if(NOT (EXISTS "${CMAKE_SOURCE_DIR}/.codegen-done" AND

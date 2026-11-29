@@ -4,6 +4,7 @@
 #include <whiteout/models/mdx/parser.h>
 #include "../../common/binary_reader.h"
 #include "../../common/streams.h"
+#include "../../common/text.h"
 #include "../../common/unicode_path.h"
 #include "mdl_converter.h"
 
@@ -159,15 +160,17 @@ Track<T> Parser::Impl::readTrackChunk(BinaryReader& reader, u32 trackCount, u32 
 
 void Parser::Impl::SkipUnknownChunk(BinaryReader& reader, u32 tag, u32 size) {
     std::string const error =
-        "Unknown chunk: " + std::string((char*)&tag, 4) + " (size: " + std::to_string(size) + ")";
+        "Unknown chunk: " + text::Printable(std::string(reinterpret_cast<char*>(&tag), 4)) +
+        " (size: " + std::to_string(size) + ")";
     issues.push_back(error);
     reader.skip(size);
 }
 
 void Parser::Impl::SkipUnknownTrack(BinaryReader& reader, u32 tag, u32 trackCount,
                                     u32 interpolationType) {
-    std::string const error = "Unknown track: " + std::string((char*)&tag, 4) +
-                              " (count: " + std::to_string(trackCount) + ")";
+    std::string const error =
+        "Unknown track: " + text::Printable(std::string(reinterpret_cast<char*>(&tag), 4)) +
+        " (count: " + std::to_string(trackCount) + ")";
     issues.push_back(error);
     // Conservative per-keyframe size: timestamp (u32) + value(u32) [+ 2*u32 tangents].
     // We don't know the actual T for an unknown track, so this assumes a 4-byte
@@ -256,8 +259,9 @@ Model Parser::Impl::parse(BinaryReader& reader) {
     // Read magic number
     u32 magic = reader.read<u32>();
     if (magic != MDLX_TAG) {
-        std::string const error = "Invalid MDX file: expected magic 'MDLX', got '" +
-                                  std::string(reinterpret_cast<char*>(&magic), 4) + "'";
+        std::string const error =
+            "Invalid MDX file: expected magic 'MDLX', got '" +
+            text::Printable(std::string(reinterpret_cast<char*>(&magic), 4)) + "'";
         issues.push_back(error);
         return mdx; // Return empty MDX file on failure
     }
@@ -768,7 +772,9 @@ Geoset Parser::Impl::parseGeoset(BinaryReader& reader, u32 /*maxSize*/, Model& m
             break;
         }
         default: {
-            std::string const error = "Unknown chunk in geoset: " + std::string((char*)&peekTag, 4);
+            std::string const error =
+                "Unknown chunk in geoset: " +
+                text::Printable(std::string(reinterpret_cast<char*>(&peekTag), 4));
             issues.push_back(error);
             reader.skip(4); // Skip the size field of the unknown chunk
             u32 const unknownSize = reader.read<u32>();

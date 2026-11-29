@@ -373,7 +373,7 @@ The Writer takes a Texture and encodes it into BLP1 or BLP2 binary format. It su
 
 Uses the PImpl (Pointer to Implementation) idiom to hide implementation details.)doc")
         .def(py::init<>())
-        .def(py::init<whiteout::interfaces::WorkerPool*>(), py::arg("pool"))
+        .def(py::init<whiteout::interfaces::WorkerPool*>(), py::arg("pool"), py::keep_alive<1, 2>())
         .def("write",
             [](whiteout::textures::blp::Writer& self, const whiteout::textures::Texture& texture) {
                 auto __v = self.write(texture);
@@ -428,7 +428,7 @@ All frames must share the same dimensions (frame 0 defines the canvas). Each fra
 
     py::class_<whiteout::textures::jpeg::Parser>(m, "JpegParser", R"doc(Reads a JPEG file or byte buffer and decodes it into a Texture.)doc")
         .def(py::init<>())
-        .def(py::init<whiteout::interfaces::WorkerPool*>(), py::arg("pool"))
+        .def(py::init<whiteout::interfaces::WorkerPool*>(), py::arg("pool"), py::keep_alive<1, 2>())
         .def("parse",
             [](whiteout::textures::jpeg::Parser& self, py::bytes __py_bytes_0) {
                 std::string __s_0 = __py_bytes_0;
@@ -441,7 +441,7 @@ All frames must share the same dimensions (frame 0 defines the canvas). Each fra
 
     py::class_<whiteout::textures::jpeg::Writer>(m, "JpegWriter", R"doc(Encodes a Texture into JPEG format.)doc")
         .def(py::init<>())
-        .def(py::init<whiteout::i32, whiteout::interfaces::WorkerPool*, bool>(), py::arg("quality"), py::arg("pool"), py::arg("progressive"))
+        .def(py::init<whiteout::i32, whiteout::interfaces::WorkerPool*, bool>(), py::arg("quality"), py::arg("pool"), py::arg("progressive"), py::keep_alive<1, 3>())
         .def("write",
             [](whiteout::textures::jpeg::Writer& self, const whiteout::textures::Texture& texture) {
                 auto __v = self.write(texture);
@@ -479,19 +479,11 @@ All frames must share the same dimensions (frame 0 defines the canvas). Each fra
     py::class_<whiteout::textures::tex::Parser>(m, "TexParser", R"doc(Reads a TEX file or byte buffer and decodes it into a Texture.)doc")
         .def(py::init<>())
         .def("parse",
-            [](whiteout::textures::tex::Parser& self, const std::string& filePath) {
-                return self.parse(filePath);
-            }, py::arg("filePath"), R"doc(Parse a TEX file from disk.)doc")
-        .def("parse",
             [](whiteout::textures::tex::Parser& self, py::bytes __py_bytes_0) {
                 std::string __s_0 = __py_bytes_0;
                 std::span<const whiteout::u8> buffer(reinterpret_cast<const whiteout::u8*>(__s_0.data()), __s_0.size());
                 return self.parse(buffer);
             }, py::arg("buffer"), R"doc(Parse a TEX byte buffer.)doc")
-        .def("parse",
-            [](whiteout::textures::tex::Parser& self, const std::string& texFilePath, const std::string& payloadFilePath) {
-                return self.parse(texFilePath, payloadFilePath);
-            }, py::arg("texFilePath"), py::arg("payloadFilePath"), R"doc(Parse a D4 TEX file from two file paths (metadata .tex + pixel payload).)doc")
         .def("parse",
             [](whiteout::textures::tex::Parser& self, py::bytes __py_bytes_0, py::bytes __py_bytes_1) {
                 std::string __s_0 = __py_bytes_0;
@@ -500,6 +492,14 @@ All frames must share the same dimensions (frame 0 defines the canvas). Each fra
                 std::span<const whiteout::u8> payloadData(reinterpret_cast<const whiteout::u8*>(__s_1.data()), __s_1.size());
                 return self.parse(texData, payloadData);
             }, py::arg("texData"), py::arg("payloadData"), R"doc(Parse a D4 TEX file from two byte buffers (metadata + pixel payload).)doc")
+        .def("parse",
+            [](whiteout::textures::tex::Parser& self, const std::string& filePath) {
+                return self.parse(filePath);
+            }, py::arg("filePath"), R"doc(Parse a TEX file from disk.)doc")
+        .def("parse",
+            [](whiteout::textures::tex::Parser& self, const std::string& texFilePath, const std::string& payloadFilePath) {
+                return self.parse(texFilePath, payloadFilePath);
+            }, py::arg("texFilePath"), py::arg("payloadFilePath"), R"doc(Parse a D4 TEX file from two file paths (metadata .tex + pixel payload).)doc")
         .def("parse",
             [](whiteout::textures::tex::Parser& self, const std::string& texFilePath, const std::string& hiResPayloadFilePath, const std::string& lowResPayloadFilePath) {
                 return self.parse(texFilePath, hiResPayloadFilePath, lowResPayloadFilePath);
@@ -614,7 +614,7 @@ All frames must share the same dimensions (frame 0 defines the canvas). Each fra
 
 Unlike the single-image writers (BMP, TGA, …), this writer accepts a vector of frames.  It does **not** inherit from `textures::Writer`.)doc")
         .def(py::init<>())
-        .def(py::init<whiteout::interfaces::WorkerPool*>(), py::arg("pool"))
+        .def(py::init<whiteout::interfaces::WorkerPool*>(), py::arg("pool"), py::keep_alive<1, 2>())
         .def("write", py::overload_cast<const std::string&, const std::vector<whiteout::textures::Texture>&>(&whiteout::textures::gif::Writer::write), py::arg("filePath"), py::arg("frames"), R"doc(Write frames to a GIF file on disk using default options.)doc")
         .def("write",
             [](whiteout::textures::gif::Writer& self, const std::vector<whiteout::textures::Texture>& frames) {

@@ -5,8 +5,29 @@ BinaryParseVisitor::BinaryParseVisitor(BinaryReader& reader, bool ismd33) : read
     (void)ismd33;
 }
 
+const IndexEntry* BinaryParseVisitor::follow(const Reference& ref) {
+    if (ref.index >= indexTable.size() || ref.entries > fileBytes) {
+        issues.emplace_back("Reference to chunk " + std::to_string(ref.index) + " (" +
+                            std::to_string(ref.entries) + " entries) is outside the file.");
+        return nullptr;
+    }
+    indexUsed[ref.index] = true;
+    return &indexTable[ref.index];
+}
+
 void BinaryParseVisitor::read(Model& model) {
+    fileBytes = reader.getRemainingBytes();
     MD3Header header = reader.read<MD3Header>();
+    if (header.magic != TAG_MD34 && header.magic != TAG_MD33) {
+        issues.emplace_back("Not an M3 file: the magic is neither MD34 nor MD33.");
+        return;
+    }
+    if (header.indexOffset > fileBytes ||
+        header.indexCount > (fileBytes - header.indexOffset) / sizeof(IndexEntry) ||
+        header.modelRef.index >= header.indexCount) {
+        issues.emplace_back("Not a complete M3 file: its index table is outside the file.");
+        return;
+    }
 
     if (header.magic == TAG_MD34) { // "MD34" or "MD33"
         readReferenceFunc = [this]() {
@@ -35,7 +56,7 @@ void BinaryParseVisitor::read(Model& model) {
         if (!indexUsed[i]) {
             issues.emplace_back("Index entry " + std::to_string(i) +
                                 " was not used during parsing.");
-            issues.emplace_back("  Tag: " + tagToString(indexTable[i].tag) +
+            issues.emplace_back("  Tag: " + text::Printable(tagToString(indexTable[i].tag)) +
                                 ", Count: " + std::to_string(indexTable[i].count) +
                                 ", Version: " + std::to_string(indexTable[i].version));
         }
@@ -150,10 +171,14 @@ void BinaryParseVisitor::visit(std::string& str) {
         return;
     }
 
+    const IndexEntry* entry = follow(ref);
+    if (!entry) {
+        str.clear();
+        return;
+    }
     const auto currentPos = reader.getPosition();
-    indexUsed[ref.index] = true;
-    reader.setPosition(indexTable[ref.index].offset);
-    assert(indexTable[ref.index].tag == ChunkTagTraits<char>::value);
+    reader.setPosition(entry->offset);
+    assert(entry->tag == ChunkTagTraits<char>::value);
     str = reader.readString(ref.entries, false);
     reader.setPosition(currentPos);
 }
@@ -178,10 +203,14 @@ void BinaryParseVisitor::visitCharBlob(std::vector<u8>& blob) {
         return;
     }
 
+    const IndexEntry* entry = follow(ref);
+    if (!entry) {
+        blob.clear();
+        return;
+    }
     const auto currentPos = reader.getPosition();
-    indexUsed[ref.index] = true;
-    reader.setPosition(indexTable[ref.index].offset);
-    assert(indexTable[ref.index].tag == ChunkTagTraits<char>::value);
+    reader.setPosition(entry->offset);
+    assert(entry->tag == ChunkTagTraits<char>::value);
     blob.resize(ref.entries);
     reader.readBytes(reinterpret_cast<char*>(blob.data()), ref.entries);
     reader.setPosition(currentPos);

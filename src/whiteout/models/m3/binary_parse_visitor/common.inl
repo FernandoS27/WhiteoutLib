@@ -36,11 +36,15 @@ void BinaryParseVisitor::visit(std::vector<T>& container) {
         return;
     }
 
-    indexUsed[ref.index] = true;
-    assert(indexTable[ref.index].tag == ChunkTagTraits<T>::value);
+    const IndexEntry* entry = follow(ref);
+    if (!entry) {
+        container.clear();
+        return;
+    }
+    assert(entry->tag == ChunkTagTraits<T>::value);
     const auto currentPos = reader.getPosition();
-    reader.setPosition(indexTable[ref.index].offset);
-    const u32 version = indexTable[ref.index].version;
+    reader.setPosition(entry->offset);
+    const u32 version = entry->version;
     if constexpr (ChunkTagTraits<T>::is_trivial) {
         container = reader.read<std::vector<T>>(ref.entries);
         if constexpr (detail::has_set_version<T>::value) {
@@ -69,18 +73,22 @@ void BinaryParseVisitor::visit(std::optional<T>& container) {
         return;
     }
 
-    assert(indexTable[ref.index].tag == ChunkTagTraits<T>::value);
-    indexUsed[ref.index] = true;
+    const IndexEntry* entry = follow(ref);
+    if (!entry) {
+        container = std::nullopt;
+        return;
+    }
+    assert(entry->tag == ChunkTagTraits<T>::value);
     const auto currentPos = reader.getPosition();
-    reader.setPosition(indexTable[ref.index].offset);
+    reader.setPosition(entry->offset);
     if constexpr (std::is_trivially_copyable_v<T>) {
         container = reader.read<T>();
         if constexpr (detail::has_set_version<T>::value) {
-            detail::setStructureVersion(*container, indexTable[ref.index].version);
+            detail::setStructureVersion(*container, entry->version);
         }
     } else {
         container.emplace();
-        const u32 version = indexTable[ref.index].version;
+        const u32 version = entry->version;
         detail::setStructureVersion(*container, version);
         this->visit(*container, version);
     }

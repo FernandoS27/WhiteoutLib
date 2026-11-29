@@ -5,6 +5,8 @@
 #include <whiteout/models/wow/wmo/parser.h>
 #include <whiteout/models/wow/wmo/runtime.h>
 
+#include "../../../common/text.h"
+
 #include <algorithm>
 #include <cctype>
 #include <cstdio>
@@ -112,7 +114,7 @@ u32 read32(std::span<const u8> data, std::size_t at) {
 std::string tagName(u32 tag) {
     const char c[4] = {static_cast<char>(tag >> 24), static_cast<char>(tag >> 16),
                        static_cast<char>(tag >> 8), static_cast<char>(tag)};
-    return std::string(c, 4);
+    return text::Printable(std::string(c, 4));
 }
 
 } // namespace

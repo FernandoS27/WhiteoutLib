@@ -14,6 +14,8 @@ import whiteout.mdx.internal.Native;
  * Collision volume for physics
  * 
  * Collision shapes define simplified geometry for collision detection.
+ * 
+ * What each type holds here, and what `CLID` stores for it (Warcraft III 3.0's `MDL::ReadBinCollisions`, the same at every version): - Box: two corners. 24 bytes. - Cylinder: `vertices` is its base and its top, which stands straight above the base on Z; the file stores the base, the height and the radius. 20. - Sphere: its centre, and the radius. 16. - Plane: two corners whose X span is its length and Y span its width, which are the two numbers the file stores. 8.
  *
  * <p><b>Lifecycle.</b> Instances hold a handle to a native
  * CollisionShape allocation. Always release them with
@@ -79,7 +81,7 @@ public final class CollisionShape implements AutoCloseable {
         handle.set(ValueLayout.JAVA_INT, 272L, value.value);
     }
     /**
-     * Shape vertices (box only)
+     * Shape vertices (see the type list above)
      * @return the vertices field of this MdxCollisionShape.
      */
     public int getVerticesCount() {

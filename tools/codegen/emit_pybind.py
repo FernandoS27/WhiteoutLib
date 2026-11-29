@@ -315,7 +315,54 @@ def _emit_enum(out: StringIO, e: BindEnum, ns: str, prefix: str):
     out.write('    ;\n\n')
 
 
-def _emit_method(out: StringIO, m, cls_qual: str, ns: str):
+def _buffer_overloads_first(methods):
+    """pybind11 takes the first overload that accepts the arguments, and a
+    `std::string` accepts `bytes`: of two overloads of one name, the buffer one
+    goes first, or a file's contents are taken for its path."""
+    first: dict[str, int] = {}
+    for i, m in enumerate(methods):
+        first.setdefault(py_method_name(m), i)
+    return sorted(methods, key=lambda m: (first[py_method_name(m)], not m.bytes_in))
+
+
+def _is_interface_pointer(p) -> bool:
+    raw = p.cpp_raw or ''
+    return 'interfaces::' in raw and '*' in raw
+
+
+def _factory_keep_alive(c: BindClass, m) -> list[str]:
+    """A static factory that takes an `interfaces::*` pointer hands back an
+    object which keeps the pointer, so the result keeps its Python owner."""
+    if not m.is_static:
+        return []
+    ret = m.return_type
+    if ret.kind == TypeKind.OPTIONAL and ret.element is not None:
+        ret = ret.element
+    if _short_name(ret.cpp_text) != _short_name(c.cpp_qualifier):
+        return []
+    # Index 0 is the result, 1 the first argument.
+    return [f'py::keep_alive<0, {i + 1}>()'
+            for i, p in enumerate(m.params) if _is_interface_pointer(p)]
+
+
+def _ctor_keep_alive(ctor) -> list[str]:
+    """A constructor given a mutable reference or an interface pointer keeps
+    it (`MpqFileSystem(Storage&)`)."""
+    kept = []
+    for i, p in enumerate(ctor.params):
+        raw = (p.cpp_raw or '').strip()
+        mutable_ref = (raw.endswith('&') and not raw.endswith('&&')
+                       and not raw.startswith('const ')
+                       and p.type.kind in (TypeKind.NESTED, TypeKind.UNKNOWN))
+        if mutable_ref or _is_interface_pointer(p):
+            # Index 1 is the object being built, 2 the first argument.
+            kept.append(f'py::keep_alive<1, {i + 2}>()')
+    return kept
+
+
+def _emit_method(out: StringIO, m, cls_qual: str, ns: str,
+                 policies: list[str] | None = None,
+                 release_gil: bool = False):
     """Emit one pybind11 .def(...) line for a class method.
 
     Handles four orthogonal cases for the return value:
@@ -328,12 +375,19 @@ def _emit_method(out: StringIO, m, cls_qual: str, ns: str):
     doc_arg = f', {_cpp_string_lit(m.doc)}' if m.doc else ''
     # `@bind release_gil`: the call blocks until other threads make progress,
     # and those may need the interpreter.
-    if m.annotations and m.annotations.get('release_gil'):
-        doc_arg = ', py::call_guard<py::gil_scoped_release>()' + doc_arg
+    release = release_gil or bool(m.annotations and m.annotations.get('release_gil'))
+    extras = list(policies or [])
     binder = 'def_static' if m.is_static else 'def'
 
     ret = m.return_type
     is_optional = ret.kind.value == 'optional'
+    # A `call_guard` covers the whole callable, so it suits only a direct
+    # binding. A wrapper lambda builds Python objects, and releases the
+    # interpreter around the C++ call alone.
+    wraps = bool(m.bytes_in or m.bytes_out or m.needs_wrapper)
+    if release and not wraps:
+        extras.append('py::call_guard<py::gil_scoped_release>()')
+    doc_arg = ''.join(f', {e}' for e in extras) + doc_arg
 
     # Fast path: no marshalling needed. Pybind11 handles std::optional<T>
     # natively (auto-converts to T|None), and primitives/strings round-trip
@@ -470,6 +524,10 @@ def _emit_method(out: StringIO, m, cls_qual: str, ns: str):
     )
     args = ', '.join(p.name for p in m.params)
     call = f'{qualified_call}({args})'
+    if release:
+        keeps = ret.cpp_text != 'void' and not m.return_is_reference
+        call = ('[&] { py::gil_scoped_release nogil; '
+                f'{"return " if keeps else ""}{call}; }}()')
 
     if m.bytes_out and is_optional:
         # std::optional<std::vector<u8>> → py::bytes or py::none
@@ -617,8 +675,9 @@ def _emit_class(out: StringIO, c: BindClass, ns: str, prefix: str):
         # are captured by the parser at make_param time.
         py_args = ', '.join(f'py::arg("{to_snake_case(p.name)}")'
                             for p in ctor.params)
+        kept = ''.join(f', {k}' for k in _ctor_keep_alive(ctor))
         if py_args:
-            out.write(f'        .def(py::init<{sig}>(), {py_args})\n')
+            out.write(f'        .def(py::init<{sig}>(), {py_args}{kept})\n')
         else:
             out.write(f'        .def(py::init<{sig}>())\n')
 
@@ -664,8 +723,8 @@ def _emit_class(out: StringIO, c: BindClass, ns: str, prefix: str):
         out.write(f'            }})\n')
 
     # Methods.
-    for m in c.methods:
-        _emit_method(out, m, cpp_qual, ns)
+    for m in _buffer_overloads_first(c.methods):
+        _emit_method(out, m, cpp_qual, ns, _factory_keep_alive(c, m), c.release_gil)
 
     out.write('    ;\n\n')
 

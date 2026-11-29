@@ -872,17 +872,17 @@ The Parser reads binary MDX files and converts them into the Model structure. It
 Uses the PImpl (Pointer to Implementation) idiom to hide implementation details.)doc")
         .def(py::init<>())
         .def(py::init<whiteout::mdx::Parser::UpgradeMode>(), py::arg("upgrade_mode"))
-        .def("parse", py::overload_cast<const std::string&>(&whiteout::mdx::Parser::parse), py::arg("filePath"), R"doc(Parse an MDX file from disk
-
-The format is detected from the file extension: `.mdl` for text MDL format, `.mdx` (or any other extension) for binary MDX format.
-
-@param filePath Path to the MDX/MDL file @return Parsed MDX file data @throws std::runtime_error If file cannot be opened or parsing fails in strict mode)doc")
         .def("parse",
             [](whiteout::mdx::Parser& self, py::bytes __py_bytes_0, whiteout::mdx::MDLXFormat format) {
                 std::string __s_0 = __py_bytes_0;
                 std::span<const whiteout::u8> buffer(reinterpret_cast<const whiteout::u8*>(__s_0.data()), __s_0.size());
                 return self.parse(buffer, format);
             }, py::arg("buffer"), py::arg("format") = whiteout::mdx::MDLXFormat::MDX, R"doc(Parse an MDX/MDL file from memory buffer @param buffer Memory buffer containing MDX/MDL data @param format Source format (MDX binary or MDL text) @return Parsed MDX file data @throws std::runtime_error If parsing fails in strict mode)doc")
+        .def("parse", py::overload_cast<const std::string&>(&whiteout::mdx::Parser::parse), py::arg("filePath"), R"doc(Parse an MDX file from disk
+
+The format is detected from the file extension: `.mdl` for text MDL format, `.mdx` (or any other extension) for binary MDX format.
+
+@param filePath Path to the MDX/MDL file @return Parsed MDX file data @throws std::runtime_error If file cannot be opened or parsing fails in strict mode)doc")
         .def("has_issues", &whiteout::mdx::Parser::hasIssues, R"doc(Check if parsing encountered any issues @return True if there were warnings or recoverable errors)doc")
         .def("get_issues", &whiteout::mdx::Parser::getIssues, R"doc(Get list of issues encountered during parsing @return Vector of issue description strings)doc")
     ;

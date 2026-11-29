@@ -8,7 +8,8 @@ formats.
 | --------- | -------------------------------------------------------------------------------- |
 | Models    | MDX / MDL (Warcraft III), M2 (WoW), M3 (StarCraft II / HotS)                     |
 | Textures  | BLP, DDS, PNG, JPEG, BMP, TGA, GIF (write), APNG                                 |
-| Archives  | MPQ (read + write), CASC (local installs)                                        |
+| Archives  | MPQ (read + write), CASC (local installs and CDN)                                |
+| WEM       | `whiteout.wem`, the editable model document                                      |
 | Host extras | `OsFileSystem` (disk I/O), `SimpleThreadPool`, subclassable `HttpHandler`      |
 | Math      | `Vector{2,3,4}f`, `Quaternion`, `Matrix33f`, `Matrix44f` — NumPy-friendly        |
 
@@ -136,6 +137,47 @@ pool = w.SimpleThreadPool(8)
 casc = w.casc.Storage.open("/path/to/Game", pool)
 ```
 
+### Online CASC
+
+`open_online` reads a product straight from Blizzard's CDN. It needs an
+`HttpHandler`: `SimpleHttpHandler`, or your own subclass.
+
+```python
+casc = w.casc.Storage.open_online(
+    "w3", w.SimpleHttpHandler(), region="eu",
+    cache_dir="casc-cache", pool=w.SimpleThreadPool(8),
+)
+if casc is None:
+    raise RuntimeError(f"open failed: {w.casc.Storage.last_error()}")
+```
+
+Your own handler subclasses `HttpHandler`:
+
+```python
+import urllib.error
+import urllib.request
+
+class UrllibHandler(w.HttpHandler):
+    def get_async(self, url, complete):
+        self._send(urllib.request.Request(url), complete)
+
+    def get_range_async(self, url, start, end, complete):
+        headers = {"Range": f"bytes={start}-{end}"}
+        self._send(urllib.request.Request(url, headers=headers), complete)
+
+    def _send(self, request, complete):
+        try:
+            with urllib.request.urlopen(request, timeout=30) as reply:
+                complete(w.HttpResponse(status_code=reply.status, body=reply.read()))
+        except urllib.error.HTTPError as e:
+            complete(w.HttpResponse(status_code=e.code))
+
+casc = w.casc.Storage.open_online("w3", UrllibHandler(), region="eu")
+```
+
+Call `complete` once per request, from any thread. The storage keeps the
+handler and the pool alive.
+
 ---
 
 ## Threaded texture pipelines
@@ -166,6 +208,7 @@ whiteout-stubs/
 ├── mdx.pyi           whiteout.mdx
 ├── m2.pyi            whiteout.m2
 ├── m3.pyi            whiteout.m3
+├── wem.pyi           whiteout.wem
 ├── textures.pyi      Texture, PixelFormat, parsers, writers (all on whiteout.*)
 ├── mpq.pyi           whiteout.mpq
 ├── casc.pyi          whiteout.casc
@@ -173,7 +216,6 @@ whiteout-stubs/
 ```
 
 A type-checker reads these without loading the native extension.
-`whiteout.wem` has no stubs yet.
 
 ---
 
@@ -224,6 +266,7 @@ hand-editing.
   to call `.delete()` like in the WASM bindings.
 - **HTTP callbacks** run on the handler's worker threads. An exception one
   raises is reported through `sys.unraisablehook`; the handler carries on.
+  The same goes for your own `HttpHandler`: the request it raised on fails.
 - **Buffer views are not stable across resize.** See the NumPy caveat
   above — re-acquire the view after any operation that may reallocate.
 - **Native exceptions in Python** — programming errors that *do* abort

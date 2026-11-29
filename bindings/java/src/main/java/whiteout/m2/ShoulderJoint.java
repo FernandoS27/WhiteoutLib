@@ -123,7 +123,7 @@ public final class ShoulderJoint implements AutoCloseable {
         handle.set(ValueLayout.JAVA_INT, 112L, value);
     }
     /**
-     * SHJ2
+     * SHJ2. A SHOJ gets the upgrader's 1.0 Hz and 0.7 (`PHYS_FORMAT.md` §5).
      * @return the motorFrequencyHz field of this M2ShoulderJoint.
      */
     public float getMotorFrequencyHz() {

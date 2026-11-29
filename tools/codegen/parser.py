@@ -818,7 +818,9 @@ def parse_module(config: ModuleConfig, repo_root: Path) -> BindModule:
     # Point libclang at a real clang's resource dir so its builtin headers
     # resolve. macOS additionally needs `-isysroot` for the SDK path.
     if sys.platform != 'win32':
-        clang_probe = (['xcrun', 'clang'] if sys.platform == 'darwin' else ['clang'])
+        # WHITEOUT_CLANG names one that is not plain `clang` (CI: `clang-14`).
+        clang_probe = (['xcrun', 'clang'] if sys.platform == 'darwin'
+                       else [os.environ.get('WHITEOUT_CLANG') or 'clang'])
         try:
             resource_dir = subprocess.check_output(
                 clang_probe + ['-print-resource-dir'],
@@ -856,6 +858,8 @@ def parse_module(config: ModuleConfig, repo_root: Path) -> BindModule:
         headers=config.headers,
         skip_vector_js_names=list(config.skip_vector_js_names),
         skip_class_js_names=list(config.skip_class_js_names),
+        pyi_class_extras=dict(config.pyi_class_extras),
+        pyi_root_imports=list(config.pyi_root_imports),
     )
 
     # First pass: collect every @bind-annotated class and enum so we know
@@ -1095,6 +1099,7 @@ def parse_module(config: ModuleConfig, repo_root: Path) -> BindModule:
             base_class=ann.get('extends', ''),
             no_default_ctor=auto_no_default or 'no_default_ctor' in ann,
             release_gil_on_destroy='release_gil_on_destroy' in ann,
+            release_gil='release_gil' in ann,
             is_move_only=auto_move_only or 'move_only' in ann,
             is_subclassable='subclassable' in ann,
             jni_package=ann.get('jni_package', '') or '',

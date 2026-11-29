@@ -318,6 +318,12 @@ Field names are the M3 record's. The bit words keep the file's own bits: `flags`
         .def_readwrite("end_offset", &whiteout::models::wem::Sc2RibbonSplinePoint::endOffset)
     ;
 
+    py::class_<whiteout::models::wem::Sc2SplineNorms>(m, "Sc2SplineNorms", R"doc(The norm factors the Art Tools write for @p point: one over each end's speed, which they export as 0.01 x speed, so 0.01 over each tangent's length; both 1 where either tangent is nil. Every shipped `SRIB` holds them.)doc")
+        .def(py::init<>())
+        .def_readwrite("emission_vector", &whiteout::models::wem::Sc2SplineNorms::emissionVector)
+        .def_readwrite("velocity", &whiteout::models::wem::Sc2SplineNorms::velocity)
+    ;
+
     py::class_<whiteout::models::wem::Sc2RibbonEmitterPayload>(m, "Sc2RibbonEmitterPayload", R"doc(`RIB_` — the StarCraft II ribbon.
 
 Its bone is the node's parent. The record's second `u16` beside the bone is the high half of one `u32` bone index to the editor, zero on every shipped ribbon, and is written as zero rather than carried. `flags` is `m3::RibbonFlag`, `additionalFlags` `m3::RibbonAdditionalFlag`.)doc")

@@ -98,7 +98,7 @@ public final class TrackF32 implements AutoCloseable {
         NativeCommon.invokeNative(Native.whiteout_mdx_MdxTrackF32_set_keyCount, handle, value);
     }
     /**
-     * Keyframe timestamps (in frames)
+     * Keyframe times, in milliseconds (see `keyTime`)
      * @return the timestamps field of this MdxTrackF32.
      */
     public int getTimestampsCount() {
