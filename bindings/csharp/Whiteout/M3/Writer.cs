@@ -8,7 +8,11 @@ using Whiteout.M3.Internal;
 
 namespace Whiteout.M3;
 
-/// <summary>Writer for M3 model files</summary>
+/// <summary>
+/// Writer for M3 model files
+///
+/// Writes Model structures to disk in binary M3 format. Uses the PImpl (Pointer to Implementation) idiom to hide implementation details.
+/// </summary>
 public sealed class Writer : WhiteoutHandle
 {
     public Writer() : base(NativeMethods.whiteout_m3_M3Writer_new()) { }
@@ -21,18 +25,50 @@ public sealed class Writer : WhiteoutHandle
         return true;
     }
 
-    /// <summary>Write an M3 model to a file on disk @param filePath Output file path @param model Model data to serialize @throws std::runtime_error If file cannot be created or writing fails</summary>
+    /// <summary>
+    /// Write an M3 model to a file on disk
+    /// </summary>
+    /// <param name="filePath">Output file path</param>
+    /// <param name="model">Model data to serialize</param>
+    /// <returns>False when the file could not be opened or written</returns>
+    /// <exception cref="global::Whiteout.WhiteoutException">When the call fails.</exception>
     public void Write(string filePath, Model model)
     {
-        NativeMethods.whiteout_m3_M3Writer_write(DangerousGet(), filePath, model.DangerousGet());
+        var __result = Write__Raw(filePath, model);
+        if (!__result) throw global::Whiteout.WhiteoutException.Failure("write", "Writer.Write", null, null);
+    }
+
+    private bool Write__Raw(string filePath, Model model)
+    {
+        var __model = model.ToNative();
+        try
+        {
+            return NativeMethods.whiteout_m3_M3Writer_write(DangerousGet(), filePath, __model) != 0;
+        }
+        finally
+        {
+            global::Whiteout.M3.Model.FreeNative(__model);
+        }
     }
 
 
-    /// <summary>Write an M3 model to a byte buffer @param model Model data to serialize @return Byte buffer containing the M3 file data</summary>
-    public byte[] WriteModel(Model model)
+    /// <summary>
+    /// Write an M3 model to a byte buffer
+    /// </summary>
+    /// <param name="model">Model data to serialize</param>
+    /// <returns>Byte buffer containing the M3 file data</returns>
+    public byte[] Write(Model model)
     {
-        var __b = NativeMethods.whiteout_m3_M3Writer_write_model(DangerousGet(), model.DangerousGet());
-        return __b.ToManagedArray();
+        var __model = model.ToNative();
+        try
+        {
+            var __b = NativeMethods.whiteout_m3_M3Writer_write_model(DangerousGet(), __model);
+            return __b.ToManagedArray();
+        }
+        finally
+        {
+            global::Whiteout.M3.Model.FreeNative(__model);
+        }
     }
 
 }

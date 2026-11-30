@@ -12,6 +12,40 @@
 extern "C" {
 #endif
 
+/* ── Owned handle lists ───────── */
+
+typedef struct whiteout_Vector3fList whiteout_Vector3fList;
+size_t whiteout_m3_Vector3fList_size(const whiteout_Vector3fList* self);
+/* Borrowed element; valid until the list is destroyed. */
+struct whiteout_Vector3f* whiteout_m3_Vector3fList_at(whiteout_Vector3fList* self, size_t index);
+/* All 3 scalars of every element, packed; valid until the list is destroyed. */
+const float* whiteout_m3_Vector3fList_data(const whiteout_Vector3fList* self);
+void whiteout_m3_Vector3fList_delete(whiteout_Vector3fList* self);
+typedef struct whiteout_Vector4fList whiteout_Vector4fList;
+size_t whiteout_m3_Vector4fList_size(const whiteout_Vector4fList* self);
+/* Borrowed element; valid until the list is destroyed. */
+struct whiteout_Vector4f* whiteout_m3_Vector4fList_at(whiteout_Vector4fList* self, size_t index);
+/* All 4 scalars of every element, packed; valid until the list is destroyed. */
+const float* whiteout_m3_Vector4fList_data(const whiteout_Vector4fList* self);
+void whiteout_m3_Vector4fList_delete(whiteout_Vector4fList* self);
+typedef struct whiteout_Vector2fList whiteout_Vector2fList;
+size_t whiteout_m3_Vector2fList_size(const whiteout_Vector2fList* self);
+/* Borrowed element; valid until the list is destroyed. */
+struct whiteout_Vector2f* whiteout_m3_Vector2fList_at(whiteout_Vector2fList* self, size_t index);
+/* All 2 scalars of every element, packed; valid until the list is destroyed. */
+const float* whiteout_m3_Vector2fList_data(const whiteout_Vector2fList* self);
+void whiteout_m3_Vector2fList_delete(whiteout_Vector2fList* self);
+typedef struct whiteout_ColorBGRAList whiteout_ColorBGRAList;
+size_t whiteout_m3_ColorBGRAList_size(const whiteout_ColorBGRAList* self);
+/* Borrowed element; valid until the list is destroyed. */
+struct whiteout_ColorBGRA* whiteout_m3_ColorBGRAList_at(whiteout_ColorBGRAList* self, size_t index);
+void whiteout_m3_ColorBGRAList_delete(whiteout_ColorBGRAList* self);
+typedef struct whiteout_U8x4List whiteout_U8x4List;
+size_t whiteout_m3_U8x4List_size(const whiteout_U8x4List* self);
+/* All 4 scalars of every element, packed; valid until the list is destroyed. */
+const uint8_t* whiteout_m3_U8x4List_data(const whiteout_U8x4List* self);
+void whiteout_m3_U8x4List_delete(whiteout_U8x4List* self);
+
 /* ── Enums ─────────────────────────────────────────────────── */
 
 typedef enum {
@@ -475,19 +509,24 @@ typedef enum {
 
 /* ── Opaque handles ───────────────────────────────────────── */
 
+typedef struct whiteout_M3Flag whiteout_M3Flag;
 typedef struct whiteout_M3ColorBGRA whiteout_M3ColorBGRA;
 typedef struct whiteout_M3ColorBGR whiteout_M3ColorBGR;
 typedef struct whiteout_M3Extent whiteout_M3Extent;
+typedef struct whiteout_M3VertexBuffer whiteout_M3VertexBuffer;
 typedef struct whiteout_M3Event whiteout_M3Event;
 typedef struct whiteout_M3Sequence whiteout_M3Sequence;
+typedef struct whiteout_M3SequenceDeprecated whiteout_M3SequenceDeprecated;
 typedef struct whiteout_M3SubTrackContainer whiteout_M3SubTrackContainer;
 typedef struct whiteout_M3AnimationGroup whiteout_M3AnimationGroup;
 typedef struct whiteout_M3AnimationState whiteout_M3AnimationState;
 typedef struct whiteout_M3BoneAnimationSet whiteout_M3BoneAnimationSet;
 typedef struct whiteout_M3ParticleEmitter whiteout_M3ParticleEmitter;
+typedef struct whiteout_M3ParticleEmitterDeprecated whiteout_M3ParticleEmitterDeprecated;
 typedef struct whiteout_M3ParticleEmitterCopy whiteout_M3ParticleEmitterCopy;
 typedef struct whiteout_M3SplineRibbon whiteout_M3SplineRibbon;
 typedef struct whiteout_M3RibbonEmitter whiteout_M3RibbonEmitter;
+typedef struct whiteout_M3RibbonEmitterDeprecated whiteout_M3RibbonEmitterDeprecated;
 typedef struct whiteout_M3Projector whiteout_M3Projector;
 typedef struct whiteout_M3MaterialMap whiteout_M3MaterialMap;
 typedef struct whiteout_M3TextureLayer whiteout_M3TextureLayer;
@@ -545,6 +584,19 @@ typedef struct whiteout_M3Camera whiteout_M3Camera;
 typedef struct whiteout_M3Model whiteout_M3Model;
 typedef struct whiteout_M3Parser whiteout_M3Parser;
 typedef struct whiteout_M3Writer whiteout_M3Writer;
+typedef struct whiteout_M3AnimBlockM3Event whiteout_M3AnimBlockM3Event;
+typedef struct whiteout_M3AnimBlockVector2f whiteout_M3AnimBlockVector2f;
+typedef struct whiteout_M3AnimBlockVector3f whiteout_M3AnimBlockVector3f;
+typedef struct whiteout_M3AnimBlockQuaternion whiteout_M3AnimBlockQuaternion;
+typedef struct whiteout_M3AnimBlockM3ColorBGRA whiteout_M3AnimBlockM3ColorBGRA;
+typedef struct whiteout_M3AnimBlockF32 whiteout_M3AnimBlockF32;
+typedef struct whiteout_M3AnimBlockU8 whiteout_M3AnimBlockU8;
+typedef struct whiteout_M3AnimBlockI16 whiteout_M3AnimBlockI16;
+typedef struct whiteout_M3AnimBlockU16 whiteout_M3AnimBlockU16;
+typedef struct whiteout_M3AnimBlockI32 whiteout_M3AnimBlockI32;
+typedef struct whiteout_M3AnimBlockU32 whiteout_M3AnimBlockU32;
+typedef struct whiteout_M3AnimBlockM3Flag whiteout_M3AnimBlockM3Flag;
+typedef struct whiteout_M3AnimBlockM3Extent whiteout_M3AnimBlockM3Extent;
 typedef struct whiteout_M3AnimRefF32 whiteout_M3AnimRefF32;
 typedef struct whiteout_M3AnimRefVector3f whiteout_M3AnimRefVector3f;
 typedef struct whiteout_M3AnimRefM3ColorBGRA whiteout_M3AnimRefM3ColorBGRA;
@@ -553,6 +605,18 @@ typedef struct whiteout_M3AnimRefVector2f whiteout_M3AnimRefVector2f;
 typedef struct whiteout_M3AnimRefU32 whiteout_M3AnimRefU32;
 typedef struct whiteout_M3AnimRefQuaternion whiteout_M3AnimRefQuaternion;
 typedef struct whiteout_M3AnimRefM3Extent whiteout_M3AnimRefM3Extent;
+
+/* ── M3Flag ─────────────────────────────────────────────── */
+
+/* Bitfield flags stored as a 4-byte unsigned integer */
+/*  */
+/* Generic flag container used throughout M3 structures where the flag bits are not mapped to a typed enum. */
+whiteout_M3Flag* whiteout_m3_M3Flag_new(void);
+void whiteout_m3_M3Flag_delete(whiteout_M3Flag* self);
+
+/* Raw flag bits */
+uint32_t whiteout_m3_M3Flag_get_value(const whiteout_M3Flag* self);
+void whiteout_m3_M3Flag_set_value(whiteout_M3Flag* self, uint32_t value);
 
 /* ── M3ColorBGRA ─────────────────────────────────────────────── */
 
@@ -608,6 +672,51 @@ void whiteout_m3_M3Extent_set_max(whiteout_M3Extent* self, const whiteout_Vector
 float whiteout_m3_M3Extent_get_radius(const whiteout_M3Extent* self);
 void whiteout_m3_M3Extent_set_radius(whiteout_M3Extent* self, float value);
 
+/* ── M3VertexBuffer ─────────────────────────────────────────────── */
+
+/* Decoded vertex buffer with accessor methods */
+/*  */
+/* Wraps the raw U8__ vertex blob and provides typed accessors for positions, normals, tangents, UVs, bone indices/weights, and vertex colors. The vertex layout is determined by VertexFormatFlag bits stored in MODL.vertexFlags. */
+/*  */
+/* Uses the PImpl (Pointer to Implementation) idiom to hide layout details. */
+whiteout_M3VertexBuffer* whiteout_m3_M3VertexBuffer_new(void);
+void whiteout_m3_M3VertexBuffer_delete(whiteout_M3VertexBuffer* self);
+
+/* Initialize internal layout from flags and data. */
+void whiteout_m3_M3VertexBuffer_initialize(whiteout_M3VertexBuffer* self);
+/* Get total number of vertices in the buffer */
+uint64_t whiteout_m3_M3VertexBuffer_vertexCount(const whiteout_M3VertexBuffer* self);
+/* Get per-vertex byte stride */
+uint64_t whiteout_m3_M3VertexBuffer_vertexSize(const whiteout_M3VertexBuffer* self);
+/* Get number of UV layers present */
+uint64_t whiteout_m3_M3VertexBuffer_UVsNum(const whiteout_M3VertexBuffer* self);
+/* Check if vertex color data is present */
+int32_t whiteout_m3_M3VertexBuffer_hasVertexColors(const whiteout_M3VertexBuffer* self);
+/* Extract vertex positions (Vector3f, 12 bytes at offset 0) */
+struct whiteout_Vector3fList* whiteout_m3_M3VertexBuffer_getPositions(const whiteout_M3VertexBuffer* self);
+/* Extract vertex normals (3 x u8 UNORM at offset 20: v / 255 * 2 - 1) */
+struct whiteout_Vector3fList* whiteout_m3_M3VertexBuffer_getNormals(const whiteout_M3VertexBuffer* self);
+/* Extract tangent vectors (3 x u8 UNORM at end of vertex; .w is the bitangent handedness, read from the normal's fourth byte: 0 -> -1, 255 -> +1) */
+struct whiteout_Vector4fList* whiteout_m3_M3VertexBuffer_getTangents(const whiteout_M3VertexBuffer* self);
+/* Extract UV coordinates for a layer (i16 pairs, divided by 2048.0) */
+struct whiteout_Vector2fList* whiteout_m3_M3VertexBuffer_getUVs(const whiteout_M3VertexBuffer* self, uint64_t which);
+/* Extract UV coordinates using region-level scale/offset (REGN v5+) @param which UV layer index (0-based) @param uvMultiply UV scale factor (default 16.0 in REGN v5+) @param uvOffset UV offset (default 0.0 in REGN v5+) @return Vector of UV coordinates: float_uv = i16_uv * uvMultiply + uvOffset */
+struct whiteout_Vector2fList* whiteout_m3_M3VertexBuffer_getUVs_which_uvMultiply_uvOffset(const whiteout_M3VertexBuffer* self, uint64_t which, float uvMultiply, float uvOffset);
+/* Extract vertex colors (BGRA, only if VertexColor flag is set) */
+struct whiteout_ColorBGRAList* whiteout_m3_M3VertexBuffer_getColors(const whiteout_M3VertexBuffer* self);
+/* Extract bone indices (4 x u8 at offset 16, region-local) */
+struct whiteout_U8x4List* whiteout_m3_M3VertexBuffer_getBoneIndices(const whiteout_M3VertexBuffer* self);
+/* Extract bone weights (4 x u8 at offset 12, divide by 255.0) */
+struct whiteout_U8x4List* whiteout_m3_M3VertexBuffer_getBoneWeights(const whiteout_M3VertexBuffer* self);
+/* Vertex format flags from MODL.vertexFlags */
+int32_t whiteout_m3_M3VertexBuffer_get_flags(const whiteout_M3VertexBuffer* self);
+void whiteout_m3_M3VertexBuffer_set_flags(whiteout_M3VertexBuffer* self, int32_t value);
+/* Raw vertex data blob */
+size_t whiteout_m3_M3VertexBuffer_get_data_count(const whiteout_M3VertexBuffer* self);
+void whiteout_m3_M3VertexBuffer_resize_data(whiteout_M3VertexBuffer* self, size_t count);
+const uint8_t* whiteout_m3_M3VertexBuffer_get_data_data(const whiteout_M3VertexBuffer* self);
+void whiteout_m3_M3VertexBuffer_assign_data(whiteout_M3VertexBuffer* self, const uint8_t* data, size_t count);
+
 /* ── M3Event ─────────────────────────────────────────────── */
 
 /* EVNT — Animation event (v0–v2, 104–108 bytes) */
@@ -628,6 +737,9 @@ void whiteout_m3_M3Event_set_boneIndex(whiteout_M3Event* self, uint16_t value);
 /* Alignment padding */
 uint16_t whiteout_m3_M3Event_get_padding(const whiteout_M3Event* self);
 void whiteout_m3_M3Event_set_padding(whiteout_M3Event* self, uint16_t value);
+/* 4×4 transform matrix */
+whiteout_Matrix44f* whiteout_m3_M3Event_get_transform(whiteout_M3Event* self);
+void whiteout_m3_M3Event_set_transform(whiteout_M3Event* self, const whiteout_Matrix44f* value);
 /* Engine-specific event type code */
 uint32_t whiteout_m3_M3Event_get_eventType(const whiteout_M3Event* self);
 void whiteout_m3_M3Event_set_eventType(whiteout_M3Event* self, uint32_t value);
@@ -640,6 +752,9 @@ void whiteout_m3_M3Event_set_rttChannelIndex(whiteout_M3Event* self, uint32_t va
 /* Extra parameter (v2+) */
 uint32_t whiteout_m3_M3Event_get_extraParameter(const whiteout_M3Event* self);
 void whiteout_m3_M3Event_set_extraParameter(whiteout_M3Event* self, uint32_t value);
+/* The value `getVersion()` reads and `forceVersion()` sets. */
+int32_t whiteout_m3_M3Event_get_version(const whiteout_M3Event* self);
+void whiteout_m3_M3Event_set_version(whiteout_M3Event* self, int32_t value);
 
 /* ── M3Sequence ─────────────────────────────────────────────── */
 
@@ -690,6 +805,22 @@ size_t whiteout_m3_M3Sequence_get_animationSets_count(const whiteout_M3Sequence*
 void whiteout_m3_M3Sequence_resize_animationSets(whiteout_M3Sequence* self, size_t count);
 const uint8_t* whiteout_m3_M3Sequence_get_animationSets_data(const whiteout_M3Sequence* self);
 void whiteout_m3_M3Sequence_assign_animationSets(whiteout_M3Sequence* self, const uint8_t* data, size_t count);
+/* v1 only — removed in v2 */
+whiteout_M3SequenceDeprecated* whiteout_m3_M3Sequence_get_deprecated(whiteout_M3Sequence* self);
+void whiteout_m3_M3Sequence_set_deprecated(whiteout_M3Sequence* self, const whiteout_M3SequenceDeprecated* value);
+/* The value `getVersion()` reads and `forceVersion()` sets. */
+int32_t whiteout_m3_M3Sequence_get_version(const whiteout_M3Sequence* self);
+void whiteout_m3_M3Sequence_set_version(whiteout_M3Sequence* self, int32_t value);
+
+/* ── M3SequenceDeprecated ─────────────────────────────────────────────── */
+
+/* Fields a later version dropped. */
+whiteout_M3SequenceDeprecated* whiteout_m3_M3SequenceDeprecated_new(void);
+void whiteout_m3_M3SequenceDeprecated_delete(whiteout_M3SequenceDeprecated* self);
+
+/* v2: 4 bytes; v1: 8 bytes */
+uint32_t whiteout_m3_M3SequenceDeprecated_get_unknown(const whiteout_M3SequenceDeprecated* self);
+void whiteout_m3_M3SequenceDeprecated_set_unknown(whiteout_M3SequenceDeprecated* self, uint32_t value);
 
 /* ── M3SubTrackContainer ─────────────────────────────────────────────── */
 
@@ -727,6 +858,61 @@ void whiteout_m3_M3SubTrackContainer_assign_animRefs(whiteout_M3SubTrackContaine
 /* Unknown field */
 uint32_t whiteout_m3_M3SubTrackContainer_get_unknown(const whiteout_M3SubTrackContainer* self);
 void whiteout_m3_M3SubTrackContainer_set_unknown(whiteout_M3SubTrackContainer* self, uint32_t value);
+/* Slot 0: SDEV (Event keys) */
+size_t whiteout_m3_M3SubTrackContainer_get_sdev_count(const whiteout_M3SubTrackContainer* self);
+void whiteout_m3_M3SubTrackContainer_resize_sdev(whiteout_M3SubTrackContainer* self, size_t count);
+whiteout_M3AnimBlockM3Event* whiteout_m3_M3SubTrackContainer_get_sdev_at(whiteout_M3SubTrackContainer* self, size_t index);
+/* Slot 1: SD2V (Vector2f keys) */
+size_t whiteout_m3_M3SubTrackContainer_get_sd2v_count(const whiteout_M3SubTrackContainer* self);
+void whiteout_m3_M3SubTrackContainer_resize_sd2v(whiteout_M3SubTrackContainer* self, size_t count);
+whiteout_M3AnimBlockVector2f* whiteout_m3_M3SubTrackContainer_get_sd2v_at(whiteout_M3SubTrackContainer* self, size_t index);
+/* Slot 2: SD3V (Vector3f keys) */
+size_t whiteout_m3_M3SubTrackContainer_get_sd3v_count(const whiteout_M3SubTrackContainer* self);
+void whiteout_m3_M3SubTrackContainer_resize_sd3v(whiteout_M3SubTrackContainer* self, size_t count);
+whiteout_M3AnimBlockVector3f* whiteout_m3_M3SubTrackContainer_get_sd3v_at(whiteout_M3SubTrackContainer* self, size_t index);
+/* Slot 3: SD4Q (Quaternion keys) */
+size_t whiteout_m3_M3SubTrackContainer_get_sd4q_count(const whiteout_M3SubTrackContainer* self);
+void whiteout_m3_M3SubTrackContainer_resize_sd4q(whiteout_M3SubTrackContainer* self, size_t count);
+whiteout_M3AnimBlockQuaternion* whiteout_m3_M3SubTrackContainer_get_sd4q_at(whiteout_M3SubTrackContainer* self, size_t index);
+/* Slot 4: SDCC (ColorBGRA keys) */
+size_t whiteout_m3_M3SubTrackContainer_get_sdcc_count(const whiteout_M3SubTrackContainer* self);
+void whiteout_m3_M3SubTrackContainer_resize_sdcc(whiteout_M3SubTrackContainer* self, size_t count);
+whiteout_M3AnimBlockM3ColorBGRA* whiteout_m3_M3SubTrackContainer_get_sdcc_at(whiteout_M3SubTrackContainer* self, size_t index);
+/* Slot 5: SDR3 (f32 keys) */
+size_t whiteout_m3_M3SubTrackContainer_get_sdr3_count(const whiteout_M3SubTrackContainer* self);
+void whiteout_m3_M3SubTrackContainer_resize_sdr3(whiteout_M3SubTrackContainer* self, size_t count);
+whiteout_M3AnimBlockF32* whiteout_m3_M3SubTrackContainer_get_sdr3_at(whiteout_M3SubTrackContainer* self, size_t index);
+/* Slot 6: SDU8 (u8 keys) */
+size_t whiteout_m3_M3SubTrackContainer_get_sdu8_count(const whiteout_M3SubTrackContainer* self);
+void whiteout_m3_M3SubTrackContainer_resize_sdu8(whiteout_M3SubTrackContainer* self, size_t count);
+whiteout_M3AnimBlockU8* whiteout_m3_M3SubTrackContainer_get_sdu8_at(whiteout_M3SubTrackContainer* self, size_t index);
+/* Slot 7: SDS6 (i16 keys) */
+size_t whiteout_m3_M3SubTrackContainer_get_sds6_count(const whiteout_M3SubTrackContainer* self);
+void whiteout_m3_M3SubTrackContainer_resize_sds6(whiteout_M3SubTrackContainer* self, size_t count);
+whiteout_M3AnimBlockI16* whiteout_m3_M3SubTrackContainer_get_sds6_at(whiteout_M3SubTrackContainer* self, size_t index);
+/* Slot 8: SDU6 (u16 keys) */
+size_t whiteout_m3_M3SubTrackContainer_get_sdu6_count(const whiteout_M3SubTrackContainer* self);
+void whiteout_m3_M3SubTrackContainer_resize_sdu6(whiteout_M3SubTrackContainer* self, size_t count);
+whiteout_M3AnimBlockU16* whiteout_m3_M3SubTrackContainer_get_sdu6_at(whiteout_M3SubTrackContainer* self, size_t index);
+/* Slot 9: SDS3 (i32 keys) */
+size_t whiteout_m3_M3SubTrackContainer_get_sds3_count(const whiteout_M3SubTrackContainer* self);
+void whiteout_m3_M3SubTrackContainer_resize_sds3(whiteout_M3SubTrackContainer* self, size_t count);
+whiteout_M3AnimBlockI32* whiteout_m3_M3SubTrackContainer_get_sds3_at(whiteout_M3SubTrackContainer* self, size_t index);
+/* Slot 10: SDU3 (u32 keys) */
+size_t whiteout_m3_M3SubTrackContainer_get_sdu3_count(const whiteout_M3SubTrackContainer* self);
+void whiteout_m3_M3SubTrackContainer_resize_sdu3(whiteout_M3SubTrackContainer* self, size_t count);
+whiteout_M3AnimBlockU32* whiteout_m3_M3SubTrackContainer_get_sdu3_at(whiteout_M3SubTrackContainer* self, size_t index);
+/* Slot 11: SDFG (Flag keys) */
+size_t whiteout_m3_M3SubTrackContainer_get_sdfg_count(const whiteout_M3SubTrackContainer* self);
+void whiteout_m3_M3SubTrackContainer_resize_sdfg(whiteout_M3SubTrackContainer* self, size_t count);
+whiteout_M3AnimBlockM3Flag* whiteout_m3_M3SubTrackContainer_get_sdfg_at(whiteout_M3SubTrackContainer* self, size_t index);
+/* Slot 12: SDMB (Extent keys) */
+size_t whiteout_m3_M3SubTrackContainer_get_sdmb_count(const whiteout_M3SubTrackContainer* self);
+void whiteout_m3_M3SubTrackContainer_resize_sdmb(whiteout_M3SubTrackContainer* self, size_t count);
+whiteout_M3AnimBlockM3Extent* whiteout_m3_M3SubTrackContainer_get_sdmb_at(whiteout_M3SubTrackContainer* self, size_t index);
+/* The value `getVersion()` reads and `forceVersion()` sets. */
+int32_t whiteout_m3_M3SubTrackContainer_get_version(const whiteout_M3SubTrackContainer* self);
+void whiteout_m3_M3SubTrackContainer_set_version(whiteout_M3SubTrackContainer* self, int32_t value);
 
 /* ── M3AnimationGroup ─────────────────────────────────────────────── */
 
@@ -744,6 +930,9 @@ size_t whiteout_m3_M3AnimationGroup_get_subtrackIndices_count(const whiteout_M3A
 void whiteout_m3_M3AnimationGroup_resize_subtrackIndices(whiteout_M3AnimationGroup* self, size_t count);
 const uint32_t* whiteout_m3_M3AnimationGroup_get_subtrackIndices_data(const whiteout_M3AnimationGroup* self);
 void whiteout_m3_M3AnimationGroup_assign_subtrackIndices(whiteout_M3AnimationGroup* self, const uint32_t* data, size_t count);
+/* The value `getVersion()` reads and `forceVersion()` sets. */
+int32_t whiteout_m3_M3AnimationGroup_get_version(const whiteout_M3AnimationGroup* self);
+void whiteout_m3_M3AnimationGroup_set_version(whiteout_M3AnimationGroup* self, int32_t value);
 
 /* ── M3AnimationState ─────────────────────────────────────────────── */
 
@@ -762,6 +951,9 @@ void whiteout_m3_M3AnimationState_assign_animIds(whiteout_M3AnimationState* self
 size_t whiteout_m3_M3AnimationState_unknown_size(void);
 uint8_t whiteout_m3_M3AnimationState_get_unknown_at(const whiteout_M3AnimationState* self, size_t index);
 void whiteout_m3_M3AnimationState_set_unknown_at(whiteout_M3AnimationState* self, size_t index, uint8_t value);
+/* The value `getVersion()` reads and `forceVersion()` sets. */
+int32_t whiteout_m3_M3AnimationState_get_version(const whiteout_M3AnimationState* self);
+void whiteout_m3_M3AnimationState_set_version(whiteout_M3AnimationState* self, int32_t value);
 
 /* ── M3BoneAnimationSet ─────────────────────────────────────────────── */
 
@@ -771,6 +963,9 @@ void whiteout_m3_M3AnimationState_set_unknown_at(whiteout_M3AnimationState* self
 whiteout_M3BoneAnimationSet* whiteout_m3_M3BoneAnimationSet_new(void);
 void whiteout_m3_M3BoneAnimationSet_delete(whiteout_M3BoneAnimationSet* self);
 
+/* Flags */
+whiteout_M3Flag* whiteout_m3_M3BoneAnimationSet_get_flags(whiteout_M3BoneAnimationSet* self);
+void whiteout_m3_M3BoneAnimationSet_set_flags(whiteout_M3BoneAnimationSet* self, const whiteout_M3Flag* value);
 /* Primary sequence index */
 uint16_t whiteout_m3_M3BoneAnimationSet_get_animationSequenceIndex(const whiteout_M3BoneAnimationSet* self);
 void whiteout_m3_M3BoneAnimationSet_set_animationSequenceIndex(whiteout_M3BoneAnimationSet* self, uint16_t value);
@@ -785,6 +980,9 @@ size_t whiteout_m3_M3BoneAnimationSet_get_splitItems_count(const whiteout_M3Bone
 void whiteout_m3_M3BoneAnimationSet_resize_splitItems(whiteout_M3BoneAnimationSet* self, size_t count);
 const uint16_t* whiteout_m3_M3BoneAnimationSet_get_splitItems_data(const whiteout_M3BoneAnimationSet* self);
 void whiteout_m3_M3BoneAnimationSet_assign_splitItems(whiteout_M3BoneAnimationSet* self, const uint16_t* data, size_t count);
+/* The value `getVersion()` reads and `forceVersion()` sets. */
+int32_t whiteout_m3_M3BoneAnimationSet_get_version(const whiteout_M3BoneAnimationSet* self);
+void whiteout_m3_M3BoneAnimationSet_set_version(whiteout_M3BoneAnimationSet* self, int32_t value);
 
 /* ── M3ParticleEmitter ─────────────────────────────────────────────── */
 
@@ -1185,6 +1383,11 @@ void whiteout_m3_M3ParticleEmitter_set_splatProjectionIndex(whiteout_M3ParticleE
 /* Splat spawn probability */
 float whiteout_m3_M3ParticleEmitter_get_splatChance(const whiteout_M3ParticleEmitter* self);
 void whiteout_m3_M3ParticleEmitter_set_splatChance(whiteout_M3ParticleEmitter* self, float value);
+/* Model particle paths (SCHR) */
+size_t whiteout_m3_M3ParticleEmitter_get_modelPaths_count(const whiteout_M3ParticleEmitter* self);
+void whiteout_m3_M3ParticleEmitter_resize_modelPaths(whiteout_M3ParticleEmitter* self, size_t count);
+whiteout_CString whiteout_m3_M3ParticleEmitter_get_modelPaths_at(const whiteout_M3ParticleEmitter* self, size_t index);
+void whiteout_m3_M3ParticleEmitter_set_modelPaths_at(whiteout_M3ParticleEmitter* self, size_t index, const char* value);
 /* Emitter copy indices (U32_) */
 size_t whiteout_m3_M3ParticleEmitter_get_copyIndices_count(const whiteout_M3ParticleEmitter* self);
 void whiteout_m3_M3ParticleEmitter_resize_copyIndices(whiteout_M3ParticleEmitter* self, size_t count);
@@ -1196,6 +1399,21 @@ void whiteout_m3_M3ParticleEmitter_set_spawnRibbonOnBounceChance(whiteout_M3Part
 /* That orientation's variant, raw (v23+): no ribbon index, whatever the name says. A v22 or older record's instance type is moved here on read. */
 int32_t whiteout_m3_M3ParticleEmitter_get_ribbonLinkIndex(const whiteout_M3ParticleEmitter* self);
 void whiteout_m3_M3ParticleEmitter_set_ribbonLinkIndex(whiteout_M3ParticleEmitter* self, int32_t value);
+whiteout_M3ParticleEmitterDeprecated* whiteout_m3_M3ParticleEmitter_get_deprecated(whiteout_M3ParticleEmitter* self);
+void whiteout_m3_M3ParticleEmitter_set_deprecated(whiteout_M3ParticleEmitter* self, const whiteout_M3ParticleEmitterDeprecated* value);
+/* The value `getVersion()` reads and `forceVersion()` sets. */
+int32_t whiteout_m3_M3ParticleEmitter_get_version(const whiteout_M3ParticleEmitter* self);
+void whiteout_m3_M3ParticleEmitter_set_version(whiteout_M3ParticleEmitter* self, int32_t value);
+
+/* ── M3ParticleEmitterDeprecated ─────────────────────────────────────────────── */
+
+/* Deprecated fields (cannot be migrated to canonical fields) */
+whiteout_M3ParticleEmitterDeprecated* whiteout_m3_M3ParticleEmitterDeprecated_new(void);
+void whiteout_m3_M3ParticleEmitterDeprecated_delete(whiteout_M3ParticleEmitterDeprecated* self);
+
+/* Deprecated noise smoothness (removed after v11) */
+float whiteout_m3_M3ParticleEmitterDeprecated_get_noiseSmoothness(const whiteout_M3ParticleEmitterDeprecated* self);
+void whiteout_m3_M3ParticleEmitterDeprecated_set_noiseSmoothness(whiteout_M3ParticleEmitterDeprecated* self, float value);
 
 /* ── M3ParticleEmitterCopy ─────────────────────────────────────────────── */
 
@@ -1214,6 +1432,9 @@ void whiteout_m3_M3ParticleEmitterCopy_set_squirtAmount(whiteout_M3ParticleEmitt
 /* Index into BONE array */
 uint32_t whiteout_m3_M3ParticleEmitterCopy_get_boneIndex(const whiteout_M3ParticleEmitterCopy* self);
 void whiteout_m3_M3ParticleEmitterCopy_set_boneIndex(whiteout_M3ParticleEmitterCopy* self, uint32_t value);
+/* The value `getVersion()` reads and `forceVersion()` sets. */
+int32_t whiteout_m3_M3ParticleEmitterCopy_get_version(const whiteout_M3ParticleEmitterCopy* self);
+void whiteout_m3_M3ParticleEmitterCopy_set_version(whiteout_M3ParticleEmitterCopy* self, int32_t value);
 
 /* ── M3SplineRibbon ─────────────────────────────────────────────── */
 
@@ -1282,6 +1503,9 @@ void whiteout_m3_M3SplineRibbon_set_emissionVectorNormFactor(whiteout_M3SplineRi
 /* Precomputed ≈ 0.01 / velocity.initValue */
 float whiteout_m3_M3SplineRibbon_get_velocityNormFactor(const whiteout_M3SplineRibbon* self);
 void whiteout_m3_M3SplineRibbon_set_velocityNormFactor(whiteout_M3SplineRibbon* self, float value);
+/* The value `getVersion()` reads and `forceVersion()` sets. */
+int32_t whiteout_m3_M3SplineRibbon_get_version(const whiteout_M3SplineRibbon* self);
+void whiteout_m3_M3SplineRibbon_set_version(whiteout_M3SplineRibbon* self, int32_t value);
 
 /* ── M3RibbonEmitter ─────────────────────────────────────────────── */
 
@@ -1517,6 +1741,21 @@ void whiteout_m3_M3RibbonEmitter_set_particleVelocity(whiteout_M3RibbonEmitter* 
 /* Animated overlay effect */
 whiteout_M3AnimRefF32* whiteout_m3_M3RibbonEmitter_get_overlay(whiteout_M3RibbonEmitter* self);
 void whiteout_m3_M3RibbonEmitter_set_overlay(whiteout_M3RibbonEmitter* self, const whiteout_M3AnimRefF32* value);
+whiteout_M3RibbonEmitterDeprecated* whiteout_m3_M3RibbonEmitter_get_deprecated(whiteout_M3RibbonEmitter* self);
+void whiteout_m3_M3RibbonEmitter_set_deprecated(whiteout_M3RibbonEmitter* self, const whiteout_M3RibbonEmitterDeprecated* value);
+/* The value `getVersion()` reads and `forceVersion()` sets. */
+int32_t whiteout_m3_M3RibbonEmitter_get_version(const whiteout_M3RibbonEmitter* self);
+void whiteout_m3_M3RibbonEmitter_set_version(whiteout_M3RibbonEmitter* self, int32_t value);
+
+/* ── M3RibbonEmitterDeprecated ─────────────────────────────────────────────── */
+
+/* Deprecated fields */
+whiteout_M3RibbonEmitterDeprecated* whiteout_m3_M3RibbonEmitterDeprecated_new(void);
+void whiteout_m3_M3RibbonEmitterDeprecated_delete(whiteout_M3RibbonEmitterDeprecated* self);
+
+/* Removed after v6 */
+int32_t whiteout_m3_M3RibbonEmitterDeprecated_get_unknown3fbae7d6(const whiteout_M3RibbonEmitterDeprecated* self);
+void whiteout_m3_M3RibbonEmitterDeprecated_set_unknown3fbae7d6(whiteout_M3RibbonEmitterDeprecated* self, int32_t value);
 
 /* ── M3Projector ─────────────────────────────────────────────── */
 
@@ -1625,6 +1864,9 @@ void whiteout_m3_M3Projector_set_lodCut(whiteout_M3Projector* self, uint32_t val
 /* Projector flags */
 int32_t whiteout_m3_M3Projector_get_flags(const whiteout_M3Projector* self);
 void whiteout_m3_M3Projector_set_flags(whiteout_M3Projector* self, int32_t value);
+/* The value `getVersion()` reads and `forceVersion()` sets. */
+int32_t whiteout_m3_M3Projector_get_version(const whiteout_M3Projector* self);
+void whiteout_m3_M3Projector_set_version(whiteout_M3Projector* self, int32_t value);
 
 /* ── M3MaterialMap ─────────────────────────────────────────────── */
 
@@ -1640,6 +1882,9 @@ void whiteout_m3_M3MaterialMap_set_materialType(whiteout_M3MaterialMap* self, in
 /* Index into the typed material array */
 uint32_t whiteout_m3_M3MaterialMap_get_materialIndex(const whiteout_M3MaterialMap* self);
 void whiteout_m3_M3MaterialMap_set_materialIndex(whiteout_M3MaterialMap* self, uint32_t value);
+/* The value `getVersion()` reads and `forceVersion()` sets. */
+int32_t whiteout_m3_M3MaterialMap_get_version(const whiteout_M3MaterialMap* self);
+void whiteout_m3_M3MaterialMap_set_version(whiteout_M3MaterialMap* self, int32_t value);
 
 /* ── M3TextureLayer ─────────────────────────────────────────────── */
 
@@ -1768,6 +2013,9 @@ void whiteout_m3_M3TextureLayer_set_fresnelRotation(whiteout_M3TextureLayer* sel
 /* UV density hint (v0–v25, absent in v26) */
 uint32_t whiteout_m3_M3TextureLayer_get_uvDensity(const whiteout_M3TextureLayer* self);
 void whiteout_m3_M3TextureLayer_set_uvDensity(whiteout_M3TextureLayer* self, uint32_t value);
+/* The value `getVersion()` reads and `forceVersion()` sets. */
+int32_t whiteout_m3_M3TextureLayer_get_version(const whiteout_M3TextureLayer* self);
+void whiteout_m3_M3TextureLayer_set_version(whiteout_M3TextureLayer* self, int32_t value);
 
 /* ── M3StandardMaterial ─────────────────────────────────────────────── */
 
@@ -1819,6 +2067,132 @@ void whiteout_m3_M3StandardMaterial_set_hdrEnvironmentDiffuse(whiteout_M3Standar
 /* HDR environment specular (v20) */
 float whiteout_m3_M3StandardMaterial_get_hdrEnvironmentSpecular(const whiteout_M3StandardMaterial* self);
 void whiteout_m3_M3StandardMaterial_set_hdrEnvironmentSpecular(whiteout_M3StandardMaterial* self, float value);
+/* Diffuse / albedo texture */
+int32_t whiteout_m3_M3StandardMaterial_has_diffuseLayer(const whiteout_M3StandardMaterial* self);
+/* Borrowed; NULL when empty. */
+whiteout_M3TextureLayer* whiteout_m3_M3StandardMaterial_get_diffuseLayer(whiteout_M3StandardMaterial* self);
+/* Copies `value` in; NULL empties it. */
+void whiteout_m3_M3StandardMaterial_set_diffuseLayer(whiteout_M3StandardMaterial* self, const whiteout_M3TextureLayer* value);
+void whiteout_m3_M3StandardMaterial_reset_diffuseLayer(whiteout_M3StandardMaterial* self);
+/* Decal overlay texture */
+int32_t whiteout_m3_M3StandardMaterial_has_decalLayer(const whiteout_M3StandardMaterial* self);
+/* Borrowed; NULL when empty. */
+whiteout_M3TextureLayer* whiteout_m3_M3StandardMaterial_get_decalLayer(whiteout_M3StandardMaterial* self);
+/* Copies `value` in; NULL empties it. */
+void whiteout_m3_M3StandardMaterial_set_decalLayer(whiteout_M3StandardMaterial* self, const whiteout_M3TextureLayer* value);
+void whiteout_m3_M3StandardMaterial_reset_decalLayer(whiteout_M3StandardMaterial* self);
+/* Specular map texture */
+int32_t whiteout_m3_M3StandardMaterial_has_specularLayer(const whiteout_M3StandardMaterial* self);
+/* Borrowed; NULL when empty. */
+whiteout_M3TextureLayer* whiteout_m3_M3StandardMaterial_get_specularLayer(whiteout_M3StandardMaterial* self);
+/* Copies `value` in; NULL empties it. */
+void whiteout_m3_M3StandardMaterial_set_specularLayer(whiteout_M3StandardMaterial* self, const whiteout_M3TextureLayer* value);
+void whiteout_m3_M3StandardMaterial_reset_specularLayer(whiteout_M3StandardMaterial* self);
+/* Gloss map texture (v16+) */
+int32_t whiteout_m3_M3StandardMaterial_has_glossLayer(const whiteout_M3StandardMaterial* self);
+/* Borrowed; NULL when empty. */
+whiteout_M3TextureLayer* whiteout_m3_M3StandardMaterial_get_glossLayer(whiteout_M3StandardMaterial* self);
+/* Copies `value` in; NULL empties it. */
+void whiteout_m3_M3StandardMaterial_set_glossLayer(whiteout_M3StandardMaterial* self, const whiteout_M3TextureLayer* value);
+void whiteout_m3_M3StandardMaterial_reset_glossLayer(whiteout_M3StandardMaterial* self);
+/* Emissive layer 1 */
+int32_t whiteout_m3_M3StandardMaterial_has_emissiveLayer1(const whiteout_M3StandardMaterial* self);
+/* Borrowed; NULL when empty. */
+whiteout_M3TextureLayer* whiteout_m3_M3StandardMaterial_get_emissiveLayer1(whiteout_M3StandardMaterial* self);
+/* Copies `value` in; NULL empties it. */
+void whiteout_m3_M3StandardMaterial_set_emissiveLayer1(whiteout_M3StandardMaterial* self, const whiteout_M3TextureLayer* value);
+void whiteout_m3_M3StandardMaterial_reset_emissiveLayer1(whiteout_M3StandardMaterial* self);
+/* Emissive layer 2 */
+int32_t whiteout_m3_M3StandardMaterial_has_emissiveLayer2(const whiteout_M3StandardMaterial* self);
+/* Borrowed; NULL when empty. */
+whiteout_M3TextureLayer* whiteout_m3_M3StandardMaterial_get_emissiveLayer2(whiteout_M3StandardMaterial* self);
+/* Copies `value` in; NULL empties it. */
+void whiteout_m3_M3StandardMaterial_set_emissiveLayer2(whiteout_M3StandardMaterial* self, const whiteout_M3TextureLayer* value);
+void whiteout_m3_M3StandardMaterial_reset_emissiveLayer2(whiteout_M3StandardMaterial* self);
+/* Environment reflection map */
+int32_t whiteout_m3_M3StandardMaterial_has_environmentLayer(const whiteout_M3StandardMaterial* self);
+/* Borrowed; NULL when empty. */
+whiteout_M3TextureLayer* whiteout_m3_M3StandardMaterial_get_environmentLayer(whiteout_M3StandardMaterial* self);
+/* Copies `value` in; NULL empties it. */
+void whiteout_m3_M3StandardMaterial_set_environmentLayer(whiteout_M3StandardMaterial* self, const whiteout_M3TextureLayer* value);
+void whiteout_m3_M3StandardMaterial_reset_environmentLayer(whiteout_M3StandardMaterial* self);
+/* Environment mask */
+int32_t whiteout_m3_M3StandardMaterial_has_environmentMaskLayer(const whiteout_M3StandardMaterial* self);
+/* Borrowed; NULL when empty. */
+whiteout_M3TextureLayer* whiteout_m3_M3StandardMaterial_get_environmentMaskLayer(whiteout_M3StandardMaterial* self);
+/* Copies `value` in; NULL empties it. */
+void whiteout_m3_M3StandardMaterial_set_environmentMaskLayer(whiteout_M3StandardMaterial* self, const whiteout_M3TextureLayer* value);
+void whiteout_m3_M3StandardMaterial_reset_environmentMaskLayer(whiteout_M3StandardMaterial* self);
+/* Alpha mask layer 1 */
+int32_t whiteout_m3_M3StandardMaterial_has_alphaLayer1(const whiteout_M3StandardMaterial* self);
+/* Borrowed; NULL when empty. */
+whiteout_M3TextureLayer* whiteout_m3_M3StandardMaterial_get_alphaLayer1(whiteout_M3StandardMaterial* self);
+/* Copies `value` in; NULL empties it. */
+void whiteout_m3_M3StandardMaterial_set_alphaLayer1(whiteout_M3StandardMaterial* self, const whiteout_M3TextureLayer* value);
+void whiteout_m3_M3StandardMaterial_reset_alphaLayer1(whiteout_M3StandardMaterial* self);
+/* Alpha mask layer 2 */
+int32_t whiteout_m3_M3StandardMaterial_has_alphaLayer2(const whiteout_M3StandardMaterial* self);
+/* Borrowed; NULL when empty. */
+whiteout_M3TextureLayer* whiteout_m3_M3StandardMaterial_get_alphaLayer2(whiteout_M3StandardMaterial* self);
+/* Copies `value` in; NULL empties it. */
+void whiteout_m3_M3StandardMaterial_set_alphaLayer2(whiteout_M3StandardMaterial* self, const whiteout_M3TextureLayer* value);
+void whiteout_m3_M3StandardMaterial_reset_alphaLayer2(whiteout_M3StandardMaterial* self);
+/* Normal / bump map */
+int32_t whiteout_m3_M3StandardMaterial_has_normalLayer(const whiteout_M3StandardMaterial* self);
+/* Borrowed; NULL when empty. */
+whiteout_M3TextureLayer* whiteout_m3_M3StandardMaterial_get_normalLayer(whiteout_M3StandardMaterial* self);
+/* Copies `value` in; NULL empties it. */
+void whiteout_m3_M3StandardMaterial_set_normalLayer(whiteout_M3StandardMaterial* self, const whiteout_M3TextureLayer* value);
+void whiteout_m3_M3StandardMaterial_reset_normalLayer(whiteout_M3StandardMaterial* self);
+/* Height / parallax map */
+int32_t whiteout_m3_M3StandardMaterial_has_heightLayer(const whiteout_M3StandardMaterial* self);
+/* Borrowed; NULL when empty. */
+whiteout_M3TextureLayer* whiteout_m3_M3StandardMaterial_get_heightLayer(whiteout_M3StandardMaterial* self);
+/* Copies `value` in; NULL empties it. */
+void whiteout_m3_M3StandardMaterial_set_heightLayer(whiteout_M3StandardMaterial* self, const whiteout_M3TextureLayer* value);
+void whiteout_m3_M3StandardMaterial_reset_heightLayer(whiteout_M3StandardMaterial* self);
+/* Light map */
+int32_t whiteout_m3_M3StandardMaterial_has_lightMapLayer(const whiteout_M3StandardMaterial* self);
+/* Borrowed; NULL when empty. */
+whiteout_M3TextureLayer* whiteout_m3_M3StandardMaterial_get_lightMapLayer(whiteout_M3StandardMaterial* self);
+/* Copies `value` in; NULL empties it. */
+void whiteout_m3_M3StandardMaterial_set_lightMapLayer(whiteout_M3StandardMaterial* self, const whiteout_M3TextureLayer* value);
+void whiteout_m3_M3StandardMaterial_reset_lightMapLayer(whiteout_M3StandardMaterial* self);
+/* Ambient occlusion map */
+int32_t whiteout_m3_M3StandardMaterial_has_ambientOcclusionLayer(const whiteout_M3StandardMaterial* self);
+/* Borrowed; NULL when empty. */
+whiteout_M3TextureLayer* whiteout_m3_M3StandardMaterial_get_ambientOcclusionLayer(whiteout_M3StandardMaterial* self);
+/* Copies `value` in; NULL empties it. */
+void whiteout_m3_M3StandardMaterial_set_ambientOcclusionLayer(whiteout_M3StandardMaterial* self, const whiteout_M3TextureLayer* value);
+void whiteout_m3_M3StandardMaterial_reset_ambientOcclusionLayer(whiteout_M3StandardMaterial* self);
+/* Normal blend 1 mask (v19+) */
+int32_t whiteout_m3_M3StandardMaterial_has_normalBlend1MaskLayer(const whiteout_M3StandardMaterial* self);
+/* Borrowed; NULL when empty. */
+whiteout_M3TextureLayer* whiteout_m3_M3StandardMaterial_get_normalBlend1MaskLayer(whiteout_M3StandardMaterial* self);
+/* Copies `value` in; NULL empties it. */
+void whiteout_m3_M3StandardMaterial_set_normalBlend1MaskLayer(whiteout_M3StandardMaterial* self, const whiteout_M3TextureLayer* value);
+void whiteout_m3_M3StandardMaterial_reset_normalBlend1MaskLayer(whiteout_M3StandardMaterial* self);
+/* Normal blend 2 mask (v19+) */
+int32_t whiteout_m3_M3StandardMaterial_has_normalBlend2MaskLayer(const whiteout_M3StandardMaterial* self);
+/* Borrowed; NULL when empty. */
+whiteout_M3TextureLayer* whiteout_m3_M3StandardMaterial_get_normalBlend2MaskLayer(whiteout_M3StandardMaterial* self);
+/* Copies `value` in; NULL empties it. */
+void whiteout_m3_M3StandardMaterial_set_normalBlend2MaskLayer(whiteout_M3StandardMaterial* self, const whiteout_M3TextureLayer* value);
+void whiteout_m3_M3StandardMaterial_reset_normalBlend2MaskLayer(whiteout_M3StandardMaterial* self);
+/* Normal blend 1 map (v19+) */
+int32_t whiteout_m3_M3StandardMaterial_has_normalBlend1Layer(const whiteout_M3StandardMaterial* self);
+/* Borrowed; NULL when empty. */
+whiteout_M3TextureLayer* whiteout_m3_M3StandardMaterial_get_normalBlend1Layer(whiteout_M3StandardMaterial* self);
+/* Copies `value` in; NULL empties it. */
+void whiteout_m3_M3StandardMaterial_set_normalBlend1Layer(whiteout_M3StandardMaterial* self, const whiteout_M3TextureLayer* value);
+void whiteout_m3_M3StandardMaterial_reset_normalBlend1Layer(whiteout_M3StandardMaterial* self);
+/* Normal blend 2 map (v19+) */
+int32_t whiteout_m3_M3StandardMaterial_has_normalBlend2Layer(const whiteout_M3StandardMaterial* self);
+/* Borrowed; NULL when empty. */
+whiteout_M3TextureLayer* whiteout_m3_M3StandardMaterial_get_normalBlend2Layer(whiteout_M3StandardMaterial* self);
+/* Copies `value` in; NULL empties it. */
+void whiteout_m3_M3StandardMaterial_set_normalBlend2Layer(whiteout_M3StandardMaterial* self, const whiteout_M3TextureLayer* value);
+void whiteout_m3_M3StandardMaterial_reset_normalBlend2Layer(whiteout_M3StandardMaterial* self);
 /* Material class (unit, building, etc.) */
 int32_t whiteout_m3_M3StandardMaterial_get_materialClass(const whiteout_M3StandardMaterial* self);
 void whiteout_m3_M3StandardMaterial_set_materialClass(whiteout_M3StandardMaterial* self, int32_t value);
@@ -1844,6 +2218,9 @@ void whiteout_m3_M3StandardMaterial_set_motionBlurAmount(whiteout_M3StandardMate
 size_t whiteout_m3_M3StandardMaterial_get_normalBlendFactors_count(const whiteout_M3StandardMaterial* self);
 void whiteout_m3_M3StandardMaterial_resize_normalBlendFactors(whiteout_M3StandardMaterial* self, size_t count);
 whiteout_M3AnimRefF32* whiteout_m3_M3StandardMaterial_get_normalBlendFactors_at(whiteout_M3StandardMaterial* self, size_t index);
+/* The value `getVersion()` reads and `forceVersion()` sets. */
+int32_t whiteout_m3_M3StandardMaterial_get_version(const whiteout_M3StandardMaterial* self);
+void whiteout_m3_M3StandardMaterial_set_version(whiteout_M3StandardMaterial* self, int32_t value);
 
 /* ── M3DisplacementMaterial ─────────────────────────────────────────────── */
 
@@ -1862,9 +2239,29 @@ void whiteout_m3_M3DisplacementMaterial_set_unknown(whiteout_M3DisplacementMater
 /* Animated displacement strength */
 whiteout_M3AnimRefF32* whiteout_m3_M3DisplacementMaterial_get_strength(whiteout_M3DisplacementMaterial* self);
 void whiteout_m3_M3DisplacementMaterial_set_strength(whiteout_M3DisplacementMaterial* self, const whiteout_M3AnimRefF32* value);
+/* Normal / displacement direction map */
+int32_t whiteout_m3_M3DisplacementMaterial_has_normalMap(const whiteout_M3DisplacementMaterial* self);
+/* Borrowed; NULL when empty. */
+whiteout_M3TextureLayer* whiteout_m3_M3DisplacementMaterial_get_normalMap(whiteout_M3DisplacementMaterial* self);
+/* Copies `value` in; NULL empties it. */
+void whiteout_m3_M3DisplacementMaterial_set_normalMap(whiteout_M3DisplacementMaterial* self, const whiteout_M3TextureLayer* value);
+void whiteout_m3_M3DisplacementMaterial_reset_normalMap(whiteout_M3DisplacementMaterial* self);
+/* Strength mask texture */
+int32_t whiteout_m3_M3DisplacementMaterial_has_strengthMap(const whiteout_M3DisplacementMaterial* self);
+/* Borrowed; NULL when empty. */
+whiteout_M3TextureLayer* whiteout_m3_M3DisplacementMaterial_get_strengthMap(whiteout_M3DisplacementMaterial* self);
+/* Copies `value` in; NULL empties it. */
+void whiteout_m3_M3DisplacementMaterial_set_strengthMap(whiteout_M3DisplacementMaterial* self, const whiteout_M3TextureLayer* value);
+void whiteout_m3_M3DisplacementMaterial_reset_strengthMap(whiteout_M3DisplacementMaterial* self);
+/* Displacement material flags */
+whiteout_M3Flag* whiteout_m3_M3DisplacementMaterial_get_flags(whiteout_M3DisplacementMaterial* self);
+void whiteout_m3_M3DisplacementMaterial_set_flags(whiteout_M3DisplacementMaterial* self, const whiteout_M3Flag* value);
 /* Render priority */
 uint32_t whiteout_m3_M3DisplacementMaterial_get_priority(const whiteout_M3DisplacementMaterial* self);
 void whiteout_m3_M3DisplacementMaterial_set_priority(whiteout_M3DisplacementMaterial* self, uint32_t value);
+/* The value `getVersion()` reads and `forceVersion()` sets. */
+int32_t whiteout_m3_M3DisplacementMaterial_get_version(const whiteout_M3DisplacementMaterial* self);
+void whiteout_m3_M3DisplacementMaterial_set_version(whiteout_M3DisplacementMaterial* self, int32_t value);
 
 /* ── M3CompositeSection ─────────────────────────────────────────────── */
 
@@ -1880,6 +2277,9 @@ void whiteout_m3_M3CompositeSection_set_materialIndex(whiteout_M3CompositeSectio
 /* Animated blend weight */
 whiteout_M3AnimRefF32* whiteout_m3_M3CompositeSection_get_mapMultiplier(whiteout_M3CompositeSection* self);
 void whiteout_m3_M3CompositeSection_set_mapMultiplier(whiteout_M3CompositeSection* self, const whiteout_M3AnimRefF32* value);
+/* The value `getVersion()` reads and `forceVersion()` sets. */
+int32_t whiteout_m3_M3CompositeSection_get_version(const whiteout_M3CompositeSection* self);
+void whiteout_m3_M3CompositeSection_set_version(whiteout_M3CompositeSection* self, int32_t value);
 
 /* ── M3CompositeMaterial ─────────────────────────────────────────────── */
 
@@ -1899,6 +2299,9 @@ void whiteout_m3_M3CompositeMaterial_set_priority(whiteout_M3CompositeMaterial* 
 size_t whiteout_m3_M3CompositeMaterial_get_sections_count(const whiteout_M3CompositeMaterial* self);
 void whiteout_m3_M3CompositeMaterial_resize_sections(whiteout_M3CompositeMaterial* self, size_t count);
 whiteout_M3CompositeSection* whiteout_m3_M3CompositeMaterial_get_sections_at(whiteout_M3CompositeMaterial* self, size_t index);
+/* The value `getVersion()` reads and `forceVersion()` sets. */
+int32_t whiteout_m3_M3CompositeMaterial_get_version(const whiteout_M3CompositeMaterial* self);
+void whiteout_m3_M3CompositeMaterial_set_version(whiteout_M3CompositeMaterial* self, int32_t value);
 
 /* ── M3TerrainMaterial ─────────────────────────────────────────────── */
 
@@ -1911,9 +2314,19 @@ void whiteout_m3_M3TerrainMaterial_delete(whiteout_M3TerrainMaterial* self);
 /* Material name (Ref<CHAR>) */
 whiteout_CString whiteout_m3_M3TerrainMaterial_get_name(const whiteout_M3TerrainMaterial* self);
 void whiteout_m3_M3TerrainMaterial_set_name(whiteout_M3TerrainMaterial* self, const char* value);
+/* Terrain texture layer */
+int32_t whiteout_m3_M3TerrainMaterial_has_terrainMap(const whiteout_M3TerrainMaterial* self);
+/* Borrowed; NULL when empty. */
+whiteout_M3TextureLayer* whiteout_m3_M3TerrainMaterial_get_terrainMap(whiteout_M3TerrainMaterial* self);
+/* Copies `value` in; NULL empties it. */
+void whiteout_m3_M3TerrainMaterial_set_terrainMap(whiteout_M3TerrainMaterial* self, const whiteout_M3TextureLayer* value);
+void whiteout_m3_M3TerrainMaterial_reset_terrainMap(whiteout_M3TerrainMaterial* self);
 /* Unknown field */
 uint32_t whiteout_m3_M3TerrainMaterial_get_unknown(const whiteout_M3TerrainMaterial* self);
 void whiteout_m3_M3TerrainMaterial_set_unknown(whiteout_M3TerrainMaterial* self, uint32_t value);
+/* The value `getVersion()` reads and `forceVersion()` sets. */
+int32_t whiteout_m3_M3TerrainMaterial_get_version(const whiteout_M3TerrainMaterial* self);
+void whiteout_m3_M3TerrainMaterial_set_version(whiteout_M3TerrainMaterial* self, int32_t value);
 
 /* ── M3VolumeMaterial ─────────────────────────────────────────────── */
 
@@ -1935,9 +2348,36 @@ void whiteout_m3_M3VolumeMaterial_set_falloffType(whiteout_M3VolumeMaterial* sel
 /* Animated density */
 whiteout_M3AnimRefF32* whiteout_m3_M3VolumeMaterial_get_density(whiteout_M3VolumeMaterial* self);
 void whiteout_m3_M3VolumeMaterial_set_density(whiteout_M3VolumeMaterial* self, const whiteout_M3AnimRefF32* value);
+/* Color map texture */
+int32_t whiteout_m3_M3VolumeMaterial_has_colorMap(const whiteout_M3VolumeMaterial* self);
+/* Borrowed; NULL when empty. */
+whiteout_M3TextureLayer* whiteout_m3_M3VolumeMaterial_get_colorMap(whiteout_M3VolumeMaterial* self);
+/* Copies `value` in; NULL empties it. */
+void whiteout_m3_M3VolumeMaterial_set_colorMap(whiteout_M3VolumeMaterial* self, const whiteout_M3TextureLayer* value);
+void whiteout_m3_M3VolumeMaterial_reset_colorMap(whiteout_M3VolumeMaterial* self);
+/* Noise map 1 */
+int32_t whiteout_m3_M3VolumeMaterial_has_noiseMap1(const whiteout_M3VolumeMaterial* self);
+/* Borrowed; NULL when empty. */
+whiteout_M3TextureLayer* whiteout_m3_M3VolumeMaterial_get_noiseMap1(whiteout_M3VolumeMaterial* self);
+/* Copies `value` in; NULL empties it. */
+void whiteout_m3_M3VolumeMaterial_set_noiseMap1(whiteout_M3VolumeMaterial* self, const whiteout_M3TextureLayer* value);
+void whiteout_m3_M3VolumeMaterial_reset_noiseMap1(whiteout_M3VolumeMaterial* self);
+/* Noise map 2 */
+int32_t whiteout_m3_M3VolumeMaterial_has_noiseMap2(const whiteout_M3VolumeMaterial* self);
+/* Borrowed; NULL when empty. */
+whiteout_M3TextureLayer* whiteout_m3_M3VolumeMaterial_get_noiseMap2(whiteout_M3VolumeMaterial* self);
+/* Copies `value` in; NULL empties it. */
+void whiteout_m3_M3VolumeMaterial_set_noiseMap2(whiteout_M3VolumeMaterial* self, const whiteout_M3TextureLayer* value);
+void whiteout_m3_M3VolumeMaterial_reset_noiseMap2(whiteout_M3VolumeMaterial* self);
 /* Alpha test threshold */
 uint32_t whiteout_m3_M3VolumeMaterial_get_alphaThreshold(const whiteout_M3VolumeMaterial* self);
 void whiteout_m3_M3VolumeMaterial_set_alphaThreshold(whiteout_M3VolumeMaterial* self, uint32_t value);
+/* Volume material flags */
+whiteout_M3Flag* whiteout_m3_M3VolumeMaterial_get_flags(whiteout_M3VolumeMaterial* self);
+void whiteout_m3_M3VolumeMaterial_set_flags(whiteout_M3VolumeMaterial* self, const whiteout_M3Flag* value);
+/* The value `getVersion()` reads and `forceVersion()` sets. */
+int32_t whiteout_m3_M3VolumeMaterial_get_version(const whiteout_M3VolumeMaterial* self);
+void whiteout_m3_M3VolumeMaterial_set_version(whiteout_M3VolumeMaterial* self, int32_t value);
 
 /* ── M3HairMaterial ─────────────────────────────────────────────── */
 
@@ -1950,6 +2390,34 @@ void whiteout_m3_M3HairMaterial_delete(whiteout_M3HairMaterial* self);
 /* Material name (Ref<CHAR>) */
 whiteout_CString whiteout_m3_M3HairMaterial_get_name(const whiteout_M3HairMaterial* self);
 void whiteout_m3_M3HairMaterial_set_name(whiteout_M3HairMaterial* self, const char* value);
+/* Base color / diffuse texture */
+int32_t whiteout_m3_M3HairMaterial_has_layerBase(const whiteout_M3HairMaterial* self);
+/* Borrowed; NULL when empty. */
+whiteout_M3TextureLayer* whiteout_m3_M3HairMaterial_get_layerBase(whiteout_M3HairMaterial* self);
+/* Copies `value` in; NULL empties it. */
+void whiteout_m3_M3HairMaterial_set_layerBase(whiteout_M3HairMaterial* self, const whiteout_M3TextureLayer* value);
+void whiteout_m3_M3HairMaterial_reset_layerBase(whiteout_M3HairMaterial* self);
+/* Anisotropic specular shift map */
+int32_t whiteout_m3_M3HairMaterial_has_layerSpecShift(const whiteout_M3HairMaterial* self);
+/* Borrowed; NULL when empty. */
+whiteout_M3TextureLayer* whiteout_m3_M3HairMaterial_get_layerSpecShift(whiteout_M3HairMaterial* self);
+/* Copies `value` in; NULL empties it. */
+void whiteout_m3_M3HairMaterial_set_layerSpecShift(whiteout_M3HairMaterial* self, const whiteout_M3TextureLayer* value);
+void whiteout_m3_M3HairMaterial_reset_layerSpecShift(whiteout_M3HairMaterial* self);
+/* Specular noise / break-up map */
+int32_t whiteout_m3_M3HairMaterial_has_layerSpecNoise(const whiteout_M3HairMaterial* self);
+/* Borrowed; NULL when empty. */
+whiteout_M3TextureLayer* whiteout_m3_M3HairMaterial_get_layerSpecNoise(whiteout_M3HairMaterial* self);
+/* Copies `value` in; NULL empties it. */
+void whiteout_m3_M3HairMaterial_set_layerSpecNoise(whiteout_M3HairMaterial* self, const whiteout_M3TextureLayer* value);
+void whiteout_m3_M3HairMaterial_reset_layerSpecNoise(whiteout_M3HairMaterial* self);
+/* Ambient occlusion map */
+int32_t whiteout_m3_M3HairMaterial_has_layerAO(const whiteout_M3HairMaterial* self);
+/* Borrowed; NULL when empty. */
+whiteout_M3TextureLayer* whiteout_m3_M3HairMaterial_get_layerAO(whiteout_M3HairMaterial* self);
+/* Copies `value` in; NULL empties it. */
+void whiteout_m3_M3HairMaterial_set_layerAO(whiteout_M3HairMaterial* self, const whiteout_M3TextureLayer* value);
+void whiteout_m3_M3HairMaterial_reset_layerAO(whiteout_M3HairMaterial* self);
 /* Primary specular shift */
 float whiteout_m3_M3HairMaterial_get_shiftPrimary(const whiteout_M3HairMaterial* self);
 void whiteout_m3_M3HairMaterial_set_shiftPrimary(whiteout_M3HairMaterial* self, float value);
@@ -1968,6 +2436,9 @@ void whiteout_m3_M3HairMaterial_set_specExponent0(whiteout_M3HairMaterial* self,
 /* Secondary specular exponent */
 float whiteout_m3_M3HairMaterial_get_specExponent1(const whiteout_M3HairMaterial* self);
 void whiteout_m3_M3HairMaterial_set_specExponent1(whiteout_M3HairMaterial* self, float value);
+/* The value `getVersion()` reads and `forceVersion()` sets. */
+int32_t whiteout_m3_M3HairMaterial_get_version(const whiteout_M3HairMaterial* self);
+void whiteout_m3_M3HairMaterial_set_version(whiteout_M3HairMaterial* self, int32_t value);
 
 /* ── M3VolumeNoiseMaterial ─────────────────────────────────────────────── */
 
@@ -1995,6 +2466,27 @@ void whiteout_m3_M3VolumeNoiseMaterial_set_nearPlane(whiteout_M3VolumeNoiseMater
 /* Animated falloff distance */
 whiteout_M3AnimRefF32* whiteout_m3_M3VolumeNoiseMaterial_get_falloff(whiteout_M3VolumeNoiseMaterial* self);
 void whiteout_m3_M3VolumeNoiseMaterial_set_falloff(whiteout_M3VolumeNoiseMaterial* self, const whiteout_M3AnimRefF32* value);
+/* Color map texture */
+int32_t whiteout_m3_M3VolumeNoiseMaterial_has_colorMap(const whiteout_M3VolumeNoiseMaterial* self);
+/* Borrowed; NULL when empty. */
+whiteout_M3TextureLayer* whiteout_m3_M3VolumeNoiseMaterial_get_colorMap(whiteout_M3VolumeNoiseMaterial* self);
+/* Copies `value` in; NULL empties it. */
+void whiteout_m3_M3VolumeNoiseMaterial_set_colorMap(whiteout_M3VolumeNoiseMaterial* self, const whiteout_M3TextureLayer* value);
+void whiteout_m3_M3VolumeNoiseMaterial_reset_colorMap(whiteout_M3VolumeNoiseMaterial* self);
+/* Noise map 1 */
+int32_t whiteout_m3_M3VolumeNoiseMaterial_has_noiseMap1(const whiteout_M3VolumeNoiseMaterial* self);
+/* Borrowed; NULL when empty. */
+whiteout_M3TextureLayer* whiteout_m3_M3VolumeNoiseMaterial_get_noiseMap1(whiteout_M3VolumeNoiseMaterial* self);
+/* Copies `value` in; NULL empties it. */
+void whiteout_m3_M3VolumeNoiseMaterial_set_noiseMap1(whiteout_M3VolumeNoiseMaterial* self, const whiteout_M3TextureLayer* value);
+void whiteout_m3_M3VolumeNoiseMaterial_reset_noiseMap1(whiteout_M3VolumeNoiseMaterial* self);
+/* Noise map 2 */
+int32_t whiteout_m3_M3VolumeNoiseMaterial_has_noiseMap2(const whiteout_M3VolumeNoiseMaterial* self);
+/* Borrowed; NULL when empty. */
+whiteout_M3TextureLayer* whiteout_m3_M3VolumeNoiseMaterial_get_noiseMap2(whiteout_M3VolumeNoiseMaterial* self);
+/* Copies `value` in; NULL empties it. */
+void whiteout_m3_M3VolumeNoiseMaterial_set_noiseMap2(whiteout_M3VolumeNoiseMaterial* self, const whiteout_M3TextureLayer* value);
+void whiteout_m3_M3VolumeNoiseMaterial_reset_noiseMap2(whiteout_M3VolumeNoiseMaterial* self);
 /* Animated noise scroll rate */
 whiteout_M3AnimRefVector3f* whiteout_m3_M3VolumeNoiseMaterial_get_scrollRate(whiteout_M3VolumeNoiseMaterial* self);
 void whiteout_m3_M3VolumeNoiseMaterial_set_scrollRate(whiteout_M3VolumeNoiseMaterial* self, const whiteout_M3AnimRefVector3f* value);
@@ -2013,6 +2505,9 @@ void whiteout_m3_M3VolumeNoiseMaterial_set_alphaThreshold(whiteout_M3VolumeNoise
 /* Volume noise material flags */
 int32_t whiteout_m3_M3VolumeNoiseMaterial_get_flags(const whiteout_M3VolumeNoiseMaterial* self);
 void whiteout_m3_M3VolumeNoiseMaterial_set_flags(whiteout_M3VolumeNoiseMaterial* self, int32_t value);
+/* The value `getVersion()` reads and `forceVersion()` sets. */
+int32_t whiteout_m3_M3VolumeNoiseMaterial_get_version(const whiteout_M3VolumeNoiseMaterial* self);
+void whiteout_m3_M3VolumeNoiseMaterial_set_version(whiteout_M3VolumeNoiseMaterial* self, int32_t value);
 
 /* ── M3CreepMaterial ─────────────────────────────────────────────── */
 
@@ -2025,9 +2520,19 @@ void whiteout_m3_M3CreepMaterial_delete(whiteout_M3CreepMaterial* self);
 /* Material name (Ref<CHAR>) */
 whiteout_CString whiteout_m3_M3CreepMaterial_get_name(const whiteout_M3CreepMaterial* self);
 void whiteout_m3_M3CreepMaterial_set_name(whiteout_M3CreepMaterial* self, const char* value);
+/* Creep mask texture */
+int32_t whiteout_m3_M3CreepMaterial_has_maskMap(const whiteout_M3CreepMaterial* self);
+/* Borrowed; NULL when empty. */
+whiteout_M3TextureLayer* whiteout_m3_M3CreepMaterial_get_maskMap(whiteout_M3CreepMaterial* self);
+/* Copies `value` in; NULL empties it. */
+void whiteout_m3_M3CreepMaterial_set_maskMap(whiteout_M3CreepMaterial* self, const whiteout_M3TextureLayer* value);
+void whiteout_m3_M3CreepMaterial_reset_maskMap(whiteout_M3CreepMaterial* self);
 /* Creep low parameter */
 uint32_t whiteout_m3_M3CreepMaterial_get_creepLow(const whiteout_M3CreepMaterial* self);
 void whiteout_m3_M3CreepMaterial_set_creepLow(whiteout_M3CreepMaterial* self, uint32_t value);
+/* The value `getVersion()` reads and `forceVersion()` sets. */
+int32_t whiteout_m3_M3CreepMaterial_get_version(const whiteout_M3CreepMaterial* self);
+void whiteout_m3_M3CreepMaterial_set_version(whiteout_M3CreepMaterial* self, int32_t value);
 
 /* ── M3STBMaterial ─────────────────────────────────────────────── */
 
@@ -2040,6 +2545,30 @@ void whiteout_m3_M3STBMaterial_delete(whiteout_M3STBMaterial* self);
 /* Material name (Ref<CHAR>) */
 whiteout_CString whiteout_m3_M3STBMaterial_get_name(const whiteout_M3STBMaterial* self);
 void whiteout_m3_M3STBMaterial_set_name(whiteout_M3STBMaterial* self, const char* value);
+/* Diffuse / albedo map */
+int32_t whiteout_m3_M3STBMaterial_has_diffuseMap(const whiteout_M3STBMaterial* self);
+/* Borrowed; NULL when empty. */
+whiteout_M3TextureLayer* whiteout_m3_M3STBMaterial_get_diffuseMap(whiteout_M3STBMaterial* self);
+/* Copies `value` in; NULL empties it. */
+void whiteout_m3_M3STBMaterial_set_diffuseMap(whiteout_M3STBMaterial* self, const whiteout_M3TextureLayer* value);
+void whiteout_m3_M3STBMaterial_reset_diffuseMap(whiteout_M3STBMaterial* self);
+/* Normal map */
+int32_t whiteout_m3_M3STBMaterial_has_normalMap(const whiteout_M3STBMaterial* self);
+/* Borrowed; NULL when empty. */
+whiteout_M3TextureLayer* whiteout_m3_M3STBMaterial_get_normalMap(whiteout_M3STBMaterial* self);
+/* Copies `value` in; NULL empties it. */
+void whiteout_m3_M3STBMaterial_set_normalMap(whiteout_M3STBMaterial* self, const whiteout_M3TextureLayer* value);
+void whiteout_m3_M3STBMaterial_reset_normalMap(whiteout_M3STBMaterial* self);
+/* Specular map */
+int32_t whiteout_m3_M3STBMaterial_has_specularMap(const whiteout_M3STBMaterial* self);
+/* Borrowed; NULL when empty. */
+whiteout_M3TextureLayer* whiteout_m3_M3STBMaterial_get_specularMap(whiteout_M3STBMaterial* self);
+/* Copies `value` in; NULL empties it. */
+void whiteout_m3_M3STBMaterial_set_specularMap(whiteout_M3STBMaterial* self, const whiteout_M3TextureLayer* value);
+void whiteout_m3_M3STBMaterial_reset_specularMap(whiteout_M3STBMaterial* self);
+/* The value `getVersion()` reads and `forceVersion()` sets. */
+int32_t whiteout_m3_M3STBMaterial_get_version(const whiteout_M3STBMaterial* self);
+void whiteout_m3_M3STBMaterial_set_version(whiteout_M3STBMaterial* self, int32_t value);
 
 /* ── M3ReflectionMaterial ─────────────────────────────────────────────── */
 
@@ -2070,12 +2599,36 @@ void whiteout_m3_M3ReflectionMaterial_set_blurAngle(whiteout_M3ReflectionMateria
 /* Animated max blur distance (v2+) */
 whiteout_M3AnimRefF32* whiteout_m3_M3ReflectionMaterial_get_blurDistanceMax(whiteout_M3ReflectionMaterial* self);
 void whiteout_m3_M3ReflectionMaterial_set_blurDistanceMax(whiteout_M3ReflectionMaterial* self, const whiteout_M3AnimRefF32* value);
+/* Normal map that bends the mirror image */
+int32_t whiteout_m3_M3ReflectionMaterial_has_normalMap(const whiteout_M3ReflectionMaterial* self);
+/* Borrowed; NULL when empty. */
+whiteout_M3TextureLayer* whiteout_m3_M3ReflectionMaterial_get_normalMap(whiteout_M3ReflectionMaterial* self);
+/* Copies `value` in; NULL empties it. */
+void whiteout_m3_M3ReflectionMaterial_set_normalMap(whiteout_M3ReflectionMaterial* self, const whiteout_M3TextureLayer* value);
+void whiteout_m3_M3ReflectionMaterial_reset_normalMap(whiteout_M3ReflectionMaterial* self);
+/* Strength map (alpha) */
+int32_t whiteout_m3_M3ReflectionMaterial_has_strengthMap(const whiteout_M3ReflectionMaterial* self);
+/* Borrowed; NULL when empty. */
+whiteout_M3TextureLayer* whiteout_m3_M3ReflectionMaterial_get_strengthMap(whiteout_M3ReflectionMaterial* self);
+/* Copies `value` in; NULL empties it. */
+void whiteout_m3_M3ReflectionMaterial_set_strengthMap(whiteout_M3ReflectionMaterial* self, const whiteout_M3TextureLayer* value);
+void whiteout_m3_M3ReflectionMaterial_reset_strengthMap(whiteout_M3ReflectionMaterial* self);
+/* Blur mask (alpha, v2+) */
+int32_t whiteout_m3_M3ReflectionMaterial_has_blurMask(const whiteout_M3ReflectionMaterial* self);
+/* Borrowed; NULL when empty. */
+whiteout_M3TextureLayer* whiteout_m3_M3ReflectionMaterial_get_blurMask(whiteout_M3ReflectionMaterial* self);
+/* Copies `value` in; NULL empties it. */
+void whiteout_m3_M3ReflectionMaterial_set_blurMask(whiteout_M3ReflectionMaterial* self, const whiteout_M3TextureLayer* value);
+void whiteout_m3_M3ReflectionMaterial_reset_blurMask(whiteout_M3ReflectionMaterial* self);
 /* Reflection flags (v2+) */
 int32_t whiteout_m3_M3ReflectionMaterial_get_flags(const whiteout_M3ReflectionMaterial* self);
 void whiteout_m3_M3ReflectionMaterial_set_flags(whiteout_M3ReflectionMaterial* self, int32_t value);
 /* Index of the DataDrivenMaterial this was converted into, 0xFFFFFFFF if none (v3+). Written by the Heroes load-time conversion pass, not a material parameter; meaningless in a model that carries no MADD chunk. v3 exists only to hold it. Defaulted because an invented REF_ has no link to name, and a v3 record that says anything else points the Heroes loader at a MADD index. */
 uint32_t whiteout_m3_M3ReflectionMaterial_get_unknown2(const whiteout_M3ReflectionMaterial* self);
 void whiteout_m3_M3ReflectionMaterial_set_unknown2(whiteout_M3ReflectionMaterial* self, uint32_t value);
+/* The value `getVersion()` reads and `forceVersion()` sets. */
+int32_t whiteout_m3_M3ReflectionMaterial_get_version(const whiteout_M3ReflectionMaterial* self);
+void whiteout_m3_M3ReflectionMaterial_set_version(whiteout_M3ReflectionMaterial* self, int32_t value);
 
 /* ── M3SubFlare ─────────────────────────────────────────────── */
 
@@ -2112,6 +2665,9 @@ void whiteout_m3_M3SubFlare_set_faceCenter(whiteout_M3SubFlare* self, uint32_t v
 /* distance · (cos, sin)(angle) */
 whiteout_Vector2f* whiteout_m3_M3SubFlare_get_offset(whiteout_M3SubFlare* self);
 void whiteout_m3_M3SubFlare_set_offset(whiteout_M3SubFlare* self, const whiteout_Vector2f* value);
+/* The value `getVersion()` reads and `forceVersion()` sets. */
+int32_t whiteout_m3_M3SubFlare_get_version(const whiteout_M3SubFlare* self);
+void whiteout_m3_M3SubFlare_set_version(whiteout_M3SubFlare* self, int32_t value);
 
 /* ── M3LensFlare ─────────────────────────────────────────────── */
 
@@ -2124,6 +2680,20 @@ void whiteout_m3_M3LensFlare_delete(whiteout_M3LensFlare* self);
 /* Flare name (Ref<CHAR>) */
 whiteout_CString whiteout_m3_M3LensFlare_get_name(const whiteout_M3LensFlare* self);
 void whiteout_m3_M3LensFlare_set_name(whiteout_M3LensFlare* self, const char* value);
+/* Flare texture atlas */
+int32_t whiteout_m3_M3LensFlare_has_flareMap(const whiteout_M3LensFlare* self);
+/* Borrowed; NULL when empty. */
+whiteout_M3TextureLayer* whiteout_m3_M3LensFlare_get_flareMap(whiteout_M3LensFlare* self);
+/* Copies `value` in; NULL empties it. */
+void whiteout_m3_M3LensFlare_set_flareMap(whiteout_M3LensFlare* self, const whiteout_M3TextureLayer* value);
+void whiteout_m3_M3LensFlare_reset_flareMap(whiteout_M3LensFlare* self);
+/* Dirty lens mask */
+int32_t whiteout_m3_M3LensFlare_has_maskMap(const whiteout_M3LensFlare* self);
+/* Borrowed; NULL when empty. */
+whiteout_M3TextureLayer* whiteout_m3_M3LensFlare_get_maskMap(whiteout_M3LensFlare* self);
+/* Copies `value` in; NULL empties it. */
+void whiteout_m3_M3LensFlare_set_maskMap(whiteout_M3LensFlare* self, const whiteout_M3TextureLayer* value);
+void whiteout_m3_M3LensFlare_reset_maskMap(whiteout_M3LensFlare* self);
 /* Sub-flare elements (LFSB) */
 size_t whiteout_m3_M3LensFlare_get_subFlares_count(const whiteout_M3LensFlare* self);
 void whiteout_m3_M3LensFlare_resize_subFlares(whiteout_M3LensFlare* self, size_t count);
@@ -2152,6 +2722,9 @@ void whiteout_m3_M3LensFlare_set_intensity(whiteout_M3LensFlare* self, const whi
 /* Animated size */
 whiteout_M3AnimRefF32* whiteout_m3_M3LensFlare_get_size(whiteout_M3LensFlare* self);
 void whiteout_m3_M3LensFlare_set_size(whiteout_M3LensFlare* self, const whiteout_M3AnimRefF32* value);
+/* The value `getVersion()` reads and `forceVersion()` sets. */
+int32_t whiteout_m3_M3LensFlare_get_version(const whiteout_M3LensFlare* self);
+void whiteout_m3_M3LensFlare_set_version(whiteout_M3LensFlare* self, int32_t value);
 
 /* ── M3DataDrivenProperty ─────────────────────────────────────────────── */
 
@@ -2172,6 +2745,9 @@ size_t whiteout_m3_M3DataDrivenProperty_get_data_count(const whiteout_M3DataDriv
 void whiteout_m3_M3DataDrivenProperty_resize_data(whiteout_M3DataDrivenProperty* self, size_t count);
 const uint8_t* whiteout_m3_M3DataDrivenProperty_get_data_data(const whiteout_M3DataDrivenProperty* self);
 void whiteout_m3_M3DataDrivenProperty_assign_data(whiteout_M3DataDrivenProperty* self, const uint8_t* data, size_t count);
+/* The value `getVersion()` reads and `forceVersion()` sets. */
+int32_t whiteout_m3_M3DataDrivenProperty_get_version(const whiteout_M3DataDrivenProperty* self);
+void whiteout_m3_M3DataDrivenProperty_set_version(whiteout_M3DataDrivenProperty* self, int32_t value);
 
 /* ── M3DataDrivenGroup ─────────────────────────────────────────────── */
 
@@ -2189,6 +2765,9 @@ void whiteout_m3_M3DataDrivenGroup_set_name(whiteout_M3DataDrivenGroup* self, co
 size_t whiteout_m3_M3DataDrivenGroup_get_properties_count(const whiteout_M3DataDrivenGroup* self);
 void whiteout_m3_M3DataDrivenGroup_resize_properties(whiteout_M3DataDrivenGroup* self, size_t count);
 whiteout_M3DataDrivenProperty* whiteout_m3_M3DataDrivenGroup_get_properties_at(whiteout_M3DataDrivenGroup* self, size_t index);
+/* The value `getVersion()` reads and `forceVersion()` sets. */
+int32_t whiteout_m3_M3DataDrivenGroup_get_version(const whiteout_M3DataDrivenGroup* self);
+void whiteout_m3_M3DataDrivenGroup_set_version(whiteout_M3DataDrivenGroup* self, int32_t value);
 
 /* ── M3DataDrivenProperties ─────────────────────────────────────────────── */
 
@@ -2200,6 +2779,9 @@ void whiteout_m3_M3DataDrivenProperties_delete(whiteout_M3DataDrivenProperties* 
 size_t whiteout_m3_M3DataDrivenProperties_get_groups_count(const whiteout_M3DataDrivenProperties* self);
 void whiteout_m3_M3DataDrivenProperties_resize_groups(whiteout_M3DataDrivenProperties* self, size_t count);
 whiteout_M3DataDrivenGroup* whiteout_m3_M3DataDrivenProperties_get_groups_at(whiteout_M3DataDrivenProperties* self, size_t index);
+/* The value `getVersion()` reads and `forceVersion()` sets. */
+int32_t whiteout_m3_M3DataDrivenProperties_get_version(const whiteout_M3DataDrivenProperties* self);
+void whiteout_m3_M3DataDrivenProperties_set_version(whiteout_M3DataDrivenProperties* self, int32_t value);
 
 /* ── M3StandardMaterialConversion ─────────────────────────────────────────────── */
 
@@ -2217,9 +2799,17 @@ void whiteout_m3_M3StandardMaterialConversion_set_converted(whiteout_M3StandardM
 /* Why not, when `converted` is false */
 whiteout_CString whiteout_m3_M3StandardMaterialConversion_get_blocker(const whiteout_M3StandardMaterialConversion* self);
 void whiteout_m3_M3StandardMaterialConversion_set_blocker(whiteout_M3StandardMaterialConversion* self, const char* value);
+/* What the standard form cannot represent */
+size_t whiteout_m3_M3StandardMaterialConversion_get_lossy_count(const whiteout_M3StandardMaterialConversion* self);
+void whiteout_m3_M3StandardMaterialConversion_resize_lossy(whiteout_M3StandardMaterialConversion* self, size_t count);
+whiteout_CString whiteout_m3_M3StandardMaterialConversion_get_lossy_at(const whiteout_M3StandardMaterialConversion* self, size_t index);
+void whiteout_m3_M3StandardMaterialConversion_set_lossy_at(whiteout_M3StandardMaterialConversion* self, size_t index, const char* value);
 /* Only meaningful when `converted` */
 whiteout_M3StandardMaterial* whiteout_m3_M3StandardMaterialConversion_get_material(whiteout_M3StandardMaterialConversion* self);
 void whiteout_m3_M3StandardMaterialConversion_set_material(whiteout_M3StandardMaterialConversion* self, const whiteout_M3StandardMaterial* value);
+/* The value `getVersion()` reads and `forceVersion()` sets. */
+int32_t whiteout_m3_M3StandardMaterialConversion_get_version(const whiteout_M3StandardMaterialConversion* self);
+void whiteout_m3_M3StandardMaterialConversion_set_version(whiteout_M3StandardMaterialConversion* self, int32_t value);
 
 /* ── M3DataDrivenMaterial ─────────────────────────────────────────────── */
 
@@ -2245,9 +2835,6 @@ struct whiteout_M3StandardMaterialConversion* whiteout_m3_M3DataDrivenMaterial_t
 /*  */
 /* toStandardMaterial() refuses shader-graph materials, which were authored in the node editor and never had a StandardMaterial form. This infers one anyway, from the node types, the per-node names in extraHashes, and the texture filenames. The blob stores nodes but not the edges between them, so the graph topology cannot be recovered and the result is a likeness, not a conversion — `lossy` always says so. Materials that are already fixed-function are forwarded to toStandardMaterial() unchanged. */
 struct whiteout_M3StandardMaterialConversion* whiteout_m3_M3DataDrivenMaterial_approximateStandardMaterial(const whiteout_M3DataDrivenMaterial* self);
-int32_t whiteout_m3_M3DataDrivenMaterial_getVersion(const whiteout_M3DataDrivenMaterial* self);
-int32_t whiteout_m3_M3DataDrivenMaterial_setVersion(whiteout_M3DataDrivenMaterial* self, int32_t newVersion);
-void whiteout_m3_M3DataDrivenMaterial_forceVersion(whiteout_M3DataDrivenMaterial* self, int32_t newVersion);
 /* Material name (Ref<CHAR>) */
 whiteout_CString whiteout_m3_M3DataDrivenMaterial_get_materialName(const whiteout_M3DataDrivenMaterial* self);
 void whiteout_m3_M3DataDrivenMaterial_set_materialName(whiteout_M3DataDrivenMaterial* self, const char* value);
@@ -2266,6 +2853,11 @@ size_t whiteout_m3_M3DataDrivenMaterial_get_propertyBlob_count(const whiteout_M3
 void whiteout_m3_M3DataDrivenMaterial_resize_propertyBlob(whiteout_M3DataDrivenMaterial* self, size_t count);
 const uint8_t* whiteout_m3_M3DataDrivenMaterial_get_propertyBlob_data(const whiteout_M3DataDrivenMaterial* self);
 void whiteout_m3_M3DataDrivenMaterial_assign_propertyBlob(whiteout_M3DataDrivenMaterial* self, const uint8_t* data, size_t count);
+/* Texture paths, indexed by the Tex* properties (SCHR) */
+size_t whiteout_m3_M3DataDrivenMaterial_get_texturePaths_count(const whiteout_M3DataDrivenMaterial* self);
+void whiteout_m3_M3DataDrivenMaterial_resize_texturePaths(whiteout_M3DataDrivenMaterial* self, size_t count);
+whiteout_CString whiteout_m3_M3DataDrivenMaterial_get_texturePaths_at(const whiteout_M3DataDrivenMaterial* self, size_t index);
+void whiteout_m3_M3DataDrivenMaterial_set_texturePaths_at(whiteout_M3DataDrivenMaterial* self, size_t index, const char* value);
 /* 1.0, 1.5 or 2.0 across the corpus */
 float whiteout_m3_M3DataDrivenMaterial_get_unknown108(const whiteout_M3DataDrivenMaterial* self);
 void whiteout_m3_M3DataDrivenMaterial_set_unknown108(whiteout_M3DataDrivenMaterial* self, float value);
@@ -2307,6 +2899,9 @@ void whiteout_m3_M3DataDrivenMaterial_set_effectNameHash2(whiteout_M3DataDrivenM
 /* Third permutation hash, 0xFFFFFFFF = none (v3+) */
 uint32_t whiteout_m3_M3DataDrivenMaterial_get_effectNameHash3(const whiteout_M3DataDrivenMaterial* self);
 void whiteout_m3_M3DataDrivenMaterial_set_effectNameHash3(whiteout_M3DataDrivenMaterial* self, uint32_t value);
+/* The value `getVersion()` reads and `forceVersion()` sets. */
+int32_t whiteout_m3_M3DataDrivenMaterial_get_version(const whiteout_M3DataDrivenMaterial* self);
+void whiteout_m3_M3DataDrivenMaterial_set_version(whiteout_M3DataDrivenMaterial* self, int32_t value);
 
 /* ── M3Bone ─────────────────────────────────────────────── */
 
@@ -2343,6 +2938,9 @@ void whiteout_m3_M3Bone_set_scale(whiteout_M3Bone* self, const whiteout_M3AnimRe
 /* Animated visibility flag (20 bytes) */
 whiteout_M3AnimRefU32* whiteout_m3_M3Bone_get_visibility(whiteout_M3Bone* self);
 void whiteout_m3_M3Bone_set_visibility(whiteout_M3Bone* self, const whiteout_M3AnimRefU32* value);
+/* The value `getVersion()` reads and `forceVersion()` sets. */
+int32_t whiteout_m3_M3Bone_get_version(const whiteout_M3Bone* self);
+void whiteout_m3_M3Bone_set_version(whiteout_M3Bone* self, int32_t value);
 
 /* ── M3Region ─────────────────────────────────────────────── */
 
@@ -2400,6 +2998,9 @@ void whiteout_m3_M3Region_set_uvScale(whiteout_M3Region* self, float value);
 /* UV coordinate offset */
 float whiteout_m3_M3Region_get_uvOffset(const whiteout_M3Region* self);
 void whiteout_m3_M3Region_set_uvOffset(whiteout_M3Region* self, float value);
+/* The value `getVersion()` reads and `forceVersion()` sets. */
+int32_t whiteout_m3_M3Region_get_version(const whiteout_M3Region* self);
+void whiteout_m3_M3Region_set_version(whiteout_M3Region* self, int32_t value);
 
 /* ── M3Batch ─────────────────────────────────────────────── */
 
@@ -2424,6 +3025,9 @@ void whiteout_m3_M3Batch_set_materialIndex(whiteout_M3Batch* self, uint16_t valu
 /* Bone whose animated visibility gates this batch's draw (0xFFFF = always drawn). Misnamed — it is a bone index, not a count: the engine's submit loop reads it and skips the batch when that bone is invisible. */
 uint16_t whiteout_m3_M3Batch_get_boneCount(const whiteout_M3Batch* self);
 void whiteout_m3_M3Batch_set_boneCount(whiteout_M3Batch* self, uint16_t value);
+/* The value `getVersion()` reads and `forceVersion()` sets. */
+int32_t whiteout_m3_M3Batch_get_version(const whiteout_M3Batch* self);
+void whiteout_m3_M3Batch_set_version(whiteout_M3Batch* self, int32_t value);
 
 /* ── M3MeshSection ─────────────────────────────────────────────── */
 
@@ -2439,6 +3043,9 @@ void whiteout_m3_M3MeshSection_set_nodeIndex(whiteout_M3MeshSection* self, uint3
 /* Animated bounding volume (76 bytes) */
 whiteout_M3AnimRefM3Extent* whiteout_m3_M3MeshSection_get_bounds(whiteout_M3MeshSection* self);
 void whiteout_m3_M3MeshSection_set_bounds(whiteout_M3MeshSection* self, const whiteout_M3AnimRefM3Extent* value);
+/* The value `getVersion()` reads and `forceVersion()` sets. */
+int32_t whiteout_m3_M3MeshSection_get_version(const whiteout_M3MeshSection* self);
+void whiteout_m3_M3MeshSection_set_version(whiteout_M3MeshSection* self, int32_t value);
 
 /* ── M3MeshDivision ─────────────────────────────────────────────── */
 
@@ -2468,6 +3075,9 @@ whiteout_M3MeshSection* whiteout_m3_M3MeshDivision_get_msec_at(whiteout_M3MeshDi
 /* Instance count */
 uint32_t whiteout_m3_M3MeshDivision_get_instances(const whiteout_M3MeshDivision* self);
 void whiteout_m3_M3MeshDivision_set_instances(whiteout_M3MeshDivision* self, uint32_t value);
+/* The value `getVersion()` reads and `forceVersion()` sets. */
+int32_t whiteout_m3_M3MeshDivision_get_version(const whiteout_M3MeshDivision* self);
+void whiteout_m3_M3MeshDivision_set_version(whiteout_M3MeshDivision* self, int32_t value);
 
 /* ── M3InitialReference ─────────────────────────────────────────────── */
 
@@ -2477,6 +3087,12 @@ void whiteout_m3_M3MeshDivision_set_instances(whiteout_M3MeshDivision* self, uin
 whiteout_M3InitialReference* whiteout_m3_M3InitialReference_new(void);
 void whiteout_m3_M3InitialReference_delete(whiteout_M3InitialReference* self);
 
+/* 4×4 inverse bind-pose matrix */
+whiteout_Matrix44f* whiteout_m3_M3InitialReference_get_matrix(whiteout_M3InitialReference* self);
+void whiteout_m3_M3InitialReference_set_matrix(whiteout_M3InitialReference* self, const whiteout_Matrix44f* value);
+/* The value `getVersion()` reads and `forceVersion()` sets. */
+int32_t whiteout_m3_M3InitialReference_get_version(const whiteout_M3InitialReference* self);
+void whiteout_m3_M3InitialReference_set_version(whiteout_M3InitialReference* self, int32_t value);
 
 /* ── M3AttachmentPoint ─────────────────────────────────────────────── */
 
@@ -2495,6 +3111,9 @@ void whiteout_m3_M3AttachmentPoint_set_name(whiteout_M3AttachmentPoint* self, co
 /* Index into BONE array */
 uint32_t whiteout_m3_M3AttachmentPoint_get_boneIndex(const whiteout_M3AttachmentPoint* self);
 void whiteout_m3_M3AttachmentPoint_set_boneIndex(whiteout_M3AttachmentPoint* self, uint32_t value);
+/* The value `getVersion()` reads and `forceVersion()` sets. */
+int32_t whiteout_m3_M3AttachmentPoint_get_version(const whiteout_M3AttachmentPoint* self);
+void whiteout_m3_M3AttachmentPoint_set_version(whiteout_M3AttachmentPoint* self, int32_t value);
 
 /* ── M3HitTestShape ─────────────────────────────────────────────── */
 
@@ -2513,6 +3132,9 @@ void whiteout_m3_M3HitTestShape_set_boneIndex(whiteout_M3HitTestShape* self, uin
 /* Alignment padding */
 uint16_t whiteout_m3_M3HitTestShape_get_padding(const whiteout_M3HitTestShape* self);
 void whiteout_m3_M3HitTestShape_set_padding(whiteout_M3HitTestShape* self, uint16_t value);
+/* 4×4 shape transform */
+whiteout_Matrix44f* whiteout_m3_M3HitTestShape_get_transform(whiteout_M3HitTestShape* self);
+void whiteout_m3_M3HitTestShape_set_transform(whiteout_M3HitTestShape* self, const whiteout_Matrix44f* value);
 /* Mesh vertex positions (VEC3, mesh type only) */
 size_t whiteout_m3_M3HitTestShape_get_vertexPositions_count(const whiteout_M3HitTestShape* self);
 void whiteout_m3_M3HitTestShape_resize_vertexPositions(whiteout_M3HitTestShape* self, size_t count);
@@ -2532,6 +3154,9 @@ void whiteout_m3_M3HitTestShape_set_sizeY(whiteout_M3HitTestShape* self, float v
 /* Z dimension */
 float whiteout_m3_M3HitTestShape_get_sizeZ(const whiteout_M3HitTestShape* self);
 void whiteout_m3_M3HitTestShape_set_sizeZ(whiteout_M3HitTestShape* self, float value);
+/* The value `getVersion()` reads and `forceVersion()` sets. */
+int32_t whiteout_m3_M3HitTestShape_get_version(const whiteout_M3HitTestShape* self);
+void whiteout_m3_M3HitTestShape_set_version(whiteout_M3HitTestShape* self, int32_t value);
 
 /* ── M3AttachmentVolume ─────────────────────────────────────────────── */
 
@@ -2556,6 +3181,9 @@ void whiteout_m3_M3AttachmentVolume_set_boneIndex(whiteout_M3AttachmentVolume* s
 /* Alignment padding */
 uint16_t whiteout_m3_M3AttachmentVolume_get_padding(const whiteout_M3AttachmentVolume* self);
 void whiteout_m3_M3AttachmentVolume_set_padding(whiteout_M3AttachmentVolume* self, uint16_t value);
+/* 4×4 volume transform */
+whiteout_Matrix44f* whiteout_m3_M3AttachmentVolume_get_transform(whiteout_M3AttachmentVolume* self);
+void whiteout_m3_M3AttachmentVolume_set_transform(whiteout_M3AttachmentVolume* self, const whiteout_Matrix44f* value);
 /* Mesh vertex positions (VEC3) */
 size_t whiteout_m3_M3AttachmentVolume_get_vertexPositions_count(const whiteout_M3AttachmentVolume* self);
 void whiteout_m3_M3AttachmentVolume_resize_vertexPositions(whiteout_M3AttachmentVolume* self, size_t count);
@@ -2575,6 +3203,9 @@ void whiteout_m3_M3AttachmentVolume_set_sizeY(whiteout_M3AttachmentVolume* self,
 /* Z dimension */
 float whiteout_m3_M3AttachmentVolume_get_sizeZ(const whiteout_M3AttachmentVolume* self);
 void whiteout_m3_M3AttachmentVolume_set_sizeZ(whiteout_M3AttachmentVolume* self, float value);
+/* The value `getVersion()` reads and `forceVersion()` sets. */
+int32_t whiteout_m3_M3AttachmentVolume_get_version(const whiteout_M3AttachmentVolume* self);
+void whiteout_m3_M3AttachmentVolume_set_version(whiteout_M3AttachmentVolume* self, int32_t value);
 
 /* ── M3TriggerData ─────────────────────────────────────────────── */
 
@@ -2592,6 +3223,9 @@ void whiteout_m3_M3TriggerData_assign_dataIndices(whiteout_M3TriggerData* self, 
 /* Trigger name (Ref<CHAR>) */
 whiteout_CString whiteout_m3_M3TriggerData_get_name(const whiteout_M3TriggerData* self);
 void whiteout_m3_M3TriggerData_set_name(whiteout_M3TriggerData* self, const char* value);
+/* The value `getVersion()` reads and `forceVersion()` sets. */
+int32_t whiteout_m3_M3TriggerData_get_version(const whiteout_M3TriggerData* self);
+void whiteout_m3_M3TriggerData_set_version(whiteout_M3TriggerData* self, int32_t value);
 
 /* ── M3TurretBehavior ─────────────────────────────────────────────── */
 
@@ -2601,6 +3235,9 @@ void whiteout_m3_M3TriggerData_set_name(whiteout_M3TriggerData* self, const char
 whiteout_M3TurretBehavior* whiteout_m3_M3TurretBehavior_new(void);
 void whiteout_m3_M3TurretBehavior_delete(whiteout_M3TurretBehavior* self);
 
+/* 4×4 turret transform */
+whiteout_Matrix44f* whiteout_m3_M3TurretBehavior_get_transform(whiteout_M3TurretBehavior* self);
+void whiteout_m3_M3TurretBehavior_set_transform(whiteout_M3TurretBehavior* self, const whiteout_Matrix44f* value);
 /* Unknown vector 1 */
 whiteout_Vector4f* whiteout_m3_M3TurretBehavior_get_unknown1(whiteout_M3TurretBehavior* self);
 void whiteout_m3_M3TurretBehavior_set_unknown1(whiteout_M3TurretBehavior* self, const whiteout_Vector4f* value);
@@ -2649,6 +3286,9 @@ void whiteout_m3_M3TurretBehavior_set_unknown4(whiteout_M3TurretBehavior* self, 
 /* Offset from main bone */
 whiteout_Vector3f* whiteout_m3_M3TurretBehavior_get_mainBoneOffset(whiteout_M3TurretBehavior* self);
 void whiteout_m3_M3TurretBehavior_set_mainBoneOffset(whiteout_M3TurretBehavior* self, const whiteout_Vector3f* value);
+/* The value `getVersion()` reads and `forceVersion()` sets. */
+int32_t whiteout_m3_M3TurretBehavior_get_version(const whiteout_M3TurretBehavior* self);
+void whiteout_m3_M3TurretBehavior_set_version(whiteout_M3TurretBehavior* self, int32_t value);
 
 /* ── M3BillboardBehavior ─────────────────────────────────────────────── */
 
@@ -2680,6 +3320,9 @@ void whiteout_m3_M3BillboardBehavior_set_up(whiteout_M3BillboardBehavior* self, 
 /* MISNAMED likewise: the same kind of pre-rotation, taken only by type 6, and only on a bone whose parent is another bone. Types 3/4/5 take neither */
 whiteout_Quaternion* whiteout_m3_M3BillboardBehavior_get_forward(whiteout_M3BillboardBehavior* self);
 void whiteout_m3_M3BillboardBehavior_set_forward(whiteout_M3BillboardBehavior* self, const whiteout_Quaternion* value);
+/* The value `getVersion()` reads and `forceVersion()` sets. */
+int32_t whiteout_m3_M3BillboardBehavior_get_version(const whiteout_M3BillboardBehavior* self);
+void whiteout_m3_M3BillboardBehavior_set_version(whiteout_M3BillboardBehavior* self, int32_t value);
 
 /* ── M3IKJoint ─────────────────────────────────────────────── */
 
@@ -2712,6 +3355,9 @@ void whiteout_m3_M3IKJoint_set_maxSpeed(whiteout_M3IKJoint* self, float value);
 /* Goal distance threshold */
 float whiteout_m3_M3IKJoint_get_goalThreshold(const whiteout_M3IKJoint* self);
 void whiteout_m3_M3IKJoint_set_goalThreshold(whiteout_M3IKJoint* self, float value);
+/* The value `getVersion()` reads and `forceVersion()` sets. */
+int32_t whiteout_m3_M3IKJoint_get_version(const whiteout_M3IKJoint* self);
+void whiteout_m3_M3IKJoint_set_version(whiteout_M3IKJoint* self, int32_t value);
 
 /* ── M3IKTwoJoint ─────────────────────────────────────────────── */
 
@@ -2753,6 +3399,9 @@ void whiteout_m3_M3IKTwoJoint_set_searchUp(whiteout_M3IKTwoJoint* self, float va
 /* Search range downward */
 float whiteout_m3_M3IKTwoJoint_get_searchDown(const whiteout_M3IKTwoJoint* self);
 void whiteout_m3_M3IKTwoJoint_set_searchDown(whiteout_M3IKTwoJoint* self, float value);
+/* The value `getVersion()` reads and `forceVersion()` sets. */
+int32_t whiteout_m3_M3IKTwoJoint_get_version(const whiteout_M3IKTwoJoint* self);
+void whiteout_m3_M3IKTwoJoint_set_version(whiteout_M3IKTwoJoint* self, int32_t value);
 
 /* ── M3IKCCD ─────────────────────────────────────────────── */
 
@@ -2779,6 +3428,9 @@ void whiteout_m3_M3IKCCD_set_searchUp(whiteout_M3IKCCD* self, float value);
 /* Search range downward */
 float whiteout_m3_M3IKCCD_get_searchDown(const whiteout_M3IKCCD* self);
 void whiteout_m3_M3IKCCD_set_searchDown(whiteout_M3IKCCD* self, float value);
+/* The value `getVersion()` reads and `forceVersion()` sets. */
+int32_t whiteout_m3_M3IKCCD_get_version(const whiteout_M3IKCCD* self);
+void whiteout_m3_M3IKCCD_set_version(whiteout_M3IKCCD* self, int32_t value);
 
 /* ── M3OneBoneSolver ─────────────────────────────────────────────── */
 
@@ -2799,9 +3451,15 @@ void whiteout_m3_M3OneBoneSolver_set_bone(whiteout_M3OneBoneSolver* self, uint16
 /* Fallback bone index */
 uint16_t whiteout_m3_M3OneBoneSolver_get_boneFallback(const whiteout_M3OneBoneSolver* self);
 void whiteout_m3_M3OneBoneSolver_set_boneFallback(whiteout_M3OneBoneSolver* self, uint16_t value);
+/* Solver flags */
+whiteout_M3Flag* whiteout_m3_M3OneBoneSolver_get_flags(whiteout_M3OneBoneSolver* self);
+void whiteout_m3_M3OneBoneSolver_set_flags(whiteout_M3OneBoneSolver* self, const whiteout_M3Flag* value);
 /* Maximum rotation angle */
 float whiteout_m3_M3OneBoneSolver_get_maxAngle(const whiteout_M3OneBoneSolver* self);
 void whiteout_m3_M3OneBoneSolver_set_maxAngle(whiteout_M3OneBoneSolver* self, float value);
+/* The value `getVersion()` reads and `forceVersion()` sets. */
+int32_t whiteout_m3_M3OneBoneSolver_get_version(const whiteout_M3OneBoneSolver* self);
+void whiteout_m3_M3OneBoneSolver_set_version(whiteout_M3OneBoneSolver* self, int32_t value);
 
 /* ── M3ShadowBox ─────────────────────────────────────────────── */
 
@@ -2826,6 +3484,9 @@ void whiteout_m3_M3ShadowBox_set_width(whiteout_M3ShadowBox* self, const whiteou
 /* Animated height */
 whiteout_M3AnimRefF32* whiteout_m3_M3ShadowBox_get_height(whiteout_M3ShadowBox* self);
 void whiteout_m3_M3ShadowBox_set_height(whiteout_M3ShadowBox* self, const whiteout_M3AnimRefF32* value);
+/* The value `getVersion()` reads and `forceVersion()` sets. */
+int32_t whiteout_m3_M3ShadowBox_get_version(const whiteout_M3ShadowBox* self);
+void whiteout_m3_M3ShadowBox_set_version(whiteout_M3ShadowBox* self, int32_t value);
 
 /* ── M3ViewVolume ─────────────────────────────────────────────── */
 
@@ -2841,6 +3502,9 @@ void whiteout_m3_M3ViewVolume_set_nodeIndex(whiteout_M3ViewVolume* self, uint32_
 /* Animated half-extents (36 bytes) */
 whiteout_M3AnimRefVector3f* whiteout_m3_M3ViewVolume_get_size(whiteout_M3ViewVolume* self);
 void whiteout_m3_M3ViewVolume_set_size(whiteout_M3ViewVolume* self, const whiteout_M3AnimRefVector3f* value);
+/* The value `getVersion()` reads and `forceVersion()` sets. */
+int32_t whiteout_m3_M3ViewVolume_get_version(const whiteout_M3ViewVolume* self);
+void whiteout_m3_M3ViewVolume_set_version(whiteout_M3ViewVolume* self, int32_t value);
 
 /* ── M3TrailingModel ─────────────────────────────────────────────── */
 
@@ -2876,6 +3540,9 @@ void whiteout_m3_M3TrailingModel_set_reserved0(whiteout_M3TrailingModel* self, u
 /* Reserved */
 uint32_t whiteout_m3_M3TrailingModel_get_reserved1(const whiteout_M3TrailingModel* self);
 void whiteout_m3_M3TrailingModel_set_reserved1(whiteout_M3TrailingModel* self, uint32_t value);
+/* The value `getVersion()` reads and `forceVersion()` sets. */
+int32_t whiteout_m3_M3TrailingModel_get_version(const whiteout_M3TrailingModel* self);
+void whiteout_m3_M3TrailingModel_set_version(whiteout_M3TrailingModel* self, int32_t value);
 
 /* ── M3Force ─────────────────────────────────────────────── */
 
@@ -2915,6 +3582,9 @@ void whiteout_m3_M3Force_set_height(whiteout_M3Force* self, const whiteout_M3Ani
 /* Animated influence length */
 whiteout_M3AnimRefF32* whiteout_m3_M3Force_get_length(whiteout_M3Force* self);
 void whiteout_m3_M3Force_set_length(whiteout_M3Force* self, const whiteout_M3AnimRefF32* value);
+/* The value `getVersion()` reads and `forceVersion()` sets. */
+int32_t whiteout_m3_M3Force_get_version(const whiteout_M3Force* self);
+void whiteout_m3_M3Force_set_version(whiteout_M3Force* self, int32_t value);
 
 /* ── M3Warp ─────────────────────────────────────────────── */
 
@@ -2951,6 +3621,9 @@ void whiteout_m3_M3Warp_set_axial(whiteout_M3Warp* self, const whiteout_M3AnimRe
 /* Animated radial component */
 whiteout_M3AnimRefF32* whiteout_m3_M3Warp_get_radial(whiteout_M3Warp* self);
 void whiteout_m3_M3Warp_set_radial(whiteout_M3Warp* self, const whiteout_M3AnimRefF32* value);
+/* The value `getVersion()` reads and `forceVersion()` sets. */
+int32_t whiteout_m3_M3Warp_get_version(const whiteout_M3Warp* self);
+void whiteout_m3_M3Warp_set_version(whiteout_M3Warp* self, int32_t value);
 
 /* ── M3ConvexHullHalfEdge ─────────────────────────────────────────────── */
 
@@ -2972,6 +3645,9 @@ void whiteout_m3_M3ConvexHullHalfEdge_set_face(whiteout_M3ConvexHullHalfEdge* se
 /* Next half-edge around the same face */
 uint8_t whiteout_m3_M3ConvexHullHalfEdge_get_nextInFace(const whiteout_M3ConvexHullHalfEdge* self);
 void whiteout_m3_M3ConvexHullHalfEdge_set_nextInFace(whiteout_M3ConvexHullHalfEdge* self, uint8_t value);
+/* The value `getVersion()` reads and `forceVersion()` sets. */
+int32_t whiteout_m3_M3ConvexHullHalfEdge_get_version(const whiteout_M3ConvexHullHalfEdge* self);
+void whiteout_m3_M3ConvexHullHalfEdge_set_version(whiteout_M3ConvexHullHalfEdge* self, int32_t value);
 
 /* ── M3PhysicsMeshBvhNode ─────────────────────────────────────────────── */
 
@@ -2985,6 +3661,12 @@ void whiteout_m3_M3ConvexHullHalfEdge_set_nextInFace(whiteout_M3ConvexHullHalfEd
 whiteout_M3PhysicsMeshBvhNode* whiteout_m3_M3PhysicsMeshBvhNode_new(void);
 void whiteout_m3_M3PhysicsMeshBvhNode_delete(whiteout_M3PhysicsMeshBvhNode* self);
 
+/* Slab normal direction (v0, 12 bytes) */
+whiteout_Vector3f* whiteout_m3_M3PhysicsMeshBvhNode_get_normal(whiteout_M3PhysicsMeshBvhNode* self);
+void whiteout_m3_M3PhysicsMeshBvhNode_set_normal(whiteout_M3PhysicsMeshBvhNode* self, const whiteout_Vector3f* value);
+/* The value `getVersion()` reads and `forceVersion()` sets. */
+int32_t whiteout_m3_M3PhysicsMeshBvhNode_get_version(const whiteout_M3PhysicsMeshBvhNode* self);
+void whiteout_m3_M3PhysicsMeshBvhNode_set_version(whiteout_M3PhysicsMeshBvhNode* self, int32_t value);
 
 /* ── M3PhysicsMeshTriangle ─────────────────────────────────────────────── */
 
@@ -3018,6 +3700,9 @@ void whiteout_m3_M3PhysicsMeshTriangle_set_reserved(whiteout_M3PhysicsMeshTriang
 /* Triangle flags */
 uint16_t whiteout_m3_M3PhysicsMeshTriangle_get_flags(const whiteout_M3PhysicsMeshTriangle* self);
 void whiteout_m3_M3PhysicsMeshTriangle_set_flags(whiteout_M3PhysicsMeshTriangle* self, uint16_t value);
+/* The value `getVersion()` reads and `forceVersion()` sets. */
+int32_t whiteout_m3_M3PhysicsMeshTriangle_get_version(const whiteout_M3PhysicsMeshTriangle* self);
+void whiteout_m3_M3PhysicsMeshTriangle_set_version(whiteout_M3PhysicsMeshTriangle* self, int32_t value);
 
 /* ── M3PhysicsMeshEdge ─────────────────────────────────────────────── */
 
@@ -3042,6 +3727,9 @@ void whiteout_m3_M3PhysicsMeshEdge_set_faceA(whiteout_M3PhysicsMeshEdge* self, u
 /* Second adjacent face */
 uint32_t whiteout_m3_M3PhysicsMeshEdge_get_faceB(const whiteout_M3PhysicsMeshEdge* self);
 void whiteout_m3_M3PhysicsMeshEdge_set_faceB(whiteout_M3PhysicsMeshEdge* self, uint32_t value);
+/* The value `getVersion()` reads and `forceVersion()` sets. */
+int32_t whiteout_m3_M3PhysicsMeshEdge_get_version(const whiteout_M3PhysicsMeshEdge* self);
+void whiteout_m3_M3PhysicsMeshEdge_set_version(whiteout_M3PhysicsMeshEdge* self, int32_t value);
 
 /* ── M3PhysicsShape ─────────────────────────────────────────────── */
 
@@ -3057,6 +3745,9 @@ void whiteout_m3_M3PhysicsMeshEdge_set_faceB(whiteout_M3PhysicsMeshEdge* self, u
 whiteout_M3PhysicsShape* whiteout_m3_M3PhysicsShape_new(void);
 void whiteout_m3_M3PhysicsShape_delete(whiteout_M3PhysicsShape* self);
 
+/* Shape frame -> body bone frame, rows may scale */
+whiteout_Matrix44f* whiteout_m3_M3PhysicsShape_get_transform(whiteout_M3PhysicsShape* self);
+void whiteout_m3_M3PhysicsShape_set_transform(whiteout_M3PhysicsShape* self, const whiteout_Matrix44f* value);
 /* Shape type (box/sphere/capsule/cylinder/hull/mesh) */
 int32_t whiteout_m3_M3PhysicsShape_get_shapeType(const whiteout_M3PhysicsShape* self);
 void whiteout_m3_M3PhysicsShape_set_shapeType(whiteout_M3PhysicsShape* self, int32_t value);
@@ -3119,6 +3810,16 @@ size_t whiteout_m3_M3PhysicsShape_get_meshVertexPositions_count(const whiteout_M
 void whiteout_m3_M3PhysicsShape_resize_meshVertexPositions(whiteout_M3PhysicsShape* self, size_t count);
 const float* whiteout_m3_M3PhysicsShape_get_meshVertexPositions_data(const whiteout_M3PhysicsShape* self);
 void whiteout_m3_M3PhysicsShape_assign_meshVertexPositions(whiteout_M3PhysicsShape* self, const float* data, size_t count);
+/* 16-bit face data (MT16, or empty) */
+size_t whiteout_m3_M3PhysicsShape_get_meshFaceIndices16_count(const whiteout_M3PhysicsShape* self);
+void whiteout_m3_M3PhysicsShape_resize_meshFaceIndices16(whiteout_M3PhysicsShape* self, size_t count);
+const uint16_t* whiteout_m3_M3PhysicsShape_get_meshFaceIndices16_data(const whiteout_M3PhysicsShape* self);
+void whiteout_m3_M3PhysicsShape_assign_meshFaceIndices16(whiteout_M3PhysicsShape* self, const uint16_t* data, size_t count);
+/* 32-bit face data (MT32, or empty) */
+size_t whiteout_m3_M3PhysicsShape_get_meshFaceIndices32_count(const whiteout_M3PhysicsShape* self);
+void whiteout_m3_M3PhysicsShape_resize_meshFaceIndices32(whiteout_M3PhysicsShape* self, size_t count);
+const uint32_t* whiteout_m3_M3PhysicsShape_get_meshFaceIndices32_data(const whiteout_M3PhysicsShape* self);
+void whiteout_m3_M3PhysicsShape_assign_meshFaceIndices32(whiteout_M3PhysicsShape* self, const uint32_t* data, size_t count);
 /* Tree centre, as the client's builder computes it */
 whiteout_Vector3f* whiteout_m3_M3PhysicsShape_get_meshBoundsCenter(whiteout_M3PhysicsShape* self);
 void whiteout_m3_M3PhysicsShape_set_meshBoundsCenter(whiteout_M3PhysicsShape* self, const whiteout_Vector3f* value);
@@ -3152,6 +3853,9 @@ void whiteout_m3_M3PhysicsShape_set_meshTreeDepth(whiteout_M3PhysicsShape* self,
 /* Never read */
 float whiteout_m3_M3PhysicsShape_get_meshCollisionMargin(const whiteout_M3PhysicsShape* self);
 void whiteout_m3_M3PhysicsShape_set_meshCollisionMargin(whiteout_M3PhysicsShape* self, float value);
+/* The value `getVersion()` reads and `forceVersion()` sets. */
+int32_t whiteout_m3_M3PhysicsShape_get_version(const whiteout_M3PhysicsShape* self);
+void whiteout_m3_M3PhysicsShape_set_version(whiteout_M3PhysicsShape* self, int32_t value);
 
 /* ── M3RigidBody ─────────────────────────────────────────────── */
 
@@ -3210,6 +3914,9 @@ void whiteout_m3_M3RigidBody_set_worldForces(whiteout_M3RigidBody* self, uint16_
 /* Never read */
 uint32_t whiteout_m3_M3RigidBody_get_priority(const whiteout_M3RigidBody* self);
 void whiteout_m3_M3RigidBody_set_priority(whiteout_M3RigidBody* self, uint32_t value);
+/* The value `getVersion()` reads and `forceVersion()` sets. */
+int32_t whiteout_m3_M3RigidBody_get_version(const whiteout_M3RigidBody* self);
+void whiteout_m3_M3RigidBody_set_version(whiteout_M3RigidBody* self, int32_t value);
 
 /* ── M3PhysicsJoint ─────────────────────────────────────────────── */
 
@@ -3228,6 +3935,12 @@ void whiteout_m3_M3PhysicsJoint_set_boneIndex1(whiteout_M3PhysicsJoint* self, ui
 /* Second bone index */
 uint32_t whiteout_m3_M3PhysicsJoint_get_boneIndex2(const whiteout_M3PhysicsJoint* self);
 void whiteout_m3_M3PhysicsJoint_set_boneIndex2(whiteout_M3PhysicsJoint* self, uint32_t value);
+/* Joint frame in bone 1's frame */
+whiteout_Matrix44f* whiteout_m3_M3PhysicsJoint_get_matrixBody1(whiteout_M3PhysicsJoint* self);
+void whiteout_m3_M3PhysicsJoint_set_matrixBody1(whiteout_M3PhysicsJoint* self, const whiteout_Matrix44f* value);
+/* Joint frame in bone 2's frame */
+whiteout_Matrix44f* whiteout_m3_M3PhysicsJoint_get_matrixBody2(whiteout_M3PhysicsJoint* self);
+void whiteout_m3_M3PhysicsJoint_set_matrixBody2(whiteout_M3PhysicsJoint* self, const whiteout_Matrix44f* value);
 /* Enable angular limits (low byte) */
 uint32_t whiteout_m3_M3PhysicsJoint_get_enableLimits(const whiteout_M3PhysicsJoint* self);
 void whiteout_m3_M3PhysicsJoint_set_enableLimits(whiteout_M3PhysicsJoint* self, uint32_t value);
@@ -3258,6 +3971,9 @@ void whiteout_m3_M3PhysicsJoint_set_breakThreshold(whiteout_M3PhysicsJoint* self
 /* Collide connected */
 uint8_t whiteout_m3_M3PhysicsJoint_get_enableShape(const whiteout_M3PhysicsJoint* self);
 void whiteout_m3_M3PhysicsJoint_set_enableShape(whiteout_M3PhysicsJoint* self, uint8_t value);
+/* The value `getVersion()` reads and `forceVersion()` sets. */
+int32_t whiteout_m3_M3PhysicsJoint_get_version(const whiteout_M3PhysicsJoint* self);
+void whiteout_m3_M3PhysicsJoint_set_version(whiteout_M3PhysicsJoint* self, int32_t value);
 
 /* ── M3ClothCollider ─────────────────────────────────────────────── */
 
@@ -3267,6 +3983,9 @@ void whiteout_m3_M3PhysicsJoint_set_enableShape(whiteout_M3PhysicsJoint* self, u
 whiteout_M3ClothCollider* whiteout_m3_M3ClothCollider_new(void);
 void whiteout_m3_M3ClothCollider_delete(whiteout_M3ClothCollider* self);
 
+/* 4×4 collider transform */
+whiteout_Matrix44f* whiteout_m3_M3ClothCollider_get_transform(whiteout_M3ClothCollider* self);
+void whiteout_m3_M3ClothCollider_set_transform(whiteout_M3ClothCollider* self, const whiteout_Matrix44f* value);
 /* Capsule radius */
 float whiteout_m3_M3ClothCollider_get_radius(const whiteout_M3ClothCollider* self);
 void whiteout_m3_M3ClothCollider_set_radius(whiteout_M3ClothCollider* self, float value);
@@ -3276,6 +3995,9 @@ void whiteout_m3_M3ClothCollider_set_height(whiteout_M3ClothCollider* self, floa
 /* Bone index; 0xFFFF is the model root */
 uint32_t whiteout_m3_M3ClothCollider_get_bone(const whiteout_M3ClothCollider* self);
 void whiteout_m3_M3ClothCollider_set_bone(whiteout_M3ClothCollider* self, uint32_t value);
+/* The value `getVersion()` reads and `forceVersion()` sets. */
+int32_t whiteout_m3_M3ClothCollider_get_version(const whiteout_M3ClothCollider* self);
+void whiteout_m3_M3ClothCollider_set_version(whiteout_M3ClothCollider* self, int32_t value);
 
 /* ── M3ClothProxy ─────────────────────────────────────────────── */
 
@@ -3301,6 +4023,9 @@ size_t whiteout_m3_M3ClothProxy_get_proxyWeights_count(const whiteout_M3ClothPro
 void whiteout_m3_M3ClothProxy_resize_proxyWeights(whiteout_M3ClothProxy* self, size_t count);
 const uint32_t* whiteout_m3_M3ClothProxy_get_proxyWeights_data(const whiteout_M3ClothProxy* self);
 void whiteout_m3_M3ClothProxy_assign_proxyWeights(whiteout_M3ClothProxy* self, const uint32_t* data, size_t count);
+/* The value `getVersion()` reads and `forceVersion()` sets. */
+int32_t whiteout_m3_M3ClothProxy_get_version(const whiteout_M3ClothProxy* self);
+void whiteout_m3_M3ClothProxy_set_version(whiteout_M3ClothProxy* self, int32_t value);
 
 /* ── M3ClothPhysics ─────────────────────────────────────────────── */
 
@@ -3410,6 +4135,9 @@ void whiteout_m3_M3ClothPhysics_set_localChannels(whiteout_M3ClothPhysics* self,
 /* Local wind direction and magnitude */
 whiteout_Vector3f* whiteout_m3_M3ClothPhysics_get_localWind(whiteout_M3ClothPhysics* self);
 void whiteout_m3_M3ClothPhysics_set_localWind(whiteout_M3ClothPhysics* self, const whiteout_Vector3f* value);
+/* The value `getVersion()` reads and `forceVersion()` sets. */
+int32_t whiteout_m3_M3ClothPhysics_get_version(const whiteout_M3ClothPhysics* self);
+void whiteout_m3_M3ClothPhysics_set_version(whiteout_M3ClothPhysics* self, int32_t value);
 
 /* ── M3Light ─────────────────────────────────────────────── */
 
@@ -3461,6 +4189,9 @@ void whiteout_m3_M3Light_set_hotSpot(whiteout_M3Light* self, const whiteout_M3An
 /* Animated spot outer cone falloff */
 whiteout_M3AnimRefF32* whiteout_m3_M3Light_get_falloff(whiteout_M3Light* self);
 void whiteout_m3_M3Light_set_falloff(whiteout_M3Light* self, const whiteout_M3AnimRefF32* value);
+/* The value `getVersion()` reads and `forceVersion()` sets. */
+int32_t whiteout_m3_M3Light_get_version(const whiteout_M3Light* self);
+void whiteout_m3_M3Light_set_version(whiteout_M3Light* self, int32_t value);
 
 /* ── M3Camera ─────────────────────────────────────────────── */
 
@@ -3518,6 +4249,9 @@ void whiteout_m3_M3Camera_set_bokehFStop(whiteout_M3Camera* self, const whiteout
 /* Animated bokeh max CoC diameter (v5+) */
 whiteout_M3AnimRefF32* whiteout_m3_M3Camera_get_bokehMaxCoCDiameter(whiteout_M3Camera* self);
 void whiteout_m3_M3Camera_set_bokehMaxCoCDiameter(whiteout_M3Camera* self, const whiteout_M3AnimRefF32* value);
+/* The value `getVersion()` reads and `forceVersion()` sets. */
+int32_t whiteout_m3_M3Camera_get_version(const whiteout_M3Camera* self);
+void whiteout_m3_M3Camera_set_version(whiteout_M3Camera* self, int32_t value);
 
 /* ── M3Model ─────────────────────────────────────────────── */
 
@@ -3565,6 +4299,9 @@ whiteout_M3Bone* whiteout_m3_M3Model_get_bones_at(whiteout_M3Model* self, size_t
 /* Number of bones affecting skin */
 uint32_t whiteout_m3_M3Model_get_skinBoneCount(const whiteout_M3Model* self);
 void whiteout_m3_M3Model_set_skinBoneCount(whiteout_M3Model* self, uint32_t value);
+/* Vertex data blob (U8__) with format flags */
+whiteout_M3VertexBuffer* whiteout_m3_M3Model_get_vertices(whiteout_M3Model* self);
+void whiteout_m3_M3Model_set_vertices(whiteout_M3Model* self, const whiteout_M3VertexBuffer* value);
 /* Mesh divisions (DIV_: faces, regions, batches) */
 size_t whiteout_m3_M3Model_get_divisions_count(const whiteout_M3Model* self);
 void whiteout_m3_M3Model_resize_divisions(whiteout_M3Model* self, size_t count);
@@ -3778,6 +4515,9 @@ size_t whiteout_m3_M3Model_get_m3aAnimHashes_count(const whiteout_M3Model* self)
 void whiteout_m3_M3Model_resize_m3aAnimHashes(whiteout_M3Model* self, size_t count);
 const uint32_t* whiteout_m3_M3Model_get_m3aAnimHashes_data(const whiteout_M3Model* self);
 void whiteout_m3_M3Model_assign_m3aAnimHashes(whiteout_M3Model* self, const uint32_t* data, size_t count);
+/* The value `getVersion()` reads and `forceVersion()` sets. */
+int32_t whiteout_m3_M3Model_get_version(const whiteout_M3Model* self);
+void whiteout_m3_M3Model_set_version(whiteout_M3Model* self, int32_t value);
 
 /* ── M3Parser ─────────────────────────────────────────────── */
 
@@ -3789,12 +4529,14 @@ void whiteout_m3_M3Model_assign_m3aAnimHashes(whiteout_M3Model* self, const uint
 whiteout_M3Parser* whiteout_m3_M3Parser_new(void);
 void whiteout_m3_M3Parser_delete(whiteout_M3Parser* self);
 
-/* Parse an M3 file from disk @param filePath Path to the M3 file @return Parsed M3 model data @throws std::runtime_error If file cannot be opened or parsing fails in strict mode */
+/* Parse an M3 file from disk @param filePath Path to the M3 file @return Parsed M3 model data */
 struct whiteout_M3Model* whiteout_m3_M3Parser_parse(whiteout_M3Parser* self, const char* filePath);
-/* Parse an M3 file from memory buffer @param buffer Memory buffer containing M3 data @return Parsed M3 model data @throws std::runtime_error If parsing fails in strict mode */
+/* Parse an M3 file from memory buffer @param buffer Memory buffer containing M3 data @return Parsed M3 model data */
 struct whiteout_M3Model* whiteout_m3_M3Parser_parse_buffer(whiteout_M3Parser* self, const uint8_t* buffer, size_t buffer_size);
 /* Check if parsing encountered any issues @return True if there were warnings or recoverable errors */
 int32_t whiteout_m3_M3Parser_hasIssues(const whiteout_M3Parser* self);
+/* Whether the last parse produced no usable model: the data could not be read or is not an M3 file (`MD34` or `MD33`). Issues alone are warnings; this is the failure. */
+int32_t whiteout_m3_M3Parser_lastParseFailed(const whiteout_M3Parser* self);
 /* Get list of issues encountered during parsing @return Vector of issue description strings */
 size_t whiteout_m3_M3Parser_getIssues_count(const whiteout_M3Parser* self);
 whiteout_CString whiteout_m3_M3Parser_getIssues_at(const whiteout_M3Parser* self, size_t index);
@@ -3807,10 +4549,357 @@ whiteout_CString whiteout_m3_M3Parser_getIssues_at(const whiteout_M3Parser* self
 whiteout_M3Writer* whiteout_m3_M3Writer_new(void);
 void whiteout_m3_M3Writer_delete(whiteout_M3Writer* self);
 
-/* Write an M3 model to a file on disk @param filePath Output file path @param model Model data to serialize @throws std::runtime_error If file cannot be created or writing fails */
-void whiteout_m3_M3Writer_write(whiteout_M3Writer* self, const char* filePath, struct whiteout_M3Model* model);
+/* Write an M3 model to a file on disk @param filePath Output file path @param model Model data to serialize @return False when the file could not be opened or written */
+int32_t whiteout_m3_M3Writer_write(whiteout_M3Writer* self, const char* filePath, struct whiteout_M3Model* model);
 /* Write an M3 model to a byte buffer @param model Model data to serialize @return Byte buffer containing the M3 file data */
 whiteout_Bytes whiteout_m3_M3Writer_write_model(whiteout_M3Writer* self, struct whiteout_M3Model* model);
+
+/* ── M3AnimBlockM3Event ─────────────────────────────────────────────── */
+
+/* Animation block containing keyframe timestamps and values */
+/*  */
+/* Each AnimBlock stores a set of time-value keyframe pairs for one animated property within a sub-track container (STC). Timestamps are in animation ticks. */
+/*  */
+/* @tparam T The keyframe value type */
+whiteout_M3AnimBlockM3Event* whiteout_m3_M3AnimBlockM3Event_new(void);
+void whiteout_m3_M3AnimBlockM3Event_delete(whiteout_M3AnimBlockM3Event* self);
+
+/* Frame timestamps (animation ticks) */
+size_t whiteout_m3_M3AnimBlockM3Event_get_timestamps_count(const whiteout_M3AnimBlockM3Event* self);
+void whiteout_m3_M3AnimBlockM3Event_resize_timestamps(whiteout_M3AnimBlockM3Event* self, size_t count);
+const int32_t* whiteout_m3_M3AnimBlockM3Event_get_timestamps_data(const whiteout_M3AnimBlockM3Event* self);
+void whiteout_m3_M3AnimBlockM3Event_assign_timestamps(whiteout_M3AnimBlockM3Event* self, const int32_t* data, size_t count);
+/* Animation block flags */
+uint32_t whiteout_m3_M3AnimBlockM3Event_get_flags(const whiteout_M3AnimBlockM3Event* self);
+void whiteout_m3_M3AnimBlockM3Event_set_flags(whiteout_M3AnimBlockM3Event* self, uint32_t value);
+/* Last frame number */
+uint32_t whiteout_m3_M3AnimBlockM3Event_get_endFrame(const whiteout_M3AnimBlockM3Event* self);
+void whiteout_m3_M3AnimBlockM3Event_set_endFrame(whiteout_M3AnimBlockM3Event* self, uint32_t value);
+/* Keyframe values (same count as timestamps) */
+size_t whiteout_m3_M3AnimBlockM3Event_get_keys_count(const whiteout_M3AnimBlockM3Event* self);
+void whiteout_m3_M3AnimBlockM3Event_resize_keys(whiteout_M3AnimBlockM3Event* self, size_t count);
+whiteout_M3Event* whiteout_m3_M3AnimBlockM3Event_get_keys_at(whiteout_M3AnimBlockM3Event* self, size_t index);
+
+/* ── M3AnimBlockVector2f ─────────────────────────────────────────────── */
+
+/* Animation block containing keyframe timestamps and values */
+/*  */
+/* Each AnimBlock stores a set of time-value keyframe pairs for one animated property within a sub-track container (STC). Timestamps are in animation ticks. */
+/*  */
+/* @tparam T The keyframe value type */
+whiteout_M3AnimBlockVector2f* whiteout_m3_M3AnimBlockVector2f_new(void);
+void whiteout_m3_M3AnimBlockVector2f_delete(whiteout_M3AnimBlockVector2f* self);
+
+/* Frame timestamps (animation ticks) */
+size_t whiteout_m3_M3AnimBlockVector2f_get_timestamps_count(const whiteout_M3AnimBlockVector2f* self);
+void whiteout_m3_M3AnimBlockVector2f_resize_timestamps(whiteout_M3AnimBlockVector2f* self, size_t count);
+const int32_t* whiteout_m3_M3AnimBlockVector2f_get_timestamps_data(const whiteout_M3AnimBlockVector2f* self);
+void whiteout_m3_M3AnimBlockVector2f_assign_timestamps(whiteout_M3AnimBlockVector2f* self, const int32_t* data, size_t count);
+/* Animation block flags */
+uint32_t whiteout_m3_M3AnimBlockVector2f_get_flags(const whiteout_M3AnimBlockVector2f* self);
+void whiteout_m3_M3AnimBlockVector2f_set_flags(whiteout_M3AnimBlockVector2f* self, uint32_t value);
+/* Last frame number */
+uint32_t whiteout_m3_M3AnimBlockVector2f_get_endFrame(const whiteout_M3AnimBlockVector2f* self);
+void whiteout_m3_M3AnimBlockVector2f_set_endFrame(whiteout_M3AnimBlockVector2f* self, uint32_t value);
+/* Keyframe values (same count as timestamps) */
+size_t whiteout_m3_M3AnimBlockVector2f_get_keys_count(const whiteout_M3AnimBlockVector2f* self);
+void whiteout_m3_M3AnimBlockVector2f_resize_keys(whiteout_M3AnimBlockVector2f* self, size_t count);
+const float* whiteout_m3_M3AnimBlockVector2f_get_keys_data(const whiteout_M3AnimBlockVector2f* self);
+void whiteout_m3_M3AnimBlockVector2f_assign_keys(whiteout_M3AnimBlockVector2f* self, const float* data, size_t count);
+
+/* ── M3AnimBlockVector3f ─────────────────────────────────────────────── */
+
+/* Animation block containing keyframe timestamps and values */
+/*  */
+/* Each AnimBlock stores a set of time-value keyframe pairs for one animated property within a sub-track container (STC). Timestamps are in animation ticks. */
+/*  */
+/* @tparam T The keyframe value type */
+whiteout_M3AnimBlockVector3f* whiteout_m3_M3AnimBlockVector3f_new(void);
+void whiteout_m3_M3AnimBlockVector3f_delete(whiteout_M3AnimBlockVector3f* self);
+
+/* Frame timestamps (animation ticks) */
+size_t whiteout_m3_M3AnimBlockVector3f_get_timestamps_count(const whiteout_M3AnimBlockVector3f* self);
+void whiteout_m3_M3AnimBlockVector3f_resize_timestamps(whiteout_M3AnimBlockVector3f* self, size_t count);
+const int32_t* whiteout_m3_M3AnimBlockVector3f_get_timestamps_data(const whiteout_M3AnimBlockVector3f* self);
+void whiteout_m3_M3AnimBlockVector3f_assign_timestamps(whiteout_M3AnimBlockVector3f* self, const int32_t* data, size_t count);
+/* Animation block flags */
+uint32_t whiteout_m3_M3AnimBlockVector3f_get_flags(const whiteout_M3AnimBlockVector3f* self);
+void whiteout_m3_M3AnimBlockVector3f_set_flags(whiteout_M3AnimBlockVector3f* self, uint32_t value);
+/* Last frame number */
+uint32_t whiteout_m3_M3AnimBlockVector3f_get_endFrame(const whiteout_M3AnimBlockVector3f* self);
+void whiteout_m3_M3AnimBlockVector3f_set_endFrame(whiteout_M3AnimBlockVector3f* self, uint32_t value);
+/* Keyframe values (same count as timestamps) */
+size_t whiteout_m3_M3AnimBlockVector3f_get_keys_count(const whiteout_M3AnimBlockVector3f* self);
+void whiteout_m3_M3AnimBlockVector3f_resize_keys(whiteout_M3AnimBlockVector3f* self, size_t count);
+const float* whiteout_m3_M3AnimBlockVector3f_get_keys_data(const whiteout_M3AnimBlockVector3f* self);
+void whiteout_m3_M3AnimBlockVector3f_assign_keys(whiteout_M3AnimBlockVector3f* self, const float* data, size_t count);
+
+/* ── M3AnimBlockQuaternion ─────────────────────────────────────────────── */
+
+/* Animation block containing keyframe timestamps and values */
+/*  */
+/* Each AnimBlock stores a set of time-value keyframe pairs for one animated property within a sub-track container (STC). Timestamps are in animation ticks. */
+/*  */
+/* @tparam T The keyframe value type */
+whiteout_M3AnimBlockQuaternion* whiteout_m3_M3AnimBlockQuaternion_new(void);
+void whiteout_m3_M3AnimBlockQuaternion_delete(whiteout_M3AnimBlockQuaternion* self);
+
+/* Frame timestamps (animation ticks) */
+size_t whiteout_m3_M3AnimBlockQuaternion_get_timestamps_count(const whiteout_M3AnimBlockQuaternion* self);
+void whiteout_m3_M3AnimBlockQuaternion_resize_timestamps(whiteout_M3AnimBlockQuaternion* self, size_t count);
+const int32_t* whiteout_m3_M3AnimBlockQuaternion_get_timestamps_data(const whiteout_M3AnimBlockQuaternion* self);
+void whiteout_m3_M3AnimBlockQuaternion_assign_timestamps(whiteout_M3AnimBlockQuaternion* self, const int32_t* data, size_t count);
+/* Animation block flags */
+uint32_t whiteout_m3_M3AnimBlockQuaternion_get_flags(const whiteout_M3AnimBlockQuaternion* self);
+void whiteout_m3_M3AnimBlockQuaternion_set_flags(whiteout_M3AnimBlockQuaternion* self, uint32_t value);
+/* Last frame number */
+uint32_t whiteout_m3_M3AnimBlockQuaternion_get_endFrame(const whiteout_M3AnimBlockQuaternion* self);
+void whiteout_m3_M3AnimBlockQuaternion_set_endFrame(whiteout_M3AnimBlockQuaternion* self, uint32_t value);
+/* Keyframe values (same count as timestamps) */
+size_t whiteout_m3_M3AnimBlockQuaternion_get_keys_count(const whiteout_M3AnimBlockQuaternion* self);
+void whiteout_m3_M3AnimBlockQuaternion_resize_keys(whiteout_M3AnimBlockQuaternion* self, size_t count);
+const float* whiteout_m3_M3AnimBlockQuaternion_get_keys_data(const whiteout_M3AnimBlockQuaternion* self);
+void whiteout_m3_M3AnimBlockQuaternion_assign_keys(whiteout_M3AnimBlockQuaternion* self, const float* data, size_t count);
+
+/* ── M3AnimBlockM3ColorBGRA ─────────────────────────────────────────────── */
+
+/* Animation block containing keyframe timestamps and values */
+/*  */
+/* Each AnimBlock stores a set of time-value keyframe pairs for one animated property within a sub-track container (STC). Timestamps are in animation ticks. */
+/*  */
+/* @tparam T The keyframe value type */
+whiteout_M3AnimBlockM3ColorBGRA* whiteout_m3_M3AnimBlockM3ColorBGRA_new(void);
+void whiteout_m3_M3AnimBlockM3ColorBGRA_delete(whiteout_M3AnimBlockM3ColorBGRA* self);
+
+/* Frame timestamps (animation ticks) */
+size_t whiteout_m3_M3AnimBlockM3ColorBGRA_get_timestamps_count(const whiteout_M3AnimBlockM3ColorBGRA* self);
+void whiteout_m3_M3AnimBlockM3ColorBGRA_resize_timestamps(whiteout_M3AnimBlockM3ColorBGRA* self, size_t count);
+const int32_t* whiteout_m3_M3AnimBlockM3ColorBGRA_get_timestamps_data(const whiteout_M3AnimBlockM3ColorBGRA* self);
+void whiteout_m3_M3AnimBlockM3ColorBGRA_assign_timestamps(whiteout_M3AnimBlockM3ColorBGRA* self, const int32_t* data, size_t count);
+/* Animation block flags */
+uint32_t whiteout_m3_M3AnimBlockM3ColorBGRA_get_flags(const whiteout_M3AnimBlockM3ColorBGRA* self);
+void whiteout_m3_M3AnimBlockM3ColorBGRA_set_flags(whiteout_M3AnimBlockM3ColorBGRA* self, uint32_t value);
+/* Last frame number */
+uint32_t whiteout_m3_M3AnimBlockM3ColorBGRA_get_endFrame(const whiteout_M3AnimBlockM3ColorBGRA* self);
+void whiteout_m3_M3AnimBlockM3ColorBGRA_set_endFrame(whiteout_M3AnimBlockM3ColorBGRA* self, uint32_t value);
+/* Keyframe values (same count as timestamps) */
+size_t whiteout_m3_M3AnimBlockM3ColorBGRA_get_keys_count(const whiteout_M3AnimBlockM3ColorBGRA* self);
+void whiteout_m3_M3AnimBlockM3ColorBGRA_resize_keys(whiteout_M3AnimBlockM3ColorBGRA* self, size_t count);
+whiteout_M3ColorBGRA* whiteout_m3_M3AnimBlockM3ColorBGRA_get_keys_at(whiteout_M3AnimBlockM3ColorBGRA* self, size_t index);
+
+/* ── M3AnimBlockF32 ─────────────────────────────────────────────── */
+
+/* Animation block containing keyframe timestamps and values */
+/*  */
+/* Each AnimBlock stores a set of time-value keyframe pairs for one animated property within a sub-track container (STC). Timestamps are in animation ticks. */
+/*  */
+/* @tparam T The keyframe value type */
+whiteout_M3AnimBlockF32* whiteout_m3_M3AnimBlockF32_new(void);
+void whiteout_m3_M3AnimBlockF32_delete(whiteout_M3AnimBlockF32* self);
+
+/* Frame timestamps (animation ticks) */
+size_t whiteout_m3_M3AnimBlockF32_get_timestamps_count(const whiteout_M3AnimBlockF32* self);
+void whiteout_m3_M3AnimBlockF32_resize_timestamps(whiteout_M3AnimBlockF32* self, size_t count);
+const int32_t* whiteout_m3_M3AnimBlockF32_get_timestamps_data(const whiteout_M3AnimBlockF32* self);
+void whiteout_m3_M3AnimBlockF32_assign_timestamps(whiteout_M3AnimBlockF32* self, const int32_t* data, size_t count);
+/* Animation block flags */
+uint32_t whiteout_m3_M3AnimBlockF32_get_flags(const whiteout_M3AnimBlockF32* self);
+void whiteout_m3_M3AnimBlockF32_set_flags(whiteout_M3AnimBlockF32* self, uint32_t value);
+/* Last frame number */
+uint32_t whiteout_m3_M3AnimBlockF32_get_endFrame(const whiteout_M3AnimBlockF32* self);
+void whiteout_m3_M3AnimBlockF32_set_endFrame(whiteout_M3AnimBlockF32* self, uint32_t value);
+/* Keyframe values (same count as timestamps) */
+size_t whiteout_m3_M3AnimBlockF32_get_keys_count(const whiteout_M3AnimBlockF32* self);
+void whiteout_m3_M3AnimBlockF32_resize_keys(whiteout_M3AnimBlockF32* self, size_t count);
+const float* whiteout_m3_M3AnimBlockF32_get_keys_data(const whiteout_M3AnimBlockF32* self);
+void whiteout_m3_M3AnimBlockF32_assign_keys(whiteout_M3AnimBlockF32* self, const float* data, size_t count);
+
+/* ── M3AnimBlockU8 ─────────────────────────────────────────────── */
+
+/* Animation block containing keyframe timestamps and values */
+/*  */
+/* Each AnimBlock stores a set of time-value keyframe pairs for one animated property within a sub-track container (STC). Timestamps are in animation ticks. */
+/*  */
+/* @tparam T The keyframe value type */
+whiteout_M3AnimBlockU8* whiteout_m3_M3AnimBlockU8_new(void);
+void whiteout_m3_M3AnimBlockU8_delete(whiteout_M3AnimBlockU8* self);
+
+/* Frame timestamps (animation ticks) */
+size_t whiteout_m3_M3AnimBlockU8_get_timestamps_count(const whiteout_M3AnimBlockU8* self);
+void whiteout_m3_M3AnimBlockU8_resize_timestamps(whiteout_M3AnimBlockU8* self, size_t count);
+const int32_t* whiteout_m3_M3AnimBlockU8_get_timestamps_data(const whiteout_M3AnimBlockU8* self);
+void whiteout_m3_M3AnimBlockU8_assign_timestamps(whiteout_M3AnimBlockU8* self, const int32_t* data, size_t count);
+/* Animation block flags */
+uint32_t whiteout_m3_M3AnimBlockU8_get_flags(const whiteout_M3AnimBlockU8* self);
+void whiteout_m3_M3AnimBlockU8_set_flags(whiteout_M3AnimBlockU8* self, uint32_t value);
+/* Last frame number */
+uint32_t whiteout_m3_M3AnimBlockU8_get_endFrame(const whiteout_M3AnimBlockU8* self);
+void whiteout_m3_M3AnimBlockU8_set_endFrame(whiteout_M3AnimBlockU8* self, uint32_t value);
+/* Keyframe values (same count as timestamps) */
+size_t whiteout_m3_M3AnimBlockU8_get_keys_count(const whiteout_M3AnimBlockU8* self);
+void whiteout_m3_M3AnimBlockU8_resize_keys(whiteout_M3AnimBlockU8* self, size_t count);
+const uint8_t* whiteout_m3_M3AnimBlockU8_get_keys_data(const whiteout_M3AnimBlockU8* self);
+void whiteout_m3_M3AnimBlockU8_assign_keys(whiteout_M3AnimBlockU8* self, const uint8_t* data, size_t count);
+
+/* ── M3AnimBlockI16 ─────────────────────────────────────────────── */
+
+/* Animation block containing keyframe timestamps and values */
+/*  */
+/* Each AnimBlock stores a set of time-value keyframe pairs for one animated property within a sub-track container (STC). Timestamps are in animation ticks. */
+/*  */
+/* @tparam T The keyframe value type */
+whiteout_M3AnimBlockI16* whiteout_m3_M3AnimBlockI16_new(void);
+void whiteout_m3_M3AnimBlockI16_delete(whiteout_M3AnimBlockI16* self);
+
+/* Frame timestamps (animation ticks) */
+size_t whiteout_m3_M3AnimBlockI16_get_timestamps_count(const whiteout_M3AnimBlockI16* self);
+void whiteout_m3_M3AnimBlockI16_resize_timestamps(whiteout_M3AnimBlockI16* self, size_t count);
+const int32_t* whiteout_m3_M3AnimBlockI16_get_timestamps_data(const whiteout_M3AnimBlockI16* self);
+void whiteout_m3_M3AnimBlockI16_assign_timestamps(whiteout_M3AnimBlockI16* self, const int32_t* data, size_t count);
+/* Animation block flags */
+uint32_t whiteout_m3_M3AnimBlockI16_get_flags(const whiteout_M3AnimBlockI16* self);
+void whiteout_m3_M3AnimBlockI16_set_flags(whiteout_M3AnimBlockI16* self, uint32_t value);
+/* Last frame number */
+uint32_t whiteout_m3_M3AnimBlockI16_get_endFrame(const whiteout_M3AnimBlockI16* self);
+void whiteout_m3_M3AnimBlockI16_set_endFrame(whiteout_M3AnimBlockI16* self, uint32_t value);
+/* Keyframe values (same count as timestamps) */
+size_t whiteout_m3_M3AnimBlockI16_get_keys_count(const whiteout_M3AnimBlockI16* self);
+void whiteout_m3_M3AnimBlockI16_resize_keys(whiteout_M3AnimBlockI16* self, size_t count);
+const int16_t* whiteout_m3_M3AnimBlockI16_get_keys_data(const whiteout_M3AnimBlockI16* self);
+void whiteout_m3_M3AnimBlockI16_assign_keys(whiteout_M3AnimBlockI16* self, const int16_t* data, size_t count);
+
+/* ── M3AnimBlockU16 ─────────────────────────────────────────────── */
+
+/* Animation block containing keyframe timestamps and values */
+/*  */
+/* Each AnimBlock stores a set of time-value keyframe pairs for one animated property within a sub-track container (STC). Timestamps are in animation ticks. */
+/*  */
+/* @tparam T The keyframe value type */
+whiteout_M3AnimBlockU16* whiteout_m3_M3AnimBlockU16_new(void);
+void whiteout_m3_M3AnimBlockU16_delete(whiteout_M3AnimBlockU16* self);
+
+/* Frame timestamps (animation ticks) */
+size_t whiteout_m3_M3AnimBlockU16_get_timestamps_count(const whiteout_M3AnimBlockU16* self);
+void whiteout_m3_M3AnimBlockU16_resize_timestamps(whiteout_M3AnimBlockU16* self, size_t count);
+const int32_t* whiteout_m3_M3AnimBlockU16_get_timestamps_data(const whiteout_M3AnimBlockU16* self);
+void whiteout_m3_M3AnimBlockU16_assign_timestamps(whiteout_M3AnimBlockU16* self, const int32_t* data, size_t count);
+/* Animation block flags */
+uint32_t whiteout_m3_M3AnimBlockU16_get_flags(const whiteout_M3AnimBlockU16* self);
+void whiteout_m3_M3AnimBlockU16_set_flags(whiteout_M3AnimBlockU16* self, uint32_t value);
+/* Last frame number */
+uint32_t whiteout_m3_M3AnimBlockU16_get_endFrame(const whiteout_M3AnimBlockU16* self);
+void whiteout_m3_M3AnimBlockU16_set_endFrame(whiteout_M3AnimBlockU16* self, uint32_t value);
+/* Keyframe values (same count as timestamps) */
+size_t whiteout_m3_M3AnimBlockU16_get_keys_count(const whiteout_M3AnimBlockU16* self);
+void whiteout_m3_M3AnimBlockU16_resize_keys(whiteout_M3AnimBlockU16* self, size_t count);
+const uint16_t* whiteout_m3_M3AnimBlockU16_get_keys_data(const whiteout_M3AnimBlockU16* self);
+void whiteout_m3_M3AnimBlockU16_assign_keys(whiteout_M3AnimBlockU16* self, const uint16_t* data, size_t count);
+
+/* ── M3AnimBlockI32 ─────────────────────────────────────────────── */
+
+/* Animation block containing keyframe timestamps and values */
+/*  */
+/* Each AnimBlock stores a set of time-value keyframe pairs for one animated property within a sub-track container (STC). Timestamps are in animation ticks. */
+/*  */
+/* @tparam T The keyframe value type */
+whiteout_M3AnimBlockI32* whiteout_m3_M3AnimBlockI32_new(void);
+void whiteout_m3_M3AnimBlockI32_delete(whiteout_M3AnimBlockI32* self);
+
+/* Frame timestamps (animation ticks) */
+size_t whiteout_m3_M3AnimBlockI32_get_timestamps_count(const whiteout_M3AnimBlockI32* self);
+void whiteout_m3_M3AnimBlockI32_resize_timestamps(whiteout_M3AnimBlockI32* self, size_t count);
+const int32_t* whiteout_m3_M3AnimBlockI32_get_timestamps_data(const whiteout_M3AnimBlockI32* self);
+void whiteout_m3_M3AnimBlockI32_assign_timestamps(whiteout_M3AnimBlockI32* self, const int32_t* data, size_t count);
+/* Animation block flags */
+uint32_t whiteout_m3_M3AnimBlockI32_get_flags(const whiteout_M3AnimBlockI32* self);
+void whiteout_m3_M3AnimBlockI32_set_flags(whiteout_M3AnimBlockI32* self, uint32_t value);
+/* Last frame number */
+uint32_t whiteout_m3_M3AnimBlockI32_get_endFrame(const whiteout_M3AnimBlockI32* self);
+void whiteout_m3_M3AnimBlockI32_set_endFrame(whiteout_M3AnimBlockI32* self, uint32_t value);
+/* Keyframe values (same count as timestamps) */
+size_t whiteout_m3_M3AnimBlockI32_get_keys_count(const whiteout_M3AnimBlockI32* self);
+void whiteout_m3_M3AnimBlockI32_resize_keys(whiteout_M3AnimBlockI32* self, size_t count);
+const int32_t* whiteout_m3_M3AnimBlockI32_get_keys_data(const whiteout_M3AnimBlockI32* self);
+void whiteout_m3_M3AnimBlockI32_assign_keys(whiteout_M3AnimBlockI32* self, const int32_t* data, size_t count);
+
+/* ── M3AnimBlockU32 ─────────────────────────────────────────────── */
+
+/* Animation block containing keyframe timestamps and values */
+/*  */
+/* Each AnimBlock stores a set of time-value keyframe pairs for one animated property within a sub-track container (STC). Timestamps are in animation ticks. */
+/*  */
+/* @tparam T The keyframe value type */
+whiteout_M3AnimBlockU32* whiteout_m3_M3AnimBlockU32_new(void);
+void whiteout_m3_M3AnimBlockU32_delete(whiteout_M3AnimBlockU32* self);
+
+/* Frame timestamps (animation ticks) */
+size_t whiteout_m3_M3AnimBlockU32_get_timestamps_count(const whiteout_M3AnimBlockU32* self);
+void whiteout_m3_M3AnimBlockU32_resize_timestamps(whiteout_M3AnimBlockU32* self, size_t count);
+const int32_t* whiteout_m3_M3AnimBlockU32_get_timestamps_data(const whiteout_M3AnimBlockU32* self);
+void whiteout_m3_M3AnimBlockU32_assign_timestamps(whiteout_M3AnimBlockU32* self, const int32_t* data, size_t count);
+/* Animation block flags */
+uint32_t whiteout_m3_M3AnimBlockU32_get_flags(const whiteout_M3AnimBlockU32* self);
+void whiteout_m3_M3AnimBlockU32_set_flags(whiteout_M3AnimBlockU32* self, uint32_t value);
+/* Last frame number */
+uint32_t whiteout_m3_M3AnimBlockU32_get_endFrame(const whiteout_M3AnimBlockU32* self);
+void whiteout_m3_M3AnimBlockU32_set_endFrame(whiteout_M3AnimBlockU32* self, uint32_t value);
+/* Keyframe values (same count as timestamps) */
+size_t whiteout_m3_M3AnimBlockU32_get_keys_count(const whiteout_M3AnimBlockU32* self);
+void whiteout_m3_M3AnimBlockU32_resize_keys(whiteout_M3AnimBlockU32* self, size_t count);
+const uint32_t* whiteout_m3_M3AnimBlockU32_get_keys_data(const whiteout_M3AnimBlockU32* self);
+void whiteout_m3_M3AnimBlockU32_assign_keys(whiteout_M3AnimBlockU32* self, const uint32_t* data, size_t count);
+
+/* ── M3AnimBlockM3Flag ─────────────────────────────────────────────── */
+
+/* Animation block containing keyframe timestamps and values */
+/*  */
+/* Each AnimBlock stores a set of time-value keyframe pairs for one animated property within a sub-track container (STC). Timestamps are in animation ticks. */
+/*  */
+/* @tparam T The keyframe value type */
+whiteout_M3AnimBlockM3Flag* whiteout_m3_M3AnimBlockM3Flag_new(void);
+void whiteout_m3_M3AnimBlockM3Flag_delete(whiteout_M3AnimBlockM3Flag* self);
+
+/* Frame timestamps (animation ticks) */
+size_t whiteout_m3_M3AnimBlockM3Flag_get_timestamps_count(const whiteout_M3AnimBlockM3Flag* self);
+void whiteout_m3_M3AnimBlockM3Flag_resize_timestamps(whiteout_M3AnimBlockM3Flag* self, size_t count);
+const int32_t* whiteout_m3_M3AnimBlockM3Flag_get_timestamps_data(const whiteout_M3AnimBlockM3Flag* self);
+void whiteout_m3_M3AnimBlockM3Flag_assign_timestamps(whiteout_M3AnimBlockM3Flag* self, const int32_t* data, size_t count);
+/* Animation block flags */
+uint32_t whiteout_m3_M3AnimBlockM3Flag_get_flags(const whiteout_M3AnimBlockM3Flag* self);
+void whiteout_m3_M3AnimBlockM3Flag_set_flags(whiteout_M3AnimBlockM3Flag* self, uint32_t value);
+/* Last frame number */
+uint32_t whiteout_m3_M3AnimBlockM3Flag_get_endFrame(const whiteout_M3AnimBlockM3Flag* self);
+void whiteout_m3_M3AnimBlockM3Flag_set_endFrame(whiteout_M3AnimBlockM3Flag* self, uint32_t value);
+/* Keyframe values (same count as timestamps) */
+size_t whiteout_m3_M3AnimBlockM3Flag_get_keys_count(const whiteout_M3AnimBlockM3Flag* self);
+void whiteout_m3_M3AnimBlockM3Flag_resize_keys(whiteout_M3AnimBlockM3Flag* self, size_t count);
+whiteout_M3Flag* whiteout_m3_M3AnimBlockM3Flag_get_keys_at(whiteout_M3AnimBlockM3Flag* self, size_t index);
+
+/* ── M3AnimBlockM3Extent ─────────────────────────────────────────────── */
+
+/* Animation block containing keyframe timestamps and values */
+/*  */
+/* Each AnimBlock stores a set of time-value keyframe pairs for one animated property within a sub-track container (STC). Timestamps are in animation ticks. */
+/*  */
+/* @tparam T The keyframe value type */
+whiteout_M3AnimBlockM3Extent* whiteout_m3_M3AnimBlockM3Extent_new(void);
+void whiteout_m3_M3AnimBlockM3Extent_delete(whiteout_M3AnimBlockM3Extent* self);
+
+/* Frame timestamps (animation ticks) */
+size_t whiteout_m3_M3AnimBlockM3Extent_get_timestamps_count(const whiteout_M3AnimBlockM3Extent* self);
+void whiteout_m3_M3AnimBlockM3Extent_resize_timestamps(whiteout_M3AnimBlockM3Extent* self, size_t count);
+const int32_t* whiteout_m3_M3AnimBlockM3Extent_get_timestamps_data(const whiteout_M3AnimBlockM3Extent* self);
+void whiteout_m3_M3AnimBlockM3Extent_assign_timestamps(whiteout_M3AnimBlockM3Extent* self, const int32_t* data, size_t count);
+/* Animation block flags */
+uint32_t whiteout_m3_M3AnimBlockM3Extent_get_flags(const whiteout_M3AnimBlockM3Extent* self);
+void whiteout_m3_M3AnimBlockM3Extent_set_flags(whiteout_M3AnimBlockM3Extent* self, uint32_t value);
+/* Last frame number */
+uint32_t whiteout_m3_M3AnimBlockM3Extent_get_endFrame(const whiteout_M3AnimBlockM3Extent* self);
+void whiteout_m3_M3AnimBlockM3Extent_set_endFrame(whiteout_M3AnimBlockM3Extent* self, uint32_t value);
+/* Keyframe values (same count as timestamps) */
+size_t whiteout_m3_M3AnimBlockM3Extent_get_keys_count(const whiteout_M3AnimBlockM3Extent* self);
+void whiteout_m3_M3AnimBlockM3Extent_resize_keys(whiteout_M3AnimBlockM3Extent* self, size_t count);
+whiteout_M3Extent* whiteout_m3_M3AnimBlockM3Extent_get_keys_at(whiteout_M3AnimBlockM3Extent* self, size_t index);
 
 /* ── M3AnimRefF32 ─────────────────────────────────────────────── */
 

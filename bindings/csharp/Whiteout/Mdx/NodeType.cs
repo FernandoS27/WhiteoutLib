@@ -4,31 +4,57 @@
 
 namespace Whiteout.Mdx;
 
-/// <summary>Type of node in the hierarchy</summary>
+/// <summary>
+/// Type of node in the hierarchy
+/// </summary>
 public enum NodeType : int
 {
-    /// <summary>Skeleton bone</summary>
+    /// <summary>
+    /// Skeleton bone
+    /// </summary>
     Bone = 0,
-    /// <summary>Light source</summary>
+    /// <summary>
+    /// Light source
+    /// </summary>
     Light = 1,
-    /// <summary>Helper/attachment point</summary>
+    /// <summary>
+    /// Helper/attachment point
+    /// </summary>
     Helper = 2,
-    /// <summary>Equipment attachment</summary>
+    /// <summary>
+    /// Equipment attachment
+    /// </summary>
     Attachment = 3,
-    /// <summary>Particle emitter v1</summary>
+    /// <summary>
+    /// Particle emitter v1
+    /// </summary>
     ParticleEmitter = 4,
-    /// <summary>Particle emitter v2</summary>
+    /// <summary>
+    /// Particle emitter v2
+    /// </summary>
     ParticleEmitter2 = 5,
-    /// <summary>Ribbon trail emitter</summary>
+    /// <summary>
+    /// Ribbon trail emitter
+    /// </summary>
     RibbonEmitter = 6,
-    /// <summary>Event trigger</summary>
+    /// <summary>
+    /// Event trigger
+    /// </summary>
     EventObject = 7,
-    /// <summary>Camera</summary>
+    /// <summary>
+    /// Camera
+    /// </summary>
     Camera = 8,
-    /// <summary>Collision volume</summary>
+    /// <summary>
+    /// Collision volume
+    /// </summary>
     CollisionShape = 9,
-    /// <summary>Face effect (Reforged)</summary>
+    /// <summary>
+    /// Face effect (Reforged)
+    /// </summary>
     FaceEffect = 10,
-    /// <summary>PopcornFX emitter (Reforged)</summary>
+    /// <summary>
+    /// PopcornFX emitter (Reforged)
+    /// </summary>
     CornEmitter = 11,
 }

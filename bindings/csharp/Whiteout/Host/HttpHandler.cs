@@ -142,6 +142,36 @@ public abstract unsafe class HttpHandler : WhiteoutHandle
         }
     }
 
+    /// <summary>Fetch <paramref name="url"/> and await the reply, through the
+    /// handler's own dispatch (native, or a C# subclass's override).</summary>
+    /// <remarks>Cancelling ends the wait, not the request: a handler has no way
+    /// to stop one. The reply's <see cref="HttpResponse.Error"/> says when the
+    /// request itself failed.</remarks>
+    public Task<HttpResponse> GetAsync(string url, CancellationToken cancellationToken = default)
+    {
+        var done = new TaskCompletionSource<HttpResponse>(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        var state = GCHandle.Alloc(done);
+        var registration = cancellationToken.Register(
+            () => done.TrySetCanceled(cancellationToken));
+        _ = done.Task.ContinueWith(_ => registration.Dispose(), TaskScheduler.Default);
+        NativeShims.whiteout_host_HttpHandler_getAsync(
+            DangerousGet(), url, &GetCompleted, GCHandle.ToIntPtr(state));
+        return done.Task;
+    }
+
+    [UnmanagedCallersOnly]
+    private static void GetCompleted(IntPtr userdata, int status, byte* body, nuint bodySize,
+                                     byte* error, nuint errorSize)
+    {
+        var state = GCHandle.FromIntPtr(userdata);
+        var done = (TaskCompletionSource<HttpResponse>)state.Target!;
+        state.Free();
+        var bytes = new ReadOnlySpan<byte>(body, checked((int)bodySize)).ToArray();
+        var message = Encoding.UTF8.GetString(error, checked((int)errorSize));
+        done.TrySetResult(new HttpResponse(status, bytes, message));
+    }
+
     /// <summary>Drive the C++ virtual dispatch for <see cref="Capabilities"/>
     /// regardless of how this handler was constructed.</summary>
     public uint InvokeCapabilitiesViaTrampoline()

@@ -24,66 +24,10 @@ internal static partial class NativeMethods
     internal static partial void whiteout_casc_CascCreateOptions_delete(IntPtr self);
 
     [LibraryImport(Runtime.LibraryName)]
-    internal static partial Whiteout.Common.NativeCString whiteout_casc_CascCreateOptions_get_product(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_casc_CascCreateOptions_set_product(IntPtr self, [MarshalAs(UnmanagedType.LPUTF8Str)] string value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial Whiteout.Common.NativeCString whiteout_casc_CascCreateOptions_get_version(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_casc_CascCreateOptions_set_version(IntPtr self, [MarshalAs(UnmanagedType.LPUTF8Str)] string value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial uint whiteout_casc_CascCreateOptions_get_archiveMaxSize(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_casc_CascCreateOptions_set_archiveMaxSize(IntPtr self, uint value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial uint whiteout_casc_CascCreateOptions_get_blteFrameSize(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_casc_CascCreateOptions_set_blteFrameSize(IntPtr self, uint value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial int whiteout_casc_CascCreateOptions_get_rootFormat(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_casc_CascCreateOptions_set_rootFormat(IntPtr self, int value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
     internal static partial IntPtr whiteout_casc_CascWriteOptions_new();
 
     [LibraryImport(Runtime.LibraryName)]
     internal static partial void whiteout_casc_CascWriteOptions_delete(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial uint whiteout_casc_CascWriteOptions_get_localeFlags(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_casc_CascWriteOptions_set_localeFlags(IntPtr self, uint value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial uint whiteout_casc_CascWriteOptions_get_contentFlags(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_casc_CascWriteOptions_set_contentFlags(IntPtr self, uint value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial int whiteout_casc_CascWriteOptions_get_compress(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_casc_CascWriteOptions_set_compress(IntPtr self, int value);
-
 
     [LibraryImport(Runtime.LibraryName)]
     internal static partial void whiteout_casc_CascStorage_delete(IntPtr self);
@@ -205,6 +149,11 @@ internal static partial class NativeMethods
 
     [LibraryImport(Runtime.LibraryName)]
     [return: MarshalAs(UnmanagedType.I4)]
+    internal static partial int whiteout_casc_CascStorage_addEncryptionKey(IntPtr self, ulong keyName, [MarshalAs(UnmanagedType.LPUTF8Str)] string keyHex);
+
+
+    [LibraryImport(Runtime.LibraryName)]
+    [return: MarshalAs(UnmanagedType.I4)]
     internal static partial int whiteout_casc_CascStorage_importKeysFromString(IntPtr self, [MarshalAs(UnmanagedType.LPUTF8Str)] string keyList);
 
 
@@ -232,6 +181,10 @@ internal static partial class NativeMethods
 
     [LibraryImport(Runtime.LibraryName)]
     internal static partial void whiteout_casc_CascStorageWritable_delete(IntPtr self);
+
+    [LibraryImport(Runtime.LibraryName)]
+    internal static partial IntPtr whiteout_casc_CascStorageWritable_open([MarshalAs(UnmanagedType.LPUTF8Str)] string basePath);
+
 
     [LibraryImport(Runtime.LibraryName)]
     internal static partial IntPtr whiteout_casc_CascStorageWritable_create(IntPtr opts, IntPtr pool);

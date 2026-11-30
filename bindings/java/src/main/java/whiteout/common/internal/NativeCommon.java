@@ -66,6 +66,20 @@ public final class NativeCommon {
     public static final MethodHandle whiteout_CString_free =
         find("whiteout_CString_free", FunctionDescriptor.ofVoid(CSTRING_LAYOUT));
 
+    public static final MethodHandle whiteout_take_reason =
+        find("whiteout_take_reason", FunctionDescriptor.of(CSTRING_LAYOUT));
+
+    /**
+     * Why the last failing call on this thread failed, when the C++ overload
+     * it called gave a reason; null otherwise.
+     */
+    public static String takeReason() {
+        try (java.lang.foreign.Arena arena = java.lang.foreign.Arena.ofConfined()) {
+            String text = takeString((MemorySegment) invokeNative(whiteout_take_reason, arena));
+            return text.isEmpty() ? null : text;
+        }
+    }
+
     /**
      * Copy a returned {@code whiteout_CString} into a Java string and
      * release it. Freeing a borrowed string (null owner) is a no-op on the

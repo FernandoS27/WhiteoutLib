@@ -89,7 +89,7 @@ public sealed class VfsTrampolineTest
         // side would never make it that far.
         var vfs = new RecordingVfs();
         using var parser = new M2Parser();
-        using var _ = parser.Parse(vfs, "models/test.m2");
+        Assert.Throws<ParseException>(() => parser.Parse(vfs, "models/test.m2"));
 
         Assert.Contains("models/test.m2", vfs.PathsRead);
 

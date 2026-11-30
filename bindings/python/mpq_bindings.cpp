@@ -33,8 +33,13 @@ PYBIND11_MAKE_OPAQUE(std::vector<whiteout::u8>);
 #include <pybind11/stl_bind.h>
 #include <pybind11/operators.h>
 #include <pybind11/numpy.h>
+#include <pybind11/native_enum.h>
+
+#include "scalar_casters.h"
 
 namespace py = pybind11;
+
+#include "mpq_data.h"
 
 void bind_mpq(py::module_& m) {
     py::enum_<whiteout::storages::mpq::FormatVersion>(m, "FormatVersion", R"doc(MPQ format version.)doc")
@@ -42,95 +47,26 @@ void bind_mpq(py::module_& m) {
         .value("V2", whiteout::storages::mpq::FormatVersion::V2, R"doc(Extended format (>4 GB archives, hi-block table).)doc")
     ;
 
-    py::enum_<whiteout::storages::mpq::Compression>(m, "Compression", R"doc(Compression algorithm for writing files.)doc")
-        .value("NONE", whiteout::storages::mpq::Compression::None, R"doc(No compression; data stored verbatim.)doc")
-        .value("HUFFMAN", whiteout::storages::mpq::Compression::Huffman, R"doc(Huffman coding (used for audio in older Blizzard games).)doc")
-        .value("ZLIB", whiteout::storages::mpq::Compression::Zlib, R"doc(zlib / DEFLATE compression (most common MPQ codec).)doc")
-        .value("P_KWARE", whiteout::storages::mpq::Compression::PKware, R"doc(PKware DCL (implode) compression.)doc")
-        .value("B_ZIP2", whiteout::storages::mpq::Compression::BZip2, R"doc(bzip2 compression.)doc")
-        .value("SPARSE", whiteout::storages::mpq::Compression::Sparse, R"doc(Sparse / RLE compression.)doc")
-        .value("ADPCM_MONO", whiteout::storages::mpq::Compression::AdpcmMono, R"doc(IMA ADPCM mono, lossy (a wave's first sector is stored with PKware).)doc")
-        .value("ADPCM_STEREO", whiteout::storages::mpq::Compression::AdpcmStereo, R"doc(IMA ADPCM stereo, lossy (a wave's first sector is stored with PKware).)doc")
-    ;
+    py::native_enum<whiteout::storages::mpq::Compression>(m, "Compression", "enum.IntFlag", R"doc(Compression algorithm for writing files.)doc")
+        .value("NONE", whiteout::storages::mpq::Compression::None)
+        .value("HUFFMAN", whiteout::storages::mpq::Compression::Huffman)
+        .value("ZLIB", whiteout::storages::mpq::Compression::Zlib)
+        .value("PKWARE", whiteout::storages::mpq::Compression::PKware)
+        .value("BZIP2", whiteout::storages::mpq::Compression::BZip2)
+        .value("SPARSE", whiteout::storages::mpq::Compression::Sparse)
+        .value("ADPCM_MONO", whiteout::storages::mpq::Compression::AdpcmMono)
+        .value("ADPCM_STEREO", whiteout::storages::mpq::Compression::AdpcmStereo)
+        .finalize();
 
-    py::enum_<whiteout::storages::mpq::FileFlags>(m, "FileFlags")
+    py::native_enum<whiteout::storages::mpq::FileFlags>(m, "FileFlags", "enum.IntFlag")
         .value("NONE", whiteout::storages::mpq::FileFlags::None)
-        .value("COMPRESSED", whiteout::storages::mpq::FileFlags::Compressed, R"doc(File uses sector compression.)doc")
-        .value("ENCRYPTED", whiteout::storages::mpq::FileFlags::Encrypted, R"doc(File data is encrypted.)doc")
-        .value("SINGLE_UNIT", whiteout::storages::mpq::FileFlags::SingleUnit, R"doc(File stored as a single unit (no sector splitting).)doc")
-        .value("EXISTS", whiteout::storages::mpq::FileFlags::Exists, R"doc(Slot is occupied by a real file.)doc")
-    ;
+        .value("COMPRESSED", whiteout::storages::mpq::FileFlags::Compressed)
+        .value("ENCRYPTED", whiteout::storages::mpq::FileFlags::Encrypted)
+        .value("SINGLE_UNIT", whiteout::storages::mpq::FileFlags::SingleUnit)
+        .value("EXISTS", whiteout::storages::mpq::FileFlags::Exists)
+        .finalize();
 
-    py::class_<whiteout::storages::mpq::FileInfo>(m, "FileInfo", R"doc(Information about a single file in the archive.)doc")
-        .def(py::init<>())
-        .def_readwrite("name", &whiteout::storages::mpq::FileInfo::name, R"doc(Filename (from listfile or hash table lookup).)doc")
-        .def_readwrite("compressed_size", &whiteout::storages::mpq::FileInfo::compressedSize, R"doc(Compressed storage size in bytes.)doc")
-        .def_readwrite("uncompressed_size", &whiteout::storages::mpq::FileInfo::uncompressedSize, R"doc(Uncompressed (original) file size in bytes.)doc")
-        .def_readwrite("flags", &whiteout::storages::mpq::FileInfo::flags, R"doc(Block entry flags (see FileFlags enum).)doc")
-        .def_readwrite("locale", &whiteout::storages::mpq::FileInfo::locale, R"doc(Locale ID (typically Locale::Neutral).)doc")
-    ;
-
-    py::class_<whiteout::storages::mpq::ArchiveInfo>(m, "ArchiveInfo", R"doc(Summary information about the archive.)doc")
-        .def(py::init<>())
-        .def(py::init([](whiteout::u16 format_version, whiteout::u32 hash_table_entries, whiteout::u32 block_table_entries, whiteout::u32 sector_size, whiteout::u64 archive_size) {
-            return whiteout::storages::mpq::ArchiveInfo{format_version, hash_table_entries, block_table_entries, sector_size, archive_size};
-        }), py::arg("format_version") = whiteout::storages::mpq::ArchiveInfo{}.formatVersion, py::arg("hash_table_entries") = whiteout::storages::mpq::ArchiveInfo{}.hashTableEntries, py::arg("block_table_entries") = whiteout::storages::mpq::ArchiveInfo{}.blockTableEntries, py::arg("sector_size") = whiteout::storages::mpq::ArchiveInfo{}.sectorSize, py::arg("archive_size") = whiteout::storages::mpq::ArchiveInfo{}.archiveSize)
-        .def("__repr__", [](const whiteout::storages::mpq::ArchiveInfo& self) {
-            std::ostringstream oss;
-            oss << "ArchiveInfo(";
-            oss << "format_version=" << self.formatVersion << ", ";
-            oss << "hash_table_entries=" << self.hashTableEntries << ", ";
-            oss << "block_table_entries=" << self.blockTableEntries << ", ";
-            oss << "sector_size=" << self.sectorSize << ", ";
-            oss << "archive_size=" << self.archiveSize << ")";
-            return oss.str();
-        })
-        .def_readwrite("format_version", &whiteout::storages::mpq::ArchiveInfo::formatVersion, R"doc(0 = V1, 1 = V2.)doc")
-        .def_readwrite("hash_table_entries", &whiteout::storages::mpq::ArchiveInfo::hashTableEntries, R"doc(Hash table capacity (always a power of 2).)doc")
-        .def_readwrite("block_table_entries", &whiteout::storages::mpq::ArchiveInfo::blockTableEntries, R"doc(Block table entries, as the header counts them.)doc")
-        .def_readwrite("sector_size", &whiteout::storages::mpq::ArchiveInfo::sectorSize, R"doc(Sector size in bytes (512 << sectorSizeShift).)doc")
-        .def_readwrite("archive_size", &whiteout::storages::mpq::ArchiveInfo::archiveSize, R"doc(Total archive size in bytes.)doc")
-    ;
-
-    py::class_<whiteout::storages::mpq::WriteOptions>(m, "WriteOptions", R"doc(Options for writing a file into the archive.)doc")
-        .def(py::init<>())
-        .def(py::init([](whiteout::storages::mpq::Compression compression, whiteout::u16 locale, bool encrypt, bool single_unit) {
-            return whiteout::storages::mpq::WriteOptions{compression, locale, encrypt, single_unit};
-        }), py::arg("compression") = whiteout::storages::mpq::WriteOptions{}.compression, py::arg("locale") = whiteout::storages::mpq::WriteOptions{}.locale, py::arg("encrypt") = whiteout::storages::mpq::WriteOptions{}.encrypt, py::arg("single_unit") = whiteout::storages::mpq::WriteOptions{}.singleUnit)
-        .def("__repr__", [](const whiteout::storages::mpq::WriteOptions& self) {
-            std::ostringstream oss;
-            oss << "WriteOptions(";
-            oss << "compression=" << static_cast<int>(self.compression) << ", ";
-            oss << "locale=" << self.locale << ", ";
-            oss << "encrypt=" << self.encrypt << ", ";
-            oss << "single_unit=" << self.singleUnit << ")";
-            return oss.str();
-        })
-        .def_readwrite("compression", &whiteout::storages::mpq::WriteOptions::compression, R"doc(Compression algorithm to apply.)doc")
-        .def_readwrite("locale", &whiteout::storages::mpq::WriteOptions::locale, R"doc(Locale ID for the hash table slot.)doc")
-        .def_readwrite("encrypt", &whiteout::storages::mpq::WriteOptions::encrypt, R"doc(Encrypt file data with a derived key.)doc")
-        .def_readwrite("single_unit", &whiteout::storages::mpq::WriteOptions::singleUnit, R"doc(Store the file as a single unpartitioned unit.)doc")
-    ;
-
-    py::class_<whiteout::storages::mpq::CreateOptions>(m, "CreateOptions", R"doc(Options for creating a new archive.)doc")
-        .def(py::init<>())
-        .def(py::init([](whiteout::storages::mpq::FormatVersion version, whiteout::u32 hash_table_size, whiteout::u16 sector_size_shift, bool file_hashes) {
-            return whiteout::storages::mpq::CreateOptions{version, hash_table_size, sector_size_shift, file_hashes};
-        }), py::arg("version") = whiteout::storages::mpq::CreateOptions{}.version, py::arg("hash_table_size") = whiteout::storages::mpq::CreateOptions{}.hashTableSize, py::arg("sector_size_shift") = whiteout::storages::mpq::CreateOptions{}.sectorSizeShift, py::arg("file_hashes") = whiteout::storages::mpq::CreateOptions{}.fileHashes)
-        .def("__repr__", [](const whiteout::storages::mpq::CreateOptions& self) {
-            std::ostringstream oss;
-            oss << "CreateOptions(";
-            oss << "version=" << static_cast<int>(self.version) << ", ";
-            oss << "hash_table_size=" << self.hashTableSize << ", ";
-            oss << "sector_size_shift=" << self.sectorSizeShift << ", ";
-            oss << "file_hashes=" << self.fileHashes << ")";
-            return oss.str();
-        })
-        .def_readwrite("version", &whiteout::storages::mpq::CreateOptions::version, R"doc(Archive format version (V1 or V2).)doc")
-        .def_readwrite("hash_table_size", &whiteout::storages::mpq::CreateOptions::hashTableSize, R"doc(Initial hash table capacity; rounded up to the next power of 2.)doc")
-        .def_readwrite("sector_size_shift", &whiteout::storages::mpq::CreateOptions::sectorSizeShift, R"doc(Sector size = 512 << shift (default 3 → 4096 bytes). 0 is taken as 1: some StormLib builds, HiveWE's among them, open no archive of 512-byte sectors.)doc")
-        .def_readwrite("file_hashes", &whiteout::storages::mpq::CreateOptions::fileHashes, R"doc(Record an MD5 of every file in (attributes), beside its CRC-32 and its time. Blizzard's Warcraft III archives and World Editor maps carry none; StarCraft II's do. An archive that is opened keeps the arrays it came with, whatever this says.)doc")
-    ;
+    wl_py::define_mpq(m);
 
     py::class_<whiteout::storages::mpq::Storage>(m, "Storage", R"doc(RAII wrapper for MPQ archive access
 
@@ -139,8 +75,18 @@ Provides full CRUD operations on MPQ archives.  Modifications are held in a virt
 All public methods are thread-safe: read operations acquire a shared lock; write and persist operations acquire an exclusive lock.)doc")
         .def_static("open",
             [](const std::string& path, whiteout::interfaces::WorkerPool* pool) {
-                return whiteout::storages::mpq::Storage::open(path, pool);
-            }, py::arg("path"), py::arg("pool") = nullptr, py::keep_alive<0, 2>(), R"doc(Open an existing MPQ archive. Memory-maps the file and parses tables. A Warcraft III map (an HM3W block, or a .w3x or .w3m name) is read as the game reads one, so a protected map opens. @param path  Path to the .mpq file. @param pool  Optional WorkerPool for parallel compress/decompress (non-owning). @return A valid Storage, or std::nullopt on failure.)doc")
+                std::string __error;
+                auto __r = whiteout::storages::mpq::Storage::open(path, &__error, pool);
+                wl_py::set_reason(__r ? std::string() : std::move(__error));
+                return __r;
+            }, py::arg("path"), py::arg("pool") = nullptr, py::keep_alive<0, 2>(), R"doc(Open an existing MPQ archive. Memory-maps the file and parses tables. A Warcraft III map (an HM3W block, or a .w3x or .w3m name) is read as the game reads one, so a protected map opens.
+
+Args:
+    path: Path to the .mpq file.
+    pool: Optional WorkerPool for parallel compress/decompress (non-owning).
+
+Returns:
+    A valid Storage, or None on failure.)doc")
         .def_static("create", &whiteout::storages::mpq::Storage::create, py::arg("opts") = whiteout::storages::mpq::CreateOptions{}, py::arg("pool") = nullptr, py::keep_alive<0, 2>(), R"doc(Create a new empty archive in memory. No file on disk until save(path).)doc")
         .def("close", &whiteout::storages::mpq::Storage::close, R"doc(Release all resources. Same effect as letting the Storage go out of scope.)doc")
         .def("read_file",
@@ -149,14 +95,17 @@ All public methods are thread-safe: read operations acquire a shared lock; write
                 if (!__r) return py::object(py::none());
                 return py::object(py::bytes(
                     reinterpret_cast<const char*>(__r->data()), __r->size()));
-            }, py::arg("name"), R"doc(Read a file from the archive: its neutral-locale copy, as Storm and StormLib read a name (the last one, when a protected map lists the name twice). A name with '/' is looked for as Storm hashes it, slash kept, then with '\\'. A patch file reads as its patch data. Pending writes and deletes count as already saved. @return File contents, or std::nullopt if not found, deleted, or not decodable to its full size.)doc")
+            }, py::arg("name"), R"doc(Read a file from the archive: its neutral-locale copy, as Storm and StormLib read a name (the last one, when a protected map lists the name twice). A name with '/' is looked for as Storm hashes it, slash kept, then with '\\'. A patch file reads as its patch data. Pending writes and deletes count as already saved.
+
+Returns:
+    File contents, or None if not found, deleted, or not decodable to its full size.)doc")
         .def("read_file",
             [](whiteout::storages::mpq::Storage& self, const std::string& name, whiteout::u16 locale) {
                 auto __r = self.readFile(name, locale);
                 if (!__r) return py::object(py::none());
                 return py::object(py::bytes(
                     reinterpret_cast<const char*>(__r->data()), __r->size()));
-            }, py::arg("name"), py::arg("locale"), R"doc(Read a file's copy in @p locale, else its neutral copy.)doc")
+            }, py::arg("name"), py::arg("locale"), R"doc(Read a file's copy in ``locale``, else its neutral copy.)doc")
         .def("file_exists", &whiteout::storages::mpq::Storage::fileExists, py::arg("name"), R"doc(Check if readFile(name) finds a file (including overlay).)doc")
         .def("file_info",
             [](whiteout::storages::mpq::Storage& self, const std::string& name) {
@@ -169,14 +118,29 @@ All public methods are thread-safe: read operations acquire a shared lock; write
                 std::string __s_1 = __py_bytes_1;
                 std::span<const whiteout::u8> data(reinterpret_cast<const whiteout::u8*>(__s_1.data()), __s_1.size());
                 return self.writeFile(name, data, opts);
-            }, py::arg("name"), py::arg("data"), py::arg("opts") = whiteout::storages::mpq::WriteOptions{}, R"doc(Write or overwrite a file. Data is held in overlay until save(), which replaces every locale of the name with the ones written. @return true on success, false if the storage is not open or the data is over 4 GiB (an MPQ file size is 32-bit).)doc")
-        .def("delete_file", &whiteout::storages::mpq::Storage::deleteFile, py::arg("name"), R"doc(Delete a file from the archive, every locale of it. @return true if the file was found (in source or overlay), false otherwise.)doc")
-        .def("save", py::overload_cast<>(&whiteout::storages::mpq::Storage::save), R"doc(Save the archive to its original path. @return false if this Storage was created via create() with no prior save(path).)doc")
+            }, py::arg("name"), py::arg("data"), py::arg("opts") = whiteout::storages::mpq::WriteOptions{}, R"doc(Write or overwrite a file. Data is held in overlay until save(), which replaces every locale of the name with the ones written.
+
+Returns:
+    True on success, False if the storage is not open or the data is over 4 GiB (an MPQ file size is 32-bit).)doc")
+        .def("delete_file", &whiteout::storages::mpq::Storage::deleteFile, py::arg("name"), R"doc(Delete a file from the archive, every locale of it.
+
+Returns:
+    True if the file was found (in source or overlay), False otherwise.)doc")
+        .def("save", py::overload_cast<>(&whiteout::storages::mpq::Storage::save), R"doc(Save the archive to its original path.
+
+Returns:
+    False if this Storage was created via create() with no prior save(path).)doc")
         .def("save", py::overload_cast<const std::string&>(&whiteout::storages::mpq::Storage::save), py::arg("path"), R"doc(Save the archive to a specific path. After saving, the new file becomes the source archive and the overlay is cleared.
 
-The archive is written to an unused name beside @p path, then renamed over it, so a failed save leaves @p path as it was; it is streamed to that file, never held whole in memory. Bytes before the MPQ header (a Warcraft III map's HM3W block) are kept, as are files no (listfile) names, and a v4 archive keeps its HET/BET tables and MD5s. A copy no lookup can reach (a protected map's decoy) is dropped. When every file has a name, the hash table is built anew, at most three quarters full. A save that cannot keep every file refuses instead: see lastError().)doc")
+The archive is written to an unused name beside ``path``, then renamed over it, so a failed save leaves ``path`` as it was; it is streamed to that file, never held whole in memory. Bytes before the MPQ header (a Warcraft III map's HM3W block) are kept, as are files no (listfile) names, and a v4 archive keeps its HET/BET tables and MD5s. A copy no lookup can reach (a protected map's decoy) is dropped. When every file has a name, the hash table is built anew, at most three quarters full. A save that cannot keep every file refuses instead: see lastError().)doc")
         .def("last_error", &whiteout::storages::mpq::Storage::lastError, R"doc(Why the last save() failed; empty after one that succeeded.)doc")
+        .def("__enter__", [](py::object self) { return self; })
+        .def("__exit__", [](whiteout::storages::mpq::Storage& self, const py::args&) { self.close(); })
     ;
+    m.attr("Storage").attr("__whiteout__") = py::make_tuple(
+        py::make_tuple("open", "empty", "error_param", "open", true),
+        py::make_tuple("write_file", "false", "last_error", "write", false),
+        py::make_tuple("save", "false", "last_error", "write", true));
 
     py::class_<whiteout::utils::MpqFileSystem, whiteout::interfaces::VirtualPathFileSystem>(m, "FileSystem", R"doc(VirtualPathFileSystem implementation backed by an MPQ archive.
 
@@ -197,6 +161,10 @@ Example: auto storage = mpq::Storage::open("War3.mpq"); utils::MpqFileSystem fs(
         .def("write_file", &whiteout::utils::MpqFileSystem::writeFile, py::arg("path"), py::arg("data"), R"doc(Write a file into the archive overlay. Changes are not persisted to disk until storage.save() is called on the underlying Storage.)doc")
         .def("file_exists", &whiteout::utils::MpqFileSystem::fileExists, py::arg("path"), R"doc(Check if a file exists in the archive (including the write overlay).)doc")
     ;
+    m.attr("FileSystem").attr("__whiteout__") = py::make_tuple(
+        py::make_tuple("read_file", "", "", "", true),
+        py::make_tuple("write_file", "false", "", "write", true),
+        py::make_tuple("file_exists", "", "", "", true));
 
 
 }

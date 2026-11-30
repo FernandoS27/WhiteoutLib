@@ -38,27 +38,48 @@ public final class Storage implements AutoCloseable {
     final MemorySegment handle;
     final boolean owned;
 
+    final java.util.List<Object> retained = new java.util.ArrayList<>(1);
+
     Storage(MemorySegment seg, boolean owned) {
         this.handle = (seg == null || seg.equals(MemorySegment.NULL))
             ? seg : seg.reinterpret(BYTES);
         this.owned = owned;
     }
 
+    private boolean closed;
+
+    /** The native object; {@link IllegalStateException} once closed. */
+    MemorySegment live() {
+        if (closed) throw new IllegalStateException(getClass().getSimpleName() + " is closed");
+        return handle;
+    }
+
     @Override
-    public void close() {
-        if (!owned) return;
+    public synchronized void close() {
+        if (!owned || closed) return;
+        closed = true;
         if (handle != null && !handle.equals(MemorySegment.NULL)) {
             NativeCommon.invokeNative(Native.whiteout_mpq_MpqStorage_delete, handle);
         }
     }
 
     /**
-     * Open an existing MPQ archive. Memory-maps the file and parses tables. A Warcraft III map (an HM3W block, or a .w3x or .w3m name) is read as the game reads one, so a protected map opens. @param path  Path to the .mpq file. @param pool  Optional WorkerPool for parallel compress/decompress (non-owning). @return A valid Storage, or std::nullopt on failure.
-     *
-     * @param path String input.
-     * @param pool WorkerPool input.
+     * {@code Storage::open}; throws
+     * {@link whiteout.common.WhiteoutException} when it fails.
      */
-    public static java.util.Optional<Storage> open(String path, whiteout.interfaces.WorkerPool pool) {
+    public static Storage open(String path, whiteout.interfaces.WorkerPool pool) {
+        var __result = open__raw(path, pool);
+        return __result.orElseThrow(() -> whiteout.common.WhiteoutException.failure(whiteout.common.WhiteoutException.Kind.OPEN, "MpqStorage.open", whiteout.common.internal.NativeCommon.takeReason(), null));
+    }
+
+    /**
+     * Open an existing MPQ archive. Memory-maps the file and parses tables. A Warcraft III map (an HM3W block, or a .w3x or .w3m name) is read as the game reads one, so a protected map opens.
+     * 
+     * @param path Path to the .mpq file.
+     * @param pool Optional WorkerPool for parallel compress/decompress (non-owning).
+     * @return A valid Storage, or null on failure.
+     */
+    private static java.util.Optional<Storage> open__raw(String path, whiteout.interfaces.WorkerPool pool) {
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment path_seg = path == null
                 ? MemorySegment.NULL
@@ -70,11 +91,18 @@ public final class Storage implements AutoCloseable {
             try {
                 MemorySegment __h = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_mpq_MpqStorage_open, path_seg, __pool_seg);
                 if (__h == null || __h.equals(MemorySegment.NULL)) return java.util.Optional.empty();
-                return java.util.Optional.of(new Storage(__h, true));
+                Storage __r = new Storage(__h, true);
+                if (pool != null) __r.retained.add(pool);
+                return java.util.Optional.of(__r);
             } finally {
                 java.lang.ref.Reference.reachabilityFence(pool);
             }
         }
+    }
+
+    /** As {@link #open}, with a {@link java.nio.file.Path}. */
+    public static Storage open(java.nio.file.Path path, whiteout.interfaces.WorkerPool pool) {
+        return open(path.toString(), pool);
     }
 
     /**
@@ -85,57 +113,67 @@ public final class Storage implements AutoCloseable {
      * @return a fresh Storage owning a native allocation.
      */
     public static Storage create(CreateOptions opts, whiteout.interfaces.WorkerPool pool) {
+        MemorySegment __opts_n = java.util.Objects.requireNonNull(opts, "opts").toNative();
         long __pool_h = pool == null ? 0L
         : whiteout.host.WorkerPools.resolveNative(pool, pool);
         MemorySegment __pool_seg = __pool_h == 0L
         ? MemorySegment.NULL : MemorySegment.ofAddress(__pool_h);
         try {
-        MemorySegment __h = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_mpq_MpqStorage_create, opts == null ? MemorySegment.NULL : opts.handle, __pool_seg);
-        return new Storage(__h, true);
+        MemorySegment __h = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_mpq_MpqStorage_create, __opts_n, __pool_seg);
+        Storage __r = new Storage(__h, true);
+        if (pool != null) __r.retained.add(pool);
+        return __r;
         } finally {
         java.lang.ref.Reference.reachabilityFence(pool);
+        CreateOptions.freeNative(__opts_n);
         }
     }
 
     /**
-     * Read a file from the archive: its neutral-locale copy, as Storm and StormLib read a name (the last one, when a protected map lists the name twice). A name with '/' is looked for as Storm hashes it, slash kept, then with '\\'. A patch file reads as its patch data. Pending writes and deletes count as already saved. @return File contents, or std::nullopt if not found, deleted, or not decodable to its full size.
+     * Read a file from the archive: its neutral-locale copy, as Storm and StormLib read a name (the last one, when a protected map lists the name twice). A name with '/' is looked for as Storm hashes it, slash kept, then with '\\'. A patch file reads as its patch data. Pending writes and deletes count as already saved.
+     * 
+     * @return File contents, or null if not found, deleted, or not decodable to its full size.
      *
      * @param name String input.
      */
-    public byte[] readFile(String name) {
+    public java.util.Optional<byte[]> readFile(String name) {
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment name_seg = name == null
                 ? MemorySegment.NULL
                 : arena.allocateFrom(name, StandardCharsets.UTF_8);
-            MemorySegment __struct = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_mpq_MpqStorage_readFile, arena, handle, name_seg);
+            MemorySegment __struct = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_mpq_MpqStorage_readFile, arena, live(), name_seg);
+            MemorySegment __owner = __struct.get(ValueLayout.ADDRESS, 2 * ValueLayout.ADDRESS.byteSize());
+            if (__owner == null || __owner.equals(MemorySegment.NULL)) return java.util.Optional.empty();
             MemorySegment __data = __struct.get(ValueLayout.ADDRESS, 0);
             long __size = __struct.get(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS.byteSize());
-            if (__data == null || __data.equals(MemorySegment.NULL)) return new byte[0];
-            byte[] __out = __data.reinterpret(__size).toArray(ValueLayout.JAVA_BYTE);
+            byte[] __out = (__data == null || __data.equals(MemorySegment.NULL))
+                ? new byte[0] : __data.reinterpret(__size).toArray(ValueLayout.JAVA_BYTE);
             NativeCommon.invokeNative(Native.whiteout_Bytes_free, __struct);
-            return __out;
+            return java.util.Optional.of(__out);
         }
     }
 
     /**
-     * Read a file's copy in @p locale, else its neutral copy.
+     * Read a file's copy in {@code locale}, else its neutral copy.
      *
      * @param name String input.
      * @param locale short input.
-     * @return a fresh byte[] copied out of native memory.
+     * @return a fresh java.util.Optional<byte[]> owning a native allocation.
      */
-    public byte[] readFile(String name, short locale) {
+    public java.util.Optional<byte[]> readFile(String name, short locale) {
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment name_seg = name == null
                 ? MemorySegment.NULL
                 : arena.allocateFrom(name, StandardCharsets.UTF_8);
-            MemorySegment __struct = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_mpq_MpqStorage_readFile_name_locale, arena, handle, name_seg, locale);
+            MemorySegment __struct = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_mpq_MpqStorage_readFile_name_locale, arena, live(), name_seg, locale);
+            MemorySegment __owner = __struct.get(ValueLayout.ADDRESS, 2 * ValueLayout.ADDRESS.byteSize());
+            if (__owner == null || __owner.equals(MemorySegment.NULL)) return java.util.Optional.empty();
             MemorySegment __data = __struct.get(ValueLayout.ADDRESS, 0);
             long __size = __struct.get(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS.byteSize());
-            if (__data == null || __data.equals(MemorySegment.NULL)) return new byte[0];
-            byte[] __out = __data.reinterpret(__size).toArray(ValueLayout.JAVA_BYTE);
+            byte[] __out = (__data == null || __data.equals(MemorySegment.NULL))
+                ? new byte[0] : __data.reinterpret(__size).toArray(ValueLayout.JAVA_BYTE);
             NativeCommon.invokeNative(Native.whiteout_Bytes_free, __struct);
-            return __out;
+            return java.util.Optional.of(__out);
         }
     }
 
@@ -150,7 +188,7 @@ public final class Storage implements AutoCloseable {
             MemorySegment name_seg = name == null
                 ? MemorySegment.NULL
                 : arena.allocateFrom(name, StandardCharsets.UTF_8);
-            return ((int) NativeCommon.invokeNative(Native.whiteout_mpq_MpqStorage_fileExists, handle, name_seg)) != 0;
+            return ((int) NativeCommon.invokeNative(Native.whiteout_mpq_MpqStorage_fileExists, live(), name_seg)) != 0;
         }
     }
 
@@ -165,9 +203,7 @@ public final class Storage implements AutoCloseable {
             MemorySegment name_seg = name == null
                 ? MemorySegment.NULL
                 : arena.allocateFrom(name, StandardCharsets.UTF_8);
-            MemorySegment __h = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_mpq_MpqStorage_fileInfo, handle, name_seg);
-            if (__h == null || __h.equals(MemorySegment.NULL)) return java.util.Optional.empty();
-            return java.util.Optional.of(new FileInfo(__h, true));
+            return java.util.Optional.ofNullable(FileInfo.fromOwned((MemorySegment) NativeCommon.invokeNative(Native.whiteout_mpq_MpqStorage_fileInfo, live(), name_seg)));
         }
     }
 
@@ -176,8 +212,7 @@ public final class Storage implements AutoCloseable {
      * @return a fresh ArchiveInfo owning a native allocation.
      */
     public ArchiveInfo archiveInfo() {
-        MemorySegment __h = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_mpq_MpqStorage_archiveInfo, handle);
-        return new ArchiveInfo(__h, true);
+        return ArchiveInfo.fromOwned((MemorySegment) NativeCommon.invokeNative(Native.whiteout_mpq_MpqStorage_archiveInfo, live()));
     }
 
     /**
@@ -204,25 +239,43 @@ public final class Storage implements AutoCloseable {
     }
 
     /**
-     * Write or overwrite a file. Data is held in overlay until save(), which replaces every locale of the name with the ones written. @return true on success, false if the storage is not open or the data is over 4 GiB (an MPQ file size is 32-bit).
+     * {@code Storage::writeFile}; throws
+     * {@link whiteout.common.WhiteoutException} when it fails.
+     */
+    public void writeFile(String name, byte[] data, WriteOptions opts) {
+        var __result = writeFile__raw(name, data, opts);
+        if (!__result) throw whiteout.common.WhiteoutException.failure(whiteout.common.WhiteoutException.Kind.WRITE, "MpqStorage.writeFile", lastError(), null);
+    }
+
+    /**
+     * Write or overwrite a file. Data is held in overlay until save(), which replaces every locale of the name with the ones written.
+     * 
+     * @return true on success, false if the storage is not open or the data is over 4 GiB (an MPQ file size is 32-bit).
      *
      * @param name String input.
      * @param data byte[] input.
      * @param opts WriteOptions input.
      */
-    public boolean writeFile(String name, byte[] data, WriteOptions opts) {
+    private boolean writeFile__raw(String name, byte[] data, WriteOptions opts) {
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment name_seg = name == null
                 ? MemorySegment.NULL
                 : arena.allocateFrom(name, StandardCharsets.UTF_8);
             MemorySegment data_seg = arena.allocate(data.length * 1L);
             MemorySegment.copy(data, 0, data_seg, ValueLayout.JAVA_BYTE, 0, data.length);
-            return ((int) NativeCommon.invokeNative(Native.whiteout_mpq_MpqStorage_writeFile, handle, name_seg, data_seg, (long) data.length, opts == null ? MemorySegment.NULL : opts.handle)) != 0;
+            MemorySegment __opts_n = java.util.Objects.requireNonNull(opts, "opts").toNative();
+            try {
+                return ((int) NativeCommon.invokeNative(Native.whiteout_mpq_MpqStorage_writeFile, live(), name_seg, data_seg, (long) data.length, __opts_n)) != 0;
+            } finally {
+                WriteOptions.freeNative(__opts_n);
+            }
         }
     }
 
     /**
-     * Delete a file from the archive, every locale of it. @return true if the file was found (in source or overlay), false otherwise.
+     * Delete a file from the archive, every locale of it.
+     * 
+     * @return true if the file was found (in source or overlay), false otherwise.
      *
      * @param name String input.
      */
@@ -231,32 +284,57 @@ public final class Storage implements AutoCloseable {
             MemorySegment name_seg = name == null
                 ? MemorySegment.NULL
                 : arena.allocateFrom(name, StandardCharsets.UTF_8);
-            return ((int) NativeCommon.invokeNative(Native.whiteout_mpq_MpqStorage_deleteFile, handle, name_seg)) != 0;
+            return ((int) NativeCommon.invokeNative(Native.whiteout_mpq_MpqStorage_deleteFile, live(), name_seg)) != 0;
         }
     }
 
     /**
-     * Save the archive to its original path. @return false if this Storage was created via create() with no prior save(path).
+     * {@code Storage::save}; throws
+     * {@link whiteout.common.WhiteoutException} when it fails.
      */
-    public boolean save() {
-        return ((int) NativeCommon.invokeNative(Native.whiteout_mpq_MpqStorage_save, handle)) != 0;
+    public void save() {
+        var __result = save__raw();
+        if (!__result) throw whiteout.common.WhiteoutException.failure(whiteout.common.WhiteoutException.Kind.WRITE, "MpqStorage.save", lastError(), null);
+    }
+
+    /**
+     * Save the archive to its original path.
+     * 
+     * @return false if this Storage was created via create() with no prior save(path).
+     */
+    private boolean save__raw() {
+        return ((int) NativeCommon.invokeNative(Native.whiteout_mpq_MpqStorage_save, live())) != 0;
+    }
+
+    /**
+     * {@code Storage::save}; throws
+     * {@link whiteout.common.WhiteoutException} when it fails.
+     */
+    public void save(String path) {
+        var __result = save__raw(path);
+        if (!__result) throw whiteout.common.WhiteoutException.failure(whiteout.common.WhiteoutException.Kind.WRITE, "MpqStorage.save", lastError(), null);
     }
 
     /**
      * Save the archive to a specific path. After saving, the new file becomes the source archive and the overlay is cleared.
      * 
-     * The archive is written to an unused name beside @p path, then renamed over it, so a failed save leaves @p path as it was; it is streamed to that file, never held whole in memory. Bytes before the MPQ header (a Warcraft III map's HM3W block) are kept, as are files no (listfile) names, and a v4 archive keeps its HET/BET tables and MD5s. A copy no lookup can reach (a protected map's decoy) is dropped. When every file has a name, the hash table is built anew, at most three quarters full. A save that cannot keep every file refuses instead: see lastError().
+     * The archive is written to an unused name beside {@code path}, then renamed over it, so a failed save leaves {@code path} as it was; it is streamed to that file, never held whole in memory. Bytes before the MPQ header (a Warcraft III map's HM3W block) are kept, as are files no (listfile) names, and a v4 archive keeps its HET/BET tables and MD5s. A copy no lookup can reach (a protected map's decoy) is dropped. When every file has a name, the hash table is built anew, at most three quarters full. A save that cannot keep every file refuses instead: see lastError().
      *
      * @param path String input.
      * @return boolean result.
      */
-    public boolean save(String path) {
+    private boolean save__raw(String path) {
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment path_seg = path == null
                 ? MemorySegment.NULL
                 : arena.allocateFrom(path, StandardCharsets.UTF_8);
-            return ((int) NativeCommon.invokeNative(Native.whiteout_mpq_MpqStorage_save_path, handle, path_seg)) != 0;
+            return ((int) NativeCommon.invokeNative(Native.whiteout_mpq_MpqStorage_save_path, live(), path_seg)) != 0;
         }
+    }
+
+    /** As {@link #save}, with a {@link java.nio.file.Path}. */
+    public void save(java.nio.file.Path path) {
+        save(path.toString());
     }
 
     /**
@@ -265,7 +343,7 @@ public final class Storage implements AutoCloseable {
      */
     public String lastError() {
         try (Arena arena = Arena.ofConfined()) {
-            MemorySegment __cstr = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_mpq_MpqStorage_lastError, arena, handle);
+            MemorySegment __cstr = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_mpq_MpqStorage_lastError, arena, live());
             MemorySegment __chars = __cstr.get(ValueLayout.ADDRESS, 0);
             long __slen = __cstr.get(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS.byteSize());
             String __out = (__chars == null || __chars.equals(MemorySegment.NULL))

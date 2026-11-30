@@ -4,12 +4,19 @@
 
 namespace Whiteout.Mdx;
 
-/// <summary>Texture wrap flags</summary>
+/// <summary>
+/// Texture wrap flags
+/// </summary>
+[System.Flags]
 public enum TextureFlag : int
 {
     None = 0,
-    /// <summary>Wrap texture horizontally</summary>
+    /// <summary>
+    /// Wrap texture horizontally
+    /// </summary>
     WrapWidth = 1,
-    /// <summary>Wrap texture vertically</summary>
+    /// <summary>
+    /// Wrap texture vertically
+    /// </summary>
     WrapHeight = 2,
 }

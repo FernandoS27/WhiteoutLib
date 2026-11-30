@@ -5,18 +5,46 @@ package whiteout.m3;
 /**
  * Light source type (LITE)
  */
-public enum LightType {
+public final class LightType {
     /** Directional light (infinite distance) */
-    Directional(0),
+    public static final LightType Directional = new LightType(0);
     /** Point light (omnidirectional) */
-    Omni(1),
+    public static final LightType Omni = new LightType(1);
     /** Spot light (cone) */
-    Spot(2);
+    public static final LightType Spot = new LightType(2);
 
+    private static final LightType[] NAMED = { Directional, Omni, Spot };
+    private static final String[] NAMES = { "Directional", "Omni", "Spot" };
+
+    /** The value as C++ stores it. An open enum keeps any value. */
     public final int value;
-    LightType(int v) { this.value = v; }
+
+    private LightType(int v) { this.value = v; }
+
+    /** The named constant for {@code v}, or a value of its own when no constant names it. */
     public static LightType fromInt(int v) {
-        for (var e : values()) if (e.value == v) return e;
-        throw new IllegalArgumentException("unknown LightType: " + v);
+        for (LightType c : NAMED) if (c.value == v) return c;
+        return new LightType(v);
+    }
+
+    /** The named constants. */
+    public static java.util.List<LightType> values() { return java.util.List.of(NAMED); }
+
+    /** The constant's name, or null for a value no constant names. */
+    public String name() {
+        for (int i = 0; i < NAMED.length; ++i) if (NAMED[i].value == value) return NAMES[i];
+        return null;
+    }
+
+    @Override
+    public boolean equals(Object o) { return o instanceof LightType other && other.value == value; }
+
+    @Override
+    public int hashCode() { return Integer.hashCode(value); }
+
+    @Override
+    public String toString() {
+        String n = name();
+        return n != null ? n : "LightType(" + value + ")";
     }
 }

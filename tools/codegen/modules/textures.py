@@ -44,4 +44,17 @@ CONFIG = ModuleConfig(
         'VectorVector3f',  # registered by mdx_bindings
     ],
     auto_bind=False,
+    # Added by the package layer (bindings/python/whiteout/__init__.py).
+    pyi_class_extras={
+        'Texture': (
+            '    def to_numpy(self, mip: int = 0, layer: int = 0) -> NDArray[Any]:\n'
+            '        """One mip level of one layer as a new NumPy array: (height, width,\n'
+            '        channels), or (depth, height, width, channels) for a volume. A\n'
+            '        block-compressed format raises WhiteoutError."""\n'
+            '    @staticmethod\n'
+            '    def from_numpy(array: Any, fmt: PixelFormat | None = None) -> Texture:\n'
+            '        """A 2D texture of one mip level from an array of shape (height, width)\n'
+            '        or (height, width, channels); three channels gain an opaque alpha."""\n'
+        ),
+    },
 )

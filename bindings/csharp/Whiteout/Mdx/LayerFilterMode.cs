@@ -4,22 +4,38 @@
 
 namespace Whiteout.Mdx;
 
-/// <summary>Blending/filter mode for the layer</summary>
+/// <summary>
+/// Blending/filter mode for the layer
+/// </summary>
 public enum LayerFilterMode : int
 {
-    /// <summary>No blending</summary>
+    /// <summary>
+    /// No blending
+    /// </summary>
     None = 0,
-    /// <summary>Alpha test transparency</summary>
+    /// <summary>
+    /// Alpha test transparency
+    /// </summary>
     Transparent = 1,
-    /// <summary>Alpha blending</summary>
+    /// <summary>
+    /// Alpha blending
+    /// </summary>
     Blend = 2,
-    /// <summary>Additive blending</summary>
+    /// <summary>
+    /// Additive blending
+    /// </summary>
     Additive = 3,
-    /// <summary>Additive alpha blending</summary>
+    /// <summary>
+    /// Additive alpha blending
+    /// </summary>
     AddAlpha = 4,
-    /// <summary>Modulate (multiply) blending</summary>
+    /// <summary>
+    /// Modulate (multiply) blending
+    /// </summary>
     Modulate = 5,
-    /// <summary>Modulate 2x (brighten)</summary>
+    /// <summary>
+    /// Modulate 2x (brighten)
+    /// </summary>
     Modulate2x = 6,
     Count = 7,
 }

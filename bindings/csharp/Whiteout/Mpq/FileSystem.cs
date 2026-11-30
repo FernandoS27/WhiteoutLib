@@ -8,10 +8,22 @@ using Whiteout.Mpq.Internal;
 
 namespace Whiteout.Mpq;
 
-/// <summary>VirtualPathFileSystem implementation backed by an MPQ archive.</summary>
+/// <summary>
+/// VirtualPathFileSystem implementation backed by an MPQ archive.
+///
+/// The Storage must outlive this object — MpqFileSystem holds a non-owning reference to it.
+///
+/// Path separators: both '/' and '\\' are accepted and treated identically. Filename comparison is case-insensitive, matching MPQ archive semantics.
+///
+/// Requires the `whiteout_mpq` CMake target.
+///
+/// Example: auto storage = mpq::Storage::open("War3.mpq"); utils::MpqFileSystem fs(*storage); auto data = fs.readFile("units\\orc\\grunt\\grunt.mdx");
+/// </summary>
 public sealed class FileSystem : Whiteout.Host.VirtualPathFileSystem
 {
-    public FileSystem(Storage storage) : base(NativeMethods.whiteout_mpq_MpqFileSystem_new_storage(storage.DangerousGet()), owned: true) { }
+    internal readonly System.Collections.Generic.List<object> Retained = new();
+
+    public FileSystem(Storage storage) : base(NativeMethods.whiteout_mpq_MpqFileSystem_new_storage(storage.DangerousGet()), owned: true) { if (storage is not null) Retained.Add(storage); }
 
     internal FileSystem(IntPtr handle, bool owned = true) : base(handle, owned) { }
 
@@ -21,7 +33,9 @@ public sealed class FileSystem : Whiteout.Host.VirtualPathFileSystem
         return true;
     }
 
-    /// <summary>Read a file from the archive. Returns an empty vector if not found.</summary>
+    /// <summary>
+    /// Read a file from the archive. Returns an empty vector if not found.
+    /// </summary>
     public override byte[] ReadFile(string path)
     {
         var __b = NativeMethods.whiteout_mpq_MpqFileSystem_readFile(DangerousGet(), path);
@@ -29,14 +43,18 @@ public sealed class FileSystem : Whiteout.Host.VirtualPathFileSystem
     }
 
 
-    /// <summary>Write a file into the archive overlay. Changes are not persisted to disk until storage.save() is called on the underlying Storage.</summary>
+    /// <summary>
+    /// Write a file into the archive overlay. Changes are not persisted to disk until storage.save() is called on the underlying Storage.
+    /// </summary>
     public override bool WriteFile(string path, ReadOnlySpan<byte> data)
     {
         return NativeMethods.whiteout_mpq_MpqFileSystem_writeFile(DangerousGet(), path, data, (nuint)data.Length) != 0;
     }
 
 
-    /// <summary>Check if a file exists in the archive (including the write overlay).</summary>
+    /// <summary>
+    /// Check if a file exists in the archive (including the write overlay).
+    /// </summary>
     public override bool FileExists(string path)
     {
         return NativeMethods.whiteout_mpq_MpqFileSystem_fileExists(DangerousGet(), path) != 0;

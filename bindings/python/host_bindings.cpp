@@ -29,15 +29,19 @@
 #include <whiteout/utils/blizzard_game_finder.h>
 
 PYBIND11_MAKE_OPAQUE(std::vector<whiteout::u8>);
-PYBIND11_MAKE_OPAQUE(std::vector<whiteout::utils::BlizzardGameInfo>);
 PYBIND11_MAKE_OPAQUE(std::vector<std::string>);
 
 #include <pybind11/stl.h>
 #include <pybind11/stl_bind.h>
 #include <pybind11/operators.h>
 #include <pybind11/numpy.h>
+#include <pybind11/native_enum.h>
+
+#include "scalar_casters.h"
 
 namespace py = pybind11;
+
+#include "host_data.h"
 
 void bind_host(py::module_& m) {
     py::enum_<whiteout::utils::BlizzardGame>(m, "BlizzardGame", R"doc(Known Blizzard game identifiers.
@@ -67,32 +71,28 @@ The `Unknown` value is used for games discovered via generic heuristics (e.g. th
         .value("BATTLE_NET", whiteout::utils::BlizzardGame::BattleNet)
     ;
 
-    py::class_<whiteout::utils::BlizzardGameInfo>(m, "BlizzardGameInfo", R"doc(Result entry from findBlizzardGames().)doc")
-        .def(py::init<>())
-        .def_readwrite("game", &whiteout::utils::BlizzardGameInfo::game, R"doc(Identified game. `Unknown` if not recognized.)doc")
-        .def_readwrite("name", &whiteout::utils::BlizzardGameInfo::name, R"doc(Human-readable display name.)doc")
-        .def_readwrite("path", &whiteout::utils::BlizzardGameInfo::path, R"doc(Install directory path.)doc")
-    ;
+    wl_py::define_host(m);
 
-    py::class_<whiteout::interfaces::CascFileSystem>(m, "CascFileSystem", R"doc(java_package=whiteout.utils — abstract file system that resolves files by numeric data ID (e.g. CASC).)doc")
+    py::class_<whiteout::interfaces::CascFileSystem>(m, "CascFileSystem", R"doc(Abstract file system that resolves files by numeric data ID (e.g. CASC).)doc")
         .def("read_file",
             [](whiteout::interfaces::CascFileSystem& self, whiteout::u32 fileId) {
                 auto __v = self.readFile(fileId);
                 return py::bytes(
                     reinterpret_cast<const char*>(__v.data()), __v.size());
-            }, py::arg("fileId"), R"doc(Read the entire contents of a file by its numeric data ID.)doc")
+            }, py::arg("file_id"), R"doc(Read the entire contents of a file by its numeric data ID.)doc")
         .def("reserve_file_id", &whiteout::interfaces::CascFileSystem::reserveFileId, py::arg("path"), R"doc(Resolve a path to a numeric file ID (nullable).)doc")
-        .def("write_file", &whiteout::interfaces::CascFileSystem::writeFile, py::arg("fileId"), py::arg("data"), R"doc(Write a file by its numeric data ID. Returns true on success.)doc")
-        .def("file_exists", &whiteout::interfaces::CascFileSystem::fileExists, py::arg("fileId"), R"doc(Check if a file with the given data ID exists.)doc")
+        .def("write_file", &whiteout::interfaces::CascFileSystem::writeFile, py::arg("file_id"), py::arg("data"), R"doc(Write a file by its numeric data ID. Returns True on success.)doc")
+        .def("file_exists", &whiteout::interfaces::CascFileSystem::fileExists, py::arg("file_id"), R"doc(Check if a file with the given data ID exists.)doc")
     ;
+    m.attr("CascFileSystem").attr("__whiteout__") = py::make_tuple(
+        py::make_tuple("reserve_file_id", "empty", "", "", true),
+        py::make_tuple("write_file", "false", "", "write", false));
 
     py::class_<whiteout::utils::OsFileSystem, whiteout::interfaces::VirtualPathFileSystem>(m, "OsFileSystem", R"doc(VirtualPathFileSystem implementation backed by the OS filesystem.
 
 All paths passed to readFile() / fileExists() are resolved relative to the root directory supplied at construction time.
 
-Example: utils::OsFileSystem fs("C:/Games/Warcraft III/Data"); auto data = fs.readFile("units/human/arthas/arthas.mdx");
-
-java_package=whiteout.utils)doc")
+Example: utils::OsFileSystem fs("C:/Games/Warcraft III/Data"); auto data = fs.readFile("units/human/arthas/arthas.mdx");)doc")
         .def(py::init<std::string>(), py::arg("root_path"))
         .def("read_file",
             [](whiteout::utils::OsFileSystem& self, const std::string& path) {
@@ -103,6 +103,10 @@ java_package=whiteout.utils)doc")
         .def("write_file", &whiteout::utils::OsFileSystem::writeFile, py::arg("path"), py::arg("data"))
         .def("file_exists", &whiteout::utils::OsFileSystem::fileExists, py::arg("path"))
     ;
+    m.attr("OsFileSystem").attr("__whiteout__") = py::make_tuple(
+        py::make_tuple("read_file", "", "", "", true),
+        py::make_tuple("write_file", "false", "", "write", true),
+        py::make_tuple("file_exists", "", "", "", true));
 
     py::class_<whiteout::utils::SimpleThreadPool, whiteout::interfaces::WorkerPool>(m, "SimpleThreadPool", R"doc(Basic CPU worker pool implementation of interfaces::WorkerPool.
 
@@ -128,22 +132,24 @@ Typical usage pattern: 1. add(N) 2. submit N tasks 3. each task calls done() on 
         .def(py::init<>())
         .def("add", &whiteout::utils::JobGroup::add, py::arg("n") = static_cast<size_t>(1), R"doc(Increment the number of pending jobs.
 
-@param n Number of jobs to add to the group.)doc")
+Args:
+    n: Number of jobs to add to the group.)doc")
         .def("done", &whiteout::utils::JobGroup::done, R"doc(Mark one pending job as completed.
 
 When the pending count reaches zero, all waiters are notified.
 
-@note done() calls must be balanced with prior add() calls.)doc")
+done() calls must be balanced with prior add() calls.)doc")
         .def("wait", &whiteout::utils::JobGroup::wait, py::call_guard<py::gil_scoped_release>(), R"doc(Block until all pending jobs in the group are completed.)doc")
         .def("is_ready", &whiteout::utils::JobGroup::isReady, R"doc(Check whether the group has no pending jobs.
 
-@return true if pending count is zero, false otherwise.)doc")
+Returns:
+    True if pending count is zero, False otherwise.)doc")
     ;
 
     py::class_<whiteout::utils::BlizzardGameInfoList>(m, "BlizzardGameInfoList", R"doc(Opaque handle around `std::vector<BlizzardGameInfo>` returned by `BlizzardGameFinder::findAll()`. Iterate via size() + at(index).)doc")
         .def(py::init<std::vector<whiteout::utils::BlizzardGameInfo>>(), py::arg("games"))
         .def("size", &whiteout::utils::BlizzardGameInfoList::size, R"doc(Number of game entries in the list.)doc")
-        .def("at", &whiteout::utils::BlizzardGameInfoList::at, py::arg("index"), R"doc(Borrowed reference to entry at @p index. Valid until this list is destroyed.)doc")
+        .def("at", &whiteout::utils::BlizzardGameInfoList::at, py::arg("index"), R"doc(Borrowed reference to entry at ``index``. Valid until this list is destroyed.)doc")
     ;
 
     py::class_<whiteout::utils::BlizzardGameFinder>(m, "BlizzardGameFinder", R"doc(Static-method facade around the free functions above so they bind through the class-method codegen path.)doc")
@@ -152,6 +158,5 @@ When the pending count reaches zero, all waiters are notified.
         .def_static("to_name", &whiteout::utils::BlizzardGameFinder::toName, py::arg("game"), R"doc(Get the canonical display name for a known game. See `blizzardGameToName()`. Returns empty string for Unknown.)doc")
     ;
 
-    py::bind_vector<std::vector<whiteout::utils::BlizzardGameInfo>>(m, "VectorBlizzardGameInfo");
 
 }

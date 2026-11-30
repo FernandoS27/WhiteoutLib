@@ -5,34 +5,62 @@ package whiteout.m3;
 /**
  * Particle visual / billboard type (maps to b_iInstanceType in Particle.fx)
  */
-public enum ParticleInstanceType {
+public final class ParticleInstanceType {
     /** Camera-facing billboard quad */
-    Billboard(0),
+    public static final ParticleInstanceType Billboard = new ParticleInstanceType(0);
     /** Velocity-stretched quad */
-    Tail(1),
+    public static final ParticleInstanceType Tail = new ParticleInstanceType(1);
     /** Quad oriented along instantaneous velocity */
-    FaceTravelDir(2),
+    public static final ParticleInstanceType FaceTravelDir = new ParticleInstanceType(2);
     /** Quad oriented along a fixed world direction */
-    FaceWorldDir(3),
+    public static final ParticleInstanceType FaceWorldDir = new ParticleInstanceType(3);
     /** Billboard locked to a single rotation axis */
-    SingleAxis(4),
+    public static final ParticleInstanceType SingleAxis = new ParticleInstanceType(4);
     /** Quad projected onto terrain normal */
-    TerrainOriented(5),
+    public static final ParticleInstanceType TerrainOriented = new ParticleInstanceType(5);
     /** Terrain-oriented + velocity-stretched */
-    TerrainDirOriented(6),
+    public static final ParticleInstanceType TerrainDirOriented = new ParticleInstanceType(6);
     /** Quad uses the emitter bone's orientation */
-    EmitterOriented(7),
+    public static final ParticleInstanceType EmitterOriented = new ParticleInstanceType(7);
     /** Quad oriented by physics simulation */
-    PhysicsOriented(8),
+    public static final ParticleInstanceType PhysicsOriented = new ParticleInstanceType(8);
     /** Stretch between spawn origin and current position */
-    Pinned(9),
+    public static final ParticleInstanceType Pinned = new ParticleInstanceType(9);
     /** Like Tail but offset by one tail-length */
-    Trail(10);
+    public static final ParticleInstanceType Trail = new ParticleInstanceType(10);
 
+    private static final ParticleInstanceType[] NAMED = { Billboard, Tail, FaceTravelDir, FaceWorldDir, SingleAxis, TerrainOriented, TerrainDirOriented, EmitterOriented, PhysicsOriented, Pinned, Trail };
+    private static final String[] NAMES = { "Billboard", "Tail", "FaceTravelDir", "FaceWorldDir", "SingleAxis", "TerrainOriented", "TerrainDirOriented", "EmitterOriented", "PhysicsOriented", "Pinned", "Trail" };
+
+    /** The value as C++ stores it. An open enum keeps any value. */
     public final int value;
-    ParticleInstanceType(int v) { this.value = v; }
+
+    private ParticleInstanceType(int v) { this.value = v; }
+
+    /** The named constant for {@code v}, or a value of its own when no constant names it. */
     public static ParticleInstanceType fromInt(int v) {
-        for (var e : values()) if (e.value == v) return e;
-        throw new IllegalArgumentException("unknown ParticleInstanceType: " + v);
+        for (ParticleInstanceType c : NAMED) if (c.value == v) return c;
+        return new ParticleInstanceType(v);
+    }
+
+    /** The named constants. */
+    public static java.util.List<ParticleInstanceType> values() { return java.util.List.of(NAMED); }
+
+    /** The constant's name, or null for a value no constant names. */
+    public String name() {
+        for (int i = 0; i < NAMED.length; ++i) if (NAMED[i].value == value) return NAMES[i];
+        return null;
+    }
+
+    @Override
+    public boolean equals(Object o) { return o instanceof ParticleInstanceType other && other.value == value; }
+
+    @Override
+    public int hashCode() { return Integer.hashCode(value); }
+
+    @Override
+    public String toString() {
+        String n = name();
+        return n != null ? n : "ParticleInstanceType(" + value + ")";
     }
 }

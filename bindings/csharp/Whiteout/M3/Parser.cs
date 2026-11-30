@@ -8,7 +8,13 @@ using Whiteout.M3.Internal;
 
 namespace Whiteout.M3;
 
-/// <summary>Parser for M3 model files</summary>
+/// <summary>
+/// Parser for M3 model files
+///
+/// The Parser reads binary M3 files and converts them into the Model structure. It supports multiple parsing modes for error handling.
+///
+/// Uses the PImpl (Pointer to Implementation) idiom to hide implementation details.
+/// </summary>
 public sealed class Parser : WhiteoutHandle
 {
     public Parser() : base(NativeMethods.whiteout_m3_M3Parser_new()) { }
@@ -21,30 +27,67 @@ public sealed class Parser : WhiteoutHandle
         return true;
     }
 
-    /// <summary>Check if parsing encountered any issues @return True if there were warnings or recoverable errors</summary>
+    /// <summary>
+    /// Check if parsing encountered any issues
+    /// </summary>
     public bool HasIssues
     {
         get => NativeMethods.whiteout_m3_M3Parser_hasIssues(DangerousGet()) != 0;
     }
 
 
-    /// <summary>Parse an M3 file from disk @param filePath Path to the M3 file @return Parsed M3 model data @throws std::runtime_error If file cannot be opened or parsing fails in strict mode</summary>
+    /// <summary>
+    /// Whether the last parse produced no usable model: the data could not be read or is not an M3 file (`MD34` or `MD33`). Issues alone are warnings; this is the failure.
+    /// </summary>
+    public bool LastParseFailed
+    {
+        get => NativeMethods.whiteout_m3_M3Parser_lastParseFailed(DangerousGet()) != 0;
+    }
+
+
+    /// <summary>
+    /// Parse an M3 file from disk
+    /// </summary>
+    /// <param name="filePath">Path to the M3 file</param>
+    /// <returns>Parsed M3 model data</returns>
+    /// <exception cref="global::Whiteout.WhiteoutException">When the call fails.</exception>
     public Model Parse(string filePath)
     {
-        var __h = NativeMethods.whiteout_m3_M3Parser_parse(DangerousGet(), filePath);
-        return new Model(__h);
+        var __result = Parse__Raw(filePath);
+        if (LastParseFailed) throw global::Whiteout.WhiteoutException.Failure("parse", "Parser.Parse", null, Issues);
+        return __result;
     }
 
-
-    /// <summary>Parse an M3 file from memory buffer @param buffer Memory buffer containing M3 data @return Parsed M3 model data @throws std::runtime_error If parsing fails in strict mode</summary>
-    public Model ParseBuffer(ReadOnlySpan<byte> buffer)
+    private Model Parse__Raw(string filePath)
     {
-        var __h = NativeMethods.whiteout_m3_M3Parser_parse_buffer(DangerousGet(), buffer, (nuint)buffer.Length);
-        return new Model(__h);
+        return global::Whiteout.M3.Model.FromOwned(NativeMethods.whiteout_m3_M3Parser_parse(DangerousGet(), filePath))
+            ?? throw new InvalidOperationException("Parse returned nothing");
     }
 
 
-    /// <summary>Get list of issues encountered during parsing @return Vector of issue description strings</summary>
+    /// <summary>
+    /// Parse an M3 file from memory buffer
+    /// </summary>
+    /// <param name="buffer">Memory buffer containing M3 data</param>
+    /// <returns>Parsed M3 model data</returns>
+    /// <exception cref="global::Whiteout.WhiteoutException">When the call fails.</exception>
+    public Model Parse(ReadOnlySpan<byte> buffer)
+    {
+        var __result = Parse__Raw(buffer);
+        if (LastParseFailed) throw global::Whiteout.WhiteoutException.Failure("parse", "Parser.Parse", null, Issues);
+        return __result;
+    }
+
+    private Model Parse__Raw(ReadOnlySpan<byte> buffer)
+    {
+        return global::Whiteout.M3.Model.FromOwned(NativeMethods.whiteout_m3_M3Parser_parse_buffer(DangerousGet(), buffer, (nuint)buffer.Length))
+            ?? throw new InvalidOperationException("Parse returned nothing");
+    }
+
+
+    /// <summary>
+    /// Get list of issues encountered during parsing
+    /// </summary>
     public IReadOnlyList<string> Issues =>
         new NativeListView<string>(
             DangerousGet(),

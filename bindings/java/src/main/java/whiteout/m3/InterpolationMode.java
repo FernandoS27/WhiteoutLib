@@ -7,22 +7,50 @@ package whiteout.m3;
  * 
  * Maps to RibbonParticleCommon.fx constants. Used by PAR_ colorSmoothing / sizeSmoothing / rotationSmoothing and RIB_ sizeSmoothing / colorSmoothing.
  */
-public enum InterpolationMode {
+public final class InterpolationMode {
     /** ITERPOLATION_LINEAR */
-    Linear(0),
+    public static final InterpolationMode Linear = new InterpolationMode(0);
     /** ITERPOLATION_LINEAR_SMOOTH */
-    LinearSmooth(1),
+    public static final InterpolationMode LinearSmooth = new InterpolationMode(1);
     /** ITERPOLATION_BEZIER */
-    Bezier(2),
+    public static final InterpolationMode Bezier = new InterpolationMode(2);
     /** ITERPOLATION_LINEAR_WITH_HOLD */
-    LinearWithHold(3),
+    public static final InterpolationMode LinearWithHold = new InterpolationMode(3);
     /** ITERPOLATION_BEZIER_WITH_HOLD */
-    BezierWithHold(4);
+    public static final InterpolationMode BezierWithHold = new InterpolationMode(4);
 
+    private static final InterpolationMode[] NAMED = { Linear, LinearSmooth, Bezier, LinearWithHold, BezierWithHold };
+    private static final String[] NAMES = { "Linear", "LinearSmooth", "Bezier", "LinearWithHold", "BezierWithHold" };
+
+    /** The value as C++ stores it. An open enum keeps any value. */
     public final int value;
-    InterpolationMode(int v) { this.value = v; }
+
+    private InterpolationMode(int v) { this.value = v; }
+
+    /** The named constant for {@code v}, or a value of its own when no constant names it. */
     public static InterpolationMode fromInt(int v) {
-        for (var e : values()) if (e.value == v) return e;
-        throw new IllegalArgumentException("unknown InterpolationMode: " + v);
+        for (InterpolationMode c : NAMED) if (c.value == v) return c;
+        return new InterpolationMode(v);
+    }
+
+    /** The named constants. */
+    public static java.util.List<InterpolationMode> values() { return java.util.List.of(NAMED); }
+
+    /** The constant's name, or null for a value no constant names. */
+    public String name() {
+        for (int i = 0; i < NAMED.length; ++i) if (NAMED[i].value == value) return NAMES[i];
+        return null;
+    }
+
+    @Override
+    public boolean equals(Object o) { return o instanceof InterpolationMode other && other.value == value; }
+
+    @Override
+    public int hashCode() { return Integer.hashCode(value); }
+
+    @Override
+    public String toString() {
+        String n = name();
+        return n != null ? n : "InterpolationMode(" + value + ")";
     }
 }

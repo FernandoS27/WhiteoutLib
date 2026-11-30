@@ -8,7 +8,11 @@ using Whiteout.Host.Internal;
 
 namespace Whiteout.Host;
 
-/// <summary>Basic CPU worker pool implementation of interfaces::WorkerPool.</summary>
+/// <summary>
+/// Basic CPU worker pool implementation of interfaces::WorkerPool.
+///
+/// Tasks are executed by a fixed number of worker threads created at construction time.
+/// </summary>
 public sealed class SimpleThreadPool : Whiteout.Host.WorkerPool
 {
     public SimpleThreadPool(ulong nThreads) : base(NativeMethods.whiteout_host_SimpleThreadPool_new_nThreads(nThreads), owned: true) { }
@@ -21,14 +25,18 @@ public sealed class SimpleThreadPool : Whiteout.Host.WorkerPool
         return true;
     }
 
-    /// <summary>Number of worker threads in this pool.</summary>
+    /// <summary>
+    /// Number of worker threads in this pool.
+    /// </summary>
     public override ulong ThreadCount
     {
         get => NativeMethods.whiteout_host_SimpleThreadPool_threadCount(DangerousGet());
     }
 
 
-    /// <summary>Block until the pool has no pending or running tasks.</summary>
+    /// <summary>
+    /// Block until the pool has no pending or running tasks.
+    /// </summary>
     public override void WaitIdle()
     {
         NativeMethods.whiteout_host_SimpleThreadPool_waitIdle(DangerousGet());

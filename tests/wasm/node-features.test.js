@@ -72,11 +72,15 @@ test("OsFileSystem reads back files written to a tmp dir", async () => {
             assert.equal(fs.fileExists("hello.bin"), true);
             assert.equal(fs.fileExists("missing.bin"), false);
 
+            // readFile returns its own copy: reading another file, which
+            // reuses the freed native buffer, must not change it.
             const bytes = fs.readFile("hello.bin");
-            // OsFileSystem.readFile returns a typed_memory_view; copy out
-            // before the next allocation invalidates it.
-            const copy = new Uint8Array(bytes);
-            assert.deepEqual([...copy], [1, 2, 3, 4, 5]);
+            writeFileSync(path.join(dir, "other.bin"), Buffer.from([9, 9, 9, 9, 9]));
+            fs.readFile("other.bin");
+            assert.deepEqual([...bytes], [1, 2, 3, 4, 5]);
+            if (whiteout.HEAPU8) {
+                assert.notEqual(bytes.buffer, whiteout.HEAPU8.buffer, "a copy, not a view");
+            }
 
             // Slash normalisation.
             assert.equal(fs.fileExists("hello.bin"), true);
@@ -167,13 +171,12 @@ test("mpq.open opens an archive saved to a tmp dir", async () => {
                 compression: whiteout.mpq.Compression.Zlib,
                 locale: 0, encrypt: false, singleUnit: false,
             });
-            assert.equal(whiteout.mpq.saveTo(writer, archivePath), true);
+            whiteout.mpq.saveTo(writer, archivePath);   // throws WriteError on failure
         } finally {
             writer.delete();
         }
 
         const reader = whiteout.mpq.open(archivePath);
-        assert.ok(reader, "mpq.open returned null for a freshly saved archive");
         try {
             const bytes = reader.readFile("payload.bin");
             assert.ok(bytes instanceof Uint8Array);
@@ -186,8 +189,8 @@ test("mpq.open opens an archive saved to a tmp dir", async () => {
     }
 });
 
-test("mpq.open returns null for a missing path", async () => {
+test("mpq.open throws an OpenError for a missing path", async () => {
     const whiteout = await Whiteout();
-    const result = whiteout.mpq.open("/does/not/exist.mpq");
-    assert.equal(result, null);
+    assert.throws(() => whiteout.mpq.open("/does/not/exist.mpq"), (e) =>
+        e instanceof whiteout.OpenError && e.message.includes("memory-map"));
 });

@@ -11,7 +11,7 @@ import whiteout.common.internal.NativeCommon;
 import whiteout.host.internal.Native;
 
 /**
- * java_package=whiteout.utils — abstract base. Concrete impl: utils::OsFileSystem.
+ * Abstract base. Concrete impl: utils::OsFileSystem.
  *
  * <p><b>Lifecycle.</b> Instances hold a handle to a native
  * VirtualPathFileSystem allocation. Always release them with
@@ -40,9 +40,18 @@ public final class VirtualPathFileSystem implements AutoCloseable, whiteout.inte
         this.owned = owned;
     }
 
+    private boolean closed;
+
+    /** The native object; {@link IllegalStateException} once closed. */
+    MemorySegment live() {
+        if (closed) throw new IllegalStateException(getClass().getSimpleName() + " is closed");
+        return handle;
+    }
+
     @Override
-    public void close() {
-        if (!owned) return;
+    public synchronized void close() {
+        if (!owned || closed) return;
+        closed = true;
         if (handle != null && !handle.equals(MemorySegment.NULL)) {
             NativeCommon.invokeNative(Native.whiteout_host_VirtualPathFileSystem_delete, handle);
         }
@@ -59,14 +68,19 @@ public final class VirtualPathFileSystem implements AutoCloseable, whiteout.inte
             MemorySegment path_seg = path == null
                 ? MemorySegment.NULL
                 : arena.allocateFrom(path, StandardCharsets.UTF_8);
-            MemorySegment __struct = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_host_VirtualPathFileSystem_readFile, arena, handle, path_seg);
+            MemorySegment __struct = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_host_VirtualPathFileSystem_readFile, arena, live(), path_seg);
             MemorySegment __data = __struct.get(ValueLayout.ADDRESS, 0);
             long __size = __struct.get(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS.byteSize());
-            if (__data == null || __data.equals(MemorySegment.NULL)) return new byte[0];
-            byte[] __out = __data.reinterpret(__size).toArray(ValueLayout.JAVA_BYTE);
+            byte[] __out = (__data == null || __data.equals(MemorySegment.NULL))
+                ? new byte[0] : __data.reinterpret(__size).toArray(ValueLayout.JAVA_BYTE);
             NativeCommon.invokeNative(Native.whiteout_Bytes_free, __struct);
             return __out;
         }
+    }
+
+    /** As {@link #readFile}, with a {@link java.nio.file.Path}. */
+    public byte[] readFile(java.nio.file.Path path) {
+        return readFile(path.toString());
     }
 
     /**
@@ -87,8 +101,13 @@ public final class VirtualPathFileSystem implements AutoCloseable, whiteout.inte
             if (data != null && data.length != 0) {
                 MemorySegment.copy(data, 0, data_seg, ValueLayout.JAVA_BYTE, 0, data.length);
             }
-            return ((int) NativeCommon.invokeNative(Native.whiteout_host_VirtualPathFileSystem_writeFile, handle, path_seg, data_seg, (long) (data == null ? 0 : data.length))) != 0;
+            return ((int) NativeCommon.invokeNative(Native.whiteout_host_VirtualPathFileSystem_writeFile, live(), path_seg, data_seg, (long) (data == null ? 0 : data.length))) != 0;
         }
+    }
+
+    /** As {@link #writeFile}, with a {@link java.nio.file.Path}. */
+    public boolean writeFile(java.nio.file.Path path, byte[] data) {
+        return writeFile(path.toString(), data);
     }
 
     /**
@@ -102,8 +121,13 @@ public final class VirtualPathFileSystem implements AutoCloseable, whiteout.inte
             MemorySegment path_seg = path == null
                 ? MemorySegment.NULL
                 : arena.allocateFrom(path, StandardCharsets.UTF_8);
-            return ((int) NativeCommon.invokeNative(Native.whiteout_host_VirtualPathFileSystem_fileExists, handle, path_seg)) != 0;
+            return ((int) NativeCommon.invokeNative(Native.whiteout_host_VirtualPathFileSystem_fileExists, live(), path_seg)) != 0;
         }
+    }
+
+    /** As {@link #fileExists}, with a {@link java.nio.file.Path}. */
+    public boolean fileExists(java.nio.file.Path path) {
+        return fileExists(path.toString());
     }
 
     /** {@inheritDoc} */

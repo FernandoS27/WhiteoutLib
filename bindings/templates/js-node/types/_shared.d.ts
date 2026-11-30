@@ -8,15 +8,31 @@
 
 // ── Embind base types ─────────────────────────────────────────────────────
 
+// `Symbol.dispose`, for a `lib` older than `esnext.disposable` (TypeScript
+// merges this with the lib's own declaration).
+declare global {
+    interface SymbolConstructor {
+        readonly dispose: unique symbol;
+    }
+}
+
 /** Base class for every Embind-bound C++ object. Must be released with
- *  `delete()` to free WASM heap memory. */
+ *  `delete()` to free WASM heap memory, or held with `using`, which calls it
+ *  at the end of the block. */
 export class EmbindObject {
     delete(): void;
     deleteLater(): EmbindObject;
     isDeleted(): boolean;
     isAliasOf(other: EmbindObject): boolean;
     clone(): this;
+    /** `delete()`: what `using` calls. */
+    [Symbol.dispose](): void;
 }
+
+/** What a byte parameter takes: a Uint8Array, an ArrayBuffer (or shared
+ *  one), any other typed array or DataView (its bytes), or an array of
+ *  numbers. Bytes come back as a Uint8Array the caller owns. */
+export type BytesLike = Uint8Array | ArrayBufferLike | ArrayBufferView | ArrayLike<number>;
 
 /** Embind-bound `std::vector<T>`. List-like; mutate via `push_back`/
  *  `set`, read via `get`. Vector property access copies — see the
@@ -56,6 +72,8 @@ export interface Vector2f { x: number; y: number; }
 export interface Vector3f { x: number; y: number; z: number; }
 export interface Vector4f { x: number; y: number; z: number; w: number; }
 export interface Quaternion { x: number; y: number; z: number; w: number; }
+/** A 4x4 matrix as 16 numbers, row-major: `m[row * 4 + col]`. */
+export type Matrix44f = number[];
 
 
 // ── Node-only types: file I/O, threading, HTTP ───────────────────────────

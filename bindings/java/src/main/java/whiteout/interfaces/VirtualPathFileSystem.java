@@ -6,7 +6,7 @@
 package whiteout.interfaces;
 
 /**
- * java_package=whiteout.utils — abstract base. Concrete impl: utils::OsFileSystem.
+ * Abstract base. Concrete impl: utils::OsFileSystem.
  */
 public interface VirtualPathFileSystem {
 

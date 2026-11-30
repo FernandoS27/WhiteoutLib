@@ -1,11 +1,15 @@
 # whiteout-wasm
 
-WebAssembly build of [WhiteoutLib](https://github.com/...) — pure-C++ parsers
-and writers for Blizzard model and texture formats.
+WebAssembly build of [WhiteoutLib](https://github.com/FernandoS27/WhiteoutLib)
+— pure-C++ parsers and writers for Blizzard model and texture formats.
 
-**Scope:** models (MDX, M2, M3, WEM) and textures (BLP, DDS, PNG, JPEG, BMP,
-TGA). Storage backends (CASC, MPQ) and CDN/networking are out of scope; this
-build expects callers to feed raw byte buffers.
+**Scope:** models (MDX, M2, M3) and textures (BLP, DDS, PNG, JPEG, BMP,
+TGA), and MPQ archives in memory. CASC and CDN/networking are out of
+scope; this build expects callers to feed raw byte buffers. For disk I/O,
+threads and CASC, use [`whiteout-node`](../js-node/README.md).
+
+Every example below runs as a test (`tests/wasm/readme.test.js`), in a
+folder holding the files it reads.
 
 ## Install
 
@@ -13,227 +17,165 @@ build expects callers to feed raw byte buffers.
 npm install whiteout-wasm
 ```
 
+## Values and services
+
+- **A model, and everything in it, is a plain JavaScript value**: numbers,
+  strings, typed arrays for runs of numbers (`Float32Array`,
+  `Uint32Array`, …), arrays of plain objects. `parse` copies it out of
+  WASM, `write` copies it back in; there is nothing to free. Each data
+  type is a factory of its default value: `whiteout.mdx.Bone()`.
+- **A service** (a `Texture`, a parser, a writer, an MPQ `Storage`) is an
+  Embind object that owns WASM memory: call `.delete()` when done (it
+  also has `[Symbol.dispose]`, so `using` works where your runtime has
+  it).
+- **Bytes** come back as a `Uint8Array` you own; any buffer goes in (a
+  `Uint8Array`, an `ArrayBuffer`, a typed array or `DataView`, an array
+  of numbers).
+- **Enums are numbers**, grouped by name (`whiteout.mdx.LayerFilterMode.Blend`);
+  combine flags with `|`. **64-bit integers are `BigInt`.**
+
 ## API shape
 
-The facade groups everything by format. Per-format namespaces hold the
-generated types AND the parse/write convenience methods. Shared types
-live at the root.
-
+<!-- readme: not run, a map of the API -->
 ```js
-import { Whiteout } from "whiteout-wasm";
-
 const whiteout = await Whiteout();
 
 // Per-format namespaces — types and helpers together
-whiteout.mdx.Bone, whiteout.mdx.Sequence, whiteout.mdx.Layer       // classes
-whiteout.mdx.NodeFlag, whiteout.mdx.SequenceFlag                   // enums
-whiteout.mdx.NoParent, whiteout.mdx.MultipleGeosets                // constants
-whiteout.mdx.parse(bytes), whiteout.mdx.write(model)               // helpers
-whiteout.mdx.parseMdl(bytes), whiteout.mdx.writeMdl(model)         // MDL text format
-whiteout.m2.Bone, whiteout.m2.parse(files, mainPath)
-whiteout.m3.Bone, whiteout.m3.parse(bytes), whiteout.m3.write(model)
+whiteout.mdx.Bone(), whiteout.mdx.Sequence(), whiteout.mdx.Layer() // values
+whiteout.mdx.NodeFlag, whiteout.mdx.SequenceFlag                  // enums
+whiteout.mdx.NoParent, whiteout.mdx.MultipleGeosets               // constants
+whiteout.mdx.parse(bytes), whiteout.mdx.write(model)              // binary MDX
+whiteout.mdx.parseMdl(bytes), whiteout.mdx.writeMdl(model)        // MDL text
+whiteout.m2.parse(files, mainPath)
+whiteout.m3.parse(bytes), whiteout.m3.write(model)
+whiteout.mpq.Storage.create(options), whiteout.mpq.Storage.open(path)
 
 // Texture format facades
-whiteout.blp.parse(bytes), whiteout.blp.write(tex)
+whiteout.blp.parse(bytes), whiteout.blp.write(texture)
 whiteout.dds, whiteout.png, whiteout.jpeg, whiteout.bmp, whiteout.tga
+whiteout.texture.create2D(format, width, height), whiteout.texture.generateMipmaps(texture)
 
-// Shared types at root
+// Shared types at the root
 whiteout.Texture, whiteout.PixelFormat, whiteout.TextureType
-whiteout.Vector2f, whiteout.Vector3f, whiteout.Vector4f, whiteout.Quaternion
-whiteout.InMemoryFileSystem    // for M2 sibling files
+whiteout.vec3(x, y, z), whiteout.quat(x, y, z, w)   // plain {x, y, z, ...} literals
+whiteout.InMemoryFileSystem                          // for M2 sibling files
 
-// Helpers
-whiteout.flags(...enumValues)  // OR-combine flag enums
-whiteout.module                // raw Embind module — escape hatch
+// Errors, and the raw Embind module as an escape hatch
+whiteout.WhiteoutError, whiteout.ParseError, whiteout.WriteError, whiteout.OpenError
+whiteout.module
 ```
 
 ## Usage
 
 ```js
 import { Whiteout } from "whiteout-wasm";
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 
 const whiteout = await Whiteout();
 
-// Texture round-trip: BLP -> PNG
-const blpBytes = readFileSync("texture.blp");
-const tex = whiteout.blp.parse(blpBytes);
-console.log(`${tex.width()}x${tex.height()} ${whiteout.PixelFormat[tex.format()]}`);
-const pngBytes = whiteout.png.write(tex);
-tex.delete();
+// Texture round-trip, BLP -> PNG. The texture is a service: delete it.
+const tex = whiteout.blp.parse(readFileSync("texture.blp"));
+try {
+    console.log(`${tex.width()}x${tex.height()}, ${tex.data().length} bytes`);
+    writeFileSync("texture.png", whiteout.png.write(tex));   // a Uint8Array
+} finally {
+    tex.delete();
+}
 
-// MDX round-trip
-const mdxBytes = readFileSync("model.mdx");
-const model = whiteout.mdx.parse(mdxBytes);
-console.log(`${model.modelName} v${model.version}: ${model.geosets.size()} geosets`);
-const reEncoded = whiteout.mdx.write(model);
-model.delete();
-
-// Constructing a model from scratch
-const bone = new whiteout.mdx.Bone();
+// MDX: the model is a plain object; change it and write it back.
+const model = whiteout.mdx.parse(readFileSync("model.mdx"));
+console.log(`${model.modelName} v${model.version}: ${model.geosets.length} geosets`);
+const bone = whiteout.mdx.Bone();
+bone.node.name = "Root";
 bone.node.parentId = whiteout.mdx.NoParent;
-bone.geosetId = whiteout.mdx.MultipleGeosets;
+bone.node.flags = whiteout.mdx.NodeFlag.Bone;
+model.bones.push(bone);
+model.pivotPoints = new Float32Array([...model.pivotPoints, 0, 0, 0]);   // x, y, z per node
+writeFileSync("model.mdl", whiteout.mdx.writeMdl(model, whiteout.mdx.MdlFormat.Hiveworkshop));
 
-// M2 (multi-file): provide sibling .skin / .skel / .anim files
+// M2: the .m2 and the sibling files it names, by path.
 const m2Model = whiteout.m2.parse({
-    "models/character.m2":     readFileSync("character.m2"),
-    "models/character00.skin": readFileSync("character00.skin"),
+    "models/character.m2":     readFileSync("models/character.m2"),
+    "models/character00.skin": readFileSync("models/character00.skin"),
 }, "models/character.m2");
-m2Model.delete();
+console.log(`${m2Model.bones.length} bones, ${m2Model.skinProfiles.length} skin`);
 ```
 
-## Memory model
+## Errors
 
-Embind objects (Texture, mdx.Model, mdx.Bone, etc.) live in WASM linear
-memory and must be released with `.delete()`. Forgetting to do so leaks
-memory.
-
-`Texture.data()` and `mdx.Geoset.vertexGroupsView()` return `Uint8Array`
-views backed by the WASM heap. Copy (`new Uint8Array(view)`) before
-calling any other WASM function — heap growth invalidates the view.
-
-## Zero-copy `.view()` for primitive & math-struct vectors
-
-Vectors of primitive types (`u8`/`u16`/`u32`/`f32`/...) and of the
-standard math types (`Vector2f`, `Vector3f`, `Vector4f`, `Quaternion`,
-`ColorBGRA`) expose a `.view()` method returning a JS TypedArray
-aliased to the WASM heap — **no copy**, mutations write through.
+Every failure throws a `WhiteoutError`: a `ParseError` from a parse that
+produced nothing, a `WriteError` from a write that could not, an
+`OpenError` from an archive that would not open. `issues` holds what the
+library reported. A parse that succeeds with warnings returns the model;
+pass `{ strict: true }` to make warnings fail it too.
 
 ```js
-// Primitive vector → 1D TypedArray of length N
-const keys = track.keys;                  // EmbindBufferVector<number, Float32Array>
-const view = keys.view();                 // Float32Array(N), aliased to heap
-view[1] = 99.0;                           // writes through to C++
-keys.delete();
+import { Whiteout, ParseError } from "whiteout-wasm";
 
-// Math-struct vector → flat TypedArray of length N * components
-const pivots = model.pivotPoints;         // EmbindBufferVector<Vector3f, Float32Array>
-const v = pivots.view();                  // Float32Array(N*3) laid out [x0,y0,z0,x1,...]
-const x1 = v[1*3 + 0], y1 = v[1*3 + 1], z1 = v[1*3 + 2];
-pivots.delete();
+const whiteout = await Whiteout();
+try {
+    whiteout.mdx.parse(new Uint8Array([1, 2, 3, 4]));
+} catch (e) {
+    if (!(e instanceof ParseError)) throw e;
+    console.log(e.message, e.issues);
+}
 ```
 
-Element → TypedArray mapping:
+A lookup whose miss is normal (an MPQ `readFile` of a name that is not
+there) returns `null` instead.
 
-| C++ element                             | JS TypedArray   |
-|-----------------------------------------|-----------------|
-| `u8`, `ColorBGRA`                       | `Uint8Array`    |
-| `u16`                                   | `Uint16Array`   |
-| `u32`                                   | `Uint32Array`   |
-| `i8`/`i16`/`i32`                        | `Int8/16/32Array` |
-| `f32`, `Vector2f`/`3f`/`4f`, `Quaternion` | `Float32Array` |
-| `f64`                                   | `Float64Array`  |
+## Numbers, tracks and math types
 
-**Caveat — same as `Texture.data()`:** any `push_back`/`resize`/heap-
-growing WASM call may invalidate the view. Re-call `.view()` after
-mutation, or `new Float32Array(view)` to copy out.
-
-## Math types pass as plain JS objects
-
-`Vector2f`, `Vector3f`, `Vector4f`, `Quaternion`, and `mdx.Extent` are
-bound as Embind `value_object` — read and write them as plain
-`{x, y, z, ...}` literals; no `.delete()` required.
+A run of numbers is a typed array: `Float32Array` for floats and the math
+types (flat, `x, y, z` per `Vector3f`, four per `Quaternion`),
+`Uint32Array` and friends for integers. Plain arrays go in too. Math
+values are plain `{x, y, z, ...}` literals; `vec2` / `vec3` / `vec4` /
+`quat` spell them.
 
 ```js
-model.modelExtent = {
-    boundsRadius: 42,
-    minimum: { x: -1, y: -2, z: -3 },
-    maximum: { x:  4, y:  5, z:  6 },
-};
-const pivot = model.pivotPoints.get(0);   // {x, y, z} — no .delete()
-console.log(pivot.x, pivot.y, pivot.z);
-```
+import { Whiteout } from "whiteout-wasm";
 
-The facade exposes `vec2`/`vec3`/`vec4`/`quat` as terse factories:
-
-```js
+const whiteout = await Whiteout();
+const model = whiteout.mdx.Model();
 model.modelExtent = {
     boundsRadius: 42,
     minimum: whiteout.vec3(-1, -2, -3),
-    maximum: whiteout.vec3( 4,  5,  6),
+    maximum: whiteout.vec3(4, 5, 6),
 };
-const q = whiteout.quat(0, 0, 0, 1);   // identity rotation
+
+// A track's key count is explicit; Hermite and Bezier keys hold three
+// values per key (value, in tangent, out tangent).
+const rotation = whiteout.mdx.TrackQuaternion();
+rotation.keyCount = 1;
+rotation.timestamps = [0];
+rotation.keys = new Float32Array([0, 0, 0, 1]);   // identity
+console.log(rotation.keys instanceof Float32Array);
 ```
 
-## Iterating vector fields
+The `0xFFFFFFFF` sentinels are named on each format namespace:
+`whiteout.mdx.NoParent`, `whiteout.mdx.MultipleGeosets`,
+`whiteout.mdx.NoGlobalSequence`.
 
-Every vector field supports `for (const x of vec)`:
+## MPQ in memory
 
 ```js
-for (const bone of model.bones) {
-    console.log(bone.node.name);
+import { Whiteout } from "whiteout-wasm";
+
+const whiteout = await Whiteout();
+const storage = whiteout.mpq.Storage.create(whiteout.mpq.CreateOptions());
+try {
+    const script = new TextEncoder().encode("function main takes nothing returns nothing\nendfunction\n");
+    storage.writeFile("war3map.j", script, whiteout.mpq.WriteOptions());
+    console.log(storage.readFile("war3map.j").length);   // a Uint8Array
+    console.log(storage.readFile("absent.txt"));         // null
+} finally {
+    storage.delete();
 }
 ```
-
-The iterator yields **copies** (Embind semantics). Mutating the loop
-variable does NOT write back — use `vec.set(i, value)` or the
-read-modify-write pattern below.
-
-## Combining flag enums
-
-Embind enums wrap their numeric value behind `.value`; bitwise operators on
-the wrappers yield `NaN`. Use the `flags()` helper:
-
-```js
-node.flags = whiteout.flags(
-    whiteout.mdx.NodeFlag.Bone,
-    whiteout.mdx.NodeFlag.Billboarded,
-);
-```
-
-## Sentinel constants
-
-The `0xFFFFFFFF` "no parent" / "multiple geosets" / "no global sequence"
-sentinels are exposed by name on each format namespace:
-
-```js
-whiteout.mdx.NoParent           // === 0xFFFFFFFF
-whiteout.mdx.MultipleGeosets    // === 0xFFFFFFFF
-whiteout.mdx.NoGlobalSequence   // === 0xFFFFFFFF
-```
-
-## Mutating model fields (read-modify-write)
-
-Embind class properties — `std::vector<T>`, `std::string`, nested class
-structs — return COPIES on read and assign by value on write. To mutate a
-vector field in place, use the read-modify-write pattern:
-
-```js
-// Wrong — mutates a copy that's then discarded:
-model.sequences.push_back(seq);          // BUG: model.sequences unchanged
-
-// Right — read, mutate, write back:
-const seqs = model.sequences;
-seqs.push_back(seq);
-model.sequences = seqs;
-seqs.delete();
-```
-
-A handy helper:
-
-```js
-function withField(obj, name, mutate) {
-    const v = obj[name];
-    try { mutate(v); obj[name] = v; } finally { v.delete(); }
-}
-
-withField(model, "sequences", (seqs) => seqs.push_back(seq));
-```
-
-This applies recursively to nested vectors (e.g. `material.layers`).
-
-## Animation tracks
-
-`mdx.Track*` types require `keyCount` to be set explicitly when building
-from JS — the writer reads `keyCount` to know how many entries to
-serialize, not `timestamps.size()`. For non-smooth interpolation
-`keyCount === timestamps.length`; for Hermite/Bezier the `keys` vector
-holds `keyCount * 3` entries (value, inTangent, outTangent).
 
 ## What's not included
 
-- CASC / MPQ archive reading
-- HTTP / CDN fetching
+- CASC archives, and HTTP / CDN fetching (`whiteout-node` has CASC)
 - Multithreading (BC7 encode is single-threaded; slow but correct)
 - Disk-based BLP0 sibling-mip files
 

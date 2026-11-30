@@ -22,6 +22,8 @@
 // Must be included before the EMSCRIPTEN_BINDINGS block so the BindingType
 // specialisation is in scope when the binding macros instantiate.
 #include "optional_marshal.h"
+// f16 / unorm / snorm / fixed_point cross as numbers.
+#include "scalar_marshal.h"
 
 #include <whiteout/vector_types.h>
 #include <whiteout/models/m3/types.h>
@@ -37,6 +39,10 @@
 #include <whiteout/models/m3/parser.h>
 #include <whiteout/models/m3/writer.h>
 #include <whiteout/interfaces.h>
+
+#include "enum_marshal.h"
+// Data classes cross by value: wire.h.
+#include "m3_data.h"
 
 
 namespace {
@@ -58,1746 +64,552 @@ void vecToArray(std::array<T, N>& a, const std::vector<T>& v) {
 
 } // namespace
 
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::m3::VertexFormatFlag)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::m3::MaterialType)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::m3::LightType)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::m3::PhysicsShapeType)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::m3::HitTestShapeType)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::m3::EmitterShape)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::m3::ParticleInstanceType)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::m3::ForceType)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::m3::ForceShape)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::m3::RibbonType)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::m3::ProjectionType)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::m3::VolumeType)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::m3::InterpolationMode)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::m3::ModelFlag)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::m3::SequenceFlag)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::m3::BillboardType)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::m3::BoneFlag)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::m3::RegionFlag)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::m3::MaterialAdditionalFlag)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::m3::MaterialFlag)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::m3::TextureLayerFlag)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::m3::BlendMode)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::m3::MaterialClass)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::m3::LayerBlendOp)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::m3::UVMappingMode)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::m3::ColorChannelSelect)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::m3::SpecularMode)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::m3::FresnelMode)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::m3::ReflectionMaterialFlag)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::m3::VolumeNoiseMaterialFlag)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::m3::VolumeFalloffType)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::m3::VolumeNoiseCameraMode)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::m3::LightFlag)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::m3::ParticleFlag)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::m3::ParticleAdditionalFlag)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::m3::ParticleRotationFlag)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::m3::RibbonFlag)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::m3::RibbonAdditionalFlag)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::m3::ProjectorFlag)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::m3::ForceFlag)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::m3::RigidBodyFlag)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::m3::MaterialShaderType)
+
 EMSCRIPTEN_BINDINGS(m3) {
     using namespace emscripten;
 
     // ── Enums ────────────────────────────────────────────────────────────
-    enum_<whiteout::m3::VertexFormatFlag>("M3VertexFormatFlag")
-        .value("None", whiteout::m3::VertexFormatFlag::None)
-        .value("VertexColor", whiteout::m3::VertexFormatFlag::VertexColor)
-        .value("UV1", whiteout::m3::VertexFormatFlag::UV1)
-        .value("UV2", whiteout::m3::VertexFormatFlag::UV2)
-        .value("UV3", whiteout::m3::VertexFormatFlag::UV3)
-        .value("UV4", whiteout::m3::VertexFormatFlag::UV4)
-        .value("UV5", whiteout::m3::VertexFormatFlag::UV5);
-
-    enum_<whiteout::m3::MaterialType>("M3MaterialType")
-        .value("Standard", whiteout::m3::MaterialType::Standard)
-        .value("Displacement", whiteout::m3::MaterialType::Displacement)
-        .value("Composite", whiteout::m3::MaterialType::Composite)
-        .value("Terrain", whiteout::m3::MaterialType::Terrain)
-        .value("Volume", whiteout::m3::MaterialType::Volume)
-        .value("VolumeNoise", whiteout::m3::MaterialType::VolumeNoise)
-        .value("Creep", whiteout::m3::MaterialType::Creep)
-        .value("Hair", whiteout::m3::MaterialType::Hair)
-        .value("SplatTerrainBake", whiteout::m3::MaterialType::SplatTerrainBake)
-        .value("Reflection", whiteout::m3::MaterialType::Reflection)
-        .value("LensFlare", whiteout::m3::MaterialType::LensFlare)
-        .value("DataDriven", whiteout::m3::MaterialType::DataDriven);
-
-    enum_<whiteout::m3::LightType>("M3LightType")
-        .value("Directional", whiteout::m3::LightType::Directional)
-        .value("Omni", whiteout::m3::LightType::Omni)
-        .value("Spot", whiteout::m3::LightType::Spot);
-
-    enum_<whiteout::m3::PhysicsShapeType>("M3PhysicsShapeType")
-        .value("Box", whiteout::m3::PhysicsShapeType::Box)
-        .value("Sphere", whiteout::m3::PhysicsShapeType::Sphere)
-        .value("Capsule", whiteout::m3::PhysicsShapeType::Capsule)
-        .value("Cylinder", whiteout::m3::PhysicsShapeType::Cylinder)
-        .value("ConvexHull", whiteout::m3::PhysicsShapeType::ConvexHull)
-        .value("Mesh", whiteout::m3::PhysicsShapeType::Mesh);
-
-    enum_<whiteout::m3::HitTestShapeType>("M3HitTestShapeType")
-        .value("Box", whiteout::m3::HitTestShapeType::Box)
-        .value("Sphere", whiteout::m3::HitTestShapeType::Sphere)
-        .value("Capsule", whiteout::m3::HitTestShapeType::Capsule)
-        .value("Cylinder", whiteout::m3::HitTestShapeType::Cylinder)
-        .value("Mesh", whiteout::m3::HitTestShapeType::Mesh);
-
-    enum_<whiteout::m3::EmitterShape>("M3EmitterShape")
-        .value("Point", whiteout::m3::EmitterShape::Point)
-        .value("Plane", whiteout::m3::EmitterShape::Plane)
-        .value("Sphere", whiteout::m3::EmitterShape::Sphere)
-        .value("Box", whiteout::m3::EmitterShape::Box)
-        .value("Cylinder", whiteout::m3::EmitterShape::Cylinder)
-        .value("Disc", whiteout::m3::EmitterShape::Disc)
-        .value("Spline", whiteout::m3::EmitterShape::Spline)
-        .value("Mesh", whiteout::m3::EmitterShape::Mesh);
-
-    enum_<whiteout::m3::ParticleInstanceType>("M3ParticleInstanceType")
-        .value("Billboard", whiteout::m3::ParticleInstanceType::Billboard)
-        .value("Tail", whiteout::m3::ParticleInstanceType::Tail)
-        .value("FaceTravelDir", whiteout::m3::ParticleInstanceType::FaceTravelDir)
-        .value("FaceWorldDir", whiteout::m3::ParticleInstanceType::FaceWorldDir)
-        .value("SingleAxis", whiteout::m3::ParticleInstanceType::SingleAxis)
-        .value("TerrainOriented", whiteout::m3::ParticleInstanceType::TerrainOriented)
-        .value("TerrainDirOriented", whiteout::m3::ParticleInstanceType::TerrainDirOriented)
-        .value("EmitterOriented", whiteout::m3::ParticleInstanceType::EmitterOriented)
-        .value("PhysicsOriented", whiteout::m3::ParticleInstanceType::PhysicsOriented)
-        .value("Pinned", whiteout::m3::ParticleInstanceType::Pinned)
-        .value("Trail", whiteout::m3::ParticleInstanceType::Trail);
-
-    enum_<whiteout::m3::ForceType>("M3ForceType")
-        .value("Directional", whiteout::m3::ForceType::Directional)
-        .value("Radial", whiteout::m3::ForceType::Radial)
-        .value("Drag", whiteout::m3::ForceType::Drag)
-        .value("Vortex", whiteout::m3::ForceType::Vortex);
-
-    enum_<whiteout::m3::ForceShape>("M3ForceShape")
-        .value("Sphere", whiteout::m3::ForceShape::Sphere)
-        .value("Cylinder", whiteout::m3::ForceShape::Cylinder)
-        .value("Box", whiteout::m3::ForceShape::Box)
-        .value("Hemisphere", whiteout::m3::ForceShape::Hemisphere)
-        .value("Cone", whiteout::m3::ForceShape::Cone);
-
-    enum_<whiteout::m3::RibbonType>("M3RibbonType")
-        .value("Billboard", whiteout::m3::RibbonType::Billboard)
-        .value("Planar", whiteout::m3::RibbonType::Planar)
-        .value("Cylinder", whiteout::m3::RibbonType::Cylinder)
-        .value("Star", whiteout::m3::RibbonType::Star);
-
-    enum_<whiteout::m3::ProjectionType>("M3ProjectionType")
-        .value("Orthographic", whiteout::m3::ProjectionType::Orthographic)
-        .value("Perspective", whiteout::m3::ProjectionType::Perspective);
-
-    enum_<whiteout::m3::VolumeType>("M3VolumeType")
-        .value("Box", whiteout::m3::VolumeType::Box)
-        .value("Sphere", whiteout::m3::VolumeType::Sphere)
-        .value("Capsule", whiteout::m3::VolumeType::Capsule);
-
-    enum_<whiteout::m3::InterpolationMode>("M3InterpolationMode")
-        .value("Linear", whiteout::m3::InterpolationMode::Linear)
-        .value("LinearSmooth", whiteout::m3::InterpolationMode::LinearSmooth)
-        .value("Bezier", whiteout::m3::InterpolationMode::Bezier)
-        .value("LinearWithHold", whiteout::m3::InterpolationMode::LinearWithHold)
-        .value("BezierWithHold", whiteout::m3::InterpolationMode::BezierWithHold);
-
-    enum_<whiteout::m3::ModelFlag>("M3ModelFlag")
-        .value("None", whiteout::m3::ModelFlag::None)
-        .value("Tangents", whiteout::m3::ModelFlag::Tangents)
-        .value("BonesFixed", whiteout::m3::ModelFlag::BonesFixed)
-        .value("UVDensitiesComputed", whiteout::m3::ModelFlag::UVDensitiesComputed)
-        .value("RelativeBounds", whiteout::m3::ModelFlag::RelativeBounds)
-        .value("SectionBoundsFixed", whiteout::m3::ModelFlag::SectionBoundsFixed)
-        .value("TrackSetsComputed", whiteout::m3::ModelFlag::TrackSetsComputed)
-        .value("TrackCollectionSorted", whiteout::m3::ModelFlag::TrackCollectionSorted)
-        .value("AcceptsSplats", whiteout::m3::ModelFlag::AcceptsSplats)
-        .value("TrackAnimatedBaseFlagValid", whiteout::m3::ModelFlag::TrackAnimatedBaseFlagValid)
-        .value("FileDirty", whiteout::m3::ModelFlag::FileDirty)
-        .value("FowDoNotUseTint", whiteout::m3::ModelFlag::FowDoNotUseTint)
-        .value("InstancedVB", whiteout::m3::ModelFlag::InstancedVB)
-        .value("ForceSampledFOW", whiteout::m3::ModelFlag::ForceSampledFOW)
-        .value("InstancedModel", whiteout::m3::ModelFlag::InstancedModel)
-        .value("NeverUseFOW", whiteout::m3::ModelFlag::NeverUseFOW)
-        .value("BoneAnimatedFlagSolved", whiteout::m3::ModelFlag::BoneAnimatedFlagSolved)
-        .value("AllowLocalLightShadows", whiteout::m3::ModelFlag::AllowLocalLightShadows)
-        .value("AvoidSampledFOW", whiteout::m3::ModelFlag::AvoidSampledFOW);
-
-    enum_<whiteout::m3::SequenceFlag>("M3SequenceFlag")
-        .value("None", whiteout::m3::SequenceFlag::None)
-        .value("NotLooping", whiteout::m3::SequenceFlag::NotLooping)
-        .value("AlwaysGlobal", whiteout::m3::SequenceFlag::AlwaysGlobal)
-        .value("Unknown0x4", whiteout::m3::SequenceFlag::Unknown0x4)
-        .value("GlobalInPreviewer", whiteout::m3::SequenceFlag::GlobalInPreviewer);
-
-    enum_<whiteout::m3::BillboardType>("M3BillboardType")
-        .value("LockWorldX", whiteout::m3::BillboardType::LockWorldX)
-        .value("LockWorldY", whiteout::m3::BillboardType::LockWorldY)
-        .value("LockWorldZ", whiteout::m3::BillboardType::LockWorldZ)
-        .value("LockBoneX", whiteout::m3::BillboardType::LockBoneX)
-        .value("Disabled", whiteout::m3::BillboardType::Disabled)
-        .value("LockBoneY", whiteout::m3::BillboardType::LockBoneY)
-        .value("Full", whiteout::m3::BillboardType::Full);
-
-    enum_<whiteout::m3::BoneFlag>("M3BoneFlag")
-        .value("None", whiteout::m3::BoneFlag::None)
-        .value("InheritTranslation", whiteout::m3::BoneFlag::InheritTranslation)
-        .value("InheritScale", whiteout::m3::BoneFlag::InheritScale)
-        .value("InheritRotation", whiteout::m3::BoneFlag::InheritRotation)
-        .value("Billboard1", whiteout::m3::BoneFlag::Billboard1)
-        .value("Billboard2", whiteout::m3::BoneFlag::Billboard2)
-        .value("Project2D", whiteout::m3::BoneFlag::Project2D)
-        .value("Animated", whiteout::m3::BoneFlag::Animated)
-        .value("InverseKinematics", whiteout::m3::BoneFlag::InverseKinematics)
-        .value("Skinned", whiteout::m3::BoneFlag::Skinned)
-        .value("Real", whiteout::m3::BoneFlag::Real)
-        .value("Batch1", whiteout::m3::BoneFlag::Batch1)
-        .value("Batch2", whiteout::m3::BoneFlag::Batch2);
-
-    enum_<whiteout::m3::RegionFlag>("M3RegionFlag")
-        .value("None", whiteout::m3::RegionFlag::None)
-        .value("Hidden", whiteout::m3::RegionFlag::Hidden)
-        .value("Placeholder", whiteout::m3::RegionFlag::Placeholder)
-        .value("ClothSimulated", whiteout::m3::RegionFlag::ClothSimulated)
-        .value("ClothInfluenced", whiteout::m3::RegionFlag::ClothInfluenced);
-
-    enum_<whiteout::m3::MaterialAdditionalFlag>("M3MaterialAdditionalFlag")
-        .value("None", whiteout::m3::MaterialAdditionalFlag::None)
-        .value("DepthBlendFalloff", whiteout::m3::MaterialAdditionalFlag::DepthBlendFalloff)
-        .value("VertexColor", whiteout::m3::MaterialAdditionalFlag::VertexColor)
-        .value("VertexAlpha", whiteout::m3::MaterialAdditionalFlag::VertexAlpha);
-
-    enum_<whiteout::m3::MaterialFlag>("M3MaterialFlag")
-        .value("None", whiteout::m3::MaterialFlag::None)
-        .value("VertexColor", whiteout::m3::MaterialFlag::VertexColor)
-        .value("VertexAlpha", whiteout::m3::MaterialFlag::VertexAlpha)
-        .value("NormalBlend", whiteout::m3::MaterialFlag::NormalBlend)
-        .value("TwoSided", whiteout::m3::MaterialFlag::TwoSided)
-        .value("Unshaded", whiteout::m3::MaterialFlag::Unshaded)
-        .value("NoShadowsCast", whiteout::m3::MaterialFlag::NoShadowsCast)
-        .value("NoHitTest", whiteout::m3::MaterialFlag::NoHitTest)
-        .value("NoShadowsReceive", whiteout::m3::MaterialFlag::NoShadowsReceive)
-        .value("DepthPrepass", whiteout::m3::MaterialFlag::DepthPrepass)
-        .value("TerrainHDR", whiteout::m3::MaterialFlag::TerrainHDR)
-        .value("SimulateRoughness", whiteout::m3::MaterialFlag::SimulateRoughness)
-        .value("PixelForwardLighting", whiteout::m3::MaterialFlag::PixelForwardLighting)
-        .value("Unfogged", whiteout::m3::MaterialFlag::Unfogged)
-        .value("TransparentShadows", whiteout::m3::MaterialFlag::TransparentShadows)
-        .value("DecalLighting", whiteout::m3::MaterialFlag::DecalLighting)
-        .value("TransparentDepthEffects", whiteout::m3::MaterialFlag::TransparentDepthEffects)
-        .value("TransparentLocalLights", whiteout::m3::MaterialFlag::TransparentLocalLights)
-        .value("DisableSoft", whiteout::m3::MaterialFlag::DisableSoft)
-        .value("DoubleLambert", whiteout::m3::MaterialFlag::DoubleLambert)
-        .value("HairLayerSorting", whiteout::m3::MaterialFlag::HairLayerSorting)
-        .value("AcceptSplats", whiteout::m3::MaterialFlag::AcceptSplats)
-        .value("DecalLowRequired", whiteout::m3::MaterialFlag::DecalLowRequired)
-        .value("EmisLowRequired", whiteout::m3::MaterialFlag::EmisLowRequired)
-        .value("SpecLowRequired", whiteout::m3::MaterialFlag::SpecLowRequired)
-        .value("AcceptSplatsOnly", whiteout::m3::MaterialFlag::AcceptSplatsOnly)
-        .value("BackgroundObject", whiteout::m3::MaterialFlag::BackgroundObject)
-        .value("NormalBlend2", whiteout::m3::MaterialFlag::NormalBlend2)
-        .value("DepthPrepassLowRequired", whiteout::m3::MaterialFlag::DepthPrepassLowRequired)
-        .value("NoHighlighting", whiteout::m3::MaterialFlag::NoHighlighting)
-        .value("ClampOutput", whiteout::m3::MaterialFlag::ClampOutput)
-        .value("GeometryVisible", whiteout::m3::MaterialFlag::GeometryVisible);
-
-    enum_<whiteout::m3::TextureLayerFlag>("M3TextureLayerFlag")
-        .value("None", whiteout::m3::TextureLayerFlag::None)
-        .value("UVWrapX", whiteout::m3::TextureLayerFlag::UVWrapX)
-        .value("UVWrapY", whiteout::m3::TextureLayerFlag::UVWrapY)
-        .value("ColorInvert", whiteout::m3::TextureLayerFlag::ColorInvert)
-        .value("ColorClamp", whiteout::m3::TextureLayerFlag::ColorClamp)
-        .value("ColorAdd", whiteout::m3::TextureLayerFlag::ColorAdd)
-        .value("ColorMultiply", whiteout::m3::TextureLayerFlag::ColorMultiply)
-        .value("ParticleUVFlipbook", whiteout::m3::TextureLayerFlag::ParticleUVFlipbook)
-        .value("Video", whiteout::m3::TextureLayerFlag::Video)
-        .value("Color", whiteout::m3::TextureLayerFlag::Color)
-        .value("ReplaceTextureSource", whiteout::m3::TextureLayerFlag::ReplaceTextureSource)
-        .value("FresnelTransform", whiteout::m3::TextureLayerFlag::FresnelTransform)
-        .value("FresnelNormalize", whiteout::m3::TextureLayerFlag::FresnelNormalize);
-
-    enum_<whiteout::m3::BlendMode>("M3BlendMode")
-        .value("Opaque", whiteout::m3::BlendMode::Opaque)
-        .value("AlphaBlend", whiteout::m3::BlendMode::AlphaBlend)
-        .value("Add", whiteout::m3::BlendMode::Add)
-        .value("AlphaAdd", whiteout::m3::BlendMode::AlphaAdd)
-        .value("Mod", whiteout::m3::BlendMode::Mod)
-        .value("Mod2x", whiteout::m3::BlendMode::Mod2x);
-
-    enum_<whiteout::m3::MaterialClass>("M3MaterialClass")
-        .value("Unit", whiteout::m3::MaterialClass::Unit)
-        .value("Building", whiteout::m3::MaterialClass::Building)
-        .value("Doodad", whiteout::m3::MaterialClass::Doodad)
-        .value("SpecialFX", whiteout::m3::MaterialClass::SpecialFX);
-
-    enum_<whiteout::m3::LayerBlendOp>("M3LayerBlendOp")
-        .value("Mod", whiteout::m3::LayerBlendOp::Mod)
-        .value("Mod2x", whiteout::m3::LayerBlendOp::Mod2x)
-        .value("Add", whiteout::m3::LayerBlendOp::Add)
-        .value("Lerp", whiteout::m3::LayerBlendOp::Lerp)
-        .value("TeamColorEmissiveAdd", whiteout::m3::LayerBlendOp::TeamColorEmissiveAdd)
-        .value("TeamColorDiffuseAdd", whiteout::m3::LayerBlendOp::TeamColorDiffuseAdd)
-        .value("AddNoAlpha", whiteout::m3::LayerBlendOp::AddNoAlpha);
-
-    enum_<whiteout::m3::UVMappingMode>("M3UVMappingMode")
-        .value("ExplicitUV0", whiteout::m3::UVMappingMode::ExplicitUV0)
-        .value("ExplicitUV1", whiteout::m3::UVMappingMode::ExplicitUV1)
-        .value("ReflectCubicEnvio", whiteout::m3::UVMappingMode::ReflectCubicEnvio)
-        .value("ReflectSphericalEnvio", whiteout::m3::UVMappingMode::ReflectSphericalEnvio)
-        .value("PlanarLocalZ", whiteout::m3::UVMappingMode::PlanarLocalZ)
-        .value("PlanarWorldZ", whiteout::m3::UVMappingMode::PlanarWorldZ)
-        .value("ParticleFlipbook", whiteout::m3::UVMappingMode::ParticleFlipbook)
-        .value("CubicEnvio", whiteout::m3::UVMappingMode::CubicEnvio)
-        .value("SphericalEnvio", whiteout::m3::UVMappingMode::SphericalEnvio)
-        .value("ExplicitUV2", whiteout::m3::UVMappingMode::ExplicitUV2)
-        .value("ExplicitUV3", whiteout::m3::UVMappingMode::ExplicitUV3)
-        .value("PlanarLocalX", whiteout::m3::UVMappingMode::PlanarLocalX)
-        .value("PlanarLocalY", whiteout::m3::UVMappingMode::PlanarLocalY)
-        .value("PlanarWorldX", whiteout::m3::UVMappingMode::PlanarWorldX)
-        .value("PlanarWorldY", whiteout::m3::UVMappingMode::PlanarWorldY)
-        .value("ScreenSpace", whiteout::m3::UVMappingMode::ScreenSpace)
-        .value("TriPlanarLocal", whiteout::m3::UVMappingMode::TriPlanarLocal)
-        .value("TriPlanarWorld", whiteout::m3::UVMappingMode::TriPlanarWorld)
-        .value("TriPlanarWorldLocalZ", whiteout::m3::UVMappingMode::TriPlanarWorldLocalZ);
-
-    enum_<whiteout::m3::ColorChannelSelect>("M3ColorChannelSelect")
-        .value("RGB", whiteout::m3::ColorChannelSelect::RGB)
-        .value("RGBA", whiteout::m3::ColorChannelSelect::RGBA)
-        .value("Alpha", whiteout::m3::ColorChannelSelect::Alpha)
-        .value("Red", whiteout::m3::ColorChannelSelect::Red)
-        .value("Green", whiteout::m3::ColorChannelSelect::Green)
-        .value("Blue", whiteout::m3::ColorChannelSelect::Blue);
-
-    enum_<whiteout::m3::SpecularMode>("M3SpecularMode")
-        .value("RGB", whiteout::m3::SpecularMode::RGB)
-        .value("AlphaOnly", whiteout::m3::SpecularMode::AlphaOnly);
-
-    enum_<whiteout::m3::FresnelMode>("M3FresnelMode")
-        .value("None", whiteout::m3::FresnelMode::None)
-        .value("Standard", whiteout::m3::FresnelMode::Standard)
-        .value("Inverted", whiteout::m3::FresnelMode::Inverted);
-
-    enum_<whiteout::m3::ReflectionMaterialFlag>("M3ReflectionMaterialFlag")
-        .value("None", whiteout::m3::ReflectionMaterialFlag::None)
-        .value("UseDisplacement", whiteout::m3::ReflectionMaterialFlag::UseDisplacement)
-        .value("UseStrengthMap", whiteout::m3::ReflectionMaterialFlag::UseStrengthMap)
-        .value("RenderInTransparentPass", whiteout::m3::ReflectionMaterialFlag::RenderInTransparentPass)
-        .value("Blurring", whiteout::m3::ReflectionMaterialFlag::Blurring)
-        .value("UseBlurMask", whiteout::m3::ReflectionMaterialFlag::UseBlurMask);
-
-    enum_<whiteout::m3::VolumeNoiseMaterialFlag>("M3VolumeNoiseMaterialFlag")
-        .value("None", whiteout::m3::VolumeNoiseMaterialFlag::None)
-        .value("DrawAfterTransparency", whiteout::m3::VolumeNoiseMaterialFlag::DrawAfterTransparency);
-
-    enum_<whiteout::m3::VolumeFalloffType>("M3VolumeFalloffType")
-        .value("Linear", whiteout::m3::VolumeFalloffType::Linear)
-        .value("Exponential", whiteout::m3::VolumeFalloffType::Exponential);
-
-    enum_<whiteout::m3::VolumeNoiseCameraMode>("M3VolumeNoiseCameraMode")
-        .value("Outside", whiteout::m3::VolumeNoiseCameraMode::Outside)
-        .value("Inside", whiteout::m3::VolumeNoiseCameraMode::Inside);
-
-    enum_<whiteout::m3::LightFlag>("M3LightFlag")
-        .value("None", whiteout::m3::LightFlag::None)
-        .value("Shadows", whiteout::m3::LightFlag::Shadows)
-        .value("Specular", whiteout::m3::LightFlag::Specular)
-        .value("AmbientOcclusion", whiteout::m3::LightFlag::AmbientOcclusion)
-        .value("LightOpaque", whiteout::m3::LightFlag::LightOpaque)
-        .value("LightTransparent", whiteout::m3::LightFlag::LightTransparent)
-        .value("TeamColor", whiteout::m3::LightFlag::TeamColor);
-
-    enum_<whiteout::m3::ParticleFlag>("M3ParticleFlag")
-        .value("None", whiteout::m3::ParticleFlag::None)
-        .value("Sort", whiteout::m3::ParticleFlag::Sort)
-        .value("CollideTerrain", whiteout::m3::ParticleFlag::CollideTerrain)
-        .value("CollideObjects", whiteout::m3::ParticleFlag::CollideObjects)
-        .value("CollideEmit", whiteout::m3::ParticleFlag::CollideEmit)
-        .value("EmitShapeCutout", whiteout::m3::ParticleFlag::EmitShapeCutout)
-        .value("InheritEmitParams", whiteout::m3::ParticleFlag::InheritEmitParams)
-        .value("InheritParentVelocity", whiteout::m3::ParticleFlag::InheritParentVelocity)
-        .value("SortHeight", whiteout::m3::ParticleFlag::SortHeight)
-        .value("SortReverse", whiteout::m3::ParticleFlag::SortReverse)
-        .value("OldRotationSmooth", whiteout::m3::ParticleFlag::OldRotationSmooth)
-        .value("OldRotationBezier", whiteout::m3::ParticleFlag::OldRotationBezier)
-        .value("OldSizeSmooth", whiteout::m3::ParticleFlag::OldSizeSmooth)
-        .value("OldSizeBezier", whiteout::m3::ParticleFlag::OldSizeBezier)
-        .value("OldColorSmooth", whiteout::m3::ParticleFlag::OldColorSmooth)
-        .value("OldColorBezier", whiteout::m3::ParticleFlag::OldColorBezier)
-        .value("LitParts", whiteout::m3::ParticleFlag::LitParts)
-        .value("RandomFlipbookStart", whiteout::m3::ParticleFlag::RandomFlipbookStart)
-        .value("MultiplyGravityByMass", whiteout::m3::ParticleFlag::MultiplyGravityByMass)
-        .value("ClampTailLength", whiteout::m3::ParticleFlag::ClampTailLength)
-        .value("SpawnTrailingParticles", whiteout::m3::ParticleFlag::SpawnTrailingParticles)
-        .value("FixTailLengthOnCreation", whiteout::m3::ParticleFlag::FixTailLengthOnCreation)
-        .value("UseVertexAlpha", whiteout::m3::ParticleFlag::UseVertexAlpha)
-        .value("ModelParticles", whiteout::m3::ParticleFlag::ModelParticles)
-        .value("SwapYZOnModelParticles", whiteout::m3::ParticleFlag::SwapYZOnModelParticles)
-        .value("ScaleTimeByParent", whiteout::m3::ParticleFlag::ScaleTimeByParent)
-        .value("UseLocalTime", whiteout::m3::ParticleFlag::UseLocalTime)
-        .value("SimulateInit", whiteout::m3::ParticleFlag::SimulateInit)
-        .value("Copy", whiteout::m3::ParticleFlag::Copy)
-        .value("RequiresGpuSim", whiteout::m3::ParticleFlag::RequiresGpuSim)
-        .value("ShaderPerm30", whiteout::m3::ParticleFlag::ShaderPerm30)
-        .value("ForceProceduralPosition", whiteout::m3::ParticleFlag::ForceProceduralPosition);
-
-    enum_<whiteout::m3::ParticleAdditionalFlag>("M3ParticleAdditionalFlag")
-        .value("None", whiteout::m3::ParticleAdditionalFlag::None)
-        .value("EmitSpeedRandomize", whiteout::m3::ParticleAdditionalFlag::EmitSpeedRandomize)
-        .value("LifespanRandomize", whiteout::m3::ParticleAdditionalFlag::LifespanRandomize)
-        .value("MassRandomize", whiteout::m3::ParticleAdditionalFlag::MassRandomize)
-        .value("WorldSpace", whiteout::m3::ParticleAdditionalFlag::WorldSpace);
-
-    enum_<whiteout::m3::ParticleRotationFlag>("M3ParticleRotationFlag")
-        .value("None", whiteout::m3::ParticleRotationFlag::None)
-        .value("RandomUvOffset", whiteout::m3::ParticleRotationFlag::RandomUvOffset)
-        .value("Relative", whiteout::m3::ParticleRotationFlag::Relative)
-        .value("AlwaysSet", whiteout::m3::ParticleRotationFlag::AlwaysSet)
-        .value("FlattenVelocityXY", whiteout::m3::ParticleRotationFlag::FlattenVelocityXY)
-        .value("ScaleCollisionChild", whiteout::m3::ParticleRotationFlag::ScaleCollisionChild)
-        .value("ScaleTrailChild", whiteout::m3::ParticleRotationFlag::ScaleTrailChild)
-        .value("Unknown6", whiteout::m3::ParticleRotationFlag::Unknown6)
-        .value("Unknown7", whiteout::m3::ParticleRotationFlag::Unknown7);
-
-    enum_<whiteout::m3::RibbonFlag>("M3RibbonFlag")
-        .value("None", whiteout::m3::RibbonFlag::None)
-        .value("CollideTerrain", whiteout::m3::RibbonFlag::CollideTerrain)
-        .value("CollideObjects", whiteout::m3::RibbonFlag::CollideObjects)
-        .value("EdgeFalloff", whiteout::m3::RibbonFlag::EdgeFalloff)
-        .value("InheritParentVelocity", whiteout::m3::RibbonFlag::InheritParentVelocity)
-        .value("SmoothSize", whiteout::m3::RibbonFlag::SmoothSize)
-        .value("BezierSmoothSize", whiteout::m3::RibbonFlag::BezierSmoothSize)
-        .value("UseVertexAlpha", whiteout::m3::RibbonFlag::UseVertexAlpha)
-        .value("ScaleTimeByParent", whiteout::m3::RibbonFlag::ScaleTimeByParent)
-        .value("ForceCPUSim", whiteout::m3::RibbonFlag::ForceCPUSim)
-        .value("LocalTime", whiteout::m3::RibbonFlag::LocalTime)
-        .value("SimulateInit", whiteout::m3::RibbonFlag::SimulateInit)
-        .value("UseLengthAndTime", whiteout::m3::RibbonFlag::UseLengthAndTime)
-        .value("AccurateGPUTangents", whiteout::m3::RibbonFlag::AccurateGPUTangents)
-        .value("DualCollision", whiteout::m3::RibbonFlag::DualCollision)
-        .value("SwapYawPitch", whiteout::m3::RibbonFlag::SwapYawPitch);
-
-    enum_<whiteout::m3::RibbonAdditionalFlag>("M3RibbonAdditionalFlag")
-        .value("None", whiteout::m3::RibbonAdditionalFlag::None)
-        .value("SpeedRandomize", whiteout::m3::RibbonAdditionalFlag::SpeedRandomize)
-        .value("LifespanRandomize", whiteout::m3::RibbonAdditionalFlag::LifespanRandomize)
-        .value("MassRandomize", whiteout::m3::RibbonAdditionalFlag::MassRandomize)
-        .value("WorldSpace", whiteout::m3::RibbonAdditionalFlag::WorldSpace);
-
-    enum_<whiteout::m3::ProjectorFlag>("M3ProjectorFlag")
-        .value("None", whiteout::m3::ProjectorFlag::None)
-        .value("Static", whiteout::m3::ProjectorFlag::Static)
-        .value("UnknownFlag0x2", whiteout::m3::ProjectorFlag::UnknownFlag0x2)
-        .value("UnknownFlag0x4", whiteout::m3::ProjectorFlag::UnknownFlag0x4)
-        .value("UnknownFlag0x8", whiteout::m3::ProjectorFlag::UnknownFlag0x8);
-
-    enum_<whiteout::m3::ForceFlag>("M3ForceFlag")
-        .value("None", whiteout::m3::ForceFlag::None)
-        .value("Falloff", whiteout::m3::ForceFlag::Falloff)
-        .value("HeightGradient", whiteout::m3::ForceFlag::HeightGradient)
-        .value("Unbounded", whiteout::m3::ForceFlag::Unbounded)
-        .value("AffectsParticles", whiteout::m3::ForceFlag::AffectsParticles)
-        .value("AffectsBodies", whiteout::m3::ForceFlag::AffectsBodies);
-
-    enum_<whiteout::m3::RigidBodyFlag>("M3RigidBodyFlag")
-        .value("None", whiteout::m3::RigidBodyFlag::None)
-        .value("Collidable", whiteout::m3::RigidBodyFlag::Collidable)
-        .value("Walkable", whiteout::m3::RigidBodyFlag::Walkable)
-        .value("Stackable", whiteout::m3::RigidBodyFlag::Stackable)
-        .value("SimulateCollision", whiteout::m3::RigidBodyFlag::SimulateCollision)
-        .value("IgnoreLocalBodies", whiteout::m3::RigidBodyFlag::IgnoreLocalBodies)
-        .value("AlwaysExists", whiteout::m3::RigidBodyFlag::AlwaysExists)
-        .value("InheritDynamic", whiteout::m3::RigidBodyFlag::InheritDynamic)
-        .value("KeepBoneDriven", whiteout::m3::RigidBodyFlag::KeepBoneDriven)
-        .value("ExemptFromRagdoll", whiteout::m3::RigidBodyFlag::ExemptFromRagdoll)
-        .value("Unknown9", whiteout::m3::RigidBodyFlag::Unknown9);
-
-    enum_<whiteout::m3::MaterialShaderType>("M3MaterialShaderType")
-        .value("Material", whiteout::m3::MaterialShaderType::Material)
-        .value("MaterialMedium", whiteout::m3::MaterialShaderType::MaterialMedium)
-        .value("MaterialSimple", whiteout::m3::MaterialShaderType::MaterialSimple)
-        .value("MaterialParticle", whiteout::m3::MaterialShaderType::MaterialParticle)
-        .value("MaterialSplat", whiteout::m3::MaterialShaderType::MaterialSplat);
-
-    // ── Value-object types (plain JS objects) ────────────────────────────
-    value_object<whiteout::m3::Extent>("M3Extent")
-        .field("min", &whiteout::m3::Extent::min)
-        .field("max", &whiteout::m3::Extent::max)
-        .field("radius", &whiteout::m3::Extent::radius)
-    ;
-
+    constant("M3VertexFormatFlag$None", static_cast<std::underlying_type_t<whiteout::m3::VertexFormatFlag>>(whiteout::m3::VertexFormatFlag::None));
+    constant("M3VertexFormatFlag$VertexColor", static_cast<std::underlying_type_t<whiteout::m3::VertexFormatFlag>>(whiteout::m3::VertexFormatFlag::VertexColor));
+    constant("M3VertexFormatFlag$UV1", static_cast<std::underlying_type_t<whiteout::m3::VertexFormatFlag>>(whiteout::m3::VertexFormatFlag::UV1));
+    constant("M3VertexFormatFlag$UV2", static_cast<std::underlying_type_t<whiteout::m3::VertexFormatFlag>>(whiteout::m3::VertexFormatFlag::UV2));
+    constant("M3VertexFormatFlag$UV3", static_cast<std::underlying_type_t<whiteout::m3::VertexFormatFlag>>(whiteout::m3::VertexFormatFlag::UV3));
+    constant("M3VertexFormatFlag$UV4", static_cast<std::underlying_type_t<whiteout::m3::VertexFormatFlag>>(whiteout::m3::VertexFormatFlag::UV4));
+    constant("M3VertexFormatFlag$UV5", static_cast<std::underlying_type_t<whiteout::m3::VertexFormatFlag>>(whiteout::m3::VertexFormatFlag::UV5));
+    constant("M3MaterialType$Standard", static_cast<std::underlying_type_t<whiteout::m3::MaterialType>>(whiteout::m3::MaterialType::Standard));
+    constant("M3MaterialType$Displacement", static_cast<std::underlying_type_t<whiteout::m3::MaterialType>>(whiteout::m3::MaterialType::Displacement));
+    constant("M3MaterialType$Composite", static_cast<std::underlying_type_t<whiteout::m3::MaterialType>>(whiteout::m3::MaterialType::Composite));
+    constant("M3MaterialType$Terrain", static_cast<std::underlying_type_t<whiteout::m3::MaterialType>>(whiteout::m3::MaterialType::Terrain));
+    constant("M3MaterialType$Volume", static_cast<std::underlying_type_t<whiteout::m3::MaterialType>>(whiteout::m3::MaterialType::Volume));
+    constant("M3MaterialType$VolumeNoise", static_cast<std::underlying_type_t<whiteout::m3::MaterialType>>(whiteout::m3::MaterialType::VolumeNoise));
+    constant("M3MaterialType$Creep", static_cast<std::underlying_type_t<whiteout::m3::MaterialType>>(whiteout::m3::MaterialType::Creep));
+    constant("M3MaterialType$Hair", static_cast<std::underlying_type_t<whiteout::m3::MaterialType>>(whiteout::m3::MaterialType::Hair));
+    constant("M3MaterialType$SplatTerrainBake", static_cast<std::underlying_type_t<whiteout::m3::MaterialType>>(whiteout::m3::MaterialType::SplatTerrainBake));
+    constant("M3MaterialType$Reflection", static_cast<std::underlying_type_t<whiteout::m3::MaterialType>>(whiteout::m3::MaterialType::Reflection));
+    constant("M3MaterialType$LensFlare", static_cast<std::underlying_type_t<whiteout::m3::MaterialType>>(whiteout::m3::MaterialType::LensFlare));
+    constant("M3MaterialType$DataDriven", static_cast<std::underlying_type_t<whiteout::m3::MaterialType>>(whiteout::m3::MaterialType::DataDriven));
+    constant("M3LightType$Directional", static_cast<std::underlying_type_t<whiteout::m3::LightType>>(whiteout::m3::LightType::Directional));
+    constant("M3LightType$Omni", static_cast<std::underlying_type_t<whiteout::m3::LightType>>(whiteout::m3::LightType::Omni));
+    constant("M3LightType$Spot", static_cast<std::underlying_type_t<whiteout::m3::LightType>>(whiteout::m3::LightType::Spot));
+    constant("M3PhysicsShapeType$Box", static_cast<std::underlying_type_t<whiteout::m3::PhysicsShapeType>>(whiteout::m3::PhysicsShapeType::Box));
+    constant("M3PhysicsShapeType$Sphere", static_cast<std::underlying_type_t<whiteout::m3::PhysicsShapeType>>(whiteout::m3::PhysicsShapeType::Sphere));
+    constant("M3PhysicsShapeType$Capsule", static_cast<std::underlying_type_t<whiteout::m3::PhysicsShapeType>>(whiteout::m3::PhysicsShapeType::Capsule));
+    constant("M3PhysicsShapeType$Cylinder", static_cast<std::underlying_type_t<whiteout::m3::PhysicsShapeType>>(whiteout::m3::PhysicsShapeType::Cylinder));
+    constant("M3PhysicsShapeType$ConvexHull", static_cast<std::underlying_type_t<whiteout::m3::PhysicsShapeType>>(whiteout::m3::PhysicsShapeType::ConvexHull));
+    constant("M3PhysicsShapeType$Mesh", static_cast<std::underlying_type_t<whiteout::m3::PhysicsShapeType>>(whiteout::m3::PhysicsShapeType::Mesh));
+    constant("M3HitTestShapeType$Box", static_cast<std::underlying_type_t<whiteout::m3::HitTestShapeType>>(whiteout::m3::HitTestShapeType::Box));
+    constant("M3HitTestShapeType$Sphere", static_cast<std::underlying_type_t<whiteout::m3::HitTestShapeType>>(whiteout::m3::HitTestShapeType::Sphere));
+    constant("M3HitTestShapeType$Capsule", static_cast<std::underlying_type_t<whiteout::m3::HitTestShapeType>>(whiteout::m3::HitTestShapeType::Capsule));
+    constant("M3HitTestShapeType$Cylinder", static_cast<std::underlying_type_t<whiteout::m3::HitTestShapeType>>(whiteout::m3::HitTestShapeType::Cylinder));
+    constant("M3HitTestShapeType$Mesh", static_cast<std::underlying_type_t<whiteout::m3::HitTestShapeType>>(whiteout::m3::HitTestShapeType::Mesh));
+    constant("M3EmitterShape$Point", static_cast<std::underlying_type_t<whiteout::m3::EmitterShape>>(whiteout::m3::EmitterShape::Point));
+    constant("M3EmitterShape$Plane", static_cast<std::underlying_type_t<whiteout::m3::EmitterShape>>(whiteout::m3::EmitterShape::Plane));
+    constant("M3EmitterShape$Sphere", static_cast<std::underlying_type_t<whiteout::m3::EmitterShape>>(whiteout::m3::EmitterShape::Sphere));
+    constant("M3EmitterShape$Box", static_cast<std::underlying_type_t<whiteout::m3::EmitterShape>>(whiteout::m3::EmitterShape::Box));
+    constant("M3EmitterShape$Cylinder", static_cast<std::underlying_type_t<whiteout::m3::EmitterShape>>(whiteout::m3::EmitterShape::Cylinder));
+    constant("M3EmitterShape$Disc", static_cast<std::underlying_type_t<whiteout::m3::EmitterShape>>(whiteout::m3::EmitterShape::Disc));
+    constant("M3EmitterShape$Spline", static_cast<std::underlying_type_t<whiteout::m3::EmitterShape>>(whiteout::m3::EmitterShape::Spline));
+    constant("M3EmitterShape$Mesh", static_cast<std::underlying_type_t<whiteout::m3::EmitterShape>>(whiteout::m3::EmitterShape::Mesh));
+    constant("M3ParticleInstanceType$Billboard", static_cast<std::underlying_type_t<whiteout::m3::ParticleInstanceType>>(whiteout::m3::ParticleInstanceType::Billboard));
+    constant("M3ParticleInstanceType$Tail", static_cast<std::underlying_type_t<whiteout::m3::ParticleInstanceType>>(whiteout::m3::ParticleInstanceType::Tail));
+    constant("M3ParticleInstanceType$FaceTravelDir", static_cast<std::underlying_type_t<whiteout::m3::ParticleInstanceType>>(whiteout::m3::ParticleInstanceType::FaceTravelDir));
+    constant("M3ParticleInstanceType$FaceWorldDir", static_cast<std::underlying_type_t<whiteout::m3::ParticleInstanceType>>(whiteout::m3::ParticleInstanceType::FaceWorldDir));
+    constant("M3ParticleInstanceType$SingleAxis", static_cast<std::underlying_type_t<whiteout::m3::ParticleInstanceType>>(whiteout::m3::ParticleInstanceType::SingleAxis));
+    constant("M3ParticleInstanceType$TerrainOriented", static_cast<std::underlying_type_t<whiteout::m3::ParticleInstanceType>>(whiteout::m3::ParticleInstanceType::TerrainOriented));
+    constant("M3ParticleInstanceType$TerrainDirOriented", static_cast<std::underlying_type_t<whiteout::m3::ParticleInstanceType>>(whiteout::m3::ParticleInstanceType::TerrainDirOriented));
+    constant("M3ParticleInstanceType$EmitterOriented", static_cast<std::underlying_type_t<whiteout::m3::ParticleInstanceType>>(whiteout::m3::ParticleInstanceType::EmitterOriented));
+    constant("M3ParticleInstanceType$PhysicsOriented", static_cast<std::underlying_type_t<whiteout::m3::ParticleInstanceType>>(whiteout::m3::ParticleInstanceType::PhysicsOriented));
+    constant("M3ParticleInstanceType$Pinned", static_cast<std::underlying_type_t<whiteout::m3::ParticleInstanceType>>(whiteout::m3::ParticleInstanceType::Pinned));
+    constant("M3ParticleInstanceType$Trail", static_cast<std::underlying_type_t<whiteout::m3::ParticleInstanceType>>(whiteout::m3::ParticleInstanceType::Trail));
+    constant("M3ForceType$Directional", static_cast<std::underlying_type_t<whiteout::m3::ForceType>>(whiteout::m3::ForceType::Directional));
+    constant("M3ForceType$Radial", static_cast<std::underlying_type_t<whiteout::m3::ForceType>>(whiteout::m3::ForceType::Radial));
+    constant("M3ForceType$Drag", static_cast<std::underlying_type_t<whiteout::m3::ForceType>>(whiteout::m3::ForceType::Drag));
+    constant("M3ForceType$Vortex", static_cast<std::underlying_type_t<whiteout::m3::ForceType>>(whiteout::m3::ForceType::Vortex));
+    constant("M3ForceShape$Sphere", static_cast<std::underlying_type_t<whiteout::m3::ForceShape>>(whiteout::m3::ForceShape::Sphere));
+    constant("M3ForceShape$Cylinder", static_cast<std::underlying_type_t<whiteout::m3::ForceShape>>(whiteout::m3::ForceShape::Cylinder));
+    constant("M3ForceShape$Box", static_cast<std::underlying_type_t<whiteout::m3::ForceShape>>(whiteout::m3::ForceShape::Box));
+    constant("M3ForceShape$Hemisphere", static_cast<std::underlying_type_t<whiteout::m3::ForceShape>>(whiteout::m3::ForceShape::Hemisphere));
+    constant("M3ForceShape$Cone", static_cast<std::underlying_type_t<whiteout::m3::ForceShape>>(whiteout::m3::ForceShape::Cone));
+    constant("M3RibbonType$Billboard", static_cast<std::underlying_type_t<whiteout::m3::RibbonType>>(whiteout::m3::RibbonType::Billboard));
+    constant("M3RibbonType$Planar", static_cast<std::underlying_type_t<whiteout::m3::RibbonType>>(whiteout::m3::RibbonType::Planar));
+    constant("M3RibbonType$Cylinder", static_cast<std::underlying_type_t<whiteout::m3::RibbonType>>(whiteout::m3::RibbonType::Cylinder));
+    constant("M3RibbonType$Star", static_cast<std::underlying_type_t<whiteout::m3::RibbonType>>(whiteout::m3::RibbonType::Star));
+    constant("M3ProjectionType$Orthographic", static_cast<std::underlying_type_t<whiteout::m3::ProjectionType>>(whiteout::m3::ProjectionType::Orthographic));
+    constant("M3ProjectionType$Perspective", static_cast<std::underlying_type_t<whiteout::m3::ProjectionType>>(whiteout::m3::ProjectionType::Perspective));
+    constant("M3VolumeType$Box", static_cast<std::underlying_type_t<whiteout::m3::VolumeType>>(whiteout::m3::VolumeType::Box));
+    constant("M3VolumeType$Sphere", static_cast<std::underlying_type_t<whiteout::m3::VolumeType>>(whiteout::m3::VolumeType::Sphere));
+    constant("M3VolumeType$Capsule", static_cast<std::underlying_type_t<whiteout::m3::VolumeType>>(whiteout::m3::VolumeType::Capsule));
+    constant("M3InterpolationMode$Linear", static_cast<std::underlying_type_t<whiteout::m3::InterpolationMode>>(whiteout::m3::InterpolationMode::Linear));
+    constant("M3InterpolationMode$LinearSmooth", static_cast<std::underlying_type_t<whiteout::m3::InterpolationMode>>(whiteout::m3::InterpolationMode::LinearSmooth));
+    constant("M3InterpolationMode$Bezier", static_cast<std::underlying_type_t<whiteout::m3::InterpolationMode>>(whiteout::m3::InterpolationMode::Bezier));
+    constant("M3InterpolationMode$LinearWithHold", static_cast<std::underlying_type_t<whiteout::m3::InterpolationMode>>(whiteout::m3::InterpolationMode::LinearWithHold));
+    constant("M3InterpolationMode$BezierWithHold", static_cast<std::underlying_type_t<whiteout::m3::InterpolationMode>>(whiteout::m3::InterpolationMode::BezierWithHold));
+    constant("M3ModelFlag$None", static_cast<std::underlying_type_t<whiteout::m3::ModelFlag>>(whiteout::m3::ModelFlag::None));
+    constant("M3ModelFlag$Tangents", static_cast<std::underlying_type_t<whiteout::m3::ModelFlag>>(whiteout::m3::ModelFlag::Tangents));
+    constant("M3ModelFlag$BonesFixed", static_cast<std::underlying_type_t<whiteout::m3::ModelFlag>>(whiteout::m3::ModelFlag::BonesFixed));
+    constant("M3ModelFlag$UVDensitiesComputed", static_cast<std::underlying_type_t<whiteout::m3::ModelFlag>>(whiteout::m3::ModelFlag::UVDensitiesComputed));
+    constant("M3ModelFlag$RelativeBounds", static_cast<std::underlying_type_t<whiteout::m3::ModelFlag>>(whiteout::m3::ModelFlag::RelativeBounds));
+    constant("M3ModelFlag$SectionBoundsFixed", static_cast<std::underlying_type_t<whiteout::m3::ModelFlag>>(whiteout::m3::ModelFlag::SectionBoundsFixed));
+    constant("M3ModelFlag$TrackSetsComputed", static_cast<std::underlying_type_t<whiteout::m3::ModelFlag>>(whiteout::m3::ModelFlag::TrackSetsComputed));
+    constant("M3ModelFlag$TrackCollectionSorted", static_cast<std::underlying_type_t<whiteout::m3::ModelFlag>>(whiteout::m3::ModelFlag::TrackCollectionSorted));
+    constant("M3ModelFlag$AcceptsSplats", static_cast<std::underlying_type_t<whiteout::m3::ModelFlag>>(whiteout::m3::ModelFlag::AcceptsSplats));
+    constant("M3ModelFlag$TrackAnimatedBaseFlagValid", static_cast<std::underlying_type_t<whiteout::m3::ModelFlag>>(whiteout::m3::ModelFlag::TrackAnimatedBaseFlagValid));
+    constant("M3ModelFlag$FileDirty", static_cast<std::underlying_type_t<whiteout::m3::ModelFlag>>(whiteout::m3::ModelFlag::FileDirty));
+    constant("M3ModelFlag$FowDoNotUseTint", static_cast<std::underlying_type_t<whiteout::m3::ModelFlag>>(whiteout::m3::ModelFlag::FowDoNotUseTint));
+    constant("M3ModelFlag$InstancedVB", static_cast<std::underlying_type_t<whiteout::m3::ModelFlag>>(whiteout::m3::ModelFlag::InstancedVB));
+    constant("M3ModelFlag$ForceSampledFOW", static_cast<std::underlying_type_t<whiteout::m3::ModelFlag>>(whiteout::m3::ModelFlag::ForceSampledFOW));
+    constant("M3ModelFlag$InstancedModel", static_cast<std::underlying_type_t<whiteout::m3::ModelFlag>>(whiteout::m3::ModelFlag::InstancedModel));
+    constant("M3ModelFlag$NeverUseFOW", static_cast<std::underlying_type_t<whiteout::m3::ModelFlag>>(whiteout::m3::ModelFlag::NeverUseFOW));
+    constant("M3ModelFlag$BoneAnimatedFlagSolved", static_cast<std::underlying_type_t<whiteout::m3::ModelFlag>>(whiteout::m3::ModelFlag::BoneAnimatedFlagSolved));
+    constant("M3ModelFlag$AllowLocalLightShadows", static_cast<std::underlying_type_t<whiteout::m3::ModelFlag>>(whiteout::m3::ModelFlag::AllowLocalLightShadows));
+    constant("M3ModelFlag$AvoidSampledFOW", static_cast<std::underlying_type_t<whiteout::m3::ModelFlag>>(whiteout::m3::ModelFlag::AvoidSampledFOW));
+    constant("M3SequenceFlag$None", static_cast<std::underlying_type_t<whiteout::m3::SequenceFlag>>(whiteout::m3::SequenceFlag::None));
+    constant("M3SequenceFlag$NotLooping", static_cast<std::underlying_type_t<whiteout::m3::SequenceFlag>>(whiteout::m3::SequenceFlag::NotLooping));
+    constant("M3SequenceFlag$AlwaysGlobal", static_cast<std::underlying_type_t<whiteout::m3::SequenceFlag>>(whiteout::m3::SequenceFlag::AlwaysGlobal));
+    constant("M3SequenceFlag$Unknown0x4", static_cast<std::underlying_type_t<whiteout::m3::SequenceFlag>>(whiteout::m3::SequenceFlag::Unknown0x4));
+    constant("M3SequenceFlag$GlobalInPreviewer", static_cast<std::underlying_type_t<whiteout::m3::SequenceFlag>>(whiteout::m3::SequenceFlag::GlobalInPreviewer));
+    constant("M3BillboardType$LockWorldX", static_cast<std::underlying_type_t<whiteout::m3::BillboardType>>(whiteout::m3::BillboardType::LockWorldX));
+    constant("M3BillboardType$LockWorldY", static_cast<std::underlying_type_t<whiteout::m3::BillboardType>>(whiteout::m3::BillboardType::LockWorldY));
+    constant("M3BillboardType$LockWorldZ", static_cast<std::underlying_type_t<whiteout::m3::BillboardType>>(whiteout::m3::BillboardType::LockWorldZ));
+    constant("M3BillboardType$LockBoneX", static_cast<std::underlying_type_t<whiteout::m3::BillboardType>>(whiteout::m3::BillboardType::LockBoneX));
+    constant("M3BillboardType$Disabled", static_cast<std::underlying_type_t<whiteout::m3::BillboardType>>(whiteout::m3::BillboardType::Disabled));
+    constant("M3BillboardType$LockBoneY", static_cast<std::underlying_type_t<whiteout::m3::BillboardType>>(whiteout::m3::BillboardType::LockBoneY));
+    constant("M3BillboardType$Full", static_cast<std::underlying_type_t<whiteout::m3::BillboardType>>(whiteout::m3::BillboardType::Full));
+    constant("M3BoneFlag$None", static_cast<std::underlying_type_t<whiteout::m3::BoneFlag>>(whiteout::m3::BoneFlag::None));
+    constant("M3BoneFlag$InheritTranslation", static_cast<std::underlying_type_t<whiteout::m3::BoneFlag>>(whiteout::m3::BoneFlag::InheritTranslation));
+    constant("M3BoneFlag$InheritScale", static_cast<std::underlying_type_t<whiteout::m3::BoneFlag>>(whiteout::m3::BoneFlag::InheritScale));
+    constant("M3BoneFlag$InheritRotation", static_cast<std::underlying_type_t<whiteout::m3::BoneFlag>>(whiteout::m3::BoneFlag::InheritRotation));
+    constant("M3BoneFlag$Billboard1", static_cast<std::underlying_type_t<whiteout::m3::BoneFlag>>(whiteout::m3::BoneFlag::Billboard1));
+    constant("M3BoneFlag$Billboard2", static_cast<std::underlying_type_t<whiteout::m3::BoneFlag>>(whiteout::m3::BoneFlag::Billboard2));
+    constant("M3BoneFlag$Project2D", static_cast<std::underlying_type_t<whiteout::m3::BoneFlag>>(whiteout::m3::BoneFlag::Project2D));
+    constant("M3BoneFlag$Animated", static_cast<std::underlying_type_t<whiteout::m3::BoneFlag>>(whiteout::m3::BoneFlag::Animated));
+    constant("M3BoneFlag$InverseKinematics", static_cast<std::underlying_type_t<whiteout::m3::BoneFlag>>(whiteout::m3::BoneFlag::InverseKinematics));
+    constant("M3BoneFlag$Skinned", static_cast<std::underlying_type_t<whiteout::m3::BoneFlag>>(whiteout::m3::BoneFlag::Skinned));
+    constant("M3BoneFlag$Real", static_cast<std::underlying_type_t<whiteout::m3::BoneFlag>>(whiteout::m3::BoneFlag::Real));
+    constant("M3BoneFlag$Batch1", static_cast<std::underlying_type_t<whiteout::m3::BoneFlag>>(whiteout::m3::BoneFlag::Batch1));
+    constant("M3BoneFlag$Batch2", static_cast<std::underlying_type_t<whiteout::m3::BoneFlag>>(whiteout::m3::BoneFlag::Batch2));
+    constant("M3RegionFlag$None", static_cast<std::underlying_type_t<whiteout::m3::RegionFlag>>(whiteout::m3::RegionFlag::None));
+    constant("M3RegionFlag$Hidden", static_cast<std::underlying_type_t<whiteout::m3::RegionFlag>>(whiteout::m3::RegionFlag::Hidden));
+    constant("M3RegionFlag$Placeholder", static_cast<std::underlying_type_t<whiteout::m3::RegionFlag>>(whiteout::m3::RegionFlag::Placeholder));
+    constant("M3RegionFlag$ClothSimulated", static_cast<std::underlying_type_t<whiteout::m3::RegionFlag>>(whiteout::m3::RegionFlag::ClothSimulated));
+    constant("M3RegionFlag$ClothInfluenced", static_cast<std::underlying_type_t<whiteout::m3::RegionFlag>>(whiteout::m3::RegionFlag::ClothInfluenced));
+    constant("M3MaterialAdditionalFlag$None", static_cast<std::underlying_type_t<whiteout::m3::MaterialAdditionalFlag>>(whiteout::m3::MaterialAdditionalFlag::None));
+    constant("M3MaterialAdditionalFlag$DepthBlendFalloff", static_cast<std::underlying_type_t<whiteout::m3::MaterialAdditionalFlag>>(whiteout::m3::MaterialAdditionalFlag::DepthBlendFalloff));
+    constant("M3MaterialAdditionalFlag$VertexColor", static_cast<std::underlying_type_t<whiteout::m3::MaterialAdditionalFlag>>(whiteout::m3::MaterialAdditionalFlag::VertexColor));
+    constant("M3MaterialAdditionalFlag$VertexAlpha", static_cast<std::underlying_type_t<whiteout::m3::MaterialAdditionalFlag>>(whiteout::m3::MaterialAdditionalFlag::VertexAlpha));
+    constant("M3MaterialFlag$None", static_cast<std::underlying_type_t<whiteout::m3::MaterialFlag>>(whiteout::m3::MaterialFlag::None));
+    constant("M3MaterialFlag$VertexColor", static_cast<std::underlying_type_t<whiteout::m3::MaterialFlag>>(whiteout::m3::MaterialFlag::VertexColor));
+    constant("M3MaterialFlag$VertexAlpha", static_cast<std::underlying_type_t<whiteout::m3::MaterialFlag>>(whiteout::m3::MaterialFlag::VertexAlpha));
+    constant("M3MaterialFlag$NormalBlend", static_cast<std::underlying_type_t<whiteout::m3::MaterialFlag>>(whiteout::m3::MaterialFlag::NormalBlend));
+    constant("M3MaterialFlag$TwoSided", static_cast<std::underlying_type_t<whiteout::m3::MaterialFlag>>(whiteout::m3::MaterialFlag::TwoSided));
+    constant("M3MaterialFlag$Unshaded", static_cast<std::underlying_type_t<whiteout::m3::MaterialFlag>>(whiteout::m3::MaterialFlag::Unshaded));
+    constant("M3MaterialFlag$NoShadowsCast", static_cast<std::underlying_type_t<whiteout::m3::MaterialFlag>>(whiteout::m3::MaterialFlag::NoShadowsCast));
+    constant("M3MaterialFlag$NoHitTest", static_cast<std::underlying_type_t<whiteout::m3::MaterialFlag>>(whiteout::m3::MaterialFlag::NoHitTest));
+    constant("M3MaterialFlag$NoShadowsReceive", static_cast<std::underlying_type_t<whiteout::m3::MaterialFlag>>(whiteout::m3::MaterialFlag::NoShadowsReceive));
+    constant("M3MaterialFlag$DepthPrepass", static_cast<std::underlying_type_t<whiteout::m3::MaterialFlag>>(whiteout::m3::MaterialFlag::DepthPrepass));
+    constant("M3MaterialFlag$TerrainHDR", static_cast<std::underlying_type_t<whiteout::m3::MaterialFlag>>(whiteout::m3::MaterialFlag::TerrainHDR));
+    constant("M3MaterialFlag$SimulateRoughness", static_cast<std::underlying_type_t<whiteout::m3::MaterialFlag>>(whiteout::m3::MaterialFlag::SimulateRoughness));
+    constant("M3MaterialFlag$PixelForwardLighting", static_cast<std::underlying_type_t<whiteout::m3::MaterialFlag>>(whiteout::m3::MaterialFlag::PixelForwardLighting));
+    constant("M3MaterialFlag$Unfogged", static_cast<std::underlying_type_t<whiteout::m3::MaterialFlag>>(whiteout::m3::MaterialFlag::Unfogged));
+    constant("M3MaterialFlag$TransparentShadows", static_cast<std::underlying_type_t<whiteout::m3::MaterialFlag>>(whiteout::m3::MaterialFlag::TransparentShadows));
+    constant("M3MaterialFlag$DecalLighting", static_cast<std::underlying_type_t<whiteout::m3::MaterialFlag>>(whiteout::m3::MaterialFlag::DecalLighting));
+    constant("M3MaterialFlag$TransparentDepthEffects", static_cast<std::underlying_type_t<whiteout::m3::MaterialFlag>>(whiteout::m3::MaterialFlag::TransparentDepthEffects));
+    constant("M3MaterialFlag$TransparentLocalLights", static_cast<std::underlying_type_t<whiteout::m3::MaterialFlag>>(whiteout::m3::MaterialFlag::TransparentLocalLights));
+    constant("M3MaterialFlag$DisableSoft", static_cast<std::underlying_type_t<whiteout::m3::MaterialFlag>>(whiteout::m3::MaterialFlag::DisableSoft));
+    constant("M3MaterialFlag$DoubleLambert", static_cast<std::underlying_type_t<whiteout::m3::MaterialFlag>>(whiteout::m3::MaterialFlag::DoubleLambert));
+    constant("M3MaterialFlag$HairLayerSorting", static_cast<std::underlying_type_t<whiteout::m3::MaterialFlag>>(whiteout::m3::MaterialFlag::HairLayerSorting));
+    constant("M3MaterialFlag$AcceptSplats", static_cast<std::underlying_type_t<whiteout::m3::MaterialFlag>>(whiteout::m3::MaterialFlag::AcceptSplats));
+    constant("M3MaterialFlag$DecalLowRequired", static_cast<std::underlying_type_t<whiteout::m3::MaterialFlag>>(whiteout::m3::MaterialFlag::DecalLowRequired));
+    constant("M3MaterialFlag$EmisLowRequired", static_cast<std::underlying_type_t<whiteout::m3::MaterialFlag>>(whiteout::m3::MaterialFlag::EmisLowRequired));
+    constant("M3MaterialFlag$SpecLowRequired", static_cast<std::underlying_type_t<whiteout::m3::MaterialFlag>>(whiteout::m3::MaterialFlag::SpecLowRequired));
+    constant("M3MaterialFlag$AcceptSplatsOnly", static_cast<std::underlying_type_t<whiteout::m3::MaterialFlag>>(whiteout::m3::MaterialFlag::AcceptSplatsOnly));
+    constant("M3MaterialFlag$BackgroundObject", static_cast<std::underlying_type_t<whiteout::m3::MaterialFlag>>(whiteout::m3::MaterialFlag::BackgroundObject));
+    constant("M3MaterialFlag$NormalBlend2", static_cast<std::underlying_type_t<whiteout::m3::MaterialFlag>>(whiteout::m3::MaterialFlag::NormalBlend2));
+    constant("M3MaterialFlag$DepthPrepassLowRequired", static_cast<std::underlying_type_t<whiteout::m3::MaterialFlag>>(whiteout::m3::MaterialFlag::DepthPrepassLowRequired));
+    constant("M3MaterialFlag$NoHighlighting", static_cast<std::underlying_type_t<whiteout::m3::MaterialFlag>>(whiteout::m3::MaterialFlag::NoHighlighting));
+    constant("M3MaterialFlag$ClampOutput", static_cast<std::underlying_type_t<whiteout::m3::MaterialFlag>>(whiteout::m3::MaterialFlag::ClampOutput));
+    constant("M3MaterialFlag$GeometryVisible", static_cast<std::underlying_type_t<whiteout::m3::MaterialFlag>>(whiteout::m3::MaterialFlag::GeometryVisible));
+    constant("M3TextureLayerFlag$None", static_cast<std::underlying_type_t<whiteout::m3::TextureLayerFlag>>(whiteout::m3::TextureLayerFlag::None));
+    constant("M3TextureLayerFlag$UVWrapX", static_cast<std::underlying_type_t<whiteout::m3::TextureLayerFlag>>(whiteout::m3::TextureLayerFlag::UVWrapX));
+    constant("M3TextureLayerFlag$UVWrapY", static_cast<std::underlying_type_t<whiteout::m3::TextureLayerFlag>>(whiteout::m3::TextureLayerFlag::UVWrapY));
+    constant("M3TextureLayerFlag$ColorInvert", static_cast<std::underlying_type_t<whiteout::m3::TextureLayerFlag>>(whiteout::m3::TextureLayerFlag::ColorInvert));
+    constant("M3TextureLayerFlag$ColorClamp", static_cast<std::underlying_type_t<whiteout::m3::TextureLayerFlag>>(whiteout::m3::TextureLayerFlag::ColorClamp));
+    constant("M3TextureLayerFlag$ColorAdd", static_cast<std::underlying_type_t<whiteout::m3::TextureLayerFlag>>(whiteout::m3::TextureLayerFlag::ColorAdd));
+    constant("M3TextureLayerFlag$ColorMultiply", static_cast<std::underlying_type_t<whiteout::m3::TextureLayerFlag>>(whiteout::m3::TextureLayerFlag::ColorMultiply));
+    constant("M3TextureLayerFlag$ParticleUVFlipbook", static_cast<std::underlying_type_t<whiteout::m3::TextureLayerFlag>>(whiteout::m3::TextureLayerFlag::ParticleUVFlipbook));
+    constant("M3TextureLayerFlag$Video", static_cast<std::underlying_type_t<whiteout::m3::TextureLayerFlag>>(whiteout::m3::TextureLayerFlag::Video));
+    constant("M3TextureLayerFlag$Color", static_cast<std::underlying_type_t<whiteout::m3::TextureLayerFlag>>(whiteout::m3::TextureLayerFlag::Color));
+    constant("M3TextureLayerFlag$ReplaceTextureSource", static_cast<std::underlying_type_t<whiteout::m3::TextureLayerFlag>>(whiteout::m3::TextureLayerFlag::ReplaceTextureSource));
+    constant("M3TextureLayerFlag$FresnelTransform", static_cast<std::underlying_type_t<whiteout::m3::TextureLayerFlag>>(whiteout::m3::TextureLayerFlag::FresnelTransform));
+    constant("M3TextureLayerFlag$FresnelNormalize", static_cast<std::underlying_type_t<whiteout::m3::TextureLayerFlag>>(whiteout::m3::TextureLayerFlag::FresnelNormalize));
+    constant("M3BlendMode$Opaque", static_cast<std::underlying_type_t<whiteout::m3::BlendMode>>(whiteout::m3::BlendMode::Opaque));
+    constant("M3BlendMode$AlphaBlend", static_cast<std::underlying_type_t<whiteout::m3::BlendMode>>(whiteout::m3::BlendMode::AlphaBlend));
+    constant("M3BlendMode$Add", static_cast<std::underlying_type_t<whiteout::m3::BlendMode>>(whiteout::m3::BlendMode::Add));
+    constant("M3BlendMode$AlphaAdd", static_cast<std::underlying_type_t<whiteout::m3::BlendMode>>(whiteout::m3::BlendMode::AlphaAdd));
+    constant("M3BlendMode$Mod", static_cast<std::underlying_type_t<whiteout::m3::BlendMode>>(whiteout::m3::BlendMode::Mod));
+    constant("M3BlendMode$Mod2x", static_cast<std::underlying_type_t<whiteout::m3::BlendMode>>(whiteout::m3::BlendMode::Mod2x));
+    constant("M3MaterialClass$Unit", static_cast<std::underlying_type_t<whiteout::m3::MaterialClass>>(whiteout::m3::MaterialClass::Unit));
+    constant("M3MaterialClass$Building", static_cast<std::underlying_type_t<whiteout::m3::MaterialClass>>(whiteout::m3::MaterialClass::Building));
+    constant("M3MaterialClass$Doodad", static_cast<std::underlying_type_t<whiteout::m3::MaterialClass>>(whiteout::m3::MaterialClass::Doodad));
+    constant("M3MaterialClass$SpecialFX", static_cast<std::underlying_type_t<whiteout::m3::MaterialClass>>(whiteout::m3::MaterialClass::SpecialFX));
+    constant("M3LayerBlendOp$Mod", static_cast<std::underlying_type_t<whiteout::m3::LayerBlendOp>>(whiteout::m3::LayerBlendOp::Mod));
+    constant("M3LayerBlendOp$Mod2x", static_cast<std::underlying_type_t<whiteout::m3::LayerBlendOp>>(whiteout::m3::LayerBlendOp::Mod2x));
+    constant("M3LayerBlendOp$Add", static_cast<std::underlying_type_t<whiteout::m3::LayerBlendOp>>(whiteout::m3::LayerBlendOp::Add));
+    constant("M3LayerBlendOp$Lerp", static_cast<std::underlying_type_t<whiteout::m3::LayerBlendOp>>(whiteout::m3::LayerBlendOp::Lerp));
+    constant("M3LayerBlendOp$TeamColorEmissiveAdd", static_cast<std::underlying_type_t<whiteout::m3::LayerBlendOp>>(whiteout::m3::LayerBlendOp::TeamColorEmissiveAdd));
+    constant("M3LayerBlendOp$TeamColorDiffuseAdd", static_cast<std::underlying_type_t<whiteout::m3::LayerBlendOp>>(whiteout::m3::LayerBlendOp::TeamColorDiffuseAdd));
+    constant("M3LayerBlendOp$AddNoAlpha", static_cast<std::underlying_type_t<whiteout::m3::LayerBlendOp>>(whiteout::m3::LayerBlendOp::AddNoAlpha));
+    constant("M3UVMappingMode$ExplicitUV0", static_cast<std::underlying_type_t<whiteout::m3::UVMappingMode>>(whiteout::m3::UVMappingMode::ExplicitUV0));
+    constant("M3UVMappingMode$ExplicitUV1", static_cast<std::underlying_type_t<whiteout::m3::UVMappingMode>>(whiteout::m3::UVMappingMode::ExplicitUV1));
+    constant("M3UVMappingMode$ReflectCubicEnvio", static_cast<std::underlying_type_t<whiteout::m3::UVMappingMode>>(whiteout::m3::UVMappingMode::ReflectCubicEnvio));
+    constant("M3UVMappingMode$ReflectSphericalEnvio", static_cast<std::underlying_type_t<whiteout::m3::UVMappingMode>>(whiteout::m3::UVMappingMode::ReflectSphericalEnvio));
+    constant("M3UVMappingMode$PlanarLocalZ", static_cast<std::underlying_type_t<whiteout::m3::UVMappingMode>>(whiteout::m3::UVMappingMode::PlanarLocalZ));
+    constant("M3UVMappingMode$PlanarWorldZ", static_cast<std::underlying_type_t<whiteout::m3::UVMappingMode>>(whiteout::m3::UVMappingMode::PlanarWorldZ));
+    constant("M3UVMappingMode$ParticleFlipbook", static_cast<std::underlying_type_t<whiteout::m3::UVMappingMode>>(whiteout::m3::UVMappingMode::ParticleFlipbook));
+    constant("M3UVMappingMode$CubicEnvio", static_cast<std::underlying_type_t<whiteout::m3::UVMappingMode>>(whiteout::m3::UVMappingMode::CubicEnvio));
+    constant("M3UVMappingMode$SphericalEnvio", static_cast<std::underlying_type_t<whiteout::m3::UVMappingMode>>(whiteout::m3::UVMappingMode::SphericalEnvio));
+    constant("M3UVMappingMode$ExplicitUV2", static_cast<std::underlying_type_t<whiteout::m3::UVMappingMode>>(whiteout::m3::UVMappingMode::ExplicitUV2));
+    constant("M3UVMappingMode$ExplicitUV3", static_cast<std::underlying_type_t<whiteout::m3::UVMappingMode>>(whiteout::m3::UVMappingMode::ExplicitUV3));
+    constant("M3UVMappingMode$PlanarLocalX", static_cast<std::underlying_type_t<whiteout::m3::UVMappingMode>>(whiteout::m3::UVMappingMode::PlanarLocalX));
+    constant("M3UVMappingMode$PlanarLocalY", static_cast<std::underlying_type_t<whiteout::m3::UVMappingMode>>(whiteout::m3::UVMappingMode::PlanarLocalY));
+    constant("M3UVMappingMode$PlanarWorldX", static_cast<std::underlying_type_t<whiteout::m3::UVMappingMode>>(whiteout::m3::UVMappingMode::PlanarWorldX));
+    constant("M3UVMappingMode$PlanarWorldY", static_cast<std::underlying_type_t<whiteout::m3::UVMappingMode>>(whiteout::m3::UVMappingMode::PlanarWorldY));
+    constant("M3UVMappingMode$ScreenSpace", static_cast<std::underlying_type_t<whiteout::m3::UVMappingMode>>(whiteout::m3::UVMappingMode::ScreenSpace));
+    constant("M3UVMappingMode$TriPlanarLocal", static_cast<std::underlying_type_t<whiteout::m3::UVMappingMode>>(whiteout::m3::UVMappingMode::TriPlanarLocal));
+    constant("M3UVMappingMode$TriPlanarWorld", static_cast<std::underlying_type_t<whiteout::m3::UVMappingMode>>(whiteout::m3::UVMappingMode::TriPlanarWorld));
+    constant("M3UVMappingMode$TriPlanarWorldLocalZ", static_cast<std::underlying_type_t<whiteout::m3::UVMappingMode>>(whiteout::m3::UVMappingMode::TriPlanarWorldLocalZ));
+    constant("M3ColorChannelSelect$RGB", static_cast<std::underlying_type_t<whiteout::m3::ColorChannelSelect>>(whiteout::m3::ColorChannelSelect::RGB));
+    constant("M3ColorChannelSelect$RGBA", static_cast<std::underlying_type_t<whiteout::m3::ColorChannelSelect>>(whiteout::m3::ColorChannelSelect::RGBA));
+    constant("M3ColorChannelSelect$Alpha", static_cast<std::underlying_type_t<whiteout::m3::ColorChannelSelect>>(whiteout::m3::ColorChannelSelect::Alpha));
+    constant("M3ColorChannelSelect$Red", static_cast<std::underlying_type_t<whiteout::m3::ColorChannelSelect>>(whiteout::m3::ColorChannelSelect::Red));
+    constant("M3ColorChannelSelect$Green", static_cast<std::underlying_type_t<whiteout::m3::ColorChannelSelect>>(whiteout::m3::ColorChannelSelect::Green));
+    constant("M3ColorChannelSelect$Blue", static_cast<std::underlying_type_t<whiteout::m3::ColorChannelSelect>>(whiteout::m3::ColorChannelSelect::Blue));
+    constant("M3SpecularMode$RGB", static_cast<std::underlying_type_t<whiteout::m3::SpecularMode>>(whiteout::m3::SpecularMode::RGB));
+    constant("M3SpecularMode$AlphaOnly", static_cast<std::underlying_type_t<whiteout::m3::SpecularMode>>(whiteout::m3::SpecularMode::AlphaOnly));
+    constant("M3FresnelMode$None", static_cast<std::underlying_type_t<whiteout::m3::FresnelMode>>(whiteout::m3::FresnelMode::None));
+    constant("M3FresnelMode$Standard", static_cast<std::underlying_type_t<whiteout::m3::FresnelMode>>(whiteout::m3::FresnelMode::Standard));
+    constant("M3FresnelMode$Inverted", static_cast<std::underlying_type_t<whiteout::m3::FresnelMode>>(whiteout::m3::FresnelMode::Inverted));
+    constant("M3ReflectionMaterialFlag$None", static_cast<std::underlying_type_t<whiteout::m3::ReflectionMaterialFlag>>(whiteout::m3::ReflectionMaterialFlag::None));
+    constant("M3ReflectionMaterialFlag$UseDisplacement", static_cast<std::underlying_type_t<whiteout::m3::ReflectionMaterialFlag>>(whiteout::m3::ReflectionMaterialFlag::UseDisplacement));
+    constant("M3ReflectionMaterialFlag$UseStrengthMap", static_cast<std::underlying_type_t<whiteout::m3::ReflectionMaterialFlag>>(whiteout::m3::ReflectionMaterialFlag::UseStrengthMap));
+    constant("M3ReflectionMaterialFlag$RenderInTransparentPass", static_cast<std::underlying_type_t<whiteout::m3::ReflectionMaterialFlag>>(whiteout::m3::ReflectionMaterialFlag::RenderInTransparentPass));
+    constant("M3ReflectionMaterialFlag$Blurring", static_cast<std::underlying_type_t<whiteout::m3::ReflectionMaterialFlag>>(whiteout::m3::ReflectionMaterialFlag::Blurring));
+    constant("M3ReflectionMaterialFlag$UseBlurMask", static_cast<std::underlying_type_t<whiteout::m3::ReflectionMaterialFlag>>(whiteout::m3::ReflectionMaterialFlag::UseBlurMask));
+    constant("M3VolumeNoiseMaterialFlag$None", static_cast<std::underlying_type_t<whiteout::m3::VolumeNoiseMaterialFlag>>(whiteout::m3::VolumeNoiseMaterialFlag::None));
+    constant("M3VolumeNoiseMaterialFlag$DrawAfterTransparency", static_cast<std::underlying_type_t<whiteout::m3::VolumeNoiseMaterialFlag>>(whiteout::m3::VolumeNoiseMaterialFlag::DrawAfterTransparency));
+    constant("M3VolumeFalloffType$Linear", static_cast<std::underlying_type_t<whiteout::m3::VolumeFalloffType>>(whiteout::m3::VolumeFalloffType::Linear));
+    constant("M3VolumeFalloffType$Exponential", static_cast<std::underlying_type_t<whiteout::m3::VolumeFalloffType>>(whiteout::m3::VolumeFalloffType::Exponential));
+    constant("M3VolumeNoiseCameraMode$Outside", static_cast<std::underlying_type_t<whiteout::m3::VolumeNoiseCameraMode>>(whiteout::m3::VolumeNoiseCameraMode::Outside));
+    constant("M3VolumeNoiseCameraMode$Inside", static_cast<std::underlying_type_t<whiteout::m3::VolumeNoiseCameraMode>>(whiteout::m3::VolumeNoiseCameraMode::Inside));
+    constant("M3LightFlag$None", static_cast<std::underlying_type_t<whiteout::m3::LightFlag>>(whiteout::m3::LightFlag::None));
+    constant("M3LightFlag$Shadows", static_cast<std::underlying_type_t<whiteout::m3::LightFlag>>(whiteout::m3::LightFlag::Shadows));
+    constant("M3LightFlag$Specular", static_cast<std::underlying_type_t<whiteout::m3::LightFlag>>(whiteout::m3::LightFlag::Specular));
+    constant("M3LightFlag$AmbientOcclusion", static_cast<std::underlying_type_t<whiteout::m3::LightFlag>>(whiteout::m3::LightFlag::AmbientOcclusion));
+    constant("M3LightFlag$LightOpaque", static_cast<std::underlying_type_t<whiteout::m3::LightFlag>>(whiteout::m3::LightFlag::LightOpaque));
+    constant("M3LightFlag$LightTransparent", static_cast<std::underlying_type_t<whiteout::m3::LightFlag>>(whiteout::m3::LightFlag::LightTransparent));
+    constant("M3LightFlag$TeamColor", static_cast<std::underlying_type_t<whiteout::m3::LightFlag>>(whiteout::m3::LightFlag::TeamColor));
+    constant("M3ParticleFlag$None", static_cast<std::underlying_type_t<whiteout::m3::ParticleFlag>>(whiteout::m3::ParticleFlag::None));
+    constant("M3ParticleFlag$Sort", static_cast<std::underlying_type_t<whiteout::m3::ParticleFlag>>(whiteout::m3::ParticleFlag::Sort));
+    constant("M3ParticleFlag$CollideTerrain", static_cast<std::underlying_type_t<whiteout::m3::ParticleFlag>>(whiteout::m3::ParticleFlag::CollideTerrain));
+    constant("M3ParticleFlag$CollideObjects", static_cast<std::underlying_type_t<whiteout::m3::ParticleFlag>>(whiteout::m3::ParticleFlag::CollideObjects));
+    constant("M3ParticleFlag$CollideEmit", static_cast<std::underlying_type_t<whiteout::m3::ParticleFlag>>(whiteout::m3::ParticleFlag::CollideEmit));
+    constant("M3ParticleFlag$EmitShapeCutout", static_cast<std::underlying_type_t<whiteout::m3::ParticleFlag>>(whiteout::m3::ParticleFlag::EmitShapeCutout));
+    constant("M3ParticleFlag$InheritEmitParams", static_cast<std::underlying_type_t<whiteout::m3::ParticleFlag>>(whiteout::m3::ParticleFlag::InheritEmitParams));
+    constant("M3ParticleFlag$InheritParentVelocity", static_cast<std::underlying_type_t<whiteout::m3::ParticleFlag>>(whiteout::m3::ParticleFlag::InheritParentVelocity));
+    constant("M3ParticleFlag$SortHeight", static_cast<std::underlying_type_t<whiteout::m3::ParticleFlag>>(whiteout::m3::ParticleFlag::SortHeight));
+    constant("M3ParticleFlag$SortReverse", static_cast<std::underlying_type_t<whiteout::m3::ParticleFlag>>(whiteout::m3::ParticleFlag::SortReverse));
+    constant("M3ParticleFlag$OldRotationSmooth", static_cast<std::underlying_type_t<whiteout::m3::ParticleFlag>>(whiteout::m3::ParticleFlag::OldRotationSmooth));
+    constant("M3ParticleFlag$OldRotationBezier", static_cast<std::underlying_type_t<whiteout::m3::ParticleFlag>>(whiteout::m3::ParticleFlag::OldRotationBezier));
+    constant("M3ParticleFlag$OldSizeSmooth", static_cast<std::underlying_type_t<whiteout::m3::ParticleFlag>>(whiteout::m3::ParticleFlag::OldSizeSmooth));
+    constant("M3ParticleFlag$OldSizeBezier", static_cast<std::underlying_type_t<whiteout::m3::ParticleFlag>>(whiteout::m3::ParticleFlag::OldSizeBezier));
+    constant("M3ParticleFlag$OldColorSmooth", static_cast<std::underlying_type_t<whiteout::m3::ParticleFlag>>(whiteout::m3::ParticleFlag::OldColorSmooth));
+    constant("M3ParticleFlag$OldColorBezier", static_cast<std::underlying_type_t<whiteout::m3::ParticleFlag>>(whiteout::m3::ParticleFlag::OldColorBezier));
+    constant("M3ParticleFlag$LitParts", static_cast<std::underlying_type_t<whiteout::m3::ParticleFlag>>(whiteout::m3::ParticleFlag::LitParts));
+    constant("M3ParticleFlag$RandomFlipbookStart", static_cast<std::underlying_type_t<whiteout::m3::ParticleFlag>>(whiteout::m3::ParticleFlag::RandomFlipbookStart));
+    constant("M3ParticleFlag$MultiplyGravityByMass", static_cast<std::underlying_type_t<whiteout::m3::ParticleFlag>>(whiteout::m3::ParticleFlag::MultiplyGravityByMass));
+    constant("M3ParticleFlag$ClampTailLength", static_cast<std::underlying_type_t<whiteout::m3::ParticleFlag>>(whiteout::m3::ParticleFlag::ClampTailLength));
+    constant("M3ParticleFlag$SpawnTrailingParticles", static_cast<std::underlying_type_t<whiteout::m3::ParticleFlag>>(whiteout::m3::ParticleFlag::SpawnTrailingParticles));
+    constant("M3ParticleFlag$FixTailLengthOnCreation", static_cast<std::underlying_type_t<whiteout::m3::ParticleFlag>>(whiteout::m3::ParticleFlag::FixTailLengthOnCreation));
+    constant("M3ParticleFlag$UseVertexAlpha", static_cast<std::underlying_type_t<whiteout::m3::ParticleFlag>>(whiteout::m3::ParticleFlag::UseVertexAlpha));
+    constant("M3ParticleFlag$ModelParticles", static_cast<std::underlying_type_t<whiteout::m3::ParticleFlag>>(whiteout::m3::ParticleFlag::ModelParticles));
+    constant("M3ParticleFlag$SwapYZOnModelParticles", static_cast<std::underlying_type_t<whiteout::m3::ParticleFlag>>(whiteout::m3::ParticleFlag::SwapYZOnModelParticles));
+    constant("M3ParticleFlag$ScaleTimeByParent", static_cast<std::underlying_type_t<whiteout::m3::ParticleFlag>>(whiteout::m3::ParticleFlag::ScaleTimeByParent));
+    constant("M3ParticleFlag$UseLocalTime", static_cast<std::underlying_type_t<whiteout::m3::ParticleFlag>>(whiteout::m3::ParticleFlag::UseLocalTime));
+    constant("M3ParticleFlag$SimulateInit", static_cast<std::underlying_type_t<whiteout::m3::ParticleFlag>>(whiteout::m3::ParticleFlag::SimulateInit));
+    constant("M3ParticleFlag$Copy", static_cast<std::underlying_type_t<whiteout::m3::ParticleFlag>>(whiteout::m3::ParticleFlag::Copy));
+    constant("M3ParticleFlag$RequiresGpuSim", static_cast<std::underlying_type_t<whiteout::m3::ParticleFlag>>(whiteout::m3::ParticleFlag::RequiresGpuSim));
+    constant("M3ParticleFlag$ShaderPerm30", static_cast<std::underlying_type_t<whiteout::m3::ParticleFlag>>(whiteout::m3::ParticleFlag::ShaderPerm30));
+    constant("M3ParticleFlag$ForceProceduralPosition", static_cast<std::underlying_type_t<whiteout::m3::ParticleFlag>>(whiteout::m3::ParticleFlag::ForceProceduralPosition));
+    constant("M3ParticleAdditionalFlag$None", static_cast<std::underlying_type_t<whiteout::m3::ParticleAdditionalFlag>>(whiteout::m3::ParticleAdditionalFlag::None));
+    constant("M3ParticleAdditionalFlag$EmitSpeedRandomize", static_cast<std::underlying_type_t<whiteout::m3::ParticleAdditionalFlag>>(whiteout::m3::ParticleAdditionalFlag::EmitSpeedRandomize));
+    constant("M3ParticleAdditionalFlag$LifespanRandomize", static_cast<std::underlying_type_t<whiteout::m3::ParticleAdditionalFlag>>(whiteout::m3::ParticleAdditionalFlag::LifespanRandomize));
+    constant("M3ParticleAdditionalFlag$MassRandomize", static_cast<std::underlying_type_t<whiteout::m3::ParticleAdditionalFlag>>(whiteout::m3::ParticleAdditionalFlag::MassRandomize));
+    constant("M3ParticleAdditionalFlag$WorldSpace", static_cast<std::underlying_type_t<whiteout::m3::ParticleAdditionalFlag>>(whiteout::m3::ParticleAdditionalFlag::WorldSpace));
+    constant("M3ParticleRotationFlag$None", static_cast<std::underlying_type_t<whiteout::m3::ParticleRotationFlag>>(whiteout::m3::ParticleRotationFlag::None));
+    constant("M3ParticleRotationFlag$RandomUvOffset", static_cast<std::underlying_type_t<whiteout::m3::ParticleRotationFlag>>(whiteout::m3::ParticleRotationFlag::RandomUvOffset));
+    constant("M3ParticleRotationFlag$Relative", static_cast<std::underlying_type_t<whiteout::m3::ParticleRotationFlag>>(whiteout::m3::ParticleRotationFlag::Relative));
+    constant("M3ParticleRotationFlag$AlwaysSet", static_cast<std::underlying_type_t<whiteout::m3::ParticleRotationFlag>>(whiteout::m3::ParticleRotationFlag::AlwaysSet));
+    constant("M3ParticleRotationFlag$FlattenVelocityXY", static_cast<std::underlying_type_t<whiteout::m3::ParticleRotationFlag>>(whiteout::m3::ParticleRotationFlag::FlattenVelocityXY));
+    constant("M3ParticleRotationFlag$ScaleCollisionChild", static_cast<std::underlying_type_t<whiteout::m3::ParticleRotationFlag>>(whiteout::m3::ParticleRotationFlag::ScaleCollisionChild));
+    constant("M3ParticleRotationFlag$ScaleTrailChild", static_cast<std::underlying_type_t<whiteout::m3::ParticleRotationFlag>>(whiteout::m3::ParticleRotationFlag::ScaleTrailChild));
+    constant("M3ParticleRotationFlag$Unknown6", static_cast<std::underlying_type_t<whiteout::m3::ParticleRotationFlag>>(whiteout::m3::ParticleRotationFlag::Unknown6));
+    constant("M3ParticleRotationFlag$Unknown7", static_cast<std::underlying_type_t<whiteout::m3::ParticleRotationFlag>>(whiteout::m3::ParticleRotationFlag::Unknown7));
+    constant("M3RibbonFlag$None", static_cast<std::underlying_type_t<whiteout::m3::RibbonFlag>>(whiteout::m3::RibbonFlag::None));
+    constant("M3RibbonFlag$CollideTerrain", static_cast<std::underlying_type_t<whiteout::m3::RibbonFlag>>(whiteout::m3::RibbonFlag::CollideTerrain));
+    constant("M3RibbonFlag$CollideObjects", static_cast<std::underlying_type_t<whiteout::m3::RibbonFlag>>(whiteout::m3::RibbonFlag::CollideObjects));
+    constant("M3RibbonFlag$EdgeFalloff", static_cast<std::underlying_type_t<whiteout::m3::RibbonFlag>>(whiteout::m3::RibbonFlag::EdgeFalloff));
+    constant("M3RibbonFlag$InheritParentVelocity", static_cast<std::underlying_type_t<whiteout::m3::RibbonFlag>>(whiteout::m3::RibbonFlag::InheritParentVelocity));
+    constant("M3RibbonFlag$SmoothSize", static_cast<std::underlying_type_t<whiteout::m3::RibbonFlag>>(whiteout::m3::RibbonFlag::SmoothSize));
+    constant("M3RibbonFlag$BezierSmoothSize", static_cast<std::underlying_type_t<whiteout::m3::RibbonFlag>>(whiteout::m3::RibbonFlag::BezierSmoothSize));
+    constant("M3RibbonFlag$UseVertexAlpha", static_cast<std::underlying_type_t<whiteout::m3::RibbonFlag>>(whiteout::m3::RibbonFlag::UseVertexAlpha));
+    constant("M3RibbonFlag$ScaleTimeByParent", static_cast<std::underlying_type_t<whiteout::m3::RibbonFlag>>(whiteout::m3::RibbonFlag::ScaleTimeByParent));
+    constant("M3RibbonFlag$ForceCPUSim", static_cast<std::underlying_type_t<whiteout::m3::RibbonFlag>>(whiteout::m3::RibbonFlag::ForceCPUSim));
+    constant("M3RibbonFlag$LocalTime", static_cast<std::underlying_type_t<whiteout::m3::RibbonFlag>>(whiteout::m3::RibbonFlag::LocalTime));
+    constant("M3RibbonFlag$SimulateInit", static_cast<std::underlying_type_t<whiteout::m3::RibbonFlag>>(whiteout::m3::RibbonFlag::SimulateInit));
+    constant("M3RibbonFlag$UseLengthAndTime", static_cast<std::underlying_type_t<whiteout::m3::RibbonFlag>>(whiteout::m3::RibbonFlag::UseLengthAndTime));
+    constant("M3RibbonFlag$AccurateGPUTangents", static_cast<std::underlying_type_t<whiteout::m3::RibbonFlag>>(whiteout::m3::RibbonFlag::AccurateGPUTangents));
+    constant("M3RibbonFlag$DualCollision", static_cast<std::underlying_type_t<whiteout::m3::RibbonFlag>>(whiteout::m3::RibbonFlag::DualCollision));
+    constant("M3RibbonFlag$SwapYawPitch", static_cast<std::underlying_type_t<whiteout::m3::RibbonFlag>>(whiteout::m3::RibbonFlag::SwapYawPitch));
+    constant("M3RibbonAdditionalFlag$None", static_cast<std::underlying_type_t<whiteout::m3::RibbonAdditionalFlag>>(whiteout::m3::RibbonAdditionalFlag::None));
+    constant("M3RibbonAdditionalFlag$SpeedRandomize", static_cast<std::underlying_type_t<whiteout::m3::RibbonAdditionalFlag>>(whiteout::m3::RibbonAdditionalFlag::SpeedRandomize));
+    constant("M3RibbonAdditionalFlag$LifespanRandomize", static_cast<std::underlying_type_t<whiteout::m3::RibbonAdditionalFlag>>(whiteout::m3::RibbonAdditionalFlag::LifespanRandomize));
+    constant("M3RibbonAdditionalFlag$MassRandomize", static_cast<std::underlying_type_t<whiteout::m3::RibbonAdditionalFlag>>(whiteout::m3::RibbonAdditionalFlag::MassRandomize));
+    constant("M3RibbonAdditionalFlag$WorldSpace", static_cast<std::underlying_type_t<whiteout::m3::RibbonAdditionalFlag>>(whiteout::m3::RibbonAdditionalFlag::WorldSpace));
+    constant("M3ProjectorFlag$None", static_cast<std::underlying_type_t<whiteout::m3::ProjectorFlag>>(whiteout::m3::ProjectorFlag::None));
+    constant("M3ProjectorFlag$Static", static_cast<std::underlying_type_t<whiteout::m3::ProjectorFlag>>(whiteout::m3::ProjectorFlag::Static));
+    constant("M3ProjectorFlag$UnknownFlag0x2", static_cast<std::underlying_type_t<whiteout::m3::ProjectorFlag>>(whiteout::m3::ProjectorFlag::UnknownFlag0x2));
+    constant("M3ProjectorFlag$UnknownFlag0x4", static_cast<std::underlying_type_t<whiteout::m3::ProjectorFlag>>(whiteout::m3::ProjectorFlag::UnknownFlag0x4));
+    constant("M3ProjectorFlag$UnknownFlag0x8", static_cast<std::underlying_type_t<whiteout::m3::ProjectorFlag>>(whiteout::m3::ProjectorFlag::UnknownFlag0x8));
+    constant("M3ForceFlag$None", static_cast<std::underlying_type_t<whiteout::m3::ForceFlag>>(whiteout::m3::ForceFlag::None));
+    constant("M3ForceFlag$Falloff", static_cast<std::underlying_type_t<whiteout::m3::ForceFlag>>(whiteout::m3::ForceFlag::Falloff));
+    constant("M3ForceFlag$HeightGradient", static_cast<std::underlying_type_t<whiteout::m3::ForceFlag>>(whiteout::m3::ForceFlag::HeightGradient));
+    constant("M3ForceFlag$Unbounded", static_cast<std::underlying_type_t<whiteout::m3::ForceFlag>>(whiteout::m3::ForceFlag::Unbounded));
+    constant("M3ForceFlag$AffectsParticles", static_cast<std::underlying_type_t<whiteout::m3::ForceFlag>>(whiteout::m3::ForceFlag::AffectsParticles));
+    constant("M3ForceFlag$AffectsBodies", static_cast<std::underlying_type_t<whiteout::m3::ForceFlag>>(whiteout::m3::ForceFlag::AffectsBodies));
+    constant("M3RigidBodyFlag$None", static_cast<std::underlying_type_t<whiteout::m3::RigidBodyFlag>>(whiteout::m3::RigidBodyFlag::None));
+    constant("M3RigidBodyFlag$Collidable", static_cast<std::underlying_type_t<whiteout::m3::RigidBodyFlag>>(whiteout::m3::RigidBodyFlag::Collidable));
+    constant("M3RigidBodyFlag$Walkable", static_cast<std::underlying_type_t<whiteout::m3::RigidBodyFlag>>(whiteout::m3::RigidBodyFlag::Walkable));
+    constant("M3RigidBodyFlag$Stackable", static_cast<std::underlying_type_t<whiteout::m3::RigidBodyFlag>>(whiteout::m3::RigidBodyFlag::Stackable));
+    constant("M3RigidBodyFlag$SimulateCollision", static_cast<std::underlying_type_t<whiteout::m3::RigidBodyFlag>>(whiteout::m3::RigidBodyFlag::SimulateCollision));
+    constant("M3RigidBodyFlag$IgnoreLocalBodies", static_cast<std::underlying_type_t<whiteout::m3::RigidBodyFlag>>(whiteout::m3::RigidBodyFlag::IgnoreLocalBodies));
+    constant("M3RigidBodyFlag$AlwaysExists", static_cast<std::underlying_type_t<whiteout::m3::RigidBodyFlag>>(whiteout::m3::RigidBodyFlag::AlwaysExists));
+    constant("M3RigidBodyFlag$InheritDynamic", static_cast<std::underlying_type_t<whiteout::m3::RigidBodyFlag>>(whiteout::m3::RigidBodyFlag::InheritDynamic));
+    constant("M3RigidBodyFlag$KeepBoneDriven", static_cast<std::underlying_type_t<whiteout::m3::RigidBodyFlag>>(whiteout::m3::RigidBodyFlag::KeepBoneDriven));
+    constant("M3RigidBodyFlag$ExemptFromRagdoll", static_cast<std::underlying_type_t<whiteout::m3::RigidBodyFlag>>(whiteout::m3::RigidBodyFlag::ExemptFromRagdoll));
+    constant("M3RigidBodyFlag$Unknown9", static_cast<std::underlying_type_t<whiteout::m3::RigidBodyFlag>>(whiteout::m3::RigidBodyFlag::Unknown9));
+    constant("M3MaterialShaderType$Material", static_cast<std::underlying_type_t<whiteout::m3::MaterialShaderType>>(whiteout::m3::MaterialShaderType::Material));
+    constant("M3MaterialShaderType$MaterialMedium", static_cast<std::underlying_type_t<whiteout::m3::MaterialShaderType>>(whiteout::m3::MaterialShaderType::MaterialMedium));
+    constant("M3MaterialShaderType$MaterialSimple", static_cast<std::underlying_type_t<whiteout::m3::MaterialShaderType>>(whiteout::m3::MaterialShaderType::MaterialSimple));
+    constant("M3MaterialShaderType$MaterialParticle", static_cast<std::underlying_type_t<whiteout::m3::MaterialShaderType>>(whiteout::m3::MaterialShaderType::MaterialParticle));
+    constant("M3MaterialShaderType$MaterialSplat", static_cast<std::underlying_type_t<whiteout::m3::MaterialShaderType>>(whiteout::m3::MaterialShaderType::MaterialSplat));
     // ── Classes ──────────────────────────────────────────────────────────
-    class_<whiteout::m3::ColorBGRA>("M3ColorBGRA")
-        .constructor<>()
-        .property("b", &whiteout::m3::ColorBGRA::b)
-        .property("g", &whiteout::m3::ColorBGRA::g)
-        .property("r", &whiteout::m3::ColorBGRA::r)
-        .property("a", &whiteout::m3::ColorBGRA::a)
-    ;
-
-    class_<whiteout::m3::ColorBGR>("M3ColorBGR")
-        .constructor<>()
-        .property("b", &whiteout::m3::ColorBGR::b)
-        .property("g", &whiteout::m3::ColorBGR::g)
-        .property("r", &whiteout::m3::ColorBGR::r)
-    ;
-
-    class_<whiteout::m3::Event>("M3Event")
-        .constructor<>()
-        .property("name", &whiteout::m3::Event::name)
-        .property("unknown", &whiteout::m3::Event::unknown)
-        .property("boneIndex", &whiteout::m3::Event::boneIndex)
-        .property("padding", &whiteout::m3::Event::padding)
-        .property("eventType", &whiteout::m3::Event::eventType)
-        .property("optionString", &whiteout::m3::Event::optionString)
-        .property("rttChannelIndex", &whiteout::m3::Event::rttChannelIndex)
-        .property("extraParameter", &whiteout::m3::Event::extraParameter)
-    ;
-
-    class_<whiteout::m3::Sequence>("M3Sequence")
-        .constructor<>()
-        .property("id", &whiteout::m3::Sequence::id)
-        .property("index", &whiteout::m3::Sequence::index)
-        .property("name", &whiteout::m3::Sequence::name)
-        .property("startFrame", &whiteout::m3::Sequence::startFrame)
-        .property("endFrame", &whiteout::m3::Sequence::endFrame)
-        .property("moveSpeed", &whiteout::m3::Sequence::moveSpeed)
-        .property("flags", &whiteout::m3::Sequence::flags)
-        .property("frequency", &whiteout::m3::Sequence::frequency)
-        .property("replayStart", &whiteout::m3::Sequence::replayStart)
-        .property("replayEnd", &whiteout::m3::Sequence::replayEnd)
-        .property("blendTime", &whiteout::m3::Sequence::blendTime)
-        .property("bounds", &whiteout::m3::Sequence::bounds)
-        .property("animationSets", &whiteout::m3::Sequence::animationSets)
-    ;
-
-    class_<whiteout::m3::SubTrackContainer>("M3SubTrackContainer")
-        .constructor<>()
-        .property("name", &whiteout::m3::SubTrackContainer::name)
-        .property("runsConcurrent", &whiteout::m3::SubTrackContainer::runsConcurrent)
-        .property("animPriority", &whiteout::m3::SubTrackContainer::animPriority)
-        .property("animationStateIndex", &whiteout::m3::SubTrackContainer::animationStateIndex)
-        .property("animationStateIndexCopy", &whiteout::m3::SubTrackContainer::animationStateIndexCopy)
-        .property("animIds", &whiteout::m3::SubTrackContainer::animIds)
-        .property("animRefs", &whiteout::m3::SubTrackContainer::animRefs)
-        .property("unknown", &whiteout::m3::SubTrackContainer::unknown)
-    ;
-
-    class_<whiteout::m3::AnimationGroup>("M3AnimationGroup")
-        .constructor<>()
-        .property("name", &whiteout::m3::AnimationGroup::name)
-        .property("subtrackIndices", &whiteout::m3::AnimationGroup::subtrackIndices)
-    ;
-
-    class_<whiteout::m3::AnimationState>("M3AnimationState")
-        .constructor<>()
-        .property("animIds", &whiteout::m3::AnimationState::animIds)
-        .function("getUnknown",
-                  optional_override([](const whiteout::m3::AnimationState& self) { return arrayToVec(self.unknown); }))
-        .function("setUnknown",
-                  optional_override([](    whiteout::m3::AnimationState& self, const std::vector<whiteout::u8>& v) { vecToArray(self.unknown, v); }));
-    ;
-
-    class_<whiteout::m3::BoneAnimationSet>("M3BoneAnimationSet")
-        .constructor<>()
-        .property("animationSequenceIndex", &whiteout::m3::BoneAnimationSet::animationSequenceIndex)
-        .property("fallbackSequenceIndex", &whiteout::m3::BoneAnimationSet::fallbackSequenceIndex)
-        .property("name", &whiteout::m3::BoneAnimationSet::name)
-        .property("splitItems", &whiteout::m3::BoneAnimationSet::splitItems)
-    ;
-
-    class_<whiteout::m3::ParticleEmitter>("M3ParticleEmitter")
-        .constructor<>()
-        .property("boneIndex", &whiteout::m3::ParticleEmitter::boneIndex)
-        .property("materialIndex", &whiteout::m3::ParticleEmitter::materialIndex)
-        .property("additionalFlags", &whiteout::m3::ParticleEmitter::additionalFlags)
-        .property("initialSpeed", &whiteout::m3::ParticleEmitter::initialSpeed)
-        .property("initialSpeedRandom", &whiteout::m3::ParticleEmitter::initialSpeedRandom)
-        .property("initialYaw", &whiteout::m3::ParticleEmitter::initialYaw)
-        .property("initialPitch", &whiteout::m3::ParticleEmitter::initialPitch)
-        .property("initialHorizontal", &whiteout::m3::ParticleEmitter::initialHorizontal)
-        .property("initialVertical", &whiteout::m3::ParticleEmitter::initialVertical)
-        .property("lifetime", &whiteout::m3::ParticleEmitter::lifetime)
-        .property("lifetimeRandom", &whiteout::m3::ParticleEmitter::lifetimeRandom)
-        .property("killRadius", &whiteout::m3::ParticleEmitter::killRadius)
-        .property("gravityX", &whiteout::m3::ParticleEmitter::gravityX)
-        .property("gravityY", &whiteout::m3::ParticleEmitter::gravityY)
-        .property("gravity", &whiteout::m3::ParticleEmitter::gravity)
-        .property("sizeMidTime", &whiteout::m3::ParticleEmitter::sizeMidTime)
-        .property("colorMidTime", &whiteout::m3::ParticleEmitter::colorMidTime)
-        .property("alphaMidTime", &whiteout::m3::ParticleEmitter::alphaMidTime)
-        .property("rotationMidTime", &whiteout::m3::ParticleEmitter::rotationMidTime)
-        .property("sizeMidHoldTime", &whiteout::m3::ParticleEmitter::sizeMidHoldTime)
-        .property("colorMidHoldTime", &whiteout::m3::ParticleEmitter::colorMidHoldTime)
-        .property("alphaMidHoldTime", &whiteout::m3::ParticleEmitter::alphaMidHoldTime)
-        .property("rotationMidHoldTime", &whiteout::m3::ParticleEmitter::rotationMidHoldTime)
-        .property("sizeAnimation", &whiteout::m3::ParticleEmitter::sizeAnimation)
-        .property("rotationAnimation", &whiteout::m3::ParticleEmitter::rotationAnimation)
-        .property("colorStart", &whiteout::m3::ParticleEmitter::colorStart)
-        .property("colorMid", &whiteout::m3::ParticleEmitter::colorMid)
-        .property("colorEnd", &whiteout::m3::ParticleEmitter::colorEnd)
-        .property("drag", &whiteout::m3::ParticleEmitter::drag)
-        .property("mass", &whiteout::m3::ParticleEmitter::mass)
-        .property("massRandom", &whiteout::m3::ParticleEmitter::massRandom)
-        .property("massSizeMultiplier", &whiteout::m3::ParticleEmitter::massSizeMultiplier)
-        .property("localForces", &whiteout::m3::ParticleEmitter::localForces)
-        .property("worldForces", &whiteout::m3::ParticleEmitter::worldForces)
-        .property("localForcesFallback", &whiteout::m3::ParticleEmitter::localForcesFallback)
-        .property("worldForcesFallback", &whiteout::m3::ParticleEmitter::worldForcesFallback)
-        .property("worldForcesMassMultiplier", &whiteout::m3::ParticleEmitter::worldForcesMassMultiplier)
-        .property("noiseAmplitude", &whiteout::m3::ParticleEmitter::noiseAmplitude)
-        .property("noiseFrequency", &whiteout::m3::ParticleEmitter::noiseFrequency)
-        .property("noiseCoherence", &whiteout::m3::ParticleEmitter::noiseCoherence)
-        .property("noiseEdge", &whiteout::m3::ParticleEmitter::noiseEdge)
-        .property("indexPlusLength", &whiteout::m3::ParticleEmitter::indexPlusLength)
-        .property("maxParticles", &whiteout::m3::ParticleEmitter::maxParticles)
-        .property("emissionRate", &whiteout::m3::ParticleEmitter::emissionRate)
-        .property("emitterShape", &whiteout::m3::ParticleEmitter::emitterShape)
-        .property("shapeOuter", &whiteout::m3::ParticleEmitter::shapeOuter)
-        .property("shapeInner", &whiteout::m3::ParticleEmitter::shapeInner)
-        .property("outerRadius", &whiteout::m3::ParticleEmitter::outerRadius)
-        .property("innerRadius", &whiteout::m3::ParticleEmitter::innerRadius)
-        .property("shapeRegions", &whiteout::m3::ParticleEmitter::shapeRegions)
-        .property("velocityType", &whiteout::m3::ParticleEmitter::velocityType)
-        .property("sizeRandomEnable", &whiteout::m3::ParticleEmitter::sizeRandomEnable)
-        .property("sizeRandomAnimation", &whiteout::m3::ParticleEmitter::sizeRandomAnimation)
-        .property("rotationRandomEnable", &whiteout::m3::ParticleEmitter::rotationRandomEnable)
-        .property("rotationRandomAnimation", &whiteout::m3::ParticleEmitter::rotationRandomAnimation)
-        .property("colorRandomEnable", &whiteout::m3::ParticleEmitter::colorRandomEnable)
-        .property("colorStartRandom", &whiteout::m3::ParticleEmitter::colorStartRandom)
-        .property("colorMidRandom", &whiteout::m3::ParticleEmitter::colorMidRandom)
-        .property("colorEndRandom", &whiteout::m3::ParticleEmitter::colorEndRandom)
-        .property("alphaRandomEnable", &whiteout::m3::ParticleEmitter::alphaRandomEnable)
-        .property("squirtAmount", &whiteout::m3::ParticleEmitter::squirtAmount)
-        .property("flipbookStartInitIndex", &whiteout::m3::ParticleEmitter::flipbookStartInitIndex)
-        .property("flipbookStartStopIndex", &whiteout::m3::ParticleEmitter::flipbookStartStopIndex)
-        .property("flipbookEndInitIndex", &whiteout::m3::ParticleEmitter::flipbookEndInitIndex)
-        .property("flipbookEndStopIndex", &whiteout::m3::ParticleEmitter::flipbookEndStopIndex)
-        .property("flipbookMidTime", &whiteout::m3::ParticleEmitter::flipbookMidTime)
-        .property("flipbookColumns", &whiteout::m3::ParticleEmitter::flipbookColumns)
-        .property("flipbookRows", &whiteout::m3::ParticleEmitter::flipbookRows)
-        .property("flipbookColumnFraction", &whiteout::m3::ParticleEmitter::flipbookColumnFraction)
-        .property("flipbookRowFraction", &whiteout::m3::ParticleEmitter::flipbookRowFraction)
-        .property("bounce", &whiteout::m3::ParticleEmitter::bounce)
-        .property("friction", &whiteout::m3::ParticleEmitter::friction)
-        .property("collisionSpawnIndex", &whiteout::m3::ParticleEmitter::collisionSpawnIndex)
-        .property("collisionSpawnMin", &whiteout::m3::ParticleEmitter::collisionSpawnMin)
-        .property("collisionSpawnMax", &whiteout::m3::ParticleEmitter::collisionSpawnMax)
-        .property("collisionSpawnChance", &whiteout::m3::ParticleEmitter::collisionSpawnChance)
-        .property("collisionSpawnEnergy", &whiteout::m3::ParticleEmitter::collisionSpawnEnergy)
-        .property("collisionDieBounce", &whiteout::m3::ParticleEmitter::collisionDieBounce)
-        .property("instanceType", &whiteout::m3::ParticleEmitter::instanceType)
-        .property("tailLength", &whiteout::m3::ParticleEmitter::tailLength)
-        .property("instanceAngle", &whiteout::m3::ParticleEmitter::instanceAngle)
-        .property("instanceDistance", &whiteout::m3::ParticleEmitter::instanceDistance)
-        .property("pitchType", &whiteout::m3::ParticleEmitter::pitchType)
-        .property("pitchAmplitude", &whiteout::m3::ParticleEmitter::pitchAmplitude)
-        .property("pitchFrequency", &whiteout::m3::ParticleEmitter::pitchFrequency)
-        .property("yawType", &whiteout::m3::ParticleEmitter::yawType)
-        .property("yawAmplitude", &whiteout::m3::ParticleEmitter::yawAmplitude)
-        .property("yawFrequency", &whiteout::m3::ParticleEmitter::yawFrequency)
-        .property("speedType", &whiteout::m3::ParticleEmitter::speedType)
-        .property("speedAmplitude", &whiteout::m3::ParticleEmitter::speedAmplitude)
-        .property("speedFrequency", &whiteout::m3::ParticleEmitter::speedFrequency)
-        .property("sizeType", &whiteout::m3::ParticleEmitter::sizeType)
-        .property("sizeAmplitude", &whiteout::m3::ParticleEmitter::sizeAmplitude)
-        .property("sizeFrequency", &whiteout::m3::ParticleEmitter::sizeFrequency)
-        .property("alphaType", &whiteout::m3::ParticleEmitter::alphaType)
-        .property("alphaAmplitude", &whiteout::m3::ParticleEmitter::alphaAmplitude)
-        .property("alphaFrequency", &whiteout::m3::ParticleEmitter::alphaFrequency)
-        .property("colorType", &whiteout::m3::ParticleEmitter::colorType)
-        .property("colorAmplitude", &whiteout::m3::ParticleEmitter::colorAmplitude)
-        .property("colorFrequency", &whiteout::m3::ParticleEmitter::colorFrequency)
-        .property("rotationType", &whiteout::m3::ParticleEmitter::rotationType)
-        .property("rotationAmplitude", &whiteout::m3::ParticleEmitter::rotationAmplitude)
-        .property("rotationFrequency", &whiteout::m3::ParticleEmitter::rotationFrequency)
-        .property("horizontalType", &whiteout::m3::ParticleEmitter::horizontalType)
-        .property("horizontalAmplitude", &whiteout::m3::ParticleEmitter::horizontalAmplitude)
-        .property("horizontalFrequency", &whiteout::m3::ParticleEmitter::horizontalFrequency)
-        .property("verticalType", &whiteout::m3::ParticleEmitter::verticalType)
-        .property("verticalAmplitude", &whiteout::m3::ParticleEmitter::verticalAmplitude)
-        .property("verticalFrequency", &whiteout::m3::ParticleEmitter::verticalFrequency)
-        .property("particleVelocity", &whiteout::m3::ParticleEmitter::particleVelocity)
-        .property("phaseShift", &whiteout::m3::ParticleEmitter::phaseShift)
-        .property("flags", &whiteout::m3::ParticleEmitter::flags)
-        .property("rotationFlags", &whiteout::m3::ParticleEmitter::rotationFlags)
-        .property("colorSmoothing", &whiteout::m3::ParticleEmitter::colorSmoothing)
-        .property("sizeSmoothing", &whiteout::m3::ParticleEmitter::sizeSmoothing)
-        .property("rotationSmoothing", &whiteout::m3::ParticleEmitter::rotationSmoothing)
-        .property("alphaThreshold", &whiteout::m3::ParticleEmitter::alphaThreshold)
-        .property("uvOffset", &whiteout::m3::ParticleEmitter::uvOffset)
-        .property("uvAngle", &whiteout::m3::ParticleEmitter::uvAngle)
-        .property("uvTiling", &whiteout::m3::ParticleEmitter::uvTiling)
-        .property("splineLineData", &whiteout::m3::ParticleEmitter::splineLineData)
-        .property("windMultiplier", &whiteout::m3::ParticleEmitter::windMultiplier)
-        .property("lodReduce", &whiteout::m3::ParticleEmitter::lodReduce)
-        .property("lodCut", &whiteout::m3::ParticleEmitter::lodCut)
-        .property("lowerBound", &whiteout::m3::ParticleEmitter::lowerBound)
-        .property("upperBound", &whiteout::m3::ParticleEmitter::upperBound)
-        .property("trailLinkIndex", &whiteout::m3::ParticleEmitter::trailLinkIndex)
-        .property("trailChance", &whiteout::m3::ParticleEmitter::trailChance)
-        .property("trailEmissionRate", &whiteout::m3::ParticleEmitter::trailEmissionRate)
-        .property("splatProjectionIndex", &whiteout::m3::ParticleEmitter::splatProjectionIndex)
-        .property("splatChance", &whiteout::m3::ParticleEmitter::splatChance)
-        .property("modelPaths", &whiteout::m3::ParticleEmitter::modelPaths)
-        .property("copyIndices", &whiteout::m3::ParticleEmitter::copyIndices)
-        .property("spawnRibbonOnBounceChance", &whiteout::m3::ParticleEmitter::spawnRibbonOnBounceChance)
-        .property("ribbonLinkIndex", &whiteout::m3::ParticleEmitter::ribbonLinkIndex)
-    ;
-
-    class_<whiteout::m3::ParticleEmitterCopy>("M3ParticleEmitterCopy")
-        .constructor<>()
-        .property("emissionRate", &whiteout::m3::ParticleEmitterCopy::emissionRate)
-        .property("squirtAmount", &whiteout::m3::ParticleEmitterCopy::squirtAmount)
-        .property("boneIndex", &whiteout::m3::ParticleEmitterCopy::boneIndex)
-    ;
-
-    class_<whiteout::m3::SplineRibbon>("M3SplineRibbon")
-        .constructor<>()
-        .property("emissionOffset", &whiteout::m3::SplineRibbon::emissionOffset)
-        .property("emissionVector", &whiteout::m3::SplineRibbon::emissionVector)
-        .property("endTangent", &whiteout::m3::SplineRibbon::endTangent)
-        .property("endOffset", &whiteout::m3::SplineRibbon::endOffset)
-        .property("boneIndex", &whiteout::m3::SplineRibbon::boneIndex)
-        .property("velocityBaseFactor", &whiteout::m3::SplineRibbon::velocityBaseFactor)
-        .property("velocityEndFactor", &whiteout::m3::SplineRibbon::velocityEndFactor)
-        .property("yawType", &whiteout::m3::SplineRibbon::yawType)
-        .property("yawAmplitude", &whiteout::m3::SplineRibbon::yawAmplitude)
-        .property("yawFrequency", &whiteout::m3::SplineRibbon::yawFrequency)
-        .property("pitchType", &whiteout::m3::SplineRibbon::pitchType)
-        .property("pitchAmplitude", &whiteout::m3::SplineRibbon::pitchAmplitude)
-        .property("pitchFrequency", &whiteout::m3::SplineRibbon::pitchFrequency)
-        .property("velocityType", &whiteout::m3::SplineRibbon::velocityType)
-        .property("velocityAmplitude", &whiteout::m3::SplineRibbon::velocityAmplitude)
-        .property("velocityFrequency", &whiteout::m3::SplineRibbon::velocityFrequency)
-        .property("yaw", &whiteout::m3::SplineRibbon::yaw)
-        .property("pitch", &whiteout::m3::SplineRibbon::pitch)
-        .property("emissionVectorNormFactor", &whiteout::m3::SplineRibbon::emissionVectorNormFactor)
-        .property("velocityNormFactor", &whiteout::m3::SplineRibbon::velocityNormFactor)
-    ;
-
-    class_<whiteout::m3::RibbonEmitter>("M3RibbonEmitter")
-        .constructor<>()
-        .property("boneIndex", &whiteout::m3::RibbonEmitter::boneIndex)
-        .property("boneIndexFallback", &whiteout::m3::RibbonEmitter::boneIndexFallback)
-        .property("materialIndex", &whiteout::m3::RibbonEmitter::materialIndex)
-        .property("additionalFlags", &whiteout::m3::RibbonEmitter::additionalFlags)
-        .property("initialSpeed", &whiteout::m3::RibbonEmitter::initialSpeed)
-        .property("initialSpeedRandom", &whiteout::m3::RibbonEmitter::initialSpeedRandom)
-        .property("initialYaw", &whiteout::m3::RibbonEmitter::initialYaw)
-        .property("initialPitch", &whiteout::m3::RibbonEmitter::initialPitch)
-        .property("initialHorizontal", &whiteout::m3::RibbonEmitter::initialHorizontal)
-        .property("initialVertical", &whiteout::m3::RibbonEmitter::initialVertical)
-        .property("lifetime", &whiteout::m3::RibbonEmitter::lifetime)
-        .property("lifetimeRandom", &whiteout::m3::RibbonEmitter::lifetimeRandom)
-        .property("killRadius", &whiteout::m3::RibbonEmitter::killRadius)
-        .property("gravityX", &whiteout::m3::RibbonEmitter::gravityX)
-        .property("gravityY", &whiteout::m3::RibbonEmitter::gravityY)
-        .property("gravity", &whiteout::m3::RibbonEmitter::gravity)
-        .property("sizeMidTime", &whiteout::m3::RibbonEmitter::sizeMidTime)
-        .property("colorMidTime", &whiteout::m3::RibbonEmitter::colorMidTime)
-        .property("alphaMidTime", &whiteout::m3::RibbonEmitter::alphaMidTime)
-        .property("rotationMidTime", &whiteout::m3::RibbonEmitter::rotationMidTime)
-        .property("sizeMidHoldTime", &whiteout::m3::RibbonEmitter::sizeMidHoldTime)
-        .property("colorMidHoldTime", &whiteout::m3::RibbonEmitter::colorMidHoldTime)
-        .property("alphaMidHoldTime", &whiteout::m3::RibbonEmitter::alphaMidHoldTime)
-        .property("rotationMidHoldTime", &whiteout::m3::RibbonEmitter::rotationMidHoldTime)
-        .property("sizeAnimation", &whiteout::m3::RibbonEmitter::sizeAnimation)
-        .property("rotationAnimation", &whiteout::m3::RibbonEmitter::rotationAnimation)
-        .property("colorStart", &whiteout::m3::RibbonEmitter::colorStart)
-        .property("colorMid", &whiteout::m3::RibbonEmitter::colorMid)
-        .property("colorEnd", &whiteout::m3::RibbonEmitter::colorEnd)
-        .property("drag", &whiteout::m3::RibbonEmitter::drag)
-        .property("mass", &whiteout::m3::RibbonEmitter::mass)
-        .property("massRandom", &whiteout::m3::RibbonEmitter::massRandom)
-        .property("massSizeMultiplier", &whiteout::m3::RibbonEmitter::massSizeMultiplier)
-        .property("localForces", &whiteout::m3::RibbonEmitter::localForces)
-        .property("worldForces", &whiteout::m3::RibbonEmitter::worldForces)
-        .property("localForcesFallback", &whiteout::m3::RibbonEmitter::localForcesFallback)
-        .property("worldForcesFallback", &whiteout::m3::RibbonEmitter::worldForcesFallback)
-        .property("worldForcesMassMultiplier", &whiteout::m3::RibbonEmitter::worldForcesMassMultiplier)
-        .property("noiseAmplitude", &whiteout::m3::RibbonEmitter::noiseAmplitude)
-        .property("noiseFrequency", &whiteout::m3::RibbonEmitter::noiseFrequency)
-        .property("noiseCoherence", &whiteout::m3::RibbonEmitter::noiseCoherence)
-        .property("noiseEdge", &whiteout::m3::RibbonEmitter::noiseEdge)
-        .property("indexPlusLength", &whiteout::m3::RibbonEmitter::indexPlusLength)
-        .property("emitterShape", &whiteout::m3::RibbonEmitter::emitterShape)
-        .property("ribbonType", &whiteout::m3::RibbonEmitter::ribbonType)
-        .property("divisions", &whiteout::m3::RibbonEmitter::divisions)
-        .property("edges", &whiteout::m3::RibbonEmitter::edges)
-        .property("innerRadius", &whiteout::m3::RibbonEmitter::innerRadius)
-        .property("maxLength", &whiteout::m3::RibbonEmitter::maxLength)
-        .property("splineRibbons", &whiteout::m3::RibbonEmitter::splineRibbons)
-        .property("active", &whiteout::m3::RibbonEmitter::active)
-        .property("flags", &whiteout::m3::RibbonEmitter::flags)
-        .property("sizeSmoothing", &whiteout::m3::RibbonEmitter::sizeSmoothing)
-        .property("colorSmoothing", &whiteout::m3::RibbonEmitter::colorSmoothing)
-        .property("friction", &whiteout::m3::RibbonEmitter::friction)
-        .property("bounce", &whiteout::m3::RibbonEmitter::bounce)
-        .property("lodReduce", &whiteout::m3::RibbonEmitter::lodReduce)
-        .property("lodCut", &whiteout::m3::RibbonEmitter::lodCut)
-        .property("yawType", &whiteout::m3::RibbonEmitter::yawType)
-        .property("yawAmplitude", &whiteout::m3::RibbonEmitter::yawAmplitude)
-        .property("yawFrequency", &whiteout::m3::RibbonEmitter::yawFrequency)
-        .property("pitchType", &whiteout::m3::RibbonEmitter::pitchType)
-        .property("pitchAmplitude", &whiteout::m3::RibbonEmitter::pitchAmplitude)
-        .property("pitchFrequency", &whiteout::m3::RibbonEmitter::pitchFrequency)
-        .property("speedType", &whiteout::m3::RibbonEmitter::speedType)
-        .property("speedAmplitude", &whiteout::m3::RibbonEmitter::speedAmplitude)
-        .property("speedFrequency", &whiteout::m3::RibbonEmitter::speedFrequency)
-        .property("sizeType", &whiteout::m3::RibbonEmitter::sizeType)
-        .property("sizeAmplitude", &whiteout::m3::RibbonEmitter::sizeAmplitude)
-        .property("sizeFrequency", &whiteout::m3::RibbonEmitter::sizeFrequency)
-        .property("alphaType", &whiteout::m3::RibbonEmitter::alphaType)
-        .property("alphaAmplitude", &whiteout::m3::RibbonEmitter::alphaAmplitude)
-        .property("alphaFrequency", &whiteout::m3::RibbonEmitter::alphaFrequency)
-        .property("particleVelocity", &whiteout::m3::RibbonEmitter::particleVelocity)
-        .property("overlay", &whiteout::m3::RibbonEmitter::overlay)
-    ;
-
-    class_<whiteout::m3::Projector>("M3Projector")
-        .constructor<>()
-        .property("projectionType", &whiteout::m3::Projector::projectionType)
-        .property("bone", &whiteout::m3::Projector::bone)
-        .property("materialReferenceIndex", &whiteout::m3::Projector::materialReferenceIndex)
-        .property("offset", &whiteout::m3::Projector::offset)
-        .property("pitch", &whiteout::m3::Projector::pitch)
-        .property("yaw", &whiteout::m3::Projector::yaw)
-        .property("roll", &whiteout::m3::Projector::roll)
-        .property("fieldOfView", &whiteout::m3::Projector::fieldOfView)
-        .property("aspectRatio", &whiteout::m3::Projector::aspectRatio)
-        .property("near", &whiteout::m3::Projector::near)
-        .property("far", &whiteout::m3::Projector::far)
-        .property("boxOffsetZBottom", &whiteout::m3::Projector::boxOffsetZBottom)
-        .property("boxOffsetZTop", &whiteout::m3::Projector::boxOffsetZTop)
-        .property("boxOffsetXLeft", &whiteout::m3::Projector::boxOffsetXLeft)
-        .property("boxOffsetXRight", &whiteout::m3::Projector::boxOffsetXRight)
-        .property("boxOffsetYFront", &whiteout::m3::Projector::boxOffsetYFront)
-        .property("boxOffsetYBack", &whiteout::m3::Projector::boxOffsetYBack)
-        .property("falloff", &whiteout::m3::Projector::falloff)
-        .property("alphaInit", &whiteout::m3::Projector::alphaInit)
-        .property("alphaMid", &whiteout::m3::Projector::alphaMid)
-        .property("alphaEnd", &whiteout::m3::Projector::alphaEnd)
-        .property("lifetimeAttack", &whiteout::m3::Projector::lifetimeAttack)
-        .property("lifetimeAttackTo", &whiteout::m3::Projector::lifetimeAttackTo)
-        .property("lifetimeHold", &whiteout::m3::Projector::lifetimeHold)
-        .property("lifetimeHoldTo", &whiteout::m3::Projector::lifetimeHoldTo)
-        .property("lifetimeDecay", &whiteout::m3::Projector::lifetimeDecay)
-        .property("lifetimeDecayTo", &whiteout::m3::Projector::lifetimeDecayTo)
-        .property("attenuationDistance", &whiteout::m3::Projector::attenuationDistance)
-        .property("active", &whiteout::m3::Projector::active)
-        .property("layer", &whiteout::m3::Projector::layer)
-        .property("lodReduce", &whiteout::m3::Projector::lodReduce)
-        .property("lodCut", &whiteout::m3::Projector::lodCut)
-        .property("flags", &whiteout::m3::Projector::flags)
-    ;
-
-    class_<whiteout::m3::MaterialMap>("M3MaterialMap")
-        .constructor<>()
-        .property("materialType", &whiteout::m3::MaterialMap::materialType)
-        .property("materialIndex", &whiteout::m3::MaterialMap::materialIndex)
-    ;
-
-    class_<whiteout::m3::TextureLayer>("M3TextureLayer")
-        .constructor<>()
-        .property("id", &whiteout::m3::TextureLayer::id)
-        .property("texturePath", &whiteout::m3::TextureLayer::texturePath)
-        .property("color", &whiteout::m3::TextureLayer::color)
-        .property("flags", &whiteout::m3::TextureLayer::flags)
-        .property("uvMapping", &whiteout::m3::TextureLayer::uvMapping)
-        .property("colorType", &whiteout::m3::TextureLayer::colorType)
-        .property("rgbMultiply", &whiteout::m3::TextureLayer::rgbMultiply)
-        .property("rgbAdd", &whiteout::m3::TextureLayer::rgbAdd)
-        .property("pocTexture", &whiteout::m3::TextureLayer::pocTexture)
-        .property("noiseAmplitude", &whiteout::m3::TextureLayer::noiseAmplitude)
-        .property("noiseFrequency", &whiteout::m3::TextureLayer::noiseFrequency)
-        .property("textureSource", &whiteout::m3::TextureLayer::textureSource)
-        .property("aviFrameRate", &whiteout::m3::TextureLayer::aviFrameRate)
-        .property("aviStart", &whiteout::m3::TextureLayer::aviStart)
-        .property("aviStop", &whiteout::m3::TextureLayer::aviStop)
-        .property("aviLoop", &whiteout::m3::TextureLayer::aviLoop)
-        .property("aviSync", &whiteout::m3::TextureLayer::aviSync)
-        .property("aviPlay", &whiteout::m3::TextureLayer::aviPlay)
-        .property("aviRestart", &whiteout::m3::TextureLayer::aviRestart)
-        .property("flipbookRows", &whiteout::m3::TextureLayer::flipbookRows)
-        .property("flipbookColumns", &whiteout::m3::TextureLayer::flipbookColumns)
-        .property("currentFrame", &whiteout::m3::TextureLayer::currentFrame)
-        .property("uvOffset", &whiteout::m3::TextureLayer::uvOffset)
-        .property("uvAngle", &whiteout::m3::TextureLayer::uvAngle)
-        .property("uvTiling", &whiteout::m3::TextureLayer::uvTiling)
-        .property("wOffset", &whiteout::m3::TextureLayer::wOffset)
-        .property("wTiling", &whiteout::m3::TextureLayer::wTiling)
-        .property("mapAlpha", &whiteout::m3::TextureLayer::mapAlpha)
-        .property("triplanarOffset", &whiteout::m3::TextureLayer::triplanarOffset)
-        .property("triplanarScale", &whiteout::m3::TextureLayer::triplanarScale)
-        .property("uvSourceRelated", &whiteout::m3::TextureLayer::uvSourceRelated)
-        .property("fresnelMode", &whiteout::m3::TextureLayer::fresnelMode)
-        .property("fresnelExponent", &whiteout::m3::TextureLayer::fresnelExponent)
-        .property("fresnelMin", &whiteout::m3::TextureLayer::fresnelMin)
-        .property("fresnelMax", &whiteout::m3::TextureLayer::fresnelMax)
-        .property("fresnelTranslation", &whiteout::m3::TextureLayer::fresnelTranslation)
-        .property("fresnelMask", &whiteout::m3::TextureLayer::fresnelMask)
-        .property("fresnelRotation", &whiteout::m3::TextureLayer::fresnelRotation)
-        .property("uvDensity", &whiteout::m3::TextureLayer::uvDensity)
-    ;
-
-    class_<whiteout::m3::StandardMaterial>("M3StandardMaterial")
-        .constructor<>()
-        .property("name", &whiteout::m3::StandardMaterial::name)
-        .property("additionalFlags", &whiteout::m3::StandardMaterial::additionalFlags)
-        .property("flags", &whiteout::m3::StandardMaterial::flags)
-        .property("blendMode", &whiteout::m3::StandardMaterial::blendMode)
-        .property("priority", &whiteout::m3::StandardMaterial::priority)
-        .property("rttChannels", &whiteout::m3::StandardMaterial::rttChannels)
-        .property("specularExponent", &whiteout::m3::StandardMaterial::specularExponent)
-        .property("depthBlendFalloff", &whiteout::m3::StandardMaterial::depthBlendFalloff)
-        .property("alphaTestThreshold", &whiteout::m3::StandardMaterial::alphaTestThreshold)
-        .property("hdrSpecularMultiplier", &whiteout::m3::StandardMaterial::hdrSpecularMultiplier)
-        .property("hdrEmissiveMultiplier", &whiteout::m3::StandardMaterial::hdrEmissiveMultiplier)
-        .property("hdrEnvironmentConstant", &whiteout::m3::StandardMaterial::hdrEnvironmentConstant)
-        .property("hdrEnvironmentDiffuse", &whiteout::m3::StandardMaterial::hdrEnvironmentDiffuse)
-        .property("hdrEnvironmentSpecular", &whiteout::m3::StandardMaterial::hdrEnvironmentSpecular)
-        .property("diffuseLayer", &whiteout::m3::StandardMaterial::diffuseLayer)
-        .property("decalLayer", &whiteout::m3::StandardMaterial::decalLayer)
-        .property("specularLayer", &whiteout::m3::StandardMaterial::specularLayer)
-        .property("glossLayer", &whiteout::m3::StandardMaterial::glossLayer)
-        .property("emissiveLayer1", &whiteout::m3::StandardMaterial::emissiveLayer1)
-        .property("emissiveLayer2", &whiteout::m3::StandardMaterial::emissiveLayer2)
-        .property("environmentLayer", &whiteout::m3::StandardMaterial::environmentLayer)
-        .property("environmentMaskLayer", &whiteout::m3::StandardMaterial::environmentMaskLayer)
-        .property("alphaLayer1", &whiteout::m3::StandardMaterial::alphaLayer1)
-        .property("alphaLayer2", &whiteout::m3::StandardMaterial::alphaLayer2)
-        .property("normalLayer", &whiteout::m3::StandardMaterial::normalLayer)
-        .property("heightLayer", &whiteout::m3::StandardMaterial::heightLayer)
-        .property("lightMapLayer", &whiteout::m3::StandardMaterial::lightMapLayer)
-        .property("ambientOcclusionLayer", &whiteout::m3::StandardMaterial::ambientOcclusionLayer)
-        .property("normalBlend1MaskLayer", &whiteout::m3::StandardMaterial::normalBlend1MaskLayer)
-        .property("normalBlend2MaskLayer", &whiteout::m3::StandardMaterial::normalBlend2MaskLayer)
-        .property("normalBlend1Layer", &whiteout::m3::StandardMaterial::normalBlend1Layer)
-        .property("normalBlend2Layer", &whiteout::m3::StandardMaterial::normalBlend2Layer)
-        .property("materialClass", &whiteout::m3::StandardMaterial::materialClass)
-        .property("layerBlendMode", &whiteout::m3::StandardMaterial::layerBlendMode)
-        .property("emissiveBlendMode1", &whiteout::m3::StandardMaterial::emissiveBlendMode1)
-        .property("emissiveBlendMode2", &whiteout::m3::StandardMaterial::emissiveBlendMode2)
-        .property("specularMode", &whiteout::m3::StandardMaterial::specularMode)
-        .property("parallaxHeight", &whiteout::m3::StandardMaterial::parallaxHeight)
-        .property("motionBlurAmount", &whiteout::m3::StandardMaterial::motionBlurAmount)
-        .property("normalBlendFactors", &whiteout::m3::StandardMaterial::normalBlendFactors)
-    ;
-
-    class_<whiteout::m3::DisplacementMaterial>("M3DisplacementMaterial")
-        .constructor<>()
-        .property("name", &whiteout::m3::DisplacementMaterial::name)
-        .property("unknown", &whiteout::m3::DisplacementMaterial::unknown)
-        .property("strength", &whiteout::m3::DisplacementMaterial::strength)
-        .property("normalMap", &whiteout::m3::DisplacementMaterial::normalMap)
-        .property("strengthMap", &whiteout::m3::DisplacementMaterial::strengthMap)
-        .property("priority", &whiteout::m3::DisplacementMaterial::priority)
-    ;
-
-    class_<whiteout::m3::CompositeSection>("M3CompositeSection")
-        .constructor<>()
-        .property("materialIndex", &whiteout::m3::CompositeSection::materialIndex)
-        .property("mapMultiplier", &whiteout::m3::CompositeSection::mapMultiplier)
-    ;
-
-    class_<whiteout::m3::CompositeMaterial>("M3CompositeMaterial")
-        .constructor<>()
-        .property("name", &whiteout::m3::CompositeMaterial::name)
-        .property("priority", &whiteout::m3::CompositeMaterial::priority)
-        .property("sections", &whiteout::m3::CompositeMaterial::sections)
-    ;
-
-    class_<whiteout::m3::TerrainMaterial>("M3TerrainMaterial")
-        .constructor<>()
-        .property("name", &whiteout::m3::TerrainMaterial::name)
-        .property("terrainMap", &whiteout::m3::TerrainMaterial::terrainMap)
-        .property("unknown", &whiteout::m3::TerrainMaterial::unknown)
-    ;
-
-    class_<whiteout::m3::VolumeMaterial>("M3VolumeMaterial")
-        .constructor<>()
-        .property("name", &whiteout::m3::VolumeMaterial::name)
-        .property("blendMode", &whiteout::m3::VolumeMaterial::blendMode)
-        .property("falloffType", &whiteout::m3::VolumeMaterial::falloffType)
-        .property("density", &whiteout::m3::VolumeMaterial::density)
-        .property("colorMap", &whiteout::m3::VolumeMaterial::colorMap)
-        .property("noiseMap1", &whiteout::m3::VolumeMaterial::noiseMap1)
-        .property("noiseMap2", &whiteout::m3::VolumeMaterial::noiseMap2)
-        .property("alphaThreshold", &whiteout::m3::VolumeMaterial::alphaThreshold)
-    ;
-
-    class_<whiteout::m3::HairMaterial>("M3HairMaterial")
-        .constructor<>()
-        .property("name", &whiteout::m3::HairMaterial::name)
-        .property("layerBase", &whiteout::m3::HairMaterial::layerBase)
-        .property("layerSpecShift", &whiteout::m3::HairMaterial::layerSpecShift)
-        .property("layerSpecNoise", &whiteout::m3::HairMaterial::layerSpecNoise)
-        .property("layerAO", &whiteout::m3::HairMaterial::layerAO)
-        .property("shiftPrimary", &whiteout::m3::HairMaterial::shiftPrimary)
-        .property("shiftSecondary", &whiteout::m3::HairMaterial::shiftSecondary)
-        .property("colorDiffuse", &whiteout::m3::HairMaterial::colorDiffuse)
-        .property("colorSpec", &whiteout::m3::HairMaterial::colorSpec)
-        .property("specExponent0", &whiteout::m3::HairMaterial::specExponent0)
-        .property("specExponent1", &whiteout::m3::HairMaterial::specExponent1)
-    ;
-
-    class_<whiteout::m3::VolumeNoiseMaterial>("M3VolumeNoiseMaterial")
-        .constructor<>()
-        .property("name", &whiteout::m3::VolumeNoiseMaterial::name)
-        .property("falloffType", &whiteout::m3::VolumeNoiseMaterial::falloffType)
-        .property("drawTransparency", &whiteout::m3::VolumeNoiseMaterial::drawTransparency)
-        .property("density", &whiteout::m3::VolumeNoiseMaterial::density)
-        .property("nearPlane", &whiteout::m3::VolumeNoiseMaterial::nearPlane)
-        .property("falloff", &whiteout::m3::VolumeNoiseMaterial::falloff)
-        .property("colorMap", &whiteout::m3::VolumeNoiseMaterial::colorMap)
-        .property("noiseMap1", &whiteout::m3::VolumeNoiseMaterial::noiseMap1)
-        .property("noiseMap2", &whiteout::m3::VolumeNoiseMaterial::noiseMap2)
-        .property("scrollRate", &whiteout::m3::VolumeNoiseMaterial::scrollRate)
-        .property("position", &whiteout::m3::VolumeNoiseMaterial::position)
-        .property("scale", &whiteout::m3::VolumeNoiseMaterial::scale)
-        .property("rotation", &whiteout::m3::VolumeNoiseMaterial::rotation)
-        .property("alphaThreshold", &whiteout::m3::VolumeNoiseMaterial::alphaThreshold)
-        .property("flags", &whiteout::m3::VolumeNoiseMaterial::flags)
-    ;
-
-    class_<whiteout::m3::CreepMaterial>("M3CreepMaterial")
-        .constructor<>()
-        .property("name", &whiteout::m3::CreepMaterial::name)
-        .property("maskMap", &whiteout::m3::CreepMaterial::maskMap)
-        .property("creepLow", &whiteout::m3::CreepMaterial::creepLow)
-    ;
-
-    class_<whiteout::m3::STBMaterial>("M3STBMaterial")
-        .constructor<>()
-        .property("name", &whiteout::m3::STBMaterial::name)
-        .property("diffuseMap", &whiteout::m3::STBMaterial::diffuseMap)
-        .property("normalMap", &whiteout::m3::STBMaterial::normalMap)
-        .property("specularMap", &whiteout::m3::STBMaterial::specularMap)
-    ;
-
-    class_<whiteout::m3::ReflectionMaterial>("M3ReflectionMaterial")
-        .constructor<>()
-        .property("name", &whiteout::m3::ReflectionMaterial::name)
-        .property("unknown", &whiteout::m3::ReflectionMaterial::unknown)
-        .property("reflectionStrength", &whiteout::m3::ReflectionMaterial::reflectionStrength)
-        .property("displacementStrength", &whiteout::m3::ReflectionMaterial::displacementStrength)
-        .property("reflectionOffset", &whiteout::m3::ReflectionMaterial::reflectionOffset)
-        .property("blurAngle", &whiteout::m3::ReflectionMaterial::blurAngle)
-        .property("blurDistanceMax", &whiteout::m3::ReflectionMaterial::blurDistanceMax)
-        .property("normalMap", &whiteout::m3::ReflectionMaterial::normalMap)
-        .property("strengthMap", &whiteout::m3::ReflectionMaterial::strengthMap)
-        .property("blurMask", &whiteout::m3::ReflectionMaterial::blurMask)
-        .property("flags", &whiteout::m3::ReflectionMaterial::flags)
-        .property("unknown2", &whiteout::m3::ReflectionMaterial::unknown2)
-    ;
-
-    class_<whiteout::m3::SubFlare>("M3SubFlare")
-        .constructor<>()
-        .property("index", &whiteout::m3::SubFlare::index)
-        .property("position", &whiteout::m3::SubFlare::position)
-        .property("sizeXY", &whiteout::m3::SubFlare::sizeXY)
-        .property("scaleXY", &whiteout::m3::SubFlare::scaleXY)
-        .property("fadeIn", &whiteout::m3::SubFlare::fadeIn)
-        .property("fadeOut", &whiteout::m3::SubFlare::fadeOut)
-        .property("colorAlpha", &whiteout::m3::SubFlare::colorAlpha)
-        .property("faceCenter", &whiteout::m3::SubFlare::faceCenter)
-        .property("offset", &whiteout::m3::SubFlare::offset)
-    ;
-
-    class_<whiteout::m3::LensFlare>("M3LensFlare")
-        .constructor<>()
-        .property("name", &whiteout::m3::LensFlare::name)
-        .property("flareMap", &whiteout::m3::LensFlare::flareMap)
-        .property("maskMap", &whiteout::m3::LensFlare::maskMap)
-        .property("subFlares", &whiteout::m3::LensFlare::subFlares)
-        .property("columns", &whiteout::m3::LensFlare::columns)
-        .property("rows", &whiteout::m3::LensFlare::rows)
-        .property("distanceFade", &whiteout::m3::LensFlare::distanceFade)
-        .property("libName", &whiteout::m3::LensFlare::libName)
-        .property("hdrScale", &whiteout::m3::LensFlare::hdrScale)
-        .property("color", &whiteout::m3::LensFlare::color)
-        .property("intensity", &whiteout::m3::LensFlare::intensity)
-        .property("size", &whiteout::m3::LensFlare::size)
-    ;
-
-    class_<whiteout::m3::DataDrivenProperty>("M3DataDrivenProperty")
-        .constructor<>()
-        .property("nameHash", &whiteout::m3::DataDrivenProperty::nameHash)
-        .property("name", &whiteout::m3::DataDrivenProperty::name)
-        .property("data", &whiteout::m3::DataDrivenProperty::data)
-        .function("dataView",
-                  optional_override([](const whiteout::m3::DataDrivenProperty& self) {
-                      return val(typed_memory_view(self.data.size(), self.data.data()));
-                  }))
-    ;
-
-    class_<whiteout::m3::DataDrivenGroup>("M3DataDrivenGroup")
-        .constructor<>()
-        .property("nameHash", &whiteout::m3::DataDrivenGroup::nameHash)
-        .property("name", &whiteout::m3::DataDrivenGroup::name)
-        .property("properties", &whiteout::m3::DataDrivenGroup::properties)
-    ;
-
-    class_<whiteout::m3::DataDrivenProperties>("M3DataDrivenProperties")
-        .constructor<>()
-        .property("groups", &whiteout::m3::DataDrivenProperties::groups)
-    ;
-
-    class_<whiteout::m3::StandardMaterialConversion>("M3StandardMaterialConversion")
-        .constructor<>()
-        .property("converted", &whiteout::m3::StandardMaterialConversion::converted)
-        .property("blocker", &whiteout::m3::StandardMaterialConversion::blocker)
-        .property("lossy", &whiteout::m3::StandardMaterialConversion::lossy)
-        .property("material", &whiteout::m3::StandardMaterialConversion::material)
-    ;
-
-    class_<whiteout::m3::DataDrivenMaterial>("M3DataDrivenMaterial")
-        .constructor<>()
-        .property("materialName", &whiteout::m3::DataDrivenMaterial::materialName)
-        .property("fragmentHashes", &whiteout::m3::DataDrivenMaterial::fragmentHashes)
-        .property("extraHashes", &whiteout::m3::DataDrivenMaterial::extraHashes)
-        .property("propertyBlob", &whiteout::m3::DataDrivenMaterial::propertyBlob)
-        .function("propertyBlobView",
-                  optional_override([](const whiteout::m3::DataDrivenMaterial& self) {
-                      return val(typed_memory_view(self.propertyBlob.size(), self.propertyBlob.data()));
-                  }))
-        .property("texturePaths", &whiteout::m3::DataDrivenMaterial::texturePaths)
-        .property("unknown108", &whiteout::m3::DataDrivenMaterial::unknown108)
-        .property("unknown112", &whiteout::m3::DataDrivenMaterial::unknown112)
-        .property("unknown116", &whiteout::m3::DataDrivenMaterial::unknown116)
-        .property("effectNameHash", &whiteout::m3::DataDrivenMaterial::effectNameHash)
-        .property("unknown124", &whiteout::m3::DataDrivenMaterial::unknown124)
-        .property("padding128", &whiteout::m3::DataDrivenMaterial::padding128)
-        .property("unknown132", &whiteout::m3::DataDrivenMaterial::unknown132)
-        .property("unknown136", &whiteout::m3::DataDrivenMaterial::unknown136)
-        .property("unknown140", &whiteout::m3::DataDrivenMaterial::unknown140)
-        .property("unknown144", &whiteout::m3::DataDrivenMaterial::unknown144)
-        .property("unknown148", &whiteout::m3::DataDrivenMaterial::unknown148)
-        .property("alphaFresnelFlags", &whiteout::m3::DataDrivenMaterial::alphaFresnelFlags)
-        .property("shaderType", &whiteout::m3::DataDrivenMaterial::shaderType)
-        .property("unknown151", &whiteout::m3::DataDrivenMaterial::unknown151)
-        .property("effectNameHash2", &whiteout::m3::DataDrivenMaterial::effectNameHash2)
-        .property("effectNameHash3", &whiteout::m3::DataDrivenMaterial::effectNameHash3)
-        .function("decodeProperties", &whiteout::m3::DataDrivenMaterial::decodeProperties)
-        .function("toStandardMaterial", &whiteout::m3::DataDrivenMaterial::toStandardMaterial)
-        .function("approximateStandardMaterial", &whiteout::m3::DataDrivenMaterial::approximateStandardMaterial)
-        .function("getVersion", &whiteout::m3::DataDrivenMaterial::getVersion)
-        .function("setVersion", &whiteout::m3::DataDrivenMaterial::setVersion)
-        .function("forceVersion", &whiteout::m3::DataDrivenMaterial::forceVersion)
-    ;
-
-    class_<whiteout::m3::Bone>("M3Bone")
-        .constructor<>()
-        .property("unknown", &whiteout::m3::Bone::unknown)
-        .property("name", &whiteout::m3::Bone::name)
-        .property("flags", &whiteout::m3::Bone::flags)
-        .property("parentIndex", &whiteout::m3::Bone::parentIndex)
-        .property("padding", &whiteout::m3::Bone::padding)
-        .property("position", &whiteout::m3::Bone::position)
-        .property("rotation", &whiteout::m3::Bone::rotation)
-        .property("scale", &whiteout::m3::Bone::scale)
-        .property("visibility", &whiteout::m3::Bone::visibility)
-    ;
-
-    class_<whiteout::m3::Region>("M3Region")
-        .constructor<>()
-        .property("index", &whiteout::m3::Region::index)
-        .property("unknown", &whiteout::m3::Region::unknown)
-        .property("firstVertex", &whiteout::m3::Region::firstVertex)
-        .property("vertexCount", &whiteout::m3::Region::vertexCount)
-        .property("firstIndex", &whiteout::m3::Region::firstIndex)
-        .property("indexCount", &whiteout::m3::Region::indexCount)
-        .property("unknown2", &whiteout::m3::Region::unknown2)
-        .property("firstBoneLookup", &whiteout::m3::Region::firstBoneLookup)
-        .property("boneLookupCount", &whiteout::m3::Region::boneLookupCount)
-        .property("padding", &whiteout::m3::Region::padding)
-        .property("boneWeightPairs", &whiteout::m3::Region::boneWeightPairs)
-        .property("boneIndexPairs", &whiteout::m3::Region::boneIndexPairs)
-        .property("rootBone", &whiteout::m3::Region::rootBone)
-        .property("flags", &whiteout::m3::Region::flags)
-        .property("uvScale", &whiteout::m3::Region::uvScale)
-        .property("uvOffset", &whiteout::m3::Region::uvOffset)
-    ;
-
-    class_<whiteout::m3::Batch>("M3Batch")
-        .constructor<>()
-        .property("unknown", &whiteout::m3::Batch::unknown)
-        .property("regionIndex", &whiteout::m3::Batch::regionIndex)
-        .property("unknown2", &whiteout::m3::Batch::unknown2)
-        .property("materialIndex", &whiteout::m3::Batch::materialIndex)
-        .property("boneCount", &whiteout::m3::Batch::boneCount)
-    ;
-
-    class_<whiteout::m3::MeshSection>("M3MeshSection")
-        .constructor<>()
-        .property("nodeIndex", &whiteout::m3::MeshSection::nodeIndex)
-        .property("bounds", &whiteout::m3::MeshSection::bounds)
-    ;
-
-    class_<whiteout::m3::MeshDivision>("M3MeshDivision")
-        .constructor<>()
-        .property("faces", &whiteout::m3::MeshDivision::faces)
-        .property("regions", &whiteout::m3::MeshDivision::regions)
-        .property("batches", &whiteout::m3::MeshDivision::batches)
-        .property("msec", &whiteout::m3::MeshDivision::msec)
-        .property("instances", &whiteout::m3::MeshDivision::instances)
-    ;
-
-    class_<whiteout::m3::InitialReference>("M3InitialReference")
-        .constructor<>()
-    ;
-
-    class_<whiteout::m3::AttachmentPoint>("M3AttachmentPoint")
-        .constructor<>()
-        .property("unknown", &whiteout::m3::AttachmentPoint::unknown)
-        .property("name", &whiteout::m3::AttachmentPoint::name)
-        .property("boneIndex", &whiteout::m3::AttachmentPoint::boneIndex)
-    ;
-
-    class_<whiteout::m3::HitTestShape>("M3HitTestShape")
-        .constructor<>()
-        .property("shapeType", &whiteout::m3::HitTestShape::shapeType)
-        .property("boneIndex", &whiteout::m3::HitTestShape::boneIndex)
-        .property("padding", &whiteout::m3::HitTestShape::padding)
-        .property("vertexPositions", &whiteout::m3::HitTestShape::vertexPositions)
-        .property("faceIndices", &whiteout::m3::HitTestShape::faceIndices)
-        .property("sizeX", &whiteout::m3::HitTestShape::sizeX)
-        .property("sizeY", &whiteout::m3::HitTestShape::sizeY)
-        .property("sizeZ", &whiteout::m3::HitTestShape::sizeZ)
-    ;
-
-    class_<whiteout::m3::AttachmentVolume>("M3AttachmentVolume")
-        .constructor<>()
-        .property("bone1", &whiteout::m3::AttachmentVolume::bone1)
-        .property("bone2", &whiteout::m3::AttachmentVolume::bone2)
-        .property("shapeType", &whiteout::m3::AttachmentVolume::shapeType)
-        .property("boneIndex", &whiteout::m3::AttachmentVolume::boneIndex)
-        .property("padding", &whiteout::m3::AttachmentVolume::padding)
-        .property("vertexPositions", &whiteout::m3::AttachmentVolume::vertexPositions)
-        .property("faceIndices", &whiteout::m3::AttachmentVolume::faceIndices)
-        .property("sizeX", &whiteout::m3::AttachmentVolume::sizeX)
-        .property("sizeY", &whiteout::m3::AttachmentVolume::sizeY)
-        .property("sizeZ", &whiteout::m3::AttachmentVolume::sizeZ)
-    ;
-
-    class_<whiteout::m3::TriggerData>("M3TriggerData")
-        .constructor<>()
-        .property("dataIndices", &whiteout::m3::TriggerData::dataIndices)
-        .property("name", &whiteout::m3::TriggerData::name)
-    ;
-
-    class_<whiteout::m3::TurretBehavior>("M3TurretBehavior")
-        .constructor<>()
-        .property("unknown1", &whiteout::m3::TurretBehavior::unknown1)
-        .property("unknown2", &whiteout::m3::TurretBehavior::unknown2)
-        .property("boneIndex", &whiteout::m3::TurretBehavior::boneIndex)
-        .property("useAsMainTurret", &whiteout::m3::TurretBehavior::useAsMainTurret)
-        .property("turretGroupId", &whiteout::m3::TurretBehavior::turretGroupId)
-        .property("yawLimited", &whiteout::m3::TurretBehavior::yawLimited)
-        .property("yawMin", &whiteout::m3::TurretBehavior::yawMin)
-        .property("yawMax", &whiteout::m3::TurretBehavior::yawMax)
-        .property("yawWeight", &whiteout::m3::TurretBehavior::yawWeight)
-        .property("pitchLimited", &whiteout::m3::TurretBehavior::pitchLimited)
-        .property("pitchMin", &whiteout::m3::TurretBehavior::pitchMin)
-        .property("pitchMax", &whiteout::m3::TurretBehavior::pitchMax)
-        .property("pitchWeight", &whiteout::m3::TurretBehavior::pitchWeight)
-        .property("unknown3", &whiteout::m3::TurretBehavior::unknown3)
-        .property("unknown4", &whiteout::m3::TurretBehavior::unknown4)
-        .property("mainBoneOffset", &whiteout::m3::TurretBehavior::mainBoneOffset)
-    ;
-
-    class_<whiteout::m3::BillboardBehavior>("M3BillboardBehavior")
-        .constructor<>()
-        .property("dependents", &whiteout::m3::BillboardBehavior::dependents)
-        .property("boneIndex", &whiteout::m3::BillboardBehavior::boneIndex)
-        .property("billboardType", &whiteout::m3::BillboardBehavior::billboardType)
-        .property("cameraLookAt", &whiteout::m3::BillboardBehavior::cameraLookAt)
-        .property("up", &whiteout::m3::BillboardBehavior::up)
-        .property("forward", &whiteout::m3::BillboardBehavior::forward)
-    ;
-
-    class_<whiteout::m3::IKJoint>("M3IKJoint")
-        .constructor<>()
-        .property("dependents", &whiteout::m3::IKJoint::dependents)
-        .property("boneIndex1", &whiteout::m3::IKJoint::boneIndex1)
-        .property("boneIndex2", &whiteout::m3::IKJoint::boneIndex2)
-        .property("raycastUp", &whiteout::m3::IKJoint::raycastUp)
-        .property("raycastDown", &whiteout::m3::IKJoint::raycastDown)
-        .property("maxSpeed", &whiteout::m3::IKJoint::maxSpeed)
-        .property("goalThreshold", &whiteout::m3::IKJoint::goalThreshold)
-    ;
-
-    class_<whiteout::m3::IKTwoJoint>("M3IKTwoJoint")
-        .constructor<>()
-        .property("dependents", &whiteout::m3::IKTwoJoint::dependents)
-        .property("boneBase", &whiteout::m3::IKTwoJoint::boneBase)
-        .property("boneTarget", &whiteout::m3::IKTwoJoint::boneTarget)
-        .property("boneEnd", &whiteout::m3::IKTwoJoint::boneEnd)
-        .property("padding", &whiteout::m3::IKTwoJoint::padding)
-        .property("hingeAxis", &whiteout::m3::IKTwoJoint::hingeAxis)
-        .property("maxAngleInner", &whiteout::m3::IKTwoJoint::maxAngleInner)
-        .property("maxAngleOuter", &whiteout::m3::IKTwoJoint::maxAngleOuter)
-        .property("searchUp", &whiteout::m3::IKTwoJoint::searchUp)
-        .property("searchDown", &whiteout::m3::IKTwoJoint::searchDown)
-    ;
-
-    class_<whiteout::m3::IKCCD>("M3IKCCD")
-        .constructor<>()
-        .property("dependents", &whiteout::m3::IKCCD::dependents)
-        .property("boneBase", &whiteout::m3::IKCCD::boneBase)
-        .property("boneTarget", &whiteout::m3::IKCCD::boneTarget)
-        .property("searchUp", &whiteout::m3::IKCCD::searchUp)
-        .property("searchDown", &whiteout::m3::IKCCD::searchDown)
-    ;
-
-    class_<whiteout::m3::OneBoneSolver>("M3OneBoneSolver")
-        .constructor<>()
-        .property("dependents", &whiteout::m3::OneBoneSolver::dependents)
-        .property("bone", &whiteout::m3::OneBoneSolver::bone)
-        .property("boneFallback", &whiteout::m3::OneBoneSolver::boneFallback)
-        .property("maxAngle", &whiteout::m3::OneBoneSolver::maxAngle)
-    ;
-
-    class_<whiteout::m3::ShadowBox>("M3ShadowBox")
-        .constructor<>()
-        .property("boneIndex", &whiteout::m3::ShadowBox::boneIndex)
-        .property("unknown", &whiteout::m3::ShadowBox::unknown)
-        .property("length", &whiteout::m3::ShadowBox::length)
-        .property("width", &whiteout::m3::ShadowBox::width)
-        .property("height", &whiteout::m3::ShadowBox::height)
-    ;
-
-    class_<whiteout::m3::ViewVolume>("M3ViewVolume")
-        .constructor<>()
-        .property("nodeIndex", &whiteout::m3::ViewVolume::nodeIndex)
-        .property("size", &whiteout::m3::ViewVolume::size)
-    ;
-
-    class_<whiteout::m3::TrailingModel>("M3TrailingModel")
-        .constructor<>()
-        .property("vectors", &whiteout::m3::TrailingModel::vectors)
-        .property("param0", &whiteout::m3::TrailingModel::param0)
-        .property("param1", &whiteout::m3::TrailingModel::param1)
-        .property("animFloat0", &whiteout::m3::TrailingModel::animFloat0)
-        .property("animFloat1", &whiteout::m3::TrailingModel::animFloat1)
-        .property("flag", &whiteout::m3::TrailingModel::flag)
-        .property("reserved0", &whiteout::m3::TrailingModel::reserved0)
-        .property("reserved1", &whiteout::m3::TrailingModel::reserved1)
-    ;
-
-    class_<whiteout::m3::Force>("M3Force")
-        .constructor<>()
-        .property("forceType", &whiteout::m3::Force::forceType)
-        .property("forceShape", &whiteout::m3::Force::forceShape)
-        .property("unknown", &whiteout::m3::Force::unknown)
-        .property("boneIndex", &whiteout::m3::Force::boneIndex)
-        .property("flags", &whiteout::m3::Force::flags)
-        .property("localChannels", &whiteout::m3::Force::localChannels)
-        .property("strength", &whiteout::m3::Force::strength)
-        .property("width", &whiteout::m3::Force::width)
-        .property("height", &whiteout::m3::Force::height)
-        .property("length", &whiteout::m3::Force::length)
-    ;
-
-    class_<whiteout::m3::Warp>("M3Warp")
-        .constructor<>()
-        .property("warpType", &whiteout::m3::Warp::warpType)
-        .property("boneIndex", &whiteout::m3::Warp::boneIndex)
-        .property("unknown", &whiteout::m3::Warp::unknown)
-        .property("radius", &whiteout::m3::Warp::radius)
-        .property("height", &whiteout::m3::Warp::height)
-        .property("strength", &whiteout::m3::Warp::strength)
-        .property("angular", &whiteout::m3::Warp::angular)
-        .property("axial", &whiteout::m3::Warp::axial)
-        .property("radial", &whiteout::m3::Warp::radial)
-    ;
-
-    class_<whiteout::m3::ConvexHullHalfEdge>("M3ConvexHullHalfEdge")
-        .constructor<>()
-        .property("twinOffset", &whiteout::m3::ConvexHullHalfEdge::twinOffset)
-        .property("originVertex", &whiteout::m3::ConvexHullHalfEdge::originVertex)
-        .property("face", &whiteout::m3::ConvexHullHalfEdge::face)
-        .property("nextInFace", &whiteout::m3::ConvexHullHalfEdge::nextInFace)
-    ;
-
-    class_<whiteout::m3::PhysicsMeshBvhNode>("M3PhysicsMeshBvhNode")
-        .constructor<>()
-    ;
-
-    class_<whiteout::m3::PhysicsMeshTriangle>("M3PhysicsMeshTriangle")
-        .constructor<>()
-        .property("vertexIndex0", &whiteout::m3::PhysicsMeshTriangle::vertexIndex0)
-        .property("vertexIndex1", &whiteout::m3::PhysicsMeshTriangle::vertexIndex1)
-        .property("vertexIndex2", &whiteout::m3::PhysicsMeshTriangle::vertexIndex2)
-        .property("edgeIndex0", &whiteout::m3::PhysicsMeshTriangle::edgeIndex0)
-        .property("edgeIndex1", &whiteout::m3::PhysicsMeshTriangle::edgeIndex1)
-        .property("edgeIndex2", &whiteout::m3::PhysicsMeshTriangle::edgeIndex2)
-        .property("reserved", &whiteout::m3::PhysicsMeshTriangle::reserved)
-        .property("flags", &whiteout::m3::PhysicsMeshTriangle::flags)
-    ;
-
-    class_<whiteout::m3::PhysicsMeshEdge>("M3PhysicsMeshEdge")
-        .constructor<>()
-        .property("edgeType", &whiteout::m3::PhysicsMeshEdge::edgeType)
-        .property("vertexA", &whiteout::m3::PhysicsMeshEdge::vertexA)
-        .property("vertexB", &whiteout::m3::PhysicsMeshEdge::vertexB)
-        .property("faceA", &whiteout::m3::PhysicsMeshEdge::faceA)
-        .property("faceB", &whiteout::m3::PhysicsMeshEdge::faceB)
-    ;
-
-    class_<whiteout::m3::PhysicsShape>("M3PhysicsShape")
-        .constructor<>()
-        .property("shapeType", &whiteout::m3::PhysicsShape::shapeType)
-        .property("sourcePoints", &whiteout::m3::PhysicsShape::sourcePoints)
-        .property("sourceTriangles", &whiteout::m3::PhysicsShape::sourceTriangles)
-        .property("shapeDimensions", &whiteout::m3::PhysicsShape::shapeDimensions)
-        .property("hullVertices", &whiteout::m3::PhysicsShape::hullVertices)
-        .property("hullPlanes", &whiteout::m3::PhysicsShape::hullPlanes)
-        .property("hullHalfEdges", &whiteout::m3::PhysicsShape::hullHalfEdges)
-        .property("hullFaceFirstEdges", &whiteout::m3::PhysicsShape::hullFaceFirstEdges)
-        .property("hullCentroid", &whiteout::m3::PhysicsShape::hullCentroid)
-        .property("hullVertexCount", &whiteout::m3::PhysicsShape::hullVertexCount)
-        .property("hullFaceCount", &whiteout::m3::PhysicsShape::hullFaceCount)
-        .property("hullHalfEdgeCount", &whiteout::m3::PhysicsShape::hullHalfEdgeCount)
-        .property("hullVolume", &whiteout::m3::PhysicsShape::hullVolume)
-        .property("hullSurfaceArea", &whiteout::m3::PhysicsShape::hullSurfaceArea)
-        .property("meshBvhNodes", &whiteout::m3::PhysicsShape::meshBvhNodes)
-        .property("meshVertexPositions", &whiteout::m3::PhysicsShape::meshVertexPositions)
-        .property("meshBoundsCenter", &whiteout::m3::PhysicsShape::meshBoundsCenter)
-        .property("meshBoundsExtent", &whiteout::m3::PhysicsShape::meshBoundsExtent)
-        .property("meshTolerance", &whiteout::m3::PhysicsShape::meshTolerance)
-        .property("meshNormalCount", &whiteout::m3::PhysicsShape::meshNormalCount)
-        .property("meshVertexCount", &whiteout::m3::PhysicsShape::meshVertexCount)
-        .property("meshFaceIndex16Count", &whiteout::m3::PhysicsShape::meshFaceIndex16Count)
-        .property("meshFaceIndex32Count", &whiteout::m3::PhysicsShape::meshFaceIndex32Count)
-        .property("meshUnknown1", &whiteout::m3::PhysicsShape::meshUnknown1)
-        .property("meshReserved", &whiteout::m3::PhysicsShape::meshReserved)
-        .property("meshTreeDepth", &whiteout::m3::PhysicsShape::meshTreeDepth)
-        .property("meshCollisionMargin", &whiteout::m3::PhysicsShape::meshCollisionMargin)
-    ;
-
-    class_<whiteout::m3::RigidBody>("M3RigidBody")
-        .constructor<>()
-        .property("simulationType", &whiteout::m3::RigidBody::simulationType)
-        .property("parentBoneIndex", &whiteout::m3::RigidBody::parentBoneIndex)
-        .property("physicsType", &whiteout::m3::RigidBody::physicsType)
-        .property("density", &whiteout::m3::RigidBody::density)
-        .property("friction", &whiteout::m3::RigidBody::friction)
-        .property("restitution", &whiteout::m3::RigidBody::restitution)
-        .property("linearDamping", &whiteout::m3::RigidBody::linearDamping)
-        .property("angularDamping", &whiteout::m3::RigidBody::angularDamping)
-        .property("inertiaScale", &whiteout::m3::RigidBody::inertiaScale)
-        .property("dynamicState", &whiteout::m3::RigidBody::dynamicState)
-        .property("dynamicBlendOut", &whiteout::m3::RigidBody::dynamicBlendOut)
-        .property("rigidBodyShape", &whiteout::m3::RigidBody::rigidBodyShape)
-        .property("flags", &whiteout::m3::RigidBody::flags)
-        .property("localForces", &whiteout::m3::RigidBody::localForces)
-        .property("worldForces", &whiteout::m3::RigidBody::worldForces)
-        .property("priority", &whiteout::m3::RigidBody::priority)
-    ;
-
-    class_<whiteout::m3::PhysicsJoint>("M3PhysicsJoint")
-        .constructor<>()
-        .property("jointType", &whiteout::m3::PhysicsJoint::jointType)
-        .property("boneIndex1", &whiteout::m3::PhysicsJoint::boneIndex1)
-        .property("boneIndex2", &whiteout::m3::PhysicsJoint::boneIndex2)
-        .property("enableLimits", &whiteout::m3::PhysicsJoint::enableLimits)
-        .property("limitMin", &whiteout::m3::PhysicsJoint::limitMin)
-        .property("limitMax", &whiteout::m3::PhysicsJoint::limitMax)
-        .property("coneAngle", &whiteout::m3::PhysicsJoint::coneAngle)
-        .property("enableFriction", &whiteout::m3::PhysicsJoint::enableFriction)
-        .property("friction", &whiteout::m3::PhysicsJoint::friction)
-        .property("dampingRatio", &whiteout::m3::PhysicsJoint::dampingRatio)
-        .property("angularFrequency", &whiteout::m3::PhysicsJoint::angularFrequency)
-        .property("breakThreshold", &whiteout::m3::PhysicsJoint::breakThreshold)
-        .property("enableShape", &whiteout::m3::PhysicsJoint::enableShape)
-    ;
-
-    class_<whiteout::m3::ClothCollider>("M3ClothCollider")
-        .constructor<>()
-        .property("radius", &whiteout::m3::ClothCollider::radius)
-        .property("height", &whiteout::m3::ClothCollider::height)
-        .property("bone", &whiteout::m3::ClothCollider::bone)
-    ;
-
-    class_<whiteout::m3::ClothProxy>("M3ClothProxy")
-        .constructor<>()
-        .property("proxyIndex", &whiteout::m3::ClothProxy::proxyIndex)
-        .property("clothIndex", &whiteout::m3::ClothProxy::clothIndex)
-        .property("proxyVertices", &whiteout::m3::ClothProxy::proxyVertices)
-        .property("proxyWeights", &whiteout::m3::ClothProxy::proxyWeights)
-    ;
-
-    class_<whiteout::m3::ClothPhysics>("M3ClothPhysics")
-        .constructor<>()
-        .property("cageRegion", &whiteout::m3::ClothPhysics::cageRegion)
-        .property("skinBoneCount", &whiteout::m3::ClothPhysics::skinBoneCount)
-        .property("skinBones", &whiteout::m3::ClothPhysics::skinBones)
-        .property("simEnabled", &whiteout::m3::ClothPhysics::simEnabled)
-        .property("vertexBones", &whiteout::m3::ClothPhysics::vertexBones)
-        .property("vertexWeights", &whiteout::m3::ClothPhysics::vertexWeights)
-        .property("colliders", &whiteout::m3::ClothPhysics::colliders)
-        .property("proxies", &whiteout::m3::ClothPhysics::proxies)
-        .property("density", &whiteout::m3::ClothPhysics::density)
-        .property("tracking", &whiteout::m3::ClothPhysics::tracking)
-        .property("stretchStiffness", &whiteout::m3::ClothPhysics::stretchStiffness)
-        .property("horizontalStiffness", &whiteout::m3::ClothPhysics::horizontalStiffness)
-        .property("bendingStiffness", &whiteout::m3::ClothPhysics::bendingStiffness)
-        .property("damping", &whiteout::m3::ClothPhysics::damping)
-        .property("friction", &whiteout::m3::ClothPhysics::friction)
-        .property("gravity", &whiteout::m3::ClothPhysics::gravity)
-        .property("explosionScale", &whiteout::m3::ClothPhysics::explosionScale)
-        .property("windScale", &whiteout::m3::ClothPhysics::windScale)
-        .property("shearStiffness", &whiteout::m3::ClothPhysics::shearStiffness)
-        .property("dragFactor", &whiteout::m3::ClothPhysics::dragFactor)
-        .property("liftFactor", &whiteout::m3::ClothPhysics::liftFactor)
-        .property("sphereStiffness", &whiteout::m3::ClothPhysics::sphereStiffness)
-        .property("flatten", &whiteout::m3::ClothPhysics::flatten)
-        .property("active", &whiteout::m3::ClothPhysics::active)
-        .property("useSkinCollision", &whiteout::m3::ClothPhysics::useSkinCollision)
-        .property("skinOffset", &whiteout::m3::ClothPhysics::skinOffset)
-        .property("skinExponent", &whiteout::m3::ClothPhysics::skinExponent)
-        .property("skinStiffness", &whiteout::m3::ClothPhysics::skinStiffness)
-        .property("localChannels", &whiteout::m3::ClothPhysics::localChannels)
-        .property("localWind", &whiteout::m3::ClothPhysics::localWind)
-    ;
-
-    class_<whiteout::m3::Light>("M3Light")
-        .constructor<>()
-        .property("lightType", &whiteout::m3::Light::lightType)
-        .property("boneIndex", &whiteout::m3::Light::boneIndex)
-        .property("flags", &whiteout::m3::Light::flags)
-        .property("lodCut", &whiteout::m3::Light::lodCut)
-        .property("shadowLodCut", &whiteout::m3::Light::shadowLodCut)
-        .property("diffuseColor", &whiteout::m3::Light::diffuseColor)
-        .property("intensityMultiplier", &whiteout::m3::Light::intensityMultiplier)
-        .property("specularColor", &whiteout::m3::Light::specularColor)
-        .property("specularMultiplier", &whiteout::m3::Light::specularMultiplier)
-        .property("decay", &whiteout::m3::Light::decay)
-        .property("attenuationEnd", &whiteout::m3::Light::attenuationEnd)
-        .property("attenuationStart", &whiteout::m3::Light::attenuationStart)
-        .property("hotSpot", &whiteout::m3::Light::hotSpot)
-        .property("falloff", &whiteout::m3::Light::falloff)
-    ;
-
-    class_<whiteout::m3::Camera>("M3Camera")
-        .constructor<>()
-        .property("boneIndex", &whiteout::m3::Camera::boneIndex)
-        .property("name", &whiteout::m3::Camera::name)
-        .property("fieldOfView", &whiteout::m3::Camera::fieldOfView)
-        .property("useVerticalFOV", &whiteout::m3::Camera::useVerticalFOV)
-        .property("dofType", &whiteout::m3::Camera::dofType)
-        .property("farClip", &whiteout::m3::Camera::farClip)
-        .property("nearClip", &whiteout::m3::Camera::nearClip)
-        .property("shadowClipDistance", &whiteout::m3::Camera::shadowClipDistance)
-        .property("focusDistance", &whiteout::m3::Camera::focusDistance)
-        .property("farFocusRange", &whiteout::m3::Camera::farFocusRange)
-        .property("nearFocusRange", &whiteout::m3::Camera::nearFocusRange)
-        .property("nearFalloffStart", &whiteout::m3::Camera::nearFalloffStart)
-        .property("nearFalloffEnd", &whiteout::m3::Camera::nearFalloffEnd)
-        .property("dofAmount", &whiteout::m3::Camera::dofAmount)
-        .property("bokehFStop", &whiteout::m3::Camera::bokehFStop)
-        .property("bokehMaxCoCDiameter", &whiteout::m3::Camera::bokehMaxCoCDiameter)
-    ;
-
-    class_<whiteout::m3::Model>("M3Model")
-        .constructor<>()
-        .property("name", &whiteout::m3::Model::name)
-        .property("flags", &whiteout::m3::Model::flags)
-        .property("sequences", &whiteout::m3::Model::sequences)
-        .property("subTrackCollections", &whiteout::m3::Model::subTrackCollections)
-        .property("animationGroups", &whiteout::m3::Model::animationGroups)
-        .property("boneAnimationSets", &whiteout::m3::Model::boneAnimationSets)
-        .property("animationSplitCount", &whiteout::m3::Model::animationSplitCount)
-        .property("animationStates", &whiteout::m3::Model::animationStates)
-        .property("bones", &whiteout::m3::Model::bones)
-        .property("skinBoneCount", &whiteout::m3::Model::skinBoneCount)
-        .property("divisions", &whiteout::m3::Model::divisions)
-        .property("boneLookup", &whiteout::m3::Model::boneLookup)
-        .property("bounds", &whiteout::m3::Model::bounds)
-        .property("collisionBounds", &whiteout::m3::Model::collisionBounds)
-        .property("collisionFaces", &whiteout::m3::Model::collisionFaces)
-        .property("collisionVerts", &whiteout::m3::Model::collisionVerts)
-        .property("collisionNormals", &whiteout::m3::Model::collisionNormals)
-        .property("attachmentPoints", &whiteout::m3::Model::attachmentPoints)
-        .property("attachmentPointAddons", &whiteout::m3::Model::attachmentPointAddons)
-        .property("lights", &whiteout::m3::Model::lights)
-        .property("shadowBoxes", &whiteout::m3::Model::shadowBoxes)
-        .property("cameras", &whiteout::m3::Model::cameras)
-        .property("camerasAddons", &whiteout::m3::Model::camerasAddons)
-        .property("materialMaps", &whiteout::m3::Model::materialMaps)
-        .property("standardMaterials", &whiteout::m3::Model::standardMaterials)
-        .property("displacementMaterials", &whiteout::m3::Model::displacementMaterials)
-        .property("compositeMaterials", &whiteout::m3::Model::compositeMaterials)
-        .property("terrainMaterials", &whiteout::m3::Model::terrainMaterials)
-        .property("volumeMaterials", &whiteout::m3::Model::volumeMaterials)
-        .property("hairMaterials", &whiteout::m3::Model::hairMaterials)
-        .property("creepMaterials", &whiteout::m3::Model::creepMaterials)
-        .property("volumeNoiseMaterials", &whiteout::m3::Model::volumeNoiseMaterials)
-        .property("stbMaterials", &whiteout::m3::Model::stbMaterials)
-        .property("reflectionMaterials", &whiteout::m3::Model::reflectionMaterials)
-        .property("lensFlareMaterials", &whiteout::m3::Model::lensFlareMaterials)
-        .property("dataDrivenMaterials", &whiteout::m3::Model::dataDrivenMaterials)
-        .property("particleEmitters", &whiteout::m3::Model::particleEmitters)
-        .property("particleEmitterCopies", &whiteout::m3::Model::particleEmitterCopies)
-        .property("ribbonEmitters", &whiteout::m3::Model::ribbonEmitters)
-        .property("projections", &whiteout::m3::Model::projections)
-        .property("forces", &whiteout::m3::Model::forces)
-        .property("warps", &whiteout::m3::Model::warps)
-        .property("viewVolumes", &whiteout::m3::Model::viewVolumes)
-        .property("rigidBodies", &whiteout::m3::Model::rigidBodies)
-        .property("physicsJoints", &whiteout::m3::Model::physicsJoints)
-        .property("clothPhysics", &whiteout::m3::Model::clothPhysics)
-        .property("ikTwoJoints", &whiteout::m3::Model::ikTwoJoints)
-        .property("ikCCD", &whiteout::m3::Model::ikCCD)
-        .property("ikJoints", &whiteout::m3::Model::ikJoints)
-        .property("oneBoneSolvers", &whiteout::m3::Model::oneBoneSolvers)
-        .property("turretBehaviors", &whiteout::m3::Model::turretBehaviors)
-        .property("triggerData", &whiteout::m3::Model::triggerData)
-        .property("initialReference", &whiteout::m3::Model::initialReference)
-        .property("tightHitTestObject", &whiteout::m3::Model::tightHitTestObject)
-        .property("fuzzyHitTestObjects", &whiteout::m3::Model::fuzzyHitTestObjects)
-        .property("attachmentVolumes", &whiteout::m3::Model::attachmentVolumes)
-        .property("attachmentVolumesAddon0", &whiteout::m3::Model::attachmentVolumesAddon0)
-        .property("attachmentVolumesAddon1", &whiteout::m3::Model::attachmentVolumesAddon1)
-        .property("billboardBehaviors", &whiteout::m3::Model::billboardBehaviors)
-        .property("trailingModels", &whiteout::m3::Model::trailingModels)
-        .property("m3aAnimHash", &whiteout::m3::Model::m3aAnimHash)
-        .property("m3aAnimHashes", &whiteout::m3::Model::m3aAnimHashes)
-    ;
-
     class_<whiteout::m3::Parser>("M3Parser")
         .constructor<>()
-        .function("parse", select_overload<whiteout::m3::Model(const std::string &)>(&whiteout::m3::Parser::parse))
-        .function("parse_buffer",
+        .function("__parse",
+                  optional_override([](
+                      whiteout::m3::Parser& self,
+                      const std::string& filePath) {
+                      return wl::to_js("m3.Model", self.parse(filePath));
+                  }))
+        .function("__parse_buffer",
                   optional_override([](
                       whiteout::m3::Parser& self,
                       const emscripten::val& __js_arr_0) {
-                      auto __vec_0 = emscripten::convertJSArrayToNumberVector<whiteout::u8>(__js_arr_0);
+                      auto __vec_0 = whiteout::wasm::bytes_from_js(__js_arr_0);
                       std::span<const whiteout::u8> buffer(__vec_0.data(), __vec_0.size());
-                      return self.parse(buffer);
+                      return wl::to_js("m3.Model", self.parse(buffer));
                   }))
         .function("hasIssues", &whiteout::m3::Parser::hasIssues)
+        .function("lastParseFailed", &whiteout::m3::Parser::lastParseFailed)
         .function("getIssues", &whiteout::m3::Parser::getIssues)
     ;
 
     class_<whiteout::m3::Writer>("M3Writer")
         .constructor<>()
-        .function("write", select_overload<void(const std::string &, const whiteout::m3::Model &)>(&whiteout::m3::Writer::write))
-        .function("write_model",
+        .function("__write",
                   optional_override([](
                       whiteout::m3::Writer& self,
-                      const whiteout::m3::Model& model) {
+                      const std::string& filePath,
+                      const emscripten::val& __wl_1) {
+                      whiteout::m3::Model model{};
+                      wl::from_js("m3.Model", __wl_1, model);
+                      return self.write(filePath, model);
+                  }))
+        .function("__write_model",
+                  optional_override([](
+                      whiteout::m3::Writer& self,
+                      const emscripten::val& __wl_0) {
+                      whiteout::m3::Model model{};
+                      wl::from_js("m3.Model", __wl_0, model);
                       return self.write(model);
                   }))
     ;
 
-    class_<whiteout::m3::AnimRef<whiteout::f32>>("M3AnimRefF32")
-        .constructor<>()
-        .property("interpType", static_cast<whiteout::u16 whiteout::m3::AnimRef<whiteout::f32>::*>(&whiteout::m3::AnimRef<whiteout::f32>::interpType))
-        .property("flags", static_cast<whiteout::u16 whiteout::m3::AnimRef<whiteout::f32>::*>(&whiteout::m3::AnimRef<whiteout::f32>::flags))
-        .property("animId", static_cast<whiteout::u32 whiteout::m3::AnimRef<whiteout::f32>::*>(&whiteout::m3::AnimRef<whiteout::f32>::animId))
-        .property("initValue", static_cast<whiteout::f32 whiteout::m3::AnimRef<whiteout::f32>::*>(&whiteout::m3::AnimRef<whiteout::f32>::initValue))
-        .property("nullValue", static_cast<whiteout::f32 whiteout::m3::AnimRef<whiteout::f32>::*>(&whiteout::m3::AnimRef<whiteout::f32>::nullValue))
-        .property("unused", static_cast<whiteout::i32 whiteout::m3::AnimRef<whiteout::f32>::*>(&whiteout::m3::AnimRef<whiteout::f32>::unused))
-    ;
-
-    class_<whiteout::m3::AnimRef<whiteout::Vector3f>>("M3AnimRefVector3f")
-        .constructor<>()
-        .property("interpType", static_cast<whiteout::u16 whiteout::m3::AnimRef<whiteout::Vector3f>::*>(&whiteout::m3::AnimRef<whiteout::Vector3f>::interpType))
-        .property("flags", static_cast<whiteout::u16 whiteout::m3::AnimRef<whiteout::Vector3f>::*>(&whiteout::m3::AnimRef<whiteout::Vector3f>::flags))
-        .property("animId", static_cast<whiteout::u32 whiteout::m3::AnimRef<whiteout::Vector3f>::*>(&whiteout::m3::AnimRef<whiteout::Vector3f>::animId))
-        .property("initValue", static_cast<whiteout::Vector3f whiteout::m3::AnimRef<whiteout::Vector3f>::*>(&whiteout::m3::AnimRef<whiteout::Vector3f>::initValue))
-        .property("nullValue", static_cast<whiteout::Vector3f whiteout::m3::AnimRef<whiteout::Vector3f>::*>(&whiteout::m3::AnimRef<whiteout::Vector3f>::nullValue))
-        .property("unused", static_cast<whiteout::i32 whiteout::m3::AnimRef<whiteout::Vector3f>::*>(&whiteout::m3::AnimRef<whiteout::Vector3f>::unused))
-    ;
-
-    class_<whiteout::m3::AnimRef<whiteout::m3::ColorBGRA>>("M3AnimRefM3ColorBGRA")
-        .constructor<>()
-        .property("interpType", static_cast<whiteout::u16 whiteout::m3::AnimRef<whiteout::m3::ColorBGRA>::*>(&whiteout::m3::AnimRef<whiteout::m3::ColorBGRA>::interpType))
-        .property("flags", static_cast<whiteout::u16 whiteout::m3::AnimRef<whiteout::m3::ColorBGRA>::*>(&whiteout::m3::AnimRef<whiteout::m3::ColorBGRA>::flags))
-        .property("animId", static_cast<whiteout::u32 whiteout::m3::AnimRef<whiteout::m3::ColorBGRA>::*>(&whiteout::m3::AnimRef<whiteout::m3::ColorBGRA>::animId))
-        .property("initValue", static_cast<whiteout::m3::ColorBGRA whiteout::m3::AnimRef<whiteout::m3::ColorBGRA>::*>(&whiteout::m3::AnimRef<whiteout::m3::ColorBGRA>::initValue))
-        .property("nullValue", static_cast<whiteout::m3::ColorBGRA whiteout::m3::AnimRef<whiteout::m3::ColorBGRA>::*>(&whiteout::m3::AnimRef<whiteout::m3::ColorBGRA>::nullValue))
-        .property("unused", static_cast<whiteout::i32 whiteout::m3::AnimRef<whiteout::m3::ColorBGRA>::*>(&whiteout::m3::AnimRef<whiteout::m3::ColorBGRA>::unused))
-    ;
-
-    class_<whiteout::m3::AnimRef<whiteout::u16>>("M3AnimRefU16")
-        .constructor<>()
-        .property("interpType", static_cast<whiteout::u16 whiteout::m3::AnimRef<whiteout::u16>::*>(&whiteout::m3::AnimRef<whiteout::u16>::interpType))
-        .property("flags", static_cast<whiteout::u16 whiteout::m3::AnimRef<whiteout::u16>::*>(&whiteout::m3::AnimRef<whiteout::u16>::flags))
-        .property("animId", static_cast<whiteout::u32 whiteout::m3::AnimRef<whiteout::u16>::*>(&whiteout::m3::AnimRef<whiteout::u16>::animId))
-        .property("initValue", static_cast<whiteout::u16 whiteout::m3::AnimRef<whiteout::u16>::*>(&whiteout::m3::AnimRef<whiteout::u16>::initValue))
-        .property("nullValue", static_cast<whiteout::u16 whiteout::m3::AnimRef<whiteout::u16>::*>(&whiteout::m3::AnimRef<whiteout::u16>::nullValue))
-        .property("unused", static_cast<whiteout::i32 whiteout::m3::AnimRef<whiteout::u16>::*>(&whiteout::m3::AnimRef<whiteout::u16>::unused))
-    ;
-
-    class_<whiteout::m3::AnimRef<whiteout::Vector2f>>("M3AnimRefVector2f")
-        .constructor<>()
-        .property("interpType", static_cast<whiteout::u16 whiteout::m3::AnimRef<whiteout::Vector2f>::*>(&whiteout::m3::AnimRef<whiteout::Vector2f>::interpType))
-        .property("flags", static_cast<whiteout::u16 whiteout::m3::AnimRef<whiteout::Vector2f>::*>(&whiteout::m3::AnimRef<whiteout::Vector2f>::flags))
-        .property("animId", static_cast<whiteout::u32 whiteout::m3::AnimRef<whiteout::Vector2f>::*>(&whiteout::m3::AnimRef<whiteout::Vector2f>::animId))
-        .property("initValue", static_cast<whiteout::Vector2f whiteout::m3::AnimRef<whiteout::Vector2f>::*>(&whiteout::m3::AnimRef<whiteout::Vector2f>::initValue))
-        .property("nullValue", static_cast<whiteout::Vector2f whiteout::m3::AnimRef<whiteout::Vector2f>::*>(&whiteout::m3::AnimRef<whiteout::Vector2f>::nullValue))
-        .property("unused", static_cast<whiteout::i32 whiteout::m3::AnimRef<whiteout::Vector2f>::*>(&whiteout::m3::AnimRef<whiteout::Vector2f>::unused))
-    ;
-
-    class_<whiteout::m3::AnimRef<whiteout::u32>>("M3AnimRefU32")
-        .constructor<>()
-        .property("interpType", static_cast<whiteout::u16 whiteout::m3::AnimRef<whiteout::u32>::*>(&whiteout::m3::AnimRef<whiteout::u32>::interpType))
-        .property("flags", static_cast<whiteout::u16 whiteout::m3::AnimRef<whiteout::u32>::*>(&whiteout::m3::AnimRef<whiteout::u32>::flags))
-        .property("animId", static_cast<whiteout::u32 whiteout::m3::AnimRef<whiteout::u32>::*>(&whiteout::m3::AnimRef<whiteout::u32>::animId))
-        .property("initValue", static_cast<whiteout::u32 whiteout::m3::AnimRef<whiteout::u32>::*>(&whiteout::m3::AnimRef<whiteout::u32>::initValue))
-        .property("nullValue", static_cast<whiteout::u32 whiteout::m3::AnimRef<whiteout::u32>::*>(&whiteout::m3::AnimRef<whiteout::u32>::nullValue))
-        .property("unused", static_cast<whiteout::i32 whiteout::m3::AnimRef<whiteout::u32>::*>(&whiteout::m3::AnimRef<whiteout::u32>::unused))
-    ;
-
-    class_<whiteout::m3::AnimRef<whiteout::Quaternion>>("M3AnimRefQuaternion")
-        .constructor<>()
-        .property("interpType", static_cast<whiteout::u16 whiteout::m3::AnimRef<whiteout::Quaternion>::*>(&whiteout::m3::AnimRef<whiteout::Quaternion>::interpType))
-        .property("flags", static_cast<whiteout::u16 whiteout::m3::AnimRef<whiteout::Quaternion>::*>(&whiteout::m3::AnimRef<whiteout::Quaternion>::flags))
-        .property("animId", static_cast<whiteout::u32 whiteout::m3::AnimRef<whiteout::Quaternion>::*>(&whiteout::m3::AnimRef<whiteout::Quaternion>::animId))
-        .property("initValue", static_cast<whiteout::Quaternion whiteout::m3::AnimRef<whiteout::Quaternion>::*>(&whiteout::m3::AnimRef<whiteout::Quaternion>::initValue))
-        .property("nullValue", static_cast<whiteout::Quaternion whiteout::m3::AnimRef<whiteout::Quaternion>::*>(&whiteout::m3::AnimRef<whiteout::Quaternion>::nullValue))
-        .property("unused", static_cast<whiteout::i32 whiteout::m3::AnimRef<whiteout::Quaternion>::*>(&whiteout::m3::AnimRef<whiteout::Quaternion>::unused))
-    ;
-
-    class_<whiteout::m3::AnimRef<whiteout::m3::Extent>>("M3AnimRefM3Extent")
-        .constructor<>()
-        .property("interpType", static_cast<whiteout::u16 whiteout::m3::AnimRef<whiteout::m3::Extent>::*>(&whiteout::m3::AnimRef<whiteout::m3::Extent>::interpType))
-        .property("flags", static_cast<whiteout::u16 whiteout::m3::AnimRef<whiteout::m3::Extent>::*>(&whiteout::m3::AnimRef<whiteout::m3::Extent>::flags))
-        .property("animId", static_cast<whiteout::u32 whiteout::m3::AnimRef<whiteout::m3::Extent>::*>(&whiteout::m3::AnimRef<whiteout::m3::Extent>::animId))
-        .property("initValue", static_cast<whiteout::m3::Extent whiteout::m3::AnimRef<whiteout::m3::Extent>::*>(&whiteout::m3::AnimRef<whiteout::m3::Extent>::initValue))
-        .property("nullValue", static_cast<whiteout::m3::Extent whiteout::m3::AnimRef<whiteout::m3::Extent>::*>(&whiteout::m3::AnimRef<whiteout::m3::Extent>::nullValue))
-        .property("unused", static_cast<whiteout::i32 whiteout::m3::AnimRef<whiteout::m3::Extent>::*>(&whiteout::m3::AnimRef<whiteout::m3::Extent>::unused))
-    ;
+    // ── Data classes' methods, as functions of a value ─────────────────
+    function("M3VertexBuffer_initialize", optional_override([](const emscripten::val& __self) {
+            whiteout::m3::VertexBuffer self{};
+            wl::from_js("m3.VertexBuffer", __self, self);
+            self.initialize();
+            return wl::to_js("m3.VertexBuffer", self);
+        }));
+    function("M3VertexBuffer_vertexCount", optional_override([](const emscripten::val& __self) {
+            whiteout::m3::VertexBuffer self{};
+            wl::from_js("m3.VertexBuffer", __self, self);
+            return emscripten::val(self.vertexCount());
+        }));
+    function("M3VertexBuffer_vertexSize", optional_override([](const emscripten::val& __self) {
+            whiteout::m3::VertexBuffer self{};
+            wl::from_js("m3.VertexBuffer", __self, self);
+            return emscripten::val(self.vertexSize());
+        }));
+    function("M3VertexBuffer_UVsNum", optional_override([](const emscripten::val& __self) {
+            whiteout::m3::VertexBuffer self{};
+            wl::from_js("m3.VertexBuffer", __self, self);
+            return emscripten::val(self.UVsNum());
+        }));
+    function("M3VertexBuffer_hasVertexColors", optional_override([](const emscripten::val& __self) {
+            whiteout::m3::VertexBuffer self{};
+            wl::from_js("m3.VertexBuffer", __self, self);
+            return emscripten::val(self.hasVertexColors());
+        }));
+    function("M3VertexBuffer_getPositions", optional_override([](const emscripten::val& __self) {
+            whiteout::m3::VertexBuffer self{};
+            wl::from_js("m3.VertexBuffer", __self, self);
+            return wl::to_typed(self.getPositions());
+        }));
+    function("M3VertexBuffer_getNormals", optional_override([](const emscripten::val& __self) {
+            whiteout::m3::VertexBuffer self{};
+            wl::from_js("m3.VertexBuffer", __self, self);
+            return wl::to_typed(self.getNormals());
+        }));
+    function("M3VertexBuffer_getTangents", optional_override([](const emscripten::val& __self) {
+            whiteout::m3::VertexBuffer self{};
+            wl::from_js("m3.VertexBuffer", __self, self);
+            return wl::to_typed(self.getTangents());
+        }));
+    function("M3VertexBuffer___getUVs", optional_override([](const emscripten::val& __self, size_t which) {
+            whiteout::m3::VertexBuffer self{};
+            wl::from_js("m3.VertexBuffer", __self, self);
+            return wl::to_typed(self.getUVs(which));
+        }));
+    function("M3VertexBuffer___getUVs_which_uvMultiply_uvOffset", optional_override([](const emscripten::val& __self, size_t which, whiteout::f32 uvMultiply, whiteout::f32 uvOffset) {
+            whiteout::m3::VertexBuffer self{};
+            wl::from_js("m3.VertexBuffer", __self, self);
+            return wl::to_typed(self.getUVs(which, uvMultiply, uvOffset));
+        }));
+    function("M3VertexBuffer_getColors", optional_override([](const emscripten::val& __self) {
+            whiteout::m3::VertexBuffer self{};
+            wl::from_js("m3.VertexBuffer", __self, self);
+            return wl::to_js("m3.ColorBGRA[]", self.getColors());
+        }));
+    function("M3VertexBuffer_getBoneIndices", optional_override([](const emscripten::val& __self) {
+            whiteout::m3::VertexBuffer self{};
+            wl::from_js("m3.VertexBuffer", __self, self);
+            return wl::to_typed(self.getBoneIndices());
+        }));
+    function("M3VertexBuffer_getBoneWeights", optional_override([](const emscripten::val& __self) {
+            whiteout::m3::VertexBuffer self{};
+            wl::from_js("m3.VertexBuffer", __self, self);
+            return wl::to_typed(self.getBoneWeights());
+        }));
+    function("M3DataDrivenMaterial_decodeProperties", optional_override([](const emscripten::val& __self) {
+            whiteout::m3::DataDrivenMaterial self{};
+            wl::from_js("m3.DataDrivenMaterial", __self, self);
+            return wl::to_js("m3.DataDrivenProperties", self.decodeProperties());
+        }));
+    function("M3DataDrivenMaterial_toStandardMaterial", optional_override([](const emscripten::val& __self) {
+            whiteout::m3::DataDrivenMaterial self{};
+            wl::from_js("m3.DataDrivenMaterial", __self, self);
+            return wl::to_js("m3.StandardMaterialConversion", self.toStandardMaterial());
+        }));
+    function("M3DataDrivenMaterial_approximateStandardMaterial", optional_override([](const emscripten::val& __self) {
+            whiteout::m3::DataDrivenMaterial self{};
+            wl::from_js("m3.DataDrivenMaterial", __self, self);
+            return wl::to_js("m3.StandardMaterialConversion", self.approximateStandardMaterial());
+        }));
 
     // ── Vector containers ────────────────────────────────────────────────
+    register_vector<whiteout::i32>("VectorI32")
+        .function("view",
+                  optional_override([](std::vector<whiteout::i32>& self) {
+                      return val(typed_memory_view(self.size(), self.data()));
+                  }));
+    value_array<std::array<whiteout::u32, 7>>("ArrayU32x7")
+        .element(emscripten::index<0>())
+        .element(emscripten::index<1>())
+        .element(emscripten::index<2>())
+        .element(emscripten::index<3>())
+        .element(emscripten::index<4>())
+        .element(emscripten::index<5>())
+        .element(emscripten::index<6>());
+    register_vector<std::array<whiteout::u32, 7>>("VectorArrayU32x7")
+        .function("view",
+                  optional_override([](std::vector<std::array<whiteout::u32, 7>>& self) {
+                      return val(typed_memory_view(
+                          self.size() * 7,
+                          reinterpret_cast<whiteout::u32*>(self.data())));
+                  }));
+    value_array<std::array<whiteout::u16, 7>>("ArrayU16x7")
+        .element(emscripten::index<0>())
+        .element(emscripten::index<1>())
+        .element(emscripten::index<2>())
+        .element(emscripten::index<3>())
+        .element(emscripten::index<4>())
+        .element(emscripten::index<5>())
+        .element(emscripten::index<6>());
+    register_vector<std::array<whiteout::u16, 7>>("VectorArrayU16x7")
+        .function("view",
+                  optional_override([](std::vector<std::array<whiteout::u16, 7>>& self) {
+                      return val(typed_memory_view(
+                          self.size() * 7,
+                          reinterpret_cast<whiteout::u16*>(self.data())));
+                  }));
     register_vector<whiteout::u64>("VectorU64")
         .function("view",
                   optional_override([](std::vector<whiteout::u64>& self) {
                       return val(typed_memory_view(self.size(), self.data()));
                   }));
-    register_vector<whiteout::m3::AnimRef<whiteout::f32>>("VectorM3AnimRefF32");
-    register_vector<whiteout::m3::AnimRef<whiteout::Vector3f>>("VectorM3AnimRefVector3f");
-    register_vector<whiteout::m3::AnimationGroup>("VectorM3AnimationGroup");
-    register_vector<whiteout::m3::AnimationState>("VectorM3AnimationState");
-    register_vector<whiteout::m3::AttachmentPoint>("VectorM3AttachmentPoint");
-    register_vector<whiteout::m3::AttachmentVolume>("VectorM3AttachmentVolume");
-    register_vector<whiteout::m3::Batch>("VectorM3Batch");
-    register_vector<whiteout::m3::BillboardBehavior>("VectorM3BillboardBehavior");
-    register_vector<whiteout::m3::Bone>("VectorM3Bone");
-    register_vector<whiteout::m3::BoneAnimationSet>("VectorM3BoneAnimationSet");
-    register_vector<whiteout::m3::Camera>("VectorM3Camera");
-    register_vector<whiteout::m3::ClothCollider>("VectorM3ClothCollider");
-    register_vector<whiteout::m3::ClothPhysics>("VectorM3ClothPhysics");
-    register_vector<whiteout::m3::ClothProxy>("VectorM3ClothProxy");
-    register_vector<whiteout::m3::CompositeMaterial>("VectorM3CompositeMaterial");
-    register_vector<whiteout::m3::CompositeSection>("VectorM3CompositeSection");
-    register_vector<whiteout::m3::ConvexHullHalfEdge>("VectorM3ConvexHullHalfEdge");
-    register_vector<whiteout::m3::CreepMaterial>("VectorM3CreepMaterial");
-    register_vector<whiteout::m3::DataDrivenGroup>("VectorM3DataDrivenGroup");
-    register_vector<whiteout::m3::DataDrivenMaterial>("VectorM3DataDrivenMaterial");
-    register_vector<whiteout::m3::DataDrivenProperty>("VectorM3DataDrivenProperty");
-    register_vector<whiteout::m3::DisplacementMaterial>("VectorM3DisplacementMaterial");
-    register_vector<whiteout::m3::Force>("VectorM3Force");
-    register_vector<whiteout::m3::HairMaterial>("VectorM3HairMaterial");
-    register_vector<whiteout::m3::HitTestShape>("VectorM3HitTestShape");
-    register_vector<whiteout::m3::IKCCD>("VectorM3IKCCD");
-    register_vector<whiteout::m3::IKJoint>("VectorM3IKJoint");
-    register_vector<whiteout::m3::IKTwoJoint>("VectorM3IKTwoJoint");
-    register_vector<whiteout::m3::InitialReference>("VectorM3InitialReference");
-    register_vector<whiteout::m3::LensFlare>("VectorM3LensFlare");
-    register_vector<whiteout::m3::Light>("VectorM3Light");
-    register_vector<whiteout::m3::MaterialMap>("VectorM3MaterialMap");
-    register_vector<whiteout::m3::MeshDivision>("VectorM3MeshDivision");
-    register_vector<whiteout::m3::MeshSection>("VectorM3MeshSection");
-    register_vector<whiteout::m3::OneBoneSolver>("VectorM3OneBoneSolver");
-    register_vector<whiteout::m3::ParticleEmitter>("VectorM3ParticleEmitter");
-    register_vector<whiteout::m3::ParticleEmitterCopy>("VectorM3ParticleEmitterCopy");
-    register_vector<whiteout::m3::PhysicsJoint>("VectorM3PhysicsJoint");
-    register_vector<whiteout::m3::PhysicsMeshBvhNode>("VectorM3PhysicsMeshBvhNode");
-    register_vector<whiteout::m3::PhysicsShape>("VectorM3PhysicsShape");
-    register_vector<whiteout::m3::Projector>("VectorM3Projector");
-    register_vector<whiteout::m3::ReflectionMaterial>("VectorM3ReflectionMaterial");
-    register_vector<whiteout::m3::Region>("VectorM3Region");
-    register_vector<whiteout::m3::RibbonEmitter>("VectorM3RibbonEmitter");
-    register_vector<whiteout::m3::RigidBody>("VectorM3RigidBody");
-    register_vector<whiteout::m3::STBMaterial>("VectorM3STBMaterial");
-    register_vector<whiteout::m3::Sequence>("VectorM3Sequence");
-    register_vector<whiteout::m3::ShadowBox>("VectorM3ShadowBox");
-    register_vector<whiteout::m3::SplineRibbon>("VectorM3SplineRibbon");
-    register_vector<whiteout::m3::StandardMaterial>("VectorM3StandardMaterial");
-    register_vector<whiteout::m3::SubFlare>("VectorM3SubFlare");
-    register_vector<whiteout::m3::SubTrackContainer>("VectorM3SubTrackContainer");
-    register_vector<whiteout::m3::TerrainMaterial>("VectorM3TerrainMaterial");
-    register_vector<whiteout::m3::TrailingModel>("VectorM3TrailingModel");
-    register_vector<whiteout::m3::TriggerData>("VectorM3TriggerData");
-    register_vector<whiteout::m3::TurretBehavior>("VectorM3TurretBehavior");
-    register_vector<whiteout::m3::ViewVolume>("VectorM3ViewVolume");
-    register_vector<whiteout::m3::VolumeMaterial>("VectorM3VolumeMaterial");
-    register_vector<whiteout::m3::VolumeNoiseMaterial>("VectorM3VolumeNoiseMaterial");
-    register_vector<whiteout::m3::Warp>("VectorM3Warp");
 
 }

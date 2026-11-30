@@ -17,6 +17,18 @@
 
 namespace { using namespace whiteout; }
 
+#include <utility>
+
+namespace whiteout_c { std::string& reason(); }
+
+namespace {
+template <class T>
+T withReason(T&& result, std::string& error) {
+    whiteout_c::reason() = result ? std::string() : std::move(error);
+    return std::forward<T>(result);
+}
+} // namespace
+
 namespace {
 
 // `whiteout::u8` is `std::uint8_t`, so a single overload suffices. We use
@@ -159,7 +171,8 @@ void whiteout_casc_CascStorage_delete(whiteout_CascStorage* self) {
 }
 
 struct whiteout_CascStorage* whiteout_casc_CascStorage_open(const char* path, void* pool) {
-    auto __r = whiteout::storages::casc::Storage::open(std::string(path ? path : ""), reinterpret_cast<whiteout::interfaces::WorkerPool*>(pool));
+    std::string __error;
+    auto __r = withReason(whiteout::storages::casc::Storage::open(std::string(path ? path : ""), &__error, reinterpret_cast<whiteout::interfaces::WorkerPool*>(pool)), __error);
     if (!__r) return nullptr;
     return reinterpret_cast<struct whiteout_CascStorage*>(
         new whiteout::storages::casc::Storage(std::move(*__r)));
@@ -321,6 +334,10 @@ int32_t whiteout_casc_CascStorage_totalFileCount(const whiteout_CascStorage* sel
     return 1;
 }
 
+int32_t whiteout_casc_CascStorage_addEncryptionKey(whiteout_CascStorage* self, uint64_t keyName, const char* keyHex) {
+    return reinterpret_cast<whiteout::storages::casc::Storage*>(self)->addEncryptionKey(keyName, std::string(keyHex ? keyHex : ""));
+}
+
 int32_t whiteout_casc_CascStorage_importKeysFromString(whiteout_CascStorage* self, const char* keyList) {
     return reinterpret_cast<whiteout::storages::casc::Storage*>(self)->importKeysFromString(std::string(keyList ? keyList : ""));
 }
@@ -363,6 +380,14 @@ extern "C" {
 
 void whiteout_casc_CascStorageWritable_delete(whiteout_CascStorageWritable* self) {
     delete reinterpret_cast<whiteout::storages::casc::StorageWritable*>(self);
+}
+
+struct whiteout_CascStorageWritable* whiteout_casc_CascStorageWritable_open(const char* basePath) {
+    std::string __error;
+    auto __r = withReason(whiteout::storages::casc::StorageWritable::open(std::string(basePath ? basePath : ""), &__error), __error);
+    if (!__r) return nullptr;
+    return reinterpret_cast<struct whiteout_CascStorageWritable*>(
+        new whiteout::storages::casc::StorageWritable(std::move(*__r)));
 }
 
 struct whiteout_CascStorageWritable* whiteout_casc_CascStorageWritable_create(struct whiteout_CascCreateOptions* opts, void* pool) {

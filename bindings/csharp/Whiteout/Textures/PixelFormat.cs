@@ -4,45 +4,87 @@
 
 namespace Whiteout.Textures;
 
-/// <summary>GPU pixel / block-compression format.</summary>
+/// <summary>
+/// GPU pixel / block-compression format.
+///
+/// Uncompressed formats store one pixel per "block"; BCn formats store a 4×4 pixel tile per block.
+/// </summary>
 public enum PixelFormat : int
 {
-    /// <summary>8-bit single channel (1 byte per pixel).</summary>
+    /// <summary>
+    /// 8-bit single channel (1 byte per pixel).
+    /// </summary>
     R8 = 0,
-    /// <summary>16-bit single channel UNORM (2 bytes per pixel).</summary>
+    /// <summary>
+    /// 16-bit single channel UNORM (2 bytes per pixel).
+    /// </summary>
     R16 = 1,
-    /// <summary>Single-precision single channel (4 bytes per pixel).</summary>
+    /// <summary>
+    /// Single-precision single channel (4 bytes per pixel).
+    /// </summary>
     R32F = 2,
-    /// <summary>8-bit dual channel (2 bytes per pixel).</summary>
+    /// <summary>
+    /// 8-bit dual channel (2 bytes per pixel).
+    /// </summary>
     RG8 = 3,
-    /// <summary>16-bit dual channel UNORM (4 bytes per pixel).</summary>
+    /// <summary>
+    /// 16-bit dual channel UNORM (4 bytes per pixel).
+    /// </summary>
     RG16 = 4,
-    /// <summary>Single-precision dual channel (8 bytes per pixel).</summary>
+    /// <summary>
+    /// Single-precision dual channel (8 bytes per pixel).
+    /// </summary>
     RG32F = 5,
-    /// <summary>8-bit RGBA (4 bytes per pixel).</summary>
+    /// <summary>
+    /// 8-bit RGBA (4 bytes per pixel).
+    /// </summary>
     RGBA8 = 6,
-    /// <summary>16-bit RGBA UNORM (8 bytes per pixel).</summary>
+    /// <summary>
+    /// 16-bit RGBA UNORM (8 bytes per pixel).
+    /// </summary>
     RGBA16 = 7,
-    /// <summary>Single-precision RGBA (16 bytes per pixel).</summary>
+    /// <summary>
+    /// Single-precision RGBA (16 bytes per pixel).
+    /// </summary>
     RGBA32F = 8,
-    /// <summary>Half-precision single channel (2 bytes per pixel).</summary>
+    /// <summary>
+    /// Half-precision single channel (2 bytes per pixel).
+    /// </summary>
     R16F = 9,
-    /// <summary>Half-precision dual channel (4 bytes per pixel).</summary>
+    /// <summary>
+    /// Half-precision dual channel (4 bytes per pixel).
+    /// </summary>
     RG16F = 10,
-    /// <summary>Half-precision RGBA (8 bytes per pixel).</summary>
+    /// <summary>
+    /// Half-precision RGBA (8 bytes per pixel).
+    /// </summary>
     RGBA16F = 11,
-    /// <summary>DXT1 – 8 bytes per 4×4 block (RGB + optional 1-bit alpha).</summary>
+    /// <summary>
+    /// DXT1 – 8 bytes per 4×4 block (RGB + optional 1-bit alpha).
+    /// </summary>
     BC1 = 12,
-    /// <summary>DXT3 – 16 bytes per 4×4 block (explicit 4-bit alpha).</summary>
+    /// <summary>
+    /// DXT3 – 16 bytes per 4×4 block (explicit 4-bit alpha).
+    /// </summary>
     BC2 = 13,
-    /// <summary>DXT5 – 16 bytes per 4×4 block (interpolated alpha).</summary>
+    /// <summary>
+    /// DXT5 – 16 bytes per 4×4 block (interpolated alpha).
+    /// </summary>
     BC3 = 14,
-    /// <summary>Single-channel – 8 bytes per 4×4 block.</summary>
+    /// <summary>
+    /// Single-channel – 8 bytes per 4×4 block.
+    /// </summary>
     BC4 = 15,
-    /// <summary>Dual-channel – 16 bytes per 4×4 block.</summary>
+    /// <summary>
+    /// Dual-channel – 16 bytes per 4×4 block.
+    /// </summary>
     BC5 = 16,
-    /// <summary>HDR RGB – 16 bytes per 4×4 block (half-float output).</summary>
+    /// <summary>
+    /// HDR RGB – 16 bytes per 4×4 block (half-float output).
+    /// </summary>
     BC6H = 17,
-    /// <summary>High-quality RGBA – 16 bytes per 4×4 block.</summary>
+    /// <summary>
+    /// High-quality RGBA – 16 bytes per 4×4 block.
+    /// </summary>
     BC7 = 18,
 }

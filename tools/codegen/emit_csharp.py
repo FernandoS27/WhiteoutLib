@@ -45,6 +45,7 @@ from .ir import (
     TypeKind, TypeRef,
 )
 from .parser import _short_name
+from . import docs, support, surface
 from .emit_c import (
     _c_handle_name, _module_prefix,
     _is_method_supported, _is_byte_vector_param, _is_field_supported,
@@ -54,18 +55,21 @@ from .emit_c import (
     _is_owned_string_list_return,
     _module_has_string_list,
     _ctor_overloads_named,
+    _handle_list_return,
+    _handle_list_types,
+    _list_name,
+    _list_flat,
+    _flat_array_parts,
 )
 
 
 # ── Naming ─────────────────────────────────────────────────────────────────
 
 def _pascal(name: str) -> str:
-    """`mdx` → `Mdx`; `parseBufferFormat` → `ParseBufferFormat`."""
-    if not name:
-        return name
-    parts = re.split(r'[_\s]+', name)
-    out = ''.join(p[:1].upper() + p[1:] for p in parts if p)
-    return out[:1].upper() + out[1:]
+    """`mdx` → `Mdx`; `parseBufferFormat` → `ParseBufferFormat`: words as
+    `naming.py` splits them for every language."""
+    from .naming import pascal
+    return pascal(name) if name else name
 
 
 def _ns(module: BindModule) -> str:
@@ -90,6 +94,7 @@ def _cs_type_name(js_name: str, module: BindModule) -> str:
 #   Vector3f → System.Numerics.Vector3  (12 bytes, 3 floats)
 #   Vector4f → System.Numerics.Vector4  (16 bytes, 4 floats)
 #   Quaternion → System.Numerics.Quaternion  (16 bytes, X/Y/Z/W floats)
+#   Matrix44f → System.Numerics.Matrix4x4  (64 bytes, M11..M44 = data[r][c])
 #
 # The C ABI exposes them as opaque pointer-to-struct handles. The C# side
 # reads/writes the underlying 12/16 bytes directly via `Unsafe.Read<T>` /
@@ -102,6 +107,7 @@ _MATH_TYPES: dict[str, tuple[str, int]] = {
     'Vector3f':    ('Vector3f',   12),
     'Vector4f':    ('Vector4f',   16),
     'Quaternion':  ('Quaternion', 16),
+    'Matrix44f':   ('Matrix44f',  64),
 }
 
 
@@ -235,6 +241,33 @@ def _trampolined_interface(p: BindMethodParam) -> str | None:
     return _TRAMPOLINED_INTERFACES.get(p.type.cpp_text)
 
 
+def _data(module: BindModule):
+    """The module's data classes as values (emit_csharp_data.CsData), when it
+    takes them by value; None keeps every class a handle."""
+    return getattr(module, '_cs_data', None)
+
+
+def _data_name(t: TypeRef | None, module: BindModule) -> str | None:
+    """The C# class of `t` when it is a data class crossing by value."""
+    d = _data(module)
+    if d is None or t is None or t.kind not in (TypeKind.NESTED, TypeKind.UNKNOWN) \
+            or t.cpp_text.startswith('std::'):
+        return None
+    if _resolve_handle_short(t.cpp_text, module) not in d.handles:
+        return None
+    return _wrapper_name(t.cpp_text, module)
+
+
+def _value_list_return(m: BindMethod, module: BindModule) -> tuple[str, str] | None:
+    """A `std::vector` of a data class returned by value: (list name, C#
+    element), read into a `List<T>` from the owned list the C ABI returns."""
+    elem = _handle_list_return(m, module)
+    if elem is None or _list_flat(elem) is not None:
+        return None
+    name = _data_name(m.return_type.element, module)
+    return (_list_name(elem), name) if name else None
+
+
 def _native_param(p: BindMethodParam, module: BindModule) -> str | None:
     """Render one method parameter for the LibraryImport stub. Returns the
     full declaration string (one or two comma-separated params) or None if
@@ -316,8 +349,28 @@ def _native_return(m: BindMethod, module: BindModule) -> str | None:
     if r.kind == TypeKind.VECTOR:
         if _short_name(r.element.cpp_text) in ('u8', 'unsigned char'):
             return 'Whiteout.Common.NativeBytes'
+        if _flat_list_return(m, module) is not None or _value_list_return(m, module):
+            return 'IntPtr'
         return None
     return None
+
+
+def _flat_list_return(m: BindMethod, module: BindModule) -> tuple[str, str, int] | None:
+    """`std::vector<Vector3f>` or `std::vector<std::array<u8, 4>>` returned by
+    value: the C ABI hands back an owned list with a packed `_data` view.
+    (list name, C# element, scalars per C# element), else None. A math value
+    is one C# element; an array is N of them, so it reads back flat."""
+    elem = _handle_list_return(m, module)
+    if elem is None:
+        return None
+    flat = _list_flat(elem)
+    if flat is None:
+        return None
+    lh = _list_name(elem)
+    arr = _flat_array_parts(elem)
+    if arr is None:
+        return lh, lh, 1
+    return lh, _CS_PRIMITIVE[arr[0]], flat[1]
 
 
 def _public_return(m: BindMethod, module: BindModule) -> tuple[str, str] | None:
@@ -352,6 +405,12 @@ def _public_return(m: BindMethod, module: BindModule) -> tuple[str, str] | None:
         return name, f'enum:{name}'
     if r.kind == TypeKind.STRING:
         return 'string', 'string'
+    data = _data_name(r, module)
+    if data:
+        # A value: copied out of the native one (freed unless it is an
+        # interior reference).
+        own = 'ref' if m.return_is_reference and not m.is_static else 'own'
+        return data, f'value:{own}:{data}'
     if r.kind == TypeKind.NESTED:
         if r.cpp_text.startswith('std::'):
             return None
@@ -370,6 +429,9 @@ def _public_return(m: BindMethod, module: BindModule) -> tuple[str, str] | None:
         return name, f'handle:{name}'
     if r.kind == TypeKind.OPTIONAL:
         e = r.element
+        data = _data_name(e, module)
+        if data:
+            return f'{data}?', f'value?:own:{data}'
         if e.kind == TypeKind.NESTED and _is_known_handle(e.cpp_text, module):
             name = _wrapper_name(e.cpp_text, module)
             return f'{name}?', f'handle?:{name}'
@@ -393,6 +455,14 @@ def _public_return(m: BindMethod, module: BindModule) -> tuple[str, str] | None:
     if r.kind == TypeKind.VECTOR:
         if _short_name(r.element.cpp_text) in ('u8', 'unsigned char'):
             return 'byte[]', 'bytes'
+        flat = _flat_list_return(m, module)
+        if flat is not None:
+            lh, elem, per = flat
+            return f'{elem}[]', f'flat_list:{lh}:{elem}:{per}'
+        values = _value_list_return(m, module)
+        if values is not None:
+            lh, elem = values
+            return f'List<{elem}>', f'value_list:{lh}:{elem}'
         return None
     return None
 
@@ -496,6 +566,12 @@ def _cs_ctor_params(ctor, module: BindModule) -> tuple[str, str] | tuple[None, N
             decls.append(f'{name} {p.name}')
             args.append(f'(int){p.name}')
             continue
+        data = _data_name(t, module)
+        if data:
+            # A value: a native temporary made by the ctor's factory.
+            decls.append(f'{data} {p.name}')
+            args.append(f'__{p.name}')
+            continue
         # Class-handle ctor params (e.g. MpqFileSystem(Storage&)) need a
         # known handle to extract DangerousGet() from.
         if t.kind in (TypeKind.NESTED, TypeKind.UNKNOWN) \
@@ -546,6 +622,10 @@ def _public_param(p: BindMethodParam, module: BindModule) -> tuple[str, str, str
 
     managed_iface = _trampolined_interface(p)
     if managed_iface is not None:
+        if p.type.form == 'pointer':
+            # A pointer may be null: no pool, no file system.
+            return (f'{managed_iface}? {pname}',
+                    f'{pname}?.DangerousGet() ?? IntPtr.Zero', '')
         return (f'{managed_iface} {pname}',
                 f'{pname}.DangerousGet()', '')
     if _is_interface_pointer_param(p):
@@ -574,6 +654,12 @@ def _public_param(p: BindMethodParam, module: BindModule) -> tuple[str, str, str
     if _is_byte_vector_param(p):
         return (f'ReadOnlySpan<byte> {pname}',
                 f'{pname}, (nuint){pname}.Length', '')
+
+    data = _data_name(t, module)
+    if data:
+        # A value: a native temporary for the call, freed after it
+        # (`_emit_public_method`).
+        return (f'{data} {pname}', f'__{pname}', f'var __{pname} = {pname}.ToNative();')
 
     if t.kind in (TypeKind.NESTED, TypeKind.UNKNOWN):
         if t.cpp_text.startswith('std::'):
@@ -919,8 +1005,150 @@ def _emit_property_from_methods(buf: StringIO, getter: BindMethod,
     buf.write('    }\n\n')
 
 
+def _cs_signature(m: BindMethod, module: BindModule) -> tuple:
+    return tuple((_public_param(p, module) or ('?',))[0].rsplit(' ', 1)[0] for p in m.params)
+
+
+def _cs_method_name(m: BindMethod, c: BindClass, module: BindModule) -> str:
+    """The C++ name, so C++ overloads are C# overloads (`Parse(bytes)`, not
+    `ParseBuffer`); the suffixed C name only when an earlier overload of the
+    class already takes the same C# parameter types. `@bind rename=` wins."""
+    rename = m.annotations.get('rename') if m.annotations else None
+    if rename:
+        return _pascal(rename)
+    if m.name == m.cpp_name:
+        return _pascal(m.name)
+    sig = _cs_signature(m, module)
+    for o in c.methods:
+        if o is m:
+            break
+        if o.cpp_name == m.cpp_name and not o.is_skipped and _cs_signature(o, module) == sig:
+            return _pascal(m.name)
+    return _pascal(m.cpp_name)
+
+
+def _cs_default(p: BindMethodParam, decl: str, module: BindModule) -> tuple[str, str] | None:
+    """(decl with its default, replacement prologue or '') when C# can state
+    the C++ default of `p`; None otherwise."""
+    if not p.has_default:
+        return None
+    expr = (p.default_expr or '').strip()
+    typ, name = decl.rsplit(' ', 1)
+    if p.type.form == 'pointer' or expr in ('nullptr', 'NULL'):
+        return (f'{decl} = null', '') if typ.endswith('?') else None
+    data = _data_name(p.type, module)
+    if data and re.fullmatch(r'(\w+(::\w+)*)?\{\s*\}', expr):
+        # Default-constructed: null stands for it.
+        return (f'{typ}? {name} = null', f'var __{name} = ({name} ?? new {data}()).ToNative();')
+    if expr in ('true', 'false'):
+        return f'{decl} = {expr}', ''
+    lit = re.fullmatch(r'(-?\d+(?:\.\d+)?)([fFuUlL]*)', expr)
+    if lit and p.type.kind == TypeKind.PRIMITIVE:
+        return f'{decl} = {lit.group(1)}{"f" if "f" in lit.group(2).lower() else ""}', ''
+    if p.type.kind == TypeKind.ENUM and re.fullmatch(r'(\w+::)+\w+', expr):
+        member = expr.rsplit('::', 1)[1]
+        e = next((e for e in module.enums
+                  if f'{e.cpp_namespace}::{e.cpp_qualifier}' == p.type.cpp_text
+                  or e.cpp_qualifier == p.type.cpp_text), None)
+        v = next((v for v in (e.values if e else []) if v.cpp_qualifier.endswith(f'::{member}')), None)
+        if v is not None:
+            return f'{decl} = {typ}.{_pascal(v.js_name)}', ''
+    return None
+
+
+# Exception family per `surface.error_kind` (Whiteout/WhiteoutException.cs).
+def _cs_failure(m: BindMethod, c: BindClass, module: BindModule, cs_name: str,
+                result: str) -> str:
+    """The `WhiteoutException` a failed call throws."""
+    reasons = surface.reasons(c, m)
+    by_name = {x.cpp_name: x for x in c.methods}
+    if 'message' in reasons:
+        reason = result
+    elif 'error_param' in reasons:
+        reason = 'global::Whiteout.Common.NativeCommon.TakeReason()'
+    elif 'last_error' in reasons:
+        reason = f'{_cs_method_name(by_name["lastError"], c, module)}()'
+    else:
+        reason = 'null'
+    issues = 'Issues' if 'issues' in reasons else 'null'
+    what = f'{_cs_type_name(c.js_name, module)}.{cs_name}'
+    return (f'global::Whiteout.WhiteoutException.Failure("{surface.error_kind(m)}", '
+            f'"{what}", {reason}, {issues})')
+
+
+def _fallible_cs(text: str, m: BindMethod, c: BindClass, module: BindModule,
+                 cs_name: str) -> str:
+    """A failing method (`@bind fails=`) that throws: the generated method
+    becomes a private `<Name>__Raw` (a local function cannot take a span), and
+    the public one turns its raw result (`false`, `null`, a message, the
+    parser's failed query) into a `WhiteoutException`."""
+    lines = text.split('\n')
+    at = next(i for i, ln in enumerate(lines) if ln.startswith('    public '))
+    sig = lines[at]
+    head = lines[:at]
+    before, after = sig.split(f' {cs_name}(', 1)
+    raw = before.rsplit(' ', 1)[1]
+    static = ' static' if ' static ' in f'{before} ' else ''
+    params = after[:after.rindex(')')]
+    names = [p.split('=')[0].strip().rsplit(' ', 1)[1] for p in params.split(', ') if p.strip()]
+    call = f'{cs_name}__Raw({", ".join(names)})'
+    fails = m.fails
+    new_ret = 'void' if fails in ('false', 'message') else raw.rstrip('?')
+    throw = f'throw {_cs_failure(m, c, module, cs_name, "__result")}'
+    if fails == 'false':
+        tail = f'        if (!__result) {throw};\n'
+    elif fails == 'message':
+        tail = f'        if (__result is not null) {throw};\n'
+    elif fails == 'empty':
+        tail = f'        return __result ?? {throw};\n'
+    else:   # parse_failed
+        failed = by_name_access(c, 'lastParseFailed', module)
+        tail = (f'        if ({failed}) {throw};\n'
+                + (f'        return __result ?? {throw};\n' if raw.endswith('?')
+                   else '        return __result;\n'))
+    doc = ('    /// <exception cref="global::Whiteout.WhiteoutException">'
+           'When the call fails.</exception>')
+    public = '\n'.join(head + [doc, f'{before} {cs_name}({after}'.replace(f' {raw} {cs_name}(', f' {new_ret} {cs_name}('),
+                               '    {']) + '\n' + (
+        f'        var __result = {call};\n{tail}    }}\n\n')
+    private_sig = f'    private{static} {raw} {cs_name}__Raw({after}'
+    rest = '\n'.join(lines[at + 1:])
+    return public + private_sig + '\n' + rest
+
+
+def by_name_access(c: BindClass, cpp_name: str, module: BindModule) -> str:
+    """How C# reads method `cpp_name` of `c`: a property for a getter
+    (`_is_getter_candidate`), else a call."""
+    m = next(x for x in c.methods if x.cpp_name == cpp_name)
+    if _is_getter_candidate(m):
+        return _property_name(m.name)
+    return f'{_cs_method_name(m, c, module)}()'
+
+
 def _emit_public_method(buf: StringIO, m: BindMethod, c: BindClass,
                        module: BindModule, native_class: str, override: bool = False) -> None:
+    if m.fails and not override:
+        out = StringIO()
+        _emit_public_method_raw(out, m, c, module, native_class, override)
+        buf.write(_fallible_cs(out.getvalue(), m, c, module, _cs_method_name(m, c, module)))
+    else:
+        _emit_public_method_raw(buf, m, c, module, native_class, override)
+    # A lookup whose miss is normal: `TryReadFile(name, out byte[] data)`.
+    if (m.cpp_name == 'readFile' and not m.fails and not m.is_static
+            and _public_return(m, module)[1] == 'bytes?'):
+        params = [_public_param(p, module)[0] for p in m.params]
+        args = ', '.join(p.name for p in m.params)
+        buf.write('    /// <summary>The file, or false when it is missing.</summary>\n'
+                  f'    public bool TryReadFile({", ".join(params)}, '
+                  '[System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out byte[]? data)\n'
+                  '    {\n'
+                  f'        data = {_cs_method_name(m, c, module)}({args});\n'
+                  '        return data is not null;\n'
+                  '    }\n\n')
+
+
+def _emit_public_method_raw(buf: StringIO, m: BindMethod, c: BindClass,
+                           module: BindModule, native_class: str, override: bool = False) -> None:
     prefix = _module_prefix(module)
     short = _c_handle_name(c.js_name)
     sym = f'{prefix}_{short}_{m.name}'
@@ -985,10 +1213,24 @@ def _emit_public_method(buf: StringIO, m: BindMethod, c: BindClass,
         native_args.append(arg)
         if pre:
             prologue.append(pre)
+    # The C++ defaults C# can state, from the last parameter back.
+    for i in range(len(m.params) - 1, -1, -1):
+        d = _cs_default(m.params[i], public_params[i], module)
+        if d is None:
+            break
+        public_params[i], value_pre = d
+        if value_pre:
+            prologue = [value_pre if line.startswith(f'var __{m.params[i].name} = ')
+                        else line for line in prologue]
 
-    cs_name = _pascal(m.name)
+    cs_name = _cs_method_name(m, c, module)
     static_kw = 'static ' if m.is_static else ''
-    self_arg = 'DangerousGet()' if not m.is_static else ''
+    # A data class's method runs on a native temporary of the value (read
+    # back afterwards when the method changes it); value parameters are
+    # temporaries too. Both are freed in a `finally`.
+    value_recv = _data(module) is not None and _data(module).is_data(c) and not m.is_static
+    temps = [(p.name, _data_name(p.type, module)) for p in m.params if _data_name(p.type, module)]
+    self_arg = ('__self' if value_recv else 'DangerousGet()') if not m.is_static else ''
     call_args = [self_arg] + native_args if self_arg else native_args
     if ret_tag.startswith('opt_prim:') or ret_tag.startswith('opt_enum:') \
             or ret_tag == 'opt_bool':
@@ -996,7 +1238,7 @@ def _emit_public_method(buf: StringIO, m: BindMethod, c: BindClass,
     call = f'{native_class}.{sym}({", ".join(a for a in call_args if a)})'
 
     if m.doc:
-        _write_xmldoc(buf, m.doc, indent='    ')
+        _write_xmldoc(buf, m.doc, indent='    ', params=[p.name for p in m.params])
 
     # `Close` / `Dispose` shadow members of the SafeHandle base — quiet
     # the CS0108 warning with the `new` keyword. Both are domain methods
@@ -1008,10 +1250,41 @@ def _emit_public_method(buf: StringIO, m: BindMethod, c: BindClass,
     sig = ', '.join(public_params)
     buf.write(f'    public {override_kw}{new_kw}{static_kw}{pub_ret} {cs_name}({sig})\n')
     buf.write('    {\n')
+    if not m.is_static and m.retains and m.retains in {p.name for p in m.params}:
+        # `@bind retains=`: this object keeps the argument reachable.
+        buf.write(f'        if ({m.retains} is not null) Retained.Add({m.retains});\n')
+    if value_recv:
+        buf.write('        var __self = ToNative();\n')
     for line in prologue:
         buf.write(f'        {line}\n')
+    outer = buf
+    buf = StringIO()
 
-    if ret_tag == 'void':
+    if ret_tag.startswith(('value:', 'value?:')):
+        _, own, name = ret_tag.split(':')
+        reader = 'FromRef' if own == 'ref' else 'FromOwned'
+        name = f'global::{_ns(module)}.{name}'   # a method may share the type's name
+        if ret_tag.startswith('value?:'):
+            buf.write(f'        return {name}.{reader}({call});\n')
+        else:
+            buf.write(f'        return {name}.{reader}({call})\n'
+                      f'            ?? throw new InvalidOperationException("{cs_name} returned nothing");\n')
+    elif ret_tag.startswith('value_list:'):
+        _, lh, elem = ret_tag.split(':')
+        ls = f'{native_class}.{prefix}_{lh}List'
+        buf.write(f'        IntPtr __list = {call};\n'
+                  f'        if (__list == IntPtr.Zero) return new List<{elem}>();\n'
+                  '        try\n        {\n'
+                  f'            int __n = checked((int){ls}_size(__list));\n'
+                  f'            var __out = new List<{elem}>(__n);\n'
+                  '            for (int __i = 0; __i < __n; __i++)\n'
+                  f'                __out.Add(global::{_ns(module)}.{elem}.Read('
+                  f'{ls}_at(__list, (nuint)__i)));\n'
+                  '            return __out;\n'
+                  '        }\n        finally\n        {\n'
+                  f'            {ls}_delete(__list);\n'
+                  '        }\n')
+    elif ret_tag == 'void':
         buf.write(f'        {call};\n')
     elif ret_tag == 'prim':
         buf.write(f'        return {call};\n')
@@ -1026,13 +1299,30 @@ def _emit_public_method(buf: StringIO, m: BindMethod, c: BindClass,
         buf.write(f'        return __b.ToManagedArray();\n')
     elif ret_tag == 'bytes?':
         buf.write(f'        var __b = {call};\n')
-        buf.write(f'        return __b.IsEmpty ? null : __b.ToManagedArray();\n')
+        # Missing (no owner) is null; present but empty is a freed byte[0].
+        buf.write(f'        return __b.IsMissing ? null : __b.ToManagedArray();\n')
     elif ret_tag == 'string':
         buf.write(f'        var __s = {call};\n')
         buf.write(f'        return __s.ToManagedString();\n')
     elif ret_tag == 'string?':
         buf.write(f'        var __s = {call};\n')
         buf.write(f'        return __s.IsEmpty ? null : __s.ToManagedString();\n')
+    elif ret_tag.startswith('handle:') and _retained_param(m):
+        # `@bind retains=`: the result keeps the argument reachable.
+        name = ret_tag[len('handle:'):]
+        keep = _retained_param(m)
+        buf.write(f'        var __h = {call};\n')
+        buf.write(f'        var __r = new {name}(__h);\n')
+        buf.write(f'        if ({keep} is not null) __r.Retained.Add({keep});\n')
+        buf.write('        return __r;\n')
+    elif ret_tag.startswith('handle?:') and _retained_param(m):
+        name = ret_tag[len('handle?:'):]
+        keep = _retained_param(m)
+        buf.write(f'        var __h = {call};\n')
+        buf.write('        if (__h == IntPtr.Zero) return null;\n')
+        buf.write(f'        var __r = new {name}(__h);\n')
+        buf.write(f'        if ({keep} is not null) __r.Retained.Add({keep});\n')
+        buf.write('        return __r;\n')
     elif ret_tag.startswith('handle:'):
         name = ret_tag[len('handle:'):]
         buf.write(f'        var __h = {call};\n')
@@ -1041,6 +1331,25 @@ def _emit_public_method(buf: StringIO, m: BindMethod, c: BindClass,
         name = ret_tag[len('handle?:'):]
         buf.write(f'        var __h = {call};\n')
         buf.write(f'        return __h == IntPtr.Zero ? null : new {name}(__h);\n')
+    elif ret_tag.startswith('flat_list:'):
+        _, lh, elem, per = ret_tag.split(':')
+        ls = f'{native_class}.{prefix}_{lh}List'
+        count = '__n' if per == '1' else f'checked(__n * {per})'
+        buf.write(f'        IntPtr __list = {call};\n')
+        buf.write(f'        if (__list == IntPtr.Zero) return System.Array.Empty<{elem}>();\n')
+        buf.write('        try\n')
+        buf.write('        {\n')
+        buf.write(f'            int __n = checked((int){ls}_size(__list));\n')
+        buf.write('            unsafe\n')
+        buf.write('            {\n')
+        buf.write(f'                return new ReadOnlySpan<{elem}>((void*){ls}_data(__list), {count})'
+                  '.ToArray();\n')
+        buf.write('            }\n')
+        buf.write('        }\n')
+        buf.write('        finally\n')
+        buf.write('        {\n')
+        buf.write(f'            {ls}_delete(__list);\n')
+        buf.write('        }\n')
     elif ret_tag.startswith('opt_prim:'):
         buf.write(f'        return {call} != 0 ? __v : null;\n')
     elif ret_tag == 'opt_bool':
@@ -1051,6 +1360,20 @@ def _emit_public_method(buf: StringIO, m: BindMethod, c: BindClass,
     else:
         buf.write(f'        // UNHANDLED: {ret_tag}\n')
 
+    body, buf = buf.getvalue(), outer
+    if value_recv or temps:
+        buf.write('        try\n        {\n')
+        buf.write(''.join(f'    {line}\n' for line in body.splitlines()))
+        buf.write('        }\n        finally\n        {\n')
+        if value_recv:
+            if not m.is_const:
+                buf.write('            ReadFrom(__self);\n')
+            buf.write('            FreeNative(__self);\n')
+        for pname, tname in temps:
+            buf.write(f'            global::{_ns(module)}.{tname}.FreeNative(__{pname});\n')
+        buf.write('        }\n')
+    else:
+        buf.write(body)
     buf.write('    }\n\n')
 
 
@@ -1299,11 +1622,37 @@ def _emit_public_property(buf: StringIO, f: BindField, c: BindClass,
 
 # ── Top-level emission ─────────────────────────────────────────────────────
 
-def emit(module: BindModule) -> dict[str, str]:
+def emit(module: BindModule, by_value: bool = False, hooks: dict | None = None) -> dict[str, str]:
+    """`by_value` (ModuleConfig.by_value): data classes are plain C# classes
+    (emit_csharp_data.py); `hooks`: ModuleConfig.unpack_hooks."""
     files: dict[str, str] = {}
     out_dir = f'bindings/csharp/Whiteout/{_pascal(module.name)}'
+    d = None
+    if by_value:
+        from .emit_csharp_data import CsData
+        d = module._cs_data = CsData(module, hooks)
 
-    files[f'{out_dir}/NativeMethods.{_pascal(module.name)}.cs'] = _emit_native_methods(module)
+    # The data classes first: rendering them records the C functions they call.
+    data_files: dict[str, str] = {}
+    if d is not None:
+        for cp, c in d.data:
+            if c.js_name in module.skip_class_js_names:
+                continue
+            methods = StringIO()
+            for m in c.methods:
+                if _can_emit_method(m, c, module):
+                    methods.write('\n')
+                    _emit_public_method(methods, m, c, module, native_class='NativeMethods')
+                elif _is_method_supported(m, module):
+                    support.skip(module, 'csharp', 'method', f'{c.cpp_qualifier}.{m.name}',
+                                 'no C# lowering for its parameter or return shape')
+            name = _cs_type_name(c.js_name, module)
+            data_files[f'{out_dir}/{name}.cs'] = d.emit_class(cp, c, _write_xmldoc,
+                                                              methods.getvalue())
+
+    native = _emit_native_methods(module)
+    files[f'{out_dir}/NativeMethods.{_pascal(module.name)}.cs'] = native
+    files.update(data_files)
 
     for e in module.enums:
         name = _cs_type_name(e.js_name, module)
@@ -1325,11 +1674,18 @@ def emit(module: BindModule) -> dict[str, str]:
         # as SafeHandle wrappers (the C ABI exposes them via handles
         # regardless). Bringing them in keeps cross-class refs resolvable.
         name = _cs_type_name(c.js_name, module)
+        if d is not None and d.is_data(c):
+            continue   # rendered above
         if c.is_record:
             files[f'{out_dir}/{name}.cs'] = _emit_record(c, name, module)
         else:
             files[f'{out_dir}/{name}.cs'] = _emit_class(c, name, module)
 
+    if d is not None and d.used:
+        declared = set(re.findall(r' (whiteout_\w+)\(', native))
+        files[f'{out_dir}/NativeMethods.{_pascal(module.name)}.Data.cs'] = d.emit_native(declared)
+    if d is not None and d.data:
+        files[f'bindings/csharp/Whiteout.Tests/Data{_pascal(module.name)}Test.cs'] = d.emit_test()
     return files
 
 
@@ -1343,6 +1699,8 @@ def _emit_enum(e: BindEnum, cs_name: str, module: BindModule) -> str:
     buf.write(f'namespace {_ns(module)};\n\n')
     if e.doc:
         _write_xmldoc(buf, e.doc, indent='')
+    if e.is_flags:
+        buf.write('[System.Flags]\n')
     buf.write(f'public enum {cs_name} : int\n')
     buf.write('{\n')
     for v in e.values:
@@ -1383,6 +1741,11 @@ def _emit_class(c: BindClass, cs_name: str, module: BindModule) -> str:
     # Constructors. When inheriting from a trampolined base, every ctor
     # forwards (handle, owned) to the base's native-handle ctor instead
     # of WhiteoutHandle directly.
+    if any(m.retains and m.retains in {p.name for p in m.params} for m in c.methods) \
+            or any(k.retains for k in c.constructors):
+        # `@bind retains=`: what the native object keeps a pointer to stays
+        # reachable as long as this wrapper does.
+        buf.write('    internal readonly System.Collections.Generic.List<object> Retained = new();\n\n')
     if not c.no_default_ctor:
         ctor_call = f'{nm}.{prefix}_{short}_new()'
         if tramp_base:
@@ -1394,10 +1757,29 @@ def _emit_class(c: BindClass, cs_name: str, module: BindModule) -> str:
         if cs_params is None:
             continue
         ctor_sym = f'{nm}.{prefix}_{short}_new_{sig_name}'
+        body = (f'{{ if ({ctor.retains} is not null) Retained.Add({ctor.retains}); }}'
+                if ctor.retains else '{ }')
+        values = [(p.name, _data_name(p.type, module)) for p in ctor.params
+                  if _data_name(p.type, module)]
+        if values:
+            # Value parameters are native temporaries for the call, which a
+            # base-constructor argument cannot free: a factory does.
+            factory = f'__New_{sig_name}'
+            names = ', '.join(p.name for p in ctor.params)
+            owned = ', owned: true' if tramp_base else ''
+            buf.write(f'    public {cs_name}({cs_params}) : base({factory}({names}){owned}) {body}\n\n')
+            buf.write(f'    private static IntPtr {factory}({cs_params})\n    {{\n')
+            for pname, _t in values:
+                buf.write(f'        var __{pname} = {pname}.ToNative();\n')
+            buf.write(f'        try {{ return {ctor_sym}({cs_args}); }}\n        finally\n        {{\n')
+            for pname, tname in values:
+                buf.write(f'            global::{_ns(module)}.{tname}.FreeNative(__{pname});\n')
+            buf.write('        }\n    }\n\n')
+            continue
         if tramp_base:
-            buf.write(f'    public {cs_name}({cs_params}) : base({ctor_sym}({cs_args}), owned: true) {{ }}\n\n')
+            buf.write(f'    public {cs_name}({cs_params}) : base({ctor_sym}({cs_args}), owned: true) {body}\n\n')
         else:
-            buf.write(f'    public {cs_name}({cs_params}) : base({ctor_sym}({cs_args})) {{ }}\n\n')
+            buf.write(f'    public {cs_name}({cs_params}) : base({ctor_sym}({cs_args})) {body}\n\n')
     if tramp_base:
         buf.write(f'    internal {cs_name}(IntPtr handle, bool owned = true) : base(handle, owned) {{ }}\n\n')
     else:
@@ -1409,8 +1791,19 @@ def _emit_class(c: BindClass, cs_name: str, module: BindModule) -> str:
     buf.write('        return true;\n')
     buf.write('    }\n')
 
+    known = _known_class_short_names(module)
+    d = _data(module)
     for f in c.fields:
+        if d is not None and d.holds(f.type):
+            # A field holding data: a property copying the value out and in.
+            buf.write('\n')
+            d.emit_service_property(buf, c, f, _pascal(f.name), _write_xmldoc)
+            continue
         if not _can_emit_field(f, module):
+            # A field the C ABI lacks is counted at `c`; this one is C#'s own.
+            if _is_field_supported(f, module, known):
+                support.skip(module, 'csharp', 'field', f'{c.cpp_qualifier}.{f.name}',
+                             f'no C# property for {f.type.cpp_text}')
             continue
         buf.write('\n')
         _emit_public_property(buf, f, c, module, native_class=nm)
@@ -1418,6 +1811,10 @@ def _emit_class(c: BindClass, cs_name: str, module: BindModule) -> str:
     # Lift no-arg const getters (and their matching setters) into C#
     # properties before emitting the remaining methods as methods.
     emittable_methods = [m for m in c.methods if _can_emit_method(m, c, module)]
+    for m in c.methods:
+        if m not in emittable_methods and _is_method_supported(m, module):
+            support.skip(module, 'csharp', 'method', f'{c.cpp_qualifier}.{m.name}',
+                         'no C# lowering for its parameter or return shape')
     props, consumed = _pair_properties(emittable_methods, module)
     matched_base_members: set[str] = set()
     for getter, setter, prop_name in props:
@@ -1542,6 +1939,23 @@ def _emit_native_methods(module: BindModule) -> str:
         buf.write(f'    [LibraryImport(Runtime.LibraryName)]\n')
         buf.write(f'    internal static partial void {prefix}_StringList_delete(IntPtr self);\n\n')
 
+    # Owned lists of math values (VertexBuffer.getPositions, ...): copied out
+    # in one go through `_data`.
+    for elem in _handle_list_types(module):
+        lh = _list_name(elem)
+        if _list_flat(elem) is None:
+            # Owned lists of data values: read element by element into a List.
+            if _data(module) is not None and _resolve_handle_short(elem, module) in _data(module).handles:
+                for decl in (f'nuint {prefix}_{lh}List_size(IntPtr self)',
+                             f'IntPtr {prefix}_{lh}List_at(IntPtr self, nuint index)',
+                             f'void {prefix}_{lh}List_delete(IntPtr self)'):
+                    buf.write(f'    [LibraryImport(Runtime.LibraryName)]\n')
+                    buf.write(f'    internal static partial {decl};\n\n')
+            continue
+        for ret, fn in (('nuint', 'size'), ('IntPtr', 'data'), ('void', 'delete')):
+            buf.write(f'    [LibraryImport(Runtime.LibraryName)]\n')
+            buf.write(f'    internal static partial {ret} {prefix}_{lh}List_{fn}(IntPtr self);\n\n')
+
     first = True
     for c in module.classes:
         if _math_info(c.js_name) is not None or _math_info(c.cpp_qualifier) is not None:
@@ -1570,7 +1984,10 @@ def _emit_native_methods(module: BindModule) -> str:
         buf.write(f'    [LibraryImport(Runtime.LibraryName)]\n')
         buf.write(f'    internal static partial void {prefix}_{short}_delete(IntPtr self);\n')
 
+        d = _data(module)
         for f in c.fields:
+            if d is not None and (d.is_data(c) or d.holds(f.type)):
+                continue   # values: NativeMethods.<Module>.Data.cs declares what they call
             if not _can_emit_field(f, module):
                 continue
             buf.write('\n')
@@ -1594,13 +2011,23 @@ def _write_header(buf: StringIO) -> None:
     buf.write('// AUTOGENERATED by tools/codegen/emit_csharp.py — DO NOT EDIT.\n\n')
 
 
-def _write_xmldoc(buf: StringIO, doc: str, indent: str) -> None:
-    for line in doc.splitlines():
-        line = line.rstrip()
-        if not line:
+def _retained_param(m: BindMethod) -> str:
+    """The parameter a static factory's result keeps (`@bind retains=`)."""
+    if m.is_static and m.retains and m.retains in {p.name for p in m.params}:
+        return m.retains
+    return ''
+
+
+def _write_xmldoc(buf: StringIO, doc: str, indent: str,
+                  params: list[str] | None = None) -> None:
+    """The doc as C# XML. `<param>` and `<returns>` only for a method, whose
+    parameter names the caller passes; a property or type gets the summary."""
+    for line in docs.render(doc, 'cs'):
+        if line.startswith('<param ') and (params is None or line.split('"')[1] not in params):
             continue
-        buf.write(f'{indent}/// <summary>{_xml_escape(line)}</summary>\n')
-        return
+        if line.startswith('<returns>') and params is None:
+            continue
+        buf.write(f'{indent}/// {line}\n' if line else f'{indent}///\n')
 
 
 def _xml_escape(s: str) -> str:

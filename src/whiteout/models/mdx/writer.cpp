@@ -273,7 +273,7 @@ std::vector<u8> Writer::materialRecord(const Material& material, u32 version) {
     return buffer;
 }
 
-void Writer::write(const std::string& filePath, const Model& given, MdlFormat mdlFormat) {
+bool Writer::write(const std::string& filePath, const Model& given, MdlFormat mdlFormat) {
     Model scratch;
     const Model& mdx = pImpl->loadable(given, scratch);
 
@@ -288,19 +288,22 @@ void Writer::write(const std::string& filePath, const Model& given, MdlFormat md
         std::string text = writeModelToMdl(mdx, mdlFormat);
         auto file = common::open_ofstream(filePath, std::ios::binary);
         if (!file.is_open()) {
-            return; // silently fail; caller can check filesystem
+            return false;
         }
         file.write(text.data(), static_cast<std::streamsize>(text.size()));
-        return;
+        file.flush();
+        return !file.fail();
     }
 
     auto file = common::open_ofstream(filePath, std::ios::binary);
     if (!file.is_open()) {
-        return;
+        return false;
     }
     BinaryWriter writer(file);
 
     pImpl->write(writer, mdx);
+    file.flush();
+    return !file.fail();
 }
 
 std::vector<u8> Writer::write(const Model& given, MDLXFormat format, MdlFormat mdlFormat) {

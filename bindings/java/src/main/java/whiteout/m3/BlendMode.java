@@ -5,24 +5,52 @@ package whiteout.m3;
 /**
  * Blend mode for materials (MAT_.blendMode, VOL_.blendMode)
  */
-public enum BlendMode {
+public final class BlendMode {
     /** Fully opaque */
-    Opaque(0),
+    public static final BlendMode Opaque = new BlendMode(0);
     /** Standard alpha blending */
-    AlphaBlend(1),
+    public static final BlendMode AlphaBlend = new BlendMode(1);
     /** Additive blending */
-    Add(2),
+    public static final BlendMode Add = new BlendMode(2);
     /** Alpha-modulated additive */
-    AlphaAdd(3),
+    public static final BlendMode AlphaAdd = new BlendMode(3);
     /** Multiplicative blending */
-    Mod(4),
+    public static final BlendMode Mod = new BlendMode(4);
     /** Double multiplicative */
-    Mod2x(5);
+    public static final BlendMode Mod2x = new BlendMode(5);
 
+    private static final BlendMode[] NAMED = { Opaque, AlphaBlend, Add, AlphaAdd, Mod, Mod2x };
+    private static final String[] NAMES = { "Opaque", "AlphaBlend", "Add", "AlphaAdd", "Mod", "Mod2x" };
+
+    /** The value as C++ stores it. An open enum keeps any value. */
     public final int value;
-    BlendMode(int v) { this.value = v; }
+
+    private BlendMode(int v) { this.value = v; }
+
+    /** The named constant for {@code v}, or a value of its own when no constant names it. */
     public static BlendMode fromInt(int v) {
-        for (var e : values()) if (e.value == v) return e;
-        throw new IllegalArgumentException("unknown BlendMode: " + v);
+        for (BlendMode c : NAMED) if (c.value == v) return c;
+        return new BlendMode(v);
+    }
+
+    /** The named constants. */
+    public static java.util.List<BlendMode> values() { return java.util.List.of(NAMED); }
+
+    /** The constant's name, or null for a value no constant names. */
+    public String name() {
+        for (int i = 0; i < NAMED.length; ++i) if (NAMED[i].value == value) return NAMES[i];
+        return null;
+    }
+
+    @Override
+    public boolean equals(Object o) { return o instanceof BlendMode other && other.value == value; }
+
+    @Override
+    public int hashCode() { return Integer.hashCode(value); }
+
+    @Override
+    public String toString() {
+        String n = name();
+        return n != null ? n : "BlendMode(" + value + ")";
     }
 }

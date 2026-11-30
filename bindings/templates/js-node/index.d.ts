@@ -15,7 +15,7 @@ import type * as m3  from "./types/m3";
 import type * as textures from "./types/textures";
 
 import type {
-    EmbindObject, EmbindVector, EnumValue,
+    EmbindObject, EmbindVector, EnumValue, BytesLike,
     Vector2f, Vector3f, Vector4f, Quaternion,
     OsFileSystem, SimpleThreadPool, HttpHandler, HttpHandlerImpl, HttpResponse,
 } from "./types/_shared";
@@ -26,11 +26,32 @@ export {
     // Generated namespaces — re-exported for type-only consumers.
     mdx, m2, m3, textures,
     // Shared building blocks.
-    EmbindObject, EmbindVector, EnumValue,
+    EmbindObject, EmbindVector, EnumValue, BytesLike,
     Vector2f, Vector3f, Vector4f, Quaternion, Texture,
     // Node-only.
     OsFileSystem, SimpleThreadPool, HttpHandler, HttpHandlerImpl, HttpResponse,
 };
+
+
+// ── Errors: every failure the library reports throws one of these ────────
+
+/** A library call failed. `issues` holds what it reported, if anything. */
+export class WhiteoutError extends Error {
+    constructor(message: string, issues?: string[]);
+    readonly issues: string[];
+}
+/** Data could not be read as its format (or, with `strict`, had warnings). */
+export class ParseError extends WhiteoutError {}
+/** A model, texture, file or archive could not be written. */
+export class WriteError extends WhiteoutError {}
+/** An archive or storage could not be opened. */
+export class OpenError extends WhiteoutError {}
+
+/** Options of a convenience `parse`. */
+export interface ParseOptions {
+    /** Throw ParseError on warnings too, not only on failure. */
+    strict?: boolean;
+}
 
 
 // ── Texture format facade (one per file format; identical to web) ────────
@@ -41,7 +62,8 @@ export interface TextureFormat<P extends EmbindObject, W extends EmbindObject,
     Writer: new () => W;
     ParseMode: Record<string, PMode>;
     WriteMode: Record<string, WMode>;
-    parse(bytes: Uint8Array, mode?: PMode): Texture;
+    /** Decode bytes into a Texture; throws ParseError. */
+    parse(bytes: BytesLike, options?: ParseOptions & { mode?: PMode }): Texture;
     write(texture: Texture): Uint8Array;
 }
 
@@ -76,31 +98,32 @@ export interface TextureNamespace {
     PixelFormat: typeof textures.PixelFormat;
     TextureType: typeof textures.TextureType;
 
-    create2D(format: EnumValue, width: number, height: number,
+    create2D(format: number, width: number, height: number,
              mipCount?: number): Texture;
-    create3D(format: EnumValue, width: number, height: number,
+    create3D(format: number, width: number, height: number,
              depth: number, mipCount?: number): Texture;
-    createCube(format: EnumValue, size: number, mipCount?: number): Texture;
-    create2DArray(format: EnumValue, width: number, height: number,
+    createCube(format: number, size: number, mipCount?: number): Texture;
+    create2DArray(format: number, width: number, height: number,
                   arraySize: number, mipCount?: number): Texture;
-    createCubeArray(format: EnumValue, size: number, arraySize: number,
+    createCubeArray(format: number, size: number, arraySize: number,
                     mipCount?: number): Texture;
 
     /** Generate the full mip chain in place. Throws on failure. */
     generateMipmaps(tex: Texture, opts?: MipmapOptions): void;
     /** Drop leading mip levels (default 1) in place. Throws on failure. */
     downscale(tex: Texture, levels?: number): void;
-    mergeChannels(sources: EmbindObject, channels: EmbindObject): Texture | null;
+    /** Throws WhiteoutError on failure. */
+    mergeChannels(sources: EmbindObject, channels: EmbindObject): Texture;
 }
 
 
 // ── Per-format model namespaces (types + parse/write helpers) ────────────
 
 export interface MdxNamespace extends Omit<typeof mdx, never> {
-    /** Parse binary MDX bytes. */
-    parse(bytes: Uint8Array, upgrade?: EnumValue): mdx.Model;
-    /** Parse text MDL bytes (UTF-8). */
-    parseMdl(bytes: Uint8Array, upgrade?: EnumValue): mdx.Model;
+    /** Parse binary MDX bytes; throws ParseError. */
+    parse(bytes: BytesLike, options?: ParseOptions & { upgrade?: number }): mdx.Model;
+    /** Parse text MDL bytes (UTF-8); throws ParseError. */
+    parseMdl(bytes: BytesLike, options?: ParseOptions & { upgrade?: number }): mdx.Model;
     /** Encode a Model as binary MDX. */
     write(model: mdx.Model): Uint8Array;
     /** Encode a Model as text MDL. `dialect` selects the MDL text dialect:
@@ -113,12 +136,15 @@ export interface MdxNamespace extends Omit<typeof mdx, never> {
  *  the directory containing the .m2; `mainPath` is the .m2 file relative
  *  to that root. Sibling .skin/.skel/.anim/.bone files are pulled lazily. */
 export interface M2Namespace extends Omit<typeof m2, never> {
-    parse(rootPath: string, mainPath: string, mode?: EnumValue): m2.Model;
-    parseFromDisk(rootPath: string, mainPath: string, mode?: EnumValue): m2.Model;
+    parse(rootPath: string, mainPath: string,
+          options?: ParseOptions): m2.Model;
+    parseFromDisk(rootPath: string, mainPath: string,
+                  options?: ParseOptions): m2.Model;
 }
 
 export interface M3Namespace extends Omit<typeof m3, never> {
-    parse(bytes: Uint8Array, mode?: EnumValue): m3.Model;
+    /** Parse M3 bytes; throws ParseError. */
+    parse(bytes: BytesLike, options?: ParseOptions): m3.Model;
     write(model: m3.Model): Uint8Array;
 }
 
@@ -127,20 +153,23 @@ export interface M3Namespace extends Omit<typeof m3, never> {
 
 export interface MpqStorage extends EmbindObject {
     readFile(name: string): Uint8Array | null;
-    writeFile(name: string, data: Uint8Array, opts?: any): boolean;
+    /** Throws WriteError on failure. */
+    writeFile(name: string, data: BytesLike, opts?: any): void;
     fileExists(name: string): boolean;
     close(): void;
-    save(): boolean;
+    /** Throws WriteError on failure. */
+    save(path?: string): void;
 }
 
 export interface MpqNamespace {
     Storage: any;
     FormatVersion: Record<string, EnumValue>;
     Compression: Record<string, EnumValue>;
-    /** Open a .mpq from disk, optionally with a parallel decompression pool. */
-    open(path: string, pool?: SimpleThreadPool | null): MpqStorage | null;
-    /** Persist an in-memory `Storage::create()` archive to disk. */
-    saveTo(storage: MpqStorage, path: string): boolean;
+    /** Open a .mpq from disk, optionally with a parallel decompression
+     *  pool. Throws OpenError, with the reason. */
+    open(path: string, pool?: SimpleThreadPool | null): MpqStorage;
+    /** `storage.save(path)`: persist an archive to disk. Throws WriteError. */
+    saveTo(storage: MpqStorage, path: string): void;
     [k: string]: any;
 }
 
@@ -154,8 +183,9 @@ export interface CascStorage extends EmbindObject {
 
 export interface CascNamespace {
     Storage: any;
-    /** Open a local CASC install (e.g. a WoW Data directory). */
-    open(path: string, pool?: SimpleThreadPool | null): CascStorage | null;
+    /** Open a local CASC install (e.g. a WoW Data directory). Throws
+     *  OpenError. */
+    open(path: string, pool?: SimpleThreadPool | null): CascStorage;
 }
 
 
@@ -167,6 +197,12 @@ export interface WhiteoutNodeAPI {
 
     /** Raw Embind module — escape hatch for anything not surfaced. */
     module: any;
+
+    // ── Errors ────────────────────────────────────────────────────────────
+    WhiteoutError: typeof WhiteoutError;
+    ParseError:    typeof ParseError;
+    WriteError:    typeof WriteError;
+    OpenError:     typeof OpenError;
 
     // ── Shared types (constructors / value classes / enums) ──────────────
     Texture:     new () => Texture;
@@ -209,7 +245,7 @@ export interface WhiteoutNodeAPI {
     mdx: MdxNamespace;
     m2:  M2Namespace;
     m3:  M3Namespace;
-    wem: { parse(bytes: Uint8Array, mode?: EnumValue): EmbindObject;
+    wem: { parse(bytes: BytesLike, mode?: EnumValue): EmbindObject;
            write(model: EmbindObject): Uint8Array; }
          & { [k: string]: any };
 

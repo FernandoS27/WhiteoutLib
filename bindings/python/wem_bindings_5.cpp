@@ -108,6 +108,9 @@ PYBIND11_MAKE_OPAQUE(std::vector<whiteout::models::wem::UnknownChunk>);
 #include <pybind11/stl_bind.h>
 #include <pybind11/operators.h>
 #include <pybind11/numpy.h>
+#include <pybind11/native_enum.h>
+
+#include "scalar_casters.h"
 
 namespace py = pybind11;
 
@@ -171,7 +174,6 @@ auto bindBufferVector(py::module_& m, const char* name) {
 } // namespace
 // Part 5 of bind_wem(), which calls the parts in order.
 void bind_wem_5(py::module_& m) {
-    py::bind_vector<std::vector<whiteout::models::wem::Diagnostics::CodeCount>>(m, "VectorDiagnosticsCodeCount");
     py::bind_vector<std::vector<whiteout::models::wem::Look>>(m, "VectorWemLook");
     py::bind_vector<std::vector<whiteout::models::wem::Material>>(m, "VectorWemMaterial");
     py::bind_vector<std::vector<whiteout::models::wem::MaterialFeature>>(m, "VectorWemMaterialFeature");

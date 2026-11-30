@@ -238,7 +238,8 @@ struct ParticleEmitter {
     i32 ribbonLinkIndex = -1;
 
     /// Deprecated fields (cannot be migrated to canonical fields)
-    struct {
+    /// @bind
+    struct Deprecated {
         f32 noiseSmoothness = 0.0f; ///< Deprecated noise smoothness (removed after v11)
     } deprecated;
     M3_DEFINE_VERSION_ACCESSORS()
@@ -413,7 +414,8 @@ struct RibbonEmitter {
     AnimRef<f32> overlay;          ///< Animated overlay effect
 
     /// Deprecated fields
-    struct {
+    /// @bind
+    struct Deprecated {
         i32 unknown3fbae7d6 = 0; ///< Removed after v6
     } deprecated;
     M3_DEFINE_VERSION_ACCESSORS()

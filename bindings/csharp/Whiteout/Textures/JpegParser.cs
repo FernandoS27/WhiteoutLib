@@ -8,12 +8,16 @@ using Whiteout.Textures.Internal;
 
 namespace Whiteout.Textures;
 
-/// <summary>Reads a JPEG file or byte buffer and decodes it into a Texture.</summary>
+/// <summary>
+/// Reads a JPEG file or byte buffer and decodes it into a Texture.
+/// </summary>
 public sealed class JpegParser : WhiteoutHandle
 {
+    internal readonly System.Collections.Generic.List<object> Retained = new();
+
     public JpegParser() : base(NativeMethods.whiteout_textures_JpegParser_new()) { }
 
-    public JpegParser(Whiteout.Host.WorkerPool? pool) : base(NativeMethods.whiteout_textures_JpegParser_new_pool(pool?.DangerousGet() ?? IntPtr.Zero)) { }
+    public JpegParser(Whiteout.Host.WorkerPool? pool) : base(NativeMethods.whiteout_textures_JpegParser_new_pool(pool?.DangerousGet() ?? IntPtr.Zero)) { if (pool is not null) Retained.Add(pool); }
 
     internal JpegParser(IntPtr handle, bool owned = true) : base(handle, owned) { }
 
@@ -23,22 +27,33 @@ public sealed class JpegParser : WhiteoutHandle
         return true;
     }
 
-    /// <summary>@return true if the last parse produced any issues.</summary>
+    /// <summary>
+    /// </summary>
     public bool HasIssues
     {
         get => NativeMethods.whiteout_textures_JpegParser_hasIssues(DangerousGet()) != 0;
     }
 
 
-    /// <summary>Parse a JPEG byte buffer.</summary>
-    public Texture? Parse(ReadOnlySpan<byte> buffer)
+    /// <summary>
+    /// Parse a JPEG byte buffer.
+    /// </summary>
+    /// <exception cref="global::Whiteout.WhiteoutException">When the call fails.</exception>
+    public Texture Parse(ReadOnlySpan<byte> buffer)
+    {
+        var __result = Parse__Raw(buffer);
+        return __result ?? throw global::Whiteout.WhiteoutException.Failure("parse", "JpegParser.Parse", null, Issues);
+    }
+
+    private Texture? Parse__Raw(ReadOnlySpan<byte> buffer)
     {
         var __h = NativeMethods.whiteout_textures_JpegParser_parse(DangerousGet(), buffer, (nuint)buffer.Length);
         return __h == IntPtr.Zero ? null : new Texture(__h);
     }
 
 
-    /// <summary>@return accumulated issues from the last parse call.</summary>
+    /// <summary>
+    /// </summary>
     public IReadOnlyList<string> Issues =>
         new NativeListView<string>(
             DangerousGet(),

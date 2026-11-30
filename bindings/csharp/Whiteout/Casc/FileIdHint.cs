@@ -4,17 +4,29 @@
 
 namespace Whiteout.Casc;
 
-/// <summary>Hint for disambiguating FileDataId-based lookups. In Diablo IV, a single SNO ID can map to multiple entries (child, meta, payload, etc.).  The hint tells the root which variant to return. Roots that don't use sub-types (e.g. WoW) ignore the hint.</summary>
+/// <summary>
+/// Hint for disambiguating FileDataId-based lookups. In Diablo IV, a single SNO ID can map to multiple entries (child, meta, payload, etc.).  The hint tells the root which variant to return. Roots that don't use sub-types (e.g. WoW) ignore the hint.
+/// </summary>
 public enum FileIdHint : int
 {
-    /// <summary>Default — return the primary entry (child/main content).</summary>
+    /// <summary>
+    /// Default — return the primary entry (child/main content).
+    /// </summary>
     None = 0,
-    /// <summary>Metadata entry.</summary>
+    /// <summary>
+    /// Metadata entry.
+    /// </summary>
     Meta = 1,
-    /// <summary>Full-resolution payload.</summary>
+    /// <summary>
+    /// Full-resolution payload.
+    /// </summary>
     Payload = 2,
-    /// <summary>Low-resolution payload.</summary>
+    /// <summary>
+    /// Low-resolution payload.
+    /// </summary>
     Paylow = 3,
-    /// <summary>Medium-resolution payload.</summary>
+    /// <summary>
+    /// Medium-resolution payload.
+    /// </summary>
     Paymed = 4,
 }

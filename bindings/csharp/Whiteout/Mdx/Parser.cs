@@ -8,7 +8,13 @@ using Whiteout.Mdx.Internal;
 
 namespace Whiteout.Mdx;
 
-/// <summary>Parser for MDX model files</summary>
+/// <summary>
+/// Parser for MDX model files
+///
+/// The Parser reads binary MDX files and converts them into the Model structure. It supports multiple parsing modes and can handle version differences.
+///
+/// Uses the PImpl (Pointer to Implementation) idiom to hide implementation details.
+/// </summary>
 public sealed class Parser : WhiteoutHandle
 {
     public Parser() : base(NativeMethods.whiteout_mdx_MdxParser_new()) { }
@@ -23,30 +29,70 @@ public sealed class Parser : WhiteoutHandle
         return true;
     }
 
-    /// <summary>Check if parsing encountered any issues @return True if there were warnings or recoverable errors</summary>
+    /// <summary>
+    /// Check if parsing encountered any issues
+    /// </summary>
     public bool HasIssues
     {
         get => NativeMethods.whiteout_mdx_MdxParser_hasIssues(DangerousGet()) != 0;
     }
 
 
-    /// <summary>Parse an MDX file from disk</summary>
+    /// <summary>
+    /// Whether the last parse produced no usable model: the file could not be opened, or is not MDX. Issues alone are warnings; this is the failure.
+    /// </summary>
+    public bool LastParseFailed
+    {
+        get => NativeMethods.whiteout_mdx_MdxParser_lastParseFailed(DangerousGet()) != 0;
+    }
+
+
+    /// <summary>
+    /// Parse an MDX file from disk
+    ///
+    /// The format is detected from the file extension: `.mdl` for text MDL format, `.mdx` (or any other extension) for binary MDX format.
+    /// </summary>
+    /// <param name="filePath">Path to the MDX/MDL file</param>
+    /// <returns>Parsed MDX file data</returns>
+    /// <exception cref="global::Whiteout.WhiteoutException">When the call fails.</exception>
     public Model Parse(string filePath)
     {
-        var __h = NativeMethods.whiteout_mdx_MdxParser_parse(DangerousGet(), filePath);
-        return new Model(__h);
+        var __result = Parse__Raw(filePath);
+        if (LastParseFailed) throw global::Whiteout.WhiteoutException.Failure("parse", "Parser.Parse", null, Issues);
+        return __result;
     }
 
-
-    /// <summary>Parse an MDX/MDL file from memory buffer @param buffer Memory buffer containing MDX/MDL data @param format Source format (MDX binary or MDL text) @return Parsed MDX file data @throws std::runtime_error If parsing fails in strict mode</summary>
-    public Model ParseBufferFormat(ReadOnlySpan<byte> buffer, MDLXFormat format)
+    private Model Parse__Raw(string filePath)
     {
-        var __h = NativeMethods.whiteout_mdx_MdxParser_parse_buffer_format(DangerousGet(), buffer, (nuint)buffer.Length, (int)format);
-        return new Model(__h);
+        return global::Whiteout.Mdx.Model.FromOwned(NativeMethods.whiteout_mdx_MdxParser_parse(DangerousGet(), filePath))
+            ?? throw new InvalidOperationException("Parse returned nothing");
     }
 
 
-    /// <summary>Get list of issues encountered during parsing @return Vector of issue description strings</summary>
+    /// <summary>
+    /// Parse an MDX/MDL file from memory buffer
+    /// </summary>
+    /// <param name="buffer">Memory buffer containing MDX/MDL data</param>
+    /// <param name="format">Source format (MDX binary or MDL text)</param>
+    /// <returns>Parsed MDX file data</returns>
+    /// <exception cref="global::Whiteout.WhiteoutException">When the call fails.</exception>
+    public Model Parse(ReadOnlySpan<byte> buffer, MDLXFormat format = MDLXFormat.MDX)
+    {
+        var __result = Parse__Raw(buffer, format);
+        if (LastParseFailed) throw global::Whiteout.WhiteoutException.Failure("parse", "Parser.Parse", null, Issues);
+        return __result;
+    }
+
+    private Model Parse__Raw(ReadOnlySpan<byte> buffer, MDLXFormat format = MDLXFormat.MDX)
+    {
+        return global::Whiteout.Mdx.Model.FromOwned(NativeMethods.whiteout_mdx_MdxParser_parse_buffer_format(DangerousGet(), buffer, (nuint)buffer.Length, (int)format))
+            ?? throw new InvalidOperationException("Parse returned nothing");
+    }
+
+
+    /// <summary>
+    /// Get list of issues encountered during parsing
+    /// </summary>
     public IReadOnlyList<string> Issues =>
         new NativeListView<string>(
             DangerousGet(),

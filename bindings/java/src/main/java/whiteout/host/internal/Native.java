@@ -33,7 +33,7 @@ public final class Native {
     public static final MethodHandle whiteout_host_CascFileSystem_readFile = find(
         "whiteout_host_CascFileSystem_readFile", FunctionDescriptor.of(BYTES_LAYOUT, ValueLayout.ADDRESS, ValueLayout.JAVA_INT));
     public static final MethodHandle whiteout_host_CascFileSystem_reserveFileId = find(
-        "whiteout_host_CascFileSystem_reserveFileId", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.ADDRESS));
+        "whiteout_host_CascFileSystem_reserveFileId", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.ADDRESS));
     public static final MethodHandle whiteout_host_CascFileSystem_writeFile = find(
         "whiteout_host_CascFileSystem_writeFile", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS, ValueLayout.JAVA_INT, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
     public static final MethodHandle whiteout_host_CascFileSystem_fileExists = find(
@@ -54,14 +54,6 @@ public final class Native {
         "whiteout_host_HttpResponse_new", FunctionDescriptor.of(ValueLayout.ADDRESS));
     public static final MethodHandle whiteout_host_HttpResponse_delete = find(
         "whiteout_host_HttpResponse_delete", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_host_HttpResponse_get_statusCode = find("whiteout_host_HttpResponse_get_statusCode", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_host_HttpResponse_set_statusCode = find("whiteout_host_HttpResponse_set_statusCode", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_INT));
-    public static final MethodHandle whiteout_host_HttpResponse_get_body_count = find("whiteout_host_HttpResponse_get_body_count", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_host_HttpResponse_resize_body = find("whiteout_host_HttpResponse_resize_body", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_host_HttpResponse_get_body_data = find("whiteout_host_HttpResponse_get_body_data", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_host_HttpResponse_assign_body = find("whiteout_host_HttpResponse_assign_body", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_host_HttpResponse_get_error = find("whiteout_host_HttpResponse_get_error", FunctionDescriptor.of(CSTRING_LAYOUT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_host_HttpResponse_set_error = find("whiteout_host_HttpResponse_set_error", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
 
     // -- HttpHandler --
     public static final MethodHandle whiteout_host_HttpHandler_delete = find(
@@ -120,12 +112,6 @@ public final class Native {
         "whiteout_host_BlizzardGameInfo_new", FunctionDescriptor.of(ValueLayout.ADDRESS));
     public static final MethodHandle whiteout_host_BlizzardGameInfo_delete = find(
         "whiteout_host_BlizzardGameInfo_delete", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_host_BlizzardGameInfo_get_game = find("whiteout_host_BlizzardGameInfo_get_game", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_host_BlizzardGameInfo_set_game = find("whiteout_host_BlizzardGameInfo_set_game", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_INT));
-    public static final MethodHandle whiteout_host_BlizzardGameInfo_get_name = find("whiteout_host_BlizzardGameInfo_get_name", FunctionDescriptor.of(CSTRING_LAYOUT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_host_BlizzardGameInfo_set_name = find("whiteout_host_BlizzardGameInfo_set_name", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_host_BlizzardGameInfo_get_path = find("whiteout_host_BlizzardGameInfo_get_path", FunctionDescriptor.of(CSTRING_LAYOUT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_host_BlizzardGameInfo_set_path = find("whiteout_host_BlizzardGameInfo_set_path", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
 
     // -- BlizzardGameInfoList --
     public static final MethodHandle whiteout_host_BlizzardGameInfoList_delete = find(
@@ -145,4 +131,17 @@ public final class Native {
     public static final MethodHandle whiteout_host_BlizzardGameFinder_toName = find(
         "whiteout_host_BlizzardGameFinder_toName", FunctionDescriptor.of(CSTRING_LAYOUT, ValueLayout.JAVA_INT));
 
+    public static final MethodHandle whiteout_host_BlizzardGameInfo_get_game = find("whiteout_host_BlizzardGameInfo_get_game", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
+    public static final MethodHandle whiteout_host_BlizzardGameInfo_get_name = find("whiteout_host_BlizzardGameInfo_get_name", FunctionDescriptor.of(CSTRING_LAYOUT, ValueLayout.ADDRESS));
+    public static final MethodHandle whiteout_host_BlizzardGameInfo_get_path = find("whiteout_host_BlizzardGameInfo_get_path", FunctionDescriptor.of(CSTRING_LAYOUT, ValueLayout.ADDRESS));
+    public static final MethodHandle whiteout_host_BlizzardGameInfo_set_game = find("whiteout_host_BlizzardGameInfo_set_game", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_INT));
+    public static final MethodHandle whiteout_host_BlizzardGameInfo_set_name = find("whiteout_host_BlizzardGameInfo_set_name", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
+    public static final MethodHandle whiteout_host_BlizzardGameInfo_set_path = find("whiteout_host_BlizzardGameInfo_set_path", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
+    public static final MethodHandle whiteout_host_HttpResponse_assign_body = find("whiteout_host_HttpResponse_assign_body", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
+    public static final MethodHandle whiteout_host_HttpResponse_get_body_count = find("whiteout_host_HttpResponse_get_body_count", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
+    public static final MethodHandle whiteout_host_HttpResponse_get_body_data = find("whiteout_host_HttpResponse_get_body_data", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
+    public static final MethodHandle whiteout_host_HttpResponse_get_error = find("whiteout_host_HttpResponse_get_error", FunctionDescriptor.of(CSTRING_LAYOUT, ValueLayout.ADDRESS));
+    public static final MethodHandle whiteout_host_HttpResponse_get_statusCode = find("whiteout_host_HttpResponse_get_statusCode", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
+    public static final MethodHandle whiteout_host_HttpResponse_set_error = find("whiteout_host_HttpResponse_set_error", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
+    public static final MethodHandle whiteout_host_HttpResponse_set_statusCode = find("whiteout_host_HttpResponse_set_statusCode", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_INT));
 }

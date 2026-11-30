@@ -4,32 +4,59 @@
 
 namespace Whiteout.M3;
 
-/// <summary>Texture layer flags (LAYR.flags)</summary>
+/// <summary>
+/// Texture layer flags (LAYR.flags)
+/// </summary>
+[System.Flags]
 public enum TextureLayerFlag : int
 {
     None = 0,
-    /// <summary>Wrap texture in U</summary>
+    /// <summary>
+    /// Wrap texture in U
+    /// </summary>
     UVWrapX = 4,
-    /// <summary>Wrap texture in V</summary>
+    /// <summary>
+    /// Wrap texture in V
+    /// </summary>
     UVWrapY = 8,
-    /// <summary>Invert color</summary>
+    /// <summary>
+    /// Invert color
+    /// </summary>
     ColorInvert = 16,
-    /// <summary>Clamp to [0,1]</summary>
+    /// <summary>
+    /// Clamp to [0,1]
+    /// </summary>
     ColorClamp = 32,
-    /// <summary>Additive blending</summary>
+    /// <summary>
+    /// Additive blending
+    /// </summary>
     ColorAdd = 64,
-    /// <summary>Multiplicative blending</summary>
+    /// <summary>
+    /// Multiplicative blending
+    /// </summary>
     ColorMultiply = 128,
-    /// <summary>Flipbook UVs for particles</summary>
+    /// <summary>
+    /// Flipbook UVs for particles
+    /// </summary>
     ParticleUVFlipbook = 256,
-    /// <summary>Video texture</summary>
+    /// <summary>
+    /// Video texture
+    /// </summary>
     Video = 512,
-    /// <summary>Solid color (no texture)</summary>
+    /// <summary>
+    /// Solid color (no texture)
+    /// </summary>
     Color = 1024,
-    /// <summary>Override texture source</summary>
+    /// <summary>
+    /// Override texture source
+    /// </summary>
     ReplaceTextureSource = 2048,
-    /// <summary>Fresnel-based UV transform</summary>
+    /// <summary>
+    /// Fresnel-based UV transform
+    /// </summary>
     FresnelTransform = 16384,
-    /// <summary>Normalize fresnel values</summary>
+    /// <summary>
+    /// Normalize fresnel values
+    /// </summary>
     FresnelNormalize = 32768,
 }

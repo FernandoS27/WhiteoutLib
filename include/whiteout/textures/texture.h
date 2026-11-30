@@ -153,7 +153,7 @@ enum class TextureType : u32 {
 ///
 /// The numeric value matches the zero-based channel index used by every
 /// uncompressed PixelFormat (R=0, G=1, B=2, A=3).
-/// @bind
+/// @bind closed
 enum class Channel : u32 {
     R = 0, ///< Red   (or single-channel value for R* formats).
     G = 1, ///< Green (or second channel for RG* formats).
@@ -265,6 +265,7 @@ struct Texture {
      * @return true on success (including when @p a == @p b, which is a no-op),
      *         false when the operation is not valid for this texture.
      */
+    /// @bind fails=false
     bool swapChannels(Channel a, Channel b);
 
     /**
@@ -285,6 +286,7 @@ struct Texture {
      * @param ch Channel to invert.
      * @return true on success, false when the operation is not valid for this texture.
      */
+    /// @bind fails=false
     bool invertChannel(Channel ch);
 
     /**
@@ -313,6 +315,7 @@ struct Texture {
      * @param zChannel Channel to receive the reconstructed Z component (write target).
      * @return true on success, false when the operation is not valid for this texture.
      */
+    /// @bind fails=false
     bool expandNormal(Channel xChannel, Channel yChannel, Channel zChannel);
 
     /**
@@ -329,6 +332,7 @@ struct Texture {
      * @param value  Value to write (interpreted as [0, 1] for integer formats).
      * @return true on success, false when the operation is not valid.
      */
+    /// @bind fails=false
     bool fillChannel(Channel target, f32 value);
 
     /**
@@ -345,6 +349,7 @@ struct Texture {
      * @param channels Channels to extract (e.g. {Channel::R, Channel::G}).
      * @return One Texture per requested channel, or std::nullopt on failure.
      */
+    /// @bind fails=empty
     std::optional<std::vector<Texture>> splitChannels(const std::vector<Channel>& channels) const;
 
     /**
@@ -361,6 +366,7 @@ struct Texture {
      *                         as @p sources).
      * @return The combined RGBA texture, or std::nullopt on failure.
      */
+    /// @bind fails=empty
     static std::optional<Texture> mergeChannels(const std::vector<Texture>& sources,
                                                 const std::vector<Channel>& targetChannels);
 
@@ -376,6 +382,7 @@ struct Texture {
      *             source texture is compressed.
      * @return Expanded RGBA8 texture, or std::nullopt when unsupported.
      */
+    /// @bind fails=empty
     std::optional<Texture> copyFromNormalToRGBA(interfaces::WorkerPool* pool = nullptr) const;
 
     // ── Mipmap generation ───────────────────────────────────────────────
@@ -423,6 +430,7 @@ struct Texture {
      * @return std::nullopt on success; std::optional<std::string> with error
      *         message on failure. No exceptions are thrown.
      */
+    /// @bind fails=message
     std::optional<std::string> generateMipmaps(u32 newMipCount,
                                                interfaces::WorkerPool* pool = nullptr);
 
@@ -445,6 +453,7 @@ struct Texture {
      * @param pool   Optional WorkerPool for parallel mip generation.
      * @return std::nullopt on success; error message on failure.
      */
+    /// @bind fails=message
     std::optional<std::string> downscale(u32 levels = 1, interfaces::WorkerPool* pool = nullptr);
 
     // ── Factory methods ────────────────────────────────────────────────

@@ -37,4 +37,10 @@ internal static partial class NativeMath
 
     [LibraryImport(Runtime.LibraryName)]
     internal static partial void whiteout_Quaternion_delete(IntPtr self);
+
+    [LibraryImport(Runtime.LibraryName)]
+    internal static partial IntPtr whiteout_Matrix44f_new();
+
+    [LibraryImport(Runtime.LibraryName)]
+    internal static partial void whiteout_Matrix44f_delete(IntPtr self);
 }

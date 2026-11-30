@@ -5,35 +5,82 @@ package whiteout.m3;
 /**
  * Sequence playback flags (SEQS.flags)
  */
-public enum SequenceFlag {
-    None(0),
+public final class SequenceFlag {
+    public static final SequenceFlag None = new SequenceFlag(0);
     /** Sequence does not loop */
-    NotLooping(1),
+    public static final SequenceFlag NotLooping = new SequenceFlag(1);
     /** Always plays globally */
-    AlwaysGlobal(2),
+    public static final SequenceFlag AlwaysGlobal = new SequenceFlag(2);
     /** Unknown */
-    Unknown0x4(4),
+    public static final SequenceFlag Unknown0x4 = new SequenceFlag(4);
     /** Global playback in editor */
-    GlobalInPreviewer(8);
+    public static final SequenceFlag GlobalInPreviewer = new SequenceFlag(8);
 
+    private static final SequenceFlag[] NAMED = { None, NotLooping, AlwaysGlobal, Unknown0x4, GlobalInPreviewer };
+    private static final String[] NAMES = { "None", "NotLooping", "AlwaysGlobal", "Unknown0x4", "GlobalInPreviewer" };
+
+    /** The value as C++ stores it. A word of flags keeps any value. */
     public final int value;
-    SequenceFlag(int v) { this.value = v; }
+
+    private SequenceFlag(int v) { this.value = v; }
+
+    /** The named constant for {@code v}, or a value of its own when no constant names it. */
     public static SequenceFlag fromInt(int v) {
-        for (var e : values()) if (e.value == v) return e;
+        for (SequenceFlag c : NAMED) if (c.value == v) return c;
+        return new SequenceFlag(v);
+    }
+
+    /** The named constants. */
+    public static java.util.List<SequenceFlag> values() { return java.util.List.of(NAMED); }
+
+    /** The constant's name, or null for a value no constant names. */
+    public String name() {
+        for (int i = 0; i < NAMED.length; ++i) if (NAMED[i].value == value) return NAMES[i];
         return null;
     }
-    /** Decompose a packed int into its set of SequenceFlag bits. */
-    public static java.util.EnumSet<SequenceFlag> unpack(int packed) {
-        java.util.EnumSet<SequenceFlag> out = java.util.EnumSet.noneOf(SequenceFlag.class);
-        for (var e : values()) {
-            if (e.value != 0 && (packed & e.value) == e.value) out.add(e);
-        }
-        return out;
-    }
-    /** OR every flag in {@code flags} together into a packed int. */
-    public static int pack(java.util.Set<SequenceFlag> flags) {
+
+    /** Every flag of both. */
+    public SequenceFlag or(SequenceFlag other) { return fromInt(value | other.value); }
+    /** The flags both have. */
+    public SequenceFlag and(SequenceFlag other) { return fromInt(value & other.value); }
+    /** These flags without the ones of {@code other}. */
+    public SequenceFlag andNot(SequenceFlag other) { return fromInt(value & ~other.value); }
+    /** Whether every flag of {@code other} is set. */
+    public boolean contains(SequenceFlag other) { return (value & other.value) == other.value; }
+    /** Whether no flag is set. */
+    public boolean isEmpty() { return value == 0; }
+
+    /** The flags of {@code flags} together. */
+    public static SequenceFlag of(SequenceFlag... flags) {
         int v = 0;
         for (SequenceFlag f : flags) v |= f.value;
-        return v;
+        return fromInt(v);
+    }
+
+    /** The named single-bit flags that are set. A bit no constant names stays in
+     *  {@link #value} but is not listed. */
+    public java.util.Set<SequenceFlag> bits() {
+        java.util.Set<SequenceFlag> out = new java.util.LinkedHashSet<>();
+        for (SequenceFlag c : NAMED) {
+            if (c.value != 0 && (c.value & (c.value - 1)) == 0 && (value & c.value) == c.value) out.add(c);
+        }
+        return java.util.Collections.unmodifiableSet(out);
+    }
+
+    @Override
+    public boolean equals(Object o) { return o instanceof SequenceFlag other && other.value == value; }
+
+    @Override
+    public int hashCode() { return Integer.hashCode(value); }
+
+    @Override
+    public String toString() {
+        String n = name();
+        if (n != null) return n;
+        StringBuilder sb = new StringBuilder();
+        int rest = value;
+        for (SequenceFlag c : bits()) { if (sb.length() > 0) sb.append('|'); sb.append(c.name()); rest &= ~c.value; }
+        if (rest != 0) { if (sb.length() > 0) sb.append('|'); sb.append("0x").append(Integer.toHexString(rest)); }
+        return sb.toString();
     }
 }

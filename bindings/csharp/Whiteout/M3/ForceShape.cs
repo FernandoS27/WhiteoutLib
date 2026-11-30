@@ -4,17 +4,29 @@
 
 namespace Whiteout.M3;
 
-/// <summary>Influence volume shape for a force (FOR_)</summary>
+/// <summary>
+/// Influence volume shape for a force (FOR_)
+/// </summary>
 public enum ForceShape : int
 {
-    /// <summary>Spherical influence volume</summary>
+    /// <summary>
+    /// Spherical influence volume
+    /// </summary>
     Sphere = 0,
-    /// <summary>Cylindrical influence volume</summary>
+    /// <summary>
+    /// Cylindrical influence volume
+    /// </summary>
     Cylinder = 1,
-    /// <summary>Box influence volume</summary>
+    /// <summary>
+    /// Box influence volume
+    /// </summary>
     Box = 2,
-    /// <summary>Hemispherical influence volume</summary>
+    /// <summary>
+    /// Hemispherical influence volume
+    /// </summary>
     Hemisphere = 3,
-    /// <summary>Conical influence volume</summary>
+    /// <summary>
+    /// Conical influence volume
+    /// </summary>
     Cone = 4,
 }

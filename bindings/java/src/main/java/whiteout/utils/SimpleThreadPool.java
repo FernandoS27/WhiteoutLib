@@ -30,7 +30,7 @@ import whiteout.host.internal.Native;
  * C++ types make no synchronization guarantees, so callers must coordinate
  * external access if a handle is shared across threads.
  */
-public final class SimpleThreadPool implements AutoCloseable, whiteout.interfaces.WorkerPool, whiteout.host.NativeHandled {
+public final class SimpleThreadPool implements AutoCloseable, whiteout.interfaces.WorkerPool, whiteout.host.NativeHandled, java.util.concurrent.Executor {
     private static final long BYTES = 16L;
 
     final MemorySegment handle;
@@ -49,9 +49,27 @@ public final class SimpleThreadPool implements AutoCloseable, whiteout.interface
         return new SimpleThreadPool(__raw, true);
     }
 
+    /** The same as {@link #createNThreads}. */
+    public SimpleThreadPool(long nThreads) {
+        this(createNThreads(nThreads));
+    }
+
+    private SimpleThreadPool(SimpleThreadPool from) {
+        this(from.handle, true);
+    }
+
+    private boolean closed;
+
+    /** The native object; {@link IllegalStateException} once closed. */
+    MemorySegment live() {
+        if (closed) throw new IllegalStateException(getClass().getSimpleName() + " is closed");
+        return handle;
+    }
+
     @Override
-    public void close() {
-        if (!owned) return;
+    public synchronized void close() {
+        if (!owned || closed) return;
+        closed = true;
         if (handle != null && !handle.equals(MemorySegment.NULL)) {
             NativeCommon.invokeNative(Native.whiteout_host_SimpleThreadPool_delete, handle);
         }
@@ -61,7 +79,7 @@ public final class SimpleThreadPool implements AutoCloseable, whiteout.interface
      * Block until the pool has no pending or running tasks.
      */
     public void waitIdle() {
-        NativeCommon.invokeNative(Native.whiteout_host_SimpleThreadPool_waitIdle, handle);
+        NativeCommon.invokeNative(Native.whiteout_host_SimpleThreadPool_waitIdle, live());
     }
 
     /**
@@ -69,12 +87,19 @@ public final class SimpleThreadPool implements AutoCloseable, whiteout.interface
      * @return long result.
      */
     public long threadCount() {
-        return (long) NativeCommon.invokeNative(Native.whiteout_host_SimpleThreadPool_threadCount, handle);
+        return (long) NativeCommon.invokeNative(Native.whiteout_host_SimpleThreadPool_threadCount, live());
     }
 
     /** {@inheritDoc} */
     @Override
     public MemorySegment nativeHandle() { return handle; }
+
+    /** Run {@code command} on this pool: it is an {@link java.util.concurrent.Executor}. */
+    @Override
+    public void execute(Runnable command) {
+        _submitRunnable(live().address(), java.util.Objects.requireNonNull(command, "command"),
+            0L, 0L, 0L, 0L);
+    }
 
     @Override
     public void submit(whiteout.interfaces.WorkerTask task) {

@@ -5,24 +5,52 @@ package whiteout.m2;
 /**
  * Which joint chunk a PhysicsJoint indexes into.
  */
-public enum PhysicsJointType {
+public final class PhysicsJointType {
     /** SPHJ */
-    Spherical(0),
+    public static final PhysicsJointType Spherical = new PhysicsJointType(0);
     /** SHOJ / SHJ2 */
-    Shoulder(1),
+    public static final PhysicsJointType Shoulder = new PhysicsJointType(1);
     /** WELJ / WLJ2 / WLJ3 */
-    Weld(2),
+    public static final PhysicsJointType Weld = new PhysicsJointType(2);
     /** REVJ / REV2, version 2+ */
-    Revolute(3),
+    public static final PhysicsJointType Revolute = new PhysicsJointType(3);
     /** PRSJ / PRS2, version 2+ */
-    Prismatic(4),
+    public static final PhysicsJointType Prismatic = new PhysicsJointType(4);
     /** DSTJ, version 2+ */
-    Distance(5);
+    public static final PhysicsJointType Distance = new PhysicsJointType(5);
 
+    private static final PhysicsJointType[] NAMED = { Spherical, Shoulder, Weld, Revolute, Prismatic, Distance };
+    private static final String[] NAMES = { "Spherical", "Shoulder", "Weld", "Revolute", "Prismatic", "Distance" };
+
+    /** The value as C++ stores it. An open enum keeps any value. */
     public final int value;
-    PhysicsJointType(int v) { this.value = v; }
+
+    private PhysicsJointType(int v) { this.value = v; }
+
+    /** The named constant for {@code v}, or a value of its own when no constant names it. */
     public static PhysicsJointType fromInt(int v) {
-        for (var e : values()) if (e.value == v) return e;
-        throw new IllegalArgumentException("unknown PhysicsJointType: " + v);
+        for (PhysicsJointType c : NAMED) if (c.value == v) return c;
+        return new PhysicsJointType(v);
+    }
+
+    /** The named constants. */
+    public static java.util.List<PhysicsJointType> values() { return java.util.List.of(NAMED); }
+
+    /** The constant's name, or null for a value no constant names. */
+    public String name() {
+        for (int i = 0; i < NAMED.length; ++i) if (NAMED[i].value == value) return NAMES[i];
+        return null;
+    }
+
+    @Override
+    public boolean equals(Object o) { return o instanceof PhysicsJointType other && other.value == value; }
+
+    @Override
+    public int hashCode() { return Integer.hashCode(value); }
+
+    @Override
+    public String toString() {
+        String n = name();
+        return n != null ? n : "PhysicsJointType(" + value + ")";
     }
 }

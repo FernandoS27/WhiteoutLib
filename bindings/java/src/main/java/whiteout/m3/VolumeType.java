@@ -5,15 +5,43 @@ package whiteout.m3;
 /**
  * Volume shape type (VOL_ / VON_)
  */
-public enum VolumeType {
-    Box(0),
-    Sphere(1),
-    Capsule(2);
+public final class VolumeType {
+    public static final VolumeType Box = new VolumeType(0);
+    public static final VolumeType Sphere = new VolumeType(1);
+    public static final VolumeType Capsule = new VolumeType(2);
 
+    private static final VolumeType[] NAMED = { Box, Sphere, Capsule };
+    private static final String[] NAMES = { "Box", "Sphere", "Capsule" };
+
+    /** The value as C++ stores it. An open enum keeps any value. */
     public final int value;
-    VolumeType(int v) { this.value = v; }
+
+    private VolumeType(int v) { this.value = v; }
+
+    /** The named constant for {@code v}, or a value of its own when no constant names it. */
     public static VolumeType fromInt(int v) {
-        for (var e : values()) if (e.value == v) return e;
-        throw new IllegalArgumentException("unknown VolumeType: " + v);
+        for (VolumeType c : NAMED) if (c.value == v) return c;
+        return new VolumeType(v);
+    }
+
+    /** The named constants. */
+    public static java.util.List<VolumeType> values() { return java.util.List.of(NAMED); }
+
+    /** The constant's name, or null for a value no constant names. */
+    public String name() {
+        for (int i = 0; i < NAMED.length; ++i) if (NAMED[i].value == value) return NAMES[i];
+        return null;
+    }
+
+    @Override
+    public boolean equals(Object o) { return o instanceof VolumeType other && other.value == value; }
+
+    @Override
+    public int hashCode() { return Integer.hashCode(value); }
+
+    @Override
+    public String toString() {
+        String n = name();
+        return n != null ? n : "VolumeType(" + value + ")";
     }
 }

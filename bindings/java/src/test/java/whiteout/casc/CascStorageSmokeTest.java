@@ -36,14 +36,15 @@ public class CascStorageSmokeTest {
         try (BlizzardGameInfoList list = BlizzardGameFinder.findAll()) {
             long n = list.size();
             for (long i = 0; i < n; ++i) {
-                try (BlizzardGameInfo info = list.at(i)) {
-                    BlizzardGame g = info.getGame();
+                {
+                    BlizzardGameInfo info = list.at(i);
+                    BlizzardGame g = info.game();
                     if (g == BlizzardGame.WarcraftIII
                             || g == BlizzardGame.WarcraftIIIReforged
                             || g == BlizzardGame.StarCraftII
                             || g == BlizzardGame.DiabloIV
                             || g == BlizzardGame.HeroesOfTheStorm) {
-                        return info.getPath();
+                        return info.path();
                     }
                 }
             }
@@ -53,10 +54,7 @@ public class CascStorageSmokeTest {
 
     private static void runFullOpenAndRead(String installPath) {
         System.out.println("opening CASC at " + installPath);
-        Optional<Storage> opened = Storage.open(installPath, /*pool=*/ null);
-        require(opened.isPresent(),
-            "Storage.open(" + installPath + ") returned a Storage");
-        try (Storage storage = opened.get()) {
+        try (Storage storage = Storage.open(installPath, /*pool=*/ null)) {
             require(storage.isLocal(), "isLocal() == true");
             require(!storage.isOnline(), "isOnline() == false");
             System.out.println("  rootFormat=" + storage.rootFormat());
@@ -65,13 +63,9 @@ public class CascStorageSmokeTest {
             require(!storage.fileExists("totally not a real file"),
                 "fileExists(garbage) == false");
 
-            // readFile on a known-bad path returns an empty byte[] (the
-            // codegen marshals std::optional<vector<u8>>::nullopt as an
-            // empty byte[]).
-            byte[] missing = storage.readFile("totally not a real file");
-            require(missing != null && missing.length == 0,
-                "readFile(garbage) returns empty byte[] (got "
-                + (missing == null ? "null" : missing.length + " bytes") + ")");
+            // A missing file is an empty Optional (an empty file is not).
+            require(storage.readFile("totally not a real file").isEmpty(),
+                "readFile(garbage) is empty");
 
             // listFiles() / listEntries() aren't bound from Java yet —
             // they need vector<string> / vector<value_object> return-

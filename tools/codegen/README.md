@@ -8,6 +8,26 @@ a pybind11 emitter is mostly mechanical.
 ## Quick start
 
 ```pwsh
+# Everything: each module parsed once, every backend in tools/codegen/targets.py
+python -m tools.codegen.codegen all
+python -m tools.codegen.codegen all --only c,java --modules mdx,m2
+# Compare with the tree instead of writing; exits 1 on a difference
+python -m tools.codegen.codegen all --check
+
+# The generator's own tests: golden output for a fixture header, and every
+# Java/C#/Rust native declaration checked against bindings/c/*.h
+python -m pytest tools/codegen/tests
+```
+
+`tools/codegen/outputs.manifest` lists every committed file the generator
+writes. `all` deletes a listed file that no backend produces any more, and
+`--check` reports it. A clang error in one of this repo's headers fails the
+run; the ones from system headers (about ten per module with libclang 18 and
+the MSVC STL) print as one line and fail only under `--strict`.
+
+One backend for one module:
+
+```pwsh
 # Embind (default backend) -> bindings/wasm/<module>_bindings.cpp
 python -m tools.codegen.codegen mdx
 python -m tools.codegen.codegen m2
@@ -65,6 +85,13 @@ Multiple modifiers per line are comma-separated:
 /// @bind value_object, fields=x;y;z
 ```
 
+Every key is checked against `SCHEMA` in `annotations.py`: an unknown key, a
+key in the wrong place (a field key on a class) or a missing value fails
+generation with the file and line. A directive continues on the next `///`
+line only when its line ends with a comma. A `@bind` written in backticks is
+a mention in prose, not a directive. Each overload reads its own comment; one
+without a `@bind` of its own takes the first overload's, except `skip`.
+
 ### Where to put the annotation
 
 libclang's `raw_comment` association rules vary; both leading
@@ -112,8 +139,13 @@ tools/codegen/
 ├── ir.py              # backend-neutral data classes (BindModule, BindClass…)
 ├── parser.py          # libclang -> IR
 ├── emit_embind.py     # IR -> Embind C++
-├── emit_pybind.py     # IR -> pybind11 C++ (placeholder)
-├── codegen.py         # CLI: python -m tools.codegen.codegen <module>
+├── emit_pybind.py     # IR -> pybind11 C++
+├── emit_*.py          # C ABI, Java, JNI, C#, Rust, .pyi, .d.ts, WEM native
+├── codegen.py         # CLI: python -m tools.codegen.codegen all | <module>
+├── targets.py         # which backend runs for which module
+├── outputs.manifest   # every committed generated file (written by `all`)
+├── abicheck.py        # wrappers' native declarations vs bindings/c/*.h
+├── tests/             # fixture header, golden output, ABI test
 └── modules/
     └── mdx.py         # per-module config
 ```

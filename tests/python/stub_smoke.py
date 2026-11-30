@@ -8,6 +8,7 @@
 
 from __future__ import annotations
 
+import numpy as np
 import whiteout as w
 from whiteout import Quaternion, Vector3f
 from whiteout.mdx import (
@@ -40,11 +41,11 @@ q.x, q.y, q.z, q.w = 0.0, 0.0, 0.0, 1.0
 
 # ── Tracks ────────────────────────────────────────────────────────────────
 
-tr = w.mdx.TrackQuaternion()
-tr.is_used = True
+tr = w.mdx.TrackQuaternion(is_used=True)
 tr.interpolation_type = InterpolationType.LINEAR
-tr.keys.append(q)
+tr.keys = np.array([[q.x, q.y, q.z, q.w]], dtype=np.float32)   # (N, 4)
 n: int = len(tr.keys)
+same: bool = w._echo(tr) == tr
 
 
 # ── Model containers iterate as expected ─────────────────────────────────

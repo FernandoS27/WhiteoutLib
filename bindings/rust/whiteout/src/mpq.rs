@@ -11,72 +11,115 @@
 use crate::support::{BorrowedSlice, Bytes};
 
 /// MPQ format version.
-#[repr(i32)]
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum FormatVersion {
+/// Open: a value this version does not name is kept as it is, not an error.
+#[repr(transparent)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub struct FormatVersion(pub i32);
+
+impl FormatVersion {
     /// Original format (up to 4 GB archives).
-    V1 = 0,
+    pub const V1: Self = Self(0);
     /// Extended format (>4 GB archives, hi-block table).
-    V2 = 1,
+    pub const V2: Self = Self(1);
+
+    /// The constant's name, or `None` for a value this version does not name.
+    pub const fn name(self) -> Option<&'static str> {
+        match self.0 {
+            0 => Some("V1"),
+            1 => Some("V2"),
+            _ => None,
+        }
+    }
 }
 
-impl TryFrom<i32> for FormatVersion {
-    type Error = crate::Error;
-    fn try_from(v: i32) -> Result<Self, crate::Error> {
-        match v {
-            0 => Ok(FormatVersion::V1),
-            1 => Ok(FormatVersion::V2),
-            other => Err(crate::Error::UnknownEnum {
-                name: "FormatVersion",
-                value: other,
-            }),
+impl core::fmt::Debug for FormatVersion {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self.name() {
+            Some(n) => write!(f, "FormatVersion::{n}"),
+            None => write!(f, "FormatVersion({})", self.0),
         }
+    }
+}
+
+impl From<i32> for FormatVersion {
+    fn from(v: i32) -> Self {
+        Self(v)
+    }
+}
+
+impl From<FormatVersion> for i32 {
+    fn from(v: FormatVersion) -> i32 {
+        v.0
     }
 }
 
 /// Compression algorithm for writing files.
-#[repr(i32)]
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum Compression {
+/// Bit flags. Combine with `|`, test with [`Compression::contains`].
+#[repr(transparent)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub struct Compression(pub i32);
+
+impl Compression {
     /// No compression; data stored verbatim.
-    None = 0,
+    pub const NONE: Self = Self(0);
     /// Huffman coding (used for audio in older Blizzard games).
-    Huffman = 1,
+    pub const HUFFMAN: Self = Self(1);
     /// zlib / DEFLATE compression (most common MPQ codec).
-    Zlib = 2,
+    pub const ZLIB: Self = Self(2);
     /// PKware DCL (implode) compression.
-    PKware = 8,
+    pub const PKWARE: Self = Self(8);
     /// bzip2 compression.
-    BZip2 = 16,
+    pub const BZIP2: Self = Self(16);
     /// Sparse / RLE compression.
-    Sparse = 32,
+    pub const SPARSE: Self = Self(32);
     /// IMA ADPCM mono, lossy (a wave's first sector is stored with PKware).
-    AdpcmMono = 64,
+    pub const ADPCM_MONO: Self = Self(64);
     /// IMA ADPCM stereo, lossy (a wave's first sector is stored with PKware).
-    AdpcmStereo = -128,
+    pub const ADPCM_STEREO: Self = Self(-128);
+
+    #[inline]
+    pub const fn contains(self, other: Self) -> bool {
+        (self.0 & other.0) == other.0
+    }
+
+    #[inline]
+    pub const fn is_empty(self) -> bool {
+        self.0 == 0
+    }
 }
 
-impl TryFrom<i32> for Compression {
-    type Error = crate::Error;
-    fn try_from(v: i32) -> Result<Self, crate::Error> {
-        match v {
-            0 => Ok(Compression::None),
-            1 => Ok(Compression::Huffman),
-            2 => Ok(Compression::Zlib),
-            8 => Ok(Compression::PKware),
-            16 => Ok(Compression::BZip2),
-            32 => Ok(Compression::Sparse),
-            64 => Ok(Compression::AdpcmMono),
-            -128 => Ok(Compression::AdpcmStereo),
-            other => Err(crate::Error::UnknownEnum {
-                name: "Compression",
-                value: other,
-            }),
-        }
+impl core::ops::BitOr for Compression {
+    type Output = Self;
+    #[inline]
+    fn bitor(self, rhs: Self) -> Self {
+        Self(self.0 | rhs.0)
+    }
+}
+
+impl core::ops::BitAnd for Compression {
+    type Output = Self;
+    #[inline]
+    fn bitand(self, rhs: Self) -> Self {
+        Self(self.0 & rhs.0)
+    }
+}
+
+impl core::ops::Not for Compression {
+    type Output = Self;
+    #[inline]
+    fn not(self) -> Self {
+        Self(!self.0)
+    }
+}
+
+impl core::fmt::Debug for Compression {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        write!(f, "Compression({:#x})", self.0)
     }
 }
 
 /// Bit flags. Combine with `|`, test with [`FileFlags::contains`].
+#[repr(transparent)]
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub struct FileFlags(pub i32);
 
@@ -133,432 +176,493 @@ impl core::fmt::Debug for FileFlags {
 }
 
 /// Information about a single file in the archive.
+#[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct FileInfo {
-    pub(crate) raw: core::ptr::NonNull<ffi::whiteout_MpqFileInfo>,
-}
-
-impl Drop for FileInfo {
-    fn drop(&mut self) {
-        // SAFETY: `raw` came from a native constructor and Drop runs once.
-        unsafe { ffi::whiteout_mpq_MpqFileInfo_delete(self.raw.as_ptr()) }
-    }
-}
-
-impl FileInfo {
-    /// # Safety
-    /// `raw` must be a live handle this value takes ownership of.
-    #[allow(dead_code)] // used by whichever methods return this type
-    pub(crate) unsafe fn from_raw(raw: *mut ffi::whiteout_MpqFileInfo) -> Option<Self> {
-        core::ptr::NonNull::new(raw).map(|raw| FileInfo { raw })
-    }
-}
-
-// SAFETY: handles are plain heap pointers with no thread affinity. `Sync`
-// is deliberately NOT implemented — the C++ types make no documented
-// guarantee about concurrent use, and claiming one we haven't verified
-// would be unsound. See `@bind thread_safe` in the plan.
-unsafe impl Send for FileInfo {}
-
-impl core::fmt::Debug for FileInfo {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        f.debug_struct("FileInfo").finish_non_exhaustive()
-    }
-}
-
-impl FileInfo {
-    /// # Panics
-    /// Panics if the native allocation fails.
-    pub fn new() -> Self {
-        // SAFETY: the native constructor returns a live handle; a null here
-        // means the library is unusable.
-        unsafe {
-            let raw = ffi::whiteout_mpq_MpqFileInfo_new();
-            Self::from_raw(raw).expect("native FileInfo allocation failed")
-        }
-    }
-
     /// Filename (from listfile or hash table lookup).
-    pub fn name(&self) -> String {
-        // SAFETY: the native side hands over an owned CString.
-        unsafe {
-            crate::support::take_string(ffi::whiteout_mpq_MpqFileInfo_get_name(self.raw.as_ptr()))
-        }
-    }
-
-    pub fn set_name(&mut self, value: &str) {
-        let value = std::ffi::CString::new(value).unwrap_or_default();
-        // SAFETY: the pointer outlives the call.
-        unsafe { ffi::whiteout_mpq_MpqFileInfo_set_name(self.raw.as_ptr(), value.as_ptr()) }
-    }
-
+    pub name: String,
     /// Compressed storage size in bytes.
-    pub fn compressed_size(&self) -> u32 {
-        // SAFETY: plain scalar read through a live handle.
-        unsafe { ffi::whiteout_mpq_MpqFileInfo_get_compressedSize(self.raw.as_ptr()) }
-    }
-
-    pub fn set_compressed_size(&mut self, value: u32) {
-        // SAFETY: plain scalar write through a live handle.
-        unsafe { ffi::whiteout_mpq_MpqFileInfo_set_compressedSize(self.raw.as_ptr(), value) }
-    }
-
+    pub compressed_size: u32,
     /// Uncompressed (original) file size in bytes.
-    pub fn uncompressed_size(&self) -> u32 {
-        // SAFETY: plain scalar read through a live handle.
-        unsafe { ffi::whiteout_mpq_MpqFileInfo_get_uncompressedSize(self.raw.as_ptr()) }
-    }
-
-    pub fn set_uncompressed_size(&mut self, value: u32) {
-        // SAFETY: plain scalar write through a live handle.
-        unsafe { ffi::whiteout_mpq_MpqFileInfo_set_uncompressedSize(self.raw.as_ptr(), value) }
-    }
-
+    pub uncompressed_size: u32,
     /// Block entry flags (see FileFlags enum).
-    pub fn flags(&self) -> FileFlags {
-        // SAFETY: scalar read; a flag set accepts any bits.
-        FileFlags(unsafe { ffi::whiteout_mpq_MpqFileInfo_get_flags(self.raw.as_ptr()) })
-    }
-
-    pub fn set_flags(&mut self, value: FileFlags) {
-        // SAFETY: scalar write through a live handle.
-        unsafe { ffi::whiteout_mpq_MpqFileInfo_set_flags(self.raw.as_ptr(), value.0) }
-    }
-
+    pub flags: FileFlags,
     /// Locale ID (typically Locale::Neutral).
-    pub fn locale(&self) -> u16 {
-        // SAFETY: plain scalar read through a live handle.
-        unsafe { ffi::whiteout_mpq_MpqFileInfo_get_locale(self.raw.as_ptr()) }
-    }
-
-    pub fn set_locale(&mut self, value: u16) {
-        // SAFETY: plain scalar write through a live handle.
-        unsafe { ffi::whiteout_mpq_MpqFileInfo_set_locale(self.raw.as_ptr(), value) }
-    }
+    pub locale: u16,
 }
 
 impl Default for FileInfo {
+    /// The C++ default, read from a new native value.
     fn default() -> Self {
-        Self::new()
+        // SAFETY: `_new` returns a live handle, freed by `from_owned`.
+        unsafe { Self::from_owned(ffi::whiteout_mpq_MpqFileInfo_new()) }
+            .expect("native FileInfo allocation failed")
+    }
+}
+
+impl FileInfo {
+    /// The C++ default; the same as [`Default::default`].
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// `self` written into a native value and read back: the round-trip
+    /// tests.
+    #[doc(hidden)]
+    pub fn round_trip(&self) -> Self {
+        // SAFETY: a temporary made, read and freed here.
+        unsafe {
+            let h = self.to_native();
+            let v = Self::read(h);
+            Self::free_native(h);
+            v
+        }
+    }
+}
+
+#[allow(dead_code, unused_unsafe, clippy::needless_borrow)]
+impl FileInfo {
+    /// The value of the native `h`, which stays the caller's.
+    ///
+    /// # Safety
+    /// `h` must be a live `whiteout_MpqFileInfo`.
+    pub(crate) unsafe fn read(h: *mut ffi::whiteout_MpqFileInfo) -> Self {
+        unsafe {
+            FileInfo {
+                name: crate::support::take_string(ffi::whiteout_mpq_MpqFileInfo_get_name(h)),
+                compressed_size: ffi::whiteout_mpq_MpqFileInfo_get_compressedSize(h),
+                uncompressed_size: ffi::whiteout_mpq_MpqFileInfo_get_uncompressedSize(h),
+                flags: FileFlags(ffi::whiteout_mpq_MpqFileInfo_get_flags(h)),
+                locale: ffi::whiteout_mpq_MpqFileInfo_get_locale(h),
+            }
+        }
+    }
+
+    /// Writes every field into the native `h`.
+    ///
+    /// # Safety
+    /// `h` must be a live `whiteout_MpqFileInfo`.
+    pub(crate) unsafe fn write(&self, h: *mut ffi::whiteout_MpqFileInfo) {
+        unsafe {
+            ffi::whiteout_mpq_MpqFileInfo_set_name(
+                h,
+                crate::support::c_string(&self.name).as_ptr(),
+            );
+            ffi::whiteout_mpq_MpqFileInfo_set_compressedSize(h, self.compressed_size);
+            ffi::whiteout_mpq_MpqFileInfo_set_uncompressedSize(h, self.uncompressed_size);
+            ffi::whiteout_mpq_MpqFileInfo_set_flags(h, self.flags.0);
+            ffi::whiteout_mpq_MpqFileInfo_set_locale(h, self.locale);
+        }
+    }
+
+    /// A new native value holding `self`, for one call; free it with
+    /// [`Self::free_native`].
+    pub(crate) unsafe fn to_native(&self) -> *mut ffi::whiteout_MpqFileInfo {
+        unsafe {
+            let h = ffi::whiteout_mpq_MpqFileInfo_new();
+            self.write(h);
+            h
+        }
+    }
+
+    /// Frees a value made by [`Self::to_native`].
+    ///
+    /// # Safety
+    /// `h` must have come from `to_native` and not been freed.
+    pub(crate) unsafe fn free_native(h: *mut ffi::whiteout_MpqFileInfo) {
+        unsafe { ffi::whiteout_mpq_MpqFileInfo_delete(h) }
+    }
+
+    /// Reads a native value the library handed over, and frees it; `None`
+    /// for a null one.
+    ///
+    /// # Safety
+    /// `h` must be null or an owned, live `whiteout_MpqFileInfo`.
+    pub(crate) unsafe fn from_owned(h: *mut ffi::whiteout_MpqFileInfo) -> Option<Self> {
+        if h.is_null() {
+            return None;
+        }
+        unsafe {
+            let v = Self::read(h);
+            ffi::whiteout_mpq_MpqFileInfo_delete(h);
+            Some(v)
+        }
+    }
+
+    /// Reads a native value the library still owns; `None` for a null one.
+    ///
+    /// # Safety
+    /// `h` must be null or a live `whiteout_MpqFileInfo`.
+    pub(crate) unsafe fn from_ref(h: *mut ffi::whiteout_MpqFileInfo) -> Option<Self> {
+        if h.is_null() {
+            None
+        } else {
+            unsafe { Some(Self::read(h)) }
+        }
     }
 }
 
 /// Summary information about the archive.
+#[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct ArchiveInfo {
-    pub(crate) raw: core::ptr::NonNull<ffi::whiteout_MpqArchiveInfo>,
-}
-
-impl Drop for ArchiveInfo {
-    fn drop(&mut self) {
-        // SAFETY: `raw` came from a native constructor and Drop runs once.
-        unsafe { ffi::whiteout_mpq_MpqArchiveInfo_delete(self.raw.as_ptr()) }
-    }
-}
-
-impl ArchiveInfo {
-    /// # Safety
-    /// `raw` must be a live handle this value takes ownership of.
-    #[allow(dead_code)] // used by whichever methods return this type
-    pub(crate) unsafe fn from_raw(raw: *mut ffi::whiteout_MpqArchiveInfo) -> Option<Self> {
-        core::ptr::NonNull::new(raw).map(|raw| ArchiveInfo { raw })
-    }
-}
-
-// SAFETY: handles are plain heap pointers with no thread affinity. `Sync`
-// is deliberately NOT implemented — the C++ types make no documented
-// guarantee about concurrent use, and claiming one we haven't verified
-// would be unsound. See `@bind thread_safe` in the plan.
-unsafe impl Send for ArchiveInfo {}
-
-impl core::fmt::Debug for ArchiveInfo {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        f.debug_struct("ArchiveInfo").finish_non_exhaustive()
-    }
-}
-
-impl ArchiveInfo {
-    /// # Panics
-    /// Panics if the native allocation fails.
-    pub fn new() -> Self {
-        // SAFETY: the native constructor returns a live handle; a null here
-        // means the library is unusable.
-        unsafe {
-            let raw = ffi::whiteout_mpq_MpqArchiveInfo_new();
-            Self::from_raw(raw).expect("native ArchiveInfo allocation failed")
-        }
-    }
-
     /// 0 = V1, 1 = V2.
-    pub fn format_version(&self) -> u16 {
-        // SAFETY: plain scalar read through a live handle.
-        unsafe { ffi::whiteout_mpq_MpqArchiveInfo_get_formatVersion(self.raw.as_ptr()) }
-    }
-
-    pub fn set_format_version(&mut self, value: u16) {
-        // SAFETY: plain scalar write through a live handle.
-        unsafe { ffi::whiteout_mpq_MpqArchiveInfo_set_formatVersion(self.raw.as_ptr(), value) }
-    }
-
+    pub format_version: u16,
     /// Hash table capacity (always a power of 2).
-    pub fn hash_table_entries(&self) -> u32 {
-        // SAFETY: plain scalar read through a live handle.
-        unsafe { ffi::whiteout_mpq_MpqArchiveInfo_get_hashTableEntries(self.raw.as_ptr()) }
-    }
-
-    pub fn set_hash_table_entries(&mut self, value: u32) {
-        // SAFETY: plain scalar write through a live handle.
-        unsafe { ffi::whiteout_mpq_MpqArchiveInfo_set_hashTableEntries(self.raw.as_ptr(), value) }
-    }
-
+    pub hash_table_entries: u32,
     /// Block table entries, as the header counts them.
-    pub fn block_table_entries(&self) -> u32 {
-        // SAFETY: plain scalar read through a live handle.
-        unsafe { ffi::whiteout_mpq_MpqArchiveInfo_get_blockTableEntries(self.raw.as_ptr()) }
-    }
-
-    pub fn set_block_table_entries(&mut self, value: u32) {
-        // SAFETY: plain scalar write through a live handle.
-        unsafe { ffi::whiteout_mpq_MpqArchiveInfo_set_blockTableEntries(self.raw.as_ptr(), value) }
-    }
-
+    pub block_table_entries: u32,
     /// Sector size in bytes (512 << sectorSizeShift).
-    pub fn sector_size(&self) -> u32 {
-        // SAFETY: plain scalar read through a live handle.
-        unsafe { ffi::whiteout_mpq_MpqArchiveInfo_get_sectorSize(self.raw.as_ptr()) }
-    }
-
-    pub fn set_sector_size(&mut self, value: u32) {
-        // SAFETY: plain scalar write through a live handle.
-        unsafe { ffi::whiteout_mpq_MpqArchiveInfo_set_sectorSize(self.raw.as_ptr(), value) }
-    }
-
+    pub sector_size: u32,
     /// Total archive size in bytes.
-    pub fn archive_size(&self) -> u64 {
-        // SAFETY: plain scalar read through a live handle.
-        unsafe { ffi::whiteout_mpq_MpqArchiveInfo_get_archiveSize(self.raw.as_ptr()) }
-    }
-
-    pub fn set_archive_size(&mut self, value: u64) {
-        // SAFETY: plain scalar write through a live handle.
-        unsafe { ffi::whiteout_mpq_MpqArchiveInfo_set_archiveSize(self.raw.as_ptr(), value) }
-    }
+    pub archive_size: u64,
 }
 
 impl Default for ArchiveInfo {
+    /// The C++ default, read from a new native value.
     fn default() -> Self {
-        Self::new()
+        // SAFETY: `_new` returns a live handle, freed by `from_owned`.
+        unsafe { Self::from_owned(ffi::whiteout_mpq_MpqArchiveInfo_new()) }
+            .expect("native ArchiveInfo allocation failed")
+    }
+}
+
+impl ArchiveInfo {
+    /// The C++ default; the same as [`Default::default`].
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// `self` written into a native value and read back: the round-trip
+    /// tests.
+    #[doc(hidden)]
+    pub fn round_trip(&self) -> Self {
+        // SAFETY: a temporary made, read and freed here.
+        unsafe {
+            let h = self.to_native();
+            let v = Self::read(h);
+            Self::free_native(h);
+            v
+        }
+    }
+}
+
+#[allow(dead_code, unused_unsafe, clippy::needless_borrow)]
+impl ArchiveInfo {
+    /// The value of the native `h`, which stays the caller's.
+    ///
+    /// # Safety
+    /// `h` must be a live `whiteout_MpqArchiveInfo`.
+    pub(crate) unsafe fn read(h: *mut ffi::whiteout_MpqArchiveInfo) -> Self {
+        unsafe {
+            ArchiveInfo {
+                format_version: ffi::whiteout_mpq_MpqArchiveInfo_get_formatVersion(h),
+                hash_table_entries: ffi::whiteout_mpq_MpqArchiveInfo_get_hashTableEntries(h),
+                block_table_entries: ffi::whiteout_mpq_MpqArchiveInfo_get_blockTableEntries(h),
+                sector_size: ffi::whiteout_mpq_MpqArchiveInfo_get_sectorSize(h),
+                archive_size: ffi::whiteout_mpq_MpqArchiveInfo_get_archiveSize(h),
+            }
+        }
+    }
+
+    /// Writes every field into the native `h`.
+    ///
+    /// # Safety
+    /// `h` must be a live `whiteout_MpqArchiveInfo`.
+    pub(crate) unsafe fn write(&self, h: *mut ffi::whiteout_MpqArchiveInfo) {
+        unsafe {
+            ffi::whiteout_mpq_MpqArchiveInfo_set_formatVersion(h, self.format_version);
+            ffi::whiteout_mpq_MpqArchiveInfo_set_hashTableEntries(h, self.hash_table_entries);
+            ffi::whiteout_mpq_MpqArchiveInfo_set_blockTableEntries(h, self.block_table_entries);
+            ffi::whiteout_mpq_MpqArchiveInfo_set_sectorSize(h, self.sector_size);
+            ffi::whiteout_mpq_MpqArchiveInfo_set_archiveSize(h, self.archive_size);
+        }
+    }
+
+    /// A new native value holding `self`, for one call; free it with
+    /// [`Self::free_native`].
+    pub(crate) unsafe fn to_native(&self) -> *mut ffi::whiteout_MpqArchiveInfo {
+        unsafe {
+            let h = ffi::whiteout_mpq_MpqArchiveInfo_new();
+            self.write(h);
+            h
+        }
+    }
+
+    /// Frees a value made by [`Self::to_native`].
+    ///
+    /// # Safety
+    /// `h` must have come from `to_native` and not been freed.
+    pub(crate) unsafe fn free_native(h: *mut ffi::whiteout_MpqArchiveInfo) {
+        unsafe { ffi::whiteout_mpq_MpqArchiveInfo_delete(h) }
+    }
+
+    /// Reads a native value the library handed over, and frees it; `None`
+    /// for a null one.
+    ///
+    /// # Safety
+    /// `h` must be null or an owned, live `whiteout_MpqArchiveInfo`.
+    pub(crate) unsafe fn from_owned(h: *mut ffi::whiteout_MpqArchiveInfo) -> Option<Self> {
+        if h.is_null() {
+            return None;
+        }
+        unsafe {
+            let v = Self::read(h);
+            ffi::whiteout_mpq_MpqArchiveInfo_delete(h);
+            Some(v)
+        }
+    }
+
+    /// Reads a native value the library still owns; `None` for a null one.
+    ///
+    /// # Safety
+    /// `h` must be null or a live `whiteout_MpqArchiveInfo`.
+    pub(crate) unsafe fn from_ref(h: *mut ffi::whiteout_MpqArchiveInfo) -> Option<Self> {
+        if h.is_null() {
+            None
+        } else {
+            unsafe { Some(Self::read(h)) }
+        }
     }
 }
 
 /// Options for writing a file into the archive.
+#[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct WriteOptions {
-    pub(crate) raw: core::ptr::NonNull<ffi::whiteout_MpqWriteOptions>,
-}
-
-impl Drop for WriteOptions {
-    fn drop(&mut self) {
-        // SAFETY: `raw` came from a native constructor and Drop runs once.
-        unsafe { ffi::whiteout_mpq_MpqWriteOptions_delete(self.raw.as_ptr()) }
-    }
-}
-
-impl WriteOptions {
-    /// # Safety
-    /// `raw` must be a live handle this value takes ownership of.
-    #[allow(dead_code)] // used by whichever methods return this type
-    pub(crate) unsafe fn from_raw(raw: *mut ffi::whiteout_MpqWriteOptions) -> Option<Self> {
-        core::ptr::NonNull::new(raw).map(|raw| WriteOptions { raw })
-    }
-}
-
-// SAFETY: handles are plain heap pointers with no thread affinity. `Sync`
-// is deliberately NOT implemented — the C++ types make no documented
-// guarantee about concurrent use, and claiming one we haven't verified
-// would be unsound. See `@bind thread_safe` in the plan.
-unsafe impl Send for WriteOptions {}
-
-impl core::fmt::Debug for WriteOptions {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        f.debug_struct("WriteOptions").finish_non_exhaustive()
-    }
-}
-
-impl WriteOptions {
-    /// # Panics
-    /// Panics if the native allocation fails.
-    pub fn new() -> Self {
-        // SAFETY: the native constructor returns a live handle; a null here
-        // means the library is unusable.
-        unsafe {
-            let raw = ffi::whiteout_mpq_MpqWriteOptions_new();
-            Self::from_raw(raw).expect("native WriteOptions allocation failed")
-        }
-    }
-
     /// Compression algorithm to apply.
-    pub fn compression(&self) -> Compression {
-        // SAFETY: scalar read; the discriminant is validated below.
-        unsafe { ffi::whiteout_mpq_MpqWriteOptions_get_compression(self.raw.as_ptr()) }
-            .try_into()
-            .expect("unknown enum discriminant from the native library")
-    }
-
-    pub fn set_compression(&mut self, value: Compression) {
-        // SAFETY: scalar write through a live handle.
-        unsafe {
-            ffi::whiteout_mpq_MpqWriteOptions_set_compression(self.raw.as_ptr(), value as i32)
-        }
-    }
-
+    pub compression: Compression,
     /// Locale ID for the hash table slot.
-    pub fn locale(&self) -> u16 {
-        // SAFETY: plain scalar read through a live handle.
-        unsafe { ffi::whiteout_mpq_MpqWriteOptions_get_locale(self.raw.as_ptr()) }
-    }
-
-    pub fn set_locale(&mut self, value: u16) {
-        // SAFETY: plain scalar write through a live handle.
-        unsafe { ffi::whiteout_mpq_MpqWriteOptions_set_locale(self.raw.as_ptr(), value) }
-    }
-
+    pub locale: u16,
     /// Encrypt file data with a derived key.
-    pub fn encrypt(&self) -> bool {
-        // SAFETY: plain scalar read through a live handle.
-        unsafe { ffi::whiteout_mpq_MpqWriteOptions_get_encrypt(self.raw.as_ptr()) != 0 }
-    }
-
-    pub fn set_encrypt(&mut self, value: bool) {
-        // SAFETY: plain scalar write through a live handle.
-        unsafe {
-            ffi::whiteout_mpq_MpqWriteOptions_set_encrypt(
-                self.raw.as_ptr(),
-                if value { 1 } else { 0 },
-            )
-        }
-    }
-
+    pub encrypt: bool,
     /// Store the file as a single unpartitioned unit.
-    pub fn single_unit(&self) -> bool {
-        // SAFETY: plain scalar read through a live handle.
-        unsafe { ffi::whiteout_mpq_MpqWriteOptions_get_singleUnit(self.raw.as_ptr()) != 0 }
-    }
-
-    pub fn set_single_unit(&mut self, value: bool) {
-        // SAFETY: plain scalar write through a live handle.
-        unsafe {
-            ffi::whiteout_mpq_MpqWriteOptions_set_singleUnit(
-                self.raw.as_ptr(),
-                if value { 1 } else { 0 },
-            )
-        }
-    }
+    pub single_unit: bool,
 }
 
 impl Default for WriteOptions {
+    /// The C++ default, read from a new native value.
     fn default() -> Self {
-        Self::new()
+        // SAFETY: `_new` returns a live handle, freed by `from_owned`.
+        unsafe { Self::from_owned(ffi::whiteout_mpq_MpqWriteOptions_new()) }
+            .expect("native WriteOptions allocation failed")
+    }
+}
+
+impl WriteOptions {
+    /// The C++ default; the same as [`Default::default`].
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// `self` written into a native value and read back: the round-trip
+    /// tests.
+    #[doc(hidden)]
+    pub fn round_trip(&self) -> Self {
+        // SAFETY: a temporary made, read and freed here.
+        unsafe {
+            let h = self.to_native();
+            let v = Self::read(h);
+            Self::free_native(h);
+            v
+        }
+    }
+}
+
+#[allow(dead_code, unused_unsafe, clippy::needless_borrow)]
+impl WriteOptions {
+    /// The value of the native `h`, which stays the caller's.
+    ///
+    /// # Safety
+    /// `h` must be a live `whiteout_MpqWriteOptions`.
+    pub(crate) unsafe fn read(h: *mut ffi::whiteout_MpqWriteOptions) -> Self {
+        unsafe {
+            WriteOptions {
+                compression: Compression(ffi::whiteout_mpq_MpqWriteOptions_get_compression(h)),
+                locale: ffi::whiteout_mpq_MpqWriteOptions_get_locale(h),
+                encrypt: ffi::whiteout_mpq_MpqWriteOptions_get_encrypt(h) != 0,
+                single_unit: ffi::whiteout_mpq_MpqWriteOptions_get_singleUnit(h) != 0,
+            }
+        }
+    }
+
+    /// Writes every field into the native `h`.
+    ///
+    /// # Safety
+    /// `h` must be a live `whiteout_MpqWriteOptions`.
+    pub(crate) unsafe fn write(&self, h: *mut ffi::whiteout_MpqWriteOptions) {
+        unsafe {
+            ffi::whiteout_mpq_MpqWriteOptions_set_compression(h, self.compression.0);
+            ffi::whiteout_mpq_MpqWriteOptions_set_locale(h, self.locale);
+            ffi::whiteout_mpq_MpqWriteOptions_set_encrypt(h, i32::from(self.encrypt));
+            ffi::whiteout_mpq_MpqWriteOptions_set_singleUnit(h, i32::from(self.single_unit));
+        }
+    }
+
+    /// A new native value holding `self`, for one call; free it with
+    /// [`Self::free_native`].
+    pub(crate) unsafe fn to_native(&self) -> *mut ffi::whiteout_MpqWriteOptions {
+        unsafe {
+            let h = ffi::whiteout_mpq_MpqWriteOptions_new();
+            self.write(h);
+            h
+        }
+    }
+
+    /// Frees a value made by [`Self::to_native`].
+    ///
+    /// # Safety
+    /// `h` must have come from `to_native` and not been freed.
+    pub(crate) unsafe fn free_native(h: *mut ffi::whiteout_MpqWriteOptions) {
+        unsafe { ffi::whiteout_mpq_MpqWriteOptions_delete(h) }
+    }
+
+    /// Reads a native value the library handed over, and frees it; `None`
+    /// for a null one.
+    ///
+    /// # Safety
+    /// `h` must be null or an owned, live `whiteout_MpqWriteOptions`.
+    pub(crate) unsafe fn from_owned(h: *mut ffi::whiteout_MpqWriteOptions) -> Option<Self> {
+        if h.is_null() {
+            return None;
+        }
+        unsafe {
+            let v = Self::read(h);
+            ffi::whiteout_mpq_MpqWriteOptions_delete(h);
+            Some(v)
+        }
+    }
+
+    /// Reads a native value the library still owns; `None` for a null one.
+    ///
+    /// # Safety
+    /// `h` must be null or a live `whiteout_MpqWriteOptions`.
+    pub(crate) unsafe fn from_ref(h: *mut ffi::whiteout_MpqWriteOptions) -> Option<Self> {
+        if h.is_null() {
+            None
+        } else {
+            unsafe { Some(Self::read(h)) }
+        }
     }
 }
 
 /// Options for creating a new archive.
+#[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct CreateOptions {
-    pub(crate) raw: core::ptr::NonNull<ffi::whiteout_MpqCreateOptions>,
-}
-
-impl Drop for CreateOptions {
-    fn drop(&mut self) {
-        // SAFETY: `raw` came from a native constructor and Drop runs once.
-        unsafe { ffi::whiteout_mpq_MpqCreateOptions_delete(self.raw.as_ptr()) }
-    }
-}
-
-impl CreateOptions {
-    /// # Safety
-    /// `raw` must be a live handle this value takes ownership of.
-    #[allow(dead_code)] // used by whichever methods return this type
-    pub(crate) unsafe fn from_raw(raw: *mut ffi::whiteout_MpqCreateOptions) -> Option<Self> {
-        core::ptr::NonNull::new(raw).map(|raw| CreateOptions { raw })
-    }
-}
-
-// SAFETY: handles are plain heap pointers with no thread affinity. `Sync`
-// is deliberately NOT implemented — the C++ types make no documented
-// guarantee about concurrent use, and claiming one we haven't verified
-// would be unsound. See `@bind thread_safe` in the plan.
-unsafe impl Send for CreateOptions {}
-
-impl core::fmt::Debug for CreateOptions {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        f.debug_struct("CreateOptions").finish_non_exhaustive()
-    }
-}
-
-impl CreateOptions {
-    /// # Panics
-    /// Panics if the native allocation fails.
-    pub fn new() -> Self {
-        // SAFETY: the native constructor returns a live handle; a null here
-        // means the library is unusable.
-        unsafe {
-            let raw = ffi::whiteout_mpq_MpqCreateOptions_new();
-            Self::from_raw(raw).expect("native CreateOptions allocation failed")
-        }
-    }
-
     /// Archive format version (V1 or V2).
-    pub fn version(&self) -> FormatVersion {
-        // SAFETY: scalar read; the discriminant is validated below.
-        unsafe { ffi::whiteout_mpq_MpqCreateOptions_get_version(self.raw.as_ptr()) }
-            .try_into()
-            .expect("unknown enum discriminant from the native library")
-    }
-
-    pub fn set_version(&mut self, value: FormatVersion) {
-        // SAFETY: scalar write through a live handle.
-        unsafe { ffi::whiteout_mpq_MpqCreateOptions_set_version(self.raw.as_ptr(), value as i32) }
-    }
-
+    pub version: FormatVersion,
     /// Initial hash table capacity; rounded up to the next power of 2.
-    pub fn hash_table_size(&self) -> u32 {
-        // SAFETY: plain scalar read through a live handle.
-        unsafe { ffi::whiteout_mpq_MpqCreateOptions_get_hashTableSize(self.raw.as_ptr()) }
-    }
-
-    pub fn set_hash_table_size(&mut self, value: u32) {
-        // SAFETY: plain scalar write through a live handle.
-        unsafe { ffi::whiteout_mpq_MpqCreateOptions_set_hashTableSize(self.raw.as_ptr(), value) }
-    }
-
+    pub hash_table_size: u32,
     /// Sector size = 512 << shift (default 3 → 4096 bytes). 0 is taken as 1: some StormLib builds, HiveWE's among them, open no archive of 512-byte sectors.
-    pub fn sector_size_shift(&self) -> u16 {
-        // SAFETY: plain scalar read through a live handle.
-        unsafe { ffi::whiteout_mpq_MpqCreateOptions_get_sectorSizeShift(self.raw.as_ptr()) }
-    }
-
-    pub fn set_sector_size_shift(&mut self, value: u16) {
-        // SAFETY: plain scalar write through a live handle.
-        unsafe { ffi::whiteout_mpq_MpqCreateOptions_set_sectorSizeShift(self.raw.as_ptr(), value) }
-    }
-
+    pub sector_size_shift: u16,
     /// Record an MD5 of every file in (attributes), beside its CRC-32 and its time. Blizzard's Warcraft III archives and World Editor maps carry none; StarCraft II's do. An archive that is opened keeps the arrays it came with, whatever this says.
-    pub fn file_hashes(&self) -> bool {
-        // SAFETY: plain scalar read through a live handle.
-        unsafe { ffi::whiteout_mpq_MpqCreateOptions_get_fileHashes(self.raw.as_ptr()) != 0 }
-    }
-
-    pub fn set_file_hashes(&mut self, value: bool) {
-        // SAFETY: plain scalar write through a live handle.
-        unsafe {
-            ffi::whiteout_mpq_MpqCreateOptions_set_fileHashes(
-                self.raw.as_ptr(),
-                if value { 1 } else { 0 },
-            )
-        }
-    }
+    pub file_hashes: bool,
 }
 
 impl Default for CreateOptions {
+    /// The C++ default, read from a new native value.
     fn default() -> Self {
-        Self::new()
+        // SAFETY: `_new` returns a live handle, freed by `from_owned`.
+        unsafe { Self::from_owned(ffi::whiteout_mpq_MpqCreateOptions_new()) }
+            .expect("native CreateOptions allocation failed")
+    }
+}
+
+impl CreateOptions {
+    /// The C++ default; the same as [`Default::default`].
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// `self` written into a native value and read back: the round-trip
+    /// tests.
+    #[doc(hidden)]
+    pub fn round_trip(&self) -> Self {
+        // SAFETY: a temporary made, read and freed here.
+        unsafe {
+            let h = self.to_native();
+            let v = Self::read(h);
+            Self::free_native(h);
+            v
+        }
+    }
+}
+
+#[allow(dead_code, unused_unsafe, clippy::needless_borrow)]
+impl CreateOptions {
+    /// The value of the native `h`, which stays the caller's.
+    ///
+    /// # Safety
+    /// `h` must be a live `whiteout_MpqCreateOptions`.
+    pub(crate) unsafe fn read(h: *mut ffi::whiteout_MpqCreateOptions) -> Self {
+        unsafe {
+            CreateOptions {
+                version: FormatVersion(ffi::whiteout_mpq_MpqCreateOptions_get_version(h)),
+                hash_table_size: ffi::whiteout_mpq_MpqCreateOptions_get_hashTableSize(h),
+                sector_size_shift: ffi::whiteout_mpq_MpqCreateOptions_get_sectorSizeShift(h),
+                file_hashes: ffi::whiteout_mpq_MpqCreateOptions_get_fileHashes(h) != 0,
+            }
+        }
+    }
+
+    /// Writes every field into the native `h`.
+    ///
+    /// # Safety
+    /// `h` must be a live `whiteout_MpqCreateOptions`.
+    pub(crate) unsafe fn write(&self, h: *mut ffi::whiteout_MpqCreateOptions) {
+        unsafe {
+            ffi::whiteout_mpq_MpqCreateOptions_set_version(h, self.version.0);
+            ffi::whiteout_mpq_MpqCreateOptions_set_hashTableSize(h, self.hash_table_size);
+            ffi::whiteout_mpq_MpqCreateOptions_set_sectorSizeShift(h, self.sector_size_shift);
+            ffi::whiteout_mpq_MpqCreateOptions_set_fileHashes(h, i32::from(self.file_hashes));
+        }
+    }
+
+    /// A new native value holding `self`, for one call; free it with
+    /// [`Self::free_native`].
+    pub(crate) unsafe fn to_native(&self) -> *mut ffi::whiteout_MpqCreateOptions {
+        unsafe {
+            let h = ffi::whiteout_mpq_MpqCreateOptions_new();
+            self.write(h);
+            h
+        }
+    }
+
+    /// Frees a value made by [`Self::to_native`].
+    ///
+    /// # Safety
+    /// `h` must have come from `to_native` and not been freed.
+    pub(crate) unsafe fn free_native(h: *mut ffi::whiteout_MpqCreateOptions) {
+        unsafe { ffi::whiteout_mpq_MpqCreateOptions_delete(h) }
+    }
+
+    /// Reads a native value the library handed over, and frees it; `None`
+    /// for a null one.
+    ///
+    /// # Safety
+    /// `h` must be null or an owned, live `whiteout_MpqCreateOptions`.
+    pub(crate) unsafe fn from_owned(h: *mut ffi::whiteout_MpqCreateOptions) -> Option<Self> {
+        if h.is_null() {
+            return None;
+        }
+        unsafe {
+            let v = Self::read(h);
+            ffi::whiteout_mpq_MpqCreateOptions_delete(h);
+            Some(v)
+        }
+    }
+
+    /// Reads a native value the library still owns; `None` for a null one.
+    ///
+    /// # Safety
+    /// `h` must be null or a live `whiteout_MpqCreateOptions`.
+    pub(crate) unsafe fn from_ref(h: *mut ffi::whiteout_MpqCreateOptions) -> Option<Self> {
+        if h.is_null() {
+            None
+        } else {
+            unsafe { Some(Self::read(h)) }
+        }
     }
 }
 
@@ -569,6 +673,10 @@ impl Default for CreateOptions {
 /// All public methods are thread-safe: read operations acquire a shared lock; write and persist operations acquire an exclusive lock.
 pub struct Storage {
     pub(crate) raw: core::ptr::NonNull<ffi::whiteout_MpqStorage>,
+    /// What the native object holds a pointer to (`@bind retains=`),
+    /// dropped after it.
+    #[allow(dead_code)] // held for its drop
+    pub(crate) keep: Vec<Box<dyn core::any::Any + Send>>,
 }
 
 impl Drop for Storage {
@@ -583,7 +691,10 @@ impl Storage {
     /// `raw` must be a live handle this value takes ownership of.
     #[allow(dead_code)] // used by whichever methods return this type
     pub(crate) unsafe fn from_raw(raw: *mut ffi::whiteout_MpqStorage) -> Option<Self> {
-        core::ptr::NonNull::new(raw).map(|raw| Storage { raw })
+        core::ptr::NonNull::new(raw).map(|raw| Storage {
+            raw,
+            keep: Vec::new(),
+        })
     }
 }
 
@@ -600,30 +711,83 @@ impl core::fmt::Debug for Storage {
 }
 
 impl Storage {
-    /// Open an existing MPQ archive. Memory-maps the file and parses tables. A Warcraft III map (an HM3W block, or a .w3x or .w3m name) is read as the game reads one, so a protected map opens. @param path  Path to the .mpq file. @param pool  Optional WorkerPool for parallel compress/decompress (non-owning). @return A valid Storage, or std::nullopt on failure.
-    pub fn open(path: &str, pool: Option<&crate::interfaces::HostWorkerPool>) -> Option<Storage> {
-        let path_cstr = std::ffi::CString::new(path).unwrap_or_default();
-        // SAFETY: handle is live for the duration of the call.
-        unsafe {
-            Storage::from_raw(ffi::whiteout_mpq_MpqStorage_open(
-                path_cstr.as_ptr(),
-                pool.map_or(core::ptr::null_mut(), |v| v.as_ptr()),
-            ))
+    /// Open an existing MPQ archive. Memory-maps the file and parses tables. A Warcraft III map (an HM3W block, or a .w3x or .w3m name) is read as the game reads one, so a protected map opens.
+    ///
+    /// # Arguments
+    ///
+    /// * `path` - Path to the .mpq file.
+    /// * `pool` - Optional WorkerPool for parallel compress/decompress (non-owning).
+    ///
+    /// Returns a valid Storage, or `None` on failure.
+    ///
+    /// # Errors
+    ///
+    /// [`crate::Error::Open`] when it fails.
+    pub fn open(
+        path: impl AsRef<std::path::Path>,
+        pool: Option<std::sync::Arc<crate::interfaces::HostWorkerPool>>,
+    ) -> Result<Storage, crate::Error> {
+        #[allow(clippy::redundant_closure_call)]
+        let __raw = (|| -> Option<Storage> {
+            let __keep = pool.clone();
+            #[allow(clippy::redundant_closure_call)]
+            let __kept = (|| -> Option<Storage> {
+                let path_cstr = std::ffi::CString::new(path.as_ref().to_string_lossy().as_bytes())
+                    .unwrap_or_default();
+                // SAFETY: handle is live for the duration of the call.
+                unsafe {
+                    Storage::from_raw(ffi::whiteout_mpq_MpqStorage_open(
+                        path_cstr.as_ptr(),
+                        pool.as_ref().map_or(core::ptr::null_mut(), |v| v.as_ptr()),
+                    ))
+                }
+            })();
+            __kept.map(|mut __h| {
+                if let Some(v) = __keep {
+                    __h.keep.push(Box::new(v));
+                }
+                __h
+            })
+        })();
+        match __raw {
+            Some(v) => Ok(v),
+            None => Err({
+                let __issues: Vec<String> = Vec::new();
+                crate::Error::Open(crate::support::failure_message(
+                    "Storage::open",
+                    crate::support::take_reason(),
+                    &__issues,
+                ))
+            }),
         }
     }
 
     /// Create a new empty archive in memory. No file on disk until save(path).
     pub fn create(
         opts: &CreateOptions,
-        pool: Option<&crate::interfaces::HostWorkerPool>,
+        pool: Option<std::sync::Arc<crate::interfaces::HostWorkerPool>>,
     ) -> Option<Storage> {
-        // SAFETY: handle is live for the duration of the call.
-        unsafe {
-            Storage::from_raw(ffi::whiteout_mpq_MpqStorage_create(
-                opts.raw.as_ptr(),
-                pool.map_or(core::ptr::null_mut(), |v| v.as_ptr()),
-            ))
-        }
+        let __keep = pool.clone();
+        #[allow(clippy::redundant_closure_call)]
+        let __kept = (|| -> Option<Storage> {
+            let opts_native = unsafe { opts.to_native() };
+            // SAFETY: handle is live for the call; the staged
+            // option handles are freed immediately after.
+            unsafe {
+                let __r = Storage::from_raw(ffi::whiteout_mpq_MpqStorage_create(
+                    opts_native,
+                    pool.as_ref().map_or(core::ptr::null_mut(), |v| v.as_ptr()),
+                ));
+                CreateOptions::free_native(opts_native);
+                __r
+            }
+        })();
+        __kept.map(|mut __h| {
+            if let Some(v) = __keep {
+                __h.keep.push(Box::new(v));
+            }
+            __h
+        })
     }
 
     /// Release all resources. Same effect as letting the Storage go out of scope.
@@ -634,7 +798,9 @@ impl Storage {
         }
     }
 
-    /// Read a file from the archive: its neutral-locale copy, as Storm and StormLib read a name (the last one, when a protected map lists the name twice). A name with '/' is looked for as Storm hashes it, slash kept, then with '\\'. A patch file reads as its patch data. Pending writes and deletes count as already saved. @return File contents, or std::nullopt if not found, deleted, or not decodable to its full size.
+    /// Read a file from the archive: its neutral-locale copy, as Storm and StormLib read a name (the last one, when a protected map lists the name twice). A name with '/' is looked for as Storm hashes it, slash kept, then with '\\'. A patch file reads as its patch data. Pending writes and deletes count as already saved.
+    ///
+    /// Returns file contents, or `None` if not found, deleted, or not decodable to its full size.
     pub fn read_file(&self, name: &str) -> Option<Bytes> {
         let name_cstr = std::ffi::CString::new(name).unwrap_or_default();
         // SAFETY: handle is live for the duration of the call.
@@ -646,8 +812,8 @@ impl Storage {
         }
     }
 
-    /// Read a file's copy in @p locale, else its neutral copy.
-    pub fn read_file_name_locale(&self, name: &str, locale: u16) -> Option<Bytes> {
+    /// Read a file's copy in `locale`, else its neutral copy.
+    pub fn read_file_in_locale(&self, name: &str, locale: u16) -> Option<Bytes> {
         let name_cstr = std::ffi::CString::new(name).unwrap_or_default();
         // SAFETY: handle is live for the duration of the call.
         unsafe {
@@ -657,6 +823,11 @@ impl Storage {
                 locale,
             ))
         }
+    }
+
+    #[deprecated(since = "0.4.0", note = "renamed to `read_file_in_locale`")]
+    pub fn read_file_name_locale(&self, name: &str, locale: u16) -> Option<Bytes> {
+        self.read_file_in_locale(name, locale)
     }
 
     /// Check if readFile(name) finds a file (including overlay).
@@ -673,7 +844,7 @@ impl Storage {
         let name_cstr = std::ffi::CString::new(name).unwrap_or_default();
         // SAFETY: handle is live for the duration of the call.
         unsafe {
-            FileInfo::from_raw(ffi::whiteout_mpq_MpqStorage_fileInfo(
+            FileInfo::from_owned(ffi::whiteout_mpq_MpqStorage_fileInfo(
                 self.raw.as_ptr(),
                 name_cstr.as_ptr(),
             ))
@@ -684,7 +855,7 @@ impl Storage {
     pub fn archive_info(&self) -> Option<ArchiveInfo> {
         // SAFETY: handle is live for the duration of the call.
         unsafe {
-            ArchiveInfo::from_raw(ffi::whiteout_mpq_MpqStorage_archiveInfo(self.raw.as_ptr()))
+            ArchiveInfo::from_owned(ffi::whiteout_mpq_MpqStorage_archiveInfo(self.raw.as_ptr()))
         }
     }
 
@@ -707,22 +878,54 @@ impl Storage {
         }
     }
 
-    /// Write or overwrite a file. Data is held in overlay until save(), which replaces every locale of the name with the ones written. @return true on success, false if the storage is not open or the data is over 4 GiB (an MPQ file size is 32-bit).
-    pub fn write_file(&mut self, name: &[u8], data: &[u8], opts: &WriteOptions) -> bool {
-        // SAFETY: handle is live for the duration of the call.
-        unsafe {
-            ffi::whiteout_mpq_MpqStorage_writeFile(
-                self.raw.as_ptr(),
-                name.as_ptr(),
-                name.len(),
-                data.as_ptr(),
-                data.len(),
-                opts.raw.as_ptr(),
-            ) != 0
+    /// Write or overwrite a file. Data is held in overlay until save(), which replaces every locale of the name with the ones written.
+    ///
+    /// Returns true on success, false if the storage is not open or the data is over 4 GiB (an MPQ file size is 32-bit).
+    ///
+    /// # Errors
+    ///
+    /// [`crate::Error::Write`] when it fails.
+    pub fn write_file(
+        &mut self,
+        name: &str,
+        data: &[u8],
+        opts: &WriteOptions,
+    ) -> Result<(), crate::Error> {
+        #[allow(clippy::redundant_closure_call)]
+        let __raw = (|| -> bool {
+            let name_cstr = std::ffi::CString::new(name).unwrap_or_default();
+            let opts_native = unsafe { opts.to_native() };
+            // SAFETY: handle is live for the call; the staged
+            // option handles are freed immediately after.
+            unsafe {
+                let __r = ffi::whiteout_mpq_MpqStorage_writeFile(
+                    self.raw.as_ptr(),
+                    name_cstr.as_ptr(),
+                    data.as_ptr(),
+                    data.len(),
+                    opts_native,
+                ) != 0;
+                WriteOptions::free_native(opts_native);
+                __r
+            }
+        })();
+        if __raw {
+            Ok(())
+        } else {
+            Err({
+                let __issues: Vec<String> = Vec::new();
+                crate::Error::Write(crate::support::failure_message(
+                    "Storage::write_file",
+                    self.last_error(),
+                    &__issues,
+                ))
+            })
         }
     }
 
-    /// Delete a file from the archive, every locale of it. @return true if the file was found (in source or overlay), false otherwise.
+    /// Delete a file from the archive, every locale of it.
+    ///
+    /// Returns true if the file was found (in source or overlay), false otherwise.
     pub fn delete_file(&mut self, name: &str) -> bool {
         let name_cstr = std::ffi::CString::new(name).unwrap_or_default();
         // SAFETY: handle is live for the duration of the call.
@@ -731,21 +934,67 @@ impl Storage {
         }
     }
 
-    /// Save the archive to its original path. @return false if this Storage was created via create() with no prior save(path).
-    pub fn save(&mut self) -> bool {
-        // SAFETY: handle is live for the duration of the call.
-        unsafe { ffi::whiteout_mpq_MpqStorage_save(self.raw.as_ptr()) != 0 }
+    /// Save the archive to its original path.
+    ///
+    /// Returns false if this Storage was created via create() with no prior save(path).
+    ///
+    /// # Errors
+    ///
+    /// [`crate::Error::Write`] when it fails.
+    pub fn save(&mut self) -> Result<(), crate::Error> {
+        #[allow(clippy::redundant_closure_call)]
+        let __raw = (|| -> bool {
+            // SAFETY: handle is live for the duration of the call.
+            unsafe { ffi::whiteout_mpq_MpqStorage_save(self.raw.as_ptr()) != 0 }
+        })();
+        if __raw {
+            Ok(())
+        } else {
+            Err({
+                let __issues: Vec<String> = Vec::new();
+                crate::Error::Write(crate::support::failure_message(
+                    "Storage::save",
+                    self.last_error(),
+                    &__issues,
+                ))
+            })
+        }
     }
 
     /// Save the archive to a specific path. After saving, the new file becomes the source archive and the overlay is cleared.
     ///
-    /// The archive is written to an unused name beside @p path, then renamed over it, so a failed save leaves @p path as it was; it is streamed to that file, never held whole in memory. Bytes before the MPQ header (a Warcraft III map's HM3W block) are kept, as are files no (listfile) names, and a v4 archive keeps its HET/BET tables and MD5s. A copy no lookup can reach (a protected map's decoy) is dropped. When every file has a name, the hash table is built anew, at most three quarters full. A save that cannot keep every file refuses instead: see lastError().
-    pub fn save_path(&mut self, path: &str) -> bool {
-        let path_cstr = std::ffi::CString::new(path).unwrap_or_default();
-        // SAFETY: handle is live for the duration of the call.
-        unsafe {
-            ffi::whiteout_mpq_MpqStorage_save_path(self.raw.as_ptr(), path_cstr.as_ptr()) != 0
+    /// The archive is written to an unused name beside `path`, then renamed over it, so a failed save leaves `path` as it was; it is streamed to that file, never held whole in memory. Bytes before the MPQ header (a Warcraft III map's HM3W block) are kept, as are files no (listfile) names, and a v4 archive keeps its HET/BET tables and MD5s. A copy no lookup can reach (a protected map's decoy) is dropped. When every file has a name, the hash table is built anew, at most three quarters full. A save that cannot keep every file refuses instead: see lastError().
+    ///
+    /// # Errors
+    ///
+    /// [`crate::Error::Write`] when it fails.
+    pub fn save_to(&mut self, path: impl AsRef<std::path::Path>) -> Result<(), crate::Error> {
+        #[allow(clippy::redundant_closure_call)]
+        let __raw = (|| -> bool {
+            let path_cstr = std::ffi::CString::new(path.as_ref().to_string_lossy().as_bytes())
+                .unwrap_or_default();
+            // SAFETY: handle is live for the duration of the call.
+            unsafe {
+                ffi::whiteout_mpq_MpqStorage_save_path(self.raw.as_ptr(), path_cstr.as_ptr()) != 0
+            }
+        })();
+        if __raw {
+            Ok(())
+        } else {
+            Err({
+                let __issues: Vec<String> = Vec::new();
+                crate::Error::Write(crate::support::failure_message(
+                    "Storage::save_to",
+                    self.last_error(),
+                    &__issues,
+                ))
+            })
         }
+    }
+
+    #[deprecated(since = "0.4.0", note = "renamed to `save_to`")]
+    pub fn save_path(&mut self, path: impl AsRef<std::path::Path>) -> Result<(), crate::Error> {
+        self.save_to(path)
     }
 
     /// Why the last save() failed; empty after one that succeeded.
@@ -768,6 +1017,10 @@ impl Storage {
 /// Example: auto storage = mpq::Storage::open("War3.mpq"); utils::MpqFileSystem fs(*storage); auto data = fs.readFile("units\\orc\\grunt\\grunt.mdx");
 pub struct FileSystem {
     pub(crate) raw: core::ptr::NonNull<ffi::whiteout_MpqFileSystem>,
+    /// What the native object holds a pointer to (`@bind retains=`),
+    /// dropped after it.
+    #[allow(dead_code)] // held for its drop
+    pub(crate) keep: Vec<Box<dyn core::any::Any + Send>>,
 }
 
 impl Drop for FileSystem {
@@ -782,7 +1035,10 @@ impl FileSystem {
     /// `raw` must be a live handle this value takes ownership of.
     #[allow(dead_code)] // used by whichever methods return this type
     pub(crate) unsafe fn from_raw(raw: *mut ffi::whiteout_MpqFileSystem) -> Option<Self> {
-        core::ptr::NonNull::new(raw).map(|raw| FileSystem { raw })
+        core::ptr::NonNull::new(raw).map(|raw| FileSystem {
+            raw,
+            keep: Vec::new(),
+        })
     }
 }
 
@@ -799,9 +1055,23 @@ impl core::fmt::Debug for FileSystem {
 }
 
 impl FileSystem {
+    /// # Panics
+    /// Panics if the native allocation fails.
+    pub fn new_storage(storage: Storage) -> Self {
+        // SAFETY: the native constructor returns a live handle; a null here
+        // means the library is unusable.
+        unsafe {
+            let raw = ffi::whiteout_mpq_MpqFileSystem_new_storage(storage.raw.as_ptr());
+            let mut __h = Self::from_raw(raw).expect("native FileSystem allocation failed");
+            __h.keep.push(Box::new(storage));
+            __h
+        }
+    }
+
     /// Read a file from the archive. Returns an empty vector if not found.
-    pub fn read_file(&self, path: &str) -> Bytes {
-        let path_cstr = std::ffi::CString::new(path).unwrap_or_default();
+    pub fn read_file(&self, path: impl AsRef<std::path::Path>) -> Bytes {
+        let path_cstr =
+            std::ffi::CString::new(path.as_ref().to_string_lossy().as_bytes()).unwrap_or_default();
         // SAFETY: handle is live for the duration of the call.
         unsafe {
             Bytes::from_raw(ffi::whiteout_mpq_MpqFileSystem_readFile(
@@ -813,22 +1083,47 @@ impl FileSystem {
     }
 
     /// Write a file into the archive overlay. Changes are not persisted to disk until storage.save() is called on the underlying Storage.
-    pub fn write_file(&mut self, path: &str, data: &[u8]) -> bool {
-        let path_cstr = std::ffi::CString::new(path).unwrap_or_default();
-        // SAFETY: handle is live for the duration of the call.
-        unsafe {
-            ffi::whiteout_mpq_MpqFileSystem_writeFile(
-                self.raw.as_ptr(),
-                path_cstr.as_ptr(),
-                data.as_ptr(),
-                data.len(),
-            ) != 0
+    ///
+    /// # Errors
+    ///
+    /// [`crate::Error::Write`] when it fails.
+    pub fn write_file(
+        &mut self,
+        path: impl AsRef<std::path::Path>,
+        data: &[u8],
+    ) -> Result<(), crate::Error> {
+        #[allow(clippy::redundant_closure_call)]
+        let __raw = (|| -> bool {
+            let path_cstr = std::ffi::CString::new(path.as_ref().to_string_lossy().as_bytes())
+                .unwrap_or_default();
+            // SAFETY: handle is live for the duration of the call.
+            unsafe {
+                ffi::whiteout_mpq_MpqFileSystem_writeFile(
+                    self.raw.as_ptr(),
+                    path_cstr.as_ptr(),
+                    data.as_ptr(),
+                    data.len(),
+                ) != 0
+            }
+        })();
+        if __raw {
+            Ok(())
+        } else {
+            Err({
+                let __issues: Vec<String> = Vec::new();
+                crate::Error::Write(crate::support::failure_message(
+                    "FileSystem::write_file",
+                    String::new(),
+                    &__issues,
+                ))
+            })
         }
     }
 
     /// Check if a file exists in the archive (including the write overlay).
-    pub fn file_exists(&self, path: &str) -> bool {
-        let path_cstr = std::ffi::CString::new(path).unwrap_or_default();
+    pub fn file_exists(&self, path: impl AsRef<std::path::Path>) -> bool {
+        let path_cstr =
+            std::ffi::CString::new(path.as_ref().to_string_lossy().as_bytes()).unwrap_or_default();
         // SAFETY: handle is live for the duration of the call.
         unsafe {
             ffi::whiteout_mpq_MpqFileSystem_fileExists(self.raw.as_ptr(), path_cstr.as_ptr()) != 0
@@ -882,127 +1177,15 @@ pub mod ffi {
         // FileInfo
         pub fn whiteout_mpq_MpqFileInfo_new() -> *mut whiteout_MpqFileInfo;
         pub fn whiteout_mpq_MpqFileInfo_delete(self_: *mut whiteout_MpqFileInfo);
-        pub fn whiteout_mpq_MpqFileInfo_get_name(self_: *mut whiteout_MpqFileInfo) -> RawCString;
-        pub fn whiteout_mpq_MpqFileInfo_set_name(
-            self_: *mut whiteout_MpqFileInfo,
-            value: *const core::ffi::c_char,
-        );
-        pub fn whiteout_mpq_MpqFileInfo_get_compressedSize(self_: *mut whiteout_MpqFileInfo)
-            -> u32;
-        pub fn whiteout_mpq_MpqFileInfo_set_compressedSize(
-            self_: *mut whiteout_MpqFileInfo,
-            value: u32,
-        );
-        pub fn whiteout_mpq_MpqFileInfo_get_uncompressedSize(
-            self_: *mut whiteout_MpqFileInfo,
-        ) -> u32;
-        pub fn whiteout_mpq_MpqFileInfo_set_uncompressedSize(
-            self_: *mut whiteout_MpqFileInfo,
-            value: u32,
-        );
-        pub fn whiteout_mpq_MpqFileInfo_get_flags(self_: *mut whiteout_MpqFileInfo) -> i32;
-        pub fn whiteout_mpq_MpqFileInfo_set_flags(self_: *mut whiteout_MpqFileInfo, value: i32);
-        pub fn whiteout_mpq_MpqFileInfo_get_locale(self_: *mut whiteout_MpqFileInfo) -> u16;
-        pub fn whiteout_mpq_MpqFileInfo_set_locale(self_: *mut whiteout_MpqFileInfo, value: u16);
         // ArchiveInfo
         pub fn whiteout_mpq_MpqArchiveInfo_new() -> *mut whiteout_MpqArchiveInfo;
         pub fn whiteout_mpq_MpqArchiveInfo_delete(self_: *mut whiteout_MpqArchiveInfo);
-        pub fn whiteout_mpq_MpqArchiveInfo_get_formatVersion(
-            self_: *mut whiteout_MpqArchiveInfo,
-        ) -> u16;
-        pub fn whiteout_mpq_MpqArchiveInfo_set_formatVersion(
-            self_: *mut whiteout_MpqArchiveInfo,
-            value: u16,
-        );
-        pub fn whiteout_mpq_MpqArchiveInfo_get_hashTableEntries(
-            self_: *mut whiteout_MpqArchiveInfo,
-        ) -> u32;
-        pub fn whiteout_mpq_MpqArchiveInfo_set_hashTableEntries(
-            self_: *mut whiteout_MpqArchiveInfo,
-            value: u32,
-        );
-        pub fn whiteout_mpq_MpqArchiveInfo_get_blockTableEntries(
-            self_: *mut whiteout_MpqArchiveInfo,
-        ) -> u32;
-        pub fn whiteout_mpq_MpqArchiveInfo_set_blockTableEntries(
-            self_: *mut whiteout_MpqArchiveInfo,
-            value: u32,
-        );
-        pub fn whiteout_mpq_MpqArchiveInfo_get_sectorSize(
-            self_: *mut whiteout_MpqArchiveInfo,
-        ) -> u32;
-        pub fn whiteout_mpq_MpqArchiveInfo_set_sectorSize(
-            self_: *mut whiteout_MpqArchiveInfo,
-            value: u32,
-        );
-        pub fn whiteout_mpq_MpqArchiveInfo_get_archiveSize(
-            self_: *mut whiteout_MpqArchiveInfo,
-        ) -> u64;
-        pub fn whiteout_mpq_MpqArchiveInfo_set_archiveSize(
-            self_: *mut whiteout_MpqArchiveInfo,
-            value: u64,
-        );
         // WriteOptions
         pub fn whiteout_mpq_MpqWriteOptions_new() -> *mut whiteout_MpqWriteOptions;
         pub fn whiteout_mpq_MpqWriteOptions_delete(self_: *mut whiteout_MpqWriteOptions);
-        pub fn whiteout_mpq_MpqWriteOptions_get_compression(
-            self_: *mut whiteout_MpqWriteOptions,
-        ) -> i32;
-        pub fn whiteout_mpq_MpqWriteOptions_set_compression(
-            self_: *mut whiteout_MpqWriteOptions,
-            value: i32,
-        );
-        pub fn whiteout_mpq_MpqWriteOptions_get_locale(self_: *mut whiteout_MpqWriteOptions)
-            -> u16;
-        pub fn whiteout_mpq_MpqWriteOptions_set_locale(
-            self_: *mut whiteout_MpqWriteOptions,
-            value: u16,
-        );
-        pub fn whiteout_mpq_MpqWriteOptions_get_encrypt(
-            self_: *mut whiteout_MpqWriteOptions,
-        ) -> i32;
-        pub fn whiteout_mpq_MpqWriteOptions_set_encrypt(
-            self_: *mut whiteout_MpqWriteOptions,
-            value: i32,
-        );
-        pub fn whiteout_mpq_MpqWriteOptions_get_singleUnit(
-            self_: *mut whiteout_MpqWriteOptions,
-        ) -> i32;
-        pub fn whiteout_mpq_MpqWriteOptions_set_singleUnit(
-            self_: *mut whiteout_MpqWriteOptions,
-            value: i32,
-        );
         // CreateOptions
         pub fn whiteout_mpq_MpqCreateOptions_new() -> *mut whiteout_MpqCreateOptions;
         pub fn whiteout_mpq_MpqCreateOptions_delete(self_: *mut whiteout_MpqCreateOptions);
-        pub fn whiteout_mpq_MpqCreateOptions_get_version(
-            self_: *mut whiteout_MpqCreateOptions,
-        ) -> i32;
-        pub fn whiteout_mpq_MpqCreateOptions_set_version(
-            self_: *mut whiteout_MpqCreateOptions,
-            value: i32,
-        );
-        pub fn whiteout_mpq_MpqCreateOptions_get_hashTableSize(
-            self_: *mut whiteout_MpqCreateOptions,
-        ) -> u32;
-        pub fn whiteout_mpq_MpqCreateOptions_set_hashTableSize(
-            self_: *mut whiteout_MpqCreateOptions,
-            value: u32,
-        );
-        pub fn whiteout_mpq_MpqCreateOptions_get_sectorSizeShift(
-            self_: *mut whiteout_MpqCreateOptions,
-        ) -> u16;
-        pub fn whiteout_mpq_MpqCreateOptions_set_sectorSizeShift(
-            self_: *mut whiteout_MpqCreateOptions,
-            value: u16,
-        );
-        pub fn whiteout_mpq_MpqCreateOptions_get_fileHashes(
-            self_: *mut whiteout_MpqCreateOptions,
-        ) -> i32;
-        pub fn whiteout_mpq_MpqCreateOptions_set_fileHashes(
-            self_: *mut whiteout_MpqCreateOptions,
-            value: i32,
-        );
         // Storage
         pub fn whiteout_mpq_MpqStorage_delete(self_: *mut whiteout_MpqStorage);
         pub fn whiteout_mpq_MpqStorage_open(
@@ -1039,8 +1222,7 @@ pub mod ffi {
         ) -> *mut whiteout_StringList;
         pub fn whiteout_mpq_MpqStorage_writeFile(
             self_: *mut whiteout_MpqStorage,
-            name: *const u8,
-            name_size: usize,
+            name: *const core::ffi::c_char,
             data: *const u8,
             data_size: usize,
             opts: *mut whiteout_MpqWriteOptions,
@@ -1057,7 +1239,7 @@ pub mod ffi {
         pub fn whiteout_mpq_MpqStorage_lastError(self_: *mut whiteout_MpqStorage) -> RawCString;
         // FileSystem
         pub fn whiteout_mpq_MpqFileSystem_new_storage(
-            _0: *mut core::ffi::c_void,
+            storage: *mut whiteout_MpqStorage,
         ) -> *mut whiteout_MpqFileSystem;
         pub fn whiteout_mpq_MpqFileSystem_delete(self_: *mut whiteout_MpqFileSystem);
         pub fn whiteout_mpq_MpqFileSystem_readFile(
@@ -1074,5 +1256,98 @@ pub mod ffi {
             self_: *mut whiteout_MpqFileSystem,
             path: *const core::ffi::c_char,
         ) -> i32;
+        pub fn whiteout_mpq_MpqArchiveInfo_get_archiveSize(a0: *mut whiteout_MpqArchiveInfo)
+            -> u64;
+        pub fn whiteout_mpq_MpqArchiveInfo_get_blockTableEntries(
+            a0: *mut whiteout_MpqArchiveInfo,
+        ) -> u32;
+        pub fn whiteout_mpq_MpqArchiveInfo_get_formatVersion(
+            a0: *mut whiteout_MpqArchiveInfo,
+        ) -> u16;
+        pub fn whiteout_mpq_MpqArchiveInfo_get_hashTableEntries(
+            a0: *mut whiteout_MpqArchiveInfo,
+        ) -> u32;
+        pub fn whiteout_mpq_MpqArchiveInfo_get_sectorSize(a0: *mut whiteout_MpqArchiveInfo) -> u32;
+        pub fn whiteout_mpq_MpqArchiveInfo_set_archiveSize(
+            a0: *mut whiteout_MpqArchiveInfo,
+            a1: u64,
+        );
+        pub fn whiteout_mpq_MpqArchiveInfo_set_blockTableEntries(
+            a0: *mut whiteout_MpqArchiveInfo,
+            a1: u32,
+        );
+        pub fn whiteout_mpq_MpqArchiveInfo_set_formatVersion(
+            a0: *mut whiteout_MpqArchiveInfo,
+            a1: u16,
+        );
+        pub fn whiteout_mpq_MpqArchiveInfo_set_hashTableEntries(
+            a0: *mut whiteout_MpqArchiveInfo,
+            a1: u32,
+        );
+        pub fn whiteout_mpq_MpqArchiveInfo_set_sectorSize(
+            a0: *mut whiteout_MpqArchiveInfo,
+            a1: u32,
+        );
+        pub fn whiteout_mpq_MpqCreateOptions_get_fileHashes(
+            a0: *mut whiteout_MpqCreateOptions,
+        ) -> i32;
+        pub fn whiteout_mpq_MpqCreateOptions_get_hashTableSize(
+            a0: *mut whiteout_MpqCreateOptions,
+        ) -> u32;
+        pub fn whiteout_mpq_MpqCreateOptions_get_sectorSizeShift(
+            a0: *mut whiteout_MpqCreateOptions,
+        ) -> u16;
+        pub fn whiteout_mpq_MpqCreateOptions_get_version(a0: *mut whiteout_MpqCreateOptions)
+            -> i32;
+        pub fn whiteout_mpq_MpqCreateOptions_set_fileHashes(
+            a0: *mut whiteout_MpqCreateOptions,
+            a1: i32,
+        );
+        pub fn whiteout_mpq_MpqCreateOptions_set_hashTableSize(
+            a0: *mut whiteout_MpqCreateOptions,
+            a1: u32,
+        );
+        pub fn whiteout_mpq_MpqCreateOptions_set_sectorSizeShift(
+            a0: *mut whiteout_MpqCreateOptions,
+            a1: u16,
+        );
+        pub fn whiteout_mpq_MpqCreateOptions_set_version(
+            a0: *mut whiteout_MpqCreateOptions,
+            a1: i32,
+        );
+        pub fn whiteout_mpq_MpqFileInfo_get_compressedSize(a0: *mut whiteout_MpqFileInfo) -> u32;
+        pub fn whiteout_mpq_MpqFileInfo_get_flags(a0: *mut whiteout_MpqFileInfo) -> i32;
+        pub fn whiteout_mpq_MpqFileInfo_get_locale(a0: *mut whiteout_MpqFileInfo) -> u16;
+        pub fn whiteout_mpq_MpqFileInfo_get_name(a0: *mut whiteout_MpqFileInfo) -> RawCString;
+        pub fn whiteout_mpq_MpqFileInfo_get_uncompressedSize(a0: *mut whiteout_MpqFileInfo) -> u32;
+        pub fn whiteout_mpq_MpqFileInfo_set_compressedSize(a0: *mut whiteout_MpqFileInfo, a1: u32);
+        pub fn whiteout_mpq_MpqFileInfo_set_flags(a0: *mut whiteout_MpqFileInfo, a1: i32);
+        pub fn whiteout_mpq_MpqFileInfo_set_locale(a0: *mut whiteout_MpqFileInfo, a1: u16);
+        pub fn whiteout_mpq_MpqFileInfo_set_name(
+            a0: *mut whiteout_MpqFileInfo,
+            a1: *const core::ffi::c_char,
+        );
+        pub fn whiteout_mpq_MpqFileInfo_set_uncompressedSize(
+            a0: *mut whiteout_MpqFileInfo,
+            a1: u32,
+        );
+        pub fn whiteout_mpq_MpqWriteOptions_get_compression(
+            a0: *mut whiteout_MpqWriteOptions,
+        ) -> i32;
+        pub fn whiteout_mpq_MpqWriteOptions_get_encrypt(a0: *mut whiteout_MpqWriteOptions) -> i32;
+        pub fn whiteout_mpq_MpqWriteOptions_get_locale(a0: *mut whiteout_MpqWriteOptions) -> u16;
+        pub fn whiteout_mpq_MpqWriteOptions_get_singleUnit(
+            a0: *mut whiteout_MpqWriteOptions,
+        ) -> i32;
+        pub fn whiteout_mpq_MpqWriteOptions_set_compression(
+            a0: *mut whiteout_MpqWriteOptions,
+            a1: i32,
+        );
+        pub fn whiteout_mpq_MpqWriteOptions_set_encrypt(a0: *mut whiteout_MpqWriteOptions, a1: i32);
+        pub fn whiteout_mpq_MpqWriteOptions_set_locale(a0: *mut whiteout_MpqWriteOptions, a1: u16);
+        pub fn whiteout_mpq_MpqWriteOptions_set_singleUnit(
+            a0: *mut whiteout_MpqWriteOptions,
+            a1: i32,
+        );
     }
 }

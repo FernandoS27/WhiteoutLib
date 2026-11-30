@@ -4,20 +4,35 @@
 
 namespace Whiteout.M3;
 
-/// <summary>Light flags (LITE.flags)</summary>
+/// <summary>
+/// Light flags (LITE.flags)
+/// </summary>
+[System.Flags]
 public enum LightFlag : int
 {
     None = 0,
-    /// <summary>Casts shadows</summary>
+    /// <summary>
+    /// Casts shadows
+    /// </summary>
     Shadows = 1,
-    /// <summary>Specular component</summary>
+    /// <summary>
+    /// Specular component
+    /// </summary>
     Specular = 2,
-    /// <summary>AO influence</summary>
+    /// <summary>
+    /// AO influence
+    /// </summary>
     AmbientOcclusion = 4,
-    /// <summary>Lights opaque objects</summary>
+    /// <summary>
+    /// Lights opaque objects
+    /// </summary>
     LightOpaque = 8,
-    /// <summary>Lights transparent objects</summary>
+    /// <summary>
+    /// Lights transparent objects
+    /// </summary>
     LightTransparent = 16,
-    /// <summary>Uses team color</summary>
+    /// <summary>
+    /// Uses team color
+    /// </summary>
     TeamColor = 32,
 }

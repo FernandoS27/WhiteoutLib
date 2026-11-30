@@ -8,12 +8,16 @@ using Whiteout.Textures.Internal;
 
 namespace Whiteout.Textures;
 
-/// <summary>Encodes a Texture into JPEG format.</summary>
+/// <summary>
+/// Encodes a Texture into JPEG format.
+/// </summary>
 public sealed class JpegWriter : WhiteoutHandle
 {
+    internal readonly System.Collections.Generic.List<object> Retained = new();
+
     public JpegWriter() : base(NativeMethods.whiteout_textures_JpegWriter_new()) { }
 
-    public JpegWriter(int quality, Whiteout.Host.WorkerPool? pool, bool progressive) : base(NativeMethods.whiteout_textures_JpegWriter_new_quality_pool_progressive(quality, pool?.DangerousGet() ?? IntPtr.Zero, progressive ? 1 : 0)) { }
+    public JpegWriter(int quality, Whiteout.Host.WorkerPool? pool, bool progressive) : base(NativeMethods.whiteout_textures_JpegWriter_new_quality_pool_progressive(quality, pool?.DangerousGet() ?? IntPtr.Zero, progressive ? 1 : 0)) { if (pool is not null) Retained.Add(pool); }
 
     internal JpegWriter(IntPtr handle, bool owned = true) : base(handle, owned) { }
 
@@ -23,14 +27,17 @@ public sealed class JpegWriter : WhiteoutHandle
         return true;
     }
 
-    /// <summary>@return true if the last write produced any issues.</summary>
+    /// <summary>
+    /// </summary>
     public bool HasIssues
     {
         get => NativeMethods.whiteout_textures_JpegWriter_hasIssues(DangerousGet()) != 0;
     }
 
 
-    /// <summary>Serialize the texture to a JPEG byte buffer.</summary>
+    /// <summary>
+    /// Serialize the texture to a JPEG byte buffer.
+    /// </summary>
     public byte[] Write(Texture texture)
     {
         var __b = NativeMethods.whiteout_textures_JpegWriter_write(DangerousGet(), texture.DangerousGet());
@@ -38,7 +45,8 @@ public sealed class JpegWriter : WhiteoutHandle
     }
 
 
-    /// <summary>@return accumulated issues from the last write call.</summary>
+    /// <summary>
+    /// </summary>
     public IReadOnlyList<string> Issues =>
         new NativeListView<string>(
             DangerousGet(),

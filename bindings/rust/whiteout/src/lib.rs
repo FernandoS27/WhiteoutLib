@@ -19,10 +19,11 @@
 //!
 //! # Errors
 //!
-//! The underlying C++ library does not throw, and signals absence with
-//! `std::optional`. This binding follows that: operations that can simply
-//! find nothing return [`Option`], and [`Result`] is reserved for the few
-//! calls that produce a real diagnostic.
+//! A call that can fail returns `Result<T, Error>`: a parse that produced no
+//! model is [`Error::Parse`] (with the parser's issues), a write or save that
+//! did not happen [`Error::Write`], an archive that did not open
+//! [`Error::Open`], with the library's reason when it gives one. A lookup
+//! whose miss is normal (a file not in an archive) returns [`Option`].
 //!
 //! # Zero-copy pixel access
 //!
@@ -61,6 +62,7 @@ pub mod casc;
 pub mod casc_ext;
 pub mod host;
 pub mod interfaces;
+mod interop;
 pub mod m2;
 pub mod m3;
 pub mod math;
@@ -68,6 +70,8 @@ pub mod mdx;
 #[cfg(feature = "mpq")]
 pub mod mpq;
 mod support;
+#[doc(hidden)]
+pub mod testing;
 pub mod textures;
 
 pub use support::{BorrowedSlice, Bytes, Ref, RefMut};
@@ -76,13 +80,22 @@ use core::fmt;
 
 /// Errors that can cross the binding boundary.
 ///
-/// Deliberately small: the C++ library reports "not found" through
-/// `std::optional`, which this binding surfaces as [`Option`] rather than
-/// as an error.
+/// "Not found" is not one: the C++ library reports it through
+/// `std::optional`, which this binding surfaces as [`Option`].
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Error {
-    /// A `std::string*` diagnostic from the native side.
+    /// Data could not be read as its format. `issues` holds what the parser
+    /// reported.
+    Parse {
+        message: String,
+        issues: Vec<String>,
+    },
+    /// A model, texture, file or archive could not be written.
+    Write(String),
+    /// An archive or storage could not be opened.
+    Open(String),
+    /// Any other call that failed, with the library's diagnostic.
     Native(String),
     /// The linked library's layout disagrees with what this crate was
     /// generated against — see [`math::check_abi`].
@@ -102,7 +115,8 @@ pub enum Error {
 impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Error::Native(msg) => write!(f, "{msg}"),
+            Error::Parse { message, .. } => write!(f, "{message}"),
+            Error::Write(msg) | Error::Open(msg) | Error::Native(msg) => write!(f, "{msg}"),
             Error::Layout {
                 what,
                 expected,

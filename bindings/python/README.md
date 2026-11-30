@@ -13,9 +13,9 @@ formats.
 | Host extras | `OsFileSystem` (disk I/O), `SimpleThreadPool`, subclassable `HttpHandler`      |
 | Math      | `Vector{2,3,4}f`, `Quaternion`, `Matrix33f`, `Matrix44f` — NumPy-friendly        |
 
-The wheel is a single extension module (`whiteout.pyd` on Windows, `.so` on
-Linux / macOS) with the library linked into it; NumPy is its only Python
-dependency. It uses the system for the rest: the Microsoft Visual C++
+The wheel is the `whiteout` package around one extension module
+(`whiteout/_native.*.pyd` on Windows, `.so` on Linux / macOS) with the
+library linked into it; NumPy is its only Python dependency. It uses the system for the rest: the Microsoft Visual C++
 runtime on Windows, and on Linux, for `SimpleHttpHandler` only, libcurl.
 
 ---
@@ -26,15 +26,25 @@ runtime on Windows, and on Linux, for `SimpleHttpHandler` only, libcurl.
 pip install whiteout
 ```
 
-The package ships PEP 561 type stubs (`whiteout-stubs/`), so PyCharm,
+The package ships its type stubs inline (PEP 561, `py.typed`), so PyCharm,
 VS Code / Pyright, and mypy get autocomplete and type checking.
 
 ---
 
 ## Quick start
 
+Every example below runs as a test (`tests/python/test_readme.py`), in a
+folder holding the files it opens; those that need a game install or the
+network are only compiled.
+
 ```python
+from pathlib import Path
+
 import whiteout as w
+
+# ── Any model or texture, by its extension ──────────────────────────────
+model = w.load("model.mdx")             # also .mdl .m3 .m2 .blp .dds .png ...
+w.save(model, "model.mdl")              # the extension picks the format
 
 # ── MDX (Warcraft III) ──────────────────────────────────────────────────
 # Field names are snake_case in Python (camelCase in C++); enums are
@@ -53,16 +63,16 @@ mdl_bytes = w.mdx.Writer().write(
 
 # ── M2 (WoW) — multi-file via in-memory FS or disk ──────────────────────
 fs = w.InMemoryFileSystem()
-fs.add_file("models/character.m2",     open("character.m2",     "rb").read())
-fs.add_file("models/character00.skin", open("character00.skin", "rb").read())
+for name in ("models/character.m2", "models/character00.skin"):
+    fs.add_file(name, Path(name).read_bytes())
 m2_model = w.m2.Parser().parse(fs, "models/character.m2")
 
 # Real-disk variant (uses the host extras):
-disk_fs = w.OsFileSystem("C:/path/to/models")
+disk_fs = w.OsFileSystem("models")
 m2_model = w.m2.Parser().parse(disk_fs, "character.m2")
 
 # ── M3 (StarCraft II / HotS) ────────────────────────────────────────────
-m3_model = w.m3.Parser().parse(open("model.m3", "rb").read())
+m3_model = w.m3.Parser().parse(Path("model.m3"))     # a path, or its bytes
 
 # ── Textures ────────────────────────────────────────────────────────────
 tex = w.BlpParser().parse(open("texture.blp", "rb").read())
@@ -75,35 +85,105 @@ q = w.Quaternion(x=0, y=0, z=0, w=1)
 print(repr(v))                  # Vector3f(x=1, y=2, z=3)
 ```
 
-The library is **exception-free**: a corrupt file produces a best-effort
-result plus issues on `parser.get_issues()`, not a Python exception.
+A call that fails raises (see "Errors" below). A parse that succeeds with
+warnings returns the model; the warnings are on `parser.get_issues()`.
 
 ---
 
-## NumPy zero-copy access
+## Errors
 
-Vectors of primitive types (`u8`/`u16`/`u32`/`f32`/…) and the standard
-math types (`Vector2f`, `Vector3f`, `Vector4f`, `Quaternion`, `ColorBGRA`)
-expose the buffer protocol. `np.asarray(vec)` returns a view that shares
-memory with the underlying C++ `std::vector` — **no copy**, mutations
-write through.
+Every failure raises a `whiteout.WhiteoutError`, and `issues` holds what the
+library reported:
+
+| Raised by | Error |
+|---|---|
+| `parse` that produced no model (wrong or damaged file) | `ParseError` |
+| `write`, `save`, `write_file` that could not write | `WriteError` |
+| `Storage.open`, `open_online` | `OpenError` |
+| anything else (`generate_mipmaps`, `split_channels`, ...) | `WhiteoutError` |
+
+```python
+try:
+    model = w.mdx.Parser().parse(b"not a model", w.mdx.MDLXFormat.MDX)
+except w.ParseError as e:
+    print(e, e.issues)
+```
+
+A call that only reports success (`write`, `write_file`, `save`) returns
+`None`. A lookup whose miss is normal (`read_file` of a name not in an
+archive) still returns `None` and does not raise.
+
+## Paths
+
+Every parameter that names a file takes a `str` or any `os.PathLike`
+(`pathlib.Path`). Keyword arguments are snake_case:
+`w.Texture.create_2d(fmt=w.PixelFormat.RGBA8, width=64, height=64)`.
+
+## A file system in Python
+
+The M2 parser and writer read sibling files through a
+`VirtualPathFileSystem`. Subclass it to serve them from anywhere:
+
+```python
+import zipfile
+
+class ZipFileSystem(w.VirtualPathFileSystem):
+    def __init__(self, archive):
+        super().__init__()
+        self.archive = archive
+
+    def read_file(self, path):                # bytes; b"" when missing
+        return self.archive.read(path.replace("\\", "/"))
+
+    def file_exists(self, path):
+        return path.replace("\\", "/") in self.archive.namelist()
+
+model = w.m2.Parser().parse(ZipFileSystem(zipfile.ZipFile("models.zip")), "a.m2")
+```
+
+An exception in an override is reported through `sys.unraisablehook`, and
+the library sees a missing file.
+
+## Textures and NumPy
+
+```python
+texture = w.load("texture.blp")
+pixels = texture.to_numpy()                  # (height, width, channels)
+texture = w.Texture.from_numpy(pixels)       # uint8 RGBA -> RGBA8, float32 -> RGBA32F, ...
+```
+
+A block-compressed texture converts first:
+`texture.copy_as_format(w.PixelFormat.RGBA8).to_numpy()`.
+
+---
+
+## Models are Python values
+
+A parsed model, and every struct in it (`Bone`, `Geoset`, `Sequence`, …), is
+a plain Python object (base class `whiteout.Data`): its fields were copied
+out of C++ when `parse` returned, and are copied back in when you pass it to
+`write`. Nothing in it points into the library, so you can keep any part of
+it, change it freely, compare (`==`) and `copy.deepcopy` it.
+
+- A list of structs is a Python `list` (`model.bones.append(w.mdx.Bone())`).
+- A list of numbers, math values (`Vector3f`, `Quaternion`, …) or colours
+  is a NumPy array the value owns: shape `(N,)`, or `(N, k)` for `k`
+  components. A byte blob is `bytes`.
+- Structs are built with keywords; a field left out keeps the library's
+  default: `w.mdx.Sequence(name="Stand", interval_end=1000)`.
 
 ```python
 import numpy as np
 
-# 1D buffer for primitive vectors: shape = (N,)
-keys = np.asarray(track.keys)             # dtype=float32
-keys[:] *= 2                              # writes through to C++
-
-# 2D buffer for math-struct vectors: shape = (N, components)
-pivots   = np.asarray(model.pivot_points) # shape=(N, 3), dtype=float32
-tangents = np.asarray(geo.tangents)       # shape=(N, 4), dtype=float32
+model = w.load("model.mdx")
+pivots = model.pivot_points          # (N, 3) float32, owned by `model`
+pivots *= 2                          # changes the value; `write` takes it
+model.pivot_points = np.vstack([pivots, [[0, 0, 1]]])   # grow by assigning
 ```
 
-**Caveat — resize invalidates the view.** `append` / `extend` / `clear`
-may reallocate the C++ buffer, in which case the previously-acquired
-numpy view points at freed memory. Re-acquire (`np.asarray(vec)`) after
-any size-changing operation.
+A field holding something that does not fit raises when the value goes back
+into C++, naming the field: `TypeError: Model.bones[2].node.name: expected
+str, got int`.
 
 ---
 
@@ -113,25 +193,25 @@ any size-changing operation.
 import whiteout as w
 
 # ── MPQ (Warcraft III, WoW Classic) ─────────────────────────────────────
-mpq = w.mpq.Storage.open("war3.mpq")
-try:
+with w.mpq.Storage.open("war3.mpq") as mpq:     # closed at the end of `with`
     data = mpq.read_file("textures/character/footman.blp")
     tex = w.BlpParser().parse(data)
-finally:
-    mpq.close()
+```
 
+<!-- readme: compile only, needs a CASC install -->
+```python
 # ── CASC (WoW retail, Diablo, Overwatch) — local install ────────────────
-casc = w.casc.Storage.open("/path/to/Game")
-try:
+with w.casc.Storage.open("/path/to/Game") as casc:
     print(f"{casc.total_file_count()} files indexed")
     data = casc.read_file("World/Maps/Azeroth/Azeroth_31_46.adt")
-finally:
-    casc.close()
 ```
+
+A storage that cannot be opened raises `OpenError`, with the reason.
 
 `casc.Storage.open` accepts an optional `WorkerPool` for parallel BLTE
 decoding:
 
+<!-- readme: compile only, needs a CASC install -->
 ```python
 pool = w.SimpleThreadPool(8)
 casc = w.casc.Storage.open("/path/to/Game", pool)
@@ -142,17 +222,21 @@ casc = w.casc.Storage.open("/path/to/Game", pool)
 `open_online` reads a product straight from Blizzard's CDN. It needs an
 `HttpHandler`: `SimpleHttpHandler`, or your own subclass.
 
+<!-- readme: compile only, needs the network -->
 ```python
-casc = w.casc.Storage.open_online(
-    "w3", w.SimpleHttpHandler(), region="eu",
-    cache_dir="casc-cache", pool=w.SimpleThreadPool(8),
-)
-if casc is None:
-    raise RuntimeError(f"open failed: {w.casc.Storage.last_error()}")
+try:
+    casc = w.casc.Storage.open_online(
+        "w3", w.SimpleHttpHandler(), region="eu",
+        cache_dir="casc-cache", pool=w.SimpleThreadPool(8),
+    )
+except w.OpenError:
+    print(f"error code {w.casc.Storage.last_error()}")
+    raise
 ```
 
 Your own handler subclasses `HttpHandler`:
 
+<!-- readme: compile only, needs the network -->
 ```python
 import urllib.error
 import urllib.request
@@ -200,10 +284,14 @@ correct.
 
 ## Types & stubs
 
-The wheel ships `whiteout-stubs/` (PEP 561 marker file `py.typed`):
+The wheel is the `whiteout` package, its stubs inline (PEP 561 marker file
+`py.typed`):
 
 ```
-whiteout-stubs/
+whiteout/
+├── __init__.py       the Python layer: errors, paths, load and save, NumPy
+├── _native.*.pyd     the extension (`.so` on Linux and macOS)
+├── py.typed
 ├── __init__.pyi      whiteout.* (math types, filesystems, threading, HTTP)
 ├── mdx.pyi           whiteout.mdx
 ├── m2.pyi            whiteout.m2
@@ -232,10 +320,8 @@ pip fetches pybind11 and libclang for the build, which also generates the
 `.pyi` stubs. The `*_bindings.cpp` files are committed; regenerate them after
 changing a C++ header:
 
-```pwsh
-foreach ($mod in 'mdx','m2','m3','textures','mpq','utils','host','casc') {
-    python -m tools.codegen.codegen $mod --backend pybind11
-}
+```bash
+python -m tools.codegen.codegen all --only python
 ```
 
 ---
@@ -244,10 +330,13 @@ foreach ($mod in 'mdx','m2','m3','textures','mpq','utils','host','casc') {
 
 ```
 bindings/python/
-├── CMakeLists.txt          pybind11_add_module target.
-├── module.cpp              Hand-written umbrella: PYBIND11_MODULE, math
-│                           types, InMemoryFileSystem, submodule wiring.
+├── CMakeLists.txt          pybind11_add_module target (`whiteout._native`).
+├── whiteout/               The package: __init__.py (the Python layer),
+│                           __init__.pyi and py.typed.
+├── module.cpp              Hand-written umbrella: PYBIND11_MODULE, file
+│                           systems, HTTP handler, submodule wiring.
 ├── *_bindings.cpp          AUTOGENERATED by `tools/codegen/emit_pybind.py`.
+├── *_data.{h,cpp}          AUTOGENERATED by `tools/codegen/emit_py_data.py`.
 └── README.md               (this file)
 ```
 
@@ -260,15 +349,15 @@ hand-editing.
 ## Memory & exception model
 
 - **No exceptions** from the C++ side. The library is built with
-  `-fno-exceptions`; parsing or writing a corrupt input never throws.
-  Issues are surfaced through `parser.has_issues()` / `get_issues()`.
+  `-fno-exceptions` and reports failure by its return values; the
+  package's Python layer raises `WhiteoutError` from them (see "Errors").
 - **Automatic lifetime** — pybind11 manages ownership; you don't have
   to call `.delete()` like in the WASM bindings.
 - **HTTP callbacks** run on the handler's worker threads. An exception one
   raises is reported through `sys.unraisablehook`; the handler carries on.
   The same goes for your own `HttpHandler`: the request it raised on fails.
-- **Buffer views are not stable across resize.** See the NumPy caveat
-  above — re-acquire the view after any operation that may reallocate.
+- **A model is a copy.** Changing a value changes nothing in C++ until you
+  pass it back (see "Models are Python values" above).
 - **Native exceptions in Python** — programming errors that *do* abort
   (out-of-range access on a custom optional, etc.) surface as
   `RuntimeError`, not a clean Python exception, because the library is
@@ -284,7 +373,6 @@ hand-editing.
 | `libcurl: not installed on this system` (Linux)          | `SimpleHttpHandler` loads libcurl when first used. Install it (`libcurl4` on Debian/Ubuntu, `libcurl` on Fedora). |
 | `AttributeError: module 'whiteout' has no attribute 'X'` | Stub / runtime drift. Reinstall (`pip install --force-reinstall whiteout`) to align stubs and `.pyd`.   |
 | `RuntimeError: Cannot register type 'X' twice`           | Two binding TUs registered the same type. Hits only source builds — re-run codegen and rebuild.          |
-| NumPy view returns garbage after `.append(...)`          | The C++ vector reallocated and the view points at freed memory. Re-acquire with `np.asarray(vec)`.       |
 | Subclassing `HttpHandler` in Python crashes              | The trampoline keeps Python alive on the C++ side — make sure the handler isn't garbage-collected while CASC is still using it. |
 
 ---

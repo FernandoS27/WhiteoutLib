@@ -34,6 +34,7 @@ public:
     Writer(Writer&&) noexcept;
     Writer& operator=(Writer&&) noexcept;
 
+    /// @bind fails=false
     bool write(const std::string& filePath, const Document& document);
     std::vector<u8> write(const Document& document);
 

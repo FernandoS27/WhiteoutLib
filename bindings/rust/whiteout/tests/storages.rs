@@ -16,28 +16,34 @@ mod mpq_tests {
     use whiteout::mpq;
 
     #[test]
-    fn opening_a_nonexistent_archive_reports_absence() {
-        // `std::optional` in C++, `None` here — not an error, and above all
-        // not a panic.
-        assert!(mpq::Storage::open("definitely/not/here.mpq", None).is_none());
+    fn opening_a_nonexistent_archive_is_an_open_error_with_the_reason() {
+        // The overload that fills a `std::string* error` gives the reason.
+        match mpq::Storage::open("definitely/not/here.mpq", None) {
+            Err(whiteout::Error::Open(message)) => {
+                assert!(message.contains("memory-map"), "{message}")
+            }
+            other => panic!("expected an open error, got {other:?}"),
+        }
     }
 
     #[test]
-    fn create_options_round_trip_through_accessors() {
-        let mut opts = mpq::CreateOptions::new();
-        opts.set_hash_table_size(4096);
-        opts.set_sector_size_shift(4);
-        assert_eq!(opts.hash_table_size(), 4096);
-        assert_eq!(opts.sector_size_shift(), 4);
+    fn create_options_round_trip() {
+        let mut opts = mpq::CreateOptions::default();
+        opts.hash_table_size = 4096;
+        opts.sector_size_shift = 4;
+        let back = opts.round_trip();
+        assert_eq!(back.hash_table_size, 4096);
+        assert_eq!(back.sector_size_shift, 4);
     }
 
     #[test]
     fn write_options_expose_their_enum_typed_field() {
         let mut opts = mpq::WriteOptions::new();
-        let c = opts.compression();
-        opts.set_compression(c);
-        opts.set_encrypt(true);
-        assert!(opts.encrypt());
+        opts.compression = mpq::Compression::ZLIB;
+        opts.encrypt = true;
+        let back = opts.round_trip();
+        assert_eq!(back.compression, mpq::Compression::ZLIB);
+        assert!(back.encrypt);
     }
 
     #[test]
@@ -52,6 +58,25 @@ mod mpq_tests {
         assert!(storage.read_file("nothing.txt").is_none());
         assert!(storage.list_files().is_empty());
     }
+
+    #[test]
+    fn a_written_file_reads_back() {
+        // `write_file` used to pass the name as a (pointer, length) pair the
+        // C function does not take, shifting every later argument by one.
+        let opts = mpq::CreateOptions::new();
+        let Some(mut storage) = mpq::Storage::create(&opts, None) else {
+            eprintln!("skipping: MPQ create unsupported in this build");
+            return;
+        };
+        let write_opts = mpq::WriteOptions::new();
+        storage
+            .write_file("dir\\hello.txt", b"hello, archive", &write_opts)
+            .unwrap();
+        let back = storage
+            .read_file("dir\\hello.txt")
+            .expect("the file just written");
+        assert_eq!(&*back, b"hello, archive");
+    }
 }
 
 #[cfg(feature = "casc")]
@@ -59,18 +84,21 @@ mod casc_tests {
     use whiteout::casc;
 
     #[test]
-    fn opening_a_nonexistent_storage_reports_absence() {
-        assert!(casc::Storage::open("definitely/not/here", None).is_none());
+    fn opening_a_nonexistent_storage_is_an_open_error() {
+        assert!(matches!(
+            casc::Storage::open("definitely/not/here", None),
+            Err(whiteout::Error::Open(_))
+        ));
     }
 
     #[test]
     fn root_format_enum_round_trips() {
-        assert_eq!(
-            casc::RootFormat::try_from(0).unwrap(),
-            casc::RootFormat::Unknown
-        );
-        // An out-of-range discriminant is an error, never a transmute.
-        assert!(casc::RootFormat::try_from(9999).is_err());
+        assert_eq!(casc::RootFormat::from(0), casc::RootFormat::UNKNOWN);
+        // An enum read from storage is open: a value this version does not
+        // name is kept, not an error.
+        let unnamed = casc::RootFormat::from(9999);
+        assert_eq!(i32::from(unnamed), 9999);
+        assert_eq!(unnamed.name(), None);
     }
 
     #[test]
@@ -78,10 +106,8 @@ mod casc_tests {
         // An all-primitive options struct is emitted by value, so it reads
         // like any other Rust config type — and its defaults are read out
         // of a native instance, so they cannot drift from the C++ ones.
-        let opts = casc::WriteOptions {
-            compress: true,
-            ..Default::default()
-        };
+        let mut opts = casc::WriteOptions::default();
+        opts.compress = true;
         assert!(opts.compress);
         assert_eq!(
             opts.locale_flags,
@@ -92,10 +118,11 @@ mod casc_tests {
     #[test]
     fn create_options_carry_their_strings() {
         let mut opts = casc::CreateOptions::new();
-        opts.set_product("w3");
-        opts.set_version("1.36.0");
-        assert_eq!(opts.product(), "w3");
-        assert_eq!(opts.version(), "1.36.0");
+        opts.product = "w3".into();
+        opts.version = "1.36.0".into();
+        let opts = opts.round_trip();
+        assert_eq!(opts.product, "w3");
+        assert_eq!(opts.version, "1.36.0");
     }
 
     // ── Progress reporting ────────────────────────────────────────────
@@ -259,22 +286,18 @@ mod casc_ext_tests {
         ];
 
         let mut opts = casc::CreateOptions::new();
-        opts.set_product("test");
-        opts.set_version("1.0.0");
+        opts.product = "test".into();
+        opts.version = "1.0.0".into();
         let mut writable = casc::StorageWritable::create(&opts, None)?;
 
         let write_opts = casc::WriteOptions::default();
         for (path, data) in &written {
-            if !writable.write_file(path, data, &write_opts) {
-                return None;
-            }
+            writable.write_file(path, data, &write_opts).ok()?;
         }
-        if !writable.save_path(dir.to_str()?) {
-            return None;
-        }
+        writable.save_to(&dir).ok()?;
         drop(writable);
 
-        let storage = casc::Storage::open(dir.to_str()?, None)?;
+        let storage = casc::Storage::open(&dir, None).ok()?;
         Some((storage, written, guard))
     }
 

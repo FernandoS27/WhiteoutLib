@@ -4,22 +4,39 @@
 
 namespace Whiteout.Mdx;
 
-/// <summary>Material-level flags</summary>
+/// <summary>
+/// Material-level flags
+/// </summary>
+[System.Flags]
 public enum MaterialFlag : int
 {
     None = 0,
-    /// <summary>Use constant color (no per-vertex tinting)</summary>
+    /// <summary>
+    /// Use constant color (no per-vertex tinting)
+    /// </summary>
     ConstantColor = 1,
-    /// <summary>Render both sides of polygons</summary>
+    /// <summary>
+    /// Render both sides of polygons
+    /// </summary>
     TwoSided = 2,
-    /// <summary>Not affected by fog</summary>
+    /// <summary>
+    /// Not affected by fog
+    /// </summary>
     Unfogged = 4,
-    /// <summary>Sort by near-Z</summary>
+    /// <summary>
+    /// Sort by near-Z
+    /// </summary>
     SortPrimsNearZ = 8,
-    /// <summary>Sort by far-Z; alias: SortPrimitives</summary>
+    /// <summary>
+    /// Sort by far-Z; alias: SortPrimitives
+    /// </summary>
     SortPrimsFarZ = 16,
-    /// <summary>Legacy alias for SortPrimsFarZ (HiveWorkshop name)</summary>
+    /// <summary>
+    /// Legacy alias for SortPrimsFarZ (HiveWorkshop name)
+    /// </summary>
     SortPrimitives = 16,
-    /// <summary>Force full-resolution textures</summary>
+    /// <summary>
+    /// Force full-resolution textures
+    /// </summary>
     FullResolution = 32,
 }

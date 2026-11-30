@@ -5,20 +5,48 @@ package whiteout.m3;
 /**
  * Force-field kind (FOR_), as the SC2 5.0 client applies it
  */
-public enum ForceType {
+public final class ForceType {
     /** Pushes along the field's own axis */
-    Directional(0),
+    public static final ForceType Directional = new ForceType(0);
     /** Pushes away from the centre (toward it when negative) */
-    Radial(1),
+    public static final ForceType Radial = new ForceType(1);
     /** Slows what moves through it */
-    Drag(2),
+    public static final ForceType Drag = new ForceType(2);
     /** Swirls around the field's axis */
-    Vortex(3);
+    public static final ForceType Vortex = new ForceType(3);
 
+    private static final ForceType[] NAMED = { Directional, Radial, Drag, Vortex };
+    private static final String[] NAMES = { "Directional", "Radial", "Drag", "Vortex" };
+
+    /** The value as C++ stores it. An open enum keeps any value. */
     public final int value;
-    ForceType(int v) { this.value = v; }
+
+    private ForceType(int v) { this.value = v; }
+
+    /** The named constant for {@code v}, or a value of its own when no constant names it. */
     public static ForceType fromInt(int v) {
-        for (var e : values()) if (e.value == v) return e;
-        throw new IllegalArgumentException("unknown ForceType: " + v);
+        for (ForceType c : NAMED) if (c.value == v) return c;
+        return new ForceType(v);
+    }
+
+    /** The named constants. */
+    public static java.util.List<ForceType> values() { return java.util.List.of(NAMED); }
+
+    /** The constant's name, or null for a value no constant names. */
+    public String name() {
+        for (int i = 0; i < NAMED.length; ++i) if (NAMED[i].value == value) return NAMES[i];
+        return null;
+    }
+
+    @Override
+    public boolean equals(Object o) { return o instanceof ForceType other && other.value == value; }
+
+    @Override
+    public int hashCode() { return Integer.hashCode(value); }
+
+    @Override
+    public String toString() {
+        String n = name();
+        return n != null ? n : "ForceType(" + value + ")";
     }
 }

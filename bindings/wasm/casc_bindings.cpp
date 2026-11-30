@@ -22,11 +22,17 @@
 // Must be included before the EMSCRIPTEN_BINDINGS block so the BindingType
 // specialisation is in scope when the binding macros instantiate.
 #include "optional_marshal.h"
+// f16 / unorm / snorm / fixed_point cross as numbers.
+#include "scalar_marshal.h"
 
 #include <whiteout/storages/casc/types.h>
 #include <whiteout/storages/casc/storage.h>
 #include <whiteout/storages/casc/storage_writable.h>
 #include <whiteout/interfaces.h>
+
+#include "enum_marshal.h"
+// Data classes cross by value: wire.h.
+#include "casc_data.h"
 
 
 namespace {
@@ -48,133 +54,236 @@ void vecToArray(std::array<T, N>& a, const std::vector<T>& v) {
 
 } // namespace
 
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::storages::casc::RootFormat)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::storages::casc::FileIdHint)
+
 EMSCRIPTEN_BINDINGS(casc) {
     using namespace emscripten;
 
     // ── Enums ────────────────────────────────────────────────────────────
-    enum_<whiteout::storages::casc::RootFormat>("RootFormat")
-        .value("Unknown", whiteout::storages::casc::RootFormat::Unknown)
-        .value("Wow", whiteout::storages::casc::RootFormat::Wow)
-        .value("WowTvfs", whiteout::storages::casc::RootFormat::WowTvfs)
-        .value("Diablo3", whiteout::storages::casc::RootFormat::Diablo3)
-        .value("Diablo4", whiteout::storages::casc::RootFormat::Diablo4)
-        .value("Tvfs", whiteout::storages::casc::RootFormat::Tvfs)
-        .value("Mndx", whiteout::storages::casc::RootFormat::Mndx)
-        .value("Overwatch", whiteout::storages::casc::RootFormat::Overwatch)
-        .value("Agent", whiteout::storages::casc::RootFormat::Agent);
-
-    enum_<whiteout::storages::casc::FileIdHint>("FileIdHint")
-        .value("None", whiteout::storages::casc::FileIdHint::None)
-        .value("Meta", whiteout::storages::casc::FileIdHint::Meta)
-        .value("Payload", whiteout::storages::casc::FileIdHint::Payload)
-        .value("Paylow", whiteout::storages::casc::FileIdHint::Paylow)
-        .value("Paymed", whiteout::storages::casc::FileIdHint::Paymed);
-
+    constant("RootFormat$Unknown", static_cast<std::underlying_type_t<whiteout::storages::casc::RootFormat>>(whiteout::storages::casc::RootFormat::Unknown));
+    constant("RootFormat$Wow", static_cast<std::underlying_type_t<whiteout::storages::casc::RootFormat>>(whiteout::storages::casc::RootFormat::Wow));
+    constant("RootFormat$WowTvfs", static_cast<std::underlying_type_t<whiteout::storages::casc::RootFormat>>(whiteout::storages::casc::RootFormat::WowTvfs));
+    constant("RootFormat$Diablo3", static_cast<std::underlying_type_t<whiteout::storages::casc::RootFormat>>(whiteout::storages::casc::RootFormat::Diablo3));
+    constant("RootFormat$Diablo4", static_cast<std::underlying_type_t<whiteout::storages::casc::RootFormat>>(whiteout::storages::casc::RootFormat::Diablo4));
+    constant("RootFormat$Tvfs", static_cast<std::underlying_type_t<whiteout::storages::casc::RootFormat>>(whiteout::storages::casc::RootFormat::Tvfs));
+    constant("RootFormat$Mndx", static_cast<std::underlying_type_t<whiteout::storages::casc::RootFormat>>(whiteout::storages::casc::RootFormat::Mndx));
+    constant("RootFormat$Overwatch", static_cast<std::underlying_type_t<whiteout::storages::casc::RootFormat>>(whiteout::storages::casc::RootFormat::Overwatch));
+    constant("RootFormat$Agent", static_cast<std::underlying_type_t<whiteout::storages::casc::RootFormat>>(whiteout::storages::casc::RootFormat::Agent));
+    constant("FileIdHint$None", static_cast<std::underlying_type_t<whiteout::storages::casc::FileIdHint>>(whiteout::storages::casc::FileIdHint::None));
+    constant("FileIdHint$Meta", static_cast<std::underlying_type_t<whiteout::storages::casc::FileIdHint>>(whiteout::storages::casc::FileIdHint::Meta));
+    constant("FileIdHint$Payload", static_cast<std::underlying_type_t<whiteout::storages::casc::FileIdHint>>(whiteout::storages::casc::FileIdHint::Payload));
+    constant("FileIdHint$Paylow", static_cast<std::underlying_type_t<whiteout::storages::casc::FileIdHint>>(whiteout::storages::casc::FileIdHint::Paylow));
+    constant("FileIdHint$Paymed", static_cast<std::underlying_type_t<whiteout::storages::casc::FileIdHint>>(whiteout::storages::casc::FileIdHint::Paymed));
     // ── Value-object types (plain JS objects) ────────────────────────────
-    value_object<whiteout::storages::casc::CreateOptions>("CascCreateOptions")
-        .field("product", &whiteout::storages::casc::CreateOptions::product)
-        .field("version", &whiteout::storages::casc::CreateOptions::version)
-        .field("archiveMaxSize", &whiteout::storages::casc::CreateOptions::archiveMaxSize)
-        .field("blteFrameSize", &whiteout::storages::casc::CreateOptions::blteFrameSize)
-        .field("rootFormat", &whiteout::storages::casc::CreateOptions::rootFormat)
-    ;
-
-    value_object<whiteout::storages::casc::WriteOptions>("CascWriteOptions")
-        .field("localeFlags", &whiteout::storages::casc::WriteOptions::localeFlags)
-        .field("contentFlags", &whiteout::storages::casc::WriteOptions::contentFlags)
-        .field("compress", &whiteout::storages::casc::WriteOptions::compress)
+    value_object<whiteout::storages::casc::FindEntry>("FindEntry")
+        .field("cKey", &whiteout::storages::casc::FindEntry::cKey)
+        .field("fileSize", &whiteout::storages::casc::FindEntry::fileSize)
+        .field("localeFlags", &whiteout::storages::casc::FindEntry::localeFlags)
+        .field("contentFlags", &whiteout::storages::casc::FindEntry::contentFlags)
+        .field("fileDataId", &whiteout::storages::casc::FindEntry::fileDataId)
+        .field("path", &whiteout::storages::casc::FindEntry::path)
     ;
 
     // ── Classes ──────────────────────────────────────────────────────────
     class_<whiteout::storages::casc::Storage>("CascStorage")
-        .class_function("open",
+        .class_function("__open",
                   optional_override([](
                       const std::string& path,
-                      whiteout::interfaces::WorkerPool* pool) {
-                      return whiteout::wasm::to_optional_ptr<whiteout::storages::casc::Storage>(whiteout::storages::casc::Storage::open(path, pool));
+                      const emscripten::val& __d_1) {
+                      if (__d_1.isUndefined()) {
+                          std::string __error;
+                          auto __r = whiteout::storages::casc::Storage::open(path, &__error);
+                          whiteout::wasm::set_reason(__r ? std::string() : std::move(__error));
+                          return whiteout::wasm::to_optional_ptr<whiteout::storages::casc::Storage>(std::move(__r));
+                      }
+                      whiteout::interfaces::WorkerPool* pool = __d_1.isNull() ? nullptr : __d_1.as<whiteout::interfaces::WorkerPool*>(allow_raw_pointers());
+                      std::string __error;
+                      auto __r = whiteout::storages::casc::Storage::open(path, &__error, pool);
+                      whiteout::wasm::set_reason(__r ? std::string() : std::move(__error));
+                      return whiteout::wasm::to_optional_ptr<whiteout::storages::casc::Storage>(std::move(__r));
                   }), allow_raw_pointers())
-        .class_function("open_path_localeMask_pool",
+        .class_function("__open_path_localeMask_pool",
                   optional_override([](
                       const std::string& path,
                       whiteout::u32 localeMask,
-                      whiteout::interfaces::WorkerPool* pool) {
+                      const emscripten::val& __d_2) {
+                      if (__d_2.isUndefined()) {
+                          return whiteout::wasm::to_optional_ptr<whiteout::storages::casc::Storage>(whiteout::storages::casc::Storage::open(path, localeMask));
+                      }
+                      whiteout::interfaces::WorkerPool* pool = __d_2.isNull() ? nullptr : __d_2.as<whiteout::interfaces::WorkerPool*>(allow_raw_pointers());
                       return whiteout::wasm::to_optional_ptr<whiteout::storages::casc::Storage>(whiteout::storages::casc::Storage::open(path, localeMask, pool));
                   }), allow_raw_pointers())
-        .class_function("open_path_product_pool",
+        .class_function("__open_path_product_pool",
                   optional_override([](
                       const std::string& path,
                       const std::string& product,
-                      whiteout::interfaces::WorkerPool* pool) {
+                      const emscripten::val& __d_2) {
+                      if (__d_2.isUndefined()) {
+                          return whiteout::wasm::to_optional_ptr<whiteout::storages::casc::Storage>(whiteout::storages::casc::Storage::open(path, product));
+                      }
+                      whiteout::interfaces::WorkerPool* pool = __d_2.isNull() ? nullptr : __d_2.as<whiteout::interfaces::WorkerPool*>(allow_raw_pointers());
                       return whiteout::wasm::to_optional_ptr<whiteout::storages::casc::Storage>(whiteout::storages::casc::Storage::open(path, product, pool));
-                  }), allow_raw_pointers())
-        .class_function("open_opts",
-                  optional_override([](
-                      const whiteout::storages::casc::OpenOptions& opts) {
-                      return whiteout::wasm::to_optional_ptr<whiteout::storages::casc::Storage>(whiteout::storages::casc::Storage::open(opts));
                   }), allow_raw_pointers())
         .function("close", &whiteout::storages::casc::Storage::close)
         .function("isLocal", &whiteout::storages::casc::Storage::isLocal)
         .function("isOnline", &whiteout::storages::casc::Storage::isOnline)
         .function("isWritable", &whiteout::storages::casc::Storage::isWritable)
         .function("rootFormat", &whiteout::storages::casc::Storage::rootFormat)
-        .function("readFile",
+        .function("entryCount", &whiteout::storages::casc::Storage::entryCount)
+        .function("__readFile",
                   optional_override([](
                       whiteout::storages::casc::Storage& self,
                       const std::string& cascPath) {
                       return self.readFile(cascPath);
                   }))
-        .function("readFile_cascPath_localeFlags_openFlags",
+        .function("__readFile_cascPath_localeFlags_openFlags",
                   optional_override([](
                       whiteout::storages::casc::Storage& self,
                       const std::string& cascPath,
                       whiteout::u32 localeFlags,
-                      whiteout::u32 openFlags) {
+                      const emscripten::val& __d_2) {
+                      if (__d_2.isUndefined()) {
+                          return self.readFile(cascPath, localeFlags);
+                      }
+                      auto openFlags = __d_2.as<whiteout::u32>();
                       return self.readFile(cascPath, localeFlags, openFlags);
                   }))
-        .function("readFile_fileId_hint",
+        .function("__readFile_fileId_hint",
                   optional_override([](
                       whiteout::storages::casc::Storage& self,
                       whiteout::i32 fileId,
-                      whiteout::storages::casc::FileIdHint hint) {
+                      const emscripten::val& __d_1) {
+                      if (__d_1.isUndefined()) {
+                          return self.readFile(fileId);
+                      }
+                      auto hint = __d_1.as<whiteout::storages::casc::FileIdHint>();
                       return self.readFile(fileId, hint);
                   }))
-        .function("readFile_fileId_localeFlags_openFlags_hint",
+        .function("__readFile_fileId_localeFlags_openFlags_hint",
                   optional_override([](
                       whiteout::storages::casc::Storage& self,
                       whiteout::i32 fileId,
                       whiteout::u32 localeFlags,
-                      whiteout::u32 openFlags,
-                      whiteout::storages::casc::FileIdHint hint) {
+                      const emscripten::val& __d_2,
+                      const emscripten::val& __d_3) {
+                      if (__d_2.isUndefined()) {
+                          return self.readFile(fileId, localeFlags);
+                      }
+                      auto openFlags = __d_2.as<whiteout::u32>();
+                      if (__d_3.isUndefined()) {
+                          return self.readFile(fileId, localeFlags, openFlags);
+                      }
+                      auto hint = __d_3.as<whiteout::storages::casc::FileIdHint>();
                       return self.readFile(fileId, localeFlags, openFlags, hint);
                   }))
-        .function("fileExists", select_overload<bool(const std::string &) const>(&whiteout::storages::casc::Storage::fileExists))
-        .function("fileExists_fileId_hint", select_overload<bool(whiteout::i32, whiteout::storages::casc::FileIdHint) const>(&whiteout::storages::casc::Storage::fileExists))
-        .function("fileSize", select_overload<std::optional<whiteout::u64>(const std::string &) const>(&whiteout::storages::casc::Storage::fileSize))
-        .function("fileSize_fileId_hint", select_overload<std::optional<whiteout::u64>(whiteout::i32, whiteout::storages::casc::FileIdHint) const>(&whiteout::storages::casc::Storage::fileSize))
+        .function("__fileExists", select_overload<bool(const std::string &) const>(&whiteout::storages::casc::Storage::fileExists))
+        .function("__fileExists_fileId_hint",
+                  optional_override([](
+                      whiteout::storages::casc::Storage& self,
+                      whiteout::i32 fileId,
+                      const emscripten::val& __d_1) {
+                      if (__d_1.isUndefined()) {
+                          return self.fileExists(fileId);
+                      }
+                      auto hint = __d_1.as<whiteout::storages::casc::FileIdHint>();
+                      return self.fileExists(fileId, hint);
+                  }))
+        .function("__fileSize", select_overload<std::optional<whiteout::u64>(const std::string &) const>(&whiteout::storages::casc::Storage::fileSize))
+        .function("__fileSize_fileId_hint",
+                  optional_override([](
+                      whiteout::storages::casc::Storage& self,
+                      whiteout::i32 fileId,
+                      const emscripten::val& __d_1) {
+                      if (__d_1.isUndefined()) {
+                          return self.fileSize(fileId);
+                      }
+                      auto hint = __d_1.as<whiteout::storages::casc::FileIdHint>();
+                      return self.fileSize(fileId, hint);
+                  }))
         .function("listFiles", &whiteout::storages::casc::Storage::listFiles)
+        .function("listEntries", &whiteout::storages::casc::Storage::listEntries)
         .function("totalFileCount", &whiteout::storages::casc::Storage::totalFileCount)
-        .function("importKeysFromString", &whiteout::storages::casc::Storage::importKeysFromString)
-        .function("importKeysFromFile", &whiteout::storages::casc::Storage::importKeysFromFile)
+        .function("__addEncryptionKey", select_overload<bool(whiteout::u64, const std::string &)>(&whiteout::storages::casc::Storage::addEncryptionKey))
+        .function("__importKeysFromString", &whiteout::storages::casc::Storage::importKeysFromString)
+        .function("__importKeysFromFile", &whiteout::storages::casc::Storage::importKeysFromFile)
+        .function("setZeroFillEncrypted", &whiteout::storages::casc::Storage::setZeroFillEncrypted)
         .function("findEncryptionKey", &whiteout::storages::casc::Storage::findEncryptionKey)
         .function("flushCache", &whiteout::storages::casc::Storage::flushCache)
-        .function("prefetch", &whiteout::storages::casc::Storage::prefetch)
+        .function("__prefetch", &whiteout::storages::casc::Storage::prefetch)
         .class_function("lastError", &whiteout::storages::casc::Storage::lastError)
     ;
 
-    class_<whiteout::storages::casc::StorageWritable>("CascStorageWritable")
-        .class_function("create",
+    class_<whiteout::storages::casc::StorageWritable, base<whiteout::storages::casc::Storage>>("CascStorageWritable")
+        .class_function("__open",
                   optional_override([](
-                      whiteout::storages::casc::CreateOptions opts,
-                      whiteout::interfaces::WorkerPool* pool) {
+                      const std::string& basePath) {
+                      std::string __error;
+                      auto __r = whiteout::storages::casc::StorageWritable::open(basePath, &__error);
+                      whiteout::wasm::set_reason(__r ? std::string() : std::move(__error));
+                      return whiteout::wasm::to_optional_ptr<whiteout::storages::casc::StorageWritable>(std::move(__r));
+                  }), allow_raw_pointers())
+        .class_function("__create",
+                  optional_override([](
+                      const emscripten::val& __d_0,
+                      const emscripten::val& __d_1) {
+                      if (__d_0.isUndefined()) {
+                          return whiteout::wasm::to_heap_ptr<whiteout::storages::casc::StorageWritable>(whiteout::storages::casc::StorageWritable::create());
+                      }
+                      whiteout::storages::casc::CreateOptions opts{};
+                      wl::from_js("casc.CreateOptions", __d_0, opts);
+                      if (__d_1.isUndefined()) {
+                          return whiteout::wasm::to_heap_ptr<whiteout::storages::casc::StorageWritable>(whiteout::storages::casc::StorageWritable::create(opts));
+                      }
+                      whiteout::interfaces::WorkerPool* pool = __d_1.isNull() ? nullptr : __d_1.as<whiteout::interfaces::WorkerPool*>(allow_raw_pointers());
                       return whiteout::wasm::to_heap_ptr<whiteout::storages::casc::StorageWritable>(whiteout::storages::casc::StorageWritable::create(opts, pool));
                   }), allow_raw_pointers())
-        .function("reserveFileId", &whiteout::storages::casc::StorageWritable::reserveFileId)
-        .function("writeFile", select_overload<bool(const std::string &, const std::vector<whiteout::u8> &, whiteout::storages::casc::WriteOptions)>(&whiteout::storages::casc::StorageWritable::writeFile))
-        .function("writeFile_fileId_data_opts_hint", select_overload<bool(whiteout::i32, const std::vector<whiteout::u8> &, whiteout::storages::casc::WriteOptions, whiteout::storages::casc::FileIdHint)>(&whiteout::storages::casc::StorageWritable::writeFile))
-        .function("deleteFile", select_overload<bool(const std::string &)>(&whiteout::storages::casc::StorageWritable::deleteFile))
-        .function("deleteFile_fileId_hint", select_overload<bool(whiteout::i32, whiteout::storages::casc::FileIdHint)>(&whiteout::storages::casc::StorageWritable::deleteFile))
-        .function("save", select_overload<bool()>(&whiteout::storages::casc::StorageWritable::save))
-        .function("save_path", select_overload<bool(const std::string &)>(&whiteout::storages::casc::StorageWritable::save))
+        .function("__reserveFileId", &whiteout::storages::casc::StorageWritable::reserveFileId)
+        .function("__writeFile",
+                  optional_override([](
+                      whiteout::storages::casc::StorageWritable& self,
+                      const std::string& path,
+                      const std::vector<whiteout::u8>& data,
+                      const emscripten::val& __d_2) {
+                      if (__d_2.isUndefined()) {
+                          return self.writeFile(path, data);
+                      }
+                      whiteout::storages::casc::WriteOptions opts{};
+                      wl::from_js("casc.WriteOptions", __d_2, opts);
+                      return self.writeFile(path, data, opts);
+                  }))
+        .function("__writeFile_fileId_data_opts_hint",
+                  optional_override([](
+                      whiteout::storages::casc::StorageWritable& self,
+                      whiteout::i32 fileId,
+                      const std::vector<whiteout::u8>& data,
+                      const emscripten::val& __d_2,
+                      const emscripten::val& __d_3) {
+                      if (__d_2.isUndefined()) {
+                          return self.writeFile(fileId, data);
+                      }
+                      whiteout::storages::casc::WriteOptions opts{};
+                      wl::from_js("casc.WriteOptions", __d_2, opts);
+                      if (__d_3.isUndefined()) {
+                          return self.writeFile(fileId, data, opts);
+                      }
+                      auto hint = __d_3.as<whiteout::storages::casc::FileIdHint>();
+                      return self.writeFile(fileId, data, opts, hint);
+                  }))
+        .function("__deleteFile", select_overload<bool(const std::string &)>(&whiteout::storages::casc::StorageWritable::deleteFile))
+        .function("__deleteFile_fileId_hint",
+                  optional_override([](
+                      whiteout::storages::casc::StorageWritable& self,
+                      whiteout::i32 fileId,
+                      const emscripten::val& __d_1) {
+                      if (__d_1.isUndefined()) {
+                          return self.deleteFile(fileId);
+                      }
+                      auto hint = __d_1.as<whiteout::storages::casc::FileIdHint>();
+                      return self.deleteFile(fileId, hint);
+                  }))
+        .function("__save", select_overload<bool()>(&whiteout::storages::casc::StorageWritable::save))
+        .function("__save_path", select_overload<bool(const std::string &)>(&whiteout::storages::casc::StorageWritable::save))
     ;
 
     // ── Runtime registration for std::optional<T> returns ────────────────
@@ -183,7 +292,9 @@ EMSCRIPTEN_BINDINGS(casc) {
     register_optional<whiteout::u64>();
     register_optional<whiteout::u32>();
     register_optional<std::array<whiteout::u8, 16>>();
+    register_optional<whiteout::storages::casc::StorageWritable>();
 
     // ── Vector containers ────────────────────────────────────────────────
+    register_vector<whiteout::storages::casc::FindEntry>("VectorCascFindEntry");
 
 }

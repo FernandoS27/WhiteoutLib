@@ -4,38 +4,71 @@
 
 namespace Whiteout.M3;
 
-/// <summary>Ribbon emitter main flags (RIB_.flags)</summary>
+/// <summary>
+/// Ribbon emitter main flags (RIB_.flags)
+/// </summary>
+[System.Flags]
 public enum RibbonFlag : int
 {
     None = 0,
-    /// <summary>Collide with terrain</summary>
+    /// <summary>
+    /// Collide with terrain
+    /// </summary>
     CollideTerrain = 2,
-    /// <summary>Collide with objects</summary>
+    /// <summary>
+    /// Collide with objects
+    /// </summary>
     CollideObjects = 4,
-    /// <summary>Fade edges</summary>
+    /// <summary>
+    /// Fade edges
+    /// </summary>
     EdgeFalloff = 8,
-    /// <summary>Inherit parent velocity</summary>
+    /// <summary>
+    /// Inherit parent velocity
+    /// </summary>
     InheritParentVelocity = 16,
-    /// <summary>Smooth size</summary>
+    /// <summary>
+    /// Smooth size
+    /// </summary>
     SmoothSize = 32,
-    /// <summary>Bezier smooth size</summary>
+    /// <summary>
+    /// Bezier smooth size
+    /// </summary>
     BezierSmoothSize = 64,
-    /// <summary>Use vertex alpha</summary>
+    /// <summary>
+    /// Use vertex alpha
+    /// </summary>
     UseVertexAlpha = 128,
-    /// <summary>Scale time by parent</summary>
+    /// <summary>
+    /// Scale time by parent
+    /// </summary>
     ScaleTimeByParent = 256,
-    /// <summary>Force CPU simulation</summary>
+    /// <summary>
+    /// Force CPU simulation
+    /// </summary>
     ForceCPUSim = 512,
-    /// <summary>Use local time</summary>
+    /// <summary>
+    /// Use local time
+    /// </summary>
     LocalTime = 1024,
-    /// <summary>Simulate on init</summary>
+    /// <summary>
+    /// Simulate on init
+    /// </summary>
     SimulateInit = 2048,
-    /// <summary>Use length and time</summary>
+    /// <summary>
+    /// Use length and time
+    /// </summary>
     UseLengthAndTime = 4096,
-    /// <summary>Accurate GPU tangents</summary>
+    /// <summary>
+    /// Accurate GPU tangents
+    /// </summary>
     AccurateGPUTangents = 8192,
-    /// <summary>Collide through the terrain+objects collider (SC2_RIBBON_RE.md §1.3)</summary>
+    /// <summary>
+    /// Collide through the terrain+objects collider (SC2_RIBBON_RE.md §1.3)
+    /// </summary>
     DualCollision = 16384,
-    /// <summary>Exchange yaw and pitch in the emission basis (§3.2)</summary>
+    /// <summary>
+    /// Exchange yaw and pitch in the emission basis (§3.2)
+    /// </summary>
     SwapYawPitch = 32768,
 }

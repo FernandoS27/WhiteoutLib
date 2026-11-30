@@ -64,15 +64,14 @@ public:
      * @brief Parse an M3 file from disk
      * @param filePath Path to the M3 file
      * @return Parsed M3 model data
-     * @throws std::runtime_error If file cannot be opened or parsing fails in strict mode
      */
+    /// @bind fails=parse_failed
     Model parse(const std::string& filePath);
 
     /**
      * @brief Parse an M3 file from memory buffer
      * @param buffer Memory buffer containing M3 data
      * @return Parsed M3 model data
-     * @throws std::runtime_error If parsing fails in strict mode
      */
     Model parse(std::span<const u8> buffer);
 
@@ -81,6 +80,10 @@ public:
      * @return True if there were warnings or recoverable errors
      */
     bool hasIssues() const;
+
+    /// Whether the last parse produced no usable model: the data could not be
+    /// read or is not an M3 file (`MD34` or `MD33`). Issues alone are warnings; this is the failure.
+    bool lastParseFailed() const;
 
     /**
      * @brief Get list of issues encountered during parsing

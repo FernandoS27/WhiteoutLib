@@ -13,68 +13,87 @@ use crate::support::{BorrowedSlice, Bytes};
 /// Known Blizzard game identifiers.
 ///
 /// The `Unknown` value is used for games discovered via generic heuristics (e.g. the Windows Uninstall registry scan) that don't match a known title. In that case, inspect the `name` field of the result for the display name.
-#[repr(i32)]
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum BlizzardGame {
-    Unknown = 0,
-    WorldOfWarcraft = 1,
-    WorldOfWarcraftClassic = 2,
-    WorldOfWarcraftClassicEra = 3,
-    WarcraftIIBattleNetEdition = 4,
-    WarcraftIIRemastered = 5,
-    WarcraftIII = 6,
-    WarcraftIIIReforged = 7,
-    StarCraft = 8,
-    StarCraftRemastered = 9,
-    StarCraftII = 10,
-    Diablo = 11,
-    DiabloII = 12,
-    DiabloIIResurrected = 13,
-    DiabloIII = 14,
-    DiabloIV = 15,
-    DiabloImmortal = 16,
-    HeroesOfTheStorm = 17,
-    Overwatch2 = 18,
-    Hearthstone = 19,
-    BlizzardArcadeCollection = 20,
-    BattleNet = 21,
-}
+/// Open: a value this version does not name is kept as it is, not an error.
+#[repr(transparent)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub struct BlizzardGame(pub i32);
 
-impl TryFrom<i32> for BlizzardGame {
-    type Error = crate::Error;
-    fn try_from(v: i32) -> Result<Self, crate::Error> {
-        match v {
-            0 => Ok(BlizzardGame::Unknown),
-            1 => Ok(BlizzardGame::WorldOfWarcraft),
-            2 => Ok(BlizzardGame::WorldOfWarcraftClassic),
-            3 => Ok(BlizzardGame::WorldOfWarcraftClassicEra),
-            4 => Ok(BlizzardGame::WarcraftIIBattleNetEdition),
-            5 => Ok(BlizzardGame::WarcraftIIRemastered),
-            6 => Ok(BlizzardGame::WarcraftIII),
-            7 => Ok(BlizzardGame::WarcraftIIIReforged),
-            8 => Ok(BlizzardGame::StarCraft),
-            9 => Ok(BlizzardGame::StarCraftRemastered),
-            10 => Ok(BlizzardGame::StarCraftII),
-            11 => Ok(BlizzardGame::Diablo),
-            12 => Ok(BlizzardGame::DiabloII),
-            13 => Ok(BlizzardGame::DiabloIIResurrected),
-            14 => Ok(BlizzardGame::DiabloIII),
-            15 => Ok(BlizzardGame::DiabloIV),
-            16 => Ok(BlizzardGame::DiabloImmortal),
-            17 => Ok(BlizzardGame::HeroesOfTheStorm),
-            18 => Ok(BlizzardGame::Overwatch2),
-            19 => Ok(BlizzardGame::Hearthstone),
-            20 => Ok(BlizzardGame::BlizzardArcadeCollection),
-            21 => Ok(BlizzardGame::BattleNet),
-            other => Err(crate::Error::UnknownEnum {
-                name: "BlizzardGame",
-                value: other,
-            }),
+impl BlizzardGame {
+    pub const UNKNOWN: Self = Self(0);
+    pub const WORLD_OF_WARCRAFT: Self = Self(1);
+    pub const WORLD_OF_WARCRAFT_CLASSIC: Self = Self(2);
+    pub const WORLD_OF_WARCRAFT_CLASSIC_ERA: Self = Self(3);
+    pub const WARCRAFT_II_BATTLE_NET_EDITION: Self = Self(4);
+    pub const WARCRAFT_II_REMASTERED: Self = Self(5);
+    pub const WARCRAFT_III: Self = Self(6);
+    pub const WARCRAFT_III_REFORGED: Self = Self(7);
+    pub const STAR_CRAFT: Self = Self(8);
+    pub const STAR_CRAFT_REMASTERED: Self = Self(9);
+    pub const STAR_CRAFT_II: Self = Self(10);
+    pub const DIABLO: Self = Self(11);
+    pub const DIABLO_II: Self = Self(12);
+    pub const DIABLO_II_RESURRECTED: Self = Self(13);
+    pub const DIABLO_III: Self = Self(14);
+    pub const DIABLO_IV: Self = Self(15);
+    pub const DIABLO_IMMORTAL: Self = Self(16);
+    pub const HEROES_OF_THE_STORM: Self = Self(17);
+    pub const OVERWATCH2: Self = Self(18);
+    pub const HEARTHSTONE: Self = Self(19);
+    pub const BLIZZARD_ARCADE_COLLECTION: Self = Self(20);
+    pub const BATTLE_NET: Self = Self(21);
+
+    /// The constant's name, or `None` for a value this version does not name.
+    pub const fn name(self) -> Option<&'static str> {
+        match self.0 {
+            0 => Some("UNKNOWN"),
+            1 => Some("WORLD_OF_WARCRAFT"),
+            2 => Some("WORLD_OF_WARCRAFT_CLASSIC"),
+            3 => Some("WORLD_OF_WARCRAFT_CLASSIC_ERA"),
+            4 => Some("WARCRAFT_II_BATTLE_NET_EDITION"),
+            5 => Some("WARCRAFT_II_REMASTERED"),
+            6 => Some("WARCRAFT_III"),
+            7 => Some("WARCRAFT_III_REFORGED"),
+            8 => Some("STAR_CRAFT"),
+            9 => Some("STAR_CRAFT_REMASTERED"),
+            10 => Some("STAR_CRAFT_II"),
+            11 => Some("DIABLO"),
+            12 => Some("DIABLO_II"),
+            13 => Some("DIABLO_II_RESURRECTED"),
+            14 => Some("DIABLO_III"),
+            15 => Some("DIABLO_IV"),
+            16 => Some("DIABLO_IMMORTAL"),
+            17 => Some("HEROES_OF_THE_STORM"),
+            18 => Some("OVERWATCH2"),
+            19 => Some("HEARTHSTONE"),
+            20 => Some("BLIZZARD_ARCADE_COLLECTION"),
+            21 => Some("BATTLE_NET"),
+            _ => None,
         }
     }
 }
 
-/// java_package=whiteout.utils — abstract opaque base. Concrete impl: utils::SimpleThreadPool.
+impl core::fmt::Debug for BlizzardGame {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self.name() {
+            Some(n) => write!(f, "BlizzardGame::{n}"),
+            None => write!(f, "BlizzardGame({})", self.0),
+        }
+    }
+}
+
+impl From<i32> for BlizzardGame {
+    fn from(v: i32) -> Self {
+        Self(v)
+    }
+}
+
+impl From<BlizzardGame> for i32 {
+    fn from(v: BlizzardGame) -> i32 {
+        v.0
+    }
+}
+
+/// Abstract opaque base. Concrete impl: utils::SimpleThreadPool.
 pub struct WorkerPool {
     pub(crate) raw: core::ptr::NonNull<ffi::whiteout_WorkerPool>,
 }
@@ -123,7 +142,7 @@ impl WorkerPool {
     }
 }
 
-/// java_package=whiteout.utils — abstract file system that resolves files by numeric data ID (e.g. CASC).
+/// Abstract file system that resolves files by numeric data ID (e.g. CASC).
 pub struct CascFileSystem {
     pub(crate) raw: core::ptr::NonNull<ffi::whiteout_CascFileSystem>,
 }
@@ -170,31 +189,72 @@ impl CascFileSystem {
     }
 
     /// Resolve a path to a numeric file ID (nullable).
-    pub fn reserve_file_id(&mut self, path: &str) -> Option<u32> {
-        let path_cstr = std::ffi::CString::new(path).unwrap_or_default();
-        let mut __v: u32 = 0;
-        // SAFETY: `__v` is a live local, written by the
-        // native side only when it returns 1.
-        let __has = unsafe {
-            ffi::whiteout_host_CascFileSystem_reserveFileId(
-                self.raw.as_ptr(),
-                path_cstr.as_ptr(),
-                &mut __v,
-            )
-        };
-        (__has != 0).then_some(__v)
+    ///
+    /// # Errors
+    ///
+    /// [`crate::Error::Native`] when it fails.
+    pub fn reserve_file_id(
+        &mut self,
+        path: impl AsRef<std::path::Path>,
+    ) -> Result<u32, crate::Error> {
+        #[allow(clippy::redundant_closure_call)]
+        let __raw = (|| -> Option<u32> {
+            let path_cstr = std::ffi::CString::new(path.as_ref().to_string_lossy().as_bytes())
+                .unwrap_or_default();
+            let mut __v: u32 = 0;
+            // SAFETY: `__v` is a live local, written by the
+            // native side only when it returns 1.
+            let __has = unsafe {
+                ffi::whiteout_host_CascFileSystem_reserveFileId(
+                    self.raw.as_ptr(),
+                    path_cstr.as_ptr(),
+                    &mut __v,
+                )
+            };
+            (__has != 0).then_some(__v)
+        })();
+        match __raw {
+            Some(v) => Ok(v),
+            None => Err({
+                let __issues: Vec<String> = Vec::new();
+                crate::Error::Native(crate::support::failure_message(
+                    "CascFileSystem::reserve_file_id",
+                    String::new(),
+                    &__issues,
+                ))
+            }),
+        }
     }
 
     /// Write a file by its numeric data ID. Returns true on success.
-    pub fn write_file(&mut self, file_id: u32, data: &[u8]) -> bool {
-        // SAFETY: handle is live for the duration of the call.
-        unsafe {
-            ffi::whiteout_host_CascFileSystem_writeFile(
-                self.raw.as_ptr(),
-                file_id,
-                data.as_ptr(),
-                data.len(),
-            ) != 0
+    ///
+    /// # Errors
+    ///
+    /// [`crate::Error::Write`] when it fails.
+    pub fn write_file(&mut self, file_id: u32, data: &[u8]) -> Result<(), crate::Error> {
+        #[allow(clippy::redundant_closure_call)]
+        let __raw = (|| -> bool {
+            // SAFETY: handle is live for the duration of the call.
+            unsafe {
+                ffi::whiteout_host_CascFileSystem_writeFile(
+                    self.raw.as_ptr(),
+                    file_id,
+                    data.as_ptr(),
+                    data.len(),
+                ) != 0
+            }
+        })();
+        if __raw {
+            Ok(())
+        } else {
+            Err({
+                let __issues: Vec<String> = Vec::new();
+                crate::Error::Write(crate::support::failure_message(
+                    "CascFileSystem::write_file",
+                    String::new(),
+                    &__issues,
+                ))
+            })
         }
     }
 
@@ -205,7 +265,7 @@ impl CascFileSystem {
     }
 }
 
-/// java_package=whiteout.utils — abstract base. Concrete impl: utils::OsFileSystem.
+/// Abstract base. Concrete impl: utils::OsFileSystem.
 pub struct VirtualPathFileSystem {
     pub(crate) raw: core::ptr::NonNull<ffi::whiteout_VirtualPathFileSystem>,
 }
@@ -241,8 +301,9 @@ impl core::fmt::Debug for VirtualPathFileSystem {
 
 impl VirtualPathFileSystem {
     /// Read the entire contents of a file into a byte vector.
-    pub fn read_file(&self, path: &str) -> Bytes {
-        let path_cstr = std::ffi::CString::new(path).unwrap_or_default();
+    pub fn read_file(&self, path: impl AsRef<std::path::Path>) -> Bytes {
+        let path_cstr =
+            std::ffi::CString::new(path.as_ref().to_string_lossy().as_bytes()).unwrap_or_default();
         // SAFETY: handle is live for the duration of the call.
         unsafe {
             Bytes::from_raw(ffi::whiteout_host_VirtualPathFileSystem_readFile(
@@ -254,22 +315,47 @@ impl VirtualPathFileSystem {
     }
 
     /// Write a file. Returns true on success.
-    pub fn write_file(&mut self, path: &str, data: &[u8]) -> bool {
-        let path_cstr = std::ffi::CString::new(path).unwrap_or_default();
-        // SAFETY: handle is live for the duration of the call.
-        unsafe {
-            ffi::whiteout_host_VirtualPathFileSystem_writeFile(
-                self.raw.as_ptr(),
-                path_cstr.as_ptr(),
-                data.as_ptr(),
-                data.len(),
-            ) != 0
+    ///
+    /// # Errors
+    ///
+    /// [`crate::Error::Write`] when it fails.
+    pub fn write_file(
+        &mut self,
+        path: impl AsRef<std::path::Path>,
+        data: &[u8],
+    ) -> Result<(), crate::Error> {
+        #[allow(clippy::redundant_closure_call)]
+        let __raw = (|| -> bool {
+            let path_cstr = std::ffi::CString::new(path.as_ref().to_string_lossy().as_bytes())
+                .unwrap_or_default();
+            // SAFETY: handle is live for the duration of the call.
+            unsafe {
+                ffi::whiteout_host_VirtualPathFileSystem_writeFile(
+                    self.raw.as_ptr(),
+                    path_cstr.as_ptr(),
+                    data.as_ptr(),
+                    data.len(),
+                ) != 0
+            }
+        })();
+        if __raw {
+            Ok(())
+        } else {
+            Err({
+                let __issues: Vec<String> = Vec::new();
+                crate::Error::Write(crate::support::failure_message(
+                    "VirtualPathFileSystem::write_file",
+                    String::new(),
+                    &__issues,
+                ))
+            })
         }
     }
 
     /// Check if a file exists at the given path.
-    pub fn file_exists(&self, path: &str) -> bool {
-        let path_cstr = std::ffi::CString::new(path).unwrap_or_default();
+    pub fn file_exists(&self, path: impl AsRef<std::path::Path>) -> bool {
+        let path_cstr =
+            std::ffi::CString::new(path.as_ref().to_string_lossy().as_bytes()).unwrap_or_default();
         // SAFETY: handle is live for the duration of the call.
         unsafe {
             ffi::whiteout_host_VirtualPathFileSystem_fileExists(
@@ -281,138 +367,138 @@ impl VirtualPathFileSystem {
 }
 
 /// HTTP GET result handed to user callbacks.
+#[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct HttpResponse {
-    pub(crate) raw: core::ptr::NonNull<ffi::whiteout_HttpResponse>,
-}
-
-impl Drop for HttpResponse {
-    fn drop(&mut self) {
-        // SAFETY: `raw` came from a native constructor and Drop runs once.
-        unsafe { ffi::whiteout_host_HttpResponse_delete(self.raw.as_ptr()) }
-    }
-}
-
-impl HttpResponse {
-    /// # Safety
-    /// `raw` must be a live handle this value takes ownership of.
-    #[allow(dead_code)] // used by whichever methods return this type
-    pub(crate) unsafe fn from_raw(raw: *mut ffi::whiteout_HttpResponse) -> Option<Self> {
-        core::ptr::NonNull::new(raw).map(|raw| HttpResponse { raw })
-    }
-}
-
-// SAFETY: handles are plain heap pointers with no thread affinity. `Sync`
-// is deliberately NOT implemented — the C++ types make no documented
-// guarantee about concurrent use, and claiming one we haven't verified
-// would be unsound. See `@bind thread_safe` in the plan.
-unsafe impl Send for HttpResponse {}
-
-impl core::fmt::Debug for HttpResponse {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        f.debug_struct("HttpResponse").finish_non_exhaustive()
-    }
-}
-
-impl HttpResponse {
-    /// # Panics
-    /// Panics if the native allocation fails.
-    pub fn new() -> Self {
-        // SAFETY: the native constructor returns a live handle; a null here
-        // means the library is unusable.
-        unsafe {
-            let raw = ffi::whiteout_host_HttpResponse_new();
-            Self::from_raw(raw).expect("native HttpResponse allocation failed")
-        }
-    }
-
     /// HTTP status code (200, 206, 404, …).
-    pub fn status_code(&self) -> i32 {
-        // SAFETY: plain scalar read through a live handle.
-        unsafe { ffi::whiteout_host_HttpResponse_get_statusCode(self.raw.as_ptr()) }
-    }
-
-    pub fn set_status_code(&mut self, value: i32) {
-        // SAFETY: plain scalar write through a live handle.
-        unsafe { ffi::whiteout_host_HttpResponse_set_statusCode(self.raw.as_ptr(), value) }
-    }
-
+    pub status_code: i32,
     /// Response body.
-    /// Zero-copy view of the underlying `std::vector`.
-    pub fn body(&self) -> &[u8] {
-        // SAFETY: `_data`/`_count` describe one contiguous C++
-        // allocation, borrowed for as long as `self` is.
-        unsafe {
-            let n = ffi::whiteout_host_HttpResponse_get_body_count(self.raw.as_ptr());
-            let p = ffi::whiteout_host_HttpResponse_get_body_data(self.raw.as_ptr());
-            if p.is_null() || n == 0 {
-                &[]
-            } else {
-                core::slice::from_raw_parts(p, n)
-            }
-        }
-    }
-
-    /// Zero-copy mutable view. Resize first — the borrow forbids it after.
-    pub fn body_mut(&mut self) -> &mut [u8] {
-        // SAFETY: as above; `&mut self` rules out aliasing and resizing.
-        unsafe {
-            let n = ffi::whiteout_host_HttpResponse_get_body_count(self.raw.as_ptr());
-            let p = ffi::whiteout_host_HttpResponse_get_body_data(self.raw.as_ptr()) as *mut u8;
-            if p.is_null() || n == 0 {
-                &mut []
-            } else {
-                core::slice::from_raw_parts_mut(p, n)
-            }
-        }
-    }
-
-    pub fn set_body(&mut self, values: &[u8]) {
-        // SAFETY: the native side copies `values` before returning.
-        unsafe {
-            ffi::whiteout_host_HttpResponse_assign_body(
-                self.raw.as_ptr(),
-                values.as_ptr() as *const _,
-                values.len(),
-            )
-        }
-    }
-
-    pub fn resize_body(&mut self, count: usize) {
-        // SAFETY: reallocation is safe here precisely because
-        // `&mut self` means no slice borrow is outstanding.
-        unsafe { ffi::whiteout_host_HttpResponse_resize_body(self.raw.as_ptr(), count) }
-    }
-
+    pub body: Vec<u8>,
     /// Transport-level error (empty on success).
-    pub fn error(&self) -> String {
-        // SAFETY: the native side hands over an owned CString.
-        unsafe {
-            crate::support::take_string(ffi::whiteout_host_HttpResponse_get_error(
-                self.raw.as_ptr(),
-            ))
-        }
-    }
-
-    pub fn set_error(&mut self, value: &str) {
-        let value = std::ffi::CString::new(value).unwrap_or_default();
-        // SAFETY: the pointer outlives the call.
-        unsafe { ffi::whiteout_host_HttpResponse_set_error(self.raw.as_ptr(), value.as_ptr()) }
-    }
+    pub error: String,
 }
 
 impl Default for HttpResponse {
+    /// The C++ default, read from a new native value.
     fn default() -> Self {
-        Self::new()
+        // SAFETY: `_new` returns a live handle, freed by `from_owned`.
+        unsafe { Self::from_owned(ffi::whiteout_host_HttpResponse_new()) }
+            .expect("native HttpResponse allocation failed")
+    }
+}
+
+impl HttpResponse {
+    /// The C++ default; the same as [`Default::default`].
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// `self` written into a native value and read back: the round-trip
+    /// tests.
+    #[doc(hidden)]
+    pub fn round_trip(&self) -> Self {
+        // SAFETY: a temporary made, read and freed here.
+        unsafe {
+            let h = self.to_native();
+            let v = Self::read(h);
+            Self::free_native(h);
+            v
+        }
+    }
+}
+
+#[allow(dead_code, unused_unsafe, clippy::needless_borrow)]
+impl HttpResponse {
+    /// The value of the native `h`, which stays the caller's.
+    ///
+    /// # Safety
+    /// `h` must be a live `whiteout_HttpResponse`.
+    pub(crate) unsafe fn read(h: *mut ffi::whiteout_HttpResponse) -> Self {
+        unsafe {
+            HttpResponse {
+                status_code: ffi::whiteout_host_HttpResponse_get_statusCode(h),
+                body: crate::support::read_slice(
+                    ffi::whiteout_host_HttpResponse_get_body_data(h),
+                    ffi::whiteout_host_HttpResponse_get_body_count(h),
+                ),
+                error: crate::support::take_string(ffi::whiteout_host_HttpResponse_get_error(h)),
+            }
+        }
+    }
+
+    /// Writes every field into the native `h`.
+    ///
+    /// # Safety
+    /// `h` must be a live `whiteout_HttpResponse`.
+    pub(crate) unsafe fn write(&self, h: *mut ffi::whiteout_HttpResponse) {
+        unsafe {
+            ffi::whiteout_host_HttpResponse_set_statusCode(h, self.status_code);
+            ffi::whiteout_host_HttpResponse_assign_body(
+                h,
+                self.body.as_ptr() as *const _,
+                self.body.len(),
+            );
+            ffi::whiteout_host_HttpResponse_set_error(
+                h,
+                crate::support::c_string(&self.error).as_ptr(),
+            );
+        }
+    }
+
+    /// A new native value holding `self`, for one call; free it with
+    /// [`Self::free_native`].
+    pub(crate) unsafe fn to_native(&self) -> *mut ffi::whiteout_HttpResponse {
+        unsafe {
+            let h = ffi::whiteout_host_HttpResponse_new();
+            self.write(h);
+            h
+        }
+    }
+
+    /// Frees a value made by [`Self::to_native`].
+    ///
+    /// # Safety
+    /// `h` must have come from `to_native` and not been freed.
+    pub(crate) unsafe fn free_native(h: *mut ffi::whiteout_HttpResponse) {
+        unsafe { ffi::whiteout_host_HttpResponse_delete(h) }
+    }
+
+    /// Reads a native value the library handed over, and frees it; `None`
+    /// for a null one.
+    ///
+    /// # Safety
+    /// `h` must be null or an owned, live `whiteout_HttpResponse`.
+    pub(crate) unsafe fn from_owned(h: *mut ffi::whiteout_HttpResponse) -> Option<Self> {
+        if h.is_null() {
+            return None;
+        }
+        unsafe {
+            let v = Self::read(h);
+            ffi::whiteout_host_HttpResponse_delete(h);
+            Some(v)
+        }
+    }
+
+    /// Reads a native value the library still owns; `None` for a null one.
+    ///
+    /// # Safety
+    /// `h` must be null or a live `whiteout_HttpResponse`.
+    pub(crate) unsafe fn from_ref(h: *mut ffi::whiteout_HttpResponse) -> Option<Self> {
+        if h.is_null() {
+            None
+        } else {
+            unsafe { Some(Self::read(h)) }
+        }
     }
 }
 
 /// Abstract HTTP handler.  The library calls these methods to fetch CDN data. Users must provide a concrete implementation.
 ///
-/// Both methods are pure virtual — async support is mandatory. The handler invokes @p callback exactly once when the request completes (or fails). The callback may be invoked from any thread.
+/// Both methods are pure virtual — async support is mandatory. The handler invokes `callback` exactly once when the request completes (or fails). The callback may be invoked from any thread.
 ///
 /// Thread safety: methods may be called concurrently from multiple WorkerPool threads.  The implementation must be thread-safe.
 ///
-/// java_package=whiteout.utils — abstract opaque base. Concrete impl: utils::SimpleHttpHandler.
+/// Abstract opaque base. Concrete impl: utils::SimpleHttpHandler.
 pub struct HttpHandler {
     pub(crate) raw: core::ptr::NonNull<ffi::whiteout_HttpHandler>,
 }
@@ -458,8 +544,6 @@ impl HttpHandler {
 /// All paths passed to readFile() / fileExists() are resolved relative to the root directory supplied at construction time.
 ///
 /// Example: utils::OsFileSystem fs("C:/Games/Warcraft III/Data"); auto data = fs.readFile("units/human/arthas/arthas.mdx");
-///
-/// java_package=whiteout.utils
 pub struct OsFileSystem {
     pub(crate) raw: core::ptr::NonNull<ffi::whiteout_OsFileSystem>,
 }
@@ -493,9 +577,24 @@ impl core::fmt::Debug for OsFileSystem {
 }
 
 impl OsFileSystem {
+    /// # Panics
+    /// Panics if the native allocation fails.
+    pub fn new_root_path(root_path: impl AsRef<std::path::Path>) -> Self {
+        let root_path_cstr =
+            std::ffi::CString::new(root_path.as_ref().to_string_lossy().as_bytes())
+                .unwrap_or_default();
+        // SAFETY: the native constructor returns a live handle; a null here
+        // means the library is unusable.
+        unsafe {
+            let raw = ffi::whiteout_host_OsFileSystem_new_rootPath(root_path_cstr.as_ptr());
+            Self::from_raw(raw).expect("native OsFileSystem allocation failed")
+        }
+    }
+
     /// Read a file at `rootPath / path`. Returns an empty vector if not found.
-    pub fn read_file(&self, path: &str) -> Bytes {
-        let path_cstr = std::ffi::CString::new(path).unwrap_or_default();
+    pub fn read_file(&self, path: impl AsRef<std::path::Path>) -> Bytes {
+        let path_cstr =
+            std::ffi::CString::new(path.as_ref().to_string_lossy().as_bytes()).unwrap_or_default();
         // SAFETY: handle is live for the duration of the call.
         unsafe {
             Bytes::from_raw(ffi::whiteout_host_OsFileSystem_readFile(
@@ -506,21 +605,46 @@ impl OsFileSystem {
         }
     }
 
-    pub fn write_file(&mut self, path: &str, data: &[u8]) -> bool {
-        let path_cstr = std::ffi::CString::new(path).unwrap_or_default();
-        // SAFETY: handle is live for the duration of the call.
-        unsafe {
-            ffi::whiteout_host_OsFileSystem_writeFile(
-                self.raw.as_ptr(),
-                path_cstr.as_ptr(),
-                data.as_ptr(),
-                data.len(),
-            ) != 0
+    ///
+    /// # Errors
+    ///
+    /// [`crate::Error::Write`] when it fails.
+    pub fn write_file(
+        &mut self,
+        path: impl AsRef<std::path::Path>,
+        data: &[u8],
+    ) -> Result<(), crate::Error> {
+        #[allow(clippy::redundant_closure_call)]
+        let __raw = (|| -> bool {
+            let path_cstr = std::ffi::CString::new(path.as_ref().to_string_lossy().as_bytes())
+                .unwrap_or_default();
+            // SAFETY: handle is live for the duration of the call.
+            unsafe {
+                ffi::whiteout_host_OsFileSystem_writeFile(
+                    self.raw.as_ptr(),
+                    path_cstr.as_ptr(),
+                    data.as_ptr(),
+                    data.len(),
+                ) != 0
+            }
+        })();
+        if __raw {
+            Ok(())
+        } else {
+            Err({
+                let __issues: Vec<String> = Vec::new();
+                crate::Error::Write(crate::support::failure_message(
+                    "OsFileSystem::write_file",
+                    String::new(),
+                    &__issues,
+                ))
+            })
         }
     }
 
-    pub fn file_exists(&self, path: &str) -> bool {
-        let path_cstr = std::ffi::CString::new(path).unwrap_or_default();
+    pub fn file_exists(&self, path: impl AsRef<std::path::Path>) -> bool {
+        let path_cstr =
+            std::ffi::CString::new(path.as_ref().to_string_lossy().as_bytes()).unwrap_or_default();
         // SAFETY: handle is live for the duration of the call.
         unsafe {
             ffi::whiteout_host_OsFileSystem_fileExists(self.raw.as_ptr(), path_cstr.as_ptr()) != 0
@@ -564,6 +688,17 @@ impl core::fmt::Debug for SimpleThreadPool {
 }
 
 impl SimpleThreadPool {
+    /// # Panics
+    /// Panics if the native allocation fails.
+    pub fn new_n_threads(n_threads: usize) -> Self {
+        // SAFETY: the native constructor returns a live handle; a null here
+        // means the library is unusable.
+        unsafe {
+            let raw = ffi::whiteout_host_SimpleThreadPool_new_nThreads(n_threads);
+            Self::from_raw(raw).expect("native SimpleThreadPool allocation failed")
+        }
+    }
+
     /// Block until the pool has no pending or running tasks.
     pub fn wait_idle(&mut self) {
         // SAFETY: handle is live for the duration of the call.
@@ -622,6 +757,17 @@ impl SimpleHttpHandler {
         // means the library is unusable.
         unsafe {
             let raw = ffi::whiteout_host_SimpleHttpHandler_new();
+            Self::from_raw(raw).expect("native SimpleHttpHandler allocation failed")
+        }
+    }
+
+    /// # Panics
+    /// Panics if the native allocation fails.
+    pub fn new_n_threads(n_threads: usize) -> Self {
+        // SAFETY: the native constructor returns a live handle; a null here
+        // means the library is unusable.
+        unsafe {
+            let raw = ffi::whiteout_host_SimpleHttpHandler_new_nThreads(n_threads);
             Self::from_raw(raw).expect("native SimpleHttpHandler allocation failed")
         }
     }
@@ -690,7 +836,9 @@ impl JobGroup {
 
     /// Increment the number of pending jobs.
     ///
-    /// @param n Number of jobs to add to the group.
+    /// # Arguments
+    ///
+    /// * `n` - Number of jobs to add to the group.
     pub fn add(&mut self, n: usize) {
         // SAFETY: handle is live for the duration of the call.
         unsafe {
@@ -702,7 +850,7 @@ impl JobGroup {
     ///
     /// When the pending count reaches zero, all waiters are notified.
     ///
-    /// @note done() calls must be balanced with prior add() calls.
+    /// done() calls must be balanced with prior add() calls.
     pub fn done(&mut self) {
         // SAFETY: handle is live for the duration of the call.
         unsafe {
@@ -711,16 +859,21 @@ impl JobGroup {
     }
 
     /// Block until all pending jobs in the group are completed.
-    pub fn await_(&mut self) {
+    pub fn wait(&mut self) {
         // SAFETY: handle is live for the duration of the call.
         unsafe {
             ffi::whiteout_host_JobGroup_await(self.raw.as_ptr());
         }
     }
 
+    #[deprecated(since = "0.4.0", note = "renamed to `wait`")]
+    pub fn await_(&mut self) {
+        self.wait()
+    }
+
     /// Check whether the group has no pending jobs.
     ///
-    /// @return true if pending count is zero, false otherwise.
+    /// Returns true if pending count is zero, false otherwise.
     pub fn is_ready(&self) -> bool {
         // SAFETY: handle is live for the duration of the call.
         unsafe { ffi::whiteout_host_JobGroup_isReady(self.raw.as_ptr()) != 0 }
@@ -734,99 +887,124 @@ impl Default for JobGroup {
 }
 
 /// Result entry from findBlizzardGames().
+#[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct BlizzardGameInfo {
-    pub(crate) raw: core::ptr::NonNull<ffi::whiteout_BlizzardGameInfo>,
-}
-
-impl Drop for BlizzardGameInfo {
-    fn drop(&mut self) {
-        // SAFETY: `raw` came from a native constructor and Drop runs once.
-        unsafe { ffi::whiteout_host_BlizzardGameInfo_delete(self.raw.as_ptr()) }
-    }
-}
-
-impl BlizzardGameInfo {
-    /// # Safety
-    /// `raw` must be a live handle this value takes ownership of.
-    #[allow(dead_code)] // used by whichever methods return this type
-    pub(crate) unsafe fn from_raw(raw: *mut ffi::whiteout_BlizzardGameInfo) -> Option<Self> {
-        core::ptr::NonNull::new(raw).map(|raw| BlizzardGameInfo { raw })
-    }
-}
-
-// SAFETY: handles are plain heap pointers with no thread affinity. `Sync`
-// is deliberately NOT implemented — the C++ types make no documented
-// guarantee about concurrent use, and claiming one we haven't verified
-// would be unsound. See `@bind thread_safe` in the plan.
-unsafe impl Send for BlizzardGameInfo {}
-
-impl core::fmt::Debug for BlizzardGameInfo {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        f.debug_struct("BlizzardGameInfo").finish_non_exhaustive()
-    }
-}
-
-impl BlizzardGameInfo {
-    /// # Panics
-    /// Panics if the native allocation fails.
-    pub fn new() -> Self {
-        // SAFETY: the native constructor returns a live handle; a null here
-        // means the library is unusable.
-        unsafe {
-            let raw = ffi::whiteout_host_BlizzardGameInfo_new();
-            Self::from_raw(raw).expect("native BlizzardGameInfo allocation failed")
-        }
-    }
-
     /// Identified game. `Unknown` if not recognized.
-    pub fn game(&self) -> BlizzardGame {
-        // SAFETY: scalar read; the discriminant is validated below.
-        unsafe { ffi::whiteout_host_BlizzardGameInfo_get_game(self.raw.as_ptr()) }
-            .try_into()
-            .expect("unknown enum discriminant from the native library")
-    }
-
-    pub fn set_game(&mut self, value: BlizzardGame) {
-        // SAFETY: scalar write through a live handle.
-        unsafe { ffi::whiteout_host_BlizzardGameInfo_set_game(self.raw.as_ptr(), value as i32) }
-    }
-
+    pub game: BlizzardGame,
     /// Human-readable display name.
-    pub fn name(&self) -> String {
-        // SAFETY: the native side hands over an owned CString.
-        unsafe {
-            crate::support::take_string(ffi::whiteout_host_BlizzardGameInfo_get_name(
-                self.raw.as_ptr(),
-            ))
-        }
-    }
-
-    pub fn set_name(&mut self, value: &str) {
-        let value = std::ffi::CString::new(value).unwrap_or_default();
-        // SAFETY: the pointer outlives the call.
-        unsafe { ffi::whiteout_host_BlizzardGameInfo_set_name(self.raw.as_ptr(), value.as_ptr()) }
-    }
-
+    pub name: String,
     /// Install directory path.
-    pub fn path(&self) -> String {
-        // SAFETY: the native side hands over an owned CString.
-        unsafe {
-            crate::support::take_string(ffi::whiteout_host_BlizzardGameInfo_get_path(
-                self.raw.as_ptr(),
-            ))
-        }
-    }
-
-    pub fn set_path(&mut self, value: &str) {
-        let value = std::ffi::CString::new(value).unwrap_or_default();
-        // SAFETY: the pointer outlives the call.
-        unsafe { ffi::whiteout_host_BlizzardGameInfo_set_path(self.raw.as_ptr(), value.as_ptr()) }
-    }
+    pub path: String,
 }
 
 impl Default for BlizzardGameInfo {
+    /// The C++ default, read from a new native value.
     fn default() -> Self {
-        Self::new()
+        // SAFETY: `_new` returns a live handle, freed by `from_owned`.
+        unsafe { Self::from_owned(ffi::whiteout_host_BlizzardGameInfo_new()) }
+            .expect("native BlizzardGameInfo allocation failed")
+    }
+}
+
+impl BlizzardGameInfo {
+    /// The C++ default; the same as [`Default::default`].
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// `self` written into a native value and read back: the round-trip
+    /// tests.
+    #[doc(hidden)]
+    pub fn round_trip(&self) -> Self {
+        // SAFETY: a temporary made, read and freed here.
+        unsafe {
+            let h = self.to_native();
+            let v = Self::read(h);
+            Self::free_native(h);
+            v
+        }
+    }
+}
+
+#[allow(dead_code, unused_unsafe, clippy::needless_borrow)]
+impl BlizzardGameInfo {
+    /// The value of the native `h`, which stays the caller's.
+    ///
+    /// # Safety
+    /// `h` must be a live `whiteout_BlizzardGameInfo`.
+    pub(crate) unsafe fn read(h: *mut ffi::whiteout_BlizzardGameInfo) -> Self {
+        unsafe {
+            BlizzardGameInfo {
+                game: BlizzardGame(ffi::whiteout_host_BlizzardGameInfo_get_game(h)),
+                name: crate::support::take_string(ffi::whiteout_host_BlizzardGameInfo_get_name(h)),
+                path: crate::support::take_string(ffi::whiteout_host_BlizzardGameInfo_get_path(h)),
+            }
+        }
+    }
+
+    /// Writes every field into the native `h`.
+    ///
+    /// # Safety
+    /// `h` must be a live `whiteout_BlizzardGameInfo`.
+    pub(crate) unsafe fn write(&self, h: *mut ffi::whiteout_BlizzardGameInfo) {
+        unsafe {
+            ffi::whiteout_host_BlizzardGameInfo_set_game(h, self.game.0);
+            ffi::whiteout_host_BlizzardGameInfo_set_name(
+                h,
+                crate::support::c_string(&self.name).as_ptr(),
+            );
+            ffi::whiteout_host_BlizzardGameInfo_set_path(
+                h,
+                crate::support::c_string(&self.path).as_ptr(),
+            );
+        }
+    }
+
+    /// A new native value holding `self`, for one call; free it with
+    /// [`Self::free_native`].
+    pub(crate) unsafe fn to_native(&self) -> *mut ffi::whiteout_BlizzardGameInfo {
+        unsafe {
+            let h = ffi::whiteout_host_BlizzardGameInfo_new();
+            self.write(h);
+            h
+        }
+    }
+
+    /// Frees a value made by [`Self::to_native`].
+    ///
+    /// # Safety
+    /// `h` must have come from `to_native` and not been freed.
+    pub(crate) unsafe fn free_native(h: *mut ffi::whiteout_BlizzardGameInfo) {
+        unsafe { ffi::whiteout_host_BlizzardGameInfo_delete(h) }
+    }
+
+    /// Reads a native value the library handed over, and frees it; `None`
+    /// for a null one.
+    ///
+    /// # Safety
+    /// `h` must be null or an owned, live `whiteout_BlizzardGameInfo`.
+    pub(crate) unsafe fn from_owned(h: *mut ffi::whiteout_BlizzardGameInfo) -> Option<Self> {
+        if h.is_null() {
+            return None;
+        }
+        unsafe {
+            let v = Self::read(h);
+            ffi::whiteout_host_BlizzardGameInfo_delete(h);
+            Some(v)
+        }
+    }
+
+    /// Reads a native value the library still owns; `None` for a null one.
+    ///
+    /// # Safety
+    /// `h` must be null or a live `whiteout_BlizzardGameInfo`.
+    pub(crate) unsafe fn from_ref(h: *mut ffi::whiteout_BlizzardGameInfo) -> Option<Self> {
+        if h.is_null() {
+            None
+        } else {
+            unsafe { Some(Self::read(h)) }
+        }
     }
 }
 
@@ -871,17 +1049,14 @@ impl BlizzardGameInfoList {
         unsafe { ffi::whiteout_host_BlizzardGameInfoList_size(self.raw.as_ptr()) }
     }
 
-    /// Borrowed reference to entry at @p index. Valid until this list is destroyed.
-    pub fn at(&self, index: usize) -> Option<crate::support::Ref<'_, BlizzardGameInfo>> {
-        // SAFETY: the native side returns an interior
-        // pointer borrowed from `self`; `Ref` derefs to it
-        // and never frees it.
+    /// Borrowed reference to entry at `index`. Valid until this list is destroyed.
+    pub fn at(&self, index: usize) -> Option<BlizzardGameInfo> {
+        // SAFETY: handle is live for the duration of the call.
         unsafe {
-            core::ptr::NonNull::new(ffi::whiteout_host_BlizzardGameInfoList_at(
+            BlizzardGameInfo::from_ref(ffi::whiteout_host_BlizzardGameInfoList_at(
                 self.raw.as_ptr(),
                 index,
             ))
-            .map(|raw| crate::support::Ref::new(BlizzardGameInfo { raw }))
         }
     }
 }
@@ -931,19 +1106,16 @@ impl BlizzardGameFinder {
         let name_cstr = std::ffi::CString::new(name).unwrap_or_default();
         // SAFETY: handle is live for the duration of the call.
         unsafe {
-            BlizzardGame::try_from(ffi::whiteout_host_BlizzardGameFinder_fromName(
+            BlizzardGame(ffi::whiteout_host_BlizzardGameFinder_fromName(
                 name_cstr.as_ptr(),
             ))
-            .expect("unknown enum discriminant from the native library (ABI version skew)")
         }
     }
 
     /// Get the canonical display name for a known game. See `blizzardGameToName()`. Returns empty string for Unknown.
     pub fn to_name(game: BlizzardGame) -> String {
         // SAFETY: handle is live for the duration of the call.
-        unsafe {
-            crate::support::take_string(ffi::whiteout_host_BlizzardGameFinder_toName(game as i32))
-        }
+        unsafe { crate::support::take_string(ffi::whiteout_host_BlizzardGameFinder_toName(game.0)) }
     }
 }
 
@@ -1050,39 +1222,12 @@ pub mod ffi {
         // HttpResponse
         pub fn whiteout_host_HttpResponse_new() -> *mut whiteout_HttpResponse;
         pub fn whiteout_host_HttpResponse_delete(self_: *mut whiteout_HttpResponse);
-        pub fn whiteout_host_HttpResponse_get_statusCode(self_: *mut whiteout_HttpResponse) -> i32;
-        pub fn whiteout_host_HttpResponse_set_statusCode(
-            self_: *mut whiteout_HttpResponse,
-            value: i32,
-        );
-        pub fn whiteout_host_HttpResponse_get_body_count(
-            self_: *mut whiteout_HttpResponse,
-        ) -> usize;
-        pub fn whiteout_host_HttpResponse_resize_body(
-            self_: *mut whiteout_HttpResponse,
-            count: usize,
-        );
-        pub fn whiteout_host_HttpResponse_get_body_data(
-            self_: *mut whiteout_HttpResponse,
-        ) -> *const u8;
-        pub fn whiteout_host_HttpResponse_assign_body(
-            self_: *mut whiteout_HttpResponse,
-            data: *const u8,
-            count: usize,
-        );
-        pub fn whiteout_host_HttpResponse_get_error(
-            self_: *mut whiteout_HttpResponse,
-        ) -> RawCString;
-        pub fn whiteout_host_HttpResponse_set_error(
-            self_: *mut whiteout_HttpResponse,
-            value: *const core::ffi::c_char,
-        );
         // HttpHandler
         pub fn whiteout_host_HttpHandler_delete(self_: *mut whiteout_HttpHandler);
         pub fn whiteout_host_HttpHandler_capabilities(self_: *mut whiteout_HttpHandler) -> u32;
         // OsFileSystem
         pub fn whiteout_host_OsFileSystem_new_rootPath(
-            _0: *mut core::ffi::c_void,
+            root_path: *const core::ffi::c_char,
         ) -> *mut whiteout_OsFileSystem;
         pub fn whiteout_host_OsFileSystem_delete(self_: *mut whiteout_OsFileSystem);
         pub fn whiteout_host_OsFileSystem_readFile(
@@ -1101,7 +1246,7 @@ pub mod ffi {
         ) -> i32;
         // SimpleThreadPool
         pub fn whiteout_host_SimpleThreadPool_new_nThreads(
-            _0: *mut core::ffi::c_void,
+            n_threads: usize,
         ) -> *mut whiteout_SimpleThreadPool;
         pub fn whiteout_host_SimpleThreadPool_delete(self_: *mut whiteout_SimpleThreadPool);
         pub fn whiteout_host_SimpleThreadPool_waitIdle(self_: *mut whiteout_SimpleThreadPool);
@@ -1111,7 +1256,7 @@ pub mod ffi {
         // SimpleHttpHandler
         pub fn whiteout_host_SimpleHttpHandler_new() -> *mut whiteout_SimpleHttpHandler;
         pub fn whiteout_host_SimpleHttpHandler_new_nThreads(
-            _0: *mut core::ffi::c_void,
+            n_threads: usize,
         ) -> *mut whiteout_SimpleHttpHandler;
         pub fn whiteout_host_SimpleHttpHandler_delete(self_: *mut whiteout_SimpleHttpHandler);
         pub fn whiteout_host_SimpleHttpHandler_capabilities(
@@ -1127,27 +1272,6 @@ pub mod ffi {
         // BlizzardGameInfo
         pub fn whiteout_host_BlizzardGameInfo_new() -> *mut whiteout_BlizzardGameInfo;
         pub fn whiteout_host_BlizzardGameInfo_delete(self_: *mut whiteout_BlizzardGameInfo);
-        pub fn whiteout_host_BlizzardGameInfo_get_game(
-            self_: *mut whiteout_BlizzardGameInfo,
-        ) -> i32;
-        pub fn whiteout_host_BlizzardGameInfo_set_game(
-            self_: *mut whiteout_BlizzardGameInfo,
-            value: i32,
-        );
-        pub fn whiteout_host_BlizzardGameInfo_get_name(
-            self_: *mut whiteout_BlizzardGameInfo,
-        ) -> RawCString;
-        pub fn whiteout_host_BlizzardGameInfo_set_name(
-            self_: *mut whiteout_BlizzardGameInfo,
-            value: *const core::ffi::c_char,
-        );
-        pub fn whiteout_host_BlizzardGameInfo_get_path(
-            self_: *mut whiteout_BlizzardGameInfo,
-        ) -> RawCString;
-        pub fn whiteout_host_BlizzardGameInfo_set_path(
-            self_: *mut whiteout_BlizzardGameInfo,
-            value: *const core::ffi::c_char,
-        );
         // BlizzardGameInfoList
         pub fn whiteout_host_BlizzardGameInfoList_delete(self_: *mut whiteout_BlizzardGameInfoList);
         pub fn whiteout_host_BlizzardGameInfoList_size(
@@ -1162,5 +1286,37 @@ pub mod ffi {
         pub fn whiteout_host_BlizzardGameFinder_findAll() -> *mut whiteout_BlizzardGameInfoList;
         pub fn whiteout_host_BlizzardGameFinder_fromName(name: *const core::ffi::c_char) -> i32;
         pub fn whiteout_host_BlizzardGameFinder_toName(game: i32) -> RawCString;
+        pub fn whiteout_host_BlizzardGameInfo_get_game(a0: *mut whiteout_BlizzardGameInfo) -> i32;
+        pub fn whiteout_host_BlizzardGameInfo_get_name(
+            a0: *mut whiteout_BlizzardGameInfo,
+        ) -> RawCString;
+        pub fn whiteout_host_BlizzardGameInfo_get_path(
+            a0: *mut whiteout_BlizzardGameInfo,
+        ) -> RawCString;
+        pub fn whiteout_host_BlizzardGameInfo_set_game(a0: *mut whiteout_BlizzardGameInfo, a1: i32);
+        pub fn whiteout_host_BlizzardGameInfo_set_name(
+            a0: *mut whiteout_BlizzardGameInfo,
+            a1: *const core::ffi::c_char,
+        );
+        pub fn whiteout_host_BlizzardGameInfo_set_path(
+            a0: *mut whiteout_BlizzardGameInfo,
+            a1: *const core::ffi::c_char,
+        );
+        pub fn whiteout_host_HttpResponse_assign_body(
+            a0: *mut whiteout_HttpResponse,
+            a1: *const u8,
+            a2: usize,
+        );
+        pub fn whiteout_host_HttpResponse_get_body_count(a0: *mut whiteout_HttpResponse) -> usize;
+        pub fn whiteout_host_HttpResponse_get_body_data(
+            a0: *mut whiteout_HttpResponse,
+        ) -> *const u8;
+        pub fn whiteout_host_HttpResponse_get_error(a0: *mut whiteout_HttpResponse) -> RawCString;
+        pub fn whiteout_host_HttpResponse_get_statusCode(a0: *mut whiteout_HttpResponse) -> i32;
+        pub fn whiteout_host_HttpResponse_set_error(
+            a0: *mut whiteout_HttpResponse,
+            a1: *const core::ffi::c_char,
+        );
+        pub fn whiteout_host_HttpResponse_set_statusCode(a0: *mut whiteout_HttpResponse, a1: i32);
     }
 }

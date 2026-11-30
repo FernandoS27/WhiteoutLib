@@ -7,50 +7,78 @@ package whiteout.textures;
  * 
  * Uncompressed formats store one pixel per "block"; BCn formats store a 4×4 pixel tile per block.
  */
-public enum PixelFormat {
+public final class PixelFormat {
     /** 8-bit single channel (1 byte per pixel). */
-    R8(0),
+    public static final PixelFormat R8 = new PixelFormat(0);
     /** 16-bit single channel UNORM (2 bytes per pixel). */
-    R16(1),
+    public static final PixelFormat R16 = new PixelFormat(1);
     /** Single-precision single channel (4 bytes per pixel). */
-    R32F(2),
+    public static final PixelFormat R32F = new PixelFormat(2);
     /** 8-bit dual channel (2 bytes per pixel). */
-    RG8(3),
+    public static final PixelFormat RG8 = new PixelFormat(3);
     /** 16-bit dual channel UNORM (4 bytes per pixel). */
-    RG16(4),
+    public static final PixelFormat RG16 = new PixelFormat(4);
     /** Single-precision dual channel (8 bytes per pixel). */
-    RG32F(5),
+    public static final PixelFormat RG32F = new PixelFormat(5);
     /** 8-bit RGBA (4 bytes per pixel). */
-    RGBA8(6),
+    public static final PixelFormat RGBA8 = new PixelFormat(6);
     /** 16-bit RGBA UNORM (8 bytes per pixel). */
-    RGBA16(7),
+    public static final PixelFormat RGBA16 = new PixelFormat(7);
     /** Single-precision RGBA (16 bytes per pixel). */
-    RGBA32F(8),
+    public static final PixelFormat RGBA32F = new PixelFormat(8);
     /** Half-precision single channel (2 bytes per pixel). */
-    R16F(9),
+    public static final PixelFormat R16F = new PixelFormat(9);
     /** Half-precision dual channel (4 bytes per pixel). */
-    RG16F(10),
+    public static final PixelFormat RG16F = new PixelFormat(10);
     /** Half-precision RGBA (8 bytes per pixel). */
-    RGBA16F(11),
+    public static final PixelFormat RGBA16F = new PixelFormat(11);
     /** DXT1 – 8 bytes per 4×4 block (RGB + optional 1-bit alpha). */
-    BC1(12),
+    public static final PixelFormat BC1 = new PixelFormat(12);
     /** DXT3 – 16 bytes per 4×4 block (explicit 4-bit alpha). */
-    BC2(13),
+    public static final PixelFormat BC2 = new PixelFormat(13);
     /** DXT5 – 16 bytes per 4×4 block (interpolated alpha). */
-    BC3(14),
+    public static final PixelFormat BC3 = new PixelFormat(14);
     /** Single-channel – 8 bytes per 4×4 block. */
-    BC4(15),
+    public static final PixelFormat BC4 = new PixelFormat(15);
     /** Dual-channel – 16 bytes per 4×4 block. */
-    BC5(16),
+    public static final PixelFormat BC5 = new PixelFormat(16);
     /** HDR RGB – 16 bytes per 4×4 block (half-float output). */
-    BC6H(17),
+    public static final PixelFormat BC6H = new PixelFormat(17);
     /** High-quality RGBA – 16 bytes per 4×4 block. */
-    BC7(18);
+    public static final PixelFormat BC7 = new PixelFormat(18);
 
+    private static final PixelFormat[] NAMED = { R8, R16, R32F, RG8, RG16, RG32F, RGBA8, RGBA16, RGBA32F, R16F, RG16F, RGBA16F, BC1, BC2, BC3, BC4, BC5, BC6H, BC7 };
+    private static final String[] NAMES = { "R8", "R16", "R32F", "RG8", "RG16", "RG32F", "RGBA8", "RGBA16", "RGBA32F", "R16F", "RG16F", "RGBA16F", "BC1", "BC2", "BC3", "BC4", "BC5", "BC6H", "BC7" };
+
+    /** The value as C++ stores it. An open enum keeps any value. */
     public final int value;
-    PixelFormat(int v) { this.value = v; }
+
+    private PixelFormat(int v) { this.value = v; }
+
+    /** The named constant for {@code v}, or a value of its own when no constant names it. */
     public static PixelFormat fromInt(int v) {
-        for (var e : values()) if (e.value == v) return e;
-        throw new IllegalArgumentException("unknown PixelFormat: " + v);
+        for (PixelFormat c : NAMED) if (c.value == v) return c;
+        return new PixelFormat(v);
+    }
+
+    /** The named constants. */
+    public static java.util.List<PixelFormat> values() { return java.util.List.of(NAMED); }
+
+    /** The constant's name, or null for a value no constant names. */
+    public String name() {
+        for (int i = 0; i < NAMED.length; ++i) if (NAMED[i].value == value) return NAMES[i];
+        return null;
+    }
+
+    @Override
+    public boolean equals(Object o) { return o instanceof PixelFormat other && other.value == value; }
+
+    @Override
+    public int hashCode() { return Integer.hashCode(value); }
+
+    @Override
+    public String toString() {
+        String n = name();
+        return n != null ? n : "PixelFormat(" + value + ")";
     }
 }

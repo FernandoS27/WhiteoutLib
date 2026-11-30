@@ -5,27 +5,55 @@ package whiteout.mdx;
 /**
  * Blending/filter mode for the layer
  */
-public enum LayerFilterMode {
+public final class LayerFilterMode {
     /** No blending */
-    None(0),
+    public static final LayerFilterMode None = new LayerFilterMode(0);
     /** Alpha test transparency */
-    Transparent(1),
+    public static final LayerFilterMode Transparent = new LayerFilterMode(1);
     /** Alpha blending */
-    Blend(2),
+    public static final LayerFilterMode Blend = new LayerFilterMode(2);
     /** Additive blending */
-    Additive(3),
+    public static final LayerFilterMode Additive = new LayerFilterMode(3);
     /** Additive alpha blending */
-    AddAlpha(4),
+    public static final LayerFilterMode AddAlpha = new LayerFilterMode(4);
     /** Modulate (multiply) blending */
-    Modulate(5),
+    public static final LayerFilterMode Modulate = new LayerFilterMode(5);
     /** Modulate 2x (brighten) */
-    Modulate2x(6),
-    Count(7);
+    public static final LayerFilterMode Modulate2x = new LayerFilterMode(6);
+    public static final LayerFilterMode Count = new LayerFilterMode(7);
 
+    private static final LayerFilterMode[] NAMED = { None, Transparent, Blend, Additive, AddAlpha, Modulate, Modulate2x, Count };
+    private static final String[] NAMES = { "None", "Transparent", "Blend", "Additive", "AddAlpha", "Modulate", "Modulate2x", "Count" };
+
+    /** The value as C++ stores it. An open enum keeps any value. */
     public final int value;
-    LayerFilterMode(int v) { this.value = v; }
+
+    private LayerFilterMode(int v) { this.value = v; }
+
+    /** The named constant for {@code v}, or a value of its own when no constant names it. */
     public static LayerFilterMode fromInt(int v) {
-        for (var e : values()) if (e.value == v) return e;
-        throw new IllegalArgumentException("unknown LayerFilterMode: " + v);
+        for (LayerFilterMode c : NAMED) if (c.value == v) return c;
+        return new LayerFilterMode(v);
+    }
+
+    /** The named constants. */
+    public static java.util.List<LayerFilterMode> values() { return java.util.List.of(NAMED); }
+
+    /** The constant's name, or null for a value no constant names. */
+    public String name() {
+        for (int i = 0; i < NAMED.length; ++i) if (NAMED[i].value == value) return NAMES[i];
+        return null;
+    }
+
+    @Override
+    public boolean equals(Object o) { return o instanceof LayerFilterMode other && other.value == value; }
+
+    @Override
+    public int hashCode() { return Integer.hashCode(value); }
+
+    @Override
+    public String toString() {
+        String n = name();
+        return n != null ? n : "LayerFilterMode(" + value + ")";
     }
 }

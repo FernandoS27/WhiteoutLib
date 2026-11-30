@@ -17,6 +17,18 @@
 
 namespace { using namespace whiteout; }
 
+#include <utility>
+
+namespace whiteout_c { std::string& reason(); }
+
+namespace {
+template <class T>
+T withReason(T&& result, std::string& error) {
+    whiteout_c::reason() = result ? std::string() : std::move(error);
+    return std::forward<T>(result);
+}
+} // namespace
+
 namespace {
 
 // `whiteout::u8` is `std::uint8_t`, so a single overload suffices. We use
@@ -266,7 +278,8 @@ void whiteout_mpq_MpqStorage_delete(whiteout_MpqStorage* self) {
 }
 
 struct whiteout_MpqStorage* whiteout_mpq_MpqStorage_open(const char* path, void* pool) {
-    auto __r = whiteout::storages::mpq::Storage::open(std::string(path ? path : ""), reinterpret_cast<whiteout::interfaces::WorkerPool*>(pool));
+    std::string __error;
+    auto __r = withReason(whiteout::storages::mpq::Storage::open(std::string(path ? path : ""), &__error, reinterpret_cast<whiteout::interfaces::WorkerPool*>(pool)), __error);
     if (!__r) return nullptr;
     return reinterpret_cast<struct whiteout_MpqStorage*>(
         new whiteout::storages::mpq::Storage(std::move(*__r)));

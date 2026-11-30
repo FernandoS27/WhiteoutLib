@@ -59,12 +59,40 @@ public final class Parser implements AutoCloseable {
         return new Parser(__raw, true);
     }
 
+    /** The same as {@link #createUpgradeMode}. */
+    public Parser(UpgradeMode upgradeMode) {
+        this(createUpgradeMode(upgradeMode));
+    }
+
+    private Parser(Parser from) {
+        this(from.handle, true);
+    }
+
+    private boolean closed;
+
+    /** The native object; {@link IllegalStateException} once closed. */
+    MemorySegment live() {
+        if (closed) throw new IllegalStateException(getClass().getSimpleName() + " is closed");
+        return handle;
+    }
+
     @Override
-    public void close() {
-        if (!owned) return;
+    public synchronized void close() {
+        if (!owned || closed) return;
+        closed = true;
         if (handle != null && !handle.equals(MemorySegment.NULL)) {
             NativeCommon.invokeNative(Native.whiteout_mdx_MdxParser_delete, handle);
         }
+    }
+
+    /**
+     * {@code Parser::parse}; throws
+     * {@link whiteout.common.WhiteoutException} when it fails.
+     */
+    public Model parse(String filePath) {
+        var __result = parse__raw(filePath);
+        if (lastParseFailed()) throw whiteout.common.WhiteoutException.failure(whiteout.common.WhiteoutException.Kind.PARSE, "MdxParser.parse", null, getIssues());
+        return __result;
     }
 
     /**
@@ -72,42 +100,69 @@ public final class Parser implements AutoCloseable {
      * 
      * The format is detected from the file extension: `.mdl` for text MDL format, `.mdx` (or any other extension) for binary MDX format.
      * 
-     * @param filePath Path to the MDX/MDL file @return Parsed MDX file data @throws std::runtime_error If file cannot be opened or parsing fails in strict mode
+     * @param filePath Path to the MDX/MDL file
+     * @return Parsed MDX file data
      */
-    public Model parse(String filePath) {
+    private Model parse__raw(String filePath) {
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment filePath_seg = filePath == null
                 ? MemorySegment.NULL
                 : arena.allocateFrom(filePath, StandardCharsets.UTF_8);
-            MemorySegment __h = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_mdx_MdxParser_parse, handle, filePath_seg);
-            return new Model(__h, true);
+            return Model.fromOwned((MemorySegment) NativeCommon.invokeNative(Native.whiteout_mdx_MdxParser_parse, live(), filePath_seg));
         }
     }
 
+    /** As {@link #parse}, with a {@link java.nio.file.Path}. */
+    public Model parse(java.nio.file.Path filePath) {
+        return parse(filePath.toString());
+    }
+
     /**
-     * Parse an MDX/MDL file from memory buffer @param buffer Memory buffer containing MDX/MDL data @param format Source format (MDX binary or MDL text) @return Parsed MDX file data @throws std::runtime_error If parsing fails in strict mode
-     *
-     * @param buffer byte[] input.
-     * @param format MDLXFormat input.
+     * {@code Parser::parse}; throws
+     * {@link whiteout.common.WhiteoutException} when it fails.
      */
     public Model parse(byte[] buffer, MDLXFormat format) {
+        var __result = parse__raw(buffer, format);
+        if (lastParseFailed()) throw whiteout.common.WhiteoutException.failure(whiteout.common.WhiteoutException.Kind.PARSE, "MdxParser.parse", null, getIssues());
+        return __result;
+    }
+
+    /**
+     * Parse an MDX/MDL file from memory buffer
+     * 
+     * @param buffer Memory buffer containing MDX/MDL data
+     * @param format Source format (MDX binary or MDL text)
+     * @return Parsed MDX file data
+     */
+    private Model parse__raw(byte[] buffer, MDLXFormat format) {
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment buffer_seg = arena.allocate(buffer.length * 1L);
             MemorySegment.copy(buffer, 0, buffer_seg, ValueLayout.JAVA_BYTE, 0, buffer.length);
-            MemorySegment __h = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_mdx_MdxParser_parse_buffer_format, handle, buffer_seg, (long) buffer.length, format.value);
-            return new Model(__h, true);
+            return Model.fromOwned((MemorySegment) NativeCommon.invokeNative(Native.whiteout_mdx_MdxParser_parse_buffer_format, live(), buffer_seg, (long) buffer.length, format.value));
         }
     }
 
     /**
-     * Check if parsing encountered any issues @return True if there were warnings or recoverable errors
+     * Check if parsing encountered any issues
+     * 
+     * @return True if there were warnings or recoverable errors
      */
     public boolean hasIssues() {
-        return ((int) NativeCommon.invokeNative(Native.whiteout_mdx_MdxParser_hasIssues, handle)) != 0;
+        return ((int) NativeCommon.invokeNative(Native.whiteout_mdx_MdxParser_hasIssues, live())) != 0;
     }
 
     /**
-     * Get list of issues encountered during parsing @return Vector of issue description strings
+     * Whether the last parse produced no usable model: the file could not be opened, or is not MDX. Issues alone are warnings; this is the failure.
+     * @return boolean result.
+     */
+    public boolean lastParseFailed() {
+        return ((int) NativeCommon.invokeNative(Native.whiteout_mdx_MdxParser_lastParseFailed, live())) != 0;
+    }
+
+    /**
+     * Get list of issues encountered during parsing
+     * 
+     * @return Vector of issue description strings
      * @return the strings, materialised in one native call.
      */
     public java.util.List<String> getIssues() {

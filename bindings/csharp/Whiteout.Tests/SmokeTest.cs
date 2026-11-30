@@ -39,7 +39,7 @@ public sealed class SmokeTest
     [Fact]
     public void ConstructAndDispose_Texture()
     {
-        using var tex = new Texture();
+        var tex = new Texture();
         Assert.False(tex.IsInvalid);
     }
 
@@ -118,7 +118,7 @@ public sealed class SmokeTest
     [Fact]
     public void PngApngFrameInfo_PropertiesRoundTrip()
     {
-        using var info = new PngApngFrameInfo();
+        var info = new PngApngFrameInfo();
         info.Width = 640;
         info.Height = 480;
         info.XOffset = 12;
@@ -135,7 +135,7 @@ public sealed class SmokeTest
     [Fact]
     public void GifSaveOptions_BoolAndPrimitiveProperties()
     {
-        using var opts = new GifSaveOptions();
+        var opts = new GifSaveOptions();
         opts.LoopCount = 7;
         opts.Dither = true;
         opts.DitherStrength = 0.5f;
@@ -154,7 +154,7 @@ public sealed class SmokeTest
         var mdxBytes = File.ReadAllBytes(MdxFixture);
 
         using var parser = new MdxParser();
-        using var model = parser.ParseBufferFormat(mdxBytes, MDLXFormat.MDX);
+        var model = parser.Parse(mdxBytes, MDLXFormat.MDX);
 
         Assert.NotNull(model);
         Assert.True(model.Version >= 800, $"expected MDX800+, got {model.Version}");
@@ -164,7 +164,7 @@ public sealed class SmokeTest
     [Fact]
     public void MdxModel_StringPropertyRoundTrips()
     {
-        using var model = new MdxModel();
+        var model = new MdxModel();
         model.ModelName = "RoundTripTest";
         Assert.Equal("RoundTripTest", model.ModelName);
     }
@@ -172,7 +172,7 @@ public sealed class SmokeTest
     [Fact]
     public void MdxModel_UintPropertyRoundTrips()
     {
-        using var model = new MdxModel();
+        var model = new MdxModel();
         model.Version = 1000;
         Assert.Equal(1000u, model.Version);
         model.BlendTime = 250;
@@ -184,7 +184,7 @@ public sealed class SmokeTest
     {
         var mdxBytes = File.ReadAllBytes(MdxFixture);
         using var parser = new MdxParser();
-        using var model = parser.ParseBufferFormat(mdxBytes, MDLXFormat.MDX)
+        var model = parser.Parse(mdxBytes, MDLXFormat.MDX)
                           ?? throw new InvalidDataException();
 
         // Bones / Geosets / Sequences are now IReadOnlyList<T> properties
@@ -193,10 +193,9 @@ public sealed class SmokeTest
         Assert.True(model.Geosets.Count > 0, "MDX fixture should have geosets");
         Assert.True(model.Sequences.Count > 0, "MDX fixture should have sequences");
 
-        // Indexer access — element is a borrowed view; the parent owns
-        // the memory, so we don't dispose it directly.
+        // Elements are values copied out of the model.
         var firstBone = model.Bones[0];
-        Assert.False(firstBone.IsInvalid);
+        Assert.NotNull(firstBone);
 
         // foreach iteration works.
         var counted = 0;
@@ -209,7 +208,7 @@ public sealed class SmokeTest
     {
         var mdxBytes = File.ReadAllBytes(MdxFixture);
         using var parser = new MdxParser();
-        using var model = parser.ParseBufferFormat(mdxBytes, MDLXFormat.MDX)
+        var model = parser.Parse(mdxBytes, MDLXFormat.MDX)
                           ?? throw new InvalidDataException();
 
         // PivotPoints is a vector<Vector3f> field — exposed as a zero-
@@ -246,8 +245,8 @@ public sealed class SmokeTest
         for (var i = 0; i < garbage.Length; i++) garbage[i] = (byte)i;
 
         using var parser = new BlpParser();
-        var tex = parser.Parse(garbage);
-        tex?.Dispose();
+        var e = Assert.Throws<ParseException>(() => parser.Parse(garbage));
+        Assert.NotEmpty(e.Issues);
 
         Assert.True(parser.HasIssues);
         var issues = parser.Issues;
@@ -258,14 +257,14 @@ public sealed class SmokeTest
     [Fact]
     public void Extent_Construct()
     {
-        using var extent = new Extent();
-        Assert.False(extent.IsInvalid);
+        var extent = new Extent();
+        Assert.Equal(extent, extent.RoundTrip());
     }
 
     [Fact]
     public void Extent_ReadMinimum()
     {
-        using var extent = new Extent();
+        var extent = new Extent();
         var min = extent.Minimum;  // Just read; should default-init to zero.
         Assert.Equal(0f, min.X);
     }
@@ -273,7 +272,7 @@ public sealed class SmokeTest
     [Fact]
     public void Extent_ScalarMathField_RoundTripsAsSystemNumericsVector3()
     {
-        using var extent = new Extent();
+        var extent = new Extent();
         extent.Minimum = new System.Numerics.Vector3(-1f, -2f, -3f);
         extent.Maximum = new System.Numerics.Vector3( 4f,  5f,  6f);
 
@@ -295,9 +294,8 @@ public sealed class SmokeTest
         // .skin / .skel / .anim files — that's Phase 4 work. For now
         // verify the handle types load + dispose cleanly.
         using var parser = new M2Parser();
-        using var model = new M2Model();
+        var model = new M2Model();
         Assert.False(parser.IsInvalid);
-        Assert.False(model.IsInvalid);
         Assert.False(parser.HasIssues);
         Assert.Empty(parser.Issues);
     }
@@ -309,10 +307,9 @@ public sealed class SmokeTest
         var m3Bytes = File.ReadAllBytes(M3Fixture);
 
         using var parser = new M3Parser();
-        using var model = parser.ParseBuffer(m3Bytes);
+        var model = parser.Parse(m3Bytes);
 
         Assert.NotNull(model);
-        Assert.False(model.IsInvalid);
         Assert.False(parser.HasIssues);
     }
 
@@ -321,10 +318,10 @@ public sealed class SmokeTest
     {
         var mdxBytes = File.ReadAllBytes(MdxFixture);
         using var parser = new MdxParser();
-        using var model = parser.ParseBufferFormat(mdxBytes, MDLXFormat.MDX)
+        var model = parser.Parse(mdxBytes, MDLXFormat.MDX)
                           ?? throw new InvalidDataException();
         using var writer = new MdxWriter();
-        var mdlText = writer.WriteMdxFormatMdlFormat(model, MDLXFormat.MDL, MdlFormat.Hiveworkshop);
+        var mdlText = writer.Write(model, MDLXFormat.MDL, MdlFormat.Hiveworkshop);
         Assert.NotNull(mdlText);
         Assert.True(mdlText.Length > 0);
         // MDL text starts with `Version {`.

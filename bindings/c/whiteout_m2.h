@@ -189,6 +189,12 @@ typedef enum {
     whiteout_m2_PhysicsObjectKind_PrivateWorldRagdoll,
 } whiteout_m2_PhysicsObjectKind;
 
+typedef enum {
+    whiteout_m2_Format_ClassicMD20,
+    whiteout_m2_Format_LegionMD21,
+    whiteout_m2_Format_Invalid,
+} whiteout_m2_Format;
+
 /* ── Opaque handles ───────────────────────────────────────── */
 
 typedef struct whiteout_M2CompatQuaternion whiteout_M2CompatQuaternion;
@@ -254,7 +260,12 @@ typedef struct whiteout_M2Model whiteout_M2Model;
 typedef struct whiteout_M2Parser whiteout_M2Parser;
 typedef struct whiteout_M2WriteOptions whiteout_M2WriteOptions;
 typedef struct whiteout_M2SerializeResult whiteout_M2SerializeResult;
+typedef struct whiteout_M2SerializeResultSkinFileEntry whiteout_M2SerializeResultSkinFileEntry;
+typedef struct whiteout_M2SerializeResultSkeletonFileEntry whiteout_M2SerializeResultSkeletonFileEntry;
+typedef struct whiteout_M2SerializeResultAnimDataEntry whiteout_M2SerializeResultAnimDataEntry;
+typedef struct whiteout_M2SerializeResultPhysicsFileEntry whiteout_M2SerializeResultPhysicsFileEntry;
 typedef struct whiteout_M2Writer whiteout_M2Writer;
+typedef struct whiteout_M2ParticleAnimationTrackUnorm16 whiteout_M2ParticleAnimationTrackUnorm16;
 typedef struct whiteout_M2AnimationTrackVector3f whiteout_M2AnimationTrackVector3f;
 typedef struct whiteout_M2AnimationTrackM2CompatQuaternion whiteout_M2AnimationTrackM2CompatQuaternion;
 typedef struct whiteout_M2AnimationTrackI16 whiteout_M2AnimationTrackI16;
@@ -271,12 +282,28 @@ typedef struct whiteout_M2ParticleAnimationTrackVector2f whiteout_M2ParticleAnim
 whiteout_M2CompatQuaternion* whiteout_m2_M2CompatQuaternion_new(void);
 void whiteout_m2_M2CompatQuaternion_delete(whiteout_M2CompatQuaternion* self);
 
+uint16_t whiteout_m2_M2CompatQuaternion_get_x(const whiteout_M2CompatQuaternion* self);
+void whiteout_m2_M2CompatQuaternion_set_x(whiteout_M2CompatQuaternion* self, uint16_t value);
+uint16_t whiteout_m2_M2CompatQuaternion_get_y(const whiteout_M2CompatQuaternion* self);
+void whiteout_m2_M2CompatQuaternion_set_y(whiteout_M2CompatQuaternion* self, uint16_t value);
+uint16_t whiteout_m2_M2CompatQuaternion_get_z(const whiteout_M2CompatQuaternion* self);
+void whiteout_m2_M2CompatQuaternion_set_z(whiteout_M2CompatQuaternion* self, uint16_t value);
+uint16_t whiteout_m2_M2CompatQuaternion_get_w(const whiteout_M2CompatQuaternion* self);
+void whiteout_m2_M2CompatQuaternion_set_w(whiteout_M2CompatQuaternion* self, uint16_t value);
 
 /* ── M2ColorBGRA ─────────────────────────────────────────────── */
 
 whiteout_M2ColorBGRA* whiteout_m2_M2ColorBGRA_new(void);
 void whiteout_m2_M2ColorBGRA_delete(whiteout_M2ColorBGRA* self);
 
+uint8_t whiteout_m2_M2ColorBGRA_get_b(const whiteout_M2ColorBGRA* self);
+void whiteout_m2_M2ColorBGRA_set_b(whiteout_M2ColorBGRA* self, uint8_t value);
+uint8_t whiteout_m2_M2ColorBGRA_get_g(const whiteout_M2ColorBGRA* self);
+void whiteout_m2_M2ColorBGRA_set_g(whiteout_M2ColorBGRA* self, uint8_t value);
+uint8_t whiteout_m2_M2ColorBGRA_get_r(const whiteout_M2ColorBGRA* self);
+void whiteout_m2_M2ColorBGRA_set_r(whiteout_M2ColorBGRA* self, uint8_t value);
+uint8_t whiteout_m2_M2ColorBGRA_get_a(const whiteout_M2ColorBGRA* self);
+void whiteout_m2_M2ColorBGRA_set_a(whiteout_M2ColorBGRA* self, uint8_t value);
 
 /* ── M2Extent ─────────────────────────────────────────────── */
 
@@ -330,6 +357,8 @@ float whiteout_m2_M2ParticleEmitterExtension_get_colorMult(const whiteout_M2Part
 void whiteout_m2_M2ParticleEmitterExtension_set_colorMult(whiteout_M2ParticleEmitterExtension* self, float value);
 float whiteout_m2_M2ParticleEmitterExtension_get_alphaMult(const whiteout_M2ParticleEmitterExtension* self);
 void whiteout_m2_M2ParticleEmitterExtension_set_alphaMult(whiteout_M2ParticleEmitterExtension* self, float value);
+whiteout_M2ParticleAnimationTrackUnorm16* whiteout_m2_M2ParticleEmitterExtension_get_alphaCutoff(whiteout_M2ParticleEmitterExtension* self);
+void whiteout_m2_M2ParticleEmitterExtension_set_alphaCutoff(whiteout_M2ParticleEmitterExtension* self, const whiteout_M2ParticleAnimationTrackUnorm16* value);
 
 /* ── M2LodProfile ─────────────────────────────────────────────── */
 
@@ -444,6 +473,10 @@ void whiteout_m2_M2DetailedLightData_delete(whiteout_M2DetailedLightData* self);
 
 uint16_t whiteout_m2_M2DetailedLightData_get_flags(const whiteout_M2DetailedLightData* self);
 void whiteout_m2_M2DetailedLightData_set_flags(whiteout_M2DetailedLightData* self, uint16_t value);
+float whiteout_m2_M2DetailedLightData_get_scale(const whiteout_M2DetailedLightData* self);
+void whiteout_m2_M2DetailedLightData_set_scale(whiteout_M2DetailedLightData* self, float value);
+float whiteout_m2_M2DetailedLightData_get_diffuseColorMultiplier(const whiteout_M2DetailedLightData* self);
+void whiteout_m2_M2DetailedLightData_set_diffuseColorMultiplier(whiteout_M2DetailedLightData* self, float value);
 uint16_t whiteout_m2_M2DetailedLightData_get_unknown0(const whiteout_M2DetailedLightData* self);
 void whiteout_m2_M2DetailedLightData_set_unknown0(whiteout_M2DetailedLightData* self, uint16_t value);
 uint32_t whiteout_m2_M2DetailedLightData_get_unknown1(const whiteout_M2DetailedLightData* self);
@@ -619,6 +652,10 @@ size_t whiteout_m2_M2SkinProfile_get_indices_count(const whiteout_M2SkinProfile*
 void whiteout_m2_M2SkinProfile_resize_indices(whiteout_M2SkinProfile* self, size_t count);
 const uint16_t* whiteout_m2_M2SkinProfile_get_indices_data(const whiteout_M2SkinProfile* self);
 void whiteout_m2_M2SkinProfile_assign_indices(whiteout_M2SkinProfile* self, const uint16_t* data, size_t count);
+size_t whiteout_m2_M2SkinProfile_get_bones_count(const whiteout_M2SkinProfile* self);
+void whiteout_m2_M2SkinProfile_resize_bones(whiteout_M2SkinProfile* self, size_t count);
+const uint8_t* whiteout_m2_M2SkinProfile_get_bones_data(const whiteout_M2SkinProfile* self);
+void whiteout_m2_M2SkinProfile_assign_bones(whiteout_M2SkinProfile* self, const uint8_t* data, size_t count);
 size_t whiteout_m2_M2SkinProfile_get_submeshes_count(const whiteout_M2SkinProfile* self);
 void whiteout_m2_M2SkinProfile_resize_submeshes(whiteout_M2SkinProfile* self, size_t count);
 whiteout_M2SkinSection* whiteout_m2_M2SkinProfile_get_submeshes_at(whiteout_M2SkinProfile* self, size_t index);
@@ -927,6 +964,8 @@ whiteout_Vector3f* whiteout_m2_M2ParticleEmitter_get_position(whiteout_M2Particl
 void whiteout_m2_M2ParticleEmitter_set_position(whiteout_M2ParticleEmitter* self, const whiteout_Vector3f* value);
 uint16_t whiteout_m2_M2ParticleEmitter_get_boneId(const whiteout_M2ParticleEmitter* self);
 void whiteout_m2_M2ParticleEmitter_set_boneId(whiteout_M2ParticleEmitter* self, uint16_t value);
+uint16_t whiteout_m2_M2ParticleEmitter_get_textureId(const whiteout_M2ParticleEmitter* self);
+void whiteout_m2_M2ParticleEmitter_set_textureId(whiteout_M2ParticleEmitter* self, uint16_t value);
 whiteout_CString whiteout_m2_M2ParticleEmitter_get_particleModelFilename(const whiteout_M2ParticleEmitter* self);
 void whiteout_m2_M2ParticleEmitter_set_particleModelFilename(whiteout_M2ParticleEmitter* self, const char* value);
 whiteout_CString whiteout_m2_M2ParticleEmitter_get_childEmittersModelFilename(const whiteout_M2ParticleEmitter* self);
@@ -941,6 +980,9 @@ uint8_t whiteout_m2_M2ParticleEmitter_get_particleType(const whiteout_M2Particle
 void whiteout_m2_M2ParticleEmitter_set_particleType(whiteout_M2ParticleEmitter* self, uint8_t value);
 uint8_t whiteout_m2_M2ParticleEmitter_get_headOrTail(const whiteout_M2ParticleEmitter* self);
 void whiteout_m2_M2ParticleEmitter_set_headOrTail(whiteout_M2ParticleEmitter* self, uint8_t value);
+size_t whiteout_m2_M2ParticleEmitter_multiTexScale_size(void);
+float whiteout_m2_M2ParticleEmitter_get_multiTexScale_at(const whiteout_M2ParticleEmitter* self, size_t index);
+void whiteout_m2_M2ParticleEmitter_set_multiTexScale_at(whiteout_M2ParticleEmitter* self, size_t index, float value);
 int16_t whiteout_m2_M2ParticleEmitter_get_textureTilerotation(const whiteout_M2ParticleEmitter* self);
 void whiteout_m2_M2ParticleEmitter_set_textureTilerotation(whiteout_M2ParticleEmitter* self, int16_t value);
 uint16_t whiteout_m2_M2ParticleEmitter_get_rows(const whiteout_M2ParticleEmitter* self);
@@ -973,10 +1015,16 @@ whiteout_M2AnimationTrackF32* whiteout_m2_M2ParticleEmitter_get_zSource(whiteout
 void whiteout_m2_M2ParticleEmitter_set_zSource(whiteout_M2ParticleEmitter* self, const whiteout_M2AnimationTrackF32* value);
 whiteout_M2ParticleAnimationTrackVector3f* whiteout_m2_M2ParticleEmitter_get_colorTrack(whiteout_M2ParticleEmitter* self);
 void whiteout_m2_M2ParticleEmitter_set_colorTrack(whiteout_M2ParticleEmitter* self, const whiteout_M2ParticleAnimationTrackVector3f* value);
+whiteout_M2ParticleAnimationTrackUnorm16* whiteout_m2_M2ParticleEmitter_get_alphaTrack(whiteout_M2ParticleEmitter* self);
+void whiteout_m2_M2ParticleEmitter_set_alphaTrack(whiteout_M2ParticleEmitter* self, const whiteout_M2ParticleAnimationTrackUnorm16* value);
 whiteout_M2ParticleAnimationTrackVector2f* whiteout_m2_M2ParticleEmitter_get_scaleTrack(whiteout_M2ParticleEmitter* self);
 void whiteout_m2_M2ParticleEmitter_set_scaleTrack(whiteout_M2ParticleEmitter* self, const whiteout_M2ParticleAnimationTrackVector2f* value);
 whiteout_Vector2f* whiteout_m2_M2ParticleEmitter_get_scaleVary(whiteout_M2ParticleEmitter* self);
 void whiteout_m2_M2ParticleEmitter_set_scaleVary(whiteout_M2ParticleEmitter* self, const whiteout_Vector2f* value);
+whiteout_M2ParticleAnimationTrackUnorm16* whiteout_m2_M2ParticleEmitter_get_headUVScroll(whiteout_M2ParticleEmitter* self);
+void whiteout_m2_M2ParticleEmitter_set_headUVScroll(whiteout_M2ParticleEmitter* self, const whiteout_M2ParticleAnimationTrackUnorm16* value);
+whiteout_M2ParticleAnimationTrackUnorm16* whiteout_m2_M2ParticleEmitter_get_tailUVScroll(whiteout_M2ParticleEmitter* self);
+void whiteout_m2_M2ParticleEmitter_set_tailUVScroll(whiteout_M2ParticleEmitter* self, const whiteout_M2ParticleAnimationTrackUnorm16* value);
 float whiteout_m2_M2ParticleEmitter_get_tailLength(const whiteout_M2ParticleEmitter* self);
 void whiteout_m2_M2ParticleEmitter_set_tailLength(whiteout_M2ParticleEmitter* self, float value);
 float whiteout_m2_M2ParticleEmitter_get_twinkleSpeed(const whiteout_M2ParticleEmitter* self);
@@ -1017,6 +1065,20 @@ const float* whiteout_m2_M2ParticleEmitter_get_splinePoints_data(const whiteout_
 void whiteout_m2_M2ParticleEmitter_assign_splinePoints(whiteout_M2ParticleEmitter* self, const float* data, size_t count);
 whiteout_M2AnimationTrackU8* whiteout_m2_M2ParticleEmitter_get_enabledIn(whiteout_M2ParticleEmitter* self);
 void whiteout_m2_M2ParticleEmitter_set_enabledIn(whiteout_M2ParticleEmitter* self, const whiteout_M2AnimationTrackU8* value);
+size_t whiteout_m2_M2ParticleEmitter_multiTexScrollMid_size(void);
+size_t whiteout_m2_M2ParticleEmitter_multiTexScrollMid_inner_size(void);
+float whiteout_m2_M2ParticleEmitter_get_multiTexScrollMid_at(const whiteout_M2ParticleEmitter* self, size_t index, size_t inner);
+void whiteout_m2_M2ParticleEmitter_set_multiTexScrollMid_at(whiteout_M2ParticleEmitter* self, size_t index, size_t inner, float value);
+size_t whiteout_m2_M2ParticleEmitter_multiTexScrollRange_size(void);
+size_t whiteout_m2_M2ParticleEmitter_multiTexScrollRange_inner_size(void);
+float whiteout_m2_M2ParticleEmitter_get_multiTexScrollRange_at(const whiteout_M2ParticleEmitter* self, size_t index, size_t inner);
+void whiteout_m2_M2ParticleEmitter_set_multiTexScrollRange_at(whiteout_M2ParticleEmitter* self, size_t index, size_t inner, float value);
+int32_t whiteout_m2_M2ParticleEmitter_has_extension(const whiteout_M2ParticleEmitter* self);
+/* Borrowed; NULL when empty. */
+whiteout_M2ParticleEmitterExtension* whiteout_m2_M2ParticleEmitter_get_extension(whiteout_M2ParticleEmitter* self);
+/* Copies `value` in; NULL empties it. */
+void whiteout_m2_M2ParticleEmitter_set_extension(whiteout_M2ParticleEmitter* self, const whiteout_M2ParticleEmitterExtension* value);
+void whiteout_m2_M2ParticleEmitter_reset_extension(whiteout_M2ParticleEmitter* self);
 
 /* ── M2Event ─────────────────────────────────────────────── */
 
@@ -1456,6 +1518,19 @@ void whiteout_m2_M2PhysicsData_delete(whiteout_M2PhysicsData* self);
 /* 0 (MoP) through 6. Decides which layout each chunk is written in — see the per-field version notes on the structs above. */
 uint16_t whiteout_m2_M2PhysicsData_get_version(const whiteout_M2PhysicsData* self);
 void whiteout_m2_M2PhysicsData_set_version(whiteout_M2PhysicsData* self, uint16_t value);
+/* PHYT, version 1+: a PhysicsObjectKind, kept raw so any value round-trips. */
+int32_t whiteout_m2_M2PhysicsData_has_phyt(const whiteout_M2PhysicsData* self);
+/* 0 when empty. */
+uint32_t whiteout_m2_M2PhysicsData_get_phyt(const whiteout_M2PhysicsData* self);
+void whiteout_m2_M2PhysicsData_set_phyt(whiteout_M2PhysicsData* self, uint32_t value);
+void whiteout_m2_M2PhysicsData_reset_phyt(whiteout_M2PhysicsData* self);
+/* PHAO. Absent in every shipped file. */
+int32_t whiteout_m2_M2PhysicsData_has_allowList(const whiteout_M2PhysicsData* self);
+/* Borrowed; NULL when empty. */
+whiteout_M2PhysicsAllowList* whiteout_m2_M2PhysicsData_get_allowList(whiteout_M2PhysicsData* self);
+/* Copies `value` in; NULL empties it. */
+void whiteout_m2_M2PhysicsData_set_allowList(whiteout_M2PhysicsData* self, const whiteout_M2PhysicsAllowList* value);
+void whiteout_m2_M2PhysicsData_reset_allowList(whiteout_M2PhysicsData* self);
 size_t whiteout_m2_M2PhysicsData_get_bodies_count(const whiteout_M2PhysicsData* self);
 void whiteout_m2_M2PhysicsData_resize_bodies(whiteout_M2PhysicsData* self, size_t count);
 whiteout_M2PhysicsBody* whiteout_m2_M2PhysicsData_get_bodies_at(whiteout_M2PhysicsData* self, size_t index);
@@ -1509,6 +1584,9 @@ void whiteout_m2_M2BoneOverride_delete(whiteout_M2BoneOverride* self);
 /* Indexes Model::bones. Every id in the WoW corpus is below its model's bone count, and the ids within a file are strictly ascending. */
 uint16_t whiteout_m2_M2BoneOverride_get_boneIndex(const whiteout_M2BoneOverride* self);
 void whiteout_m2_M2BoneOverride_set_boneIndex(whiteout_M2BoneOverride* self, uint16_t value);
+/* Row-major, translation in the last row — the fourth column is `(0, 0, 0, 1)` in all 86174 corpus matrices. */
+whiteout_Matrix44f* whiteout_m2_M2BoneOverride_get_matrix(whiteout_M2BoneOverride* self);
+void whiteout_m2_M2BoneOverride_set_matrix(whiteout_M2BoneOverride* self, const whiteout_Matrix44f* value);
 
 /* ── M2BoneOverrideSet ─────────────────────────────────────────────── */
 
@@ -1668,6 +1746,18 @@ size_t whiteout_m2_M2Model_get_texture_ids_count(const whiteout_M2Model* self);
 void whiteout_m2_M2Model_resize_texture_ids(whiteout_M2Model* self, size_t count);
 const uint32_t* whiteout_m2_M2Model_get_texture_ids_data(const whiteout_M2Model* self);
 void whiteout_m2_M2Model_assign_texture_ids(whiteout_M2Model* self, const uint32_t* data, size_t count);
+/* LDV1 */
+int32_t whiteout_m2_M2Model_has_lodProfile(const whiteout_M2Model* self);
+/* Borrowed; NULL when empty. */
+whiteout_M2LodProfile* whiteout_m2_M2Model_get_lodProfile(whiteout_M2Model* self);
+/* Copies `value` in; NULL empties it. */
+void whiteout_m2_M2Model_set_lodProfile(whiteout_M2Model* self, const whiteout_M2LodProfile* value);
+void whiteout_m2_M2Model_reset_lodProfile(whiteout_M2Model* self);
+/* TXAC */
+size_t whiteout_m2_M2Model_get_textureCombinerHints_count(const whiteout_M2Model* self);
+void whiteout_m2_M2Model_resize_textureCombinerHints(whiteout_M2Model* self, size_t count);
+const uint8_t* whiteout_m2_M2Model_get_textureCombinerHints_data(const whiteout_M2Model* self);
+void whiteout_m2_M2Model_assign_textureCombinerHints(whiteout_M2Model* self, const uint8_t* data, size_t count);
 /* PABC */
 size_t whiteout_m2_M2Model_get_parentSequenceReplacements_count(const whiteout_M2Model* self);
 void whiteout_m2_M2Model_resize_parentSequenceReplacements(whiteout_M2Model* self, size_t count);
@@ -1695,10 +1785,29 @@ size_t whiteout_m2_M2Model_get_geometryParticleModelIds_count(const whiteout_M2M
 void whiteout_m2_M2Model_resize_geometryParticleModelIds(whiteout_M2Model* self, size_t count);
 const uint32_t* whiteout_m2_M2Model_get_geometryParticleModelIds_data(const whiteout_M2Model* self);
 void whiteout_m2_M2Model_assign_geometryParticleModelIds(whiteout_M2Model* self, const uint32_t* data, size_t count);
+/* WFV3 */
+int32_t whiteout_m2_M2Model_has_waterData(const whiteout_M2Model* self);
+/* Borrowed; NULL when empty. */
+whiteout_M2WaterfallData* whiteout_m2_M2Model_get_waterData(whiteout_M2Model* self);
+/* Copies `value` in; NULL empties it. */
+void whiteout_m2_M2Model_set_waterData(whiteout_M2Model* self, const whiteout_M2WaterfallData* value);
+void whiteout_m2_M2Model_reset_waterData(whiteout_M2Model* self);
 /* PGD1 */
 size_t whiteout_m2_M2Model_get_particleGeosets_count(const whiteout_M2Model* self);
 void whiteout_m2_M2Model_resize_particleGeosets(whiteout_M2Model* self, size_t count);
 whiteout_M2ParticleGeosetData* whiteout_m2_M2Model_get_particleGeosets_at(whiteout_M2Model* self, size_t index);
+/* PFDC, or a `.phys` sibling */
+int32_t whiteout_m2_M2Model_has_physics(const whiteout_M2Model* self);
+/* Borrowed; NULL when empty. */
+whiteout_M2PhysicsData* whiteout_m2_M2Model_get_physics(whiteout_M2Model* self);
+/* Copies `value` in; NULL empties it. */
+void whiteout_m2_M2Model_set_physics(whiteout_M2Model* self, const whiteout_M2PhysicsData* value);
+void whiteout_m2_M2Model_reset_physics(whiteout_M2Model* self);
+int32_t whiteout_m2_M2Model_has_physicsFileId(const whiteout_M2Model* self);
+/* 0 when empty. */
+uint32_t whiteout_m2_M2Model_get_physicsFileId(const whiteout_M2Model* self);
+void whiteout_m2_M2Model_set_physicsFileId(whiteout_M2Model* self, uint32_t value);
+void whiteout_m2_M2Model_reset_physicsFileId(whiteout_M2Model* self);
 /* One entry per customization choice, in BFID order — see bone_file.h. */
 size_t whiteout_m2_M2Model_get_boneOverrides_count(const whiteout_M2Model* self);
 void whiteout_m2_M2Model_resize_boneOverrides(whiteout_M2Model* self, size_t count);
@@ -1729,6 +1838,13 @@ size_t whiteout_m2_M2Model_get_animFrameData_count(const whiteout_M2Model* self)
 void whiteout_m2_M2Model_resize_animFrameData(whiteout_M2Model* self, size_t count);
 const uint8_t* whiteout_m2_M2Model_get_animFrameData_data(const whiteout_M2Model* self);
 void whiteout_m2_M2Model_assign_animFrameData(whiteout_M2Model* self, const uint8_t* data, size_t count);
+/* PCOL */
+int32_t whiteout_m2_M2Model_has_physicsCollision(const whiteout_M2Model* self);
+/* Borrowed; NULL when empty. */
+whiteout_M2PhysicsCollision* whiteout_m2_M2Model_get_physicsCollision(whiteout_M2Model* self);
+/* Copies `value` in; NULL empties it. */
+void whiteout_m2_M2Model_set_physicsCollision(whiteout_M2Model* self, const whiteout_M2PhysicsCollision* value);
+void whiteout_m2_M2Model_reset_physicsCollision(whiteout_M2Model* self);
 /* DPIV (32 B per record) */
 size_t whiteout_m2_M2Model_get_dpivData_count(const whiteout_M2Model* self);
 void whiteout_m2_M2Model_resize_dpivData(whiteout_M2Model* self, size_t count);
@@ -1752,6 +1868,8 @@ struct whiteout_M2Model* whiteout_m2_M2Parser_parse_cascFs_buffer(whiteout_M2Par
 /* The @p fs passed to parse() has to outlive the returned Model, because the deferred reads go back through it. */
 void whiteout_m2_M2Parser_setLazyAnimations(whiteout_M2Parser* self, int32_t enable);
 int32_t whiteout_m2_M2Parser_hasIssues(const whiteout_M2Parser* self);
+/* Whether the last parse produced no usable model: the data could not be read or is not an `.m2`. Issues alone are warnings; this is the failure. */
+int32_t whiteout_m2_M2Parser_lastParseFailed(const whiteout_M2Parser* self);
 size_t whiteout_m2_M2Parser_getIssues_count(const whiteout_M2Parser* self);
 whiteout_CString whiteout_m2_M2Parser_getIssues_at(const whiteout_M2Parser* self, size_t index);
 
@@ -1760,6 +1878,8 @@ whiteout_CString whiteout_m2_M2Parser_getIssues_at(const whiteout_M2Parser* self
 whiteout_M2WriteOptions* whiteout_m2_M2WriteOptions_new(void);
 void whiteout_m2_M2WriteOptions_delete(whiteout_M2WriteOptions* self);
 
+int32_t whiteout_m2_M2WriteOptions_get_format(const whiteout_M2WriteOptions* self);
+void whiteout_m2_M2WriteOptions_set_format(whiteout_M2WriteOptions* self, int32_t value);
 uint32_t whiteout_m2_M2WriteOptions_get_m2Version(const whiteout_M2WriteOptions* self);
 void whiteout_m2_M2WriteOptions_set_m2Version(whiteout_M2WriteOptions* self, uint32_t value);
 int32_t whiteout_m2_M2WriteOptions_get_emitSkeleton(const whiteout_M2WriteOptions* self);
@@ -1776,6 +1896,91 @@ size_t whiteout_m2_M2SerializeResult_get_m2Data_count(const whiteout_M2Serialize
 void whiteout_m2_M2SerializeResult_resize_m2Data(whiteout_M2SerializeResult* self, size_t count);
 const uint8_t* whiteout_m2_M2SerializeResult_get_m2Data_data(const whiteout_M2SerializeResult* self);
 void whiteout_m2_M2SerializeResult_assign_m2Data(whiteout_M2SerializeResult* self, const uint8_t* data, size_t count);
+size_t whiteout_m2_M2SerializeResult_get_skinData_count(const whiteout_M2SerializeResult* self);
+void whiteout_m2_M2SerializeResult_resize_skinData(whiteout_M2SerializeResult* self, size_t count);
+whiteout_M2SerializeResultSkinFileEntry* whiteout_m2_M2SerializeResult_get_skinData_at(whiteout_M2SerializeResult* self, size_t index);
+size_t whiteout_m2_M2SerializeResult_get_skinlodData_count(const whiteout_M2SerializeResult* self);
+void whiteout_m2_M2SerializeResult_resize_skinlodData(whiteout_M2SerializeResult* self, size_t count);
+whiteout_M2SerializeResultSkinFileEntry* whiteout_m2_M2SerializeResult_get_skinlodData_at(whiteout_M2SerializeResult* self, size_t index);
+int32_t whiteout_m2_M2SerializeResult_has_skeletonData(const whiteout_M2SerializeResult* self);
+/* Borrowed; NULL when empty. */
+whiteout_M2SerializeResultSkeletonFileEntry* whiteout_m2_M2SerializeResult_get_skeletonData(whiteout_M2SerializeResult* self);
+/* Copies `value` in; NULL empties it. */
+void whiteout_m2_M2SerializeResult_set_skeletonData(whiteout_M2SerializeResult* self, const whiteout_M2SerializeResultSkeletonFileEntry* value);
+void whiteout_m2_M2SerializeResult_reset_skeletonData(whiteout_M2SerializeResult* self);
+int32_t whiteout_m2_M2SerializeResult_has_physicsData(const whiteout_M2SerializeResult* self);
+/* Borrowed; NULL when empty. */
+whiteout_M2SerializeResultPhysicsFileEntry* whiteout_m2_M2SerializeResult_get_physicsData(whiteout_M2SerializeResult* self);
+/* Copies `value` in; NULL empties it. */
+void whiteout_m2_M2SerializeResult_set_physicsData(whiteout_M2SerializeResult* self, const whiteout_M2SerializeResultPhysicsFileEntry* value);
+void whiteout_m2_M2SerializeResult_reset_physicsData(whiteout_M2SerializeResult* self);
+size_t whiteout_m2_M2SerializeResult_get_animData_count(const whiteout_M2SerializeResult* self);
+void whiteout_m2_M2SerializeResult_resize_animData(whiteout_M2SerializeResult* self, size_t count);
+whiteout_M2SerializeResultAnimDataEntry* whiteout_m2_M2SerializeResult_get_animData_at(whiteout_M2SerializeResult* self, size_t index);
+
+/* ── M2SerializeResultSkinFileEntry ─────────────────────────────────────────────── */
+
+/* A `.skin` (or LOD `.skin`) file the model names by file data id. */
+whiteout_M2SerializeResultSkinFileEntry* whiteout_m2_M2SerializeResultSkinFileEntry_new(void);
+void whiteout_m2_M2SerializeResultSkinFileEntry_delete(whiteout_M2SerializeResultSkinFileEntry* self);
+
+uint32_t whiteout_m2_M2SerializeResultSkinFileEntry_get_fileDataId(const whiteout_M2SerializeResultSkinFileEntry* self);
+void whiteout_m2_M2SerializeResultSkinFileEntry_set_fileDataId(whiteout_M2SerializeResultSkinFileEntry* self, uint32_t value);
+size_t whiteout_m2_M2SerializeResultSkinFileEntry_get_data_count(const whiteout_M2SerializeResultSkinFileEntry* self);
+void whiteout_m2_M2SerializeResultSkinFileEntry_resize_data(whiteout_M2SerializeResultSkinFileEntry* self, size_t count);
+const uint8_t* whiteout_m2_M2SerializeResultSkinFileEntry_get_data_data(const whiteout_M2SerializeResultSkinFileEntry* self);
+void whiteout_m2_M2SerializeResultSkinFileEntry_assign_data(whiteout_M2SerializeResultSkinFileEntry* self, const uint8_t* data, size_t count);
+uint64_t whiteout_m2_M2SerializeResultSkinFileEntry_get_pathOffset(const whiteout_M2SerializeResultSkinFileEntry* self);
+void whiteout_m2_M2SerializeResultSkinFileEntry_set_pathOffset(whiteout_M2SerializeResultSkinFileEntry* self, uint64_t value);
+
+/* ── M2SerializeResultSkeletonFileEntry ─────────────────────────────────────────────── */
+
+/* The `.skel` file the model names by file data id. */
+whiteout_M2SerializeResultSkeletonFileEntry* whiteout_m2_M2SerializeResultSkeletonFileEntry_new(void);
+void whiteout_m2_M2SerializeResultSkeletonFileEntry_delete(whiteout_M2SerializeResultSkeletonFileEntry* self);
+
+uint32_t whiteout_m2_M2SerializeResultSkeletonFileEntry_get_fileDataId(const whiteout_M2SerializeResultSkeletonFileEntry* self);
+void whiteout_m2_M2SerializeResultSkeletonFileEntry_set_fileDataId(whiteout_M2SerializeResultSkeletonFileEntry* self, uint32_t value);
+size_t whiteout_m2_M2SerializeResultSkeletonFileEntry_get_data_count(const whiteout_M2SerializeResultSkeletonFileEntry* self);
+void whiteout_m2_M2SerializeResultSkeletonFileEntry_resize_data(whiteout_M2SerializeResultSkeletonFileEntry* self, size_t count);
+const uint8_t* whiteout_m2_M2SerializeResultSkeletonFileEntry_get_data_data(const whiteout_M2SerializeResultSkeletonFileEntry* self);
+void whiteout_m2_M2SerializeResultSkeletonFileEntry_assign_data(whiteout_M2SerializeResultSkeletonFileEntry* self, const uint8_t* data, size_t count);
+uint64_t whiteout_m2_M2SerializeResultSkeletonFileEntry_get_pathOffset(const whiteout_M2SerializeResultSkeletonFileEntry* self);
+void whiteout_m2_M2SerializeResultSkeletonFileEntry_set_pathOffset(whiteout_M2SerializeResultSkeletonFileEntry* self, uint64_t value);
+
+/* ── M2SerializeResultAnimDataEntry ─────────────────────────────────────────────── */
+
+/* An external `.anim` file: one sequence's keys, named by file data id. */
+whiteout_M2SerializeResultAnimDataEntry* whiteout_m2_M2SerializeResultAnimDataEntry_new(void);
+void whiteout_m2_M2SerializeResultAnimDataEntry_delete(whiteout_M2SerializeResultAnimDataEntry* self);
+
+uint16_t whiteout_m2_M2SerializeResultAnimDataEntry_get_animId(const whiteout_M2SerializeResultAnimDataEntry* self);
+void whiteout_m2_M2SerializeResultAnimDataEntry_set_animId(whiteout_M2SerializeResultAnimDataEntry* self, uint16_t value);
+uint16_t whiteout_m2_M2SerializeResultAnimDataEntry_get_subAnimId(const whiteout_M2SerializeResultAnimDataEntry* self);
+void whiteout_m2_M2SerializeResultAnimDataEntry_set_subAnimId(whiteout_M2SerializeResultAnimDataEntry* self, uint16_t value);
+uint32_t whiteout_m2_M2SerializeResultAnimDataEntry_get_fileDataId(const whiteout_M2SerializeResultAnimDataEntry* self);
+void whiteout_m2_M2SerializeResultAnimDataEntry_set_fileDataId(whiteout_M2SerializeResultAnimDataEntry* self, uint32_t value);
+size_t whiteout_m2_M2SerializeResultAnimDataEntry_get_data_count(const whiteout_M2SerializeResultAnimDataEntry* self);
+void whiteout_m2_M2SerializeResultAnimDataEntry_resize_data(whiteout_M2SerializeResultAnimDataEntry* self, size_t count);
+const uint8_t* whiteout_m2_M2SerializeResultAnimDataEntry_get_data_data(const whiteout_M2SerializeResultAnimDataEntry* self);
+void whiteout_m2_M2SerializeResultAnimDataEntry_assign_data(whiteout_M2SerializeResultAnimDataEntry* self, const uint8_t* data, size_t count);
+uint64_t whiteout_m2_M2SerializeResultAnimDataEntry_get_pathOffset(const whiteout_M2SerializeResultAnimDataEntry* self);
+void whiteout_m2_M2SerializeResultAnimDataEntry_set_pathOffset(whiteout_M2SerializeResultAnimDataEntry* self, uint64_t value);
+
+/* ── M2SerializeResultPhysicsFileEntry ─────────────────────────────────────────────── */
+
+/* A `.phys` written as its own file rather than inline: set when the model carries Model::physicsFileId, cleared when it becomes PFDC. */
+whiteout_M2SerializeResultPhysicsFileEntry* whiteout_m2_M2SerializeResultPhysicsFileEntry_new(void);
+void whiteout_m2_M2SerializeResultPhysicsFileEntry_delete(whiteout_M2SerializeResultPhysicsFileEntry* self);
+
+uint32_t whiteout_m2_M2SerializeResultPhysicsFileEntry_get_fileDataId(const whiteout_M2SerializeResultPhysicsFileEntry* self);
+void whiteout_m2_M2SerializeResultPhysicsFileEntry_set_fileDataId(whiteout_M2SerializeResultPhysicsFileEntry* self, uint32_t value);
+size_t whiteout_m2_M2SerializeResultPhysicsFileEntry_get_data_count(const whiteout_M2SerializeResultPhysicsFileEntry* self);
+void whiteout_m2_M2SerializeResultPhysicsFileEntry_resize_data(whiteout_M2SerializeResultPhysicsFileEntry* self, size_t count);
+const uint8_t* whiteout_m2_M2SerializeResultPhysicsFileEntry_get_data_data(const whiteout_M2SerializeResultPhysicsFileEntry* self);
+void whiteout_m2_M2SerializeResultPhysicsFileEntry_assign_data(whiteout_M2SerializeResultPhysicsFileEntry* self, const uint8_t* data, size_t count);
+uint64_t whiteout_m2_M2SerializeResultPhysicsFileEntry_get_pathOffset(const whiteout_M2SerializeResultPhysicsFileEntry* self);
+void whiteout_m2_M2SerializeResultPhysicsFileEntry_set_pathOffset(whiteout_M2SerializeResultPhysicsFileEntry* self, uint64_t value);
 
 /* ── M2Writer ─────────────────────────────────────────────── */
 
@@ -1790,9 +1995,22 @@ int32_t whiteout_m2_M2Writer_hasIssues(const whiteout_M2Writer* self);
 size_t whiteout_m2_M2Writer_getIssues_count(const whiteout_M2Writer* self);
 whiteout_CString whiteout_m2_M2Writer_getIssues_at(const whiteout_M2Writer* self, size_t index);
 
+/* ── M2ParticleAnimationTrackUnorm16 ─────────────────────────────────────────────── */
+
+whiteout_M2ParticleAnimationTrackUnorm16* whiteout_m2_M2ParticleAnimationTrackUnorm16_new(void);
+void whiteout_m2_M2ParticleAnimationTrackUnorm16_delete(whiteout_M2ParticleAnimationTrackUnorm16* self);
+
+size_t whiteout_m2_M2ParticleAnimationTrackUnorm16_get_timestamps_count(const whiteout_M2ParticleAnimationTrackUnorm16* self);
+void whiteout_m2_M2ParticleAnimationTrackUnorm16_resize_timestamps(whiteout_M2ParticleAnimationTrackUnorm16* self, size_t count);
+float whiteout_m2_M2ParticleAnimationTrackUnorm16_get_timestamps_at(const whiteout_M2ParticleAnimationTrackUnorm16* self, size_t index);
+void whiteout_m2_M2ParticleAnimationTrackUnorm16_set_timestamps_at(whiteout_M2ParticleAnimationTrackUnorm16* self, size_t index, float value);
+size_t whiteout_m2_M2ParticleAnimationTrackUnorm16_get_values_count(const whiteout_M2ParticleAnimationTrackUnorm16* self);
+void whiteout_m2_M2ParticleAnimationTrackUnorm16_resize_values(whiteout_M2ParticleAnimationTrackUnorm16* self, size_t count);
+float whiteout_m2_M2ParticleAnimationTrackUnorm16_get_values_at(const whiteout_M2ParticleAnimationTrackUnorm16* self, size_t index);
+void whiteout_m2_M2ParticleAnimationTrackUnorm16_set_values_at(whiteout_M2ParticleAnimationTrackUnorm16* self, size_t index, float value);
+
 /* ── M2AnimationTrackVector3f ─────────────────────────────────────────────── */
 
-/* instantiate=Vector3f;CompatQuaternion;Quaternion;i16;u8;u16;f32;CameraSpline */
 whiteout_M2AnimationTrackVector3f* whiteout_m2_M2AnimationTrackVector3f_new(void);
 void whiteout_m2_M2AnimationTrackVector3f_delete(whiteout_M2AnimationTrackVector3f* self);
 
@@ -1815,7 +2033,6 @@ void whiteout_m2_M2AnimationTrackVector3f_assign_values_inner(whiteout_M2Animati
 
 /* ── M2AnimationTrackM2CompatQuaternion ─────────────────────────────────────────────── */
 
-/* instantiate=Vector3f;CompatQuaternion;Quaternion;i16;u8;u16;f32;CameraSpline */
 whiteout_M2AnimationTrackM2CompatQuaternion* whiteout_m2_M2AnimationTrackM2CompatQuaternion_new(void);
 void whiteout_m2_M2AnimationTrackM2CompatQuaternion_delete(whiteout_M2AnimationTrackM2CompatQuaternion* self);
 
@@ -1837,7 +2054,6 @@ whiteout_M2CompatQuaternion* whiteout_m2_M2AnimationTrackM2CompatQuaternion_get_
 
 /* ── M2AnimationTrackI16 ─────────────────────────────────────────────── */
 
-/* instantiate=Vector3f;CompatQuaternion;Quaternion;i16;u8;u16;f32;CameraSpline */
 whiteout_M2AnimationTrackI16* whiteout_m2_M2AnimationTrackI16_new(void);
 void whiteout_m2_M2AnimationTrackI16_delete(whiteout_M2AnimationTrackI16* self);
 
@@ -1860,7 +2076,6 @@ void whiteout_m2_M2AnimationTrackI16_assign_values_inner(whiteout_M2AnimationTra
 
 /* ── M2AnimationTrackQuaternion ─────────────────────────────────────────────── */
 
-/* instantiate=Vector3f;CompatQuaternion;Quaternion;i16;u8;u16;f32;CameraSpline */
 whiteout_M2AnimationTrackQuaternion* whiteout_m2_M2AnimationTrackQuaternion_new(void);
 void whiteout_m2_M2AnimationTrackQuaternion_delete(whiteout_M2AnimationTrackQuaternion* self);
 
@@ -1883,7 +2098,6 @@ void whiteout_m2_M2AnimationTrackQuaternion_assign_values_inner(whiteout_M2Anima
 
 /* ── M2AnimationTrackF32 ─────────────────────────────────────────────── */
 
-/* instantiate=Vector3f;CompatQuaternion;Quaternion;i16;u8;u16;f32;CameraSpline */
 whiteout_M2AnimationTrackF32* whiteout_m2_M2AnimationTrackF32_new(void);
 void whiteout_m2_M2AnimationTrackF32_delete(whiteout_M2AnimationTrackF32* self);
 
@@ -1906,7 +2120,6 @@ void whiteout_m2_M2AnimationTrackF32_assign_values_inner(whiteout_M2AnimationTra
 
 /* ── M2AnimationTrackU8 ─────────────────────────────────────────────── */
 
-/* instantiate=Vector3f;CompatQuaternion;Quaternion;i16;u8;u16;f32;CameraSpline */
 whiteout_M2AnimationTrackU8* whiteout_m2_M2AnimationTrackU8_new(void);
 void whiteout_m2_M2AnimationTrackU8_delete(whiteout_M2AnimationTrackU8* self);
 
@@ -1929,7 +2142,6 @@ void whiteout_m2_M2AnimationTrackU8_assign_values_inner(whiteout_M2AnimationTrac
 
 /* ── M2AnimationTrackM2CameraSpline ─────────────────────────────────────────────── */
 
-/* instantiate=Vector3f;CompatQuaternion;Quaternion;i16;u8;u16;f32;CameraSpline */
 whiteout_M2AnimationTrackM2CameraSpline* whiteout_m2_M2AnimationTrackM2CameraSpline_new(void);
 void whiteout_m2_M2AnimationTrackM2CameraSpline_delete(whiteout_M2AnimationTrackM2CameraSpline* self);
 
@@ -1951,7 +2163,6 @@ whiteout_M2CameraSpline* whiteout_m2_M2AnimationTrackM2CameraSpline_get_values_a
 
 /* ── M2AnimationTrackU16 ─────────────────────────────────────────────── */
 
-/* instantiate=Vector3f;CompatQuaternion;Quaternion;i16;u8;u16;f32;CameraSpline */
 whiteout_M2AnimationTrackU16* whiteout_m2_M2AnimationTrackU16_new(void);
 void whiteout_m2_M2AnimationTrackU16_delete(whiteout_M2AnimationTrackU16* self);
 
@@ -1977,6 +2188,10 @@ void whiteout_m2_M2AnimationTrackU16_assign_values_inner(whiteout_M2AnimationTra
 whiteout_M2ParticleAnimationTrackVector3f* whiteout_m2_M2ParticleAnimationTrackVector3f_new(void);
 void whiteout_m2_M2ParticleAnimationTrackVector3f_delete(whiteout_M2ParticleAnimationTrackVector3f* self);
 
+size_t whiteout_m2_M2ParticleAnimationTrackVector3f_get_timestamps_count(const whiteout_M2ParticleAnimationTrackVector3f* self);
+void whiteout_m2_M2ParticleAnimationTrackVector3f_resize_timestamps(whiteout_M2ParticleAnimationTrackVector3f* self, size_t count);
+float whiteout_m2_M2ParticleAnimationTrackVector3f_get_timestamps_at(const whiteout_M2ParticleAnimationTrackVector3f* self, size_t index);
+void whiteout_m2_M2ParticleAnimationTrackVector3f_set_timestamps_at(whiteout_M2ParticleAnimationTrackVector3f* self, size_t index, float value);
 size_t whiteout_m2_M2ParticleAnimationTrackVector3f_get_values_count(const whiteout_M2ParticleAnimationTrackVector3f* self);
 void whiteout_m2_M2ParticleAnimationTrackVector3f_resize_values(whiteout_M2ParticleAnimationTrackVector3f* self, size_t count);
 const float* whiteout_m2_M2ParticleAnimationTrackVector3f_get_values_data(const whiteout_M2ParticleAnimationTrackVector3f* self);
@@ -1987,6 +2202,10 @@ void whiteout_m2_M2ParticleAnimationTrackVector3f_assign_values(whiteout_M2Parti
 whiteout_M2ParticleAnimationTrackVector2f* whiteout_m2_M2ParticleAnimationTrackVector2f_new(void);
 void whiteout_m2_M2ParticleAnimationTrackVector2f_delete(whiteout_M2ParticleAnimationTrackVector2f* self);
 
+size_t whiteout_m2_M2ParticleAnimationTrackVector2f_get_timestamps_count(const whiteout_M2ParticleAnimationTrackVector2f* self);
+void whiteout_m2_M2ParticleAnimationTrackVector2f_resize_timestamps(whiteout_M2ParticleAnimationTrackVector2f* self, size_t count);
+float whiteout_m2_M2ParticleAnimationTrackVector2f_get_timestamps_at(const whiteout_M2ParticleAnimationTrackVector2f* self, size_t index);
+void whiteout_m2_M2ParticleAnimationTrackVector2f_set_timestamps_at(whiteout_M2ParticleAnimationTrackVector2f* self, size_t index, float value);
 size_t whiteout_m2_M2ParticleAnimationTrackVector2f_get_values_count(const whiteout_M2ParticleAnimationTrackVector2f* self);
 void whiteout_m2_M2ParticleAnimationTrackVector2f_resize_values(whiteout_M2ParticleAnimationTrackVector2f* self, size_t count);
 const float* whiteout_m2_M2ParticleAnimationTrackVector2f_get_values_data(const whiteout_M2ParticleAnimationTrackVector2f* self);

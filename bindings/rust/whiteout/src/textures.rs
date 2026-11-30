@@ -13,188 +13,245 @@ use crate::support::{BorrowedSlice, Bytes};
 /// GPU pixel / block-compression format.
 ///
 /// Uncompressed formats store one pixel per "block"; BCn formats store a 4×4 pixel tile per block.
-#[repr(i32)]
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum PixelFormat {
+/// Open: a value this version does not name is kept as it is, not an error.
+#[repr(transparent)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub struct PixelFormat(pub i32);
+
+impl PixelFormat {
     /// 8-bit single channel (1 byte per pixel).
-    R8 = 0,
+    pub const R8: Self = Self(0);
     /// 16-bit single channel UNORM (2 bytes per pixel).
-    R16 = 1,
+    pub const R16: Self = Self(1);
     /// Single-precision single channel (4 bytes per pixel).
-    R32F = 2,
+    pub const R32F: Self = Self(2);
     /// 8-bit dual channel (2 bytes per pixel).
-    RG8 = 3,
+    pub const RG8: Self = Self(3);
     /// 16-bit dual channel UNORM (4 bytes per pixel).
-    RG16 = 4,
+    pub const RG16: Self = Self(4);
     /// Single-precision dual channel (8 bytes per pixel).
-    RG32F = 5,
+    pub const RG32F: Self = Self(5);
     /// 8-bit RGBA (4 bytes per pixel).
-    RGBA8 = 6,
+    pub const RGBA8: Self = Self(6);
     /// 16-bit RGBA UNORM (8 bytes per pixel).
-    RGBA16 = 7,
+    pub const RGBA16: Self = Self(7);
     /// Single-precision RGBA (16 bytes per pixel).
-    RGBA32F = 8,
+    pub const RGBA32F: Self = Self(8);
     /// Half-precision single channel (2 bytes per pixel).
-    R16F = 9,
+    pub const R16F: Self = Self(9);
     /// Half-precision dual channel (4 bytes per pixel).
-    RG16F = 10,
+    pub const RG16F: Self = Self(10);
     /// Half-precision RGBA (8 bytes per pixel).
-    RGBA16F = 11,
+    pub const RGBA16F: Self = Self(11);
     /// DXT1 – 8 bytes per 4×4 block (RGB + optional 1-bit alpha).
-    BC1 = 12,
+    pub const BC1: Self = Self(12);
     /// DXT3 – 16 bytes per 4×4 block (explicit 4-bit alpha).
-    BC2 = 13,
+    pub const BC2: Self = Self(13);
     /// DXT5 – 16 bytes per 4×4 block (interpolated alpha).
-    BC3 = 14,
+    pub const BC3: Self = Self(14);
     /// Single-channel – 8 bytes per 4×4 block.
-    BC4 = 15,
+    pub const BC4: Self = Self(15);
     /// Dual-channel – 16 bytes per 4×4 block.
-    BC5 = 16,
+    pub const BC5: Self = Self(16);
     /// HDR RGB – 16 bytes per 4×4 block (half-float output).
-    BC6H = 17,
+    pub const BC6H: Self = Self(17);
     /// High-quality RGBA – 16 bytes per 4×4 block.
-    BC7 = 18,
+    pub const BC7: Self = Self(18);
+
+    /// The constant's name, or `None` for a value this version does not name.
+    pub const fn name(self) -> Option<&'static str> {
+        match self.0 {
+            0 => Some("R8"),
+            1 => Some("R16"),
+            2 => Some("R32F"),
+            3 => Some("RG8"),
+            4 => Some("RG16"),
+            5 => Some("RG32F"),
+            6 => Some("RGBA8"),
+            7 => Some("RGBA16"),
+            8 => Some("RGBA32F"),
+            9 => Some("R16F"),
+            10 => Some("RG16F"),
+            11 => Some("RGBA16F"),
+            12 => Some("BC1"),
+            13 => Some("BC2"),
+            14 => Some("BC3"),
+            15 => Some("BC4"),
+            16 => Some("BC5"),
+            17 => Some("BC6H"),
+            18 => Some("BC7"),
+            _ => None,
+        }
+    }
 }
 
-impl TryFrom<i32> for PixelFormat {
-    type Error = crate::Error;
-    fn try_from(v: i32) -> Result<Self, crate::Error> {
-        match v {
-            0 => Ok(PixelFormat::R8),
-            1 => Ok(PixelFormat::R16),
-            2 => Ok(PixelFormat::R32F),
-            3 => Ok(PixelFormat::RG8),
-            4 => Ok(PixelFormat::RG16),
-            5 => Ok(PixelFormat::RG32F),
-            6 => Ok(PixelFormat::RGBA8),
-            7 => Ok(PixelFormat::RGBA16),
-            8 => Ok(PixelFormat::RGBA32F),
-            9 => Ok(PixelFormat::R16F),
-            10 => Ok(PixelFormat::RG16F),
-            11 => Ok(PixelFormat::RGBA16F),
-            12 => Ok(PixelFormat::BC1),
-            13 => Ok(PixelFormat::BC2),
-            14 => Ok(PixelFormat::BC3),
-            15 => Ok(PixelFormat::BC4),
-            16 => Ok(PixelFormat::BC5),
-            17 => Ok(PixelFormat::BC6H),
-            18 => Ok(PixelFormat::BC7),
-            other => Err(crate::Error::UnknownEnum {
-                name: "PixelFormat",
-                value: other,
-            }),
+impl core::fmt::Debug for PixelFormat {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self.name() {
+            Some(n) => write!(f, "PixelFormat::{n}"),
+            None => write!(f, "PixelFormat({})", self.0),
         }
+    }
+}
+
+impl From<i32> for PixelFormat {
+    fn from(v: i32) -> Self {
+        Self(v)
+    }
+}
+
+impl From<PixelFormat> for i32 {
+    fn from(v: PixelFormat) -> i32 {
+        v.0
     }
 }
 
 /// Semantic role of a texture in a material.
-#[repr(i32)]
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum TextureKind {
-    /// Unknown or application-specific usage.
-    Other = 0,
-    /// Diffuse / base colour (legacy).
-    Diffuse = 1,
-    /// Tangent-space normal map.
-    Normal = 2,
-    /// Specular intensity / colour.
-    Specular = 3,
-    /// ORM packed texture (R=AO, G=Roughness, B=Metalness, A=Unused).
-    ORM = 4,
-    /// PBR base colour (albedo).
-    Albedo = 5,
-    /// Roughness (single channel).
-    Roughness = 6,
-    /// Metalness (single channel).
-    Metalness = 7,
-    /// Ambient occlusion (single channel).
-    AmbientOcclusion = 8,
-    /// Gloss / smoothness (single channel).
-    Gloss = 9,
-    /// Emissive colour / intensity.
-    Emissive = 10,
-    /// Opacity / alpha mask (single channel, linear).
-    AlphaMask = 11,
-    /// Hard binary mask (0 or 1); alpha-coverage-preserving filter.
-    BinaryMask = 12,
-    /// Smooth transparency mask; alpha-coverage-preserving, continuous values.
-    TransparencyMask = 13,
-    /// Blend weight mask; alpha-coverage-preserving with soft transitions.
-    BlendMask = 14,
-    /// Lightmap or baked light contribution (HDR colour).
-    Lightmap = 15,
-    /// Environment / reflection map (equirectangular, GGX prefiltered).
-    EnvironmentPBR = 16,
-    /// Environment map (equirectangular, spherical Kaiser-filtered).
-    EnvironmentLegacy = 17,
-    /// Packed multi-channel texture where each channel carries a distinct semantic role.  Use setChannelKind() / channelKind() to assign and query the per-channel kinds.  generateMipmaps() will apply a kind-appropriate filter to every channel independently.
-    Multikind = 18,
-    /// Channel is not used and carries no semantic meaning.  Only valid as a per-channel kind on a Multikind texture (set via setChannelKind()). generateMipmaps() applies a plain box filter to Unused channels.
-    Unused = 19,
-}
+/// Open: a value this version does not name is kept as it is, not an error.
+#[repr(transparent)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub struct TextureKind(pub i32);
 
-impl TryFrom<i32> for TextureKind {
-    type Error = crate::Error;
-    fn try_from(v: i32) -> Result<Self, crate::Error> {
-        match v {
-            0 => Ok(TextureKind::Other),
-            1 => Ok(TextureKind::Diffuse),
-            2 => Ok(TextureKind::Normal),
-            3 => Ok(TextureKind::Specular),
-            4 => Ok(TextureKind::ORM),
-            5 => Ok(TextureKind::Albedo),
-            6 => Ok(TextureKind::Roughness),
-            7 => Ok(TextureKind::Metalness),
-            8 => Ok(TextureKind::AmbientOcclusion),
-            9 => Ok(TextureKind::Gloss),
-            10 => Ok(TextureKind::Emissive),
-            11 => Ok(TextureKind::AlphaMask),
-            12 => Ok(TextureKind::BinaryMask),
-            13 => Ok(TextureKind::TransparencyMask),
-            14 => Ok(TextureKind::BlendMask),
-            15 => Ok(TextureKind::Lightmap),
-            16 => Ok(TextureKind::EnvironmentPBR),
-            17 => Ok(TextureKind::EnvironmentLegacy),
-            18 => Ok(TextureKind::Multikind),
-            19 => Ok(TextureKind::Unused),
-            other => Err(crate::Error::UnknownEnum {
-                name: "TextureKind",
-                value: other,
-            }),
+impl TextureKind {
+    /// Unknown or application-specific usage.
+    pub const OTHER: Self = Self(0);
+    /// Diffuse / base colour (legacy).
+    pub const DIFFUSE: Self = Self(1);
+    /// Tangent-space normal map.
+    pub const NORMAL: Self = Self(2);
+    /// Specular intensity / colour.
+    pub const SPECULAR: Self = Self(3);
+    /// ORM packed texture (R=AO, G=Roughness, B=Metalness, A=Unused).
+    pub const ORM: Self = Self(4);
+    /// PBR base colour (albedo).
+    pub const ALBEDO: Self = Self(5);
+    /// Roughness (single channel).
+    pub const ROUGHNESS: Self = Self(6);
+    /// Metalness (single channel).
+    pub const METALNESS: Self = Self(7);
+    /// Ambient occlusion (single channel).
+    pub const AMBIENT_OCCLUSION: Self = Self(8);
+    /// Gloss / smoothness (single channel).
+    pub const GLOSS: Self = Self(9);
+    /// Emissive colour / intensity.
+    pub const EMISSIVE: Self = Self(10);
+    /// Opacity / alpha mask (single channel, linear).
+    pub const ALPHA_MASK: Self = Self(11);
+    /// Hard binary mask (0 or 1); alpha-coverage-preserving filter.
+    pub const BINARY_MASK: Self = Self(12);
+    /// Smooth transparency mask; alpha-coverage-preserving, continuous values.
+    pub const TRANSPARENCY_MASK: Self = Self(13);
+    /// Blend weight mask; alpha-coverage-preserving with soft transitions.
+    pub const BLEND_MASK: Self = Self(14);
+    /// Lightmap or baked light contribution (HDR colour).
+    pub const LIGHTMAP: Self = Self(15);
+    /// Environment / reflection map (equirectangular, GGX prefiltered).
+    pub const ENVIRONMENT_PBR: Self = Self(16);
+    /// Environment map (equirectangular, spherical Kaiser-filtered).
+    pub const ENVIRONMENT_LEGACY: Self = Self(17);
+    /// Packed multi-channel texture where each channel carries a distinct semantic role.  Use setChannelKind() / channelKind() to assign and query the per-channel kinds.  generateMipmaps() will apply a kind-appropriate filter to every channel independently.
+    pub const MULTIKIND: Self = Self(18);
+    /// Channel is not used and carries no semantic meaning.  Only valid as a per-channel kind on a Multikind texture (set via setChannelKind()). generateMipmaps() applies a plain box filter to Unused channels.
+    pub const UNUSED: Self = Self(19);
+
+    /// The constant's name, or `None` for a value this version does not name.
+    pub const fn name(self) -> Option<&'static str> {
+        match self.0 {
+            0 => Some("OTHER"),
+            1 => Some("DIFFUSE"),
+            2 => Some("NORMAL"),
+            3 => Some("SPECULAR"),
+            4 => Some("ORM"),
+            5 => Some("ALBEDO"),
+            6 => Some("ROUGHNESS"),
+            7 => Some("METALNESS"),
+            8 => Some("AMBIENT_OCCLUSION"),
+            9 => Some("GLOSS"),
+            10 => Some("EMISSIVE"),
+            11 => Some("ALPHA_MASK"),
+            12 => Some("BINARY_MASK"),
+            13 => Some("TRANSPARENCY_MASK"),
+            14 => Some("BLEND_MASK"),
+            15 => Some("LIGHTMAP"),
+            16 => Some("ENVIRONMENT_PBR"),
+            17 => Some("ENVIRONMENT_LEGACY"),
+            18 => Some("MULTIKIND"),
+            19 => Some("UNUSED"),
+            _ => None,
         }
     }
 }
 
-/// Dimensionality / topology of a texture resource.
-#[repr(i32)]
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum TextureType {
-    /// Standard 2D image (1 layer).
-    Texture2D = 0,
-    /// Volume texture (depth > 1, depth halves each mip).
-    Texture3D = 1,
-    /// Cube map (6 square layers, one per face).
-    TextureCube = 2,
-    /// Array of 2D images (arraySize layers).
-    Texture2DArray = 3,
-    /// Array of cube maps (6 × arraySize layers).
-    TextureCubeArray = 4,
+impl core::fmt::Debug for TextureKind {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self.name() {
+            Some(n) => write!(f, "TextureKind::{n}"),
+            None => write!(f, "TextureKind({})", self.0),
+        }
+    }
 }
 
-impl TryFrom<i32> for TextureType {
-    type Error = crate::Error;
-    fn try_from(v: i32) -> Result<Self, crate::Error> {
-        match v {
-            0 => Ok(TextureType::Texture2D),
-            1 => Ok(TextureType::Texture3D),
-            2 => Ok(TextureType::TextureCube),
-            3 => Ok(TextureType::Texture2DArray),
-            4 => Ok(TextureType::TextureCubeArray),
-            other => Err(crate::Error::UnknownEnum {
-                name: "TextureType",
-                value: other,
-            }),
+impl From<i32> for TextureKind {
+    fn from(v: i32) -> Self {
+        Self(v)
+    }
+}
+
+impl From<TextureKind> for i32 {
+    fn from(v: TextureKind) -> i32 {
+        v.0
+    }
+}
+
+/// Dimensionality / topology of a texture resource.
+/// Open: a value this version does not name is kept as it is, not an error.
+#[repr(transparent)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub struct TextureType(pub i32);
+
+impl TextureType {
+    /// Standard 2D image (1 layer).
+    pub const TEXTURE_2D: Self = Self(0);
+    /// Volume texture (depth > 1, depth halves each mip).
+    pub const TEXTURE_3D: Self = Self(1);
+    /// Cube map (6 square layers, one per face).
+    pub const TEXTURE_CUBE: Self = Self(2);
+    /// Array of 2D images (arraySize layers).
+    pub const TEXTURE_2D_ARRAY: Self = Self(3);
+    /// Array of cube maps (6 × arraySize layers).
+    pub const TEXTURE_CUBE_ARRAY: Self = Self(4);
+
+    /// The constant's name, or `None` for a value this version does not name.
+    pub const fn name(self) -> Option<&'static str> {
+        match self.0 {
+            0 => Some("TEXTURE_2D"),
+            1 => Some("TEXTURE_3D"),
+            2 => Some("TEXTURE_CUBE"),
+            3 => Some("TEXTURE_2D_ARRAY"),
+            4 => Some("TEXTURE_CUBE_ARRAY"),
+            _ => None,
         }
+    }
+}
+
+impl core::fmt::Debug for TextureType {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self.name() {
+            Some(n) => write!(f, "TextureType::{n}"),
+            None => write!(f, "TextureType({})", self.0),
+        }
+    }
+}
+
+impl From<i32> for TextureType {
+    fn from(v: i32) -> Self {
+        Self(v)
+    }
+}
+
+impl From<TextureType> for i32 {
+    fn from(v: TextureType) -> i32 {
+        v.0
     }
 }
 
@@ -203,6 +260,7 @@ impl TryFrom<i32> for TextureType {
 /// The numeric value matches the zero-based channel index used by every uncompressed PixelFormat (R=0, G=1, B=2, A=3).
 #[repr(i32)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[non_exhaustive] // a later version may add a value
 pub enum Channel {
     /// Red   (or single-channel value for R* formats).
     R = 0,
@@ -293,109 +351,126 @@ impl core::fmt::Debug for TextureList {
 unsafe impl Send for TextureList {}
 
 /// Describes a single mip level within a Texture's data buffer.
+#[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct MipLevel {
-    pub(crate) raw: core::ptr::NonNull<ffi::whiteout_MipLevel>,
-}
-
-impl Drop for MipLevel {
-    fn drop(&mut self) {
-        // SAFETY: `raw` came from a native constructor and Drop runs once.
-        unsafe { ffi::whiteout_textures_MipLevel_delete(self.raw.as_ptr()) }
-    }
-}
-
-impl MipLevel {
-    /// # Safety
-    /// `raw` must be a live handle this value takes ownership of.
-    #[allow(dead_code)] // used by whichever methods return this type
-    pub(crate) unsafe fn from_raw(raw: *mut ffi::whiteout_MipLevel) -> Option<Self> {
-        core::ptr::NonNull::new(raw).map(|raw| MipLevel { raw })
-    }
-}
-
-// SAFETY: handles are plain heap pointers with no thread affinity. `Sync`
-// is deliberately NOT implemented — the C++ types make no documented
-// guarantee about concurrent use, and claiming one we haven't verified
-// would be unsound. See `@bind thread_safe` in the plan.
-unsafe impl Send for MipLevel {}
-
-impl core::fmt::Debug for MipLevel {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        f.debug_struct("MipLevel").finish_non_exhaustive()
-    }
-}
-
-impl MipLevel {
-    /// # Panics
-    /// Panics if the native allocation fails.
-    pub fn new() -> Self {
-        // SAFETY: the native constructor returns a live handle; a null here
-        // means the library is unusable.
-        unsafe {
-            let raw = ffi::whiteout_textures_MipLevel_new();
-            Self::from_raw(raw).expect("native MipLevel allocation failed")
-        }
-    }
-
     /// Width of this mip in pixels.
-    pub fn width(&self) -> u32 {
-        // SAFETY: plain scalar read through a live handle.
-        unsafe { ffi::whiteout_textures_MipLevel_get_width(self.raw.as_ptr()) }
-    }
-
-    pub fn set_width(&mut self, value: u32) {
-        // SAFETY: plain scalar write through a live handle.
-        unsafe { ffi::whiteout_textures_MipLevel_set_width(self.raw.as_ptr(), value) }
-    }
-
+    pub width: u32,
     /// Height of this mip in pixels.
-    pub fn height(&self) -> u32 {
-        // SAFETY: plain scalar read through a live handle.
-        unsafe { ffi::whiteout_textures_MipLevel_get_height(self.raw.as_ptr()) }
-    }
-
-    pub fn set_height(&mut self, value: u32) {
-        // SAFETY: plain scalar write through a live handle.
-        unsafe { ffi::whiteout_textures_MipLevel_set_height(self.raw.as_ptr(), value) }
-    }
-
+    pub height: u32,
     /// Depth of this mip (always 1 for 2D / cube textures).
-    pub fn depth(&self) -> u32 {
-        // SAFETY: plain scalar read through a live handle.
-        unsafe { ffi::whiteout_textures_MipLevel_get_depth(self.raw.as_ptr()) }
-    }
-
-    pub fn set_depth(&mut self, value: u32) {
-        // SAFETY: plain scalar write through a live handle.
-        unsafe { ffi::whiteout_textures_MipLevel_set_depth(self.raw.as_ptr(), value) }
-    }
-
+    pub depth: u32,
     /// Byte offset into the Texture data buffer.
-    pub fn offset(&self) -> u64 {
-        // SAFETY: plain scalar read through a live handle.
-        unsafe { ffi::whiteout_textures_MipLevel_get_offset(self.raw.as_ptr()) }
-    }
-
-    pub fn set_offset(&mut self, value: u64) {
-        // SAFETY: plain scalar write through a live handle.
-        unsafe { ffi::whiteout_textures_MipLevel_set_offset(self.raw.as_ptr(), value) }
-    }
-
+    pub offset: u64,
     /// Byte size of this mip's data.
-    pub fn size(&self) -> u64 {
-        // SAFETY: plain scalar read through a live handle.
-        unsafe { ffi::whiteout_textures_MipLevel_get_size(self.raw.as_ptr()) }
-    }
-
-    pub fn set_size(&mut self, value: u64) {
-        // SAFETY: plain scalar write through a live handle.
-        unsafe { ffi::whiteout_textures_MipLevel_set_size(self.raw.as_ptr(), value) }
-    }
+    pub size: u64,
 }
 
 impl Default for MipLevel {
+    /// The C++ default, read from a new native value.
     fn default() -> Self {
-        Self::new()
+        // SAFETY: `_new` returns a live handle, freed by `from_owned`.
+        unsafe { Self::from_owned(ffi::whiteout_textures_MipLevel_new()) }
+            .expect("native MipLevel allocation failed")
+    }
+}
+
+impl MipLevel {
+    /// The C++ default; the same as [`Default::default`].
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// `self` written into a native value and read back: the round-trip
+    /// tests.
+    #[doc(hidden)]
+    pub fn round_trip(&self) -> Self {
+        // SAFETY: a temporary made, read and freed here.
+        unsafe {
+            let h = self.to_native();
+            let v = Self::read(h);
+            Self::free_native(h);
+            v
+        }
+    }
+}
+
+#[allow(dead_code, unused_unsafe, clippy::needless_borrow)]
+impl MipLevel {
+    /// The value of the native `h`, which stays the caller's.
+    ///
+    /// # Safety
+    /// `h` must be a live `whiteout_MipLevel`.
+    pub(crate) unsafe fn read(h: *mut ffi::whiteout_MipLevel) -> Self {
+        unsafe {
+            MipLevel {
+                width: ffi::whiteout_textures_MipLevel_get_width(h),
+                height: ffi::whiteout_textures_MipLevel_get_height(h),
+                depth: ffi::whiteout_textures_MipLevel_get_depth(h),
+                offset: ffi::whiteout_textures_MipLevel_get_offset(h),
+                size: ffi::whiteout_textures_MipLevel_get_size(h),
+            }
+        }
+    }
+
+    /// Writes every field into the native `h`.
+    ///
+    /// # Safety
+    /// `h` must be a live `whiteout_MipLevel`.
+    pub(crate) unsafe fn write(&self, h: *mut ffi::whiteout_MipLevel) {
+        unsafe {
+            ffi::whiteout_textures_MipLevel_set_width(h, self.width);
+            ffi::whiteout_textures_MipLevel_set_height(h, self.height);
+            ffi::whiteout_textures_MipLevel_set_depth(h, self.depth);
+            ffi::whiteout_textures_MipLevel_set_offset(h, self.offset);
+            ffi::whiteout_textures_MipLevel_set_size(h, self.size);
+        }
+    }
+
+    /// A new native value holding `self`, for one call; free it with
+    /// [`Self::free_native`].
+    pub(crate) unsafe fn to_native(&self) -> *mut ffi::whiteout_MipLevel {
+        unsafe {
+            let h = ffi::whiteout_textures_MipLevel_new();
+            self.write(h);
+            h
+        }
+    }
+
+    /// Frees a value made by [`Self::to_native`].
+    ///
+    /// # Safety
+    /// `h` must have come from `to_native` and not been freed.
+    pub(crate) unsafe fn free_native(h: *mut ffi::whiteout_MipLevel) {
+        unsafe { ffi::whiteout_textures_MipLevel_delete(h) }
+    }
+
+    /// Reads a native value the library handed over, and frees it; `None`
+    /// for a null one.
+    ///
+    /// # Safety
+    /// `h` must be null or an owned, live `whiteout_MipLevel`.
+    pub(crate) unsafe fn from_owned(h: *mut ffi::whiteout_MipLevel) -> Option<Self> {
+        if h.is_null() {
+            return None;
+        }
+        unsafe {
+            let v = Self::read(h);
+            ffi::whiteout_textures_MipLevel_delete(h);
+            Some(v)
+        }
+    }
+
+    /// Reads a native value the library still owns; `None` for a null one.
+    ///
+    /// # Safety
+    /// `h` must be null or a live `whiteout_MipLevel`.
+    pub(crate) unsafe fn from_ref(h: *mut ffi::whiteout_MipLevel) -> Option<Self> {
+        if h.is_null() {
+            None
+        } else {
+            unsafe { Some(Self::read(h)) }
+        }
     }
 }
 
@@ -456,22 +531,24 @@ impl Texture {
     ///
     /// Replaces the internal data with the converted result. Equivalent to `*this = copyAsFormat(new_fmt)`.
     ///
-    /// @param new_fmt Target pixel format.
+    /// # Arguments
+    ///
+    /// * `new_fmt` - Target pixel format.
     pub fn convert_to(&mut self, new_fmt: PixelFormat) {
         // SAFETY: handle is live for the duration of the call.
         unsafe {
-            ffi::whiteout_textures_Texture_format(self.raw.as_ptr(), new_fmt as i32);
+            ffi::whiteout_textures_Texture_format(self.raw.as_ptr(), new_fmt.0);
         }
     }
 
-    /// @return The pixel format of the stored data.
+    ///
+    /// Returns the pixel format of the stored data.
     pub fn format(&self) -> PixelFormat {
         // SAFETY: handle is live for the duration of the call.
         unsafe {
-            PixelFormat::try_from(ffi::whiteout_textures_Texture_format_overload2(
+            PixelFormat(ffi::whiteout_textures_Texture_format_overload2(
                 self.raw.as_ptr(),
             ))
-            .expect("unknown enum discriminant from the native library (ABI version skew)")
         }
     }
 
@@ -479,7 +556,12 @@ impl Texture {
     ///
     /// Conversion path: - Same format → plain copy. - BCn → decoded to native format (R8 for BC4, RG8 for BC5, RGBA32F for BC6H, RGBA8 for others), then recurse. - Uncompressed → uncompressed → per-pixel conversion. - Uncompressed → BCn → encode via the appropriate codec.
     ///
-    /// @param new_fmt Target pixel format. @param pool Optional WorkerPool for parallel BCn encode/decode work. Ignored for purely uncompressed-to-uncompressed conversions. @return A new Texture with the converted data.
+    /// # Arguments
+    ///
+    /// * `new_fmt` - Target pixel format.
+    /// * `pool` - Optional WorkerPool for parallel BCn encode/decode work. Ignored for purely uncompressed-to-uncompressed conversions.
+    ///
+    /// Returns a new Texture with the converted data.
     pub fn copy_as_format(
         &self,
         new_fmt: PixelFormat,
@@ -489,7 +571,7 @@ impl Texture {
         unsafe {
             Texture::from_raw(ffi::whiteout_textures_Texture_copyAsFormat(
                 self.raw.as_ptr(),
-                new_fmt as i32,
+                new_fmt.0,
                 pool.map_or(core::ptr::null_mut(), |v| v.as_ptr()),
             ))
         }
@@ -501,31 +583,81 @@ impl Texture {
     ///
     /// Failure conditions (returns false): - The texture uses a BCn block-compressed format. - Either channel is not present in the current pixel format (e.g. Channel::B on an RG8 texture).
     ///
-    /// @param a First channel to swap. @param b Second channel to swap. @return true on success (including when @p a == @p b, which is a no-op), false when the operation is not valid for this texture.
-    pub fn swap_channels(&mut self, a: Channel, b: Channel) -> bool {
-        // SAFETY: handle is live for the duration of the call.
-        unsafe {
-            ffi::whiteout_textures_Texture_swapChannels(self.raw.as_ptr(), a as i32, b as i32) != 0
+    /// # Arguments
+    ///
+    /// * `a` - First channel to swap.
+    /// * `b` - Second channel to swap.
+    ///
+    /// Returns true on success (including when `a` == `b`, which is a no-op), false when the operation is not valid for this texture.
+    ///
+    /// # Errors
+    ///
+    /// [`crate::Error::Native`] when it fails.
+    pub fn swap_channels(&mut self, a: Channel, b: Channel) -> Result<(), crate::Error> {
+        #[allow(clippy::redundant_closure_call)]
+        let __raw = (|| -> bool {
+            // SAFETY: handle is live for the duration of the call.
+            unsafe {
+                ffi::whiteout_textures_Texture_swapChannels(self.raw.as_ptr(), a as i32, b as i32)
+                    != 0
+            }
+        })();
+        if __raw {
+            Ok(())
+        } else {
+            Err({
+                let __issues: Vec<String> = Vec::new();
+                crate::Error::Native(crate::support::failure_message(
+                    "Texture::swap_channels",
+                    String::new(),
+                    &__issues,
+                ))
+            })
         }
     }
 
     /// Invert a single channel in-place across all mip levels and array layers.
     ///
-    /// Each sample value @c v is replaced with @c max_value - v, where @c max_value is the maximum representable value for the channel's underlying type (255 for u8, 65535 for u16, 1.0 for f32).
+    /// Each sample value `v` is replaced with `max_value` - v, where `max_value` is the maximum representable value for the channel's underlying type (255 for u8, 65535 for u16, 1.0 for f32).
     ///
     /// Operates directly on the stored pixel data without any intermediate copy. Supports all uncompressed PixelFormats (R*, RG*, RGBA*).
     ///
     /// Failure conditions (returns false): - The texture uses a BCn block-compressed format. - The requested channel is not present in the current pixel format (e.g. Channel::B on an RG8 texture).
     ///
-    /// @param ch Channel to invert. @return true on success, false when the operation is not valid for this texture.
-    pub fn invert_channel(&mut self, ch: Channel) -> bool {
-        // SAFETY: handle is live for the duration of the call.
-        unsafe { ffi::whiteout_textures_Texture_invertChannel(self.raw.as_ptr(), ch as i32) != 0 }
+    /// # Arguments
+    ///
+    /// * `ch` - Channel to invert.
+    ///
+    /// Returns true on success, false when the operation is not valid for this texture.
+    ///
+    /// # Errors
+    ///
+    /// [`crate::Error::Native`] when it fails.
+    pub fn invert_channel(&mut self, ch: Channel) -> Result<(), crate::Error> {
+        #[allow(clippy::redundant_closure_call)]
+        let __raw = (|| -> bool {
+            // SAFETY: handle is live for the duration of the call.
+            unsafe {
+                ffi::whiteout_textures_Texture_invertChannel(self.raw.as_ptr(), ch as i32) != 0
+            }
+        })();
+        if __raw {
+            Ok(())
+        } else {
+            Err({
+                let __issues: Vec<String> = Vec::new();
+                crate::Error::Native(crate::support::failure_message(
+                    "Texture::invert_channel",
+                    String::new(),
+                    &__issues,
+                ))
+            })
+        }
     }
 
     /// Reconstruct the Z component of a tangent-space normal map in-place.
     ///
-    /// Interprets channels @p a and @p b as the packed X and Y components of a unit normal vector, computes Z = sqrt(max(0, 1 - x² - y²)), and writes the result back to channel @p c.
+    /// Interprets channels `a` and `b` as the packed X and Y components of a unit normal vector, computes Z = sqrt(max(0, 1 - x² - y²)), and writes the result back to channel `c`.
     ///
     /// Channel values are decoded from the UNORM `[0, 1]` storage convention to the signed [-1, 1] range before the computation (i.e. x = 2v - 1), and the reconstructed Z is re-encoded as (z + 1) / 2 before being written. This matches the encoding used by all other normal-map utilities in the library.
     ///
@@ -533,21 +665,46 @@ impl Texture {
     ///
     /// Failure conditions (returns false): - The texture uses a BCn block-compressed format. - Any of the three channel indices is not present in the current pixel format (e.g. Channel::B on an RG8 texture).
     ///
-    /// @param xChannel Channel storing the packed X component (source, read-only). @param yChannel Channel storing the packed Y component (source, read-only). @param zChannel Channel to receive the reconstructed Z component (write target). @return true on success, false when the operation is not valid for this texture.
+    /// # Arguments
+    ///
+    /// * `xChannel` - Channel storing the packed X component (source, read-only).
+    /// * `yChannel` - Channel storing the packed Y component (source, read-only).
+    /// * `zChannel` - Channel to receive the reconstructed Z component (write target).
+    ///
+    /// Returns true on success, false when the operation is not valid for this texture.
+    ///
+    /// # Errors
+    ///
+    /// [`crate::Error::Native`] when it fails.
     pub fn expand_normal(
         &mut self,
         x_channel: Channel,
         y_channel: Channel,
         z_channel: Channel,
-    ) -> bool {
-        // SAFETY: handle is live for the duration of the call.
-        unsafe {
-            ffi::whiteout_textures_Texture_expandNormal(
-                self.raw.as_ptr(),
-                x_channel as i32,
-                y_channel as i32,
-                z_channel as i32,
-            ) != 0
+    ) -> Result<(), crate::Error> {
+        #[allow(clippy::redundant_closure_call)]
+        let __raw = (|| -> bool {
+            // SAFETY: handle is live for the duration of the call.
+            unsafe {
+                ffi::whiteout_textures_Texture_expandNormal(
+                    self.raw.as_ptr(),
+                    x_channel as i32,
+                    y_channel as i32,
+                    z_channel as i32,
+                ) != 0
+            }
+        })();
+        if __raw {
+            Ok(())
+        } else {
+            Err({
+                let __issues: Vec<String> = Vec::new();
+                crate::Error::Native(crate::support::failure_message(
+                    "Texture::expand_normal",
+                    String::new(),
+                    &__issues,
+                ))
+            })
         }
     }
 
@@ -557,11 +714,36 @@ impl Texture {
     ///
     /// Returns false for BCn formats or if the channel index exceeds the format's channel count.
     ///
-    /// @param target Channel to fill. @param value  Value to write (interpreted as `[0, 1]` for integer formats). @return true on success, false when the operation is not valid.
-    pub fn fill_channel(&mut self, target: Channel, value: f32) -> bool {
-        // SAFETY: handle is live for the duration of the call.
-        unsafe {
-            ffi::whiteout_textures_Texture_fillChannel(self.raw.as_ptr(), target as i32, value) != 0
+    /// # Arguments
+    ///
+    /// * `target` - Channel to fill.
+    /// * `value` - Value to write (interpreted as `[0, 1]` for integer formats).
+    ///
+    /// Returns true on success, false when the operation is not valid.
+    ///
+    /// # Errors
+    ///
+    /// [`crate::Error::Native`] when it fails.
+    pub fn fill_channel(&mut self, target: Channel, value: f32) -> Result<(), crate::Error> {
+        #[allow(clippy::redundant_closure_call)]
+        let __raw = (|| -> bool {
+            // SAFETY: handle is live for the duration of the call.
+            unsafe {
+                ffi::whiteout_textures_Texture_fillChannel(self.raw.as_ptr(), target as i32, value)
+                    != 0
+            }
+        })();
+        if __raw {
+            Ok(())
+        } else {
+            Err({
+                let __issues: Vec<String> = Vec::new();
+                crate::Error::Native(crate::support::failure_message(
+                    "Texture::fill_channel",
+                    String::new(),
+                    &__issues,
+                ))
+            })
         }
     }
 
@@ -569,18 +751,40 @@ impl Texture {
     ///
     /// Each requested channel produces a separate Texture with a single-channel format matching the source bit depth (R8, R16, or R32F).  All mip levels and layers are copied.  The returned textures inherit the source's sRGB flag but their kind is set to TextureKind::Other.
     ///
-    /// Returns std::nullopt if the source is BCn-compressed or if any requested channel index exceeds the source channel count.
+    /// Returns `None` if the source is BCn-compressed or if any requested channel index exceeds the source channel count.
     ///
-    /// @param channels Channels to extract (e.g. {Channel::R, Channel::G}). @return One Texture per requested channel, or std::nullopt on failure.
-    pub fn split_channels(&self, channels: &[Channel]) -> Option<TextureList> {
-        // SAFETY: the native side transfers ownership of
-        // the list; null means the operation produced none.
-        unsafe {
-            TextureList::from_raw(ffi::whiteout_textures_Texture_splitChannels(
-                self.raw.as_ptr(),
-                channels.as_ptr() as *const i32,
-                channels.len(),
-            ))
+    /// # Arguments
+    ///
+    /// * `channels` - Channels to extract (e.g. {Channel::R, Channel::G}).
+    ///
+    /// Returns one Texture per requested channel, or `None` on failure.
+    ///
+    /// # Errors
+    ///
+    /// [`crate::Error::Native`] when it fails.
+    pub fn split_channels(&self, channels: &[Channel]) -> Result<TextureList, crate::Error> {
+        #[allow(clippy::redundant_closure_call)]
+        let __raw = (|| -> Option<TextureList> {
+            // SAFETY: the native side transfers ownership of
+            // the list; null means the operation produced none.
+            unsafe {
+                TextureList::from_raw(ffi::whiteout_textures_Texture_splitChannels(
+                    self.raw.as_ptr(),
+                    channels.as_ptr() as *const i32,
+                    channels.len(),
+                ))
+            }
+        })();
+        match __raw {
+            Some(v) => Ok(v),
+            None => Err({
+                let __issues: Vec<String> = Vec::new();
+                crate::Error::Native(crate::support::failure_message(
+                    "Texture::split_channels",
+                    String::new(),
+                    &__issues,
+                ))
+            }),
         }
     }
 
@@ -588,17 +792,43 @@ impl Texture {
     ///
     /// Each source texture is written into the corresponding target channel of a new RGBA-width texture whose bit depth matches the sources (RGBA8, RGBA16, or RGBA32F).  All sources must share the same format, dimensions, mip count, and texture type.  Channels not covered by the input list are zero-filled.
     ///
-    /// @param sources          Single-channel textures to combine. @param targetChannels   Destination channel for each source (same length as @p sources). @return The combined RGBA texture, or std::nullopt on failure.
-    pub fn merge_channels(sources: &[&Texture], target_channels: &[Channel]) -> Option<Texture> {
-        let sources_ptrs: Vec<_> = sources.iter().map(|v| v.raw.as_ptr()).collect();
-        // SAFETY: handle is live for the duration of the call.
-        unsafe {
-            Texture::from_raw(ffi::whiteout_textures_Texture_mergeChannels(
-                sources_ptrs.as_ptr(),
-                sources.len(),
-                target_channels.as_ptr() as *const i32,
-                target_channels.len(),
-            ))
+    /// # Arguments
+    ///
+    /// * `sources` - Single-channel textures to combine.
+    /// * `targetChannels` - Destination channel for each source (same length as `sources`).
+    ///
+    /// Returns the combined RGBA texture, or `None` on failure.
+    ///
+    /// # Errors
+    ///
+    /// [`crate::Error::Native`] when it fails.
+    pub fn merge_channels(
+        sources: &[&Texture],
+        target_channels: &[Channel],
+    ) -> Result<Texture, crate::Error> {
+        #[allow(clippy::redundant_closure_call)]
+        let __raw = (|| -> Option<Texture> {
+            let sources_ptrs: Vec<_> = sources.iter().map(|v| v.raw.as_ptr()).collect();
+            // SAFETY: handle is live for the duration of the call.
+            unsafe {
+                Texture::from_raw(ffi::whiteout_textures_Texture_mergeChannels(
+                    sources_ptrs.as_ptr(),
+                    sources.len(),
+                    target_channels.as_ptr() as *const i32,
+                    target_channels.len(),
+                ))
+            }
+        })();
+        match __raw {
+            Some(v) => Ok(v),
+            None => Err({
+                let __issues: Vec<String> = Vec::new();
+                crate::Error::Native(crate::support::failure_message(
+                    "Texture::merge_channels",
+                    String::new(),
+                    &__issues,
+                ))
+            }),
         }
     }
 
@@ -606,17 +836,39 @@ impl Texture {
     ///
     /// Only supported for textures whose kind() is TextureKind::Normal and whose format is RG8, RG16, RG32F, or BC5. The returned texture keeps the original shape, mip chain, kind, and sRGB flag, but stores data as RGBA8 with Z reconstructed from the packed X/Y normal in R/G.
     ///
-    /// @param pool Optional WorkerPool for parallel BCn decode work when the source texture is compressed. @return Expanded RGBA8 texture, or std::nullopt when unsupported.
+    /// # Arguments
+    ///
+    /// * `pool` - Optional WorkerPool for parallel BCn decode work when the source texture is compressed.
+    ///
+    /// Returns expanded RGBA8 texture, or `None` when unsupported.
+    ///
+    /// # Errors
+    ///
+    /// [`crate::Error::Native`] when it fails.
     pub fn copy_from_normal_to_rgba(
         &self,
         pool: Option<&crate::interfaces::HostWorkerPool>,
-    ) -> Option<Texture> {
-        // SAFETY: handle is live for the duration of the call.
-        unsafe {
-            Texture::from_raw(ffi::whiteout_textures_Texture_copyFromNormalToRGBA(
-                self.raw.as_ptr(),
-                pool.map_or(core::ptr::null_mut(), |v| v.as_ptr()),
-            ))
+    ) -> Result<Texture, crate::Error> {
+        #[allow(clippy::redundant_closure_call)]
+        let __raw = (|| -> Option<Texture> {
+            // SAFETY: handle is live for the duration of the call.
+            unsafe {
+                Texture::from_raw(ffi::whiteout_textures_Texture_copyFromNormalToRGBA(
+                    self.raw.as_ptr(),
+                    pool.map_or(core::ptr::null_mut(), |v| v.as_ptr()),
+                ))
+            }
+        })();
+        match __raw {
+            Some(v) => Ok(v),
+            None => Err({
+                let __issues: Vec<String> = Vec::new();
+                crate::Error::Native(crate::support::failure_message(
+                    "Texture::copy_from_normal_to_rgba",
+                    String::new(),
+                    &__issues,
+                ))
+            }),
         }
     }
 
@@ -628,69 +880,153 @@ impl Texture {
     ///
     /// The texture must use an uncompressed pixel format.  BCn textures should be decompressed first.  No-op if the texture has ≤ 1 mip.
     ///
-    /// @param newMipCount Desired number of mip levels in the output texture. Pass kKeepMipCount (0) to preserve the existing mip count. Must be between 1 and computeMaxMipCount(width, height, depth). When 1, the mip chain is truncated to the base level only and the function returns immediately. @param pool Optional WorkerPool used to parallelize mip generation across mip levels and layers. If null, generation runs on the calling thread. @return std::nullopt on success; std::`optional<std::string>` with error message on failure. No exceptions are thrown.
+    /// # Arguments
+    ///
+    /// * `newMipCount` - Desired number of mip levels in the output texture. Pass kKeepMipCount (0) to preserve the existing mip count. Must be between 1 and computeMaxMipCount(width, height, depth). When 1, the mip chain is truncated to the base level only and the function returns immediately.
+    /// * `pool` - Optional WorkerPool used to parallelize mip generation across mip levels and layers. If null, generation runs on the calling thread.
+    ///
+    /// Returns `None` on success; `Option`<`String`> with error message on failure. No exceptions are thrown.
+    ///
+    /// # Errors
+    ///
+    /// [`crate::Error::Native`] when it fails.
     pub fn generate_mipmaps(
         &mut self,
         new_mip_count: u32,
         pool: Option<&crate::interfaces::HostWorkerPool>,
-    ) -> Option<String> {
-        // SAFETY: handle is live for the duration of the call.
-        unsafe {
-            crate::support::take_string_opt(ffi::whiteout_textures_Texture_generateMipmaps(
-                self.raw.as_ptr(),
-                new_mip_count,
-                pool.map_or(core::ptr::null_mut(), |v| v.as_ptr()),
-            ))
+    ) -> Result<(), crate::Error> {
+        #[allow(clippy::redundant_closure_call)]
+        let __raw = (|| -> Option<String> {
+            // SAFETY: handle is live for the duration of the call.
+            unsafe {
+                crate::support::take_string_opt(ffi::whiteout_textures_Texture_generateMipmaps(
+                    self.raw.as_ptr(),
+                    new_mip_count,
+                    pool.map_or(core::ptr::null_mut(), |v| v.as_ptr()),
+                ))
+            }
+        })();
+        match __raw {
+            None => Ok(()),
+            Some(__message) => Err({
+                let __issues: Vec<String> = Vec::new();
+                crate::Error::Native(crate::support::failure_message(
+                    "Texture::generate_mipmaps",
+                    __message,
+                    &__issues,
+                ))
+            }),
         }
     }
 
-    /// @overload Preserves existing mip count; optional worker pool.
+    ///
+    /// # Errors
+    ///
+    /// [`crate::Error::Native`] when it fails.
     pub fn generate_mipmaps_default(
         &mut self,
         pool: Option<&crate::interfaces::HostWorkerPool>,
-    ) -> Option<String> {
-        // SAFETY: handle is live for the duration of the call.
-        unsafe {
-            crate::support::take_string_opt(ffi::whiteout_textures_Texture_generateMipmaps_pool(
-                self.raw.as_ptr(),
-                pool.map_or(core::ptr::null_mut(), |v| v.as_ptr()),
-            ))
+    ) -> Result<(), crate::Error> {
+        #[allow(clippy::redundant_closure_call)]
+        let __raw = (|| -> Option<String> {
+            // SAFETY: handle is live for the duration of the call.
+            unsafe {
+                crate::support::take_string_opt(
+                    ffi::whiteout_textures_Texture_generateMipmaps_pool(
+                        self.raw.as_ptr(),
+                        pool.map_or(core::ptr::null_mut(), |v| v.as_ptr()),
+                    ),
+                )
+            }
+        })();
+        match __raw {
+            None => Ok(()),
+            Some(__message) => Err({
+                let __issues: Vec<String> = Vec::new();
+                crate::Error::Native(crate::support::failure_message(
+                    "Texture::generate_mipmaps_default",
+                    __message,
+                    &__issues,
+                ))
+            }),
         }
     }
 
     /// Downscale the texture by dropping leading mip levels.
     ///
-    /// Increases the mip count by @p levels (clamped to the maximum), regenerates all mip levels from the base image, then drops the first @p levels mips — effectively halving the resolution @p levels times while preserving the original mip chain length.
+    /// Increases the mip count by `levels` (clamped to the maximum), regenerates all mip levels from the base image, then drops the first `levels` mips — effectively halving the resolution `levels` times while preserving the original mip chain length.
     ///
-    /// The texture must use an uncompressed pixel format (same requirement as generateMipmaps).  Returns an error if @p levels would reduce every dimension to zero.
+    /// The texture must use an uncompressed pixel format (same requirement as generateMipmaps).  Returns an error if `levels` would reduce every dimension to zero.
     ///
-    /// @param levels Number of mip levels to drop (default 1). @param pool   Optional WorkerPool for parallel mip generation. @return std::nullopt on success; error message on failure.
+    /// # Arguments
+    ///
+    /// * `levels` - Number of mip levels to drop (default 1).
+    /// * `pool` - Optional WorkerPool for parallel mip generation.
+    ///
+    /// Returns `None` on success; error message on failure.
+    ///
+    /// # Errors
+    ///
+    /// [`crate::Error::Native`] when it fails.
     pub fn downscale(
         &mut self,
         levels: u32,
         pool: Option<&crate::interfaces::HostWorkerPool>,
-    ) -> Option<String> {
-        // SAFETY: handle is live for the duration of the call.
-        unsafe {
-            crate::support::take_string_opt(ffi::whiteout_textures_Texture_downscale(
-                self.raw.as_ptr(),
-                levels,
-                pool.map_or(core::ptr::null_mut(), |v| v.as_ptr()),
-            ))
+    ) -> Result<(), crate::Error> {
+        #[allow(clippy::redundant_closure_call)]
+        let __raw = (|| -> Option<String> {
+            // SAFETY: handle is live for the duration of the call.
+            unsafe {
+                crate::support::take_string_opt(ffi::whiteout_textures_Texture_downscale(
+                    self.raw.as_ptr(),
+                    levels,
+                    pool.map_or(core::ptr::null_mut(), |v| v.as_ptr()),
+                ))
+            }
+        })();
+        match __raw {
+            None => Ok(()),
+            Some(__message) => Err({
+                let __issues: Vec<String> = Vec::new();
+                crate::Error::Native(crate::support::failure_message(
+                    "Texture::downscale",
+                    __message,
+                    &__issues,
+                ))
+            }),
         }
     }
 
-    /// Create a 2D texture. @param fmt       Pixel format. @param width     Width in pixels. @param height    Height in pixels. @param mipCount Number of mip levels (0 = auto-compute full chain). @return A zero-filled Texture with the requested layout.
+    /// Create a 2D texture.
+    ///
+    /// # Arguments
+    ///
+    /// * `fmt` - Pixel format.
+    /// * `width` - Width in pixels.
+    /// * `height` - Height in pixels.
+    /// * `mipCount` - Number of mip levels (0 = auto-compute full chain).
+    ///
+    /// Returns a zero-filled Texture with the requested layout.
     pub fn create_2d(fmt: PixelFormat, width: u32, height: u32, mip_count: u32) -> Option<Texture> {
         // SAFETY: handle is live for the duration of the call.
         unsafe {
             Texture::from_raw(ffi::whiteout_textures_Texture_create2D(
-                fmt as i32, width, height, mip_count,
+                fmt.0, width, height, mip_count,
             ))
         }
     }
 
-    /// Create a 3D (volume) texture. @param fmt       Pixel format. @param width     Width in pixels. @param height    Height in pixels. @param depth     Depth in slices. @param mipCount Number of mip levels (0 = auto-compute full chain). @return A zero-filled Texture with the requested layout.
+    /// Create a 3D (volume) texture.
+    ///
+    /// # Arguments
+    ///
+    /// * `fmt` - Pixel format.
+    /// * `width` - Width in pixels.
+    /// * `height` - Height in pixels.
+    /// * `depth` - Depth in slices.
+    /// * `mipCount` - Number of mip levels (0 = auto-compute full chain).
+    ///
+    /// Returns a zero-filled Texture with the requested layout.
     pub fn create_3d(
         fmt: PixelFormat,
         width: u32,
@@ -701,22 +1037,40 @@ impl Texture {
         // SAFETY: handle is live for the duration of the call.
         unsafe {
             Texture::from_raw(ffi::whiteout_textures_Texture_create3D(
-                fmt as i32, width, height, depth, mip_count,
+                fmt.0, width, height, depth, mip_count,
             ))
         }
     }
 
-    /// Create a cube-map texture. @param fmt       Pixel format. @param size      Face edge length in pixels (faces are square). @param mipCount Number of mip levels (0 = auto-compute full chain). @return A zero-filled Texture with 6 layers.
+    /// Create a cube-map texture.
+    ///
+    /// # Arguments
+    ///
+    /// * `fmt` - Pixel format.
+    /// * `size` - Face edge length in pixels (faces are square).
+    /// * `mipCount` - Number of mip levels (0 = auto-compute full chain).
+    ///
+    /// Returns a zero-filled Texture with 6 layers.
     pub fn create_cube(fmt: PixelFormat, size: u32, mip_count: u32) -> Option<Texture> {
         // SAFETY: handle is live for the duration of the call.
         unsafe {
             Texture::from_raw(ffi::whiteout_textures_Texture_createCube(
-                fmt as i32, size, mip_count,
+                fmt.0, size, mip_count,
             ))
         }
     }
 
-    /// Create a 2D texture array. @param fmt       Pixel format. @param width     Width in pixels. @param height    Height in pixels. @param arraySize Number of array slices (must be ≥ 1). @param mipCount  Number of mip levels (0 = auto-compute full chain). @return A zero-filled Texture with @p arraySize layers.
+    /// Create a 2D texture array.
+    ///
+    /// # Arguments
+    ///
+    /// * `fmt` - Pixel format.
+    /// * `width` - Width in pixels.
+    /// * `height` - Height in pixels.
+    /// * `arraySize` - Number of array slices (must be ≥ 1).
+    /// * `mipCount` - Number of mip levels (0 = auto-compute full chain).
+    ///
+    /// Returns a zero-filled Texture with `arraySize` layers.
     pub fn create_2d_array(
         fmt: PixelFormat,
         width: u32,
@@ -727,12 +1081,21 @@ impl Texture {
         // SAFETY: handle is live for the duration of the call.
         unsafe {
             Texture::from_raw(ffi::whiteout_textures_Texture_create2DArray(
-                fmt as i32, width, height, array_size, mip_count,
+                fmt.0, width, height, array_size, mip_count,
             ))
         }
     }
 
-    /// Create a cube-map texture array. @param fmt       Pixel format. @param size      Face edge length in pixels (faces are square). @param arraySize Number of cube-map entries in the array (must be ≥ 1). The final layer count is 6 × @p arraySize. @param mipCount  Number of mip levels (0 = auto-compute full chain). @return A zero-filled Texture with 6 × arraySize layers.
+    /// Create a cube-map texture array.
+    ///
+    /// # Arguments
+    ///
+    /// * `fmt` - Pixel format.
+    /// * `size` - Face edge length in pixels (faces are square).
+    /// * `arraySize` - Number of cube-map entries in the array (must be ≥ 1). The final layer count is 6 × `arraySize`.
+    /// * `mipCount` - Number of mip levels (0 = auto-compute full chain).
+    ///
+    /// Returns a zero-filled Texture with 6 × arraySize layers.
     pub fn create_cube_array(
         fmt: PixelFormat,
         size: u32,
@@ -742,76 +1105,87 @@ impl Texture {
         // SAFETY: handle is live for the duration of the call.
         unsafe {
             Texture::from_raw(ffi::whiteout_textures_Texture_createCubeArray(
-                fmt as i32, size, array_size, mip_count,
+                fmt.0, size, array_size, mip_count,
             ))
         }
     }
 
-    /// @return The texture dimensionality / topology.
+    ///
+    /// Returns the texture dimensionality / topology.
     pub fn texture_type(&self) -> TextureType {
         // SAFETY: handle is live for the duration of the call.
-        unsafe {
-            TextureType::try_from(ffi::whiteout_textures_Texture_type(self.raw.as_ptr()))
-                .expect("unknown enum discriminant from the native library (ABI version skew)")
-        }
+        unsafe { TextureType(ffi::whiteout_textures_Texture_type(self.raw.as_ptr())) }
     }
 
-    /// @return The semantic kind of this texture.
+    ///
+    /// Returns the semantic kind of this texture.
     pub fn kind(&self) -> TextureKind {
         // SAFETY: handle is live for the duration of the call.
-        unsafe {
-            TextureKind::try_from(ffi::whiteout_textures_Texture_kind(self.raw.as_ptr()))
-                .expect("unknown enum discriminant from the native library (ABI version skew)")
-        }
+        unsafe { TextureKind(ffi::whiteout_textures_Texture_kind(self.raw.as_ptr())) }
     }
 
-    /// Set the semantic kind of this texture. @note TextureKind::Unused is not valid as a top-level kind; use setChannelKind() on a Multikind texture for per-channel Unused.
+    /// Set the semantic kind of this texture.
+    ///
+    /// TextureKind::Unused is not valid as a top-level kind; use setChannelKind() on a Multikind texture for per-channel Unused.
     pub fn set_kind(&mut self, k: TextureKind) {
         // SAFETY: handle is live for the duration of the call.
         unsafe {
-            ffi::whiteout_textures_Texture_setKind(self.raw.as_ptr(), k as i32);
+            ffi::whiteout_textures_Texture_setKind(self.raw.as_ptr(), k.0);
         }
     }
 
-    /// @return The per-channel kind for channel @p ch.
+    /// Only meaningful when kind() == TextureKind::Multikind. Returns TextureKind::Other by default for all other kinds.
     ///
-    /// Only meaningful when kind() == TextureKind::Multikind. Returns TextureKind::Other by default for all other kinds. @param ch Channel to query (R/G/B/A).
+    /// # Arguments
+    ///
+    /// * `ch` - Channel to query (R/G/B/A).
+    ///
+    /// Returns the per-channel kind for channel `ch`.
     pub fn channel_kind(&self, ch: Channel) -> TextureKind {
         // SAFETY: handle is live for the duration of the call.
         unsafe {
-            TextureKind::try_from(ffi::whiteout_textures_Texture_channelKind(
+            TextureKind(ffi::whiteout_textures_Texture_channelKind(
                 self.raw.as_ptr(),
                 ch as i32,
             ))
-            .expect("unknown enum discriminant from the native library (ABI version skew)")
         }
     }
 
-    /// Set the per-channel kind for channel @p ch.
+    /// Set the per-channel kind for channel `ch`.
     ///
-    /// Only meaningful when kind() == TextureKind::Multikind. TextureKind::Unused is permitted here to mark a channel as unused. @param ch   Channel to configure. @param kind Kind to assign, including TextureKind::Unused.
+    /// Only meaningful when kind() == TextureKind::Multikind. TextureKind::Unused is permitted here to mark a channel as unused.
+    ///
+    /// # Arguments
+    ///
+    /// * `ch` - Channel to configure.
+    /// * `kind` - Kind to assign, including TextureKind::Unused.
     pub fn set_channel_kind(&mut self, ch: Channel, kind: TextureKind) {
         // SAFETY: handle is live for the duration of the call.
         unsafe {
-            ffi::whiteout_textures_Texture_setChannelKind(
-                self.raw.as_ptr(),
-                ch as i32,
-                kind as i32,
-            );
+            ffi::whiteout_textures_Texture_setChannelKind(self.raw.as_ptr(), ch as i32, kind.0);
         }
     }
 
-    /// @return The default fill value for channel @p ch.
+    /// This value is used by consumers (e.g. channel merging, material baking) when the channel carries no source data.  Defaults to 1.0f for all channels.
     ///
-    /// This value is used by consumers (e.g. channel merging, material baking) when the channel carries no source data.  Defaults to 1.0f for all channels. @param ch Channel to query (R/G/B/A).
+    /// # Arguments
+    ///
+    /// * `ch` - Channel to query (R/G/B/A).
+    ///
+    /// Returns the default fill value for channel `ch`.
     pub fn channel_default(&self, ch: Channel) -> f32 {
         // SAFETY: handle is live for the duration of the call.
         unsafe { ffi::whiteout_textures_Texture_channelDefault(self.raw.as_ptr(), ch as i32) }
     }
 
-    /// Set the default fill value for channel @p ch.
+    /// Set the default fill value for channel `ch`.
     ///
-    /// The value is stored as-is (normalised `[0, 1]` float for integer formats, linear scale for f32 formats).  No clamping is applied at storage time. @param ch    Channel to configure (R/G/B/A). @param value Default fill value; 1.0f by convention.
+    /// The value is stored as-is (normalised `[0, 1]` float for integer formats, linear scale for f32 formats).  No clamping is applied at storage time.
+    ///
+    /// # Arguments
+    ///
+    /// * `ch` - Channel to configure (R/G/B/A).
+    /// * `value` - Default fill value; 1.0f by convention.
     pub fn set_channel_default(&mut self, ch: Channel, value: f32) {
         // SAFETY: handle is live for the duration of the call.
         unsafe {
@@ -819,7 +1193,8 @@ impl Texture {
         }
     }
 
-    /// @return True if the texture data is in sRGB colour space.
+    ///
+    /// Returns true if the texture data is in sRGB colour space.
     pub fn is_srgb(&self) -> bool {
         // SAFETY: handle is live for the duration of the call.
         unsafe { ffi::whiteout_textures_Texture_isSrgb(self.raw.as_ptr()) != 0 }
@@ -833,64 +1208,76 @@ impl Texture {
         }
     }
 
-    /// @return Base mip width in pixels.
+    ///
+    /// Returns base mip width in pixels.
     pub fn width(&self) -> u32 {
         // SAFETY: handle is live for the duration of the call.
         unsafe { ffi::whiteout_textures_Texture_width(self.raw.as_ptr()) }
     }
 
-    /// @return Base mip height in pixels.
+    ///
+    /// Returns base mip height in pixels.
     pub fn height(&self) -> u32 {
         // SAFETY: handle is live for the duration of the call.
         unsafe { ffi::whiteout_textures_Texture_height(self.raw.as_ptr()) }
     }
 
-    /// @return Base mip depth (1 for 2D / cube textures).
+    ///
+    /// Returns base mip depth (1 for 2D / cube textures).
     pub fn depth(&self) -> u32 {
         // SAFETY: handle is live for the duration of the call.
         unsafe { ffi::whiteout_textures_Texture_depth(self.raw.as_ptr()) }
     }
 
-    /// @return Number of array layers. - Texture2D / Texture3D: 1. - TextureCube: 6. - Texture2DArray: arraySize(). - TextureCubeArray: 6 × arraySize().
+    ///
+    /// Returns number of array layers. - Texture2D / Texture3D: 1. - TextureCube: 6. - Texture2DArray: arraySize(). - TextureCubeArray: 6 × arraySize().
     pub fn layer_count(&self) -> u32 {
         // SAFETY: handle is live for the duration of the call.
         unsafe { ffi::whiteout_textures_Texture_layerCount(self.raw.as_ptr()) }
     }
 
-    /// @return Number of array slices (1 for non-array textures). For a TextureCubeArray, this is the number of cube-maps in the array (the layer count is 6 × this value).
+    ///
+    /// Returns number of array slices (1 for non-array textures). For a TextureCubeArray, this is the number of cube-maps in the array (the layer count is 6 × this value).
     pub fn array_size(&self) -> u32 {
         // SAFETY: handle is live for the duration of the call.
         unsafe { ffi::whiteout_textures_Texture_arraySize(self.raw.as_ptr()) }
     }
 
-    /// @return Number of mip levels per layer.
+    ///
+    /// Returns number of mip levels per layer.
     pub fn mip_count(&self) -> u32 {
         // SAFETY: handle is live for the duration of the call.
         unsafe { ffi::whiteout_textures_Texture_mipCount(self.raw.as_ptr()) }
     }
 
-    /// Get the mip-level descriptor for a given mip index and layer. @param mip   Mip level index (0 = base). @param layer Array layer index (0 for 2D / 3D textures). @return Reference to the MipLevel struct.
-    pub fn mip_level(&self, mip: u32, layer: u32) -> Option<crate::support::Ref<'_, MipLevel>> {
-        // SAFETY: the native side returns an interior
-        // pointer borrowed from `self`; `Ref` derefs to it
-        // and never frees it.
+    /// Get the mip-level descriptor for a given mip index and layer.
+    ///
+    /// # Arguments
+    ///
+    /// * `mip` - Mip level index (0 = base).
+    /// * `layer` - Array layer index (0 for 2D / 3D textures).
+    ///
+    /// Returns reference to the MipLevel struct.
+    pub fn mip_level(&self, mip: u32, layer: u32) -> Option<MipLevel> {
+        // SAFETY: handle is live for the duration of the call.
         unsafe {
-            core::ptr::NonNull::new(ffi::whiteout_textures_Texture_mipLevel(
+            MipLevel::from_ref(ffi::whiteout_textures_Texture_mipLevel(
                 self.raw.as_ptr(),
                 mip,
                 layer,
             ))
-            .map(|raw| crate::support::Ref::new(MipLevel { raw }))
         }
     }
 
-    /// @return Total byte size of the pixel-data buffer.
+    ///
+    /// Returns total byte size of the pixel-data buffer.
     pub fn data_size(&self) -> u64 {
         // SAFETY: handle is live for the duration of the call.
         unsafe { ffi::whiteout_textures_Texture_dataSize(self.raw.as_ptr()) }
     }
 
-    /// @return Read-only span over the entire pixel-data buffer.
+    ///
+    /// Returns read-only span over the entire pixel-data buffer.
     pub fn data(&self) -> BorrowedSlice<'_> {
         let mut __size: usize = 0;
         // SAFETY: the returned pointer borrows `self`; the
@@ -902,7 +1289,12 @@ impl Texture {
         }
     }
 
-    /// Get a read-only span for a specific mip / layer. @param mip   Mip level index. @param layer Array layer (default 0).
+    /// Get a read-only span for a specific mip / layer.
+    ///
+    /// # Arguments
+    ///
+    /// * `mip` - Mip level index.
+    /// * `layer` - Array layer (default 0).
     pub fn mip_data(&self, mip: u32, layer: u32) -> BorrowedSlice<'_> {
         let mut __size: usize = 0;
         // SAFETY: the returned pointer borrows `self`; the
@@ -916,7 +1308,9 @@ impl Texture {
 
     /// Move the data vector out of the texture (destructive).
     ///
-    /// After this call the texture's dimensions and mip chain are cleared. @return The owned pixel-data buffer.
+    /// After this call the texture's dimensions and mip chain are cleared.
+    ///
+    /// Returns the owned pixel-data buffer.
     pub fn take_data(&mut self) -> Bytes {
         // SAFETY: handle is live for the duration of the call.
         unsafe {
@@ -927,7 +1321,11 @@ impl Texture {
 
     /// Replace the pixel-data buffer.
     ///
-    /// The new buffer must match the existing allocation size. @param new_data Replacement data.
+    /// The new buffer must match the existing allocation size.
+    ///
+    /// # Arguments
+    ///
+    /// * `new_data` - Replacement data.
     pub fn set_data(&mut self, new_data: &[u8]) {
         // SAFETY: handle is live for the duration of the call.
         unsafe {
@@ -1040,25 +1438,56 @@ impl BlpParser {
         }
     }
 
-    /// Parse a BLP file from memory buffer @param buffer Memory buffer containing BLP data @return Parsed texture data, or std::nullopt on failure @throws std::runtime_error If parsing fails in strict mode
-    pub fn parse(&mut self, buffer: &[u8]) -> Option<Texture> {
-        // SAFETY: handle is live for the duration of the call.
-        unsafe {
-            Texture::from_raw(ffi::whiteout_textures_BlpParser_parse(
-                self.raw.as_ptr(),
-                buffer.as_ptr(),
-                buffer.len(),
-            ))
+    /// Parse a BLP file from memory buffer
+    ///
+    /// # Arguments
+    ///
+    /// * `buffer` - Memory buffer containing BLP data
+    ///
+    /// Returns parsed texture data, or `None` on failure
+    ///
+    /// # Errors
+    ///
+    /// [`crate::Error::Parse`] when it fails.
+    pub fn parse(&mut self, buffer: &[u8]) -> Result<Texture, crate::Error> {
+        #[allow(clippy::redundant_closure_call)]
+        let __raw = (|| -> Option<Texture> {
+            // SAFETY: handle is live for the duration of the call.
+            unsafe {
+                Texture::from_raw(ffi::whiteout_textures_BlpParser_parse(
+                    self.raw.as_ptr(),
+                    buffer.as_ptr(),
+                    buffer.len(),
+                ))
+            }
+        })();
+        match __raw {
+            Some(v) => Ok(v),
+            None => Err({
+                let __issues: Vec<String> = self.issues();
+                crate::Error::Parse {
+                    message: crate::support::failure_message(
+                        "BlpParser::parse",
+                        String::new(),
+                        &__issues,
+                    ),
+                    issues: __issues,
+                }
+            }),
         }
     }
 
-    /// Check if parsing encountered any issues @return True if there were warnings or recoverable errors
+    /// Check if parsing encountered any issues
+    ///
+    /// Returns true if there were warnings or recoverable errors
     pub fn has_issues(&self) -> bool {
         // SAFETY: handle is live for the duration of the call.
         unsafe { ffi::whiteout_textures_BlpParser_hasIssues(self.raw.as_ptr()) != 0 }
     }
 
-    /// Get list of issues encountered during parsing @return Vector of issue description strings
+    /// Get list of issues encountered during parsing
+    ///
+    /// Returns vector of issue description strings
     pub fn issues(&self) -> Vec<String> {
         // SAFETY: index stays below the reported count.
         unsafe {
@@ -1088,6 +1517,10 @@ impl Default for BlpParser {
 /// Uses the PImpl (Pointer to Implementation) idiom to hide implementation details.
 pub struct BlpWriter {
     pub(crate) raw: core::ptr::NonNull<ffi::whiteout_BlpWriter>,
+    /// What the native object holds a pointer to (`@bind retains=`),
+    /// dropped after it.
+    #[allow(dead_code)] // held for its drop
+    pub(crate) keep: Vec<Box<dyn core::any::Any + Send>>,
 }
 
 impl Drop for BlpWriter {
@@ -1102,7 +1535,10 @@ impl BlpWriter {
     /// `raw` must be a live handle this value takes ownership of.
     #[allow(dead_code)] // used by whichever methods return this type
     pub(crate) unsafe fn from_raw(raw: *mut ffi::whiteout_BlpWriter) -> Option<Self> {
-        core::ptr::NonNull::new(raw).map(|raw| BlpWriter { raw })
+        core::ptr::NonNull::new(raw).map(|raw| BlpWriter {
+            raw,
+            keep: Vec::new(),
+        })
     }
 }
 
@@ -1130,6 +1566,23 @@ impl BlpWriter {
         }
     }
 
+    /// # Panics
+    /// Panics if the native allocation fails.
+    pub fn new_pool(pool: Option<std::sync::Arc<crate::interfaces::HostWorkerPool>>) -> Self {
+        // SAFETY: the native constructor returns a live handle; a null here
+        // means the library is unusable.
+        unsafe {
+            let raw = ffi::whiteout_textures_BlpWriter_new_pool(
+                pool.as_ref().map_or(core::ptr::null_mut(), |v| v.as_ptr()),
+            );
+            let mut __h = Self::from_raw(raw).expect("native BlpWriter allocation failed");
+            if let Some(v) = pool {
+                __h.keep.push(Box::new(v));
+            }
+            __h
+        }
+    }
+
     /// Write a BLP file to a byte buffer with default options
     pub fn write(&mut self, texture: &Texture) -> Bytes {
         // SAFETY: handle is live for the duration of the call.
@@ -1142,13 +1595,17 @@ impl BlpWriter {
         }
     }
 
-    /// Check if writing encountered any issues @return True if there were warnings or recoverable errors
+    /// Check if writing encountered any issues
+    ///
+    /// Returns true if there were warnings or recoverable errors
     pub fn has_issues(&self) -> bool {
         // SAFETY: handle is live for the duration of the call.
         unsafe { ffi::whiteout_textures_BlpWriter_hasIssues(self.raw.as_ptr()) != 0 }
     }
 
-    /// Get list of issues encountered during writing @return Vector of issue description strings
+    /// Get list of issues encountered during writing
+    ///
+    /// Returns vector of issue description strings
     pub fn issues(&self) -> Vec<String> {
         // SAFETY: index stays below the reported count.
         unsafe {
@@ -1172,131 +1629,134 @@ impl Default for BlpWriter {
 }
 
 /// Per-frame metadata for an animated PNG (APNG).
+#[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct PngApngFrameInfo {
-    pub(crate) raw: core::ptr::NonNull<ffi::whiteout_PngApngFrameInfo>,
-}
-
-impl Drop for PngApngFrameInfo {
-    fn drop(&mut self) {
-        // SAFETY: `raw` came from a native constructor and Drop runs once.
-        unsafe { ffi::whiteout_textures_PngApngFrameInfo_delete(self.raw.as_ptr()) }
-    }
-}
-
-impl PngApngFrameInfo {
-    /// # Safety
-    /// `raw` must be a live handle this value takes ownership of.
-    #[allow(dead_code)] // used by whichever methods return this type
-    pub(crate) unsafe fn from_raw(raw: *mut ffi::whiteout_PngApngFrameInfo) -> Option<Self> {
-        core::ptr::NonNull::new(raw).map(|raw| PngApngFrameInfo { raw })
-    }
-}
-
-// SAFETY: handles are plain heap pointers with no thread affinity. `Sync`
-// is deliberately NOT implemented — the C++ types make no documented
-// guarantee about concurrent use, and claiming one we haven't verified
-// would be unsound. See `@bind thread_safe` in the plan.
-unsafe impl Send for PngApngFrameInfo {}
-
-impl core::fmt::Debug for PngApngFrameInfo {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        f.debug_struct("PngApngFrameInfo").finish_non_exhaustive()
-    }
-}
-
-impl PngApngFrameInfo {
-    /// # Panics
-    /// Panics if the native allocation fails.
-    pub fn new() -> Self {
-        // SAFETY: the native constructor returns a live handle; a null here
-        // means the library is unusable.
-        unsafe {
-            let raw = ffi::whiteout_textures_PngApngFrameInfo_new();
-            Self::from_raw(raw).expect("native PngApngFrameInfo allocation failed")
-        }
-    }
-
     /// Frame sub-rectangle width.
-    pub fn width(&self) -> u32 {
-        // SAFETY: plain scalar read through a live handle.
-        unsafe { ffi::whiteout_textures_PngApngFrameInfo_get_width(self.raw.as_ptr()) }
-    }
-
-    pub fn set_width(&mut self, value: u32) {
-        // SAFETY: plain scalar write through a live handle.
-        unsafe { ffi::whiteout_textures_PngApngFrameInfo_set_width(self.raw.as_ptr(), value) }
-    }
-
+    pub width: u32,
     /// Frame sub-rectangle height.
-    pub fn height(&self) -> u32 {
-        // SAFETY: plain scalar read through a live handle.
-        unsafe { ffi::whiteout_textures_PngApngFrameInfo_get_height(self.raw.as_ptr()) }
-    }
-
-    pub fn set_height(&mut self, value: u32) {
-        // SAFETY: plain scalar write through a live handle.
-        unsafe { ffi::whiteout_textures_PngApngFrameInfo_set_height(self.raw.as_ptr(), value) }
-    }
-
+    pub height: u32,
     /// Frame sub-rectangle X offset on the canvas.
-    pub fn x_offset(&self) -> u32 {
-        // SAFETY: plain scalar read through a live handle.
-        unsafe { ffi::whiteout_textures_PngApngFrameInfo_get_xOffset(self.raw.as_ptr()) }
-    }
-
-    pub fn set_x_offset(&mut self, value: u32) {
-        // SAFETY: plain scalar write through a live handle.
-        unsafe { ffi::whiteout_textures_PngApngFrameInfo_set_xOffset(self.raw.as_ptr(), value) }
-    }
-
+    pub x_offset: u32,
     /// Frame sub-rectangle Y offset on the canvas.
-    pub fn y_offset(&self) -> u32 {
-        // SAFETY: plain scalar read through a live handle.
-        unsafe { ffi::whiteout_textures_PngApngFrameInfo_get_yOffset(self.raw.as_ptr()) }
-    }
-
-    pub fn set_y_offset(&mut self, value: u32) {
-        // SAFETY: plain scalar write through a live handle.
-        unsafe { ffi::whiteout_textures_PngApngFrameInfo_set_yOffset(self.raw.as_ptr(), value) }
-    }
-
+    pub y_offset: u32,
     /// Frame display duration in milliseconds.
-    pub fn delay_ms(&self) -> u32 {
-        // SAFETY: plain scalar read through a live handle.
-        unsafe { ffi::whiteout_textures_PngApngFrameInfo_get_delayMs(self.raw.as_ptr()) }
-    }
-
-    pub fn set_delay_ms(&mut self, value: u32) {
-        // SAFETY: plain scalar write through a live handle.
-        unsafe { ffi::whiteout_textures_PngApngFrameInfo_set_delayMs(self.raw.as_ptr(), value) }
-    }
-
+    pub delay_ms: u32,
     /// 0 = NONE, 1 = BACKGROUND, 2 = PREVIOUS.
-    pub fn dispose_op(&self) -> u32 {
-        // SAFETY: plain scalar read through a live handle.
-        unsafe { ffi::whiteout_textures_PngApngFrameInfo_get_disposeOp(self.raw.as_ptr()) }
-    }
-
-    pub fn set_dispose_op(&mut self, value: u32) {
-        // SAFETY: plain scalar write through a live handle.
-        unsafe { ffi::whiteout_textures_PngApngFrameInfo_set_disposeOp(self.raw.as_ptr(), value) }
-    }
-
+    pub dispose_op: u32,
     /// 0 = SOURCE, 1 = OVER.
-    pub fn blend_op(&self) -> u32 {
-        // SAFETY: plain scalar read through a live handle.
-        unsafe { ffi::whiteout_textures_PngApngFrameInfo_get_blendOp(self.raw.as_ptr()) }
-    }
-
-    pub fn set_blend_op(&mut self, value: u32) {
-        // SAFETY: plain scalar write through a live handle.
-        unsafe { ffi::whiteout_textures_PngApngFrameInfo_set_blendOp(self.raw.as_ptr(), value) }
-    }
+    pub blend_op: u32,
 }
 
 impl Default for PngApngFrameInfo {
+    /// The C++ default, read from a new native value.
     fn default() -> Self {
-        Self::new()
+        // SAFETY: `_new` returns a live handle, freed by `from_owned`.
+        unsafe { Self::from_owned(ffi::whiteout_textures_PngApngFrameInfo_new()) }
+            .expect("native PngApngFrameInfo allocation failed")
+    }
+}
+
+impl PngApngFrameInfo {
+    /// The C++ default; the same as [`Default::default`].
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// `self` written into a native value and read back: the round-trip
+    /// tests.
+    #[doc(hidden)]
+    pub fn round_trip(&self) -> Self {
+        // SAFETY: a temporary made, read and freed here.
+        unsafe {
+            let h = self.to_native();
+            let v = Self::read(h);
+            Self::free_native(h);
+            v
+        }
+    }
+}
+
+#[allow(dead_code, unused_unsafe, clippy::needless_borrow)]
+impl PngApngFrameInfo {
+    /// The value of the native `h`, which stays the caller's.
+    ///
+    /// # Safety
+    /// `h` must be a live `whiteout_PngApngFrameInfo`.
+    pub(crate) unsafe fn read(h: *mut ffi::whiteout_PngApngFrameInfo) -> Self {
+        unsafe {
+            PngApngFrameInfo {
+                width: ffi::whiteout_textures_PngApngFrameInfo_get_width(h),
+                height: ffi::whiteout_textures_PngApngFrameInfo_get_height(h),
+                x_offset: ffi::whiteout_textures_PngApngFrameInfo_get_xOffset(h),
+                y_offset: ffi::whiteout_textures_PngApngFrameInfo_get_yOffset(h),
+                delay_ms: ffi::whiteout_textures_PngApngFrameInfo_get_delayMs(h),
+                dispose_op: ffi::whiteout_textures_PngApngFrameInfo_get_disposeOp(h),
+                blend_op: ffi::whiteout_textures_PngApngFrameInfo_get_blendOp(h),
+            }
+        }
+    }
+
+    /// Writes every field into the native `h`.
+    ///
+    /// # Safety
+    /// `h` must be a live `whiteout_PngApngFrameInfo`.
+    pub(crate) unsafe fn write(&self, h: *mut ffi::whiteout_PngApngFrameInfo) {
+        unsafe {
+            ffi::whiteout_textures_PngApngFrameInfo_set_width(h, self.width);
+            ffi::whiteout_textures_PngApngFrameInfo_set_height(h, self.height);
+            ffi::whiteout_textures_PngApngFrameInfo_set_xOffset(h, self.x_offset);
+            ffi::whiteout_textures_PngApngFrameInfo_set_yOffset(h, self.y_offset);
+            ffi::whiteout_textures_PngApngFrameInfo_set_delayMs(h, self.delay_ms);
+            ffi::whiteout_textures_PngApngFrameInfo_set_disposeOp(h, self.dispose_op);
+            ffi::whiteout_textures_PngApngFrameInfo_set_blendOp(h, self.blend_op);
+        }
+    }
+
+    /// A new native value holding `self`, for one call; free it with
+    /// [`Self::free_native`].
+    pub(crate) unsafe fn to_native(&self) -> *mut ffi::whiteout_PngApngFrameInfo {
+        unsafe {
+            let h = ffi::whiteout_textures_PngApngFrameInfo_new();
+            self.write(h);
+            h
+        }
+    }
+
+    /// Frees a value made by [`Self::to_native`].
+    ///
+    /// # Safety
+    /// `h` must have come from `to_native` and not been freed.
+    pub(crate) unsafe fn free_native(h: *mut ffi::whiteout_PngApngFrameInfo) {
+        unsafe { ffi::whiteout_textures_PngApngFrameInfo_delete(h) }
+    }
+
+    /// Reads a native value the library handed over, and frees it; `None`
+    /// for a null one.
+    ///
+    /// # Safety
+    /// `h` must be null or an owned, live `whiteout_PngApngFrameInfo`.
+    pub(crate) unsafe fn from_owned(h: *mut ffi::whiteout_PngApngFrameInfo) -> Option<Self> {
+        if h.is_null() {
+            return None;
+        }
+        unsafe {
+            let v = Self::read(h);
+            ffi::whiteout_textures_PngApngFrameInfo_delete(h);
+            Some(v)
+        }
+    }
+
+    /// Reads a native value the library still owns; `None` for a null one.
+    ///
+    /// # Safety
+    /// `h` must be null or a live `whiteout_PngApngFrameInfo`.
+    pub(crate) unsafe fn from_ref(h: *mut ffi::whiteout_PngApngFrameInfo) -> Option<Self> {
+        if h.is_null() {
+            None
+        } else {
+            unsafe { Some(Self::read(h)) }
+        }
     }
 }
 
@@ -1348,24 +1808,47 @@ impl PngParser {
     }
 
     /// Parse a PNG byte buffer.
-    pub fn parse(&mut self, buffer: &[u8]) -> Option<Texture> {
-        // SAFETY: handle is live for the duration of the call.
-        unsafe {
-            Texture::from_raw(ffi::whiteout_textures_PngParser_parse(
-                self.raw.as_ptr(),
-                buffer.as_ptr(),
-                buffer.len(),
-            ))
+    ///
+    /// # Errors
+    ///
+    /// [`crate::Error::Parse`] when it fails.
+    pub fn parse(&mut self, buffer: &[u8]) -> Result<Texture, crate::Error> {
+        #[allow(clippy::redundant_closure_call)]
+        let __raw = (|| -> Option<Texture> {
+            // SAFETY: handle is live for the duration of the call.
+            unsafe {
+                Texture::from_raw(ffi::whiteout_textures_PngParser_parse(
+                    self.raw.as_ptr(),
+                    buffer.as_ptr(),
+                    buffer.len(),
+                ))
+            }
+        })();
+        match __raw {
+            Some(v) => Ok(v),
+            None => Err({
+                let __issues: Vec<String> = self.issues();
+                crate::Error::Parse {
+                    message: crate::support::failure_message(
+                        "PngParser::parse",
+                        String::new(),
+                        &__issues,
+                    ),
+                    issues: __issues,
+                }
+            }),
         }
     }
 
-    /// @return true if the last parse produced any issues.
+    ///
+    /// Returns true if the last parse produced any issues.
     pub fn has_issues(&self) -> bool {
         // SAFETY: handle is live for the duration of the call.
         unsafe { ffi::whiteout_textures_PngParser_hasIssues(self.raw.as_ptr()) != 0 }
     }
 
-    /// @return accumulated issues from the last parse call.
+    ///
+    /// Returns accumulated issues from the last parse call.
     pub fn issues(&self) -> Vec<String> {
         // SAFETY: index stays below the reported count.
         unsafe {
@@ -1381,25 +1864,33 @@ impl PngParser {
         }
     }
 
-    /// @return true if the last parsed PNG carried APNG animation chunks.
+    ///
+    /// Returns true if the last parsed PNG carried APNG animation chunks.
     pub fn is_animated(&self) -> bool {
         // SAFETY: handle is live for the duration of the call.
         unsafe { ffi::whiteout_textures_PngParser_isAnimated(self.raw.as_ptr()) != 0 }
     }
 
-    /// @return number of animation frames (0 when not animated).
+    ///
+    /// Returns number of animation frames (0 when not animated).
     pub fn frame_count(&self) -> u32 {
         // SAFETY: handle is live for the duration of the call.
         unsafe { ffi::whiteout_textures_PngParser_frameCount(self.raw.as_ptr()) }
     }
 
-    /// @return APNG loop count from the `acTL` chunk; 0 means loop forever.
+    ///
+    /// Returns aPNG loop count from the `acTL` chunk; 0 means loop forever.
     pub fn loop_count(&self) -> u32 {
         // SAFETY: handle is live for the duration of the call.
         unsafe { ffi::whiteout_textures_PngParser_loopCount(self.raw.as_ptr()) }
     }
 
-    /// @return animation frame @p index, fully composited to the canvas size as an RGBA8 texture. In lenient mode an out-of-range index yields an empty texture; in strict mode it throws. @param index Zero-based frame index.
+    ///
+    /// # Arguments
+    ///
+    /// * `index` - Zero-based frame index.
+    ///
+    /// Returns animation frame `index`, fully composited to the canvas size as an RGBA8 texture. In lenient mode an out-of-range index yields an empty texture; in strict mode it throws.
     pub fn frame(&self, index: u32) -> Option<crate::support::Ref<'_, Texture>> {
         // SAFETY: the native side returns an interior
         // pointer borrowed from `self`; `Ref` derefs to it
@@ -1413,23 +1904,30 @@ impl PngParser {
         }
     }
 
-    /// @return display duration of frame @p index in milliseconds. @param index Zero-based frame index.
+    ///
+    /// # Arguments
+    ///
+    /// * `index` - Zero-based frame index.
+    ///
+    /// Returns display duration of frame `index` in milliseconds.
     pub fn frame_delay_ms(&self, index: u32) -> u32 {
         // SAFETY: handle is live for the duration of the call.
         unsafe { ffi::whiteout_textures_PngParser_frameDelayMs(self.raw.as_ptr(), index) }
     }
 
-    /// @return raw per-frame metadata for frame @p index. @param index Zero-based frame index.
-    pub fn frame_info(&self, index: u32) -> Option<crate::support::Ref<'_, PngApngFrameInfo>> {
-        // SAFETY: the native side returns an interior
-        // pointer borrowed from `self`; `Ref` derefs to it
-        // and never frees it.
+    ///
+    /// # Arguments
+    ///
+    /// * `index` - Zero-based frame index.
+    ///
+    /// Returns raw per-frame metadata for frame `index`.
+    pub fn frame_info(&self, index: u32) -> Option<PngApngFrameInfo> {
+        // SAFETY: handle is live for the duration of the call.
         unsafe {
-            core::ptr::NonNull::new(ffi::whiteout_textures_PngParser_frameInfo(
+            PngApngFrameInfo::from_ref(ffi::whiteout_textures_PngParser_frameInfo(
                 self.raw.as_ptr(),
                 index,
             ))
-            .map(|raw| crate::support::Ref::new(PngApngFrameInfo { raw }))
         }
     }
 }
@@ -1530,43 +2028,109 @@ impl Default for PngApngFrame {
 
 /// Options controlling animated PNG (APNG) encoding.
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct PngApngSaveOptions {
     /// Number of times to loop; 0 means loop forever.
     pub loop_count: u32,
 }
 
 impl Default for PngApngSaveOptions {
+    /// The C++ default, read from a new native value.
     fn default() -> Self {
-        // SAFETY: `_new` always returns a live handle; freed before return.
-        unsafe {
-            let h = ffi::whiteout_textures_PngApngSaveOptions_new();
-            let out = PngApngSaveOptions {
-                loop_count: ffi::whiteout_textures_PngApngSaveOptions_get_loopCount(h),
-            };
-            ffi::whiteout_textures_PngApngSaveOptions_delete(h);
-            out
-        }
+        // SAFETY: `_new` returns a live handle, freed by `from_owned`.
+        unsafe { Self::from_owned(ffi::whiteout_textures_PngApngSaveOptions_new()) }
+            .expect("native PngApngSaveOptions allocation failed")
     }
 }
 
 impl PngApngSaveOptions {
-    /// Build a native handle carrying these values. Caller frees it.
-    #[allow(dead_code)] // consumed once the methods taking these options bind
+    /// The C++ default; the same as [`Default::default`].
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// `self` written into a native value and read back: the round-trip
+    /// tests.
+    #[doc(hidden)]
+    pub fn round_trip(&self) -> Self {
+        // SAFETY: a temporary made, read and freed here.
+        unsafe {
+            let h = self.to_native();
+            let v = Self::read(h);
+            Self::free_native(h);
+            v
+        }
+    }
+}
+
+#[allow(dead_code, unused_unsafe, clippy::needless_borrow)]
+impl PngApngSaveOptions {
+    /// The value of the native `h`, which stays the caller's.
+    ///
+    /// # Safety
+    /// `h` must be a live `whiteout_PngApngSaveOptions`.
+    pub(crate) unsafe fn read(h: *mut ffi::whiteout_PngApngSaveOptions) -> Self {
+        unsafe {
+            PngApngSaveOptions {
+                loop_count: ffi::whiteout_textures_PngApngSaveOptions_get_loopCount(h),
+            }
+        }
+    }
+
+    /// Writes every field into the native `h`.
+    ///
+    /// # Safety
+    /// `h` must be a live `whiteout_PngApngSaveOptions`.
+    pub(crate) unsafe fn write(&self, h: *mut ffi::whiteout_PngApngSaveOptions) {
+        unsafe {
+            ffi::whiteout_textures_PngApngSaveOptions_set_loopCount(h, self.loop_count);
+        }
+    }
+
+    /// A new native value holding `self`, for one call; free it with
+    /// [`Self::free_native`].
     pub(crate) unsafe fn to_native(&self) -> *mut ffi::whiteout_PngApngSaveOptions {
         unsafe {
             let h = ffi::whiteout_textures_PngApngSaveOptions_new();
-            ffi::whiteout_textures_PngApngSaveOptions_set_loopCount(h, self.loop_count);
+            self.write(h);
             h
         }
     }
 
-    /// Free a handle produced by [`Self::to_native`].
+    /// Frees a value made by [`Self::to_native`].
     ///
     /// # Safety
-    /// `h` must have come from `to_native` and not been freed already.
-    #[allow(dead_code)]
+    /// `h` must have come from `to_native` and not been freed.
     pub(crate) unsafe fn free_native(h: *mut ffi::whiteout_PngApngSaveOptions) {
         unsafe { ffi::whiteout_textures_PngApngSaveOptions_delete(h) }
+    }
+
+    /// Reads a native value the library handed over, and frees it; `None`
+    /// for a null one.
+    ///
+    /// # Safety
+    /// `h` must be null or an owned, live `whiteout_PngApngSaveOptions`.
+    pub(crate) unsafe fn from_owned(h: *mut ffi::whiteout_PngApngSaveOptions) -> Option<Self> {
+        if h.is_null() {
+            return None;
+        }
+        unsafe {
+            let v = Self::read(h);
+            ffi::whiteout_textures_PngApngSaveOptions_delete(h);
+            Some(v)
+        }
+    }
+
+    /// Reads a native value the library still owns; `None` for a null one.
+    ///
+    /// # Safety
+    /// `h` must be null or a live `whiteout_PngApngSaveOptions`.
+    pub(crate) unsafe fn from_ref(h: *mut ffi::whiteout_PngApngSaveOptions) -> Option<Self> {
+        if h.is_null() {
+            None
+        } else {
+            unsafe { Some(Self::read(h)) }
+        }
     }
 }
 
@@ -1631,7 +2195,12 @@ impl PngWriter {
 
     /// Serialize a sequence of frames into an animated PNG (APNG) byte buffer.
     ///
-    /// All frames must share the same dimensions (frame 0 defines the canvas). Each frame is emitted full-canvas with disposal NONE and blend SOURCE. Returns an empty buffer on failure (lenient mode). @param frames Ordered animation frames; must be non-empty. @param opts   Encoding options (loop count).
+    /// All frames must share the same dimensions (frame 0 defines the canvas). Each frame is emitted full-canvas with disposal NONE and blend SOURCE. Returns an empty buffer on failure (lenient mode).
+    ///
+    /// # Arguments
+    ///
+    /// * `frames` - Ordered animation frames; must be non-empty.
+    /// * `opts` - Encoding options (loop count).
     pub fn write_animated(&mut self, frames: &[&PngApngFrame], opts: &PngApngSaveOptions) -> Bytes {
         let frames_ptrs: Vec<_> = frames.iter().map(|v| v.raw.as_ptr()).collect();
         let opts_native = unsafe { opts.to_native() };
@@ -1650,13 +2219,15 @@ impl PngWriter {
         }
     }
 
-    /// @return true if the last write produced any issues.
+    ///
+    /// Returns true if the last write produced any issues.
     pub fn has_issues(&self) -> bool {
         // SAFETY: handle is live for the duration of the call.
         unsafe { ffi::whiteout_textures_PngWriter_hasIssues(self.raw.as_ptr()) != 0 }
     }
 
-    /// @return accumulated issues from the last write call.
+    ///
+    /// Returns accumulated issues from the last write call.
     pub fn issues(&self) -> Vec<String> {
         // SAFETY: index stays below the reported count.
         unsafe {
@@ -1682,6 +2253,10 @@ impl Default for PngWriter {
 /// Reads a JPEG file or byte buffer and decodes it into a Texture.
 pub struct JpegParser {
     pub(crate) raw: core::ptr::NonNull<ffi::whiteout_JpegParser>,
+    /// What the native object holds a pointer to (`@bind retains=`),
+    /// dropped after it.
+    #[allow(dead_code)] // held for its drop
+    pub(crate) keep: Vec<Box<dyn core::any::Any + Send>>,
 }
 
 impl Drop for JpegParser {
@@ -1696,7 +2271,10 @@ impl JpegParser {
     /// `raw` must be a live handle this value takes ownership of.
     #[allow(dead_code)] // used by whichever methods return this type
     pub(crate) unsafe fn from_raw(raw: *mut ffi::whiteout_JpegParser) -> Option<Self> {
-        core::ptr::NonNull::new(raw).map(|raw| JpegParser { raw })
+        core::ptr::NonNull::new(raw).map(|raw| JpegParser {
+            raw,
+            keep: Vec::new(),
+        })
     }
 }
 
@@ -1724,25 +2302,65 @@ impl JpegParser {
         }
     }
 
-    /// Parse a JPEG byte buffer.
-    pub fn parse(&mut self, buffer: &[u8]) -> Option<Texture> {
-        // SAFETY: handle is live for the duration of the call.
+    /// # Panics
+    /// Panics if the native allocation fails.
+    pub fn new_pool(pool: Option<std::sync::Arc<crate::interfaces::HostWorkerPool>>) -> Self {
+        // SAFETY: the native constructor returns a live handle; a null here
+        // means the library is unusable.
         unsafe {
-            Texture::from_raw(ffi::whiteout_textures_JpegParser_parse(
-                self.raw.as_ptr(),
-                buffer.as_ptr(),
-                buffer.len(),
-            ))
+            let raw = ffi::whiteout_textures_JpegParser_new_pool(
+                pool.as_ref().map_or(core::ptr::null_mut(), |v| v.as_ptr()),
+            );
+            let mut __h = Self::from_raw(raw).expect("native JpegParser allocation failed");
+            if let Some(v) = pool {
+                __h.keep.push(Box::new(v));
+            }
+            __h
         }
     }
 
-    /// @return true if the last parse produced any issues.
+    /// Parse a JPEG byte buffer.
+    ///
+    /// # Errors
+    ///
+    /// [`crate::Error::Parse`] when it fails.
+    pub fn parse(&mut self, buffer: &[u8]) -> Result<Texture, crate::Error> {
+        #[allow(clippy::redundant_closure_call)]
+        let __raw = (|| -> Option<Texture> {
+            // SAFETY: handle is live for the duration of the call.
+            unsafe {
+                Texture::from_raw(ffi::whiteout_textures_JpegParser_parse(
+                    self.raw.as_ptr(),
+                    buffer.as_ptr(),
+                    buffer.len(),
+                ))
+            }
+        })();
+        match __raw {
+            Some(v) => Ok(v),
+            None => Err({
+                let __issues: Vec<String> = self.issues();
+                crate::Error::Parse {
+                    message: crate::support::failure_message(
+                        "JpegParser::parse",
+                        String::new(),
+                        &__issues,
+                    ),
+                    issues: __issues,
+                }
+            }),
+        }
+    }
+
+    ///
+    /// Returns true if the last parse produced any issues.
     pub fn has_issues(&self) -> bool {
         // SAFETY: handle is live for the duration of the call.
         unsafe { ffi::whiteout_textures_JpegParser_hasIssues(self.raw.as_ptr()) != 0 }
     }
 
-    /// @return accumulated issues from the last parse call.
+    ///
+    /// Returns accumulated issues from the last parse call.
     pub fn issues(&self) -> Vec<String> {
         // SAFETY: index stays below the reported count.
         unsafe {
@@ -1768,6 +2386,10 @@ impl Default for JpegParser {
 /// Encodes a Texture into JPEG format.
 pub struct JpegWriter {
     pub(crate) raw: core::ptr::NonNull<ffi::whiteout_JpegWriter>,
+    /// What the native object holds a pointer to (`@bind retains=`),
+    /// dropped after it.
+    #[allow(dead_code)] // held for its drop
+    pub(crate) keep: Vec<Box<dyn core::any::Any + Send>>,
 }
 
 impl Drop for JpegWriter {
@@ -1782,7 +2404,10 @@ impl JpegWriter {
     /// `raw` must be a live handle this value takes ownership of.
     #[allow(dead_code)] // used by whichever methods return this type
     pub(crate) unsafe fn from_raw(raw: *mut ffi::whiteout_JpegWriter) -> Option<Self> {
-        core::ptr::NonNull::new(raw).map(|raw| JpegWriter { raw })
+        core::ptr::NonNull::new(raw).map(|raw| JpegWriter {
+            raw,
+            keep: Vec::new(),
+        })
     }
 }
 
@@ -1810,6 +2435,29 @@ impl JpegWriter {
         }
     }
 
+    /// # Panics
+    /// Panics if the native allocation fails.
+    pub fn new_quality_pool_progressive(
+        quality: i32,
+        pool: Option<std::sync::Arc<crate::interfaces::HostWorkerPool>>,
+        progressive: bool,
+    ) -> Self {
+        // SAFETY: the native constructor returns a live handle; a null here
+        // means the library is unusable.
+        unsafe {
+            let raw = ffi::whiteout_textures_JpegWriter_new_quality_pool_progressive(
+                quality,
+                pool.as_ref().map_or(core::ptr::null_mut(), |v| v.as_ptr()),
+                if progressive { 1 } else { 0 },
+            );
+            let mut __h = Self::from_raw(raw).expect("native JpegWriter allocation failed");
+            if let Some(v) = pool {
+                __h.keep.push(Box::new(v));
+            }
+            __h
+        }
+    }
+
     /// Serialize the texture to a JPEG byte buffer.
     pub fn write(&mut self, texture: &Texture) -> Bytes {
         // SAFETY: handle is live for the duration of the call.
@@ -1822,13 +2470,15 @@ impl JpegWriter {
         }
     }
 
-    /// @return true if the last write produced any issues.
+    ///
+    /// Returns true if the last write produced any issues.
     pub fn has_issues(&self) -> bool {
         // SAFETY: handle is live for the duration of the call.
         unsafe { ffi::whiteout_textures_JpegWriter_hasIssues(self.raw.as_ptr()) != 0 }
     }
 
-    /// @return accumulated issues from the last write call.
+    ///
+    /// Returns accumulated issues from the last write call.
     pub fn issues(&self) -> Vec<String> {
         // SAFETY: index stays below the reported count.
         unsafe {
@@ -1897,24 +2547,47 @@ impl DdsParser {
     }
 
     /// Parse a DDS byte buffer.
-    pub fn parse(&mut self, buffer: &[u8]) -> Option<Texture> {
-        // SAFETY: handle is live for the duration of the call.
-        unsafe {
-            Texture::from_raw(ffi::whiteout_textures_DdsParser_parse(
-                self.raw.as_ptr(),
-                buffer.as_ptr(),
-                buffer.len(),
-            ))
+    ///
+    /// # Errors
+    ///
+    /// [`crate::Error::Parse`] when it fails.
+    pub fn parse(&mut self, buffer: &[u8]) -> Result<Texture, crate::Error> {
+        #[allow(clippy::redundant_closure_call)]
+        let __raw = (|| -> Option<Texture> {
+            // SAFETY: handle is live for the duration of the call.
+            unsafe {
+                Texture::from_raw(ffi::whiteout_textures_DdsParser_parse(
+                    self.raw.as_ptr(),
+                    buffer.as_ptr(),
+                    buffer.len(),
+                ))
+            }
+        })();
+        match __raw {
+            Some(v) => Ok(v),
+            None => Err({
+                let __issues: Vec<String> = self.issues();
+                crate::Error::Parse {
+                    message: crate::support::failure_message(
+                        "DdsParser::parse",
+                        String::new(),
+                        &__issues,
+                    ),
+                    issues: __issues,
+                }
+            }),
         }
     }
 
-    /// @return true if the last parse produced any issues.
+    ///
+    /// Returns true if the last parse produced any issues.
     pub fn has_issues(&self) -> bool {
         // SAFETY: handle is live for the duration of the call.
         unsafe { ffi::whiteout_textures_DdsParser_hasIssues(self.raw.as_ptr()) != 0 }
     }
 
-    /// @return accumulated issues from the last parse call.
+    ///
+    /// Returns accumulated issues from the last parse call.
     pub fn issues(&self) -> Vec<String> {
         // SAFETY: index stays below the reported count.
         unsafe {
@@ -1994,13 +2667,15 @@ impl DdsWriter {
         }
     }
 
-    /// @return true if the last write produced any issues.
+    ///
+    /// Returns true if the last write produced any issues.
     pub fn has_issues(&self) -> bool {
         // SAFETY: handle is live for the duration of the call.
         unsafe { ffi::whiteout_textures_DdsWriter_hasIssues(self.raw.as_ptr()) != 0 }
     }
 
-    /// @return accumulated issues from the last write call.
+    ///
+    /// Returns accumulated issues from the last write call.
     pub fn issues(&self) -> Vec<String> {
         // SAFETY: index stays below the reported count.
         unsafe {
@@ -2069,92 +2744,252 @@ impl TexParser {
     }
 
     /// Parse a TEX file from disk.
-    pub fn parse(&mut self, file_path: &str) -> Option<Texture> {
-        let file_path_cstr = std::ffi::CString::new(file_path).unwrap_or_default();
-        // SAFETY: handle is live for the duration of the call.
-        unsafe {
-            Texture::from_raw(ffi::whiteout_textures_TexParser_parse(
-                self.raw.as_ptr(),
-                file_path_cstr.as_ptr(),
-            ))
+    ///
+    /// # Errors
+    ///
+    /// [`crate::Error::Parse`] when it fails.
+    pub fn parse(
+        &mut self,
+        file_path: impl AsRef<std::path::Path>,
+    ) -> Result<Texture, crate::Error> {
+        #[allow(clippy::redundant_closure_call)]
+        let __raw = (|| -> Option<Texture> {
+            let file_path_cstr =
+                std::ffi::CString::new(file_path.as_ref().to_string_lossy().as_bytes())
+                    .unwrap_or_default();
+            // SAFETY: handle is live for the duration of the call.
+            unsafe {
+                Texture::from_raw(ffi::whiteout_textures_TexParser_parse(
+                    self.raw.as_ptr(),
+                    file_path_cstr.as_ptr(),
+                ))
+            }
+        })();
+        match __raw {
+            Some(v) => Ok(v),
+            None => Err({
+                let __issues: Vec<String> = self.issues();
+                crate::Error::Parse {
+                    message: crate::support::failure_message(
+                        "TexParser::parse",
+                        String::new(),
+                        &__issues,
+                    ),
+                    issues: __issues,
+                }
+            }),
         }
     }
 
     /// Parse a TEX byte buffer.
-    pub fn parse_buffer(&mut self, buffer: &[u8]) -> Option<Texture> {
-        // SAFETY: handle is live for the duration of the call.
-        unsafe {
-            Texture::from_raw(ffi::whiteout_textures_TexParser_parse_buffer(
-                self.raw.as_ptr(),
-                buffer.as_ptr(),
-                buffer.len(),
-            ))
+    ///
+    /// # Errors
+    ///
+    /// [`crate::Error::Parse`] when it fails.
+    pub fn parse_buffer(&mut self, buffer: &[u8]) -> Result<Texture, crate::Error> {
+        #[allow(clippy::redundant_closure_call)]
+        let __raw = (|| -> Option<Texture> {
+            // SAFETY: handle is live for the duration of the call.
+            unsafe {
+                Texture::from_raw(ffi::whiteout_textures_TexParser_parse_buffer(
+                    self.raw.as_ptr(),
+                    buffer.as_ptr(),
+                    buffer.len(),
+                ))
+            }
+        })();
+        match __raw {
+            Some(v) => Ok(v),
+            None => Err({
+                let __issues: Vec<String> = self.issues();
+                crate::Error::Parse {
+                    message: crate::support::failure_message(
+                        "TexParser::parse_buffer",
+                        String::new(),
+                        &__issues,
+                    ),
+                    issues: __issues,
+                }
+            }),
         }
     }
 
     /// Parse a D4 TEX file from two file paths (metadata .tex + pixel payload).
-    pub fn parse_tex_file_path_payload_file_path(
+    ///
+    /// # Errors
+    ///
+    /// [`crate::Error::Parse`] when it fails.
+    pub fn parse_file_with_payload(
         &mut self,
-        tex_file_path: &str,
-        payload_file_path: &str,
-    ) -> Option<Texture> {
-        let tex_file_path_cstr = std::ffi::CString::new(tex_file_path).unwrap_or_default();
-        let payload_file_path_cstr = std::ffi::CString::new(payload_file_path).unwrap_or_default();
-        // SAFETY: handle is live for the duration of the call.
-        unsafe {
-            Texture::from_raw(
-                ffi::whiteout_textures_TexParser_parse_texFilePath_payloadFilePath(
-                    self.raw.as_ptr(),
-                    tex_file_path_cstr.as_ptr(),
-                    payload_file_path_cstr.as_ptr(),
-                ),
-            )
+        tex_file_path: impl AsRef<std::path::Path>,
+        payload_file_path: impl AsRef<std::path::Path>,
+    ) -> Result<Texture, crate::Error> {
+        #[allow(clippy::redundant_closure_call)]
+        let __raw = (|| -> Option<Texture> {
+            let tex_file_path_cstr =
+                std::ffi::CString::new(tex_file_path.as_ref().to_string_lossy().as_bytes())
+                    .unwrap_or_default();
+            let payload_file_path_cstr =
+                std::ffi::CString::new(payload_file_path.as_ref().to_string_lossy().as_bytes())
+                    .unwrap_or_default();
+            // SAFETY: handle is live for the duration of the call.
+            unsafe {
+                Texture::from_raw(
+                    ffi::whiteout_textures_TexParser_parse_texFilePath_payloadFilePath(
+                        self.raw.as_ptr(),
+                        tex_file_path_cstr.as_ptr(),
+                        payload_file_path_cstr.as_ptr(),
+                    ),
+                )
+            }
+        })();
+        match __raw {
+            Some(v) => Ok(v),
+            None => Err({
+                let __issues: Vec<String> = self.issues();
+                crate::Error::Parse {
+                    message: crate::support::failure_message(
+                        "TexParser::parse_file_with_payload",
+                        String::new(),
+                        &__issues,
+                    ),
+                    issues: __issues,
+                }
+            }),
         }
     }
 
+    #[deprecated(since = "0.4.0", note = "renamed to `parse_file_with_payload`")]
+    pub fn parse_tex_file_path_payload_file_path(
+        &mut self,
+        tex_file_path: impl AsRef<std::path::Path>,
+        payload_file_path: impl AsRef<std::path::Path>,
+    ) -> Result<Texture, crate::Error> {
+        self.parse_file_with_payload(tex_file_path, payload_file_path)
+    }
+
     /// Parse a D4 TEX file from two byte buffers (metadata + pixel payload).
+    ///
+    /// # Errors
+    ///
+    /// [`crate::Error::Parse`] when it fails.
+    pub fn parse_with_payload(
+        &mut self,
+        tex_data: &[u8],
+        payload_data: &[u8],
+    ) -> Result<Texture, crate::Error> {
+        #[allow(clippy::redundant_closure_call)]
+        let __raw = (|| -> Option<Texture> {
+            // SAFETY: handle is live for the duration of the call.
+            unsafe {
+                Texture::from_raw(ffi::whiteout_textures_TexParser_parse_texData_payloadData(
+                    self.raw.as_ptr(),
+                    tex_data.as_ptr(),
+                    tex_data.len(),
+                    payload_data.as_ptr(),
+                    payload_data.len(),
+                ))
+            }
+        })();
+        match __raw {
+            Some(v) => Ok(v),
+            None => Err({
+                let __issues: Vec<String> = self.issues();
+                crate::Error::Parse {
+                    message: crate::support::failure_message(
+                        "TexParser::parse_with_payload",
+                        String::new(),
+                        &__issues,
+                    ),
+                    issues: __issues,
+                }
+            }),
+        }
+    }
+
+    #[deprecated(since = "0.4.0", note = "renamed to `parse_with_payload`")]
     pub fn parse_tex_data_payload_data(
         &mut self,
         tex_data: &[u8],
         payload_data: &[u8],
-    ) -> Option<Texture> {
-        // SAFETY: handle is live for the duration of the call.
-        unsafe {
-            Texture::from_raw(ffi::whiteout_textures_TexParser_parse_texData_payloadData(
-                self.raw.as_ptr(),
-                tex_data.as_ptr(),
-                tex_data.len(),
-                payload_data.as_ptr(),
-                payload_data.len(),
-            ))
-        }
+    ) -> Result<Texture, crate::Error> {
+        self.parse_with_payload(tex_data, payload_data)
     }
 
     /// Parse a D4 TEX with hi-res + low-res payloads from file paths.
-    pub fn parse_tex_file_path_hi_res_payload_file_path_low_res_payload_file_path(
+    ///
+    /// # Errors
+    ///
+    /// [`crate::Error::Parse`] when it fails.
+    pub fn parse_file_with_payloads(
         &mut self,
-        tex_file_path: &str,
-        hi_res_payload_file_path: &str,
-        low_res_payload_file_path: &str,
-    ) -> Option<Texture> {
-        let tex_file_path_cstr = std::ffi::CString::new(tex_file_path).unwrap_or_default();
-        let hi_res_payload_file_path_cstr =
-            std::ffi::CString::new(hi_res_payload_file_path).unwrap_or_default();
-        let low_res_payload_file_path_cstr =
-            std::ffi::CString::new(low_res_payload_file_path).unwrap_or_default();
-        // SAFETY: handle is live for the duration of the call.
-        unsafe {
-            Texture::from_raw(ffi::whiteout_textures_TexParser_parse_texFilePath_hiResPayloadFilePath_lowResPayloadFilePath(self.raw.as_ptr(), tex_file_path_cstr.as_ptr(), hi_res_payload_file_path_cstr.as_ptr(), low_res_payload_file_path_cstr.as_ptr()))
+        tex_file_path: impl AsRef<std::path::Path>,
+        hi_res_payload_file_path: impl AsRef<std::path::Path>,
+        low_res_payload_file_path: impl AsRef<std::path::Path>,
+    ) -> Result<Texture, crate::Error> {
+        #[allow(clippy::redundant_closure_call)]
+        let __raw = (|| -> Option<Texture> {
+            let tex_file_path_cstr =
+                std::ffi::CString::new(tex_file_path.as_ref().to_string_lossy().as_bytes())
+                    .unwrap_or_default();
+            let hi_res_payload_file_path_cstr = std::ffi::CString::new(
+                hi_res_payload_file_path
+                    .as_ref()
+                    .to_string_lossy()
+                    .as_bytes(),
+            )
+            .unwrap_or_default();
+            let low_res_payload_file_path_cstr = std::ffi::CString::new(
+                low_res_payload_file_path
+                    .as_ref()
+                    .to_string_lossy()
+                    .as_bytes(),
+            )
+            .unwrap_or_default();
+            // SAFETY: handle is live for the duration of the call.
+            unsafe {
+                Texture::from_raw(ffi::whiteout_textures_TexParser_parse_texFilePath_hiResPayloadFilePath_lowResPayloadFilePath(self.raw.as_ptr(), tex_file_path_cstr.as_ptr(), hi_res_payload_file_path_cstr.as_ptr(), low_res_payload_file_path_cstr.as_ptr()))
+            }
+        })();
+        match __raw {
+            Some(v) => Ok(v),
+            None => Err({
+                let __issues: Vec<String> = self.issues();
+                crate::Error::Parse {
+                    message: crate::support::failure_message(
+                        "TexParser::parse_file_with_payloads",
+                        String::new(),
+                        &__issues,
+                    ),
+                    issues: __issues,
+                }
+            }),
         }
     }
 
-    /// @return true if the last parse produced any issues.
+    #[deprecated(since = "0.4.0", note = "renamed to `parse_file_with_payloads`")]
+    pub fn parse_tex_file_path_hi_res_payload_file_path_low_res_payload_file_path(
+        &mut self,
+        tex_file_path: impl AsRef<std::path::Path>,
+        hi_res_payload_file_path: impl AsRef<std::path::Path>,
+        low_res_payload_file_path: impl AsRef<std::path::Path>,
+    ) -> Result<Texture, crate::Error> {
+        self.parse_file_with_payloads(
+            tex_file_path,
+            hi_res_payload_file_path,
+            low_res_payload_file_path,
+        )
+    }
+
+    ///
+    /// Returns true if the last parse produced any issues.
     pub fn has_issues(&self) -> bool {
         // SAFETY: handle is live for the duration of the call.
         unsafe { ffi::whiteout_textures_TexParser_hasIssues(self.raw.as_ptr()) != 0 }
     }
 
-    /// @return accumulated issues from the last parse call.
+    ///
+    /// Returns accumulated issues from the last parse call.
     pub fn issues(&self) -> Vec<String> {
         // SAFETY: index stays below the reported count.
         unsafe {
@@ -2223,18 +3058,40 @@ impl D2rTextureParser {
     }
 
     /// Parse a `.texture` byte buffer.
-    pub fn parse(&mut self, buffer: &[u8]) -> Option<Texture> {
-        // SAFETY: handle is live for the duration of the call.
-        unsafe {
-            Texture::from_raw(ffi::whiteout_textures_D2rTextureParser_parse(
-                self.raw.as_ptr(),
-                buffer.as_ptr(),
-                buffer.len(),
-            ))
+    ///
+    /// # Errors
+    ///
+    /// [`crate::Error::Parse`] when it fails.
+    pub fn parse(&mut self, buffer: &[u8]) -> Result<Texture, crate::Error> {
+        #[allow(clippy::redundant_closure_call)]
+        let __raw = (|| -> Option<Texture> {
+            // SAFETY: handle is live for the duration of the call.
+            unsafe {
+                Texture::from_raw(ffi::whiteout_textures_D2rTextureParser_parse(
+                    self.raw.as_ptr(),
+                    buffer.as_ptr(),
+                    buffer.len(),
+                ))
+            }
+        })();
+        match __raw {
+            Some(v) => Ok(v),
+            None => Err({
+                let __issues: Vec<String> = self.issues();
+                crate::Error::Parse {
+                    message: crate::support::failure_message(
+                        "D2rTextureParser::parse",
+                        String::new(),
+                        &__issues,
+                    ),
+                    issues: __issues,
+                }
+            }),
         }
     }
 
-    /// @return true if @p buffer has a valid `.texture` header and known format.
+    ///
+    /// Returns true if `buffer` has a valid `.texture` header and known format.
     pub fn detect(&self, buffer: &[u8]) -> bool {
         // SAFETY: handle is live for the duration of the call.
         unsafe {
@@ -2246,13 +3103,15 @@ impl D2rTextureParser {
         }
     }
 
-    /// @return true if the last parse produced any issues.
+    ///
+    /// Returns true if the last parse produced any issues.
     pub fn has_issues(&self) -> bool {
         // SAFETY: handle is live for the duration of the call.
         unsafe { ffi::whiteout_textures_D2rTextureParser_hasIssues(self.raw.as_ptr()) != 0 }
     }
 
-    /// @return accumulated issues from the last parse call.
+    ///
+    /// Returns accumulated issues from the last parse call.
     pub fn issues(&self) -> Vec<String> {
         // SAFETY: index stays below the reported count.
         unsafe {
@@ -2331,13 +3190,15 @@ impl D2rTextureWriter {
         }
     }
 
-    /// @return true if the last write produced any issues.
+    ///
+    /// Returns true if the last write produced any issues.
     pub fn has_issues(&self) -> bool {
         // SAFETY: handle is live for the duration of the call.
         unsafe { ffi::whiteout_textures_D2rTextureWriter_hasIssues(self.raw.as_ptr()) != 0 }
     }
 
-    /// @return accumulated issues from the last write call.
+    ///
+    /// Returns accumulated issues from the last write call.
     pub fn issues(&self) -> Vec<String> {
         // SAFETY: index stays below the reported count.
         unsafe {
@@ -2405,24 +3266,47 @@ impl BmpParser {
     }
 
     /// Parse a BMP byte buffer.
-    pub fn parse(&mut self, buffer: &[u8]) -> Option<Texture> {
-        // SAFETY: handle is live for the duration of the call.
-        unsafe {
-            Texture::from_raw(ffi::whiteout_textures_BmpParser_parse(
-                self.raw.as_ptr(),
-                buffer.as_ptr(),
-                buffer.len(),
-            ))
+    ///
+    /// # Errors
+    ///
+    /// [`crate::Error::Parse`] when it fails.
+    pub fn parse(&mut self, buffer: &[u8]) -> Result<Texture, crate::Error> {
+        #[allow(clippy::redundant_closure_call)]
+        let __raw = (|| -> Option<Texture> {
+            // SAFETY: handle is live for the duration of the call.
+            unsafe {
+                Texture::from_raw(ffi::whiteout_textures_BmpParser_parse(
+                    self.raw.as_ptr(),
+                    buffer.as_ptr(),
+                    buffer.len(),
+                ))
+            }
+        })();
+        match __raw {
+            Some(v) => Ok(v),
+            None => Err({
+                let __issues: Vec<String> = self.issues();
+                crate::Error::Parse {
+                    message: crate::support::failure_message(
+                        "BmpParser::parse",
+                        String::new(),
+                        &__issues,
+                    ),
+                    issues: __issues,
+                }
+            }),
         }
     }
 
-    /// @return true if the last parse produced any issues.
+    ///
+    /// Returns true if the last parse produced any issues.
     pub fn has_issues(&self) -> bool {
         // SAFETY: handle is live for the duration of the call.
         unsafe { ffi::whiteout_textures_BmpParser_hasIssues(self.raw.as_ptr()) != 0 }
     }
 
-    /// @return accumulated issues from the last parse call.
+    ///
+    /// Returns accumulated issues from the last parse call.
     pub fn issues(&self) -> Vec<String> {
         // SAFETY: index stays below the reported count.
         unsafe {
@@ -2502,13 +3386,15 @@ impl BmpWriter {
         }
     }
 
-    /// @return true if the last write produced any issues.
+    ///
+    /// Returns true if the last write produced any issues.
     pub fn has_issues(&self) -> bool {
         // SAFETY: handle is live for the duration of the call.
         unsafe { ffi::whiteout_textures_BmpWriter_hasIssues(self.raw.as_ptr()) != 0 }
     }
 
-    /// @return accumulated issues from the last write call.
+    ///
+    /// Returns accumulated issues from the last write call.
     pub fn issues(&self) -> Vec<String> {
         // SAFETY: index stays below the reported count.
         unsafe {
@@ -2577,24 +3463,47 @@ impl TgaParser {
     }
 
     /// Parse a TGA byte buffer.
-    pub fn parse(&mut self, buffer: &[u8]) -> Option<Texture> {
-        // SAFETY: handle is live for the duration of the call.
-        unsafe {
-            Texture::from_raw(ffi::whiteout_textures_TgaParser_parse(
-                self.raw.as_ptr(),
-                buffer.as_ptr(),
-                buffer.len(),
-            ))
+    ///
+    /// # Errors
+    ///
+    /// [`crate::Error::Parse`] when it fails.
+    pub fn parse(&mut self, buffer: &[u8]) -> Result<Texture, crate::Error> {
+        #[allow(clippy::redundant_closure_call)]
+        let __raw = (|| -> Option<Texture> {
+            // SAFETY: handle is live for the duration of the call.
+            unsafe {
+                Texture::from_raw(ffi::whiteout_textures_TgaParser_parse(
+                    self.raw.as_ptr(),
+                    buffer.as_ptr(),
+                    buffer.len(),
+                ))
+            }
+        })();
+        match __raw {
+            Some(v) => Ok(v),
+            None => Err({
+                let __issues: Vec<String> = self.issues();
+                crate::Error::Parse {
+                    message: crate::support::failure_message(
+                        "TgaParser::parse",
+                        String::new(),
+                        &__issues,
+                    ),
+                    issues: __issues,
+                }
+            }),
         }
     }
 
-    /// @return true if the last parse produced any issues.
+    ///
+    /// Returns true if the last parse produced any issues.
     pub fn has_issues(&self) -> bool {
         // SAFETY: handle is live for the duration of the call.
         unsafe { ffi::whiteout_textures_TgaParser_hasIssues(self.raw.as_ptr()) != 0 }
     }
 
-    /// @return accumulated issues from the last parse call.
+    ///
+    /// Returns accumulated issues from the last parse call.
     pub fn issues(&self) -> Vec<String> {
         // SAFETY: index stays below the reported count.
         unsafe {
@@ -2674,13 +3583,15 @@ impl TgaWriter {
         }
     }
 
-    /// @return true if the last write produced any issues.
+    ///
+    /// Returns true if the last write produced any issues.
     pub fn has_issues(&self) -> bool {
         // SAFETY: handle is live for the duration of the call.
         unsafe { ffi::whiteout_textures_TgaWriter_hasIssues(self.raw.as_ptr()) != 0 }
     }
 
-    /// @return accumulated issues from the last write call.
+    ///
+    /// Returns accumulated issues from the last write call.
     pub fn issues(&self) -> Vec<String> {
         // SAFETY: index stays below the reported count.
         unsafe {
@@ -2749,24 +3660,47 @@ impl TiffParser {
     }
 
     /// Parse a TIFF byte buffer.
-    pub fn parse(&mut self, buffer: &[u8]) -> Option<Texture> {
-        // SAFETY: handle is live for the duration of the call.
-        unsafe {
-            Texture::from_raw(ffi::whiteout_textures_TiffParser_parse(
-                self.raw.as_ptr(),
-                buffer.as_ptr(),
-                buffer.len(),
-            ))
+    ///
+    /// # Errors
+    ///
+    /// [`crate::Error::Parse`] when it fails.
+    pub fn parse(&mut self, buffer: &[u8]) -> Result<Texture, crate::Error> {
+        #[allow(clippy::redundant_closure_call)]
+        let __raw = (|| -> Option<Texture> {
+            // SAFETY: handle is live for the duration of the call.
+            unsafe {
+                Texture::from_raw(ffi::whiteout_textures_TiffParser_parse(
+                    self.raw.as_ptr(),
+                    buffer.as_ptr(),
+                    buffer.len(),
+                ))
+            }
+        })();
+        match __raw {
+            Some(v) => Ok(v),
+            None => Err({
+                let __issues: Vec<String> = self.issues();
+                crate::Error::Parse {
+                    message: crate::support::failure_message(
+                        "TiffParser::parse",
+                        String::new(),
+                        &__issues,
+                    ),
+                    issues: __issues,
+                }
+            }),
         }
     }
 
-    /// @return true if the last parse produced any issues.
+    ///
+    /// Returns true if the last parse produced any issues.
     pub fn has_issues(&self) -> bool {
         // SAFETY: handle is live for the duration of the call.
         unsafe { ffi::whiteout_textures_TiffParser_hasIssues(self.raw.as_ptr()) != 0 }
     }
 
-    /// @return accumulated issues from the last parse call.
+    ///
+    /// Returns accumulated issues from the last parse call.
     pub fn issues(&self) -> Vec<String> {
         // SAFETY: index stays below the reported count.
         unsafe {
@@ -2846,13 +3780,15 @@ impl TiffWriter {
         }
     }
 
-    /// @return true if the last write produced any issues.
+    ///
+    /// Returns true if the last write produced any issues.
     pub fn has_issues(&self) -> bool {
         // SAFETY: handle is live for the duration of the call.
         unsafe { ffi::whiteout_textures_TiffWriter_hasIssues(self.raw.as_ptr()) != 0 }
     }
 
-    /// @return accumulated issues from the last write call.
+    ///
+    /// Returns accumulated issues from the last write call.
     pub fn issues(&self) -> Vec<String> {
         // SAFETY: index stays below the reported count.
         unsafe {
@@ -2877,6 +3813,7 @@ impl Default for TiffWriter {
 
 /// Per-write options for GIF encoding.
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct GifSaveOptions {
     /// Delay between frames in centiseconds (1/100 s).  0 = unspecified.
     pub delay_cs: u16,
@@ -2891,48 +3828,110 @@ pub struct GifSaveOptions {
 }
 
 impl Default for GifSaveOptions {
+    /// The C++ default, read from a new native value.
     fn default() -> Self {
-        // SAFETY: `_new` always returns a live handle; freed before return.
+        // SAFETY: `_new` returns a live handle, freed by `from_owned`.
+        unsafe { Self::from_owned(ffi::whiteout_textures_GifSaveOptions_new()) }
+            .expect("native GifSaveOptions allocation failed")
+    }
+}
+
+impl GifSaveOptions {
+    /// The C++ default; the same as [`Default::default`].
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// `self` written into a native value and read back: the round-trip
+    /// tests.
+    #[doc(hidden)]
+    pub fn round_trip(&self) -> Self {
+        // SAFETY: a temporary made, read and freed here.
         unsafe {
-            let h = ffi::whiteout_textures_GifSaveOptions_new();
-            let out = GifSaveOptions {
+            let h = self.to_native();
+            let v = Self::read(h);
+            Self::free_native(h);
+            v
+        }
+    }
+}
+
+#[allow(dead_code, unused_unsafe, clippy::needless_borrow)]
+impl GifSaveOptions {
+    /// The value of the native `h`, which stays the caller's.
+    ///
+    /// # Safety
+    /// `h` must be a live `whiteout_GifSaveOptions`.
+    pub(crate) unsafe fn read(h: *mut ffi::whiteout_GifSaveOptions) -> Self {
+        unsafe {
+            GifSaveOptions {
                 delay_cs: ffi::whiteout_textures_GifSaveOptions_get_delayCs(h),
                 loop_count: ffi::whiteout_textures_GifSaveOptions_get_loopCount(h),
                 dither: ffi::whiteout_textures_GifSaveOptions_get_dither(h) != 0,
                 dither_strength: ffi::whiteout_textures_GifSaveOptions_get_ditherStrength(h),
                 transparent: ffi::whiteout_textures_GifSaveOptions_get_transparent(h) != 0,
-            };
-            ffi::whiteout_textures_GifSaveOptions_delete(h);
-            out
+            }
         }
     }
-}
 
-impl GifSaveOptions {
-    /// Build a native handle carrying these values. Caller frees it.
-    #[allow(dead_code)] // consumed once the methods taking these options bind
+    /// Writes every field into the native `h`.
+    ///
+    /// # Safety
+    /// `h` must be a live `whiteout_GifSaveOptions`.
+    pub(crate) unsafe fn write(&self, h: *mut ffi::whiteout_GifSaveOptions) {
+        unsafe {
+            ffi::whiteout_textures_GifSaveOptions_set_delayCs(h, self.delay_cs);
+            ffi::whiteout_textures_GifSaveOptions_set_loopCount(h, self.loop_count);
+            ffi::whiteout_textures_GifSaveOptions_set_dither(h, i32::from(self.dither));
+            ffi::whiteout_textures_GifSaveOptions_set_ditherStrength(h, self.dither_strength);
+            ffi::whiteout_textures_GifSaveOptions_set_transparent(h, i32::from(self.transparent));
+        }
+    }
+
+    /// A new native value holding `self`, for one call; free it with
+    /// [`Self::free_native`].
     pub(crate) unsafe fn to_native(&self) -> *mut ffi::whiteout_GifSaveOptions {
         unsafe {
             let h = ffi::whiteout_textures_GifSaveOptions_new();
-            ffi::whiteout_textures_GifSaveOptions_set_delayCs(h, self.delay_cs);
-            ffi::whiteout_textures_GifSaveOptions_set_loopCount(h, self.loop_count);
-            ffi::whiteout_textures_GifSaveOptions_set_dither(h, if self.dither { 1 } else { 0 });
-            ffi::whiteout_textures_GifSaveOptions_set_ditherStrength(h, self.dither_strength);
-            ffi::whiteout_textures_GifSaveOptions_set_transparent(
-                h,
-                if self.transparent { 1 } else { 0 },
-            );
+            self.write(h);
             h
         }
     }
 
-    /// Free a handle produced by [`Self::to_native`].
+    /// Frees a value made by [`Self::to_native`].
     ///
     /// # Safety
-    /// `h` must have come from `to_native` and not been freed already.
-    #[allow(dead_code)]
+    /// `h` must have come from `to_native` and not been freed.
     pub(crate) unsafe fn free_native(h: *mut ffi::whiteout_GifSaveOptions) {
         unsafe { ffi::whiteout_textures_GifSaveOptions_delete(h) }
+    }
+
+    /// Reads a native value the library handed over, and frees it; `None`
+    /// for a null one.
+    ///
+    /// # Safety
+    /// `h` must be null or an owned, live `whiteout_GifSaveOptions`.
+    pub(crate) unsafe fn from_owned(h: *mut ffi::whiteout_GifSaveOptions) -> Option<Self> {
+        if h.is_null() {
+            return None;
+        }
+        unsafe {
+            let v = Self::read(h);
+            ffi::whiteout_textures_GifSaveOptions_delete(h);
+            Some(v)
+        }
+    }
+
+    /// Reads a native value the library still owns; `None` for a null one.
+    ///
+    /// # Safety
+    /// `h` must be null or a live `whiteout_GifSaveOptions`.
+    pub(crate) unsafe fn from_ref(h: *mut ffi::whiteout_GifSaveOptions) -> Option<Self> {
+        if h.is_null() {
+            None
+        } else {
+            unsafe { Some(Self::read(h)) }
+        }
     }
 }
 
@@ -2941,6 +3940,10 @@ impl GifSaveOptions {
 /// Unlike the single-image writers (BMP, TGA, …), this writer accepts a vector of frames.  It does **not** inherit from `textures::Writer`.
 pub struct GifWriter {
     pub(crate) raw: core::ptr::NonNull<ffi::whiteout_GifWriter>,
+    /// What the native object holds a pointer to (`@bind retains=`),
+    /// dropped after it.
+    #[allow(dead_code)] // held for its drop
+    pub(crate) keep: Vec<Box<dyn core::any::Any + Send>>,
 }
 
 impl Drop for GifWriter {
@@ -2955,7 +3958,10 @@ impl GifWriter {
     /// `raw` must be a live handle this value takes ownership of.
     #[allow(dead_code)] // used by whichever methods return this type
     pub(crate) unsafe fn from_raw(raw: *mut ffi::whiteout_GifWriter) -> Option<Self> {
-        core::ptr::NonNull::new(raw).map(|raw| GifWriter { raw })
+        core::ptr::NonNull::new(raw).map(|raw| GifWriter {
+            raw,
+            keep: Vec::new(),
+        })
     }
 }
 
@@ -2983,23 +3989,65 @@ impl GifWriter {
         }
     }
 
-    /// Write frames to a GIF file on disk using default options.
-    pub fn write(&mut self, file_path: &str, frames: &[&Texture]) {
-        let file_path_cstr = std::ffi::CString::new(file_path).unwrap_or_default();
-        let frames_ptrs: Vec<_> = frames.iter().map(|v| v.raw.as_ptr()).collect();
-        // SAFETY: handle is live for the duration of the call.
+    /// # Panics
+    /// Panics if the native allocation fails.
+    pub fn new_pool(pool: Option<std::sync::Arc<crate::interfaces::HostWorkerPool>>) -> Self {
+        // SAFETY: the native constructor returns a live handle; a null here
+        // means the library is unusable.
         unsafe {
-            ffi::whiteout_textures_GifWriter_write(
-                self.raw.as_ptr(),
-                file_path_cstr.as_ptr(),
-                frames_ptrs.as_ptr(),
-                frames.len(),
+            let raw = ffi::whiteout_textures_GifWriter_new_pool(
+                pool.as_ref().map_or(core::ptr::null_mut(), |v| v.as_ptr()),
             );
+            let mut __h = Self::from_raw(raw).expect("native GifWriter allocation failed");
+            if let Some(v) = pool {
+                __h.keep.push(Box::new(v));
+            }
+            __h
+        }
+    }
+
+    /// Write frames to a GIF file on disk using default options.
+    ///
+    /// # Errors
+    ///
+    /// [`crate::Error::Write`] when it fails.
+    pub fn write_file(
+        &mut self,
+        file_path: impl AsRef<std::path::Path>,
+        frames: &[&Texture],
+    ) -> Result<(), crate::Error> {
+        #[allow(clippy::redundant_closure_call)]
+        let __raw = (|| -> bool {
+            let file_path_cstr =
+                std::ffi::CString::new(file_path.as_ref().to_string_lossy().as_bytes())
+                    .unwrap_or_default();
+            let frames_ptrs: Vec<_> = frames.iter().map(|v| v.raw.as_ptr()).collect();
+            // SAFETY: handle is live for the duration of the call.
+            unsafe {
+                ffi::whiteout_textures_GifWriter_write(
+                    self.raw.as_ptr(),
+                    file_path_cstr.as_ptr(),
+                    frames_ptrs.as_ptr(),
+                    frames.len(),
+                ) != 0
+            }
+        })();
+        if __raw {
+            Ok(())
+        } else {
+            Err({
+                let __issues: Vec<String> = self.issues();
+                crate::Error::Write(crate::support::failure_message(
+                    "GifWriter::write_file",
+                    String::new(),
+                    &__issues,
+                ))
+            })
         }
     }
 
     /// Write frames to a GIF byte buffer using default options.
-    pub fn write_frames(&mut self, frames: &[&Texture]) -> Bytes {
+    pub fn write(&mut self, frames: &[&Texture]) -> Bytes {
         let frames_ptrs: Vec<_> = frames.iter().map(|v| v.raw.as_ptr()).collect();
         // SAFETY: handle is live for the duration of the call.
         unsafe {
@@ -3012,32 +4060,69 @@ impl GifWriter {
         }
     }
 
+    #[deprecated(since = "0.4.0", note = "renamed to `write`")]
+    pub fn write_frames(&mut self, frames: &[&Texture]) -> Bytes {
+        self.write(frames)
+    }
+
     /// Write frames to a GIF file on disk with explicit options.
-    pub fn write_file_path_frames_opts(
+    ///
+    /// # Errors
+    ///
+    /// [`crate::Error::Write`] when it fails.
+    pub fn write_file_with_options(
         &mut self,
-        file_path: &str,
+        file_path: impl AsRef<std::path::Path>,
         frames: &[&Texture],
         opts: &GifSaveOptions,
-    ) {
-        let file_path_cstr = std::ffi::CString::new(file_path).unwrap_or_default();
-        let frames_ptrs: Vec<_> = frames.iter().map(|v| v.raw.as_ptr()).collect();
-        let opts_native = unsafe { opts.to_native() };
-        // SAFETY: handle is live for the call; the staged
-        // option handles are freed immediately after.
-        unsafe {
-            ffi::whiteout_textures_GifWriter_write_filePath_frames_opts(
-                self.raw.as_ptr(),
-                file_path_cstr.as_ptr(),
-                frames_ptrs.as_ptr(),
-                frames.len(),
-                opts_native,
-            );
-            GifSaveOptions::free_native(opts_native);
+    ) -> Result<(), crate::Error> {
+        #[allow(clippy::redundant_closure_call)]
+        let __raw = (|| -> bool {
+            let file_path_cstr =
+                std::ffi::CString::new(file_path.as_ref().to_string_lossy().as_bytes())
+                    .unwrap_or_default();
+            let frames_ptrs: Vec<_> = frames.iter().map(|v| v.raw.as_ptr()).collect();
+            let opts_native = unsafe { opts.to_native() };
+            // SAFETY: handle is live for the call; the staged
+            // option handles are freed immediately after.
+            unsafe {
+                let __r = ffi::whiteout_textures_GifWriter_write_filePath_frames_opts(
+                    self.raw.as_ptr(),
+                    file_path_cstr.as_ptr(),
+                    frames_ptrs.as_ptr(),
+                    frames.len(),
+                    opts_native,
+                ) != 0;
+                GifSaveOptions::free_native(opts_native);
+                __r
+            }
+        })();
+        if __raw {
+            Ok(())
+        } else {
+            Err({
+                let __issues: Vec<String> = self.issues();
+                crate::Error::Write(crate::support::failure_message(
+                    "GifWriter::write_file_with_options",
+                    String::new(),
+                    &__issues,
+                ))
+            })
         }
     }
 
+    #[deprecated(since = "0.4.0", note = "renamed to `write_file_with_options`")]
+    pub fn write_file_path_frames_opts(
+        &mut self,
+        file_path: impl AsRef<std::path::Path>,
+        frames: &[&Texture],
+        opts: &GifSaveOptions,
+    ) -> Result<(), crate::Error> {
+        self.write_file_with_options(file_path, frames, opts)
+    }
+
     /// Write frames to a GIF byte buffer with explicit options.
-    pub fn write_frames_opts(&mut self, frames: &[&Texture], opts: &GifSaveOptions) -> Bytes {
+    pub fn write_with_options(&mut self, frames: &[&Texture], opts: &GifSaveOptions) -> Bytes {
         let frames_ptrs: Vec<_> = frames.iter().map(|v| v.raw.as_ptr()).collect();
         let opts_native = unsafe { opts.to_native() };
         // SAFETY: handle is live for the call; the staged
@@ -3055,13 +4140,20 @@ impl GifWriter {
         }
     }
 
-    /// @return true if the last write produced any issues.
+    #[deprecated(since = "0.4.0", note = "renamed to `write_with_options`")]
+    pub fn write_frames_opts(&mut self, frames: &[&Texture], opts: &GifSaveOptions) -> Bytes {
+        self.write_with_options(frames, opts)
+    }
+
+    ///
+    /// Returns true if the last write produced any issues.
     pub fn has_issues(&self) -> bool {
         // SAFETY: handle is live for the duration of the call.
         unsafe { ffi::whiteout_textures_GifWriter_hasIssues(self.raw.as_ptr()) != 0 }
     }
 
-    /// @return accumulated issues from the last write call.
+    ///
+    /// Returns accumulated issues from the last write call.
     pub fn issues(&self) -> Vec<String> {
         // SAFETY: index stays below the reported count.
         unsafe {
@@ -3223,16 +4315,6 @@ pub mod ffi {
         // MipLevel
         pub fn whiteout_textures_MipLevel_new() -> *mut whiteout_MipLevel;
         pub fn whiteout_textures_MipLevel_delete(self_: *mut whiteout_MipLevel);
-        pub fn whiteout_textures_MipLevel_get_width(self_: *mut whiteout_MipLevel) -> u32;
-        pub fn whiteout_textures_MipLevel_set_width(self_: *mut whiteout_MipLevel, value: u32);
-        pub fn whiteout_textures_MipLevel_get_height(self_: *mut whiteout_MipLevel) -> u32;
-        pub fn whiteout_textures_MipLevel_set_height(self_: *mut whiteout_MipLevel, value: u32);
-        pub fn whiteout_textures_MipLevel_get_depth(self_: *mut whiteout_MipLevel) -> u32;
-        pub fn whiteout_textures_MipLevel_set_depth(self_: *mut whiteout_MipLevel, value: u32);
-        pub fn whiteout_textures_MipLevel_get_offset(self_: *mut whiteout_MipLevel) -> u64;
-        pub fn whiteout_textures_MipLevel_set_offset(self_: *mut whiteout_MipLevel, value: u64);
-        pub fn whiteout_textures_MipLevel_get_size(self_: *mut whiteout_MipLevel) -> u64;
-        pub fn whiteout_textures_MipLevel_set_size(self_: *mut whiteout_MipLevel, value: u64);
         // Texture
         pub fn whiteout_textures_Texture_new() -> *mut whiteout_Texture;
         pub fn whiteout_textures_Texture_delete(self_: *mut whiteout_Texture);
@@ -3385,7 +4467,7 @@ pub mod ffi {
         // BlpWriter
         pub fn whiteout_textures_BlpWriter_new() -> *mut whiteout_BlpWriter;
         pub fn whiteout_textures_BlpWriter_new_pool(
-            _0: *mut core::ffi::c_void,
+            pool: *mut core::ffi::c_void,
         ) -> *mut whiteout_BlpWriter;
         pub fn whiteout_textures_BlpWriter_delete(self_: *mut whiteout_BlpWriter);
         pub fn whiteout_textures_BlpWriter_write(
@@ -3402,55 +4484,6 @@ pub mod ffi {
         // PngApngFrameInfo
         pub fn whiteout_textures_PngApngFrameInfo_new() -> *mut whiteout_PngApngFrameInfo;
         pub fn whiteout_textures_PngApngFrameInfo_delete(self_: *mut whiteout_PngApngFrameInfo);
-        pub fn whiteout_textures_PngApngFrameInfo_get_width(
-            self_: *mut whiteout_PngApngFrameInfo,
-        ) -> u32;
-        pub fn whiteout_textures_PngApngFrameInfo_set_width(
-            self_: *mut whiteout_PngApngFrameInfo,
-            value: u32,
-        );
-        pub fn whiteout_textures_PngApngFrameInfo_get_height(
-            self_: *mut whiteout_PngApngFrameInfo,
-        ) -> u32;
-        pub fn whiteout_textures_PngApngFrameInfo_set_height(
-            self_: *mut whiteout_PngApngFrameInfo,
-            value: u32,
-        );
-        pub fn whiteout_textures_PngApngFrameInfo_get_xOffset(
-            self_: *mut whiteout_PngApngFrameInfo,
-        ) -> u32;
-        pub fn whiteout_textures_PngApngFrameInfo_set_xOffset(
-            self_: *mut whiteout_PngApngFrameInfo,
-            value: u32,
-        );
-        pub fn whiteout_textures_PngApngFrameInfo_get_yOffset(
-            self_: *mut whiteout_PngApngFrameInfo,
-        ) -> u32;
-        pub fn whiteout_textures_PngApngFrameInfo_set_yOffset(
-            self_: *mut whiteout_PngApngFrameInfo,
-            value: u32,
-        );
-        pub fn whiteout_textures_PngApngFrameInfo_get_delayMs(
-            self_: *mut whiteout_PngApngFrameInfo,
-        ) -> u32;
-        pub fn whiteout_textures_PngApngFrameInfo_set_delayMs(
-            self_: *mut whiteout_PngApngFrameInfo,
-            value: u32,
-        );
-        pub fn whiteout_textures_PngApngFrameInfo_get_disposeOp(
-            self_: *mut whiteout_PngApngFrameInfo,
-        ) -> u32;
-        pub fn whiteout_textures_PngApngFrameInfo_set_disposeOp(
-            self_: *mut whiteout_PngApngFrameInfo,
-            value: u32,
-        );
-        pub fn whiteout_textures_PngApngFrameInfo_get_blendOp(
-            self_: *mut whiteout_PngApngFrameInfo,
-        ) -> u32;
-        pub fn whiteout_textures_PngApngFrameInfo_set_blendOp(
-            self_: *mut whiteout_PngApngFrameInfo,
-            value: u32,
-        );
         // PngParser
         pub fn whiteout_textures_PngParser_new() -> *mut whiteout_PngParser;
         pub fn whiteout_textures_PngParser_delete(self_: *mut whiteout_PngParser);
@@ -3500,13 +4533,6 @@ pub mod ffi {
         // PngApngSaveOptions
         pub fn whiteout_textures_PngApngSaveOptions_new() -> *mut whiteout_PngApngSaveOptions;
         pub fn whiteout_textures_PngApngSaveOptions_delete(self_: *mut whiteout_PngApngSaveOptions);
-        pub fn whiteout_textures_PngApngSaveOptions_get_loopCount(
-            self_: *mut whiteout_PngApngSaveOptions,
-        ) -> u32;
-        pub fn whiteout_textures_PngApngSaveOptions_set_loopCount(
-            self_: *mut whiteout_PngApngSaveOptions,
-            value: u32,
-        );
         // PngWriter
         pub fn whiteout_textures_PngWriter_new() -> *mut whiteout_PngWriter;
         pub fn whiteout_textures_PngWriter_delete(self_: *mut whiteout_PngWriter);
@@ -3530,7 +4556,7 @@ pub mod ffi {
         // JpegParser
         pub fn whiteout_textures_JpegParser_new() -> *mut whiteout_JpegParser;
         pub fn whiteout_textures_JpegParser_new_pool(
-            _0: *mut core::ffi::c_void,
+            pool: *mut core::ffi::c_void,
         ) -> *mut whiteout_JpegParser;
         pub fn whiteout_textures_JpegParser_delete(self_: *mut whiteout_JpegParser);
         pub fn whiteout_textures_JpegParser_parse(
@@ -3549,9 +4575,9 @@ pub mod ffi {
         // JpegWriter
         pub fn whiteout_textures_JpegWriter_new() -> *mut whiteout_JpegWriter;
         pub fn whiteout_textures_JpegWriter_new_quality_pool_progressive(
-            _0: *mut core::ffi::c_void,
-            _1: *mut core::ffi::c_void,
-            _2: *mut core::ffi::c_void,
+            quality: i32,
+            pool: *mut core::ffi::c_void,
+            progressive: i32,
         ) -> *mut whiteout_JpegWriter;
         pub fn whiteout_textures_JpegWriter_delete(self_: *mut whiteout_JpegWriter);
         pub fn whiteout_textures_JpegWriter_write(
@@ -3764,45 +4790,10 @@ pub mod ffi {
         // GifSaveOptions
         pub fn whiteout_textures_GifSaveOptions_new() -> *mut whiteout_GifSaveOptions;
         pub fn whiteout_textures_GifSaveOptions_delete(self_: *mut whiteout_GifSaveOptions);
-        pub fn whiteout_textures_GifSaveOptions_get_delayCs(
-            self_: *mut whiteout_GifSaveOptions,
-        ) -> u16;
-        pub fn whiteout_textures_GifSaveOptions_set_delayCs(
-            self_: *mut whiteout_GifSaveOptions,
-            value: u16,
-        );
-        pub fn whiteout_textures_GifSaveOptions_get_loopCount(
-            self_: *mut whiteout_GifSaveOptions,
-        ) -> u16;
-        pub fn whiteout_textures_GifSaveOptions_set_loopCount(
-            self_: *mut whiteout_GifSaveOptions,
-            value: u16,
-        );
-        pub fn whiteout_textures_GifSaveOptions_get_dither(
-            self_: *mut whiteout_GifSaveOptions,
-        ) -> i32;
-        pub fn whiteout_textures_GifSaveOptions_set_dither(
-            self_: *mut whiteout_GifSaveOptions,
-            value: i32,
-        );
-        pub fn whiteout_textures_GifSaveOptions_get_ditherStrength(
-            self_: *mut whiteout_GifSaveOptions,
-        ) -> f32;
-        pub fn whiteout_textures_GifSaveOptions_set_ditherStrength(
-            self_: *mut whiteout_GifSaveOptions,
-            value: f32,
-        );
-        pub fn whiteout_textures_GifSaveOptions_get_transparent(
-            self_: *mut whiteout_GifSaveOptions,
-        ) -> i32;
-        pub fn whiteout_textures_GifSaveOptions_set_transparent(
-            self_: *mut whiteout_GifSaveOptions,
-            value: i32,
-        );
         // GifWriter
         pub fn whiteout_textures_GifWriter_new() -> *mut whiteout_GifWriter;
         pub fn whiteout_textures_GifWriter_new_pool(
-            _0: *mut core::ffi::c_void,
+            pool: *mut core::ffi::c_void,
         ) -> *mut whiteout_GifWriter;
         pub fn whiteout_textures_GifWriter_delete(self_: *mut whiteout_GifWriter);
         pub fn whiteout_textures_GifWriter_write(
@@ -3810,7 +4801,7 @@ pub mod ffi {
             file_path: *const core::ffi::c_char,
             frames: *const *mut whiteout_Texture,
             frames_size: usize,
-        );
+        ) -> i32;
         pub fn whiteout_textures_GifWriter_write_frames(
             self_: *mut whiteout_GifWriter,
             frames: *const *mut whiteout_Texture,
@@ -3822,7 +4813,7 @@ pub mod ffi {
             frames: *const *mut whiteout_Texture,
             frames_size: usize,
             opts: *mut whiteout_GifSaveOptions,
-        );
+        ) -> i32;
         pub fn whiteout_textures_GifWriter_write_frames_opts(
             self_: *mut whiteout_GifWriter,
             frames: *const *mut whiteout_Texture,
@@ -3836,5 +4827,105 @@ pub mod ffi {
             self_: *mut whiteout_GifWriter,
             index: usize,
         ) -> RawCString;
+        pub fn whiteout_textures_GifSaveOptions_get_delayCs(
+            a0: *mut whiteout_GifSaveOptions,
+        ) -> u16;
+        pub fn whiteout_textures_GifSaveOptions_get_dither(a0: *mut whiteout_GifSaveOptions)
+            -> i32;
+        pub fn whiteout_textures_GifSaveOptions_get_ditherStrength(
+            a0: *mut whiteout_GifSaveOptions,
+        ) -> f32;
+        pub fn whiteout_textures_GifSaveOptions_get_loopCount(
+            a0: *mut whiteout_GifSaveOptions,
+        ) -> u16;
+        pub fn whiteout_textures_GifSaveOptions_get_transparent(
+            a0: *mut whiteout_GifSaveOptions,
+        ) -> i32;
+        pub fn whiteout_textures_GifSaveOptions_set_delayCs(
+            a0: *mut whiteout_GifSaveOptions,
+            a1: u16,
+        );
+        pub fn whiteout_textures_GifSaveOptions_set_dither(
+            a0: *mut whiteout_GifSaveOptions,
+            a1: i32,
+        );
+        pub fn whiteout_textures_GifSaveOptions_set_ditherStrength(
+            a0: *mut whiteout_GifSaveOptions,
+            a1: f32,
+        );
+        pub fn whiteout_textures_GifSaveOptions_set_loopCount(
+            a0: *mut whiteout_GifSaveOptions,
+            a1: u16,
+        );
+        pub fn whiteout_textures_GifSaveOptions_set_transparent(
+            a0: *mut whiteout_GifSaveOptions,
+            a1: i32,
+        );
+        pub fn whiteout_textures_MipLevel_get_depth(a0: *mut whiteout_MipLevel) -> u32;
+        pub fn whiteout_textures_MipLevel_get_height(a0: *mut whiteout_MipLevel) -> u32;
+        pub fn whiteout_textures_MipLevel_get_offset(a0: *mut whiteout_MipLevel) -> u64;
+        pub fn whiteout_textures_MipLevel_get_size(a0: *mut whiteout_MipLevel) -> u64;
+        pub fn whiteout_textures_MipLevel_get_width(a0: *mut whiteout_MipLevel) -> u32;
+        pub fn whiteout_textures_MipLevel_set_depth(a0: *mut whiteout_MipLevel, a1: u32);
+        pub fn whiteout_textures_MipLevel_set_height(a0: *mut whiteout_MipLevel, a1: u32);
+        pub fn whiteout_textures_MipLevel_set_offset(a0: *mut whiteout_MipLevel, a1: u64);
+        pub fn whiteout_textures_MipLevel_set_size(a0: *mut whiteout_MipLevel, a1: u64);
+        pub fn whiteout_textures_MipLevel_set_width(a0: *mut whiteout_MipLevel, a1: u32);
+        pub fn whiteout_textures_PngApngFrameInfo_get_blendOp(
+            a0: *mut whiteout_PngApngFrameInfo,
+        ) -> u32;
+        pub fn whiteout_textures_PngApngFrameInfo_get_delayMs(
+            a0: *mut whiteout_PngApngFrameInfo,
+        ) -> u32;
+        pub fn whiteout_textures_PngApngFrameInfo_get_disposeOp(
+            a0: *mut whiteout_PngApngFrameInfo,
+        ) -> u32;
+        pub fn whiteout_textures_PngApngFrameInfo_get_height(
+            a0: *mut whiteout_PngApngFrameInfo,
+        ) -> u32;
+        pub fn whiteout_textures_PngApngFrameInfo_get_width(
+            a0: *mut whiteout_PngApngFrameInfo,
+        ) -> u32;
+        pub fn whiteout_textures_PngApngFrameInfo_get_xOffset(
+            a0: *mut whiteout_PngApngFrameInfo,
+        ) -> u32;
+        pub fn whiteout_textures_PngApngFrameInfo_get_yOffset(
+            a0: *mut whiteout_PngApngFrameInfo,
+        ) -> u32;
+        pub fn whiteout_textures_PngApngFrameInfo_set_blendOp(
+            a0: *mut whiteout_PngApngFrameInfo,
+            a1: u32,
+        );
+        pub fn whiteout_textures_PngApngFrameInfo_set_delayMs(
+            a0: *mut whiteout_PngApngFrameInfo,
+            a1: u32,
+        );
+        pub fn whiteout_textures_PngApngFrameInfo_set_disposeOp(
+            a0: *mut whiteout_PngApngFrameInfo,
+            a1: u32,
+        );
+        pub fn whiteout_textures_PngApngFrameInfo_set_height(
+            a0: *mut whiteout_PngApngFrameInfo,
+            a1: u32,
+        );
+        pub fn whiteout_textures_PngApngFrameInfo_set_width(
+            a0: *mut whiteout_PngApngFrameInfo,
+            a1: u32,
+        );
+        pub fn whiteout_textures_PngApngFrameInfo_set_xOffset(
+            a0: *mut whiteout_PngApngFrameInfo,
+            a1: u32,
+        );
+        pub fn whiteout_textures_PngApngFrameInfo_set_yOffset(
+            a0: *mut whiteout_PngApngFrameInfo,
+            a1: u32,
+        );
+        pub fn whiteout_textures_PngApngSaveOptions_get_loopCount(
+            a0: *mut whiteout_PngApngSaveOptions,
+        ) -> u32;
+        pub fn whiteout_textures_PngApngSaveOptions_set_loopCount(
+            a0: *mut whiteout_PngApngSaveOptions,
+            a1: u32,
+        );
     }
 }

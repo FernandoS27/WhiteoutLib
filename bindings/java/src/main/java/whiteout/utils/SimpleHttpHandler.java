@@ -57,9 +57,27 @@ public final class SimpleHttpHandler implements AutoCloseable, whiteout.interfac
         return new SimpleHttpHandler(__raw, true);
     }
 
+    /** The same as {@link #createNThreads}. */
+    public SimpleHttpHandler(long nThreads) {
+        this(createNThreads(nThreads));
+    }
+
+    private SimpleHttpHandler(SimpleHttpHandler from) {
+        this(from.handle, true);
+    }
+
+    private boolean closed;
+
+    /** The native object; {@link IllegalStateException} once closed. */
+    MemorySegment live() {
+        if (closed) throw new IllegalStateException(getClass().getSimpleName() + " is closed");
+        return handle;
+    }
+
     @Override
-    public void close() {
-        if (!owned) return;
+    public synchronized void close() {
+        if (!owned || closed) return;
+        closed = true;
         if (handle != null && !handle.equals(MemorySegment.NULL)) {
             NativeCommon.invokeNative(Native.whiteout_host_SimpleHttpHandler_delete, handle);
         }
@@ -70,7 +88,7 @@ public final class SimpleHttpHandler implements AutoCloseable, whiteout.interfac
      * @return int result.
      */
     public int capabilities() {
-        return (int) NativeCommon.invokeNative(Native.whiteout_host_SimpleHttpHandler_capabilities, handle);
+        return (int) NativeCommon.invokeNative(Native.whiteout_host_SimpleHttpHandler_capabilities, live());
     }
 
     /** {@inheritDoc} */

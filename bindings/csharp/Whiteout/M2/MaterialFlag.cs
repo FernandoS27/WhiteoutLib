@@ -4,6 +4,7 @@
 
 namespace Whiteout.M2;
 
+[System.Flags]
 public enum MaterialFlag : int
 {
     None = 0,

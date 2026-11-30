@@ -4,17 +4,31 @@
 
 namespace Whiteout.M3;
 
-/// <summary>Shader family that prefixes a data-driven material's permutation name</summary>
+/// <summary>
+/// Shader family that prefixes a data-driven material's permutation name
+///
+/// Selects the base token the renderer seeds the effect-name hash with, before appending the fragment names.
+/// </summary>
 public enum MaterialShaderType : int
 {
-    /// <summary>"Material"</summary>
+    /// <summary>
+    /// "Material"
+    /// </summary>
     Material = 0,
-    /// <summary>"MaterialMedium"</summary>
+    /// <summary>
+    /// "MaterialMedium"
+    /// </summary>
     MaterialMedium = 1,
-    /// <summary>"MaterialSimple"</summary>
+    /// <summary>
+    /// "MaterialSimple"
+    /// </summary>
     MaterialSimple = 2,
-    /// <summary>"MaterialParticle"</summary>
+    /// <summary>
+    /// "MaterialParticle"
+    /// </summary>
     MaterialParticle = 3,
-    /// <summary>"MaterialSplat"</summary>
+    /// <summary>
+    /// "MaterialSplat"
+    /// </summary>
     MaterialSplat = 4,
 }

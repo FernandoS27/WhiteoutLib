@@ -4,11 +4,17 @@
 
 namespace Whiteout.Mdx;
 
-/// <summary>Source format selector for buffer-based parsing.</summary>
+/// <summary>
+/// Source format selector for buffer-based parsing.
+/// </summary>
 public enum MDLXFormat : int
 {
-    /// <summary>Binary MDX format</summary>
+    /// <summary>
+    /// Binary MDX format
+    /// </summary>
     MDX = 0,
-    /// <summary>Text MDL format</summary>
+    /// <summary>
+    /// Text MDL format
+    /// </summary>
     MDL = 1,
 }

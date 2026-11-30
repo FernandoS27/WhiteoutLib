@@ -12,7 +12,17 @@ public sealed class Writer : WhiteoutHandle
 {
     public Writer() : base(NativeMethods.whiteout_m2_M2Writer_new()) { }
 
-    public Writer(WriteOptions options) : base(NativeMethods.whiteout_m2_M2Writer_new_options(options.DangerousGet())) { }
+    public Writer(WriteOptions options) : base(__New_options(options)) { }
+
+    private static IntPtr __New_options(WriteOptions options)
+    {
+        var __options = options.ToNative();
+        try { return NativeMethods.whiteout_m2_M2Writer_new_options(__options); }
+        finally
+        {
+            global::Whiteout.M2.WriteOptions.FreeNative(__options);
+        }
+    }
 
     internal Writer(IntPtr handle, bool owned = true) : base(handle, owned) { }
 
@@ -30,14 +40,30 @@ public sealed class Writer : WhiteoutHandle
 
     public void Write(Whiteout.Host.VirtualPathFileSystem fs, string filePath, Model model)
     {
-        NativeMethods.whiteout_m2_M2Writer_write(DangerousGet(), fs.DangerousGet(), filePath, model.DangerousGet());
+        var __model = model.ToNative();
+        try
+        {
+            NativeMethods.whiteout_m2_M2Writer_write(DangerousGet(), fs.DangerousGet(), filePath, __model);
+        }
+        finally
+        {
+            global::Whiteout.M2.Model.FreeNative(__model);
+        }
     }
 
 
-    public SerializeResult WriteModel(Model model)
+    public SerializeResult Write(Model model)
     {
-        var __h = NativeMethods.whiteout_m2_M2Writer_write_model(DangerousGet(), model.DangerousGet());
-        return new SerializeResult(__h);
+        var __model = model.ToNative();
+        try
+        {
+            return global::Whiteout.M2.SerializeResult.FromOwned(NativeMethods.whiteout_m2_M2Writer_write_model(DangerousGet(), __model))
+                ?? throw new InvalidOperationException("Write returned nothing");
+        }
+        finally
+        {
+            global::Whiteout.M2.Model.FreeNative(__model);
+        }
     }
 
 

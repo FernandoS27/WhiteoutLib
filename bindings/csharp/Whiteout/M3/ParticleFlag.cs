@@ -4,70 +4,135 @@
 
 namespace Whiteout.M3;
 
-/// <summary>Particle emitter main flags (PAR_.flags)</summary>
+/// <summary>
+/// Particle emitter main flags (PAR_.flags)
+/// </summary>
+[System.Flags]
 public enum ParticleFlag : int
 {
     None = 0,
-    /// <summary>Sort by distance</summary>
+    /// <summary>
+    /// Sort by distance
+    /// </summary>
     Sort = 1,
-    /// <summary>Collide with terrain</summary>
+    /// <summary>
+    /// Collide with terrain
+    /// </summary>
     CollideTerrain = 2,
-    /// <summary>Collide with objects</summary>
+    /// <summary>
+    /// Collide with objects
+    /// </summary>
     CollideObjects = 4,
-    /// <summary>Emit on collision</summary>
+    /// <summary>
+    /// Emit on collision
+    /// </summary>
     CollideEmit = 8,
-    /// <summary>Emit from shape cutout</summary>
+    /// <summary>
+    /// Emit from shape cutout
+    /// </summary>
     EmitShapeCutout = 16,
-    /// <summary>Inherit emission parameters</summary>
+    /// <summary>
+    /// Inherit emission parameters
+    /// </summary>
     InheritEmitParams = 32,
-    /// <summary>Inherit parent velocity</summary>
+    /// <summary>
+    /// Inherit parent velocity
+    /// </summary>
     InheritParentVelocity = 64,
-    /// <summary>Sort by height</summary>
+    /// <summary>
+    /// Sort by height
+    /// </summary>
     SortHeight = 128,
-    /// <summary>Reverse sort order</summary>
+    /// <summary>
+    /// Reverse sort order
+    /// </summary>
     SortReverse = 256,
-    /// <summary>Legacy rotation smoothing</summary>
+    /// <summary>
+    /// Legacy rotation smoothing
+    /// </summary>
     OldRotationSmooth = 512,
-    /// <summary>Legacy rotation bezier</summary>
+    /// <summary>
+    /// Legacy rotation bezier
+    /// </summary>
     OldRotationBezier = 1024,
-    /// <summary>Legacy size smoothing</summary>
+    /// <summary>
+    /// Legacy size smoothing
+    /// </summary>
     OldSizeSmooth = 2048,
-    /// <summary>Legacy size bezier</summary>
+    /// <summary>
+    /// Legacy size bezier
+    /// </summary>
     OldSizeBezier = 4096,
-    /// <summary>Legacy color smoothing</summary>
+    /// <summary>
+    /// Legacy color smoothing
+    /// </summary>
     OldColorSmooth = 8192,
-    /// <summary>Legacy color bezier</summary>
+    /// <summary>
+    /// Legacy color bezier
+    /// </summary>
     OldColorBezier = 16384,
-    /// <summary>Lit particles → lit pixel-shader variant</summary>
+    /// <summary>
+    /// Lit particles → lit pixel-shader variant
+    /// </summary>
     LitParts = 32768,
-    /// <summary>Random flipbook start → shader b_randomFlipBookStart</summary>
+    /// <summary>
+    /// Random flipbook start → shader b_randomFlipBookStart
+    /// </summary>
     RandomFlipbookStart = 65536,
-    /// <summary>Multiply gravity by mass</summary>
+    /// <summary>
+    /// Multiply gravity by mass
+    /// </summary>
     MultiplyGravityByMass = 131072,
-    /// <summary>Clamp tail length → shader b_clampedTailLength (Tail/Trail, not Pinned)</summary>
+    /// <summary>
+    /// Clamp tail length → shader b_clampedTailLength (Tail/Trail, not Pinned)
+    /// </summary>
     ClampTailLength = 262144,
-    /// <summary>Spawn trailing particles (also forces b_useProceduralPosition)</summary>
+    /// <summary>
+    /// Spawn trailing particles (also forces b_useProceduralPosition)
+    /// </summary>
     SpawnTrailingParticles = 524288,
-    /// <summary>Fix tail length on creation → shader b_fixedTailLength</summary>
+    /// <summary>
+    /// Fix tail length on creation → shader b_fixedTailLength
+    /// </summary>
     FixTailLengthOnCreation = 1048576,
-    /// <summary>Use vertex alpha</summary>
+    /// <summary>
+    /// Use vertex alpha
+    /// </summary>
     UseVertexAlpha = 2097152,
-    /// <summary>Use model particles (also forces b_useProceduralPosition)</summary>
+    /// <summary>
+    /// Use model particles (also forces b_useProceduralPosition)
+    /// </summary>
     ModelParticles = 4194304,
-    /// <summary>Swap Y/Z on model particles</summary>
+    /// <summary>
+    /// Swap Y/Z on model particles
+    /// </summary>
     SwapYZOnModelParticles = 8388608,
-    /// <summary>Scale time by parent</summary>
+    /// <summary>
+    /// Scale time by parent
+    /// </summary>
     ScaleTimeByParent = 16777216,
-    /// <summary>Use local time</summary>
+    /// <summary>
+    /// Use local time
+    /// </summary>
     UseLocalTime = 33554432,
-    /// <summary>Simulate on initialization</summary>
+    /// <summary>
+    /// Simulate on initialization
+    /// </summary>
     SimulateInit = 67108864,
-    /// <summary>Copy emitter</summary>
+    /// <summary>
+    /// Copy emitter
+    /// </summary>
     Copy = 134217728,
-    /// <summary>Part of the b_useProceduralPosition trigger mask (0x10480003)</summary>
+    /// <summary>
+    /// Part of the b_useProceduralPosition trigger mask (0x10480003)
+    /// </summary>
     RequiresGpuSim = 268435456,
-    /// <summary>Toggles a particle shader permutation (role TBD)</summary>
+    /// <summary>
+    /// Toggles a particle shader permutation (role TBD)
+    /// </summary>
     ShaderPerm30 = 1073741824,
-    /// <summary>Forces GPU procedural-position path (b_useProceduralPosition)</summary>
+    /// <summary>
+    /// Forces GPU procedural-position path (b_useProceduralPosition)
+    /// </summary>
     ForceProceduralPosition = -2147483648,
 }

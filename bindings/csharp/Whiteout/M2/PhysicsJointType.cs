@@ -4,19 +4,33 @@
 
 namespace Whiteout.M2;
 
-/// <summary>Which joint chunk a PhysicsJoint indexes into.</summary>
+/// <summary>
+/// Which joint chunk a PhysicsJoint indexes into.
+/// </summary>
 public enum PhysicsJointType : int
 {
-    /// <summary>SPHJ</summary>
+    /// <summary>
+    /// SPHJ
+    /// </summary>
     Spherical = 0,
-    /// <summary>SHOJ / SHJ2</summary>
+    /// <summary>
+    /// SHOJ / SHJ2
+    /// </summary>
     Shoulder = 1,
-    /// <summary>WELJ / WLJ2 / WLJ3</summary>
+    /// <summary>
+    /// WELJ / WLJ2 / WLJ3
+    /// </summary>
     Weld = 2,
-    /// <summary>REVJ / REV2, version 2+</summary>
+    /// <summary>
+    /// REVJ / REV2, version 2+
+    /// </summary>
     Revolute = 3,
-    /// <summary>PRSJ / PRS2, version 2+</summary>
+    /// <summary>
+    /// PRSJ / PRS2, version 2+
+    /// </summary>
     Prismatic = 4,
-    /// <summary>DSTJ, version 2+</summary>
+    /// <summary>
+    /// DSTJ, version 2+
+    /// </summary>
     Distance = 5,
 }

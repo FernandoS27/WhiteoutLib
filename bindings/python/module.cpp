@@ -44,6 +44,10 @@ PYBIND11_MAKE_OPAQUE(std::vector<std::string>);
 #include <whiteout/storages/casc/storage.h>
 #endif
 
+// HttpResponse is a data class: the handler callbacks below take and give it
+// by value through its caster.
+#include "host_data.h"
+
 namespace py = pybind11;
 using namespace whiteout;
 
@@ -93,6 +97,83 @@ private:
 py::bytes vecToPyBytes(const std::vector<u8>& v) {
     return py::bytes(reinterpret_cast<const char*>(v.data()), v.size());
 }
+
+// Runs a Python override for a library built without exceptions, perhaps on
+// a pool thread: nothing may unwind into it. A raise is reported as Python
+// reports one from a destructor, and the caller gets the failure value.
+template <class Call>
+void guardedCall(const char* where, Call&& call) {
+    try {
+        call();
+    } catch (py::error_already_set& e) {
+        e.discard_as_unraisable(where);
+    } catch (const std::exception& e) {
+        py::set_error(PyExc_RuntimeError, e.what());
+        PyErr_WriteUnraisable(py::str(where).ptr());
+    }
+}
+
+// ── VirtualPathFileSystem trampoline — a file system written in Python ──
+// `read_file(path) -> bytes`, `write_file(path, data) -> bool` (or None),
+// `file_exists(path) -> bool`, `list_directory(path) -> [(name, is_dir)]`.
+// What a method does not override reads as missing.
+class PyVirtualPathFileSystem : public interfaces::VirtualPathFileSystem {
+public:
+    std::vector<u8> readFile(const std::string& path) const override {
+        py::gil_scoped_acquire gil;
+        std::vector<u8> out;
+        guardedCall("VirtualPathFileSystem.read_file", [&] {
+            py::function f = py::get_override(this, "read_file");
+            if (!f)
+                return;
+            py::object r = f(path);
+            if (r.is_none())
+                return;
+            py::object b = py::reinterpret_steal<py::object>(PyBytes_FromObject(r.ptr()));
+            if (!b)
+                throw py::error_already_set();
+            const char* data = PyBytes_AS_STRING(b.ptr());
+            out.assign(data, data + PyBytes_GET_SIZE(b.ptr()));
+        });
+        return out;
+    }
+    bool writeFile(const std::string& path, const std::vector<u8>& data) override {
+        py::gil_scoped_acquire gil;
+        bool ok = false;
+        guardedCall("VirtualPathFileSystem.write_file", [&] {
+            py::function f = py::get_override(this, "write_file");
+            if (!f)
+                return;
+            py::object r = f(path, vecToPyBytes(data));
+            ok = r.is_none() || PyObject_IsTrue(r.ptr()) == 1;
+        });
+        return ok;
+    }
+    bool fileExists(const std::string& path) const override {
+        py::gil_scoped_acquire gil;
+        bool found = false;
+        guardedCall("VirtualPathFileSystem.file_exists", [&] {
+            py::function f = py::get_override(this, "file_exists");
+            if (f)
+                found = PyObject_IsTrue(f(path).ptr()) == 1;
+        });
+        return found;
+    }
+    std::vector<interfaces::DirectoryEntry> listDirectory(const std::string& path) const override {
+        py::gil_scoped_acquire gil;
+        std::vector<interfaces::DirectoryEntry> out;
+        guardedCall("VirtualPathFileSystem.list_directory", [&] {
+            py::function f = py::get_override(this, "list_directory");
+            if (!f)
+                return;
+            for (py::handle entry : f(path)) {
+                auto pair = entry.cast<std::pair<std::string, bool>>();
+                out.push_back({std::move(pair.first), pair.second});
+            }
+        });
+        return out;
+    }
+};
 
 // A completion callback may run on the handler's own thread, where a Python
 // exception has nowhere to go and would abort the process. There it is
@@ -216,7 +297,11 @@ void bindCascOnline(py::module_& casc) {
         py::call_guard<py::gil_scoped_release>(),
         "Open CDN-backed storage for a product code such as \"wow\" or \"w3\". "
         "`http` fetches the data: a SimpleHttpHandler, or your own HttpHandler. "
-        "Returns None on failure (see `last_error`).");
+        "Raises OpenError on failure (`last_error` has the code).");
+    // The package layer raises for it as for the generated `open`.
+    py::object rows = storage.attr("__whiteout__");
+    storage.attr("__whiteout__") =
+        rows + py::make_tuple(py::make_tuple("open_online", "empty", "", "open", true));
 }
 #endif
 
@@ -227,37 +312,8 @@ void bind_supplementary(py::module_& m) {
     // by the auto-generated textures_bindings.cpp (called via bind_textures
     // in this same module).
 
-    // ── HttpResponse (bytes-friendly accessor + kwargs ctor) ────────────
-    // Skipped by the codegen (modules/host.py::skip_class_js_names)
-    // because its `body` is `std::vector<u8>` which we want to surface
-    // as py::bytes for Python ergonomics — the codegen's stock
-    // def_readwrite would expose VectorU8 instead.
-    py::class_<interfaces::HttpResponse>(m, "HttpResponse",
-        "HTTP response payload returned by an HttpHandler callback.")
-        .def(py::init<>())
-        .def(py::init([](i32 status, py::bytes body, std::string error) {
-                 interfaces::HttpResponse r;
-                 r.statusCode = status;
-                 std::string s = body;
-                 r.body = std::vector<u8>(s.begin(), s.end());
-                 r.error = std::move(error);
-                 return r;
-             }),
-             py::arg("status_code") = 0,
-             py::arg("body") = py::bytes(),
-             py::arg("error") = std::string{})
-        .def_readwrite("status_code", &interfaces::HttpResponse::statusCode)
-        .def_property(
-            "body",
-            [](const interfaces::HttpResponse& r) {
-                return py::bytes(reinterpret_cast<const char*>(r.body.data()),
-                                 r.body.size());
-            },
-            [](interfaces::HttpResponse& r, py::bytes data) {
-                std::string s = data;
-                r.body = std::vector<u8>(s.begin(), s.end());
-            })
-        .def_readwrite("error", &interfaces::HttpResponse::error);
+    // HttpResponse is a data class (host_data.cpp, made by bind_host): a
+    // value with `status_code`, `body` (bytes) and `error`.
 
     // ── VirtualPathFileSystem base + InMemoryFs subclass ────────────────
     // Registered here so InMemoryFs can declare it as parent; the codegen
@@ -265,7 +321,31 @@ void bind_supplementary(py::module_& m) {
     // own its registration. OsFileSystem (codegen'd) inherits from the
     // same C++ type — pybind11 looks up the runtime registration so the
     // ownership boundary doesn't matter to consumers.
-    py::class_<interfaces::VirtualPathFileSystem>(m, "VirtualPathFileSystem");
+    using interfaces::VirtualPathFileSystem;
+    py::class_<VirtualPathFileSystem, PyVirtualPathFileSystem>(m, "VirtualPathFileSystem",
+        "A file system the library reads through (M2 siblings, archives). Subclass it "
+        "and override `read_file`, `file_exists` and, to be written to, `write_file`.")
+        .def(py::init<>())
+        .def("read_file",
+             [](const VirtualPathFileSystem& self, const std::string& path) {
+                 return vecToPyBytes(self.readFile(path));
+             },
+             py::arg("path"), "The file's contents; empty when it is missing.")
+        .def("write_file",
+             [](VirtualPathFileSystem& self, const std::string& path, py::bytes data) {
+                 std::string s = data;
+                 return self.writeFile(path, std::vector<u8>(s.begin(), s.end()));
+             },
+             py::arg("path"), py::arg("data"), "Write a file; False when it could not be written.")
+        .def("file_exists", &VirtualPathFileSystem::fileExists, py::arg("path"))
+        .def("list_directory",
+             [](const VirtualPathFileSystem& self, const std::string& path) {
+                 py::list out;
+                 for (const auto& e : self.listDirectory(path))
+                     out.append(py::make_tuple(e.name, e.isDirectory));
+                 return out;
+             },
+             py::arg("path"), "`(name, is_directory)` for each entry.");
 
     py::class_<InMemoryFs, interfaces::VirtualPathFileSystem>(m, "InMemoryFileSystem")
         .def(py::init<>())
@@ -347,7 +427,18 @@ m2::Model parse_bytes(m2::Parser& self, interfaces::VirtualPathFileSystem& fs,
 }  // namespace m2_extra
 
 
-PYBIND11_MODULE(whiteout, root) {
+// A submodule the package (whiteout/__init__.py) registers as
+// `whiteout.<name>`. Named so before anything is bound in it, as classes take
+// their `__module__` from it.
+static py::module_ submodule(py::module_& root, const char* name, const char* doc) {
+    py::module_ m = root.def_submodule(name, doc);
+    m.attr("__name__") = std::string("whiteout.") + name;
+    return m;
+}
+
+// The extension of the `whiteout` package: whiteout/__init__.py imports it and
+// adds the Python layer (errors, paths, load and save).
+PYBIND11_MODULE(_native, root) {
     root.doc() = "Native bindings for whiteout_lib (model & texture parsers)";
 
     // Shared opaque vector containers. Bound once at root so all submodules
@@ -355,6 +446,9 @@ PYBIND11_MODULE(whiteout, root) {
     // Buffer protocol on VectorU8 enables zero-copy `np.asarray(vec)` access.
     py::bind_vector<std::vector<u8>>(root, "VectorU8", py::buffer_protocol());
     py::bind_vector<std::vector<std::string>>(root, "VectorString");
+
+    // `Data`, the base of every data class, before any module makes one.
+    wl_py::install(root);
 
     bind_supplementary(root);
     // Host extras (disk I/O, threading, HTTP). Must run AFTER
@@ -365,12 +459,12 @@ PYBIND11_MODULE(whiteout, root) {
     // compatibility with the original hand-written API.
     bind_textures(root);
 
-    auto mdx_m = root.def_submodule("mdx", "Warcraft III MDX/MDL");
+    auto mdx_m = submodule(root, "mdx", "Warcraft III MDX/MDL");
     bind_mdx(mdx_m);
     // Shared math types live in the first format module that binds them
     // (mdx). Re-export at the root so callers can write w.Vector3f rather
     // than w.mdx.Vector3f.
-    for (auto name : {"Vector2f", "Vector3f", "Vector4f", "Quaternion"}) {
+    for (auto name : {"Vector2f", "Vector3f", "Vector4f", "Quaternion", "Matrix44f"}) {
         root.attr(name) = mdx_m.attr(name);
     }
     // mdx::Parser / Writer / ParseMode / MDLXFormat / MdlFormat /
@@ -379,26 +473,26 @@ PYBIND11_MODULE(whiteout, root) {
     // slow-path lambda emission, so the previous mdx_extra helpers
     // here became redundant.
 
-    auto m3_m = root.def_submodule("m3", "StarCraft II / Heroes of the Storm M3");
+    auto m3_m = submodule(root, "m3", "StarCraft II / Heroes of the Storm M3");
     bind_m3(m3_m);
 
-    auto wem_m = root.def_submodule("wem", "Whiteout Edit Model — the editable document");
+    auto wem_m = submodule(root, "wem", "Whiteout Edit Model — the editable document");
     bind_wem(wem_m);
 
-    auto utils_m = root.def_submodule("utils", "Vertex-buffer building + other helpers.");
+    auto utils_m = submodule(root, "utils", "Vertex-buffer building + other helpers.");
     bind_utils(utils_m);
 
 #if defined(WHITEOUT_HAS_MPQ)
-    auto mpq_m = root.def_submodule("mpq", "MPQ archives (Warcraft III, classic WoW, etc).");
+    auto mpq_m = submodule(root, "mpq", "MPQ archives (Warcraft III, classic WoW, etc).");
     bind_mpq(mpq_m);
 #endif
 #if defined(WHITEOUT_HAS_CASC)
-    auto casc_m = root.def_submodule("casc", "CASC archives (modern Blizzard games).");
+    auto casc_m = submodule(root, "casc", "CASC archives (modern Blizzard games).");
     bind_casc(casc_m);
     bindCascOnline(casc_m);
 #endif
 
-    auto m2_m = root.def_submodule("m2", "World of Warcraft M2");
+    auto m2_m = submodule(root, "m2", "World of Warcraft M2");
     bind_m2(m2_m);
     // m2::Parser is fully bound by bind_m2 (takes VirtualPathFileSystem&
     // / CascFileSystem& which the codegen now handles).

@@ -312,7 +312,7 @@ void whiteout_textures_Texture_setData(whiteout_Texture* self, const uint8_t* ne
 whiteout_BlpParser* whiteout_textures_BlpParser_new(void);
 void whiteout_textures_BlpParser_delete(whiteout_BlpParser* self);
 
-/* Parse a BLP file from memory buffer @param buffer Memory buffer containing BLP data @return Parsed texture data, or std::nullopt on failure @throws std::runtime_error If parsing fails in strict mode */
+/* Parse a BLP file from memory buffer @param buffer Memory buffer containing BLP data @return Parsed texture data, or std::nullopt on failure */
 struct whiteout_Texture* whiteout_textures_BlpParser_parse(whiteout_BlpParser* self, const uint8_t* buffer, size_t buffer_size);
 /* Check if parsing encountered any issues @return True if there were warnings or recoverable errors */
 int32_t whiteout_textures_BlpParser_hasIssues(const whiteout_BlpParser* self);
@@ -664,11 +664,11 @@ whiteout_GifWriter* whiteout_textures_GifWriter_new_pool(void* pool);
 void whiteout_textures_GifWriter_delete(whiteout_GifWriter* self);
 
 /* Write frames to a GIF file on disk using default options. */
-void whiteout_textures_GifWriter_write(whiteout_GifWriter* self, const char* filePath, const struct whiteout_Texture* const* frames, size_t frames_size);
+int32_t whiteout_textures_GifWriter_write(whiteout_GifWriter* self, const char* filePath, const struct whiteout_Texture* const* frames, size_t frames_size);
 /* Write frames to a GIF byte buffer using default options. */
 whiteout_Bytes whiteout_textures_GifWriter_write_frames(whiteout_GifWriter* self, const struct whiteout_Texture* const* frames, size_t frames_size);
 /* Write frames to a GIF file on disk with explicit options. */
-void whiteout_textures_GifWriter_write_filePath_frames_opts(whiteout_GifWriter* self, const char* filePath, const struct whiteout_Texture* const* frames, size_t frames_size, struct whiteout_GifSaveOptions* opts);
+int32_t whiteout_textures_GifWriter_write_filePath_frames_opts(whiteout_GifWriter* self, const char* filePath, const struct whiteout_Texture* const* frames, size_t frames_size, struct whiteout_GifSaveOptions* opts);
 /* Write frames to a GIF byte buffer with explicit options. */
 whiteout_Bytes whiteout_textures_GifWriter_write_frames_opts(whiteout_GifWriter* self, const struct whiteout_Texture* const* frames, size_t frames_size, struct whiteout_GifSaveOptions* opts);
 /* @return true if the last write produced any issues. */

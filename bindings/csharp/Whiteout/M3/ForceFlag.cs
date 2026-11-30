@@ -4,18 +4,31 @@
 
 namespace Whiteout.M3;
 
-/// <summary>Force flags (FOR_.flags)</summary>
+/// <summary>
+/// Force flags (FOR_.flags)
+/// </summary>
+[System.Flags]
 public enum ForceFlag : int
 {
     None = 0,
-    /// <summary>Distance falloff</summary>
+    /// <summary>
+    /// Distance falloff
+    /// </summary>
     Falloff = 1,
-    /// <summary>Height gradient</summary>
+    /// <summary>
+    /// Height gradient
+    /// </summary>
     HeightGradient = 2,
-    /// <summary>Unbounded range</summary>
+    /// <summary>
+    /// Unbounded range
+    /// </summary>
     Unbounded = 4,
-    /// <summary>Acts on particles and ribbons; v0/v1 fields get it on upgrade</summary>
+    /// <summary>
+    /// Acts on particles and ribbons; v0/v1 fields get it on upgrade
+    /// </summary>
     AffectsParticles = 8,
-    /// <summary>Acts on rigid bodies whose force mask it matches; likewise</summary>
+    /// <summary>
+    /// Acts on rigid bodies whose force mask it matches; likewise
+    /// </summary>
     AffectsBodies = 16,
 }

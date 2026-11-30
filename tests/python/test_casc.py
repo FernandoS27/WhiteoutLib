@@ -14,6 +14,8 @@ import sys
 import weakref
 from pathlib import Path
 
+import pytest
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'packages' / 'python'))
 
 import whiteout as w
@@ -30,7 +32,7 @@ def _vector(data: bytes) -> w.VectorU8:
 def test_a_writable_storage_is_a_storage() -> None:
     storage = w.casc.StorageWritable.create()
     assert isinstance(storage, w.casc.Storage)
-    assert storage.write_file("data\\hello.txt", _vector(b"hello"))
+    storage.write_file("data\\hello.txt", _vector(b"hello"))
     assert storage.file_exists("data\\hello.txt")
     assert storage.read_file("data\\hello.txt") == b"hello"
     storage.close()
@@ -86,7 +88,8 @@ class _NotFound(w.HttpHandler):
 
 def test_open_online_asks_the_python_handler() -> None:
     handler = _NotFound()
-    assert w.casc.Storage.open_online("w3", handler, region="eu") is None
+    with pytest.raises(w.OpenError):
+        w.casc.Storage.open_online("w3", handler, region="eu")
     assert sorted(handler.urls) == [
         "https://eu.version.battle.net/v2/products/w3/cdns",
         "https://eu.version.battle.net/v2/products/w3/versions",
@@ -96,7 +99,7 @@ def test_open_online_asks_the_python_handler() -> None:
 def _run_child(script: str) -> subprocess.CompletedProcess:
     # Well under the library's 60 s wait for a reply: a lost reply, or a
     # deadlock, is a failure here rather than a slow pass.
-    root = str(Path(w.__file__).resolve().parent)
+    root = str(Path(w.__file__).resolve().parents[1])   # holds the package
     done = subprocess.run(
         [sys.executable, "-c", f"import sys; sys.path.insert(0, {root!r})\n{script}"],
         timeout=30, capture_output=True, text=True)
@@ -115,7 +118,12 @@ class Later(w.HttpHandler):
     def get_range_async(self, url, start, end, complete):
         self.get_async(url, complete)
 
-assert w.casc.Storage.open_online("w3", Later()) is None
+try:
+    w.casc.Storage.open_online("w3", Later())
+except w.OpenError:
+    pass
+else:
+    raise AssertionError("opened")
 """)
 
 
@@ -129,7 +137,12 @@ class Broken(w.HttpHandler):
     def get_range_async(self, url, start, end, complete):
         raise RuntimeError("handler is broken")
 
-assert w.casc.Storage.open_online("w3", Broken()) is None
+try:
+    w.casc.Storage.open_online("w3", Broken())
+except w.OpenError:
+    pass
+else:
+    raise AssertionError("opened")
 """)
     assert "handler is broken" in done.stderr
 
@@ -137,6 +150,11 @@ assert w.casc.Storage.open_online("w3", Broken()) is None
 def test_open_online_reports_a_handler_without_get_async() -> None:
     done = _run_child("""
 import whiteout as w
-assert w.casc.Storage.open_online("w3", w.HttpHandler()) is None
+try:
+    w.casc.Storage.open_online("w3", w.HttpHandler())
+except w.OpenError:
+    pass
+else:
+    raise AssertionError("opened")
 """)
     assert "get_async" in done.stderr

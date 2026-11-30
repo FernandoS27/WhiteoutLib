@@ -39,7 +39,103 @@ if cindex.Config.library_file is None:
             break
 
 from .annotations import (parse as parse_annotations, parse_wem, is_bound,
-                          extract_doc)
+                          extract_doc, check_place, AnnotationError)
+from .docs import parse_doc
+
+
+def _where(cursor) -> str:
+    """`path:line` of a declaration, for annotation errors."""
+    loc = cursor.location
+    return f'{loc.file.name if loc.file else "?"}:{loc.line}'
+
+
+def _form_of(clang_type) -> str:
+    """How a declaration holds its type: 'value', 'reference', 'pointer',
+    'span' or 'function'."""
+    spelling = clang_type.spelling
+    canonical = clang_type.get_canonical()
+    if 'std::span<' in spelling or 'std::span<' in canonical.spelling:
+        return 'span'
+    if 'std::function<' in spelling:
+        return 'function'
+    kind = canonical.kind.name
+    if kind == 'POINTER':
+        return 'pointer'
+    if kind in ('LVALUEREFERENCE', 'RVALUEREFERENCE'):
+        return 'reference'
+    return 'value'
+
+
+def _param_role(p) -> str:
+    """What a parameter is for (see BindMethodParam.role)."""
+    raw = p.cpp_raw or ''
+    if p.callback_target or 'std::function' in raw:
+        return 'callback'
+    if 'interfaces::' in raw and ('*' in raw or '&' in raw):
+        return 'interface'
+    if p.span_scalar is not None:
+        return 'bytes' if p.span_scalar[0] == 'u8' else 'span'
+    t = p.type
+    if t.kind == TypeKind.VECTOR and t.element is not None \
+            and _short_name(t.element.cpp_text) in ('u8', 'unsigned char'):
+        return 'bytes'
+    if t.form == 'pointer' and 'const' not in raw.split('*')[0]:
+        return 'out_error' if 'string' in raw else 'out_value'
+    return 'value'
+
+
+def _fails_fits(fails: str, ret) -> bool:
+    """Whether a method returning `ret` can report `@bind fails=<fails>`."""
+    if fails == 'false':
+        return ret.cpp_text == 'bool'
+    if fails == 'empty':
+        return ret.kind == TypeKind.OPTIONAL
+    if fails == 'message':
+        return ret.kind == TypeKind.OPTIONAL and ret.element is not None \
+            and ret.element.kind == TypeKind.STRING
+    return True
+
+
+def _error_param_index(args) -> int:
+    """The position of an overload's one `std::string*` (its error out-param)
+    when every other pointer it takes is an interface; -1 otherwise."""
+    found = -1
+    for i, a in enumerate(args):
+        spelling = a.type.spelling
+        if '*' not in spelling or 'span' in spelling or 'interfaces::' in spelling:
+            continue
+        if found >= 0 or 'string' not in spelling or spelling.lstrip().startswith('const'):
+            return -1
+        found = i
+    return found
+
+
+def _arg_has_default(a) -> bool:
+    return any('_EXPR' in c.kind.name or '_LITERAL' in c.kind.name for c in a.get_children())
+
+
+def _pair_error_variant(variant, emitted) -> bool:
+    """Point the failing overload that `variant` extends by an error string at
+    it: `open(path, pool)` and `open(path, &error, pool)`. A call with the
+    sibling's arguments and the error inserted must reach `variant`, so the
+    sibling's bound parameters, minus the error, are a prefix of the
+    variant's, and the variant's rest have defaults."""
+    args = list(variant.get_arguments())
+    k = _error_param_index(args)
+    rest = args[:k] + args[k + 1:]
+    rest_types = [a.type.get_canonical().spelling for a in rest]
+    for cursor, method in emitted:
+        if not method.fails or method.error_param >= 0:
+            continue
+        n = len(method.params)
+        own = [a.type.get_canonical().spelling for a in list(cursor.get_arguments())[:n]]
+        if k > n or own != rest_types[:n] or len(rest) < n:
+            continue
+        if not all(_arg_has_default(a) for a in rest[n:]):
+            continue
+        method.error_param = k
+        return True
+    return False
 from .ir import (
     BindClass, BindConstant, BindConstructor, BindEnum, BindEnumValue,
     BindField, BindMethod, BindMethodParam, BindModule, BindTemplate,
@@ -189,6 +285,57 @@ def _split_template_args(args: str) -> list[str]:
     return out
 
 
+def _anonymous(cursor) -> bool:
+    """An anonymous struct or union member (`union { ... };`), whose members
+    are the record's own. libclang 18 spells it "(anonymous union at ...)",
+    where older ones gave "", and an unnamed type with a declarator
+    (`struct { ... } deprecated;`) "(unnamed struct at ...)": not this."""
+    s = cursor.spelling
+    return not s or s.startswith('(anonymous ')
+
+
+def scalar_wrapper(cpp_text: str) -> str | None:
+    """`f16`, `unorm16`/`snorm<i16>` and `fixed_point<T, N>`, spelled any way,
+    as `whiteout::...`; None for anything else. See TypeRef.wrapper."""
+    s = cpp_text.strip()
+    if s.startswith('whiteout::'):
+        s = s[len('whiteout::'):]
+    if s == 'f16':
+        return 'whiteout::f16'
+
+    def scalar(x: str) -> str:   # `unsigned short` -> `whiteout::u16`
+        js = _PRIMITIVE_JS_NAME.get(_short_name(x.strip()))
+        return f'whiteout::{js.lower()}' if js else x.strip()
+
+    # One spelling per type, or two spellings of one vector would be two
+    # PYBIND11_MAKE_OPAQUE specialisations of it.
+    m = re.fullmatch(r'(unorm|snorm)(8|16|32)', s)
+    if m:
+        return f'whiteout::{m.group(1)}<whiteout::{m.group(1)[0]}{m.group(2)}>'
+    m = re.fullmatch(r'(unorm|snorm)<(.+)>', s)
+    if m:
+        return f'whiteout::{m.group(1)}<{scalar(m.group(2))}>'
+    m = re.fullmatch(r'fixed_point<(.+?),\s*(\d+)\s*>', s)
+    if m:
+        return f'whiteout::fixed_point<{scalar(m.group(1))}, {m.group(2)}>'
+    return None
+
+
+def _wrapper_js_name(wrapper: str) -> str:
+    """`F16`, `Unorm16` (however spelled), `FixedI8x5`: names containers."""
+    s = wrapper[len('whiteout::'):]
+    if s == 'f16':
+        return 'F16'
+    m = re.fullmatch(r'(unorm|snorm)<(.+)>', s)
+    if m:
+        bits = re.sub(r'\D', '', _PRIMITIVE_JS_NAME.get(_short_name(m.group(2)), '0'))
+        return m.group(1).title() + bits
+    m = re.fullmatch(r'fixed_point<(.+?),\s*(\d+)\s*>', s)
+    if m:
+        return f'Fixed{_PRIMITIVE_JS_NAME.get(_short_name(m.group(1)), "X")}x{m.group(2)}'
+    return 'Scalar'
+
+
 def classify_type(cpp_text: str, known_classes: set[str], known_enums: set[str],
                   known_templates: dict[str, str] | None = None) -> TypeRef:
     """Classify a raw C++ type spelling into a TypeRef.
@@ -207,6 +354,9 @@ def classify_type(cpp_text: str, known_classes: set[str], known_enums: set[str],
     t = _CANONICAL_TO_ALIAS.get(t, _CANONICAL_CLASS_ALIASES.get(t, t))
     short = _short_name(t)
 
+    wrapper = scalar_wrapper(t)
+    if wrapper:
+        return TypeRef(cpp_text='f32', kind=TypeKind.PRIMITIVE, wrapper=wrapper)
     if t in PRIMITIVES or short in PRIMITIVES:
         return TypeRef(cpp_text=t, kind=TypeKind.PRIMITIVE)
     if t in STRING_TYPES or short == 'string' or short == 'basic_string<char>':
@@ -242,7 +392,7 @@ def classify_type(cpp_text: str, known_classes: set[str], known_enums: set[str],
         if base in known_templates:
             template_qual = known_templates[base]
             inner = classify_type(args[0], known_classes, known_enums, known_templates)
-            instantiation = f'{template_qual}<{inner.cpp_text}>'
+            instantiation = f'{template_qual}<{inner.wrapper or inner.cpp_text}>'
             return TypeRef(cpp_text=instantiation, kind=TypeKind.NESTED,
                            element=inner)
 
@@ -294,7 +444,7 @@ def _enum_values(cursor: cindex.Cursor) -> list[BindEnumValue]:
 
 # ── Naming ─────────────────────────────────────────────────────────────────
 
-_SHARED_MATH = {'Vector2f', 'Vector3f', 'Vector4f', 'Quaternion'}
+_SHARED_MATH = {'Vector2f', 'Vector3f', 'Vector4f', 'Quaternion', 'Matrix44f'}
 
 
 def _apply_prefix(name: str, prefix: str) -> str:
@@ -350,6 +500,8 @@ _PRIMITIVE_JS_NAME = {
 def js_name_for_type(t: TypeRef, prefix: str) -> str:
     """Stable JS-side name used to derive container names (e.g. VectorMdxBone)."""
     if t.kind == TypeKind.PRIMITIVE:
+        if t.wrapper:
+            return _wrapper_js_name(t.wrapper)
         short = _short_name(t.cpp_text)
         return _PRIMITIVE_JS_NAME.get(short, short.title())
     if t.kind == TypeKind.STRING:
@@ -366,13 +518,15 @@ def js_name_for_type(t: TypeRef, prefix: str) -> str:
                 return prefix + template_short + js_name_for_type(t.element, prefix)
         # Shared math types stay un-prefixed; everything else gets js_prefix.
         short = _short_name(t.cpp_text)
-        if short in ('Vector2f', 'Vector3f', 'Vector4f', 'Quaternion'):
+        if short in _SHARED_MATH:
             return short
         return prefix + short.replace('::', '')
     if t.kind == TypeKind.VECTOR:
         return 'Vector' + js_name_for_type(t.element, prefix)
     if t.kind == TypeKind.NESTED_VEC:
         return 'Vector' + js_name_for_type(t.element, prefix)
+    if is_scalar_array(t):
+        return f'Array{js_name_for_type(t.element, prefix)}x{t.array_size}'
     # UNKNOWN / fallback: scrub `::` and lower-cased namespace parts so the
     # output is a valid C++/JS identifier (e.g. `whiteout::interfaces::Foo`
     # collapses to `Foo`).
@@ -381,6 +535,22 @@ def js_name_for_type(t: TypeRef, prefix: str) -> str:
 
 
 # ── Parser entrypoint ──────────────────────────────────────────────────────
+
+def is_scalar_array(t: TypeRef) -> bool:
+    """`std::array<scalar, N>`, wrapped scalars (`f16`, ...) included."""
+    return (t.kind == TypeKind.ARRAY and t.array_size is not None
+            and t.element is not None and t.element.kind == TypeKind.PRIMITIVE)
+
+
+def is_flat_array(t: TypeRef) -> bool:
+    """`std::array<scalar, N>`: the element of a vector that crosses as one
+    flat run of N-scalar strides."""
+    return (t.kind == TypeKind.ARRAY and t.array_size is not None
+            and t.element is not None and t.element.kind == TypeKind.PRIMITIVE
+            and not t.element.wrapper
+            and _short_name(t.element.cpp_text) in _PRIMITIVE_JS_NAME
+            and _short_name(t.element.cpp_text) not in ('bool', 'char'))
+
 
 def _has_unbindable_inner(t: TypeRef) -> bool:
     """Return True for type shapes the codegen can't cleanly name across
@@ -391,7 +561,8 @@ def _has_unbindable_inner(t: TypeRef) -> bool:
         return True
     if t.kind in (TypeKind.VECTOR, TypeKind.NESTED_VEC):
         if t.element.kind == TypeKind.ARRAY:
-            return True
+            # vector<array<scalar, N>> crosses as one flat run, stride N.
+            return not is_flat_array(t.element)
         return _has_unbindable_inner(t.element)
     # A value_template instantiation (NESTED with .element set) whose T
     # is itself unbindable — `Track<UnboundType>` — has nowhere to point.
@@ -566,7 +737,8 @@ def collect_methods(cursor, bind_class, known_classes, known_enums,
         tokens = [t.spelling for t in arg_cursor.get_tokens()]
         default_expr = (''.join(tokens[tokens.index('=') + 1:])
                         if has_default and '=' in tokens else '')
-        return BindMethodParam(
+        tref.form = _form_of(arg_cursor.type)
+        param = BindMethodParam(
             name=arg_cursor.spelling or 'arg',
             type=tref,
             has_default=has_default,
@@ -575,6 +747,8 @@ def collect_methods(cursor, bind_class, known_classes, known_enums,
             span_scalar=_span_scalar(tref),
             callback_target=callback_target,
         )
+        param.role = _param_role(param)
+        return param
 
     def _has_pointer_param(o) -> bool:
         """True if the overload has any pointer parameter (`Foo*`).
@@ -603,8 +777,11 @@ def collect_methods(cursor, bind_class, known_classes, known_enums,
         (unbindable return, pointer-return, vector<array>, etc.)."""
         ret_cpp = chosen.result_type.get_canonical().spelling
         ret_raw = chosen.result_type.spelling
+        dropped_as = (name if total_overloads == 1 else
+                      name + '_' + '_'.join(a.spelling or 'arg' for a in chosen.get_arguments()))
         if ('*' in ret_cpp and 'span' not in ret_cpp) \
                 or ('*' in ret_raw and 'span' not in ret_raw):
+            bind_class.dropped_methods.append((dropped_as, f'returns a pointer ({ret_raw})'))
             return False
         ret_cpp = _preferred_type_text(ret_cpp, ret_raw)
         ret = classify_type(ret_cpp, known_classes, known_enums, known_templates)
@@ -613,10 +790,11 @@ def collect_methods(cursor, bind_class, known_classes, known_enums,
         def _vector_of_array(t):
             if t.kind in (TypeKind.VECTOR, TypeKind.NESTED_VEC):
                 if t.element.kind == TypeKind.ARRAY:
-                    return True
+                    return t.kind == TypeKind.NESTED_VEC or not is_flat_array(t.element)
                 return _vector_of_array(t.element)
             return False
         if _vector_of_array(ret):
+            bind_class.dropped_methods.append((dropped_as, f'returns a vector of arrays ({ret_raw})'))
             return False
         remember_containers(ret)
 
@@ -628,6 +806,9 @@ def collect_methods(cursor, bind_class, known_classes, known_enums,
         trimmed = len(params) < len(all_params)
 
         if not all(_bindable(p) for p in params):
+            bad = next(p for p in params if not _bindable(p))
+            bind_class.dropped_methods.append(
+                (dropped_as, f'pointer parameter {bad.name} ({bad.cpp_raw})'))
             return False
 
         bytes_in = any(p.span_scalar is not None for p in params)
@@ -651,9 +832,26 @@ def collect_methods(cursor, bind_class, known_classes, known_enums,
         except Exception:
             is_noexcept = False
 
+        ret.form = _form_of(chosen.result_type)
+        doc_text = extract_doc(chosen.raw_comment)
+        fails = method_ann.get('fails', '')
+        if fails and not _fails_fits(fails, ret):
+            # An overload with no `@bind` of its own inherits the first's;
+            # `write(path) -> bool` marks `false`, which a `write() -> bytes`
+            # beside it cannot report. Written on the overload itself, the
+            # mismatch is an error.
+            if parse_annotations(chosen.raw_comment, _where(chosen)).get('fails'):
+                raise AnnotationError(f'{_where(chosen)}: @bind fails={fails} does not '
+                                      f'fit a method returning {ret_raw}')
+            fails = ''
         bind_class.methods.append(BindMethod(
             name=method_ann.get('rename', name) + name_suffix,
             cpp_name=name,
+            overload_group=name,
+            location=_where(chosen),
+            fails=fails,
+            retains=method_ann.get('retains', ''),
+            doc_info=parse_doc(doc_text),
             return_type=ret,
             params=params,
             is_const=chosen.is_const_method(),
@@ -665,14 +863,23 @@ def collect_methods(cursor, bind_class, known_classes, known_enums,
             return_is_reference=return_is_reference,
             is_noexcept=is_noexcept,
             annotations=dict(method_ann),
-            doc=extract_doc(chosen.raw_comment),
+            doc=doc_text,
         ))
         return True
 
+    def overload_ann(o, first: dict) -> dict:
+        """An overload's own directives; one with no `@bind` of its own takes
+        the first overload's, except `skip`, which only skips its own."""
+        own = parse_annotations(o.raw_comment, _where(o))
+        check_place(own, 'method', _where(o))
+        if own:
+            return own
+        return {k: v for k, v in first.items() if k != 'skip'}
+
     for name, overloads in methods_by_name.items():
-        method_ann = parse_annotations(
-            overloads[0].raw_comment) if overloads else {}
-        if method_ann.get('skip'):
+        method_ann = parse_annotations(overloads[0].raw_comment, _where(overloads[0]))
+        check_place(method_ann, 'method', _where(overloads[0]))
+        if all(overload_ann(o, method_ann).get('skip') for o in overloads):
             continue
 
         # `buffer_only` mode (BLP/JPEG/PNG writers): pick exactly ONE
@@ -699,7 +906,9 @@ def collect_methods(cursor, bind_class, known_classes, known_enums,
                         break
             if chosen is None:
                 chosen = overloads[0]
-            _try_emit_overload(name, chosen, method_ann, len(overloads))
+            chosen_ann = overload_ann(chosen, method_ann)
+            if not chosen_ann.get('skip'):
+                _try_emit_overload(name, chosen, chosen_ann, len(overloads))
             continue
 
         # Collapse const/non-const overload pairs with identical param
@@ -726,7 +935,12 @@ def collect_methods(cursor, bind_class, known_classes, known_enums,
         # resources).
         emitted = 0
         seen_param_sigs: set = set()
+        error_variants: list = []   # (cursor, dropped name, reason)
+        emitted_cursors: list = []  # (cursor, BindMethod)
         for o in overloads_to_emit:
+            o_ann = overload_ann(o, method_ann)
+            if o_ann.get('skip'):
+                continue
             if _has_pointer_param(o):
                 # Allow whiteout::interfaces::X* pointers — those route
                 # through the NativeHandled / *Bridge dispatch layer.
@@ -735,6 +949,16 @@ def collect_methods(cursor, bind_class, known_classes, known_enums,
                            or '*' not in p.type.spelling
                            or 'span' in p.type.spelling
                            for p in params_iter):
+                    bad = next(p for p in params_iter
+                               if '*' in p.type.spelling and 'span' not in p.type.spelling
+                               and 'interfaces::' not in p.type.spelling)
+                    dropped = (name if len(overloads) == 1 else
+                               name + '_' + '_'.join(a.spelling or 'arg' for a in params_iter))
+                    why = f'pointer parameter {bad.spelling} ({bad.type.spelling})'
+                    if _error_param_index(params_iter) >= 0:
+                        error_variants.append((o, dropped, why))
+                    else:
+                        bind_class.dropped_methods.append((dropped, why))
                     continue
 
             # Build a coarse signature key (param-name list) so two
@@ -754,8 +978,14 @@ def collect_methods(cursor, bind_class, known_classes, known_enums,
                 suffix = f'_{sig_key}' if sig_key else f'_overload{emitted + 1}'
             seen_param_sigs.add(sig_key)
 
-            if _try_emit_overload(name, o, method_ann, len(overloads), suffix):
+            if _try_emit_overload(name, o, o_ann, len(overloads), suffix):
                 emitted += 1
+                emitted_cursors.append((o, bind_class.methods[-1]))
+        # An overload that only adds a `std::string* error` is how its failing
+        # sibling tells why; the sibling's bindings call it (P3.3 / P6).
+        for o, dropped, why in error_variants:
+            if not _pair_error_variant(o, emitted_cursors):
+                bind_class.dropped_methods.append((dropped, why))
         continue
 
     # Non-default constructors. Skip:
@@ -785,7 +1015,12 @@ def collect_methods(cursor, bind_class, known_classes, known_enums,
         if any(p.type.kind == TypeKind.UNKNOWN and not _is_interface_pointer(p)
                for p in param_objs):
             continue
-        bind_class.constructors.append(BindConstructor(params=param_objs))
+        ctor_ann = parse_annotations(ctor.raw_comment, _where(ctor))
+        check_place(ctor_ann, 'method', _where(ctor))
+        retains = ctor_ann.get('retains', '')
+        if retains and retains not in {p.name for p in param_objs}:
+            raise AnnotationError(f'{_where(ctor)}: @bind retains={retains} names no parameter')
+        bind_class.constructors.append(BindConstructor(params=param_objs, retains=retains))
 
 
 def parse_module(config: ModuleConfig, repo_root: Path) -> BindModule:
@@ -845,10 +1080,27 @@ def parse_module(config: ModuleConfig, repo_root: Path) -> BindModule:
                    unsaved_files=[('umbrella.cpp', umbrella)],
                    options=cindex.TranslationUnit.PARSE_DETAILED_PROCESSING_RECORD)
 
-    # Surface any hard errors (warnings are fine).
+    # Hard errors (warnings are fine). One in a header of this repo means the
+    # IR may be wrong, so the driver fails on it. libclang 18 against the MSVC
+    # STL reports about ten per module that leave our declarations intact:
+    # those print as one line and fail only under `--strict`.
+    clang_errors: list[tuple[bool, str]] = []
     for d in tu.diagnostics:
-        if d.severity >= 3:
-            print(f'  clang error: {d.spelling} @ {d.location}')
+        if d.severity < 3:
+            continue
+        where = d.location.file.name if d.location.file else ''
+        try:
+            in_repo = bool(where) and Path(where).resolve().is_relative_to(repo_root)
+        except (OSError, ValueError):
+            in_repo = False
+        clang_errors.append((in_repo, f'{d.spelling} @ {d.location}'))
+    for in_repo, text in clang_errors:
+        if in_repo:
+            print(f'  clang error: {text}')
+    outside = sum(1 for in_repo, _ in clang_errors if not in_repo)
+    if outside:
+        print(f'  {config.name}: {outside} clang error(s) in system headers '
+              f'(first: {next(t for r, t in clang_errors if not r)})')
 
     module = BindModule(
         name=config.name,
@@ -860,6 +1112,7 @@ def parse_module(config: ModuleConfig, repo_root: Path) -> BindModule:
         skip_class_js_names=list(config.skip_class_js_names),
         pyi_class_extras=dict(config.pyi_class_extras),
         pyi_root_imports=list(config.pyi_root_imports),
+        clang_errors=clang_errors,
     )
 
     # First pass: collect every @bind-annotated class and enum so we know
@@ -903,7 +1156,7 @@ def parse_module(config: ModuleConfig, repo_root: Path) -> BindModule:
                     new_ns = (cpp_ns + '::' if cpp_ns else '') + child.spelling
                     visit(child, scope_qual, new_ns)
                 continue
-            ann = parse_annotations(child.raw_comment)
+            ann = parse_annotations(child.raw_comment, _where(child))
 
             if child.kind == CursorKind.NAMESPACE:
                 new_ns = (cpp_ns + '::' if cpp_ns else '') + child.spelling
@@ -978,7 +1231,10 @@ def parse_module(config: ModuleConfig, repo_root: Path) -> BindModule:
                             cindex.AccessSpecifier.PRIVATE,
                             cindex.AccessSpecifier.PROTECTED):
                         continue
-                    f_ann = parse_annotations(member.raw_comment)
+                    f_ann = parse_annotations(member.raw_comment, _where(member))
+                    f_wem = parse_wem(member.raw_comment, _where(member))
+                    check_place(f_ann, 'field', _where(member))
+                    check_place(f_wem, 'field', _where(member), 'wem')
                     if f_ann.get('skip'):
                         continue
                     tpl_fields.append(BindTemplateField(
@@ -986,11 +1242,11 @@ def parse_module(config: ModuleConfig, repo_root: Path) -> BindModule:
                         cpp_name=member.spelling,
                         cpp_text_template=member.type.spelling,
                         doc=extract_doc(member.raw_comment),
-                        wem=parse_wem(member.raw_comment),
+                        wem=f_wem,
                     ))
                 elif member.kind in (CursorKind.UNION_DECL,
                                      CursorKind.STRUCT_DECL) \
-                        and not member.spelling:
+                        and _anonymous(member):
                     collect_template_fields(member)
         collect_template_fields(cursor)
         # Parse the explicit instantiate=A;B;C list (canonicalising the
@@ -1028,6 +1284,14 @@ def parse_module(config: ModuleConfig, repo_root: Path) -> BindModule:
             vector_types.setdefault(t.cpp_text, t)
             remember_containers(t.element)
         elif t.kind == TypeKind.ARRAY:
+            # Embind reads a std::array field as a vector of its element, so
+            # that vector must be registered. Others already are; the wrapped
+            # scalars (`f16`, ...) and arrays of them are not.
+            e = t.element
+            if e is not None and (e.wrapper or (is_scalar_array(e) and e.element.wrapper)):
+                vec = TypeRef(cpp_text=f'std::vector<{e.wrapper or e.cpp_text}>',
+                              kind=TypeKind.VECTOR, element=e)
+                vector_types.setdefault(vec.cpp_text, vec)
             remember_containers(t.element)
         elif t.kind == TypeKind.NESTED and t.element is not None:
             # A NESTED with .element set is a value_template instantiation
@@ -1043,12 +1307,17 @@ def parse_module(config: ModuleConfig, repo_root: Path) -> BindModule:
 
     # Build enums.
     for cursor, ann, qual, ns in raw_enums:
+        check_place(ann, 'enum', _where(cursor))
+        check_place(parse_wem(cursor.raw_comment, _where(cursor)), 'enum', _where(cursor), 'wem')
         bind_enum = BindEnum(
             cpp_qualifier=qual,
             cpp_namespace=ns,
             js_name=ann.get('js_name') or js_name_for_enum(qual, config.js_prefix),
             doc=extract_doc(cursor.raw_comment),
+            doc_info=parse_doc(extract_doc(cursor.raw_comment)),
             java_package=ann.get('java_package', '') or '',
+            is_flags='flags' in ann,
+            is_open='closed' not in ann and not config.closed_enums,
             underlying=_enum_underlying(cursor),
             wem=parse_wem(cursor.raw_comment),
             values=[
@@ -1066,6 +1335,8 @@ def parse_module(config: ModuleConfig, repo_root: Path) -> BindModule:
 
     # Build classes.
     for cursor, ann, qual, ns in raw_classes:
+        check_place(ann, 'class', _where(cursor))
+        check_place(parse_wem(cursor.raw_comment, _where(cursor)), 'class', _where(cursor), 'wem')
         # Auto-detect missing public default constructor: when the class
         # declares any ctor and none of them are no-arg public, py::init<>()
         # would fail to compile. Annotating @bind no_default_ctor overrides
@@ -1105,6 +1376,12 @@ def parse_module(config: ModuleConfig, repo_root: Path) -> BindModule:
             jni_package=ann.get('jni_package', '') or '',
             java_package=ann.get('java_package', '') or '',
             wem=parse_wem(cursor.raw_comment),
+            doc_info=parse_doc(extract_doc(cursor.raw_comment)),
+            kind=('record' if 'record' in ann
+                  else 'interface' if 'subclassable' in ann
+                  else 'data' if 'data' in ann
+                  else 'service' if ann.get('methods')
+                  else 'data'),
         )
 
         # `fields=x;y;z` on the class annotation overrides AST inspection.
@@ -1133,15 +1410,29 @@ def parse_module(config: ModuleConfig, repo_root: Path) -> BindModule:
         # Walk struct fields. Recurse into anonymous unions/structs so we pick
         # up named members hidden inside them. Skip private/protected fields
         # (Embind can't take the address of them anyway).
+        def alternatives(c):
+            """Members of `c`; of an anonymous union, only its first
+            alternative: the others name the same storage again
+            (`m2::CompatQuaternion`: x, y, z, w or `data`), and a value
+            carrying both would write it twice."""
+            members = [m for m in c.get_children()
+                       if m.kind in (CursorKind.FIELD_DECL, CursorKind.UNION_DECL,
+                                     CursorKind.STRUCT_DECL)]
+            if c.kind == CursorKind.UNION_DECL and _anonymous(c):
+                return members[:1]
+            return list(c.get_children())
+
         def collect_fields(c):
-            for member in c.get_children():
+            for member in alternatives(c):
                 if member.kind == CursorKind.FIELD_DECL:
                     if member.access_specifier in (
                             cindex.AccessSpecifier.PRIVATE,
                             cindex.AccessSpecifier.PROTECTED):
                         continue
-                    field_ann = parse_annotations(member.raw_comment)
-                    field_wem = parse_wem(member.raw_comment)
+                    field_ann = parse_annotations(member.raw_comment, _where(member))
+                    field_wem = parse_wem(member.raw_comment, _where(member))
+                    check_place(field_ann, 'field', _where(member))
+                    check_place(field_wem, 'field', _where(member), 'wem')
                     if field_ann.get('skip'):
                         continue
                     cpp = member.type.get_canonical().spelling
@@ -1160,6 +1451,7 @@ def parse_module(config: ModuleConfig, repo_root: Path) -> BindModule:
                              len(bind_class.fields)))
                         continue
                     remember_containers(tref)
+                    tref.form = _form_of(member.type)
                     # libclang reports the offset in BITS; we want bytes.
                     # Negative values mean libclang couldn't determine the
                     # offset (templated, bitfield in a packed struct, …).
@@ -1175,13 +1467,31 @@ def parse_module(config: ModuleConfig, repo_root: Path) -> BindModule:
                         type=tref,
                         array_with_view=bool(field_ann.get('array_with_view')),
                         doc=extract_doc(member.raw_comment),
+                        doc_info=parse_doc(extract_doc(member.raw_comment)),
                         byte_offset=byte_off,
                         wem=field_wem,
                     ))
                 elif member.kind in (CursorKind.UNION_DECL, CursorKind.STRUCT_DECL) \
-                        and not member.spelling:
+                        and _anonymous(member):
                     collect_fields(member)
         collect_fields(cursor)
+
+        # ModuleConfig.properties: a private value behind a getter/setter pair.
+        public_methods = {m.spelling for m in cursor.get_children()
+                          if m.kind == CursorKind.CXX_METHOD
+                          and m.access_specifier == cindex.AccessSpecifier.PUBLIC}
+        have = {f.cpp_name for f in bind_class.fields}
+        # The field stands for these methods, which would collide with its
+        # accessors in a language that names them alike (Rust's `version()`).
+        covered_methods: set[str] = set()
+        for pname, ptype, getter, setter in config.properties:
+            if getter in public_methods and setter in public_methods and pname not in have:
+                covered_methods |= {getter, setter, 'set' + pname[:1].upper() + pname[1:]}
+                bind_class.fields.append(BindField(
+                    name=pname, cpp_name=pname,
+                    type=classify_type(ptype, known_classes, known_enums, known_templates),
+                    doc=f'The value `{getter}()` reads and `{setter}()` sets.',
+                    accessors=(getter, setter)))
 
         # Whole-struct sizeof. libclang returns negative numbers for
         # incomplete / template-instantiated types where it can't compute.
@@ -1212,11 +1522,15 @@ def parse_module(config: ModuleConfig, repo_root: Path) -> BindModule:
                             remember_containers, ann.get('methods'),
                             known_templates=known_templates,
                             class_ann=ann)
+            if covered_methods:
+                bind_class.methods = [m for m in bind_class.methods
+                                      if m.cpp_name not in covered_methods]
 
         module.classes.append(bind_class)
 
     # Build constants.
     for cursor, ann, qual, ns in raw_constants:
+        check_place(ann, 'constant', _where(cursor))
         module.constants.append(BindConstant(
             js_name=ann.get('js_name') or (config.js_prefix + cursor.spelling),
             cpp_expr=ann.get('cpp_expr', qual),
@@ -1271,10 +1585,13 @@ def parse_module(config: ModuleConfig, repo_root: Path) -> BindModule:
         # Template-defined fields with `T` substituted.
         for tf in tpl.fields:
             substituted = _substitute(tf.cpp_text_template, tpl.type_param,
-                                      t_ref.cpp_text)
+                                      t_ref.wrapper or t_ref.cpp_text)
             tref = classify_type(substituted, known_classes, known_enums,
                                  known_templates)
             if '*' in substituted or _has_unbindable_inner(tref):
+                # Counted like any other dropped field, so coverage shows it.
+                bind_class.unbindable_fields.append(
+                    (tf.cpp_name, substituted, tf.wem, tf.doc, len(bind_class.fields)))
                 continue
             remember_containers(tref)
             bind_class.fields.append(BindField(
@@ -1316,4 +1633,37 @@ def parse_module(config: ModuleConfig, repo_root: Path) -> BindModule:
             if target.cpp_text in move_only_keys:
                 m.return_is_move_only = True
 
+    _link_targets(module)
     return module
+
+
+def _link_targets(module: BindModule) -> None:
+    """Set `TypeRef.target` on every type that names a bound class or enum
+    of this module, by its full name."""
+    names: dict[str, str] = {}
+    for d in list(module.classes) + list(module.enums):
+        full = f'{d.cpp_namespace}::{d.cpp_qualifier}' if d.cpp_namespace else d.cpp_qualifier
+        names[full] = full
+        names.setdefault(d.cpp_qualifier, full)
+
+    def link(t):
+        if t is None:
+            return
+        if t.kind in (TypeKind.NESTED, TypeKind.ENUM, TypeKind.UNKNOWN):
+            core = re.sub(r'\b(const|volatile)\b|[&*]', '', t.cpp_text).strip()
+            span = re.fullmatch(r'std::span<\s*(.+?)\s*>', core)
+            if span:
+                core = re.sub(r'\bconst\b', '', span.group(1)).strip()
+            t.target = names.get(core, '')
+        link(t.element)
+
+    for c in module.classes:
+        for f in c.fields:
+            link(f.type)
+        for m in c.methods:
+            link(m.return_type)
+            for p in m.params:
+                link(p.type)
+        for ctor in c.constructors:
+            for p in ctor.params:
+                link(p.type)

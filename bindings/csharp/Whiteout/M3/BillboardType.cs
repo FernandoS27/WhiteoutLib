@@ -4,21 +4,39 @@
 
 namespace Whiteout.M3;
 
-/// <summary>BBSC.billboardType — which axes a billboarded bone may turn about.</summary>
+/// <summary>
+/// BBSC.billboardType — which axes a billboarded bone may turn about.
+///
+/// Recovered from `CBBSolver::ApplyBillboard` (SC2 `0x1027F1F30`). The aim direction points *away* from the eye, so "aims at" below means the named axis lies along it and its negation points back at the camera.
+/// </summary>
 public enum BillboardType : int
 {
-    /// <summary>Turns about world X; local +Y aims along the direction</summary>
+    /// <summary>
+    /// Turns about world X; local +Y aims along the direction
+    /// </summary>
     LockWorldX = 0,
-    /// <summary>Turns about world Y; local +X aims (Y is the locked one)</summary>
+    /// <summary>
+    /// Turns about world Y; local +X aims (Y is the locked one)
+    /// </summary>
     LockWorldY = 1,
-    /// <summary>Turns about world Z; local +Y aims. The upright poster</summary>
+    /// <summary>
+    /// Turns about world Z; local +Y aims. The upright poster
+    /// </summary>
     LockWorldZ = 2,
-    /// <summary>Turns about the bone's own world X; local +Z faces the camera</summary>
+    /// <summary>
+    /// Turns about the bone's own world X; local +Z faces the camera
+    /// </summary>
     LockBoneX = 3,
-    /// <summary>Parsed and instantiated, never applied</summary>
+    /// <summary>
+    /// Parsed and instantiated, never applied
+    /// </summary>
     Disabled = 4,
-    /// <summary>The bone's own world Y becomes local Z; local +Y faces the camera</summary>
+    /// <summary>
+    /// The bone's own world Y becomes local Z; local +Y faces the camera
+    /// </summary>
     LockBoneY = 5,
-    /// <summary>Free; local +Y aims, and the camera's up axis sets the roll</summary>
+    /// <summary>
+    /// Free; local +Y aims, and the camera's up axis sets the roll
+    /// </summary>
     Full = 6,
 }

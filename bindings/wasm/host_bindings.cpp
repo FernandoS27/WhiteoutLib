@@ -22,6 +22,8 @@
 // Must be included before the EMSCRIPTEN_BINDINGS block so the BindingType
 // specialisation is in scope when the binding macros instantiate.
 #include "optional_marshal.h"
+// f16 / unorm / snorm / fixed_point cross as numbers.
+#include "scalar_marshal.h"
 
 #include <whiteout/interfaces.h>
 #include <whiteout/utils/os_file_system.h>
@@ -29,6 +31,10 @@
 #include <whiteout/utils/simple_http_handler.h>
 #include <whiteout/utils/job_group.h>
 #include <whiteout/utils/blizzard_game_finder.h>
+
+#include "enum_marshal.h"
+// Data classes cross by value: wire.h.
+#include "host_data.h"
 
 
 namespace {
@@ -50,48 +56,35 @@ void vecToArray(std::array<T, N>& a, const std::vector<T>& v) {
 
 } // namespace
 
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::utils::BlizzardGame)
+
 EMSCRIPTEN_BINDINGS(host) {
     using namespace emscripten;
 
     // ── Enums ────────────────────────────────────────────────────────────
-    enum_<whiteout::utils::BlizzardGame>("BlizzardGame")
-        .value("Unknown", whiteout::utils::BlizzardGame::Unknown)
-        .value("WorldOfWarcraft", whiteout::utils::BlizzardGame::WorldOfWarcraft)
-        .value("WorldOfWarcraftClassic", whiteout::utils::BlizzardGame::WorldOfWarcraftClassic)
-        .value("WorldOfWarcraftClassicEra", whiteout::utils::BlizzardGame::WorldOfWarcraftClassicEra)
-        .value("WarcraftIIBattleNetEdition", whiteout::utils::BlizzardGame::WarcraftIIBattleNetEdition)
-        .value("WarcraftIIRemastered", whiteout::utils::BlizzardGame::WarcraftIIRemastered)
-        .value("WarcraftIII", whiteout::utils::BlizzardGame::WarcraftIII)
-        .value("WarcraftIIIReforged", whiteout::utils::BlizzardGame::WarcraftIIIReforged)
-        .value("StarCraft", whiteout::utils::BlizzardGame::StarCraft)
-        .value("StarCraftRemastered", whiteout::utils::BlizzardGame::StarCraftRemastered)
-        .value("StarCraftII", whiteout::utils::BlizzardGame::StarCraftII)
-        .value("Diablo", whiteout::utils::BlizzardGame::Diablo)
-        .value("DiabloII", whiteout::utils::BlizzardGame::DiabloII)
-        .value("DiabloIIResurrected", whiteout::utils::BlizzardGame::DiabloIIResurrected)
-        .value("DiabloIII", whiteout::utils::BlizzardGame::DiabloIII)
-        .value("DiabloIV", whiteout::utils::BlizzardGame::DiabloIV)
-        .value("DiabloImmortal", whiteout::utils::BlizzardGame::DiabloImmortal)
-        .value("HeroesOfTheStorm", whiteout::utils::BlizzardGame::HeroesOfTheStorm)
-        .value("Overwatch2", whiteout::utils::BlizzardGame::Overwatch2)
-        .value("Hearthstone", whiteout::utils::BlizzardGame::Hearthstone)
-        .value("BlizzardArcadeCollection", whiteout::utils::BlizzardGame::BlizzardArcadeCollection)
-        .value("BattleNet", whiteout::utils::BlizzardGame::BattleNet);
-
-    // ── Value-object types (plain JS objects) ────────────────────────────
-    value_object<whiteout::utils::BlizzardGameInfo>("BlizzardGameInfo")
-        .field("game", &whiteout::utils::BlizzardGameInfo::game)
-        .field("name", &whiteout::utils::BlizzardGameInfo::name)
-        .field("path", &whiteout::utils::BlizzardGameInfo::path)
-    ;
-
+    constant("BlizzardGame$Unknown", static_cast<std::underlying_type_t<whiteout::utils::BlizzardGame>>(whiteout::utils::BlizzardGame::Unknown));
+    constant("BlizzardGame$WorldOfWarcraft", static_cast<std::underlying_type_t<whiteout::utils::BlizzardGame>>(whiteout::utils::BlizzardGame::WorldOfWarcraft));
+    constant("BlizzardGame$WorldOfWarcraftClassic", static_cast<std::underlying_type_t<whiteout::utils::BlizzardGame>>(whiteout::utils::BlizzardGame::WorldOfWarcraftClassic));
+    constant("BlizzardGame$WorldOfWarcraftClassicEra", static_cast<std::underlying_type_t<whiteout::utils::BlizzardGame>>(whiteout::utils::BlizzardGame::WorldOfWarcraftClassicEra));
+    constant("BlizzardGame$WarcraftIIBattleNetEdition", static_cast<std::underlying_type_t<whiteout::utils::BlizzardGame>>(whiteout::utils::BlizzardGame::WarcraftIIBattleNetEdition));
+    constant("BlizzardGame$WarcraftIIRemastered", static_cast<std::underlying_type_t<whiteout::utils::BlizzardGame>>(whiteout::utils::BlizzardGame::WarcraftIIRemastered));
+    constant("BlizzardGame$WarcraftIII", static_cast<std::underlying_type_t<whiteout::utils::BlizzardGame>>(whiteout::utils::BlizzardGame::WarcraftIII));
+    constant("BlizzardGame$WarcraftIIIReforged", static_cast<std::underlying_type_t<whiteout::utils::BlizzardGame>>(whiteout::utils::BlizzardGame::WarcraftIIIReforged));
+    constant("BlizzardGame$StarCraft", static_cast<std::underlying_type_t<whiteout::utils::BlizzardGame>>(whiteout::utils::BlizzardGame::StarCraft));
+    constant("BlizzardGame$StarCraftRemastered", static_cast<std::underlying_type_t<whiteout::utils::BlizzardGame>>(whiteout::utils::BlizzardGame::StarCraftRemastered));
+    constant("BlizzardGame$StarCraftII", static_cast<std::underlying_type_t<whiteout::utils::BlizzardGame>>(whiteout::utils::BlizzardGame::StarCraftII));
+    constant("BlizzardGame$Diablo", static_cast<std::underlying_type_t<whiteout::utils::BlizzardGame>>(whiteout::utils::BlizzardGame::Diablo));
+    constant("BlizzardGame$DiabloII", static_cast<std::underlying_type_t<whiteout::utils::BlizzardGame>>(whiteout::utils::BlizzardGame::DiabloII));
+    constant("BlizzardGame$DiabloIIResurrected", static_cast<std::underlying_type_t<whiteout::utils::BlizzardGame>>(whiteout::utils::BlizzardGame::DiabloIIResurrected));
+    constant("BlizzardGame$DiabloIII", static_cast<std::underlying_type_t<whiteout::utils::BlizzardGame>>(whiteout::utils::BlizzardGame::DiabloIII));
+    constant("BlizzardGame$DiabloIV", static_cast<std::underlying_type_t<whiteout::utils::BlizzardGame>>(whiteout::utils::BlizzardGame::DiabloIV));
+    constant("BlizzardGame$DiabloImmortal", static_cast<std::underlying_type_t<whiteout::utils::BlizzardGame>>(whiteout::utils::BlizzardGame::DiabloImmortal));
+    constant("BlizzardGame$HeroesOfTheStorm", static_cast<std::underlying_type_t<whiteout::utils::BlizzardGame>>(whiteout::utils::BlizzardGame::HeroesOfTheStorm));
+    constant("BlizzardGame$Overwatch2", static_cast<std::underlying_type_t<whiteout::utils::BlizzardGame>>(whiteout::utils::BlizzardGame::Overwatch2));
+    constant("BlizzardGame$Hearthstone", static_cast<std::underlying_type_t<whiteout::utils::BlizzardGame>>(whiteout::utils::BlizzardGame::Hearthstone));
+    constant("BlizzardGame$BlizzardArcadeCollection", static_cast<std::underlying_type_t<whiteout::utils::BlizzardGame>>(whiteout::utils::BlizzardGame::BlizzardArcadeCollection));
+    constant("BlizzardGame$BattleNet", static_cast<std::underlying_type_t<whiteout::utils::BlizzardGame>>(whiteout::utils::BlizzardGame::BattleNet));
     // ── Classes ──────────────────────────────────────────────────────────
-    class_<whiteout::interfaces::WorkerPool>("WorkerPool")
-        .function("submit", &whiteout::interfaces::WorkerPool::submit)
-        .function("waitIdle", &whiteout::interfaces::WorkerPool::waitIdle)
-        .function("threadCount", &whiteout::interfaces::WorkerPool::threadCount)
-    ;
-
     class_<whiteout::interfaces::CascFileSystem>("CascFileSystem")
         .function("readFile",
                   optional_override([](
@@ -99,8 +92,8 @@ EMSCRIPTEN_BINDINGS(host) {
                       whiteout::u32 fileId) {
                       return self.readFile(fileId);
                   }))
-        .function("reserveFileId", &whiteout::interfaces::CascFileSystem::reserveFileId)
-        .function("writeFile", &whiteout::interfaces::CascFileSystem::writeFile)
+        .function("__reserveFileId", &whiteout::interfaces::CascFileSystem::reserveFileId)
+        .function("__writeFile", &whiteout::interfaces::CascFileSystem::writeFile)
         .function("fileExists", &whiteout::interfaces::CascFileSystem::fileExists)
     ;
 
@@ -112,39 +105,53 @@ EMSCRIPTEN_BINDINGS(host) {
                       const std::string& path) {
                       return self.readFile(path);
                   }))
-        .function("writeFile", &whiteout::utils::OsFileSystem::writeFile)
+        .function("__writeFile", &whiteout::utils::OsFileSystem::writeFile)
         .function("fileExists", &whiteout::utils::OsFileSystem::fileExists)
     ;
 
     class_<whiteout::utils::SimpleThreadPool, base<whiteout::interfaces::WorkerPool>>("SimpleThreadPool")
-        .constructor<whiteout::u64>()
+        .constructor<size_t>()
         .function("waitIdle", &whiteout::utils::SimpleThreadPool::waitIdle)
         .function("threadCount", &whiteout::utils::SimpleThreadPool::threadCount)
     ;
 
     class_<whiteout::utils::SimpleHttpHandler, base<whiteout::interfaces::HttpHandler>>("SimpleHttpHandler")
         .constructor<>()
-        .constructor<whiteout::u64>()
+        .constructor<size_t>()
         .function("capabilities", &whiteout::utils::SimpleHttpHandler::capabilities)
     ;
 
     class_<whiteout::utils::JobGroup>("JobGroup")
         .constructor<>()
-        .function("add", &whiteout::utils::JobGroup::add)
+        .function("__add",
+                  optional_override([](
+                      whiteout::utils::JobGroup& self,
+                      const emscripten::val& __d_0) {
+                      if (__d_0.isUndefined()) {
+                          self.add();
+                          return;
+                      }
+                      auto n = __d_0.as<size_t>();
+                      self.add(n);
+                      return;
+                  }))
         .function("done", &whiteout::utils::JobGroup::done)
         .function("await", &whiteout::utils::JobGroup::wait)
         .function("isReady", &whiteout::utils::JobGroup::isReady)
     ;
 
     class_<whiteout::utils::BlizzardGameInfoList>("BlizzardGameInfoList")
-        .constructor<std::vector<whiteout::utils::BlizzardGameInfo>>()
+        .constructor(optional_override([](const emscripten::val& __wl_0) {
+            std::vector<whiteout::utils::BlizzardGameInfo> __a0{}; wl::from_js("host.BlizzardGameInfo[]", __wl_0, __a0);
+            return new whiteout::utils::BlizzardGameInfoList(__a0);
+        }), allow_raw_pointers())
         .function("size", &whiteout::utils::BlizzardGameInfoList::size)
         .function("at",
                   optional_override([](
                       whiteout::utils::BlizzardGameInfoList& self,
-                      whiteout::u64 index) {
-                      return &(self.at(index));
-                  }), allow_raw_pointers())
+                      size_t index) {
+                      return wl::to_js("host.BlizzardGameInfo", self.at(index));
+                  }))
     ;
 
     class_<whiteout::utils::BlizzardGameFinder>("BlizzardGameFinder")
@@ -160,6 +167,5 @@ EMSCRIPTEN_BINDINGS(host) {
     register_optional<whiteout::u32>();
 
     // ── Vector containers ────────────────────────────────────────────────
-    register_vector<whiteout::utils::BlizzardGameInfo>("VectorBlizzardGameInfo");
 
 }

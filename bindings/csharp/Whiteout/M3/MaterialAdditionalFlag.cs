@@ -4,14 +4,23 @@
 
 namespace Whiteout.M3;
 
-/// <summary>Additional standard-material flags (MAT_.additionalFlags)</summary>
+/// <summary>
+/// Additional standard-material flags (MAT_.additionalFlags)
+/// </summary>
+[System.Flags]
 public enum MaterialAdditionalFlag : int
 {
     None = 0,
-    /// <summary>Enable depth blend falloff</summary>
+    /// <summary>
+    /// Enable depth blend falloff
+    /// </summary>
     DepthBlendFalloff = 1,
-    /// <summary>Uses vertex color</summary>
+    /// <summary>
+    /// Uses vertex color
+    /// </summary>
     VertexColor = 4,
-    /// <summary>Uses vertex alpha</summary>
+    /// <summary>
+    /// Uses vertex alpha
+    /// </summary>
     VertexAlpha = 8,
 }

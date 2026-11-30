@@ -5,16 +5,44 @@ package whiteout.m3;
 /**
  * Volume density falloff type (VOL_.falloffType, VON_.falloffType)
  */
-public enum VolumeFalloffType {
+public final class VolumeFalloffType {
     /** Linear density falloff */
-    Linear(0),
+    public static final VolumeFalloffType Linear = new VolumeFalloffType(0);
     /** Exponential density falloff */
-    Exponential(1);
+    public static final VolumeFalloffType Exponential = new VolumeFalloffType(1);
 
+    private static final VolumeFalloffType[] NAMED = { Linear, Exponential };
+    private static final String[] NAMES = { "Linear", "Exponential" };
+
+    /** The value as C++ stores it. An open enum keeps any value. */
     public final int value;
-    VolumeFalloffType(int v) { this.value = v; }
+
+    private VolumeFalloffType(int v) { this.value = v; }
+
+    /** The named constant for {@code v}, or a value of its own when no constant names it. */
     public static VolumeFalloffType fromInt(int v) {
-        for (var e : values()) if (e.value == v) return e;
-        throw new IllegalArgumentException("unknown VolumeFalloffType: " + v);
+        for (VolumeFalloffType c : NAMED) if (c.value == v) return c;
+        return new VolumeFalloffType(v);
+    }
+
+    /** The named constants. */
+    public static java.util.List<VolumeFalloffType> values() { return java.util.List.of(NAMED); }
+
+    /** The constant's name, or null for a value no constant names. */
+    public String name() {
+        for (int i = 0; i < NAMED.length; ++i) if (NAMED[i].value == value) return NAMES[i];
+        return null;
+    }
+
+    @Override
+    public boolean equals(Object o) { return o instanceof VolumeFalloffType other && other.value == value; }
+
+    @Override
+    public int hashCode() { return Integer.hashCode(value); }
+
+    @Override
+    public String toString() {
+        String n = name();
+        return n != null ? n : "VolumeFalloffType(" + value + ")";
     }
 }

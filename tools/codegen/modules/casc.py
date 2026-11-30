@@ -52,11 +52,12 @@ CONFIG = ModuleConfig(
             '        http: HttpHandler,\n'
             '        region: str = ...,\n'
             '        build_key: str = ...,\n'
-            '        cache_dir: str = ...,\n'
+            '        cache_dir: str | os.PathLike[str] = ...,\n'
             '        locale_mask: int = ...,\n'
             '        flags: int = ...,\n'
             '        pool: WorkerPool | None = ...,\n'
-            '    ) -> Storage | None: ...\n'
+            '    ) -> Storage:\n'
+            '        """Raises OpenError on failure (`last_error` has the code)."""\n'
         ),
     },
 )

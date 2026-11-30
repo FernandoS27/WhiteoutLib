@@ -4,11 +4,19 @@
 
 namespace Whiteout.Mdx;
 
-/// <summary>Selects which MDL text dialect Writer / writeModelToMdl emits.</summary>
+/// <summary>
+/// Selects which MDL text dialect Writer / writeModelToMdl emits.
+///
+/// Only affects the .mdl text output path; MDX binary is unchanged.
+/// </summary>
 public enum MdlFormat : int
 {
-    /// <summary>Engine-faithful dialect — matches what Warcraft III's MDL writer produces. HD layers use a per-layer `Shader "name",` directive and `static TextureID id &lt;= slot,` for sub-textures. Files written in this dialect parse cleanly through the in-game MDL reader. (Default.)</summary>
+    /// <summary>
+    /// Engine-faithful dialect — matches what Warcraft III's MDL writer produces. HD layers use a per-layer `Shader "name",` directive and `static TextureID id &lt;= slot,` for sub-textures. Files written in this dialect parse cleanly through the in-game MDL reader. (Default.)
+    /// </summary>
     WarcraftIII = 0,
-    /// <summary>HiveWorkshop community dialect — uses `ShaderTypeId N,` to mark HD layers and named slot properties (`NormalTextureID`, `ORMTextureID`, `EmissiveTextureID`, `TeamColorTextureID`, `ReflectionsTextureID`). Compatible with HiveWorkshop tools (Retera Model Studio, Magos, MdlVis, etc.).</summary>
+    /// <summary>
+    /// HiveWorkshop community dialect — uses `ShaderTypeId N,` to mark HD layers and named slot properties (`NormalTextureID`, `ORMTextureID`, `EmissiveTextureID`, `TeamColorTextureID`, `ReflectionsTextureID`). Compatible with HiveWorkshop tools (Retera Model Studio, Magos, MdlVis, etc.).
+    /// </summary>
     Hiveworkshop = 1,
 }

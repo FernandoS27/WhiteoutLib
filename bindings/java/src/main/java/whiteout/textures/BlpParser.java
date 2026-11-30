@@ -52,38 +52,61 @@ public final class BlpParser implements AutoCloseable {
         this.owned = true;
     }
 
+    private boolean closed;
+
+    /** The native object; {@link IllegalStateException} once closed. */
+    MemorySegment live() {
+        if (closed) throw new IllegalStateException(getClass().getSimpleName() + " is closed");
+        return handle;
+    }
+
     @Override
-    public void close() {
-        if (!owned) return;
+    public synchronized void close() {
+        if (!owned || closed) return;
+        closed = true;
         if (handle != null && !handle.equals(MemorySegment.NULL)) {
             NativeCommon.invokeNative(Native.whiteout_textures_BlpParser_delete, handle);
         }
     }
 
     /**
-     * Parse a BLP file from memory buffer @param buffer Memory buffer containing BLP data @return Parsed texture data, or std::nullopt on failure @throws std::runtime_error If parsing fails in strict mode
-     *
-     * @param buffer byte[] input.
+     * {@code Parser::parse}; throws
+     * {@link whiteout.common.WhiteoutException} when it fails.
      */
-    public java.util.Optional<Texture> parse(byte[] buffer) {
+    public Texture parse(byte[] buffer) {
+        var __result = parse__raw(buffer);
+        return __result.orElseThrow(() -> whiteout.common.WhiteoutException.failure(whiteout.common.WhiteoutException.Kind.PARSE, "BlpParser.parse", null, getIssues()));
+    }
+
+    /**
+     * Parse a BLP file from memory buffer
+     * 
+     * @param buffer Memory buffer containing BLP data
+     * @return Parsed texture data, or null on failure
+     */
+    private java.util.Optional<Texture> parse__raw(byte[] buffer) {
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment buffer_seg = arena.allocate(buffer.length * 1L);
             MemorySegment.copy(buffer, 0, buffer_seg, ValueLayout.JAVA_BYTE, 0, buffer.length);
-            MemorySegment __h = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_textures_BlpParser_parse, handle, buffer_seg, (long) buffer.length);
+            MemorySegment __h = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_textures_BlpParser_parse, live(), buffer_seg, (long) buffer.length);
             if (__h == null || __h.equals(MemorySegment.NULL)) return java.util.Optional.empty();
             return java.util.Optional.of(new Texture(__h, true));
         }
     }
 
     /**
-     * Check if parsing encountered any issues @return True if there were warnings or recoverable errors
+     * Check if parsing encountered any issues
+     * 
+     * @return True if there were warnings or recoverable errors
      */
     public boolean hasIssues() {
-        return ((int) NativeCommon.invokeNative(Native.whiteout_textures_BlpParser_hasIssues, handle)) != 0;
+        return ((int) NativeCommon.invokeNative(Native.whiteout_textures_BlpParser_hasIssues, live())) != 0;
     }
 
     /**
-     * Get list of issues encountered during parsing @return Vector of issue description strings
+     * Get list of issues encountered during parsing
+     * 
+     * @return Vector of issue description strings
      * @return the strings, materialised in one native call.
      */
     public java.util.List<String> getIssues() {

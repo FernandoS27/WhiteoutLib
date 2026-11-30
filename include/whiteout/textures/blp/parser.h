@@ -71,8 +71,8 @@ public:
      * @brief Parse a BLP file from memory buffer
      * @param buffer Memory buffer containing BLP data
      * @return Parsed texture data, or std::nullopt on failure
-     * @throws std::runtime_error If parsing fails in strict mode
      */
+    /// @bind fails=empty
     std::optional<Texture> parse(std::span<const u8> buffer) override;
 
     /**

@@ -130,28 +130,28 @@ use whiteout::mdx::{MDLXFormat, Parser};
 let bytes = std::fs::read("units/human/footman/footman.mdx")?;
 let model = Parser::new().parse(&bytes, MDLXFormat::MDX).expect("parse failed");
 
-for geoset in model.geosets_iter() {
-    let positions: &[whiteout::math::Vector3f] = geoset.vertex_positions();
-    let faces: &[u16] = geoset.faces();
+for geoset in &model.geosets {
+    let positions: &[whiteout::math::Vector3f] = &geoset.vertex_positions;
+    let faces: &[u16] = &geoset.faces;
     println!("{} verts, {} indices", positions.len(), faces.len());
 }
 # Ok::<(), std::io::Error>(())
 ```
 
-Vertex data is borrowed straight out of the C++ allocation — nothing is
-copied, in either direction:
+A model is a plain Rust value: `parse` copies it out of C++ and `write`
+copies it back in, so you own every field and nothing borrows the library:
 
 ```rust
-# use whiteout::{math::Vector3f, mdx::Model};
-# let mut model = Model::new();
-model.resize_geosets(1);
-let mut geoset = model.geosets_mut(0).unwrap();
-geoset.set_vertex_positions(&[Vector3f::new(0.0, 0.0, 0.0)]);
-geoset.vertex_positions_mut()[0].z = 1.0;   // writes into C++ memory
+# use whiteout::{math::Vector3f, mdx::{Geoset, Model}};
+let mut model = Model::new();
+let mut geoset = Geoset::new();
+geoset.vertex_positions.push(Vector3f::new(0.0, 0.0, 0.0));
+geoset.vertex_positions[0].z = 1.0;
+model.geosets.push(geoset);
 ```
 
-That is safe because the slice borrows the model: the compiler rejects a
-resize, a second view, or a drop of the owner while it is alive.
+A struct left out of a literal keeps the C++ default:
+`Sequence { name: "Stand".into(), ..Default::default() }`.
 
 ## Implementing the library's interfaces
 

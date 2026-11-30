@@ -22,6 +22,8 @@
 // Must be included before the EMSCRIPTEN_BINDINGS block so the BindingType
 // specialisation is in scope when the binding macros instantiate.
 #include "optional_marshal.h"
+// f16 / unorm / snorm / fixed_point cross as numbers.
+#include "scalar_marshal.h"
 
 #include <whiteout/vector_types.h>
 #include <whiteout/models/mdx/types.h>
@@ -29,6 +31,10 @@
 #include <whiteout/models/mdx/parser.h>
 #include <whiteout/models/mdx/writer.h>
 #include <whiteout/interfaces.h>
+
+#include "enum_marshal.h"
+// Data classes cross by value: wire.h.
+#include "mdx_data.h"
 
 
 namespace {
@@ -50,6 +56,23 @@ void vecToArray(std::array<T, N>& a, const std::vector<T>& v) {
 
 } // namespace
 
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::mdx::InterpolationType)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::mdx::Sequence::Flag)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::mdx::Texture::Flag)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::mdx::Node::NodeType)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::mdx::Node::NodeFlag)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::mdx::Layer::FilterMode)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::mdx::Layer::ShaderType)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::mdx::Layer::ShadingFlag)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::mdx::Layer::SlotType)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::mdx::Material::Flag)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::mdx::GeosetAnimation::Flag)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::mdx::Light::LightType)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::mdx::CollisionShape::ShapeType)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::mdx::MDLXFormat)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::mdx::Parser::UpgradeMode)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::mdx::MdlFormat)
+
 EMSCRIPTEN_BINDINGS(mdx) {
     using namespace emscripten;
 
@@ -59,163 +82,131 @@ EMSCRIPTEN_BINDINGS(mdx) {
     constant("MdxMultipleGeosets", static_cast<whiteout::u32>(whiteout::mdx::Bone::MULTIPLE_GEOSETS));
 
     // ── Enums ────────────────────────────────────────────────────────────
-    enum_<whiteout::mdx::InterpolationType>("MdxInterpolationType")
-        .value("None", whiteout::mdx::InterpolationType::None)
-        .value("Linear", whiteout::mdx::InterpolationType::Linear)
-        .value("Hermite", whiteout::mdx::InterpolationType::Hermite)
-        .value("Bezier", whiteout::mdx::InterpolationType::Bezier);
-
-    enum_<whiteout::mdx::Sequence::Flag>("MdxSequenceFlag")
-        .value("None", whiteout::mdx::Sequence::Flag::None)
-        .value("NonLooping", whiteout::mdx::Sequence::Flag::NonLooping);
-
-    enum_<whiteout::mdx::Texture::Flag>("MdxTextureFlag")
-        .value("None", whiteout::mdx::Texture::Flag::None)
-        .value("WrapWidth", whiteout::mdx::Texture::Flag::WrapWidth)
-        .value("WrapHeight", whiteout::mdx::Texture::Flag::WrapHeight);
-
-    enum_<whiteout::mdx::Node::NodeType>("MdxNodeType")
-        .value("Bone", whiteout::mdx::Node::NodeType::Bone)
-        .value("Light", whiteout::mdx::Node::NodeType::Light)
-        .value("Helper", whiteout::mdx::Node::NodeType::Helper)
-        .value("Attachment", whiteout::mdx::Node::NodeType::Attachment)
-        .value("ParticleEmitter", whiteout::mdx::Node::NodeType::ParticleEmitter)
-        .value("ParticleEmitter2", whiteout::mdx::Node::NodeType::ParticleEmitter2)
-        .value("RibbonEmitter", whiteout::mdx::Node::NodeType::RibbonEmitter)
-        .value("EventObject", whiteout::mdx::Node::NodeType::EventObject)
-        .value("Camera", whiteout::mdx::Node::NodeType::Camera)
-        .value("CollisionShape", whiteout::mdx::Node::NodeType::CollisionShape)
-        .value("FaceEffect", whiteout::mdx::Node::NodeType::FaceEffect)
-        .value("CornEmitter", whiteout::mdx::Node::NodeType::CornEmitter);
-
-    enum_<whiteout::mdx::Node::NodeFlag>("MdxNodeFlag")
-        .value("None", whiteout::mdx::Node::NodeFlag::None)
-        .value("DontInheritTranslation", whiteout::mdx::Node::NodeFlag::DontInheritTranslation)
-        .value("DontInheritScaling", whiteout::mdx::Node::NodeFlag::DontInheritScaling)
-        .value("DontInheritRotation", whiteout::mdx::Node::NodeFlag::DontInheritRotation)
-        .value("Billboarded", whiteout::mdx::Node::NodeFlag::Billboarded)
-        .value("BillboardedLockX", whiteout::mdx::Node::NodeFlag::BillboardedLockX)
-        .value("BillboardedLockY", whiteout::mdx::Node::NodeFlag::BillboardedLockY)
-        .value("BillboardedLockZ", whiteout::mdx::Node::NodeFlag::BillboardedLockZ)
-        .value("CameraAnchored", whiteout::mdx::Node::NodeFlag::CameraAnchored)
-        .value("Bone", whiteout::mdx::Node::NodeFlag::Bone)
-        .value("Light", whiteout::mdx::Node::NodeFlag::Light)
-        .value("EventObject", whiteout::mdx::Node::NodeFlag::EventObject)
-        .value("Attachment", whiteout::mdx::Node::NodeFlag::Attachment)
-        .value("ParticleEmitter", whiteout::mdx::Node::NodeFlag::ParticleEmitter)
-        .value("CollisionShape", whiteout::mdx::Node::NodeFlag::CollisionShape)
-        .value("RibbonEmitter", whiteout::mdx::Node::NodeFlag::RibbonEmitter)
-        .value("Unshaded", whiteout::mdx::Node::NodeFlag::Unshaded)
-        .value("EmitterUsesMdl", whiteout::mdx::Node::NodeFlag::EmitterUsesMdl)
-        .value("SortPrimitives", whiteout::mdx::Node::NodeFlag::SortPrimitives)
-        .value("SortPrimsFarZ", whiteout::mdx::Node::NodeFlag::SortPrimsFarZ)
-        .value("EmitterUsesTga", whiteout::mdx::Node::NodeFlag::EmitterUsesTga)
-        .value("LineEmitter", whiteout::mdx::Node::NodeFlag::LineEmitter)
-        .value("PopcornUnfogged", whiteout::mdx::Node::NodeFlag::PopcornUnfogged)
-        .value("Unfogged", whiteout::mdx::Node::NodeFlag::Unfogged)
-        .value("PopcornScaling", whiteout::mdx::Node::NodeFlag::PopcornScaling)
-        .value("ModelSpace", whiteout::mdx::Node::NodeFlag::ModelSpace)
-        .value("XYQuad", whiteout::mdx::Node::NodeFlag::XYQuad);
-
-    enum_<whiteout::mdx::Layer::FilterMode>("MdxLayerFilterMode")
-        .value("None", whiteout::mdx::Layer::FilterMode::None)
-        .value("Transparent", whiteout::mdx::Layer::FilterMode::Transparent)
-        .value("Blend", whiteout::mdx::Layer::FilterMode::Blend)
-        .value("Additive", whiteout::mdx::Layer::FilterMode::Additive)
-        .value("AddAlpha", whiteout::mdx::Layer::FilterMode::AddAlpha)
-        .value("Modulate", whiteout::mdx::Layer::FilterMode::Modulate)
-        .value("Modulate2x", whiteout::mdx::Layer::FilterMode::Modulate2x)
-        .value("Count", whiteout::mdx::Layer::FilterMode::Count);
-
-    enum_<whiteout::mdx::Layer::ShaderType>("MdxLayerShaderType")
-        .value("SD", whiteout::mdx::Layer::ShaderType::SD)
-        .value("HD", whiteout::mdx::Layer::ShaderType::HD)
-        .value("SDOnHD", whiteout::mdx::Layer::ShaderType::SDOnHD)
-        .value("Terrain", whiteout::mdx::Layer::ShaderType::Terrain)
-        .value("Water", whiteout::mdx::Layer::ShaderType::Water)
-        .value("Fog", whiteout::mdx::Layer::ShaderType::Fog)
-        .value("Foliage", whiteout::mdx::Layer::ShaderType::Foliage)
-        .value("FoliagePush", whiteout::mdx::Layer::ShaderType::FoliagePush)
-        .value("Sprite", whiteout::mdx::Layer::ShaderType::Sprite)
-        .value("DebugTexture", whiteout::mdx::Layer::ShaderType::DebugTexture)
-        .value("DepthOfField", whiteout::mdx::Layer::ShaderType::DepthOfField)
-        .value("BloomCombine", whiteout::mdx::Layer::ShaderType::BloomCombine)
-        .value("BloomExtract", whiteout::mdx::Layer::ShaderType::BloomExtract)
-        .value("GaussianBlur", whiteout::mdx::Layer::ShaderType::GaussianBlur)
-        .value("Tonemap", whiteout::mdx::Layer::ShaderType::Tonemap)
-        .value("Movie", whiteout::mdx::Layer::ShaderType::Movie)
-        .value("FFXCMAAEdge0", whiteout::mdx::Layer::ShaderType::FFXCMAAEdge0)
-        .value("FFXCMAAEdge1", whiteout::mdx::Layer::ShaderType::FFXCMAAEdge1)
-        .value("FFXCMAAEdgeCombine", whiteout::mdx::Layer::ShaderType::FFXCMAAEdgeCombine)
-        .value("FFXCMAAProcessAndApply", whiteout::mdx::Layer::ShaderType::FFXCMAAProcessAndApply)
-        .value("PopcornFX", whiteout::mdx::Layer::ShaderType::PopcornFX)
-        .value("ConeIndicator", whiteout::mdx::Layer::ShaderType::ConeIndicator)
-        .value("CliffBlightMiscTerrain", whiteout::mdx::Layer::ShaderType::CliffBlightMiscTerrain)
-        .value("Distortion", whiteout::mdx::Layer::ShaderType::Distortion)
-        .value("Crystal", whiteout::mdx::Layer::ShaderType::Crystal)
-        .value("Imgui", whiteout::mdx::Layer::ShaderType::Imgui);
-
-    enum_<whiteout::mdx::Layer::ShadingFlag>("MdxLayerShadingFlag")
-        .value("None", whiteout::mdx::Layer::ShadingFlag::None)
-        .value("Unshaded", whiteout::mdx::Layer::ShadingFlag::Unshaded)
-        .value("SphereEnvMap", whiteout::mdx::Layer::ShadingFlag::SphereEnvMap)
-        .value("WrapWidth", whiteout::mdx::Layer::ShadingFlag::WrapWidth)
-        .value("WrapHeight", whiteout::mdx::Layer::ShadingFlag::WrapHeight)
-        .value("TwoSided", whiteout::mdx::Layer::ShadingFlag::TwoSided)
-        .value("Unfogged", whiteout::mdx::Layer::ShadingFlag::Unfogged)
-        .value("NoDepthTest", whiteout::mdx::Layer::ShadingFlag::NoDepthTest)
-        .value("NoDepthSet", whiteout::mdx::Layer::ShadingFlag::NoDepthSet)
-        .value("Unlit", whiteout::mdx::Layer::ShadingFlag::Unlit)
-        .value("BackFacesForShadows", whiteout::mdx::Layer::ShadingFlag::BackFacesForShadows)
-        .value("AmbientOcclusion", whiteout::mdx::Layer::ShadingFlag::AmbientOcclusion);
-
-    enum_<whiteout::mdx::Layer::SlotType>("MdxLayerSlotType")
-        .value("DiffuseMap", whiteout::mdx::Layer::SlotType::DiffuseMap)
-        .value("NormalMap", whiteout::mdx::Layer::SlotType::NormalMap)
-        .value("ORMMap", whiteout::mdx::Layer::SlotType::ORMMap)
-        .value("EmissiveMap", whiteout::mdx::Layer::SlotType::EmissiveMap)
-        .value("TeamColor", whiteout::mdx::Layer::SlotType::TeamColor)
-        .value("EnvironmentMap", whiteout::mdx::Layer::SlotType::EnvironmentMap)
-        .value("Unknown", whiteout::mdx::Layer::SlotType::Unknown);
-
-    enum_<whiteout::mdx::Material::Flag>("MdxMaterialFlag")
-        .value("None", whiteout::mdx::Material::Flag::None)
-        .value("ConstantColor", whiteout::mdx::Material::Flag::ConstantColor)
-        .value("TwoSided", whiteout::mdx::Material::Flag::TwoSided)
-        .value("Unfogged", whiteout::mdx::Material::Flag::Unfogged)
-        .value("SortPrimsNearZ", whiteout::mdx::Material::Flag::SortPrimsNearZ)
-        .value("SortPrimsFarZ", whiteout::mdx::Material::Flag::SortPrimsFarZ)
-        .value("SortPrimitives", whiteout::mdx::Material::Flag::SortPrimitives)
-        .value("FullResolution", whiteout::mdx::Material::Flag::FullResolution);
-
-    enum_<whiteout::mdx::GeosetAnimation::Flag>("MdxGeosetAnimationFlag")
-        .value("None", whiteout::mdx::GeosetAnimation::Flag::None)
-        .value("DropShadow", whiteout::mdx::GeosetAnimation::Flag::DropShadow)
-        .value("Color", whiteout::mdx::GeosetAnimation::Flag::Color);
-
-    enum_<whiteout::mdx::Light::LightType>("MdxLightType")
-        .value("Omni", whiteout::mdx::Light::LightType::Omni)
-        .value("Directional", whiteout::mdx::Light::LightType::Directional)
-        .value("Ambient", whiteout::mdx::Light::LightType::Ambient);
-
-    enum_<whiteout::mdx::CollisionShape::ShapeType>("MdxCollisionShapeShapeType")
-        .value("Box", whiteout::mdx::CollisionShape::ShapeType::Box)
-        .value("Plane", whiteout::mdx::CollisionShape::ShapeType::Plane)
-        .value("Sphere", whiteout::mdx::CollisionShape::ShapeType::Sphere)
-        .value("Cylinder", whiteout::mdx::CollisionShape::ShapeType::Cylinder);
-
-    enum_<whiteout::mdx::MDLXFormat>("MdxMDLXFormat")
-        .value("MDX", whiteout::mdx::MDLXFormat::MDX)
-        .value("MDL", whiteout::mdx::MDLXFormat::MDL);
-
-    enum_<whiteout::mdx::Parser::UpgradeMode>("MdxUpgradeMode")
-        .value("UpgradeOldVersions", whiteout::mdx::Parser::UpgradeMode::UpgradeOldVersions)
-        .value("PreserveOriginal", whiteout::mdx::Parser::UpgradeMode::PreserveOriginal);
-
-    enum_<whiteout::mdx::MdlFormat>("MdxMdlFormat")
-        .value("WarcraftIII", whiteout::mdx::MdlFormat::WarcraftIII)
-        .value("Hiveworkshop", whiteout::mdx::MdlFormat::Hiveworkshop);
-
+    constant("MdxInterpolationType$None", static_cast<std::underlying_type_t<whiteout::mdx::InterpolationType>>(whiteout::mdx::InterpolationType::None));
+    constant("MdxInterpolationType$Linear", static_cast<std::underlying_type_t<whiteout::mdx::InterpolationType>>(whiteout::mdx::InterpolationType::Linear));
+    constant("MdxInterpolationType$Hermite", static_cast<std::underlying_type_t<whiteout::mdx::InterpolationType>>(whiteout::mdx::InterpolationType::Hermite));
+    constant("MdxInterpolationType$Bezier", static_cast<std::underlying_type_t<whiteout::mdx::InterpolationType>>(whiteout::mdx::InterpolationType::Bezier));
+    constant("MdxSequenceFlag$None", static_cast<std::underlying_type_t<whiteout::mdx::Sequence::Flag>>(whiteout::mdx::Sequence::Flag::None));
+    constant("MdxSequenceFlag$NonLooping", static_cast<std::underlying_type_t<whiteout::mdx::Sequence::Flag>>(whiteout::mdx::Sequence::Flag::NonLooping));
+    constant("MdxTextureFlag$None", static_cast<std::underlying_type_t<whiteout::mdx::Texture::Flag>>(whiteout::mdx::Texture::Flag::None));
+    constant("MdxTextureFlag$WrapWidth", static_cast<std::underlying_type_t<whiteout::mdx::Texture::Flag>>(whiteout::mdx::Texture::Flag::WrapWidth));
+    constant("MdxTextureFlag$WrapHeight", static_cast<std::underlying_type_t<whiteout::mdx::Texture::Flag>>(whiteout::mdx::Texture::Flag::WrapHeight));
+    constant("MdxNodeType$Bone", static_cast<std::underlying_type_t<whiteout::mdx::Node::NodeType>>(whiteout::mdx::Node::NodeType::Bone));
+    constant("MdxNodeType$Light", static_cast<std::underlying_type_t<whiteout::mdx::Node::NodeType>>(whiteout::mdx::Node::NodeType::Light));
+    constant("MdxNodeType$Helper", static_cast<std::underlying_type_t<whiteout::mdx::Node::NodeType>>(whiteout::mdx::Node::NodeType::Helper));
+    constant("MdxNodeType$Attachment", static_cast<std::underlying_type_t<whiteout::mdx::Node::NodeType>>(whiteout::mdx::Node::NodeType::Attachment));
+    constant("MdxNodeType$ParticleEmitter", static_cast<std::underlying_type_t<whiteout::mdx::Node::NodeType>>(whiteout::mdx::Node::NodeType::ParticleEmitter));
+    constant("MdxNodeType$ParticleEmitter2", static_cast<std::underlying_type_t<whiteout::mdx::Node::NodeType>>(whiteout::mdx::Node::NodeType::ParticleEmitter2));
+    constant("MdxNodeType$RibbonEmitter", static_cast<std::underlying_type_t<whiteout::mdx::Node::NodeType>>(whiteout::mdx::Node::NodeType::RibbonEmitter));
+    constant("MdxNodeType$EventObject", static_cast<std::underlying_type_t<whiteout::mdx::Node::NodeType>>(whiteout::mdx::Node::NodeType::EventObject));
+    constant("MdxNodeType$Camera", static_cast<std::underlying_type_t<whiteout::mdx::Node::NodeType>>(whiteout::mdx::Node::NodeType::Camera));
+    constant("MdxNodeType$CollisionShape", static_cast<std::underlying_type_t<whiteout::mdx::Node::NodeType>>(whiteout::mdx::Node::NodeType::CollisionShape));
+    constant("MdxNodeType$FaceEffect", static_cast<std::underlying_type_t<whiteout::mdx::Node::NodeType>>(whiteout::mdx::Node::NodeType::FaceEffect));
+    constant("MdxNodeType$CornEmitter", static_cast<std::underlying_type_t<whiteout::mdx::Node::NodeType>>(whiteout::mdx::Node::NodeType::CornEmitter));
+    constant("MdxNodeFlag$None", static_cast<std::underlying_type_t<whiteout::mdx::Node::NodeFlag>>(whiteout::mdx::Node::NodeFlag::None));
+    constant("MdxNodeFlag$DontInheritTranslation", static_cast<std::underlying_type_t<whiteout::mdx::Node::NodeFlag>>(whiteout::mdx::Node::NodeFlag::DontInheritTranslation));
+    constant("MdxNodeFlag$DontInheritScaling", static_cast<std::underlying_type_t<whiteout::mdx::Node::NodeFlag>>(whiteout::mdx::Node::NodeFlag::DontInheritScaling));
+    constant("MdxNodeFlag$DontInheritRotation", static_cast<std::underlying_type_t<whiteout::mdx::Node::NodeFlag>>(whiteout::mdx::Node::NodeFlag::DontInheritRotation));
+    constant("MdxNodeFlag$Billboarded", static_cast<std::underlying_type_t<whiteout::mdx::Node::NodeFlag>>(whiteout::mdx::Node::NodeFlag::Billboarded));
+    constant("MdxNodeFlag$BillboardedLockX", static_cast<std::underlying_type_t<whiteout::mdx::Node::NodeFlag>>(whiteout::mdx::Node::NodeFlag::BillboardedLockX));
+    constant("MdxNodeFlag$BillboardedLockY", static_cast<std::underlying_type_t<whiteout::mdx::Node::NodeFlag>>(whiteout::mdx::Node::NodeFlag::BillboardedLockY));
+    constant("MdxNodeFlag$BillboardedLockZ", static_cast<std::underlying_type_t<whiteout::mdx::Node::NodeFlag>>(whiteout::mdx::Node::NodeFlag::BillboardedLockZ));
+    constant("MdxNodeFlag$CameraAnchored", static_cast<std::underlying_type_t<whiteout::mdx::Node::NodeFlag>>(whiteout::mdx::Node::NodeFlag::CameraAnchored));
+    constant("MdxNodeFlag$Bone", static_cast<std::underlying_type_t<whiteout::mdx::Node::NodeFlag>>(whiteout::mdx::Node::NodeFlag::Bone));
+    constant("MdxNodeFlag$Light", static_cast<std::underlying_type_t<whiteout::mdx::Node::NodeFlag>>(whiteout::mdx::Node::NodeFlag::Light));
+    constant("MdxNodeFlag$EventObject", static_cast<std::underlying_type_t<whiteout::mdx::Node::NodeFlag>>(whiteout::mdx::Node::NodeFlag::EventObject));
+    constant("MdxNodeFlag$Attachment", static_cast<std::underlying_type_t<whiteout::mdx::Node::NodeFlag>>(whiteout::mdx::Node::NodeFlag::Attachment));
+    constant("MdxNodeFlag$ParticleEmitter", static_cast<std::underlying_type_t<whiteout::mdx::Node::NodeFlag>>(whiteout::mdx::Node::NodeFlag::ParticleEmitter));
+    constant("MdxNodeFlag$CollisionShape", static_cast<std::underlying_type_t<whiteout::mdx::Node::NodeFlag>>(whiteout::mdx::Node::NodeFlag::CollisionShape));
+    constant("MdxNodeFlag$RibbonEmitter", static_cast<std::underlying_type_t<whiteout::mdx::Node::NodeFlag>>(whiteout::mdx::Node::NodeFlag::RibbonEmitter));
+    constant("MdxNodeFlag$Unshaded", static_cast<std::underlying_type_t<whiteout::mdx::Node::NodeFlag>>(whiteout::mdx::Node::NodeFlag::Unshaded));
+    constant("MdxNodeFlag$EmitterUsesMdl", static_cast<std::underlying_type_t<whiteout::mdx::Node::NodeFlag>>(whiteout::mdx::Node::NodeFlag::EmitterUsesMdl));
+    constant("MdxNodeFlag$SortPrimitives", static_cast<std::underlying_type_t<whiteout::mdx::Node::NodeFlag>>(whiteout::mdx::Node::NodeFlag::SortPrimitives));
+    constant("MdxNodeFlag$SortPrimsFarZ", static_cast<std::underlying_type_t<whiteout::mdx::Node::NodeFlag>>(whiteout::mdx::Node::NodeFlag::SortPrimsFarZ));
+    constant("MdxNodeFlag$EmitterUsesTga", static_cast<std::underlying_type_t<whiteout::mdx::Node::NodeFlag>>(whiteout::mdx::Node::NodeFlag::EmitterUsesTga));
+    constant("MdxNodeFlag$LineEmitter", static_cast<std::underlying_type_t<whiteout::mdx::Node::NodeFlag>>(whiteout::mdx::Node::NodeFlag::LineEmitter));
+    constant("MdxNodeFlag$PopcornUnfogged", static_cast<std::underlying_type_t<whiteout::mdx::Node::NodeFlag>>(whiteout::mdx::Node::NodeFlag::PopcornUnfogged));
+    constant("MdxNodeFlag$Unfogged", static_cast<std::underlying_type_t<whiteout::mdx::Node::NodeFlag>>(whiteout::mdx::Node::NodeFlag::Unfogged));
+    constant("MdxNodeFlag$PopcornScaling", static_cast<std::underlying_type_t<whiteout::mdx::Node::NodeFlag>>(whiteout::mdx::Node::NodeFlag::PopcornScaling));
+    constant("MdxNodeFlag$ModelSpace", static_cast<std::underlying_type_t<whiteout::mdx::Node::NodeFlag>>(whiteout::mdx::Node::NodeFlag::ModelSpace));
+    constant("MdxNodeFlag$XYQuad", static_cast<std::underlying_type_t<whiteout::mdx::Node::NodeFlag>>(whiteout::mdx::Node::NodeFlag::XYQuad));
+    constant("MdxLayerFilterMode$None", static_cast<std::underlying_type_t<whiteout::mdx::Layer::FilterMode>>(whiteout::mdx::Layer::FilterMode::None));
+    constant("MdxLayerFilterMode$Transparent", static_cast<std::underlying_type_t<whiteout::mdx::Layer::FilterMode>>(whiteout::mdx::Layer::FilterMode::Transparent));
+    constant("MdxLayerFilterMode$Blend", static_cast<std::underlying_type_t<whiteout::mdx::Layer::FilterMode>>(whiteout::mdx::Layer::FilterMode::Blend));
+    constant("MdxLayerFilterMode$Additive", static_cast<std::underlying_type_t<whiteout::mdx::Layer::FilterMode>>(whiteout::mdx::Layer::FilterMode::Additive));
+    constant("MdxLayerFilterMode$AddAlpha", static_cast<std::underlying_type_t<whiteout::mdx::Layer::FilterMode>>(whiteout::mdx::Layer::FilterMode::AddAlpha));
+    constant("MdxLayerFilterMode$Modulate", static_cast<std::underlying_type_t<whiteout::mdx::Layer::FilterMode>>(whiteout::mdx::Layer::FilterMode::Modulate));
+    constant("MdxLayerFilterMode$Modulate2x", static_cast<std::underlying_type_t<whiteout::mdx::Layer::FilterMode>>(whiteout::mdx::Layer::FilterMode::Modulate2x));
+    constant("MdxLayerFilterMode$Count", static_cast<std::underlying_type_t<whiteout::mdx::Layer::FilterMode>>(whiteout::mdx::Layer::FilterMode::Count));
+    constant("MdxLayerShaderType$SD", static_cast<std::underlying_type_t<whiteout::mdx::Layer::ShaderType>>(whiteout::mdx::Layer::ShaderType::SD));
+    constant("MdxLayerShaderType$HD", static_cast<std::underlying_type_t<whiteout::mdx::Layer::ShaderType>>(whiteout::mdx::Layer::ShaderType::HD));
+    constant("MdxLayerShaderType$SDOnHD", static_cast<std::underlying_type_t<whiteout::mdx::Layer::ShaderType>>(whiteout::mdx::Layer::ShaderType::SDOnHD));
+    constant("MdxLayerShaderType$Terrain", static_cast<std::underlying_type_t<whiteout::mdx::Layer::ShaderType>>(whiteout::mdx::Layer::ShaderType::Terrain));
+    constant("MdxLayerShaderType$Water", static_cast<std::underlying_type_t<whiteout::mdx::Layer::ShaderType>>(whiteout::mdx::Layer::ShaderType::Water));
+    constant("MdxLayerShaderType$Fog", static_cast<std::underlying_type_t<whiteout::mdx::Layer::ShaderType>>(whiteout::mdx::Layer::ShaderType::Fog));
+    constant("MdxLayerShaderType$Foliage", static_cast<std::underlying_type_t<whiteout::mdx::Layer::ShaderType>>(whiteout::mdx::Layer::ShaderType::Foliage));
+    constant("MdxLayerShaderType$FoliagePush", static_cast<std::underlying_type_t<whiteout::mdx::Layer::ShaderType>>(whiteout::mdx::Layer::ShaderType::FoliagePush));
+    constant("MdxLayerShaderType$Sprite", static_cast<std::underlying_type_t<whiteout::mdx::Layer::ShaderType>>(whiteout::mdx::Layer::ShaderType::Sprite));
+    constant("MdxLayerShaderType$DebugTexture", static_cast<std::underlying_type_t<whiteout::mdx::Layer::ShaderType>>(whiteout::mdx::Layer::ShaderType::DebugTexture));
+    constant("MdxLayerShaderType$DepthOfField", static_cast<std::underlying_type_t<whiteout::mdx::Layer::ShaderType>>(whiteout::mdx::Layer::ShaderType::DepthOfField));
+    constant("MdxLayerShaderType$BloomCombine", static_cast<std::underlying_type_t<whiteout::mdx::Layer::ShaderType>>(whiteout::mdx::Layer::ShaderType::BloomCombine));
+    constant("MdxLayerShaderType$BloomExtract", static_cast<std::underlying_type_t<whiteout::mdx::Layer::ShaderType>>(whiteout::mdx::Layer::ShaderType::BloomExtract));
+    constant("MdxLayerShaderType$GaussianBlur", static_cast<std::underlying_type_t<whiteout::mdx::Layer::ShaderType>>(whiteout::mdx::Layer::ShaderType::GaussianBlur));
+    constant("MdxLayerShaderType$Tonemap", static_cast<std::underlying_type_t<whiteout::mdx::Layer::ShaderType>>(whiteout::mdx::Layer::ShaderType::Tonemap));
+    constant("MdxLayerShaderType$Movie", static_cast<std::underlying_type_t<whiteout::mdx::Layer::ShaderType>>(whiteout::mdx::Layer::ShaderType::Movie));
+    constant("MdxLayerShaderType$FFXCMAAEdge0", static_cast<std::underlying_type_t<whiteout::mdx::Layer::ShaderType>>(whiteout::mdx::Layer::ShaderType::FFXCMAAEdge0));
+    constant("MdxLayerShaderType$FFXCMAAEdge1", static_cast<std::underlying_type_t<whiteout::mdx::Layer::ShaderType>>(whiteout::mdx::Layer::ShaderType::FFXCMAAEdge1));
+    constant("MdxLayerShaderType$FFXCMAAEdgeCombine", static_cast<std::underlying_type_t<whiteout::mdx::Layer::ShaderType>>(whiteout::mdx::Layer::ShaderType::FFXCMAAEdgeCombine));
+    constant("MdxLayerShaderType$FFXCMAAProcessAndApply", static_cast<std::underlying_type_t<whiteout::mdx::Layer::ShaderType>>(whiteout::mdx::Layer::ShaderType::FFXCMAAProcessAndApply));
+    constant("MdxLayerShaderType$PopcornFX", static_cast<std::underlying_type_t<whiteout::mdx::Layer::ShaderType>>(whiteout::mdx::Layer::ShaderType::PopcornFX));
+    constant("MdxLayerShaderType$ConeIndicator", static_cast<std::underlying_type_t<whiteout::mdx::Layer::ShaderType>>(whiteout::mdx::Layer::ShaderType::ConeIndicator));
+    constant("MdxLayerShaderType$CliffBlightMiscTerrain", static_cast<std::underlying_type_t<whiteout::mdx::Layer::ShaderType>>(whiteout::mdx::Layer::ShaderType::CliffBlightMiscTerrain));
+    constant("MdxLayerShaderType$Distortion", static_cast<std::underlying_type_t<whiteout::mdx::Layer::ShaderType>>(whiteout::mdx::Layer::ShaderType::Distortion));
+    constant("MdxLayerShaderType$Crystal", static_cast<std::underlying_type_t<whiteout::mdx::Layer::ShaderType>>(whiteout::mdx::Layer::ShaderType::Crystal));
+    constant("MdxLayerShaderType$Imgui", static_cast<std::underlying_type_t<whiteout::mdx::Layer::ShaderType>>(whiteout::mdx::Layer::ShaderType::Imgui));
+    constant("MdxLayerShadingFlag$None", static_cast<std::underlying_type_t<whiteout::mdx::Layer::ShadingFlag>>(whiteout::mdx::Layer::ShadingFlag::None));
+    constant("MdxLayerShadingFlag$Unshaded", static_cast<std::underlying_type_t<whiteout::mdx::Layer::ShadingFlag>>(whiteout::mdx::Layer::ShadingFlag::Unshaded));
+    constant("MdxLayerShadingFlag$SphereEnvMap", static_cast<std::underlying_type_t<whiteout::mdx::Layer::ShadingFlag>>(whiteout::mdx::Layer::ShadingFlag::SphereEnvMap));
+    constant("MdxLayerShadingFlag$WrapWidth", static_cast<std::underlying_type_t<whiteout::mdx::Layer::ShadingFlag>>(whiteout::mdx::Layer::ShadingFlag::WrapWidth));
+    constant("MdxLayerShadingFlag$WrapHeight", static_cast<std::underlying_type_t<whiteout::mdx::Layer::ShadingFlag>>(whiteout::mdx::Layer::ShadingFlag::WrapHeight));
+    constant("MdxLayerShadingFlag$TwoSided", static_cast<std::underlying_type_t<whiteout::mdx::Layer::ShadingFlag>>(whiteout::mdx::Layer::ShadingFlag::TwoSided));
+    constant("MdxLayerShadingFlag$Unfogged", static_cast<std::underlying_type_t<whiteout::mdx::Layer::ShadingFlag>>(whiteout::mdx::Layer::ShadingFlag::Unfogged));
+    constant("MdxLayerShadingFlag$NoDepthTest", static_cast<std::underlying_type_t<whiteout::mdx::Layer::ShadingFlag>>(whiteout::mdx::Layer::ShadingFlag::NoDepthTest));
+    constant("MdxLayerShadingFlag$NoDepthSet", static_cast<std::underlying_type_t<whiteout::mdx::Layer::ShadingFlag>>(whiteout::mdx::Layer::ShadingFlag::NoDepthSet));
+    constant("MdxLayerShadingFlag$Unlit", static_cast<std::underlying_type_t<whiteout::mdx::Layer::ShadingFlag>>(whiteout::mdx::Layer::ShadingFlag::Unlit));
+    constant("MdxLayerShadingFlag$BackFacesForShadows", static_cast<std::underlying_type_t<whiteout::mdx::Layer::ShadingFlag>>(whiteout::mdx::Layer::ShadingFlag::BackFacesForShadows));
+    constant("MdxLayerShadingFlag$AmbientOcclusion", static_cast<std::underlying_type_t<whiteout::mdx::Layer::ShadingFlag>>(whiteout::mdx::Layer::ShadingFlag::AmbientOcclusion));
+    constant("MdxLayerSlotType$DiffuseMap", static_cast<std::underlying_type_t<whiteout::mdx::Layer::SlotType>>(whiteout::mdx::Layer::SlotType::DiffuseMap));
+    constant("MdxLayerSlotType$NormalMap", static_cast<std::underlying_type_t<whiteout::mdx::Layer::SlotType>>(whiteout::mdx::Layer::SlotType::NormalMap));
+    constant("MdxLayerSlotType$ORMMap", static_cast<std::underlying_type_t<whiteout::mdx::Layer::SlotType>>(whiteout::mdx::Layer::SlotType::ORMMap));
+    constant("MdxLayerSlotType$EmissiveMap", static_cast<std::underlying_type_t<whiteout::mdx::Layer::SlotType>>(whiteout::mdx::Layer::SlotType::EmissiveMap));
+    constant("MdxLayerSlotType$TeamColor", static_cast<std::underlying_type_t<whiteout::mdx::Layer::SlotType>>(whiteout::mdx::Layer::SlotType::TeamColor));
+    constant("MdxLayerSlotType$EnvironmentMap", static_cast<std::underlying_type_t<whiteout::mdx::Layer::SlotType>>(whiteout::mdx::Layer::SlotType::EnvironmentMap));
+    constant("MdxLayerSlotType$Unknown", static_cast<std::underlying_type_t<whiteout::mdx::Layer::SlotType>>(whiteout::mdx::Layer::SlotType::Unknown));
+    constant("MdxMaterialFlag$None", static_cast<std::underlying_type_t<whiteout::mdx::Material::Flag>>(whiteout::mdx::Material::Flag::None));
+    constant("MdxMaterialFlag$ConstantColor", static_cast<std::underlying_type_t<whiteout::mdx::Material::Flag>>(whiteout::mdx::Material::Flag::ConstantColor));
+    constant("MdxMaterialFlag$TwoSided", static_cast<std::underlying_type_t<whiteout::mdx::Material::Flag>>(whiteout::mdx::Material::Flag::TwoSided));
+    constant("MdxMaterialFlag$Unfogged", static_cast<std::underlying_type_t<whiteout::mdx::Material::Flag>>(whiteout::mdx::Material::Flag::Unfogged));
+    constant("MdxMaterialFlag$SortPrimsNearZ", static_cast<std::underlying_type_t<whiteout::mdx::Material::Flag>>(whiteout::mdx::Material::Flag::SortPrimsNearZ));
+    constant("MdxMaterialFlag$SortPrimsFarZ", static_cast<std::underlying_type_t<whiteout::mdx::Material::Flag>>(whiteout::mdx::Material::Flag::SortPrimsFarZ));
+    constant("MdxMaterialFlag$SortPrimitives", static_cast<std::underlying_type_t<whiteout::mdx::Material::Flag>>(whiteout::mdx::Material::Flag::SortPrimitives));
+    constant("MdxMaterialFlag$FullResolution", static_cast<std::underlying_type_t<whiteout::mdx::Material::Flag>>(whiteout::mdx::Material::Flag::FullResolution));
+    constant("MdxGeosetAnimationFlag$None", static_cast<std::underlying_type_t<whiteout::mdx::GeosetAnimation::Flag>>(whiteout::mdx::GeosetAnimation::Flag::None));
+    constant("MdxGeosetAnimationFlag$DropShadow", static_cast<std::underlying_type_t<whiteout::mdx::GeosetAnimation::Flag>>(whiteout::mdx::GeosetAnimation::Flag::DropShadow));
+    constant("MdxGeosetAnimationFlag$Color", static_cast<std::underlying_type_t<whiteout::mdx::GeosetAnimation::Flag>>(whiteout::mdx::GeosetAnimation::Flag::Color));
+    constant("MdxLightType$Omni", static_cast<std::underlying_type_t<whiteout::mdx::Light::LightType>>(whiteout::mdx::Light::LightType::Omni));
+    constant("MdxLightType$Directional", static_cast<std::underlying_type_t<whiteout::mdx::Light::LightType>>(whiteout::mdx::Light::LightType::Directional));
+    constant("MdxLightType$Ambient", static_cast<std::underlying_type_t<whiteout::mdx::Light::LightType>>(whiteout::mdx::Light::LightType::Ambient));
+    constant("MdxCollisionShapeShapeType$Box", static_cast<std::underlying_type_t<whiteout::mdx::CollisionShape::ShapeType>>(whiteout::mdx::CollisionShape::ShapeType::Box));
+    constant("MdxCollisionShapeShapeType$Plane", static_cast<std::underlying_type_t<whiteout::mdx::CollisionShape::ShapeType>>(whiteout::mdx::CollisionShape::ShapeType::Plane));
+    constant("MdxCollisionShapeShapeType$Sphere", static_cast<std::underlying_type_t<whiteout::mdx::CollisionShape::ShapeType>>(whiteout::mdx::CollisionShape::ShapeType::Sphere));
+    constant("MdxCollisionShapeShapeType$Cylinder", static_cast<std::underlying_type_t<whiteout::mdx::CollisionShape::ShapeType>>(whiteout::mdx::CollisionShape::ShapeType::Cylinder));
+    constant("MdxMDLXFormat$MDX", static_cast<std::underlying_type_t<whiteout::mdx::MDLXFormat>>(whiteout::mdx::MDLXFormat::MDX));
+    constant("MdxMDLXFormat$MDL", static_cast<std::underlying_type_t<whiteout::mdx::MDLXFormat>>(whiteout::mdx::MDLXFormat::MDL));
+    constant("MdxUpgradeMode$UpgradeOldVersions", static_cast<std::underlying_type_t<whiteout::mdx::Parser::UpgradeMode>>(whiteout::mdx::Parser::UpgradeMode::UpgradeOldVersions));
+    constant("MdxUpgradeMode$PreserveOriginal", static_cast<std::underlying_type_t<whiteout::mdx::Parser::UpgradeMode>>(whiteout::mdx::Parser::UpgradeMode::PreserveOriginal));
+    constant("MdxMdlFormat$WarcraftIII", static_cast<std::underlying_type_t<whiteout::mdx::MdlFormat>>(whiteout::mdx::MdlFormat::WarcraftIII));
+    constant("MdxMdlFormat$Hiveworkshop", static_cast<std::underlying_type_t<whiteout::mdx::MdlFormat>>(whiteout::mdx::MdlFormat::Hiveworkshop));
     // ── Value-object types (plain JS objects) ────────────────────────────
     value_object<whiteout::Vector2f>("Vector2f")
         .field("x", &whiteout::Vector2f::x)
@@ -242,448 +233,87 @@ EMSCRIPTEN_BINDINGS(mdx) {
         .field("w", &whiteout::Quaternion::w)
     ;
 
-    value_object<whiteout::mdx::Extent>("MdxExtent")
-        .field("boundsRadius", &whiteout::mdx::Extent::boundsRadius)
-        .field("minimum", &whiteout::mdx::Extent::minimum)
-        .field("maximum", &whiteout::mdx::Extent::maximum)
+    value_array<whiteout::Matrix44f>("Matrix44f")
+        .element(+[](const whiteout::Matrix44f& m) { return m.data[0][0]; }, +[](whiteout::Matrix44f& m, float v) { m.data[0][0] = v; })
+        .element(+[](const whiteout::Matrix44f& m) { return m.data[0][1]; }, +[](whiteout::Matrix44f& m, float v) { m.data[0][1] = v; })
+        .element(+[](const whiteout::Matrix44f& m) { return m.data[0][2]; }, +[](whiteout::Matrix44f& m, float v) { m.data[0][2] = v; })
+        .element(+[](const whiteout::Matrix44f& m) { return m.data[0][3]; }, +[](whiteout::Matrix44f& m, float v) { m.data[0][3] = v; })
+        .element(+[](const whiteout::Matrix44f& m) { return m.data[1][0]; }, +[](whiteout::Matrix44f& m, float v) { m.data[1][0] = v; })
+        .element(+[](const whiteout::Matrix44f& m) { return m.data[1][1]; }, +[](whiteout::Matrix44f& m, float v) { m.data[1][1] = v; })
+        .element(+[](const whiteout::Matrix44f& m) { return m.data[1][2]; }, +[](whiteout::Matrix44f& m, float v) { m.data[1][2] = v; })
+        .element(+[](const whiteout::Matrix44f& m) { return m.data[1][3]; }, +[](whiteout::Matrix44f& m, float v) { m.data[1][3] = v; })
+        .element(+[](const whiteout::Matrix44f& m) { return m.data[2][0]; }, +[](whiteout::Matrix44f& m, float v) { m.data[2][0] = v; })
+        .element(+[](const whiteout::Matrix44f& m) { return m.data[2][1]; }, +[](whiteout::Matrix44f& m, float v) { m.data[2][1] = v; })
+        .element(+[](const whiteout::Matrix44f& m) { return m.data[2][2]; }, +[](whiteout::Matrix44f& m, float v) { m.data[2][2] = v; })
+        .element(+[](const whiteout::Matrix44f& m) { return m.data[2][3]; }, +[](whiteout::Matrix44f& m, float v) { m.data[2][3] = v; })
+        .element(+[](const whiteout::Matrix44f& m) { return m.data[3][0]; }, +[](whiteout::Matrix44f& m, float v) { m.data[3][0] = v; })
+        .element(+[](const whiteout::Matrix44f& m) { return m.data[3][1]; }, +[](whiteout::Matrix44f& m, float v) { m.data[3][1] = v; })
+        .element(+[](const whiteout::Matrix44f& m) { return m.data[3][2]; }, +[](whiteout::Matrix44f& m, float v) { m.data[3][2] = v; })
+        .element(+[](const whiteout::Matrix44f& m) { return m.data[3][3]; }, +[](whiteout::Matrix44f& m, float v) { m.data[3][3] = v; })
     ;
 
     // ── Classes ──────────────────────────────────────────────────────────
-    class_<whiteout::mdx::Model>("MdxModel")
-        .constructor<>()
-        .property("version", &whiteout::mdx::Model::version)
-        .property("modelName", &whiteout::mdx::Model::modelName)
-        .property("animationFileName", &whiteout::mdx::Model::animationFileName)
-        .property("modelExtent", &whiteout::mdx::Model::modelExtent)
-        .property("blendTime", &whiteout::mdx::Model::blendTime)
-        .property("globalSequences", &whiteout::mdx::Model::globalSequences)
-        .property("sequences", &whiteout::mdx::Model::sequences)
-        .property("textures", &whiteout::mdx::Model::textures)
-        .property("sounds", &whiteout::mdx::Model::sounds)
-        .property("soundEmitters", &whiteout::mdx::Model::soundEmitters)
-        .property("materials", &whiteout::mdx::Model::materials)
-        .property("textureAnimations", &whiteout::mdx::Model::textureAnimations)
-        .property("geosets", &whiteout::mdx::Model::geosets)
-        .property("geosetAnimations", &whiteout::mdx::Model::geosetAnimations)
-        .property("bones", &whiteout::mdx::Model::bones)
-        .property("helpers", &whiteout::mdx::Model::helpers)
-        .property("attachments", &whiteout::mdx::Model::attachments)
-        .property("pivotPoints", &whiteout::mdx::Model::pivotPoints)
-        .property("lights", &whiteout::mdx::Model::lights)
-        .property("particleEmitters", &whiteout::mdx::Model::particleEmitters)
-        .property("particleEmitters2", &whiteout::mdx::Model::particleEmitters2)
-        .property("ribbonEmitters", &whiteout::mdx::Model::ribbonEmitters)
-        .property("cornEmitters", &whiteout::mdx::Model::cornEmitters)
-        .property("eventObjects", &whiteout::mdx::Model::eventObjects)
-        .property("cameras", &whiteout::mdx::Model::cameras)
-        .property("collisionShapes", &whiteout::mdx::Model::collisionShapes)
-        .property("faceEffects", &whiteout::mdx::Model::faceEffects)
-    ;
-
-    class_<whiteout::mdx::Sequence>("MdxSequence")
-        .constructor<>()
-        .property("name", &whiteout::mdx::Sequence::name)
-        .property("intervalStart", &whiteout::mdx::Sequence::intervalStart)
-        .property("intervalEnd", &whiteout::mdx::Sequence::intervalEnd)
-        .property("moveSpeed", &whiteout::mdx::Sequence::moveSpeed)
-        .property("flags", &whiteout::mdx::Sequence::flags)
-        .property("rarity", &whiteout::mdx::Sequence::rarity)
-        .property("syncPoint", &whiteout::mdx::Sequence::syncPoint)
-        .property("extent", &whiteout::mdx::Sequence::extent)
-    ;
-
-    class_<whiteout::mdx::Texture>("MdxTexture")
-        .constructor<>()
-        .property("replaceableId", &whiteout::mdx::Texture::replaceableId)
-        .property("fileName", &whiteout::mdx::Texture::fileName)
-        .property("flags", &whiteout::mdx::Texture::flags)
-    ;
-
-    class_<whiteout::mdx::Sound>("MdxSound")
-        .constructor<>()
-        .property("soundFile", &whiteout::mdx::Sound::soundFile)
-        .property("maximumDistance", &whiteout::mdx::Sound::maximumDistance)
-        .property("minimumDistance", &whiteout::mdx::Sound::minimumDistance)
-        .property("soundChannel", &whiteout::mdx::Sound::soundChannel)
-    ;
-
-    class_<whiteout::mdx::Node>("MdxNode")
-        .constructor<>()
-        .property("name", &whiteout::mdx::Node::name)
-        .property("objectId", &whiteout::mdx::Node::objectId)
-        .property("parentId", &whiteout::mdx::Node::parentId)
-        .property("flags", &whiteout::mdx::Node::flags)
-        .property("type", &whiteout::mdx::Node::type)
-        .property("nodeFamilyId", &whiteout::mdx::Node::nodeFamilyId)
-        .property("translationTracks", &whiteout::mdx::Node::translationTracks)
-        .property("rotationTracks", &whiteout::mdx::Node::rotationTracks)
-        .property("scalingTracks", &whiteout::mdx::Node::scalingTracks)
-    ;
-
-    class_<whiteout::mdx::SoundEmitter>("MdxSoundEmitter")
-        .constructor<>()
-        .property("node", &whiteout::mdx::SoundEmitter::node)
-        .property("soundTrack", &whiteout::mdx::SoundEmitter::soundTrack)
-    ;
-
-    class_<whiteout::mdx::Layer>("MdxLayer")
-        .constructor<>()
-        .property("filterMode", &whiteout::mdx::Layer::filterMode)
-        .property("shadingFlags", &whiteout::mdx::Layer::shadingFlags)
-        .property("textureId", &whiteout::mdx::Layer::textureId)
-        .property("textureAnimationId", &whiteout::mdx::Layer::textureAnimationId)
-        .property("coordId", &whiteout::mdx::Layer::coordId)
-        .property("alpha", &whiteout::mdx::Layer::alpha)
-        .property("emissiveGain", &whiteout::mdx::Layer::emissiveGain)
-        .property("fresnelColor", &whiteout::mdx::Layer::fresnelColor)
-        .property("fresnelOpacity", &whiteout::mdx::Layer::fresnelOpacity)
-        .property("fresnelTeamColor", &whiteout::mdx::Layer::fresnelTeamColor)
-        .property("shader", &whiteout::mdx::Layer::shader)
-        .property("isHd", &whiteout::mdx::Layer::is_hd)
-        .property("subTextures", &whiteout::mdx::Layer::subTextures)
-        .property("textureIdTracks", &whiteout::mdx::Layer::textureIdTracks)
-        .property("alphaTracks", &whiteout::mdx::Layer::alphaTracks)
-        .property("emissiveGainTracks", &whiteout::mdx::Layer::emissiveGainTracks)
-        .property("fresnelColorTracks", &whiteout::mdx::Layer::fresnelColorTracks)
-        .property("fresnelAlphaTracks", &whiteout::mdx::Layer::fresnelAlphaTracks)
-        .property("fresnelTeamColorTracks", &whiteout::mdx::Layer::fresnelTeamColorTracks)
-    ;
-
-    class_<whiteout::mdx::Layer::SubTexture>("MdxLayerSubTexture")
-        .constructor<>()
-        .property("textureId", &whiteout::mdx::Layer::SubTexture::textureId)
-        .property("slot", &whiteout::mdx::Layer::SubTexture::slot)
-        .property("tracks", &whiteout::mdx::Layer::SubTexture::tracks)
-    ;
-
-    class_<whiteout::mdx::Material>("MdxMaterial")
-        .constructor<>()
-        .property("priorityPlane", &whiteout::mdx::Material::priorityPlane)
-        .property("flags", &whiteout::mdx::Material::flags)
-        .property("shader", &whiteout::mdx::Material::shader)
-        .property("layers", &whiteout::mdx::Material::layers)
-    ;
-
-    class_<whiteout::mdx::TextureAnimation>("MdxTextureAnimation")
-        .constructor<>()
-        .property("translationTracks", &whiteout::mdx::TextureAnimation::translationTracks)
-        .property("rotationTracks", &whiteout::mdx::TextureAnimation::rotationTracks)
-        .property("scalingTracks", &whiteout::mdx::TextureAnimation::scalingTracks)
-    ;
-
-    class_<whiteout::mdx::Geoset>("MdxGeoset")
-        .constructor<>()
-        .property("vertexPositions", &whiteout::mdx::Geoset::vertexPositions)
-        .property("vertexNormals", &whiteout::mdx::Geoset::vertexNormals)
-        .property("faceTypeGroups", &whiteout::mdx::Geoset::faceTypeGroups)
-        .property("faceGroups", &whiteout::mdx::Geoset::faceGroups)
-        .property("faces", &whiteout::mdx::Geoset::faces)
-        .property("vertexGroups", &whiteout::mdx::Geoset::vertexGroups)
-        .function("vertexGroupsView",
-                  optional_override([](const whiteout::mdx::Geoset& self) {
-                      return val(typed_memory_view(self.vertexGroups.size(), self.vertexGroups.data()));
-                  }))
-        .property("matrixGroups", &whiteout::mdx::Geoset::matrixGroups)
-        .property("matrixIndices", &whiteout::mdx::Geoset::matrixIndices)
-        .property("materialId", &whiteout::mdx::Geoset::materialId)
-        .property("selectionGroup", &whiteout::mdx::Geoset::selectionGroup)
-        .property("selectionFlags", &whiteout::mdx::Geoset::selectionFlags)
-        .property("lod", &whiteout::mdx::Geoset::lod)
-        .property("lodName", &whiteout::mdx::Geoset::lodName)
-        .property("extent", &whiteout::mdx::Geoset::extent)
-        .property("sequenceExtents", &whiteout::mdx::Geoset::sequenceExtents)
-        .property("tangents", &whiteout::mdx::Geoset::tangents)
-        .property("skinData", &whiteout::mdx::Geoset::skinData)
-        .property("textureCoordinateSets", &whiteout::mdx::Geoset::textureCoordinateSets)
-    ;
-
-    class_<whiteout::mdx::GeosetAnimation>("MdxGeosetAnimation")
-        .constructor<>()
-        .property("alpha", &whiteout::mdx::GeosetAnimation::alpha)
-        .property("flags", &whiteout::mdx::GeosetAnimation::flags)
-        .property("color", &whiteout::mdx::GeosetAnimation::color)
-        .property("geosetId", &whiteout::mdx::GeosetAnimation::geosetId)
-        .property("alphaTracks", &whiteout::mdx::GeosetAnimation::alphaTracks)
-        .property("colorTracks", &whiteout::mdx::GeosetAnimation::colorTracks)
-    ;
-
-    class_<whiteout::mdx::Bone>("MdxBone")
-        .constructor<>()
-        .property("node", &whiteout::mdx::Bone::node)
-        .property("geosetId", &whiteout::mdx::Bone::geosetId)
-        .property("geosetAnimationId", &whiteout::mdx::Bone::geosetAnimationId)
-    ;
-
-    class_<whiteout::mdx::Light>("MdxLight")
-        .constructor<>()
-        .property("node", &whiteout::mdx::Light::node)
-        .property("type", &whiteout::mdx::Light::type)
-        .property("attenuationStart", &whiteout::mdx::Light::attenuationStart)
-        .property("attenuationEnd", &whiteout::mdx::Light::attenuationEnd)
-        .property("color", &whiteout::mdx::Light::color)
-        .property("intensity", &whiteout::mdx::Light::intensity)
-        .property("ambientColor", &whiteout::mdx::Light::ambientColor)
-        .property("ambientIntensity", &whiteout::mdx::Light::ambientIntensity)
-        .property("shadowIntensity", &whiteout::mdx::Light::shadowIntensity)
-        .property("shadowCasting", &whiteout::mdx::Light::shadowCasting)
-        .property("shadowCastingStart", &whiteout::mdx::Light::shadowCastingStart)
-        .property("shadowCastingEnd", &whiteout::mdx::Light::shadowCastingEnd)
-        .property("quadraticFalloff", &whiteout::mdx::Light::quadraticFalloff)
-        .property("linearFalloff", &whiteout::mdx::Light::linearFalloff)
-        .property("damping", &whiteout::mdx::Light::damping)
-        .property("attenuationStartTracks", &whiteout::mdx::Light::attenuationStartTracks)
-        .property("attenuationEndTracks", &whiteout::mdx::Light::attenuationEndTracks)
-        .property("colorTracks", &whiteout::mdx::Light::colorTracks)
-        .property("intensityTracks", &whiteout::mdx::Light::intensityTracks)
-        .property("ambientIntensityTracks", &whiteout::mdx::Light::ambientIntensityTracks)
-        .property("ambientColorTracks", &whiteout::mdx::Light::ambientColorTracks)
-        .property("visibilityTracks", &whiteout::mdx::Light::visibilityTracks)
-        .property("shadowIntensityTracks", &whiteout::mdx::Light::shadowIntensityTracks)
-        .property("shadowCastingStartTracks", &whiteout::mdx::Light::shadowCastingStartTracks)
-        .property("shadowCastingEndTracks", &whiteout::mdx::Light::shadowCastingEndTracks)
-        .property("quadraticFalloffTracks", &whiteout::mdx::Light::quadraticFalloffTracks)
-        .property("linearFalloffTracks", &whiteout::mdx::Light::linearFalloffTracks)
-        .property("dampingTracks", &whiteout::mdx::Light::dampingTracks)
-    ;
-
-    class_<whiteout::mdx::Helper>("MdxHelper")
-        .constructor<>()
-        .property("node", &whiteout::mdx::Helper::node)
-    ;
-
-    class_<whiteout::mdx::Attachment>("MdxAttachment")
-        .constructor<>()
-        .property("node", &whiteout::mdx::Attachment::node)
-        .property("path", &whiteout::mdx::Attachment::path)
-        .property("attachmentId", &whiteout::mdx::Attachment::attachmentId)
-        .property("visibilityTracks", &whiteout::mdx::Attachment::visibilityTracks)
-    ;
-
-    class_<whiteout::mdx::ParticleEmitter>("MdxParticleEmitter")
-        .constructor<>()
-        .property("node", &whiteout::mdx::ParticleEmitter::node)
-        .property("emissionRate", &whiteout::mdx::ParticleEmitter::emissionRate)
-        .property("gravity", &whiteout::mdx::ParticleEmitter::gravity)
-        .property("longitude", &whiteout::mdx::ParticleEmitter::longitude)
-        .property("latitude", &whiteout::mdx::ParticleEmitter::latitude)
-        .property("spawnModelFileName", &whiteout::mdx::ParticleEmitter::spawnModelFileName)
-        .property("lifespan", &whiteout::mdx::ParticleEmitter::lifespan)
-        .property("initialVelocity", &whiteout::mdx::ParticleEmitter::initialVelocity)
-        .property("emissionRateTracks", &whiteout::mdx::ParticleEmitter::emissionRateTracks)
-        .property("gravityTracks", &whiteout::mdx::ParticleEmitter::gravityTracks)
-        .property("longitudeTracks", &whiteout::mdx::ParticleEmitter::longitudeTracks)
-        .property("latitudeTracks", &whiteout::mdx::ParticleEmitter::latitudeTracks)
-        .property("lifespanTracks", &whiteout::mdx::ParticleEmitter::lifespanTracks)
-        .property("speedTracks", &whiteout::mdx::ParticleEmitter::speedTracks)
-        .property("visibilityTracks", &whiteout::mdx::ParticleEmitter::visibilityTracks)
-    ;
-
-    class_<whiteout::mdx::ParticleEmitter2>("MdxParticleEmitter2")
-        .constructor<>()
-        .property("node", &whiteout::mdx::ParticleEmitter2::node)
-        .property("speed", &whiteout::mdx::ParticleEmitter2::speed)
-        .property("variation", &whiteout::mdx::ParticleEmitter2::variation)
-        .property("latitude", &whiteout::mdx::ParticleEmitter2::latitude)
-        .property("gravity", &whiteout::mdx::ParticleEmitter2::gravity)
-        .property("lifespan", &whiteout::mdx::ParticleEmitter2::lifespan)
-        .property("emissionRate", &whiteout::mdx::ParticleEmitter2::emissionRate)
-        .property("length", &whiteout::mdx::ParticleEmitter2::length)
-        .property("width", &whiteout::mdx::ParticleEmitter2::width)
-        .property("filterMode", &whiteout::mdx::ParticleEmitter2::filterMode)
-        .property("rows", &whiteout::mdx::ParticleEmitter2::rows)
-        .property("columns", &whiteout::mdx::ParticleEmitter2::columns)
-        .property("headOrTail", &whiteout::mdx::ParticleEmitter2::headOrTail)
-        .property("tailLength", &whiteout::mdx::ParticleEmitter2::tailLength)
-        .property("time", &whiteout::mdx::ParticleEmitter2::time)
-        .property("textureId", &whiteout::mdx::ParticleEmitter2::textureId)
-        .property("squirt", &whiteout::mdx::ParticleEmitter2::squirt)
-        .property("priorityPlane", &whiteout::mdx::ParticleEmitter2::priorityPlane)
-        .property("replaceableId", &whiteout::mdx::ParticleEmitter2::replaceableId)
-        .property("speedTracks", &whiteout::mdx::ParticleEmitter2::speedTracks)
-        .property("variationTracks", &whiteout::mdx::ParticleEmitter2::variationTracks)
-        .property("latitudeTracks", &whiteout::mdx::ParticleEmitter2::latitudeTracks)
-        .property("gravityTracks", &whiteout::mdx::ParticleEmitter2::gravityTracks)
-        .property("emissionRateTracks", &whiteout::mdx::ParticleEmitter2::emissionRateTracks)
-        .property("lengthTracks", &whiteout::mdx::ParticleEmitter2::lengthTracks)
-        .property("widthTracks", &whiteout::mdx::ParticleEmitter2::widthTracks)
-        .property("visibilityTracks", &whiteout::mdx::ParticleEmitter2::visibilityTracks)
-        .function("getSegmentColor",
-                  optional_override([](const whiteout::mdx::ParticleEmitter2& self) { return arrayToVec(self.segmentColor); }))
-        .function("setSegmentColor",
-                  optional_override([](    whiteout::mdx::ParticleEmitter2& self, const std::vector<whiteout::Vector3f>& v) { vecToArray(self.segmentColor, v); }))
-        .function("getSegmentAlpha",
-                  optional_override([](const whiteout::mdx::ParticleEmitter2& self) { return arrayToVec(self.segmentAlpha); }))
-        .function("setSegmentAlpha",
-                  optional_override([](    whiteout::mdx::ParticleEmitter2& self, const std::vector<whiteout::u8>& v) { vecToArray(self.segmentAlpha, v); }))
-        .function("getSegmentScaling",
-                  optional_override([](const whiteout::mdx::ParticleEmitter2& self) { return arrayToVec(self.segmentScaling); }))
-        .function("setSegmentScaling",
-                  optional_override([](    whiteout::mdx::ParticleEmitter2& self, const std::vector<whiteout::f32>& v) { vecToArray(self.segmentScaling, v); }))
-        .function("getHeadInterval",
-                  optional_override([](const whiteout::mdx::ParticleEmitter2& self) { return arrayToVec(self.headInterval); }))
-        .function("setHeadInterval",
-                  optional_override([](    whiteout::mdx::ParticleEmitter2& self, const std::vector<whiteout::u32>& v) { vecToArray(self.headInterval, v); }))
-        .function("getHeadDecayInterval",
-                  optional_override([](const whiteout::mdx::ParticleEmitter2& self) { return arrayToVec(self.headDecayInterval); }))
-        .function("setHeadDecayInterval",
-                  optional_override([](    whiteout::mdx::ParticleEmitter2& self, const std::vector<whiteout::u32>& v) { vecToArray(self.headDecayInterval, v); }))
-        .function("getTailInterval",
-                  optional_override([](const whiteout::mdx::ParticleEmitter2& self) { return arrayToVec(self.tailInterval); }))
-        .function("setTailInterval",
-                  optional_override([](    whiteout::mdx::ParticleEmitter2& self, const std::vector<whiteout::u32>& v) { vecToArray(self.tailInterval, v); }))
-        .function("getTailDecayInterval",
-                  optional_override([](const whiteout::mdx::ParticleEmitter2& self) { return arrayToVec(self.tailDecayInterval); }))
-        .function("setTailDecayInterval",
-                  optional_override([](    whiteout::mdx::ParticleEmitter2& self, const std::vector<whiteout::u32>& v) { vecToArray(self.tailDecayInterval, v); }));
-    ;
-
-    class_<whiteout::mdx::RibbonEmitter>("MdxRibbonEmitter")
-        .constructor<>()
-        .property("node", &whiteout::mdx::RibbonEmitter::node)
-        .property("heightAbove", &whiteout::mdx::RibbonEmitter::heightAbove)
-        .property("heightBelow", &whiteout::mdx::RibbonEmitter::heightBelow)
-        .property("alpha", &whiteout::mdx::RibbonEmitter::alpha)
-        .property("color", &whiteout::mdx::RibbonEmitter::color)
-        .property("lifespan", &whiteout::mdx::RibbonEmitter::lifespan)
-        .property("textureSlot", &whiteout::mdx::RibbonEmitter::textureSlot)
-        .property("emissionRate", &whiteout::mdx::RibbonEmitter::emissionRate)
-        .property("rows", &whiteout::mdx::RibbonEmitter::rows)
-        .property("columns", &whiteout::mdx::RibbonEmitter::columns)
-        .property("materialId", &whiteout::mdx::RibbonEmitter::materialId)
-        .property("gravity", &whiteout::mdx::RibbonEmitter::gravity)
-        .property("heightAboveTracks", &whiteout::mdx::RibbonEmitter::heightAboveTracks)
-        .property("heightBelowTracks", &whiteout::mdx::RibbonEmitter::heightBelowTracks)
-        .property("alphaTracks", &whiteout::mdx::RibbonEmitter::alphaTracks)
-        .property("colorTracks", &whiteout::mdx::RibbonEmitter::colorTracks)
-        .property("textureSlotTracks", &whiteout::mdx::RibbonEmitter::textureSlotTracks)
-        .property("visibilityTracks", &whiteout::mdx::RibbonEmitter::visibilityTracks)
-    ;
-
-    class_<whiteout::mdx::EventObject>("MdxEventObject")
-        .constructor<>()
-        .property("node", &whiteout::mdx::EventObject::node)
-        .property("globalSequenceId", &whiteout::mdx::EventObject::globalSequenceId)
-        .property("eventTrackTimes", &whiteout::mdx::EventObject::eventTrackTimes)
-    ;
-
-    class_<whiteout::mdx::Camera>("MdxCamera")
-        .constructor<>()
-        .property("name", &whiteout::mdx::Camera::name)
-        .property("position", &whiteout::mdx::Camera::position)
-        .property("fieldOfView", &whiteout::mdx::Camera::fieldOfView)
-        .property("farClippingPlane", &whiteout::mdx::Camera::farClippingPlane)
-        .property("nearClippingPlane", &whiteout::mdx::Camera::nearClippingPlane)
-        .property("targetPosition", &whiteout::mdx::Camera::targetPosition)
-        .property("positionTracks", &whiteout::mdx::Camera::positionTracks)
-        .property("targetRotationTracks", &whiteout::mdx::Camera::targetRotationTracks)
-        .property("targetPositionTracks", &whiteout::mdx::Camera::targetPositionTracks)
-        .property("visibilityTracks", &whiteout::mdx::Camera::visibilityTracks)
-        .property("focusDistanceTracks", &whiteout::mdx::Camera::focusDistanceTracks)
-        .property("focalLengthTracks", &whiteout::mdx::Camera::focalLengthTracks)
-        .property("fStopTracks", &whiteout::mdx::Camera::fStopTracks)
-    ;
-
-    class_<whiteout::mdx::CollisionShape>("MdxCollisionShape")
-        .constructor<>()
-        .property("node", &whiteout::mdx::CollisionShape::node)
-        .property("type", &whiteout::mdx::CollisionShape::type)
-        .property("vertices", &whiteout::mdx::CollisionShape::vertices)
-        .property("radius", &whiteout::mdx::CollisionShape::radius)
-    ;
-
-    class_<whiteout::mdx::FaceEffect>("MdxFaceEffect")
-        .constructor<>()
-        .property("name", &whiteout::mdx::FaceEffect::name)
-        .property("path", &whiteout::mdx::FaceEffect::path)
-    ;
-
-    class_<whiteout::mdx::CornEmitter>("MdxCornEmitter")
-        .constructor<>()
-        .property("node", &whiteout::mdx::CornEmitter::node)
-        .property("lifeSpan", &whiteout::mdx::CornEmitter::lifeSpan)
-        .property("emissionRate", &whiteout::mdx::CornEmitter::emissionRate)
-        .property("speed", &whiteout::mdx::CornEmitter::speed)
-        .property("color", &whiteout::mdx::CornEmitter::color)
-        .property("alpha", &whiteout::mdx::CornEmitter::alpha)
-        .property("replaceableId", &whiteout::mdx::CornEmitter::replaceableId)
-        .property("path", &whiteout::mdx::CornEmitter::path)
-        .property("animVisibilityGuide", &whiteout::mdx::CornEmitter::animVisibilityGuide)
-        .property("lifeSpanTracks", &whiteout::mdx::CornEmitter::lifeSpanTracks)
-        .property("emissionRateTracks", &whiteout::mdx::CornEmitter::emissionRateTracks)
-        .property("speedTracks", &whiteout::mdx::CornEmitter::speedTracks)
-        .property("colorTracks", &whiteout::mdx::CornEmitter::colorTracks)
-        .property("alphaTracks", &whiteout::mdx::CornEmitter::alphaTracks)
-        .property("visibilityTracks", &whiteout::mdx::CornEmitter::visibilityTracks)
-    ;
-
     class_<whiteout::mdx::Parser>("MdxParser")
         .constructor<>()
         .constructor<whiteout::mdx::Parser::UpgradeMode>()
-        .function("parse", select_overload<whiteout::mdx::Model(const std::string &)>(&whiteout::mdx::Parser::parse))
-        .function("parse_buffer_format",
+        .function("__parse",
+                  optional_override([](
+                      whiteout::mdx::Parser& self,
+                      const std::string& filePath) {
+                      return wl::to_js("mdx.Model", self.parse(filePath));
+                  }))
+        .function("__parse_buffer_format",
                   optional_override([](
                       whiteout::mdx::Parser& self,
                       const emscripten::val& __js_arr_0,
-                      whiteout::mdx::MDLXFormat format) {
-                      auto __vec_0 = emscripten::convertJSArrayToNumberVector<whiteout::u8>(__js_arr_0);
+                      const emscripten::val& __d_1) {
+                      auto __vec_0 = whiteout::wasm::bytes_from_js(__js_arr_0);
                       std::span<const whiteout::u8> buffer(__vec_0.data(), __vec_0.size());
-                      return self.parse(buffer, format);
+                      if (__d_1.isUndefined()) {
+                          return wl::to_js("mdx.Model", self.parse(buffer));
+                      }
+                      auto format = __d_1.as<whiteout::mdx::MDLXFormat>();
+                      return wl::to_js("mdx.Model", self.parse(buffer, format));
                   }))
         .function("hasIssues", &whiteout::mdx::Parser::hasIssues)
+        .function("lastParseFailed", &whiteout::mdx::Parser::lastParseFailed)
         .function("getIssues", &whiteout::mdx::Parser::getIssues)
     ;
 
     class_<whiteout::mdx::Writer>("MdxWriter")
         .constructor<>()
-        .function("write", select_overload<void(const std::string &, const whiteout::mdx::Model &, whiteout::mdx::MdlFormat)>(&whiteout::mdx::Writer::write))
-        .function("write_mdx_format_mdlFormat",
+        .function("__write",
                   optional_override([](
                       whiteout::mdx::Writer& self,
-                      const whiteout::mdx::Model& mdx,
-                      whiteout::mdx::MDLXFormat format,
-                      whiteout::mdx::MdlFormat mdlFormat) {
+                      const std::string& filePath,
+                      const emscripten::val& __wl_1,
+                      const emscripten::val& __d_2) {
+                      whiteout::mdx::Model mdlx{};
+                      wl::from_js("mdx.Model", __wl_1, mdlx);
+                      if (__d_2.isUndefined()) {
+                          return self.write(filePath, mdlx);
+                      }
+                      auto mdlFormat = __d_2.as<whiteout::mdx::MdlFormat>();
+                      return self.write(filePath, mdlx, mdlFormat);
+                  }))
+        .function("__write_mdx_format_mdlFormat",
+                  optional_override([](
+                      whiteout::mdx::Writer& self,
+                      const emscripten::val& __wl_0,
+                      const emscripten::val& __d_1,
+                      const emscripten::val& __d_2) {
+                      whiteout::mdx::Model mdx{};
+                      wl::from_js("mdx.Model", __wl_0, mdx);
+                      if (__d_1.isUndefined()) {
+                          return self.write(mdx);
+                      }
+                      auto format = __d_1.as<whiteout::mdx::MDLXFormat>();
+                      if (__d_2.isUndefined()) {
+                          return self.write(mdx, format);
+                      }
+                      auto mdlFormat = __d_2.as<whiteout::mdx::MdlFormat>();
                       return self.write(mdx, format, mdlFormat);
                   }))
-    ;
-
-    class_<whiteout::mdx::Track<whiteout::Vector3f>>("MdxTrackVector3f")
-        .constructor<>()
-        .property("isUsed", static_cast<bool whiteout::mdx::Track<whiteout::Vector3f>::*>(&whiteout::mdx::Track<whiteout::Vector3f>::isUsed))
-        .property("interpolationType", static_cast<whiteout::mdx::InterpolationType whiteout::mdx::Track<whiteout::Vector3f>::*>(&whiteout::mdx::Track<whiteout::Vector3f>::interpolationType))
-        .property("globalSequenceId", static_cast<whiteout::u32 whiteout::mdx::Track<whiteout::Vector3f>::*>(&whiteout::mdx::Track<whiteout::Vector3f>::globalSequenceId))
-        .property("keyCount", static_cast<size_t whiteout::mdx::Track<whiteout::Vector3f>::*>(&whiteout::mdx::Track<whiteout::Vector3f>::keyCount))
-        .property("timestamps", static_cast<std::vector<whiteout::u32> whiteout::mdx::Track<whiteout::Vector3f>::*>(&whiteout::mdx::Track<whiteout::Vector3f>::timestamps))
-        .property("keys", static_cast<std::vector<whiteout::Vector3f> whiteout::mdx::Track<whiteout::Vector3f>::*>(&whiteout::mdx::Track<whiteout::Vector3f>::keys_data))
-    ;
-
-    class_<whiteout::mdx::Track<whiteout::Quaternion>>("MdxTrackQuaternion")
-        .constructor<>()
-        .property("isUsed", static_cast<bool whiteout::mdx::Track<whiteout::Quaternion>::*>(&whiteout::mdx::Track<whiteout::Quaternion>::isUsed))
-        .property("interpolationType", static_cast<whiteout::mdx::InterpolationType whiteout::mdx::Track<whiteout::Quaternion>::*>(&whiteout::mdx::Track<whiteout::Quaternion>::interpolationType))
-        .property("globalSequenceId", static_cast<whiteout::u32 whiteout::mdx::Track<whiteout::Quaternion>::*>(&whiteout::mdx::Track<whiteout::Quaternion>::globalSequenceId))
-        .property("keyCount", static_cast<size_t whiteout::mdx::Track<whiteout::Quaternion>::*>(&whiteout::mdx::Track<whiteout::Quaternion>::keyCount))
-        .property("timestamps", static_cast<std::vector<whiteout::u32> whiteout::mdx::Track<whiteout::Quaternion>::*>(&whiteout::mdx::Track<whiteout::Quaternion>::timestamps))
-        .property("keys", static_cast<std::vector<whiteout::Quaternion> whiteout::mdx::Track<whiteout::Quaternion>::*>(&whiteout::mdx::Track<whiteout::Quaternion>::keys_data))
-    ;
-
-    class_<whiteout::mdx::Track<whiteout::u32>>("MdxTrackU32")
-        .constructor<>()
-        .property("isUsed", static_cast<bool whiteout::mdx::Track<whiteout::u32>::*>(&whiteout::mdx::Track<whiteout::u32>::isUsed))
-        .property("interpolationType", static_cast<whiteout::mdx::InterpolationType whiteout::mdx::Track<whiteout::u32>::*>(&whiteout::mdx::Track<whiteout::u32>::interpolationType))
-        .property("globalSequenceId", static_cast<whiteout::u32 whiteout::mdx::Track<whiteout::u32>::*>(&whiteout::mdx::Track<whiteout::u32>::globalSequenceId))
-        .property("keyCount", static_cast<size_t whiteout::mdx::Track<whiteout::u32>::*>(&whiteout::mdx::Track<whiteout::u32>::keyCount))
-        .property("timestamps", static_cast<std::vector<whiteout::u32> whiteout::mdx::Track<whiteout::u32>::*>(&whiteout::mdx::Track<whiteout::u32>::timestamps))
-        .property("keys", static_cast<std::vector<whiteout::u32> whiteout::mdx::Track<whiteout::u32>::*>(&whiteout::mdx::Track<whiteout::u32>::keys_data))
-    ;
-
-    class_<whiteout::mdx::Track<whiteout::f32>>("MdxTrackF32")
-        .constructor<>()
-        .property("isUsed", static_cast<bool whiteout::mdx::Track<whiteout::f32>::*>(&whiteout::mdx::Track<whiteout::f32>::isUsed))
-        .property("interpolationType", static_cast<whiteout::mdx::InterpolationType whiteout::mdx::Track<whiteout::f32>::*>(&whiteout::mdx::Track<whiteout::f32>::interpolationType))
-        .property("globalSequenceId", static_cast<whiteout::u32 whiteout::mdx::Track<whiteout::f32>::*>(&whiteout::mdx::Track<whiteout::f32>::globalSequenceId))
-        .property("keyCount", static_cast<size_t whiteout::mdx::Track<whiteout::f32>::*>(&whiteout::mdx::Track<whiteout::f32>::keyCount))
-        .property("timestamps", static_cast<std::vector<whiteout::u32> whiteout::mdx::Track<whiteout::f32>::*>(&whiteout::mdx::Track<whiteout::f32>::timestamps))
-        .property("keys", static_cast<std::vector<whiteout::f32> whiteout::mdx::Track<whiteout::f32>::*>(&whiteout::mdx::Track<whiteout::f32>::keys_data))
     ;
 
     // ── Vector containers ────────────────────────────────────────────────
@@ -731,28 +361,5 @@ EMSCRIPTEN_BINDINGS(mdx) {
                   optional_override([](std::vector<whiteout::f32>& self) {
                       return val(typed_memory_view(self.size(), self.data()));
                   }));
-    register_vector<whiteout::mdx::Attachment>("VectorMdxAttachment");
-    register_vector<whiteout::mdx::Bone>("VectorMdxBone");
-    register_vector<whiteout::mdx::Camera>("VectorMdxCamera");
-    register_vector<whiteout::mdx::CollisionShape>("VectorMdxCollisionShape");
-    register_vector<whiteout::mdx::CornEmitter>("VectorMdxCornEmitter");
-    register_vector<whiteout::mdx::EventObject>("VectorMdxEventObject");
-    register_vector<whiteout::mdx::Extent>("VectorMdxExtent");
-    register_vector<whiteout::mdx::FaceEffect>("VectorMdxFaceEffect");
-    register_vector<whiteout::mdx::Geoset>("VectorMdxGeoset");
-    register_vector<whiteout::mdx::GeosetAnimation>("VectorMdxGeosetAnimation");
-    register_vector<whiteout::mdx::Helper>("VectorMdxHelper");
-    register_vector<whiteout::mdx::Layer::SubTexture>("VectorMdxLayerSubTexture");
-    register_vector<whiteout::mdx::Layer>("VectorMdxLayer");
-    register_vector<whiteout::mdx::Light>("VectorMdxLight");
-    register_vector<whiteout::mdx::Material>("VectorMdxMaterial");
-    register_vector<whiteout::mdx::ParticleEmitter2>("VectorMdxParticleEmitter2");
-    register_vector<whiteout::mdx::ParticleEmitter>("VectorMdxParticleEmitter");
-    register_vector<whiteout::mdx::RibbonEmitter>("VectorMdxRibbonEmitter");
-    register_vector<whiteout::mdx::Sequence>("VectorMdxSequence");
-    register_vector<whiteout::mdx::Sound>("VectorMdxSound");
-    register_vector<whiteout::mdx::SoundEmitter>("VectorMdxSoundEmitter");
-    register_vector<whiteout::mdx::Texture>("VectorMdxTexture");
-    register_vector<whiteout::mdx::TextureAnimation>("VectorMdxTextureAnimation");
 
 }

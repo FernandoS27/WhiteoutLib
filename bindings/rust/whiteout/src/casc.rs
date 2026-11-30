@@ -11,53 +11,73 @@
 use crate::support::{BorrowedSlice, Bytes};
 
 /// Root manifest format.
-#[repr(i32)]
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum RootFormat {
+/// Open: a value this version does not name is kept as it is, not an error.
+#[repr(transparent)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub struct RootFormat(pub i32);
+
+impl RootFormat {
     /// Could not determine format.
-    Unknown = 0,
+    pub const UNKNOWN: Self = Self(0);
     /// World of Warcraft root (FileDataId-based, legacy MFST).
-    Wow = 1,
+    pub const WOW: Self = Self(1);
     /// World of Warcraft root (FileDataId-based, TVFS-backed, 11.x+).
-    WowTvfs = 2,
+    pub const WOW_TVFS: Self = Self(2);
     /// Diablo III root (hierarchical directory).
-    Diablo3 = 3,
+    pub const DIABLO3: Self = Self(3);
     /// Diablo IV root (TVFS enriched with CoreTOC paths).
-    Diablo4 = 4,
+    pub const DIABLO4: Self = Self(4);
     /// TVFS prefix-tree root (WC3 Reforged and general purpose).
-    Tvfs = 5,
+    pub const TVFS: Self = Self(5);
     /// MNDX trie-based root (StarCraft II, Heroes of the Storm).
-    Mndx = 6,
+    pub const MNDX: Self = Self(6);
     /// Overwatch root (text manifest + CMF content manifests).
-    Overwatch = 7,
+    pub const OVERWATCH: Self = Self(7);
     /// Agent/S1 text root (SC:R, Hearthstone, etc.).
-    Agent = 8,
+    pub const AGENT: Self = Self(8);
+
+    /// The constant's name, or `None` for a value this version does not name.
+    pub const fn name(self) -> Option<&'static str> {
+        match self.0 {
+            0 => Some("UNKNOWN"),
+            1 => Some("WOW"),
+            2 => Some("WOW_TVFS"),
+            3 => Some("DIABLO3"),
+            4 => Some("DIABLO4"),
+            5 => Some("TVFS"),
+            6 => Some("MNDX"),
+            7 => Some("OVERWATCH"),
+            8 => Some("AGENT"),
+            _ => None,
+        }
+    }
 }
 
-impl TryFrom<i32> for RootFormat {
-    type Error = crate::Error;
-    fn try_from(v: i32) -> Result<Self, crate::Error> {
-        match v {
-            0 => Ok(RootFormat::Unknown),
-            1 => Ok(RootFormat::Wow),
-            2 => Ok(RootFormat::WowTvfs),
-            3 => Ok(RootFormat::Diablo3),
-            4 => Ok(RootFormat::Diablo4),
-            5 => Ok(RootFormat::Tvfs),
-            6 => Ok(RootFormat::Mndx),
-            7 => Ok(RootFormat::Overwatch),
-            8 => Ok(RootFormat::Agent),
-            other => Err(crate::Error::UnknownEnum {
-                name: "RootFormat",
-                value: other,
-            }),
+impl core::fmt::Debug for RootFormat {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self.name() {
+            Some(n) => write!(f, "RootFormat::{n}"),
+            None => write!(f, "RootFormat({})", self.0),
         }
+    }
+}
+
+impl From<i32> for RootFormat {
+    fn from(v: i32) -> Self {
+        Self(v)
+    }
+}
+
+impl From<RootFormat> for i32 {
+    fn from(v: RootFormat) -> i32 {
+        v.0
     }
 }
 
 /// Hint for disambiguating FileDataId-based lookups. In Diablo IV, a single SNO ID can map to multiple entries (child, meta, payload, etc.).  The hint tells the root which variant to return. Roots that don't use sub-types (e.g. WoW) ignore the hint.
 #[repr(i32)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[non_exhaustive] // a later version may add a value
 pub enum FileIdHint {
     /// Default — return the primary entry (child/main content).
     None = 0,
@@ -100,129 +120,139 @@ pub struct FindEntry {
 }
 
 /// Options for creating a new empty CASC storage.
+#[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct CreateOptions {
-    pub(crate) raw: core::ptr::NonNull<ffi::whiteout_CascCreateOptions>,
-}
-
-impl Drop for CreateOptions {
-    fn drop(&mut self) {
-        // SAFETY: `raw` came from a native constructor and Drop runs once.
-        unsafe { ffi::whiteout_casc_CascCreateOptions_delete(self.raw.as_ptr()) }
-    }
-}
-
-impl CreateOptions {
-    /// # Safety
-    /// `raw` must be a live handle this value takes ownership of.
-    #[allow(dead_code)] // used by whichever methods return this type
-    pub(crate) unsafe fn from_raw(raw: *mut ffi::whiteout_CascCreateOptions) -> Option<Self> {
-        core::ptr::NonNull::new(raw).map(|raw| CreateOptions { raw })
-    }
-}
-
-// SAFETY: handles are plain heap pointers with no thread affinity. `Sync`
-// is deliberately NOT implemented — the C++ types make no documented
-// guarantee about concurrent use, and claiming one we haven't verified
-// would be unsound. See `@bind thread_safe` in the plan.
-unsafe impl Send for CreateOptions {}
-
-impl core::fmt::Debug for CreateOptions {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        f.debug_struct("CreateOptions").finish_non_exhaustive()
-    }
-}
-
-impl CreateOptions {
-    /// # Panics
-    /// Panics if the native allocation fails.
-    pub fn new() -> Self {
-        // SAFETY: the native constructor returns a live handle; a null here
-        // means the library is unusable.
-        unsafe {
-            let raw = ffi::whiteout_casc_CascCreateOptions_new();
-            Self::from_raw(raw).expect("native CreateOptions allocation failed")
-        }
-    }
-
-    pub fn product(&self) -> String {
-        // SAFETY: the native side hands over an owned CString.
-        unsafe {
-            crate::support::take_string(ffi::whiteout_casc_CascCreateOptions_get_product(
-                self.raw.as_ptr(),
-            ))
-        }
-    }
-
-    pub fn set_product(&mut self, value: &str) {
-        let value = std::ffi::CString::new(value).unwrap_or_default();
-        // SAFETY: the pointer outlives the call.
-        unsafe {
-            ffi::whiteout_casc_CascCreateOptions_set_product(self.raw.as_ptr(), value.as_ptr())
-        }
-    }
-
-    pub fn version(&self) -> String {
-        // SAFETY: the native side hands over an owned CString.
-        unsafe {
-            crate::support::take_string(ffi::whiteout_casc_CascCreateOptions_get_version(
-                self.raw.as_ptr(),
-            ))
-        }
-    }
-
-    pub fn set_version(&mut self, value: &str) {
-        let value = std::ffi::CString::new(value).unwrap_or_default();
-        // SAFETY: the pointer outlives the call.
-        unsafe {
-            ffi::whiteout_casc_CascCreateOptions_set_version(self.raw.as_ptr(), value.as_ptr())
-        }
-    }
-
+    pub product: String,
+    pub version: String,
     /// 1 GB.
-    pub fn archive_max_size(&self) -> u32 {
-        // SAFETY: plain scalar read through a live handle.
-        unsafe { ffi::whiteout_casc_CascCreateOptions_get_archiveMaxSize(self.raw.as_ptr()) }
-    }
-
-    pub fn set_archive_max_size(&mut self, value: u32) {
-        // SAFETY: plain scalar write through a live handle.
-        unsafe { ffi::whiteout_casc_CascCreateOptions_set_archiveMaxSize(self.raw.as_ptr(), value) }
-    }
-
+    pub archive_max_size: u32,
     /// 64 KB.
-    pub fn blte_frame_size(&self) -> u32 {
-        // SAFETY: plain scalar read through a live handle.
-        unsafe { ffi::whiteout_casc_CascCreateOptions_get_blteFrameSize(self.raw.as_ptr()) }
-    }
-
-    pub fn set_blte_frame_size(&mut self, value: u32) {
-        // SAFETY: plain scalar write through a live handle.
-        unsafe { ffi::whiteout_casc_CascCreateOptions_set_blteFrameSize(self.raw.as_ptr(), value) }
-    }
-
-    pub fn root_format(&self) -> RootFormat {
-        // SAFETY: scalar read; the discriminant is validated below.
-        unsafe { ffi::whiteout_casc_CascCreateOptions_get_rootFormat(self.raw.as_ptr()) }
-            .try_into()
-            .expect("unknown enum discriminant from the native library")
-    }
-
-    pub fn set_root_format(&mut self, value: RootFormat) {
-        // SAFETY: scalar write through a live handle.
-        unsafe {
-            ffi::whiteout_casc_CascCreateOptions_set_rootFormat(self.raw.as_ptr(), value as i32)
-        }
-    }
+    pub blte_frame_size: u32,
+    pub root_format: RootFormat,
 }
 
 impl Default for CreateOptions {
+    /// The C++ default, read from a new native value.
     fn default() -> Self {
-        Self::new()
+        // SAFETY: `_new` returns a live handle, freed by `from_owned`.
+        unsafe { Self::from_owned(ffi::whiteout_casc_CascCreateOptions_new()) }
+            .expect("native CreateOptions allocation failed")
+    }
+}
+
+impl CreateOptions {
+    /// The C++ default; the same as [`Default::default`].
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// `self` written into a native value and read back: the round-trip
+    /// tests.
+    #[doc(hidden)]
+    pub fn round_trip(&self) -> Self {
+        // SAFETY: a temporary made, read and freed here.
+        unsafe {
+            let h = self.to_native();
+            let v = Self::read(h);
+            Self::free_native(h);
+            v
+        }
+    }
+}
+
+#[allow(dead_code, unused_unsafe, clippy::needless_borrow)]
+impl CreateOptions {
+    /// The value of the native `h`, which stays the caller's.
+    ///
+    /// # Safety
+    /// `h` must be a live `whiteout_CascCreateOptions`.
+    pub(crate) unsafe fn read(h: *mut ffi::whiteout_CascCreateOptions) -> Self {
+        unsafe {
+            CreateOptions {
+                product: crate::support::take_string(
+                    ffi::whiteout_casc_CascCreateOptions_get_product(h),
+                ),
+                version: crate::support::take_string(
+                    ffi::whiteout_casc_CascCreateOptions_get_version(h),
+                ),
+                archive_max_size: ffi::whiteout_casc_CascCreateOptions_get_archiveMaxSize(h),
+                blte_frame_size: ffi::whiteout_casc_CascCreateOptions_get_blteFrameSize(h),
+                root_format: RootFormat(ffi::whiteout_casc_CascCreateOptions_get_rootFormat(h)),
+            }
+        }
+    }
+
+    /// Writes every field into the native `h`.
+    ///
+    /// # Safety
+    /// `h` must be a live `whiteout_CascCreateOptions`.
+    pub(crate) unsafe fn write(&self, h: *mut ffi::whiteout_CascCreateOptions) {
+        unsafe {
+            ffi::whiteout_casc_CascCreateOptions_set_product(
+                h,
+                crate::support::c_string(&self.product).as_ptr(),
+            );
+            ffi::whiteout_casc_CascCreateOptions_set_version(
+                h,
+                crate::support::c_string(&self.version).as_ptr(),
+            );
+            ffi::whiteout_casc_CascCreateOptions_set_archiveMaxSize(h, self.archive_max_size);
+            ffi::whiteout_casc_CascCreateOptions_set_blteFrameSize(h, self.blte_frame_size);
+            ffi::whiteout_casc_CascCreateOptions_set_rootFormat(h, self.root_format.0);
+        }
+    }
+
+    /// A new native value holding `self`, for one call; free it with
+    /// [`Self::free_native`].
+    pub(crate) unsafe fn to_native(&self) -> *mut ffi::whiteout_CascCreateOptions {
+        unsafe {
+            let h = ffi::whiteout_casc_CascCreateOptions_new();
+            self.write(h);
+            h
+        }
+    }
+
+    /// Frees a value made by [`Self::to_native`].
+    ///
+    /// # Safety
+    /// `h` must have come from `to_native` and not been freed.
+    pub(crate) unsafe fn free_native(h: *mut ffi::whiteout_CascCreateOptions) {
+        unsafe { ffi::whiteout_casc_CascCreateOptions_delete(h) }
+    }
+
+    /// Reads a native value the library handed over, and frees it; `None`
+    /// for a null one.
+    ///
+    /// # Safety
+    /// `h` must be null or an owned, live `whiteout_CascCreateOptions`.
+    pub(crate) unsafe fn from_owned(h: *mut ffi::whiteout_CascCreateOptions) -> Option<Self> {
+        if h.is_null() {
+            return None;
+        }
+        unsafe {
+            let v = Self::read(h);
+            ffi::whiteout_casc_CascCreateOptions_delete(h);
+            Some(v)
+        }
+    }
+
+    /// Reads a native value the library still owns; `None` for a null one.
+    ///
+    /// # Safety
+    /// `h` must be null or a live `whiteout_CascCreateOptions`.
+    pub(crate) unsafe fn from_ref(h: *mut ffi::whiteout_CascCreateOptions) -> Option<Self> {
+        if h.is_null() {
+            None
+        } else {
+            unsafe { Some(Self::read(h)) }
+        }
     }
 }
 
 /// Options for writing a file into a CASC storage.
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct WriteOptions {
     pub locale_flags: u32,
     pub content_flags: u32,
@@ -230,41 +260,106 @@ pub struct WriteOptions {
 }
 
 impl Default for WriteOptions {
+    /// The C++ default, read from a new native value.
     fn default() -> Self {
-        // SAFETY: `_new` always returns a live handle; freed before return.
-        unsafe {
-            let h = ffi::whiteout_casc_CascWriteOptions_new();
-            let out = WriteOptions {
-                locale_flags: ffi::whiteout_casc_CascWriteOptions_get_localeFlags(h),
-                content_flags: ffi::whiteout_casc_CascWriteOptions_get_contentFlags(h),
-                compress: ffi::whiteout_casc_CascWriteOptions_get_compress(h) != 0,
-            };
-            ffi::whiteout_casc_CascWriteOptions_delete(h);
-            out
-        }
+        // SAFETY: `_new` returns a live handle, freed by `from_owned`.
+        unsafe { Self::from_owned(ffi::whiteout_casc_CascWriteOptions_new()) }
+            .expect("native WriteOptions allocation failed")
     }
 }
 
 impl WriteOptions {
-    /// Build a native handle carrying these values. Caller frees it.
-    #[allow(dead_code)] // consumed once the methods taking these options bind
+    /// The C++ default; the same as [`Default::default`].
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// `self` written into a native value and read back: the round-trip
+    /// tests.
+    #[doc(hidden)]
+    pub fn round_trip(&self) -> Self {
+        // SAFETY: a temporary made, read and freed here.
+        unsafe {
+            let h = self.to_native();
+            let v = Self::read(h);
+            Self::free_native(h);
+            v
+        }
+    }
+}
+
+#[allow(dead_code, unused_unsafe, clippy::needless_borrow)]
+impl WriteOptions {
+    /// The value of the native `h`, which stays the caller's.
+    ///
+    /// # Safety
+    /// `h` must be a live `whiteout_CascWriteOptions`.
+    pub(crate) unsafe fn read(h: *mut ffi::whiteout_CascWriteOptions) -> Self {
+        unsafe {
+            WriteOptions {
+                locale_flags: ffi::whiteout_casc_CascWriteOptions_get_localeFlags(h),
+                content_flags: ffi::whiteout_casc_CascWriteOptions_get_contentFlags(h),
+                compress: ffi::whiteout_casc_CascWriteOptions_get_compress(h) != 0,
+            }
+        }
+    }
+
+    /// Writes every field into the native `h`.
+    ///
+    /// # Safety
+    /// `h` must be a live `whiteout_CascWriteOptions`.
+    pub(crate) unsafe fn write(&self, h: *mut ffi::whiteout_CascWriteOptions) {
+        unsafe {
+            ffi::whiteout_casc_CascWriteOptions_set_localeFlags(h, self.locale_flags);
+            ffi::whiteout_casc_CascWriteOptions_set_contentFlags(h, self.content_flags);
+            ffi::whiteout_casc_CascWriteOptions_set_compress(h, i32::from(self.compress));
+        }
+    }
+
+    /// A new native value holding `self`, for one call; free it with
+    /// [`Self::free_native`].
     pub(crate) unsafe fn to_native(&self) -> *mut ffi::whiteout_CascWriteOptions {
         unsafe {
             let h = ffi::whiteout_casc_CascWriteOptions_new();
-            ffi::whiteout_casc_CascWriteOptions_set_localeFlags(h, self.locale_flags);
-            ffi::whiteout_casc_CascWriteOptions_set_contentFlags(h, self.content_flags);
-            ffi::whiteout_casc_CascWriteOptions_set_compress(h, if self.compress { 1 } else { 0 });
+            self.write(h);
             h
         }
     }
 
-    /// Free a handle produced by [`Self::to_native`].
+    /// Frees a value made by [`Self::to_native`].
     ///
     /// # Safety
-    /// `h` must have come from `to_native` and not been freed already.
-    #[allow(dead_code)]
+    /// `h` must have come from `to_native` and not been freed.
     pub(crate) unsafe fn free_native(h: *mut ffi::whiteout_CascWriteOptions) {
         unsafe { ffi::whiteout_casc_CascWriteOptions_delete(h) }
+    }
+
+    /// Reads a native value the library handed over, and frees it; `None`
+    /// for a null one.
+    ///
+    /// # Safety
+    /// `h` must be null or an owned, live `whiteout_CascWriteOptions`.
+    pub(crate) unsafe fn from_owned(h: *mut ffi::whiteout_CascWriteOptions) -> Option<Self> {
+        if h.is_null() {
+            return None;
+        }
+        unsafe {
+            let v = Self::read(h);
+            ffi::whiteout_casc_CascWriteOptions_delete(h);
+            Some(v)
+        }
+    }
+
+    /// Reads a native value the library still owns; `None` for a null one.
+    ///
+    /// # Safety
+    /// `h` must be null or a live `whiteout_CascWriteOptions`.
+    pub(crate) unsafe fn from_ref(h: *mut ffi::whiteout_CascWriteOptions) -> Option<Self> {
+        if h.is_null() {
+            None
+        } else {
+            unsafe { Some(Self::read(h)) }
+        }
     }
 }
 
@@ -276,9 +371,13 @@ impl WriteOptions {
 ///
 /// Uses the PImpl (Pointer to Implementation) idiom to hide internals.
 ///
-/// @see StorageWritable for write + persist operations.
+/// See StorageWritable for write + persist operations.
 pub struct Storage {
     pub(crate) raw: core::ptr::NonNull<ffi::whiteout_CascStorage>,
+    /// What the native object holds a pointer to (`@bind retains=`),
+    /// dropped after it.
+    #[allow(dead_code)] // held for its drop
+    pub(crate) keep: Vec<Box<dyn core::any::Any + Send>>,
 }
 
 impl Drop for Storage {
@@ -293,7 +392,10 @@ impl Storage {
     /// `raw` must be a live handle this value takes ownership of.
     #[allow(dead_code)] // used by whichever methods return this type
     pub(crate) unsafe fn from_raw(raw: *mut ffi::whiteout_CascStorage) -> Option<Self> {
-        core::ptr::NonNull::new(raw).map(|raw| Storage { raw })
+        core::ptr::NonNull::new(raw).map(|raw| Storage {
+            raw,
+            keep: Vec::new(),
+        })
     }
 }
 
@@ -310,51 +412,168 @@ impl core::fmt::Debug for Storage {
 }
 
 impl Storage {
-    /// Open an existing local CASC storage. @param path Path to the game's top-level directory (containing .build.info) or its Data subdirectory. @param pool Optional WorkerPool for parallel I/O (non-owning). @return A valid Storage, or std::nullopt on failure.
-    pub fn open(path: &str, pool: Option<&crate::interfaces::HostWorkerPool>) -> Option<Storage> {
-        let path_cstr = std::ffi::CString::new(path).unwrap_or_default();
-        // SAFETY: handle is live for the duration of the call.
-        unsafe {
-            Storage::from_raw(ffi::whiteout_casc_CascStorage_open(
-                path_cstr.as_ptr(),
-                pool.map_or(core::ptr::null_mut(), |v| v.as_ptr()),
-            ))
+    /// Open an existing local CASC storage.
+    ///
+    /// # Arguments
+    ///
+    /// * `path` - Path to the game's top-level directory (containing .build.info) or its Data subdirectory.
+    /// * `pool` - Optional WorkerPool for parallel I/O (non-owning).
+    ///
+    /// Returns a valid Storage, or `None` on failure.
+    ///
+    /// # Errors
+    ///
+    /// [`crate::Error::Open`] when it fails.
+    pub fn open(
+        path: impl AsRef<std::path::Path>,
+        pool: Option<std::sync::Arc<crate::interfaces::HostWorkerPool>>,
+    ) -> Result<Storage, crate::Error> {
+        #[allow(clippy::redundant_closure_call)]
+        let __raw = (|| -> Option<Storage> {
+            let __keep = pool.clone();
+            #[allow(clippy::redundant_closure_call)]
+            let __kept = (|| -> Option<Storage> {
+                let path_cstr = std::ffi::CString::new(path.as_ref().to_string_lossy().as_bytes())
+                    .unwrap_or_default();
+                // SAFETY: handle is live for the duration of the call.
+                unsafe {
+                    Storage::from_raw(ffi::whiteout_casc_CascStorage_open(
+                        path_cstr.as_ptr(),
+                        pool.as_ref().map_or(core::ptr::null_mut(), |v| v.as_ptr()),
+                    ))
+                }
+            })();
+            __kept.map(|mut __h| {
+                if let Some(v) = __keep {
+                    __h.keep.push(Box::new(v));
+                }
+                __h
+            })
+        })();
+        match __raw {
+            Some(v) => Ok(v),
+            None => Err({
+                let __issues: Vec<String> = Vec::new();
+                crate::Error::Open(crate::support::failure_message(
+                    "Storage::open",
+                    crate::support::take_reason(),
+                    &__issues,
+                ))
+            }),
         }
     }
 
-    /// @overload Open with locale mask.
-    pub fn open_path_locale_mask_pool(
-        path: &str,
+    ///
+    /// # Errors
+    ///
+    /// [`crate::Error::Open`] when it fails.
+    pub fn open_with_locale_mask(
+        path: impl AsRef<std::path::Path>,
         locale_mask: u32,
-        pool: Option<&crate::interfaces::HostWorkerPool>,
-    ) -> Option<Storage> {
-        let path_cstr = std::ffi::CString::new(path).unwrap_or_default();
-        // SAFETY: handle is live for the duration of the call.
-        unsafe {
-            Storage::from_raw(ffi::whiteout_casc_CascStorage_open_path_localeMask_pool(
-                path_cstr.as_ptr(),
-                locale_mask,
-                pool.map_or(core::ptr::null_mut(), |v| v.as_ptr()),
-            ))
+        pool: Option<std::sync::Arc<crate::interfaces::HostWorkerPool>>,
+    ) -> Result<Storage, crate::Error> {
+        #[allow(clippy::redundant_closure_call)]
+        let __raw = (|| -> Option<Storage> {
+            let __keep = pool.clone();
+            #[allow(clippy::redundant_closure_call)]
+            let __kept = (|| -> Option<Storage> {
+                let path_cstr = std::ffi::CString::new(path.as_ref().to_string_lossy().as_bytes())
+                    .unwrap_or_default();
+                // SAFETY: handle is live for the duration of the call.
+                unsafe {
+                    Storage::from_raw(ffi::whiteout_casc_CascStorage_open_path_localeMask_pool(
+                        path_cstr.as_ptr(),
+                        locale_mask,
+                        pool.as_ref().map_or(core::ptr::null_mut(), |v| v.as_ptr()),
+                    ))
+                }
+            })();
+            __kept.map(|mut __h| {
+                if let Some(v) = __keep {
+                    __h.keep.push(Box::new(v));
+                }
+                __h
+            })
+        })();
+        match __raw {
+            Some(v) => Ok(v),
+            None => Err({
+                let __issues: Vec<String> = Vec::new();
+                crate::Error::Open(crate::support::failure_message(
+                    "Storage::open_with_locale_mask",
+                    String::new(),
+                    &__issues,
+                ))
+            }),
         }
     }
 
-    /// @overload Open a specific product from a multi-product `.build.info`. @param product Product code selecting the build, e.g. "w3" (Warcraft III retail) vs "w3t" (its PTR). Matched case-insensitively against the active builds; empty selects the first active build. See OpenOptions::product. Open fails if the product has no active build.
-    pub fn open_path_product_pool(
-        path: &str,
+    #[deprecated(since = "0.4.0", note = "renamed to `open_with_locale_mask`")]
+    pub fn open_path_locale_mask_pool(
+        path: impl AsRef<std::path::Path>,
+        locale_mask: u32,
+        pool: Option<std::sync::Arc<crate::interfaces::HostWorkerPool>>,
+    ) -> Result<Storage, crate::Error> {
+        Self::open_with_locale_mask(path, locale_mask, pool)
+    }
+
+    ///
+    /// # Arguments
+    ///
+    /// * `product` - Product code selecting the build, e.g. "w3" (Warcraft III retail) vs "w3t" (its PTR). Matched case-insensitively against the active builds; empty selects the first active build. See OpenOptions::product. Open fails if the product has no active build.
+    ///
+    /// # Errors
+    ///
+    /// [`crate::Error::Open`] when it fails.
+    pub fn open_product(
+        path: impl AsRef<std::path::Path>,
         product: &str,
-        pool: Option<&crate::interfaces::HostWorkerPool>,
-    ) -> Option<Storage> {
-        let path_cstr = std::ffi::CString::new(path).unwrap_or_default();
-        let product_cstr = std::ffi::CString::new(product).unwrap_or_default();
-        // SAFETY: handle is live for the duration of the call.
-        unsafe {
-            Storage::from_raw(ffi::whiteout_casc_CascStorage_open_path_product_pool(
-                path_cstr.as_ptr(),
-                product_cstr.as_ptr(),
-                pool.map_or(core::ptr::null_mut(), |v| v.as_ptr()),
-            ))
+        pool: Option<std::sync::Arc<crate::interfaces::HostWorkerPool>>,
+    ) -> Result<Storage, crate::Error> {
+        #[allow(clippy::redundant_closure_call)]
+        let __raw = (|| -> Option<Storage> {
+            let __keep = pool.clone();
+            #[allow(clippy::redundant_closure_call)]
+            let __kept = (|| -> Option<Storage> {
+                let path_cstr = std::ffi::CString::new(path.as_ref().to_string_lossy().as_bytes())
+                    .unwrap_or_default();
+                let product_cstr = std::ffi::CString::new(product).unwrap_or_default();
+                // SAFETY: handle is live for the duration of the call.
+                unsafe {
+                    Storage::from_raw(ffi::whiteout_casc_CascStorage_open_path_product_pool(
+                        path_cstr.as_ptr(),
+                        product_cstr.as_ptr(),
+                        pool.as_ref().map_or(core::ptr::null_mut(), |v| v.as_ptr()),
+                    ))
+                }
+            })();
+            __kept.map(|mut __h| {
+                if let Some(v) = __keep {
+                    __h.keep.push(Box::new(v));
+                }
+                __h
+            })
+        })();
+        match __raw {
+            Some(v) => Ok(v),
+            None => Err({
+                let __issues: Vec<String> = Vec::new();
+                crate::Error::Open(crate::support::failure_message(
+                    "Storage::open_product",
+                    String::new(),
+                    &__issues,
+                ))
+            }),
         }
+    }
+
+    #[deprecated(since = "0.4.0", note = "renamed to `open_product`")]
+    pub fn open_path_product_pool(
+        path: impl AsRef<std::path::Path>,
+        product: &str,
+        pool: Option<std::sync::Arc<crate::interfaces::HostWorkerPool>>,
+    ) -> Result<Storage, crate::Error> {
+        Self::open_product(path, product, pool)
     }
 
     /// Release all resources and invalidate the storage.
@@ -365,31 +584,32 @@ impl Storage {
         }
     }
 
-    /// @return True if this storage reads from local disk.
+    ///
+    /// Returns true if this storage reads from local disk.
     pub fn is_local(&self) -> bool {
         // SAFETY: handle is live for the duration of the call.
         unsafe { ffi::whiteout_casc_CascStorage_isLocal(self.raw.as_ptr()) != 0 }
     }
 
-    /// @return True if this storage reads from CDN.
+    ///
+    /// Returns true if this storage reads from CDN.
     pub fn is_online(&self) -> bool {
         // SAFETY: handle is live for the duration of the call.
         unsafe { ffi::whiteout_casc_CascStorage_isOnline(self.raw.as_ptr()) != 0 }
     }
 
-    /// @return True if this storage has a write overlay (StorageWritable).
+    ///
+    /// Returns true if this storage has a write overlay (StorageWritable).
     pub fn is_writable(&self) -> bool {
         // SAFETY: handle is live for the duration of the call.
         unsafe { ffi::whiteout_casc_CascStorage_isWritable(self.raw.as_ptr()) != 0 }
     }
 
-    /// @return The root manifest format, or RootFormat::Unknown.
+    ///
+    /// Returns the root manifest format, or RootFormat::Unknown.
     pub fn root_format(&self) -> RootFormat {
         // SAFETY: handle is live for the duration of the call.
-        unsafe {
-            RootFormat::try_from(ffi::whiteout_casc_CascStorage_rootFormat(self.raw.as_ptr()))
-                .expect("unknown enum discriminant from the native library (ABI version skew)")
-        }
+        unsafe { RootFormat(ffi::whiteout_casc_CascStorage_rootFormat(self.raw.as_ptr())) }
     }
 
     /// How many entries enumerate() will visit.
@@ -398,15 +618,18 @@ impl Storage {
     ///
     /// Cheap — the root manifest already knows — but it forces the deferred load on a LoadOnDemand storage, exactly as enumerate() would.
     ///
-    /// @return 0 when the storage has no root, or the root cannot say.
+    /// Returns 0 when the storage has no root, or the root cannot say.
     pub fn entry_count(&self) -> u64 {
         // SAFETY: handle is live for the duration of the call.
         unsafe { ffi::whiteout_casc_CascStorage_entryCount(self.raw.as_ptr()) }
     }
 
-    /// @return File contents, or std::nullopt if the path is not found.
-    pub fn read_file(&self, casc_path: &str) -> Option<Bytes> {
-        let casc_path_cstr = std::ffi::CString::new(casc_path).unwrap_or_default();
+    ///
+    /// Returns file contents, or `None` if the path is not found.
+    pub fn read_file(&self, casc_path: impl AsRef<std::path::Path>) -> Option<Bytes> {
+        let casc_path_cstr =
+            std::ffi::CString::new(casc_path.as_ref().to_string_lossy().as_bytes())
+                .unwrap_or_default();
         // SAFETY: handle is live for the duration of the call.
         unsafe {
             Bytes::from_raw(ffi::whiteout_casc_CascStorage_readFile(
@@ -416,14 +639,15 @@ impl Storage {
         }
     }
 
-    /// @overload Read a file by path with locale and open flags.
-    pub fn read_file_casc_path_locale_flags_open_flags(
+    pub fn read_file_with_flags(
         &self,
-        casc_path: &str,
+        casc_path: impl AsRef<std::path::Path>,
         locale_flags: u32,
         open_flags: u32,
     ) -> Option<Bytes> {
-        let casc_path_cstr = std::ffi::CString::new(casc_path).unwrap_or_default();
+        let casc_path_cstr =
+            std::ffi::CString::new(casc_path.as_ref().to_string_lossy().as_bytes())
+                .unwrap_or_default();
         // SAFETY: handle is live for the duration of the call.
         unsafe {
             Bytes::from_raw(
@@ -437,8 +661,17 @@ impl Storage {
         }
     }
 
-    /// @overload Read a file by WoW-style FileDataId.
-    pub fn read_file_file_id_hint(&self, file_id: i32, hint: FileIdHint) -> Option<Bytes> {
+    #[deprecated(since = "0.4.0", note = "renamed to `read_file_with_flags`")]
+    pub fn read_file_casc_path_locale_flags_open_flags(
+        &self,
+        casc_path: impl AsRef<std::path::Path>,
+        locale_flags: u32,
+        open_flags: u32,
+    ) -> Option<Bytes> {
+        self.read_file_with_flags(casc_path, locale_flags, open_flags)
+    }
+
+    pub fn read_file_by_id(&self, file_id: i32, hint: FileIdHint) -> Option<Bytes> {
         // SAFETY: handle is live for the duration of the call.
         unsafe {
             Bytes::from_raw(ffi::whiteout_casc_CascStorage_readFile_fileId_hint(
@@ -449,8 +682,12 @@ impl Storage {
         }
     }
 
-    /// @overload Read a file by FileDataId with locale and open flags.
-    pub fn read_file_file_id_locale_flags_open_flags_hint(
+    #[deprecated(since = "0.4.0", note = "renamed to `read_file_by_id`")]
+    pub fn read_file_file_id_hint(&self, file_id: i32, hint: FileIdHint) -> Option<Bytes> {
+        self.read_file_by_id(file_id, hint)
+    }
+
+    pub fn read_file_by_id_with_flags(
         &self,
         file_id: i32,
         locale_flags: u32,
@@ -471,9 +708,23 @@ impl Storage {
         }
     }
 
-    /// @return True if the path resolves to a known file.
-    pub fn file_exists(&self, casc_path: &str) -> bool {
-        let casc_path_cstr = std::ffi::CString::new(casc_path).unwrap_or_default();
+    #[deprecated(since = "0.4.0", note = "renamed to `read_file_by_id_with_flags`")]
+    pub fn read_file_file_id_locale_flags_open_flags_hint(
+        &self,
+        file_id: i32,
+        locale_flags: u32,
+        open_flags: u32,
+        hint: FileIdHint,
+    ) -> Option<Bytes> {
+        self.read_file_by_id_with_flags(file_id, locale_flags, open_flags, hint)
+    }
+
+    ///
+    /// Returns true if the path resolves to a known file.
+    pub fn file_exists(&self, casc_path: impl AsRef<std::path::Path>) -> bool {
+        let casc_path_cstr =
+            std::ffi::CString::new(casc_path.as_ref().to_string_lossy().as_bytes())
+                .unwrap_or_default();
         // SAFETY: handle is live for the duration of the call.
         unsafe {
             ffi::whiteout_casc_CascStorage_fileExists(self.raw.as_ptr(), casc_path_cstr.as_ptr())
@@ -481,8 +732,7 @@ impl Storage {
         }
     }
 
-    /// @overload Check existence by FileDataId.
-    pub fn file_exists_file_id_hint(&self, file_id: i32, hint: FileIdHint) -> bool {
+    pub fn file_exists_by_id(&self, file_id: i32, hint: FileIdHint) -> bool {
         // SAFETY: handle is live for the duration of the call.
         unsafe {
             ffi::whiteout_casc_CascStorage_fileExists_fileId_hint(
@@ -493,9 +743,17 @@ impl Storage {
         }
     }
 
-    /// @return Uncompressed file size, or std::nullopt if not found.
-    pub fn file_size(&self, casc_path: &str) -> Option<u64> {
-        let casc_path_cstr = std::ffi::CString::new(casc_path).unwrap_or_default();
+    #[deprecated(since = "0.4.0", note = "renamed to `file_exists_by_id`")]
+    pub fn file_exists_file_id_hint(&self, file_id: i32, hint: FileIdHint) -> bool {
+        self.file_exists_by_id(file_id, hint)
+    }
+
+    ///
+    /// Returns uncompressed file size, or `None` if not found.
+    pub fn file_size(&self, casc_path: impl AsRef<std::path::Path>) -> Option<u64> {
+        let casc_path_cstr =
+            std::ffi::CString::new(casc_path.as_ref().to_string_lossy().as_bytes())
+                .unwrap_or_default();
         let mut __v: u64 = 0;
         // SAFETY: `__v` is a live local, written by the
         // native side only when it returns 1.
@@ -509,8 +767,7 @@ impl Storage {
         (__has != 0).then_some(__v)
     }
 
-    /// @overload
-    pub fn file_size_file_id_hint(&self, file_id: i32, hint: FileIdHint) -> Option<u64> {
+    pub fn file_size_by_id(&self, file_id: i32, hint: FileIdHint) -> Option<u64> {
         let mut __v: u64 = 0;
         // SAFETY: `__v` is a live local, written by the
         // native side only when it returns 1.
@@ -525,7 +782,13 @@ impl Storage {
         (__has != 0).then_some(__v)
     }
 
-    /// @return All known file paths.
+    #[deprecated(since = "0.4.0", note = "renamed to `file_size_by_id`")]
+    pub fn file_size_file_id_hint(&self, file_id: i32, hint: FileIdHint) -> Option<u64> {
+        self.file_size_by_id(file_id, hint)
+    }
+
+    ///
+    /// Returns all known file paths.
     pub fn list_files(&self) -> Vec<String> {
         // SAFETY: one call materialises the list; the
         // elements are borrowed out of it and it is freed
@@ -544,7 +807,8 @@ impl Storage {
         }
     }
 
-    /// @return All entries with metadata.
+    ///
+    /// Returns all entries with metadata.
     pub fn list_entries(&self) -> Vec<FindEntry> {
         // SAFETY: one call materialises the snapshot; each
         // field is read by index and the snapshot is freed
@@ -581,7 +845,8 @@ impl Storage {
         }
     }
 
-    /// @return Total number of files in the root manifest.
+    ///
+    /// Returns total number of files in the root manifest.
     pub fn total_file_count(&self) -> Option<u32> {
         let mut __v: u32 = 0;
         // SAFETY: `__v` is a live local, written by the
@@ -591,27 +856,101 @@ impl Storage {
         (__has != 0).then_some(__v)
     }
 
+    ///
+    /// # Errors
+    ///
+    /// [`crate::Error::Native`] when it fails.
+    pub fn add_encryption_key(&mut self, key_name: u64, key_hex: &str) -> Result<(), crate::Error> {
+        #[allow(clippy::redundant_closure_call)]
+        let __raw = (|| -> bool {
+            let key_hex_cstr = std::ffi::CString::new(key_hex).unwrap_or_default();
+            // SAFETY: handle is live for the duration of the call.
+            unsafe {
+                ffi::whiteout_casc_CascStorage_addEncryptionKey(
+                    self.raw.as_ptr(),
+                    key_name,
+                    key_hex_cstr.as_ptr(),
+                ) != 0
+            }
+        })();
+        if __raw {
+            Ok(())
+        } else {
+            Err({
+                let __issues: Vec<String> = Vec::new();
+                crate::Error::Native(crate::support::failure_message(
+                    "Storage::add_encryption_key",
+                    String::new(),
+                    &__issues,
+                ))
+            })
+        }
+    }
+
     /// Import encryption keys from a formatted string (one per line).
-    pub fn import_keys_from_string(&mut self, key_list: &str) -> bool {
-        let key_list_cstr = std::ffi::CString::new(key_list).unwrap_or_default();
-        // SAFETY: handle is live for the duration of the call.
-        unsafe {
-            ffi::whiteout_casc_CascStorage_importKeysFromString(
-                self.raw.as_ptr(),
-                key_list_cstr.as_ptr(),
-            ) != 0
+    ///
+    /// # Errors
+    ///
+    /// [`crate::Error::Native`] when it fails.
+    pub fn import_keys_from_string(&mut self, key_list: &str) -> Result<(), crate::Error> {
+        #[allow(clippy::redundant_closure_call)]
+        let __raw = (|| -> bool {
+            let key_list_cstr = std::ffi::CString::new(key_list).unwrap_or_default();
+            // SAFETY: handle is live for the duration of the call.
+            unsafe {
+                ffi::whiteout_casc_CascStorage_importKeysFromString(
+                    self.raw.as_ptr(),
+                    key_list_cstr.as_ptr(),
+                ) != 0
+            }
+        })();
+        if __raw {
+            Ok(())
+        } else {
+            Err({
+                let __issues: Vec<String> = Vec::new();
+                crate::Error::Native(crate::support::failure_message(
+                    "Storage::import_keys_from_string",
+                    String::new(),
+                    &__issues,
+                ))
+            })
         }
     }
 
     /// Import encryption keys from a file.
-    pub fn import_keys_from_file(&mut self, key_file_path: &str) -> bool {
-        let key_file_path_cstr = std::ffi::CString::new(key_file_path).unwrap_or_default();
-        // SAFETY: handle is live for the duration of the call.
-        unsafe {
-            ffi::whiteout_casc_CascStorage_importKeysFromFile(
-                self.raw.as_ptr(),
-                key_file_path_cstr.as_ptr(),
-            ) != 0
+    ///
+    /// # Errors
+    ///
+    /// [`crate::Error::Native`] when it fails.
+    pub fn import_keys_from_file(
+        &mut self,
+        key_file_path: impl AsRef<std::path::Path>,
+    ) -> Result<(), crate::Error> {
+        #[allow(clippy::redundant_closure_call)]
+        let __raw = (|| -> bool {
+            let key_file_path_cstr =
+                std::ffi::CString::new(key_file_path.as_ref().to_string_lossy().as_bytes())
+                    .unwrap_or_default();
+            // SAFETY: handle is live for the duration of the call.
+            unsafe {
+                ffi::whiteout_casc_CascStorage_importKeysFromFile(
+                    self.raw.as_ptr(),
+                    key_file_path_cstr.as_ptr(),
+                ) != 0
+            }
+        })();
+        if __raw {
+            Ok(())
+        } else {
+            Err({
+                let __issues: Vec<String> = Vec::new();
+                crate::Error::Native(crate::support::failure_message(
+                    "Storage::import_keys_from_file",
+                    String::new(),
+                    &__issues,
+                ))
+            })
         }
     }
 
@@ -628,7 +967,8 @@ impl Storage {
         }
     }
 
-    /// @return The encryption key for @p keyName, or std::nullopt if not found.
+    ///
+    /// Returns the encryption key for `keyName`, or `None` if not found.
     pub fn find_encryption_key(&self, key_name: u64) -> Option<[u8; 16]> {
         let mut __v: [u8; 16] = Default::default();
         // SAFETY: `__v` is a live local of exactly the
@@ -652,12 +992,32 @@ impl Storage {
     }
 
     /// Force every deferred load (encoding, root, VFS, index files, orphan bitvector) to resolve. Idempotent.
-    pub fn prefetch(&mut self) -> bool {
-        // SAFETY: handle is live for the duration of the call.
-        unsafe { ffi::whiteout_casc_CascStorage_prefetch(self.raw.as_ptr()) != 0 }
+    ///
+    /// # Errors
+    ///
+    /// [`crate::Error::Native`] when it fails.
+    pub fn prefetch(&mut self) -> Result<(), crate::Error> {
+        #[allow(clippy::redundant_closure_call)]
+        let __raw = (|| -> bool {
+            // SAFETY: handle is live for the duration of the call.
+            unsafe { ffi::whiteout_casc_CascStorage_prefetch(self.raw.as_ptr()) != 0 }
+        })();
+        if __raw {
+            Ok(())
+        } else {
+            Err({
+                let __issues: Vec<String> = Vec::new();
+                crate::Error::Native(crate::support::failure_message(
+                    "Storage::prefetch",
+                    String::new(),
+                    &__issues,
+                ))
+            })
+        }
     }
 
-    /// @return Last error code (thread-local).
+    ///
+    /// Returns last error code (thread-local).
     pub fn last_error() -> u32 {
         // SAFETY: handle is live for the duration of the call.
         unsafe { ffi::whiteout_casc_CascStorage_lastError() }
@@ -671,6 +1031,10 @@ impl Storage {
 /// Only local-backed storages can be writable (CDN is read-only).
 pub struct StorageWritable {
     pub(crate) raw: core::ptr::NonNull<ffi::whiteout_CascStorageWritable>,
+    /// What the native object holds a pointer to (`@bind retains=`),
+    /// dropped after it.
+    #[allow(dead_code)] // held for its drop
+    pub(crate) keep: Vec<Box<dyn core::any::Any + Send>>,
 }
 
 impl Drop for StorageWritable {
@@ -685,7 +1049,10 @@ impl StorageWritable {
     /// `raw` must be a live handle this value takes ownership of.
     #[allow(dead_code)] // used by whichever methods return this type
     pub(crate) unsafe fn from_raw(raw: *mut ffi::whiteout_CascStorageWritable) -> Option<Self> {
-        core::ptr::NonNull::new(raw).map(|raw| StorageWritable { raw })
+        core::ptr::NonNull::new(raw).map(|raw| StorageWritable {
+            raw,
+            keep: Vec::new(),
+        })
     }
 }
 
@@ -702,99 +1069,228 @@ impl core::fmt::Debug for StorageWritable {
 }
 
 impl StorageWritable {
+    ///
+    /// # Errors
+    ///
+    /// [`crate::Error::Open`] when it fails.
+    pub fn open(base_path: impl AsRef<std::path::Path>) -> Result<StorageWritable, crate::Error> {
+        #[allow(clippy::redundant_closure_call)]
+        let __raw = (|| -> Option<StorageWritable> {
+            let base_path_cstr =
+                std::ffi::CString::new(base_path.as_ref().to_string_lossy().as_bytes())
+                    .unwrap_or_default();
+            // SAFETY: handle is live for the duration of the call.
+            unsafe {
+                StorageWritable::from_raw(ffi::whiteout_casc_CascStorageWritable_open(
+                    base_path_cstr.as_ptr(),
+                ))
+            }
+        })();
+        match __raw {
+            Some(v) => Ok(v),
+            None => Err({
+                let __issues: Vec<String> = Vec::new();
+                crate::Error::Open(crate::support::failure_message(
+                    "StorageWritable::open",
+                    crate::support::take_reason(),
+                    &__issues,
+                ))
+            }),
+        }
+    }
+
     /// Create a new empty storage in memory.
     ///
     /// No file is written to disk until save() is called.
     ///
-    /// @param opts Creation options (product name, version, root format). @param pool Optional WorkerPool for parallel I/O. @return A valid empty StorageWritable ready for writeFile() calls.
+    /// # Arguments
+    ///
+    /// * `opts` - Creation options (product name, version, root format).
+    /// * `pool` - Optional WorkerPool for parallel I/O.
+    ///
+    /// Returns a valid empty StorageWritable ready for writeFile() calls.
     pub fn create(
         opts: &CreateOptions,
-        pool: Option<&crate::interfaces::HostWorkerPool>,
+        pool: Option<std::sync::Arc<crate::interfaces::HostWorkerPool>>,
     ) -> Option<StorageWritable> {
-        // SAFETY: handle is live for the duration of the call.
-        unsafe {
-            StorageWritable::from_raw(ffi::whiteout_casc_CascStorageWritable_create(
-                opts.raw.as_ptr(),
-                pool.map_or(core::ptr::null_mut(), |v| v.as_ptr()),
-            ))
-        }
+        let __keep = pool.clone();
+        #[allow(clippy::redundant_closure_call)]
+        let __kept = (|| -> Option<StorageWritable> {
+            let opts_native = unsafe { opts.to_native() };
+            // SAFETY: handle is live for the call; the staged
+            // option handles are freed immediately after.
+            unsafe {
+                let __r = StorageWritable::from_raw(ffi::whiteout_casc_CascStorageWritable_create(
+                    opts_native,
+                    pool.as_ref().map_or(core::ptr::null_mut(), |v| v.as_ptr()),
+                ));
+                CreateOptions::free_native(opts_native);
+                __r
+            }
+        })();
+        __kept.map(|mut __h| {
+            if let Some(v) = __keep {
+                __h.keep.push(Box::new(v));
+            }
+            __h
+        })
     }
 
     /// Reserve a file-data-ID for a named asset.
     ///
-    /// Allocates the next available file-data-ID and associates it with @p name.  The interpretation of @p name depends on the root format:
+    /// Allocates the next available file-data-ID and associates it with `name`.  The interpretation of `name` depends on the root format:
     ///
-    /// - **WoW / WoWTvfs**: @p name is a full CASC path (e.g. `"Base\\creatures\\beast\\beast.m2"`). - **Diablo 3 / Diablo 4 / TVFS**: @p name is `"asset_name.ext"`, where the extension determines the SNO group.  A CoreTOC entry is created automatically.
+    /// - **WoW / WoWTvfs**: `name` is a full CASC path (e.g. `"Base\\creatures\\beast\\beast.m2"`). - **Diablo 3 / Diablo 4 / TVFS**: `name` is `"asset_name.ext"`, where the extension determines the SNO group.  A CoreTOC entry is created automatically.
     ///
-    /// Returns @c std::nullopt if the name already exists in the root or in a previous reservation.
+    /// Returns `std::nullopt` if the name already exists in the root or in a previous reservation.
     ///
-    /// @code auto id = storage.reserveFileId("my_beast.app"); if (id) storage.writeFile(*id, data); @endcode
-    pub fn reserve_file_id(&mut self, name: &str) -> Option<u32> {
-        let name_cstr = std::ffi::CString::new(name).unwrap_or_default();
-        let mut __v: u32 = 0;
-        // SAFETY: `__v` is a live local, written by the
-        // native side only when it returns 1.
-        let __has = unsafe {
-            ffi::whiteout_casc_CascStorageWritable_reserveFileId(
-                self.raw.as_ptr(),
-                name_cstr.as_ptr(),
-                &mut __v,
-            )
-        };
-        (__has != 0).then_some(__v)
+    /// Example:
+    /// auto id = storage.reserveFileId("my_beast.app"); if (id) storage.writeFile(*id, data);
+    ///
+    /// # Errors
+    ///
+    /// [`crate::Error::Native`] when it fails.
+    pub fn reserve_file_id(&mut self, name: &str) -> Result<u32, crate::Error> {
+        #[allow(clippy::redundant_closure_call)]
+        let __raw = (|| -> Option<u32> {
+            let name_cstr = std::ffi::CString::new(name).unwrap_or_default();
+            let mut __v: u32 = 0;
+            // SAFETY: `__v` is a live local, written by the
+            // native side only when it returns 1.
+            let __has = unsafe {
+                ffi::whiteout_casc_CascStorageWritable_reserveFileId(
+                    self.raw.as_ptr(),
+                    name_cstr.as_ptr(),
+                    &mut __v,
+                )
+            };
+            (__has != 0).then_some(__v)
+        })();
+        match __raw {
+            Some(v) => Ok(v),
+            None => Err({
+                let __issues: Vec<String> = Vec::new();
+                crate::Error::Native(crate::support::failure_message(
+                    "StorageWritable::reserve_file_id",
+                    String::new(),
+                    &__issues,
+                ))
+            }),
+        }
     }
 
     /// Write a file by path.
     ///
     /// Data is stored in an in-memory overlay until save() is called.
     ///
-    /// @param path CASC path for the new or updated file. @param data File contents. @param opts Write options (locale, content flags, compression). @return True on success.
-    pub fn write_file(&mut self, path: &str, data: &[u8], opts: &WriteOptions) -> bool {
-        let path_cstr = std::ffi::CString::new(path).unwrap_or_default();
-        let opts_native = unsafe { opts.to_native() };
-        // SAFETY: handle is live for the call; the staged
-        // option handles are freed immediately after.
-        unsafe {
-            let __r = ffi::whiteout_casc_CascStorageWritable_writeFile(
-                self.raw.as_ptr(),
-                path_cstr.as_ptr(),
-                data.as_ptr(),
-                data.len(),
-                opts_native,
-            ) != 0;
-            WriteOptions::free_native(opts_native);
-            __r
+    /// # Arguments
+    ///
+    /// * `path` - CASC path for the new or updated file.
+    /// * `data` - File contents.
+    /// * `opts` - Write options (locale, content flags, compression).
+    ///
+    /// Returns true on success.
+    ///
+    /// # Errors
+    ///
+    /// [`crate::Error::Write`] when it fails.
+    pub fn write_file(
+        &mut self,
+        path: impl AsRef<std::path::Path>,
+        data: &[u8],
+        opts: &WriteOptions,
+    ) -> Result<(), crate::Error> {
+        #[allow(clippy::redundant_closure_call)]
+        let __raw = (|| -> bool {
+            let path_cstr = std::ffi::CString::new(path.as_ref().to_string_lossy().as_bytes())
+                .unwrap_or_default();
+            let opts_native = unsafe { opts.to_native() };
+            // SAFETY: handle is live for the call; the staged
+            // option handles are freed immediately after.
+            unsafe {
+                let __r = ffi::whiteout_casc_CascStorageWritable_writeFile(
+                    self.raw.as_ptr(),
+                    path_cstr.as_ptr(),
+                    data.as_ptr(),
+                    data.len(),
+                    opts_native,
+                ) != 0;
+                WriteOptions::free_native(opts_native);
+                __r
+            }
+        })();
+        if __raw {
+            Ok(())
+        } else {
+            Err({
+                let __issues: Vec<String> = Vec::new();
+                crate::Error::Write(crate::support::failure_message(
+                    "StorageWritable::write_file",
+                    String::new(),
+                    &__issues,
+                ))
+            })
         }
     }
 
-    /// @overload Write a file by FileDataId.
+    ///
+    /// # Errors
+    ///
+    /// [`crate::Error::Write`] when it fails.
+    pub fn write_file_by_id(
+        &mut self,
+        file_id: i32,
+        data: &[u8],
+        opts: &WriteOptions,
+        hint: FileIdHint,
+    ) -> Result<(), crate::Error> {
+        #[allow(clippy::redundant_closure_call)]
+        let __raw = (|| -> bool {
+            let opts_native = unsafe { opts.to_native() };
+            // SAFETY: handle is live for the call; the staged
+            // option handles are freed immediately after.
+            unsafe {
+                let __r = ffi::whiteout_casc_CascStorageWritable_writeFile_fileId_data_opts_hint(
+                    self.raw.as_ptr(),
+                    file_id,
+                    data.as_ptr(),
+                    data.len(),
+                    opts_native,
+                    hint as i32,
+                ) != 0;
+                WriteOptions::free_native(opts_native);
+                __r
+            }
+        })();
+        if __raw {
+            Ok(())
+        } else {
+            Err({
+                let __issues: Vec<String> = Vec::new();
+                crate::Error::Write(crate::support::failure_message(
+                    "StorageWritable::write_file_by_id",
+                    String::new(),
+                    &__issues,
+                ))
+            })
+        }
+    }
+
+    #[deprecated(since = "0.4.0", note = "renamed to `write_file_by_id`")]
     pub fn write_file_file_id_data_opts_hint(
         &mut self,
         file_id: i32,
         data: &[u8],
         opts: &WriteOptions,
         hint: FileIdHint,
-    ) -> bool {
-        let opts_native = unsafe { opts.to_native() };
-        // SAFETY: handle is live for the call; the staged
-        // option handles are freed immediately after.
-        unsafe {
-            let __r = ffi::whiteout_casc_CascStorageWritable_writeFile_fileId_data_opts_hint(
-                self.raw.as_ptr(),
-                file_id,
-                data.as_ptr(),
-                data.len(),
-                opts_native,
-                hint as i32,
-            ) != 0;
-            WriteOptions::free_native(opts_native);
-            __r
-        }
+    ) -> Result<(), crate::Error> {
+        self.write_file_by_id(file_id, data, opts, hint)
     }
 
     /// Mark a file for deletion (effective on next save).
-    pub fn delete_file(&mut self, path: &str) -> bool {
-        let path_cstr = std::ffi::CString::new(path).unwrap_or_default();
+    pub fn delete_file(&mut self, path: impl AsRef<std::path::Path>) -> bool {
+        let path_cstr =
+            std::ffi::CString::new(path.as_ref().to_string_lossy().as_bytes()).unwrap_or_default();
         // SAFETY: handle is live for the duration of the call.
         unsafe {
             ffi::whiteout_casc_CascStorageWritable_deleteFile(self.raw.as_ptr(), path_cstr.as_ptr())
@@ -802,8 +1298,7 @@ impl StorageWritable {
         }
     }
 
-    /// @overload
-    pub fn delete_file_file_id_hint(&mut self, file_id: i32, hint: FileIdHint) -> bool {
+    pub fn delete_file_by_id(&mut self, file_id: i32, hint: FileIdHint) -> bool {
         // SAFETY: handle is live for the duration of the call.
         unsafe {
             ffi::whiteout_casc_CascStorageWritable_deleteFile_fileId_hint(
@@ -814,25 +1309,72 @@ impl StorageWritable {
         }
     }
 
-    /// Persist all pending changes to disk (writes to the original location).
-    pub fn save(&mut self) -> bool {
-        // SAFETY: handle is live for the duration of the call.
-        unsafe { ffi::whiteout_casc_CascStorageWritable_save(self.raw.as_ptr()) != 0 }
+    #[deprecated(since = "0.4.0", note = "renamed to `delete_file_by_id`")]
+    pub fn delete_file_file_id_hint(&mut self, file_id: i32, hint: FileIdHint) -> bool {
+        self.delete_file_by_id(file_id, hint)
     }
 
-    /// @overload Persist to a specific output path.
-    pub fn save_path(&mut self, path: &str) -> bool {
-        let path_cstr = std::ffi::CString::new(path).unwrap_or_default();
-        // SAFETY: handle is live for the duration of the call.
-        unsafe {
-            ffi::whiteout_casc_CascStorageWritable_save_path(self.raw.as_ptr(), path_cstr.as_ptr())
-                != 0
+    /// Persist all pending changes to disk (writes to the original location).
+    ///
+    /// # Errors
+    ///
+    /// [`crate::Error::Write`] when it fails.
+    pub fn save(&mut self) -> Result<(), crate::Error> {
+        #[allow(clippy::redundant_closure_call)]
+        let __raw = (|| -> bool {
+            // SAFETY: handle is live for the duration of the call.
+            unsafe { ffi::whiteout_casc_CascStorageWritable_save(self.raw.as_ptr()) != 0 }
+        })();
+        if __raw {
+            Ok(())
+        } else {
+            Err({
+                let __issues: Vec<String> = Vec::new();
+                crate::Error::Write(crate::support::failure_message(
+                    "StorageWritable::save",
+                    String::new(),
+                    &__issues,
+                ))
+            })
         }
     }
-}
 
-// Not yet bound (shape unsupported by the emitter):
-//   - Storage::open_opts (parameter shape)
+    ///
+    /// # Errors
+    ///
+    /// [`crate::Error::Write`] when it fails.
+    pub fn save_to(&mut self, path: impl AsRef<std::path::Path>) -> Result<(), crate::Error> {
+        #[allow(clippy::redundant_closure_call)]
+        let __raw = (|| -> bool {
+            let path_cstr = std::ffi::CString::new(path.as_ref().to_string_lossy().as_bytes())
+                .unwrap_or_default();
+            // SAFETY: handle is live for the duration of the call.
+            unsafe {
+                ffi::whiteout_casc_CascStorageWritable_save_path(
+                    self.raw.as_ptr(),
+                    path_cstr.as_ptr(),
+                ) != 0
+            }
+        })();
+        if __raw {
+            Ok(())
+        } else {
+            Err({
+                let __issues: Vec<String> = Vec::new();
+                crate::Error::Write(crate::support::failure_message(
+                    "StorageWritable::save_to",
+                    String::new(),
+                    &__issues,
+                ))
+            })
+        }
+    }
+
+    #[deprecated(since = "0.4.0", note = "renamed to `save_to`")]
+    pub fn save_path(&mut self, path: impl AsRef<std::path::Path>) -> Result<(), crate::Error> {
+        self.save_to(path)
+    }
+}
 
 #[doc(hidden)]
 pub mod ffi {
@@ -872,65 +1414,9 @@ pub mod ffi {
         // CreateOptions
         pub fn whiteout_casc_CascCreateOptions_new() -> *mut whiteout_CascCreateOptions;
         pub fn whiteout_casc_CascCreateOptions_delete(self_: *mut whiteout_CascCreateOptions);
-        pub fn whiteout_casc_CascCreateOptions_get_product(
-            self_: *mut whiteout_CascCreateOptions,
-        ) -> RawCString;
-        pub fn whiteout_casc_CascCreateOptions_set_product(
-            self_: *mut whiteout_CascCreateOptions,
-            value: *const core::ffi::c_char,
-        );
-        pub fn whiteout_casc_CascCreateOptions_get_version(
-            self_: *mut whiteout_CascCreateOptions,
-        ) -> RawCString;
-        pub fn whiteout_casc_CascCreateOptions_set_version(
-            self_: *mut whiteout_CascCreateOptions,
-            value: *const core::ffi::c_char,
-        );
-        pub fn whiteout_casc_CascCreateOptions_get_archiveMaxSize(
-            self_: *mut whiteout_CascCreateOptions,
-        ) -> u32;
-        pub fn whiteout_casc_CascCreateOptions_set_archiveMaxSize(
-            self_: *mut whiteout_CascCreateOptions,
-            value: u32,
-        );
-        pub fn whiteout_casc_CascCreateOptions_get_blteFrameSize(
-            self_: *mut whiteout_CascCreateOptions,
-        ) -> u32;
-        pub fn whiteout_casc_CascCreateOptions_set_blteFrameSize(
-            self_: *mut whiteout_CascCreateOptions,
-            value: u32,
-        );
-        pub fn whiteout_casc_CascCreateOptions_get_rootFormat(
-            self_: *mut whiteout_CascCreateOptions,
-        ) -> i32;
-        pub fn whiteout_casc_CascCreateOptions_set_rootFormat(
-            self_: *mut whiteout_CascCreateOptions,
-            value: i32,
-        );
         // WriteOptions
         pub fn whiteout_casc_CascWriteOptions_new() -> *mut whiteout_CascWriteOptions;
         pub fn whiteout_casc_CascWriteOptions_delete(self_: *mut whiteout_CascWriteOptions);
-        pub fn whiteout_casc_CascWriteOptions_get_localeFlags(
-            self_: *mut whiteout_CascWriteOptions,
-        ) -> u32;
-        pub fn whiteout_casc_CascWriteOptions_set_localeFlags(
-            self_: *mut whiteout_CascWriteOptions,
-            value: u32,
-        );
-        pub fn whiteout_casc_CascWriteOptions_get_contentFlags(
-            self_: *mut whiteout_CascWriteOptions,
-        ) -> u32;
-        pub fn whiteout_casc_CascWriteOptions_set_contentFlags(
-            self_: *mut whiteout_CascWriteOptions,
-            value: u32,
-        );
-        pub fn whiteout_casc_CascWriteOptions_get_compress(
-            self_: *mut whiteout_CascWriteOptions,
-        ) -> i32;
-        pub fn whiteout_casc_CascWriteOptions_set_compress(
-            self_: *mut whiteout_CascWriteOptions,
-            value: i32,
-        );
         // Storage
         pub fn whiteout_casc_CascStorage_delete(self_: *mut whiteout_CascStorage);
         pub fn whiteout_casc_CascStorage_open(
@@ -1033,6 +1519,11 @@ pub mod ffi {
             self_: *mut whiteout_CascStorage,
             out_value: *mut u32,
         ) -> i32;
+        pub fn whiteout_casc_CascStorage_addEncryptionKey(
+            self_: *mut whiteout_CascStorage,
+            key_name: u64,
+            key_hex: *const core::ffi::c_char,
+        ) -> i32;
         pub fn whiteout_casc_CascStorage_importKeysFromString(
             self_: *mut whiteout_CascStorage,
             key_list: *const core::ffi::c_char,
@@ -1055,6 +1546,9 @@ pub mod ffi {
         pub fn whiteout_casc_CascStorage_lastError() -> u32;
         // StorageWritable
         pub fn whiteout_casc_CascStorageWritable_delete(self_: *mut whiteout_CascStorageWritable);
+        pub fn whiteout_casc_CascStorageWritable_open(
+            base_path: *const core::ffi::c_char,
+        ) -> *mut whiteout_CascStorageWritable;
         pub fn whiteout_casc_CascStorageWritable_create(
             opts: *mut whiteout_CascCreateOptions,
             pool: *mut core::ffi::c_void,
@@ -1095,5 +1589,61 @@ pub mod ffi {
             self_: *mut whiteout_CascStorageWritable,
             path: *const core::ffi::c_char,
         ) -> i32;
+        pub fn whiteout_casc_CascCreateOptions_get_archiveMaxSize(
+            a0: *mut whiteout_CascCreateOptions,
+        ) -> u32;
+        pub fn whiteout_casc_CascCreateOptions_get_blteFrameSize(
+            a0: *mut whiteout_CascCreateOptions,
+        ) -> u32;
+        pub fn whiteout_casc_CascCreateOptions_get_product(
+            a0: *mut whiteout_CascCreateOptions,
+        ) -> RawCString;
+        pub fn whiteout_casc_CascCreateOptions_get_rootFormat(
+            a0: *mut whiteout_CascCreateOptions,
+        ) -> i32;
+        pub fn whiteout_casc_CascCreateOptions_get_version(
+            a0: *mut whiteout_CascCreateOptions,
+        ) -> RawCString;
+        pub fn whiteout_casc_CascCreateOptions_set_archiveMaxSize(
+            a0: *mut whiteout_CascCreateOptions,
+            a1: u32,
+        );
+        pub fn whiteout_casc_CascCreateOptions_set_blteFrameSize(
+            a0: *mut whiteout_CascCreateOptions,
+            a1: u32,
+        );
+        pub fn whiteout_casc_CascCreateOptions_set_product(
+            a0: *mut whiteout_CascCreateOptions,
+            a1: *const core::ffi::c_char,
+        );
+        pub fn whiteout_casc_CascCreateOptions_set_rootFormat(
+            a0: *mut whiteout_CascCreateOptions,
+            a1: i32,
+        );
+        pub fn whiteout_casc_CascCreateOptions_set_version(
+            a0: *mut whiteout_CascCreateOptions,
+            a1: *const core::ffi::c_char,
+        );
+        pub fn whiteout_casc_CascWriteOptions_get_compress(
+            a0: *mut whiteout_CascWriteOptions,
+        ) -> i32;
+        pub fn whiteout_casc_CascWriteOptions_get_contentFlags(
+            a0: *mut whiteout_CascWriteOptions,
+        ) -> u32;
+        pub fn whiteout_casc_CascWriteOptions_get_localeFlags(
+            a0: *mut whiteout_CascWriteOptions,
+        ) -> u32;
+        pub fn whiteout_casc_CascWriteOptions_set_compress(
+            a0: *mut whiteout_CascWriteOptions,
+            a1: i32,
+        );
+        pub fn whiteout_casc_CascWriteOptions_set_contentFlags(
+            a0: *mut whiteout_CascWriteOptions,
+            a1: u32,
+        );
+        pub fn whiteout_casc_CascWriteOptions_set_localeFlags(
+            a0: *mut whiteout_CascWriteOptions,
+            a1: u32,
+        );
     }
 }

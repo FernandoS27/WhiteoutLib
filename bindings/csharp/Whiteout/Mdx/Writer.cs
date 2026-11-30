@@ -8,7 +8,17 @@ using Whiteout.Mdx.Internal;
 
 namespace Whiteout.Mdx;
 
-/// <summary>Writer for MDX/MDL model files</summary>
+/// <summary>
+/// Writer for MDX/MDL model files
+///
+/// The Writer takes a Model structure and writes it to disk in binary MDX format or text MDL format. It automatically handles chunk serialization and size calculation for MDX, and text formatting for MDL.
+///
+/// The format is selected either by file extension (.mdl → text, .mdx → binary) or by an explicit MDLXFormat parameter.
+///
+/// What is written is the model made loadable (`makeLoadable`): a model built by hand, converted, or read from a file another tool wrote can hold what Warcraft III fails a whole model on, and no route to a file should be able to skip the check. The caller's model is never changed -- the repairs are made on a copy -- and `lastReport` says what they were. `setRepairs(false)` writes the model exactly as given, for a tool that is after the bytes.
+///
+/// Uses the PImpl (Pointer to Implementation) idiom to hide implementation details.
+/// </summary>
 public sealed class Writer : WhiteoutHandle
 {
     public Writer() : base(NativeMethods.whiteout_mdx_MdxWriter_new()) { }
@@ -21,18 +31,55 @@ public sealed class Writer : WhiteoutHandle
         return true;
     }
 
-    /// <summary>Write a model file to disk</summary>
-    public void Write(string filePath, Model mdlx, MdlFormat mdlFormat)
+    /// <summary>
+    /// Write a model file to disk
+    ///
+    /// The format is detected from the file extension: `.mdl` for text MDL format, `.mdx` (or any other extension) for binary MDX format.
+    /// </summary>
+    /// <param name="filePath">Path where the file should be written</param>
+    /// <param name="mdlx">Model data to write</param>
+    /// <param name="mdlFormat">MDL text dialect (only used when writing .mdl); defaults to WarcraftIII (engine-faithful).</param>
+    /// <returns>False when the file could not be opened or written</returns>
+    /// <exception cref="global::Whiteout.WhiteoutException">When the call fails.</exception>
+    public void Write(string filePath, Model mdlx, MdlFormat mdlFormat = MdlFormat.WarcraftIII)
     {
-        NativeMethods.whiteout_mdx_MdxWriter_write(DangerousGet(), filePath, mdlx.DangerousGet(), (int)mdlFormat);
+        var __result = Write__Raw(filePath, mdlx, mdlFormat);
+        if (!__result) throw global::Whiteout.WhiteoutException.Failure("write", "Writer.Write", null, null);
+    }
+
+    private bool Write__Raw(string filePath, Model mdlx, MdlFormat mdlFormat = MdlFormat.WarcraftIII)
+    {
+        var __mdlx = mdlx.ToNative();
+        try
+        {
+            return NativeMethods.whiteout_mdx_MdxWriter_write(DangerousGet(), filePath, __mdlx, (int)mdlFormat) != 0;
+        }
+        finally
+        {
+            global::Whiteout.Mdx.Model.FreeNative(__mdlx);
+        }
     }
 
 
-    /// <summary>Write a model to a byte buffer @param mdx       Model data to write @param format    Output format (MDX binary or MDL text, defaults to MDX) @param mdlFormat MDL text dialect (only used when format == MDL); defaults to WarcraftIII (engine-faithful). @return Vector containing the binary MDX data or UTF-8 MDL text</summary>
-    public byte[] WriteMdxFormatMdlFormat(Model mdx, MDLXFormat format, MdlFormat mdlFormat)
+    /// <summary>
+    /// Write a model to a byte buffer
+    /// </summary>
+    /// <param name="mdx">Model data to write</param>
+    /// <param name="format">Output format (MDX binary or MDL text, defaults to MDX)</param>
+    /// <param name="mdlFormat">MDL text dialect (only used when format == MDL); defaults to WarcraftIII (engine-faithful).</param>
+    /// <returns>Vector containing the binary MDX data or UTF-8 MDL text</returns>
+    public byte[] Write(Model mdx, MDLXFormat format = MDLXFormat.MDX, MdlFormat mdlFormat = MdlFormat.WarcraftIII)
     {
-        var __b = NativeMethods.whiteout_mdx_MdxWriter_write_mdx_format_mdlFormat(DangerousGet(), mdx.DangerousGet(), (int)format, (int)mdlFormat);
-        return __b.ToManagedArray();
+        var __mdx = mdx.ToNative();
+        try
+        {
+            var __b = NativeMethods.whiteout_mdx_MdxWriter_write_mdx_format_mdlFormat(DangerousGet(), __mdx, (int)format, (int)mdlFormat);
+            return __b.ToManagedArray();
+        }
+        finally
+        {
+            global::Whiteout.Mdx.Model.FreeNative(__mdx);
+        }
     }
 
 }

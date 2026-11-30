@@ -47,7 +47,8 @@ from .ir import (
     BindClass, BindEnum, BindField, BindMethod, BindMethodParam, BindModule,
     TypeKind, TypeRef,
 )
-from .parser import _short_name
+from .parser import _short_name, is_flat_array, _PRIMITIVE_JS_NAME
+from . import support
 
 
 # ── Shared math types ─────────────────────────────────────────────────────
@@ -521,12 +522,18 @@ def emit_header(module: BindModule) -> str:
         buf.write('/* \u2500\u2500 Owned handle lists '
                   '\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */\n\n')
         for elem in _lists:
-            lh = _c_handle_name(elem)
+            lh = _list_name(elem)
+            flat = _list_flat(elem)
             buf.write(f'typedef struct whiteout_{lh}List whiteout_{lh}List;\n')
             buf.write(f'size_t {prefix}_{lh}List_size(const whiteout_{lh}List* self);\n')
-            buf.write('/* Borrowed element; valid until the list is destroyed. */\n')
-            buf.write(f'struct whiteout_{lh}* {prefix}_{lh}List_at'
-                      f'(whiteout_{lh}List* self, size_t index);\n')
+            if _flat_array_parts(elem) is None:
+                buf.write('/* Borrowed element; valid until the list is destroyed. */\n')
+                buf.write(f'struct whiteout_{lh}* {prefix}_{lh}List_at'
+                          f'(whiteout_{lh}List* self, size_t index);\n')
+            if flat is not None:
+                buf.write(f'/* All {flat[1]} scalars of every element, packed; valid until '
+                          f'the list is destroyed. */\n')
+                buf.write(f'const {flat[0]}* {prefix}_{lh}List_data(const whiteout_{lh}List* self);\n')
             buf.write(f'void {prefix}_{lh}List_delete(whiteout_{lh}List* self);\n')
         buf.write('\n')
 
@@ -606,6 +613,8 @@ def _emit_class_header(buf: StringIO, c: BindClass, prefix: str,
 
     for m in c.methods:
         if not _is_method_supported(m, module):
+            support.skip(module, 'c', 'method', f'{c.cpp_qualifier}.{m.name}',
+                         _method_skip_reason(m, module))
             continue
         if _is_vector_string_return(m):
             _emit_vector_string_decls(buf, m, c, prefix)
@@ -687,7 +696,7 @@ def _c_return_type(m: BindMethod, module: BindModule) -> str:
         return 'int32_t'   # has-value flag; the value goes to an out-param
     _list_elem = _handle_list_return(m, module)
     if _list_elem is not None:
-        return f'struct whiteout_{_c_handle_name(_list_elem)}List*'
+        return f'struct whiteout_{_list_name(_list_elem)}List*'
     return _c_type(ret, module)
 
 
@@ -714,20 +723,22 @@ def _is_field_supported(f: BindField, module: BindModule,
     if t.kind == TypeKind.UNKNOWN:
         # E.g. Track<T> shows up here when classify_type didn't recognise it.
         return False
+    if t.kind == TypeKind.OPTIONAL:
+        return _optional_field_kind(t, known) is not None
     if t.kind == TypeKind.ARRAY:
         inner = t.element
         if inner.kind in (TypeKind.PRIMITIVE, TypeKind.ENUM):
             return True
         if inner.kind == TypeKind.NESTED:
             return _c_handle_name(inner.cpp_text) in known
-        return False
+        return _is_array2(t)
     if t.kind == TypeKind.VECTOR:
         inner = t.element
-        if inner.kind in (TypeKind.PRIMITIVE, TypeKind.ENUM):
+        if inner.kind in (TypeKind.PRIMITIVE, TypeKind.ENUM, TypeKind.STRING):
             return True
         if inner.kind == TypeKind.NESTED:
             return _c_handle_name(inner.cpp_text) in known
-        return False
+        return is_flat_array(inner)
     if t.kind == TypeKind.NESTED_VEC:
         # vector<vector<T>> — supported when the inner element is a
         # type the bulk-flat machinery can transfer (primitives, enums,
@@ -740,6 +751,38 @@ def _is_field_supported(f: BindField, module: BindModule,
                     or _c_handle_name(inner.cpp_text) in known)
         return False
     return False
+
+
+def _is_array2(t: TypeRef) -> bool:
+    """`std::array<std::array<T, N>, M>` of a scalar: read and written one
+    scalar at a time by (row, column)."""
+    inner = t.element
+    return (t.kind == TypeKind.ARRAY and inner is not None and inner.kind == TypeKind.ARRAY
+            and inner.element is not None and inner.element.kind == TypeKind.PRIMITIVE)
+
+
+def _scalar_read(t: TypeRef, expr: str) -> str:
+    """`expr` as the C scalar: a `TypeRef.wrapper` type through to_float()."""
+    return f'{expr}.to_float()' if t.wrapper else expr
+
+
+def _scalar_write(t: TypeRef, value: str) -> str:
+    return f'{t.wrapper}::from_float({value})' if t.wrapper else value
+
+
+def _optional_field_kind(t: TypeRef, known: set[str]) -> str | None:
+    """`std::optional<T>` fields: 'handle' for a bound class T, 'scalar' for
+    a primitive or enum, else None. Each gets has/get/set/reset; a handle's
+    get is a borrowed pointer (NULL when empty) and set(NULL) clears it."""
+    e = t.element
+    if e is None:
+        return None
+    if e.kind == TypeKind.NESTED and _c_handle_name(e.cpp_text) in known:
+        return 'handle'
+    if e.kind == TypeKind.ENUM or (e.kind == TypeKind.PRIMITIVE
+                                   and _C_PRIMITIVE.get(_short_name(e.cpp_text))):
+        return 'scalar'
+    return None
 
 
 def _field_cpp_qual(f: BindField, cls_cpp_qual: str) -> str:
@@ -756,6 +799,8 @@ def _emit_field_decls(buf: StringIO, c: BindClass, prefix: str,
 
     for f in c.fields:
         if not _is_field_supported(f, module, known):
+            support.skip(module, 'c', 'field', f'{c.cpp_qualifier}.{f.name}',
+                         f'no C accessor for {f.type.cpp_text}')
             continue
         t = f.type
         if f.doc:
@@ -776,6 +821,28 @@ def _emit_field_decls(buf: StringIO, c: BindClass, prefix: str,
             inner = _resolve_handle_short(t.cpp_text, module)
             buf.write(f'whiteout_{inner}* {prefix}_{short}_get_{f.name}({cls_t} self);\n')
             buf.write(f'void {prefix}_{short}_set_{f.name}({cls_t} self, const whiteout_{inner}* value);\n')
+        elif t.kind == TypeKind.OPTIONAL:
+            buf.write(f'int32_t {prefix}_{short}_has_{f.name}({cls_t_const} self);\n')
+            if _optional_field_kind(t, known) == 'handle':
+                inner = _resolve_handle_short(t.element.cpp_text, module)
+                buf.write(f'/* Borrowed; NULL when empty. */\n')
+                buf.write(f'whiteout_{inner}* {prefix}_{short}_get_{f.name}({cls_t} self);\n')
+                buf.write(f'/* Copies `value` in; NULL empties it. */\n')
+                buf.write(f'void {prefix}_{short}_set_{f.name}({cls_t} self, const whiteout_{inner}* value);\n')
+            else:
+                ct = _field_elem_c_type(t.element, module)
+                buf.write(f'/* 0 when empty. */\n')
+                buf.write(f'{ct} {prefix}_{short}_get_{f.name}({cls_t_const} self);\n')
+                buf.write(f'void {prefix}_{short}_set_{f.name}({cls_t} self, {ct} value);\n')
+            buf.write(f'void {prefix}_{short}_reset_{f.name}({cls_t} self);\n')
+        elif _is_array2(t):
+            elem_c = _field_elem_c_type(t.element.element, module)
+            buf.write(f'size_t {prefix}_{short}_{f.name}_size(void);\n')
+            buf.write(f'size_t {prefix}_{short}_{f.name}_inner_size(void);\n')
+            buf.write(f'{elem_c} {prefix}_{short}_get_{f.name}_at({cls_t_const} self, '
+                      'size_t index, size_t inner);\n')
+            buf.write(f'void {prefix}_{short}_set_{f.name}_at({cls_t} self, size_t index, '
+                      f'size_t inner, {elem_c} value);\n')
         elif t.kind == TypeKind.ARRAY:
             inner = t.element
             elem_c = _field_elem_c_type(inner, module)
@@ -791,6 +858,12 @@ def _emit_field_decls(buf: StringIO, c: BindClass, prefix: str,
                 comp = _bulk_component_c_type(inner)
                 buf.write(f'const {comp}* {prefix}_{short}_get_{f.name}_data({cls_t_const} self);\n')
                 buf.write(f'void {prefix}_{short}_assign_{f.name}({cls_t} self, const {comp}* data, size_t count);\n')
+            elif inner.kind == TypeKind.STRING:
+                buf.write(f'whiteout_CString {prefix}_{short}_get_{f.name}_at({cls_t_const} self, size_t index);\n')
+                buf.write(f'void {prefix}_{short}_set_{f.name}_at({cls_t} self, size_t index, const char* value);\n')
+            elif inner.kind == TypeKind.PRIMITIVE and inner.wrapper:
+                buf.write(f'float {prefix}_{short}_get_{f.name}_at({cls_t_const} self, size_t index);\n')
+                buf.write(f'void {prefix}_{short}_set_{f.name}_at({cls_t} self, size_t index, float value);\n')
             elif inner.kind == TypeKind.NESTED:
                 elem_c = _field_elem_c_type(inner, module)
                 buf.write(f'{elem_c} {prefix}_{short}_get_{f.name}_at({cls_t} self, size_t index);\n')
@@ -840,6 +913,8 @@ _BULK_MATH_COMPONENTS = {
 
 def _is_bulk_flat_inner(t: TypeRef) -> bool:
     if t.kind == TypeKind.PRIMITIVE:
+        if t.wrapper:
+            return False   # a float to callers, an integer in memory
         return _short_name(t.cpp_text) in (
             'u8', 'u16', 'u32', 'u64', 'i8', 'i16', 'i32', 'i64',
             'f32', 'f64',
@@ -848,11 +923,16 @@ def _is_bulk_flat_inner(t: TypeRef) -> bool:
         return True
     if t.kind == TypeKind.NESTED:
         return _c_handle_name(t.cpp_text) in _BULK_MATH_COMPONENTS
+    # std::array<scalar, N>: one run of N scalars per element.
+    if is_flat_array(t):
+        return _is_bulk_flat_inner(t.element)
     return False
 
 
 def _bulk_component_c_type(t: TypeRef) -> str:
     """C scalar type for each component of a bulk-flat inner."""
+    if t.kind == TypeKind.ARRAY:
+        return _bulk_component_c_type(t.element)
     if t.kind == TypeKind.PRIMITIVE:
         return _C_PRIMITIVE.get(_short_name(t.cpp_text), 'int32_t')
     if t.kind == TypeKind.ENUM:
@@ -863,6 +943,8 @@ def _bulk_component_c_type(t: TypeRef) -> str:
 def _bulk_components(t: TypeRef) -> int:
     if t.kind in (TypeKind.PRIMITIVE, TypeKind.ENUM):
         return 1
+    if t.kind == TypeKind.ARRAY:
+        return t.array_size
     return _BULK_MATH_COMPONENTS[_c_handle_name(t.cpp_text)]
 
 
@@ -885,13 +967,25 @@ def _emit_field_defs(buf: StringIO, c: BindClass, cls_cpp_qual: str,
         target_mut   = _field_cpp_target(f, cls_cpp_qual, is_const=False)
         target_const = _field_cpp_target(f, cls_cpp_qual, is_const=True)
 
-        if t.kind == TypeKind.PRIMITIVE:
-            ct = _C_PRIMITIVE.get(_short_name(t.cpp_text), 'int32_t')
+        if f.accessors:
+            # A private value behind methods (ModuleConfig.properties).
+            getter, setter = f.accessors
+            ct = (_C_PRIMITIVE.get(_short_name(t.cpp_text), 'int32_t')
+                  if t.kind == TypeKind.PRIMITIVE else 'int32_t')
+            obj = f'reinterpret_cast<{{}}{cls_cpp_qual}*>(self)'
             buf.write(f'{ct} {prefix}_{short}_get_{f.name}({cls_t_const} self) {{\n')
-            buf.write(f'    return {target_const};\n')
+            buf.write(f'    return static_cast<{ct}>({obj.format("const ")}->{getter}());\n')
             buf.write('}\n\n')
             buf.write(f'void {prefix}_{short}_set_{f.name}({cls_t} self, {ct} value) {{\n')
-            buf.write(f'    {target_mut} = value;\n')
+            buf.write(f'    {obj.format("")}->{setter}(value);\n')
+            buf.write('}\n\n')
+        elif t.kind == TypeKind.PRIMITIVE:
+            ct = _C_PRIMITIVE.get(_short_name(t.cpp_text), 'int32_t')
+            buf.write(f'{ct} {prefix}_{short}_get_{f.name}({cls_t_const} self) {{\n')
+            buf.write(f'    return {_scalar_read(t, target_const)};\n')
+            buf.write('}\n\n')
+            buf.write(f'void {prefix}_{short}_set_{f.name}({cls_t} self, {ct} value) {{\n')
+            buf.write(f'    {target_mut} = {_scalar_write(t, "value")};\n')
             buf.write('}\n\n')
         elif t.kind == TypeKind.ENUM:
             # Inherited enum fields on template instantiations sometimes
@@ -924,6 +1018,50 @@ def _emit_field_defs(buf: StringIO, c: BindClass, cls_cpp_qual: str,
             buf.write(f'void {prefix}_{short}_set_{f.name}({cls_t} self, const whiteout_{inner_short}* value) {{\n')
             buf.write(f'    {target_mut} = *reinterpret_cast<const {t.cpp_text}*>(value);\n')
             buf.write('}\n\n')
+        elif t.kind == TypeKind.OPTIONAL:
+            e = t.element
+            buf.write(f'int32_t {prefix}_{short}_has_{f.name}({cls_t_const} self) {{\n')
+            buf.write(f'    return {target_const}.has_value() ? 1 : 0;\n')
+            buf.write('}\n\n')
+            if _optional_field_kind(t, known) == 'handle':
+                inner_short = _resolve_handle_short(e.cpp_text, module)
+                buf.write(f'whiteout_{inner_short}* {prefix}_{short}_get_{f.name}({cls_t} self) {{\n')
+                buf.write(f'    auto& __o = {target_mut};\n')
+                buf.write(f'    return __o ? reinterpret_cast<whiteout_{inner_short}*>(&*__o) : nullptr;\n')
+                buf.write('}\n\n')
+                buf.write(f'void {prefix}_{short}_set_{f.name}({cls_t} self, const whiteout_{inner_short}* value) {{\n')
+                buf.write(f'    auto& __o = {target_mut};\n')
+                buf.write('    if (value) __o = *reinterpret_cast<const ' + e.cpp_text + '*>(value);\n')
+                buf.write('    else __o.reset();\n')
+                buf.write('}\n\n')
+            else:
+                ct = _field_elem_c_type(e, module)
+                cpp = e.cpp_text
+                if e.kind == TypeKind.ENUM and '::' not in cpp and module.cpp_namespace:
+                    cpp = f'{module.cpp_namespace}::{cpp}'
+                buf.write(f'{ct} {prefix}_{short}_get_{f.name}({cls_t_const} self) {{\n')
+                buf.write(f'    const auto& __o = {target_const};\n')
+                buf.write(f'    return __o ? static_cast<{ct}>(*__o) : {ct}{{}};\n')
+                buf.write('}\n\n')
+                buf.write(f'void {prefix}_{short}_set_{f.name}({cls_t} self, {ct} value) {{\n')
+                buf.write(f'    {target_mut} = static_cast<{cpp}>(value);\n')
+                buf.write('}\n\n')
+            buf.write(f'void {prefix}_{short}_reset_{f.name}({cls_t} self) {{\n')
+            buf.write(f'    {target_mut}.reset();\n')
+            buf.write('}\n\n')
+        elif _is_array2(t):
+            el = t.element.element
+            elem_c = _field_elem_c_type(el, module)
+            buf.write(f'size_t {prefix}_{short}_{f.name}_size(void) {{\n'
+                      f'    return {t.array_size or 0};\n}}\n\n')
+            buf.write(f'size_t {prefix}_{short}_{f.name}_inner_size(void) {{\n'
+                      f'    return {t.element.array_size or 0};\n}}\n\n')
+            buf.write(f'{elem_c} {prefix}_{short}_get_{f.name}_at({cls_t_const} self, '
+                      'size_t index, size_t inner) {\n'
+                      f'    return {_scalar_read(el, target_const + "[index][inner]")};\n}}\n\n')
+            buf.write(f'void {prefix}_{short}_set_{f.name}_at({cls_t} self, size_t index, '
+                      f'size_t inner, {elem_c} value) {{\n'
+                      f'    {target_mut}[index][inner] = {_scalar_write(el, "value")};\n}}\n\n')
         elif t.kind == TypeKind.ARRAY:
             inner = t.element
             elem_c = _field_elem_c_type(inner, module)
@@ -933,10 +1071,10 @@ def _emit_field_defs(buf: StringIO, c: BindClass, cls_cpp_qual: str,
             buf.write('}\n\n')
             if inner.kind == TypeKind.PRIMITIVE:
                 buf.write(f'{elem_c} {prefix}_{short}_get_{f.name}_at({cls_t_const} self, size_t index) {{\n')
-                buf.write(f'    return {target_const}[index];\n')
+                buf.write(f'    return {_scalar_read(inner, target_const + "[index]")};\n')
                 buf.write('}\n\n')
                 buf.write(f'void {prefix}_{short}_set_{f.name}_at({cls_t} self, size_t index, {elem_c} value) {{\n')
-                buf.write(f'    {target_mut}[index] = value;\n')
+                buf.write(f'    {target_mut}[index] = {_scalar_write(inner, "value")};\n')
                 buf.write('}\n\n')
             elif inner.kind == TypeKind.ENUM:
                 buf.write(f'{elem_c} {prefix}_{short}_get_{f.name}_at({cls_t_const} self, size_t index) {{\n')
@@ -977,6 +1115,29 @@ def _emit_field_defs(buf: StringIO, c: BindClass, cls_cpp_qual: str,
                 else:
                     buf.write('    __v.resize(count);\n')
                     buf.write(f'    if (count) std::memcpy(__v.data(), data, count * sizeof({inner.cpp_text}));\n')
+                buf.write('}\n\n')
+            elif inner.kind == TypeKind.STRING:
+                # An owned copy, as a string field's getter hands back; out of
+                # range reads as empty and writes nothing.
+                buf.write(f'whiteout_CString {prefix}_{short}_get_{f.name}_at({cls_t_const} self, size_t index) {{\n')
+                buf.write(f'    const auto& __v = {target_const};\n')
+                buf.write('    if (index >= __v.size()) return emptyCString();\n')
+                buf.write('    auto* __owned = new std::string(__v[index]);\n')
+                buf.write('    return whiteout_CString{ __owned->c_str(), __owned->size(), __owned };\n')
+                buf.write('}\n\n')
+                buf.write(f'void {prefix}_{short}_set_{f.name}_at({cls_t} self, size_t index, const char* value) {{\n')
+                buf.write(f'    auto& __v = {target_mut};\n')
+                buf.write('    if (index < __v.size()) __v[index] = value ? value : "";\n')
+                buf.write('}\n\n')
+            elif inner.kind == TypeKind.PRIMITIVE and inner.wrapper:
+                # Element by element: the floats are not what is in memory.
+                buf.write(f'float {prefix}_{short}_get_{f.name}_at({cls_t_const} self, size_t index) {{\n')
+                buf.write(f'    const auto& __v = {target_const};\n')
+                buf.write(f'    return index < __v.size() ? {_scalar_read(inner, "__v[index]")} : 0.0f;\n')
+                buf.write('}\n\n')
+                buf.write(f'void {prefix}_{short}_set_{f.name}_at({cls_t} self, size_t index, float value) {{\n')
+                buf.write(f'    auto& __v = {target_mut};\n')
+                buf.write(f'    if (index < __v.size()) __v[index] = {_scalar_write(inner, "value")};\n')
                 buf.write('}\n\n')
             elif inner.kind == TypeKind.NESTED:
                 elem_c = _field_elem_c_type(inner, module)
@@ -1063,6 +1224,11 @@ def _is_return_supported(ret: TypeRef, module: BindModule) -> bool:
     if ret.kind == TypeKind.VECTOR:
         if _short_name(ret.element.cpp_text) in ('u8', 'unsigned char'):
             return True
+        # Owned lists with a packed `_data` view (see `_list_flat`).
+        if is_flat_array(ret.element) or (
+                ret.element.kind in (TypeKind.NESTED, TypeKind.UNKNOWN)
+                and _c_handle_name(ret.element.cpp_text) in _BULK_MATH_COMPONENTS):
+            return True
         if (ret.element.kind in (TypeKind.NESTED, TypeKind.UNKNOWN)
                 and not ret.element.cpp_text.startswith('std::')
                 and _c_handle_name(ret.element.cpp_text)
@@ -1121,10 +1287,15 @@ def _handle_list_return(m: BindMethod, module: BindModule) -> str | None:
     if r.kind != TypeKind.VECTOR or r.element is None:
         return None
     elem = r.element
+    if is_flat_array(elem):
+        return elem.cpp_text
     if elem.kind not in (TypeKind.NESTED, TypeKind.UNKNOWN):
         return None
     if elem.cpp_text.startswith('std::'):
         return None
+    # Math types are common to every module, bound or not here.
+    if _c_handle_name(elem.cpp_text) in _BULK_MATH_COMPONENTS:
+        return elem.cpp_text
     if _c_handle_name(elem.cpp_text) not in _known_class_short_names(module):
         return None
     # `@bind record` elements have no handle to hand out — they go through
@@ -1133,6 +1304,45 @@ def _handle_list_return(m: BindMethod, module: BindModule) -> str | None:
     if _find_record_class(module, elem.cpp_text) is not None:
         return None
     return elem.cpp_text
+
+
+def _flat_array_parts(elem: str) -> tuple[str, int] | None:
+    """`std::array<scalar, N>` -> (scalar short name, N)."""
+    m = _ARRAY_RE.fullmatch(elem.strip())
+    if not m:
+        return None
+    short = _short_name(m.group(1))
+    if _C_PRIMITIVE.get(short) is None or short in ('bool', 'char'):
+        return None
+    return short, int(m.group(2))
+
+
+def _list_name(elem: str) -> str:
+    """The `<Name>` of the `whiteout_<Name>List` an owned list of `elem` is."""
+    arr = _flat_array_parts(elem)
+    if arr is not None:
+        return f'{_PRIMITIVE_JS_NAME[arr[0]]}x{arr[1]}'
+    return _c_handle_name(elem)
+
+
+def _list_flat(elem: str) -> tuple[str, int] | None:
+    """(C scalar, scalars per element) of a list with a packed `_data` view:
+    math values, and `std::array<scalar, N>` (which has no `_at`)."""
+    arr = _flat_array_parts(elem)
+    if arr is not None:
+        return _C_PRIMITIVE[arr[0]], arr[1]
+    lh = _c_handle_name(elem)
+    if lh in _BULK_MATH_COMPONENTS:
+        return 'float', _BULK_MATH_COMPONENTS[lh]
+    return None
+
+
+def _list_cpp_elem(elem: str) -> str:
+    """The element as the generated C++ spells it (outside any namespace)."""
+    arr = _flat_array_parts(elem)
+    if arr is not None:
+        return f'std::array<{_C_PRIMITIVE[arr[0]]}, {arr[1]}>'
+    return elem
 
 
 def _handle_list_types(module: BindModule) -> list[str]:
@@ -1444,6 +1654,14 @@ def _is_method_supported(m: BindMethod, module: BindModule) -> bool:
     return all(_is_param_supported(p, module) for p in m.params)
 
 
+def _method_skip_reason(m: BindMethod, module: BindModule) -> str:
+    """Why `_is_method_supported` said no."""
+    if not _is_return_supported(m.return_type, module):
+        return f'no C lowering for the return type {m.return_type.cpp_text}'
+    bad = next(p for p in m.params if not _is_param_supported(p, module))
+    return f'no C lowering for parameter {bad.name} ({bad.type.cpp_text})'
+
+
 # ── Source emission ───────────────────────────────────────────────────────
 
 _PRIMITIVES_PASSTHRU = {'float', 'int', 'bool', 'size_t', 'void'}
@@ -1572,6 +1790,11 @@ typedef struct {
 
 void whiteout_CString_free(whiteout_CString str);
 
+/* Why the last failing call on this thread failed, when the C++ overload it
+ * calls gave a reason (an empty string otherwise). Taking it clears it.
+ * Free via `whiteout_CString_free`. */
+whiteout_CString whiteout_take_reason(void);
+
 /* ── Shared math types ────────────────────────────────────────────── */
 /* These types are auto-bound in every model module's IR; we emit them
  * once here so the matching accessor symbols live in a single TU. */
@@ -1626,10 +1849,25 @@ def emit_common() -> str:
 
 #include <cstdint>
 #include <string>
+#include <utility>
 #include <vector>
 #include <whiteout/vector_types.h>
 
+namespace whiteout_c {
+// The slot `whiteout_take_reason` reads, one per calling thread. A module's
+// function whose C++ call has an error overload fills it.
+std::string& reason() {
+    static thread_local std::string text;
+    return text;
+}
+} // namespace whiteout_c
+
 extern "C" {
+
+whiteout_CString whiteout_take_reason(void) {
+    auto* owned = new std::string(std::exchange(whiteout_c::reason(), std::string()));
+    return { owned->c_str(), owned->size(), owned };
+}
 
 void whiteout_Bytes_free(whiteout_Bytes buf) {
     if (!buf._owner) return;
@@ -1711,6 +1949,23 @@ SOURCE_PROLOGUE = '''// SPDX-License-Identifier: BSD-3-Clause
 '''
 
 
+# A module whose methods call an error overload keeps its reason for
+# `whiteout_take_reason` (defined once, in whiteout_c_common.cpp).
+_REASON_HELPERS = '''#include <utility>
+
+namespace whiteout_c { std::string& reason(); }
+
+namespace {
+template <class T>
+T withReason(T&& result, std::string& error) {
+    whiteout_c::reason() = result ? std::string() : std::move(error);
+    return std::forward<T>(result);
+}
+} // namespace
+
+'''
+
+
 def emit_source(module: BindModule) -> str:
     prefix = _module_prefix(module)
 
@@ -1720,6 +1975,8 @@ def emit_source(module: BindModule) -> str:
         buf.write(f'#include <{h.replace("include/", "")}>\n')
     buf.write('\n')
     buf.write('namespace { using namespace whiteout; }\n\n')
+    if any(m.error_param >= 0 for c in module.classes for m in c.methods):
+        buf.write(_REASON_HELPERS)
 
     # ── Per-TU helpers (no shared definitions, no link clashes) ──────────
     # `whiteout_Bytes_free` / `whiteout_CString_free` are defined ONCE in
@@ -1776,20 +2033,32 @@ void {prefix}_StringList_delete(whiteout_StringList* self) {{
     # Owned handle lists: one small accessor set per element type. The
     # opaque handle is a heap `std::vector<Elem>`; `_at` hands back an
     # interior pointer, so it is borrowed and must not be freed.
-    for elem in _handle_list_types(module):
-        lh = _c_handle_name(elem)
+    for raw_elem in _handle_list_types(module):
+        lh = _list_name(raw_elem)
+        elem = _list_cpp_elem(raw_elem)
         buf.write(f'''
 size_t {prefix}_{lh}List_size(const whiteout_{lh}List* self) {{
     return reinterpret_cast<const std::vector<{elem}>*>(self)->size();
 }}
-
+''')
+        if _flat_array_parts(raw_elem) is None:
+            buf.write(f'''
 struct whiteout_{lh}* {prefix}_{lh}List_at(whiteout_{lh}List* self, size_t index) {{
     auto* v = reinterpret_cast<std::vector<{elem}>*>(self);
     return reinterpret_cast<struct whiteout_{lh}*>(&(*v)[index]);
 }}
-
+''')
+        buf.write(f'''
 void {prefix}_{lh}List_delete(whiteout_{lh}List* self) {{
     delete reinterpret_cast<std::vector<{elem}>*>(self);
+}}
+''')
+        flat = _list_flat(raw_elem)
+        if flat is not None:
+            buf.write(f'''
+const {flat[0]}* {prefix}_{lh}List_data(const whiteout_{lh}List* self) {{
+    auto* v = reinterpret_cast<const std::vector<{elem}>*>(self);
+    return v->empty() ? nullptr : reinterpret_cast<const {flat[0]}*>(v->data());
 }}
 ''')
 
@@ -1999,6 +2268,9 @@ def _emit_method_source(buf: StringIO, m: BindMethod, c: BindClass,
         else:
             cpp_args.append(p.name)
 
+    if m.error_param >= 0:
+        # The overload that also says why: whiteout_take_reason() hands it out.
+        cpp_args.insert(m.error_param, '&__error')
     cpp_args_str = ', '.join(cpp_args)
     if m.is_static:
         call = f'{cpp_qual}::{m.cpp_name}({cpp_args_str})'
@@ -2008,6 +2280,9 @@ def _emit_method_source(buf: StringIO, m: BindMethod, c: BindClass,
             call = call.replace(
                 f'reinterpret_cast<{cpp_qual}*>(self)',
                 f'reinterpret_cast<const {cpp_qual}*>(self)')
+    if m.error_param >= 0:
+        buf.write('    std::string __error;\n')
+        call = f'withReason({call}, __error)'
 
     # Body — no try/catch. The whole TU is built `-fno-exceptions` and
     # parsers default to Lenient (failure → empty optional, never throw).
@@ -2047,15 +2322,16 @@ def _emit_call_body(call: str, ret: TypeRef, m: BindMethod,
     # vector<Class> / optional<vector<Class>> → owned opaque list.
     _list_elem = _handle_list_return(m, module)
     if _list_elem is not None:
-        _lh = _c_handle_name(_list_elem)
+        _lh = _list_name(_list_elem)
+        _elem = _list_cpp_elem(_list_elem)
         if ret.kind == TypeKind.OPTIONAL:
             out.write(f'{indent}auto __r = {call};\n')
             out.write(f'{indent}if (!__r) return nullptr;\n')
             out.write(f'{indent}return reinterpret_cast<struct whiteout_{_lh}List*>(\n')
-            out.write(f'{indent}    new std::vector<{_list_elem}>(std::move(*__r)));\n')
+            out.write(f'{indent}    new std::vector<{_elem}>(std::move(*__r)));\n')
         else:
             out.write(f'{indent}return reinterpret_cast<struct whiteout_{_lh}List*>(\n')
-            out.write(f'{indent}    new std::vector<{_list_elem}>({call}));\n')
+            out.write(f'{indent}    new std::vector<{_elem}>({call}));\n')
         return out.getvalue()
 
     # std::optional<std::array<T, N>> → has-value flag + out-buffer.

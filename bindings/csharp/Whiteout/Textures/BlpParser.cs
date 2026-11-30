@@ -8,7 +8,13 @@ using Whiteout.Textures.Internal;
 
 namespace Whiteout.Textures;
 
-/// <summary>Parser for BLP texture files</summary>
+/// <summary>
+/// Parser for BLP texture files
+///
+/// The Parser reads binary BLP files and converts them into the Texture structure. It can handle both BLP1 (Warcraft III) and BLP2 (World of Warcraft) variants. Parsing is non-throwing — issues are collected via `hasIssues()` / `getIssues()` and `parse()` returns `std::nullopt` on failure.
+///
+/// Uses the PImpl (Pointer to Implementation) idiom to hide implementation details.
+/// </summary>
 public sealed class BlpParser : WhiteoutHandle
 {
     public BlpParser() : base(NativeMethods.whiteout_textures_BlpParser_new()) { }
@@ -21,22 +27,37 @@ public sealed class BlpParser : WhiteoutHandle
         return true;
     }
 
-    /// <summary>Check if parsing encountered any issues @return True if there were warnings or recoverable errors</summary>
+    /// <summary>
+    /// Check if parsing encountered any issues
+    /// </summary>
     public bool HasIssues
     {
         get => NativeMethods.whiteout_textures_BlpParser_hasIssues(DangerousGet()) != 0;
     }
 
 
-    /// <summary>Parse a BLP file from memory buffer @param buffer Memory buffer containing BLP data @return Parsed texture data, or std::nullopt on failure @throws std::runtime_error If parsing fails in strict mode</summary>
-    public Texture? Parse(ReadOnlySpan<byte> buffer)
+    /// <summary>
+    /// Parse a BLP file from memory buffer
+    /// </summary>
+    /// <param name="buffer">Memory buffer containing BLP data</param>
+    /// <returns>Parsed texture data, or null on failure</returns>
+    /// <exception cref="global::Whiteout.WhiteoutException">When the call fails.</exception>
+    public Texture Parse(ReadOnlySpan<byte> buffer)
+    {
+        var __result = Parse__Raw(buffer);
+        return __result ?? throw global::Whiteout.WhiteoutException.Failure("parse", "BlpParser.Parse", null, Issues);
+    }
+
+    private Texture? Parse__Raw(ReadOnlySpan<byte> buffer)
     {
         var __h = NativeMethods.whiteout_textures_BlpParser_parse(DangerousGet(), buffer, (nuint)buffer.Length);
         return __h == IntPtr.Zero ? null : new Texture(__h);
     }
 
 
-    /// <summary>Get list of issues encountered during parsing @return Vector of issue description strings</summary>
+    /// <summary>
+    /// Get list of issues encountered during parsing
+    /// </summary>
     public IReadOnlyList<string> Issues =>
         new NativeListView<string>(
             DangerousGet(),

@@ -11,7 +11,7 @@ import type * as m3  from "./types/m3";
 import type * as textures from "./types/textures";
 
 import type {
-    EmbindObject, EmbindVector, EnumValue,
+    EmbindObject, EmbindVector, EnumValue, BytesLike,
     Vector2f, Vector3f, Vector4f, Quaternion,
 } from "./types/_shared";
 
@@ -24,15 +24,36 @@ export {
     // Generated namespaces — re-exported for type-only consumers.
     mdx, m2, m3, textures,
     // Shared building blocks.
-    EmbindObject, EmbindVector, EnumValue,
+    EmbindObject, EmbindVector, EnumValue, BytesLike,
     Vector2f, Vector3f, Vector4f, Quaternion, Texture,
 };
+
+
+// ── Errors: every failure the library reports throws one of these ────────
+
+/** A library call failed. `issues` holds what it reported, if anything. */
+export class WhiteoutError extends Error {
+    constructor(message: string, issues?: string[]);
+    readonly issues: string[];
+}
+/** Data could not be read as its format (or, with `strict`, had warnings). */
+export class ParseError extends WhiteoutError {}
+/** A model, texture, file or archive could not be written. */
+export class WriteError extends WhiteoutError {}
+/** An archive or storage could not be opened. */
+export class OpenError extends WhiteoutError {}
+
+/** Options of a convenience `parse`. */
+export interface ParseOptions {
+    /** Throw ParseError on warnings too, not only on failure. */
+    strict?: boolean;
+}
 
 
 // ── In-memory virtual filesystem (for M2 sibling files) ──────────────────
 
 export interface InMemoryFileSystem extends EmbindObject {
-    addFile(path: string, data: Uint8Array): void;
+    addFile(path: string, data: BytesLike): void;
     removeFile(path: string): void;
     clear(): void;
     fileCount(): number;
@@ -56,9 +77,9 @@ export interface TextureFormat<P extends EmbindObject, W extends EmbindObject,
     ParseMode: Record<string, PMode>;
     /** Available write-mode enum values. */
     WriteMode: Record<string, WMode>;
-    /** Decode bytes into a Texture. The caller is responsible for
-     *  `texture.delete()` once done. */
-    parse(bytes: Uint8Array, mode?: PMode): Texture;
+    /** Decode bytes into a Texture; throws ParseError. The caller is
+     *  responsible for `texture.delete()` (or `using`) once done. */
+    parse(bytes: BytesLike, options?: ParseOptions & { mode?: PMode }): Texture;
     /** Encode a Texture into bytes. */
     write(texture: Texture): Uint8Array;
 }
@@ -82,10 +103,10 @@ export type TgaFormat  = TextureFormat<textures.TgaParser,  textures.TgaWriter,
 /** MDX namespace: every generated MDX type/enum/constant, plus convenience
  *  parse/write functions wrapping the underlying Parser/Writer classes. */
 export interface MdxNamespace extends Omit<typeof mdx, never> {
-    /** Parse binary MDX bytes. */
-    parse(bytes: Uint8Array, upgrade?: EnumValue): mdx.Model;
-    /** Parse text MDL bytes (UTF-8). */
-    parseMdl(bytes: Uint8Array, upgrade?: EnumValue): mdx.Model;
+    /** Parse binary MDX bytes; throws ParseError. */
+    parse(bytes: BytesLike, options?: ParseOptions & { upgrade?: number }): mdx.Model;
+    /** Parse text MDL bytes (UTF-8); throws ParseError. */
+    parseMdl(bytes: BytesLike, options?: ParseOptions & { upgrade?: number }): mdx.Model;
     /** Encode a Model as binary MDX. */
     write(model: mdx.Model): Uint8Array;
     /** Encode a Model as text MDL. `dialect` selects the MDL text dialect:
@@ -97,12 +118,13 @@ export interface MdxNamespace extends Omit<typeof mdx, never> {
 export interface M2Namespace extends Omit<typeof m2, never> {
     /** Parse a M2 model. The first arg is a path -> bytes map of every
      *  sibling file the parser may need (.skin, .skel, .anim, .bone). */
-    parse(files: Record<string, Uint8Array>, mainPath: string,
-          mode?: EnumValue): m2.Model;
+    parse(files: Record<string, BytesLike>, mainPath: string,
+          options?: ParseOptions): m2.Model;
 }
 
 export interface M3Namespace extends Omit<typeof m3, never> {
-    parse(bytes: Uint8Array, mode?: EnumValue): m3.Model;
+    /** Parse M3 bytes; throws ParseError. */
+    parse(bytes: BytesLike, options?: ParseOptions): m3.Model;
     write(model: m3.Model): Uint8Array;
 }
 
@@ -130,14 +152,14 @@ export interface TextureNamespace {
     /** TextureType enum (mirrors `whiteout.TextureType`). */
     TextureType: typeof textures.TextureType;
 
-    create2D(format: EnumValue, width: number, height: number,
+    create2D(format: number, width: number, height: number,
              mipCount?: number): Texture;
-    create3D(format: EnumValue, width: number, height: number,
+    create3D(format: number, width: number, height: number,
              depth: number, mipCount?: number): Texture;
-    createCube(format: EnumValue, size: number, mipCount?: number): Texture;
-    create2DArray(format: EnumValue, width: number, height: number,
+    createCube(format: number, size: number, mipCount?: number): Texture;
+    create2DArray(format: number, width: number, height: number,
                   arraySize: number, mipCount?: number): Texture;
-    createCubeArray(format: EnumValue, size: number, arraySize: number,
+    createCubeArray(format: number, size: number, arraySize: number,
                     mipCount?: number): Texture;
 
     /** Generate the full mip chain in place. Throws on failure.
@@ -147,8 +169,9 @@ export interface TextureNamespace {
     /** Drop leading mip levels (default 1) in place. Throws on failure. */
     downscale(tex: Texture, levels?: number): void;
 
-    /** Combine N single-channel textures into one RGBA texture. */
-    mergeChannels(sources: EmbindObject, channels: EmbindObject): Texture | null;
+    /** Combine N single-channel textures into one RGBA texture; throws
+     *  WhiteoutError on failure. */
+    mergeChannels(sources: EmbindObject, channels: EmbindObject): Texture;
 }
 
 
@@ -163,6 +186,12 @@ export interface WhiteoutAPI {
     /** Raw Embind module — escape hatch for anything not surfaced by the
      *  facade. */
     module: any;
+
+    // ── Errors ────────────────────────────────────────────────────────────
+    WhiteoutError: typeof WhiteoutError;
+    ParseError:    typeof ParseError;
+    WriteError:    typeof WriteError;
+    OpenError:     typeof OpenError;
 
     // ── Shared types (constructors / value classes / enums) ──────────────
     Texture:     new () => Texture;
@@ -195,7 +224,7 @@ export interface WhiteoutAPI {
     mdx: MdxNamespace;
     m2:  M2Namespace;
     m3:  M3Namespace;
-    wem: { parse(bytes: Uint8Array, mode?: EnumValue): EmbindObject;
+    wem: { parse(bytes: BytesLike, mode?: EnumValue): EmbindObject;
            write(model: EmbindObject): Uint8Array; }
          & { [k: string]: any };
 }

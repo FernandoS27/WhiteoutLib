@@ -5,39 +5,86 @@ package whiteout.m3;
 /**
  * Light flags (LITE.flags)
  */
-public enum LightFlag {
-    None(0),
+public final class LightFlag {
+    public static final LightFlag None = new LightFlag(0);
     /** Casts shadows */
-    Shadows(1),
+    public static final LightFlag Shadows = new LightFlag(1);
     /** Specular component */
-    Specular(2),
+    public static final LightFlag Specular = new LightFlag(2);
     /** AO influence */
-    AmbientOcclusion(4),
+    public static final LightFlag AmbientOcclusion = new LightFlag(4);
     /** Lights opaque objects */
-    LightOpaque(8),
+    public static final LightFlag LightOpaque = new LightFlag(8);
     /** Lights transparent objects */
-    LightTransparent(16),
+    public static final LightFlag LightTransparent = new LightFlag(16);
     /** Uses team color */
-    TeamColor(32);
+    public static final LightFlag TeamColor = new LightFlag(32);
 
+    private static final LightFlag[] NAMED = { None, Shadows, Specular, AmbientOcclusion, LightOpaque, LightTransparent, TeamColor };
+    private static final String[] NAMES = { "None", "Shadows", "Specular", "AmbientOcclusion", "LightOpaque", "LightTransparent", "TeamColor" };
+
+    /** The value as C++ stores it. A word of flags keeps any value. */
     public final int value;
-    LightFlag(int v) { this.value = v; }
+
+    private LightFlag(int v) { this.value = v; }
+
+    /** The named constant for {@code v}, or a value of its own when no constant names it. */
     public static LightFlag fromInt(int v) {
-        for (var e : values()) if (e.value == v) return e;
+        for (LightFlag c : NAMED) if (c.value == v) return c;
+        return new LightFlag(v);
+    }
+
+    /** The named constants. */
+    public static java.util.List<LightFlag> values() { return java.util.List.of(NAMED); }
+
+    /** The constant's name, or null for a value no constant names. */
+    public String name() {
+        for (int i = 0; i < NAMED.length; ++i) if (NAMED[i].value == value) return NAMES[i];
         return null;
     }
-    /** Decompose a packed int into its set of LightFlag bits. */
-    public static java.util.EnumSet<LightFlag> unpack(int packed) {
-        java.util.EnumSet<LightFlag> out = java.util.EnumSet.noneOf(LightFlag.class);
-        for (var e : values()) {
-            if (e.value != 0 && (packed & e.value) == e.value) out.add(e);
-        }
-        return out;
-    }
-    /** OR every flag in {@code flags} together into a packed int. */
-    public static int pack(java.util.Set<LightFlag> flags) {
+
+    /** Every flag of both. */
+    public LightFlag or(LightFlag other) { return fromInt(value | other.value); }
+    /** The flags both have. */
+    public LightFlag and(LightFlag other) { return fromInt(value & other.value); }
+    /** These flags without the ones of {@code other}. */
+    public LightFlag andNot(LightFlag other) { return fromInt(value & ~other.value); }
+    /** Whether every flag of {@code other} is set. */
+    public boolean contains(LightFlag other) { return (value & other.value) == other.value; }
+    /** Whether no flag is set. */
+    public boolean isEmpty() { return value == 0; }
+
+    /** The flags of {@code flags} together. */
+    public static LightFlag of(LightFlag... flags) {
         int v = 0;
         for (LightFlag f : flags) v |= f.value;
-        return v;
+        return fromInt(v);
+    }
+
+    /** The named single-bit flags that are set. A bit no constant names stays in
+     *  {@link #value} but is not listed. */
+    public java.util.Set<LightFlag> bits() {
+        java.util.Set<LightFlag> out = new java.util.LinkedHashSet<>();
+        for (LightFlag c : NAMED) {
+            if (c.value != 0 && (c.value & (c.value - 1)) == 0 && (value & c.value) == c.value) out.add(c);
+        }
+        return java.util.Collections.unmodifiableSet(out);
+    }
+
+    @Override
+    public boolean equals(Object o) { return o instanceof LightFlag other && other.value == value; }
+
+    @Override
+    public int hashCode() { return Integer.hashCode(value); }
+
+    @Override
+    public String toString() {
+        String n = name();
+        if (n != null) return n;
+        StringBuilder sb = new StringBuilder();
+        int rest = value;
+        for (LightFlag c : bits()) { if (sb.length() > 0) sb.append('|'); sb.append(c.name()); rest &= ~c.value; }
+        if (rest != 0) { if (sb.length() > 0) sb.append('|'); sb.append("0x").append(Integer.toHexString(rest)); }
+        return sb.toString();
     }
 }

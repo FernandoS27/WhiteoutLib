@@ -5,43 +5,90 @@ package whiteout.m3;
 /**
  * Particle rotation flags (PAR_.rotationFlags, v18+)
  */
-public enum ParticleRotationFlag {
-    None(0),
+public final class ParticleRotationFlag {
+    public static final ParticleRotationFlag None = new ParticleRotationFlag(0);
     /** Each particle's UVs shifted by its own random tile */
-    RandomUvOffset(1),
+    public static final ParticleRotationFlag RandomUvOffset = new ParticleRotationFlag(1);
     /** Relative rotation; the SC2 upgrade sets it from rotationRandomEnable (v≤18) */
-    Relative(2),
+    public static final ParticleRotationFlag Relative = new ParticleRotationFlag(2);
     /** Always set */
-    AlwaysSet(4),
+    public static final ParticleRotationFlag AlwaysSet = new ParticleRotationFlag(4);
     /** The launch velocity's z dropped, its xy rescaled to the speed */
-    FlattenVelocityXY(8),
+    public static final ParticleRotationFlag FlattenVelocityXY = new ParticleRotationFlag(8);
     /** A collision child takes this emitter's scale */
-    ScaleCollisionChild(16),
+    public static final ParticleRotationFlag ScaleCollisionChild = new ParticleRotationFlag(16);
     /** A trail child takes this emitter's scale */
-    ScaleTrailChild(32),
+    public static final ParticleRotationFlag ScaleTrailChild = new ParticleRotationFlag(32);
     /** Force-set by the SC2 version upgrade for all v≤20 emitters (role TBD) */
-    Unknown6(64),
+    public static final ParticleRotationFlag Unknown6 = new ParticleRotationFlag(64);
     /** Random spin axis (RE); set by the SC2 upgrade for remapped Billboard model particles */
-    Unknown7(128);
+    public static final ParticleRotationFlag Unknown7 = new ParticleRotationFlag(128);
 
+    private static final ParticleRotationFlag[] NAMED = { None, RandomUvOffset, Relative, AlwaysSet, FlattenVelocityXY, ScaleCollisionChild, ScaleTrailChild, Unknown6, Unknown7 };
+    private static final String[] NAMES = { "None", "RandomUvOffset", "Relative", "AlwaysSet", "FlattenVelocityXY", "ScaleCollisionChild", "ScaleTrailChild", "Unknown6", "Unknown7" };
+
+    /** The value as C++ stores it. A word of flags keeps any value. */
     public final int value;
-    ParticleRotationFlag(int v) { this.value = v; }
+
+    private ParticleRotationFlag(int v) { this.value = v; }
+
+    /** The named constant for {@code v}, or a value of its own when no constant names it. */
     public static ParticleRotationFlag fromInt(int v) {
-        for (var e : values()) if (e.value == v) return e;
+        for (ParticleRotationFlag c : NAMED) if (c.value == v) return c;
+        return new ParticleRotationFlag(v);
+    }
+
+    /** The named constants. */
+    public static java.util.List<ParticleRotationFlag> values() { return java.util.List.of(NAMED); }
+
+    /** The constant's name, or null for a value no constant names. */
+    public String name() {
+        for (int i = 0; i < NAMED.length; ++i) if (NAMED[i].value == value) return NAMES[i];
         return null;
     }
-    /** Decompose a packed int into its set of ParticleRotationFlag bits. */
-    public static java.util.EnumSet<ParticleRotationFlag> unpack(int packed) {
-        java.util.EnumSet<ParticleRotationFlag> out = java.util.EnumSet.noneOf(ParticleRotationFlag.class);
-        for (var e : values()) {
-            if (e.value != 0 && (packed & e.value) == e.value) out.add(e);
-        }
-        return out;
-    }
-    /** OR every flag in {@code flags} together into a packed int. */
-    public static int pack(java.util.Set<ParticleRotationFlag> flags) {
+
+    /** Every flag of both. */
+    public ParticleRotationFlag or(ParticleRotationFlag other) { return fromInt(value | other.value); }
+    /** The flags both have. */
+    public ParticleRotationFlag and(ParticleRotationFlag other) { return fromInt(value & other.value); }
+    /** These flags without the ones of {@code other}. */
+    public ParticleRotationFlag andNot(ParticleRotationFlag other) { return fromInt(value & ~other.value); }
+    /** Whether every flag of {@code other} is set. */
+    public boolean contains(ParticleRotationFlag other) { return (value & other.value) == other.value; }
+    /** Whether no flag is set. */
+    public boolean isEmpty() { return value == 0; }
+
+    /** The flags of {@code flags} together. */
+    public static ParticleRotationFlag of(ParticleRotationFlag... flags) {
         int v = 0;
         for (ParticleRotationFlag f : flags) v |= f.value;
-        return v;
+        return fromInt(v);
+    }
+
+    /** The named single-bit flags that are set. A bit no constant names stays in
+     *  {@link #value} but is not listed. */
+    public java.util.Set<ParticleRotationFlag> bits() {
+        java.util.Set<ParticleRotationFlag> out = new java.util.LinkedHashSet<>();
+        for (ParticleRotationFlag c : NAMED) {
+            if (c.value != 0 && (c.value & (c.value - 1)) == 0 && (value & c.value) == c.value) out.add(c);
+        }
+        return java.util.Collections.unmodifiableSet(out);
+    }
+
+    @Override
+    public boolean equals(Object o) { return o instanceof ParticleRotationFlag other && other.value == value; }
+
+    @Override
+    public int hashCode() { return Integer.hashCode(value); }
+
+    @Override
+    public String toString() {
+        String n = name();
+        if (n != null) return n;
+        StringBuilder sb = new StringBuilder();
+        int rest = value;
+        for (ParticleRotationFlag c : bits()) { if (sb.length() > 0) sb.append('|'); sb.append(c.name()); rest &= ~c.value; }
+        if (rest != 0) { if (sb.length() > 0) sb.append('|'); sb.append("0x").append(Integer.toHexString(rest)); }
+        return sb.toString();
     }
 }

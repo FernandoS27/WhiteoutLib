@@ -23,18 +23,24 @@ struct WriteOptions {
 };
 
 struct M2SerializeResult {
+    /// A `.skin` (or LOD `.skin`) file the model names by file data id.
+    /// @bind
     struct SkinFileEntry {
         u32 fileDataId = 0;
         std::vector<u8> data;
         size_t pathOffset = 0;
     };
 
+    /// The `.skel` file the model names by file data id.
+    /// @bind
     struct SkeletonFileEntry {
         u32 fileDataId = 0;
         std::vector<u8> data;
         size_t pathOffset = 0;
     };
 
+    /// An external `.anim` file: one sequence's keys, named by file data id.
+    /// @bind
     struct AnimDataEntry {
         u16 animId = 0;
         u16 subAnimId = 0;
@@ -45,6 +51,7 @@ struct M2SerializeResult {
 
     /// A `.phys` written as its own file rather than inline: set when the
     /// model carries Model::physicsFileId, cleared when it becomes PFDC.
+    /// @bind
     struct PhysicsFileEntry {
         u32 fileDataId = 0;
         std::vector<u8> data;
@@ -110,6 +117,7 @@ public:
     void write(interfaces::VirtualPathFileSystem& fs, const std::string& filePath,
                const Model& model);
 
+    /// @bind rust_name=write_casc
     void write(interfaces::CascFileSystem& cascFs, const Model& model);
 
     M2SerializeResult write(const Model& model);

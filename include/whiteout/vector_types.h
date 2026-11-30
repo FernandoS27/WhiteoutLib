@@ -657,6 +657,8 @@ struct MatrixMethods {
     }
 };
 
+/// A 4x4 float matrix, row-major (`data[row][col]`).
+/// @bind value_object
 struct Matrix44f : public MatrixMethods<Matrix44f, 4, 4> {
 
     static Matrix44f translation(const Vector3f& t);

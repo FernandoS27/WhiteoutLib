@@ -35,16 +35,8 @@ find_package(pybind11 3.0 CONFIG REQUIRED)  # release_gil_before_calling_cpp_dto
 pybind11_add_module(whiteout MODULE
     module.cpp
     mdx_bindings.cpp
-    mdx_bindings_1.cpp
     m2_bindings.cpp
-    m2_bindings_1.cpp
-    m2_bindings_2.cpp
-    m2_bindings_3.cpp
     m3_bindings.cpp
-    m3_bindings_1.cpp
-    m3_bindings_2.cpp
-    m3_bindings_3.cpp
-    m3_bindings_4.cpp
     wem_bindings.cpp
     wem_bindings_1.cpp
     wem_bindings_2.cpp
@@ -56,6 +48,15 @@ pybind11_add_module(whiteout MODULE
     host_bindings.cpp
     $<$<BOOL:${WHITEOUT_ENABLE_MPQ}>:${CMAKE_CURRENT_SOURCE_DIR}/mpq_bindings.cpp>
     $<$<BOOL:${WHITEOUT_ENABLE_CASC}>:${CMAKE_CURRENT_SOURCE_DIR}/casc_bindings.cpp>
+    # Data classes as Python values (codegen backend py-data).
+    mdx_data.cpp
+    m2_data.cpp
+    m3_data.cpp
+    textures_data.cpp
+    utils_data.cpp
+    host_data.cpp
+    $<$<BOOL:${WHITEOUT_ENABLE_MPQ}>:${CMAKE_CURRENT_SOURCE_DIR}/mpq_data.cpp>
+    $<$<BOOL:${WHITEOUT_ENABLE_CASC}>:${CMAKE_CURRENT_SOURCE_DIR}/casc_data.cpp>
 )
 
 target_link_libraries(whiteout PRIVATE whiteout_lib)
@@ -78,16 +79,28 @@ if(WHITEOUT_STATIC_STDCXX)
     target_link_options(whiteout PRIVATE -static-libstdc++ -Wl,--exclude-libs,ALL)
 endif()
 
-# Stage the resulting .pyd / .so into a flat directory next to the source
-# so a Python user can `sys.path.insert(0, '<repo>/bindings/python')` and
-# `import whiteout` without an install step.
+# The extension is `whiteout._native`, inside the `whiteout` package of
+# bindings/python/whiteout/ (the Python layer: errors, paths, load and save).
+# The build stages both as <build>/python-dist/whiteout/, so a Python user
+# can put python-dist on sys.path and `import whiteout` without installing.
+set(_package_src "${CMAKE_CURRENT_SOURCE_DIR}/whiteout")
+set(_package_files
+    "${_package_src}/__init__.py"
+    "${_package_src}/__init__.pyi"
+    "${_package_src}/py.typed"
+)
 set_target_properties(whiteout PROPERTIES
-    LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/python-dist"
-    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/python-dist"
+    OUTPUT_NAME _native
+    LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/python-dist/whiteout"
+    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/python-dist/whiteout"
+)
+add_custom_command(TARGET whiteout POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different ${_package_files} $<TARGET_FILE_DIR:whiteout>
+    VERBATIM
 )
 
 # When building a wheel via scikit-build-core, also generate Python type
-# stubs and install everything (extension + stubs) into the wheel layout.
+# stubs and install everything (package + extension + stubs) into the wheel.
 if(WHITEOUT_BUILD_PYTHON_WHEEL)
     set(_stubs_dir "${CMAKE_CURRENT_BINARY_DIR}/whiteout-stubs")
     file(MAKE_DIRECTORY ${_stubs_dir})
@@ -123,18 +136,13 @@ if(WHITEOUT_BUILD_PYTHON_WHEEL)
         )
     endforeach()
 
-    # Hand-written stub package files (tracked in templates/).
-    file(COPY
-        "${CMAKE_SOURCE_DIR}/bindings/templates/python/whiteout-stubs/__init__.pyi"
-        "${CMAKE_SOURCE_DIR}/bindings/templates/python/whiteout-stubs/py.typed"
-        DESTINATION ${_stubs_dir}
-    )
-
-    # Install rules — scikit-build-core picks these up to assemble the wheel:
+    # Install rules — scikit-build-core picks these up to assemble the wheel.
+    # The stubs are inline (PEP 561):
     #
-    #   site-packages/whiteout.cp<ver>-<plat>.pyd
-    #   site-packages/whiteout-stubs/{__init__.pyi, py.typed, mdx.pyi, ...}
-    install(TARGETS whiteout LIBRARY DESTINATION . RUNTIME DESTINATION .)
-    install(DIRECTORY ${_stubs_dir}/
-            DESTINATION whiteout-stubs)
+    #   site-packages/whiteout/{__init__.py, __init__.pyi, py.typed}
+    #   site-packages/whiteout/_native.cp<ver>-<plat>.pyd
+    #   site-packages/whiteout/{mdx.pyi, m2.pyi, ...}
+    install(TARGETS whiteout LIBRARY DESTINATION whiteout RUNTIME DESTINATION whiteout)
+    install(FILES ${_package_files} DESTINATION whiteout)
+    install(DIRECTORY ${_stubs_dir}/ DESTINATION whiteout)
 endif()

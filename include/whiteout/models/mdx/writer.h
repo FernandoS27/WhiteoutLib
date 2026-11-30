@@ -49,6 +49,7 @@ using common::BinaryWriter;
  *
  * Only affects the .mdl text output path; MDX binary is unchanged.
  */
+/// @bind closed
 enum class MdlFormat {
     /// Engine-faithful dialect — matches what Warcraft III's MDL writer
     /// produces. HD layers use a per-layer `Shader "name",` directive
@@ -106,9 +107,10 @@ public:
      * @param mdlx      Model data to write
      * @param mdlFormat MDL text dialect (only used when writing .mdl);
      *                  defaults to WarcraftIII (engine-faithful).
-     * @throws std::runtime_error If file cannot be created or written
+     * @return False when the file could not be opened or written
      */
-    void write(const std::string& filePath, const Model& mdlx,
+    /// @bind fails=false
+    bool write(const std::string& filePath, const Model& mdlx,
                MdlFormat mdlFormat = MdlFormat::WarcraftIII);
 
     /**

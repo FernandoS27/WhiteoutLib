@@ -40,6 +40,7 @@ namespace whiteout::textures::jpeg {
 /// @bind methods=buffer_only, js_name=JpegParser
 class Parser : public textures::Parser {
 public:
+    /// @bind retains=pool
     explicit Parser(interfaces::WorkerPool* pool = nullptr);
     ~Parser();
 
@@ -50,6 +51,7 @@ public:
     std::optional<Texture> parse(const std::string& filePath) override;
 
     /// Parse a JPEG byte buffer.
+    /// @bind fails=empty
     std::optional<Texture> parse(std::span<const u8> buffer) override;
 
     /// @return true if the last parse produced any issues.

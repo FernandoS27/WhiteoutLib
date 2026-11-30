@@ -11,7 +11,7 @@ import whiteout.common.internal.NativeCommon;
 import whiteout.host.internal.Native;
 
 /**
- * java_package=whiteout.utils — abstract file system that resolves files by numeric data ID (e.g. CASC).
+ * Abstract file system that resolves files by numeric data ID (e.g. CASC).
  *
  * <p><b>Lifecycle.</b> Instances hold a handle to a native
  * CascFileSystem allocation. Always release them with
@@ -40,9 +40,18 @@ public final class CascFileSystem implements AutoCloseable, whiteout.interfaces.
         this.owned = owned;
     }
 
+    private boolean closed;
+
+    /** The native object; {@link IllegalStateException} once closed. */
+    MemorySegment live() {
+        if (closed) throw new IllegalStateException(getClass().getSimpleName() + " is closed");
+        return handle;
+    }
+
     @Override
-    public void close() {
-        if (!owned) return;
+    public synchronized void close() {
+        if (!owned || closed) return;
+        closed = true;
         if (handle != null && !handle.equals(MemorySegment.NULL)) {
             NativeCommon.invokeNative(Native.whiteout_host_CascFileSystem_delete, handle);
         }
@@ -56,11 +65,11 @@ public final class CascFileSystem implements AutoCloseable, whiteout.interfaces.
      */
     public byte[] readFile(int fileId) {
         try (Arena arena = Arena.ofConfined()) {
-            MemorySegment __struct = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_host_CascFileSystem_readFile, arena, handle, fileId);
+            MemorySegment __struct = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_host_CascFileSystem_readFile, arena, live(), fileId);
             MemorySegment __data = __struct.get(ValueLayout.ADDRESS, 0);
             long __size = __struct.get(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS.byteSize());
-            if (__data == null || __data.equals(MemorySegment.NULL)) return new byte[0];
-            byte[] __out = __data.reinterpret(__size).toArray(ValueLayout.JAVA_BYTE);
+            byte[] __out = (__data == null || __data.equals(MemorySegment.NULL))
+                ? new byte[0] : __data.reinterpret(__size).toArray(ValueLayout.JAVA_BYTE);
             NativeCommon.invokeNative(Native.whiteout_Bytes_free, __struct);
             return __out;
         }
@@ -78,9 +87,14 @@ public final class CascFileSystem implements AutoCloseable, whiteout.interfaces.
                 ? MemorySegment.NULL
                 : arena.allocateFrom(path, StandardCharsets.UTF_8);
             MemorySegment __out_value = arena.allocate(ValueLayout.JAVA_INT);
-            if (((int) NativeCommon.invokeNative(Native.whiteout_host_CascFileSystem_reserveFileId, handle, path_seg, __out_value)) == 0) return null;
+            if (((int) NativeCommon.invokeNative(Native.whiteout_host_CascFileSystem_reserveFileId, live(), path_seg, __out_value)) == 0) return null;
             return __out_value.get(ValueLayout.JAVA_INT, 0L);
         }
+    }
+
+    /** As {@link #reserveFileId}, with a {@link java.nio.file.Path}. */
+    public Integer reserveFileId(java.nio.file.Path path) {
+        return reserveFileId(path.toString());
     }
 
     /**
@@ -98,7 +112,7 @@ public final class CascFileSystem implements AutoCloseable, whiteout.interfaces.
             if (data != null && data.length != 0) {
                 MemorySegment.copy(data, 0, data_seg, ValueLayout.JAVA_BYTE, 0, data.length);
             }
-            return ((int) NativeCommon.invokeNative(Native.whiteout_host_CascFileSystem_writeFile, handle, fileId, data_seg, (long) (data == null ? 0 : data.length))) != 0;
+            return ((int) NativeCommon.invokeNative(Native.whiteout_host_CascFileSystem_writeFile, live(), fileId, data_seg, (long) (data == null ? 0 : data.length))) != 0;
         }
     }
 
@@ -109,7 +123,7 @@ public final class CascFileSystem implements AutoCloseable, whiteout.interfaces.
      * @return boolean result.
      */
     public boolean fileExists(int fileId) {
-        return ((int) NativeCommon.invokeNative(Native.whiteout_host_CascFileSystem_fileExists, handle, fileId)) != 0;
+        return ((int) NativeCommon.invokeNative(Native.whiteout_host_CascFileSystem_fileExists, live(), fileId)) != 0;
     }
 
     /** {@inheritDoc} */

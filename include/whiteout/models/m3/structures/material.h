@@ -494,7 +494,7 @@ struct StandardMaterialConversion {
  *
  * @see M3_FILE_FORMAT_SPECIFICATION.md §11 Materials
  */
-/// @bind methods
+/// @bind methods, data
 /// @wem rename=M3DataDriven
 struct DataDrivenMaterial {
     std::string materialName;              ///< Material name (Ref<CHAR>)

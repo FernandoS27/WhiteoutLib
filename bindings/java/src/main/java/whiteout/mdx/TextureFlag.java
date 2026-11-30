@@ -5,17 +5,78 @@ package whiteout.mdx;
 /**
  * Texture wrap flags
  */
-public enum TextureFlag {
-    None(0),
+public final class TextureFlag {
+    public static final TextureFlag None = new TextureFlag(0);
     /** Wrap texture horizontally */
-    WrapWidth(1),
+    public static final TextureFlag WrapWidth = new TextureFlag(1);
     /** Wrap texture vertically */
-    WrapHeight(2);
+    public static final TextureFlag WrapHeight = new TextureFlag(2);
 
+    private static final TextureFlag[] NAMED = { None, WrapWidth, WrapHeight };
+    private static final String[] NAMES = { "None", "WrapWidth", "WrapHeight" };
+
+    /** The value as C++ stores it. A word of flags keeps any value. */
     public final int value;
-    TextureFlag(int v) { this.value = v; }
+
+    private TextureFlag(int v) { this.value = v; }
+
+    /** The named constant for {@code v}, or a value of its own when no constant names it. */
     public static TextureFlag fromInt(int v) {
-        for (var e : values()) if (e.value == v) return e;
-        throw new IllegalArgumentException("unknown TextureFlag: " + v);
+        for (TextureFlag c : NAMED) if (c.value == v) return c;
+        return new TextureFlag(v);
+    }
+
+    /** The named constants. */
+    public static java.util.List<TextureFlag> values() { return java.util.List.of(NAMED); }
+
+    /** The constant's name, or null for a value no constant names. */
+    public String name() {
+        for (int i = 0; i < NAMED.length; ++i) if (NAMED[i].value == value) return NAMES[i];
+        return null;
+    }
+
+    /** Every flag of both. */
+    public TextureFlag or(TextureFlag other) { return fromInt(value | other.value); }
+    /** The flags both have. */
+    public TextureFlag and(TextureFlag other) { return fromInt(value & other.value); }
+    /** These flags without the ones of {@code other}. */
+    public TextureFlag andNot(TextureFlag other) { return fromInt(value & ~other.value); }
+    /** Whether every flag of {@code other} is set. */
+    public boolean contains(TextureFlag other) { return (value & other.value) == other.value; }
+    /** Whether no flag is set. */
+    public boolean isEmpty() { return value == 0; }
+
+    /** The flags of {@code flags} together. */
+    public static TextureFlag of(TextureFlag... flags) {
+        int v = 0;
+        for (TextureFlag f : flags) v |= f.value;
+        return fromInt(v);
+    }
+
+    /** The named single-bit flags that are set. A bit no constant names stays in
+     *  {@link #value} but is not listed. */
+    public java.util.Set<TextureFlag> bits() {
+        java.util.Set<TextureFlag> out = new java.util.LinkedHashSet<>();
+        for (TextureFlag c : NAMED) {
+            if (c.value != 0 && (c.value & (c.value - 1)) == 0 && (value & c.value) == c.value) out.add(c);
+        }
+        return java.util.Collections.unmodifiableSet(out);
+    }
+
+    @Override
+    public boolean equals(Object o) { return o instanceof TextureFlag other && other.value == value; }
+
+    @Override
+    public int hashCode() { return Integer.hashCode(value); }
+
+    @Override
+    public String toString() {
+        String n = name();
+        if (n != null) return n;
+        StringBuilder sb = new StringBuilder();
+        int rest = value;
+        for (TextureFlag c : bits()) { if (sb.length() > 0) sb.append('|'); sb.append(c.name()); rest &= ~c.value; }
+        if (rest != 0) { if (sb.length() > 0) sb.append('|'); sb.append("0x").append(Integer.toHexString(rest)); }
+        return sb.toString();
     }
 }

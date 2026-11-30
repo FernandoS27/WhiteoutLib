@@ -4,32 +4,59 @@
 
 namespace Whiteout.M3;
 
-/// <summary>Bone flags (BONE.flags) — inheritance, IK, skin</summary>
+/// <summary>
+/// Bone flags (BONE.flags) — inheritance, IK, skin
+/// </summary>
+[System.Flags]
 public enum BoneFlag : int
 {
     None = 0,
-    /// <summary>Inherit parent translation</summary>
+    /// <summary>
+    /// Inherit parent translation
+    /// </summary>
     InheritTranslation = 1,
-    /// <summary>Inherit parent scale</summary>
+    /// <summary>
+    /// Inherit parent scale
+    /// </summary>
     InheritScale = 2,
-    /// <summary>Inherit parent rotation</summary>
+    /// <summary>
+    /// Inherit parent rotation
+    /// </summary>
     InheritRotation = 4,
-    /// <summary>Unused: set on no bone in 51469 corpus files</summary>
+    /// <summary>
+    /// Unused: set on no bone in 51469 corpus files
+    /// </summary>
     Billboard1 = 16,
-    /// <summary>Unused: likewise. Billboarding comes from BBSC</summary>
+    /// <summary>
+    /// Unused: likewise. Billboarding comes from BBSC
+    /// </summary>
     Billboard2 = 64,
-    /// <summary>2D projection mode</summary>
+    /// <summary>
+    /// 2D projection mode
+    /// </summary>
     Project2D = 256,
-    /// <summary>Has animation data</summary>
+    /// <summary>
+    /// Has animation data
+    /// </summary>
     Animated = 512,
-    /// <summary>IK bone</summary>
+    /// <summary>
+    /// IK bone
+    /// </summary>
     InverseKinematics = 1024,
-    /// <summary>Affects mesh skin</summary>
+    /// <summary>
+    /// Affects mesh skin
+    /// </summary>
     Skinned = 2048,
-    /// <summary>Real bone (not helper)</summary>
+    /// <summary>
+    /// Real bone (not helper)
+    /// </summary>
     Real = 8192,
-    /// <summary>Primary batch bone</summary>
+    /// <summary>
+    /// Primary batch bone
+    /// </summary>
     Batch1 = 16384,
-    /// <summary>Descendant of batch1 bone</summary>
+    /// <summary>
+    /// Descendant of batch1 bone
+    /// </summary>
     Batch2 = 32768,
 }

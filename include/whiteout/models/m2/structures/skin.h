@@ -23,6 +23,7 @@ struct SkinSection {
 };
 
 /// @brief Bits of the batch's `flags2` word (see Batch::flags2).
+/// @bind flags
 enum class BatchFlags2 : u16 {
     /// Drawn as a deferred box decal projected onto the scene, not as geometry.
     Decal = 0x0002,

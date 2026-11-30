@@ -17,4 +17,15 @@ internal static partial class NativeCommon
 
     [LibraryImport(Runtime.LibraryName)]
     internal static partial void whiteout_CString_free(NativeCString str);
+
+    [LibraryImport(Runtime.LibraryName)]
+    internal static partial NativeCString whiteout_take_reason();
+
+    /// <summary>Why the last failing call on this thread failed, when the C++
+    /// overload it called gave a reason; null otherwise.</summary>
+    internal static string? TakeReason()
+    {
+        var text = whiteout_take_reason().ToManagedString();
+        return text.Length == 0 ? null : text;
+    }
 }

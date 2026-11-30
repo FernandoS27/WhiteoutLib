@@ -4,16 +4,27 @@
 
 namespace Whiteout.M3;
 
-/// <summary>Sequence playback flags (SEQS.flags)</summary>
+/// <summary>
+/// Sequence playback flags (SEQS.flags)
+/// </summary>
+[System.Flags]
 public enum SequenceFlag : int
 {
     None = 0,
-    /// <summary>Sequence does not loop</summary>
+    /// <summary>
+    /// Sequence does not loop
+    /// </summary>
     NotLooping = 1,
-    /// <summary>Always plays globally</summary>
+    /// <summary>
+    /// Always plays globally
+    /// </summary>
     AlwaysGlobal = 2,
-    /// <summary>Unknown</summary>
+    /// <summary>
+    /// Unknown
+    /// </summary>
     Unknown0x4 = 4,
-    /// <summary>Global playback in editor</summary>
+    /// <summary>
+    /// Global playback in editor
+    /// </summary>
     GlobalInPreviewer = 8,
 }

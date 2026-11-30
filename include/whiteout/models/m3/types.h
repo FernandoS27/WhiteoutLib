@@ -85,9 +85,10 @@ struct AnimRef {
  *
  * @tparam T The keyframe value type
  */
+/// @bind value_template
 template <typename T>
 struct AnimBlock {
-    std::vector<int32_t> timestamps; ///< Frame timestamps (animation ticks)
+    std::vector<i32> timestamps;     ///< Frame timestamps (animation ticks)
     u32 flags;                       ///< Animation block flags
     u32 endFrame;                    ///< Last frame number
     std::vector<T> keys;             ///< Keyframe values (same count as timestamps)
@@ -159,6 +160,7 @@ struct Extent {
  * These bitmask flags control the per-vertex data layout in the U8__ vertex blob.
  * The vertex stride is: 24 + (hasColor ? 4 : 0) + (numUVs * 4) + 4 bytes.
  */
+/// @bind flags
 enum class VertexFormatFlag : u32 {
     None = 0x0,
     VertexColor = 0x0200, ///< Bit 10 (1-based): Has vertex color (adds 4 bytes)
@@ -191,6 +193,7 @@ inline bool hasFlag(VertexFormatFlag flags, VertexFormatFlag flag) {
  *
  * Uses the PImpl (Pointer to Implementation) idiom to hide layout details.
  */
+/// @bind methods, data
 struct VertexBuffer {
     VertexFormatFlag flags = VertexFormatFlag::None; ///< Vertex format flags from MODL.vertexFlags
     std::vector<u8> data;   ///< Raw vertex data blob
@@ -224,6 +227,7 @@ struct VertexBuffer {
     /// bitangent handedness, read from the normal's fourth byte: 0 -> -1, 255 -> +1)
     std::vector<Vector4f> getTangents() const;
     /// @brief Extract UV coordinates for a layer (i16 pairs, divided by 2048.0)
+    /// @bind rust_name=uvs
     std::vector<Vector2f> getUVs(size_t which) const;
     /**
      * @brief Extract UV coordinates using region-level scale/offset (REGN v5+)
@@ -232,6 +236,7 @@ struct VertexBuffer {
      * @param uvOffset UV offset (default 0.0 in REGN v5+)
      * @return Vector of UV coordinates: float_uv = i16_uv * uvMultiply + uvOffset
      */
+    /// @bind rust_name=uvs_scaled
     std::vector<Vector2f> getUVs(size_t which, f32 uvMultiply, f32 uvOffset) const;
     /// @brief Extract vertex colors (BGRA, only if VertexColor flag is set)
     std::vector<ColorBGRA> getColors() const;

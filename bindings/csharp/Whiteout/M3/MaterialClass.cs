@@ -4,15 +4,25 @@
 
 namespace Whiteout.M3;
 
-/// <summary>Material rendering class (MAT_.materialClass)</summary>
+/// <summary>
+/// Material rendering class (MAT_.materialClass)
+/// </summary>
 public enum MaterialClass : int
 {
-    /// <summary>Unit/character material</summary>
+    /// <summary>
+    /// Unit/character material
+    /// </summary>
     Unit = 0,
-    /// <summary>Building/structure material</summary>
+    /// <summary>
+    /// Building/structure material
+    /// </summary>
     Building = 1,
-    /// <summary>Doodad/prop material</summary>
+    /// <summary>
+    /// Doodad/prop material
+    /// </summary>
     Doodad = 2,
-    /// <summary>Special effect material</summary>
+    /// <summary>
+    /// Special effect material
+    /// </summary>
     SpecialFX = 3,
 }

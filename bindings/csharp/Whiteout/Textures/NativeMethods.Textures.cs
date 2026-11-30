@@ -15,41 +15,6 @@ internal static partial class NativeMethods
     internal static partial void whiteout_textures_MipLevel_delete(IntPtr self);
 
     [LibraryImport(Runtime.LibraryName)]
-    internal static partial uint whiteout_textures_MipLevel_get_width(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_textures_MipLevel_set_width(IntPtr self, uint value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial uint whiteout_textures_MipLevel_get_height(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_textures_MipLevel_set_height(IntPtr self, uint value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial uint whiteout_textures_MipLevel_get_depth(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_textures_MipLevel_set_depth(IntPtr self, uint value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial ulong whiteout_textures_MipLevel_get_offset(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_textures_MipLevel_set_offset(IntPtr self, ulong value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial ulong whiteout_textures_MipLevel_get_size(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_textures_MipLevel_set_size(IntPtr self, ulong value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
     internal static partial IntPtr whiteout_textures_Texture_new();
 
     [LibraryImport(Runtime.LibraryName)]
@@ -262,55 +227,6 @@ internal static partial class NativeMethods
     internal static partial void whiteout_textures_PngApngFrameInfo_delete(IntPtr self);
 
     [LibraryImport(Runtime.LibraryName)]
-    internal static partial uint whiteout_textures_PngApngFrameInfo_get_width(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_textures_PngApngFrameInfo_set_width(IntPtr self, uint value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial uint whiteout_textures_PngApngFrameInfo_get_height(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_textures_PngApngFrameInfo_set_height(IntPtr self, uint value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial uint whiteout_textures_PngApngFrameInfo_get_xOffset(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_textures_PngApngFrameInfo_set_xOffset(IntPtr self, uint value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial uint whiteout_textures_PngApngFrameInfo_get_yOffset(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_textures_PngApngFrameInfo_set_yOffset(IntPtr self, uint value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial uint whiteout_textures_PngApngFrameInfo_get_delayMs(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_textures_PngApngFrameInfo_set_delayMs(IntPtr self, uint value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial uint whiteout_textures_PngApngFrameInfo_get_disposeOp(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_textures_PngApngFrameInfo_set_disposeOp(IntPtr self, uint value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial uint whiteout_textures_PngApngFrameInfo_get_blendOp(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_textures_PngApngFrameInfo_set_blendOp(IntPtr self, uint value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
     internal static partial IntPtr whiteout_textures_PngParser_new();
 
     [LibraryImport(Runtime.LibraryName)]
@@ -375,13 +291,6 @@ internal static partial class NativeMethods
 
     [LibraryImport(Runtime.LibraryName)]
     internal static partial void whiteout_textures_PngApngSaveOptions_delete(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial uint whiteout_textures_PngApngSaveOptions_get_loopCount(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_textures_PngApngSaveOptions_set_loopCount(IntPtr self, uint value);
-
 
     [LibraryImport(Runtime.LibraryName)]
     internal static partial IntPtr whiteout_textures_PngWriter_new();
@@ -723,41 +632,6 @@ internal static partial class NativeMethods
 
     [LibraryImport(Runtime.LibraryName)]
     internal static partial void whiteout_textures_GifSaveOptions_delete(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial ushort whiteout_textures_GifSaveOptions_get_delayCs(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_textures_GifSaveOptions_set_delayCs(IntPtr self, ushort value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial ushort whiteout_textures_GifSaveOptions_get_loopCount(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_textures_GifSaveOptions_set_loopCount(IntPtr self, ushort value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial int whiteout_textures_GifSaveOptions_get_dither(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_textures_GifSaveOptions_set_dither(IntPtr self, int value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial float whiteout_textures_GifSaveOptions_get_ditherStrength(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_textures_GifSaveOptions_set_ditherStrength(IntPtr self, float value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial int whiteout_textures_GifSaveOptions_get_transparent(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_textures_GifSaveOptions_set_transparent(IntPtr self, int value);
-
 
     [LibraryImport(Runtime.LibraryName)]
     internal static partial IntPtr whiteout_textures_GifWriter_new();

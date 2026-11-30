@@ -11,7 +11,7 @@ import whiteout.common.internal.NativeCommon;
 import whiteout.host.internal.Native;
 
 /**
- * java_package=whiteout.utils — abstract opaque base. Concrete impl: utils::SimpleThreadPool.
+ * Abstract opaque base. Concrete impl: utils::SimpleThreadPool.
  *
  * <p><b>Lifecycle.</b> Instances hold a handle to a native
  * WorkerPool allocation. Always release them with
@@ -28,7 +28,7 @@ import whiteout.host.internal.Native;
  * C++ types make no synchronization guarantees, so callers must coordinate
  * external access if a handle is shared across threads.
  */
-public final class WorkerPool implements AutoCloseable, whiteout.interfaces.WorkerPool, whiteout.host.NativeHandled {
+public final class WorkerPool implements AutoCloseable, whiteout.interfaces.WorkerPool, whiteout.host.NativeHandled, java.util.concurrent.Executor {
     private static final long BYTES = 8L;
 
     final MemorySegment handle;
@@ -40,9 +40,18 @@ public final class WorkerPool implements AutoCloseable, whiteout.interfaces.Work
         this.owned = owned;
     }
 
+    private boolean closed;
+
+    /** The native object; {@link IllegalStateException} once closed. */
+    MemorySegment live() {
+        if (closed) throw new IllegalStateException(getClass().getSimpleName() + " is closed");
+        return handle;
+    }
+
     @Override
-    public void close() {
-        if (!owned) return;
+    public synchronized void close() {
+        if (!owned || closed) return;
+        closed = true;
         if (handle != null && !handle.equals(MemorySegment.NULL)) {
             NativeCommon.invokeNative(Native.whiteout_host_WorkerPool_delete, handle);
         }
@@ -52,7 +61,7 @@ public final class WorkerPool implements AutoCloseable, whiteout.interfaces.Work
      * Block until every submitted task has completed.
      */
     public void waitIdle() {
-        NativeCommon.invokeNative(Native.whiteout_host_WorkerPool_waitIdle, handle);
+        NativeCommon.invokeNative(Native.whiteout_host_WorkerPool_waitIdle, live());
     }
 
     /**
@@ -60,12 +69,19 @@ public final class WorkerPool implements AutoCloseable, whiteout.interfaces.Work
      * @return long result.
      */
     public long threadCount() {
-        return (long) NativeCommon.invokeNative(Native.whiteout_host_WorkerPool_threadCount, handle);
+        return (long) NativeCommon.invokeNative(Native.whiteout_host_WorkerPool_threadCount, live());
     }
 
     /** {@inheritDoc} */
     @Override
     public MemorySegment nativeHandle() { return handle; }
+
+    /** Run {@code command} on this pool: it is an {@link java.util.concurrent.Executor}. */
+    @Override
+    public void execute(Runnable command) {
+        _submitRunnable(live().address(), java.util.Objects.requireNonNull(command, "command"),
+            0L, 0L, 0L, 0L);
+    }
 
     @Override
     public void submit(whiteout.interfaces.WorkerTask task) {

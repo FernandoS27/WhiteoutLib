@@ -36,80 +36,33 @@
 #include <whiteout/models/m3/writer.h>
 #include <whiteout/interfaces.h>
 
+PYBIND11_MAKE_OPAQUE(std::vector<whiteout::i32>);
+PYBIND11_MAKE_OPAQUE(std::vector<std::array<whiteout::u8, 4>>);
+PYBIND11_MAKE_OPAQUE(std::vector<std::array<whiteout::u32, 7>>);
+PYBIND11_MAKE_OPAQUE(std::vector<std::array<whiteout::u16, 7>>);
 PYBIND11_MAKE_OPAQUE(std::vector<std::string>);
 PYBIND11_MAKE_OPAQUE(std::vector<whiteout::u8>);
 PYBIND11_MAKE_OPAQUE(std::vector<whiteout::u32>);
 PYBIND11_MAKE_OPAQUE(std::vector<whiteout::u64>);
 PYBIND11_MAKE_OPAQUE(std::vector<whiteout::u16>);
+PYBIND11_MAKE_OPAQUE(std::vector<whiteout::Quaternion>);
+PYBIND11_MAKE_OPAQUE(std::vector<whiteout::Vector2f>);
 PYBIND11_MAKE_OPAQUE(std::vector<whiteout::Vector3f>);
 PYBIND11_MAKE_OPAQUE(std::vector<whiteout::Vector4f>);
-PYBIND11_MAKE_OPAQUE(std::vector<whiteout::m3::AnimRef<whiteout::f32>>);
-PYBIND11_MAKE_OPAQUE(std::vector<whiteout::m3::AnimRef<whiteout::Vector3f>>);
-PYBIND11_MAKE_OPAQUE(std::vector<whiteout::m3::AnimationGroup>);
-PYBIND11_MAKE_OPAQUE(std::vector<whiteout::m3::AnimationState>);
-PYBIND11_MAKE_OPAQUE(std::vector<whiteout::m3::AttachmentPoint>);
-PYBIND11_MAKE_OPAQUE(std::vector<whiteout::m3::AttachmentVolume>);
-PYBIND11_MAKE_OPAQUE(std::vector<whiteout::m3::Batch>);
-PYBIND11_MAKE_OPAQUE(std::vector<whiteout::m3::BillboardBehavior>);
-PYBIND11_MAKE_OPAQUE(std::vector<whiteout::m3::Bone>);
-PYBIND11_MAKE_OPAQUE(std::vector<whiteout::m3::BoneAnimationSet>);
-PYBIND11_MAKE_OPAQUE(std::vector<whiteout::m3::Camera>);
-PYBIND11_MAKE_OPAQUE(std::vector<whiteout::m3::ClothCollider>);
-PYBIND11_MAKE_OPAQUE(std::vector<whiteout::m3::ClothPhysics>);
-PYBIND11_MAKE_OPAQUE(std::vector<whiteout::m3::ClothProxy>);
-PYBIND11_MAKE_OPAQUE(std::vector<whiteout::m3::CompositeMaterial>);
-PYBIND11_MAKE_OPAQUE(std::vector<whiteout::m3::CompositeSection>);
-PYBIND11_MAKE_OPAQUE(std::vector<whiteout::m3::ConvexHullHalfEdge>);
-PYBIND11_MAKE_OPAQUE(std::vector<whiteout::m3::CreepMaterial>);
-PYBIND11_MAKE_OPAQUE(std::vector<whiteout::m3::DataDrivenGroup>);
-PYBIND11_MAKE_OPAQUE(std::vector<whiteout::m3::DataDrivenMaterial>);
-PYBIND11_MAKE_OPAQUE(std::vector<whiteout::m3::DataDrivenProperty>);
-PYBIND11_MAKE_OPAQUE(std::vector<whiteout::m3::DisplacementMaterial>);
-PYBIND11_MAKE_OPAQUE(std::vector<whiteout::m3::Force>);
-PYBIND11_MAKE_OPAQUE(std::vector<whiteout::m3::HairMaterial>);
-PYBIND11_MAKE_OPAQUE(std::vector<whiteout::m3::HitTestShape>);
-PYBIND11_MAKE_OPAQUE(std::vector<whiteout::m3::IKCCD>);
-PYBIND11_MAKE_OPAQUE(std::vector<whiteout::m3::IKJoint>);
-PYBIND11_MAKE_OPAQUE(std::vector<whiteout::m3::IKTwoJoint>);
-PYBIND11_MAKE_OPAQUE(std::vector<whiteout::m3::InitialReference>);
-PYBIND11_MAKE_OPAQUE(std::vector<whiteout::m3::LensFlare>);
-PYBIND11_MAKE_OPAQUE(std::vector<whiteout::m3::Light>);
-PYBIND11_MAKE_OPAQUE(std::vector<whiteout::m3::MaterialMap>);
-PYBIND11_MAKE_OPAQUE(std::vector<whiteout::m3::MeshDivision>);
-PYBIND11_MAKE_OPAQUE(std::vector<whiteout::m3::MeshSection>);
-PYBIND11_MAKE_OPAQUE(std::vector<whiteout::m3::OneBoneSolver>);
-PYBIND11_MAKE_OPAQUE(std::vector<whiteout::m3::ParticleEmitter>);
-PYBIND11_MAKE_OPAQUE(std::vector<whiteout::m3::ParticleEmitterCopy>);
-PYBIND11_MAKE_OPAQUE(std::vector<whiteout::m3::PhysicsJoint>);
-PYBIND11_MAKE_OPAQUE(std::vector<whiteout::m3::PhysicsMeshBvhNode>);
-PYBIND11_MAKE_OPAQUE(std::vector<whiteout::m3::PhysicsShape>);
-PYBIND11_MAKE_OPAQUE(std::vector<whiteout::m3::Projector>);
-PYBIND11_MAKE_OPAQUE(std::vector<whiteout::m3::ReflectionMaterial>);
-PYBIND11_MAKE_OPAQUE(std::vector<whiteout::m3::Region>);
-PYBIND11_MAKE_OPAQUE(std::vector<whiteout::m3::RibbonEmitter>);
-PYBIND11_MAKE_OPAQUE(std::vector<whiteout::m3::RigidBody>);
-PYBIND11_MAKE_OPAQUE(std::vector<whiteout::m3::STBMaterial>);
-PYBIND11_MAKE_OPAQUE(std::vector<whiteout::m3::Sequence>);
-PYBIND11_MAKE_OPAQUE(std::vector<whiteout::m3::ShadowBox>);
-PYBIND11_MAKE_OPAQUE(std::vector<whiteout::m3::SplineRibbon>);
-PYBIND11_MAKE_OPAQUE(std::vector<whiteout::m3::StandardMaterial>);
-PYBIND11_MAKE_OPAQUE(std::vector<whiteout::m3::SubFlare>);
-PYBIND11_MAKE_OPAQUE(std::vector<whiteout::m3::SubTrackContainer>);
-PYBIND11_MAKE_OPAQUE(std::vector<whiteout::m3::TerrainMaterial>);
-PYBIND11_MAKE_OPAQUE(std::vector<whiteout::m3::TrailingModel>);
-PYBIND11_MAKE_OPAQUE(std::vector<whiteout::m3::TriggerData>);
-PYBIND11_MAKE_OPAQUE(std::vector<whiteout::m3::TurretBehavior>);
-PYBIND11_MAKE_OPAQUE(std::vector<whiteout::m3::ViewVolume>);
-PYBIND11_MAKE_OPAQUE(std::vector<whiteout::m3::VolumeMaterial>);
-PYBIND11_MAKE_OPAQUE(std::vector<whiteout::m3::VolumeNoiseMaterial>);
-PYBIND11_MAKE_OPAQUE(std::vector<whiteout::m3::Warp>);
+PYBIND11_MAKE_OPAQUE(std::vector<whiteout::f32>);
+PYBIND11_MAKE_OPAQUE(std::vector<whiteout::i16>);
 
 #include <pybind11/stl.h>
 #include <pybind11/stl_bind.h>
 #include <pybind11/operators.h>
 #include <pybind11/numpy.h>
+#include <pybind11/native_enum.h>
+
+#include "scalar_casters.h"
 
 namespace py = pybind11;
+
+#include "m3_data.h"
 
 
 namespace {
@@ -169,23 +122,18 @@ auto bindBufferVector(py::module_& m, const char* name) {
 }
 
 } // namespace
-void bind_m3_1(py::module_& m);
-void bind_m3_2(py::module_& m);
-void bind_m3_3(py::module_& m);
-void bind_m3_4(py::module_& m);
-
 void bind_m3(py::module_& m) {
-    py::enum_<whiteout::m3::VertexFormatFlag>(m, "VertexFormatFlag", R"doc(Vertex format flags determining vertex buffer layout
+    py::native_enum<whiteout::m3::VertexFormatFlag>(m, "VertexFormatFlag", "enum.IntFlag", R"doc(Vertex format flags determining vertex buffer layout
 
 These bitmask flags control the per-vertex data layout in the U8__ vertex blob. The vertex stride is: 24 + (hasColor ? 4 : 0) + (numUVs * 4) + 4 bytes.)doc")
         .value("NONE", whiteout::m3::VertexFormatFlag::None)
-        .value("VERTEX_COLOR", whiteout::m3::VertexFormatFlag::VertexColor, R"doc(Bit 10 (1-based): Has vertex color (adds 4 bytes))doc")
-        .value("UV1", whiteout::m3::VertexFormatFlag::UV1, R"doc(Bit 18 (1-based): Has UV layer 1 (adds 4 bytes))doc")
-        .value("UV2", whiteout::m3::VertexFormatFlag::UV2, R"doc(Bit 19 (1-based): Has UV layer 2 (adds 4 bytes))doc")
-        .value("UV3", whiteout::m3::VertexFormatFlag::UV3, R"doc(Bit 20 (1-based): Has UV layer 3 (adds 4 bytes))doc")
-        .value("UV4", whiteout::m3::VertexFormatFlag::UV4, R"doc(Bit 21 (1-based): Has UV layer 4 (adds 4 bytes))doc")
-        .value("UV5", whiteout::m3::VertexFormatFlag::UV5, R"doc(Bit 30 (1-based): Has UV layer 5 (adds 4 bytes))doc")
-    ;
+        .value("VERTEX_COLOR", whiteout::m3::VertexFormatFlag::VertexColor)
+        .value("UV1", whiteout::m3::VertexFormatFlag::UV1)
+        .value("UV2", whiteout::m3::VertexFormatFlag::UV2)
+        .value("UV3", whiteout::m3::VertexFormatFlag::UV3)
+        .value("UV4", whiteout::m3::VertexFormatFlag::UV4)
+        .value("UV5", whiteout::m3::VertexFormatFlag::UV5)
+        .finalize();
 
     py::enum_<whiteout::m3::MaterialType>(m, "MaterialType", R"doc(Identifies which material array a MATM entry references)doc")
         .value("STANDARD", whiteout::m3::MaterialType::Standard, R"doc(MAT_ — Standard material)doc")
@@ -293,35 +241,35 @@ Maps to RibbonParticleCommon.fx constants. Used by PAR_ colorSmoothing / sizeSmo
         .value("BEZIER_WITH_HOLD", whiteout::m3::InterpolationMode::BezierWithHold, R"doc(ITERPOLATION_BEZIER_WITH_HOLD)doc")
     ;
 
-    py::enum_<whiteout::m3::ModelFlag>(m, "ModelFlag", R"doc(Model-wide flags (MODL.flags) — tangents, FOW, instancing, etc.)doc")
+    py::native_enum<whiteout::m3::ModelFlag>(m, "ModelFlag", "enum.IntFlag", R"doc(Model-wide flags (MODL.flags) — tangents, FOW, instancing, etc.)doc")
         .value("NONE", whiteout::m3::ModelFlag::None)
-        .value("TANGENTS", whiteout::m3::ModelFlag::Tangents, R"doc(Tangents computed)doc")
-        .value("BONES_FIXED", whiteout::m3::ModelFlag::BonesFixed, R"doc(Bone transforms fixed)doc")
-        .value("UV_DENSITIES_COMPUTED", whiteout::m3::ModelFlag::UVDensitiesComputed, R"doc(UV densities computed)doc")
-        .value("RELATIVE_BOUNDS", whiteout::m3::ModelFlag::RelativeBounds, R"doc(Uses relative bounds)doc")
-        .value("SECTION_BOUNDS_FIXED", whiteout::m3::ModelFlag::SectionBoundsFixed, R"doc(Section bounds fixed)doc")
-        .value("TRACK_SETS_COMPUTED", whiteout::m3::ModelFlag::TrackSetsComputed, R"doc(Track sets computed)doc")
-        .value("TRACK_COLLECTION_SORTED", whiteout::m3::ModelFlag::TrackCollectionSorted, R"doc(Track collection sorted)doc")
-        .value("ACCEPTS_SPLATS", whiteout::m3::ModelFlag::AcceptsSplats, R"doc(Model accepts splats)doc")
-        .value("TRACK_ANIMATED_BASE_FLAG_VALID", whiteout::m3::ModelFlag::TrackAnimatedBaseFlagValid, R"doc(Animated base flag valid)doc")
-        .value("FILE_DIRTY", whiteout::m3::ModelFlag::FileDirty, R"doc(File marked dirty)doc")
-        .value("FOW_DO_NOT_USE_TINT", whiteout::m3::ModelFlag::FowDoNotUseTint, R"doc(FOW: do not tint)doc")
-        .value("INSTANCED_VB", whiteout::m3::ModelFlag::InstancedVB, R"doc(Uses instanced vertex buffer)doc")
-        .value("FORCE_SAMPLED_FOW", whiteout::m3::ModelFlag::ForceSampledFOW, R"doc(Force sampled FOW)doc")
-        .value("INSTANCED_MODEL", whiteout::m3::ModelFlag::InstancedModel, R"doc(Instanced model)doc")
-        .value("NEVER_USE_FOW", whiteout::m3::ModelFlag::NeverUseFOW, R"doc(Never use FOW)doc")
-        .value("BONE_ANIMATED_FLAG_SOLVED", whiteout::m3::ModelFlag::BoneAnimatedFlagSolved, R"doc(Bone animated flags solved)doc")
-        .value("ALLOW_LOCAL_LIGHT_SHADOWS", whiteout::m3::ModelFlag::AllowLocalLightShadows, R"doc(Allow local light shadows)doc")
-        .value("AVOID_SAMPLED_FOW", whiteout::m3::ModelFlag::AvoidSampledFOW, R"doc(Avoid sampled FOW)doc")
-    ;
+        .value("TANGENTS", whiteout::m3::ModelFlag::Tangents)
+        .value("BONES_FIXED", whiteout::m3::ModelFlag::BonesFixed)
+        .value("UV_DENSITIES_COMPUTED", whiteout::m3::ModelFlag::UVDensitiesComputed)
+        .value("RELATIVE_BOUNDS", whiteout::m3::ModelFlag::RelativeBounds)
+        .value("SECTION_BOUNDS_FIXED", whiteout::m3::ModelFlag::SectionBoundsFixed)
+        .value("TRACK_SETS_COMPUTED", whiteout::m3::ModelFlag::TrackSetsComputed)
+        .value("TRACK_COLLECTION_SORTED", whiteout::m3::ModelFlag::TrackCollectionSorted)
+        .value("ACCEPTS_SPLATS", whiteout::m3::ModelFlag::AcceptsSplats)
+        .value("TRACK_ANIMATED_BASE_FLAG_VALID", whiteout::m3::ModelFlag::TrackAnimatedBaseFlagValid)
+        .value("FILE_DIRTY", whiteout::m3::ModelFlag::FileDirty)
+        .value("FOW_DO_NOT_USE_TINT", whiteout::m3::ModelFlag::FowDoNotUseTint)
+        .value("INSTANCED_VB", whiteout::m3::ModelFlag::InstancedVB)
+        .value("FORCE_SAMPLED_FOW", whiteout::m3::ModelFlag::ForceSampledFOW)
+        .value("INSTANCED_MODEL", whiteout::m3::ModelFlag::InstancedModel)
+        .value("NEVER_USE_FOW", whiteout::m3::ModelFlag::NeverUseFOW)
+        .value("BONE_ANIMATED_FLAG_SOLVED", whiteout::m3::ModelFlag::BoneAnimatedFlagSolved)
+        .value("ALLOW_LOCAL_LIGHT_SHADOWS", whiteout::m3::ModelFlag::AllowLocalLightShadows)
+        .value("AVOID_SAMPLED_FOW", whiteout::m3::ModelFlag::AvoidSampledFOW)
+        .finalize();
 
-    py::enum_<whiteout::m3::SequenceFlag>(m, "SequenceFlag", R"doc(Sequence playback flags (SEQS.flags))doc")
+    py::native_enum<whiteout::m3::SequenceFlag>(m, "SequenceFlag", "enum.IntFlag", R"doc(Sequence playback flags (SEQS.flags))doc")
         .value("NONE", whiteout::m3::SequenceFlag::None)
-        .value("NOT_LOOPING", whiteout::m3::SequenceFlag::NotLooping, R"doc(Sequence does not loop)doc")
-        .value("ALWAYS_GLOBAL", whiteout::m3::SequenceFlag::AlwaysGlobal, R"doc(Always plays globally)doc")
-        .value("UNKNOWN0X4", whiteout::m3::SequenceFlag::Unknown0x4, R"doc(Unknown)doc")
-        .value("GLOBAL_IN_PREVIEWER", whiteout::m3::SequenceFlag::GlobalInPreviewer, R"doc(Global playback in editor)doc")
-    ;
+        .value("NOT_LOOPING", whiteout::m3::SequenceFlag::NotLooping)
+        .value("ALWAYS_GLOBAL", whiteout::m3::SequenceFlag::AlwaysGlobal)
+        .value("UNKNOWN_0X4", whiteout::m3::SequenceFlag::Unknown0x4)
+        .value("GLOBAL_IN_PREVIEWER", whiteout::m3::SequenceFlag::GlobalInPreviewer)
+        .finalize();
 
     py::enum_<whiteout::m3::BillboardType>(m, "BillboardType", R"doc(BBSC.billboardType — which axes a billboarded bone may turn about.
 
@@ -335,87 +283,87 @@ Recovered from `CBBSolver::ApplyBillboard` (SC2 `0x1027F1F30`). The aim directio
         .value("FULL", whiteout::m3::BillboardType::Full, R"doc(Free; local +Y aims, and the camera's up axis sets the roll)doc")
     ;
 
-    py::enum_<whiteout::m3::BoneFlag>(m, "BoneFlag", R"doc(Bone flags (BONE.flags) — inheritance, IK, skin)doc")
+    py::native_enum<whiteout::m3::BoneFlag>(m, "BoneFlag", "enum.IntFlag", R"doc(Bone flags (BONE.flags) — inheritance, IK, skin)doc")
         .value("NONE", whiteout::m3::BoneFlag::None)
-        .value("INHERIT_TRANSLATION", whiteout::m3::BoneFlag::InheritTranslation, R"doc(Inherit parent translation)doc")
-        .value("INHERIT_SCALE", whiteout::m3::BoneFlag::InheritScale, R"doc(Inherit parent scale)doc")
-        .value("INHERIT_ROTATION", whiteout::m3::BoneFlag::InheritRotation, R"doc(Inherit parent rotation)doc")
-        .value("BILLBOARD1", whiteout::m3::BoneFlag::Billboard1, R"doc(Unused: set on no bone in 51469 corpus files)doc")
-        .value("BILLBOARD2", whiteout::m3::BoneFlag::Billboard2, R"doc(Unused: likewise. Billboarding comes from BBSC)doc")
-        .value("PROJECT2_D", whiteout::m3::BoneFlag::Project2D, R"doc(2D projection mode)doc")
-        .value("ANIMATED", whiteout::m3::BoneFlag::Animated, R"doc(Has animation data)doc")
-        .value("INVERSE_KINEMATICS", whiteout::m3::BoneFlag::InverseKinematics, R"doc(IK bone)doc")
-        .value("SKINNED", whiteout::m3::BoneFlag::Skinned, R"doc(Affects mesh skin)doc")
-        .value("REAL", whiteout::m3::BoneFlag::Real, R"doc(Real bone (not helper))doc")
-        .value("BATCH1", whiteout::m3::BoneFlag::Batch1, R"doc(Primary batch bone)doc")
-        .value("BATCH2", whiteout::m3::BoneFlag::Batch2, R"doc(Descendant of batch1 bone)doc")
-    ;
+        .value("INHERIT_TRANSLATION", whiteout::m3::BoneFlag::InheritTranslation)
+        .value("INHERIT_SCALE", whiteout::m3::BoneFlag::InheritScale)
+        .value("INHERIT_ROTATION", whiteout::m3::BoneFlag::InheritRotation)
+        .value("BILLBOARD1", whiteout::m3::BoneFlag::Billboard1)
+        .value("BILLBOARD2", whiteout::m3::BoneFlag::Billboard2)
+        .value("PROJECT_2D", whiteout::m3::BoneFlag::Project2D)
+        .value("ANIMATED", whiteout::m3::BoneFlag::Animated)
+        .value("INVERSE_KINEMATICS", whiteout::m3::BoneFlag::InverseKinematics)
+        .value("SKINNED", whiteout::m3::BoneFlag::Skinned)
+        .value("REAL", whiteout::m3::BoneFlag::Real)
+        .value("BATCH1", whiteout::m3::BoneFlag::Batch1)
+        .value("BATCH2", whiteout::m3::BoneFlag::Batch2)
+        .finalize();
 
-    py::enum_<whiteout::m3::RegionFlag>(m, "RegionFlag", R"doc(Region flags (REGN.flags, v4+))doc")
+    py::native_enum<whiteout::m3::RegionFlag>(m, "RegionFlag", "enum.IntFlag", R"doc(Region flags (REGN.flags, v4+))doc")
         .value("NONE", whiteout::m3::RegionFlag::None)
-        .value("HIDDEN", whiteout::m3::RegionFlag::Hidden, R"doc(Region is hidden)doc")
-        .value("PLACEHOLDER", whiteout::m3::RegionFlag::Placeholder, R"doc(Placeholder region)doc")
-        .value("CLOTH_SIMULATED", whiteout::m3::RegionFlag::ClothSimulated, R"doc(Cloth-simulated)doc")
-        .value("CLOTH_INFLUENCED", whiteout::m3::RegionFlag::ClothInfluenced, R"doc(Cloth-influenced)doc")
-    ;
+        .value("HIDDEN", whiteout::m3::RegionFlag::Hidden)
+        .value("PLACEHOLDER", whiteout::m3::RegionFlag::Placeholder)
+        .value("CLOTH_SIMULATED", whiteout::m3::RegionFlag::ClothSimulated)
+        .value("CLOTH_INFLUENCED", whiteout::m3::RegionFlag::ClothInfluenced)
+        .finalize();
 
-    py::enum_<whiteout::m3::MaterialAdditionalFlag>(m, "MaterialAdditionalFlag", R"doc(Additional standard-material flags (MAT_.additionalFlags))doc")
+    py::native_enum<whiteout::m3::MaterialAdditionalFlag>(m, "MaterialAdditionalFlag", "enum.IntFlag", R"doc(Additional standard-material flags (MAT_.additionalFlags))doc")
         .value("NONE", whiteout::m3::MaterialAdditionalFlag::None)
-        .value("DEPTH_BLEND_FALLOFF", whiteout::m3::MaterialAdditionalFlag::DepthBlendFalloff, R"doc(Enable depth blend falloff)doc")
-        .value("VERTEX_COLOR", whiteout::m3::MaterialAdditionalFlag::VertexColor, R"doc(Uses vertex color)doc")
-        .value("VERTEX_ALPHA", whiteout::m3::MaterialAdditionalFlag::VertexAlpha, R"doc(Uses vertex alpha)doc")
-    ;
+        .value("DEPTH_BLEND_FALLOFF", whiteout::m3::MaterialAdditionalFlag::DepthBlendFalloff)
+        .value("VERTEX_COLOR", whiteout::m3::MaterialAdditionalFlag::VertexColor)
+        .value("VERTEX_ALPHA", whiteout::m3::MaterialAdditionalFlag::VertexAlpha)
+        .finalize();
 
-    py::enum_<whiteout::m3::MaterialFlag>(m, "MaterialFlag", R"doc(Standard material rendering flags (MAT_.flags))doc")
+    py::native_enum<whiteout::m3::MaterialFlag>(m, "MaterialFlag", "enum.IntFlag", R"doc(Standard material rendering flags (MAT_.flags))doc")
         .value("NONE", whiteout::m3::MaterialFlag::None)
-        .value("VERTEX_COLOR", whiteout::m3::MaterialFlag::VertexColor, R"doc(Enable vertex color)doc")
-        .value("VERTEX_ALPHA", whiteout::m3::MaterialFlag::VertexAlpha, R"doc(Enable vertex alpha)doc")
-        .value("NORMAL_BLEND", whiteout::m3::MaterialFlag::NormalBlend, R"doc(Blend the normal-blend layers by factors 0-3 (v19+))doc")
-        .value("TWO_SIDED", whiteout::m3::MaterialFlag::TwoSided, R"doc(Two-sided rendering)doc")
-        .value("UNSHADED", whiteout::m3::MaterialFlag::Unshaded, R"doc(Unlit / unshaded)doc")
-        .value("NO_SHADOWS_CAST", whiteout::m3::MaterialFlag::NoShadowsCast, R"doc(Does not cast shadows)doc")
-        .value("NO_HIT_TEST", whiteout::m3::MaterialFlag::NoHitTest, R"doc(Excluded from hit testing)doc")
-        .value("NO_SHADOWS_RECEIVE", whiteout::m3::MaterialFlag::NoShadowsReceive, R"doc(Does not receive shadows)doc")
-        .value("DEPTH_PREPASS", whiteout::m3::MaterialFlag::DepthPrepass, R"doc(Z-fill pre-pass)doc")
-        .value("TERRAIN_HDR", whiteout::m3::MaterialFlag::TerrainHDR, R"doc(Terrain HDR mode)doc")
-        .value("SIMULATE_ROUGHNESS", whiteout::m3::MaterialFlag::SimulateRoughness, R"doc(Simulate roughness)doc")
-        .value("PIXEL_FORWARD_LIGHTING", whiteout::m3::MaterialFlag::PixelForwardLighting, R"doc(Pixel forward lighting)doc")
-        .value("UNFOGGED", whiteout::m3::MaterialFlag::Unfogged, R"doc(Not affected by fog)doc")
-        .value("TRANSPARENT_SHADOWS", whiteout::m3::MaterialFlag::TransparentShadows, R"doc(Transparent shadows)doc")
-        .value("DECAL_LIGHTING", whiteout::m3::MaterialFlag::DecalLighting, R"doc(Decal lighting mode)doc")
-        .value("TRANSPARENT_DEPTH_EFFECTS", whiteout::m3::MaterialFlag::TransparentDepthEffects, R"doc(Transparent depth effects)doc")
-        .value("TRANSPARENT_LOCAL_LIGHTS", whiteout::m3::MaterialFlag::TransparentLocalLights, R"doc(Transparent local lights)doc")
-        .value("DISABLE_SOFT", whiteout::m3::MaterialFlag::DisableSoft, R"doc(Disable soft blending)doc")
-        .value("DOUBLE_LAMBERT", whiteout::m3::MaterialFlag::DoubleLambert, R"doc(Double Lambert shading)doc")
-        .value("HAIR_LAYER_SORTING", whiteout::m3::MaterialFlag::HairLayerSorting, R"doc(Hair layer sorting)doc")
-        .value("ACCEPT_SPLATS", whiteout::m3::MaterialFlag::AcceptSplats, R"doc(Accept splat projections)doc")
-        .value("DECAL_LOW_REQUIRED", whiteout::m3::MaterialFlag::DecalLowRequired, R"doc(Decal low LOD required)doc")
-        .value("EMIS_LOW_REQUIRED", whiteout::m3::MaterialFlag::EmisLowRequired, R"doc(Emissive low LOD required)doc")
-        .value("SPEC_LOW_REQUIRED", whiteout::m3::MaterialFlag::SpecLowRequired, R"doc(Specular low LOD required)doc")
-        .value("ACCEPT_SPLATS_ONLY", whiteout::m3::MaterialFlag::AcceptSplatsOnly, R"doc(Accept splats only)doc")
-        .value("BACKGROUND_OBJECT", whiteout::m3::MaterialFlag::BackgroundObject, R"doc(Background object)doc")
-        .value("NORMAL_BLEND2", whiteout::m3::MaterialFlag::NormalBlend2, R"doc(Second normal blend, by factors 4-7 (v19+))doc")
-        .value("DEPTH_PREPASS_LOW_REQUIRED", whiteout::m3::MaterialFlag::DepthPrepassLowRequired, R"doc(Depth prepass low LOD)doc")
-        .value("NO_HIGHLIGHTING", whiteout::m3::MaterialFlag::NoHighlighting, R"doc(Disable highlighting)doc")
-        .value("CLAMP_OUTPUT", whiteout::m3::MaterialFlag::ClampOutput, R"doc(Clamp output)doc")
-        .value("GEOMETRY_VISIBLE", whiteout::m3::MaterialFlag::GeometryVisible, R"doc(Geometry visible (v17+))doc")
-    ;
+        .value("VERTEX_COLOR", whiteout::m3::MaterialFlag::VertexColor)
+        .value("VERTEX_ALPHA", whiteout::m3::MaterialFlag::VertexAlpha)
+        .value("NORMAL_BLEND", whiteout::m3::MaterialFlag::NormalBlend)
+        .value("TWO_SIDED", whiteout::m3::MaterialFlag::TwoSided)
+        .value("UNSHADED", whiteout::m3::MaterialFlag::Unshaded)
+        .value("NO_SHADOWS_CAST", whiteout::m3::MaterialFlag::NoShadowsCast)
+        .value("NO_HIT_TEST", whiteout::m3::MaterialFlag::NoHitTest)
+        .value("NO_SHADOWS_RECEIVE", whiteout::m3::MaterialFlag::NoShadowsReceive)
+        .value("DEPTH_PREPASS", whiteout::m3::MaterialFlag::DepthPrepass)
+        .value("TERRAIN_HDR", whiteout::m3::MaterialFlag::TerrainHDR)
+        .value("SIMULATE_ROUGHNESS", whiteout::m3::MaterialFlag::SimulateRoughness)
+        .value("PIXEL_FORWARD_LIGHTING", whiteout::m3::MaterialFlag::PixelForwardLighting)
+        .value("UNFOGGED", whiteout::m3::MaterialFlag::Unfogged)
+        .value("TRANSPARENT_SHADOWS", whiteout::m3::MaterialFlag::TransparentShadows)
+        .value("DECAL_LIGHTING", whiteout::m3::MaterialFlag::DecalLighting)
+        .value("TRANSPARENT_DEPTH_EFFECTS", whiteout::m3::MaterialFlag::TransparentDepthEffects)
+        .value("TRANSPARENT_LOCAL_LIGHTS", whiteout::m3::MaterialFlag::TransparentLocalLights)
+        .value("DISABLE_SOFT", whiteout::m3::MaterialFlag::DisableSoft)
+        .value("DOUBLE_LAMBERT", whiteout::m3::MaterialFlag::DoubleLambert)
+        .value("HAIR_LAYER_SORTING", whiteout::m3::MaterialFlag::HairLayerSorting)
+        .value("ACCEPT_SPLATS", whiteout::m3::MaterialFlag::AcceptSplats)
+        .value("DECAL_LOW_REQUIRED", whiteout::m3::MaterialFlag::DecalLowRequired)
+        .value("EMIS_LOW_REQUIRED", whiteout::m3::MaterialFlag::EmisLowRequired)
+        .value("SPEC_LOW_REQUIRED", whiteout::m3::MaterialFlag::SpecLowRequired)
+        .value("ACCEPT_SPLATS_ONLY", whiteout::m3::MaterialFlag::AcceptSplatsOnly)
+        .value("BACKGROUND_OBJECT", whiteout::m3::MaterialFlag::BackgroundObject)
+        .value("NORMAL_BLEND2", whiteout::m3::MaterialFlag::NormalBlend2)
+        .value("DEPTH_PREPASS_LOW_REQUIRED", whiteout::m3::MaterialFlag::DepthPrepassLowRequired)
+        .value("NO_HIGHLIGHTING", whiteout::m3::MaterialFlag::NoHighlighting)
+        .value("CLAMP_OUTPUT", whiteout::m3::MaterialFlag::ClampOutput)
+        .value("GEOMETRY_VISIBLE", whiteout::m3::MaterialFlag::GeometryVisible)
+        .finalize();
 
-    py::enum_<whiteout::m3::TextureLayerFlag>(m, "TextureLayerFlag", R"doc(Texture layer flags (LAYR.flags))doc")
+    py::native_enum<whiteout::m3::TextureLayerFlag>(m, "TextureLayerFlag", "enum.IntFlag", R"doc(Texture layer flags (LAYR.flags))doc")
         .value("NONE", whiteout::m3::TextureLayerFlag::None)
-        .value("UV_WRAP_X", whiteout::m3::TextureLayerFlag::UVWrapX, R"doc(Wrap texture in U)doc")
-        .value("UV_WRAP_Y", whiteout::m3::TextureLayerFlag::UVWrapY, R"doc(Wrap texture in V)doc")
-        .value("COLOR_INVERT", whiteout::m3::TextureLayerFlag::ColorInvert, R"doc(Invert color)doc")
-        .value("COLOR_CLAMP", whiteout::m3::TextureLayerFlag::ColorClamp, R"doc(Clamp to [0,1])doc")
-        .value("COLOR_ADD", whiteout::m3::TextureLayerFlag::ColorAdd, R"doc(Additive blending)doc")
-        .value("COLOR_MULTIPLY", whiteout::m3::TextureLayerFlag::ColorMultiply, R"doc(Multiplicative blending)doc")
-        .value("PARTICLE_UV_FLIPBOOK", whiteout::m3::TextureLayerFlag::ParticleUVFlipbook, R"doc(Flipbook UVs for particles)doc")
-        .value("VIDEO", whiteout::m3::TextureLayerFlag::Video, R"doc(Video texture)doc")
-        .value("COLOR", whiteout::m3::TextureLayerFlag::Color, R"doc(Solid color (no texture))doc")
-        .value("REPLACE_TEXTURE_SOURCE", whiteout::m3::TextureLayerFlag::ReplaceTextureSource, R"doc(Override texture source)doc")
-        .value("FRESNEL_TRANSFORM", whiteout::m3::TextureLayerFlag::FresnelTransform, R"doc(Fresnel-based UV transform)doc")
-        .value("FRESNEL_NORMALIZE", whiteout::m3::TextureLayerFlag::FresnelNormalize, R"doc(Normalize fresnel values)doc")
-    ;
+        .value("UV_WRAP_X", whiteout::m3::TextureLayerFlag::UVWrapX)
+        .value("UV_WRAP_Y", whiteout::m3::TextureLayerFlag::UVWrapY)
+        .value("COLOR_INVERT", whiteout::m3::TextureLayerFlag::ColorInvert)
+        .value("COLOR_CLAMP", whiteout::m3::TextureLayerFlag::ColorClamp)
+        .value("COLOR_ADD", whiteout::m3::TextureLayerFlag::ColorAdd)
+        .value("COLOR_MULTIPLY", whiteout::m3::TextureLayerFlag::ColorMultiply)
+        .value("PARTICLE_UV_FLIPBOOK", whiteout::m3::TextureLayerFlag::ParticleUVFlipbook)
+        .value("VIDEO", whiteout::m3::TextureLayerFlag::Video)
+        .value("COLOR", whiteout::m3::TextureLayerFlag::Color)
+        .value("REPLACE_TEXTURE_SOURCE", whiteout::m3::TextureLayerFlag::ReplaceTextureSource)
+        .value("FRESNEL_TRANSFORM", whiteout::m3::TextureLayerFlag::FresnelTransform)
+        .value("FRESNEL_NORMALIZE", whiteout::m3::TextureLayerFlag::FresnelNormalize)
+        .finalize();
 
     py::enum_<whiteout::m3::BlendMode>(m, "BlendMode", R"doc(Blend mode for materials (MAT_.blendMode, VOL_.blendMode))doc")
         .value("OPAQUE", whiteout::m3::BlendMode::Opaque, R"doc(Fully opaque)doc")
@@ -485,19 +433,19 @@ Recovered from `CBBSolver::ApplyBillboard` (SC2 `0x1027F1F30`). The aim directio
         .value("INVERTED", whiteout::m3::FresnelMode::Inverted, R"doc(Inverted fresnel (center glow))doc")
     ;
 
-    py::enum_<whiteout::m3::ReflectionMaterialFlag>(m, "ReflectionMaterialFlag", R"doc(Reflection material flags (REF_.flags, v2+))doc")
+    py::native_enum<whiteout::m3::ReflectionMaterialFlag>(m, "ReflectionMaterialFlag", "enum.IntFlag", R"doc(Reflection material flags (REF_.flags, v2+))doc")
         .value("NONE", whiteout::m3::ReflectionMaterialFlag::None)
-        .value("USE_DISPLACEMENT", whiteout::m3::ReflectionMaterialFlag::UseDisplacement, R"doc(Bend the mirror image by the normal map)doc")
-        .value("USE_STRENGTH_MAP", whiteout::m3::ReflectionMaterialFlag::UseStrengthMap, R"doc(Scale the strength by the strength map's alpha)doc")
-        .value("RENDER_IN_TRANSPARENT_PASS", whiteout::m3::ReflectionMaterialFlag::RenderInTransparentPass, R"doc(Render in transparent pass)doc")
-        .value("BLURRING", whiteout::m3::ReflectionMaterialFlag::Blurring, R"doc(Blur the mirror image with distance)doc")
-        .value("USE_BLUR_MASK", whiteout::m3::ReflectionMaterialFlag::UseBlurMask, R"doc(Limit the blur by the blur mask's alpha)doc")
-    ;
+        .value("USE_DISPLACEMENT", whiteout::m3::ReflectionMaterialFlag::UseDisplacement)
+        .value("USE_STRENGTH_MAP", whiteout::m3::ReflectionMaterialFlag::UseStrengthMap)
+        .value("RENDER_IN_TRANSPARENT_PASS", whiteout::m3::ReflectionMaterialFlag::RenderInTransparentPass)
+        .value("BLURRING", whiteout::m3::ReflectionMaterialFlag::Blurring)
+        .value("USE_BLUR_MASK", whiteout::m3::ReflectionMaterialFlag::UseBlurMask)
+        .finalize();
 
-    py::enum_<whiteout::m3::VolumeNoiseMaterialFlag>(m, "VolumeNoiseMaterialFlag", R"doc(Volume noise material flags (VON_.flags))doc")
+    py::native_enum<whiteout::m3::VolumeNoiseMaterialFlag>(m, "VolumeNoiseMaterialFlag", "enum.IntFlag", R"doc(Volume noise material flags (VON_.flags))doc")
         .value("NONE", whiteout::m3::VolumeNoiseMaterialFlag::None)
-        .value("DRAW_AFTER_TRANSPARENCY", whiteout::m3::VolumeNoiseMaterialFlag::DrawAfterTransparency, R"doc(Draw in separate pass after transparency)doc")
-    ;
+        .value("DRAW_AFTER_TRANSPARENCY", whiteout::m3::VolumeNoiseMaterialFlag::DrawAfterTransparency)
+        .finalize();
 
     py::enum_<whiteout::m3::VolumeFalloffType>(m, "VolumeFalloffType", R"doc(Volume density falloff type (VOL_.falloffType, VON_.falloffType))doc")
         .value("LINEAR", whiteout::m3::VolumeFalloffType::Linear, R"doc(Linear density falloff)doc")
@@ -509,131 +457,244 @@ Recovered from `CBBSolver::ApplyBillboard` (SC2 `0x1027F1F30`). The aim directio
         .value("INSIDE", whiteout::m3::VolumeNoiseCameraMode::Inside, R"doc(Camera is inside the volume)doc")
     ;
 
-    py::enum_<whiteout::m3::LightFlag>(m, "LightFlag", R"doc(Light flags (LITE.flags))doc")
+    py::native_enum<whiteout::m3::LightFlag>(m, "LightFlag", "enum.IntFlag", R"doc(Light flags (LITE.flags))doc")
         .value("NONE", whiteout::m3::LightFlag::None)
-        .value("SHADOWS", whiteout::m3::LightFlag::Shadows, R"doc(Casts shadows)doc")
-        .value("SPECULAR", whiteout::m3::LightFlag::Specular, R"doc(Specular component)doc")
-        .value("AMBIENT_OCCLUSION", whiteout::m3::LightFlag::AmbientOcclusion, R"doc(AO influence)doc")
-        .value("LIGHT_OPAQUE", whiteout::m3::LightFlag::LightOpaque, R"doc(Lights opaque objects)doc")
-        .value("LIGHT_TRANSPARENT", whiteout::m3::LightFlag::LightTransparent, R"doc(Lights transparent objects)doc")
-        .value("TEAM_COLOR", whiteout::m3::LightFlag::TeamColor, R"doc(Uses team color)doc")
-    ;
+        .value("SHADOWS", whiteout::m3::LightFlag::Shadows)
+        .value("SPECULAR", whiteout::m3::LightFlag::Specular)
+        .value("AMBIENT_OCCLUSION", whiteout::m3::LightFlag::AmbientOcclusion)
+        .value("LIGHT_OPAQUE", whiteout::m3::LightFlag::LightOpaque)
+        .value("LIGHT_TRANSPARENT", whiteout::m3::LightFlag::LightTransparent)
+        .value("TEAM_COLOR", whiteout::m3::LightFlag::TeamColor)
+        .finalize();
 
-    py::enum_<whiteout::m3::ParticleFlag>(m, "ParticleFlag", R"doc(Particle emitter main flags (PAR_.flags))doc")
+    py::native_enum<whiteout::m3::ParticleFlag>(m, "ParticleFlag", "enum.IntFlag", R"doc(Particle emitter main flags (PAR_.flags))doc")
         .value("NONE", whiteout::m3::ParticleFlag::None)
-        .value("SORT", whiteout::m3::ParticleFlag::Sort, R"doc(Sort by distance)doc")
-        .value("COLLIDE_TERRAIN", whiteout::m3::ParticleFlag::CollideTerrain, R"doc(Collide with terrain)doc")
-        .value("COLLIDE_OBJECTS", whiteout::m3::ParticleFlag::CollideObjects, R"doc(Collide with objects)doc")
-        .value("COLLIDE_EMIT", whiteout::m3::ParticleFlag::CollideEmit, R"doc(Emit on collision)doc")
-        .value("EMIT_SHAPE_CUTOUT", whiteout::m3::ParticleFlag::EmitShapeCutout, R"doc(Emit from shape cutout)doc")
-        .value("INHERIT_EMIT_PARAMS", whiteout::m3::ParticleFlag::InheritEmitParams, R"doc(Inherit emission parameters)doc")
-        .value("INHERIT_PARENT_VELOCITY", whiteout::m3::ParticleFlag::InheritParentVelocity, R"doc(Inherit parent velocity)doc")
-        .value("SORT_HEIGHT", whiteout::m3::ParticleFlag::SortHeight, R"doc(Sort by height)doc")
-        .value("SORT_REVERSE", whiteout::m3::ParticleFlag::SortReverse, R"doc(Reverse sort order)doc")
-        .value("OLD_ROTATION_SMOOTH", whiteout::m3::ParticleFlag::OldRotationSmooth, R"doc(Legacy rotation smoothing)doc")
-        .value("OLD_ROTATION_BEZIER", whiteout::m3::ParticleFlag::OldRotationBezier, R"doc(Legacy rotation bezier)doc")
-        .value("OLD_SIZE_SMOOTH", whiteout::m3::ParticleFlag::OldSizeSmooth, R"doc(Legacy size smoothing)doc")
-        .value("OLD_SIZE_BEZIER", whiteout::m3::ParticleFlag::OldSizeBezier, R"doc(Legacy size bezier)doc")
-        .value("OLD_COLOR_SMOOTH", whiteout::m3::ParticleFlag::OldColorSmooth, R"doc(Legacy color smoothing)doc")
-        .value("OLD_COLOR_BEZIER", whiteout::m3::ParticleFlag::OldColorBezier, R"doc(Legacy color bezier)doc")
-        .value("LIT_PARTS", whiteout::m3::ParticleFlag::LitParts, R"doc(Lit particles → lit pixel-shader variant)doc")
-        .value("RANDOM_FLIPBOOK_START", whiteout::m3::ParticleFlag::RandomFlipbookStart, R"doc(Random flipbook start → shader b_randomFlipBookStart)doc")
-        .value("MULTIPLY_GRAVITY_BY_MASS", whiteout::m3::ParticleFlag::MultiplyGravityByMass, R"doc(Multiply gravity by mass)doc")
-        .value("CLAMP_TAIL_LENGTH", whiteout::m3::ParticleFlag::ClampTailLength, R"doc(Clamp tail length → shader b_clampedTailLength (Tail/Trail, not Pinned))doc")
-        .value("SPAWN_TRAILING_PARTICLES", whiteout::m3::ParticleFlag::SpawnTrailingParticles, R"doc(Spawn trailing particles (also forces b_useProceduralPosition))doc")
-        .value("FIX_TAIL_LENGTH_ON_CREATION", whiteout::m3::ParticleFlag::FixTailLengthOnCreation, R"doc(Fix tail length on creation → shader b_fixedTailLength)doc")
-        .value("USE_VERTEX_ALPHA", whiteout::m3::ParticleFlag::UseVertexAlpha, R"doc(Use vertex alpha)doc")
-        .value("MODEL_PARTICLES", whiteout::m3::ParticleFlag::ModelParticles, R"doc(Use model particles (also forces b_useProceduralPosition))doc")
-        .value("SWAP_YZ_ON_MODEL_PARTICLES", whiteout::m3::ParticleFlag::SwapYZOnModelParticles, R"doc(Swap Y/Z on model particles)doc")
-        .value("SCALE_TIME_BY_PARENT", whiteout::m3::ParticleFlag::ScaleTimeByParent, R"doc(Scale time by parent)doc")
-        .value("USE_LOCAL_TIME", whiteout::m3::ParticleFlag::UseLocalTime, R"doc(Use local time)doc")
-        .value("SIMULATE_INIT", whiteout::m3::ParticleFlag::SimulateInit, R"doc(Simulate on initialization)doc")
-        .value("COPY", whiteout::m3::ParticleFlag::Copy, R"doc(Copy emitter)doc")
-        .value("REQUIRES_GPU_SIM", whiteout::m3::ParticleFlag::RequiresGpuSim, R"doc(Part of the b_useProceduralPosition trigger mask (0x10480003))doc")
-        .value("SHADER_PERM30", whiteout::m3::ParticleFlag::ShaderPerm30, R"doc(Toggles a particle shader permutation (role TBD))doc")
-        .value("FORCE_PROCEDURAL_POSITION", whiteout::m3::ParticleFlag::ForceProceduralPosition, R"doc(Forces GPU procedural-position path (b_useProceduralPosition))doc")
-    ;
+        .value("SORT", whiteout::m3::ParticleFlag::Sort)
+        .value("COLLIDE_TERRAIN", whiteout::m3::ParticleFlag::CollideTerrain)
+        .value("COLLIDE_OBJECTS", whiteout::m3::ParticleFlag::CollideObjects)
+        .value("COLLIDE_EMIT", whiteout::m3::ParticleFlag::CollideEmit)
+        .value("EMIT_SHAPE_CUTOUT", whiteout::m3::ParticleFlag::EmitShapeCutout)
+        .value("INHERIT_EMIT_PARAMS", whiteout::m3::ParticleFlag::InheritEmitParams)
+        .value("INHERIT_PARENT_VELOCITY", whiteout::m3::ParticleFlag::InheritParentVelocity)
+        .value("SORT_HEIGHT", whiteout::m3::ParticleFlag::SortHeight)
+        .value("SORT_REVERSE", whiteout::m3::ParticleFlag::SortReverse)
+        .value("OLD_ROTATION_SMOOTH", whiteout::m3::ParticleFlag::OldRotationSmooth)
+        .value("OLD_ROTATION_BEZIER", whiteout::m3::ParticleFlag::OldRotationBezier)
+        .value("OLD_SIZE_SMOOTH", whiteout::m3::ParticleFlag::OldSizeSmooth)
+        .value("OLD_SIZE_BEZIER", whiteout::m3::ParticleFlag::OldSizeBezier)
+        .value("OLD_COLOR_SMOOTH", whiteout::m3::ParticleFlag::OldColorSmooth)
+        .value("OLD_COLOR_BEZIER", whiteout::m3::ParticleFlag::OldColorBezier)
+        .value("LIT_PARTS", whiteout::m3::ParticleFlag::LitParts)
+        .value("RANDOM_FLIPBOOK_START", whiteout::m3::ParticleFlag::RandomFlipbookStart)
+        .value("MULTIPLY_GRAVITY_BY_MASS", whiteout::m3::ParticleFlag::MultiplyGravityByMass)
+        .value("CLAMP_TAIL_LENGTH", whiteout::m3::ParticleFlag::ClampTailLength)
+        .value("SPAWN_TRAILING_PARTICLES", whiteout::m3::ParticleFlag::SpawnTrailingParticles)
+        .value("FIX_TAIL_LENGTH_ON_CREATION", whiteout::m3::ParticleFlag::FixTailLengthOnCreation)
+        .value("USE_VERTEX_ALPHA", whiteout::m3::ParticleFlag::UseVertexAlpha)
+        .value("MODEL_PARTICLES", whiteout::m3::ParticleFlag::ModelParticles)
+        .value("SWAP_YZ_ON_MODEL_PARTICLES", whiteout::m3::ParticleFlag::SwapYZOnModelParticles)
+        .value("SCALE_TIME_BY_PARENT", whiteout::m3::ParticleFlag::ScaleTimeByParent)
+        .value("USE_LOCAL_TIME", whiteout::m3::ParticleFlag::UseLocalTime)
+        .value("SIMULATE_INIT", whiteout::m3::ParticleFlag::SimulateInit)
+        .value("COPY", whiteout::m3::ParticleFlag::Copy)
+        .value("REQUIRES_GPU_SIM", whiteout::m3::ParticleFlag::RequiresGpuSim)
+        .value("SHADER_PERM30", whiteout::m3::ParticleFlag::ShaderPerm30)
+        .value("FORCE_PROCEDURAL_POSITION", whiteout::m3::ParticleFlag::ForceProceduralPosition)
+        .finalize();
 
-    py::enum_<whiteout::m3::ParticleAdditionalFlag>(m, "ParticleAdditionalFlag", R"doc(Particle emitter additional flags (PAR_.additionalFlags, v17+))doc")
+    py::native_enum<whiteout::m3::ParticleAdditionalFlag>(m, "ParticleAdditionalFlag", "enum.IntFlag", R"doc(Particle emitter additional flags (PAR_.additionalFlags, v17+))doc")
         .value("NONE", whiteout::m3::ParticleAdditionalFlag::None)
-        .value("EMIT_SPEED_RANDOMIZE", whiteout::m3::ParticleAdditionalFlag::EmitSpeedRandomize, R"doc(Randomize emission speed)doc")
-        .value("LIFESPAN_RANDOMIZE", whiteout::m3::ParticleAdditionalFlag::LifespanRandomize, R"doc(Randomize lifespan)doc")
-        .value("MASS_RANDOMIZE", whiteout::m3::ParticleAdditionalFlag::MassRandomize, R"doc(Randomize mass)doc")
-        .value("WORLD_SPACE", whiteout::m3::ParticleAdditionalFlag::WorldSpace, R"doc(World-space coordinates)doc")
-    ;
+        .value("EMIT_SPEED_RANDOMIZE", whiteout::m3::ParticleAdditionalFlag::EmitSpeedRandomize)
+        .value("LIFESPAN_RANDOMIZE", whiteout::m3::ParticleAdditionalFlag::LifespanRandomize)
+        .value("MASS_RANDOMIZE", whiteout::m3::ParticleAdditionalFlag::MassRandomize)
+        .value("WORLD_SPACE", whiteout::m3::ParticleAdditionalFlag::WorldSpace)
+        .finalize();
 
-    py::enum_<whiteout::m3::ParticleRotationFlag>(m, "ParticleRotationFlag", R"doc(Particle rotation flags (PAR_.rotationFlags, v18+))doc")
+    py::native_enum<whiteout::m3::ParticleRotationFlag>(m, "ParticleRotationFlag", "enum.IntFlag", R"doc(Particle rotation flags (PAR_.rotationFlags, v18+))doc")
         .value("NONE", whiteout::m3::ParticleRotationFlag::None)
-        .value("RANDOM_UV_OFFSET", whiteout::m3::ParticleRotationFlag::RandomUvOffset, R"doc(Each particle's UVs shifted by its own random tile)doc")
-        .value("RELATIVE", whiteout::m3::ParticleRotationFlag::Relative, R"doc(Relative rotation; the SC2 upgrade sets it from rotationRandomEnable (v≤18))doc")
-        .value("ALWAYS_SET", whiteout::m3::ParticleRotationFlag::AlwaysSet, R"doc(Always set)doc")
-        .value("FLATTEN_VELOCITY_XY", whiteout::m3::ParticleRotationFlag::FlattenVelocityXY, R"doc(The launch velocity's z dropped, its xy rescaled to the speed)doc")
-        .value("SCALE_COLLISION_CHILD", whiteout::m3::ParticleRotationFlag::ScaleCollisionChild, R"doc(A collision child takes this emitter's scale)doc")
-        .value("SCALE_TRAIL_CHILD", whiteout::m3::ParticleRotationFlag::ScaleTrailChild, R"doc(A trail child takes this emitter's scale)doc")
-        .value("UNKNOWN6", whiteout::m3::ParticleRotationFlag::Unknown6, R"doc(Force-set by the SC2 version upgrade for all v≤20 emitters (role TBD))doc")
-        .value("UNKNOWN7", whiteout::m3::ParticleRotationFlag::Unknown7, R"doc(Random spin axis (RE); set by the SC2 upgrade for remapped Billboard model particles)doc")
-    ;
+        .value("RANDOM_UV_OFFSET", whiteout::m3::ParticleRotationFlag::RandomUvOffset)
+        .value("RELATIVE", whiteout::m3::ParticleRotationFlag::Relative)
+        .value("ALWAYS_SET", whiteout::m3::ParticleRotationFlag::AlwaysSet)
+        .value("FLATTEN_VELOCITY_XY", whiteout::m3::ParticleRotationFlag::FlattenVelocityXY)
+        .value("SCALE_COLLISION_CHILD", whiteout::m3::ParticleRotationFlag::ScaleCollisionChild)
+        .value("SCALE_TRAIL_CHILD", whiteout::m3::ParticleRotationFlag::ScaleTrailChild)
+        .value("UNKNOWN6", whiteout::m3::ParticleRotationFlag::Unknown6)
+        .value("UNKNOWN7", whiteout::m3::ParticleRotationFlag::Unknown7)
+        .finalize();
 
-    py::enum_<whiteout::m3::RibbonFlag>(m, "RibbonFlag", R"doc(Ribbon emitter main flags (RIB_.flags))doc")
+    py::native_enum<whiteout::m3::RibbonFlag>(m, "RibbonFlag", "enum.IntFlag", R"doc(Ribbon emitter main flags (RIB_.flags))doc")
         .value("NONE", whiteout::m3::RibbonFlag::None)
-        .value("COLLIDE_TERRAIN", whiteout::m3::RibbonFlag::CollideTerrain, R"doc(Collide with terrain)doc")
-        .value("COLLIDE_OBJECTS", whiteout::m3::RibbonFlag::CollideObjects, R"doc(Collide with objects)doc")
-        .value("EDGE_FALLOFF", whiteout::m3::RibbonFlag::EdgeFalloff, R"doc(Fade edges)doc")
-        .value("INHERIT_PARENT_VELOCITY", whiteout::m3::RibbonFlag::InheritParentVelocity, R"doc(Inherit parent velocity)doc")
-        .value("SMOOTH_SIZE", whiteout::m3::RibbonFlag::SmoothSize, R"doc(Smooth size)doc")
-        .value("BEZIER_SMOOTH_SIZE", whiteout::m3::RibbonFlag::BezierSmoothSize, R"doc(Bezier smooth size)doc")
-        .value("USE_VERTEX_ALPHA", whiteout::m3::RibbonFlag::UseVertexAlpha, R"doc(Use vertex alpha)doc")
-        .value("SCALE_TIME_BY_PARENT", whiteout::m3::RibbonFlag::ScaleTimeByParent, R"doc(Scale time by parent)doc")
-        .value("FORCE_CPU_SIM", whiteout::m3::RibbonFlag::ForceCPUSim, R"doc(Force CPU simulation)doc")
-        .value("LOCAL_TIME", whiteout::m3::RibbonFlag::LocalTime, R"doc(Use local time)doc")
-        .value("SIMULATE_INIT", whiteout::m3::RibbonFlag::SimulateInit, R"doc(Simulate on init)doc")
-        .value("USE_LENGTH_AND_TIME", whiteout::m3::RibbonFlag::UseLengthAndTime, R"doc(Use length and time)doc")
-        .value("ACCURATE_GPU_TANGENTS", whiteout::m3::RibbonFlag::AccurateGPUTangents, R"doc(Accurate GPU tangents)doc")
-        .value("DUAL_COLLISION", whiteout::m3::RibbonFlag::DualCollision, R"doc(Collide through the terrain+objects collider (SC2_RIBBON_RE.md §1.3))doc")
-        .value("SWAP_YAW_PITCH", whiteout::m3::RibbonFlag::SwapYawPitch, R"doc(Exchange yaw and pitch in the emission basis (§3.2))doc")
-    ;
+        .value("COLLIDE_TERRAIN", whiteout::m3::RibbonFlag::CollideTerrain)
+        .value("COLLIDE_OBJECTS", whiteout::m3::RibbonFlag::CollideObjects)
+        .value("EDGE_FALLOFF", whiteout::m3::RibbonFlag::EdgeFalloff)
+        .value("INHERIT_PARENT_VELOCITY", whiteout::m3::RibbonFlag::InheritParentVelocity)
+        .value("SMOOTH_SIZE", whiteout::m3::RibbonFlag::SmoothSize)
+        .value("BEZIER_SMOOTH_SIZE", whiteout::m3::RibbonFlag::BezierSmoothSize)
+        .value("USE_VERTEX_ALPHA", whiteout::m3::RibbonFlag::UseVertexAlpha)
+        .value("SCALE_TIME_BY_PARENT", whiteout::m3::RibbonFlag::ScaleTimeByParent)
+        .value("FORCE_CPU_SIM", whiteout::m3::RibbonFlag::ForceCPUSim)
+        .value("LOCAL_TIME", whiteout::m3::RibbonFlag::LocalTime)
+        .value("SIMULATE_INIT", whiteout::m3::RibbonFlag::SimulateInit)
+        .value("USE_LENGTH_AND_TIME", whiteout::m3::RibbonFlag::UseLengthAndTime)
+        .value("ACCURATE_GPU_TANGENTS", whiteout::m3::RibbonFlag::AccurateGPUTangents)
+        .value("DUAL_COLLISION", whiteout::m3::RibbonFlag::DualCollision)
+        .value("SWAP_YAW_PITCH", whiteout::m3::RibbonFlag::SwapYawPitch)
+        .finalize();
 
-    py::enum_<whiteout::m3::RibbonAdditionalFlag>(m, "RibbonAdditionalFlag", R"doc(Ribbon emitter additional flags (RIB_.flags2, v8+))doc")
+    py::native_enum<whiteout::m3::RibbonAdditionalFlag>(m, "RibbonAdditionalFlag", "enum.IntFlag", R"doc(Ribbon emitter additional flags (RIB_.flags2, v8+))doc")
         .value("NONE", whiteout::m3::RibbonAdditionalFlag::None)
-        .value("SPEED_RANDOMIZE", whiteout::m3::RibbonAdditionalFlag::SpeedRandomize, R"doc(Randomize emission speed)doc")
-        .value("LIFESPAN_RANDOMIZE", whiteout::m3::RibbonAdditionalFlag::LifespanRandomize, R"doc(Randomize lifespan)doc")
-        .value("MASS_RANDOMIZE", whiteout::m3::RibbonAdditionalFlag::MassRandomize, R"doc(Randomize mass)doc")
-        .value("WORLD_SPACE", whiteout::m3::RibbonAdditionalFlag::WorldSpace, R"doc(World-space coordinates)doc")
-    ;
+        .value("SPEED_RANDOMIZE", whiteout::m3::RibbonAdditionalFlag::SpeedRandomize)
+        .value("LIFESPAN_RANDOMIZE", whiteout::m3::RibbonAdditionalFlag::LifespanRandomize)
+        .value("MASS_RANDOMIZE", whiteout::m3::RibbonAdditionalFlag::MassRandomize)
+        .value("WORLD_SPACE", whiteout::m3::RibbonAdditionalFlag::WorldSpace)
+        .finalize();
 
-    py::enum_<whiteout::m3::ProjectorFlag>(m, "ProjectorFlag", R"doc(Projector flags (PROJ.flags))doc")
+    py::native_enum<whiteout::m3::ProjectorFlag>(m, "ProjectorFlag", "enum.IntFlag", R"doc(Projector flags (PROJ.flags))doc")
         .value("NONE", whiteout::m3::ProjectorFlag::None)
-        .value("STATIC", whiteout::m3::ProjectorFlag::Static, R"doc(Static position)doc")
-        .value("UNKNOWN_FLAG0X2", whiteout::m3::ProjectorFlag::UnknownFlag0x2, R"doc(Unknown)doc")
-        .value("UNKNOWN_FLAG0X4", whiteout::m3::ProjectorFlag::UnknownFlag0x4, R"doc(Unknown)doc")
-        .value("UNKNOWN_FLAG0X8", whiteout::m3::ProjectorFlag::UnknownFlag0x8, R"doc(Unknown)doc")
-    ;
+        .value("STATIC", whiteout::m3::ProjectorFlag::Static)
+        .value("UNKNOWN_FLAG_0X2", whiteout::m3::ProjectorFlag::UnknownFlag0x2)
+        .value("UNKNOWN_FLAG_0X4", whiteout::m3::ProjectorFlag::UnknownFlag0x4)
+        .value("UNKNOWN_FLAG_0X8", whiteout::m3::ProjectorFlag::UnknownFlag0x8)
+        .finalize();
 
-    py::enum_<whiteout::m3::ForceFlag>(m, "ForceFlag", R"doc(Force flags (FOR_.flags))doc")
+    py::native_enum<whiteout::m3::ForceFlag>(m, "ForceFlag", "enum.IntFlag", R"doc(Force flags (FOR_.flags))doc")
         .value("NONE", whiteout::m3::ForceFlag::None)
-        .value("FALLOFF", whiteout::m3::ForceFlag::Falloff, R"doc(Distance falloff)doc")
-        .value("HEIGHT_GRADIENT", whiteout::m3::ForceFlag::HeightGradient, R"doc(Height gradient)doc")
-        .value("UNBOUNDED", whiteout::m3::ForceFlag::Unbounded, R"doc(Unbounded range)doc")
-        .value("AFFECTS_PARTICLES", whiteout::m3::ForceFlag::AffectsParticles, R"doc(Acts on particles and ribbons; v0/v1 fields get it on upgrade)doc")
-        .value("AFFECTS_BODIES", whiteout::m3::ForceFlag::AffectsBodies, R"doc(Acts on rigid bodies whose force mask it matches; likewise)doc")
-    ;
+        .value("FALLOFF", whiteout::m3::ForceFlag::Falloff)
+        .value("HEIGHT_GRADIENT", whiteout::m3::ForceFlag::HeightGradient)
+        .value("UNBOUNDED", whiteout::m3::ForceFlag::Unbounded)
+        .value("AFFECTS_PARTICLES", whiteout::m3::ForceFlag::AffectsParticles)
+        .value("AFFECTS_BODIES", whiteout::m3::ForceFlag::AffectsBodies)
+        .finalize();
 
-    py::enum_<whiteout::m3::RigidBodyFlag>(m, "RigidBodyFlag", R"doc(Rigid body flags (PHRB.flags))doc")
+    py::native_enum<whiteout::m3::RigidBodyFlag>(m, "RigidBodyFlag", "enum.IntFlag", R"doc(Rigid body flags (PHRB.flags))doc")
         .value("NONE", whiteout::m3::RigidBodyFlag::None)
-        .value("COLLIDABLE", whiteout::m3::RigidBodyFlag::Collidable, R"doc(Can collide)doc")
-        .value("WALKABLE", whiteout::m3::RigidBodyFlag::Walkable, R"doc(Walkable surface)doc")
-        .value("STACKABLE", whiteout::m3::RigidBodyFlag::Stackable, R"doc(Can be stacked)doc")
-        .value("SIMULATE_COLLISION", whiteout::m3::RigidBodyFlag::SimulateCollision, R"doc(Simulate collisions)doc")
-        .value("IGNORE_LOCAL_BODIES", whiteout::m3::RigidBodyFlag::IgnoreLocalBodies, R"doc(Name unverified: the 5.0 client has no reader)doc")
-        .value("ALWAYS_EXISTS", whiteout::m3::RigidBodyFlag::AlwaysExists, R"doc(Name unverified: the 5.0 client has no reader)doc")
-        .value("INHERIT_DYNAMIC", whiteout::m3::RigidBodyFlag::InheritDynamic, R"doc(Takes the nearest bodied ancestor's dynamic state)doc")
-        .value("KEEP_BONE_DRIVEN", whiteout::m3::RigidBodyFlag::KeepBoneDriven, R"doc(Setup and deactivation leave the bone's physics bit alone)doc")
-        .value("EXEMPT_FROM_RAGDOLL", whiteout::m3::RigidBodyFlag::ExemptFromRagdoll, R"doc(Stays kinematic when the model ragdolls (Heroes))doc")
-        .value("UNKNOWN9", whiteout::m3::RigidBodyFlag::Unknown9, R"doc(The 5.0 client has no reader)doc")
+        .value("COLLIDABLE", whiteout::m3::RigidBodyFlag::Collidable)
+        .value("WALKABLE", whiteout::m3::RigidBodyFlag::Walkable)
+        .value("STACKABLE", whiteout::m3::RigidBodyFlag::Stackable)
+        .value("SIMULATE_COLLISION", whiteout::m3::RigidBodyFlag::SimulateCollision)
+        .value("IGNORE_LOCAL_BODIES", whiteout::m3::RigidBodyFlag::IgnoreLocalBodies)
+        .value("ALWAYS_EXISTS", whiteout::m3::RigidBodyFlag::AlwaysExists)
+        .value("INHERIT_DYNAMIC", whiteout::m3::RigidBodyFlag::InheritDynamic)
+        .value("KEEP_BONE_DRIVEN", whiteout::m3::RigidBodyFlag::KeepBoneDriven)
+        .value("EXEMPT_FROM_RAGDOLL", whiteout::m3::RigidBodyFlag::ExemptFromRagdoll)
+        .value("UNKNOWN9", whiteout::m3::RigidBodyFlag::Unknown9)
+        .finalize();
+
+    py::enum_<whiteout::m3::MaterialShaderType>(m, "MaterialShaderType", R"doc(Shader family that prefixes a data-driven material's permutation name
+
+Selects the base token the renderer seeds the effect-name hash with, before appending the fragment names.)doc")
+        .value("MATERIAL", whiteout::m3::MaterialShaderType::Material, R"doc("Material")doc")
+        .value("MATERIAL_MEDIUM", whiteout::m3::MaterialShaderType::MaterialMedium, R"doc("MaterialMedium")doc")
+        .value("MATERIAL_SIMPLE", whiteout::m3::MaterialShaderType::MaterialSimple, R"doc("MaterialSimple")doc")
+        .value("MATERIAL_PARTICLE", whiteout::m3::MaterialShaderType::MaterialParticle, R"doc("MaterialParticle")doc")
+        .value("MATERIAL_SPLAT", whiteout::m3::MaterialShaderType::MaterialSplat, R"doc("MaterialSplat")doc")
     ;
 
-    bind_m3_1(m);
-    bind_m3_2(m);
-    bind_m3_3(m);
-    bind_m3_4(m);
+    wl_py::define_m3(m);
+
+    wl_py::methods{m.attr("VertexBuffer")}
+        .def("initialize", [](py::handle __self) { auto self = wl_py::load<whiteout::m3::VertexBuffer>(__self); self.initialize(); wl_py::store(__self, self); }, R"doc(Initialize internal layout from flags and data.)doc")
+        .def("vertex_count", [](const whiteout::m3::VertexBuffer& self) { return wl_py::to_py(self.vertexCount()); }, R"doc(Get total number of vertices in the buffer)doc")
+        .def("vertex_size", [](const whiteout::m3::VertexBuffer& self) { return wl_py::to_py(self.vertexSize()); }, R"doc(Get per-vertex byte stride)doc")
+        .def("u_vs_num", [](const whiteout::m3::VertexBuffer& self) { return wl_py::to_py(self.UVsNum()); }, R"doc(Get number of UV layers present)doc")
+        .def("has_vertex_colors", [](const whiteout::m3::VertexBuffer& self) { return wl_py::to_py(self.hasVertexColors()); }, R"doc(Check if vertex color data is present)doc")
+        .def("get_positions", [](const whiteout::m3::VertexBuffer& self) { return wl_py::to_py(self.getPositions()); }, R"doc(Extract vertex positions (Vector3f, 12 bytes at offset 0))doc")
+        .def("get_normals", [](const whiteout::m3::VertexBuffer& self) { return wl_py::to_py(self.getNormals()); }, R"doc(Extract vertex normals (3 x u8 UNORM at offset 20: v / 255 * 2 - 1))doc")
+        .def("get_tangents", [](const whiteout::m3::VertexBuffer& self) { return wl_py::to_py(self.getTangents()); }, R"doc(Extract tangent vectors (3 x u8 UNORM at end of vertex; .w is the bitangent handedness, read from the normal's fourth byte: 0 -> -1, 255 -> +1))doc")
+        .def("get_u_vs", [](const whiteout::m3::VertexBuffer& self, size_t which) { return wl_py::to_py(self.getUVs(which)); }, py::arg("which"), R"doc(Extract UV coordinates for a layer (i16 pairs, divided by 2048.0))doc")
+        .def("get_u_vs", [](const whiteout::m3::VertexBuffer& self, size_t which, whiteout::f32 uvMultiply, whiteout::f32 uvOffset) { return wl_py::to_py(self.getUVs(which, uvMultiply, uvOffset)); }, py::arg("which"), py::arg("uv_multiply"), py::arg("uv_offset"), R"doc(Extract UV coordinates using region-level scale/offset (REGN v5+)
+
+Args:
+    which: UV layer index (0-based)
+    uvMultiply: UV scale factor (default 16.0 in REGN v5+)
+    uvOffset: UV offset (default 0.0 in REGN v5+)
+
+Returns:
+    Vector of UV coordinates: float_uv = i16_uv * uvMultiply + uvOffset)doc")
+        .def("get_colors", [](const whiteout::m3::VertexBuffer& self) { return wl_py::to_py(self.getColors()); }, R"doc(Extract vertex colors (BGRA, only if VertexColor flag is set))doc")
+        .def("get_bone_indices", [](const whiteout::m3::VertexBuffer& self) { return wl_py::to_py(self.getBoneIndices()); }, R"doc(Extract bone indices (4 x u8 at offset 16, region-local))doc")
+        .def("get_bone_weights", [](const whiteout::m3::VertexBuffer& self) { return wl_py::to_py(self.getBoneWeights()); }, R"doc(Extract bone weights (4 x u8 at offset 12, divide by 255.0))doc")
+    ;
+
+    wl_py::methods{m.attr("DataDrivenMaterial")}
+        .def("decode_properties", [](const whiteout::m3::DataDrivenMaterial& self) { return wl_py::to_py(self.decodeProperties()); }, R"doc(Decode propertyBlob into fragment groups and named properties)doc")
+        .def("to_standard_material", [](const whiteout::m3::DataDrivenMaterial& self) { return wl_py::to_py(self.toStandardMaterial()); }, R"doc(Rebuild the StandardMaterial this was converted from, where possible
+
+The engine only converts in the other direction, and does so lossily, so this reverses what it can and reports the rest. See StandardMaterialConversion.)doc")
+        .def("approximate_standard_material", [](const whiteout::m3::DataDrivenMaterial& self) { return wl_py::to_py(self.approximateStandardMaterial()); }, R"doc(Best-effort StandardMaterial for a material that has no exact one
+
+toStandardMaterial() refuses shader-graph materials, which were authored in the node editor and never had a StandardMaterial form. This infers one anyway, from the node types, the per-node names in extraHashes, and the texture filenames. The blob stores nodes but not the edges between them, so the graph topology cannot be recovered and the result is a likeness, not a conversion — `lossy` always says so. Materials that are already fixed-function are forwarded to toStandardMaterial() unchanged.)doc")
+    ;
+
+    py::class_<whiteout::m3::Parser>(m, "Parser", R"doc(Parser for M3 model files
+
+The Parser reads binary M3 files and converts them into the Model structure. It supports multiple parsing modes for error handling.
+
+Uses the PImpl (Pointer to Implementation) idiom to hide implementation details.)doc")
+        .def(py::init<>())
+        .def("parse",
+            [](whiteout::m3::Parser& self, py::bytes __py_bytes_0) {
+                std::string __s_0 = __py_bytes_0;
+                std::span<const whiteout::u8> buffer(reinterpret_cast<const whiteout::u8*>(__s_0.data()), __s_0.size());
+                return self.parse(buffer);
+            }, py::arg("buffer"), R"doc(Parse an M3 file from memory buffer
+
+Args:
+    buffer: Memory buffer containing M3 data
+
+Returns:
+    Parsed M3 model data)doc")
+        .def("parse", py::overload_cast<const std::string&>(&whiteout::m3::Parser::parse), py::arg("file_path"), R"doc(Parse an M3 file from disk
+
+Args:
+    filePath: Path to the M3 file
+
+Returns:
+    Parsed M3 model data)doc")
+        .def("has_issues", &whiteout::m3::Parser::hasIssues, R"doc(Check if parsing encountered any issues
+
+Returns:
+    True if there were warnings or recoverable errors)doc")
+        .def("last_parse_failed", &whiteout::m3::Parser::lastParseFailed, R"doc(Whether the last parse produced no usable model: the data could not be read or is not an M3 file (`MD34` or `MD33`). Issues alone are warnings; this is the failure.)doc")
+        .def("get_issues", &whiteout::m3::Parser::getIssues, R"doc(Get list of issues encountered during parsing
+
+Returns:
+    Vector of issue description strings)doc")
+    ;
+    m.attr("Parser").attr("__whiteout__") = py::make_tuple(
+        py::make_tuple("parse", "parse_failed", "issues", "parse", true));
+
+    py::class_<whiteout::m3::Writer>(m, "Writer", R"doc(Writer for M3 model files
+
+Writes Model structures to disk in binary M3 format. Uses the PImpl (Pointer to Implementation) idiom to hide implementation details.)doc")
+        .def(py::init<>())
+        .def("write", py::overload_cast<const std::string&, const whiteout::m3::Model&>(&whiteout::m3::Writer::write), py::arg("file_path"), py::arg("model"), R"doc(Write an M3 model to a file on disk
+
+Args:
+    filePath: Output file path
+    model: Model data to serialize
+
+Returns:
+    False when the file could not be opened or written)doc")
+        .def("write",
+            [](whiteout::m3::Writer& self, const whiteout::m3::Model& model) {
+                auto __v = self.write(model);
+                return py::bytes(
+                    reinterpret_cast<const char*>(__v.data()), __v.size());
+            }, py::arg("model"), R"doc(Write an M3 model to a byte buffer
+
+Args:
+    model: Model data to serialize
+
+Returns:
+    Byte buffer containing the M3 file data)doc")
+    ;
+    m.attr("Writer").attr("__whiteout__") = py::make_tuple(
+        py::make_tuple("write", "false", "", "write", true));
+
+    py::bind_vector<std::vector<whiteout::i32>>(m, "VectorI32", py::buffer_protocol());
+    py::bind_vector<std::vector<std::array<whiteout::u32, 7>>>(m, "VectorArrayU32x7");
+    py::bind_vector<std::vector<std::array<whiteout::u16, 7>>>(m, "VectorArrayU16x7");
+    py::bind_vector<std::vector<whiteout::u64>>(m, "VectorU64", py::buffer_protocol());
+
 }

@@ -4,9 +4,14 @@
 
 namespace Whiteout.M2;
 
-/// <summary>Bits of the batch's `flags2` word (see Batch::flags2).</summary>
+/// <summary>
+/// Bits of the batch's `flags2` word (see Batch::flags2).
+/// </summary>
+[System.Flags]
 public enum BatchFlags2 : int
 {
-    /// <summary>Drawn as a deferred box decal projected onto the scene, not as geometry.</summary>
+    /// <summary>
+    /// Drawn as a deferred box decal projected onto the scene, not as geometry.
+    /// </summary>
     Decal = 2,
 }

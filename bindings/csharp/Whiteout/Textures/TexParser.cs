@@ -8,7 +8,9 @@ using Whiteout.Textures.Internal;
 
 namespace Whiteout.Textures;
 
-/// <summary>Reads a TEX file or byte buffer and decodes it into a Texture.</summary>
+/// <summary>
+/// Reads a TEX file or byte buffer and decodes it into a Texture.
+/// </summary>
 public sealed class TexParser : WhiteoutHandle
 {
     public TexParser() : base(NativeMethods.whiteout_textures_TexParser_new()) { }
@@ -21,54 +23,101 @@ public sealed class TexParser : WhiteoutHandle
         return true;
     }
 
-    /// <summary>@return true if the last parse produced any issues.</summary>
+    /// <summary>
+    /// </summary>
     public bool HasIssues
     {
         get => NativeMethods.whiteout_textures_TexParser_hasIssues(DangerousGet()) != 0;
     }
 
 
-    /// <summary>Parse a TEX file from disk.</summary>
-    public Texture? Parse(string filePath)
+    /// <summary>
+    /// Parse a TEX file from disk.
+    /// </summary>
+    /// <exception cref="global::Whiteout.WhiteoutException">When the call fails.</exception>
+    public Texture Parse(string filePath)
+    {
+        var __result = Parse__Raw(filePath);
+        return __result ?? throw global::Whiteout.WhiteoutException.Failure("parse", "TexParser.Parse", null, Issues);
+    }
+
+    private Texture? Parse__Raw(string filePath)
     {
         var __h = NativeMethods.whiteout_textures_TexParser_parse(DangerousGet(), filePath);
         return __h == IntPtr.Zero ? null : new Texture(__h);
     }
 
 
-    /// <summary>Parse a TEX byte buffer.</summary>
-    public Texture? ParseBuffer(ReadOnlySpan<byte> buffer)
+    /// <summary>
+    /// Parse a TEX byte buffer.
+    /// </summary>
+    /// <exception cref="global::Whiteout.WhiteoutException">When the call fails.</exception>
+    public Texture Parse(ReadOnlySpan<byte> buffer)
+    {
+        var __result = Parse__Raw(buffer);
+        return __result ?? throw global::Whiteout.WhiteoutException.Failure("parse", "TexParser.Parse", null, Issues);
+    }
+
+    private Texture? Parse__Raw(ReadOnlySpan<byte> buffer)
     {
         var __h = NativeMethods.whiteout_textures_TexParser_parse_buffer(DangerousGet(), buffer, (nuint)buffer.Length);
         return __h == IntPtr.Zero ? null : new Texture(__h);
     }
 
 
-    /// <summary>Parse a D4 TEX file from two file paths (metadata .tex + pixel payload).</summary>
-    public Texture? ParseTexFilePathPayloadFilePath(string texFilePath, string payloadFilePath)
+    /// <summary>
+    /// Parse a D4 TEX file from two file paths (metadata .tex + pixel payload).
+    /// </summary>
+    /// <exception cref="global::Whiteout.WhiteoutException">When the call fails.</exception>
+    public Texture Parse(string texFilePath, string payloadFilePath)
+    {
+        var __result = Parse__Raw(texFilePath, payloadFilePath);
+        return __result ?? throw global::Whiteout.WhiteoutException.Failure("parse", "TexParser.Parse", null, Issues);
+    }
+
+    private Texture? Parse__Raw(string texFilePath, string payloadFilePath)
     {
         var __h = NativeMethods.whiteout_textures_TexParser_parse_texFilePath_payloadFilePath(DangerousGet(), texFilePath, payloadFilePath);
         return __h == IntPtr.Zero ? null : new Texture(__h);
     }
 
 
-    /// <summary>Parse a D4 TEX file from two byte buffers (metadata + pixel payload).</summary>
-    public Texture? ParseTexDataPayloadData(ReadOnlySpan<byte> texData, ReadOnlySpan<byte> payloadData)
+    /// <summary>
+    /// Parse a D4 TEX file from two byte buffers (metadata + pixel payload).
+    /// </summary>
+    /// <exception cref="global::Whiteout.WhiteoutException">When the call fails.</exception>
+    public Texture Parse(ReadOnlySpan<byte> texData, ReadOnlySpan<byte> payloadData)
+    {
+        var __result = Parse__Raw(texData, payloadData);
+        return __result ?? throw global::Whiteout.WhiteoutException.Failure("parse", "TexParser.Parse", null, Issues);
+    }
+
+    private Texture? Parse__Raw(ReadOnlySpan<byte> texData, ReadOnlySpan<byte> payloadData)
     {
         var __h = NativeMethods.whiteout_textures_TexParser_parse_texData_payloadData(DangerousGet(), texData, (nuint)texData.Length, payloadData, (nuint)payloadData.Length);
         return __h == IntPtr.Zero ? null : new Texture(__h);
     }
 
 
-    /// <summary>Parse a D4 TEX with hi-res + low-res payloads from file paths.</summary>
-    public Texture? ParseTexFilePathHiResPayloadFilePathLowResPayloadFilePath(string texFilePath, string hiResPayloadFilePath, string lowResPayloadFilePath)
+    /// <summary>
+    /// Parse a D4 TEX with hi-res + low-res payloads from file paths.
+    /// </summary>
+    /// <exception cref="global::Whiteout.WhiteoutException">When the call fails.</exception>
+    public Texture Parse(string texFilePath, string hiResPayloadFilePath, string lowResPayloadFilePath)
+    {
+        var __result = Parse__Raw(texFilePath, hiResPayloadFilePath, lowResPayloadFilePath);
+        return __result ?? throw global::Whiteout.WhiteoutException.Failure("parse", "TexParser.Parse", null, Issues);
+    }
+
+    private Texture? Parse__Raw(string texFilePath, string hiResPayloadFilePath, string lowResPayloadFilePath)
     {
         var __h = NativeMethods.whiteout_textures_TexParser_parse_texFilePath_hiResPayloadFilePath_lowResPayloadFilePath(DangerousGet(), texFilePath, hiResPayloadFilePath, lowResPayloadFilePath);
         return __h == IntPtr.Zero ? null : new Texture(__h);
     }
 
 
-    /// <summary>@return accumulated issues from the last parse call.</summary>
+    /// <summary>
+    /// </summary>
     public IReadOnlyList<string> Issues =>
         new NativeListView<string>(
             DangerousGet(),

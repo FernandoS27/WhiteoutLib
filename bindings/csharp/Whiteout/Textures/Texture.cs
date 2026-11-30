@@ -8,7 +8,17 @@ using Whiteout.Textures.Internal;
 
 namespace Whiteout.Textures;
 
-/// <summary>Format-agnostic GPU texture container</summary>
+/// <summary>
+/// Format-agnostic GPU texture container
+///
+/// Texture is the central interchange object used by every format-specific parser and writer in the library. It owns a contiguous pixel-data buffer and a mip chain describing the layout of every mip level and layer.
+///
+/// Use the static factory methods (`create2D`, `create3D`, `createCube`) to allocate a new texture, or obtain one from a parser.
+///
+/// Supports in-place and copying format conversion between all PixelFormat values (uncompressed ↔ BCn) via `format()` and `copyAsFormat()`.
+///
+/// Uses the PImpl (Pointer to Implementation) idiom to hide internals.
+/// </summary>
 public sealed class Texture : WhiteoutHandle
 {
     public Texture() : base(NativeMethods.whiteout_textures_Texture_new()) { }
@@ -21,7 +31,8 @@ public sealed class Texture : WhiteoutHandle
         return true;
     }
 
-    /// <summary>@return The pixel format of the stored data.</summary>
+    /// <summary>
+    /// </summary>
     public PixelFormat Format
     {
         get => (PixelFormat)NativeMethods.whiteout_textures_Texture_format_overload2(DangerousGet());
@@ -29,14 +40,16 @@ public sealed class Texture : WhiteoutHandle
     }
 
 
-    /// <summary>@return The texture dimensionality / topology.</summary>
+    /// <summary>
+    /// </summary>
     public TextureType Type
     {
         get => (TextureType)NativeMethods.whiteout_textures_Texture_type(DangerousGet());
     }
 
 
-    /// <summary>@return The semantic kind of this texture.</summary>
+    /// <summary>
+    /// </summary>
     public TextureKind Kind
     {
         get => (TextureKind)NativeMethods.whiteout_textures_Texture_kind(DangerousGet());
@@ -44,7 +57,8 @@ public sealed class Texture : WhiteoutHandle
     }
 
 
-    /// <summary>@return True if the texture data is in sRGB colour space.</summary>
+    /// <summary>
+    /// </summary>
     public bool IsSrgb
     {
         get => NativeMethods.whiteout_textures_Texture_isSrgb(DangerousGet()) != 0;
@@ -52,200 +66,402 @@ public sealed class Texture : WhiteoutHandle
     }
 
 
-    /// <summary>@return Base mip width in pixels.</summary>
+    /// <summary>
+    /// </summary>
     public uint Width
     {
         get => NativeMethods.whiteout_textures_Texture_width(DangerousGet());
     }
 
 
-    /// <summary>@return Base mip height in pixels.</summary>
+    /// <summary>
+    /// </summary>
     public uint Height
     {
         get => NativeMethods.whiteout_textures_Texture_height(DangerousGet());
     }
 
 
-    /// <summary>@return Base mip depth (1 for 2D / cube textures).</summary>
+    /// <summary>
+    /// </summary>
     public uint Depth
     {
         get => NativeMethods.whiteout_textures_Texture_depth(DangerousGet());
     }
 
 
-    /// <summary>@return Number of array layers. - Texture2D / Texture3D: 1. - TextureCube: 6. - Texture2DArray: arraySize(). - TextureCubeArray: 6 × arraySize().</summary>
+    /// <summary>
+    /// </summary>
     public uint LayerCount
     {
         get => NativeMethods.whiteout_textures_Texture_layerCount(DangerousGet());
     }
 
 
-    /// <summary>@return Number of array slices (1 for non-array textures). For a TextureCubeArray, this is the number of cube-maps in the array (the layer count is 6 × this value).</summary>
+    /// <summary>
+    /// </summary>
     public uint ArraySize
     {
         get => NativeMethods.whiteout_textures_Texture_arraySize(DangerousGet());
     }
 
 
-    /// <summary>@return Number of mip levels per layer.</summary>
+    /// <summary>
+    /// </summary>
     public uint MipCount
     {
         get => NativeMethods.whiteout_textures_Texture_mipCount(DangerousGet());
     }
 
 
-    /// <summary>@return Total byte size of the pixel-data buffer.</summary>
+    /// <summary>
+    /// </summary>
     public ulong DataSize
     {
         get => NativeMethods.whiteout_textures_Texture_dataSize(DangerousGet());
     }
 
 
-    /// <summary>Return a copy of this texture converted to a different pixel format.</summary>
-    public Texture CopyAsFormat(PixelFormat new_fmt, Whiteout.Host.WorkerPool pool)
+    /// <summary>
+    /// Return a copy of this texture converted to a different pixel format.
+    ///
+    /// Conversion path: - Same format → plain copy. - BCn → decoded to native format (R8 for BC4, RG8 for BC5, RGBA32F for BC6H, RGBA8 for others), then recurse. - Uncompressed → uncompressed → per-pixel conversion. - Uncompressed → BCn → encode via the appropriate codec.
+    /// </summary>
+    /// <param name="new_fmt">Target pixel format.</param>
+    /// <param name="pool">Optional WorkerPool for parallel BCn encode/decode work. Ignored for purely uncompressed-to-uncompressed conversions.</param>
+    /// <returns>A new Texture with the converted data.</returns>
+    public Texture CopyAsFormat(PixelFormat new_fmt, Whiteout.Host.WorkerPool? pool = null)
     {
-        var __h = NativeMethods.whiteout_textures_Texture_copyAsFormat(DangerousGet(), (int)new_fmt, pool.DangerousGet());
+        var __h = NativeMethods.whiteout_textures_Texture_copyAsFormat(DangerousGet(), (int)new_fmt, pool?.DangerousGet() ?? IntPtr.Zero);
         return new Texture(__h);
     }
 
 
-    /// <summary>Swap two channels in-place across all mip levels and array layers.</summary>
-    public bool SwapChannels(Channel a, Channel b)
+    /// <summary>
+    /// Swap two channels in-place across all mip levels and array layers.
+    ///
+    /// Operates directly on the stored pixel data without any intermediate copy. Supports all uncompressed PixelFormats (R*, RG*, RGBA*).
+    ///
+    /// Failure conditions (returns false): - The texture uses a BCn block-compressed format. - Either channel is not present in the current pixel format (e.g. Channel::B on an RG8 texture).
+    /// </summary>
+    /// <param name="a">First channel to swap.</param>
+    /// <param name="b">Second channel to swap.</param>
+    /// <returns>true on success (including when <c>a</c> == <c>b</c>, which is a no-op), false when the operation is not valid for this texture.</returns>
+    /// <exception cref="global::Whiteout.WhiteoutException">When the call fails.</exception>
+    public void SwapChannels(Channel a, Channel b)
+    {
+        var __result = SwapChannels__Raw(a, b);
+        if (!__result) throw global::Whiteout.WhiteoutException.Failure("", "Texture.SwapChannels", null, null);
+    }
+
+    private bool SwapChannels__Raw(Channel a, Channel b)
     {
         return NativeMethods.whiteout_textures_Texture_swapChannels(DangerousGet(), (int)a, (int)b) != 0;
     }
 
 
-    /// <summary>Invert a single channel in-place across all mip levels and array layers.</summary>
-    public bool InvertChannel(Channel ch)
+    /// <summary>
+    /// Invert a single channel in-place across all mip levels and array layers.
+    ///
+    /// Each sample value <c>v</c> is replaced with <c>max_value</c> - v, where <c>max_value</c> is the maximum representable value for the channel's underlying type (255 for u8, 65535 for u16, 1.0 for f32).
+    ///
+    /// Operates directly on the stored pixel data without any intermediate copy. Supports all uncompressed PixelFormats (R*, RG*, RGBA*).
+    ///
+    /// Failure conditions (returns false): - The texture uses a BCn block-compressed format. - The requested channel is not present in the current pixel format (e.g. Channel::B on an RG8 texture).
+    /// </summary>
+    /// <param name="ch">Channel to invert.</param>
+    /// <returns>true on success, false when the operation is not valid for this texture.</returns>
+    /// <exception cref="global::Whiteout.WhiteoutException">When the call fails.</exception>
+    public void InvertChannel(Channel ch)
+    {
+        var __result = InvertChannel__Raw(ch);
+        if (!__result) throw global::Whiteout.WhiteoutException.Failure("", "Texture.InvertChannel", null, null);
+    }
+
+    private bool InvertChannel__Raw(Channel ch)
     {
         return NativeMethods.whiteout_textures_Texture_invertChannel(DangerousGet(), (int)ch) != 0;
     }
 
 
-    /// <summary>Reconstruct the Z component of a tangent-space normal map in-place.</summary>
-    public bool ExpandNormal(Channel xChannel, Channel yChannel, Channel zChannel)
+    /// <summary>
+    /// Reconstruct the Z component of a tangent-space normal map in-place.
+    ///
+    /// Interprets channels <c>a</c> and <c>b</c> as the packed X and Y components of a unit normal vector, computes Z = sqrt(max(0, 1 - x² - y²)), and writes the result back to channel <c>c</c>.
+    ///
+    /// Channel values are decoded from the UNORM [0, 1] storage convention to the signed [-1, 1] range before the computation (i.e. x = 2v - 1), and the reconstructed Z is re-encoded as (z + 1) / 2 before being written. This matches the encoding used by all other normal-map utilities in the library.
+    ///
+    /// Operates directly on the stored pixel data without any intermediate copy. Supports all uncompressed PixelFormats (R*, RG*, RGBA*).
+    ///
+    /// Failure conditions (returns false): - The texture uses a BCn block-compressed format. - Any of the three channel indices is not present in the current pixel format (e.g. Channel::B on an RG8 texture).
+    /// </summary>
+    /// <param name="xChannel">Channel storing the packed X component (source, read-only).</param>
+    /// <param name="yChannel">Channel storing the packed Y component (source, read-only).</param>
+    /// <param name="zChannel">Channel to receive the reconstructed Z component (write target).</param>
+    /// <returns>true on success, false when the operation is not valid for this texture.</returns>
+    /// <exception cref="global::Whiteout.WhiteoutException">When the call fails.</exception>
+    public void ExpandNormal(Channel xChannel, Channel yChannel, Channel zChannel)
+    {
+        var __result = ExpandNormal__Raw(xChannel, yChannel, zChannel);
+        if (!__result) throw global::Whiteout.WhiteoutException.Failure("", "Texture.ExpandNormal", null, null);
+    }
+
+    private bool ExpandNormal__Raw(Channel xChannel, Channel yChannel, Channel zChannel)
     {
         return NativeMethods.whiteout_textures_Texture_expandNormal(DangerousGet(), (int)xChannel, (int)yChannel, (int)zChannel) != 0;
     }
 
 
-    /// <summary>Fill a single channel with a constant value across all mip levels and array layers.</summary>
-    public bool FillChannel(Channel target, float value)
+    /// <summary>
+    /// Fill a single channel with a constant value across all mip levels and array layers.
+    ///
+    /// The floating-point value is quantised to the channel's underlying type (clamped to [0, 255] for u8, [0, 65535] for u16, stored directly for f32).
+    ///
+    /// Returns false for BCn formats or if the channel index exceeds the format's channel count.
+    /// </summary>
+    /// <param name="target">Channel to fill.</param>
+    /// <param name="value">Value to write (interpreted as [0, 1] for integer formats).</param>
+    /// <returns>true on success, false when the operation is not valid.</returns>
+    /// <exception cref="global::Whiteout.WhiteoutException">When the call fails.</exception>
+    public void FillChannel(Channel target, float value)
+    {
+        var __result = FillChannel__Raw(target, value);
+        if (!__result) throw global::Whiteout.WhiteoutException.Failure("", "Texture.FillChannel", null, null);
+    }
+
+    private bool FillChannel__Raw(Channel target, float value)
     {
         return NativeMethods.whiteout_textures_Texture_fillChannel(DangerousGet(), (int)target, value) != 0;
     }
 
 
-    /// <summary>Return a copy of a 2-channel normal map expanded to RGBA8.</summary>
-    public Texture? CopyFromNormalToRGBA(Whiteout.Host.WorkerPool pool)
+    /// <summary>
+    /// Return a copy of a 2-channel normal map expanded to RGBA8.
+    ///
+    /// Only supported for textures whose kind() is TextureKind::Normal and whose format is RG8, RG16, RG32F, or BC5. The returned texture keeps the original shape, mip chain, kind, and sRGB flag, but stores data as RGBA8 with Z reconstructed from the packed X/Y normal in R/G.
+    /// </summary>
+    /// <param name="pool">Optional WorkerPool for parallel BCn decode work when the source texture is compressed.</param>
+    /// <returns>Expanded RGBA8 texture, or null when unsupported.</returns>
+    /// <exception cref="global::Whiteout.WhiteoutException">When the call fails.</exception>
+    public Texture CopyFromNormalToRGBA(Whiteout.Host.WorkerPool? pool = null)
     {
-        var __h = NativeMethods.whiteout_textures_Texture_copyFromNormalToRGBA(DangerousGet(), pool.DangerousGet());
+        var __result = CopyFromNormalToRGBA__Raw(pool);
+        return __result ?? throw global::Whiteout.WhiteoutException.Failure("", "Texture.CopyFromNormalToRGBA", null, null);
+    }
+
+    private Texture? CopyFromNormalToRGBA__Raw(Whiteout.Host.WorkerPool? pool = null)
+    {
+        var __h = NativeMethods.whiteout_textures_Texture_copyFromNormalToRGBA(DangerousGet(), pool?.DangerousGet() ?? IntPtr.Zero);
         return __h == IntPtr.Zero ? null : new Texture(__h);
     }
 
 
-    /// <summary>Generate all mip levels from the base image (mip 0).</summary>
-    public string? GenerateMipmaps(uint newMipCount, Whiteout.Host.WorkerPool pool)
+    /// <summary>
+    /// Generate all mip levels from the base image (mip 0).
+    ///
+    /// Every mip level is generated directly from the original full-resolution image using an appropriately-sized filter kernel, rather than cascading from the previous mip level.  This eliminates cumulative blur.
+    ///
+    /// Selects the best filter and pipeline for the texture's kind(): - Diffuse / Albedo — Lanczos3; sRGB linearize/delinearize when isSrgb() is true. - Normal — Kaiser(β=6) with unpack / Toksvig / renormalize / pack. - Specular — Kaiser(β=6); sRGB linearize/delinearize when isSrgb(). - Roughness — Kaiser(β=6.5) variance-preserving: r→r², filter, √. - Gloss — convert to roughness, apply variance filter, convert back. - Metalness — Kaiser(β=5.5) mean filtering. - AmbientOcclusion — Kaiser(β=6) mean filtering. - Emissive — Lanczos3; sRGB linearize/delinearize when isSrgb(). - ORM (deprecated) — same as Multikind with R=AO/G=Roughness/B=Metalness. - Multikind — per-channel kind-appropriate pipeline; each channel's kind is queried via channelKind(). Unused channels use a box filter. - AlphaMask — Box filter; no sRGB conversion (linear mask data). - Lightmap — Lanczos3; clamp channels to [0, ∞) (no sRGB). - EnvironmentPBR — GGX importance-sampled convolution (equirectangular); roughness increases with each mip level. - EnvironmentLegacy — Solid-angle-weighted spherical Kaiser convolution (equirectangular); no roughness encoding. - Other — Box filter; sRGB linearize/delinearize when isSrgb().
+    ///
+    /// The texture must use an uncompressed pixel format.  BCn textures should be decompressed first.  No-op if the texture has ≤ 1 mip.
+    /// </summary>
+    /// <param name="newMipCount">Desired number of mip levels in the output texture. Pass kKeepMipCount (0) to preserve the existing mip count. Must be between 1 and computeMaxMipCount(width, height, depth). When 1, the mip chain is truncated to the base level only and the function returns immediately.</param>
+    /// <param name="pool">Optional WorkerPool used to parallelize mip generation across mip levels and layers. If null, generation runs on the calling thread.</param>
+    /// <returns>null on success; optional&lt;string&gt; with error message on failure. No exceptions are thrown.</returns>
+    /// <exception cref="global::Whiteout.WhiteoutException">When the call fails.</exception>
+    public void GenerateMipmaps(uint newMipCount, Whiteout.Host.WorkerPool? pool = null)
     {
-        var __s = NativeMethods.whiteout_textures_Texture_generateMipmaps(DangerousGet(), newMipCount, pool.DangerousGet());
+        var __result = GenerateMipmaps__Raw(newMipCount, pool);
+        if (__result is not null) throw global::Whiteout.WhiteoutException.Failure("", "Texture.GenerateMipmaps", __result, null);
+    }
+
+    private string? GenerateMipmaps__Raw(uint newMipCount, Whiteout.Host.WorkerPool? pool = null)
+    {
+        var __s = NativeMethods.whiteout_textures_Texture_generateMipmaps(DangerousGet(), newMipCount, pool?.DangerousGet() ?? IntPtr.Zero);
         return __s.IsEmpty ? null : __s.ToManagedString();
     }
 
 
-    /// <summary>@overload Preserves existing mip count; optional worker pool.</summary>
-    public string? GenerateMipmapsPool(Whiteout.Host.WorkerPool pool)
+    /// <summary>
+    /// </summary>
+    /// <exception cref="global::Whiteout.WhiteoutException">When the call fails.</exception>
+    public void GenerateMipmaps(Whiteout.Host.WorkerPool? pool = null)
     {
-        var __s = NativeMethods.whiteout_textures_Texture_generateMipmaps_pool(DangerousGet(), pool.DangerousGet());
+        var __result = GenerateMipmaps__Raw(pool);
+        if (__result is not null) throw global::Whiteout.WhiteoutException.Failure("", "Texture.GenerateMipmaps", __result, null);
+    }
+
+    private string? GenerateMipmaps__Raw(Whiteout.Host.WorkerPool? pool = null)
+    {
+        var __s = NativeMethods.whiteout_textures_Texture_generateMipmaps_pool(DangerousGet(), pool?.DangerousGet() ?? IntPtr.Zero);
         return __s.IsEmpty ? null : __s.ToManagedString();
     }
 
 
-    /// <summary>Downscale the texture by dropping leading mip levels.</summary>
-    public string? Downscale(uint levels, Whiteout.Host.WorkerPool pool)
+    /// <summary>
+    /// Downscale the texture by dropping leading mip levels.
+    ///
+    /// Increases the mip count by <c>levels</c> (clamped to the maximum), regenerates all mip levels from the base image, then drops the first <c>levels</c> mips — effectively halving the resolution <c>levels</c> times while preserving the original mip chain length.
+    ///
+    /// The texture must use an uncompressed pixel format (same requirement as generateMipmaps).  Returns an error if <c>levels</c> would reduce every dimension to zero.
+    /// </summary>
+    /// <param name="levels">Number of mip levels to drop (default 1).</param>
+    /// <param name="pool">Optional WorkerPool for parallel mip generation.</param>
+    /// <returns>null on success; error message on failure.</returns>
+    /// <exception cref="global::Whiteout.WhiteoutException">When the call fails.</exception>
+    public void Downscale(uint levels = 1, Whiteout.Host.WorkerPool? pool = null)
     {
-        var __s = NativeMethods.whiteout_textures_Texture_downscale(DangerousGet(), levels, pool.DangerousGet());
+        var __result = Downscale__Raw(levels, pool);
+        if (__result is not null) throw global::Whiteout.WhiteoutException.Failure("", "Texture.Downscale", __result, null);
+    }
+
+    private string? Downscale__Raw(uint levels = 1, Whiteout.Host.WorkerPool? pool = null)
+    {
+        var __s = NativeMethods.whiteout_textures_Texture_downscale(DangerousGet(), levels, pool?.DangerousGet() ?? IntPtr.Zero);
         return __s.IsEmpty ? null : __s.ToManagedString();
     }
 
 
-    /// <summary>Create a 2D texture. @param fmt       Pixel format. @param width     Width in pixels. @param height    Height in pixels. @param mipCount Number of mip levels (0 = auto-compute full chain). @return A zero-filled Texture with the requested layout.</summary>
-    public static Texture Create2D(PixelFormat fmt, uint width, uint height, uint mipCount)
+    /// <summary>
+    /// Create a 2D texture.
+    /// </summary>
+    /// <param name="fmt">Pixel format.</param>
+    /// <param name="width">Width in pixels.</param>
+    /// <param name="height">Height in pixels.</param>
+    /// <param name="mipCount">Number of mip levels (0 = auto-compute full chain).</param>
+    /// <returns>A zero-filled Texture with the requested layout.</returns>
+    public static Texture Create2D(PixelFormat fmt, uint width, uint height, uint mipCount = 0)
     {
         var __h = NativeMethods.whiteout_textures_Texture_create2D((int)fmt, width, height, mipCount);
         return new Texture(__h);
     }
 
 
-    /// <summary>Create a 3D (volume) texture. @param fmt       Pixel format. @param width     Width in pixels. @param height    Height in pixels. @param depth     Depth in slices. @param mipCount Number of mip levels (0 = auto-compute full chain). @return A zero-filled Texture with the requested layout.</summary>
-    public static Texture Create3D(PixelFormat fmt, uint width, uint height, uint depth, uint mipCount)
+    /// <summary>
+    /// Create a 3D (volume) texture.
+    /// </summary>
+    /// <param name="fmt">Pixel format.</param>
+    /// <param name="width">Width in pixels.</param>
+    /// <param name="height">Height in pixels.</param>
+    /// <param name="depth">Depth in slices.</param>
+    /// <param name="mipCount">Number of mip levels (0 = auto-compute full chain).</param>
+    /// <returns>A zero-filled Texture with the requested layout.</returns>
+    public static Texture Create3D(PixelFormat fmt, uint width, uint height, uint depth, uint mipCount = 0)
     {
         var __h = NativeMethods.whiteout_textures_Texture_create3D((int)fmt, width, height, depth, mipCount);
         return new Texture(__h);
     }
 
 
-    /// <summary>Create a cube-map texture. @param fmt       Pixel format. @param size      Face edge length in pixels (faces are square). @param mipCount Number of mip levels (0 = auto-compute full chain). @return A zero-filled Texture with 6 layers.</summary>
-    public static Texture CreateCube(PixelFormat fmt, uint size, uint mipCount)
+    /// <summary>
+    /// Create a cube-map texture.
+    /// </summary>
+    /// <param name="fmt">Pixel format.</param>
+    /// <param name="size">Face edge length in pixels (faces are square).</param>
+    /// <param name="mipCount">Number of mip levels (0 = auto-compute full chain).</param>
+    /// <returns>A zero-filled Texture with 6 layers.</returns>
+    public static Texture CreateCube(PixelFormat fmt, uint size, uint mipCount = 0)
     {
         var __h = NativeMethods.whiteout_textures_Texture_createCube((int)fmt, size, mipCount);
         return new Texture(__h);
     }
 
 
-    /// <summary>Create a 2D texture array. @param fmt       Pixel format. @param width     Width in pixels. @param height    Height in pixels. @param arraySize Number of array slices (must be ≥ 1). @param mipCount  Number of mip levels (0 = auto-compute full chain). @return A zero-filled Texture with @p arraySize layers.</summary>
-    public static Texture Create2DArray(PixelFormat fmt, uint width, uint height, uint arraySize, uint mipCount)
+    /// <summary>
+    /// Create a 2D texture array.
+    /// </summary>
+    /// <param name="fmt">Pixel format.</param>
+    /// <param name="width">Width in pixels.</param>
+    /// <param name="height">Height in pixels.</param>
+    /// <param name="arraySize">Number of array slices (must be ≥ 1).</param>
+    /// <param name="mipCount">Number of mip levels (0 = auto-compute full chain).</param>
+    /// <returns>A zero-filled Texture with <c>arraySize</c> layers.</returns>
+    public static Texture Create2DArray(PixelFormat fmt, uint width, uint height, uint arraySize, uint mipCount = 0)
     {
         var __h = NativeMethods.whiteout_textures_Texture_create2DArray((int)fmt, width, height, arraySize, mipCount);
         return new Texture(__h);
     }
 
 
-    /// <summary>Create a cube-map texture array. @param fmt       Pixel format. @param size      Face edge length in pixels (faces are square). @param arraySize Number of cube-map entries in the array (must be ≥ 1). The final layer count is 6 × @p arraySize. @param mipCount  Number of mip levels (0 = auto-compute full chain). @return A zero-filled Texture with 6 × arraySize layers.</summary>
-    public static Texture CreateCubeArray(PixelFormat fmt, uint size, uint arraySize, uint mipCount)
+    /// <summary>
+    /// Create a cube-map texture array.
+    /// </summary>
+    /// <param name="fmt">Pixel format.</param>
+    /// <param name="size">Face edge length in pixels (faces are square).</param>
+    /// <param name="arraySize">Number of cube-map entries in the array (must be ≥ 1). The final layer count is 6 × <c>arraySize</c>.</param>
+    /// <param name="mipCount">Number of mip levels (0 = auto-compute full chain).</param>
+    /// <returns>A zero-filled Texture with 6 × arraySize layers.</returns>
+    public static Texture CreateCubeArray(PixelFormat fmt, uint size, uint arraySize, uint mipCount = 0)
     {
         var __h = NativeMethods.whiteout_textures_Texture_createCubeArray((int)fmt, size, arraySize, mipCount);
         return new Texture(__h);
     }
 
 
-    /// <summary>@return The per-channel kind for channel @p ch.</summary>
+    /// <summary>
+    /// Only meaningful when kind() == TextureKind::Multikind. Returns TextureKind::Other by default for all other kinds.
+    /// </summary>
+    /// <param name="ch">Channel to query (R/G/B/A).</param>
+    /// <returns>The per-channel kind for channel <c>ch</c>.</returns>
     public TextureKind ChannelKind(Channel ch)
     {
         return (TextureKind)NativeMethods.whiteout_textures_Texture_channelKind(DangerousGet(), (int)ch);
     }
 
 
-    /// <summary>Set the per-channel kind for channel @p ch.</summary>
+    /// <summary>
+    /// Set the per-channel kind for channel <c>ch</c>.
+    ///
+    /// Only meaningful when kind() == TextureKind::Multikind. TextureKind::Unused is permitted here to mark a channel as unused.
+    /// </summary>
+    /// <param name="ch">Channel to configure.</param>
+    /// <param name="kind">Kind to assign, including TextureKind::Unused.</param>
     public void SetChannelKind(Channel ch, TextureKind kind)
     {
         NativeMethods.whiteout_textures_Texture_setChannelKind(DangerousGet(), (int)ch, (int)kind);
     }
 
 
-    /// <summary>@return The default fill value for channel @p ch.</summary>
+    /// <summary>
+    /// This value is used by consumers (e.g. channel merging, material baking) when the channel carries no source data.  Defaults to 1.0f for all channels.
+    /// </summary>
+    /// <param name="ch">Channel to query (R/G/B/A).</param>
+    /// <returns>The default fill value for channel <c>ch</c>.</returns>
     public float ChannelDefault(Channel ch)
     {
         return NativeMethods.whiteout_textures_Texture_channelDefault(DangerousGet(), (int)ch);
     }
 
 
-    /// <summary>Set the default fill value for channel @p ch.</summary>
+    /// <summary>
+    /// Set the default fill value for channel <c>ch</c>.
+    ///
+    /// The value is stored as-is (normalised [0, 1] float for integer formats, linear scale for f32 formats).  No clamping is applied at storage time.
+    /// </summary>
+    /// <param name="ch">Channel to configure (R/G/B/A).</param>
+    /// <param name="value">Default fill value; 1.0f by convention.</param>
     public void SetChannelDefault(Channel ch, float value)
     {
         NativeMethods.whiteout_textures_Texture_setChannelDefault(DangerousGet(), (int)ch, value);
     }
 
 
-    /// <summary>Get the mip-level descriptor for a given mip index and layer. @param mip   Mip level index (0 = base). @param layer Array layer index (0 for 2D / 3D textures). @return Reference to the MipLevel struct.</summary>
-    public MipLevel MipLevel(uint mip, uint layer)
+    /// <summary>
+    /// Get the mip-level descriptor for a given mip index and layer.
+    /// </summary>
+    /// <param name="mip">Mip level index (0 = base).</param>
+    /// <param name="layer">Array layer index (0 for 2D / 3D textures).</param>
+    /// <returns>Reference to the MipLevel struct.</returns>
+    public MipLevel MipLevel(uint mip, uint layer = 0)
     {
-        var __h = NativeMethods.whiteout_textures_Texture_mipLevel(DangerousGet(), mip, layer);
-        return new MipLevel(__h);
+        return global::Whiteout.Textures.MipLevel.FromRef(NativeMethods.whiteout_textures_Texture_mipLevel(DangerousGet(), mip, layer))
+            ?? throw new InvalidOperationException("MipLevel returned nothing");
     }
 
 
-    /// <summary>@return Read-only span over the entire pixel-data buffer.</summary>
+    /// <summary>
+    /// </summary>
+    /// <returns>Read-only span over the entire pixel-data buffer.</returns>
     public byte[] Data()
     {
         var __b = NativeMethods.whiteout_textures_Texture_data(DangerousGet());
@@ -253,15 +469,24 @@ public sealed class Texture : WhiteoutHandle
     }
 
 
-    /// <summary>Get a read-only span for a specific mip / layer. @param mip   Mip level index. @param layer Array layer (default 0).</summary>
-    public byte[] MipData(uint mip, uint layer)
+    /// <summary>
+    /// Get a read-only span for a specific mip / layer.
+    /// </summary>
+    /// <param name="mip">Mip level index.</param>
+    /// <param name="layer">Array layer (default 0).</param>
+    public byte[] MipData(uint mip, uint layer = 0)
     {
         var __b = NativeMethods.whiteout_textures_Texture_mipData(DangerousGet(), mip, layer);
         return __b.ToManagedArray();
     }
 
 
-    /// <summary>Move the data vector out of the texture (destructive).</summary>
+    /// <summary>
+    /// Move the data vector out of the texture (destructive).
+    ///
+    /// After this call the texture's dimensions and mip chain are cleared.
+    /// </summary>
+    /// <returns>The owned pixel-data buffer.</returns>
     public byte[] TakeData()
     {
         var __b = NativeMethods.whiteout_textures_Texture_takeData(DangerousGet());
@@ -269,7 +494,12 @@ public sealed class Texture : WhiteoutHandle
     }
 
 
-    /// <summary>Replace the pixel-data buffer.</summary>
+    /// <summary>
+    /// Replace the pixel-data buffer.
+    ///
+    /// The new buffer must match the existing allocation size.
+    /// </summary>
+    /// <param name="new_data">Replacement data.</param>
     public void SetData(ReadOnlySpan<byte> new_data)
     {
         NativeMethods.whiteout_textures_Texture_setData(DangerousGet(), new_data, (nuint)new_data.Length);

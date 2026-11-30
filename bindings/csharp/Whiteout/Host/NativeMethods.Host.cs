@@ -64,20 +64,6 @@ internal static partial class NativeMethods
     internal static partial void whiteout_host_HttpResponse_delete(IntPtr self);
 
     [LibraryImport(Runtime.LibraryName)]
-    internal static partial int whiteout_host_HttpResponse_get_statusCode(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_host_HttpResponse_set_statusCode(IntPtr self, int value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial Whiteout.Common.NativeCString whiteout_host_HttpResponse_get_error(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_host_HttpResponse_set_error(IntPtr self, [MarshalAs(UnmanagedType.LPUTF8Str)] string value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
     internal static partial void whiteout_host_HttpHandler_delete(IntPtr self);
 
     [LibraryImport(Runtime.LibraryName)]
@@ -159,27 +145,6 @@ internal static partial class NativeMethods
 
     [LibraryImport(Runtime.LibraryName)]
     internal static partial void whiteout_host_BlizzardGameInfo_delete(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial int whiteout_host_BlizzardGameInfo_get_game(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_host_BlizzardGameInfo_set_game(IntPtr self, int value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial Whiteout.Common.NativeCString whiteout_host_BlizzardGameInfo_get_name(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_host_BlizzardGameInfo_set_name(IntPtr self, [MarshalAs(UnmanagedType.LPUTF8Str)] string value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial Whiteout.Common.NativeCString whiteout_host_BlizzardGameInfo_get_path(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_host_BlizzardGameInfo_set_path(IntPtr self, [MarshalAs(UnmanagedType.LPUTF8Str)] string value);
-
 
     [LibraryImport(Runtime.LibraryName)]
     internal static partial void whiteout_host_BlizzardGameInfoList_delete(IntPtr self);

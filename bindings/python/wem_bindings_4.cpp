@@ -108,6 +108,9 @@ PYBIND11_MAKE_OPAQUE(std::vector<whiteout::models::wem::UnknownChunk>);
 #include <pybind11/stl_bind.h>
 #include <pybind11/operators.h>
 #include <pybind11/numpy.h>
+#include <pybind11/native_enum.h>
+
+#include "scalar_casters.h"
 
 namespace py = pybind11;
 
@@ -171,50 +174,6 @@ auto bindBufferVector(py::module_& m, const char* name) {
 } // namespace
 // Part 4 of bind_wem(), which calls the parts in order.
 void bind_wem_4(py::module_& m) {
-    py::class_<whiteout::models::wem::Sc2BodyExtension>(m, "Sc2BodyExtension", R"doc(What only StarCraft II means by a body.)doc")
-        .def(py::init<>())
-        .def_readwrite("physics_material", &whiteout::models::wem::Sc2BodyExtension::physicsMaterial, R"doc(`physicsType`: a material id game data may override.)doc")
-        .def_readwrite("collidable", &whiteout::models::wem::Sc2BodyExtension::collidable, R"doc(Flag 0x1.   } The collision filter.)doc")
-        .def_readwrite("walkable", &whiteout::models::wem::Sc2BodyExtension::walkable, R"doc(Flag 0x2.   })doc")
-        .def_readwrite("stackable", &whiteout::models::wem::Sc2BodyExtension::stackable, R"doc(Flag 0x4.   })doc")
-        .def_readwrite("simulate_collision", &whiteout::models::wem::Sc2BodyExtension::simulateCollision, R"doc(Flag 0x8.   })doc")
-        .def_readwrite("keeps_bone_driven", &whiteout::models::wem::Sc2BodyExtension::keepsBoneDriven, R"doc(Flag 0x80: setup and deactivation leave the bone's physics bit.)doc")
-        .def_readwrite("untraced_flags", &whiteout::models::wem::Sc2BodyExtension::untracedFlags, R"doc(Flags 0x10, 0x20 and 0x200: consistently authored, no reader found in the client yet (WEM_PHYSICS_DESIGN.md §14), so kept as they came.)doc")
-    ;
-
-    py::class_<whiteout::models::wem::WowBodyExtension>(m, "WowBodyExtension", R"doc(What only World of Warcraft means by a body: its kinematic drive and how the runtime groups bodies (`PHYS_FORMAT.md` §3.1, §4.6).)doc")
-        .def(py::init<>())
-        .def_readwrite("follow_factor", &whiteout::models::wem::WowBodyExtension::followFactor, R"doc(The fraction of the way a kinematic body is snapped to its bone each step, before the fast-motion ramp takes over. Not a Domino parameter.)doc")
-        .def_readwrite("has_children", &whiteout::models::wem::WowBodyExtension::hasChildren, R"doc(A kinematic body other bodies hang off: its snap carries them.)doc")
-        .def_readwrite("ragdoll_root", &whiteout::models::wem::WowBodyExtension::ragdollRoot, R"doc(The ragdoll's root: its snap carries the groups of kinematic bodies that have no children.)doc")
-        .def_readwrite("parent", &whiteout::models::wem::WowBodyExtension::parent, R"doc(A dynamic body: the kinematic body it hangs off, by id. 0 writes as the first body, as the file's own zero does.)doc")
-    ;
-
-    py::class_<whiteout::models::wem::PhysicsBody>(m, "PhysicsBody")
-        .def(py::init<>())
-        .def_readwrite("id", &whiteout::models::wem::PhysicsBody::id)
-        .def_readwrite("node", &whiteout::models::wem::PhysicsBody::node)
-        .def_readwrite("motion", &whiteout::models::wem::PhysicsBody::motion)
-        .def_readwrite("simulates", &whiteout::models::wem::PhysicsBody::simulates, R"doc(The rest value of `Channel::PhysicsDynamic`: whether it simulates where no key says otherwise.)doc")
-        .def_readwrite("shapes", &whiteout::models::wem::PhysicsBody::shapes)
-        .def_readwrite("linear_damping", &whiteout::models::wem::PhysicsBody::linearDamping)
-        .def_readwrite("angular_damping", &whiteout::models::wem::PhysicsBody::angularDamping)
-        .def_readwrite("inertia_scale", &whiteout::models::wem::PhysicsBody::inertiaScale)
-        .def_readwrite("gravity_scale", &whiteout::models::wem::PhysicsBody::gravityScale, R"doc(StarCraft II hard-wires 1; World of Warcraft authors it.)doc")
-        .def_readwrite("inherit_dynamic", &whiteout::models::wem::PhysicsBody::inheritDynamic, R"doc(Takes the nearest bodied ancestor's current state instead of its own (StarCraft II flag 0x40).)doc")
-        .def_readwrite("exempt_from_ragdoll", &whiteout::models::wem::PhysicsBody::exemptFromRagdoll, R"doc(Stays kinematic when the model ragdolls (StarCraft II flag 0x100).)doc")
-        .def_readwrite("force_channels", &whiteout::models::wem::PhysicsBody::forceChannels, R"doc(Which force fields act on it: matched against `ForceFieldPayload::channels`. StarCraft II's `localForces | worldForces << 16`.)doc")
-        .def_readwrite("sc2", &whiteout::models::wem::PhysicsBody::sc2)
-        .def_readwrite("wow", &whiteout::models::wem::PhysicsBody::wow)
-        .def_readwrite("locked", &whiteout::models::wem::PhysicsBody::locked, R"doc(Tuned by hand: the editor's tools that run over a whole ragdoll leave its shapes alone (EDIT_MODE_PHYSICS_REDESIGN.md §8.7). Authoring state; no export reads it.)doc")
-    ;
-
-    py::class_<whiteout::models::wem::JointSpring>(m, "JointSpring")
-        .def(py::init<>())
-        .def_readwrite("hz", &whiteout::models::wem::JointSpring::hz)
-        .def_readwrite("damping", &whiteout::models::wem::JointSpring::damping)
-    ;
-
     py::class_<whiteout::models::wem::PhysicsJoint>(m, "PhysicsJoint")
         .def(py::init<>())
         .def_readwrite("id", &whiteout::models::wem::PhysicsJoint::id)
@@ -510,7 +469,7 @@ On the `Model` because that is what a D3 actor's `snoAnimSet` names once the act
         .def_readwrite("lod_export", &whiteout::models::wem::Model::lodExport, R"doc(How the `.mdx` export makes levels of detail (`LodExport`).)doc")
         .def_readwrite("track_sets", &whiteout::models::wem::Model::trackSets, R"doc(The named channel groups clips play on layers of their own (`Clip::trackSets`).)doc")
         .def_readwrite("physics", &whiteout::models::wem::Model::physics, R"doc(Rigid bodies, joints, cloth and their colliders (WEM_PHYSICS_DESIGN.md §3). A target that carries physics exports it natively; one that does not bakes it.)doc")
-        .def("slot_index", &whiteout::models::wem::Model::slotIndex, py::arg("name"), R"doc(The index of the slot named @p name, or `kInvalidIndex`.)doc")
+        .def("slot_index", &whiteout::models::wem::Model::slotIndex, py::arg("name"), R"doc(The index of the slot named ``name``, or `kInvalidIndex`.)doc")
         .def("add_slot", &whiteout::models::wem::Model::addSlot, py::arg("name"), R"doc(Appends a slot if it is not already there and returns its index.)doc")
         .def("drawn_profiles", &whiteout::models::wem::Model::drawnProfiles, R"doc(The mask of profiles at least one section draws in. Cheap, and what a UI wants when it asks "what is actually in this file".)doc")
     ;
@@ -545,7 +504,7 @@ Document-level rather than per model because an `.m3a` merge and a D3 anim set b
 
 The parser fills it and the writer reads it, so a read-edit-write round trip preserves them by doing nothing. Clearing it is how a caller drops them -- an act, not an omission.)doc")
         .def("carries", &whiteout::models::wem::Document::carries, py::arg("profile"))
-        .def("declare", &whiteout::models::wem::Document::declare, py::arg("profile"), R"doc(Declares @p profile if it is not already declared. Does not create material sets — that is `AddProfileFromImport` or `DeriveProfile` (§6.6).)doc")
+        .def("declare", &whiteout::models::wem::Document::declare, py::arg("profile"), R"doc(Declares ``profile`` if it is not already declared. Does not create material sets — that is `AddProfileFromImport` or `DeriveProfile` (§6.6).)doc")
         .def("declared_mask", &whiteout::models::wem::Document::declaredMask, R"doc(Every declared profile as a mask.)doc")
         .def("asset_source", &whiteout::models::wem::Document::assetSource, R"doc(`assetProfile`, or `defaultProfile` when it names none.)doc")
     ;
@@ -568,14 +527,16 @@ The parser fills it and the writer reads it, so a read-edit-write round trip pre
         .def("parse",
             [](whiteout::models::wem::Parser& self, const std::string& filePath, const whiteout::models::wem::ReadOptions& options) {
                 return self.parse(filePath, options);
-            }, py::arg("filePath"), py::arg("options") = whiteout::models::wem::ReadOptions{})
+            }, py::arg("file_path"), py::arg("options") = whiteout::models::wem::ReadOptions{})
         .def("unknown_chunks", &whiteout::models::wem::Parser::unknownChunks, R"doc(Chunks the read preserved rather than parsed — unknown tags, and the native blocks `ReadOptions` asked to skip. Hand these back to `Writer` or they are dropped on the next write.)doc")
         .def("diagnostics", &whiteout::models::wem::Parser::diagnostics)
     ;
+    m.attr("Parser").attr("__whiteout__") = py::make_tuple(
+        py::make_tuple("parse", "empty", "", "parse", true));
 
     py::class_<whiteout::models::wem::Writer>(m, "Writer")
         .def(py::init<>())
-        .def("write", py::overload_cast<const std::string&, const whiteout::models::wem::Document&>(&whiteout::models::wem::Writer::write), py::arg("filePath"), py::arg("document"))
+        .def("write", py::overload_cast<const std::string&, const whiteout::models::wem::Document&>(&whiteout::models::wem::Writer::write), py::arg("file_path"), py::arg("document"))
         .def("write",
             [](whiteout::models::wem::Writer& self, const whiteout::models::wem::Document& document) {
                 auto __v = self.write(document);
@@ -584,6 +545,8 @@ The parser fills it and the writer reads it, so a read-edit-write round trip pre
             }, py::arg("document"))
         .def("diagnostics", &whiteout::models::wem::Writer::diagnostics)
     ;
+    m.attr("Writer").attr("__whiteout__") = py::make_tuple(
+        py::make_tuple("write", "false", "", "write", true));
 
     py::class_<whiteout::models::wem::Sc2Property<whiteout::f32>>(m, "Sc2PropertyF32", R"doc(One animatable property of a StarCraft II emitter, at rest.
 
@@ -659,4 +622,5 @@ Colours are RGBA in 0..1, the channel convention; a `u16` squirt count widens to
     py::bind_vector<std::vector<whiteout::models::wem::CombinerStage>>(m, "VectorWemCombinerStage");
     py::bind_vector<std::vector<whiteout::models::wem::CompositeLayer>>(m, "VectorWemCompositeLayer");
     py::bind_vector<std::vector<whiteout::models::wem::Diagnostic>>(m, "VectorWemDiagnostic");
+    py::bind_vector<std::vector<whiteout::models::wem::Diagnostics::CodeCount>>(m, "VectorDiagnosticsCodeCount");
 }

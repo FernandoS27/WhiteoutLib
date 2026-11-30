@@ -25,8 +25,7 @@ public class SmokeTest {
 
         Texture parsed;
         try (PngParser parser = new PngParser()) {
-            parsed = parser.parse(src).orElseThrow(() ->
-                new AssertionError("parse returned empty"));
+            parsed = parser.parse(src);   // throws WhiteoutException on failure
         }
         require(parsed.width() == 1,  "width == 1");
         require(parsed.height() == 1, "height == 1");
@@ -40,7 +39,7 @@ public class SmokeTest {
         require(encoded != null && encoded.length > 0, "encoded non-empty");
 
         try (PngParser parser2 = new PngParser();
-             Texture round = parser2.parse(encoded).orElseThrow()) {
+             Texture round = parser2.parse(encoded)) {
             require(round.width() == 1,  "re-parsed width == 1");
             require(round.height() == 1, "re-parsed height == 1");
         }

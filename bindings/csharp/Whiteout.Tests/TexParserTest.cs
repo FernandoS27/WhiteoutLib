@@ -27,30 +27,30 @@ public sealed class TexParserTest
         var garbage = new byte[64];
         for (int i = 0; i < garbage.Length; i++) garbage[i] = (byte)i;
 
-        Assert.Null(parser.ParseBuffer(garbage));
-        Assert.NotNull(parser.Issues);
+        var e = Assert.Throws<ParseException>(() => parser.Parse(garbage));
+        Assert.Equal(parser.Issues, e.Issues);
     }
 
     [Fact]
     public void ParseBuffer_RejectsEmptyInput()
     {
         using var parser = new TexParser();
-        Assert.Null(parser.ParseBuffer(ReadOnlySpan<byte>.Empty));
+        Assert.Throws<ParseException>(() => parser.Parse(ReadOnlySpan<byte>.Empty));
     }
 
     [Fact]
-    public void Parse_ReturnsNullForMissingFile()
+    public void Parse_ThrowsForMissingFile()
     {
         using var parser = new TexParser();
         var missing = Path.Combine(Path.GetTempPath(), $"whiteout-no-such-{Guid.NewGuid():N}.tex");
-        Assert.Null(parser.Parse(missing));
+        Assert.Throws<ParseException>(() => parser.Parse(missing));
     }
 
     [Fact]
-    public void ParseTexDataPayloadData_RejectsGarbageWithoutCrashing()
+    public void ParseTexAndPayloadData_RejectsGarbageWithoutCrashing()
     {
         using var parser = new TexParser();
-        Assert.Null(parser.ParseTexDataPayloadData(new byte[32], new byte[32]));
+        Assert.Throws<ParseException>(() => parser.Parse(new byte[32], new byte[32]));
     }
 }
 

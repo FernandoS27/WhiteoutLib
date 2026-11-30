@@ -57,18 +57,16 @@ an asset). No server-side runtime is needed.
 - **The lower-level `mdx.Parser` / `mdx.Writer` classes.** The example
   uses these directly (rather than the `whiteout.mdx.parse(bytes)`
   facade) so it can surface `parser.getIssues()` — a list of recoverable
-  problems the lenient parser collected. The library is exception-free
-  after v0.2, so a corrupt file produces a best-effort `Model` plus
-  issues, not an exception.
+  problems the lenient parser collected. A file that yields no model
+  throws a `ParseError` carrying the issues, which the page lists too.
 - **MDL dialect selection.** When converting `.mdx → .mdl`, choose
   between `MdlFormat.WarcraftIII` (engine-faithful, default) and
   `MdlFormat.Hiveworkshop` (HiveWorkshop community tooling). The dialect
   only affects MDL text output.
-- **Embind memory hygiene.** Every native handle (`Parser`, `Writer`,
-  `Model`, and the `std::vector<u8>` returned by `Writer.write_*`) is
-  released in a `try/finally`. `vecToBytes` copies the vector's contents
-  out before releasing the proxy so the resulting `Uint8Array` is safe
-  to put in a Blob/URL.
+- **Embind memory hygiene.** The services (`Parser`, `Writer`) own
+  native memory and are released in a `try/finally`. The model is a plain
+  value and `Writer.write` returns a `Uint8Array` copy, safe to put in a
+  Blob/URL; neither needs freeing.
 
 ## File map
 

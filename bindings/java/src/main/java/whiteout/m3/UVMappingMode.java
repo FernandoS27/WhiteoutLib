@@ -5,50 +5,78 @@ package whiteout.m3;
 /**
  * UV mapping source / projection mode (LAYR.uvMapping)
  */
-public enum UVMappingMode {
+public final class UVMappingMode {
     /** UV coordinate set 0 */
-    ExplicitUV0(0),
+    public static final UVMappingMode ExplicitUV0 = new UVMappingMode(0);
     /** UV coordinate set 1 */
-    ExplicitUV1(1),
+    public static final UVMappingMode ExplicitUV1 = new UVMappingMode(1);
     /** Cubic environment reflection */
-    ReflectCubicEnvio(2),
+    public static final UVMappingMode ReflectCubicEnvio = new UVMappingMode(2);
     /** Spherical environment reflection */
-    ReflectSphericalEnvio(3),
+    public static final UVMappingMode ReflectSphericalEnvio = new UVMappingMode(3);
     /** Planar local UVs (Z plane) */
-    PlanarLocalZ(4),
+    public static final UVMappingMode PlanarLocalZ = new UVMappingMode(4);
     /** Planar world UVs (Z plane) */
-    PlanarWorldZ(5),
+    public static final UVMappingMode PlanarWorldZ = new UVMappingMode(5);
     /** Particle flipbook UVs */
-    ParticleFlipbook(6),
+    public static final UVMappingMode ParticleFlipbook = new UVMappingMode(6);
     /** Cubic environment mapping */
-    CubicEnvio(7),
+    public static final UVMappingMode CubicEnvio = new UVMappingMode(7);
     /** Spherical environment mapping */
-    SphericalEnvio(8),
+    public static final UVMappingMode SphericalEnvio = new UVMappingMode(8);
     /** UV coordinate set 2 */
-    ExplicitUV2(9),
+    public static final UVMappingMode ExplicitUV2 = new UVMappingMode(9);
     /** UV coordinate set 3 */
-    ExplicitUV3(10),
+    public static final UVMappingMode ExplicitUV3 = new UVMappingMode(10);
     /** Planar local UVs (X plane) */
-    PlanarLocalX(11),
+    public static final UVMappingMode PlanarLocalX = new UVMappingMode(11);
     /** Planar local UVs (Y plane) */
-    PlanarLocalY(12),
+    public static final UVMappingMode PlanarLocalY = new UVMappingMode(12);
     /** Planar world UVs (X plane) */
-    PlanarWorldX(13),
+    public static final UVMappingMode PlanarWorldX = new UVMappingMode(13);
     /** Planar world UVs (Y plane) */
-    PlanarWorldY(14),
+    public static final UVMappingMode PlanarWorldY = new UVMappingMode(14);
     /** Screen-space UVs */
-    ScreenSpace(15),
+    public static final UVMappingMode ScreenSpace = new UVMappingMode(15);
     /** Tri-planar blending (local space) */
-    TriPlanarLocal(16),
+    public static final UVMappingMode TriPlanarLocal = new UVMappingMode(16);
     /** Tri-planar blending (world space) */
-    TriPlanarWorld(17),
+    public static final UVMappingMode TriPlanarWorld = new UVMappingMode(17);
     /** Tri-planar world with local Z */
-    TriPlanarWorldLocalZ(18);
+    public static final UVMappingMode TriPlanarWorldLocalZ = new UVMappingMode(18);
 
+    private static final UVMappingMode[] NAMED = { ExplicitUV0, ExplicitUV1, ReflectCubicEnvio, ReflectSphericalEnvio, PlanarLocalZ, PlanarWorldZ, ParticleFlipbook, CubicEnvio, SphericalEnvio, ExplicitUV2, ExplicitUV3, PlanarLocalX, PlanarLocalY, PlanarWorldX, PlanarWorldY, ScreenSpace, TriPlanarLocal, TriPlanarWorld, TriPlanarWorldLocalZ };
+    private static final String[] NAMES = { "ExplicitUV0", "ExplicitUV1", "ReflectCubicEnvio", "ReflectSphericalEnvio", "PlanarLocalZ", "PlanarWorldZ", "ParticleFlipbook", "CubicEnvio", "SphericalEnvio", "ExplicitUV2", "ExplicitUV3", "PlanarLocalX", "PlanarLocalY", "PlanarWorldX", "PlanarWorldY", "ScreenSpace", "TriPlanarLocal", "TriPlanarWorld", "TriPlanarWorldLocalZ" };
+
+    /** The value as C++ stores it. An open enum keeps any value. */
     public final int value;
-    UVMappingMode(int v) { this.value = v; }
+
+    private UVMappingMode(int v) { this.value = v; }
+
+    /** The named constant for {@code v}, or a value of its own when no constant names it. */
     public static UVMappingMode fromInt(int v) {
-        for (var e : values()) if (e.value == v) return e;
-        throw new IllegalArgumentException("unknown UVMappingMode: " + v);
+        for (UVMappingMode c : NAMED) if (c.value == v) return c;
+        return new UVMappingMode(v);
+    }
+
+    /** The named constants. */
+    public static java.util.List<UVMappingMode> values() { return java.util.List.of(NAMED); }
+
+    /** The constant's name, or null for a value no constant names. */
+    public String name() {
+        for (int i = 0; i < NAMED.length; ++i) if (NAMED[i].value == value) return NAMES[i];
+        return null;
+    }
+
+    @Override
+    public boolean equals(Object o) { return o instanceof UVMappingMode other && other.value == value; }
+
+    @Override
+    public int hashCode() { return Integer.hashCode(value); }
+
+    @Override
+    public String toString() {
+        String n = name();
+        return n != null ? n : "UVMappingMode(" + value + ")";
     }
 }

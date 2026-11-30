@@ -1245,12 +1245,14 @@ void whiteout_mdx_MdxParser_delete(whiteout_MdxParser* self);
 /*  */
 /* The format is detected from the file extension: `.mdl` for text MDL format, `.mdx` (or any other extension) for binary MDX format. */
 /*  */
-/* @param filePath Path to the MDX/MDL file @return Parsed MDX file data @throws std::runtime_error If file cannot be opened or parsing fails in strict mode */
+/* @param filePath Path to the MDX/MDL file @return Parsed MDX file data */
 struct whiteout_MdxModel* whiteout_mdx_MdxParser_parse(whiteout_MdxParser* self, const char* filePath);
-/* Parse an MDX/MDL file from memory buffer @param buffer Memory buffer containing MDX/MDL data @param format Source format (MDX binary or MDL text) @return Parsed MDX file data @throws std::runtime_error If parsing fails in strict mode */
+/* Parse an MDX/MDL file from memory buffer @param buffer Memory buffer containing MDX/MDL data @param format Source format (MDX binary or MDL text) @return Parsed MDX file data */
 struct whiteout_MdxModel* whiteout_mdx_MdxParser_parse_buffer_format(whiteout_MdxParser* self, const uint8_t* buffer, size_t buffer_size, int32_t format);
 /* Check if parsing encountered any issues @return True if there were warnings or recoverable errors */
 int32_t whiteout_mdx_MdxParser_hasIssues(const whiteout_MdxParser* self);
+/* Whether the last parse produced no usable model: the file could not be opened, or is not MDX. Issues alone are warnings; this is the failure. */
+int32_t whiteout_mdx_MdxParser_lastParseFailed(const whiteout_MdxParser* self);
 /* Get list of issues encountered during parsing @return Vector of issue description strings */
 size_t whiteout_mdx_MdxParser_getIssues_count(const whiteout_MdxParser* self);
 whiteout_CString whiteout_mdx_MdxParser_getIssues_at(const whiteout_MdxParser* self, size_t index);
@@ -1273,8 +1275,8 @@ void whiteout_mdx_MdxWriter_delete(whiteout_MdxWriter* self);
 /*  */
 /* The format is detected from the file extension: `.mdl` for text MDL format, `.mdx` (or any other extension) for binary MDX format. */
 /*  */
-/* @param filePath  Path where the file should be written @param mdlx      Model data to write @param mdlFormat MDL text dialect (only used when writing .mdl); defaults to WarcraftIII (engine-faithful). @throws std::runtime_error If file cannot be created or written */
-void whiteout_mdx_MdxWriter_write(whiteout_MdxWriter* self, const char* filePath, struct whiteout_MdxModel* mdlx, int32_t mdlFormat);
+/* @param filePath  Path where the file should be written @param mdlx      Model data to write @param mdlFormat MDL text dialect (only used when writing .mdl); defaults to WarcraftIII (engine-faithful). @return False when the file could not be opened or written */
+int32_t whiteout_mdx_MdxWriter_write(whiteout_MdxWriter* self, const char* filePath, struct whiteout_MdxModel* mdlx, int32_t mdlFormat);
 /* Write a model to a byte buffer @param mdx       Model data to write @param format    Output format (MDX binary or MDL text, defaults to MDX) @param mdlFormat MDL text dialect (only used when format == MDL); defaults to WarcraftIII (engine-faithful). @return Vector containing the binary MDX data or UTF-8 MDL text */
 whiteout_Bytes whiteout_mdx_MdxWriter_write_mdx_format_mdlFormat(whiteout_MdxWriter* self, struct whiteout_MdxModel* mdx, int32_t format, int32_t mdlFormat);
 

@@ -5,35 +5,82 @@ package whiteout.m3;
 /**
  * Particle emitter additional flags (PAR_.additionalFlags, v17+)
  */
-public enum ParticleAdditionalFlag {
-    None(0),
+public final class ParticleAdditionalFlag {
+    public static final ParticleAdditionalFlag None = new ParticleAdditionalFlag(0);
     /** Randomize emission speed */
-    EmitSpeedRandomize(1),
+    public static final ParticleAdditionalFlag EmitSpeedRandomize = new ParticleAdditionalFlag(1);
     /** Randomize lifespan */
-    LifespanRandomize(2),
+    public static final ParticleAdditionalFlag LifespanRandomize = new ParticleAdditionalFlag(2);
     /** Randomize mass */
-    MassRandomize(4),
+    public static final ParticleAdditionalFlag MassRandomize = new ParticleAdditionalFlag(4);
     /** World-space coordinates */
-    WorldSpace(8);
+    public static final ParticleAdditionalFlag WorldSpace = new ParticleAdditionalFlag(8);
 
+    private static final ParticleAdditionalFlag[] NAMED = { None, EmitSpeedRandomize, LifespanRandomize, MassRandomize, WorldSpace };
+    private static final String[] NAMES = { "None", "EmitSpeedRandomize", "LifespanRandomize", "MassRandomize", "WorldSpace" };
+
+    /** The value as C++ stores it. A word of flags keeps any value. */
     public final int value;
-    ParticleAdditionalFlag(int v) { this.value = v; }
+
+    private ParticleAdditionalFlag(int v) { this.value = v; }
+
+    /** The named constant for {@code v}, or a value of its own when no constant names it. */
     public static ParticleAdditionalFlag fromInt(int v) {
-        for (var e : values()) if (e.value == v) return e;
+        for (ParticleAdditionalFlag c : NAMED) if (c.value == v) return c;
+        return new ParticleAdditionalFlag(v);
+    }
+
+    /** The named constants. */
+    public static java.util.List<ParticleAdditionalFlag> values() { return java.util.List.of(NAMED); }
+
+    /** The constant's name, or null for a value no constant names. */
+    public String name() {
+        for (int i = 0; i < NAMED.length; ++i) if (NAMED[i].value == value) return NAMES[i];
         return null;
     }
-    /** Decompose a packed int into its set of ParticleAdditionalFlag bits. */
-    public static java.util.EnumSet<ParticleAdditionalFlag> unpack(int packed) {
-        java.util.EnumSet<ParticleAdditionalFlag> out = java.util.EnumSet.noneOf(ParticleAdditionalFlag.class);
-        for (var e : values()) {
-            if (e.value != 0 && (packed & e.value) == e.value) out.add(e);
-        }
-        return out;
-    }
-    /** OR every flag in {@code flags} together into a packed int. */
-    public static int pack(java.util.Set<ParticleAdditionalFlag> flags) {
+
+    /** Every flag of both. */
+    public ParticleAdditionalFlag or(ParticleAdditionalFlag other) { return fromInt(value | other.value); }
+    /** The flags both have. */
+    public ParticleAdditionalFlag and(ParticleAdditionalFlag other) { return fromInt(value & other.value); }
+    /** These flags without the ones of {@code other}. */
+    public ParticleAdditionalFlag andNot(ParticleAdditionalFlag other) { return fromInt(value & ~other.value); }
+    /** Whether every flag of {@code other} is set. */
+    public boolean contains(ParticleAdditionalFlag other) { return (value & other.value) == other.value; }
+    /** Whether no flag is set. */
+    public boolean isEmpty() { return value == 0; }
+
+    /** The flags of {@code flags} together. */
+    public static ParticleAdditionalFlag of(ParticleAdditionalFlag... flags) {
         int v = 0;
         for (ParticleAdditionalFlag f : flags) v |= f.value;
-        return v;
+        return fromInt(v);
+    }
+
+    /** The named single-bit flags that are set. A bit no constant names stays in
+     *  {@link #value} but is not listed. */
+    public java.util.Set<ParticleAdditionalFlag> bits() {
+        java.util.Set<ParticleAdditionalFlag> out = new java.util.LinkedHashSet<>();
+        for (ParticleAdditionalFlag c : NAMED) {
+            if (c.value != 0 && (c.value & (c.value - 1)) == 0 && (value & c.value) == c.value) out.add(c);
+        }
+        return java.util.Collections.unmodifiableSet(out);
+    }
+
+    @Override
+    public boolean equals(Object o) { return o instanceof ParticleAdditionalFlag other && other.value == value; }
+
+    @Override
+    public int hashCode() { return Integer.hashCode(value); }
+
+    @Override
+    public String toString() {
+        String n = name();
+        if (n != null) return n;
+        StringBuilder sb = new StringBuilder();
+        int rest = value;
+        for (ParticleAdditionalFlag c : bits()) { if (sb.length() > 0) sb.append('|'); sb.append(c.name()); rest &= ~c.value; }
+        if (rest != 0) { if (sb.length() > 0) sb.append('|'); sb.append("0x").append(Integer.toHexString(rest)); }
+        return sb.toString();
     }
 }

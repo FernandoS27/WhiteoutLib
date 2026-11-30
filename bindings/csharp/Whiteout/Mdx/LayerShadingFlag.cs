@@ -4,30 +4,55 @@
 
 namespace Whiteout.Mdx;
 
-/// <summary>Shader and rendering flags</summary>
+/// <summary>
+/// Shader and rendering flags
+/// </summary>
+[System.Flags]
 public enum LayerShadingFlag : int
 {
     None = 0,
-    /// <summary>Not affected by lighting</summary>
+    /// <summary>
+    /// Not affected by lighting
+    /// </summary>
     Unshaded = 1,
-    /// <summary>Spherical environment mapping</summary>
+    /// <summary>
+    /// Spherical environment mapping
+    /// </summary>
     SphereEnvMap = 2,
-    /// <summary>Texture U-wrap</summary>
+    /// <summary>
+    /// Texture U-wrap
+    /// </summary>
     WrapWidth = 4,
-    /// <summary>Texture V-wrap</summary>
+    /// <summary>
+    /// Texture V-wrap
+    /// </summary>
     WrapHeight = 8,
-    /// <summary>Render both sides of polygons</summary>
+    /// <summary>
+    /// Render both sides of polygons
+    /// </summary>
     TwoSided = 16,
-    /// <summary>Not affected by fog</summary>
+    /// <summary>
+    /// Not affected by fog
+    /// </summary>
     Unfogged = 32,
-    /// <summary>Disable depth testing</summary>
+    /// <summary>
+    /// Disable depth testing
+    /// </summary>
     NoDepthTest = 64,
-    /// <summary>Don't write to depth buffer</summary>
+    /// <summary>
+    /// Don't write to depth buffer
+    /// </summary>
     NoDepthSet = 128,
-    /// <summary>Reforged: bypass lighting pipeline</summary>
+    /// <summary>
+    /// Reforged: bypass lighting pipeline
+    /// </summary>
     Unlit = 256,
-    /// <summary>Render back faces into the shadow map</summary>
+    /// <summary>
+    /// Render back faces into the shadow map
+    /// </summary>
     BackFacesForShadows = 512,
-    /// <summary>HD: sample baked occlusion (ORM red) at UV set 1</summary>
+    /// <summary>
+    /// HD: sample baked occlusion (ORM red) at UV set 1
+    /// </summary>
     AmbientOcclusion = 1024,
 }

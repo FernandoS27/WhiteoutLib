@@ -34,6 +34,11 @@ typedef struct {
 
 void whiteout_CString_free(whiteout_CString str);
 
+/* Why the last failing call on this thread failed, when the C++ overload it
+ * calls gave a reason (an empty string otherwise). Taking it clears it.
+ * Free via `whiteout_CString_free`. */
+whiteout_CString whiteout_take_reason(void);
+
 /* ── Shared math types ────────────────────────────────────────────── */
 /* These types are auto-bound in every model module's IR; we emit them
  * once here so the matching accessor symbols live in a single TU. */

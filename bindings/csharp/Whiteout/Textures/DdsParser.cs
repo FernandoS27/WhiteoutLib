@@ -8,7 +8,9 @@ using Whiteout.Textures.Internal;
 
 namespace Whiteout.Textures;
 
-/// <summary>Reads a DDS file or byte buffer and decodes it into a Texture.</summary>
+/// <summary>
+/// Reads a DDS file or byte buffer and decodes it into a Texture.
+/// </summary>
 public sealed class DdsParser : WhiteoutHandle
 {
     public DdsParser() : base(NativeMethods.whiteout_textures_DdsParser_new()) { }
@@ -21,22 +23,33 @@ public sealed class DdsParser : WhiteoutHandle
         return true;
     }
 
-    /// <summary>@return true if the last parse produced any issues.</summary>
+    /// <summary>
+    /// </summary>
     public bool HasIssues
     {
         get => NativeMethods.whiteout_textures_DdsParser_hasIssues(DangerousGet()) != 0;
     }
 
 
-    /// <summary>Parse a DDS byte buffer.</summary>
-    public Texture? Parse(ReadOnlySpan<byte> buffer)
+    /// <summary>
+    /// Parse a DDS byte buffer.
+    /// </summary>
+    /// <exception cref="global::Whiteout.WhiteoutException">When the call fails.</exception>
+    public Texture Parse(ReadOnlySpan<byte> buffer)
+    {
+        var __result = Parse__Raw(buffer);
+        return __result ?? throw global::Whiteout.WhiteoutException.Failure("parse", "DdsParser.Parse", null, Issues);
+    }
+
+    private Texture? Parse__Raw(ReadOnlySpan<byte> buffer)
     {
         var __h = NativeMethods.whiteout_textures_DdsParser_parse(DangerousGet(), buffer, (nuint)buffer.Length);
         return __h == IntPtr.Zero ? null : new Texture(__h);
     }
 
 
-    /// <summary>@return accumulated issues from the last parse call.</summary>
+    /// <summary>
+    /// </summary>
     public IReadOnlyList<string> Issues =>
         new NativeListView<string>(
             DangerousGet(),

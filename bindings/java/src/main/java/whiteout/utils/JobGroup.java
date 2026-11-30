@@ -52,9 +52,18 @@ public final class JobGroup implements AutoCloseable {
         this.owned = true;
     }
 
+    private boolean closed;
+
+    /** The native object; {@link IllegalStateException} once closed. */
+    MemorySegment live() {
+        if (closed) throw new IllegalStateException(getClass().getSimpleName() + " is closed");
+        return handle;
+    }
+
     @Override
-    public void close() {
-        if (!owned) return;
+    public synchronized void close() {
+        if (!owned || closed) return;
+        closed = true;
         if (handle != null && !handle.equals(MemorySegment.NULL)) {
             NativeCommon.invokeNative(Native.whiteout_host_JobGroup_delete, handle);
         }
@@ -66,7 +75,7 @@ public final class JobGroup implements AutoCloseable {
      * @param n Number of jobs to add to the group.
      */
     public void add(long n) {
-        NativeCommon.invokeNative(Native.whiteout_host_JobGroup_add, handle, n);
+        NativeCommon.invokeNative(Native.whiteout_host_JobGroup_add, live(), n);
     }
 
     /**
@@ -74,17 +83,17 @@ public final class JobGroup implements AutoCloseable {
      * 
      * When the pending count reaches zero, all waiters are notified.
      * 
-     * @note done() calls must be balanced with prior add() calls.
+     * done() calls must be balanced with prior add() calls.
      */
     public void done() {
-        NativeCommon.invokeNative(Native.whiteout_host_JobGroup_done, handle);
+        NativeCommon.invokeNative(Native.whiteout_host_JobGroup_done, live());
     }
 
     /**
      * Block until all pending jobs in the group are completed.
      */
     public void await() {
-        NativeCommon.invokeNative(Native.whiteout_host_JobGroup_await, handle);
+        NativeCommon.invokeNative(Native.whiteout_host_JobGroup_await, live());
     }
 
     /**
@@ -93,7 +102,7 @@ public final class JobGroup implements AutoCloseable {
      * @return true if pending count is zero, false otherwise.
      */
     public boolean isReady() {
-        return ((int) NativeCommon.invokeNative(Native.whiteout_host_JobGroup_isReady, handle)) != 0;
+        return ((int) NativeCommon.invokeNative(Native.whiteout_host_JobGroup_isReady, live())) != 0;
     }
 
     @Override public String toString() {

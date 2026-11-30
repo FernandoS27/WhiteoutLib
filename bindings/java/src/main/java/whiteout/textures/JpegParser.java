@@ -34,6 +34,8 @@ public final class JpegParser implements AutoCloseable {
     final MemorySegment handle;
     final boolean owned;
 
+    final java.util.List<Object> retained = new java.util.ArrayList<>(1);
+
     JpegParser(MemorySegment seg, boolean owned) {
         this.handle = (seg == null || seg.equals(MemorySegment.NULL))
             ? seg : seg.reinterpret(BYTES);
@@ -56,15 +58,45 @@ public final class JpegParser implements AutoCloseable {
         MemorySegment __raw = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_textures_JpegParser_new_pool, __pool_seg);
         if (__raw == null || __raw.equals(MemorySegment.NULL))
             throw new RuntimeException("JpegParser allocation failed");
-        return new JpegParser(__raw, true);
+        JpegParser __r = new JpegParser(__raw, true);
+        if (pool != null) __r.retained.add(pool);
+        return __r;
+    }
+
+    /** The same as {@link #createPool}. */
+    public JpegParser(whiteout.interfaces.WorkerPool pool) {
+        this(createPool(pool));
+    }
+
+    private JpegParser(JpegParser from) {
+        this(from.handle, true);
+        retained.addAll(from.retained);
+    }
+
+    private boolean closed;
+
+    /** The native object; {@link IllegalStateException} once closed. */
+    MemorySegment live() {
+        if (closed) throw new IllegalStateException(getClass().getSimpleName() + " is closed");
+        return handle;
     }
 
     @Override
-    public void close() {
-        if (!owned) return;
+    public synchronized void close() {
+        if (!owned || closed) return;
+        closed = true;
         if (handle != null && !handle.equals(MemorySegment.NULL)) {
             NativeCommon.invokeNative(Native.whiteout_textures_JpegParser_delete, handle);
         }
+    }
+
+    /**
+     * {@code Parser::parse}; throws
+     * {@link whiteout.common.WhiteoutException} when it fails.
+     */
+    public Texture parse(byte[] buffer) {
+        var __result = parse__raw(buffer);
+        return __result.orElseThrow(() -> whiteout.common.WhiteoutException.failure(whiteout.common.WhiteoutException.Kind.PARSE, "JpegParser.parse", null, getIssues()));
     }
 
     /**
@@ -73,24 +105,26 @@ public final class JpegParser implements AutoCloseable {
      * @param buffer byte[] input.
      * @return a fresh java.util.Optional<Texture> owning a native allocation.
      */
-    public java.util.Optional<Texture> parse(byte[] buffer) {
+    private java.util.Optional<Texture> parse__raw(byte[] buffer) {
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment buffer_seg = arena.allocate(buffer.length * 1L);
             MemorySegment.copy(buffer, 0, buffer_seg, ValueLayout.JAVA_BYTE, 0, buffer.length);
-            MemorySegment __h = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_textures_JpegParser_parse, handle, buffer_seg, (long) buffer.length);
+            MemorySegment __h = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_textures_JpegParser_parse, live(), buffer_seg, (long) buffer.length);
             if (__h == null || __h.equals(MemorySegment.NULL)) return java.util.Optional.empty();
             return java.util.Optional.of(new Texture(__h, true));
         }
     }
 
     /**
+     * 
      * @return true if the last parse produced any issues.
      */
     public boolean hasIssues() {
-        return ((int) NativeCommon.invokeNative(Native.whiteout_textures_JpegParser_hasIssues, handle)) != 0;
+        return ((int) NativeCommon.invokeNative(Native.whiteout_textures_JpegParser_hasIssues, live())) != 0;
     }
 
     /**
+     * 
      * @return accumulated issues from the last parse call.
      * @return the strings, materialised in one native call.
      */

@@ -8,7 +8,9 @@ using Whiteout.Textures.Internal;
 
 namespace Whiteout.Textures;
 
-/// <summary>Reads a Diablo II: Resurrected `.texture` file and decodes it into a Texture.</summary>
+/// <summary>
+/// Reads a Diablo II: Resurrected `.texture` file and decodes it into a Texture.
+/// </summary>
 public sealed class D2rTextureParser : WhiteoutHandle
 {
     public D2rTextureParser() : base(NativeMethods.whiteout_textures_D2rTextureParser_new()) { }
@@ -21,29 +23,42 @@ public sealed class D2rTextureParser : WhiteoutHandle
         return true;
     }
 
-    /// <summary>@return true if the last parse produced any issues.</summary>
+    /// <summary>
+    /// </summary>
     public bool HasIssues
     {
         get => NativeMethods.whiteout_textures_D2rTextureParser_hasIssues(DangerousGet()) != 0;
     }
 
 
-    /// <summary>Parse a `.texture` byte buffer.</summary>
-    public Texture? Parse(ReadOnlySpan<byte> buffer)
+    /// <summary>
+    /// Parse a `.texture` byte buffer.
+    /// </summary>
+    /// <exception cref="global::Whiteout.WhiteoutException">When the call fails.</exception>
+    public Texture Parse(ReadOnlySpan<byte> buffer)
+    {
+        var __result = Parse__Raw(buffer);
+        return __result ?? throw global::Whiteout.WhiteoutException.Failure("parse", "D2rTextureParser.Parse", null, Issues);
+    }
+
+    private Texture? Parse__Raw(ReadOnlySpan<byte> buffer)
     {
         var __h = NativeMethods.whiteout_textures_D2rTextureParser_parse(DangerousGet(), buffer, (nuint)buffer.Length);
         return __h == IntPtr.Zero ? null : new Texture(__h);
     }
 
 
-    /// <summary>@return true if @p buffer has a valid `.texture` header and known format.</summary>
+    /// <summary>
+    /// </summary>
+    /// <returns>true if <c>buffer</c> has a valid `.texture` header and known format.</returns>
     public bool Detect(ReadOnlySpan<byte> buffer)
     {
         return NativeMethods.whiteout_textures_D2rTextureParser_detect(DangerousGet(), buffer, (nuint)buffer.Length) != 0;
     }
 
 
-    /// <summary>@return accumulated issues from the last parse call.</summary>
+    /// <summary>
+    /// </summary>
     public IReadOnlyList<string> Issues =>
         new NativeListView<string>(
             DangerousGet(),

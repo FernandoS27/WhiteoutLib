@@ -48,9 +48,18 @@ public final class VertexBufferBuilder implements AutoCloseable {
         this.owned = true;
     }
 
+    private boolean closed;
+
+    /** The native object; {@link IllegalStateException} once closed. */
+    MemorySegment live() {
+        if (closed) throw new IllegalStateException(getClass().getSimpleName() + " is closed");
+        return handle;
+    }
+
     @Override
-    public void close() {
-        if (!owned) return;
+    public synchronized void close() {
+        if (!owned || closed) return;
+        closed = true;
         if (handle != null && !handle.equals(MemorySegment.NULL)) {
             NativeCommon.invokeNative(Native.whiteout_utils_UtilsVertexBufferBuilder_delete, handle);
         }
@@ -70,7 +79,7 @@ public final class VertexBufferBuilder implements AutoCloseable {
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment data_seg = arena.allocate(data.length * 4L);
             MemorySegment.copy(data, 0, data_seg, ValueLayout.JAVA_FLOAT, 0, data.length);
-            MemorySegment __h = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_utils_UtilsVertexBufferBuilder_declareFloatAttribute, handle, data_seg, (long) data.length, components, attr_class.value, encoding.value, align);
+            MemorySegment __h = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_utils_UtilsVertexBufferBuilder_declareFloatAttribute, live(), data_seg, (long) data.length, components, attr_class.value, encoding.value, align);
             return new VertexBufferBuilder(__h, false);
         }
     }
@@ -89,15 +98,15 @@ public final class VertexBufferBuilder implements AutoCloseable {
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment data_seg = arena.allocate(data.length * 4L);
             MemorySegment.copy(data, 0, data_seg, ValueLayout.JAVA_INT, 0, data.length);
-            MemorySegment __h = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_utils_UtilsVertexBufferBuilder_declareIntAttribute, handle, data_seg, (long) data.length, components, attr_class.value, encoding.value, align);
+            MemorySegment __h = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_utils_UtilsVertexBufferBuilder_declareIntAttribute, live(), data_seg, (long) data.length, components, attr_class.value, encoding.value, align);
             return new VertexBufferBuilder(__h, false);
         }
     }
 
     /**
-     * Build the interleaved vertex buffer from all declared attributes. @param pool  Optional WorkerPool for parallel encoding. When non-null and the vertex count is large enough, the vertex encoding loop is split into cache-friendly chunks across workers.
-     *
-     * @param pool WorkerPool input.
+     * Build the interleaved vertex buffer from all declared attributes.
+     * 
+     * @param pool Optional WorkerPool for parallel encoding. When non-null and the vertex count is large enough, the vertex encoding loop is split into cache-friendly chunks across workers.
      * @return a fresh VertexBuffer owning a native allocation.
      */
     public VertexBuffer build(whiteout.interfaces.WorkerPool pool) {
@@ -106,7 +115,7 @@ public final class VertexBufferBuilder implements AutoCloseable {
         MemorySegment __pool_seg = __pool_h == 0L
         ? MemorySegment.NULL : MemorySegment.ofAddress(__pool_h);
         try {
-        MemorySegment __h = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_utils_UtilsVertexBufferBuilder_build, handle, __pool_seg);
+        MemorySegment __h = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_utils_UtilsVertexBufferBuilder_build, live(), __pool_seg);
         return new VertexBuffer(__h, true);
         } finally {
         java.lang.ref.Reference.reachabilityFence(pool);

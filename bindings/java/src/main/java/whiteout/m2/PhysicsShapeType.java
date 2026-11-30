@@ -5,20 +5,48 @@ package whiteout.m2;
 /**
  * Which shape chunk a PhysicsShape indexes into.
  */
-public enum PhysicsShapeType {
+public final class PhysicsShapeType {
     /** BOXS */
-    Box(0),
+    public static final PhysicsShapeType Box = new PhysicsShapeType(0);
     /** CAPS */
-    Capsule(1),
+    public static final PhysicsShapeType Capsule = new PhysicsShapeType(1);
     /** SPHS */
-    Sphere(2),
+    public static final PhysicsShapeType Sphere = new PhysicsShapeType(2);
     /** PLYT, version 3+ */
-    Polytope(3);
+    public static final PhysicsShapeType Polytope = new PhysicsShapeType(3);
 
+    private static final PhysicsShapeType[] NAMED = { Box, Capsule, Sphere, Polytope };
+    private static final String[] NAMES = { "Box", "Capsule", "Sphere", "Polytope" };
+
+    /** The value as C++ stores it. An open enum keeps any value. */
     public final int value;
-    PhysicsShapeType(int v) { this.value = v; }
+
+    private PhysicsShapeType(int v) { this.value = v; }
+
+    /** The named constant for {@code v}, or a value of its own when no constant names it. */
     public static PhysicsShapeType fromInt(int v) {
-        for (var e : values()) if (e.value == v) return e;
-        throw new IllegalArgumentException("unknown PhysicsShapeType: " + v);
+        for (PhysicsShapeType c : NAMED) if (c.value == v) return c;
+        return new PhysicsShapeType(v);
+    }
+
+    /** The named constants. */
+    public static java.util.List<PhysicsShapeType> values() { return java.util.List.of(NAMED); }
+
+    /** The constant's name, or null for a value no constant names. */
+    public String name() {
+        for (int i = 0; i < NAMED.length; ++i) if (NAMED[i].value == value) return NAMES[i];
+        return null;
+    }
+
+    @Override
+    public boolean equals(Object o) { return o instanceof PhysicsShapeType other && other.value == value; }
+
+    @Override
+    public int hashCode() { return Integer.hashCode(value); }
+
+    @Override
+    public String toString() {
+        String n = name();
+        return n != null ? n : "PhysicsShapeType(" + value + ")";
     }
 }

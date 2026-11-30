@@ -4,24 +4,43 @@
 
 namespace Whiteout.M3;
 
-/// <summary>Particle rotation flags (PAR_.rotationFlags, v18+)</summary>
+/// <summary>
+/// Particle rotation flags (PAR_.rotationFlags, v18+)
+/// </summary>
+[System.Flags]
 public enum ParticleRotationFlag : int
 {
     None = 0,
-    /// <summary>Each particle's UVs shifted by its own random tile</summary>
+    /// <summary>
+    /// Each particle's UVs shifted by its own random tile
+    /// </summary>
     RandomUvOffset = 1,
-    /// <summary>Relative rotation; the SC2 upgrade sets it from rotationRandomEnable (v≤18)</summary>
+    /// <summary>
+    /// Relative rotation; the SC2 upgrade sets it from rotationRandomEnable (v≤18)
+    /// </summary>
     Relative = 2,
-    /// <summary>Always set</summary>
+    /// <summary>
+    /// Always set
+    /// </summary>
     AlwaysSet = 4,
-    /// <summary>The launch velocity's z dropped, its xy rescaled to the speed</summary>
+    /// <summary>
+    /// The launch velocity's z dropped, its xy rescaled to the speed
+    /// </summary>
     FlattenVelocityXY = 8,
-    /// <summary>A collision child takes this emitter's scale</summary>
+    /// <summary>
+    /// A collision child takes this emitter's scale
+    /// </summary>
     ScaleCollisionChild = 16,
-    /// <summary>A trail child takes this emitter's scale</summary>
+    /// <summary>
+    /// A trail child takes this emitter's scale
+    /// </summary>
     ScaleTrailChild = 32,
-    /// <summary>Force-set by the SC2 version upgrade for all v≤20 emitters (role TBD)</summary>
+    /// <summary>
+    /// Force-set by the SC2 version upgrade for all v≤20 emitters (role TBD)
+    /// </summary>
     Unknown6 = 64,
-    /// <summary>Random spin axis (RE); set by the SC2 upgrade for remapped Billboard model particles</summary>
+    /// <summary>
+    /// Random spin axis (RE); set by the SC2 upgrade for remapped Billboard model particles
+    /// </summary>
     Unknown7 = 128,
 }

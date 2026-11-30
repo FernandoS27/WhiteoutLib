@@ -48,9 +48,18 @@ public final class PngApngFrame implements AutoCloseable {
         this.owned = true;
     }
 
+    private boolean closed;
+
+    /** The native object; {@link IllegalStateException} once closed. */
+    MemorySegment live() {
+        if (closed) throw new IllegalStateException(getClass().getSimpleName() + " is closed");
+        return handle;
+    }
+
     @Override
-    public void close() {
-        if (!owned) return;
+    public synchronized void close() {
+        if (!owned || closed) return;
+        closed = true;
         if (handle != null && !handle.equals(MemorySegment.NULL)) {
             NativeCommon.invokeNative(Native.whiteout_textures_PngApngFrame_delete, handle);
         }
@@ -64,7 +73,7 @@ public final class PngApngFrame implements AutoCloseable {
         return new Texture(handle.asSlice(0L, 8L), false);
     }
     public void setImage(Texture value) {
-        NativeCommon.invokeNative(Native.whiteout_textures_PngApngFrame_set_image, handle, value == null ? MemorySegment.NULL : value.handle);
+        NativeCommon.invokeNative(Native.whiteout_textures_PngApngFrame_set_image, handle, java.util.Objects.requireNonNull(value, "value").handle);
     }
     /**
      * Display duration in milliseconds.

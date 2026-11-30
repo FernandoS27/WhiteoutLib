@@ -33,6 +33,23 @@ pub struct RawCString {
 extern "C" {
     fn whiteout_Bytes_free(buf: RawBytes);
     fn whiteout_CString_free(s: RawCString);
+    fn whiteout_take_reason() -> RawCString;
+}
+
+/// Why the last failing call on this thread failed, when the C++ overload
+/// it calls gave a reason; empty otherwise. Taking it clears it.
+pub(crate) fn take_reason() -> String {
+    // SAFETY: the native side hands over an owned string.
+    unsafe { take_string(whiteout_take_reason()) }
+}
+
+/// The message of a failed call: its reason, else the last issue reported.
+pub(crate) fn failure_message(what: &str, reason: String, issues: &[String]) -> String {
+    match (reason.is_empty(), issues.last()) {
+        (false, _) => format!("{what} failed: {reason}"),
+        (true, Some(issue)) => format!("{what} failed: {issue}"),
+        (true, None) => format!("{what} failed"),
+    }
 }
 
 /// An owned byte buffer produced by the native library.
@@ -141,9 +158,30 @@ pub(crate) unsafe fn take_string(raw: RawCString) -> String {
     // SAFETY: `chars`/`length` describe a valid UTF-8 run owned by the
     // native side until we free it below.
     let bytes = unsafe { core::slice::from_raw_parts(raw.chars as *const u8, raw.length) };
+    // A string ends at its first NUL, in every binding (M3 keeps its
+    // terminator inside the `std::string`).
+    let bytes = &bytes[..bytes.iter().position(|&b| b == 0).unwrap_or(bytes.len())];
     let out = String::from_utf8_lossy(bytes).into_owned();
     unsafe { whiteout_CString_free(raw) };
     out
+}
+
+/// A string for a `const char*` parameter, ending at its first NUL.
+pub(crate) fn c_string(s: &str) -> std::ffi::CString {
+    let end = s.find('\0').unwrap_or(s.len());
+    std::ffi::CString::new(&s[..end]).unwrap_or_default()
+}
+
+/// `n` elements copied out of `p`; empty for a null `p` or a zero `n`.
+///
+/// # Safety
+/// A non-null `p` must point at `n` live elements.
+pub(crate) unsafe fn read_slice<T: Copy>(p: *const T, n: usize) -> Vec<T> {
+    if p.is_null() || n == 0 {
+        Vec::new()
+    } else {
+        unsafe { core::slice::from_raw_parts(p, n).to_vec() }
+    }
 }
 
 /// Same, but distinguishes "absent" from "present and empty".

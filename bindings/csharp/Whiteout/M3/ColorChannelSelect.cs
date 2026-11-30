@@ -4,19 +4,33 @@
 
 namespace Whiteout.M3;
 
-/// <summary>Color channel selection (LAYR.colorType)</summary>
+/// <summary>
+/// Color channel selection (LAYR.colorType)
+/// </summary>
 public enum ColorChannelSelect : int
 {
-    /// <summary>Use RGB channels (alpha forced to 1)</summary>
+    /// <summary>
+    /// Use RGB channels (alpha forced to 1)
+    /// </summary>
     RGB = 0,
-    /// <summary>Use all RGBA channels</summary>
+    /// <summary>
+    /// Use all RGBA channels
+    /// </summary>
     RGBA = 1,
-    /// <summary>Use alpha channel only (splat to all)</summary>
+    /// <summary>
+    /// Use alpha channel only (splat to all)
+    /// </summary>
     Alpha = 2,
-    /// <summary>Use red channel only (splat to all)</summary>
+    /// <summary>
+    /// Use red channel only (splat to all)
+    /// </summary>
     Red = 3,
-    /// <summary>Use green channel only (splat to all)</summary>
+    /// <summary>
+    /// Use green channel only (splat to all)
+    /// </summary>
     Green = 4,
-    /// <summary>Use blue channel only (splat to all)</summary>
+    /// <summary>
+    /// Use blue channel only (splat to all)
+    /// </summary>
     Blue = 5,
 }

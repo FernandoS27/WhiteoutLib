@@ -62,6 +62,9 @@ target_link_options(whiteout_wasm PRIVATE
     "-sENVIRONMENT=web,node"
     "-sNO_EXIT_RUNTIME=1"
     "-sFILESYSTEM=0"
+    # 64-bit integers cross as BigInt; without it Embind registers no 64-bit
+    # type and every binding that takes or returns one fails when called.
+    "-sWASM_BIGINT=1"
     "-sEXPORTED_RUNTIME_METHODS=getExceptionMessage,decrementExceptionRefcount"
 )
 target_compile_options(whiteout_wasm PRIVATE -fwasm-exceptions)
@@ -128,6 +131,7 @@ if(WHITEOUT_BUILD_WASM_NODE_BINDINGS)
         "-sNO_EXIT_RUNTIME=1"
         "-sNODERAWFS=1"
         "-sPTHREAD_POOL_SIZE=${WHITEOUT_WASM_NODE_PTHREAD_POOL_SIZE}"
+        "-sWASM_BIGINT=1"   # as above
         "-sEXPORTED_RUNTIME_METHODS=getExceptionMessage,decrementExceptionRefcount"
     )
     target_compile_options(whiteout_wasm_node PRIVATE

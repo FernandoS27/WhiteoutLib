@@ -87,15 +87,16 @@ public:
      * @param pool Optional WorkerPool for parallel I/O (non-owning).
      * @return A valid Storage, or std::nullopt on failure.
      */
+    /// @bind fails=empty, retains=pool
     static std::optional<Storage> open(const std::string& path,
                                        interfaces::WorkerPool* pool = nullptr);
 
     /// @overload Open with diagnostic error message output.
-    /// @bind skip — `std::string* error` out-param needs a value-return shape.
     static std::optional<Storage> open(const std::string& path, std::string* error,
                                        interfaces::WorkerPool* pool = nullptr);
 
     /// @overload Open with locale mask.
+    /// @bind rust_name=open_with_locale_mask, fails=empty, retains=pool
     static std::optional<Storage> open(const std::string& path, u32 localeMask,
                                        interfaces::WorkerPool* pool = nullptr);
 
@@ -104,6 +105,7 @@ public:
     ///        retail) vs "w3t" (its PTR). Matched case-insensitively against the
     ///        active builds; empty selects the first active build. See
     ///        OpenOptions::product. Open fails if the product has no active build.
+    /// @bind rust_name=open_product, fails=empty, retains=pool
     static std::optional<Storage> open(const std::string& path, const std::string& product,
                                        interfaces::WorkerPool* pool = nullptr);
 
@@ -181,13 +183,16 @@ public:
     std::optional<std::vector<u8>> readFile(const std::string& cascPath) const;
 
     /// @overload Read a file by path with locale and open flags.
+    /// @bind rust_name=read_file_with_flags
     std::optional<std::vector<u8>> readFile(const std::string& cascPath, u32 localeFlags,
                                             u32 openFlags = 0) const;
 
     /// @overload Read a file by WoW-style FileDataId.
+    /// @bind rust_name=read_file_by_id
     std::optional<std::vector<u8>> readFile(i32 fileId, FileIdHint hint = FileIdHint::None) const;
 
     /// @overload Read a file by FileDataId with locale and open flags.
+    /// @bind rust_name=read_file_by_id_with_flags
     std::optional<std::vector<u8>> readFile(i32 fileId, u32 localeFlags, u32 openFlags = 0,
                                             FileIdHint hint = FileIdHint::None) const;
 
@@ -195,11 +200,13 @@ public:
     bool fileExists(const std::string& cascPath) const;
 
     /// @overload Check existence by FileDataId.
+    /// @bind rust_name=file_exists_by_id
     bool fileExists(i32 fileId, FileIdHint hint = FileIdHint::None) const;
 
     /// @return Uncompressed file size, or std::nullopt if not found.
     std::optional<u64> fileSize(const std::string& cascPath) const;
     /// @overload
+    /// @bind rust_name=file_size_by_id
     std::optional<u64> fileSize(i32 fileId, FileIdHint hint = FileIdHint::None) const;
 
     /// @return Full metadata for the file, or std::nullopt if not found.
@@ -270,12 +277,15 @@ public:
     bool addEncryptionKey(u64 keyName, const std::array<u8, 16>& key);
 
     /// @overload Add a TACT encryption key from hex string.
+    /// @bind fails=false
     bool addEncryptionKey(u64 keyName, const std::string& keyHex);
 
     /// Import encryption keys from a formatted string (one per line).
+    /// @bind fails=false
     bool importKeysFromString(const std::string& keyList);
 
     /// Import encryption keys from a file.
+    /// @bind fails=false
     bool importKeysFromFile(const std::string& keyFilePath);
 
     /// Substitute zeros for any frame whose encryption key is unavailable,
@@ -298,6 +308,7 @@ public:
 
     /// Force every deferred load (encoding, root, VFS, index files,
     /// orphan bitvector) to resolve. Idempotent.
+    /// @bind fails=false
     bool prefetch();
 
     /// @return Last error code (thread-local).

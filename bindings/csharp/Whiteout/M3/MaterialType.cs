@@ -4,31 +4,57 @@
 
 namespace Whiteout.M3;
 
-/// <summary>Identifies which material array a MATM entry references</summary>
+/// <summary>
+/// Identifies which material array a MATM entry references
+/// </summary>
 public enum MaterialType : int
 {
-    /// <summary>MAT_ — Standard material</summary>
+    /// <summary>
+    /// MAT_ — Standard material
+    /// </summary>
     Standard = 1,
-    /// <summary>DIS_ — Displacement material</summary>
+    /// <summary>
+    /// DIS_ — Displacement material
+    /// </summary>
     Displacement = 2,
-    /// <summary>CMP_ — Composite material</summary>
+    /// <summary>
+    /// CMP_ — Composite material
+    /// </summary>
     Composite = 3,
-    /// <summary>TER_ — Terrain material</summary>
+    /// <summary>
+    /// TER_ — Terrain material
+    /// </summary>
     Terrain = 4,
-    /// <summary>VOL_ — Volume material</summary>
+    /// <summary>
+    /// VOL_ — Volume material
+    /// </summary>
     Volume = 5,
-    /// <summary>VON_ — Volume noise material</summary>
+    /// <summary>
+    /// VON_ — Volume noise material
+    /// </summary>
     VolumeNoise = 6,
-    /// <summary>CREP — Creep material</summary>
+    /// <summary>
+    /// CREP — Creep material
+    /// </summary>
     Creep = 7,
-    /// <summary>HAI_ — Hair material (defunct)</summary>
+    /// <summary>
+    /// HAI_ — Hair material (defunct)
+    /// </summary>
     Hair = 8,
-    /// <summary>STBM — Splat terrain bake material</summary>
+    /// <summary>
+    /// STBM — Splat terrain bake material
+    /// </summary>
     SplatTerrainBake = 9,
-    /// <summary>REF_ — Reflection material</summary>
+    /// <summary>
+    /// REF_ — Reflection material
+    /// </summary>
     Reflection = 10,
-    /// <summary>LFLR — Lens flare material</summary>
+    /// <summary>
+    /// LFLR — Lens flare material
+    /// </summary>
     LensFlare = 11,
-    /// <summary>MADD — Data-driven material; what every other type is converted into at load</summary>
+    /// <summary>
+    /// MADD — Data-driven material; what every other type is converted into at load
+    /// </summary>
     DataDriven = 12,
 }

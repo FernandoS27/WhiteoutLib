@@ -173,6 +173,7 @@ struct SubTrackContainer {
  * loop the model runs on its own, off a clock that is not the host play's — and
  * all three become this.
  */
+/// @bind flags
 enum class ClipFlags : u32 {
     None = 0,
     AutoPlay = 0x0001,     ///< Started at anim-state init, not by a play request.

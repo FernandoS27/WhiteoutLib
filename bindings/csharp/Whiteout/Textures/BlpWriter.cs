@@ -8,12 +8,20 @@ using Whiteout.Textures.Internal;
 
 namespace Whiteout.Textures;
 
-/// <summary>Writer for BLP texture files</summary>
+/// <summary>
+/// Writer for BLP texture files
+///
+/// The Writer takes a Texture and encodes it into BLP1 or BLP2 binary format. It supports palettized, JPEG, DXT, and BGRA encodings.
+///
+/// Uses the PImpl (Pointer to Implementation) idiom to hide implementation details.
+/// </summary>
 public sealed class BlpWriter : WhiteoutHandle
 {
+    internal readonly System.Collections.Generic.List<object> Retained = new();
+
     public BlpWriter() : base(NativeMethods.whiteout_textures_BlpWriter_new()) { }
 
-    public BlpWriter(Whiteout.Host.WorkerPool? pool) : base(NativeMethods.whiteout_textures_BlpWriter_new_pool(pool?.DangerousGet() ?? IntPtr.Zero)) { }
+    public BlpWriter(Whiteout.Host.WorkerPool? pool) : base(NativeMethods.whiteout_textures_BlpWriter_new_pool(pool?.DangerousGet() ?? IntPtr.Zero)) { if (pool is not null) Retained.Add(pool); }
 
     internal BlpWriter(IntPtr handle, bool owned = true) : base(handle, owned) { }
 
@@ -23,14 +31,18 @@ public sealed class BlpWriter : WhiteoutHandle
         return true;
     }
 
-    /// <summary>Check if writing encountered any issues @return True if there were warnings or recoverable errors</summary>
+    /// <summary>
+    /// Check if writing encountered any issues
+    /// </summary>
     public bool HasIssues
     {
         get => NativeMethods.whiteout_textures_BlpWriter_hasIssues(DangerousGet()) != 0;
     }
 
 
-    /// <summary>Write a BLP file to a byte buffer with default options</summary>
+    /// <summary>
+    /// Write a BLP file to a byte buffer with default options
+    /// </summary>
     public byte[] Write(Texture texture)
     {
         var __b = NativeMethods.whiteout_textures_BlpWriter_write(DangerousGet(), texture.DangerousGet());
@@ -38,7 +50,9 @@ public sealed class BlpWriter : WhiteoutHandle
     }
 
 
-    /// <summary>Get list of issues encountered during writing @return Vector of issue description strings</summary>
+    /// <summary>
+    /// Get list of issues encountered during writing
+    /// </summary>
     public IReadOnlyList<string> Issues =>
         new NativeListView<string>(
             DangerousGet(),

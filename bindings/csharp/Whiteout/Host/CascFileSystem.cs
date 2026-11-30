@@ -8,7 +8,9 @@ using Whiteout.Host.Internal;
 
 namespace Whiteout.Host;
 
-/// <summary>java_package=whiteout.utils — abstract file system that resolves files by numeric data ID (e.g. CASC).</summary>
+/// <summary>
+/// Abstract file system that resolves files by numeric data ID (e.g. CASC).
+/// </summary>
 public sealed class CascFileSystem : WhiteoutHandle
 {
     internal CascFileSystem(IntPtr handle, bool owned = true) : base(handle, owned) { }
@@ -19,7 +21,9 @@ public sealed class CascFileSystem : WhiteoutHandle
         return true;
     }
 
-    /// <summary>Read the entire contents of a file by its numeric data ID.</summary>
+    /// <summary>
+    /// Read the entire contents of a file by its numeric data ID.
+    /// </summary>
     public byte[] ReadFile(uint fileId)
     {
         var __b = NativeMethods.whiteout_host_CascFileSystem_readFile(DangerousGet(), fileId);
@@ -27,21 +31,41 @@ public sealed class CascFileSystem : WhiteoutHandle
     }
 
 
-    /// <summary>Resolve a path to a numeric file ID (nullable).</summary>
-    public uint? ReserveFileId(string path)
+    /// <summary>
+    /// Resolve a path to a numeric file ID (nullable).
+    /// </summary>
+    /// <exception cref="global::Whiteout.WhiteoutException">When the call fails.</exception>
+    public uint ReserveFileId(string path)
+    {
+        var __result = ReserveFileId__Raw(path);
+        return __result ?? throw global::Whiteout.WhiteoutException.Failure("", "CascFileSystem.ReserveFileId", null, null);
+    }
+
+    private uint? ReserveFileId__Raw(string path)
     {
         return NativeMethods.whiteout_host_CascFileSystem_reserveFileId(DangerousGet(), path, out var __v) != 0 ? __v : null;
     }
 
 
-    /// <summary>Write a file by its numeric data ID. Returns true on success.</summary>
-    public bool WriteFile(uint fileId, ReadOnlySpan<byte> data)
+    /// <summary>
+    /// Write a file by its numeric data ID. Returns true on success.
+    /// </summary>
+    /// <exception cref="global::Whiteout.WhiteoutException">When the call fails.</exception>
+    public void WriteFile(uint fileId, ReadOnlySpan<byte> data)
+    {
+        var __result = WriteFile__Raw(fileId, data);
+        if (!__result) throw global::Whiteout.WhiteoutException.Failure("write", "CascFileSystem.WriteFile", null, null);
+    }
+
+    private bool WriteFile__Raw(uint fileId, ReadOnlySpan<byte> data)
     {
         return NativeMethods.whiteout_host_CascFileSystem_writeFile(DangerousGet(), fileId, data, (nuint)data.Length) != 0;
     }
 
 
-    /// <summary>Check if a file with the given data ID exists.</summary>
+    /// <summary>
+    /// Check if a file with the given data ID exists.
+    /// </summary>
     public bool FileExists(uint fileId)
     {
         return NativeMethods.whiteout_host_CascFileSystem_fileExists(DangerousGet(), fileId) != 0;

@@ -69,7 +69,8 @@ public class HostSmokeTest {
     }
 
     static void testHttpResponseDefaults() {
-        try (HttpResponse r = new HttpResponse()) {
+        {
+            HttpResponse r = new HttpResponse();
             // Defaults: 0 / empty / empty. Just probing that the value-type
             // wrapper allocates and the status_code accessor doesn't crash.
             require(r.getStatusCode() == 0, "default status_code == 0");

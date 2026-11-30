@@ -19,6 +19,41 @@ public final class Native {
         return NativeCommon.find(name, fd);
     }
 
+    public static final MethodHandle whiteout_utils_Vector3fList_size = find(
+        "whiteout_utils_Vector3fList_size", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
+    public static final MethodHandle whiteout_utils_Vector3fList_data = find(
+        "whiteout_utils_Vector3fList_data", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
+    public static final MethodHandle whiteout_utils_Vector3fList_delete = find(
+        "whiteout_utils_Vector3fList_delete", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS));
+
+    public static final MethodHandle whiteout_utils_Vector4fList_size = find(
+        "whiteout_utils_Vector4fList_size", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
+    public static final MethodHandle whiteout_utils_Vector4fList_data = find(
+        "whiteout_utils_Vector4fList_data", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
+    public static final MethodHandle whiteout_utils_Vector4fList_delete = find(
+        "whiteout_utils_Vector4fList_delete", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS));
+
+    public static final MethodHandle whiteout_utils_Vector2fList_size = find(
+        "whiteout_utils_Vector2fList_size", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
+    public static final MethodHandle whiteout_utils_Vector2fList_data = find(
+        "whiteout_utils_Vector2fList_data", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
+    public static final MethodHandle whiteout_utils_Vector2fList_delete = find(
+        "whiteout_utils_Vector2fList_delete", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS));
+
+    public static final MethodHandle whiteout_utils_U32x4List_size = find(
+        "whiteout_utils_U32x4List_size", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
+    public static final MethodHandle whiteout_utils_U32x4List_data = find(
+        "whiteout_utils_U32x4List_data", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
+    public static final MethodHandle whiteout_utils_U32x4List_delete = find(
+        "whiteout_utils_U32x4List_delete", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS));
+
+    public static final MethodHandle whiteout_utils_F32x4List_size = find(
+        "whiteout_utils_F32x4List_size", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
+    public static final MethodHandle whiteout_utils_F32x4List_data = find(
+        "whiteout_utils_F32x4List_data", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
+    public static final MethodHandle whiteout_utils_F32x4List_delete = find(
+        "whiteout_utils_F32x4List_delete", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS));
+
     // -- UtilsVertexBuffer --
     public static final MethodHandle whiteout_utils_UtilsVertexBuffer_new = find(
         "whiteout_utils_UtilsVertexBuffer_new", FunctionDescriptor.of(ValueLayout.ADDRESS));
@@ -32,13 +67,30 @@ public final class Native {
         "whiteout_utils_UtilsVertexBuffer_UVsNum", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
     public static final MethodHandle whiteout_utils_UtilsVertexBuffer_hasVertexColors = find(
         "whiteout_utils_UtilsVertexBuffer_hasVertexColors", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
+    public static final MethodHandle whiteout_utils_UtilsVertexBuffer_getPositions = find(
+        "whiteout_utils_UtilsVertexBuffer_getPositions", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
+    public static final MethodHandle whiteout_utils_UtilsVertexBuffer_getNormals = find(
+        "whiteout_utils_UtilsVertexBuffer_getNormals", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
+    public static final MethodHandle whiteout_utils_UtilsVertexBuffer_getTangents = find(
+        "whiteout_utils_UtilsVertexBuffer_getTangents", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
+    public static final MethodHandle whiteout_utils_UtilsVertexBuffer_getUVs = find(
+        "whiteout_utils_UtilsVertexBuffer_getUVs", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
+    public static final MethodHandle whiteout_utils_UtilsVertexBuffer_getUVs_which_uvMultiply_uvOffset = find(
+        "whiteout_utils_UtilsVertexBuffer_getUVs_which_uvMultiply_uvOffset", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG, ValueLayout.JAVA_FLOAT, ValueLayout.JAVA_FLOAT));
+    public static final MethodHandle whiteout_utils_UtilsVertexBuffer_getColors = find(
+        "whiteout_utils_UtilsVertexBuffer_getColors", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
+    public static final MethodHandle whiteout_utils_UtilsVertexBuffer_getColors_which = find(
+        "whiteout_utils_UtilsVertexBuffer_getColors_which", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
+    public static final MethodHandle whiteout_utils_UtilsVertexBuffer_getBinormals = find(
+        "whiteout_utils_UtilsVertexBuffer_getBinormals", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
+    public static final MethodHandle whiteout_utils_UtilsVertexBuffer_getBoneIndices = find(
+        "whiteout_utils_UtilsVertexBuffer_getBoneIndices", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
+    public static final MethodHandle whiteout_utils_UtilsVertexBuffer_getBoneWeights = find(
+        "whiteout_utils_UtilsVertexBuffer_getBoneWeights", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
     public static final MethodHandle whiteout_utils_UtilsVertexBuffer_get_data_count = find("whiteout_utils_UtilsVertexBuffer_get_data_count", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
     public static final MethodHandle whiteout_utils_UtilsVertexBuffer_resize_data = find("whiteout_utils_UtilsVertexBuffer_resize_data", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
     public static final MethodHandle whiteout_utils_UtilsVertexBuffer_get_data_data = find("whiteout_utils_UtilsVertexBuffer_get_data_data", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
     public static final MethodHandle whiteout_utils_UtilsVertexBuffer_assign_data = find("whiteout_utils_UtilsVertexBuffer_assign_data", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_utils_UtilsVertexBuffer_get_layout_count = find("whiteout_utils_UtilsVertexBuffer_get_layout_count", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_utils_UtilsVertexBuffer_resize_layout = find("whiteout_utils_UtilsVertexBuffer_resize_layout", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_utils_UtilsVertexBuffer_get_layout_at = find("whiteout_utils_UtilsVertexBuffer_get_layout_at", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
     public static final MethodHandle whiteout_utils_UtilsVertexBuffer_get_vertex_stride = find("whiteout_utils_UtilsVertexBuffer_get_vertex_stride", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
     public static final MethodHandle whiteout_utils_UtilsVertexBuffer_set_vertex_stride = find("whiteout_utils_UtilsVertexBuffer_set_vertex_stride", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_INT));
 
@@ -47,14 +99,6 @@ public final class Native {
         "whiteout_utils_UtilsVertexBufferAttribute_new", FunctionDescriptor.of(ValueLayout.ADDRESS));
     public static final MethodHandle whiteout_utils_UtilsVertexBufferAttribute_delete = find(
         "whiteout_utils_UtilsVertexBufferAttribute_delete", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_utils_UtilsVertexBufferAttribute_get_attr_class = find("whiteout_utils_UtilsVertexBufferAttribute_get_attr_class", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_utils_UtilsVertexBufferAttribute_set_attr_class = find("whiteout_utils_UtilsVertexBufferAttribute_set_attr_class", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_INT));
-    public static final MethodHandle whiteout_utils_UtilsVertexBufferAttribute_get_encoding = find("whiteout_utils_UtilsVertexBufferAttribute_get_encoding", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_utils_UtilsVertexBufferAttribute_set_encoding = find("whiteout_utils_UtilsVertexBufferAttribute_set_encoding", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_INT));
-    public static final MethodHandle whiteout_utils_UtilsVertexBufferAttribute_get_component_count = find("whiteout_utils_UtilsVertexBufferAttribute_get_component_count", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_utils_UtilsVertexBufferAttribute_set_component_count = find("whiteout_utils_UtilsVertexBufferAttribute_set_component_count", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_utils_UtilsVertexBufferAttribute_get_offset = find("whiteout_utils_UtilsVertexBufferAttribute_get_offset", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_utils_UtilsVertexBufferAttribute_set_offset = find("whiteout_utils_UtilsVertexBufferAttribute_set_offset", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
 
     // -- UtilsVertexBufferBuilder --
     public static final MethodHandle whiteout_utils_UtilsVertexBufferBuilder_new = find(
@@ -68,4 +112,15 @@ public final class Native {
     public static final MethodHandle whiteout_utils_UtilsVertexBufferBuilder_build = find(
         "whiteout_utils_UtilsVertexBufferBuilder_build", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.ADDRESS));
 
+    public static final MethodHandle whiteout_utils_UtilsVertexBufferAttribute_get_attr_class = find("whiteout_utils_UtilsVertexBufferAttribute_get_attr_class", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
+    public static final MethodHandle whiteout_utils_UtilsVertexBufferAttribute_get_component_count = find("whiteout_utils_UtilsVertexBufferAttribute_get_component_count", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
+    public static final MethodHandle whiteout_utils_UtilsVertexBufferAttribute_get_encoding = find("whiteout_utils_UtilsVertexBufferAttribute_get_encoding", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
+    public static final MethodHandle whiteout_utils_UtilsVertexBufferAttribute_get_offset = find("whiteout_utils_UtilsVertexBufferAttribute_get_offset", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
+    public static final MethodHandle whiteout_utils_UtilsVertexBufferAttribute_set_attr_class = find("whiteout_utils_UtilsVertexBufferAttribute_set_attr_class", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_INT));
+    public static final MethodHandle whiteout_utils_UtilsVertexBufferAttribute_set_component_count = find("whiteout_utils_UtilsVertexBufferAttribute_set_component_count", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
+    public static final MethodHandle whiteout_utils_UtilsVertexBufferAttribute_set_encoding = find("whiteout_utils_UtilsVertexBufferAttribute_set_encoding", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_INT));
+    public static final MethodHandle whiteout_utils_UtilsVertexBufferAttribute_set_offset = find("whiteout_utils_UtilsVertexBufferAttribute_set_offset", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
+    public static final MethodHandle whiteout_utils_UtilsVertexBuffer_get_layout_at = find("whiteout_utils_UtilsVertexBuffer_get_layout_at", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
+    public static final MethodHandle whiteout_utils_UtilsVertexBuffer_get_layout_count = find("whiteout_utils_UtilsVertexBuffer_get_layout_count", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
+    public static final MethodHandle whiteout_utils_UtilsVertexBuffer_resize_layout = find("whiteout_utils_UtilsVertexBuffer_resize_layout", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
 }

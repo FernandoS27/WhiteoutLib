@@ -20,1598 +20,1479 @@ public final class Native {
     }
 
     // -- M2CompatQuaternion --
-    public static final MethodHandle whiteout_m2_M2CompatQuaternion_new = find(
-        "whiteout_m2_M2CompatQuaternion_new", FunctionDescriptor.of(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2CompatQuaternion_delete = find(
-        "whiteout_m2_M2CompatQuaternion_delete", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS));
+    public static final MethodHandle whiteout_m2_M2CompatQuaternion_new = NativeHandles0.whiteout_m2_M2CompatQuaternion_new;
+    public static final MethodHandle whiteout_m2_M2CompatQuaternion_delete = NativeHandles0.whiteout_m2_M2CompatQuaternion_delete;
 
     // -- M2ColorBGRA --
-    public static final MethodHandle whiteout_m2_M2ColorBGRA_new = find(
-        "whiteout_m2_M2ColorBGRA_new", FunctionDescriptor.of(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2ColorBGRA_delete = find(
-        "whiteout_m2_M2ColorBGRA_delete", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS));
+    public static final MethodHandle whiteout_m2_M2ColorBGRA_new = NativeHandles0.whiteout_m2_M2ColorBGRA_new;
+    public static final MethodHandle whiteout_m2_M2ColorBGRA_delete = NativeHandles0.whiteout_m2_M2ColorBGRA_delete;
 
     // -- M2Extent --
-    public static final MethodHandle whiteout_m2_M2Extent_new = find(
-        "whiteout_m2_M2Extent_new", FunctionDescriptor.of(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Extent_delete = find(
-        "whiteout_m2_M2Extent_delete", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Extent_get_minimum = find("whiteout_m2_M2Extent_get_minimum", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Extent_set_minimum = find("whiteout_m2_M2Extent_set_minimum", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Extent_get_maximum = find("whiteout_m2_M2Extent_get_maximum", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Extent_set_maximum = find("whiteout_m2_M2Extent_set_maximum", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Extent_get_sphereRadius = find("whiteout_m2_M2Extent_get_sphereRadius", FunctionDescriptor.of(ValueLayout.JAVA_FLOAT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Extent_set_sphereRadius = find("whiteout_m2_M2Extent_set_sphereRadius", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_FLOAT));
+    public static final MethodHandle whiteout_m2_M2Extent_new = NativeHandles0.whiteout_m2_M2Extent_new;
+    public static final MethodHandle whiteout_m2_M2Extent_delete = NativeHandles0.whiteout_m2_M2Extent_delete;
 
     // -- M2KeySpanRef --
-    public static final MethodHandle whiteout_m2_M2KeySpanRef_new = find(
-        "whiteout_m2_M2KeySpanRef_new", FunctionDescriptor.of(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2KeySpanRef_delete = find(
-        "whiteout_m2_M2KeySpanRef_delete", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2KeySpanRef_get_count = find("whiteout_m2_M2KeySpanRef_get_count", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2KeySpanRef_set_count = find("whiteout_m2_M2KeySpanRef_set_count", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_INT));
-    public static final MethodHandle whiteout_m2_M2KeySpanRef_get_offset = find("whiteout_m2_M2KeySpanRef_get_offset", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2KeySpanRef_set_offset = find("whiteout_m2_M2KeySpanRef_set_offset", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_INT));
+    public static final MethodHandle whiteout_m2_M2KeySpanRef_new = NativeHandles0.whiteout_m2_M2KeySpanRef_new;
+    public static final MethodHandle whiteout_m2_M2KeySpanRef_delete = NativeHandles0.whiteout_m2_M2KeySpanRef_delete;
 
     // -- M2AnimationTrackBase --
-    public static final MethodHandle whiteout_m2_M2AnimationTrackBase_new = find(
-        "whiteout_m2_M2AnimationTrackBase_new", FunctionDescriptor.of(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackBase_delete = find(
-        "whiteout_m2_M2AnimationTrackBase_delete", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackBase_get_interpolationType = find("whiteout_m2_M2AnimationTrackBase_get_interpolationType", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackBase_set_interpolationType = find("whiteout_m2_M2AnimationTrackBase_set_interpolationType", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_INT));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackBase_get_globalSequenceId = find("whiteout_m2_M2AnimationTrackBase_get_globalSequenceId", FunctionDescriptor.of(ValueLayout.JAVA_SHORT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackBase_set_globalSequenceId = find("whiteout_m2_M2AnimationTrackBase_set_globalSequenceId", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_SHORT));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackBase_get_timestamps_count = find("whiteout_m2_M2AnimationTrackBase_get_timestamps_count", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackBase_get_timestamps_inner_count = find("whiteout_m2_M2AnimationTrackBase_get_timestamps_inner_count", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackBase_resize_timestamps = find("whiteout_m2_M2AnimationTrackBase_resize_timestamps", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackBase_resize_timestamps_inner = find("whiteout_m2_M2AnimationTrackBase_resize_timestamps_inner", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackBase_get_timestamps_inner_data = find("whiteout_m2_M2AnimationTrackBase_get_timestamps_inner_data", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackBase_assign_timestamps_inner = find("whiteout_m2_M2AnimationTrackBase_assign_timestamps_inner", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
+    public static final MethodHandle whiteout_m2_M2AnimationTrackBase_new = NativeHandles0.whiteout_m2_M2AnimationTrackBase_new;
+    public static final MethodHandle whiteout_m2_M2AnimationTrackBase_delete = NativeHandles0.whiteout_m2_M2AnimationTrackBase_delete;
 
     // -- M2ParticleEmitterExtension --
-    public static final MethodHandle whiteout_m2_M2ParticleEmitterExtension_new = find(
-        "whiteout_m2_M2ParticleEmitterExtension_new", FunctionDescriptor.of(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2ParticleEmitterExtension_delete = find(
-        "whiteout_m2_M2ParticleEmitterExtension_delete", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2ParticleEmitterExtension_get_zSource = find("whiteout_m2_M2ParticleEmitterExtension_get_zSource", FunctionDescriptor.of(ValueLayout.JAVA_FLOAT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2ParticleEmitterExtension_set_zSource = find("whiteout_m2_M2ParticleEmitterExtension_set_zSource", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_FLOAT));
-    public static final MethodHandle whiteout_m2_M2ParticleEmitterExtension_get_colorMult = find("whiteout_m2_M2ParticleEmitterExtension_get_colorMult", FunctionDescriptor.of(ValueLayout.JAVA_FLOAT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2ParticleEmitterExtension_set_colorMult = find("whiteout_m2_M2ParticleEmitterExtension_set_colorMult", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_FLOAT));
-    public static final MethodHandle whiteout_m2_M2ParticleEmitterExtension_get_alphaMult = find("whiteout_m2_M2ParticleEmitterExtension_get_alphaMult", FunctionDescriptor.of(ValueLayout.JAVA_FLOAT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2ParticleEmitterExtension_set_alphaMult = find("whiteout_m2_M2ParticleEmitterExtension_set_alphaMult", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_FLOAT));
+    public static final MethodHandle whiteout_m2_M2ParticleEmitterExtension_new = NativeHandles0.whiteout_m2_M2ParticleEmitterExtension_new;
+    public static final MethodHandle whiteout_m2_M2ParticleEmitterExtension_delete = NativeHandles0.whiteout_m2_M2ParticleEmitterExtension_delete;
 
     // -- M2LodProfile --
-    public static final MethodHandle whiteout_m2_M2LodProfile_new = find(
-        "whiteout_m2_M2LodProfile_new", FunctionDescriptor.of(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2LodProfile_delete = find(
-        "whiteout_m2_M2LodProfile_delete", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2LodProfile_get_flags = find("whiteout_m2_M2LodProfile_get_flags", FunctionDescriptor.of(ValueLayout.JAVA_SHORT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2LodProfile_set_flags = find("whiteout_m2_M2LodProfile_set_flags", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_SHORT));
-    public static final MethodHandle whiteout_m2_M2LodProfile_get_numLodLevels = find("whiteout_m2_M2LodProfile_get_numLodLevels", FunctionDescriptor.of(ValueLayout.JAVA_SHORT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2LodProfile_set_numLodLevels = find("whiteout_m2_M2LodProfile_set_numLodLevels", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_SHORT));
-    public static final MethodHandle whiteout_m2_M2LodProfile_get_lodDistance = find("whiteout_m2_M2LodProfile_get_lodDistance", FunctionDescriptor.of(ValueLayout.JAVA_FLOAT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2LodProfile_set_lodDistance = find("whiteout_m2_M2LodProfile_set_lodDistance", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_FLOAT));
-    public static final MethodHandle whiteout_m2_M2LodProfile_particleBoneLod_size = find("whiteout_m2_M2LodProfile_particleBoneLod_size", FunctionDescriptor.of(ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2LodProfile_get_particleBoneLod_at = find("whiteout_m2_M2LodProfile_get_particleBoneLod_at", FunctionDescriptor.of(ValueLayout.JAVA_BYTE, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2LodProfile_set_particleBoneLod_at = find("whiteout_m2_M2LodProfile_set_particleBoneLod_at", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG, ValueLayout.JAVA_BYTE));
-    public static final MethodHandle whiteout_m2_M2LodProfile_get_lodScaleRaw = find("whiteout_m2_M2LodProfile_get_lodScaleRaw", FunctionDescriptor.of(ValueLayout.JAVA_SHORT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2LodProfile_set_lodScaleRaw = find("whiteout_m2_M2LodProfile_set_lodScaleRaw", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_SHORT));
-    public static final MethodHandle whiteout_m2_M2LodProfile_get_lodBatchCount = find("whiteout_m2_M2LodProfile_get_lodBatchCount", FunctionDescriptor.of(ValueLayout.JAVA_BYTE, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2LodProfile_set_lodBatchCount = find("whiteout_m2_M2LodProfile_set_lodBatchCount", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_BYTE));
-    public static final MethodHandle whiteout_m2_M2LodProfile_get_reserved1 = find("whiteout_m2_M2LodProfile_get_reserved1", FunctionDescriptor.of(ValueLayout.JAVA_BYTE, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2LodProfile_set_reserved1 = find("whiteout_m2_M2LodProfile_set_reserved1", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_BYTE));
+    public static final MethodHandle whiteout_m2_M2LodProfile_new = NativeHandles0.whiteout_m2_M2LodProfile_new;
+    public static final MethodHandle whiteout_m2_M2LodProfile_delete = NativeHandles0.whiteout_m2_M2LodProfile_delete;
 
     // -- M2WaterfallData --
-    public static final MethodHandle whiteout_m2_M2WaterfallData_new = find(
-        "whiteout_m2_M2WaterfallData_new", FunctionDescriptor.of(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2WaterfallData_delete = find(
-        "whiteout_m2_M2WaterfallData_delete", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2WaterfallData_get_bumpScale = find("whiteout_m2_M2WaterfallData_get_bumpScale", FunctionDescriptor.of(ValueLayout.JAVA_FLOAT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2WaterfallData_set_bumpScale = find("whiteout_m2_M2WaterfallData_set_bumpScale", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_FLOAT));
-    public static final MethodHandle whiteout_m2_M2WaterfallData_get_value0_x = find("whiteout_m2_M2WaterfallData_get_value0_x", FunctionDescriptor.of(ValueLayout.JAVA_FLOAT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2WaterfallData_set_value0_x = find("whiteout_m2_M2WaterfallData_set_value0_x", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_FLOAT));
-    public static final MethodHandle whiteout_m2_M2WaterfallData_get_value0_y = find("whiteout_m2_M2WaterfallData_get_value0_y", FunctionDescriptor.of(ValueLayout.JAVA_FLOAT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2WaterfallData_set_value0_y = find("whiteout_m2_M2WaterfallData_set_value0_y", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_FLOAT));
-    public static final MethodHandle whiteout_m2_M2WaterfallData_get_value0_z = find("whiteout_m2_M2WaterfallData_get_value0_z", FunctionDescriptor.of(ValueLayout.JAVA_FLOAT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2WaterfallData_set_value0_z = find("whiteout_m2_M2WaterfallData_set_value0_z", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_FLOAT));
-    public static final MethodHandle whiteout_m2_M2WaterfallData_get_value1_w = find("whiteout_m2_M2WaterfallData_get_value1_w", FunctionDescriptor.of(ValueLayout.JAVA_FLOAT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2WaterfallData_set_value1_w = find("whiteout_m2_M2WaterfallData_set_value1_w", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_FLOAT));
-    public static final MethodHandle whiteout_m2_M2WaterfallData_get_value0_w = find("whiteout_m2_M2WaterfallData_get_value0_w", FunctionDescriptor.of(ValueLayout.JAVA_FLOAT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2WaterfallData_set_value0_w = find("whiteout_m2_M2WaterfallData_set_value0_w", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_FLOAT));
-    public static final MethodHandle whiteout_m2_M2WaterfallData_get_value1_x = find("whiteout_m2_M2WaterfallData_get_value1_x", FunctionDescriptor.of(ValueLayout.JAVA_FLOAT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2WaterfallData_set_value1_x = find("whiteout_m2_M2WaterfallData_set_value1_x", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_FLOAT));
-    public static final MethodHandle whiteout_m2_M2WaterfallData_get_value1_y = find("whiteout_m2_M2WaterfallData_get_value1_y", FunctionDescriptor.of(ValueLayout.JAVA_FLOAT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2WaterfallData_set_value1_y = find("whiteout_m2_M2WaterfallData_set_value1_y", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_FLOAT));
-    public static final MethodHandle whiteout_m2_M2WaterfallData_get_value2_w = find("whiteout_m2_M2WaterfallData_get_value2_w", FunctionDescriptor.of(ValueLayout.JAVA_FLOAT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2WaterfallData_set_value2_w = find("whiteout_m2_M2WaterfallData_set_value2_w", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_FLOAT));
-    public static final MethodHandle whiteout_m2_M2WaterfallData_get_value3_y = find("whiteout_m2_M2WaterfallData_get_value3_y", FunctionDescriptor.of(ValueLayout.JAVA_FLOAT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2WaterfallData_set_value3_y = find("whiteout_m2_M2WaterfallData_set_value3_y", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_FLOAT));
-    public static final MethodHandle whiteout_m2_M2WaterfallData_get_value3_x = find("whiteout_m2_M2WaterfallData_get_value3_x", FunctionDescriptor.of(ValueLayout.JAVA_FLOAT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2WaterfallData_set_value3_x = find("whiteout_m2_M2WaterfallData_set_value3_x", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_FLOAT));
-    public static final MethodHandle whiteout_m2_M2WaterfallData_get_baseColor = find("whiteout_m2_M2WaterfallData_get_baseColor", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2WaterfallData_set_baseColor = find("whiteout_m2_M2WaterfallData_set_baseColor", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2WaterfallData_get_flags = find("whiteout_m2_M2WaterfallData_get_flags", FunctionDescriptor.of(ValueLayout.JAVA_SHORT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2WaterfallData_set_flags = find("whiteout_m2_M2WaterfallData_set_flags", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_SHORT));
-    public static final MethodHandle whiteout_m2_M2WaterfallData_get_unknown0 = find("whiteout_m2_M2WaterfallData_get_unknown0", FunctionDescriptor.of(ValueLayout.JAVA_SHORT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2WaterfallData_set_unknown0 = find("whiteout_m2_M2WaterfallData_set_unknown0", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_SHORT));
-    public static final MethodHandle whiteout_m2_M2WaterfallData_get_value3_w = find("whiteout_m2_M2WaterfallData_get_value3_w", FunctionDescriptor.of(ValueLayout.JAVA_FLOAT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2WaterfallData_set_value3_w = find("whiteout_m2_M2WaterfallData_set_value3_w", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_FLOAT));
-    public static final MethodHandle whiteout_m2_M2WaterfallData_get_value3_z = find("whiteout_m2_M2WaterfallData_get_value3_z", FunctionDescriptor.of(ValueLayout.JAVA_FLOAT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2WaterfallData_set_value3_z = find("whiteout_m2_M2WaterfallData_set_value3_z", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_FLOAT));
-    public static final MethodHandle whiteout_m2_M2WaterfallData_get_value4_y = find("whiteout_m2_M2WaterfallData_get_value4_y", FunctionDescriptor.of(ValueLayout.JAVA_FLOAT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2WaterfallData_set_value4_y = find("whiteout_m2_M2WaterfallData_set_value4_y", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_FLOAT));
-    public static final MethodHandle whiteout_m2_M2WaterfallData_get_unknown1 = find("whiteout_m2_M2WaterfallData_get_unknown1", FunctionDescriptor.of(ValueLayout.JAVA_FLOAT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2WaterfallData_set_unknown1 = find("whiteout_m2_M2WaterfallData_set_unknown1", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_FLOAT));
-    public static final MethodHandle whiteout_m2_M2WaterfallData_get_unknown2 = find("whiteout_m2_M2WaterfallData_get_unknown2", FunctionDescriptor.of(ValueLayout.JAVA_FLOAT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2WaterfallData_set_unknown2 = find("whiteout_m2_M2WaterfallData_set_unknown2", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_FLOAT));
-    public static final MethodHandle whiteout_m2_M2WaterfallData_get_unknown3 = find("whiteout_m2_M2WaterfallData_get_unknown3", FunctionDescriptor.of(ValueLayout.JAVA_FLOAT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2WaterfallData_set_unknown3 = find("whiteout_m2_M2WaterfallData_set_unknown3", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_FLOAT));
-    public static final MethodHandle whiteout_m2_M2WaterfallData_get_unknown4 = find("whiteout_m2_M2WaterfallData_get_unknown4", FunctionDescriptor.of(ValueLayout.JAVA_FLOAT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2WaterfallData_set_unknown4 = find("whiteout_m2_M2WaterfallData_set_unknown4", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_FLOAT));
+    public static final MethodHandle whiteout_m2_M2WaterfallData_new = NativeHandles0.whiteout_m2_M2WaterfallData_new;
+    public static final MethodHandle whiteout_m2_M2WaterfallData_delete = NativeHandles0.whiteout_m2_M2WaterfallData_delete;
 
     // -- M2ParticleGeosetData --
-    public static final MethodHandle whiteout_m2_M2ParticleGeosetData_new = find(
-        "whiteout_m2_M2ParticleGeosetData_new", FunctionDescriptor.of(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2ParticleGeosetData_delete = find(
-        "whiteout_m2_M2ParticleGeosetData_delete", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2ParticleGeosetData_get_geoset = find("whiteout_m2_M2ParticleGeosetData_get_geoset", FunctionDescriptor.of(ValueLayout.JAVA_SHORT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2ParticleGeosetData_set_geoset = find("whiteout_m2_M2ParticleGeosetData_set_geoset", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_SHORT));
+    public static final MethodHandle whiteout_m2_M2ParticleGeosetData_new = NativeHandles0.whiteout_m2_M2ParticleGeosetData_new;
+    public static final MethodHandle whiteout_m2_M2ParticleGeosetData_delete = NativeHandles0.whiteout_m2_M2ParticleGeosetData_delete;
 
     // -- M2EdgeFadeData --
-    public static final MethodHandle whiteout_m2_M2EdgeFadeData_new = find(
-        "whiteout_m2_M2EdgeFadeData_new", FunctionDescriptor.of(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2EdgeFadeData_delete = find(
-        "whiteout_m2_M2EdgeFadeData_delete", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2EdgeFadeData_value0_size = find("whiteout_m2_M2EdgeFadeData_value0_size", FunctionDescriptor.of(ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2EdgeFadeData_get_value0_at = find("whiteout_m2_M2EdgeFadeData_get_value0_at", FunctionDescriptor.of(ValueLayout.JAVA_FLOAT, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2EdgeFadeData_set_value0_at = find("whiteout_m2_M2EdgeFadeData_set_value0_at", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG, ValueLayout.JAVA_FLOAT));
-    public static final MethodHandle whiteout_m2_M2EdgeFadeData_get_value8 = find("whiteout_m2_M2EdgeFadeData_get_value8", FunctionDescriptor.of(ValueLayout.JAVA_FLOAT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2EdgeFadeData_set_value8 = find("whiteout_m2_M2EdgeFadeData_set_value8", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_FLOAT));
-    public static final MethodHandle whiteout_m2_M2EdgeFadeData_valueC_size = find("whiteout_m2_M2EdgeFadeData_valueC_size", FunctionDescriptor.of(ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2EdgeFadeData_get_valueC_at = find("whiteout_m2_M2EdgeFadeData_get_valueC_at", FunctionDescriptor.of(ValueLayout.JAVA_BYTE, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2EdgeFadeData_set_valueC_at = find("whiteout_m2_M2EdgeFadeData_set_valueC_at", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG, ValueLayout.JAVA_BYTE));
+    public static final MethodHandle whiteout_m2_M2EdgeFadeData_new = NativeHandles0.whiteout_m2_M2EdgeFadeData_new;
+    public static final MethodHandle whiteout_m2_M2EdgeFadeData_delete = NativeHandles0.whiteout_m2_M2EdgeFadeData_delete;
 
     // -- M2DistanceFadeData --
-    public static final MethodHandle whiteout_m2_M2DistanceFadeData_new = find(
-        "whiteout_m2_M2DistanceFadeData_new", FunctionDescriptor.of(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2DistanceFadeData_delete = find(
-        "whiteout_m2_M2DistanceFadeData_delete", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2DistanceFadeData_get_squaredFarDist = find("whiteout_m2_M2DistanceFadeData_get_squaredFarDist", FunctionDescriptor.of(ValueLayout.JAVA_FLOAT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2DistanceFadeData_set_squaredFarDist = find("whiteout_m2_M2DistanceFadeData_set_squaredFarDist", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_FLOAT));
-    public static final MethodHandle whiteout_m2_M2DistanceFadeData_get_squaredNearDist = find("whiteout_m2_M2DistanceFadeData_get_squaredNearDist", FunctionDescriptor.of(ValueLayout.JAVA_FLOAT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2DistanceFadeData_set_squaredNearDist = find("whiteout_m2_M2DistanceFadeData_set_squaredNearDist", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_FLOAT));
-    public static final MethodHandle whiteout_m2_M2DistanceFadeData_reserved_size = find("whiteout_m2_M2DistanceFadeData_reserved_size", FunctionDescriptor.of(ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2DistanceFadeData_get_reserved_at = find("whiteout_m2_M2DistanceFadeData_get_reserved_at", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2DistanceFadeData_set_reserved_at = find("whiteout_m2_M2DistanceFadeData_set_reserved_at", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG, ValueLayout.JAVA_INT));
+    public static final MethodHandle whiteout_m2_M2DistanceFadeData_new = NativeHandles0.whiteout_m2_M2DistanceFadeData_new;
+    public static final MethodHandle whiteout_m2_M2DistanceFadeData_delete = NativeHandles0.whiteout_m2_M2DistanceFadeData_delete;
 
     // -- M2DetailedLightData --
-    public static final MethodHandle whiteout_m2_M2DetailedLightData_new = find(
-        "whiteout_m2_M2DetailedLightData_new", FunctionDescriptor.of(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2DetailedLightData_delete = find(
-        "whiteout_m2_M2DetailedLightData_delete", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2DetailedLightData_get_flags = find("whiteout_m2_M2DetailedLightData_get_flags", FunctionDescriptor.of(ValueLayout.JAVA_SHORT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2DetailedLightData_set_flags = find("whiteout_m2_M2DetailedLightData_set_flags", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_SHORT));
-    public static final MethodHandle whiteout_m2_M2DetailedLightData_get_unknown0 = find("whiteout_m2_M2DetailedLightData_get_unknown0", FunctionDescriptor.of(ValueLayout.JAVA_SHORT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2DetailedLightData_set_unknown0 = find("whiteout_m2_M2DetailedLightData_set_unknown0", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_SHORT));
-    public static final MethodHandle whiteout_m2_M2DetailedLightData_get_unknown1 = find("whiteout_m2_M2DetailedLightData_get_unknown1", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2DetailedLightData_set_unknown1 = find("whiteout_m2_M2DetailedLightData_set_unknown1", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_INT));
+    public static final MethodHandle whiteout_m2_M2DetailedLightData_new = NativeHandles0.whiteout_m2_M2DetailedLightData_new;
+    public static final MethodHandle whiteout_m2_M2DetailedLightData_delete = NativeHandles0.whiteout_m2_M2DetailedLightData_delete;
 
     // -- M2DepthBasedOpacityData --
-    public static final MethodHandle whiteout_m2_M2DepthBasedOpacityData_new = find(
-        "whiteout_m2_M2DepthBasedOpacityData_new", FunctionDescriptor.of(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2DepthBasedOpacityData_delete = find(
-        "whiteout_m2_M2DepthBasedOpacityData_delete", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2DepthBasedOpacityData_get_scale = find("whiteout_m2_M2DepthBasedOpacityData_get_scale", FunctionDescriptor.of(ValueLayout.JAVA_FLOAT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2DepthBasedOpacityData_set_scale = find("whiteout_m2_M2DepthBasedOpacityData_set_scale", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_FLOAT));
-    public static final MethodHandle whiteout_m2_M2DepthBasedOpacityData_get_exponent = find("whiteout_m2_M2DepthBasedOpacityData_get_exponent", FunctionDescriptor.of(ValueLayout.JAVA_FLOAT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2DepthBasedOpacityData_set_exponent = find("whiteout_m2_M2DepthBasedOpacityData_set_exponent", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_FLOAT));
-    public static final MethodHandle whiteout_m2_M2DepthBasedOpacityData_get_materialIndex = find("whiteout_m2_M2DepthBasedOpacityData_get_materialIndex", FunctionDescriptor.of(ValueLayout.JAVA_SHORT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2DepthBasedOpacityData_set_materialIndex = find("whiteout_m2_M2DepthBasedOpacityData_set_materialIndex", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_SHORT));
-    public static final MethodHandle whiteout_m2_M2DepthBasedOpacityData_get_pad0 = find("whiteout_m2_M2DepthBasedOpacityData_get_pad0", FunctionDescriptor.of(ValueLayout.JAVA_SHORT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2DepthBasedOpacityData_set_pad0 = find("whiteout_m2_M2DepthBasedOpacityData_set_pad0", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_SHORT));
-    public static final MethodHandle whiteout_m2_M2DepthBasedOpacityData_get_pad1 = find("whiteout_m2_M2DepthBasedOpacityData_get_pad1", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2DepthBasedOpacityData_set_pad1 = find("whiteout_m2_M2DepthBasedOpacityData_set_pad1", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_INT));
+    public static final MethodHandle whiteout_m2_M2DepthBasedOpacityData_new = NativeHandles0.whiteout_m2_M2DepthBasedOpacityData_new;
+    public static final MethodHandle whiteout_m2_M2DepthBasedOpacityData_delete = NativeHandles0.whiteout_m2_M2DepthBasedOpacityData_delete;
 
     // -- M2TexturedLightData --
-    public static final MethodHandle whiteout_m2_M2TexturedLightData_new = find(
-        "whiteout_m2_M2TexturedLightData_new", FunctionDescriptor.of(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2TexturedLightData_delete = find(
-        "whiteout_m2_M2TexturedLightData_delete", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2TexturedLightData_get_unknown0 = find("whiteout_m2_M2TexturedLightData_get_unknown0", FunctionDescriptor.of(ValueLayout.JAVA_FLOAT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2TexturedLightData_set_unknown0 = find("whiteout_m2_M2TexturedLightData_set_unknown0", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_FLOAT));
-    public static final MethodHandle whiteout_m2_M2TexturedLightData_get_unknown1 = find("whiteout_m2_M2TexturedLightData_get_unknown1", FunctionDescriptor.of(ValueLayout.JAVA_FLOAT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2TexturedLightData_set_unknown1 = find("whiteout_m2_M2TexturedLightData_set_unknown1", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_FLOAT));
-    public static final MethodHandle whiteout_m2_M2TexturedLightData_get_textureLookup = find("whiteout_m2_M2TexturedLightData_get_textureLookup", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2TexturedLightData_set_textureLookup = find("whiteout_m2_M2TexturedLightData_set_textureLookup", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_INT));
-    public static final MethodHandle whiteout_m2_M2TexturedLightData_get_unknown2 = find("whiteout_m2_M2TexturedLightData_get_unknown2", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2TexturedLightData_set_unknown2 = find("whiteout_m2_M2TexturedLightData_set_unknown2", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_INT));
+    public static final MethodHandle whiteout_m2_M2TexturedLightData_new = NativeHandles0.whiteout_m2_M2TexturedLightData_new;
+    public static final MethodHandle whiteout_m2_M2TexturedLightData_delete = NativeHandles0.whiteout_m2_M2TexturedLightData_delete;
 
     // -- M2PivotDisplacementData --
-    public static final MethodHandle whiteout_m2_M2PivotDisplacementData_new = find(
-        "whiteout_m2_M2PivotDisplacementData_new", FunctionDescriptor.of(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2PivotDisplacementData_delete = find(
-        "whiteout_m2_M2PivotDisplacementData_delete", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2PivotDisplacementData_get_offset = find("whiteout_m2_M2PivotDisplacementData_get_offset", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2PivotDisplacementData_set_offset = find("whiteout_m2_M2PivotDisplacementData_set_offset", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2PivotDisplacementData_get_flags = find("whiteout_m2_M2PivotDisplacementData_get_flags", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2PivotDisplacementData_set_flags = find("whiteout_m2_M2PivotDisplacementData_set_flags", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_INT));
-    public static final MethodHandle whiteout_m2_M2PivotDisplacementData_reserved_size = find("whiteout_m2_M2PivotDisplacementData_reserved_size", FunctionDescriptor.of(ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2PivotDisplacementData_get_reserved_at = find("whiteout_m2_M2PivotDisplacementData_get_reserved_at", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2PivotDisplacementData_set_reserved_at = find("whiteout_m2_M2PivotDisplacementData_set_reserved_at", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG, ValueLayout.JAVA_INT));
+    public static final MethodHandle whiteout_m2_M2PivotDisplacementData_new = NativeHandles0.whiteout_m2_M2PivotDisplacementData_new;
+    public static final MethodHandle whiteout_m2_M2PivotDisplacementData_delete = NativeHandles0.whiteout_m2_M2PivotDisplacementData_delete;
 
     // -- M2PhysicsCollision --
-    public static final MethodHandle whiteout_m2_M2PhysicsCollision_new = find(
-        "whiteout_m2_M2PhysicsCollision_new", FunctionDescriptor.of(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2PhysicsCollision_delete = find(
-        "whiteout_m2_M2PhysicsCollision_delete", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2PhysicsCollision_get_vertexPositions_count = find("whiteout_m2_M2PhysicsCollision_get_vertexPositions_count", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2PhysicsCollision_resize_vertexPositions = find("whiteout_m2_M2PhysicsCollision_resize_vertexPositions", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2PhysicsCollision_get_vertexPositions_data = find("whiteout_m2_M2PhysicsCollision_get_vertexPositions_data", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2PhysicsCollision_assign_vertexPositions = find("whiteout_m2_M2PhysicsCollision_assign_vertexPositions", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2PhysicsCollision_get_faceNormals_count = find("whiteout_m2_M2PhysicsCollision_get_faceNormals_count", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2PhysicsCollision_resize_faceNormals = find("whiteout_m2_M2PhysicsCollision_resize_faceNormals", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2PhysicsCollision_get_faceNormals_data = find("whiteout_m2_M2PhysicsCollision_get_faceNormals_data", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2PhysicsCollision_assign_faceNormals = find("whiteout_m2_M2PhysicsCollision_assign_faceNormals", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2PhysicsCollision_get_indices_count = find("whiteout_m2_M2PhysicsCollision_get_indices_count", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2PhysicsCollision_resize_indices = find("whiteout_m2_M2PhysicsCollision_resize_indices", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2PhysicsCollision_get_indices_data = find("whiteout_m2_M2PhysicsCollision_get_indices_data", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2PhysicsCollision_assign_indices = find("whiteout_m2_M2PhysicsCollision_assign_indices", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2PhysicsCollision_get_flags_count = find("whiteout_m2_M2PhysicsCollision_get_flags_count", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2PhysicsCollision_resize_flags = find("whiteout_m2_M2PhysicsCollision_resize_flags", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2PhysicsCollision_get_flags_data = find("whiteout_m2_M2PhysicsCollision_get_flags_data", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2PhysicsCollision_assign_flags = find("whiteout_m2_M2PhysicsCollision_assign_flags", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
+    public static final MethodHandle whiteout_m2_M2PhysicsCollision_new = NativeHandles0.whiteout_m2_M2PhysicsCollision_new;
+    public static final MethodHandle whiteout_m2_M2PhysicsCollision_delete = NativeHandles0.whiteout_m2_M2PhysicsCollision_delete;
 
     // -- M2SkinSection --
-    public static final MethodHandle whiteout_m2_M2SkinSection_new = find(
-        "whiteout_m2_M2SkinSection_new", FunctionDescriptor.of(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2SkinSection_delete = find(
-        "whiteout_m2_M2SkinSection_delete", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2SkinSection_get_skinSectionId = find("whiteout_m2_M2SkinSection_get_skinSectionId", FunctionDescriptor.of(ValueLayout.JAVA_SHORT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2SkinSection_set_skinSectionId = find("whiteout_m2_M2SkinSection_set_skinSectionId", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_SHORT));
-    public static final MethodHandle whiteout_m2_M2SkinSection_get_level = find("whiteout_m2_M2SkinSection_get_level", FunctionDescriptor.of(ValueLayout.JAVA_SHORT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2SkinSection_set_level = find("whiteout_m2_M2SkinSection_set_level", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_SHORT));
-    public static final MethodHandle whiteout_m2_M2SkinSection_get_vertexStart = find("whiteout_m2_M2SkinSection_get_vertexStart", FunctionDescriptor.of(ValueLayout.JAVA_SHORT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2SkinSection_set_vertexStart = find("whiteout_m2_M2SkinSection_set_vertexStart", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_SHORT));
-    public static final MethodHandle whiteout_m2_M2SkinSection_get_vertexCount = find("whiteout_m2_M2SkinSection_get_vertexCount", FunctionDescriptor.of(ValueLayout.JAVA_SHORT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2SkinSection_set_vertexCount = find("whiteout_m2_M2SkinSection_set_vertexCount", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_SHORT));
-    public static final MethodHandle whiteout_m2_M2SkinSection_get_indexStart = find("whiteout_m2_M2SkinSection_get_indexStart", FunctionDescriptor.of(ValueLayout.JAVA_SHORT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2SkinSection_set_indexStart = find("whiteout_m2_M2SkinSection_set_indexStart", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_SHORT));
-    public static final MethodHandle whiteout_m2_M2SkinSection_get_indexCount = find("whiteout_m2_M2SkinSection_get_indexCount", FunctionDescriptor.of(ValueLayout.JAVA_SHORT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2SkinSection_set_indexCount = find("whiteout_m2_M2SkinSection_set_indexCount", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_SHORT));
-    public static final MethodHandle whiteout_m2_M2SkinSection_get_boneCount = find("whiteout_m2_M2SkinSection_get_boneCount", FunctionDescriptor.of(ValueLayout.JAVA_SHORT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2SkinSection_set_boneCount = find("whiteout_m2_M2SkinSection_set_boneCount", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_SHORT));
-    public static final MethodHandle whiteout_m2_M2SkinSection_get_boneComboIndex = find("whiteout_m2_M2SkinSection_get_boneComboIndex", FunctionDescriptor.of(ValueLayout.JAVA_SHORT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2SkinSection_set_boneComboIndex = find("whiteout_m2_M2SkinSection_set_boneComboIndex", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_SHORT));
-    public static final MethodHandle whiteout_m2_M2SkinSection_get_boneInfluences = find("whiteout_m2_M2SkinSection_get_boneInfluences", FunctionDescriptor.of(ValueLayout.JAVA_SHORT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2SkinSection_set_boneInfluences = find("whiteout_m2_M2SkinSection_set_boneInfluences", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_SHORT));
-    public static final MethodHandle whiteout_m2_M2SkinSection_get_centerBoneIndex = find("whiteout_m2_M2SkinSection_get_centerBoneIndex", FunctionDescriptor.of(ValueLayout.JAVA_SHORT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2SkinSection_set_centerBoneIndex = find("whiteout_m2_M2SkinSection_set_centerBoneIndex", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_SHORT));
-    public static final MethodHandle whiteout_m2_M2SkinSection_get_centerPosition = find("whiteout_m2_M2SkinSection_get_centerPosition", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2SkinSection_set_centerPosition = find("whiteout_m2_M2SkinSection_set_centerPosition", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2SkinSection_get_sortCenterPosition = find("whiteout_m2_M2SkinSection_get_sortCenterPosition", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2SkinSection_set_sortCenterPosition = find("whiteout_m2_M2SkinSection_set_sortCenterPosition", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2SkinSection_get_sortRadius = find("whiteout_m2_M2SkinSection_get_sortRadius", FunctionDescriptor.of(ValueLayout.JAVA_FLOAT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2SkinSection_set_sortRadius = find("whiteout_m2_M2SkinSection_set_sortRadius", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_FLOAT));
+    public static final MethodHandle whiteout_m2_M2SkinSection_new = NativeHandles0.whiteout_m2_M2SkinSection_new;
+    public static final MethodHandle whiteout_m2_M2SkinSection_delete = NativeHandles0.whiteout_m2_M2SkinSection_delete;
 
     // -- M2Batch --
-    public static final MethodHandle whiteout_m2_M2Batch_new = find(
-        "whiteout_m2_M2Batch_new", FunctionDescriptor.of(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Batch_delete = find(
-        "whiteout_m2_M2Batch_delete", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Batch_get_flags = find("whiteout_m2_M2Batch_get_flags", FunctionDescriptor.of(ValueLayout.JAVA_BYTE, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Batch_set_flags = find("whiteout_m2_M2Batch_set_flags", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_BYTE));
-    public static final MethodHandle whiteout_m2_M2Batch_get_priorityPlane = find("whiteout_m2_M2Batch_get_priorityPlane", FunctionDescriptor.of(ValueLayout.JAVA_BYTE, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Batch_set_priorityPlane = find("whiteout_m2_M2Batch_set_priorityPlane", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_BYTE));
-    public static final MethodHandle whiteout_m2_M2Batch_get_shaderId = find("whiteout_m2_M2Batch_get_shaderId", FunctionDescriptor.of(ValueLayout.JAVA_SHORT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Batch_set_shaderId = find("whiteout_m2_M2Batch_set_shaderId", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_SHORT));
-    public static final MethodHandle whiteout_m2_M2Batch_get_skinSectionIndex = find("whiteout_m2_M2Batch_get_skinSectionIndex", FunctionDescriptor.of(ValueLayout.JAVA_SHORT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Batch_set_skinSectionIndex = find("whiteout_m2_M2Batch_set_skinSectionIndex", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_SHORT));
-    public static final MethodHandle whiteout_m2_M2Batch_get_geosetIndex = find("whiteout_m2_M2Batch_get_geosetIndex", FunctionDescriptor.of(ValueLayout.JAVA_SHORT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Batch_set_geosetIndex = find("whiteout_m2_M2Batch_set_geosetIndex", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_SHORT));
-    public static final MethodHandle whiteout_m2_M2Batch_get_colorIndex = find("whiteout_m2_M2Batch_get_colorIndex", FunctionDescriptor.of(ValueLayout.JAVA_SHORT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Batch_set_colorIndex = find("whiteout_m2_M2Batch_set_colorIndex", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_SHORT));
-    public static final MethodHandle whiteout_m2_M2Batch_get_materialIndex = find("whiteout_m2_M2Batch_get_materialIndex", FunctionDescriptor.of(ValueLayout.JAVA_SHORT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Batch_set_materialIndex = find("whiteout_m2_M2Batch_set_materialIndex", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_SHORT));
-    public static final MethodHandle whiteout_m2_M2Batch_get_materialLayer = find("whiteout_m2_M2Batch_get_materialLayer", FunctionDescriptor.of(ValueLayout.JAVA_SHORT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Batch_set_materialLayer = find("whiteout_m2_M2Batch_set_materialLayer", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_SHORT));
-    public static final MethodHandle whiteout_m2_M2Batch_get_textureCount = find("whiteout_m2_M2Batch_get_textureCount", FunctionDescriptor.of(ValueLayout.JAVA_SHORT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Batch_set_textureCount = find("whiteout_m2_M2Batch_set_textureCount", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_SHORT));
-    public static final MethodHandle whiteout_m2_M2Batch_get_textureComboIndex = find("whiteout_m2_M2Batch_get_textureComboIndex", FunctionDescriptor.of(ValueLayout.JAVA_SHORT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Batch_set_textureComboIndex = find("whiteout_m2_M2Batch_set_textureComboIndex", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_SHORT));
-    public static final MethodHandle whiteout_m2_M2Batch_get_textureCoordComboIndex = find("whiteout_m2_M2Batch_get_textureCoordComboIndex", FunctionDescriptor.of(ValueLayout.JAVA_SHORT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Batch_set_textureCoordComboIndex = find("whiteout_m2_M2Batch_set_textureCoordComboIndex", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_SHORT));
-    public static final MethodHandle whiteout_m2_M2Batch_get_textureWeightComboIndex = find("whiteout_m2_M2Batch_get_textureWeightComboIndex", FunctionDescriptor.of(ValueLayout.JAVA_SHORT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Batch_set_textureWeightComboIndex = find("whiteout_m2_M2Batch_set_textureWeightComboIndex", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_SHORT));
-    public static final MethodHandle whiteout_m2_M2Batch_get_textureTransformComboIndex = find("whiteout_m2_M2Batch_get_textureTransformComboIndex", FunctionDescriptor.of(ValueLayout.JAVA_SHORT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Batch_set_textureTransformComboIndex = find("whiteout_m2_M2Batch_set_textureTransformComboIndex", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_SHORT));
+    public static final MethodHandle whiteout_m2_M2Batch_new = NativeHandles0.whiteout_m2_M2Batch_new;
+    public static final MethodHandle whiteout_m2_M2Batch_delete = NativeHandles0.whiteout_m2_M2Batch_delete;
 
     // -- M2ShadowBatch --
-    public static final MethodHandle whiteout_m2_M2ShadowBatch_new = find(
-        "whiteout_m2_M2ShadowBatch_new", FunctionDescriptor.of(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2ShadowBatch_delete = find(
-        "whiteout_m2_M2ShadowBatch_delete", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2ShadowBatch_get_flags = find("whiteout_m2_M2ShadowBatch_get_flags", FunctionDescriptor.of(ValueLayout.JAVA_BYTE, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2ShadowBatch_set_flags = find("whiteout_m2_M2ShadowBatch_set_flags", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_BYTE));
-    public static final MethodHandle whiteout_m2_M2ShadowBatch_get_flags2 = find("whiteout_m2_M2ShadowBatch_get_flags2", FunctionDescriptor.of(ValueLayout.JAVA_BYTE, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2ShadowBatch_set_flags2 = find("whiteout_m2_M2ShadowBatch_set_flags2", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_BYTE));
-    public static final MethodHandle whiteout_m2_M2ShadowBatch_get_unknown0 = find("whiteout_m2_M2ShadowBatch_get_unknown0", FunctionDescriptor.of(ValueLayout.JAVA_SHORT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2ShadowBatch_set_unknown0 = find("whiteout_m2_M2ShadowBatch_set_unknown0", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_SHORT));
-    public static final MethodHandle whiteout_m2_M2ShadowBatch_get_submeshId = find("whiteout_m2_M2ShadowBatch_get_submeshId", FunctionDescriptor.of(ValueLayout.JAVA_SHORT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2ShadowBatch_set_submeshId = find("whiteout_m2_M2ShadowBatch_set_submeshId", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_SHORT));
-    public static final MethodHandle whiteout_m2_M2ShadowBatch_get_textureId = find("whiteout_m2_M2ShadowBatch_get_textureId", FunctionDescriptor.of(ValueLayout.JAVA_SHORT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2ShadowBatch_set_textureId = find("whiteout_m2_M2ShadowBatch_set_textureId", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_SHORT));
-    public static final MethodHandle whiteout_m2_M2ShadowBatch_get_colorId = find("whiteout_m2_M2ShadowBatch_get_colorId", FunctionDescriptor.of(ValueLayout.JAVA_SHORT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2ShadowBatch_set_colorId = find("whiteout_m2_M2ShadowBatch_set_colorId", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_SHORT));
-    public static final MethodHandle whiteout_m2_M2ShadowBatch_get_transparencyId = find("whiteout_m2_M2ShadowBatch_get_transparencyId", FunctionDescriptor.of(ValueLayout.JAVA_SHORT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2ShadowBatch_set_transparencyId = find("whiteout_m2_M2ShadowBatch_set_transparencyId", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_SHORT));
+    public static final MethodHandle whiteout_m2_M2ShadowBatch_new = NativeHandles0.whiteout_m2_M2ShadowBatch_new;
+    public static final MethodHandle whiteout_m2_M2ShadowBatch_delete = NativeHandles0.whiteout_m2_M2ShadowBatch_delete;
 
     // -- M2SkinProfile --
-    public static final MethodHandle whiteout_m2_M2SkinProfile_new = find(
-        "whiteout_m2_M2SkinProfile_new", FunctionDescriptor.of(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2SkinProfile_delete = find(
-        "whiteout_m2_M2SkinProfile_delete", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2SkinProfile_get_vertices_count = find("whiteout_m2_M2SkinProfile_get_vertices_count", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2SkinProfile_resize_vertices = find("whiteout_m2_M2SkinProfile_resize_vertices", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2SkinProfile_get_vertices_data = find("whiteout_m2_M2SkinProfile_get_vertices_data", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2SkinProfile_assign_vertices = find("whiteout_m2_M2SkinProfile_assign_vertices", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2SkinProfile_get_indices_count = find("whiteout_m2_M2SkinProfile_get_indices_count", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2SkinProfile_resize_indices = find("whiteout_m2_M2SkinProfile_resize_indices", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2SkinProfile_get_indices_data = find("whiteout_m2_M2SkinProfile_get_indices_data", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2SkinProfile_assign_indices = find("whiteout_m2_M2SkinProfile_assign_indices", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2SkinProfile_get_submeshes_count = find("whiteout_m2_M2SkinProfile_get_submeshes_count", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2SkinProfile_resize_submeshes = find("whiteout_m2_M2SkinProfile_resize_submeshes", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2SkinProfile_get_submeshes_at = find("whiteout_m2_M2SkinProfile_get_submeshes_at", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2SkinProfile_get_batches_count = find("whiteout_m2_M2SkinProfile_get_batches_count", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2SkinProfile_resize_batches = find("whiteout_m2_M2SkinProfile_resize_batches", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2SkinProfile_get_batches_at = find("whiteout_m2_M2SkinProfile_get_batches_at", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2SkinProfile_get_lodVertexBase = find("whiteout_m2_M2SkinProfile_get_lodVertexBase", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2SkinProfile_set_lodVertexBase = find("whiteout_m2_M2SkinProfile_set_lodVertexBase", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_INT));
-    public static final MethodHandle whiteout_m2_M2SkinProfile_get_shadowBatches_count = find("whiteout_m2_M2SkinProfile_get_shadowBatches_count", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2SkinProfile_resize_shadowBatches = find("whiteout_m2_M2SkinProfile_resize_shadowBatches", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2SkinProfile_get_shadowBatches_at = find("whiteout_m2_M2SkinProfile_get_shadowBatches_at", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
+    public static final MethodHandle whiteout_m2_M2SkinProfile_new = NativeHandles0.whiteout_m2_M2SkinProfile_new;
+    public static final MethodHandle whiteout_m2_M2SkinProfile_delete = NativeHandles0.whiteout_m2_M2SkinProfile_delete;
 
     // -- M2GlobalFlags --
-    public static final MethodHandle whiteout_m2_M2GlobalFlags_new = find(
-        "whiteout_m2_M2GlobalFlags_new", FunctionDescriptor.of(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2GlobalFlags_delete = find(
-        "whiteout_m2_M2GlobalFlags_delete", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2GlobalFlags_get_value = find("whiteout_m2_M2GlobalFlags_get_value", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2GlobalFlags_set_value = find("whiteout_m2_M2GlobalFlags_set_value", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_INT));
+    public static final MethodHandle whiteout_m2_M2GlobalFlags_new = NativeHandles0.whiteout_m2_M2GlobalFlags_new;
+    public static final MethodHandle whiteout_m2_M2GlobalFlags_delete = NativeHandles0.whiteout_m2_M2GlobalFlags_delete;
 
     // -- M2GlobalSequence --
-    public static final MethodHandle whiteout_m2_M2GlobalSequence_new = find(
-        "whiteout_m2_M2GlobalSequence_new", FunctionDescriptor.of(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2GlobalSequence_delete = find(
-        "whiteout_m2_M2GlobalSequence_delete", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2GlobalSequence_get_timestamp = find("whiteout_m2_M2GlobalSequence_get_timestamp", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2GlobalSequence_set_timestamp = find("whiteout_m2_M2GlobalSequence_set_timestamp", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_INT));
+    public static final MethodHandle whiteout_m2_M2GlobalSequence_new = NativeHandles0.whiteout_m2_M2GlobalSequence_new;
+    public static final MethodHandle whiteout_m2_M2GlobalSequence_delete = NativeHandles0.whiteout_m2_M2GlobalSequence_delete;
 
     // -- M2Sequence --
-    public static final MethodHandle whiteout_m2_M2Sequence_new = find(
-        "whiteout_m2_M2Sequence_new", FunctionDescriptor.of(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Sequence_delete = find(
-        "whiteout_m2_M2Sequence_delete", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Sequence_get_id = find("whiteout_m2_M2Sequence_get_id", FunctionDescriptor.of(ValueLayout.JAVA_SHORT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Sequence_set_id = find("whiteout_m2_M2Sequence_set_id", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_SHORT));
-    public static final MethodHandle whiteout_m2_M2Sequence_get_variationIndex = find("whiteout_m2_M2Sequence_get_variationIndex", FunctionDescriptor.of(ValueLayout.JAVA_SHORT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Sequence_set_variationIndex = find("whiteout_m2_M2Sequence_set_variationIndex", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_SHORT));
-    public static final MethodHandle whiteout_m2_M2Sequence_get_duration = find("whiteout_m2_M2Sequence_get_duration", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Sequence_set_duration = find("whiteout_m2_M2Sequence_set_duration", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_INT));
-    public static final MethodHandle whiteout_m2_M2Sequence_get_movespeed = find("whiteout_m2_M2Sequence_get_movespeed", FunctionDescriptor.of(ValueLayout.JAVA_FLOAT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Sequence_set_movespeed = find("whiteout_m2_M2Sequence_set_movespeed", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_FLOAT));
-    public static final MethodHandle whiteout_m2_M2Sequence_get_flags = find("whiteout_m2_M2Sequence_get_flags", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Sequence_set_flags = find("whiteout_m2_M2Sequence_set_flags", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_INT));
-    public static final MethodHandle whiteout_m2_M2Sequence_get_frequency = find("whiteout_m2_M2Sequence_get_frequency", FunctionDescriptor.of(ValueLayout.JAVA_SHORT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Sequence_set_frequency = find("whiteout_m2_M2Sequence_set_frequency", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_SHORT));
-    public static final MethodHandle whiteout_m2_M2Sequence_get_padding = find("whiteout_m2_M2Sequence_get_padding", FunctionDescriptor.of(ValueLayout.JAVA_SHORT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Sequence_set_padding = find("whiteout_m2_M2Sequence_set_padding", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_SHORT));
-    public static final MethodHandle whiteout_m2_M2Sequence_get_replayMin = find("whiteout_m2_M2Sequence_get_replayMin", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Sequence_set_replayMin = find("whiteout_m2_M2Sequence_set_replayMin", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_INT));
-    public static final MethodHandle whiteout_m2_M2Sequence_get_replayMax = find("whiteout_m2_M2Sequence_get_replayMax", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Sequence_set_replayMax = find("whiteout_m2_M2Sequence_set_replayMax", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_INT));
-    public static final MethodHandle whiteout_m2_M2Sequence_get_blendTimeIn = find("whiteout_m2_M2Sequence_get_blendTimeIn", FunctionDescriptor.of(ValueLayout.JAVA_SHORT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Sequence_set_blendTimeIn = find("whiteout_m2_M2Sequence_set_blendTimeIn", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_SHORT));
-    public static final MethodHandle whiteout_m2_M2Sequence_get_blendTimeOut = find("whiteout_m2_M2Sequence_get_blendTimeOut", FunctionDescriptor.of(ValueLayout.JAVA_SHORT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Sequence_set_blendTimeOut = find("whiteout_m2_M2Sequence_set_blendTimeOut", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_SHORT));
-    public static final MethodHandle whiteout_m2_M2Sequence_get_bounding = find("whiteout_m2_M2Sequence_get_bounding", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Sequence_set_bounding = find("whiteout_m2_M2Sequence_set_bounding", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Sequence_get_variationNext = find("whiteout_m2_M2Sequence_get_variationNext", FunctionDescriptor.of(ValueLayout.JAVA_SHORT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Sequence_set_variationNext = find("whiteout_m2_M2Sequence_set_variationNext", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_SHORT));
-    public static final MethodHandle whiteout_m2_M2Sequence_get_aliasNext = find("whiteout_m2_M2Sequence_get_aliasNext", FunctionDescriptor.of(ValueLayout.JAVA_SHORT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Sequence_set_aliasNext = find("whiteout_m2_M2Sequence_set_aliasNext", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_SHORT));
+    public static final MethodHandle whiteout_m2_M2Sequence_new = NativeHandles0.whiteout_m2_M2Sequence_new;
+    public static final MethodHandle whiteout_m2_M2Sequence_delete = NativeHandles0.whiteout_m2_M2Sequence_delete;
 
     // -- M2Vertex --
-    public static final MethodHandle whiteout_m2_M2Vertex_new = find(
-        "whiteout_m2_M2Vertex_new", FunctionDescriptor.of(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Vertex_delete = find(
-        "whiteout_m2_M2Vertex_delete", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Vertex_get_position = find("whiteout_m2_M2Vertex_get_position", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Vertex_set_position = find("whiteout_m2_M2Vertex_set_position", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Vertex_boneWeights_size = find("whiteout_m2_M2Vertex_boneWeights_size", FunctionDescriptor.of(ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2Vertex_get_boneWeights_at = find("whiteout_m2_M2Vertex_get_boneWeights_at", FunctionDescriptor.of(ValueLayout.JAVA_BYTE, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2Vertex_set_boneWeights_at = find("whiteout_m2_M2Vertex_set_boneWeights_at", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG, ValueLayout.JAVA_BYTE));
-    public static final MethodHandle whiteout_m2_M2Vertex_boneIndices_size = find("whiteout_m2_M2Vertex_boneIndices_size", FunctionDescriptor.of(ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2Vertex_get_boneIndices_at = find("whiteout_m2_M2Vertex_get_boneIndices_at", FunctionDescriptor.of(ValueLayout.JAVA_BYTE, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2Vertex_set_boneIndices_at = find("whiteout_m2_M2Vertex_set_boneIndices_at", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG, ValueLayout.JAVA_BYTE));
-    public static final MethodHandle whiteout_m2_M2Vertex_get_normal = find("whiteout_m2_M2Vertex_get_normal", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Vertex_set_normal = find("whiteout_m2_M2Vertex_set_normal", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Vertex_texCoords_size = find("whiteout_m2_M2Vertex_texCoords_size", FunctionDescriptor.of(ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2Vertex_get_texCoords_at = find("whiteout_m2_M2Vertex_get_texCoords_at", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
+    public static final MethodHandle whiteout_m2_M2Vertex_new = NativeHandles0.whiteout_m2_M2Vertex_new;
+    public static final MethodHandle whiteout_m2_M2Vertex_delete = NativeHandles0.whiteout_m2_M2Vertex_delete;
 
     // -- M2Bone --
-    public static final MethodHandle whiteout_m2_M2Bone_new = find(
-        "whiteout_m2_M2Bone_new", FunctionDescriptor.of(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Bone_delete = find(
-        "whiteout_m2_M2Bone_delete", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Bone_get_keyBoneId = find("whiteout_m2_M2Bone_get_keyBoneId", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Bone_set_keyBoneId = find("whiteout_m2_M2Bone_set_keyBoneId", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_INT));
-    public static final MethodHandle whiteout_m2_M2Bone_get_flags = find("whiteout_m2_M2Bone_get_flags", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Bone_set_flags = find("whiteout_m2_M2Bone_set_flags", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_INT));
-    public static final MethodHandle whiteout_m2_M2Bone_get_parentBoneId = find("whiteout_m2_M2Bone_get_parentBoneId", FunctionDescriptor.of(ValueLayout.JAVA_SHORT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Bone_set_parentBoneId = find("whiteout_m2_M2Bone_set_parentBoneId", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_SHORT));
-    public static final MethodHandle whiteout_m2_M2Bone_get_submeshId = find("whiteout_m2_M2Bone_get_submeshId", FunctionDescriptor.of(ValueLayout.JAVA_SHORT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Bone_set_submeshId = find("whiteout_m2_M2Bone_set_submeshId", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_SHORT));
-    public static final MethodHandle whiteout_m2_M2Bone_get_boneNameCRC = find("whiteout_m2_M2Bone_get_boneNameCRC", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Bone_set_boneNameCRC = find("whiteout_m2_M2Bone_set_boneNameCRC", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_INT));
-    public static final MethodHandle whiteout_m2_M2Bone_get_translation = find("whiteout_m2_M2Bone_get_translation", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Bone_set_translation = find("whiteout_m2_M2Bone_set_translation", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Bone_get_rotation = find("whiteout_m2_M2Bone_get_rotation", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Bone_set_rotation = find("whiteout_m2_M2Bone_set_rotation", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Bone_get_scale = find("whiteout_m2_M2Bone_get_scale", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Bone_set_scale = find("whiteout_m2_M2Bone_set_scale", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Bone_get_pivot = find("whiteout_m2_M2Bone_get_pivot", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Bone_set_pivot = find("whiteout_m2_M2Bone_set_pivot", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
+    public static final MethodHandle whiteout_m2_M2Bone_new = NativeHandles0.whiteout_m2_M2Bone_new;
+    public static final MethodHandle whiteout_m2_M2Bone_delete = NativeHandles0.whiteout_m2_M2Bone_delete;
 
     // -- M2Texture --
-    public static final MethodHandle whiteout_m2_M2Texture_new = find(
-        "whiteout_m2_M2Texture_new", FunctionDescriptor.of(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Texture_delete = find(
-        "whiteout_m2_M2Texture_delete", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Texture_get_type = find("whiteout_m2_M2Texture_get_type", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Texture_set_type = find("whiteout_m2_M2Texture_set_type", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_INT));
-    public static final MethodHandle whiteout_m2_M2Texture_get_flags = find("whiteout_m2_M2Texture_get_flags", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Texture_set_flags = find("whiteout_m2_M2Texture_set_flags", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_INT));
-    public static final MethodHandle whiteout_m2_M2Texture_get_filename = find("whiteout_m2_M2Texture_get_filename", FunctionDescriptor.of(CSTRING_LAYOUT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Texture_set_filename = find("whiteout_m2_M2Texture_set_filename", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
+    public static final MethodHandle whiteout_m2_M2Texture_new = NativeHandles0.whiteout_m2_M2Texture_new;
+    public static final MethodHandle whiteout_m2_M2Texture_delete = NativeHandles0.whiteout_m2_M2Texture_delete;
 
     // -- M2Material --
-    public static final MethodHandle whiteout_m2_M2Material_new = find(
-        "whiteout_m2_M2Material_new", FunctionDescriptor.of(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Material_delete = find(
-        "whiteout_m2_M2Material_delete", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Material_get_flags = find("whiteout_m2_M2Material_get_flags", FunctionDescriptor.of(ValueLayout.JAVA_SHORT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Material_set_flags = find("whiteout_m2_M2Material_set_flags", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_SHORT));
-    public static final MethodHandle whiteout_m2_M2Material_get_blendingMode = find("whiteout_m2_M2Material_get_blendingMode", FunctionDescriptor.of(ValueLayout.JAVA_SHORT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Material_set_blendingMode = find("whiteout_m2_M2Material_set_blendingMode", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_SHORT));
+    public static final MethodHandle whiteout_m2_M2Material_new = NativeHandles0.whiteout_m2_M2Material_new;
+    public static final MethodHandle whiteout_m2_M2Material_delete = NativeHandles0.whiteout_m2_M2Material_delete;
 
     // -- M2TextureWeight --
-    public static final MethodHandle whiteout_m2_M2TextureWeight_new = find(
-        "whiteout_m2_M2TextureWeight_new", FunctionDescriptor.of(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2TextureWeight_delete = find(
-        "whiteout_m2_M2TextureWeight_delete", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2TextureWeight_get_weight = find("whiteout_m2_M2TextureWeight_get_weight", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2TextureWeight_set_weight = find("whiteout_m2_M2TextureWeight_set_weight", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
+    public static final MethodHandle whiteout_m2_M2TextureWeight_new = NativeHandles0.whiteout_m2_M2TextureWeight_new;
+    public static final MethodHandle whiteout_m2_M2TextureWeight_delete = NativeHandles0.whiteout_m2_M2TextureWeight_delete;
 
     // -- M2TextureTransform --
-    public static final MethodHandle whiteout_m2_M2TextureTransform_new = find(
-        "whiteout_m2_M2TextureTransform_new", FunctionDescriptor.of(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2TextureTransform_delete = find(
-        "whiteout_m2_M2TextureTransform_delete", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2TextureTransform_get_translation = find("whiteout_m2_M2TextureTransform_get_translation", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2TextureTransform_set_translation = find("whiteout_m2_M2TextureTransform_set_translation", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2TextureTransform_get_rotation = find("whiteout_m2_M2TextureTransform_get_rotation", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2TextureTransform_set_rotation = find("whiteout_m2_M2TextureTransform_set_rotation", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2TextureTransform_get_scaling = find("whiteout_m2_M2TextureTransform_get_scaling", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2TextureTransform_set_scaling = find("whiteout_m2_M2TextureTransform_set_scaling", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
+    public static final MethodHandle whiteout_m2_M2TextureTransform_new = NativeHandles0.whiteout_m2_M2TextureTransform_new;
+    public static final MethodHandle whiteout_m2_M2TextureTransform_delete = NativeHandles0.whiteout_m2_M2TextureTransform_delete;
 
     // -- M2ColorAnimation --
-    public static final MethodHandle whiteout_m2_M2ColorAnimation_new = find(
-        "whiteout_m2_M2ColorAnimation_new", FunctionDescriptor.of(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2ColorAnimation_delete = find(
-        "whiteout_m2_M2ColorAnimation_delete", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2ColorAnimation_get_color = find("whiteout_m2_M2ColorAnimation_get_color", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2ColorAnimation_set_color = find("whiteout_m2_M2ColorAnimation_set_color", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2ColorAnimation_get_alpha = find("whiteout_m2_M2ColorAnimation_get_alpha", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2ColorAnimation_set_alpha = find("whiteout_m2_M2ColorAnimation_set_alpha", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
+    public static final MethodHandle whiteout_m2_M2ColorAnimation_new = NativeHandles0.whiteout_m2_M2ColorAnimation_new;
+    public static final MethodHandle whiteout_m2_M2ColorAnimation_delete = NativeHandles0.whiteout_m2_M2ColorAnimation_delete;
 
     // -- M2Light --
-    public static final MethodHandle whiteout_m2_M2Light_new = find(
-        "whiteout_m2_M2Light_new", FunctionDescriptor.of(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Light_delete = find(
-        "whiteout_m2_M2Light_delete", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Light_get_type = find("whiteout_m2_M2Light_get_type", FunctionDescriptor.of(ValueLayout.JAVA_SHORT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Light_set_type = find("whiteout_m2_M2Light_set_type", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_SHORT));
-    public static final MethodHandle whiteout_m2_M2Light_get_boneId = find("whiteout_m2_M2Light_get_boneId", FunctionDescriptor.of(ValueLayout.JAVA_SHORT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Light_set_boneId = find("whiteout_m2_M2Light_set_boneId", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_SHORT));
-    public static final MethodHandle whiteout_m2_M2Light_get_position = find("whiteout_m2_M2Light_get_position", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Light_set_position = find("whiteout_m2_M2Light_set_position", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Light_get_ambientColor = find("whiteout_m2_M2Light_get_ambientColor", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Light_set_ambientColor = find("whiteout_m2_M2Light_set_ambientColor", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Light_get_ambientIntensity = find("whiteout_m2_M2Light_get_ambientIntensity", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Light_set_ambientIntensity = find("whiteout_m2_M2Light_set_ambientIntensity", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Light_get_diffuseColor = find("whiteout_m2_M2Light_get_diffuseColor", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Light_set_diffuseColor = find("whiteout_m2_M2Light_set_diffuseColor", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Light_get_diffuseIntensity = find("whiteout_m2_M2Light_get_diffuseIntensity", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Light_set_diffuseIntensity = find("whiteout_m2_M2Light_set_diffuseIntensity", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Light_get_attenuationStart = find("whiteout_m2_M2Light_get_attenuationStart", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Light_set_attenuationStart = find("whiteout_m2_M2Light_set_attenuationStart", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Light_get_attenuationEnd = find("whiteout_m2_M2Light_get_attenuationEnd", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Light_set_attenuationEnd = find("whiteout_m2_M2Light_set_attenuationEnd", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Light_get_visibility = find("whiteout_m2_M2Light_get_visibility", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Light_set_visibility = find("whiteout_m2_M2Light_set_visibility", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
+    public static final MethodHandle whiteout_m2_M2Light_new = NativeHandles0.whiteout_m2_M2Light_new;
+    public static final MethodHandle whiteout_m2_M2Light_delete = NativeHandles0.whiteout_m2_M2Light_delete;
 
     // -- M2CameraSpline --
-    public static final MethodHandle whiteout_m2_M2CameraSpline_new = find(
-        "whiteout_m2_M2CameraSpline_new", FunctionDescriptor.of(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2CameraSpline_delete = find(
-        "whiteout_m2_M2CameraSpline_delete", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2CameraSpline_get_value = find("whiteout_m2_M2CameraSpline_get_value", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2CameraSpline_set_value = find("whiteout_m2_M2CameraSpline_set_value", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2CameraSpline_get_inTangent = find("whiteout_m2_M2CameraSpline_get_inTangent", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2CameraSpline_set_inTangent = find("whiteout_m2_M2CameraSpline_set_inTangent", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2CameraSpline_get_outTangent = find("whiteout_m2_M2CameraSpline_get_outTangent", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2CameraSpline_set_outTangent = find("whiteout_m2_M2CameraSpline_set_outTangent", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
+    public static final MethodHandle whiteout_m2_M2CameraSpline_new = NativeHandles0.whiteout_m2_M2CameraSpline_new;
+    public static final MethodHandle whiteout_m2_M2CameraSpline_delete = NativeHandles0.whiteout_m2_M2CameraSpline_delete;
 
     // -- M2Camera --
-    public static final MethodHandle whiteout_m2_M2Camera_new = find(
-        "whiteout_m2_M2Camera_new", FunctionDescriptor.of(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Camera_delete = find(
-        "whiteout_m2_M2Camera_delete", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Camera_get_type = find("whiteout_m2_M2Camera_get_type", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Camera_set_type = find("whiteout_m2_M2Camera_set_type", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_INT));
-    public static final MethodHandle whiteout_m2_M2Camera_get_fieldOfView = find("whiteout_m2_M2Camera_get_fieldOfView", FunctionDescriptor.of(ValueLayout.JAVA_FLOAT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Camera_set_fieldOfView = find("whiteout_m2_M2Camera_set_fieldOfView", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_FLOAT));
-    public static final MethodHandle whiteout_m2_M2Camera_get_farClip = find("whiteout_m2_M2Camera_get_farClip", FunctionDescriptor.of(ValueLayout.JAVA_FLOAT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Camera_set_farClip = find("whiteout_m2_M2Camera_set_farClip", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_FLOAT));
-    public static final MethodHandle whiteout_m2_M2Camera_get_nearClip = find("whiteout_m2_M2Camera_get_nearClip", FunctionDescriptor.of(ValueLayout.JAVA_FLOAT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Camera_set_nearClip = find("whiteout_m2_M2Camera_set_nearClip", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_FLOAT));
-    public static final MethodHandle whiteout_m2_M2Camera_get_positions = find("whiteout_m2_M2Camera_get_positions", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Camera_set_positions = find("whiteout_m2_M2Camera_set_positions", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Camera_get_positionBase = find("whiteout_m2_M2Camera_get_positionBase", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Camera_set_positionBase = find("whiteout_m2_M2Camera_set_positionBase", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Camera_get_targetPositions = find("whiteout_m2_M2Camera_get_targetPositions", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Camera_set_targetPositions = find("whiteout_m2_M2Camera_set_targetPositions", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Camera_get_targetPositionBase = find("whiteout_m2_M2Camera_get_targetPositionBase", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Camera_set_targetPositionBase = find("whiteout_m2_M2Camera_set_targetPositionBase", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Camera_get_roll = find("whiteout_m2_M2Camera_get_roll", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Camera_set_roll = find("whiteout_m2_M2Camera_set_roll", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Camera_get_fieldOfViewTrack = find("whiteout_m2_M2Camera_get_fieldOfViewTrack", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Camera_set_fieldOfViewTrack = find("whiteout_m2_M2Camera_set_fieldOfViewTrack", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
+    public static final MethodHandle whiteout_m2_M2Camera_new = NativeHandles0.whiteout_m2_M2Camera_new;
+    public static final MethodHandle whiteout_m2_M2Camera_delete = NativeHandles0.whiteout_m2_M2Camera_delete;
 
     // -- M2Attachment --
-    public static final MethodHandle whiteout_m2_M2Attachment_new = find(
-        "whiteout_m2_M2Attachment_new", FunctionDescriptor.of(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Attachment_delete = find(
-        "whiteout_m2_M2Attachment_delete", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Attachment_get_id = find("whiteout_m2_M2Attachment_get_id", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Attachment_set_id = find("whiteout_m2_M2Attachment_set_id", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_INT));
-    public static final MethodHandle whiteout_m2_M2Attachment_get_boneId = find("whiteout_m2_M2Attachment_get_boneId", FunctionDescriptor.of(ValueLayout.JAVA_SHORT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Attachment_set_boneId = find("whiteout_m2_M2Attachment_set_boneId", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_SHORT));
-    public static final MethodHandle whiteout_m2_M2Attachment_get_unknown = find("whiteout_m2_M2Attachment_get_unknown", FunctionDescriptor.of(ValueLayout.JAVA_SHORT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Attachment_set_unknown = find("whiteout_m2_M2Attachment_set_unknown", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_SHORT));
-    public static final MethodHandle whiteout_m2_M2Attachment_get_position = find("whiteout_m2_M2Attachment_get_position", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Attachment_set_position = find("whiteout_m2_M2Attachment_set_position", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Attachment_get_animate = find("whiteout_m2_M2Attachment_get_animate", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Attachment_set_animate = find("whiteout_m2_M2Attachment_set_animate", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
+    public static final MethodHandle whiteout_m2_M2Attachment_new = NativeHandles0.whiteout_m2_M2Attachment_new;
+    public static final MethodHandle whiteout_m2_M2Attachment_delete = NativeHandles0.whiteout_m2_M2Attachment_delete;
 
     // -- M2RibbonEmitter --
-    public static final MethodHandle whiteout_m2_M2RibbonEmitter_new = find(
-        "whiteout_m2_M2RibbonEmitter_new", FunctionDescriptor.of(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2RibbonEmitter_delete = find(
-        "whiteout_m2_M2RibbonEmitter_delete", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2RibbonEmitter_get_ribbonId = find("whiteout_m2_M2RibbonEmitter_get_ribbonId", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2RibbonEmitter_set_ribbonId = find("whiteout_m2_M2RibbonEmitter_set_ribbonId", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_INT));
-    public static final MethodHandle whiteout_m2_M2RibbonEmitter_get_boneId = find("whiteout_m2_M2RibbonEmitter_get_boneId", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2RibbonEmitter_set_boneId = find("whiteout_m2_M2RibbonEmitter_set_boneId", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_INT));
-    public static final MethodHandle whiteout_m2_M2RibbonEmitter_get_position = find("whiteout_m2_M2RibbonEmitter_get_position", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2RibbonEmitter_set_position = find("whiteout_m2_M2RibbonEmitter_set_position", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2RibbonEmitter_get_textureIndices_count = find("whiteout_m2_M2RibbonEmitter_get_textureIndices_count", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2RibbonEmitter_resize_textureIndices = find("whiteout_m2_M2RibbonEmitter_resize_textureIndices", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2RibbonEmitter_get_textureIndices_data = find("whiteout_m2_M2RibbonEmitter_get_textureIndices_data", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2RibbonEmitter_assign_textureIndices = find("whiteout_m2_M2RibbonEmitter_assign_textureIndices", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2RibbonEmitter_get_materialIndices_count = find("whiteout_m2_M2RibbonEmitter_get_materialIndices_count", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2RibbonEmitter_resize_materialIndices = find("whiteout_m2_M2RibbonEmitter_resize_materialIndices", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2RibbonEmitter_get_materialIndices_data = find("whiteout_m2_M2RibbonEmitter_get_materialIndices_data", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2RibbonEmitter_assign_materialIndices = find("whiteout_m2_M2RibbonEmitter_assign_materialIndices", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2RibbonEmitter_get_colorTrack = find("whiteout_m2_M2RibbonEmitter_get_colorTrack", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2RibbonEmitter_set_colorTrack = find("whiteout_m2_M2RibbonEmitter_set_colorTrack", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2RibbonEmitter_get_alphaTrack = find("whiteout_m2_M2RibbonEmitter_get_alphaTrack", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2RibbonEmitter_set_alphaTrack = find("whiteout_m2_M2RibbonEmitter_set_alphaTrack", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2RibbonEmitter_get_heightAbove = find("whiteout_m2_M2RibbonEmitter_get_heightAbove", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2RibbonEmitter_set_heightAbove = find("whiteout_m2_M2RibbonEmitter_set_heightAbove", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2RibbonEmitter_get_heightBelow = find("whiteout_m2_M2RibbonEmitter_get_heightBelow", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2RibbonEmitter_set_heightBelow = find("whiteout_m2_M2RibbonEmitter_set_heightBelow", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2RibbonEmitter_get_edgesPerSecond = find("whiteout_m2_M2RibbonEmitter_get_edgesPerSecond", FunctionDescriptor.of(ValueLayout.JAVA_FLOAT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2RibbonEmitter_set_edgesPerSecond = find("whiteout_m2_M2RibbonEmitter_set_edgesPerSecond", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_FLOAT));
-    public static final MethodHandle whiteout_m2_M2RibbonEmitter_get_edgeLifetime = find("whiteout_m2_M2RibbonEmitter_get_edgeLifetime", FunctionDescriptor.of(ValueLayout.JAVA_FLOAT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2RibbonEmitter_set_edgeLifetime = find("whiteout_m2_M2RibbonEmitter_set_edgeLifetime", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_FLOAT));
-    public static final MethodHandle whiteout_m2_M2RibbonEmitter_get_gravity = find("whiteout_m2_M2RibbonEmitter_get_gravity", FunctionDescriptor.of(ValueLayout.JAVA_FLOAT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2RibbonEmitter_set_gravity = find("whiteout_m2_M2RibbonEmitter_set_gravity", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_FLOAT));
-    public static final MethodHandle whiteout_m2_M2RibbonEmitter_get_textureRows = find("whiteout_m2_M2RibbonEmitter_get_textureRows", FunctionDescriptor.of(ValueLayout.JAVA_SHORT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2RibbonEmitter_set_textureRows = find("whiteout_m2_M2RibbonEmitter_set_textureRows", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_SHORT));
-    public static final MethodHandle whiteout_m2_M2RibbonEmitter_get_textureCols = find("whiteout_m2_M2RibbonEmitter_get_textureCols", FunctionDescriptor.of(ValueLayout.JAVA_SHORT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2RibbonEmitter_set_textureCols = find("whiteout_m2_M2RibbonEmitter_set_textureCols", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_SHORT));
-    public static final MethodHandle whiteout_m2_M2RibbonEmitter_get_texSlot = find("whiteout_m2_M2RibbonEmitter_get_texSlot", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2RibbonEmitter_set_texSlot = find("whiteout_m2_M2RibbonEmitter_set_texSlot", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2RibbonEmitter_get_visibility = find("whiteout_m2_M2RibbonEmitter_get_visibility", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2RibbonEmitter_set_visibility = find("whiteout_m2_M2RibbonEmitter_set_visibility", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2RibbonEmitter_get_priorityPlane = find("whiteout_m2_M2RibbonEmitter_get_priorityPlane", FunctionDescriptor.of(ValueLayout.JAVA_SHORT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2RibbonEmitter_set_priorityPlane = find("whiteout_m2_M2RibbonEmitter_set_priorityPlane", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_SHORT));
-    public static final MethodHandle whiteout_m2_M2RibbonEmitter_get_ribbonColorIndex = find("whiteout_m2_M2RibbonEmitter_get_ribbonColorIndex", FunctionDescriptor.of(ValueLayout.JAVA_BYTE, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2RibbonEmitter_set_ribbonColorIndex = find("whiteout_m2_M2RibbonEmitter_set_ribbonColorIndex", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_BYTE));
-    public static final MethodHandle whiteout_m2_M2RibbonEmitter_get_textureTransformIndex = find("whiteout_m2_M2RibbonEmitter_get_textureTransformIndex", FunctionDescriptor.of(ValueLayout.JAVA_BYTE, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2RibbonEmitter_set_textureTransformIndex = find("whiteout_m2_M2RibbonEmitter_set_textureTransformIndex", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_BYTE));
+    public static final MethodHandle whiteout_m2_M2RibbonEmitter_new = NativeHandles0.whiteout_m2_M2RibbonEmitter_new;
+    public static final MethodHandle whiteout_m2_M2RibbonEmitter_delete = NativeHandles0.whiteout_m2_M2RibbonEmitter_delete;
 
     // -- M2Box --
-    public static final MethodHandle whiteout_m2_M2Box_new = find(
-        "whiteout_m2_M2Box_new", FunctionDescriptor.of(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Box_delete = find(
-        "whiteout_m2_M2Box_delete", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Box_get_minimum = find("whiteout_m2_M2Box_get_minimum", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Box_set_minimum = find("whiteout_m2_M2Box_set_minimum", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Box_get_maximum = find("whiteout_m2_M2Box_get_maximum", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Box_set_maximum = find("whiteout_m2_M2Box_set_maximum", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
+    public static final MethodHandle whiteout_m2_M2Box_new = NativeHandles0.whiteout_m2_M2Box_new;
+    public static final MethodHandle whiteout_m2_M2Box_delete = NativeHandles0.whiteout_m2_M2Box_delete;
 
     // -- M2ParticleEmitter --
-    public static final MethodHandle whiteout_m2_M2ParticleEmitter_new = find(
-        "whiteout_m2_M2ParticleEmitter_new", FunctionDescriptor.of(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2ParticleEmitter_delete = find(
-        "whiteout_m2_M2ParticleEmitter_delete", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2ParticleEmitter_get_particleId = find("whiteout_m2_M2ParticleEmitter_get_particleId", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2ParticleEmitter_set_particleId = find("whiteout_m2_M2ParticleEmitter_set_particleId", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_INT));
-    public static final MethodHandle whiteout_m2_M2ParticleEmitter_get_flags = find("whiteout_m2_M2ParticleEmitter_get_flags", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2ParticleEmitter_set_flags = find("whiteout_m2_M2ParticleEmitter_set_flags", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_INT));
-    public static final MethodHandle whiteout_m2_M2ParticleEmitter_get_position = find("whiteout_m2_M2ParticleEmitter_get_position", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2ParticleEmitter_set_position = find("whiteout_m2_M2ParticleEmitter_set_position", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2ParticleEmitter_get_boneId = find("whiteout_m2_M2ParticleEmitter_get_boneId", FunctionDescriptor.of(ValueLayout.JAVA_SHORT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2ParticleEmitter_set_boneId = find("whiteout_m2_M2ParticleEmitter_set_boneId", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_SHORT));
-    public static final MethodHandle whiteout_m2_M2ParticleEmitter_get_particleModelFilename = find("whiteout_m2_M2ParticleEmitter_get_particleModelFilename", FunctionDescriptor.of(CSTRING_LAYOUT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2ParticleEmitter_set_particleModelFilename = find("whiteout_m2_M2ParticleEmitter_set_particleModelFilename", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2ParticleEmitter_get_childEmittersModelFilename = find("whiteout_m2_M2ParticleEmitter_get_childEmittersModelFilename", FunctionDescriptor.of(CSTRING_LAYOUT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2ParticleEmitter_set_childEmittersModelFilename = find("whiteout_m2_M2ParticleEmitter_set_childEmittersModelFilename", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2ParticleEmitter_get_blendingType = find("whiteout_m2_M2ParticleEmitter_get_blendingType", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2ParticleEmitter_set_blendingType = find("whiteout_m2_M2ParticleEmitter_set_blendingType", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_INT));
-    public static final MethodHandle whiteout_m2_M2ParticleEmitter_get_emitterType = find("whiteout_m2_M2ParticleEmitter_get_emitterType", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2ParticleEmitter_set_emitterType = find("whiteout_m2_M2ParticleEmitter_set_emitterType", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_INT));
-    public static final MethodHandle whiteout_m2_M2ParticleEmitter_get_particleColorIndex = find("whiteout_m2_M2ParticleEmitter_get_particleColorIndex", FunctionDescriptor.of(ValueLayout.JAVA_SHORT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2ParticleEmitter_set_particleColorIndex = find("whiteout_m2_M2ParticleEmitter_set_particleColorIndex", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_SHORT));
-    public static final MethodHandle whiteout_m2_M2ParticleEmitter_get_particleType = find("whiteout_m2_M2ParticleEmitter_get_particleType", FunctionDescriptor.of(ValueLayout.JAVA_BYTE, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2ParticleEmitter_set_particleType = find("whiteout_m2_M2ParticleEmitter_set_particleType", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_BYTE));
-    public static final MethodHandle whiteout_m2_M2ParticleEmitter_get_headOrTail = find("whiteout_m2_M2ParticleEmitter_get_headOrTail", FunctionDescriptor.of(ValueLayout.JAVA_BYTE, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2ParticleEmitter_set_headOrTail = find("whiteout_m2_M2ParticleEmitter_set_headOrTail", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_BYTE));
-    public static final MethodHandle whiteout_m2_M2ParticleEmitter_get_textureTilerotation = find("whiteout_m2_M2ParticleEmitter_get_textureTilerotation", FunctionDescriptor.of(ValueLayout.JAVA_SHORT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2ParticleEmitter_set_textureTilerotation = find("whiteout_m2_M2ParticleEmitter_set_textureTilerotation", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_SHORT));
-    public static final MethodHandle whiteout_m2_M2ParticleEmitter_get_rows = find("whiteout_m2_M2ParticleEmitter_get_rows", FunctionDescriptor.of(ValueLayout.JAVA_SHORT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2ParticleEmitter_set_rows = find("whiteout_m2_M2ParticleEmitter_set_rows", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_SHORT));
-    public static final MethodHandle whiteout_m2_M2ParticleEmitter_get_columns = find("whiteout_m2_M2ParticleEmitter_get_columns", FunctionDescriptor.of(ValueLayout.JAVA_SHORT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2ParticleEmitter_set_columns = find("whiteout_m2_M2ParticleEmitter_set_columns", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_SHORT));
-    public static final MethodHandle whiteout_m2_M2ParticleEmitter_get_emissionSpeed = find("whiteout_m2_M2ParticleEmitter_get_emissionSpeed", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2ParticleEmitter_set_emissionSpeed = find("whiteout_m2_M2ParticleEmitter_set_emissionSpeed", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2ParticleEmitter_get_speedVariation = find("whiteout_m2_M2ParticleEmitter_get_speedVariation", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2ParticleEmitter_set_speedVariation = find("whiteout_m2_M2ParticleEmitter_set_speedVariation", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2ParticleEmitter_get_verticalRange = find("whiteout_m2_M2ParticleEmitter_get_verticalRange", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2ParticleEmitter_set_verticalRange = find("whiteout_m2_M2ParticleEmitter_set_verticalRange", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2ParticleEmitter_get_horizontalRange = find("whiteout_m2_M2ParticleEmitter_get_horizontalRange", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2ParticleEmitter_set_horizontalRange = find("whiteout_m2_M2ParticleEmitter_set_horizontalRange", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2ParticleEmitter_get_gravity = find("whiteout_m2_M2ParticleEmitter_get_gravity", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2ParticleEmitter_set_gravity = find("whiteout_m2_M2ParticleEmitter_set_gravity", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2ParticleEmitter_get_lifespan = find("whiteout_m2_M2ParticleEmitter_get_lifespan", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2ParticleEmitter_set_lifespan = find("whiteout_m2_M2ParticleEmitter_set_lifespan", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2ParticleEmitter_get_lifespanVariation = find("whiteout_m2_M2ParticleEmitter_get_lifespanVariation", FunctionDescriptor.of(ValueLayout.JAVA_FLOAT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2ParticleEmitter_set_lifespanVariation = find("whiteout_m2_M2ParticleEmitter_set_lifespanVariation", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_FLOAT));
-    public static final MethodHandle whiteout_m2_M2ParticleEmitter_get_emissionRate = find("whiteout_m2_M2ParticleEmitter_get_emissionRate", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2ParticleEmitter_set_emissionRate = find("whiteout_m2_M2ParticleEmitter_set_emissionRate", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2ParticleEmitter_get_emissionRateVariation = find("whiteout_m2_M2ParticleEmitter_get_emissionRateVariation", FunctionDescriptor.of(ValueLayout.JAVA_FLOAT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2ParticleEmitter_set_emissionRateVariation = find("whiteout_m2_M2ParticleEmitter_set_emissionRateVariation", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_FLOAT));
-    public static final MethodHandle whiteout_m2_M2ParticleEmitter_get_emissionAreaWidth = find("whiteout_m2_M2ParticleEmitter_get_emissionAreaWidth", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2ParticleEmitter_set_emissionAreaWidth = find("whiteout_m2_M2ParticleEmitter_set_emissionAreaWidth", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2ParticleEmitter_get_emissionAreaLength = find("whiteout_m2_M2ParticleEmitter_get_emissionAreaLength", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2ParticleEmitter_set_emissionAreaLength = find("whiteout_m2_M2ParticleEmitter_set_emissionAreaLength", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2ParticleEmitter_get_zSource = find("whiteout_m2_M2ParticleEmitter_get_zSource", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2ParticleEmitter_set_zSource = find("whiteout_m2_M2ParticleEmitter_set_zSource", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2ParticleEmitter_get_colorTrack = find("whiteout_m2_M2ParticleEmitter_get_colorTrack", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2ParticleEmitter_set_colorTrack = find("whiteout_m2_M2ParticleEmitter_set_colorTrack", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2ParticleEmitter_get_scaleTrack = find("whiteout_m2_M2ParticleEmitter_get_scaleTrack", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2ParticleEmitter_set_scaleTrack = find("whiteout_m2_M2ParticleEmitter_set_scaleTrack", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2ParticleEmitter_get_scaleVary = find("whiteout_m2_M2ParticleEmitter_get_scaleVary", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2ParticleEmitter_set_scaleVary = find("whiteout_m2_M2ParticleEmitter_set_scaleVary", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2ParticleEmitter_get_tailLength = find("whiteout_m2_M2ParticleEmitter_get_tailLength", FunctionDescriptor.of(ValueLayout.JAVA_FLOAT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2ParticleEmitter_set_tailLength = find("whiteout_m2_M2ParticleEmitter_set_tailLength", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_FLOAT));
-    public static final MethodHandle whiteout_m2_M2ParticleEmitter_get_twinkleSpeed = find("whiteout_m2_M2ParticleEmitter_get_twinkleSpeed", FunctionDescriptor.of(ValueLayout.JAVA_FLOAT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2ParticleEmitter_set_twinkleSpeed = find("whiteout_m2_M2ParticleEmitter_set_twinkleSpeed", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_FLOAT));
-    public static final MethodHandle whiteout_m2_M2ParticleEmitter_get_twinklePercent = find("whiteout_m2_M2ParticleEmitter_get_twinklePercent", FunctionDescriptor.of(ValueLayout.JAVA_FLOAT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2ParticleEmitter_set_twinklePercent = find("whiteout_m2_M2ParticleEmitter_set_twinklePercent", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_FLOAT));
-    public static final MethodHandle whiteout_m2_M2ParticleEmitter_get_twinkleScale = find("whiteout_m2_M2ParticleEmitter_get_twinkleScale", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2ParticleEmitter_set_twinkleScale = find("whiteout_m2_M2ParticleEmitter_set_twinkleScale", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2ParticleEmitter_get_inheritVelocityScale = find("whiteout_m2_M2ParticleEmitter_get_inheritVelocityScale", FunctionDescriptor.of(ValueLayout.JAVA_FLOAT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2ParticleEmitter_set_inheritVelocityScale = find("whiteout_m2_M2ParticleEmitter_set_inheritVelocityScale", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_FLOAT));
-    public static final MethodHandle whiteout_m2_M2ParticleEmitter_get_drag = find("whiteout_m2_M2ParticleEmitter_get_drag", FunctionDescriptor.of(ValueLayout.JAVA_FLOAT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2ParticleEmitter_set_drag = find("whiteout_m2_M2ParticleEmitter_set_drag", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_FLOAT));
-    public static final MethodHandle whiteout_m2_M2ParticleEmitter_get_baseSpin = find("whiteout_m2_M2ParticleEmitter_get_baseSpin", FunctionDescriptor.of(ValueLayout.JAVA_FLOAT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2ParticleEmitter_set_baseSpin = find("whiteout_m2_M2ParticleEmitter_set_baseSpin", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_FLOAT));
-    public static final MethodHandle whiteout_m2_M2ParticleEmitter_get_baseSpinVariation = find("whiteout_m2_M2ParticleEmitter_get_baseSpinVariation", FunctionDescriptor.of(ValueLayout.JAVA_FLOAT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2ParticleEmitter_set_baseSpinVariation = find("whiteout_m2_M2ParticleEmitter_set_baseSpinVariation", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_FLOAT));
-    public static final MethodHandle whiteout_m2_M2ParticleEmitter_get_spinSpeed = find("whiteout_m2_M2ParticleEmitter_get_spinSpeed", FunctionDescriptor.of(ValueLayout.JAVA_FLOAT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2ParticleEmitter_set_spinSpeed = find("whiteout_m2_M2ParticleEmitter_set_spinSpeed", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_FLOAT));
-    public static final MethodHandle whiteout_m2_M2ParticleEmitter_get_spinSpeedVariation = find("whiteout_m2_M2ParticleEmitter_get_spinSpeedVariation", FunctionDescriptor.of(ValueLayout.JAVA_FLOAT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2ParticleEmitter_set_spinSpeedVariation = find("whiteout_m2_M2ParticleEmitter_set_spinSpeedVariation", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_FLOAT));
-    public static final MethodHandle whiteout_m2_M2ParticleEmitter_get_tumble = find("whiteout_m2_M2ParticleEmitter_get_tumble", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2ParticleEmitter_set_tumble = find("whiteout_m2_M2ParticleEmitter_set_tumble", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2ParticleEmitter_get_windVector = find("whiteout_m2_M2ParticleEmitter_get_windVector", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2ParticleEmitter_set_windVector = find("whiteout_m2_M2ParticleEmitter_set_windVector", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2ParticleEmitter_get_windTime = find("whiteout_m2_M2ParticleEmitter_get_windTime", FunctionDescriptor.of(ValueLayout.JAVA_FLOAT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2ParticleEmitter_set_windTime = find("whiteout_m2_M2ParticleEmitter_set_windTime", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_FLOAT));
-    public static final MethodHandle whiteout_m2_M2ParticleEmitter_get_followSpeed1 = find("whiteout_m2_M2ParticleEmitter_get_followSpeed1", FunctionDescriptor.of(ValueLayout.JAVA_FLOAT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2ParticleEmitter_set_followSpeed1 = find("whiteout_m2_M2ParticleEmitter_set_followSpeed1", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_FLOAT));
-    public static final MethodHandle whiteout_m2_M2ParticleEmitter_get_followScale1 = find("whiteout_m2_M2ParticleEmitter_get_followScale1", FunctionDescriptor.of(ValueLayout.JAVA_FLOAT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2ParticleEmitter_set_followScale1 = find("whiteout_m2_M2ParticleEmitter_set_followScale1", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_FLOAT));
-    public static final MethodHandle whiteout_m2_M2ParticleEmitter_get_followSpeed2 = find("whiteout_m2_M2ParticleEmitter_get_followSpeed2", FunctionDescriptor.of(ValueLayout.JAVA_FLOAT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2ParticleEmitter_set_followSpeed2 = find("whiteout_m2_M2ParticleEmitter_set_followSpeed2", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_FLOAT));
-    public static final MethodHandle whiteout_m2_M2ParticleEmitter_get_followScale2 = find("whiteout_m2_M2ParticleEmitter_get_followScale2", FunctionDescriptor.of(ValueLayout.JAVA_FLOAT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2ParticleEmitter_set_followScale2 = find("whiteout_m2_M2ParticleEmitter_set_followScale2", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_FLOAT));
-    public static final MethodHandle whiteout_m2_M2ParticleEmitter_get_splinePoints_count = find("whiteout_m2_M2ParticleEmitter_get_splinePoints_count", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2ParticleEmitter_resize_splinePoints = find("whiteout_m2_M2ParticleEmitter_resize_splinePoints", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2ParticleEmitter_get_splinePoints_data = find("whiteout_m2_M2ParticleEmitter_get_splinePoints_data", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2ParticleEmitter_assign_splinePoints = find("whiteout_m2_M2ParticleEmitter_assign_splinePoints", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2ParticleEmitter_get_enabledIn = find("whiteout_m2_M2ParticleEmitter_get_enabledIn", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2ParticleEmitter_set_enabledIn = find("whiteout_m2_M2ParticleEmitter_set_enabledIn", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
+    public static final MethodHandle whiteout_m2_M2ParticleEmitter_new = NativeHandles0.whiteout_m2_M2ParticleEmitter_new;
+    public static final MethodHandle whiteout_m2_M2ParticleEmitter_delete = NativeHandles0.whiteout_m2_M2ParticleEmitter_delete;
 
     // -- M2Event --
-    public static final MethodHandle whiteout_m2_M2Event_new = find(
-        "whiteout_m2_M2Event_new", FunctionDescriptor.of(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Event_delete = find(
-        "whiteout_m2_M2Event_delete", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Event_get_identifier = find("whiteout_m2_M2Event_get_identifier", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Event_set_identifier = find("whiteout_m2_M2Event_set_identifier", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_INT));
-    public static final MethodHandle whiteout_m2_M2Event_get_data = find("whiteout_m2_M2Event_get_data", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Event_set_data = find("whiteout_m2_M2Event_set_data", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_INT));
-    public static final MethodHandle whiteout_m2_M2Event_get_boneId = find("whiteout_m2_M2Event_get_boneId", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Event_set_boneId = find("whiteout_m2_M2Event_set_boneId", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_INT));
-    public static final MethodHandle whiteout_m2_M2Event_get_position = find("whiteout_m2_M2Event_get_position", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Event_set_position = find("whiteout_m2_M2Event_set_position", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Event_get_enabled = find("whiteout_m2_M2Event_get_enabled", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Event_set_enabled = find("whiteout_m2_M2Event_set_enabled", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
+    public static final MethodHandle whiteout_m2_M2Event_new = NativeHandles0.whiteout_m2_M2Event_new;
+    public static final MethodHandle whiteout_m2_M2Event_delete = NativeHandles0.whiteout_m2_M2Event_delete;
 
     // -- M2PhysicsFrame --
-    public static final MethodHandle whiteout_m2_M2PhysicsFrame_new = find(
-        "whiteout_m2_M2PhysicsFrame_new", FunctionDescriptor.of(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2PhysicsFrame_delete = find(
-        "whiteout_m2_M2PhysicsFrame_delete", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2PhysicsFrame_get_axisX = find("whiteout_m2_M2PhysicsFrame_get_axisX", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2PhysicsFrame_set_axisX = find("whiteout_m2_M2PhysicsFrame_set_axisX", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2PhysicsFrame_get_axisY = find("whiteout_m2_M2PhysicsFrame_get_axisY", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2PhysicsFrame_set_axisY = find("whiteout_m2_M2PhysicsFrame_set_axisY", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2PhysicsFrame_get_axisZ = find("whiteout_m2_M2PhysicsFrame_get_axisZ", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2PhysicsFrame_set_axisZ = find("whiteout_m2_M2PhysicsFrame_set_axisZ", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2PhysicsFrame_get_origin = find("whiteout_m2_M2PhysicsFrame_get_origin", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2PhysicsFrame_set_origin = find("whiteout_m2_M2PhysicsFrame_set_origin", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
+    public static final MethodHandle whiteout_m2_M2PhysicsFrame_new = NativeHandles0.whiteout_m2_M2PhysicsFrame_new;
+    public static final MethodHandle whiteout_m2_M2PhysicsFrame_delete = NativeHandles0.whiteout_m2_M2PhysicsFrame_delete;
 
     // -- M2PhysicsBody --
-    public static final MethodHandle whiteout_m2_M2PhysicsBody_new = find(
-        "whiteout_m2_M2PhysicsBody_new", FunctionDescriptor.of(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2PhysicsBody_delete = find(
-        "whiteout_m2_M2PhysicsBody_delete", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2PhysicsBody_get_type = find("whiteout_m2_M2PhysicsBody_get_type", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2PhysicsBody_set_type = find("whiteout_m2_M2PhysicsBody_set_type", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_INT));
-    public static final MethodHandle whiteout_m2_M2PhysicsBody_get_boneIndex = find("whiteout_m2_M2PhysicsBody_get_boneIndex", FunctionDescriptor.of(ValueLayout.JAVA_SHORT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2PhysicsBody_set_boneIndex = find("whiteout_m2_M2PhysicsBody_set_boneIndex", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_SHORT));
-    public static final MethodHandle whiteout_m2_M2PhysicsBody_get_position = find("whiteout_m2_M2PhysicsBody_get_position", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2PhysicsBody_set_position = find("whiteout_m2_M2PhysicsBody_set_position", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2PhysicsBody_get_shapeIndex = find("whiteout_m2_M2PhysicsBody_get_shapeIndex", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2PhysicsBody_set_shapeIndex = find("whiteout_m2_M2PhysicsBody_set_shapeIndex", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_INT));
-    public static final MethodHandle whiteout_m2_M2PhysicsBody_get_shapeCount = find("whiteout_m2_M2PhysicsBody_get_shapeCount", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2PhysicsBody_set_shapeCount = find("whiteout_m2_M2PhysicsBody_set_shapeCount", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_INT));
-    public static final MethodHandle whiteout_m2_M2PhysicsBody_get_gravityScale = find("whiteout_m2_M2PhysicsBody_get_gravityScale", FunctionDescriptor.of(ValueLayout.JAVA_FLOAT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2PhysicsBody_set_gravityScale = find("whiteout_m2_M2PhysicsBody_set_gravityScale", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_FLOAT));
-    public static final MethodHandle whiteout_m2_M2PhysicsBody_get_inertiaScale = find("whiteout_m2_M2PhysicsBody_get_inertiaScale", FunctionDescriptor.of(ValueLayout.JAVA_FLOAT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2PhysicsBody_set_inertiaScale = find("whiteout_m2_M2PhysicsBody_set_inertiaScale", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_FLOAT));
-    public static final MethodHandle whiteout_m2_M2PhysicsBody_get_linearDamping = find("whiteout_m2_M2PhysicsBody_get_linearDamping", FunctionDescriptor.of(ValueLayout.JAVA_FLOAT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2PhysicsBody_set_linearDamping = find("whiteout_m2_M2PhysicsBody_set_linearDamping", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_FLOAT));
-    public static final MethodHandle whiteout_m2_M2PhysicsBody_get_angularDamping = find("whiteout_m2_M2PhysicsBody_get_angularDamping", FunctionDescriptor.of(ValueLayout.JAVA_FLOAT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2PhysicsBody_set_angularDamping = find("whiteout_m2_M2PhysicsBody_set_angularDamping", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_FLOAT));
-    public static final MethodHandle whiteout_m2_M2PhysicsBody_get_followFactor = find("whiteout_m2_M2PhysicsBody_get_followFactor", FunctionDescriptor.of(ValueLayout.JAVA_FLOAT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2PhysicsBody_set_followFactor = find("whiteout_m2_M2PhysicsBody_set_followFactor", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_FLOAT));
-    public static final MethodHandle whiteout_m2_M2PhysicsBody_get_attachment = find("whiteout_m2_M2PhysicsBody_get_attachment", FunctionDescriptor.of(ValueLayout.JAVA_SHORT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2PhysicsBody_set_attachment = find("whiteout_m2_M2PhysicsBody_set_attachment", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_SHORT));
-    public static final MethodHandle whiteout_m2_M2PhysicsBody_get_padding = find("whiteout_m2_M2PhysicsBody_get_padding", FunctionDescriptor.of(ValueLayout.JAVA_SHORT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2PhysicsBody_set_padding = find("whiteout_m2_M2PhysicsBody_set_padding", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_SHORT));
+    public static final MethodHandle whiteout_m2_M2PhysicsBody_new = NativeHandles0.whiteout_m2_M2PhysicsBody_new;
+    public static final MethodHandle whiteout_m2_M2PhysicsBody_delete = NativeHandles0.whiteout_m2_M2PhysicsBody_delete;
 
     // -- M2PhysicsShape --
-    public static final MethodHandle whiteout_m2_M2PhysicsShape_new = find(
-        "whiteout_m2_M2PhysicsShape_new", FunctionDescriptor.of(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2PhysicsShape_delete = find(
-        "whiteout_m2_M2PhysicsShape_delete", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2PhysicsShape_get_shapeType = find("whiteout_m2_M2PhysicsShape_get_shapeType", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2PhysicsShape_set_shapeType = find("whiteout_m2_M2PhysicsShape_set_shapeType", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_INT));
-    public static final MethodHandle whiteout_m2_M2PhysicsShape_get_shapeIndex = find("whiteout_m2_M2PhysicsShape_get_shapeIndex", FunctionDescriptor.of(ValueLayout.JAVA_SHORT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2PhysicsShape_set_shapeIndex = find("whiteout_m2_M2PhysicsShape_set_shapeIndex", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_SHORT));
-    public static final MethodHandle whiteout_m2_M2PhysicsShape_get_gameFlags = find("whiteout_m2_M2PhysicsShape_get_gameFlags", FunctionDescriptor.of(ValueLayout.JAVA_SHORT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2PhysicsShape_set_gameFlags = find("whiteout_m2_M2PhysicsShape_set_gameFlags", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_SHORT));
-    public static final MethodHandle whiteout_m2_M2PhysicsShape_get_padding06 = find("whiteout_m2_M2PhysicsShape_get_padding06", FunctionDescriptor.of(ValueLayout.JAVA_SHORT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2PhysicsShape_set_padding06 = find("whiteout_m2_M2PhysicsShape_set_padding06", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_SHORT));
-    public static final MethodHandle whiteout_m2_M2PhysicsShape_get_friction = find("whiteout_m2_M2PhysicsShape_get_friction", FunctionDescriptor.of(ValueLayout.JAVA_FLOAT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2PhysicsShape_set_friction = find("whiteout_m2_M2PhysicsShape_set_friction", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_FLOAT));
-    public static final MethodHandle whiteout_m2_M2PhysicsShape_get_restitution = find("whiteout_m2_M2PhysicsShape_get_restitution", FunctionDescriptor.of(ValueLayout.JAVA_FLOAT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2PhysicsShape_set_restitution = find("whiteout_m2_M2PhysicsShape_set_restitution", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_FLOAT));
-    public static final MethodHandle whiteout_m2_M2PhysicsShape_get_density = find("whiteout_m2_M2PhysicsShape_get_density", FunctionDescriptor.of(ValueLayout.JAVA_FLOAT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2PhysicsShape_set_density = find("whiteout_m2_M2PhysicsShape_set_density", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_FLOAT));
-    public static final MethodHandle whiteout_m2_M2PhysicsShape_get_unused14 = find("whiteout_m2_M2PhysicsShape_get_unused14", FunctionDescriptor.of(ValueLayout.JAVA_FLOAT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2PhysicsShape_set_unused14 = find("whiteout_m2_M2PhysicsShape_set_unused14", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_FLOAT));
-    public static final MethodHandle whiteout_m2_M2PhysicsShape_get_unused18 = find("whiteout_m2_M2PhysicsShape_get_unused18", FunctionDescriptor.of(ValueLayout.JAVA_FLOAT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2PhysicsShape_set_unused18 = find("whiteout_m2_M2PhysicsShape_set_unused18", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_FLOAT));
-    public static final MethodHandle whiteout_m2_M2PhysicsShape_get_unused1c = find("whiteout_m2_M2PhysicsShape_get_unused1c", FunctionDescriptor.of(ValueLayout.JAVA_SHORT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2PhysicsShape_set_unused1c = find("whiteout_m2_M2PhysicsShape_set_unused1c", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_SHORT));
-    public static final MethodHandle whiteout_m2_M2PhysicsShape_get_padding1e = find("whiteout_m2_M2PhysicsShape_get_padding1e", FunctionDescriptor.of(ValueLayout.JAVA_SHORT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2PhysicsShape_set_padding1e = find("whiteout_m2_M2PhysicsShape_set_padding1e", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_SHORT));
+    public static final MethodHandle whiteout_m2_M2PhysicsShape_new = NativeHandles0.whiteout_m2_M2PhysicsShape_new;
+    public static final MethodHandle whiteout_m2_M2PhysicsShape_delete = NativeHandles0.whiteout_m2_M2PhysicsShape_delete;
 
     // -- M2BoxShape --
-    public static final MethodHandle whiteout_m2_M2BoxShape_new = find(
-        "whiteout_m2_M2BoxShape_new", FunctionDescriptor.of(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2BoxShape_delete = find(
-        "whiteout_m2_M2BoxShape_delete", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2BoxShape_get_frame = find("whiteout_m2_M2BoxShape_get_frame", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2BoxShape_set_frame = find("whiteout_m2_M2BoxShape_set_frame", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2BoxShape_get_halfExtents = find("whiteout_m2_M2BoxShape_get_halfExtents", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2BoxShape_set_halfExtents = find("whiteout_m2_M2BoxShape_set_halfExtents", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
+    public static final MethodHandle whiteout_m2_M2BoxShape_new = NativeHandles0.whiteout_m2_M2BoxShape_new;
+    public static final MethodHandle whiteout_m2_M2BoxShape_delete = NativeHandles0.whiteout_m2_M2BoxShape_delete;
 
     // -- M2CapsuleShape --
-    public static final MethodHandle whiteout_m2_M2CapsuleShape_new = find(
-        "whiteout_m2_M2CapsuleShape_new", FunctionDescriptor.of(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2CapsuleShape_delete = find(
-        "whiteout_m2_M2CapsuleShape_delete", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2CapsuleShape_get_localPosition1 = find("whiteout_m2_M2CapsuleShape_get_localPosition1", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2CapsuleShape_set_localPosition1 = find("whiteout_m2_M2CapsuleShape_set_localPosition1", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2CapsuleShape_get_localPosition2 = find("whiteout_m2_M2CapsuleShape_get_localPosition2", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2CapsuleShape_set_localPosition2 = find("whiteout_m2_M2CapsuleShape_set_localPosition2", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2CapsuleShape_get_radius = find("whiteout_m2_M2CapsuleShape_get_radius", FunctionDescriptor.of(ValueLayout.JAVA_FLOAT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2CapsuleShape_set_radius = find("whiteout_m2_M2CapsuleShape_set_radius", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_FLOAT));
+    public static final MethodHandle whiteout_m2_M2CapsuleShape_new = NativeHandles0.whiteout_m2_M2CapsuleShape_new;
+    public static final MethodHandle whiteout_m2_M2CapsuleShape_delete = NativeHandles0.whiteout_m2_M2CapsuleShape_delete;
 
     // -- M2SphereShape --
-    public static final MethodHandle whiteout_m2_M2SphereShape_new = find(
-        "whiteout_m2_M2SphereShape_new", FunctionDescriptor.of(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2SphereShape_delete = find(
-        "whiteout_m2_M2SphereShape_delete", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2SphereShape_get_localPosition = find("whiteout_m2_M2SphereShape_get_localPosition", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2SphereShape_set_localPosition = find("whiteout_m2_M2SphereShape_set_localPosition", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2SphereShape_get_radius = find("whiteout_m2_M2SphereShape_get_radius", FunctionDescriptor.of(ValueLayout.JAVA_FLOAT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2SphereShape_set_radius = find("whiteout_m2_M2SphereShape_set_radius", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_FLOAT));
+    public static final MethodHandle whiteout_m2_M2SphereShape_new = NativeHandles0.whiteout_m2_M2SphereShape_new;
+    public static final MethodHandle whiteout_m2_M2SphereShape_delete = NativeHandles0.whiteout_m2_M2SphereShape_delete;
 
     // -- M2PolytopeHalfEdge --
-    public static final MethodHandle whiteout_m2_M2PolytopeHalfEdge_new = find(
-        "whiteout_m2_M2PolytopeHalfEdge_new", FunctionDescriptor.of(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2PolytopeHalfEdge_delete = find(
-        "whiteout_m2_M2PolytopeHalfEdge_delete", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2PolytopeHalfEdge_get_twinOffset = find("whiteout_m2_M2PolytopeHalfEdge_get_twinOffset", FunctionDescriptor.of(ValueLayout.JAVA_BYTE, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2PolytopeHalfEdge_set_twinOffset = find("whiteout_m2_M2PolytopeHalfEdge_set_twinOffset", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_BYTE));
-    public static final MethodHandle whiteout_m2_M2PolytopeHalfEdge_get_originVertex = find("whiteout_m2_M2PolytopeHalfEdge_get_originVertex", FunctionDescriptor.of(ValueLayout.JAVA_BYTE, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2PolytopeHalfEdge_set_originVertex = find("whiteout_m2_M2PolytopeHalfEdge_set_originVertex", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_BYTE));
-    public static final MethodHandle whiteout_m2_M2PolytopeHalfEdge_get_faceIndex = find("whiteout_m2_M2PolytopeHalfEdge_get_faceIndex", FunctionDescriptor.of(ValueLayout.JAVA_BYTE, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2PolytopeHalfEdge_set_faceIndex = find("whiteout_m2_M2PolytopeHalfEdge_set_faceIndex", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_BYTE));
-    public static final MethodHandle whiteout_m2_M2PolytopeHalfEdge_get_nextEdge = find("whiteout_m2_M2PolytopeHalfEdge_get_nextEdge", FunctionDescriptor.of(ValueLayout.JAVA_BYTE, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2PolytopeHalfEdge_set_nextEdge = find("whiteout_m2_M2PolytopeHalfEdge_set_nextEdge", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_BYTE));
+    public static final MethodHandle whiteout_m2_M2PolytopeHalfEdge_new = NativeHandles0.whiteout_m2_M2PolytopeHalfEdge_new;
+    public static final MethodHandle whiteout_m2_M2PolytopeHalfEdge_delete = NativeHandles0.whiteout_m2_M2PolytopeHalfEdge_delete;
 
     // -- M2PolytopeShape --
-    public static final MethodHandle whiteout_m2_M2PolytopeShape_new = find(
-        "whiteout_m2_M2PolytopeShape_new", FunctionDescriptor.of(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2PolytopeShape_delete = find(
-        "whiteout_m2_M2PolytopeShape_delete", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2PolytopeShape_get_vertices_count = find("whiteout_m2_M2PolytopeShape_get_vertices_count", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2PolytopeShape_resize_vertices = find("whiteout_m2_M2PolytopeShape_resize_vertices", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2PolytopeShape_get_vertices_data = find("whiteout_m2_M2PolytopeShape_get_vertices_data", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2PolytopeShape_assign_vertices = find("whiteout_m2_M2PolytopeShape_assign_vertices", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2PolytopeShape_get_facePlanes_count = find("whiteout_m2_M2PolytopeShape_get_facePlanes_count", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2PolytopeShape_resize_facePlanes = find("whiteout_m2_M2PolytopeShape_resize_facePlanes", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2PolytopeShape_get_facePlanes_data = find("whiteout_m2_M2PolytopeShape_get_facePlanes_data", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2PolytopeShape_assign_facePlanes = find("whiteout_m2_M2PolytopeShape_assign_facePlanes", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2PolytopeShape_get_faceFirstEdges_count = find("whiteout_m2_M2PolytopeShape_get_faceFirstEdges_count", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2PolytopeShape_resize_faceFirstEdges = find("whiteout_m2_M2PolytopeShape_resize_faceFirstEdges", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2PolytopeShape_get_faceFirstEdges_data = find("whiteout_m2_M2PolytopeShape_get_faceFirstEdges_data", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2PolytopeShape_assign_faceFirstEdges = find("whiteout_m2_M2PolytopeShape_assign_faceFirstEdges", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2PolytopeShape_get_edges_count = find("whiteout_m2_M2PolytopeShape_get_edges_count", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2PolytopeShape_resize_edges = find("whiteout_m2_M2PolytopeShape_resize_edges", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2PolytopeShape_get_edges_at = find("whiteout_m2_M2PolytopeShape_get_edges_at", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2PolytopeShape_get_centroid = find("whiteout_m2_M2PolytopeShape_get_centroid", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2PolytopeShape_set_centroid = find("whiteout_m2_M2PolytopeShape_set_centroid", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2PolytopeShape_get_volume = find("whiteout_m2_M2PolytopeShape_get_volume", FunctionDescriptor.of(ValueLayout.JAVA_FLOAT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2PolytopeShape_set_volume = find("whiteout_m2_M2PolytopeShape_set_volume", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_FLOAT));
-    public static final MethodHandle whiteout_m2_M2PolytopeShape_get_surfaceArea = find("whiteout_m2_M2PolytopeShape_get_surfaceArea", FunctionDescriptor.of(ValueLayout.JAVA_FLOAT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2PolytopeShape_set_surfaceArea = find("whiteout_m2_M2PolytopeShape_set_surfaceArea", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_FLOAT));
-    public static final MethodHandle whiteout_m2_M2PolytopeShape_get_padding04 = find("whiteout_m2_M2PolytopeShape_get_padding04", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2PolytopeShape_set_padding04 = find("whiteout_m2_M2PolytopeShape_set_padding04", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_INT));
-    public static final MethodHandle whiteout_m2_M2PolytopeShape_get_padding14 = find("whiteout_m2_M2PolytopeShape_get_padding14", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2PolytopeShape_set_padding14 = find("whiteout_m2_M2PolytopeShape_set_padding14", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_INT));
-    public static final MethodHandle whiteout_m2_M2PolytopeShape_get_padding2c = find("whiteout_m2_M2PolytopeShape_get_padding2c", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2PolytopeShape_set_padding2c = find("whiteout_m2_M2PolytopeShape_set_padding2c", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_INT));
-    public static final MethodHandle whiteout_m2_M2PolytopeShape_get_padding4c = find("whiteout_m2_M2PolytopeShape_get_padding4c", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2PolytopeShape_set_padding4c = find("whiteout_m2_M2PolytopeShape_set_padding4c", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_INT));
+    public static final MethodHandle whiteout_m2_M2PolytopeShape_new = NativeHandles0.whiteout_m2_M2PolytopeShape_new;
+    public static final MethodHandle whiteout_m2_M2PolytopeShape_delete = NativeHandles0.whiteout_m2_M2PolytopeShape_delete;
 
     // -- M2PhysicsJoint --
-    public static final MethodHandle whiteout_m2_M2PhysicsJoint_new = find(
-        "whiteout_m2_M2PhysicsJoint_new", FunctionDescriptor.of(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2PhysicsJoint_delete = find(
-        "whiteout_m2_M2PhysicsJoint_delete", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2PhysicsJoint_get_bodyAIndex = find("whiteout_m2_M2PhysicsJoint_get_bodyAIndex", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2PhysicsJoint_set_bodyAIndex = find("whiteout_m2_M2PhysicsJoint_set_bodyAIndex", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_INT));
-    public static final MethodHandle whiteout_m2_M2PhysicsJoint_get_bodyBIndex = find("whiteout_m2_M2PhysicsJoint_get_bodyBIndex", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2PhysicsJoint_set_bodyBIndex = find("whiteout_m2_M2PhysicsJoint_set_bodyBIndex", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_INT));
-    public static final MethodHandle whiteout_m2_M2PhysicsJoint_get_padding08 = find("whiteout_m2_M2PhysicsJoint_get_padding08", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2PhysicsJoint_set_padding08 = find("whiteout_m2_M2PhysicsJoint_set_padding08", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_INT));
-    public static final MethodHandle whiteout_m2_M2PhysicsJoint_get_jointType = find("whiteout_m2_M2PhysicsJoint_get_jointType", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2PhysicsJoint_set_jointType = find("whiteout_m2_M2PhysicsJoint_set_jointType", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_INT));
-    public static final MethodHandle whiteout_m2_M2PhysicsJoint_get_jointId = find("whiteout_m2_M2PhysicsJoint_get_jointId", FunctionDescriptor.of(ValueLayout.JAVA_SHORT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2PhysicsJoint_set_jointId = find("whiteout_m2_M2PhysicsJoint_set_jointId", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_SHORT));
+    public static final MethodHandle whiteout_m2_M2PhysicsJoint_new = NativeHandles0.whiteout_m2_M2PhysicsJoint_new;
+    public static final MethodHandle whiteout_m2_M2PhysicsJoint_delete = NativeHandles0.whiteout_m2_M2PhysicsJoint_delete;
 
     // -- M2WeldJoint --
-    public static final MethodHandle whiteout_m2_M2WeldJoint_new = find(
-        "whiteout_m2_M2WeldJoint_new", FunctionDescriptor.of(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2WeldJoint_delete = find(
-        "whiteout_m2_M2WeldJoint_delete", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2WeldJoint_get_frameA = find("whiteout_m2_M2WeldJoint_get_frameA", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2WeldJoint_set_frameA = find("whiteout_m2_M2WeldJoint_set_frameA", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2WeldJoint_get_frameB = find("whiteout_m2_M2WeldJoint_get_frameB", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2WeldJoint_set_frameB = find("whiteout_m2_M2WeldJoint_set_frameB", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2WeldJoint_get_angularFrequencyHz = find("whiteout_m2_M2WeldJoint_get_angularFrequencyHz", FunctionDescriptor.of(ValueLayout.JAVA_FLOAT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2WeldJoint_set_angularFrequencyHz = find("whiteout_m2_M2WeldJoint_set_angularFrequencyHz", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_FLOAT));
-    public static final MethodHandle whiteout_m2_M2WeldJoint_get_angularDampingRatio = find("whiteout_m2_M2WeldJoint_get_angularDampingRatio", FunctionDescriptor.of(ValueLayout.JAVA_FLOAT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2WeldJoint_set_angularDampingRatio = find("whiteout_m2_M2WeldJoint_set_angularDampingRatio", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_FLOAT));
-    public static final MethodHandle whiteout_m2_M2WeldJoint_get_linearFrequencyHz = find("whiteout_m2_M2WeldJoint_get_linearFrequencyHz", FunctionDescriptor.of(ValueLayout.JAVA_FLOAT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2WeldJoint_set_linearFrequencyHz = find("whiteout_m2_M2WeldJoint_set_linearFrequencyHz", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_FLOAT));
-    public static final MethodHandle whiteout_m2_M2WeldJoint_get_linearDampingRatio = find("whiteout_m2_M2WeldJoint_get_linearDampingRatio", FunctionDescriptor.of(ValueLayout.JAVA_FLOAT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2WeldJoint_set_linearDampingRatio = find("whiteout_m2_M2WeldJoint_set_linearDampingRatio", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_FLOAT));
-    public static final MethodHandle whiteout_m2_M2WeldJoint_get_unused70 = find("whiteout_m2_M2WeldJoint_get_unused70", FunctionDescriptor.of(ValueLayout.JAVA_FLOAT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2WeldJoint_set_unused70 = find("whiteout_m2_M2WeldJoint_set_unused70", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_FLOAT));
+    public static final MethodHandle whiteout_m2_M2WeldJoint_new = NativeHandles0.whiteout_m2_M2WeldJoint_new;
+    public static final MethodHandle whiteout_m2_M2WeldJoint_delete = NativeHandles0.whiteout_m2_M2WeldJoint_delete;
 
     // -- M2SphericalJoint --
-    public static final MethodHandle whiteout_m2_M2SphericalJoint_new = find(
-        "whiteout_m2_M2SphericalJoint_new", FunctionDescriptor.of(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2SphericalJoint_delete = find(
-        "whiteout_m2_M2SphericalJoint_delete", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2SphericalJoint_get_anchorA = find("whiteout_m2_M2SphericalJoint_get_anchorA", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2SphericalJoint_set_anchorA = find("whiteout_m2_M2SphericalJoint_set_anchorA", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2SphericalJoint_get_anchorB = find("whiteout_m2_M2SphericalJoint_get_anchorB", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2SphericalJoint_set_anchorB = find("whiteout_m2_M2SphericalJoint_set_anchorB", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2SphericalJoint_get_frictionTorque = find("whiteout_m2_M2SphericalJoint_get_frictionTorque", FunctionDescriptor.of(ValueLayout.JAVA_FLOAT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2SphericalJoint_set_frictionTorque = find("whiteout_m2_M2SphericalJoint_set_frictionTorque", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_FLOAT));
+    public static final MethodHandle whiteout_m2_M2SphericalJoint_new = NativeHandles0.whiteout_m2_M2SphericalJoint_new;
+    public static final MethodHandle whiteout_m2_M2SphericalJoint_delete = NativeHandles0.whiteout_m2_M2SphericalJoint_delete;
 
     // -- M2ShoulderJoint --
-    public static final MethodHandle whiteout_m2_M2ShoulderJoint_new = find(
-        "whiteout_m2_M2ShoulderJoint_new", FunctionDescriptor.of(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2ShoulderJoint_delete = find(
-        "whiteout_m2_M2ShoulderJoint_delete", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2ShoulderJoint_get_frameA = find("whiteout_m2_M2ShoulderJoint_get_frameA", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2ShoulderJoint_set_frameA = find("whiteout_m2_M2ShoulderJoint_set_frameA", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2ShoulderJoint_get_frameB = find("whiteout_m2_M2ShoulderJoint_get_frameB", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2ShoulderJoint_set_frameB = find("whiteout_m2_M2ShoulderJoint_set_frameB", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2ShoulderJoint_get_lowerTwistAngle = find("whiteout_m2_M2ShoulderJoint_get_lowerTwistAngle", FunctionDescriptor.of(ValueLayout.JAVA_FLOAT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2ShoulderJoint_set_lowerTwistAngle = find("whiteout_m2_M2ShoulderJoint_set_lowerTwistAngle", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_FLOAT));
-    public static final MethodHandle whiteout_m2_M2ShoulderJoint_get_upperTwistAngle = find("whiteout_m2_M2ShoulderJoint_get_upperTwistAngle", FunctionDescriptor.of(ValueLayout.JAVA_FLOAT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2ShoulderJoint_set_upperTwistAngle = find("whiteout_m2_M2ShoulderJoint_set_upperTwistAngle", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_FLOAT));
-    public static final MethodHandle whiteout_m2_M2ShoulderJoint_get_coneAngle = find("whiteout_m2_M2ShoulderJoint_get_coneAngle", FunctionDescriptor.of(ValueLayout.JAVA_FLOAT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2ShoulderJoint_set_coneAngle = find("whiteout_m2_M2ShoulderJoint_set_coneAngle", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_FLOAT));
-    public static final MethodHandle whiteout_m2_M2ShoulderJoint_get_maxMotorTorque = find("whiteout_m2_M2ShoulderJoint_get_maxMotorTorque", FunctionDescriptor.of(ValueLayout.JAVA_FLOAT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2ShoulderJoint_set_maxMotorTorque = find("whiteout_m2_M2ShoulderJoint_set_maxMotorTorque", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_FLOAT));
-    public static final MethodHandle whiteout_m2_M2ShoulderJoint_get_motorMode = find("whiteout_m2_M2ShoulderJoint_get_motorMode", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2ShoulderJoint_set_motorMode = find("whiteout_m2_M2ShoulderJoint_set_motorMode", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_INT));
-    public static final MethodHandle whiteout_m2_M2ShoulderJoint_get_motorFrequencyHz = find("whiteout_m2_M2ShoulderJoint_get_motorFrequencyHz", FunctionDescriptor.of(ValueLayout.JAVA_FLOAT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2ShoulderJoint_set_motorFrequencyHz = find("whiteout_m2_M2ShoulderJoint_set_motorFrequencyHz", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_FLOAT));
-    public static final MethodHandle whiteout_m2_M2ShoulderJoint_get_motorDampingRatio = find("whiteout_m2_M2ShoulderJoint_get_motorDampingRatio", FunctionDescriptor.of(ValueLayout.JAVA_FLOAT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2ShoulderJoint_set_motorDampingRatio = find("whiteout_m2_M2ShoulderJoint_set_motorDampingRatio", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_FLOAT));
+    public static final MethodHandle whiteout_m2_M2ShoulderJoint_new = NativeHandles0.whiteout_m2_M2ShoulderJoint_new;
+    public static final MethodHandle whiteout_m2_M2ShoulderJoint_delete = NativeHandles0.whiteout_m2_M2ShoulderJoint_delete;
 
     // -- M2PrismaticJoint --
-    public static final MethodHandle whiteout_m2_M2PrismaticJoint_new = find(
-        "whiteout_m2_M2PrismaticJoint_new", FunctionDescriptor.of(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2PrismaticJoint_delete = find(
-        "whiteout_m2_M2PrismaticJoint_delete", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2PrismaticJoint_get_frameA = find("whiteout_m2_M2PrismaticJoint_get_frameA", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2PrismaticJoint_set_frameA = find("whiteout_m2_M2PrismaticJoint_set_frameA", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2PrismaticJoint_get_frameB = find("whiteout_m2_M2PrismaticJoint_get_frameB", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2PrismaticJoint_set_frameB = find("whiteout_m2_M2PrismaticJoint_set_frameB", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2PrismaticJoint_get_lowerLimit = find("whiteout_m2_M2PrismaticJoint_get_lowerLimit", FunctionDescriptor.of(ValueLayout.JAVA_FLOAT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2PrismaticJoint_set_lowerLimit = find("whiteout_m2_M2PrismaticJoint_set_lowerLimit", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_FLOAT));
-    public static final MethodHandle whiteout_m2_M2PrismaticJoint_get_upperLimit = find("whiteout_m2_M2PrismaticJoint_get_upperLimit", FunctionDescriptor.of(ValueLayout.JAVA_FLOAT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2PrismaticJoint_set_upperLimit = find("whiteout_m2_M2PrismaticJoint_set_upperLimit", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_FLOAT));
-    public static final MethodHandle whiteout_m2_M2PrismaticJoint_get_referenceTranslation = find("whiteout_m2_M2PrismaticJoint_get_referenceTranslation", FunctionDescriptor.of(ValueLayout.JAVA_FLOAT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2PrismaticJoint_set_referenceTranslation = find("whiteout_m2_M2PrismaticJoint_set_referenceTranslation", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_FLOAT));
-    public static final MethodHandle whiteout_m2_M2PrismaticJoint_get_maxMotorForce = find("whiteout_m2_M2PrismaticJoint_get_maxMotorForce", FunctionDescriptor.of(ValueLayout.JAVA_FLOAT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2PrismaticJoint_set_maxMotorForce = find("whiteout_m2_M2PrismaticJoint_set_maxMotorForce", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_FLOAT));
-    public static final MethodHandle whiteout_m2_M2PrismaticJoint_get_motorSpeed = find("whiteout_m2_M2PrismaticJoint_get_motorSpeed", FunctionDescriptor.of(ValueLayout.JAVA_FLOAT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2PrismaticJoint_set_motorSpeed = find("whiteout_m2_M2PrismaticJoint_set_motorSpeed", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_FLOAT));
-    public static final MethodHandle whiteout_m2_M2PrismaticJoint_get_motorMode = find("whiteout_m2_M2PrismaticJoint_get_motorMode", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2PrismaticJoint_set_motorMode = find("whiteout_m2_M2PrismaticJoint_set_motorMode", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_INT));
-    public static final MethodHandle whiteout_m2_M2PrismaticJoint_get_motorFrequencyHz = find("whiteout_m2_M2PrismaticJoint_get_motorFrequencyHz", FunctionDescriptor.of(ValueLayout.JAVA_FLOAT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2PrismaticJoint_set_motorFrequencyHz = find("whiteout_m2_M2PrismaticJoint_set_motorFrequencyHz", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_FLOAT));
-    public static final MethodHandle whiteout_m2_M2PrismaticJoint_get_motorDampingRatio = find("whiteout_m2_M2PrismaticJoint_get_motorDampingRatio", FunctionDescriptor.of(ValueLayout.JAVA_FLOAT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2PrismaticJoint_set_motorDampingRatio = find("whiteout_m2_M2PrismaticJoint_set_motorDampingRatio", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_FLOAT));
+    public static final MethodHandle whiteout_m2_M2PrismaticJoint_new = NativeHandles0.whiteout_m2_M2PrismaticJoint_new;
+    public static final MethodHandle whiteout_m2_M2PrismaticJoint_delete = NativeHandles0.whiteout_m2_M2PrismaticJoint_delete;
 
     // -- M2RevoluteJoint --
-    public static final MethodHandle whiteout_m2_M2RevoluteJoint_new = find(
-        "whiteout_m2_M2RevoluteJoint_new", FunctionDescriptor.of(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2RevoluteJoint_delete = find(
-        "whiteout_m2_M2RevoluteJoint_delete", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2RevoluteJoint_get_frameA = find("whiteout_m2_M2RevoluteJoint_get_frameA", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2RevoluteJoint_set_frameA = find("whiteout_m2_M2RevoluteJoint_set_frameA", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2RevoluteJoint_get_frameB = find("whiteout_m2_M2RevoluteJoint_get_frameB", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2RevoluteJoint_set_frameB = find("whiteout_m2_M2RevoluteJoint_set_frameB", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2RevoluteJoint_get_lowerAngle = find("whiteout_m2_M2RevoluteJoint_get_lowerAngle", FunctionDescriptor.of(ValueLayout.JAVA_FLOAT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2RevoluteJoint_set_lowerAngle = find("whiteout_m2_M2RevoluteJoint_set_lowerAngle", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_FLOAT));
-    public static final MethodHandle whiteout_m2_M2RevoluteJoint_get_upperAngle = find("whiteout_m2_M2RevoluteJoint_get_upperAngle", FunctionDescriptor.of(ValueLayout.JAVA_FLOAT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2RevoluteJoint_set_upperAngle = find("whiteout_m2_M2RevoluteJoint_set_upperAngle", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_FLOAT));
-    public static final MethodHandle whiteout_m2_M2RevoluteJoint_get_maxMotorTorque = find("whiteout_m2_M2RevoluteJoint_get_maxMotorTorque", FunctionDescriptor.of(ValueLayout.JAVA_FLOAT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2RevoluteJoint_set_maxMotorTorque = find("whiteout_m2_M2RevoluteJoint_set_maxMotorTorque", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_FLOAT));
-    public static final MethodHandle whiteout_m2_M2RevoluteJoint_get_motorMode = find("whiteout_m2_M2RevoluteJoint_get_motorMode", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2RevoluteJoint_set_motorMode = find("whiteout_m2_M2RevoluteJoint_set_motorMode", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_INT));
-    public static final MethodHandle whiteout_m2_M2RevoluteJoint_get_motorFrequencyHz = find("whiteout_m2_M2RevoluteJoint_get_motorFrequencyHz", FunctionDescriptor.of(ValueLayout.JAVA_FLOAT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2RevoluteJoint_set_motorFrequencyHz = find("whiteout_m2_M2RevoluteJoint_set_motorFrequencyHz", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_FLOAT));
-    public static final MethodHandle whiteout_m2_M2RevoluteJoint_get_motorDampingRatio = find("whiteout_m2_M2RevoluteJoint_get_motorDampingRatio", FunctionDescriptor.of(ValueLayout.JAVA_FLOAT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2RevoluteJoint_set_motorDampingRatio = find("whiteout_m2_M2RevoluteJoint_set_motorDampingRatio", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_FLOAT));
+    public static final MethodHandle whiteout_m2_M2RevoluteJoint_new = NativeHandles0.whiteout_m2_M2RevoluteJoint_new;
+    public static final MethodHandle whiteout_m2_M2RevoluteJoint_delete = NativeHandles0.whiteout_m2_M2RevoluteJoint_delete;
 
     // -- M2DistanceJoint --
-    public static final MethodHandle whiteout_m2_M2DistanceJoint_new = find(
-        "whiteout_m2_M2DistanceJoint_new", FunctionDescriptor.of(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2DistanceJoint_delete = find(
-        "whiteout_m2_M2DistanceJoint_delete", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2DistanceJoint_get_localAnchorA = find("whiteout_m2_M2DistanceJoint_get_localAnchorA", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2DistanceJoint_set_localAnchorA = find("whiteout_m2_M2DistanceJoint_set_localAnchorA", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2DistanceJoint_get_localAnchorB = find("whiteout_m2_M2DistanceJoint_get_localAnchorB", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2DistanceJoint_set_localAnchorB = find("whiteout_m2_M2DistanceJoint_set_localAnchorB", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2DistanceJoint_get_distance = find("whiteout_m2_M2DistanceJoint_get_distance", FunctionDescriptor.of(ValueLayout.JAVA_FLOAT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2DistanceJoint_set_distance = find("whiteout_m2_M2DistanceJoint_set_distance", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_FLOAT));
+    public static final MethodHandle whiteout_m2_M2DistanceJoint_new = NativeHandles0.whiteout_m2_M2DistanceJoint_new;
+    public static final MethodHandle whiteout_m2_M2DistanceJoint_delete = NativeHandles0.whiteout_m2_M2DistanceJoint_delete;
 
     // -- M2PhysicsTuning --
-    public static final MethodHandle whiteout_m2_M2PhysicsTuning_new = find(
-        "whiteout_m2_M2PhysicsTuning_new", FunctionDescriptor.of(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2PhysicsTuning_delete = find(
-        "whiteout_m2_M2PhysicsTuning_delete", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2PhysicsTuning_get_posMaxPush = find("whiteout_m2_M2PhysicsTuning_get_posMaxPush", FunctionDescriptor.of(ValueLayout.JAVA_FLOAT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2PhysicsTuning_set_posMaxPush = find("whiteout_m2_M2PhysicsTuning_set_posMaxPush", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_FLOAT));
-    public static final MethodHandle whiteout_m2_M2PhysicsTuning_get_posPushAmt = find("whiteout_m2_M2PhysicsTuning_get_posPushAmt", FunctionDescriptor.of(ValueLayout.JAVA_FLOAT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2PhysicsTuning_set_posPushAmt = find("whiteout_m2_M2PhysicsTuning_set_posPushAmt", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_FLOAT));
-    public static final MethodHandle whiteout_m2_M2PhysicsTuning_get_posRelaxSpeed = find("whiteout_m2_M2PhysicsTuning_get_posRelaxSpeed", FunctionDescriptor.of(ValueLayout.JAVA_FLOAT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2PhysicsTuning_set_posRelaxSpeed = find("whiteout_m2_M2PhysicsTuning_set_posRelaxSpeed", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_FLOAT));
-    public static final MethodHandle whiteout_m2_M2PhysicsTuning_get_velMaxPush = find("whiteout_m2_M2PhysicsTuning_get_velMaxPush", FunctionDescriptor.of(ValueLayout.JAVA_FLOAT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2PhysicsTuning_set_velMaxPush = find("whiteout_m2_M2PhysicsTuning_set_velMaxPush", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_FLOAT));
-    public static final MethodHandle whiteout_m2_M2PhysicsTuning_get_velSpeed = find("whiteout_m2_M2PhysicsTuning_get_velSpeed", FunctionDescriptor.of(ValueLayout.JAVA_FLOAT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2PhysicsTuning_set_velSpeed = find("whiteout_m2_M2PhysicsTuning_set_velSpeed", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_FLOAT));
-    public static final MethodHandle whiteout_m2_M2PhysicsTuning_get_minPushDist = find("whiteout_m2_M2PhysicsTuning_get_minPushDist", FunctionDescriptor.of(ValueLayout.JAVA_FLOAT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2PhysicsTuning_set_minPushDist = find("whiteout_m2_M2PhysicsTuning_set_minPushDist", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_FLOAT));
+    public static final MethodHandle whiteout_m2_M2PhysicsTuning_new = NativeHandles0.whiteout_m2_M2PhysicsTuning_new;
+    public static final MethodHandle whiteout_m2_M2PhysicsTuning_delete = NativeHandles0.whiteout_m2_M2PhysicsTuning_delete;
 
     // -- M2PhysicsAllowList --
-    public static final MethodHandle whiteout_m2_M2PhysicsAllowList_new = find(
-        "whiteout_m2_M2PhysicsAllowList_new", FunctionDescriptor.of(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2PhysicsAllowList_delete = find(
-        "whiteout_m2_M2PhysicsAllowList_delete", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2PhysicsAllowList_get_header = find("whiteout_m2_M2PhysicsAllowList_get_header", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2PhysicsAllowList_set_header = find("whiteout_m2_M2PhysicsAllowList_set_header", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_INT));
-    public static final MethodHandle whiteout_m2_M2PhysicsAllowList_get_keys_count = find("whiteout_m2_M2PhysicsAllowList_get_keys_count", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2PhysicsAllowList_resize_keys = find("whiteout_m2_M2PhysicsAllowList_resize_keys", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2PhysicsAllowList_get_keys_data = find("whiteout_m2_M2PhysicsAllowList_get_keys_data", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2PhysicsAllowList_assign_keys = find("whiteout_m2_M2PhysicsAllowList_assign_keys", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
+    public static final MethodHandle whiteout_m2_M2PhysicsAllowList_new = NativeHandles0.whiteout_m2_M2PhysicsAllowList_new;
+    public static final MethodHandle whiteout_m2_M2PhysicsAllowList_delete = NativeHandles0.whiteout_m2_M2PhysicsAllowList_delete;
 
     // -- M2PhysicsUnknownChunk --
-    public static final MethodHandle whiteout_m2_M2PhysicsUnknownChunk_new = find(
-        "whiteout_m2_M2PhysicsUnknownChunk_new", FunctionDescriptor.of(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2PhysicsUnknownChunk_delete = find(
-        "whiteout_m2_M2PhysicsUnknownChunk_delete", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2PhysicsUnknownChunk_tag_size = find("whiteout_m2_M2PhysicsUnknownChunk_tag_size", FunctionDescriptor.of(ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2PhysicsUnknownChunk_get_tag_at = find("whiteout_m2_M2PhysicsUnknownChunk_get_tag_at", FunctionDescriptor.of(ValueLayout.JAVA_BYTE, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2PhysicsUnknownChunk_set_tag_at = find("whiteout_m2_M2PhysicsUnknownChunk_set_tag_at", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG, ValueLayout.JAVA_BYTE));
-    public static final MethodHandle whiteout_m2_M2PhysicsUnknownChunk_get_data_count = find("whiteout_m2_M2PhysicsUnknownChunk_get_data_count", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2PhysicsUnknownChunk_resize_data = find("whiteout_m2_M2PhysicsUnknownChunk_resize_data", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2PhysicsUnknownChunk_get_data_data = find("whiteout_m2_M2PhysicsUnknownChunk_get_data_data", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2PhysicsUnknownChunk_assign_data = find("whiteout_m2_M2PhysicsUnknownChunk_assign_data", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
+    public static final MethodHandle whiteout_m2_M2PhysicsUnknownChunk_new = NativeHandles0.whiteout_m2_M2PhysicsUnknownChunk_new;
+    public static final MethodHandle whiteout_m2_M2PhysicsUnknownChunk_delete = NativeHandles0.whiteout_m2_M2PhysicsUnknownChunk_delete;
 
     // -- M2PhysicsData --
-    public static final MethodHandle whiteout_m2_M2PhysicsData_new = find(
-        "whiteout_m2_M2PhysicsData_new", FunctionDescriptor.of(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2PhysicsData_delete = find(
-        "whiteout_m2_M2PhysicsData_delete", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2PhysicsData_get_version = find("whiteout_m2_M2PhysicsData_get_version", FunctionDescriptor.of(ValueLayout.JAVA_SHORT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2PhysicsData_set_version = find("whiteout_m2_M2PhysicsData_set_version", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_SHORT));
-    public static final MethodHandle whiteout_m2_M2PhysicsData_get_bodies_count = find("whiteout_m2_M2PhysicsData_get_bodies_count", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2PhysicsData_resize_bodies = find("whiteout_m2_M2PhysicsData_resize_bodies", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2PhysicsData_get_bodies_at = find("whiteout_m2_M2PhysicsData_get_bodies_at", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2PhysicsData_get_shapes_count = find("whiteout_m2_M2PhysicsData_get_shapes_count", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2PhysicsData_resize_shapes = find("whiteout_m2_M2PhysicsData_resize_shapes", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2PhysicsData_get_shapes_at = find("whiteout_m2_M2PhysicsData_get_shapes_at", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2PhysicsData_get_boxShapes_count = find("whiteout_m2_M2PhysicsData_get_boxShapes_count", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2PhysicsData_resize_boxShapes = find("whiteout_m2_M2PhysicsData_resize_boxShapes", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2PhysicsData_get_boxShapes_at = find("whiteout_m2_M2PhysicsData_get_boxShapes_at", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2PhysicsData_get_capsuleShapes_count = find("whiteout_m2_M2PhysicsData_get_capsuleShapes_count", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2PhysicsData_resize_capsuleShapes = find("whiteout_m2_M2PhysicsData_resize_capsuleShapes", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2PhysicsData_get_capsuleShapes_at = find("whiteout_m2_M2PhysicsData_get_capsuleShapes_at", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2PhysicsData_get_sphereShapes_count = find("whiteout_m2_M2PhysicsData_get_sphereShapes_count", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2PhysicsData_resize_sphereShapes = find("whiteout_m2_M2PhysicsData_resize_sphereShapes", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2PhysicsData_get_sphereShapes_at = find("whiteout_m2_M2PhysicsData_get_sphereShapes_at", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2PhysicsData_get_polytopeShapes_count = find("whiteout_m2_M2PhysicsData_get_polytopeShapes_count", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2PhysicsData_resize_polytopeShapes = find("whiteout_m2_M2PhysicsData_resize_polytopeShapes", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2PhysicsData_get_polytopeShapes_at = find("whiteout_m2_M2PhysicsData_get_polytopeShapes_at", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2PhysicsData_get_joints_count = find("whiteout_m2_M2PhysicsData_get_joints_count", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2PhysicsData_resize_joints = find("whiteout_m2_M2PhysicsData_resize_joints", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2PhysicsData_get_joints_at = find("whiteout_m2_M2PhysicsData_get_joints_at", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2PhysicsData_get_weldJoints_count = find("whiteout_m2_M2PhysicsData_get_weldJoints_count", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2PhysicsData_resize_weldJoints = find("whiteout_m2_M2PhysicsData_resize_weldJoints", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2PhysicsData_get_weldJoints_at = find("whiteout_m2_M2PhysicsData_get_weldJoints_at", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2PhysicsData_get_sphericalJoints_count = find("whiteout_m2_M2PhysicsData_get_sphericalJoints_count", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2PhysicsData_resize_sphericalJoints = find("whiteout_m2_M2PhysicsData_resize_sphericalJoints", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2PhysicsData_get_sphericalJoints_at = find("whiteout_m2_M2PhysicsData_get_sphericalJoints_at", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2PhysicsData_get_shoulderJoints_count = find("whiteout_m2_M2PhysicsData_get_shoulderJoints_count", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2PhysicsData_resize_shoulderJoints = find("whiteout_m2_M2PhysicsData_resize_shoulderJoints", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2PhysicsData_get_shoulderJoints_at = find("whiteout_m2_M2PhysicsData_get_shoulderJoints_at", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2PhysicsData_get_prismaticJoints_count = find("whiteout_m2_M2PhysicsData_get_prismaticJoints_count", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2PhysicsData_resize_prismaticJoints = find("whiteout_m2_M2PhysicsData_resize_prismaticJoints", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2PhysicsData_get_prismaticJoints_at = find("whiteout_m2_M2PhysicsData_get_prismaticJoints_at", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2PhysicsData_get_revoluteJoints_count = find("whiteout_m2_M2PhysicsData_get_revoluteJoints_count", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2PhysicsData_resize_revoluteJoints = find("whiteout_m2_M2PhysicsData_resize_revoluteJoints", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2PhysicsData_get_revoluteJoints_at = find("whiteout_m2_M2PhysicsData_get_revoluteJoints_at", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2PhysicsData_get_distanceJoints_count = find("whiteout_m2_M2PhysicsData_get_distanceJoints_count", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2PhysicsData_resize_distanceJoints = find("whiteout_m2_M2PhysicsData_resize_distanceJoints", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2PhysicsData_get_distanceJoints_at = find("whiteout_m2_M2PhysicsData_get_distanceJoints_at", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2PhysicsData_get_tuning_count = find("whiteout_m2_M2PhysicsData_get_tuning_count", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2PhysicsData_resize_tuning = find("whiteout_m2_M2PhysicsData_resize_tuning", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2PhysicsData_get_tuning_at = find("whiteout_m2_M2PhysicsData_get_tuning_at", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
+    public static final MethodHandle whiteout_m2_M2PhysicsData_new = NativeHandles0.whiteout_m2_M2PhysicsData_new;
+    public static final MethodHandle whiteout_m2_M2PhysicsData_delete = NativeHandles0.whiteout_m2_M2PhysicsData_delete;
 
     // -- M2BoneOverride --
-    public static final MethodHandle whiteout_m2_M2BoneOverride_new = find(
-        "whiteout_m2_M2BoneOverride_new", FunctionDescriptor.of(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2BoneOverride_delete = find(
-        "whiteout_m2_M2BoneOverride_delete", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2BoneOverride_get_boneIndex = find("whiteout_m2_M2BoneOverride_get_boneIndex", FunctionDescriptor.of(ValueLayout.JAVA_SHORT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2BoneOverride_set_boneIndex = find("whiteout_m2_M2BoneOverride_set_boneIndex", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_SHORT));
+    public static final MethodHandle whiteout_m2_M2BoneOverride_new = NativeHandles0.whiteout_m2_M2BoneOverride_new;
+    public static final MethodHandle whiteout_m2_M2BoneOverride_delete = NativeHandles0.whiteout_m2_M2BoneOverride_delete;
 
     // -- M2BoneOverrideSet --
-    public static final MethodHandle whiteout_m2_M2BoneOverrideSet_new = find(
-        "whiteout_m2_M2BoneOverrideSet_new", FunctionDescriptor.of(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2BoneOverrideSet_delete = find(
-        "whiteout_m2_M2BoneOverrideSet_delete", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2BoneOverrideSet_get_version = find("whiteout_m2_M2BoneOverrideSet_get_version", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2BoneOverrideSet_set_version = find("whiteout_m2_M2BoneOverrideSet_set_version", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_INT));
-    public static final MethodHandle whiteout_m2_M2BoneOverrideSet_get_overrides_count = find("whiteout_m2_M2BoneOverrideSet_get_overrides_count", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2BoneOverrideSet_resize_overrides = find("whiteout_m2_M2BoneOverrideSet_resize_overrides", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2BoneOverrideSet_get_overrides_at = find("whiteout_m2_M2BoneOverrideSet_get_overrides_at", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
+    public static final MethodHandle whiteout_m2_M2BoneOverrideSet_new = NativeHandles0.whiteout_m2_M2BoneOverrideSet_new;
+    public static final MethodHandle whiteout_m2_M2BoneOverrideSet_delete = NativeHandles0.whiteout_m2_M2BoneOverrideSet_delete;
 
     // -- M2Model --
-    public static final MethodHandle whiteout_m2_M2Model_new = find(
-        "whiteout_m2_M2Model_new", FunctionDescriptor.of(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Model_delete = find(
-        "whiteout_m2_M2Model_delete", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Model_get_fileVersion = find("whiteout_m2_M2Model_get_fileVersion", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Model_set_fileVersion = find("whiteout_m2_M2Model_set_fileVersion", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_INT));
-    public static final MethodHandle whiteout_m2_M2Model_get_modelName = find("whiteout_m2_M2Model_get_modelName", FunctionDescriptor.of(CSTRING_LAYOUT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Model_set_modelName = find("whiteout_m2_M2Model_set_modelName", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Model_get_globalFlags = find("whiteout_m2_M2Model_get_globalFlags", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Model_set_globalFlags = find("whiteout_m2_M2Model_set_globalFlags", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Model_get_globalLoops_count = find("whiteout_m2_M2Model_get_globalLoops_count", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Model_resize_globalLoops = find("whiteout_m2_M2Model_resize_globalLoops", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2Model_get_globalLoops_at = find("whiteout_m2_M2Model_get_globalLoops_at", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2Model_get_sequences_count = find("whiteout_m2_M2Model_get_sequences_count", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Model_resize_sequences = find("whiteout_m2_M2Model_resize_sequences", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2Model_get_sequences_at = find("whiteout_m2_M2Model_get_sequences_at", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2Model_get_sequenceIdxHashById_count = find("whiteout_m2_M2Model_get_sequenceIdxHashById_count", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Model_resize_sequenceIdxHashById = find("whiteout_m2_M2Model_resize_sequenceIdxHashById", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2Model_get_sequenceIdxHashById_data = find("whiteout_m2_M2Model_get_sequenceIdxHashById_data", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Model_assign_sequenceIdxHashById = find("whiteout_m2_M2Model_assign_sequenceIdxHashById", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2Model_get_bones_count = find("whiteout_m2_M2Model_get_bones_count", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Model_resize_bones = find("whiteout_m2_M2Model_resize_bones", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2Model_get_bones_at = find("whiteout_m2_M2Model_get_bones_at", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2Model_get_keyBoneIds_count = find("whiteout_m2_M2Model_get_keyBoneIds_count", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Model_resize_keyBoneIds = find("whiteout_m2_M2Model_resize_keyBoneIds", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2Model_get_keyBoneIds_data = find("whiteout_m2_M2Model_get_keyBoneIds_data", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Model_assign_keyBoneIds = find("whiteout_m2_M2Model_assign_keyBoneIds", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2Model_get_vertices_count = find("whiteout_m2_M2Model_get_vertices_count", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Model_resize_vertices = find("whiteout_m2_M2Model_resize_vertices", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2Model_get_vertices_at = find("whiteout_m2_M2Model_get_vertices_at", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2Model_get_skinProfiles_count = find("whiteout_m2_M2Model_get_skinProfiles_count", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Model_resize_skinProfiles = find("whiteout_m2_M2Model_resize_skinProfiles", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2Model_get_skinProfiles_at = find("whiteout_m2_M2Model_get_skinProfiles_at", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2Model_get_lodProfiles_count = find("whiteout_m2_M2Model_get_lodProfiles_count", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Model_resize_lodProfiles = find("whiteout_m2_M2Model_resize_lodProfiles", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2Model_get_lodProfiles_at = find("whiteout_m2_M2Model_get_lodProfiles_at", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2Model_get_numSkinProfiles = find("whiteout_m2_M2Model_get_numSkinProfiles", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Model_set_numSkinProfiles = find("whiteout_m2_M2Model_set_numSkinProfiles", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_INT));
-    public static final MethodHandle whiteout_m2_M2Model_get_colors_count = find("whiteout_m2_M2Model_get_colors_count", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Model_resize_colors = find("whiteout_m2_M2Model_resize_colors", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2Model_get_colors_at = find("whiteout_m2_M2Model_get_colors_at", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2Model_get_textures_count = find("whiteout_m2_M2Model_get_textures_count", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Model_resize_textures = find("whiteout_m2_M2Model_resize_textures", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2Model_get_textures_at = find("whiteout_m2_M2Model_get_textures_at", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2Model_get_textureWeights_count = find("whiteout_m2_M2Model_get_textureWeights_count", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Model_resize_textureWeights = find("whiteout_m2_M2Model_resize_textureWeights", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2Model_get_textureWeights_at = find("whiteout_m2_M2Model_get_textureWeights_at", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2Model_get_textureTransforms_count = find("whiteout_m2_M2Model_get_textureTransforms_count", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Model_resize_textureTransforms = find("whiteout_m2_M2Model_resize_textureTransforms", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2Model_get_textureTransforms_at = find("whiteout_m2_M2Model_get_textureTransforms_at", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2Model_get_textureIndicesById_count = find("whiteout_m2_M2Model_get_textureIndicesById_count", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Model_resize_textureIndicesById = find("whiteout_m2_M2Model_resize_textureIndicesById", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2Model_get_textureIndicesById_data = find("whiteout_m2_M2Model_get_textureIndicesById_data", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Model_assign_textureIndicesById = find("whiteout_m2_M2Model_assign_textureIndicesById", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2Model_get_materials_count = find("whiteout_m2_M2Model_get_materials_count", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Model_resize_materials = find("whiteout_m2_M2Model_resize_materials", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2Model_get_materials_at = find("whiteout_m2_M2Model_get_materials_at", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2Model_get_boneCombos_count = find("whiteout_m2_M2Model_get_boneCombos_count", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Model_resize_boneCombos = find("whiteout_m2_M2Model_resize_boneCombos", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2Model_get_boneCombos_data = find("whiteout_m2_M2Model_get_boneCombos_data", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Model_assign_boneCombos = find("whiteout_m2_M2Model_assign_boneCombos", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2Model_get_textureCombos_count = find("whiteout_m2_M2Model_get_textureCombos_count", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Model_resize_textureCombos = find("whiteout_m2_M2Model_resize_textureCombos", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2Model_get_textureCombos_data = find("whiteout_m2_M2Model_get_textureCombos_data", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Model_assign_textureCombos = find("whiteout_m2_M2Model_assign_textureCombos", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2Model_get_textureTransformBoneMap_count = find("whiteout_m2_M2Model_get_textureTransformBoneMap_count", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Model_resize_textureTransformBoneMap = find("whiteout_m2_M2Model_resize_textureTransformBoneMap", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2Model_get_textureTransformBoneMap_data = find("whiteout_m2_M2Model_get_textureTransformBoneMap_data", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Model_assign_textureTransformBoneMap = find("whiteout_m2_M2Model_assign_textureTransformBoneMap", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2Model_get_textureWeightCombos_count = find("whiteout_m2_M2Model_get_textureWeightCombos_count", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Model_resize_textureWeightCombos = find("whiteout_m2_M2Model_resize_textureWeightCombos", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2Model_get_textureWeightCombos_data = find("whiteout_m2_M2Model_get_textureWeightCombos_data", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Model_assign_textureWeightCombos = find("whiteout_m2_M2Model_assign_textureWeightCombos", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2Model_get_textureTransformCombos_count = find("whiteout_m2_M2Model_get_textureTransformCombos_count", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Model_resize_textureTransformCombos = find("whiteout_m2_M2Model_resize_textureTransformCombos", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2Model_get_textureTransformCombos_data = find("whiteout_m2_M2Model_get_textureTransformCombos_data", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Model_assign_textureTransformCombos = find("whiteout_m2_M2Model_assign_textureTransformCombos", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2Model_get_bounding = find("whiteout_m2_M2Model_get_bounding", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Model_set_bounding = find("whiteout_m2_M2Model_set_bounding", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Model_get_collision = find("whiteout_m2_M2Model_get_collision", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Model_set_collision = find("whiteout_m2_M2Model_set_collision", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Model_get_collisionTriangleIndices_count = find("whiteout_m2_M2Model_get_collisionTriangleIndices_count", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Model_resize_collisionTriangleIndices = find("whiteout_m2_M2Model_resize_collisionTriangleIndices", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2Model_get_collisionTriangleIndices_data = find("whiteout_m2_M2Model_get_collisionTriangleIndices_data", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Model_assign_collisionTriangleIndices = find("whiteout_m2_M2Model_assign_collisionTriangleIndices", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2Model_get_collisionVertices_count = find("whiteout_m2_M2Model_get_collisionVertices_count", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Model_resize_collisionVertices = find("whiteout_m2_M2Model_resize_collisionVertices", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2Model_get_collisionVertices_data = find("whiteout_m2_M2Model_get_collisionVertices_data", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Model_assign_collisionVertices = find("whiteout_m2_M2Model_assign_collisionVertices", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2Model_get_collisionFaceNormals_count = find("whiteout_m2_M2Model_get_collisionFaceNormals_count", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Model_resize_collisionFaceNormals = find("whiteout_m2_M2Model_resize_collisionFaceNormals", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2Model_get_collisionFaceNormals_data = find("whiteout_m2_M2Model_get_collisionFaceNormals_data", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Model_assign_collisionFaceNormals = find("whiteout_m2_M2Model_assign_collisionFaceNormals", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2Model_get_attachments_count = find("whiteout_m2_M2Model_get_attachments_count", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Model_resize_attachments = find("whiteout_m2_M2Model_resize_attachments", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2Model_get_attachments_at = find("whiteout_m2_M2Model_get_attachments_at", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2Model_get_attachmentIndicesById_count = find("whiteout_m2_M2Model_get_attachmentIndicesById_count", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Model_resize_attachmentIndicesById = find("whiteout_m2_M2Model_resize_attachmentIndicesById", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2Model_get_attachmentIndicesById_data = find("whiteout_m2_M2Model_get_attachmentIndicesById_data", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Model_assign_attachmentIndicesById = find("whiteout_m2_M2Model_assign_attachmentIndicesById", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2Model_get_events_count = find("whiteout_m2_M2Model_get_events_count", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Model_resize_events = find("whiteout_m2_M2Model_resize_events", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2Model_get_events_at = find("whiteout_m2_M2Model_get_events_at", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2Model_get_lights_count = find("whiteout_m2_M2Model_get_lights_count", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Model_resize_lights = find("whiteout_m2_M2Model_resize_lights", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2Model_get_lights_at = find("whiteout_m2_M2Model_get_lights_at", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2Model_get_cameras_count = find("whiteout_m2_M2Model_get_cameras_count", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Model_resize_cameras = find("whiteout_m2_M2Model_resize_cameras", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2Model_get_cameras_at = find("whiteout_m2_M2Model_get_cameras_at", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2Model_get_cameraIndicesById_count = find("whiteout_m2_M2Model_get_cameraIndicesById_count", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Model_resize_cameraIndicesById = find("whiteout_m2_M2Model_resize_cameraIndicesById", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2Model_get_cameraIndicesById_data = find("whiteout_m2_M2Model_get_cameraIndicesById_data", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Model_assign_cameraIndicesById = find("whiteout_m2_M2Model_assign_cameraIndicesById", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2Model_get_ribbonEmitters_count = find("whiteout_m2_M2Model_get_ribbonEmitters_count", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Model_resize_ribbonEmitters = find("whiteout_m2_M2Model_resize_ribbonEmitters", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2Model_get_ribbonEmitters_at = find("whiteout_m2_M2Model_get_ribbonEmitters_at", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2Model_get_particleEmitters_count = find("whiteout_m2_M2Model_get_particleEmitters_count", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Model_resize_particleEmitters = find("whiteout_m2_M2Model_resize_particleEmitters", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2Model_get_particleEmitters_at = find("whiteout_m2_M2Model_get_particleEmitters_at", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2Model_get_textureCombinerCombos_count = find("whiteout_m2_M2Model_get_textureCombinerCombos_count", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Model_resize_textureCombinerCombos = find("whiteout_m2_M2Model_resize_textureCombinerCombos", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2Model_get_textureCombinerCombos_data = find("whiteout_m2_M2Model_get_textureCombinerCombos_data", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Model_assign_textureCombinerCombos = find("whiteout_m2_M2Model_assign_textureCombinerCombos", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2Model_get_playableAnimationLookup_count = find("whiteout_m2_M2Model_get_playableAnimationLookup_count", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Model_resize_playableAnimationLookup = find("whiteout_m2_M2Model_resize_playableAnimationLookup", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2Model_get_playableAnimationLookup_data = find("whiteout_m2_M2Model_get_playableAnimationLookup_data", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Model_assign_playableAnimationLookup = find("whiteout_m2_M2Model_assign_playableAnimationLookup", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2Model_get_textureFlipbooks_count = find("whiteout_m2_M2Model_get_textureFlipbooks_count", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Model_resize_textureFlipbooks = find("whiteout_m2_M2Model_resize_textureFlipbooks", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2Model_get_textureFlipbooks_data = find("whiteout_m2_M2Model_get_textureFlipbooks_data", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Model_assign_textureFlipbooks = find("whiteout_m2_M2Model_assign_textureFlipbooks", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2Model_get_texture_ids_count = find("whiteout_m2_M2Model_get_texture_ids_count", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Model_resize_texture_ids = find("whiteout_m2_M2Model_resize_texture_ids", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2Model_get_texture_ids_data = find("whiteout_m2_M2Model_get_texture_ids_data", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Model_assign_texture_ids = find("whiteout_m2_M2Model_assign_texture_ids", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2Model_get_parentSequenceReplacements_count = find("whiteout_m2_M2Model_get_parentSequenceReplacements_count", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Model_resize_parentSequenceReplacements = find("whiteout_m2_M2Model_resize_parentSequenceReplacements", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2Model_get_parentSequenceReplacements_data = find("whiteout_m2_M2Model_get_parentSequenceReplacements_data", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Model_assign_parentSequenceReplacements = find("whiteout_m2_M2Model_assign_parentSequenceReplacements", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2Model_get_parentTextureWeights_count = find("whiteout_m2_M2Model_get_parentTextureWeights_count", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Model_resize_parentTextureWeights = find("whiteout_m2_M2Model_resize_parentTextureWeights", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2Model_get_parentTextureWeights_at = find("whiteout_m2_M2Model_get_parentTextureWeights_at", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2Model_get_parentSequenceBounds_count = find("whiteout_m2_M2Model_get_parentSequenceBounds_count", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Model_resize_parentSequenceBounds = find("whiteout_m2_M2Model_resize_parentSequenceBounds", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2Model_get_parentSequenceBounds_at = find("whiteout_m2_M2Model_get_parentSequenceBounds_at", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2Model_get_parentEventData_count = find("whiteout_m2_M2Model_get_parentEventData_count", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Model_resize_parentEventData = find("whiteout_m2_M2Model_resize_parentEventData", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2Model_get_parentEventData_at = find("whiteout_m2_M2Model_get_parentEventData_at", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2Model_get_recursiveParticleModelIds_count = find("whiteout_m2_M2Model_get_recursiveParticleModelIds_count", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Model_resize_recursiveParticleModelIds = find("whiteout_m2_M2Model_resize_recursiveParticleModelIds", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2Model_get_recursiveParticleModelIds_data = find("whiteout_m2_M2Model_get_recursiveParticleModelIds_data", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Model_assign_recursiveParticleModelIds = find("whiteout_m2_M2Model_assign_recursiveParticleModelIds", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2Model_get_geometryParticleModelIds_count = find("whiteout_m2_M2Model_get_geometryParticleModelIds_count", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Model_resize_geometryParticleModelIds = find("whiteout_m2_M2Model_resize_geometryParticleModelIds", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2Model_get_geometryParticleModelIds_data = find("whiteout_m2_M2Model_get_geometryParticleModelIds_data", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Model_assign_geometryParticleModelIds = find("whiteout_m2_M2Model_assign_geometryParticleModelIds", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2Model_get_particleGeosets_count = find("whiteout_m2_M2Model_get_particleGeosets_count", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Model_resize_particleGeosets = find("whiteout_m2_M2Model_resize_particleGeosets", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2Model_get_particleGeosets_at = find("whiteout_m2_M2Model_get_particleGeosets_at", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2Model_get_boneOverrides_count = find("whiteout_m2_M2Model_get_boneOverrides_count", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Model_resize_boneOverrides = find("whiteout_m2_M2Model_resize_boneOverrides", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2Model_get_boneOverrides_at = find("whiteout_m2_M2Model_get_boneOverrides_at", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2Model_get_boneFileIds_count = find("whiteout_m2_M2Model_get_boneFileIds_count", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Model_resize_boneFileIds = find("whiteout_m2_M2Model_resize_boneFileIds", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2Model_get_boneFileIds_data = find("whiteout_m2_M2Model_get_boneFileIds_data", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Model_assign_boneFileIds = find("whiteout_m2_M2Model_assign_boneFileIds", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2Model_get_edgeFadeEntries_count = find("whiteout_m2_M2Model_get_edgeFadeEntries_count", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Model_resize_edgeFadeEntries = find("whiteout_m2_M2Model_resize_edgeFadeEntries", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2Model_get_edgeFadeEntries_at = find("whiteout_m2_M2Model_get_edgeFadeEntries_at", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2Model_get_nerfEntries_count = find("whiteout_m2_M2Model_get_nerfEntries_count", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Model_resize_nerfEntries = find("whiteout_m2_M2Model_resize_nerfEntries", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2Model_get_nerfEntries_at = find("whiteout_m2_M2Model_get_nerfEntries_at", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2Model_get_detailedLightEntries_count = find("whiteout_m2_M2Model_get_detailedLightEntries_count", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Model_resize_detailedLightEntries = find("whiteout_m2_M2Model_resize_detailedLightEntries", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2Model_get_detailedLightEntries_at = find("whiteout_m2_M2Model_get_detailedLightEntries_at", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2Model_get_depthBasedOpacityEntries_count = find("whiteout_m2_M2Model_get_depthBasedOpacityEntries_count", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Model_resize_depthBasedOpacityEntries = find("whiteout_m2_M2Model_resize_depthBasedOpacityEntries", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2Model_get_depthBasedOpacityEntries_at = find("whiteout_m2_M2Model_get_depthBasedOpacityEntries_at", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2Model_get_animFrameData_count = find("whiteout_m2_M2Model_get_animFrameData_count", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Model_resize_animFrameData = find("whiteout_m2_M2Model_resize_animFrameData", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2Model_get_animFrameData_data = find("whiteout_m2_M2Model_get_animFrameData_data", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Model_assign_animFrameData = find("whiteout_m2_M2Model_assign_animFrameData", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2Model_get_dpivData_count = find("whiteout_m2_M2Model_get_dpivData_count", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Model_resize_dpivData = find("whiteout_m2_M2Model_resize_dpivData", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2Model_get_dpivData_at = find("whiteout_m2_M2Model_get_dpivData_at", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2Model_get_texturedLightEntries_count = find("whiteout_m2_M2Model_get_texturedLightEntries_count", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Model_resize_texturedLightEntries = find("whiteout_m2_M2Model_resize_texturedLightEntries", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2Model_get_texturedLightEntries_at = find("whiteout_m2_M2Model_get_texturedLightEntries_at", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
+    public static final MethodHandle whiteout_m2_M2Model_new = NativeHandles0.whiteout_m2_M2Model_new;
+    public static final MethodHandle whiteout_m2_M2Model_delete = NativeHandles0.whiteout_m2_M2Model_delete;
 
     // -- M2Parser --
-    public static final MethodHandle whiteout_m2_M2Parser_new = find(
-        "whiteout_m2_M2Parser_new", FunctionDescriptor.of(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Parser_delete = find(
-        "whiteout_m2_M2Parser_delete", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Parser_parse = find(
-        "whiteout_m2_M2Parser_parse", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Parser_parse_cascFs_buffer = find(
-        "whiteout_m2_M2Parser_parse_cascFs_buffer", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2Parser_setLazyAnimations = find(
-        "whiteout_m2_M2Parser_setLazyAnimations", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_INT));
-    public static final MethodHandle whiteout_m2_M2Parser_hasIssues = find(
-        "whiteout_m2_M2Parser_hasIssues", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Parser_getIssues_count = find(
-        "whiteout_m2_M2Parser_getIssues_count", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Parser_getIssues_at = find(
-        "whiteout_m2_M2Parser_getIssues_at", FunctionDescriptor.of(CSTRING_LAYOUT, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
+    public static final MethodHandle whiteout_m2_M2Parser_new = NativeHandles0.whiteout_m2_M2Parser_new;
+    public static final MethodHandle whiteout_m2_M2Parser_delete = NativeHandles0.whiteout_m2_M2Parser_delete;
+    public static final MethodHandle whiteout_m2_M2Parser_parse = NativeHandles0.whiteout_m2_M2Parser_parse;
+    public static final MethodHandle whiteout_m2_M2Parser_parse_cascFs_buffer = NativeHandles0.whiteout_m2_M2Parser_parse_cascFs_buffer;
+    public static final MethodHandle whiteout_m2_M2Parser_setLazyAnimations = NativeHandles0.whiteout_m2_M2Parser_setLazyAnimations;
+    public static final MethodHandle whiteout_m2_M2Parser_hasIssues = NativeHandles0.whiteout_m2_M2Parser_hasIssues;
+    public static final MethodHandle whiteout_m2_M2Parser_lastParseFailed = NativeHandles0.whiteout_m2_M2Parser_lastParseFailed;
+    public static final MethodHandle whiteout_m2_M2Parser_getIssues_count = NativeHandles0.whiteout_m2_M2Parser_getIssues_count;
+    public static final MethodHandle whiteout_m2_M2Parser_getIssues_at = NativeHandles0.whiteout_m2_M2Parser_getIssues_at;
 
     // -- M2WriteOptions --
-    public static final MethodHandle whiteout_m2_M2WriteOptions_new = find(
-        "whiteout_m2_M2WriteOptions_new", FunctionDescriptor.of(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2WriteOptions_delete = find(
-        "whiteout_m2_M2WriteOptions_delete", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2WriteOptions_get_m2Version = find("whiteout_m2_M2WriteOptions_get_m2Version", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2WriteOptions_set_m2Version = find("whiteout_m2_M2WriteOptions_set_m2Version", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_INT));
-    public static final MethodHandle whiteout_m2_M2WriteOptions_get_emitSkeleton = find("whiteout_m2_M2WriteOptions_get_emitSkeleton", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2WriteOptions_set_emitSkeleton = find("whiteout_m2_M2WriteOptions_set_emitSkeleton", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_INT));
-    public static final MethodHandle whiteout_m2_M2WriteOptions_get_baseStem = find("whiteout_m2_M2WriteOptions_get_baseStem", FunctionDescriptor.of(CSTRING_LAYOUT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2WriteOptions_set_baseStem = find("whiteout_m2_M2WriteOptions_set_baseStem", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
+    public static final MethodHandle whiteout_m2_M2WriteOptions_new = NativeHandles0.whiteout_m2_M2WriteOptions_new;
+    public static final MethodHandle whiteout_m2_M2WriteOptions_delete = NativeHandles0.whiteout_m2_M2WriteOptions_delete;
 
     // -- M2SerializeResult --
-    public static final MethodHandle whiteout_m2_M2SerializeResult_new = find(
-        "whiteout_m2_M2SerializeResult_new", FunctionDescriptor.of(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2SerializeResult_delete = find(
-        "whiteout_m2_M2SerializeResult_delete", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2SerializeResult_get_m2Data_count = find("whiteout_m2_M2SerializeResult_get_m2Data_count", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2SerializeResult_resize_m2Data = find("whiteout_m2_M2SerializeResult_resize_m2Data", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2SerializeResult_get_m2Data_data = find("whiteout_m2_M2SerializeResult_get_m2Data_data", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2SerializeResult_assign_m2Data = find("whiteout_m2_M2SerializeResult_assign_m2Data", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
+    public static final MethodHandle whiteout_m2_M2SerializeResult_new = NativeHandles0.whiteout_m2_M2SerializeResult_new;
+    public static final MethodHandle whiteout_m2_M2SerializeResult_delete = NativeHandles0.whiteout_m2_M2SerializeResult_delete;
+
+    // -- M2SerializeResultSkinFileEntry --
+    public static final MethodHandle whiteout_m2_M2SerializeResultSkinFileEntry_new = NativeHandles0.whiteout_m2_M2SerializeResultSkinFileEntry_new;
+    public static final MethodHandle whiteout_m2_M2SerializeResultSkinFileEntry_delete = NativeHandles0.whiteout_m2_M2SerializeResultSkinFileEntry_delete;
+
+    // -- M2SerializeResultSkeletonFileEntry --
+    public static final MethodHandle whiteout_m2_M2SerializeResultSkeletonFileEntry_new = NativeHandles0.whiteout_m2_M2SerializeResultSkeletonFileEntry_new;
+    public static final MethodHandle whiteout_m2_M2SerializeResultSkeletonFileEntry_delete = NativeHandles0.whiteout_m2_M2SerializeResultSkeletonFileEntry_delete;
+
+    // -- M2SerializeResultAnimDataEntry --
+    public static final MethodHandle whiteout_m2_M2SerializeResultAnimDataEntry_new = NativeHandles0.whiteout_m2_M2SerializeResultAnimDataEntry_new;
+    public static final MethodHandle whiteout_m2_M2SerializeResultAnimDataEntry_delete = NativeHandles0.whiteout_m2_M2SerializeResultAnimDataEntry_delete;
+
+    // -- M2SerializeResultPhysicsFileEntry --
+    public static final MethodHandle whiteout_m2_M2SerializeResultPhysicsFileEntry_new = NativeHandles0.whiteout_m2_M2SerializeResultPhysicsFileEntry_new;
+    public static final MethodHandle whiteout_m2_M2SerializeResultPhysicsFileEntry_delete = NativeHandles0.whiteout_m2_M2SerializeResultPhysicsFileEntry_delete;
 
     // -- M2Writer --
-    public static final MethodHandle whiteout_m2_M2Writer_new = find(
-        "whiteout_m2_M2Writer_new", FunctionDescriptor.of(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Writer_new_options = find(
-        "whiteout_m2_M2Writer_new_options", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Writer_delete = find(
-        "whiteout_m2_M2Writer_delete", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Writer_write = find(
-        "whiteout_m2_M2Writer_write", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Writer_write_cascFs_model = find(
-        "whiteout_m2_M2Writer_write_cascFs_model", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Writer_write_model = find(
-        "whiteout_m2_M2Writer_write_model", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Writer_hasIssues = find(
-        "whiteout_m2_M2Writer_hasIssues", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Writer_getIssues_count = find(
-        "whiteout_m2_M2Writer_getIssues_count", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2Writer_getIssues_at = find(
-        "whiteout_m2_M2Writer_getIssues_at", FunctionDescriptor.of(CSTRING_LAYOUT, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
+    public static final MethodHandle whiteout_m2_M2Writer_new = NativeHandles0.whiteout_m2_M2Writer_new;
+    public static final MethodHandle whiteout_m2_M2Writer_new_options = NativeHandles0.whiteout_m2_M2Writer_new_options;
+    public static final MethodHandle whiteout_m2_M2Writer_delete = NativeHandles0.whiteout_m2_M2Writer_delete;
+    public static final MethodHandle whiteout_m2_M2Writer_write = NativeHandles0.whiteout_m2_M2Writer_write;
+    public static final MethodHandle whiteout_m2_M2Writer_write_cascFs_model = NativeHandles0.whiteout_m2_M2Writer_write_cascFs_model;
+    public static final MethodHandle whiteout_m2_M2Writer_write_model = NativeHandles0.whiteout_m2_M2Writer_write_model;
+    public static final MethodHandle whiteout_m2_M2Writer_hasIssues = NativeHandles0.whiteout_m2_M2Writer_hasIssues;
+    public static final MethodHandle whiteout_m2_M2Writer_getIssues_count = NativeHandles0.whiteout_m2_M2Writer_getIssues_count;
+    public static final MethodHandle whiteout_m2_M2Writer_getIssues_at = NativeHandles0.whiteout_m2_M2Writer_getIssues_at;
+
+    // -- M2ParticleAnimationTrackUnorm16 --
+    public static final MethodHandle whiteout_m2_M2ParticleAnimationTrackUnorm16_new = NativeHandles0.whiteout_m2_M2ParticleAnimationTrackUnorm16_new;
+    public static final MethodHandle whiteout_m2_M2ParticleAnimationTrackUnorm16_delete = NativeHandles0.whiteout_m2_M2ParticleAnimationTrackUnorm16_delete;
 
     // -- M2AnimationTrackVector3f --
-    public static final MethodHandle whiteout_m2_M2AnimationTrackVector3f_new = find(
-        "whiteout_m2_M2AnimationTrackVector3f_new", FunctionDescriptor.of(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackVector3f_delete = find(
-        "whiteout_m2_M2AnimationTrackVector3f_delete", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackVector3f_get_interpolationType = find("whiteout_m2_M2AnimationTrackVector3f_get_interpolationType", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackVector3f_set_interpolationType = find("whiteout_m2_M2AnimationTrackVector3f_set_interpolationType", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_INT));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackVector3f_get_globalSequenceId = find("whiteout_m2_M2AnimationTrackVector3f_get_globalSequenceId", FunctionDescriptor.of(ValueLayout.JAVA_SHORT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackVector3f_set_globalSequenceId = find("whiteout_m2_M2AnimationTrackVector3f_set_globalSequenceId", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_SHORT));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackVector3f_get_timestamps_count = find("whiteout_m2_M2AnimationTrackVector3f_get_timestamps_count", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackVector3f_get_timestamps_inner_count = find("whiteout_m2_M2AnimationTrackVector3f_get_timestamps_inner_count", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackVector3f_resize_timestamps = find("whiteout_m2_M2AnimationTrackVector3f_resize_timestamps", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackVector3f_resize_timestamps_inner = find("whiteout_m2_M2AnimationTrackVector3f_resize_timestamps_inner", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackVector3f_get_timestamps_inner_data = find("whiteout_m2_M2AnimationTrackVector3f_get_timestamps_inner_data", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackVector3f_assign_timestamps_inner = find("whiteout_m2_M2AnimationTrackVector3f_assign_timestamps_inner", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackVector3f_get_values_count = find("whiteout_m2_M2AnimationTrackVector3f_get_values_count", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackVector3f_get_values_inner_count = find("whiteout_m2_M2AnimationTrackVector3f_get_values_inner_count", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackVector3f_resize_values = find("whiteout_m2_M2AnimationTrackVector3f_resize_values", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackVector3f_resize_values_inner = find("whiteout_m2_M2AnimationTrackVector3f_resize_values_inner", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackVector3f_get_values_inner_data = find("whiteout_m2_M2AnimationTrackVector3f_get_values_inner_data", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackVector3f_assign_values_inner = find("whiteout_m2_M2AnimationTrackVector3f_assign_values_inner", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
+    public static final MethodHandle whiteout_m2_M2AnimationTrackVector3f_new = NativeHandles0.whiteout_m2_M2AnimationTrackVector3f_new;
+    public static final MethodHandle whiteout_m2_M2AnimationTrackVector3f_delete = NativeHandles0.whiteout_m2_M2AnimationTrackVector3f_delete;
 
     // -- M2AnimationTrackM2CompatQuaternion --
-    public static final MethodHandle whiteout_m2_M2AnimationTrackM2CompatQuaternion_new = find(
-        "whiteout_m2_M2AnimationTrackM2CompatQuaternion_new", FunctionDescriptor.of(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackM2CompatQuaternion_delete = find(
-        "whiteout_m2_M2AnimationTrackM2CompatQuaternion_delete", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackM2CompatQuaternion_get_interpolationType = find("whiteout_m2_M2AnimationTrackM2CompatQuaternion_get_interpolationType", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackM2CompatQuaternion_set_interpolationType = find("whiteout_m2_M2AnimationTrackM2CompatQuaternion_set_interpolationType", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_INT));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackM2CompatQuaternion_get_globalSequenceId = find("whiteout_m2_M2AnimationTrackM2CompatQuaternion_get_globalSequenceId", FunctionDescriptor.of(ValueLayout.JAVA_SHORT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackM2CompatQuaternion_set_globalSequenceId = find("whiteout_m2_M2AnimationTrackM2CompatQuaternion_set_globalSequenceId", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_SHORT));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackM2CompatQuaternion_get_timestamps_count = find("whiteout_m2_M2AnimationTrackM2CompatQuaternion_get_timestamps_count", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackM2CompatQuaternion_get_timestamps_inner_count = find("whiteout_m2_M2AnimationTrackM2CompatQuaternion_get_timestamps_inner_count", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackM2CompatQuaternion_resize_timestamps = find("whiteout_m2_M2AnimationTrackM2CompatQuaternion_resize_timestamps", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackM2CompatQuaternion_resize_timestamps_inner = find("whiteout_m2_M2AnimationTrackM2CompatQuaternion_resize_timestamps_inner", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackM2CompatQuaternion_get_timestamps_inner_data = find("whiteout_m2_M2AnimationTrackM2CompatQuaternion_get_timestamps_inner_data", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackM2CompatQuaternion_assign_timestamps_inner = find("whiteout_m2_M2AnimationTrackM2CompatQuaternion_assign_timestamps_inner", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackM2CompatQuaternion_get_values_count = find("whiteout_m2_M2AnimationTrackM2CompatQuaternion_get_values_count", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackM2CompatQuaternion_get_values_inner_count = find("whiteout_m2_M2AnimationTrackM2CompatQuaternion_get_values_inner_count", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackM2CompatQuaternion_resize_values = find("whiteout_m2_M2AnimationTrackM2CompatQuaternion_resize_values", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackM2CompatQuaternion_resize_values_inner = find("whiteout_m2_M2AnimationTrackM2CompatQuaternion_resize_values_inner", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackM2CompatQuaternion_get_values_at = find("whiteout_m2_M2AnimationTrackM2CompatQuaternion_get_values_at", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG, ValueLayout.JAVA_LONG));
+    public static final MethodHandle whiteout_m2_M2AnimationTrackM2CompatQuaternion_new = NativeHandles0.whiteout_m2_M2AnimationTrackM2CompatQuaternion_new;
+    public static final MethodHandle whiteout_m2_M2AnimationTrackM2CompatQuaternion_delete = NativeHandles0.whiteout_m2_M2AnimationTrackM2CompatQuaternion_delete;
 
     // -- M2AnimationTrackI16 --
-    public static final MethodHandle whiteout_m2_M2AnimationTrackI16_new = find(
-        "whiteout_m2_M2AnimationTrackI16_new", FunctionDescriptor.of(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackI16_delete = find(
-        "whiteout_m2_M2AnimationTrackI16_delete", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackI16_get_interpolationType = find("whiteout_m2_M2AnimationTrackI16_get_interpolationType", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackI16_set_interpolationType = find("whiteout_m2_M2AnimationTrackI16_set_interpolationType", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_INT));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackI16_get_globalSequenceId = find("whiteout_m2_M2AnimationTrackI16_get_globalSequenceId", FunctionDescriptor.of(ValueLayout.JAVA_SHORT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackI16_set_globalSequenceId = find("whiteout_m2_M2AnimationTrackI16_set_globalSequenceId", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_SHORT));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackI16_get_timestamps_count = find("whiteout_m2_M2AnimationTrackI16_get_timestamps_count", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackI16_get_timestamps_inner_count = find("whiteout_m2_M2AnimationTrackI16_get_timestamps_inner_count", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackI16_resize_timestamps = find("whiteout_m2_M2AnimationTrackI16_resize_timestamps", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackI16_resize_timestamps_inner = find("whiteout_m2_M2AnimationTrackI16_resize_timestamps_inner", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackI16_get_timestamps_inner_data = find("whiteout_m2_M2AnimationTrackI16_get_timestamps_inner_data", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackI16_assign_timestamps_inner = find("whiteout_m2_M2AnimationTrackI16_assign_timestamps_inner", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackI16_get_values_count = find("whiteout_m2_M2AnimationTrackI16_get_values_count", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackI16_get_values_inner_count = find("whiteout_m2_M2AnimationTrackI16_get_values_inner_count", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackI16_resize_values = find("whiteout_m2_M2AnimationTrackI16_resize_values", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackI16_resize_values_inner = find("whiteout_m2_M2AnimationTrackI16_resize_values_inner", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackI16_get_values_inner_data = find("whiteout_m2_M2AnimationTrackI16_get_values_inner_data", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackI16_assign_values_inner = find("whiteout_m2_M2AnimationTrackI16_assign_values_inner", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
+    public static final MethodHandle whiteout_m2_M2AnimationTrackI16_new = NativeHandles0.whiteout_m2_M2AnimationTrackI16_new;
+    public static final MethodHandle whiteout_m2_M2AnimationTrackI16_delete = NativeHandles0.whiteout_m2_M2AnimationTrackI16_delete;
 
     // -- M2AnimationTrackQuaternion --
-    public static final MethodHandle whiteout_m2_M2AnimationTrackQuaternion_new = find(
-        "whiteout_m2_M2AnimationTrackQuaternion_new", FunctionDescriptor.of(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackQuaternion_delete = find(
-        "whiteout_m2_M2AnimationTrackQuaternion_delete", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackQuaternion_get_interpolationType = find("whiteout_m2_M2AnimationTrackQuaternion_get_interpolationType", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackQuaternion_set_interpolationType = find("whiteout_m2_M2AnimationTrackQuaternion_set_interpolationType", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_INT));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackQuaternion_get_globalSequenceId = find("whiteout_m2_M2AnimationTrackQuaternion_get_globalSequenceId", FunctionDescriptor.of(ValueLayout.JAVA_SHORT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackQuaternion_set_globalSequenceId = find("whiteout_m2_M2AnimationTrackQuaternion_set_globalSequenceId", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_SHORT));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackQuaternion_get_timestamps_count = find("whiteout_m2_M2AnimationTrackQuaternion_get_timestamps_count", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackQuaternion_get_timestamps_inner_count = find("whiteout_m2_M2AnimationTrackQuaternion_get_timestamps_inner_count", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackQuaternion_resize_timestamps = find("whiteout_m2_M2AnimationTrackQuaternion_resize_timestamps", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackQuaternion_resize_timestamps_inner = find("whiteout_m2_M2AnimationTrackQuaternion_resize_timestamps_inner", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackQuaternion_get_timestamps_inner_data = find("whiteout_m2_M2AnimationTrackQuaternion_get_timestamps_inner_data", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackQuaternion_assign_timestamps_inner = find("whiteout_m2_M2AnimationTrackQuaternion_assign_timestamps_inner", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackQuaternion_get_values_count = find("whiteout_m2_M2AnimationTrackQuaternion_get_values_count", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackQuaternion_get_values_inner_count = find("whiteout_m2_M2AnimationTrackQuaternion_get_values_inner_count", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackQuaternion_resize_values = find("whiteout_m2_M2AnimationTrackQuaternion_resize_values", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackQuaternion_resize_values_inner = find("whiteout_m2_M2AnimationTrackQuaternion_resize_values_inner", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackQuaternion_get_values_inner_data = find("whiteout_m2_M2AnimationTrackQuaternion_get_values_inner_data", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackQuaternion_assign_values_inner = find("whiteout_m2_M2AnimationTrackQuaternion_assign_values_inner", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
+    public static final MethodHandle whiteout_m2_M2AnimationTrackQuaternion_new = NativeHandles0.whiteout_m2_M2AnimationTrackQuaternion_new;
+    public static final MethodHandle whiteout_m2_M2AnimationTrackQuaternion_delete = NativeHandles0.whiteout_m2_M2AnimationTrackQuaternion_delete;
 
     // -- M2AnimationTrackF32 --
-    public static final MethodHandle whiteout_m2_M2AnimationTrackF32_new = find(
-        "whiteout_m2_M2AnimationTrackF32_new", FunctionDescriptor.of(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackF32_delete = find(
-        "whiteout_m2_M2AnimationTrackF32_delete", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackF32_get_interpolationType = find("whiteout_m2_M2AnimationTrackF32_get_interpolationType", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackF32_set_interpolationType = find("whiteout_m2_M2AnimationTrackF32_set_interpolationType", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_INT));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackF32_get_globalSequenceId = find("whiteout_m2_M2AnimationTrackF32_get_globalSequenceId", FunctionDescriptor.of(ValueLayout.JAVA_SHORT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackF32_set_globalSequenceId = find("whiteout_m2_M2AnimationTrackF32_set_globalSequenceId", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_SHORT));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackF32_get_timestamps_count = find("whiteout_m2_M2AnimationTrackF32_get_timestamps_count", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackF32_get_timestamps_inner_count = find("whiteout_m2_M2AnimationTrackF32_get_timestamps_inner_count", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackF32_resize_timestamps = find("whiteout_m2_M2AnimationTrackF32_resize_timestamps", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackF32_resize_timestamps_inner = find("whiteout_m2_M2AnimationTrackF32_resize_timestamps_inner", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackF32_get_timestamps_inner_data = find("whiteout_m2_M2AnimationTrackF32_get_timestamps_inner_data", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackF32_assign_timestamps_inner = find("whiteout_m2_M2AnimationTrackF32_assign_timestamps_inner", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackF32_get_values_count = find("whiteout_m2_M2AnimationTrackF32_get_values_count", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackF32_get_values_inner_count = find("whiteout_m2_M2AnimationTrackF32_get_values_inner_count", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackF32_resize_values = find("whiteout_m2_M2AnimationTrackF32_resize_values", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackF32_resize_values_inner = find("whiteout_m2_M2AnimationTrackF32_resize_values_inner", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackF32_get_values_inner_data = find("whiteout_m2_M2AnimationTrackF32_get_values_inner_data", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackF32_assign_values_inner = find("whiteout_m2_M2AnimationTrackF32_assign_values_inner", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
+    public static final MethodHandle whiteout_m2_M2AnimationTrackF32_new = NativeHandles0.whiteout_m2_M2AnimationTrackF32_new;
+    public static final MethodHandle whiteout_m2_M2AnimationTrackF32_delete = NativeHandles0.whiteout_m2_M2AnimationTrackF32_delete;
 
     // -- M2AnimationTrackU8 --
-    public static final MethodHandle whiteout_m2_M2AnimationTrackU8_new = find(
-        "whiteout_m2_M2AnimationTrackU8_new", FunctionDescriptor.of(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackU8_delete = find(
-        "whiteout_m2_M2AnimationTrackU8_delete", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackU8_get_interpolationType = find("whiteout_m2_M2AnimationTrackU8_get_interpolationType", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackU8_set_interpolationType = find("whiteout_m2_M2AnimationTrackU8_set_interpolationType", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_INT));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackU8_get_globalSequenceId = find("whiteout_m2_M2AnimationTrackU8_get_globalSequenceId", FunctionDescriptor.of(ValueLayout.JAVA_SHORT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackU8_set_globalSequenceId = find("whiteout_m2_M2AnimationTrackU8_set_globalSequenceId", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_SHORT));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackU8_get_timestamps_count = find("whiteout_m2_M2AnimationTrackU8_get_timestamps_count", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackU8_get_timestamps_inner_count = find("whiteout_m2_M2AnimationTrackU8_get_timestamps_inner_count", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackU8_resize_timestamps = find("whiteout_m2_M2AnimationTrackU8_resize_timestamps", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackU8_resize_timestamps_inner = find("whiteout_m2_M2AnimationTrackU8_resize_timestamps_inner", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackU8_get_timestamps_inner_data = find("whiteout_m2_M2AnimationTrackU8_get_timestamps_inner_data", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackU8_assign_timestamps_inner = find("whiteout_m2_M2AnimationTrackU8_assign_timestamps_inner", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackU8_get_values_count = find("whiteout_m2_M2AnimationTrackU8_get_values_count", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackU8_get_values_inner_count = find("whiteout_m2_M2AnimationTrackU8_get_values_inner_count", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackU8_resize_values = find("whiteout_m2_M2AnimationTrackU8_resize_values", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackU8_resize_values_inner = find("whiteout_m2_M2AnimationTrackU8_resize_values_inner", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackU8_get_values_inner_data = find("whiteout_m2_M2AnimationTrackU8_get_values_inner_data", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackU8_assign_values_inner = find("whiteout_m2_M2AnimationTrackU8_assign_values_inner", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
+    public static final MethodHandle whiteout_m2_M2AnimationTrackU8_new = NativeHandles0.whiteout_m2_M2AnimationTrackU8_new;
+    public static final MethodHandle whiteout_m2_M2AnimationTrackU8_delete = NativeHandles0.whiteout_m2_M2AnimationTrackU8_delete;
 
     // -- M2AnimationTrackM2CameraSpline --
-    public static final MethodHandle whiteout_m2_M2AnimationTrackM2CameraSpline_new = find(
-        "whiteout_m2_M2AnimationTrackM2CameraSpline_new", FunctionDescriptor.of(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackM2CameraSpline_delete = find(
-        "whiteout_m2_M2AnimationTrackM2CameraSpline_delete", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackM2CameraSpline_get_interpolationType = find("whiteout_m2_M2AnimationTrackM2CameraSpline_get_interpolationType", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackM2CameraSpline_set_interpolationType = find("whiteout_m2_M2AnimationTrackM2CameraSpline_set_interpolationType", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_INT));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackM2CameraSpline_get_globalSequenceId = find("whiteout_m2_M2AnimationTrackM2CameraSpline_get_globalSequenceId", FunctionDescriptor.of(ValueLayout.JAVA_SHORT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackM2CameraSpline_set_globalSequenceId = find("whiteout_m2_M2AnimationTrackM2CameraSpline_set_globalSequenceId", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_SHORT));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackM2CameraSpline_get_timestamps_count = find("whiteout_m2_M2AnimationTrackM2CameraSpline_get_timestamps_count", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackM2CameraSpline_get_timestamps_inner_count = find("whiteout_m2_M2AnimationTrackM2CameraSpline_get_timestamps_inner_count", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackM2CameraSpline_resize_timestamps = find("whiteout_m2_M2AnimationTrackM2CameraSpline_resize_timestamps", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackM2CameraSpline_resize_timestamps_inner = find("whiteout_m2_M2AnimationTrackM2CameraSpline_resize_timestamps_inner", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackM2CameraSpline_get_timestamps_inner_data = find("whiteout_m2_M2AnimationTrackM2CameraSpline_get_timestamps_inner_data", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackM2CameraSpline_assign_timestamps_inner = find("whiteout_m2_M2AnimationTrackM2CameraSpline_assign_timestamps_inner", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackM2CameraSpline_get_values_count = find("whiteout_m2_M2AnimationTrackM2CameraSpline_get_values_count", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackM2CameraSpline_get_values_inner_count = find("whiteout_m2_M2AnimationTrackM2CameraSpline_get_values_inner_count", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackM2CameraSpline_resize_values = find("whiteout_m2_M2AnimationTrackM2CameraSpline_resize_values", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackM2CameraSpline_resize_values_inner = find("whiteout_m2_M2AnimationTrackM2CameraSpline_resize_values_inner", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackM2CameraSpline_get_values_at = find("whiteout_m2_M2AnimationTrackM2CameraSpline_get_values_at", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG, ValueLayout.JAVA_LONG));
+    public static final MethodHandle whiteout_m2_M2AnimationTrackM2CameraSpline_new = NativeHandles0.whiteout_m2_M2AnimationTrackM2CameraSpline_new;
+    public static final MethodHandle whiteout_m2_M2AnimationTrackM2CameraSpline_delete = NativeHandles0.whiteout_m2_M2AnimationTrackM2CameraSpline_delete;
 
     // -- M2AnimationTrackU16 --
-    public static final MethodHandle whiteout_m2_M2AnimationTrackU16_new = find(
-        "whiteout_m2_M2AnimationTrackU16_new", FunctionDescriptor.of(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackU16_delete = find(
-        "whiteout_m2_M2AnimationTrackU16_delete", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackU16_get_interpolationType = find("whiteout_m2_M2AnimationTrackU16_get_interpolationType", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackU16_set_interpolationType = find("whiteout_m2_M2AnimationTrackU16_set_interpolationType", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_INT));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackU16_get_globalSequenceId = find("whiteout_m2_M2AnimationTrackU16_get_globalSequenceId", FunctionDescriptor.of(ValueLayout.JAVA_SHORT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackU16_set_globalSequenceId = find("whiteout_m2_M2AnimationTrackU16_set_globalSequenceId", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_SHORT));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackU16_get_timestamps_count = find("whiteout_m2_M2AnimationTrackU16_get_timestamps_count", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackU16_get_timestamps_inner_count = find("whiteout_m2_M2AnimationTrackU16_get_timestamps_inner_count", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackU16_resize_timestamps = find("whiteout_m2_M2AnimationTrackU16_resize_timestamps", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackU16_resize_timestamps_inner = find("whiteout_m2_M2AnimationTrackU16_resize_timestamps_inner", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackU16_get_timestamps_inner_data = find("whiteout_m2_M2AnimationTrackU16_get_timestamps_inner_data", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackU16_assign_timestamps_inner = find("whiteout_m2_M2AnimationTrackU16_assign_timestamps_inner", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackU16_get_values_count = find("whiteout_m2_M2AnimationTrackU16_get_values_count", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackU16_get_values_inner_count = find("whiteout_m2_M2AnimationTrackU16_get_values_inner_count", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackU16_resize_values = find("whiteout_m2_M2AnimationTrackU16_resize_values", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackU16_resize_values_inner = find("whiteout_m2_M2AnimationTrackU16_resize_values_inner", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackU16_get_values_inner_data = find("whiteout_m2_M2AnimationTrackU16_get_values_inner_data", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2AnimationTrackU16_assign_values_inner = find("whiteout_m2_M2AnimationTrackU16_assign_values_inner", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
+    public static final MethodHandle whiteout_m2_M2AnimationTrackU16_new = NativeHandles0.whiteout_m2_M2AnimationTrackU16_new;
+    public static final MethodHandle whiteout_m2_M2AnimationTrackU16_delete = NativeHandles0.whiteout_m2_M2AnimationTrackU16_delete;
 
     // -- M2ParticleAnimationTrackVector3f --
-    public static final MethodHandle whiteout_m2_M2ParticleAnimationTrackVector3f_new = find(
-        "whiteout_m2_M2ParticleAnimationTrackVector3f_new", FunctionDescriptor.of(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2ParticleAnimationTrackVector3f_delete = find(
-        "whiteout_m2_M2ParticleAnimationTrackVector3f_delete", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2ParticleAnimationTrackVector3f_get_values_count = find("whiteout_m2_M2ParticleAnimationTrackVector3f_get_values_count", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2ParticleAnimationTrackVector3f_resize_values = find("whiteout_m2_M2ParticleAnimationTrackVector3f_resize_values", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2ParticleAnimationTrackVector3f_get_values_data = find("whiteout_m2_M2ParticleAnimationTrackVector3f_get_values_data", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2ParticleAnimationTrackVector3f_assign_values = find("whiteout_m2_M2ParticleAnimationTrackVector3f_assign_values", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
+    public static final MethodHandle whiteout_m2_M2ParticleAnimationTrackVector3f_new = NativeHandles0.whiteout_m2_M2ParticleAnimationTrackVector3f_new;
+    public static final MethodHandle whiteout_m2_M2ParticleAnimationTrackVector3f_delete = NativeHandles0.whiteout_m2_M2ParticleAnimationTrackVector3f_delete;
 
     // -- M2ParticleAnimationTrackVector2f --
-    public static final MethodHandle whiteout_m2_M2ParticleAnimationTrackVector2f_new = find(
-        "whiteout_m2_M2ParticleAnimationTrackVector2f_new", FunctionDescriptor.of(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2ParticleAnimationTrackVector2f_delete = find(
-        "whiteout_m2_M2ParticleAnimationTrackVector2f_delete", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2ParticleAnimationTrackVector2f_get_values_count = find("whiteout_m2_M2ParticleAnimationTrackVector2f_get_values_count", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2ParticleAnimationTrackVector2f_resize_values = find("whiteout_m2_M2ParticleAnimationTrackVector2f_resize_values", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_m2_M2ParticleAnimationTrackVector2f_get_values_data = find("whiteout_m2_M2ParticleAnimationTrackVector2f_get_values_data", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_m2_M2ParticleAnimationTrackVector2f_assign_values = find("whiteout_m2_M2ParticleAnimationTrackVector2f_assign_values", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
+    public static final MethodHandle whiteout_m2_M2ParticleAnimationTrackVector2f_new = NativeHandles0.whiteout_m2_M2ParticleAnimationTrackVector2f_new;
+    public static final MethodHandle whiteout_m2_M2ParticleAnimationTrackVector2f_delete = NativeHandles0.whiteout_m2_M2ParticleAnimationTrackVector2f_delete;
 
+    public static final MethodHandle whiteout_m2_M2AnimationTrackBase_assign_timestamps_inner = NativeHandles0.whiteout_m2_M2AnimationTrackBase_assign_timestamps_inner;
+    public static final MethodHandle whiteout_m2_M2AnimationTrackBase_get_globalSequenceId = NativeHandles0.whiteout_m2_M2AnimationTrackBase_get_globalSequenceId;
+    public static final MethodHandle whiteout_m2_M2AnimationTrackBase_get_interpolationType = NativeHandles0.whiteout_m2_M2AnimationTrackBase_get_interpolationType;
+    public static final MethodHandle whiteout_m2_M2AnimationTrackBase_get_timestamps_count = NativeHandles0.whiteout_m2_M2AnimationTrackBase_get_timestamps_count;
+    public static final MethodHandle whiteout_m2_M2AnimationTrackBase_get_timestamps_inner_count = NativeHandles0.whiteout_m2_M2AnimationTrackBase_get_timestamps_inner_count;
+    public static final MethodHandle whiteout_m2_M2AnimationTrackBase_get_timestamps_inner_data = NativeHandles0.whiteout_m2_M2AnimationTrackBase_get_timestamps_inner_data;
+    public static final MethodHandle whiteout_m2_M2AnimationTrackBase_resize_timestamps = NativeHandles0.whiteout_m2_M2AnimationTrackBase_resize_timestamps;
+    public static final MethodHandle whiteout_m2_M2AnimationTrackBase_set_globalSequenceId = NativeHandles0.whiteout_m2_M2AnimationTrackBase_set_globalSequenceId;
+    public static final MethodHandle whiteout_m2_M2AnimationTrackBase_set_interpolationType = NativeHandles0.whiteout_m2_M2AnimationTrackBase_set_interpolationType;
+    public static final MethodHandle whiteout_m2_M2AnimationTrackF32_assign_timestamps_inner = NativeHandles0.whiteout_m2_M2AnimationTrackF32_assign_timestamps_inner;
+    public static final MethodHandle whiteout_m2_M2AnimationTrackF32_assign_values_inner = NativeHandles0.whiteout_m2_M2AnimationTrackF32_assign_values_inner;
+    public static final MethodHandle whiteout_m2_M2AnimationTrackF32_get_globalSequenceId = NativeHandles0.whiteout_m2_M2AnimationTrackF32_get_globalSequenceId;
+    public static final MethodHandle whiteout_m2_M2AnimationTrackF32_get_interpolationType = NativeHandles0.whiteout_m2_M2AnimationTrackF32_get_interpolationType;
+    public static final MethodHandle whiteout_m2_M2AnimationTrackF32_get_timestamps_count = NativeHandles0.whiteout_m2_M2AnimationTrackF32_get_timestamps_count;
+    public static final MethodHandle whiteout_m2_M2AnimationTrackF32_get_timestamps_inner_count = NativeHandles0.whiteout_m2_M2AnimationTrackF32_get_timestamps_inner_count;
+    public static final MethodHandle whiteout_m2_M2AnimationTrackF32_get_timestamps_inner_data = NativeHandles0.whiteout_m2_M2AnimationTrackF32_get_timestamps_inner_data;
+    public static final MethodHandle whiteout_m2_M2AnimationTrackF32_get_values_count = NativeHandles0.whiteout_m2_M2AnimationTrackF32_get_values_count;
+    public static final MethodHandle whiteout_m2_M2AnimationTrackF32_get_values_inner_count = NativeHandles0.whiteout_m2_M2AnimationTrackF32_get_values_inner_count;
+    public static final MethodHandle whiteout_m2_M2AnimationTrackF32_get_values_inner_data = NativeHandles0.whiteout_m2_M2AnimationTrackF32_get_values_inner_data;
+    public static final MethodHandle whiteout_m2_M2AnimationTrackF32_resize_timestamps = NativeHandles0.whiteout_m2_M2AnimationTrackF32_resize_timestamps;
+    public static final MethodHandle whiteout_m2_M2AnimationTrackF32_resize_values = NativeHandles0.whiteout_m2_M2AnimationTrackF32_resize_values;
+    public static final MethodHandle whiteout_m2_M2AnimationTrackF32_set_globalSequenceId = NativeHandles0.whiteout_m2_M2AnimationTrackF32_set_globalSequenceId;
+    public static final MethodHandle whiteout_m2_M2AnimationTrackF32_set_interpolationType = NativeHandles0.whiteout_m2_M2AnimationTrackF32_set_interpolationType;
+    public static final MethodHandle whiteout_m2_M2AnimationTrackI16_assign_timestamps_inner = NativeHandles0.whiteout_m2_M2AnimationTrackI16_assign_timestamps_inner;
+    public static final MethodHandle whiteout_m2_M2AnimationTrackI16_assign_values_inner = NativeHandles0.whiteout_m2_M2AnimationTrackI16_assign_values_inner;
+    public static final MethodHandle whiteout_m2_M2AnimationTrackI16_get_globalSequenceId = NativeHandles0.whiteout_m2_M2AnimationTrackI16_get_globalSequenceId;
+    public static final MethodHandle whiteout_m2_M2AnimationTrackI16_get_interpolationType = NativeHandles0.whiteout_m2_M2AnimationTrackI16_get_interpolationType;
+    public static final MethodHandle whiteout_m2_M2AnimationTrackI16_get_timestamps_count = NativeHandles0.whiteout_m2_M2AnimationTrackI16_get_timestamps_count;
+    public static final MethodHandle whiteout_m2_M2AnimationTrackI16_get_timestamps_inner_count = NativeHandles0.whiteout_m2_M2AnimationTrackI16_get_timestamps_inner_count;
+    public static final MethodHandle whiteout_m2_M2AnimationTrackI16_get_timestamps_inner_data = NativeHandles0.whiteout_m2_M2AnimationTrackI16_get_timestamps_inner_data;
+    public static final MethodHandle whiteout_m2_M2AnimationTrackI16_get_values_count = NativeHandles0.whiteout_m2_M2AnimationTrackI16_get_values_count;
+    public static final MethodHandle whiteout_m2_M2AnimationTrackI16_get_values_inner_count = NativeHandles0.whiteout_m2_M2AnimationTrackI16_get_values_inner_count;
+    public static final MethodHandle whiteout_m2_M2AnimationTrackI16_get_values_inner_data = NativeHandles0.whiteout_m2_M2AnimationTrackI16_get_values_inner_data;
+    public static final MethodHandle whiteout_m2_M2AnimationTrackI16_resize_timestamps = NativeHandles0.whiteout_m2_M2AnimationTrackI16_resize_timestamps;
+    public static final MethodHandle whiteout_m2_M2AnimationTrackI16_resize_values = NativeHandles0.whiteout_m2_M2AnimationTrackI16_resize_values;
+    public static final MethodHandle whiteout_m2_M2AnimationTrackI16_set_globalSequenceId = NativeHandles0.whiteout_m2_M2AnimationTrackI16_set_globalSequenceId;
+    public static final MethodHandle whiteout_m2_M2AnimationTrackI16_set_interpolationType = NativeHandles0.whiteout_m2_M2AnimationTrackI16_set_interpolationType;
+    public static final MethodHandle whiteout_m2_M2AnimationTrackM2CameraSpline_assign_timestamps_inner = NativeHandles0.whiteout_m2_M2AnimationTrackM2CameraSpline_assign_timestamps_inner;
+    public static final MethodHandle whiteout_m2_M2AnimationTrackM2CameraSpline_get_globalSequenceId = NativeHandles0.whiteout_m2_M2AnimationTrackM2CameraSpline_get_globalSequenceId;
+    public static final MethodHandle whiteout_m2_M2AnimationTrackM2CameraSpline_get_interpolationType = NativeHandles0.whiteout_m2_M2AnimationTrackM2CameraSpline_get_interpolationType;
+    public static final MethodHandle whiteout_m2_M2AnimationTrackM2CameraSpline_get_timestamps_count = NativeHandles0.whiteout_m2_M2AnimationTrackM2CameraSpline_get_timestamps_count;
+    public static final MethodHandle whiteout_m2_M2AnimationTrackM2CameraSpline_get_timestamps_inner_count = NativeHandles0.whiteout_m2_M2AnimationTrackM2CameraSpline_get_timestamps_inner_count;
+    public static final MethodHandle whiteout_m2_M2AnimationTrackM2CameraSpline_get_timestamps_inner_data = NativeHandles0.whiteout_m2_M2AnimationTrackM2CameraSpline_get_timestamps_inner_data;
+    public static final MethodHandle whiteout_m2_M2AnimationTrackM2CameraSpline_get_values_at = NativeHandles0.whiteout_m2_M2AnimationTrackM2CameraSpline_get_values_at;
+    public static final MethodHandle whiteout_m2_M2AnimationTrackM2CameraSpline_get_values_count = NativeHandles0.whiteout_m2_M2AnimationTrackM2CameraSpline_get_values_count;
+    public static final MethodHandle whiteout_m2_M2AnimationTrackM2CameraSpline_get_values_inner_count = NativeHandles0.whiteout_m2_M2AnimationTrackM2CameraSpline_get_values_inner_count;
+    public static final MethodHandle whiteout_m2_M2AnimationTrackM2CameraSpline_resize_timestamps = NativeHandles0.whiteout_m2_M2AnimationTrackM2CameraSpline_resize_timestamps;
+    public static final MethodHandle whiteout_m2_M2AnimationTrackM2CameraSpline_resize_values = NativeHandles0.whiteout_m2_M2AnimationTrackM2CameraSpline_resize_values;
+    public static final MethodHandle whiteout_m2_M2AnimationTrackM2CameraSpline_resize_values_inner = NativeHandles0.whiteout_m2_M2AnimationTrackM2CameraSpline_resize_values_inner;
+    public static final MethodHandle whiteout_m2_M2AnimationTrackM2CameraSpline_set_globalSequenceId = NativeHandles0.whiteout_m2_M2AnimationTrackM2CameraSpline_set_globalSequenceId;
+    public static final MethodHandle whiteout_m2_M2AnimationTrackM2CameraSpline_set_interpolationType = NativeHandles0.whiteout_m2_M2AnimationTrackM2CameraSpline_set_interpolationType;
+    public static final MethodHandle whiteout_m2_M2AnimationTrackM2CompatQuaternion_assign_timestamps_inner = NativeHandles0.whiteout_m2_M2AnimationTrackM2CompatQuaternion_assign_timestamps_inner;
+    public static final MethodHandle whiteout_m2_M2AnimationTrackM2CompatQuaternion_get_globalSequenceId = NativeHandles0.whiteout_m2_M2AnimationTrackM2CompatQuaternion_get_globalSequenceId;
+    public static final MethodHandle whiteout_m2_M2AnimationTrackM2CompatQuaternion_get_interpolationType = NativeHandles0.whiteout_m2_M2AnimationTrackM2CompatQuaternion_get_interpolationType;
+    public static final MethodHandle whiteout_m2_M2AnimationTrackM2CompatQuaternion_get_timestamps_count = NativeHandles0.whiteout_m2_M2AnimationTrackM2CompatQuaternion_get_timestamps_count;
+    public static final MethodHandle whiteout_m2_M2AnimationTrackM2CompatQuaternion_get_timestamps_inner_count = NativeHandles0.whiteout_m2_M2AnimationTrackM2CompatQuaternion_get_timestamps_inner_count;
+    public static final MethodHandle whiteout_m2_M2AnimationTrackM2CompatQuaternion_get_timestamps_inner_data = NativeHandles0.whiteout_m2_M2AnimationTrackM2CompatQuaternion_get_timestamps_inner_data;
+    public static final MethodHandle whiteout_m2_M2AnimationTrackM2CompatQuaternion_get_values_at = NativeHandles0.whiteout_m2_M2AnimationTrackM2CompatQuaternion_get_values_at;
+    public static final MethodHandle whiteout_m2_M2AnimationTrackM2CompatQuaternion_get_values_count = NativeHandles0.whiteout_m2_M2AnimationTrackM2CompatQuaternion_get_values_count;
+    public static final MethodHandle whiteout_m2_M2AnimationTrackM2CompatQuaternion_get_values_inner_count = NativeHandles0.whiteout_m2_M2AnimationTrackM2CompatQuaternion_get_values_inner_count;
+    public static final MethodHandle whiteout_m2_M2AnimationTrackM2CompatQuaternion_resize_timestamps = NativeHandles0.whiteout_m2_M2AnimationTrackM2CompatQuaternion_resize_timestamps;
+    public static final MethodHandle whiteout_m2_M2AnimationTrackM2CompatQuaternion_resize_values = NativeHandles0.whiteout_m2_M2AnimationTrackM2CompatQuaternion_resize_values;
+    public static final MethodHandle whiteout_m2_M2AnimationTrackM2CompatQuaternion_resize_values_inner = NativeHandles0.whiteout_m2_M2AnimationTrackM2CompatQuaternion_resize_values_inner;
+    public static final MethodHandle whiteout_m2_M2AnimationTrackM2CompatQuaternion_set_globalSequenceId = NativeHandles0.whiteout_m2_M2AnimationTrackM2CompatQuaternion_set_globalSequenceId;
+    public static final MethodHandle whiteout_m2_M2AnimationTrackM2CompatQuaternion_set_interpolationType = NativeHandles0.whiteout_m2_M2AnimationTrackM2CompatQuaternion_set_interpolationType;
+    public static final MethodHandle whiteout_m2_M2AnimationTrackQuaternion_assign_timestamps_inner = NativeHandles0.whiteout_m2_M2AnimationTrackQuaternion_assign_timestamps_inner;
+    public static final MethodHandle whiteout_m2_M2AnimationTrackQuaternion_assign_values_inner = NativeHandles0.whiteout_m2_M2AnimationTrackQuaternion_assign_values_inner;
+    public static final MethodHandle whiteout_m2_M2AnimationTrackQuaternion_get_globalSequenceId = NativeHandles0.whiteout_m2_M2AnimationTrackQuaternion_get_globalSequenceId;
+    public static final MethodHandle whiteout_m2_M2AnimationTrackQuaternion_get_interpolationType = NativeHandles0.whiteout_m2_M2AnimationTrackQuaternion_get_interpolationType;
+    public static final MethodHandle whiteout_m2_M2AnimationTrackQuaternion_get_timestamps_count = NativeHandles0.whiteout_m2_M2AnimationTrackQuaternion_get_timestamps_count;
+    public static final MethodHandle whiteout_m2_M2AnimationTrackQuaternion_get_timestamps_inner_count = NativeHandles0.whiteout_m2_M2AnimationTrackQuaternion_get_timestamps_inner_count;
+    public static final MethodHandle whiteout_m2_M2AnimationTrackQuaternion_get_timestamps_inner_data = NativeHandles0.whiteout_m2_M2AnimationTrackQuaternion_get_timestamps_inner_data;
+    public static final MethodHandle whiteout_m2_M2AnimationTrackQuaternion_get_values_count = NativeHandles0.whiteout_m2_M2AnimationTrackQuaternion_get_values_count;
+    public static final MethodHandle whiteout_m2_M2AnimationTrackQuaternion_get_values_inner_count = NativeHandles0.whiteout_m2_M2AnimationTrackQuaternion_get_values_inner_count;
+    public static final MethodHandle whiteout_m2_M2AnimationTrackQuaternion_get_values_inner_data = NativeHandles0.whiteout_m2_M2AnimationTrackQuaternion_get_values_inner_data;
+    public static final MethodHandle whiteout_m2_M2AnimationTrackQuaternion_resize_timestamps = NativeHandles0.whiteout_m2_M2AnimationTrackQuaternion_resize_timestamps;
+    public static final MethodHandle whiteout_m2_M2AnimationTrackQuaternion_resize_values = NativeHandles0.whiteout_m2_M2AnimationTrackQuaternion_resize_values;
+    public static final MethodHandle whiteout_m2_M2AnimationTrackQuaternion_set_globalSequenceId = NativeHandles0.whiteout_m2_M2AnimationTrackQuaternion_set_globalSequenceId;
+    public static final MethodHandle whiteout_m2_M2AnimationTrackQuaternion_set_interpolationType = NativeHandles0.whiteout_m2_M2AnimationTrackQuaternion_set_interpolationType;
+    public static final MethodHandle whiteout_m2_M2AnimationTrackU16_assign_timestamps_inner = NativeHandles0.whiteout_m2_M2AnimationTrackU16_assign_timestamps_inner;
+    public static final MethodHandle whiteout_m2_M2AnimationTrackU16_assign_values_inner = NativeHandles0.whiteout_m2_M2AnimationTrackU16_assign_values_inner;
+    public static final MethodHandle whiteout_m2_M2AnimationTrackU16_get_globalSequenceId = NativeHandles0.whiteout_m2_M2AnimationTrackU16_get_globalSequenceId;
+    public static final MethodHandle whiteout_m2_M2AnimationTrackU16_get_interpolationType = NativeHandles0.whiteout_m2_M2AnimationTrackU16_get_interpolationType;
+    public static final MethodHandle whiteout_m2_M2AnimationTrackU16_get_timestamps_count = NativeHandles0.whiteout_m2_M2AnimationTrackU16_get_timestamps_count;
+    public static final MethodHandle whiteout_m2_M2AnimationTrackU16_get_timestamps_inner_count = NativeHandles0.whiteout_m2_M2AnimationTrackU16_get_timestamps_inner_count;
+    public static final MethodHandle whiteout_m2_M2AnimationTrackU16_get_timestamps_inner_data = NativeHandles0.whiteout_m2_M2AnimationTrackU16_get_timestamps_inner_data;
+    public static final MethodHandle whiteout_m2_M2AnimationTrackU16_get_values_count = NativeHandles0.whiteout_m2_M2AnimationTrackU16_get_values_count;
+    public static final MethodHandle whiteout_m2_M2AnimationTrackU16_get_values_inner_count = NativeHandles0.whiteout_m2_M2AnimationTrackU16_get_values_inner_count;
+    public static final MethodHandle whiteout_m2_M2AnimationTrackU16_get_values_inner_data = NativeHandles0.whiteout_m2_M2AnimationTrackU16_get_values_inner_data;
+    public static final MethodHandle whiteout_m2_M2AnimationTrackU16_resize_timestamps = NativeHandles0.whiteout_m2_M2AnimationTrackU16_resize_timestamps;
+    public static final MethodHandle whiteout_m2_M2AnimationTrackU16_resize_values = NativeHandles0.whiteout_m2_M2AnimationTrackU16_resize_values;
+    public static final MethodHandle whiteout_m2_M2AnimationTrackU16_set_globalSequenceId = NativeHandles0.whiteout_m2_M2AnimationTrackU16_set_globalSequenceId;
+    public static final MethodHandle whiteout_m2_M2AnimationTrackU16_set_interpolationType = NativeHandles0.whiteout_m2_M2AnimationTrackU16_set_interpolationType;
+    public static final MethodHandle whiteout_m2_M2AnimationTrackU8_assign_timestamps_inner = NativeHandles0.whiteout_m2_M2AnimationTrackU8_assign_timestamps_inner;
+    public static final MethodHandle whiteout_m2_M2AnimationTrackU8_assign_values_inner = NativeHandles0.whiteout_m2_M2AnimationTrackU8_assign_values_inner;
+    public static final MethodHandle whiteout_m2_M2AnimationTrackU8_get_globalSequenceId = NativeHandles0.whiteout_m2_M2AnimationTrackU8_get_globalSequenceId;
+    public static final MethodHandle whiteout_m2_M2AnimationTrackU8_get_interpolationType = NativeHandles0.whiteout_m2_M2AnimationTrackU8_get_interpolationType;
+    public static final MethodHandle whiteout_m2_M2AnimationTrackU8_get_timestamps_count = NativeHandles0.whiteout_m2_M2AnimationTrackU8_get_timestamps_count;
+    public static final MethodHandle whiteout_m2_M2AnimationTrackU8_get_timestamps_inner_count = NativeHandles0.whiteout_m2_M2AnimationTrackU8_get_timestamps_inner_count;
+    public static final MethodHandle whiteout_m2_M2AnimationTrackU8_get_timestamps_inner_data = NativeHandles0.whiteout_m2_M2AnimationTrackU8_get_timestamps_inner_data;
+    public static final MethodHandle whiteout_m2_M2AnimationTrackU8_get_values_count = NativeHandles0.whiteout_m2_M2AnimationTrackU8_get_values_count;
+    public static final MethodHandle whiteout_m2_M2AnimationTrackU8_get_values_inner_count = NativeHandles0.whiteout_m2_M2AnimationTrackU8_get_values_inner_count;
+    public static final MethodHandle whiteout_m2_M2AnimationTrackU8_get_values_inner_data = NativeHandles0.whiteout_m2_M2AnimationTrackU8_get_values_inner_data;
+    public static final MethodHandle whiteout_m2_M2AnimationTrackU8_resize_timestamps = NativeHandles0.whiteout_m2_M2AnimationTrackU8_resize_timestamps;
+    public static final MethodHandle whiteout_m2_M2AnimationTrackU8_resize_values = NativeHandles0.whiteout_m2_M2AnimationTrackU8_resize_values;
+    public static final MethodHandle whiteout_m2_M2AnimationTrackU8_set_globalSequenceId = NativeHandles0.whiteout_m2_M2AnimationTrackU8_set_globalSequenceId;
+    public static final MethodHandle whiteout_m2_M2AnimationTrackU8_set_interpolationType = NativeHandles0.whiteout_m2_M2AnimationTrackU8_set_interpolationType;
+    public static final MethodHandle whiteout_m2_M2AnimationTrackVector3f_assign_timestamps_inner = NativeHandles0.whiteout_m2_M2AnimationTrackVector3f_assign_timestamps_inner;
+    public static final MethodHandle whiteout_m2_M2AnimationTrackVector3f_assign_values_inner = NativeHandles0.whiteout_m2_M2AnimationTrackVector3f_assign_values_inner;
+    public static final MethodHandle whiteout_m2_M2AnimationTrackVector3f_get_globalSequenceId = NativeHandles0.whiteout_m2_M2AnimationTrackVector3f_get_globalSequenceId;
+    public static final MethodHandle whiteout_m2_M2AnimationTrackVector3f_get_interpolationType = NativeHandles0.whiteout_m2_M2AnimationTrackVector3f_get_interpolationType;
+    public static final MethodHandle whiteout_m2_M2AnimationTrackVector3f_get_timestamps_count = NativeHandles0.whiteout_m2_M2AnimationTrackVector3f_get_timestamps_count;
+    public static final MethodHandle whiteout_m2_M2AnimationTrackVector3f_get_timestamps_inner_count = NativeHandles0.whiteout_m2_M2AnimationTrackVector3f_get_timestamps_inner_count;
+    public static final MethodHandle whiteout_m2_M2AnimationTrackVector3f_get_timestamps_inner_data = NativeHandles0.whiteout_m2_M2AnimationTrackVector3f_get_timestamps_inner_data;
+    public static final MethodHandle whiteout_m2_M2AnimationTrackVector3f_get_values_count = NativeHandles0.whiteout_m2_M2AnimationTrackVector3f_get_values_count;
+    public static final MethodHandle whiteout_m2_M2AnimationTrackVector3f_get_values_inner_count = NativeHandles0.whiteout_m2_M2AnimationTrackVector3f_get_values_inner_count;
+    public static final MethodHandle whiteout_m2_M2AnimationTrackVector3f_get_values_inner_data = NativeHandles0.whiteout_m2_M2AnimationTrackVector3f_get_values_inner_data;
+    public static final MethodHandle whiteout_m2_M2AnimationTrackVector3f_resize_timestamps = NativeHandles0.whiteout_m2_M2AnimationTrackVector3f_resize_timestamps;
+    public static final MethodHandle whiteout_m2_M2AnimationTrackVector3f_resize_values = NativeHandles0.whiteout_m2_M2AnimationTrackVector3f_resize_values;
+    public static final MethodHandle whiteout_m2_M2AnimationTrackVector3f_set_globalSequenceId = NativeHandles0.whiteout_m2_M2AnimationTrackVector3f_set_globalSequenceId;
+    public static final MethodHandle whiteout_m2_M2AnimationTrackVector3f_set_interpolationType = NativeHandles0.whiteout_m2_M2AnimationTrackVector3f_set_interpolationType;
+    public static final MethodHandle whiteout_m2_M2Attachment_get_animate = NativeHandles0.whiteout_m2_M2Attachment_get_animate;
+    public static final MethodHandle whiteout_m2_M2Attachment_get_boneId = NativeHandles0.whiteout_m2_M2Attachment_get_boneId;
+    public static final MethodHandle whiteout_m2_M2Attachment_get_id = NativeHandles0.whiteout_m2_M2Attachment_get_id;
+    public static final MethodHandle whiteout_m2_M2Attachment_get_position = NativeHandles0.whiteout_m2_M2Attachment_get_position;
+    public static final MethodHandle whiteout_m2_M2Attachment_get_unknown = NativeHandles0.whiteout_m2_M2Attachment_get_unknown;
+    public static final MethodHandle whiteout_m2_M2Attachment_set_boneId = NativeHandles0.whiteout_m2_M2Attachment_set_boneId;
+    public static final MethodHandle whiteout_m2_M2Attachment_set_id = NativeHandles0.whiteout_m2_M2Attachment_set_id;
+    public static final MethodHandle whiteout_m2_M2Attachment_set_position = NativeHandles0.whiteout_m2_M2Attachment_set_position;
+    public static final MethodHandle whiteout_m2_M2Attachment_set_unknown = NativeHandles0.whiteout_m2_M2Attachment_set_unknown;
+    public static final MethodHandle whiteout_m2_M2Batch_get_colorIndex = NativeHandles0.whiteout_m2_M2Batch_get_colorIndex;
+    public static final MethodHandle whiteout_m2_M2Batch_get_flags = NativeHandles0.whiteout_m2_M2Batch_get_flags;
+    public static final MethodHandle whiteout_m2_M2Batch_get_geosetIndex = NativeHandles0.whiteout_m2_M2Batch_get_geosetIndex;
+    public static final MethodHandle whiteout_m2_M2Batch_get_materialIndex = NativeHandles0.whiteout_m2_M2Batch_get_materialIndex;
+    public static final MethodHandle whiteout_m2_M2Batch_get_materialLayer = NativeHandles0.whiteout_m2_M2Batch_get_materialLayer;
+    public static final MethodHandle whiteout_m2_M2Batch_get_priorityPlane = NativeHandles0.whiteout_m2_M2Batch_get_priorityPlane;
+    public static final MethodHandle whiteout_m2_M2Batch_get_shaderId = NativeHandles0.whiteout_m2_M2Batch_get_shaderId;
+    public static final MethodHandle whiteout_m2_M2Batch_get_skinSectionIndex = NativeHandles0.whiteout_m2_M2Batch_get_skinSectionIndex;
+    public static final MethodHandle whiteout_m2_M2Batch_get_textureComboIndex = NativeHandles0.whiteout_m2_M2Batch_get_textureComboIndex;
+    public static final MethodHandle whiteout_m2_M2Batch_get_textureCoordComboIndex = NativeHandles0.whiteout_m2_M2Batch_get_textureCoordComboIndex;
+    public static final MethodHandle whiteout_m2_M2Batch_get_textureCount = NativeHandles0.whiteout_m2_M2Batch_get_textureCount;
+    public static final MethodHandle whiteout_m2_M2Batch_get_textureTransformComboIndex = NativeHandles0.whiteout_m2_M2Batch_get_textureTransformComboIndex;
+    public static final MethodHandle whiteout_m2_M2Batch_get_textureWeightComboIndex = NativeHandles0.whiteout_m2_M2Batch_get_textureWeightComboIndex;
+    public static final MethodHandle whiteout_m2_M2Batch_set_colorIndex = NativeHandles0.whiteout_m2_M2Batch_set_colorIndex;
+    public static final MethodHandle whiteout_m2_M2Batch_set_flags = NativeHandles0.whiteout_m2_M2Batch_set_flags;
+    public static final MethodHandle whiteout_m2_M2Batch_set_geosetIndex = NativeHandles0.whiteout_m2_M2Batch_set_geosetIndex;
+    public static final MethodHandle whiteout_m2_M2Batch_set_materialIndex = NativeHandles0.whiteout_m2_M2Batch_set_materialIndex;
+    public static final MethodHandle whiteout_m2_M2Batch_set_materialLayer = NativeHandles0.whiteout_m2_M2Batch_set_materialLayer;
+    public static final MethodHandle whiteout_m2_M2Batch_set_priorityPlane = NativeHandles0.whiteout_m2_M2Batch_set_priorityPlane;
+    public static final MethodHandle whiteout_m2_M2Batch_set_shaderId = NativeHandles0.whiteout_m2_M2Batch_set_shaderId;
+    public static final MethodHandle whiteout_m2_M2Batch_set_skinSectionIndex = NativeHandles0.whiteout_m2_M2Batch_set_skinSectionIndex;
+    public static final MethodHandle whiteout_m2_M2Batch_set_textureComboIndex = NativeHandles0.whiteout_m2_M2Batch_set_textureComboIndex;
+    public static final MethodHandle whiteout_m2_M2Batch_set_textureCoordComboIndex = NativeHandles0.whiteout_m2_M2Batch_set_textureCoordComboIndex;
+    public static final MethodHandle whiteout_m2_M2Batch_set_textureCount = NativeHandles0.whiteout_m2_M2Batch_set_textureCount;
+    public static final MethodHandle whiteout_m2_M2Batch_set_textureTransformComboIndex = NativeHandles0.whiteout_m2_M2Batch_set_textureTransformComboIndex;
+    public static final MethodHandle whiteout_m2_M2Batch_set_textureWeightComboIndex = NativeHandles0.whiteout_m2_M2Batch_set_textureWeightComboIndex;
+    public static final MethodHandle whiteout_m2_M2BoneOverrideSet_get_overrides_at = NativeHandles0.whiteout_m2_M2BoneOverrideSet_get_overrides_at;
+    public static final MethodHandle whiteout_m2_M2BoneOverrideSet_get_overrides_count = NativeHandles0.whiteout_m2_M2BoneOverrideSet_get_overrides_count;
+    public static final MethodHandle whiteout_m2_M2BoneOverrideSet_get_version = NativeHandles0.whiteout_m2_M2BoneOverrideSet_get_version;
+    public static final MethodHandle whiteout_m2_M2BoneOverrideSet_resize_overrides = NativeHandles0.whiteout_m2_M2BoneOverrideSet_resize_overrides;
+    public static final MethodHandle whiteout_m2_M2BoneOverrideSet_set_version = NativeHandles0.whiteout_m2_M2BoneOverrideSet_set_version;
+    public static final MethodHandle whiteout_m2_M2BoneOverride_get_boneIndex = NativeHandles0.whiteout_m2_M2BoneOverride_get_boneIndex;
+    public static final MethodHandle whiteout_m2_M2BoneOverride_get_matrix = NativeHandles0.whiteout_m2_M2BoneOverride_get_matrix;
+    public static final MethodHandle whiteout_m2_M2BoneOverride_set_boneIndex = NativeHandles0.whiteout_m2_M2BoneOverride_set_boneIndex;
+    public static final MethodHandle whiteout_m2_M2BoneOverride_set_matrix = NativeHandles0.whiteout_m2_M2BoneOverride_set_matrix;
+    public static final MethodHandle whiteout_m2_M2Bone_get_boneNameCRC = NativeHandles0.whiteout_m2_M2Bone_get_boneNameCRC;
+    public static final MethodHandle whiteout_m2_M2Bone_get_flags = NativeHandles0.whiteout_m2_M2Bone_get_flags;
+    public static final MethodHandle whiteout_m2_M2Bone_get_keyBoneId = NativeHandles0.whiteout_m2_M2Bone_get_keyBoneId;
+    public static final MethodHandle whiteout_m2_M2Bone_get_parentBoneId = NativeHandles0.whiteout_m2_M2Bone_get_parentBoneId;
+    public static final MethodHandle whiteout_m2_M2Bone_get_pivot = NativeHandles0.whiteout_m2_M2Bone_get_pivot;
+    public static final MethodHandle whiteout_m2_M2Bone_get_rotation = NativeHandles0.whiteout_m2_M2Bone_get_rotation;
+    public static final MethodHandle whiteout_m2_M2Bone_get_scale = NativeHandles0.whiteout_m2_M2Bone_get_scale;
+    public static final MethodHandle whiteout_m2_M2Bone_get_submeshId = NativeHandles0.whiteout_m2_M2Bone_get_submeshId;
+    public static final MethodHandle whiteout_m2_M2Bone_get_translation = NativeHandles0.whiteout_m2_M2Bone_get_translation;
+    public static final MethodHandle whiteout_m2_M2Bone_set_boneNameCRC = NativeHandles0.whiteout_m2_M2Bone_set_boneNameCRC;
+    public static final MethodHandle whiteout_m2_M2Bone_set_flags = NativeHandles0.whiteout_m2_M2Bone_set_flags;
+    public static final MethodHandle whiteout_m2_M2Bone_set_keyBoneId = NativeHandles0.whiteout_m2_M2Bone_set_keyBoneId;
+    public static final MethodHandle whiteout_m2_M2Bone_set_parentBoneId = NativeHandles0.whiteout_m2_M2Bone_set_parentBoneId;
+    public static final MethodHandle whiteout_m2_M2Bone_set_pivot = NativeHandles0.whiteout_m2_M2Bone_set_pivot;
+    public static final MethodHandle whiteout_m2_M2Bone_set_submeshId = NativeHandles0.whiteout_m2_M2Bone_set_submeshId;
+    public static final MethodHandle whiteout_m2_M2BoxShape_get_frame = NativeHandles0.whiteout_m2_M2BoxShape_get_frame;
+    public static final MethodHandle whiteout_m2_M2BoxShape_get_halfExtents = NativeHandles0.whiteout_m2_M2BoxShape_get_halfExtents;
+    public static final MethodHandle whiteout_m2_M2BoxShape_set_halfExtents = NativeHandles0.whiteout_m2_M2BoxShape_set_halfExtents;
+    public static final MethodHandle whiteout_m2_M2Box_get_maximum = NativeHandles0.whiteout_m2_M2Box_get_maximum;
+    public static final MethodHandle whiteout_m2_M2Box_get_minimum = NativeHandles0.whiteout_m2_M2Box_get_minimum;
+    public static final MethodHandle whiteout_m2_M2Box_set_maximum = NativeHandles0.whiteout_m2_M2Box_set_maximum;
+    public static final MethodHandle whiteout_m2_M2Box_set_minimum = NativeHandles0.whiteout_m2_M2Box_set_minimum;
+    public static final MethodHandle whiteout_m2_M2CameraSpline_get_inTangent = NativeHandles0.whiteout_m2_M2CameraSpline_get_inTangent;
+    public static final MethodHandle whiteout_m2_M2CameraSpline_get_outTangent = NativeHandles0.whiteout_m2_M2CameraSpline_get_outTangent;
+    public static final MethodHandle whiteout_m2_M2CameraSpline_get_value = NativeHandles0.whiteout_m2_M2CameraSpline_get_value;
+    public static final MethodHandle whiteout_m2_M2CameraSpline_set_inTangent = NativeHandles0.whiteout_m2_M2CameraSpline_set_inTangent;
+    public static final MethodHandle whiteout_m2_M2CameraSpline_set_outTangent = NativeHandles0.whiteout_m2_M2CameraSpline_set_outTangent;
+    public static final MethodHandle whiteout_m2_M2CameraSpline_set_value = NativeHandles0.whiteout_m2_M2CameraSpline_set_value;
+    public static final MethodHandle whiteout_m2_M2Camera_get_farClip = NativeHandles0.whiteout_m2_M2Camera_get_farClip;
+    public static final MethodHandle whiteout_m2_M2Camera_get_fieldOfView = NativeHandles0.whiteout_m2_M2Camera_get_fieldOfView;
+    public static final MethodHandle whiteout_m2_M2Camera_get_fieldOfViewTrack = NativeHandles0.whiteout_m2_M2Camera_get_fieldOfViewTrack;
+    public static final MethodHandle whiteout_m2_M2Camera_get_nearClip = NativeHandles0.whiteout_m2_M2Camera_get_nearClip;
+    public static final MethodHandle whiteout_m2_M2Camera_get_positionBase = NativeHandles0.whiteout_m2_M2Camera_get_positionBase;
+    public static final MethodHandle whiteout_m2_M2Camera_get_positions = NativeHandles0.whiteout_m2_M2Camera_get_positions;
+    public static final MethodHandle whiteout_m2_M2Camera_get_roll = NativeHandles0.whiteout_m2_M2Camera_get_roll;
+    public static final MethodHandle whiteout_m2_M2Camera_get_targetPositionBase = NativeHandles0.whiteout_m2_M2Camera_get_targetPositionBase;
+    public static final MethodHandle whiteout_m2_M2Camera_get_targetPositions = NativeHandles0.whiteout_m2_M2Camera_get_targetPositions;
+    public static final MethodHandle whiteout_m2_M2Camera_get_type = NativeHandles0.whiteout_m2_M2Camera_get_type;
+    public static final MethodHandle whiteout_m2_M2Camera_set_farClip = NativeHandles0.whiteout_m2_M2Camera_set_farClip;
+    public static final MethodHandle whiteout_m2_M2Camera_set_fieldOfView = NativeHandles0.whiteout_m2_M2Camera_set_fieldOfView;
+    public static final MethodHandle whiteout_m2_M2Camera_set_nearClip = NativeHandles0.whiteout_m2_M2Camera_set_nearClip;
+    public static final MethodHandle whiteout_m2_M2Camera_set_positionBase = NativeHandles0.whiteout_m2_M2Camera_set_positionBase;
+    public static final MethodHandle whiteout_m2_M2Camera_set_targetPositionBase = NativeHandles0.whiteout_m2_M2Camera_set_targetPositionBase;
+    public static final MethodHandle whiteout_m2_M2Camera_set_type = NativeHandles0.whiteout_m2_M2Camera_set_type;
+    public static final MethodHandle whiteout_m2_M2CapsuleShape_get_localPosition1 = NativeHandles0.whiteout_m2_M2CapsuleShape_get_localPosition1;
+    public static final MethodHandle whiteout_m2_M2CapsuleShape_get_localPosition2 = NativeHandles0.whiteout_m2_M2CapsuleShape_get_localPosition2;
+    public static final MethodHandle whiteout_m2_M2CapsuleShape_get_radius = NativeHandles0.whiteout_m2_M2CapsuleShape_get_radius;
+    public static final MethodHandle whiteout_m2_M2CapsuleShape_set_localPosition1 = NativeHandles0.whiteout_m2_M2CapsuleShape_set_localPosition1;
+    public static final MethodHandle whiteout_m2_M2CapsuleShape_set_localPosition2 = NativeHandles0.whiteout_m2_M2CapsuleShape_set_localPosition2;
+    public static final MethodHandle whiteout_m2_M2CapsuleShape_set_radius = NativeHandles0.whiteout_m2_M2CapsuleShape_set_radius;
+    public static final MethodHandle whiteout_m2_M2ColorAnimation_get_alpha = NativeHandles0.whiteout_m2_M2ColorAnimation_get_alpha;
+    public static final MethodHandle whiteout_m2_M2ColorAnimation_get_color = NativeHandles0.whiteout_m2_M2ColorAnimation_get_color;
+    public static final MethodHandle whiteout_m2_M2ColorBGRA_get_a = NativeHandles0.whiteout_m2_M2ColorBGRA_get_a;
+    public static final MethodHandle whiteout_m2_M2ColorBGRA_get_b = NativeHandles0.whiteout_m2_M2ColorBGRA_get_b;
+    public static final MethodHandle whiteout_m2_M2ColorBGRA_get_g = NativeHandles0.whiteout_m2_M2ColorBGRA_get_g;
+    public static final MethodHandle whiteout_m2_M2ColorBGRA_get_r = NativeHandles0.whiteout_m2_M2ColorBGRA_get_r;
+    public static final MethodHandle whiteout_m2_M2ColorBGRA_set_a = NativeHandles0.whiteout_m2_M2ColorBGRA_set_a;
+    public static final MethodHandle whiteout_m2_M2ColorBGRA_set_b = NativeHandles0.whiteout_m2_M2ColorBGRA_set_b;
+    public static final MethodHandle whiteout_m2_M2ColorBGRA_set_g = NativeHandles0.whiteout_m2_M2ColorBGRA_set_g;
+    public static final MethodHandle whiteout_m2_M2ColorBGRA_set_r = NativeHandles0.whiteout_m2_M2ColorBGRA_set_r;
+    public static final MethodHandle whiteout_m2_M2CompatQuaternion_get_w = NativeHandles0.whiteout_m2_M2CompatQuaternion_get_w;
+    public static final MethodHandle whiteout_m2_M2CompatQuaternion_get_x = NativeHandles0.whiteout_m2_M2CompatQuaternion_get_x;
+    public static final MethodHandle whiteout_m2_M2CompatQuaternion_get_y = NativeHandles0.whiteout_m2_M2CompatQuaternion_get_y;
+    public static final MethodHandle whiteout_m2_M2CompatQuaternion_get_z = NativeHandles0.whiteout_m2_M2CompatQuaternion_get_z;
+    public static final MethodHandle whiteout_m2_M2CompatQuaternion_set_w = NativeHandles0.whiteout_m2_M2CompatQuaternion_set_w;
+    public static final MethodHandle whiteout_m2_M2CompatQuaternion_set_x = NativeHandles0.whiteout_m2_M2CompatQuaternion_set_x;
+    public static final MethodHandle whiteout_m2_M2CompatQuaternion_set_y = NativeHandles0.whiteout_m2_M2CompatQuaternion_set_y;
+    public static final MethodHandle whiteout_m2_M2CompatQuaternion_set_z = NativeHandles0.whiteout_m2_M2CompatQuaternion_set_z;
+    public static final MethodHandle whiteout_m2_M2DepthBasedOpacityData_get_exponent = NativeHandles0.whiteout_m2_M2DepthBasedOpacityData_get_exponent;
+    public static final MethodHandle whiteout_m2_M2DepthBasedOpacityData_get_materialIndex = NativeHandles0.whiteout_m2_M2DepthBasedOpacityData_get_materialIndex;
+    public static final MethodHandle whiteout_m2_M2DepthBasedOpacityData_get_pad0 = NativeHandles0.whiteout_m2_M2DepthBasedOpacityData_get_pad0;
+    public static final MethodHandle whiteout_m2_M2DepthBasedOpacityData_get_pad1 = NativeHandles0.whiteout_m2_M2DepthBasedOpacityData_get_pad1;
+    public static final MethodHandle whiteout_m2_M2DepthBasedOpacityData_get_scale = NativeHandles0.whiteout_m2_M2DepthBasedOpacityData_get_scale;
+    public static final MethodHandle whiteout_m2_M2DepthBasedOpacityData_set_exponent = NativeHandles0.whiteout_m2_M2DepthBasedOpacityData_set_exponent;
+    public static final MethodHandle whiteout_m2_M2DepthBasedOpacityData_set_materialIndex = NativeHandles0.whiteout_m2_M2DepthBasedOpacityData_set_materialIndex;
+    public static final MethodHandle whiteout_m2_M2DepthBasedOpacityData_set_pad0 = NativeHandles0.whiteout_m2_M2DepthBasedOpacityData_set_pad0;
+    public static final MethodHandle whiteout_m2_M2DepthBasedOpacityData_set_pad1 = NativeHandles0.whiteout_m2_M2DepthBasedOpacityData_set_pad1;
+    public static final MethodHandle whiteout_m2_M2DepthBasedOpacityData_set_scale = NativeHandles0.whiteout_m2_M2DepthBasedOpacityData_set_scale;
+    public static final MethodHandle whiteout_m2_M2DetailedLightData_get_diffuseColorMultiplier = NativeHandles0.whiteout_m2_M2DetailedLightData_get_diffuseColorMultiplier;
+    public static final MethodHandle whiteout_m2_M2DetailedLightData_get_flags = NativeHandles0.whiteout_m2_M2DetailedLightData_get_flags;
+    public static final MethodHandle whiteout_m2_M2DetailedLightData_get_scale = NativeHandles0.whiteout_m2_M2DetailedLightData_get_scale;
+    public static final MethodHandle whiteout_m2_M2DetailedLightData_get_unknown0 = NativeHandles0.whiteout_m2_M2DetailedLightData_get_unknown0;
+    public static final MethodHandle whiteout_m2_M2DetailedLightData_get_unknown1 = NativeHandles0.whiteout_m2_M2DetailedLightData_get_unknown1;
+    public static final MethodHandle whiteout_m2_M2DetailedLightData_set_diffuseColorMultiplier = NativeHandles0.whiteout_m2_M2DetailedLightData_set_diffuseColorMultiplier;
+    public static final MethodHandle whiteout_m2_M2DetailedLightData_set_flags = NativeHandles0.whiteout_m2_M2DetailedLightData_set_flags;
+    public static final MethodHandle whiteout_m2_M2DetailedLightData_set_scale = NativeHandles0.whiteout_m2_M2DetailedLightData_set_scale;
+    public static final MethodHandle whiteout_m2_M2DetailedLightData_set_unknown0 = NativeHandles0.whiteout_m2_M2DetailedLightData_set_unknown0;
+    public static final MethodHandle whiteout_m2_M2DetailedLightData_set_unknown1 = NativeHandles0.whiteout_m2_M2DetailedLightData_set_unknown1;
+    public static final MethodHandle whiteout_m2_M2DistanceFadeData_get_reserved_at = NativeHandles0.whiteout_m2_M2DistanceFadeData_get_reserved_at;
+    public static final MethodHandle whiteout_m2_M2DistanceFadeData_get_squaredFarDist = NativeHandles0.whiteout_m2_M2DistanceFadeData_get_squaredFarDist;
+    public static final MethodHandle whiteout_m2_M2DistanceFadeData_get_squaredNearDist = NativeHandles0.whiteout_m2_M2DistanceFadeData_get_squaredNearDist;
+    public static final MethodHandle whiteout_m2_M2DistanceFadeData_set_reserved_at = NativeHandles0.whiteout_m2_M2DistanceFadeData_set_reserved_at;
+    public static final MethodHandle whiteout_m2_M2DistanceFadeData_set_squaredFarDist = NativeHandles0.whiteout_m2_M2DistanceFadeData_set_squaredFarDist;
+    public static final MethodHandle whiteout_m2_M2DistanceFadeData_set_squaredNearDist = NativeHandles0.whiteout_m2_M2DistanceFadeData_set_squaredNearDist;
+    public static final MethodHandle whiteout_m2_M2DistanceJoint_get_distance = NativeHandles0.whiteout_m2_M2DistanceJoint_get_distance;
+    public static final MethodHandle whiteout_m2_M2DistanceJoint_get_localAnchorA = NativeHandles0.whiteout_m2_M2DistanceJoint_get_localAnchorA;
+    public static final MethodHandle whiteout_m2_M2DistanceJoint_get_localAnchorB = NativeHandles0.whiteout_m2_M2DistanceJoint_get_localAnchorB;
+    public static final MethodHandle whiteout_m2_M2DistanceJoint_set_distance = NativeHandles0.whiteout_m2_M2DistanceJoint_set_distance;
+    public static final MethodHandle whiteout_m2_M2DistanceJoint_set_localAnchorA = NativeHandles0.whiteout_m2_M2DistanceJoint_set_localAnchorA;
+    public static final MethodHandle whiteout_m2_M2DistanceJoint_set_localAnchorB = NativeHandles0.whiteout_m2_M2DistanceJoint_set_localAnchorB;
+    public static final MethodHandle whiteout_m2_M2EdgeFadeData_get_value0_at = NativeHandles0.whiteout_m2_M2EdgeFadeData_get_value0_at;
+    public static final MethodHandle whiteout_m2_M2EdgeFadeData_get_value8 = NativeHandles0.whiteout_m2_M2EdgeFadeData_get_value8;
+    public static final MethodHandle whiteout_m2_M2EdgeFadeData_get_valueC_at = NativeHandles0.whiteout_m2_M2EdgeFadeData_get_valueC_at;
+    public static final MethodHandle whiteout_m2_M2EdgeFadeData_set_value0_at = NativeHandles0.whiteout_m2_M2EdgeFadeData_set_value0_at;
+    public static final MethodHandle whiteout_m2_M2EdgeFadeData_set_value8 = NativeHandles0.whiteout_m2_M2EdgeFadeData_set_value8;
+    public static final MethodHandle whiteout_m2_M2EdgeFadeData_set_valueC_at = NativeHandles0.whiteout_m2_M2EdgeFadeData_set_valueC_at;
+    public static final MethodHandle whiteout_m2_M2Event_get_boneId = NativeHandles0.whiteout_m2_M2Event_get_boneId;
+    public static final MethodHandle whiteout_m2_M2Event_get_data = NativeHandles0.whiteout_m2_M2Event_get_data;
+    public static final MethodHandle whiteout_m2_M2Event_get_enabled = NativeHandles0.whiteout_m2_M2Event_get_enabled;
+    public static final MethodHandle whiteout_m2_M2Event_get_identifier = NativeHandles0.whiteout_m2_M2Event_get_identifier;
+    public static final MethodHandle whiteout_m2_M2Event_get_position = NativeHandles0.whiteout_m2_M2Event_get_position;
+    public static final MethodHandle whiteout_m2_M2Event_set_boneId = NativeHandles0.whiteout_m2_M2Event_set_boneId;
+    public static final MethodHandle whiteout_m2_M2Event_set_data = NativeHandles0.whiteout_m2_M2Event_set_data;
+    public static final MethodHandle whiteout_m2_M2Event_set_identifier = NativeHandles0.whiteout_m2_M2Event_set_identifier;
+    public static final MethodHandle whiteout_m2_M2Event_set_position = NativeHandles0.whiteout_m2_M2Event_set_position;
+    public static final MethodHandle whiteout_m2_M2Extent_get_maximum = NativeHandles0.whiteout_m2_M2Extent_get_maximum;
+    public static final MethodHandle whiteout_m2_M2Extent_get_minimum = NativeHandles0.whiteout_m2_M2Extent_get_minimum;
+    public static final MethodHandle whiteout_m2_M2Extent_get_sphereRadius = NativeHandles0.whiteout_m2_M2Extent_get_sphereRadius;
+    public static final MethodHandle whiteout_m2_M2Extent_set_maximum = NativeHandles0.whiteout_m2_M2Extent_set_maximum;
+    public static final MethodHandle whiteout_m2_M2Extent_set_minimum = NativeHandles0.whiteout_m2_M2Extent_set_minimum;
+    public static final MethodHandle whiteout_m2_M2Extent_set_sphereRadius = NativeHandles0.whiteout_m2_M2Extent_set_sphereRadius;
+    public static final MethodHandle whiteout_m2_M2GlobalFlags_get_value = NativeHandles0.whiteout_m2_M2GlobalFlags_get_value;
+    public static final MethodHandle whiteout_m2_M2GlobalFlags_set_value = NativeHandles0.whiteout_m2_M2GlobalFlags_set_value;
+    public static final MethodHandle whiteout_m2_M2GlobalSequence_get_timestamp = NativeHandles0.whiteout_m2_M2GlobalSequence_get_timestamp;
+    public static final MethodHandle whiteout_m2_M2GlobalSequence_set_timestamp = NativeHandles0.whiteout_m2_M2GlobalSequence_set_timestamp;
+    public static final MethodHandle whiteout_m2_M2KeySpanRef_get_count = NativeHandles0.whiteout_m2_M2KeySpanRef_get_count;
+    public static final MethodHandle whiteout_m2_M2KeySpanRef_get_offset = NativeHandles0.whiteout_m2_M2KeySpanRef_get_offset;
+    public static final MethodHandle whiteout_m2_M2KeySpanRef_set_count = NativeHandles0.whiteout_m2_M2KeySpanRef_set_count;
+    public static final MethodHandle whiteout_m2_M2KeySpanRef_set_offset = NativeHandles0.whiteout_m2_M2KeySpanRef_set_offset;
+    public static final MethodHandle whiteout_m2_M2Light_get_ambientColor = NativeHandles0.whiteout_m2_M2Light_get_ambientColor;
+    public static final MethodHandle whiteout_m2_M2Light_get_ambientIntensity = NativeHandles0.whiteout_m2_M2Light_get_ambientIntensity;
+    public static final MethodHandle whiteout_m2_M2Light_get_attenuationEnd = NativeHandles0.whiteout_m2_M2Light_get_attenuationEnd;
+    public static final MethodHandle whiteout_m2_M2Light_get_attenuationStart = NativeHandles0.whiteout_m2_M2Light_get_attenuationStart;
+    public static final MethodHandle whiteout_m2_M2Light_get_boneId = NativeHandles0.whiteout_m2_M2Light_get_boneId;
+    public static final MethodHandle whiteout_m2_M2Light_get_diffuseColor = NativeHandles0.whiteout_m2_M2Light_get_diffuseColor;
+    public static final MethodHandle whiteout_m2_M2Light_get_diffuseIntensity = NativeHandles0.whiteout_m2_M2Light_get_diffuseIntensity;
+    public static final MethodHandle whiteout_m2_M2Light_get_position = NativeHandles0.whiteout_m2_M2Light_get_position;
+    public static final MethodHandle whiteout_m2_M2Light_get_type = NativeHandles0.whiteout_m2_M2Light_get_type;
+    public static final MethodHandle whiteout_m2_M2Light_get_visibility = NativeHandles0.whiteout_m2_M2Light_get_visibility;
+    public static final MethodHandle whiteout_m2_M2Light_set_boneId = NativeHandles0.whiteout_m2_M2Light_set_boneId;
+    public static final MethodHandle whiteout_m2_M2Light_set_position = NativeHandles0.whiteout_m2_M2Light_set_position;
+    public static final MethodHandle whiteout_m2_M2Light_set_type = NativeHandles0.whiteout_m2_M2Light_set_type;
+    public static final MethodHandle whiteout_m2_M2LodProfile_get_flags = NativeHandles0.whiteout_m2_M2LodProfile_get_flags;
+    public static final MethodHandle whiteout_m2_M2LodProfile_get_lodBatchCount = NativeHandles0.whiteout_m2_M2LodProfile_get_lodBatchCount;
+    public static final MethodHandle whiteout_m2_M2LodProfile_get_lodDistance = NativeHandles0.whiteout_m2_M2LodProfile_get_lodDistance;
+    public static final MethodHandle whiteout_m2_M2LodProfile_get_lodScaleRaw = NativeHandles0.whiteout_m2_M2LodProfile_get_lodScaleRaw;
+    public static final MethodHandle whiteout_m2_M2LodProfile_get_numLodLevels = NativeHandles0.whiteout_m2_M2LodProfile_get_numLodLevels;
+    public static final MethodHandle whiteout_m2_M2LodProfile_get_particleBoneLod_at = NativeHandles0.whiteout_m2_M2LodProfile_get_particleBoneLod_at;
+    public static final MethodHandle whiteout_m2_M2LodProfile_get_reserved1 = NativeHandles0.whiteout_m2_M2LodProfile_get_reserved1;
+    public static final MethodHandle whiteout_m2_M2LodProfile_set_flags = NativeHandles0.whiteout_m2_M2LodProfile_set_flags;
+    public static final MethodHandle whiteout_m2_M2LodProfile_set_lodBatchCount = NativeHandles0.whiteout_m2_M2LodProfile_set_lodBatchCount;
+    public static final MethodHandle whiteout_m2_M2LodProfile_set_lodDistance = NativeHandles0.whiteout_m2_M2LodProfile_set_lodDistance;
+    public static final MethodHandle whiteout_m2_M2LodProfile_set_lodScaleRaw = NativeHandles0.whiteout_m2_M2LodProfile_set_lodScaleRaw;
+    public static final MethodHandle whiteout_m2_M2LodProfile_set_numLodLevels = NativeHandles0.whiteout_m2_M2LodProfile_set_numLodLevels;
+    public static final MethodHandle whiteout_m2_M2LodProfile_set_particleBoneLod_at = NativeHandles0.whiteout_m2_M2LodProfile_set_particleBoneLod_at;
+    public static final MethodHandle whiteout_m2_M2LodProfile_set_reserved1 = NativeHandles0.whiteout_m2_M2LodProfile_set_reserved1;
+    public static final MethodHandle whiteout_m2_M2Material_get_blendingMode = NativeHandles0.whiteout_m2_M2Material_get_blendingMode;
+    public static final MethodHandle whiteout_m2_M2Material_get_flags = NativeHandles0.whiteout_m2_M2Material_get_flags;
+    public static final MethodHandle whiteout_m2_M2Material_set_blendingMode = NativeHandles0.whiteout_m2_M2Material_set_blendingMode;
+    public static final MethodHandle whiteout_m2_M2Material_set_flags = NativeHandles0.whiteout_m2_M2Material_set_flags;
+    public static final MethodHandle whiteout_m2_M2Model_assign_animFrameData = NativeHandles0.whiteout_m2_M2Model_assign_animFrameData;
+    public static final MethodHandle whiteout_m2_M2Model_assign_attachmentIndicesById = NativeHandles0.whiteout_m2_M2Model_assign_attachmentIndicesById;
+    public static final MethodHandle whiteout_m2_M2Model_assign_boneCombos = NativeHandles0.whiteout_m2_M2Model_assign_boneCombos;
+    public static final MethodHandle whiteout_m2_M2Model_assign_boneFileIds = NativeHandles0.whiteout_m2_M2Model_assign_boneFileIds;
+    public static final MethodHandle whiteout_m2_M2Model_assign_cameraIndicesById = NativeHandles0.whiteout_m2_M2Model_assign_cameraIndicesById;
+    public static final MethodHandle whiteout_m2_M2Model_assign_collisionFaceNormals = NativeHandles0.whiteout_m2_M2Model_assign_collisionFaceNormals;
+    public static final MethodHandle whiteout_m2_M2Model_assign_collisionTriangleIndices = NativeHandles0.whiteout_m2_M2Model_assign_collisionTriangleIndices;
+    public static final MethodHandle whiteout_m2_M2Model_assign_collisionVertices = NativeHandles0.whiteout_m2_M2Model_assign_collisionVertices;
+    public static final MethodHandle whiteout_m2_M2Model_assign_geometryParticleModelIds = NativeHandles0.whiteout_m2_M2Model_assign_geometryParticleModelIds;
+    public static final MethodHandle whiteout_m2_M2Model_assign_keyBoneIds = NativeHandles0.whiteout_m2_M2Model_assign_keyBoneIds;
+    public static final MethodHandle whiteout_m2_M2Model_assign_parentSequenceReplacements = NativeHandles0.whiteout_m2_M2Model_assign_parentSequenceReplacements;
+    public static final MethodHandle whiteout_m2_M2Model_assign_playableAnimationLookup = NativeHandles0.whiteout_m2_M2Model_assign_playableAnimationLookup;
+    public static final MethodHandle whiteout_m2_M2Model_assign_recursiveParticleModelIds = NativeHandles0.whiteout_m2_M2Model_assign_recursiveParticleModelIds;
+    public static final MethodHandle whiteout_m2_M2Model_assign_sequenceIdxHashById = NativeHandles0.whiteout_m2_M2Model_assign_sequenceIdxHashById;
+    public static final MethodHandle whiteout_m2_M2Model_assign_textureCombinerCombos = NativeHandles0.whiteout_m2_M2Model_assign_textureCombinerCombos;
+    public static final MethodHandle whiteout_m2_M2Model_assign_textureCombinerHints = NativeHandles0.whiteout_m2_M2Model_assign_textureCombinerHints;
+    public static final MethodHandle whiteout_m2_M2Model_assign_textureCombos = NativeHandles0.whiteout_m2_M2Model_assign_textureCombos;
+    public static final MethodHandle whiteout_m2_M2Model_assign_textureFlipbooks = NativeHandles0.whiteout_m2_M2Model_assign_textureFlipbooks;
+    public static final MethodHandle whiteout_m2_M2Model_assign_textureIndicesById = NativeHandles0.whiteout_m2_M2Model_assign_textureIndicesById;
+    public static final MethodHandle whiteout_m2_M2Model_assign_textureTransformBoneMap = NativeHandles0.whiteout_m2_M2Model_assign_textureTransformBoneMap;
+    public static final MethodHandle whiteout_m2_M2Model_assign_textureTransformCombos = NativeHandles0.whiteout_m2_M2Model_assign_textureTransformCombos;
+    public static final MethodHandle whiteout_m2_M2Model_assign_textureWeightCombos = NativeHandles0.whiteout_m2_M2Model_assign_textureWeightCombos;
+    public static final MethodHandle whiteout_m2_M2Model_assign_texture_ids = NativeHandles0.whiteout_m2_M2Model_assign_texture_ids;
+    public static final MethodHandle whiteout_m2_M2Model_get_animFrameData_count = NativeHandles0.whiteout_m2_M2Model_get_animFrameData_count;
+    public static final MethodHandle whiteout_m2_M2Model_get_animFrameData_data = NativeHandles0.whiteout_m2_M2Model_get_animFrameData_data;
+    public static final MethodHandle whiteout_m2_M2Model_get_attachmentIndicesById_count = NativeHandles0.whiteout_m2_M2Model_get_attachmentIndicesById_count;
+    public static final MethodHandle whiteout_m2_M2Model_get_attachmentIndicesById_data = NativeHandles0.whiteout_m2_M2Model_get_attachmentIndicesById_data;
+    public static final MethodHandle whiteout_m2_M2Model_get_attachments_at = NativeHandles0.whiteout_m2_M2Model_get_attachments_at;
+    public static final MethodHandle whiteout_m2_M2Model_get_attachments_count = NativeHandles0.whiteout_m2_M2Model_get_attachments_count;
+    public static final MethodHandle whiteout_m2_M2Model_get_boneCombos_count = NativeHandles0.whiteout_m2_M2Model_get_boneCombos_count;
+    public static final MethodHandle whiteout_m2_M2Model_get_boneCombos_data = NativeHandles0.whiteout_m2_M2Model_get_boneCombos_data;
+    public static final MethodHandle whiteout_m2_M2Model_get_boneFileIds_count = NativeHandles0.whiteout_m2_M2Model_get_boneFileIds_count;
+    public static final MethodHandle whiteout_m2_M2Model_get_boneFileIds_data = NativeHandles0.whiteout_m2_M2Model_get_boneFileIds_data;
+    public static final MethodHandle whiteout_m2_M2Model_get_boneOverrides_at = NativeHandles0.whiteout_m2_M2Model_get_boneOverrides_at;
+    public static final MethodHandle whiteout_m2_M2Model_get_boneOverrides_count = NativeHandles0.whiteout_m2_M2Model_get_boneOverrides_count;
+    public static final MethodHandle whiteout_m2_M2Model_get_bones_at = NativeHandles0.whiteout_m2_M2Model_get_bones_at;
+    public static final MethodHandle whiteout_m2_M2Model_get_bones_count = NativeHandles0.whiteout_m2_M2Model_get_bones_count;
+    public static final MethodHandle whiteout_m2_M2Model_get_bounding = NativeHandles0.whiteout_m2_M2Model_get_bounding;
+    public static final MethodHandle whiteout_m2_M2Model_get_cameraIndicesById_count = NativeHandles0.whiteout_m2_M2Model_get_cameraIndicesById_count;
+    public static final MethodHandle whiteout_m2_M2Model_get_cameraIndicesById_data = NativeHandles0.whiteout_m2_M2Model_get_cameraIndicesById_data;
+    public static final MethodHandle whiteout_m2_M2Model_get_cameras_at = NativeHandles0.whiteout_m2_M2Model_get_cameras_at;
+    public static final MethodHandle whiteout_m2_M2Model_get_cameras_count = NativeHandles0.whiteout_m2_M2Model_get_cameras_count;
+    public static final MethodHandle whiteout_m2_M2Model_get_collision = NativeHandles0.whiteout_m2_M2Model_get_collision;
+    public static final MethodHandle whiteout_m2_M2Model_get_collisionFaceNormals_count = NativeHandles0.whiteout_m2_M2Model_get_collisionFaceNormals_count;
+    public static final MethodHandle whiteout_m2_M2Model_get_collisionFaceNormals_data = NativeHandles0.whiteout_m2_M2Model_get_collisionFaceNormals_data;
+    public static final MethodHandle whiteout_m2_M2Model_get_collisionTriangleIndices_count = NativeHandles0.whiteout_m2_M2Model_get_collisionTriangleIndices_count;
+    public static final MethodHandle whiteout_m2_M2Model_get_collisionTriangleIndices_data = NativeHandles0.whiteout_m2_M2Model_get_collisionTriangleIndices_data;
+    public static final MethodHandle whiteout_m2_M2Model_get_collisionVertices_count = NativeHandles0.whiteout_m2_M2Model_get_collisionVertices_count;
+    public static final MethodHandle whiteout_m2_M2Model_get_collisionVertices_data = NativeHandles0.whiteout_m2_M2Model_get_collisionVertices_data;
+    public static final MethodHandle whiteout_m2_M2Model_get_colors_at = NativeHandles0.whiteout_m2_M2Model_get_colors_at;
+    public static final MethodHandle whiteout_m2_M2Model_get_colors_count = NativeHandles0.whiteout_m2_M2Model_get_colors_count;
+    public static final MethodHandle whiteout_m2_M2Model_get_depthBasedOpacityEntries_at = NativeHandles0.whiteout_m2_M2Model_get_depthBasedOpacityEntries_at;
+    public static final MethodHandle whiteout_m2_M2Model_get_depthBasedOpacityEntries_count = NativeHandles0.whiteout_m2_M2Model_get_depthBasedOpacityEntries_count;
+    public static final MethodHandle whiteout_m2_M2Model_get_detailedLightEntries_at = NativeHandles0.whiteout_m2_M2Model_get_detailedLightEntries_at;
+    public static final MethodHandle whiteout_m2_M2Model_get_detailedLightEntries_count = NativeHandles0.whiteout_m2_M2Model_get_detailedLightEntries_count;
+    public static final MethodHandle whiteout_m2_M2Model_get_dpivData_at = NativeHandles0.whiteout_m2_M2Model_get_dpivData_at;
+    public static final MethodHandle whiteout_m2_M2Model_get_dpivData_count = NativeHandles0.whiteout_m2_M2Model_get_dpivData_count;
+    public static final MethodHandle whiteout_m2_M2Model_get_edgeFadeEntries_at = NativeHandles0.whiteout_m2_M2Model_get_edgeFadeEntries_at;
+    public static final MethodHandle whiteout_m2_M2Model_get_edgeFadeEntries_count = NativeHandles0.whiteout_m2_M2Model_get_edgeFadeEntries_count;
+    public static final MethodHandle whiteout_m2_M2Model_get_events_at = NativeHandles0.whiteout_m2_M2Model_get_events_at;
+    public static final MethodHandle whiteout_m2_M2Model_get_events_count = NativeHandles0.whiteout_m2_M2Model_get_events_count;
+    public static final MethodHandle whiteout_m2_M2Model_get_fileVersion = NativeHandles0.whiteout_m2_M2Model_get_fileVersion;
+    public static final MethodHandle whiteout_m2_M2Model_get_geometryParticleModelIds_count = NativeHandles0.whiteout_m2_M2Model_get_geometryParticleModelIds_count;
+    public static final MethodHandle whiteout_m2_M2Model_get_geometryParticleModelIds_data = NativeHandles0.whiteout_m2_M2Model_get_geometryParticleModelIds_data;
+    public static final MethodHandle whiteout_m2_M2Model_get_globalFlags = NativeHandles0.whiteout_m2_M2Model_get_globalFlags;
+    public static final MethodHandle whiteout_m2_M2Model_get_globalLoops_at = NativeHandles0.whiteout_m2_M2Model_get_globalLoops_at;
+    public static final MethodHandle whiteout_m2_M2Model_get_globalLoops_count = NativeHandles0.whiteout_m2_M2Model_get_globalLoops_count;
+    public static final MethodHandle whiteout_m2_M2Model_get_keyBoneIds_count = NativeHandles0.whiteout_m2_M2Model_get_keyBoneIds_count;
+    public static final MethodHandle whiteout_m2_M2Model_get_keyBoneIds_data = NativeHandles0.whiteout_m2_M2Model_get_keyBoneIds_data;
+    public static final MethodHandle whiteout_m2_M2Model_get_lights_at = NativeHandles0.whiteout_m2_M2Model_get_lights_at;
+    public static final MethodHandle whiteout_m2_M2Model_get_lights_count = NativeHandles0.whiteout_m2_M2Model_get_lights_count;
+    public static final MethodHandle whiteout_m2_M2Model_get_lodProfile = NativeHandles0.whiteout_m2_M2Model_get_lodProfile;
+    public static final MethodHandle whiteout_m2_M2Model_get_lodProfiles_at = NativeHandles0.whiteout_m2_M2Model_get_lodProfiles_at;
+    public static final MethodHandle whiteout_m2_M2Model_get_lodProfiles_count = NativeHandles0.whiteout_m2_M2Model_get_lodProfiles_count;
+    public static final MethodHandle whiteout_m2_M2Model_get_materials_at = NativeHandles0.whiteout_m2_M2Model_get_materials_at;
+    public static final MethodHandle whiteout_m2_M2Model_get_materials_count = NativeHandles0.whiteout_m2_M2Model_get_materials_count;
+    public static final MethodHandle whiteout_m2_M2Model_get_modelName = NativeHandles0.whiteout_m2_M2Model_get_modelName;
+    public static final MethodHandle whiteout_m2_M2Model_get_nerfEntries_at = NativeHandles0.whiteout_m2_M2Model_get_nerfEntries_at;
+    public static final MethodHandle whiteout_m2_M2Model_get_nerfEntries_count = NativeHandles0.whiteout_m2_M2Model_get_nerfEntries_count;
+    public static final MethodHandle whiteout_m2_M2Model_get_numSkinProfiles = NativeHandles0.whiteout_m2_M2Model_get_numSkinProfiles;
+    public static final MethodHandle whiteout_m2_M2Model_get_parentEventData_at = NativeHandles0.whiteout_m2_M2Model_get_parentEventData_at;
+    public static final MethodHandle whiteout_m2_M2Model_get_parentEventData_count = NativeHandles0.whiteout_m2_M2Model_get_parentEventData_count;
+    public static final MethodHandle whiteout_m2_M2Model_get_parentSequenceBounds_at = NativeHandles0.whiteout_m2_M2Model_get_parentSequenceBounds_at;
+    public static final MethodHandle whiteout_m2_M2Model_get_parentSequenceBounds_count = NativeHandles0.whiteout_m2_M2Model_get_parentSequenceBounds_count;
+    public static final MethodHandle whiteout_m2_M2Model_get_parentSequenceReplacements_count = NativeHandles0.whiteout_m2_M2Model_get_parentSequenceReplacements_count;
+    public static final MethodHandle whiteout_m2_M2Model_get_parentSequenceReplacements_data = NativeHandles0.whiteout_m2_M2Model_get_parentSequenceReplacements_data;
+    public static final MethodHandle whiteout_m2_M2Model_get_parentTextureWeights_at = NativeHandles0.whiteout_m2_M2Model_get_parentTextureWeights_at;
+    public static final MethodHandle whiteout_m2_M2Model_get_parentTextureWeights_count = NativeHandles0.whiteout_m2_M2Model_get_parentTextureWeights_count;
+    public static final MethodHandle whiteout_m2_M2Model_get_particleEmitters_at = NativeHandles0.whiteout_m2_M2Model_get_particleEmitters_at;
+    public static final MethodHandle whiteout_m2_M2Model_get_particleEmitters_count = NativeHandles0.whiteout_m2_M2Model_get_particleEmitters_count;
+    public static final MethodHandle whiteout_m2_M2Model_get_particleGeosets_at = NativeHandles0.whiteout_m2_M2Model_get_particleGeosets_at;
+    public static final MethodHandle whiteout_m2_M2Model_get_particleGeosets_count = NativeHandles0.whiteout_m2_M2Model_get_particleGeosets_count;
+    public static final MethodHandle whiteout_m2_M2Model_get_physics = NativeHandles0.whiteout_m2_M2Model_get_physics;
+    public static final MethodHandle whiteout_m2_M2Model_get_physicsCollision = NativeHandles0.whiteout_m2_M2Model_get_physicsCollision;
+    public static final MethodHandle whiteout_m2_M2Model_get_physicsFileId = NativeHandles0.whiteout_m2_M2Model_get_physicsFileId;
+    public static final MethodHandle whiteout_m2_M2Model_get_playableAnimationLookup_count = NativeHandles0.whiteout_m2_M2Model_get_playableAnimationLookup_count;
+    public static final MethodHandle whiteout_m2_M2Model_get_playableAnimationLookup_data = NativeHandles0.whiteout_m2_M2Model_get_playableAnimationLookup_data;
+    public static final MethodHandle whiteout_m2_M2Model_get_recursiveParticleModelIds_count = NativeHandles0.whiteout_m2_M2Model_get_recursiveParticleModelIds_count;
+    public static final MethodHandle whiteout_m2_M2Model_get_recursiveParticleModelIds_data = NativeHandles0.whiteout_m2_M2Model_get_recursiveParticleModelIds_data;
+    public static final MethodHandle whiteout_m2_M2Model_get_ribbonEmitters_at = NativeHandles0.whiteout_m2_M2Model_get_ribbonEmitters_at;
+    public static final MethodHandle whiteout_m2_M2Model_get_ribbonEmitters_count = NativeHandles0.whiteout_m2_M2Model_get_ribbonEmitters_count;
+    public static final MethodHandle whiteout_m2_M2Model_get_sequenceIdxHashById_count = NativeHandles0.whiteout_m2_M2Model_get_sequenceIdxHashById_count;
+    public static final MethodHandle whiteout_m2_M2Model_get_sequenceIdxHashById_data = NativeHandles0.whiteout_m2_M2Model_get_sequenceIdxHashById_data;
+    public static final MethodHandle whiteout_m2_M2Model_get_sequences_at = NativeHandles0.whiteout_m2_M2Model_get_sequences_at;
+    public static final MethodHandle whiteout_m2_M2Model_get_sequences_count = NativeHandles0.whiteout_m2_M2Model_get_sequences_count;
+    public static final MethodHandle whiteout_m2_M2Model_get_skinProfiles_at = NativeHandles0.whiteout_m2_M2Model_get_skinProfiles_at;
+    public static final MethodHandle whiteout_m2_M2Model_get_skinProfiles_count = NativeHandles0.whiteout_m2_M2Model_get_skinProfiles_count;
+    public static final MethodHandle whiteout_m2_M2Model_get_textureCombinerCombos_count = NativeHandles0.whiteout_m2_M2Model_get_textureCombinerCombos_count;
+    public static final MethodHandle whiteout_m2_M2Model_get_textureCombinerCombos_data = NativeHandles0.whiteout_m2_M2Model_get_textureCombinerCombos_data;
+    public static final MethodHandle whiteout_m2_M2Model_get_textureCombinerHints_count = NativeHandles0.whiteout_m2_M2Model_get_textureCombinerHints_count;
+    public static final MethodHandle whiteout_m2_M2Model_get_textureCombinerHints_data = NativeHandles0.whiteout_m2_M2Model_get_textureCombinerHints_data;
+    public static final MethodHandle whiteout_m2_M2Model_get_textureCombos_count = NativeHandles0.whiteout_m2_M2Model_get_textureCombos_count;
+    public static final MethodHandle whiteout_m2_M2Model_get_textureCombos_data = NativeHandles0.whiteout_m2_M2Model_get_textureCombos_data;
+    public static final MethodHandle whiteout_m2_M2Model_get_textureFlipbooks_count = NativeHandles0.whiteout_m2_M2Model_get_textureFlipbooks_count;
+    public static final MethodHandle whiteout_m2_M2Model_get_textureFlipbooks_data = NativeHandles0.whiteout_m2_M2Model_get_textureFlipbooks_data;
+    public static final MethodHandle whiteout_m2_M2Model_get_textureIndicesById_count = NativeHandles0.whiteout_m2_M2Model_get_textureIndicesById_count;
+    public static final MethodHandle whiteout_m2_M2Model_get_textureIndicesById_data = NativeHandles0.whiteout_m2_M2Model_get_textureIndicesById_data;
+    public static final MethodHandle whiteout_m2_M2Model_get_textureTransformBoneMap_count = NativeHandles0.whiteout_m2_M2Model_get_textureTransformBoneMap_count;
+    public static final MethodHandle whiteout_m2_M2Model_get_textureTransformBoneMap_data = NativeHandles0.whiteout_m2_M2Model_get_textureTransformBoneMap_data;
+    public static final MethodHandle whiteout_m2_M2Model_get_textureTransformCombos_count = NativeHandles0.whiteout_m2_M2Model_get_textureTransformCombos_count;
+    public static final MethodHandle whiteout_m2_M2Model_get_textureTransformCombos_data = NativeHandles0.whiteout_m2_M2Model_get_textureTransformCombos_data;
+    public static final MethodHandle whiteout_m2_M2Model_get_textureTransforms_at = NativeHandles0.whiteout_m2_M2Model_get_textureTransforms_at;
+    public static final MethodHandle whiteout_m2_M2Model_get_textureTransforms_count = NativeHandles0.whiteout_m2_M2Model_get_textureTransforms_count;
+    public static final MethodHandle whiteout_m2_M2Model_get_textureWeightCombos_count = NativeHandles0.whiteout_m2_M2Model_get_textureWeightCombos_count;
+    public static final MethodHandle whiteout_m2_M2Model_get_textureWeightCombos_data = NativeHandles0.whiteout_m2_M2Model_get_textureWeightCombos_data;
+    public static final MethodHandle whiteout_m2_M2Model_get_textureWeights_at = NativeHandles0.whiteout_m2_M2Model_get_textureWeights_at;
+    public static final MethodHandle whiteout_m2_M2Model_get_textureWeights_count = NativeHandles0.whiteout_m2_M2Model_get_textureWeights_count;
+    public static final MethodHandle whiteout_m2_M2Model_get_texture_ids_count = NativeHandles0.whiteout_m2_M2Model_get_texture_ids_count;
+    public static final MethodHandle whiteout_m2_M2Model_get_texture_ids_data = NativeHandles0.whiteout_m2_M2Model_get_texture_ids_data;
+    public static final MethodHandle whiteout_m2_M2Model_get_texturedLightEntries_at = NativeHandles0.whiteout_m2_M2Model_get_texturedLightEntries_at;
+    public static final MethodHandle whiteout_m2_M2Model_get_texturedLightEntries_count = NativeHandles0.whiteout_m2_M2Model_get_texturedLightEntries_count;
+    public static final MethodHandle whiteout_m2_M2Model_get_textures_at = NativeHandles0.whiteout_m2_M2Model_get_textures_at;
+    public static final MethodHandle whiteout_m2_M2Model_get_textures_count = NativeHandles0.whiteout_m2_M2Model_get_textures_count;
+    public static final MethodHandle whiteout_m2_M2Model_get_vertices_at = NativeHandles0.whiteout_m2_M2Model_get_vertices_at;
+    public static final MethodHandle whiteout_m2_M2Model_get_vertices_count = NativeHandles0.whiteout_m2_M2Model_get_vertices_count;
+    public static final MethodHandle whiteout_m2_M2Model_get_waterData = NativeHandles0.whiteout_m2_M2Model_get_waterData;
+    public static final MethodHandle whiteout_m2_M2Model_has_lodProfile = NativeHandles0.whiteout_m2_M2Model_has_lodProfile;
+    public static final MethodHandle whiteout_m2_M2Model_has_physics = NativeHandles0.whiteout_m2_M2Model_has_physics;
+    public static final MethodHandle whiteout_m2_M2Model_has_physicsCollision = NativeHandles0.whiteout_m2_M2Model_has_physicsCollision;
+    public static final MethodHandle whiteout_m2_M2Model_has_physicsFileId = NativeHandles0.whiteout_m2_M2Model_has_physicsFileId;
+    public static final MethodHandle whiteout_m2_M2Model_has_waterData = NativeHandles0.whiteout_m2_M2Model_has_waterData;
+    public static final MethodHandle whiteout_m2_M2Model_reset_lodProfile = NativeHandles0.whiteout_m2_M2Model_reset_lodProfile;
+    public static final MethodHandle whiteout_m2_M2Model_reset_physics = NativeHandles0.whiteout_m2_M2Model_reset_physics;
+    public static final MethodHandle whiteout_m2_M2Model_reset_physicsCollision = NativeHandles0.whiteout_m2_M2Model_reset_physicsCollision;
+    public static final MethodHandle whiteout_m2_M2Model_reset_physicsFileId = NativeHandles0.whiteout_m2_M2Model_reset_physicsFileId;
+    public static final MethodHandle whiteout_m2_M2Model_reset_waterData = NativeHandles0.whiteout_m2_M2Model_reset_waterData;
+    public static final MethodHandle whiteout_m2_M2Model_resize_attachments = NativeHandles0.whiteout_m2_M2Model_resize_attachments;
+    public static final MethodHandle whiteout_m2_M2Model_resize_boneOverrides = NativeHandles0.whiteout_m2_M2Model_resize_boneOverrides;
+    public static final MethodHandle whiteout_m2_M2Model_resize_bones = NativeHandles0.whiteout_m2_M2Model_resize_bones;
+    public static final MethodHandle whiteout_m2_M2Model_resize_cameras = NativeHandles0.whiteout_m2_M2Model_resize_cameras;
+    public static final MethodHandle whiteout_m2_M2Model_resize_colors = NativeHandles0.whiteout_m2_M2Model_resize_colors;
+    public static final MethodHandle whiteout_m2_M2Model_resize_depthBasedOpacityEntries = NativeHandles0.whiteout_m2_M2Model_resize_depthBasedOpacityEntries;
+    public static final MethodHandle whiteout_m2_M2Model_resize_detailedLightEntries = NativeHandles0.whiteout_m2_M2Model_resize_detailedLightEntries;
+    public static final MethodHandle whiteout_m2_M2Model_resize_dpivData = NativeHandles0.whiteout_m2_M2Model_resize_dpivData;
+    public static final MethodHandle whiteout_m2_M2Model_resize_edgeFadeEntries = NativeHandles0.whiteout_m2_M2Model_resize_edgeFadeEntries;
+    public static final MethodHandle whiteout_m2_M2Model_resize_events = NativeHandles0.whiteout_m2_M2Model_resize_events;
+    public static final MethodHandle whiteout_m2_M2Model_resize_globalLoops = NativeHandles0.whiteout_m2_M2Model_resize_globalLoops;
+    public static final MethodHandle whiteout_m2_M2Model_resize_lights = NativeHandles0.whiteout_m2_M2Model_resize_lights;
+    public static final MethodHandle whiteout_m2_M2Model_resize_lodProfiles = NativeHandles0.whiteout_m2_M2Model_resize_lodProfiles;
+    public static final MethodHandle whiteout_m2_M2Model_resize_materials = NativeHandles0.whiteout_m2_M2Model_resize_materials;
+    public static final MethodHandle whiteout_m2_M2Model_resize_nerfEntries = NativeHandles0.whiteout_m2_M2Model_resize_nerfEntries;
+    public static final MethodHandle whiteout_m2_M2Model_resize_parentEventData = NativeHandles0.whiteout_m2_M2Model_resize_parentEventData;
+    public static final MethodHandle whiteout_m2_M2Model_resize_parentSequenceBounds = NativeHandles0.whiteout_m2_M2Model_resize_parentSequenceBounds;
+    public static final MethodHandle whiteout_m2_M2Model_resize_parentTextureWeights = NativeHandles0.whiteout_m2_M2Model_resize_parentTextureWeights;
+    public static final MethodHandle whiteout_m2_M2Model_resize_particleEmitters = NativeHandles0.whiteout_m2_M2Model_resize_particleEmitters;
+    public static final MethodHandle whiteout_m2_M2Model_resize_particleGeosets = NativeHandles0.whiteout_m2_M2Model_resize_particleGeosets;
+    public static final MethodHandle whiteout_m2_M2Model_resize_ribbonEmitters = NativeHandles0.whiteout_m2_M2Model_resize_ribbonEmitters;
+    public static final MethodHandle whiteout_m2_M2Model_resize_sequences = NativeHandles0.whiteout_m2_M2Model_resize_sequences;
+    public static final MethodHandle whiteout_m2_M2Model_resize_skinProfiles = NativeHandles0.whiteout_m2_M2Model_resize_skinProfiles;
+    public static final MethodHandle whiteout_m2_M2Model_resize_textureTransforms = NativeHandles0.whiteout_m2_M2Model_resize_textureTransforms;
+    public static final MethodHandle whiteout_m2_M2Model_resize_textureWeights = NativeHandles0.whiteout_m2_M2Model_resize_textureWeights;
+    public static final MethodHandle whiteout_m2_M2Model_resize_texturedLightEntries = NativeHandles0.whiteout_m2_M2Model_resize_texturedLightEntries;
+    public static final MethodHandle whiteout_m2_M2Model_resize_textures = NativeHandles0.whiteout_m2_M2Model_resize_textures;
+    public static final MethodHandle whiteout_m2_M2Model_resize_vertices = NativeHandles0.whiteout_m2_M2Model_resize_vertices;
+    public static final MethodHandle whiteout_m2_M2Model_set_fileVersion = NativeHandles0.whiteout_m2_M2Model_set_fileVersion;
+    public static final MethodHandle whiteout_m2_M2Model_set_lodProfile = NativeHandles0.whiteout_m2_M2Model_set_lodProfile;
+    public static final MethodHandle whiteout_m2_M2Model_set_modelName = NativeHandles0.whiteout_m2_M2Model_set_modelName;
+    public static final MethodHandle whiteout_m2_M2Model_set_numSkinProfiles = NativeHandles0.whiteout_m2_M2Model_set_numSkinProfiles;
+    public static final MethodHandle whiteout_m2_M2Model_set_physics = NativeHandles0.whiteout_m2_M2Model_set_physics;
+    public static final MethodHandle whiteout_m2_M2Model_set_physicsCollision = NativeHandles0.whiteout_m2_M2Model_set_physicsCollision;
+    public static final MethodHandle whiteout_m2_M2Model_set_physicsFileId = NativeHandles0.whiteout_m2_M2Model_set_physicsFileId;
+    public static final MethodHandle whiteout_m2_M2Model_set_waterData = NativeHandles0.whiteout_m2_M2Model_set_waterData;
+    public static final MethodHandle whiteout_m2_M2ParticleAnimationTrackUnorm16_get_timestamps_at = NativeHandles0.whiteout_m2_M2ParticleAnimationTrackUnorm16_get_timestamps_at;
+    public static final MethodHandle whiteout_m2_M2ParticleAnimationTrackUnorm16_get_timestamps_count = NativeHandles0.whiteout_m2_M2ParticleAnimationTrackUnorm16_get_timestamps_count;
+    public static final MethodHandle whiteout_m2_M2ParticleAnimationTrackUnorm16_get_values_at = NativeHandles0.whiteout_m2_M2ParticleAnimationTrackUnorm16_get_values_at;
+    public static final MethodHandle whiteout_m2_M2ParticleAnimationTrackUnorm16_get_values_count = NativeHandles0.whiteout_m2_M2ParticleAnimationTrackUnorm16_get_values_count;
+    public static final MethodHandle whiteout_m2_M2ParticleAnimationTrackUnorm16_resize_timestamps = NativeHandles0.whiteout_m2_M2ParticleAnimationTrackUnorm16_resize_timestamps;
+    public static final MethodHandle whiteout_m2_M2ParticleAnimationTrackUnorm16_resize_values = NativeHandles0.whiteout_m2_M2ParticleAnimationTrackUnorm16_resize_values;
+    public static final MethodHandle whiteout_m2_M2ParticleAnimationTrackUnorm16_set_timestamps_at = NativeHandles0.whiteout_m2_M2ParticleAnimationTrackUnorm16_set_timestamps_at;
+    public static final MethodHandle whiteout_m2_M2ParticleAnimationTrackUnorm16_set_values_at = NativeHandles0.whiteout_m2_M2ParticleAnimationTrackUnorm16_set_values_at;
+    public static final MethodHandle whiteout_m2_M2ParticleAnimationTrackVector2f_assign_values = NativeHandles0.whiteout_m2_M2ParticleAnimationTrackVector2f_assign_values;
+    public static final MethodHandle whiteout_m2_M2ParticleAnimationTrackVector2f_get_timestamps_at = NativeHandles0.whiteout_m2_M2ParticleAnimationTrackVector2f_get_timestamps_at;
+    public static final MethodHandle whiteout_m2_M2ParticleAnimationTrackVector2f_get_timestamps_count = NativeHandles0.whiteout_m2_M2ParticleAnimationTrackVector2f_get_timestamps_count;
+    public static final MethodHandle whiteout_m2_M2ParticleAnimationTrackVector2f_get_values_count = NativeHandles0.whiteout_m2_M2ParticleAnimationTrackVector2f_get_values_count;
+    public static final MethodHandle whiteout_m2_M2ParticleAnimationTrackVector2f_get_values_data = NativeHandles0.whiteout_m2_M2ParticleAnimationTrackVector2f_get_values_data;
+    public static final MethodHandle whiteout_m2_M2ParticleAnimationTrackVector2f_resize_timestamps = NativeHandles0.whiteout_m2_M2ParticleAnimationTrackVector2f_resize_timestamps;
+    public static final MethodHandle whiteout_m2_M2ParticleAnimationTrackVector2f_set_timestamps_at = NativeHandles0.whiteout_m2_M2ParticleAnimationTrackVector2f_set_timestamps_at;
+    public static final MethodHandle whiteout_m2_M2ParticleAnimationTrackVector3f_assign_values = NativeHandles0.whiteout_m2_M2ParticleAnimationTrackVector3f_assign_values;
+    public static final MethodHandle whiteout_m2_M2ParticleAnimationTrackVector3f_get_timestamps_at = NativeHandles0.whiteout_m2_M2ParticleAnimationTrackVector3f_get_timestamps_at;
+    public static final MethodHandle whiteout_m2_M2ParticleAnimationTrackVector3f_get_timestamps_count = NativeHandles0.whiteout_m2_M2ParticleAnimationTrackVector3f_get_timestamps_count;
+    public static final MethodHandle whiteout_m2_M2ParticleAnimationTrackVector3f_get_values_count = NativeHandles0.whiteout_m2_M2ParticleAnimationTrackVector3f_get_values_count;
+    public static final MethodHandle whiteout_m2_M2ParticleAnimationTrackVector3f_get_values_data = NativeHandles0.whiteout_m2_M2ParticleAnimationTrackVector3f_get_values_data;
+    public static final MethodHandle whiteout_m2_M2ParticleAnimationTrackVector3f_resize_timestamps = NativeHandles0.whiteout_m2_M2ParticleAnimationTrackVector3f_resize_timestamps;
+    public static final MethodHandle whiteout_m2_M2ParticleAnimationTrackVector3f_set_timestamps_at = NativeHandles0.whiteout_m2_M2ParticleAnimationTrackVector3f_set_timestamps_at;
+    public static final MethodHandle whiteout_m2_M2ParticleEmitterExtension_get_alphaCutoff = NativeHandles0.whiteout_m2_M2ParticleEmitterExtension_get_alphaCutoff;
+    public static final MethodHandle whiteout_m2_M2ParticleEmitterExtension_get_alphaMult = NativeHandles0.whiteout_m2_M2ParticleEmitterExtension_get_alphaMult;
+    public static final MethodHandle whiteout_m2_M2ParticleEmitterExtension_get_colorMult = NativeHandles0.whiteout_m2_M2ParticleEmitterExtension_get_colorMult;
+    public static final MethodHandle whiteout_m2_M2ParticleEmitterExtension_get_zSource = NativeHandles0.whiteout_m2_M2ParticleEmitterExtension_get_zSource;
+    public static final MethodHandle whiteout_m2_M2ParticleEmitterExtension_set_alphaMult = NativeHandles0.whiteout_m2_M2ParticleEmitterExtension_set_alphaMult;
+    public static final MethodHandle whiteout_m2_M2ParticleEmitterExtension_set_colorMult = NativeHandles0.whiteout_m2_M2ParticleEmitterExtension_set_colorMult;
+    public static final MethodHandle whiteout_m2_M2ParticleEmitterExtension_set_zSource = NativeHandles0.whiteout_m2_M2ParticleEmitterExtension_set_zSource;
+    public static final MethodHandle whiteout_m2_M2ParticleEmitter_assign_splinePoints = NativeHandles0.whiteout_m2_M2ParticleEmitter_assign_splinePoints;
+    public static final MethodHandle whiteout_m2_M2ParticleEmitter_get_alphaTrack = NativeHandles0.whiteout_m2_M2ParticleEmitter_get_alphaTrack;
+    public static final MethodHandle whiteout_m2_M2ParticleEmitter_get_baseSpin = NativeHandles0.whiteout_m2_M2ParticleEmitter_get_baseSpin;
+    public static final MethodHandle whiteout_m2_M2ParticleEmitter_get_baseSpinVariation = NativeHandles0.whiteout_m2_M2ParticleEmitter_get_baseSpinVariation;
+    public static final MethodHandle whiteout_m2_M2ParticleEmitter_get_blendingType = NativeHandles0.whiteout_m2_M2ParticleEmitter_get_blendingType;
+    public static final MethodHandle whiteout_m2_M2ParticleEmitter_get_boneId = NativeHandles0.whiteout_m2_M2ParticleEmitter_get_boneId;
+    public static final MethodHandle whiteout_m2_M2ParticleEmitter_get_childEmittersModelFilename = NativeHandles0.whiteout_m2_M2ParticleEmitter_get_childEmittersModelFilename;
+    public static final MethodHandle whiteout_m2_M2ParticleEmitter_get_colorTrack = NativeHandles0.whiteout_m2_M2ParticleEmitter_get_colorTrack;
+    public static final MethodHandle whiteout_m2_M2ParticleEmitter_get_columns = NativeHandles0.whiteout_m2_M2ParticleEmitter_get_columns;
+    public static final MethodHandle whiteout_m2_M2ParticleEmitter_get_drag = NativeHandles0.whiteout_m2_M2ParticleEmitter_get_drag;
+    public static final MethodHandle whiteout_m2_M2ParticleEmitter_get_emissionAreaLength = NativeHandles0.whiteout_m2_M2ParticleEmitter_get_emissionAreaLength;
+    public static final MethodHandle whiteout_m2_M2ParticleEmitter_get_emissionAreaWidth = NativeHandles0.whiteout_m2_M2ParticleEmitter_get_emissionAreaWidth;
+    public static final MethodHandle whiteout_m2_M2ParticleEmitter_get_emissionRate = NativeHandles0.whiteout_m2_M2ParticleEmitter_get_emissionRate;
+    public static final MethodHandle whiteout_m2_M2ParticleEmitter_get_emissionRateVariation = NativeHandles0.whiteout_m2_M2ParticleEmitter_get_emissionRateVariation;
+    public static final MethodHandle whiteout_m2_M2ParticleEmitter_get_emissionSpeed = NativeHandles0.whiteout_m2_M2ParticleEmitter_get_emissionSpeed;
+    public static final MethodHandle whiteout_m2_M2ParticleEmitter_get_emitterType = NativeHandles0.whiteout_m2_M2ParticleEmitter_get_emitterType;
+    public static final MethodHandle whiteout_m2_M2ParticleEmitter_get_enabledIn = NativeHandles0.whiteout_m2_M2ParticleEmitter_get_enabledIn;
+    public static final MethodHandle whiteout_m2_M2ParticleEmitter_get_extension = NativeHandles0.whiteout_m2_M2ParticleEmitter_get_extension;
+    public static final MethodHandle whiteout_m2_M2ParticleEmitter_get_flags = NativeHandles0.whiteout_m2_M2ParticleEmitter_get_flags;
+    public static final MethodHandle whiteout_m2_M2ParticleEmitter_get_followScale1 = NativeHandles0.whiteout_m2_M2ParticleEmitter_get_followScale1;
+    public static final MethodHandle whiteout_m2_M2ParticleEmitter_get_followScale2 = NativeHandles0.whiteout_m2_M2ParticleEmitter_get_followScale2;
+    public static final MethodHandle whiteout_m2_M2ParticleEmitter_get_followSpeed1 = NativeHandles0.whiteout_m2_M2ParticleEmitter_get_followSpeed1;
+    public static final MethodHandle whiteout_m2_M2ParticleEmitter_get_followSpeed2 = NativeHandles0.whiteout_m2_M2ParticleEmitter_get_followSpeed2;
+    public static final MethodHandle whiteout_m2_M2ParticleEmitter_get_gravity = NativeHandles0.whiteout_m2_M2ParticleEmitter_get_gravity;
+    public static final MethodHandle whiteout_m2_M2ParticleEmitter_get_headOrTail = NativeHandles0.whiteout_m2_M2ParticleEmitter_get_headOrTail;
+    public static final MethodHandle whiteout_m2_M2ParticleEmitter_get_headUVScroll = NativeHandles0.whiteout_m2_M2ParticleEmitter_get_headUVScroll;
+    public static final MethodHandle whiteout_m2_M2ParticleEmitter_get_horizontalRange = NativeHandles0.whiteout_m2_M2ParticleEmitter_get_horizontalRange;
+    public static final MethodHandle whiteout_m2_M2ParticleEmitter_get_inheritVelocityScale = NativeHandles0.whiteout_m2_M2ParticleEmitter_get_inheritVelocityScale;
+    public static final MethodHandle whiteout_m2_M2ParticleEmitter_get_lifespan = NativeHandles0.whiteout_m2_M2ParticleEmitter_get_lifespan;
+    public static final MethodHandle whiteout_m2_M2ParticleEmitter_get_lifespanVariation = NativeHandles0.whiteout_m2_M2ParticleEmitter_get_lifespanVariation;
+    public static final MethodHandle whiteout_m2_M2ParticleEmitter_get_multiTexScale_at = NativeHandles0.whiteout_m2_M2ParticleEmitter_get_multiTexScale_at;
+    public static final MethodHandle whiteout_m2_M2ParticleEmitter_get_multiTexScrollMid_at = NativeHandles0.whiteout_m2_M2ParticleEmitter_get_multiTexScrollMid_at;
+    public static final MethodHandle whiteout_m2_M2ParticleEmitter_get_multiTexScrollRange_at = NativeHandles0.whiteout_m2_M2ParticleEmitter_get_multiTexScrollRange_at;
+    public static final MethodHandle whiteout_m2_M2ParticleEmitter_get_particleColorIndex = NativeHandles0.whiteout_m2_M2ParticleEmitter_get_particleColorIndex;
+    public static final MethodHandle whiteout_m2_M2ParticleEmitter_get_particleId = NativeHandles0.whiteout_m2_M2ParticleEmitter_get_particleId;
+    public static final MethodHandle whiteout_m2_M2ParticleEmitter_get_particleModelFilename = NativeHandles0.whiteout_m2_M2ParticleEmitter_get_particleModelFilename;
+    public static final MethodHandle whiteout_m2_M2ParticleEmitter_get_particleType = NativeHandles0.whiteout_m2_M2ParticleEmitter_get_particleType;
+    public static final MethodHandle whiteout_m2_M2ParticleEmitter_get_position = NativeHandles0.whiteout_m2_M2ParticleEmitter_get_position;
+    public static final MethodHandle whiteout_m2_M2ParticleEmitter_get_rows = NativeHandles0.whiteout_m2_M2ParticleEmitter_get_rows;
+    public static final MethodHandle whiteout_m2_M2ParticleEmitter_get_scaleTrack = NativeHandles0.whiteout_m2_M2ParticleEmitter_get_scaleTrack;
+    public static final MethodHandle whiteout_m2_M2ParticleEmitter_get_scaleVary = NativeHandles0.whiteout_m2_M2ParticleEmitter_get_scaleVary;
+    public static final MethodHandle whiteout_m2_M2ParticleEmitter_get_speedVariation = NativeHandles0.whiteout_m2_M2ParticleEmitter_get_speedVariation;
+    public static final MethodHandle whiteout_m2_M2ParticleEmitter_get_spinSpeed = NativeHandles0.whiteout_m2_M2ParticleEmitter_get_spinSpeed;
+    public static final MethodHandle whiteout_m2_M2ParticleEmitter_get_spinSpeedVariation = NativeHandles0.whiteout_m2_M2ParticleEmitter_get_spinSpeedVariation;
+    public static final MethodHandle whiteout_m2_M2ParticleEmitter_get_splinePoints_count = NativeHandles0.whiteout_m2_M2ParticleEmitter_get_splinePoints_count;
+    public static final MethodHandle whiteout_m2_M2ParticleEmitter_get_splinePoints_data = NativeHandles0.whiteout_m2_M2ParticleEmitter_get_splinePoints_data;
+    public static final MethodHandle whiteout_m2_M2ParticleEmitter_get_tailLength = NativeHandles0.whiteout_m2_M2ParticleEmitter_get_tailLength;
+    public static final MethodHandle whiteout_m2_M2ParticleEmitter_get_tailUVScroll = NativeHandles0.whiteout_m2_M2ParticleEmitter_get_tailUVScroll;
+    public static final MethodHandle whiteout_m2_M2ParticleEmitter_get_textureId = NativeHandles0.whiteout_m2_M2ParticleEmitter_get_textureId;
+    public static final MethodHandle whiteout_m2_M2ParticleEmitter_get_textureTilerotation = NativeHandles0.whiteout_m2_M2ParticleEmitter_get_textureTilerotation;
+    public static final MethodHandle whiteout_m2_M2ParticleEmitter_get_tumble = NativeHandles0.whiteout_m2_M2ParticleEmitter_get_tumble;
+    public static final MethodHandle whiteout_m2_M2ParticleEmitter_get_twinklePercent = NativeHandles0.whiteout_m2_M2ParticleEmitter_get_twinklePercent;
+    public static final MethodHandle whiteout_m2_M2ParticleEmitter_get_twinkleScale = NativeHandles0.whiteout_m2_M2ParticleEmitter_get_twinkleScale;
+    public static final MethodHandle whiteout_m2_M2ParticleEmitter_get_twinkleSpeed = NativeHandles0.whiteout_m2_M2ParticleEmitter_get_twinkleSpeed;
+    public static final MethodHandle whiteout_m2_M2ParticleEmitter_get_verticalRange = NativeHandles0.whiteout_m2_M2ParticleEmitter_get_verticalRange;
+    public static final MethodHandle whiteout_m2_M2ParticleEmitter_get_windTime = NativeHandles0.whiteout_m2_M2ParticleEmitter_get_windTime;
+    public static final MethodHandle whiteout_m2_M2ParticleEmitter_get_windVector = NativeHandles0.whiteout_m2_M2ParticleEmitter_get_windVector;
+    public static final MethodHandle whiteout_m2_M2ParticleEmitter_get_zSource = NativeHandles0.whiteout_m2_M2ParticleEmitter_get_zSource;
+    public static final MethodHandle whiteout_m2_M2ParticleEmitter_has_extension = NativeHandles0.whiteout_m2_M2ParticleEmitter_has_extension;
+    public static final MethodHandle whiteout_m2_M2ParticleEmitter_reset_extension = NativeHandles0.whiteout_m2_M2ParticleEmitter_reset_extension;
+    public static final MethodHandle whiteout_m2_M2ParticleEmitter_set_baseSpin = NativeHandles0.whiteout_m2_M2ParticleEmitter_set_baseSpin;
+    public static final MethodHandle whiteout_m2_M2ParticleEmitter_set_baseSpinVariation = NativeHandles0.whiteout_m2_M2ParticleEmitter_set_baseSpinVariation;
+    public static final MethodHandle whiteout_m2_M2ParticleEmitter_set_blendingType = NativeHandles0.whiteout_m2_M2ParticleEmitter_set_blendingType;
+    public static final MethodHandle whiteout_m2_M2ParticleEmitter_set_boneId = NativeHandles0.whiteout_m2_M2ParticleEmitter_set_boneId;
+    public static final MethodHandle whiteout_m2_M2ParticleEmitter_set_childEmittersModelFilename = NativeHandles0.whiteout_m2_M2ParticleEmitter_set_childEmittersModelFilename;
+    public static final MethodHandle whiteout_m2_M2ParticleEmitter_set_columns = NativeHandles0.whiteout_m2_M2ParticleEmitter_set_columns;
+    public static final MethodHandle whiteout_m2_M2ParticleEmitter_set_drag = NativeHandles0.whiteout_m2_M2ParticleEmitter_set_drag;
+    public static final MethodHandle whiteout_m2_M2ParticleEmitter_set_emissionRateVariation = NativeHandles0.whiteout_m2_M2ParticleEmitter_set_emissionRateVariation;
+    public static final MethodHandle whiteout_m2_M2ParticleEmitter_set_emitterType = NativeHandles0.whiteout_m2_M2ParticleEmitter_set_emitterType;
+    public static final MethodHandle whiteout_m2_M2ParticleEmitter_set_extension = NativeHandles0.whiteout_m2_M2ParticleEmitter_set_extension;
+    public static final MethodHandle whiteout_m2_M2ParticleEmitter_set_flags = NativeHandles0.whiteout_m2_M2ParticleEmitter_set_flags;
+    public static final MethodHandle whiteout_m2_M2ParticleEmitter_set_followScale1 = NativeHandles0.whiteout_m2_M2ParticleEmitter_set_followScale1;
+    public static final MethodHandle whiteout_m2_M2ParticleEmitter_set_followScale2 = NativeHandles0.whiteout_m2_M2ParticleEmitter_set_followScale2;
+    public static final MethodHandle whiteout_m2_M2ParticleEmitter_set_followSpeed1 = NativeHandles0.whiteout_m2_M2ParticleEmitter_set_followSpeed1;
+    public static final MethodHandle whiteout_m2_M2ParticleEmitter_set_followSpeed2 = NativeHandles0.whiteout_m2_M2ParticleEmitter_set_followSpeed2;
+    public static final MethodHandle whiteout_m2_M2ParticleEmitter_set_headOrTail = NativeHandles0.whiteout_m2_M2ParticleEmitter_set_headOrTail;
+    public static final MethodHandle whiteout_m2_M2ParticleEmitter_set_inheritVelocityScale = NativeHandles0.whiteout_m2_M2ParticleEmitter_set_inheritVelocityScale;
+    public static final MethodHandle whiteout_m2_M2ParticleEmitter_set_lifespanVariation = NativeHandles0.whiteout_m2_M2ParticleEmitter_set_lifespanVariation;
+    public static final MethodHandle whiteout_m2_M2ParticleEmitter_set_multiTexScale_at = NativeHandles0.whiteout_m2_M2ParticleEmitter_set_multiTexScale_at;
+    public static final MethodHandle whiteout_m2_M2ParticleEmitter_set_multiTexScrollMid_at = NativeHandles0.whiteout_m2_M2ParticleEmitter_set_multiTexScrollMid_at;
+    public static final MethodHandle whiteout_m2_M2ParticleEmitter_set_multiTexScrollRange_at = NativeHandles0.whiteout_m2_M2ParticleEmitter_set_multiTexScrollRange_at;
+    public static final MethodHandle whiteout_m2_M2ParticleEmitter_set_particleColorIndex = NativeHandles0.whiteout_m2_M2ParticleEmitter_set_particleColorIndex;
+    public static final MethodHandle whiteout_m2_M2ParticleEmitter_set_particleId = NativeHandles0.whiteout_m2_M2ParticleEmitter_set_particleId;
+    public static final MethodHandle whiteout_m2_M2ParticleEmitter_set_particleModelFilename = NativeHandles0.whiteout_m2_M2ParticleEmitter_set_particleModelFilename;
+    public static final MethodHandle whiteout_m2_M2ParticleEmitter_set_particleType = NativeHandles0.whiteout_m2_M2ParticleEmitter_set_particleType;
+    public static final MethodHandle whiteout_m2_M2ParticleEmitter_set_position = NativeHandles0.whiteout_m2_M2ParticleEmitter_set_position;
+    public static final MethodHandle whiteout_m2_M2ParticleEmitter_set_rows = NativeHandles0.whiteout_m2_M2ParticleEmitter_set_rows;
+    public static final MethodHandle whiteout_m2_M2ParticleEmitter_set_scaleVary = NativeHandles0.whiteout_m2_M2ParticleEmitter_set_scaleVary;
+    public static final MethodHandle whiteout_m2_M2ParticleEmitter_set_spinSpeed = NativeHandles0.whiteout_m2_M2ParticleEmitter_set_spinSpeed;
+    public static final MethodHandle whiteout_m2_M2ParticleEmitter_set_spinSpeedVariation = NativeHandles0.whiteout_m2_M2ParticleEmitter_set_spinSpeedVariation;
+    public static final MethodHandle whiteout_m2_M2ParticleEmitter_set_tailLength = NativeHandles0.whiteout_m2_M2ParticleEmitter_set_tailLength;
+    public static final MethodHandle whiteout_m2_M2ParticleEmitter_set_textureId = NativeHandles0.whiteout_m2_M2ParticleEmitter_set_textureId;
+    public static final MethodHandle whiteout_m2_M2ParticleEmitter_set_textureTilerotation = NativeHandles0.whiteout_m2_M2ParticleEmitter_set_textureTilerotation;
+    public static final MethodHandle whiteout_m2_M2ParticleEmitter_set_twinklePercent = NativeHandles0.whiteout_m2_M2ParticleEmitter_set_twinklePercent;
+    public static final MethodHandle whiteout_m2_M2ParticleEmitter_set_twinkleScale = NativeHandles0.whiteout_m2_M2ParticleEmitter_set_twinkleScale;
+    public static final MethodHandle whiteout_m2_M2ParticleEmitter_set_twinkleSpeed = NativeHandles0.whiteout_m2_M2ParticleEmitter_set_twinkleSpeed;
+    public static final MethodHandle whiteout_m2_M2ParticleEmitter_set_windTime = NativeHandles0.whiteout_m2_M2ParticleEmitter_set_windTime;
+    public static final MethodHandle whiteout_m2_M2ParticleEmitter_set_windVector = NativeHandles0.whiteout_m2_M2ParticleEmitter_set_windVector;
+    public static final MethodHandle whiteout_m2_M2ParticleGeosetData_get_geoset = NativeHandles0.whiteout_m2_M2ParticleGeosetData_get_geoset;
+    public static final MethodHandle whiteout_m2_M2ParticleGeosetData_set_geoset = NativeHandles0.whiteout_m2_M2ParticleGeosetData_set_geoset;
+    public static final MethodHandle whiteout_m2_M2PhysicsAllowList_assign_keys = NativeHandles0.whiteout_m2_M2PhysicsAllowList_assign_keys;
+    public static final MethodHandle whiteout_m2_M2PhysicsAllowList_get_header = NativeHandles0.whiteout_m2_M2PhysicsAllowList_get_header;
+    public static final MethodHandle whiteout_m2_M2PhysicsAllowList_get_keys_count = NativeHandles0.whiteout_m2_M2PhysicsAllowList_get_keys_count;
+    public static final MethodHandle whiteout_m2_M2PhysicsAllowList_get_keys_data = NativeHandles0.whiteout_m2_M2PhysicsAllowList_get_keys_data;
+    public static final MethodHandle whiteout_m2_M2PhysicsAllowList_set_header = NativeHandles0.whiteout_m2_M2PhysicsAllowList_set_header;
+    public static final MethodHandle whiteout_m2_M2PhysicsBody_get_angularDamping = NativeHandles0.whiteout_m2_M2PhysicsBody_get_angularDamping;
+    public static final MethodHandle whiteout_m2_M2PhysicsBody_get_attachment = NativeHandles0.whiteout_m2_M2PhysicsBody_get_attachment;
+    public static final MethodHandle whiteout_m2_M2PhysicsBody_get_boneIndex = NativeHandles0.whiteout_m2_M2PhysicsBody_get_boneIndex;
+    public static final MethodHandle whiteout_m2_M2PhysicsBody_get_followFactor = NativeHandles0.whiteout_m2_M2PhysicsBody_get_followFactor;
+    public static final MethodHandle whiteout_m2_M2PhysicsBody_get_gravityScale = NativeHandles0.whiteout_m2_M2PhysicsBody_get_gravityScale;
+    public static final MethodHandle whiteout_m2_M2PhysicsBody_get_inertiaScale = NativeHandles0.whiteout_m2_M2PhysicsBody_get_inertiaScale;
+    public static final MethodHandle whiteout_m2_M2PhysicsBody_get_linearDamping = NativeHandles0.whiteout_m2_M2PhysicsBody_get_linearDamping;
+    public static final MethodHandle whiteout_m2_M2PhysicsBody_get_padding = NativeHandles0.whiteout_m2_M2PhysicsBody_get_padding;
+    public static final MethodHandle whiteout_m2_M2PhysicsBody_get_position = NativeHandles0.whiteout_m2_M2PhysicsBody_get_position;
+    public static final MethodHandle whiteout_m2_M2PhysicsBody_get_shapeCount = NativeHandles0.whiteout_m2_M2PhysicsBody_get_shapeCount;
+    public static final MethodHandle whiteout_m2_M2PhysicsBody_get_shapeIndex = NativeHandles0.whiteout_m2_M2PhysicsBody_get_shapeIndex;
+    public static final MethodHandle whiteout_m2_M2PhysicsBody_get_type = NativeHandles0.whiteout_m2_M2PhysicsBody_get_type;
+    public static final MethodHandle whiteout_m2_M2PhysicsBody_set_angularDamping = NativeHandles0.whiteout_m2_M2PhysicsBody_set_angularDamping;
+    public static final MethodHandle whiteout_m2_M2PhysicsBody_set_attachment = NativeHandles0.whiteout_m2_M2PhysicsBody_set_attachment;
+    public static final MethodHandle whiteout_m2_M2PhysicsBody_set_boneIndex = NativeHandles0.whiteout_m2_M2PhysicsBody_set_boneIndex;
+    public static final MethodHandle whiteout_m2_M2PhysicsBody_set_followFactor = NativeHandles0.whiteout_m2_M2PhysicsBody_set_followFactor;
+    public static final MethodHandle whiteout_m2_M2PhysicsBody_set_gravityScale = NativeHandles0.whiteout_m2_M2PhysicsBody_set_gravityScale;
+    public static final MethodHandle whiteout_m2_M2PhysicsBody_set_inertiaScale = NativeHandles0.whiteout_m2_M2PhysicsBody_set_inertiaScale;
+    public static final MethodHandle whiteout_m2_M2PhysicsBody_set_linearDamping = NativeHandles0.whiteout_m2_M2PhysicsBody_set_linearDamping;
+    public static final MethodHandle whiteout_m2_M2PhysicsBody_set_padding = NativeHandles0.whiteout_m2_M2PhysicsBody_set_padding;
+    public static final MethodHandle whiteout_m2_M2PhysicsBody_set_position = NativeHandles0.whiteout_m2_M2PhysicsBody_set_position;
+    public static final MethodHandle whiteout_m2_M2PhysicsBody_set_shapeCount = NativeHandles0.whiteout_m2_M2PhysicsBody_set_shapeCount;
+    public static final MethodHandle whiteout_m2_M2PhysicsBody_set_shapeIndex = NativeHandles0.whiteout_m2_M2PhysicsBody_set_shapeIndex;
+    public static final MethodHandle whiteout_m2_M2PhysicsBody_set_type = NativeHandles0.whiteout_m2_M2PhysicsBody_set_type;
+    public static final MethodHandle whiteout_m2_M2PhysicsCollision_assign_faceNormals = NativeHandles0.whiteout_m2_M2PhysicsCollision_assign_faceNormals;
+    public static final MethodHandle whiteout_m2_M2PhysicsCollision_assign_flags = NativeHandles0.whiteout_m2_M2PhysicsCollision_assign_flags;
+    public static final MethodHandle whiteout_m2_M2PhysicsCollision_assign_indices = NativeHandles0.whiteout_m2_M2PhysicsCollision_assign_indices;
+    public static final MethodHandle whiteout_m2_M2PhysicsCollision_assign_vertexPositions = NativeHandles0.whiteout_m2_M2PhysicsCollision_assign_vertexPositions;
+    public static final MethodHandle whiteout_m2_M2PhysicsCollision_get_faceNormals_count = NativeHandles0.whiteout_m2_M2PhysicsCollision_get_faceNormals_count;
+    public static final MethodHandle whiteout_m2_M2PhysicsCollision_get_faceNormals_data = NativeHandles0.whiteout_m2_M2PhysicsCollision_get_faceNormals_data;
+    public static final MethodHandle whiteout_m2_M2PhysicsCollision_get_flags_count = NativeHandles0.whiteout_m2_M2PhysicsCollision_get_flags_count;
+    public static final MethodHandle whiteout_m2_M2PhysicsCollision_get_flags_data = NativeHandles0.whiteout_m2_M2PhysicsCollision_get_flags_data;
+    public static final MethodHandle whiteout_m2_M2PhysicsCollision_get_indices_count = NativeHandles0.whiteout_m2_M2PhysicsCollision_get_indices_count;
+    public static final MethodHandle whiteout_m2_M2PhysicsCollision_get_indices_data = NativeHandles0.whiteout_m2_M2PhysicsCollision_get_indices_data;
+    public static final MethodHandle whiteout_m2_M2PhysicsCollision_get_vertexPositions_count = NativeHandles0.whiteout_m2_M2PhysicsCollision_get_vertexPositions_count;
+    public static final MethodHandle whiteout_m2_M2PhysicsCollision_get_vertexPositions_data = NativeHandles0.whiteout_m2_M2PhysicsCollision_get_vertexPositions_data;
+    public static final MethodHandle whiteout_m2_M2PhysicsData_get_allowList = NativeHandles0.whiteout_m2_M2PhysicsData_get_allowList;
+    public static final MethodHandle whiteout_m2_M2PhysicsData_get_bodies_at = NativeHandles0.whiteout_m2_M2PhysicsData_get_bodies_at;
+    public static final MethodHandle whiteout_m2_M2PhysicsData_get_bodies_count = NativeHandles0.whiteout_m2_M2PhysicsData_get_bodies_count;
+    public static final MethodHandle whiteout_m2_M2PhysicsData_get_boxShapes_at = NativeHandles0.whiteout_m2_M2PhysicsData_get_boxShapes_at;
+    public static final MethodHandle whiteout_m2_M2PhysicsData_get_boxShapes_count = NativeHandles0.whiteout_m2_M2PhysicsData_get_boxShapes_count;
+    public static final MethodHandle whiteout_m2_M2PhysicsData_get_capsuleShapes_at = NativeHandles0.whiteout_m2_M2PhysicsData_get_capsuleShapes_at;
+    public static final MethodHandle whiteout_m2_M2PhysicsData_get_capsuleShapes_count = NativeHandles0.whiteout_m2_M2PhysicsData_get_capsuleShapes_count;
+    public static final MethodHandle whiteout_m2_M2PhysicsData_get_distanceJoints_at = NativeHandles0.whiteout_m2_M2PhysicsData_get_distanceJoints_at;
+    public static final MethodHandle whiteout_m2_M2PhysicsData_get_distanceJoints_count = NativeHandles0.whiteout_m2_M2PhysicsData_get_distanceJoints_count;
+    public static final MethodHandle whiteout_m2_M2PhysicsData_get_joints_at = NativeHandles0.whiteout_m2_M2PhysicsData_get_joints_at;
+    public static final MethodHandle whiteout_m2_M2PhysicsData_get_joints_count = NativeHandles0.whiteout_m2_M2PhysicsData_get_joints_count;
+    public static final MethodHandle whiteout_m2_M2PhysicsData_get_phyt = NativeHandles0.whiteout_m2_M2PhysicsData_get_phyt;
+    public static final MethodHandle whiteout_m2_M2PhysicsData_get_polytopeShapes_at = NativeHandles0.whiteout_m2_M2PhysicsData_get_polytopeShapes_at;
+    public static final MethodHandle whiteout_m2_M2PhysicsData_get_polytopeShapes_count = NativeHandles0.whiteout_m2_M2PhysicsData_get_polytopeShapes_count;
+    public static final MethodHandle whiteout_m2_M2PhysicsData_get_prismaticJoints_at = NativeHandles0.whiteout_m2_M2PhysicsData_get_prismaticJoints_at;
+    public static final MethodHandle whiteout_m2_M2PhysicsData_get_prismaticJoints_count = NativeHandles0.whiteout_m2_M2PhysicsData_get_prismaticJoints_count;
+    public static final MethodHandle whiteout_m2_M2PhysicsData_get_revoluteJoints_at = NativeHandles0.whiteout_m2_M2PhysicsData_get_revoluteJoints_at;
+    public static final MethodHandle whiteout_m2_M2PhysicsData_get_revoluteJoints_count = NativeHandles0.whiteout_m2_M2PhysicsData_get_revoluteJoints_count;
+    public static final MethodHandle whiteout_m2_M2PhysicsData_get_shapes_at = NativeHandles0.whiteout_m2_M2PhysicsData_get_shapes_at;
+    public static final MethodHandle whiteout_m2_M2PhysicsData_get_shapes_count = NativeHandles0.whiteout_m2_M2PhysicsData_get_shapes_count;
+    public static final MethodHandle whiteout_m2_M2PhysicsData_get_shoulderJoints_at = NativeHandles0.whiteout_m2_M2PhysicsData_get_shoulderJoints_at;
+    public static final MethodHandle whiteout_m2_M2PhysicsData_get_shoulderJoints_count = NativeHandles0.whiteout_m2_M2PhysicsData_get_shoulderJoints_count;
+    public static final MethodHandle whiteout_m2_M2PhysicsData_get_sphereShapes_at = NativeHandles0.whiteout_m2_M2PhysicsData_get_sphereShapes_at;
+    public static final MethodHandle whiteout_m2_M2PhysicsData_get_sphereShapes_count = NativeHandles0.whiteout_m2_M2PhysicsData_get_sphereShapes_count;
+    public static final MethodHandle whiteout_m2_M2PhysicsData_get_sphericalJoints_at = NativeHandles0.whiteout_m2_M2PhysicsData_get_sphericalJoints_at;
+    public static final MethodHandle whiteout_m2_M2PhysicsData_get_sphericalJoints_count = NativeHandles0.whiteout_m2_M2PhysicsData_get_sphericalJoints_count;
+    public static final MethodHandle whiteout_m2_M2PhysicsData_get_tuning_at = NativeHandles0.whiteout_m2_M2PhysicsData_get_tuning_at;
+    public static final MethodHandle whiteout_m2_M2PhysicsData_get_tuning_count = NativeHandles0.whiteout_m2_M2PhysicsData_get_tuning_count;
+    public static final MethodHandle whiteout_m2_M2PhysicsData_get_version = NativeHandles0.whiteout_m2_M2PhysicsData_get_version;
+    public static final MethodHandle whiteout_m2_M2PhysicsData_get_weldJoints_at = NativeHandles0.whiteout_m2_M2PhysicsData_get_weldJoints_at;
+    public static final MethodHandle whiteout_m2_M2PhysicsData_get_weldJoints_count = NativeHandles0.whiteout_m2_M2PhysicsData_get_weldJoints_count;
+    public static final MethodHandle whiteout_m2_M2PhysicsData_has_allowList = NativeHandles0.whiteout_m2_M2PhysicsData_has_allowList;
+    public static final MethodHandle whiteout_m2_M2PhysicsData_has_phyt = NativeHandles0.whiteout_m2_M2PhysicsData_has_phyt;
+    public static final MethodHandle whiteout_m2_M2PhysicsData_reset_allowList = NativeHandles0.whiteout_m2_M2PhysicsData_reset_allowList;
+    public static final MethodHandle whiteout_m2_M2PhysicsData_reset_phyt = NativeHandles0.whiteout_m2_M2PhysicsData_reset_phyt;
+    public static final MethodHandle whiteout_m2_M2PhysicsData_resize_bodies = NativeHandles0.whiteout_m2_M2PhysicsData_resize_bodies;
+    public static final MethodHandle whiteout_m2_M2PhysicsData_resize_boxShapes = NativeHandles0.whiteout_m2_M2PhysicsData_resize_boxShapes;
+    public static final MethodHandle whiteout_m2_M2PhysicsData_resize_capsuleShapes = NativeHandles0.whiteout_m2_M2PhysicsData_resize_capsuleShapes;
+    public static final MethodHandle whiteout_m2_M2PhysicsData_resize_distanceJoints = NativeHandles0.whiteout_m2_M2PhysicsData_resize_distanceJoints;
+    public static final MethodHandle whiteout_m2_M2PhysicsData_resize_joints = NativeHandles0.whiteout_m2_M2PhysicsData_resize_joints;
+    public static final MethodHandle whiteout_m2_M2PhysicsData_resize_polytopeShapes = NativeHandles0.whiteout_m2_M2PhysicsData_resize_polytopeShapes;
+    public static final MethodHandle whiteout_m2_M2PhysicsData_resize_prismaticJoints = NativeHandles0.whiteout_m2_M2PhysicsData_resize_prismaticJoints;
+    public static final MethodHandle whiteout_m2_M2PhysicsData_resize_revoluteJoints = NativeHandles0.whiteout_m2_M2PhysicsData_resize_revoluteJoints;
+    public static final MethodHandle whiteout_m2_M2PhysicsData_resize_shapes = NativeHandles0.whiteout_m2_M2PhysicsData_resize_shapes;
+    public static final MethodHandle whiteout_m2_M2PhysicsData_resize_shoulderJoints = NativeHandles0.whiteout_m2_M2PhysicsData_resize_shoulderJoints;
+    public static final MethodHandle whiteout_m2_M2PhysicsData_resize_sphereShapes = NativeHandles0.whiteout_m2_M2PhysicsData_resize_sphereShapes;
+    public static final MethodHandle whiteout_m2_M2PhysicsData_resize_sphericalJoints = NativeHandles0.whiteout_m2_M2PhysicsData_resize_sphericalJoints;
+    public static final MethodHandle whiteout_m2_M2PhysicsData_resize_tuning = NativeHandles0.whiteout_m2_M2PhysicsData_resize_tuning;
+    public static final MethodHandle whiteout_m2_M2PhysicsData_resize_weldJoints = NativeHandles0.whiteout_m2_M2PhysicsData_resize_weldJoints;
+    public static final MethodHandle whiteout_m2_M2PhysicsData_set_allowList = NativeHandles0.whiteout_m2_M2PhysicsData_set_allowList;
+    public static final MethodHandle whiteout_m2_M2PhysicsData_set_phyt = NativeHandles0.whiteout_m2_M2PhysicsData_set_phyt;
+    public static final MethodHandle whiteout_m2_M2PhysicsData_set_version = NativeHandles0.whiteout_m2_M2PhysicsData_set_version;
+    public static final MethodHandle whiteout_m2_M2PhysicsFrame_get_axisX = NativeHandles0.whiteout_m2_M2PhysicsFrame_get_axisX;
+    public static final MethodHandle whiteout_m2_M2PhysicsFrame_get_axisY = NativeHandles0.whiteout_m2_M2PhysicsFrame_get_axisY;
+    public static final MethodHandle whiteout_m2_M2PhysicsFrame_get_axisZ = NativeHandles0.whiteout_m2_M2PhysicsFrame_get_axisZ;
+    public static final MethodHandle whiteout_m2_M2PhysicsFrame_get_origin = NativeHandles0.whiteout_m2_M2PhysicsFrame_get_origin;
+    public static final MethodHandle whiteout_m2_M2PhysicsFrame_set_axisX = NativeHandles0.whiteout_m2_M2PhysicsFrame_set_axisX;
+    public static final MethodHandle whiteout_m2_M2PhysicsFrame_set_axisY = NativeHandles0.whiteout_m2_M2PhysicsFrame_set_axisY;
+    public static final MethodHandle whiteout_m2_M2PhysicsFrame_set_axisZ = NativeHandles0.whiteout_m2_M2PhysicsFrame_set_axisZ;
+    public static final MethodHandle whiteout_m2_M2PhysicsFrame_set_origin = NativeHandles0.whiteout_m2_M2PhysicsFrame_set_origin;
+    public static final MethodHandle whiteout_m2_M2PhysicsJoint_get_bodyAIndex = NativeHandles0.whiteout_m2_M2PhysicsJoint_get_bodyAIndex;
+    public static final MethodHandle whiteout_m2_M2PhysicsJoint_get_bodyBIndex = NativeHandles0.whiteout_m2_M2PhysicsJoint_get_bodyBIndex;
+    public static final MethodHandle whiteout_m2_M2PhysicsJoint_get_jointId = NativeHandles0.whiteout_m2_M2PhysicsJoint_get_jointId;
+    public static final MethodHandle whiteout_m2_M2PhysicsJoint_get_jointType = NativeHandles0.whiteout_m2_M2PhysicsJoint_get_jointType;
+    public static final MethodHandle whiteout_m2_M2PhysicsJoint_get_padding08 = NativeHandles0.whiteout_m2_M2PhysicsJoint_get_padding08;
+    public static final MethodHandle whiteout_m2_M2PhysicsJoint_set_bodyAIndex = NativeHandles0.whiteout_m2_M2PhysicsJoint_set_bodyAIndex;
+    public static final MethodHandle whiteout_m2_M2PhysicsJoint_set_bodyBIndex = NativeHandles0.whiteout_m2_M2PhysicsJoint_set_bodyBIndex;
+    public static final MethodHandle whiteout_m2_M2PhysicsJoint_set_jointId = NativeHandles0.whiteout_m2_M2PhysicsJoint_set_jointId;
+    public static final MethodHandle whiteout_m2_M2PhysicsJoint_set_jointType = NativeHandles0.whiteout_m2_M2PhysicsJoint_set_jointType;
+    public static final MethodHandle whiteout_m2_M2PhysicsJoint_set_padding08 = NativeHandles0.whiteout_m2_M2PhysicsJoint_set_padding08;
+    public static final MethodHandle whiteout_m2_M2PhysicsShape_get_density = NativeHandles0.whiteout_m2_M2PhysicsShape_get_density;
+    public static final MethodHandle whiteout_m2_M2PhysicsShape_get_friction = NativeHandles0.whiteout_m2_M2PhysicsShape_get_friction;
+    public static final MethodHandle whiteout_m2_M2PhysicsShape_get_gameFlags = NativeHandles0.whiteout_m2_M2PhysicsShape_get_gameFlags;
+    public static final MethodHandle whiteout_m2_M2PhysicsShape_get_padding06 = NativeHandles0.whiteout_m2_M2PhysicsShape_get_padding06;
+    public static final MethodHandle whiteout_m2_M2PhysicsShape_get_padding1e = NativeHandles0.whiteout_m2_M2PhysicsShape_get_padding1e;
+    public static final MethodHandle whiteout_m2_M2PhysicsShape_get_restitution = NativeHandles0.whiteout_m2_M2PhysicsShape_get_restitution;
+    public static final MethodHandle whiteout_m2_M2PhysicsShape_get_shapeIndex = NativeHandles0.whiteout_m2_M2PhysicsShape_get_shapeIndex;
+    public static final MethodHandle whiteout_m2_M2PhysicsShape_get_shapeType = NativeHandles0.whiteout_m2_M2PhysicsShape_get_shapeType;
+    public static final MethodHandle whiteout_m2_M2PhysicsShape_get_unused14 = NativeHandles0.whiteout_m2_M2PhysicsShape_get_unused14;
+    public static final MethodHandle whiteout_m2_M2PhysicsShape_get_unused18 = NativeHandles0.whiteout_m2_M2PhysicsShape_get_unused18;
+    public static final MethodHandle whiteout_m2_M2PhysicsShape_get_unused1c = NativeHandles0.whiteout_m2_M2PhysicsShape_get_unused1c;
+    public static final MethodHandle whiteout_m2_M2PhysicsShape_set_density = NativeHandles0.whiteout_m2_M2PhysicsShape_set_density;
+    public static final MethodHandle whiteout_m2_M2PhysicsShape_set_friction = NativeHandles0.whiteout_m2_M2PhysicsShape_set_friction;
+    public static final MethodHandle whiteout_m2_M2PhysicsShape_set_gameFlags = NativeHandles0.whiteout_m2_M2PhysicsShape_set_gameFlags;
+    public static final MethodHandle whiteout_m2_M2PhysicsShape_set_padding06 = NativeHandles0.whiteout_m2_M2PhysicsShape_set_padding06;
+    public static final MethodHandle whiteout_m2_M2PhysicsShape_set_padding1e = NativeHandles0.whiteout_m2_M2PhysicsShape_set_padding1e;
+    public static final MethodHandle whiteout_m2_M2PhysicsShape_set_restitution = NativeHandles0.whiteout_m2_M2PhysicsShape_set_restitution;
+    public static final MethodHandle whiteout_m2_M2PhysicsShape_set_shapeIndex = NativeHandles0.whiteout_m2_M2PhysicsShape_set_shapeIndex;
+    public static final MethodHandle whiteout_m2_M2PhysicsShape_set_shapeType = NativeHandles0.whiteout_m2_M2PhysicsShape_set_shapeType;
+    public static final MethodHandle whiteout_m2_M2PhysicsShape_set_unused14 = NativeHandles0.whiteout_m2_M2PhysicsShape_set_unused14;
+    public static final MethodHandle whiteout_m2_M2PhysicsShape_set_unused18 = NativeHandles0.whiteout_m2_M2PhysicsShape_set_unused18;
+    public static final MethodHandle whiteout_m2_M2PhysicsShape_set_unused1c = NativeHandles0.whiteout_m2_M2PhysicsShape_set_unused1c;
+    public static final MethodHandle whiteout_m2_M2PhysicsTuning_get_minPushDist = NativeHandles0.whiteout_m2_M2PhysicsTuning_get_minPushDist;
+    public static final MethodHandle whiteout_m2_M2PhysicsTuning_get_posMaxPush = NativeHandles0.whiteout_m2_M2PhysicsTuning_get_posMaxPush;
+    public static final MethodHandle whiteout_m2_M2PhysicsTuning_get_posPushAmt = NativeHandles0.whiteout_m2_M2PhysicsTuning_get_posPushAmt;
+    public static final MethodHandle whiteout_m2_M2PhysicsTuning_get_posRelaxSpeed = NativeHandles0.whiteout_m2_M2PhysicsTuning_get_posRelaxSpeed;
+    public static final MethodHandle whiteout_m2_M2PhysicsTuning_get_velMaxPush = NativeHandles0.whiteout_m2_M2PhysicsTuning_get_velMaxPush;
+    public static final MethodHandle whiteout_m2_M2PhysicsTuning_get_velSpeed = NativeHandles0.whiteout_m2_M2PhysicsTuning_get_velSpeed;
+    public static final MethodHandle whiteout_m2_M2PhysicsTuning_set_minPushDist = NativeHandles0.whiteout_m2_M2PhysicsTuning_set_minPushDist;
+    public static final MethodHandle whiteout_m2_M2PhysicsTuning_set_posMaxPush = NativeHandles0.whiteout_m2_M2PhysicsTuning_set_posMaxPush;
+    public static final MethodHandle whiteout_m2_M2PhysicsTuning_set_posPushAmt = NativeHandles0.whiteout_m2_M2PhysicsTuning_set_posPushAmt;
+    public static final MethodHandle whiteout_m2_M2PhysicsTuning_set_posRelaxSpeed = NativeHandles0.whiteout_m2_M2PhysicsTuning_set_posRelaxSpeed;
+    public static final MethodHandle whiteout_m2_M2PhysicsTuning_set_velMaxPush = NativeHandles0.whiteout_m2_M2PhysicsTuning_set_velMaxPush;
+    public static final MethodHandle whiteout_m2_M2PhysicsTuning_set_velSpeed = NativeHandles0.whiteout_m2_M2PhysicsTuning_set_velSpeed;
+    public static final MethodHandle whiteout_m2_M2PhysicsUnknownChunk_assign_data = NativeHandles0.whiteout_m2_M2PhysicsUnknownChunk_assign_data;
+    public static final MethodHandle whiteout_m2_M2PhysicsUnknownChunk_get_data_count = NativeHandles0.whiteout_m2_M2PhysicsUnknownChunk_get_data_count;
+    public static final MethodHandle whiteout_m2_M2PhysicsUnknownChunk_get_data_data = NativeHandles0.whiteout_m2_M2PhysicsUnknownChunk_get_data_data;
+    public static final MethodHandle whiteout_m2_M2PhysicsUnknownChunk_get_tag_at = NativeHandles0.whiteout_m2_M2PhysicsUnknownChunk_get_tag_at;
+    public static final MethodHandle whiteout_m2_M2PhysicsUnknownChunk_set_tag_at = NativeHandles0.whiteout_m2_M2PhysicsUnknownChunk_set_tag_at;
+    public static final MethodHandle whiteout_m2_M2PivotDisplacementData_get_flags = NativeHandles0.whiteout_m2_M2PivotDisplacementData_get_flags;
+    public static final MethodHandle whiteout_m2_M2PivotDisplacementData_get_offset = NativeHandles0.whiteout_m2_M2PivotDisplacementData_get_offset;
+    public static final MethodHandle whiteout_m2_M2PivotDisplacementData_get_reserved_at = NativeHandles0.whiteout_m2_M2PivotDisplacementData_get_reserved_at;
+    public static final MethodHandle whiteout_m2_M2PivotDisplacementData_set_flags = NativeHandles0.whiteout_m2_M2PivotDisplacementData_set_flags;
+    public static final MethodHandle whiteout_m2_M2PivotDisplacementData_set_offset = NativeHandles0.whiteout_m2_M2PivotDisplacementData_set_offset;
+    public static final MethodHandle whiteout_m2_M2PivotDisplacementData_set_reserved_at = NativeHandles0.whiteout_m2_M2PivotDisplacementData_set_reserved_at;
+    public static final MethodHandle whiteout_m2_M2PolytopeHalfEdge_get_faceIndex = NativeHandles0.whiteout_m2_M2PolytopeHalfEdge_get_faceIndex;
+    public static final MethodHandle whiteout_m2_M2PolytopeHalfEdge_get_nextEdge = NativeHandles0.whiteout_m2_M2PolytopeHalfEdge_get_nextEdge;
+    public static final MethodHandle whiteout_m2_M2PolytopeHalfEdge_get_originVertex = NativeHandles0.whiteout_m2_M2PolytopeHalfEdge_get_originVertex;
+    public static final MethodHandle whiteout_m2_M2PolytopeHalfEdge_get_twinOffset = NativeHandles0.whiteout_m2_M2PolytopeHalfEdge_get_twinOffset;
+    public static final MethodHandle whiteout_m2_M2PolytopeHalfEdge_set_faceIndex = NativeHandles0.whiteout_m2_M2PolytopeHalfEdge_set_faceIndex;
+    public static final MethodHandle whiteout_m2_M2PolytopeHalfEdge_set_nextEdge = NativeHandles0.whiteout_m2_M2PolytopeHalfEdge_set_nextEdge;
+    public static final MethodHandle whiteout_m2_M2PolytopeHalfEdge_set_originVertex = NativeHandles0.whiteout_m2_M2PolytopeHalfEdge_set_originVertex;
+    public static final MethodHandle whiteout_m2_M2PolytopeHalfEdge_set_twinOffset = NativeHandles0.whiteout_m2_M2PolytopeHalfEdge_set_twinOffset;
+    public static final MethodHandle whiteout_m2_M2PolytopeShape_assign_faceFirstEdges = NativeHandles0.whiteout_m2_M2PolytopeShape_assign_faceFirstEdges;
+    public static final MethodHandle whiteout_m2_M2PolytopeShape_assign_facePlanes = NativeHandles0.whiteout_m2_M2PolytopeShape_assign_facePlanes;
+    public static final MethodHandle whiteout_m2_M2PolytopeShape_assign_vertices = NativeHandles0.whiteout_m2_M2PolytopeShape_assign_vertices;
+    public static final MethodHandle whiteout_m2_M2PolytopeShape_get_centroid = NativeHandles0.whiteout_m2_M2PolytopeShape_get_centroid;
+    public static final MethodHandle whiteout_m2_M2PolytopeShape_get_edges_at = NativeHandles0.whiteout_m2_M2PolytopeShape_get_edges_at;
+    public static final MethodHandle whiteout_m2_M2PolytopeShape_get_edges_count = NativeHandles0.whiteout_m2_M2PolytopeShape_get_edges_count;
+    public static final MethodHandle whiteout_m2_M2PolytopeShape_get_faceFirstEdges_count = NativeHandles0.whiteout_m2_M2PolytopeShape_get_faceFirstEdges_count;
+    public static final MethodHandle whiteout_m2_M2PolytopeShape_get_faceFirstEdges_data = NativeHandles0.whiteout_m2_M2PolytopeShape_get_faceFirstEdges_data;
+    public static final MethodHandle whiteout_m2_M2PolytopeShape_get_facePlanes_count = NativeHandles0.whiteout_m2_M2PolytopeShape_get_facePlanes_count;
+    public static final MethodHandle whiteout_m2_M2PolytopeShape_get_facePlanes_data = NativeHandles0.whiteout_m2_M2PolytopeShape_get_facePlanes_data;
+    public static final MethodHandle whiteout_m2_M2PolytopeShape_get_padding04 = NativeHandles0.whiteout_m2_M2PolytopeShape_get_padding04;
+    public static final MethodHandle whiteout_m2_M2PolytopeShape_get_padding14 = NativeHandles0.whiteout_m2_M2PolytopeShape_get_padding14;
+    public static final MethodHandle whiteout_m2_M2PolytopeShape_get_padding2c = NativeHandles0.whiteout_m2_M2PolytopeShape_get_padding2c;
+    public static final MethodHandle whiteout_m2_M2PolytopeShape_get_padding4c = NativeHandles0.whiteout_m2_M2PolytopeShape_get_padding4c;
+    public static final MethodHandle whiteout_m2_M2PolytopeShape_get_surfaceArea = NativeHandles0.whiteout_m2_M2PolytopeShape_get_surfaceArea;
+    public static final MethodHandle whiteout_m2_M2PolytopeShape_get_vertices_count = NativeHandles0.whiteout_m2_M2PolytopeShape_get_vertices_count;
+    public static final MethodHandle whiteout_m2_M2PolytopeShape_get_vertices_data = NativeHandles0.whiteout_m2_M2PolytopeShape_get_vertices_data;
+    public static final MethodHandle whiteout_m2_M2PolytopeShape_get_volume = NativeHandles0.whiteout_m2_M2PolytopeShape_get_volume;
+    public static final MethodHandle whiteout_m2_M2PolytopeShape_resize_edges = NativeHandles0.whiteout_m2_M2PolytopeShape_resize_edges;
+    public static final MethodHandle whiteout_m2_M2PolytopeShape_set_centroid = NativeHandles0.whiteout_m2_M2PolytopeShape_set_centroid;
+    public static final MethodHandle whiteout_m2_M2PolytopeShape_set_padding04 = NativeHandles0.whiteout_m2_M2PolytopeShape_set_padding04;
+    public static final MethodHandle whiteout_m2_M2PolytopeShape_set_padding14 = NativeHandles0.whiteout_m2_M2PolytopeShape_set_padding14;
+    public static final MethodHandle whiteout_m2_M2PolytopeShape_set_padding2c = NativeHandles0.whiteout_m2_M2PolytopeShape_set_padding2c;
+    public static final MethodHandle whiteout_m2_M2PolytopeShape_set_padding4c = NativeHandles0.whiteout_m2_M2PolytopeShape_set_padding4c;
+    public static final MethodHandle whiteout_m2_M2PolytopeShape_set_surfaceArea = NativeHandles0.whiteout_m2_M2PolytopeShape_set_surfaceArea;
+    public static final MethodHandle whiteout_m2_M2PolytopeShape_set_volume = NativeHandles0.whiteout_m2_M2PolytopeShape_set_volume;
+    public static final MethodHandle whiteout_m2_M2PrismaticJoint_get_frameA = NativeHandles0.whiteout_m2_M2PrismaticJoint_get_frameA;
+    public static final MethodHandle whiteout_m2_M2PrismaticJoint_get_frameB = NativeHandles0.whiteout_m2_M2PrismaticJoint_get_frameB;
+    public static final MethodHandle whiteout_m2_M2PrismaticJoint_get_lowerLimit = NativeHandles1.whiteout_m2_M2PrismaticJoint_get_lowerLimit;
+    public static final MethodHandle whiteout_m2_M2PrismaticJoint_get_maxMotorForce = NativeHandles1.whiteout_m2_M2PrismaticJoint_get_maxMotorForce;
+    public static final MethodHandle whiteout_m2_M2PrismaticJoint_get_motorDampingRatio = NativeHandles1.whiteout_m2_M2PrismaticJoint_get_motorDampingRatio;
+    public static final MethodHandle whiteout_m2_M2PrismaticJoint_get_motorFrequencyHz = NativeHandles1.whiteout_m2_M2PrismaticJoint_get_motorFrequencyHz;
+    public static final MethodHandle whiteout_m2_M2PrismaticJoint_get_motorMode = NativeHandles1.whiteout_m2_M2PrismaticJoint_get_motorMode;
+    public static final MethodHandle whiteout_m2_M2PrismaticJoint_get_motorSpeed = NativeHandles1.whiteout_m2_M2PrismaticJoint_get_motorSpeed;
+    public static final MethodHandle whiteout_m2_M2PrismaticJoint_get_referenceTranslation = NativeHandles1.whiteout_m2_M2PrismaticJoint_get_referenceTranslation;
+    public static final MethodHandle whiteout_m2_M2PrismaticJoint_get_upperLimit = NativeHandles1.whiteout_m2_M2PrismaticJoint_get_upperLimit;
+    public static final MethodHandle whiteout_m2_M2PrismaticJoint_set_lowerLimit = NativeHandles1.whiteout_m2_M2PrismaticJoint_set_lowerLimit;
+    public static final MethodHandle whiteout_m2_M2PrismaticJoint_set_maxMotorForce = NativeHandles1.whiteout_m2_M2PrismaticJoint_set_maxMotorForce;
+    public static final MethodHandle whiteout_m2_M2PrismaticJoint_set_motorDampingRatio = NativeHandles1.whiteout_m2_M2PrismaticJoint_set_motorDampingRatio;
+    public static final MethodHandle whiteout_m2_M2PrismaticJoint_set_motorFrequencyHz = NativeHandles1.whiteout_m2_M2PrismaticJoint_set_motorFrequencyHz;
+    public static final MethodHandle whiteout_m2_M2PrismaticJoint_set_motorMode = NativeHandles1.whiteout_m2_M2PrismaticJoint_set_motorMode;
+    public static final MethodHandle whiteout_m2_M2PrismaticJoint_set_motorSpeed = NativeHandles1.whiteout_m2_M2PrismaticJoint_set_motorSpeed;
+    public static final MethodHandle whiteout_m2_M2PrismaticJoint_set_referenceTranslation = NativeHandles1.whiteout_m2_M2PrismaticJoint_set_referenceTranslation;
+    public static final MethodHandle whiteout_m2_M2PrismaticJoint_set_upperLimit = NativeHandles1.whiteout_m2_M2PrismaticJoint_set_upperLimit;
+    public static final MethodHandle whiteout_m2_M2RevoluteJoint_get_frameA = NativeHandles1.whiteout_m2_M2RevoluteJoint_get_frameA;
+    public static final MethodHandle whiteout_m2_M2RevoluteJoint_get_frameB = NativeHandles1.whiteout_m2_M2RevoluteJoint_get_frameB;
+    public static final MethodHandle whiteout_m2_M2RevoluteJoint_get_lowerAngle = NativeHandles1.whiteout_m2_M2RevoluteJoint_get_lowerAngle;
+    public static final MethodHandle whiteout_m2_M2RevoluteJoint_get_maxMotorTorque = NativeHandles1.whiteout_m2_M2RevoluteJoint_get_maxMotorTorque;
+    public static final MethodHandle whiteout_m2_M2RevoluteJoint_get_motorDampingRatio = NativeHandles1.whiteout_m2_M2RevoluteJoint_get_motorDampingRatio;
+    public static final MethodHandle whiteout_m2_M2RevoluteJoint_get_motorFrequencyHz = NativeHandles1.whiteout_m2_M2RevoluteJoint_get_motorFrequencyHz;
+    public static final MethodHandle whiteout_m2_M2RevoluteJoint_get_motorMode = NativeHandles1.whiteout_m2_M2RevoluteJoint_get_motorMode;
+    public static final MethodHandle whiteout_m2_M2RevoluteJoint_get_upperAngle = NativeHandles1.whiteout_m2_M2RevoluteJoint_get_upperAngle;
+    public static final MethodHandle whiteout_m2_M2RevoluteJoint_set_lowerAngle = NativeHandles1.whiteout_m2_M2RevoluteJoint_set_lowerAngle;
+    public static final MethodHandle whiteout_m2_M2RevoluteJoint_set_maxMotorTorque = NativeHandles1.whiteout_m2_M2RevoluteJoint_set_maxMotorTorque;
+    public static final MethodHandle whiteout_m2_M2RevoluteJoint_set_motorDampingRatio = NativeHandles1.whiteout_m2_M2RevoluteJoint_set_motorDampingRatio;
+    public static final MethodHandle whiteout_m2_M2RevoluteJoint_set_motorFrequencyHz = NativeHandles1.whiteout_m2_M2RevoluteJoint_set_motorFrequencyHz;
+    public static final MethodHandle whiteout_m2_M2RevoluteJoint_set_motorMode = NativeHandles1.whiteout_m2_M2RevoluteJoint_set_motorMode;
+    public static final MethodHandle whiteout_m2_M2RevoluteJoint_set_upperAngle = NativeHandles1.whiteout_m2_M2RevoluteJoint_set_upperAngle;
+    public static final MethodHandle whiteout_m2_M2RibbonEmitter_assign_materialIndices = NativeHandles1.whiteout_m2_M2RibbonEmitter_assign_materialIndices;
+    public static final MethodHandle whiteout_m2_M2RibbonEmitter_assign_textureIndices = NativeHandles1.whiteout_m2_M2RibbonEmitter_assign_textureIndices;
+    public static final MethodHandle whiteout_m2_M2RibbonEmitter_get_alphaTrack = NativeHandles1.whiteout_m2_M2RibbonEmitter_get_alphaTrack;
+    public static final MethodHandle whiteout_m2_M2RibbonEmitter_get_boneId = NativeHandles1.whiteout_m2_M2RibbonEmitter_get_boneId;
+    public static final MethodHandle whiteout_m2_M2RibbonEmitter_get_colorTrack = NativeHandles1.whiteout_m2_M2RibbonEmitter_get_colorTrack;
+    public static final MethodHandle whiteout_m2_M2RibbonEmitter_get_edgeLifetime = NativeHandles1.whiteout_m2_M2RibbonEmitter_get_edgeLifetime;
+    public static final MethodHandle whiteout_m2_M2RibbonEmitter_get_edgesPerSecond = NativeHandles1.whiteout_m2_M2RibbonEmitter_get_edgesPerSecond;
+    public static final MethodHandle whiteout_m2_M2RibbonEmitter_get_gravity = NativeHandles1.whiteout_m2_M2RibbonEmitter_get_gravity;
+    public static final MethodHandle whiteout_m2_M2RibbonEmitter_get_heightAbove = NativeHandles1.whiteout_m2_M2RibbonEmitter_get_heightAbove;
+    public static final MethodHandle whiteout_m2_M2RibbonEmitter_get_heightBelow = NativeHandles1.whiteout_m2_M2RibbonEmitter_get_heightBelow;
+    public static final MethodHandle whiteout_m2_M2RibbonEmitter_get_materialIndices_count = NativeHandles1.whiteout_m2_M2RibbonEmitter_get_materialIndices_count;
+    public static final MethodHandle whiteout_m2_M2RibbonEmitter_get_materialIndices_data = NativeHandles1.whiteout_m2_M2RibbonEmitter_get_materialIndices_data;
+    public static final MethodHandle whiteout_m2_M2RibbonEmitter_get_position = NativeHandles1.whiteout_m2_M2RibbonEmitter_get_position;
+    public static final MethodHandle whiteout_m2_M2RibbonEmitter_get_priorityPlane = NativeHandles1.whiteout_m2_M2RibbonEmitter_get_priorityPlane;
+    public static final MethodHandle whiteout_m2_M2RibbonEmitter_get_ribbonColorIndex = NativeHandles1.whiteout_m2_M2RibbonEmitter_get_ribbonColorIndex;
+    public static final MethodHandle whiteout_m2_M2RibbonEmitter_get_ribbonId = NativeHandles1.whiteout_m2_M2RibbonEmitter_get_ribbonId;
+    public static final MethodHandle whiteout_m2_M2RibbonEmitter_get_texSlot = NativeHandles1.whiteout_m2_M2RibbonEmitter_get_texSlot;
+    public static final MethodHandle whiteout_m2_M2RibbonEmitter_get_textureCols = NativeHandles1.whiteout_m2_M2RibbonEmitter_get_textureCols;
+    public static final MethodHandle whiteout_m2_M2RibbonEmitter_get_textureIndices_count = NativeHandles1.whiteout_m2_M2RibbonEmitter_get_textureIndices_count;
+    public static final MethodHandle whiteout_m2_M2RibbonEmitter_get_textureIndices_data = NativeHandles1.whiteout_m2_M2RibbonEmitter_get_textureIndices_data;
+    public static final MethodHandle whiteout_m2_M2RibbonEmitter_get_textureRows = NativeHandles1.whiteout_m2_M2RibbonEmitter_get_textureRows;
+    public static final MethodHandle whiteout_m2_M2RibbonEmitter_get_textureTransformIndex = NativeHandles1.whiteout_m2_M2RibbonEmitter_get_textureTransformIndex;
+    public static final MethodHandle whiteout_m2_M2RibbonEmitter_get_visibility = NativeHandles1.whiteout_m2_M2RibbonEmitter_get_visibility;
+    public static final MethodHandle whiteout_m2_M2RibbonEmitter_set_boneId = NativeHandles1.whiteout_m2_M2RibbonEmitter_set_boneId;
+    public static final MethodHandle whiteout_m2_M2RibbonEmitter_set_edgeLifetime = NativeHandles1.whiteout_m2_M2RibbonEmitter_set_edgeLifetime;
+    public static final MethodHandle whiteout_m2_M2RibbonEmitter_set_edgesPerSecond = NativeHandles1.whiteout_m2_M2RibbonEmitter_set_edgesPerSecond;
+    public static final MethodHandle whiteout_m2_M2RibbonEmitter_set_gravity = NativeHandles1.whiteout_m2_M2RibbonEmitter_set_gravity;
+    public static final MethodHandle whiteout_m2_M2RibbonEmitter_set_position = NativeHandles1.whiteout_m2_M2RibbonEmitter_set_position;
+    public static final MethodHandle whiteout_m2_M2RibbonEmitter_set_priorityPlane = NativeHandles1.whiteout_m2_M2RibbonEmitter_set_priorityPlane;
+    public static final MethodHandle whiteout_m2_M2RibbonEmitter_set_ribbonColorIndex = NativeHandles1.whiteout_m2_M2RibbonEmitter_set_ribbonColorIndex;
+    public static final MethodHandle whiteout_m2_M2RibbonEmitter_set_ribbonId = NativeHandles1.whiteout_m2_M2RibbonEmitter_set_ribbonId;
+    public static final MethodHandle whiteout_m2_M2RibbonEmitter_set_textureCols = NativeHandles1.whiteout_m2_M2RibbonEmitter_set_textureCols;
+    public static final MethodHandle whiteout_m2_M2RibbonEmitter_set_textureRows = NativeHandles1.whiteout_m2_M2RibbonEmitter_set_textureRows;
+    public static final MethodHandle whiteout_m2_M2RibbonEmitter_set_textureTransformIndex = NativeHandles1.whiteout_m2_M2RibbonEmitter_set_textureTransformIndex;
+    public static final MethodHandle whiteout_m2_M2Sequence_get_aliasNext = NativeHandles1.whiteout_m2_M2Sequence_get_aliasNext;
+    public static final MethodHandle whiteout_m2_M2Sequence_get_blendTimeIn = NativeHandles1.whiteout_m2_M2Sequence_get_blendTimeIn;
+    public static final MethodHandle whiteout_m2_M2Sequence_get_blendTimeOut = NativeHandles1.whiteout_m2_M2Sequence_get_blendTimeOut;
+    public static final MethodHandle whiteout_m2_M2Sequence_get_bounding = NativeHandles1.whiteout_m2_M2Sequence_get_bounding;
+    public static final MethodHandle whiteout_m2_M2Sequence_get_duration = NativeHandles1.whiteout_m2_M2Sequence_get_duration;
+    public static final MethodHandle whiteout_m2_M2Sequence_get_flags = NativeHandles1.whiteout_m2_M2Sequence_get_flags;
+    public static final MethodHandle whiteout_m2_M2Sequence_get_frequency = NativeHandles1.whiteout_m2_M2Sequence_get_frequency;
+    public static final MethodHandle whiteout_m2_M2Sequence_get_id = NativeHandles1.whiteout_m2_M2Sequence_get_id;
+    public static final MethodHandle whiteout_m2_M2Sequence_get_movespeed = NativeHandles1.whiteout_m2_M2Sequence_get_movespeed;
+    public static final MethodHandle whiteout_m2_M2Sequence_get_padding = NativeHandles1.whiteout_m2_M2Sequence_get_padding;
+    public static final MethodHandle whiteout_m2_M2Sequence_get_replayMax = NativeHandles1.whiteout_m2_M2Sequence_get_replayMax;
+    public static final MethodHandle whiteout_m2_M2Sequence_get_replayMin = NativeHandles1.whiteout_m2_M2Sequence_get_replayMin;
+    public static final MethodHandle whiteout_m2_M2Sequence_get_variationIndex = NativeHandles1.whiteout_m2_M2Sequence_get_variationIndex;
+    public static final MethodHandle whiteout_m2_M2Sequence_get_variationNext = NativeHandles1.whiteout_m2_M2Sequence_get_variationNext;
+    public static final MethodHandle whiteout_m2_M2Sequence_set_aliasNext = NativeHandles1.whiteout_m2_M2Sequence_set_aliasNext;
+    public static final MethodHandle whiteout_m2_M2Sequence_set_blendTimeIn = NativeHandles1.whiteout_m2_M2Sequence_set_blendTimeIn;
+    public static final MethodHandle whiteout_m2_M2Sequence_set_blendTimeOut = NativeHandles1.whiteout_m2_M2Sequence_set_blendTimeOut;
+    public static final MethodHandle whiteout_m2_M2Sequence_set_duration = NativeHandles1.whiteout_m2_M2Sequence_set_duration;
+    public static final MethodHandle whiteout_m2_M2Sequence_set_flags = NativeHandles1.whiteout_m2_M2Sequence_set_flags;
+    public static final MethodHandle whiteout_m2_M2Sequence_set_frequency = NativeHandles1.whiteout_m2_M2Sequence_set_frequency;
+    public static final MethodHandle whiteout_m2_M2Sequence_set_id = NativeHandles1.whiteout_m2_M2Sequence_set_id;
+    public static final MethodHandle whiteout_m2_M2Sequence_set_movespeed = NativeHandles1.whiteout_m2_M2Sequence_set_movespeed;
+    public static final MethodHandle whiteout_m2_M2Sequence_set_padding = NativeHandles1.whiteout_m2_M2Sequence_set_padding;
+    public static final MethodHandle whiteout_m2_M2Sequence_set_replayMax = NativeHandles1.whiteout_m2_M2Sequence_set_replayMax;
+    public static final MethodHandle whiteout_m2_M2Sequence_set_replayMin = NativeHandles1.whiteout_m2_M2Sequence_set_replayMin;
+    public static final MethodHandle whiteout_m2_M2Sequence_set_variationIndex = NativeHandles1.whiteout_m2_M2Sequence_set_variationIndex;
+    public static final MethodHandle whiteout_m2_M2Sequence_set_variationNext = NativeHandles1.whiteout_m2_M2Sequence_set_variationNext;
+    public static final MethodHandle whiteout_m2_M2SerializeResultAnimDataEntry_assign_data = NativeHandles1.whiteout_m2_M2SerializeResultAnimDataEntry_assign_data;
+    public static final MethodHandle whiteout_m2_M2SerializeResultAnimDataEntry_get_animId = NativeHandles1.whiteout_m2_M2SerializeResultAnimDataEntry_get_animId;
+    public static final MethodHandle whiteout_m2_M2SerializeResultAnimDataEntry_get_data_count = NativeHandles1.whiteout_m2_M2SerializeResultAnimDataEntry_get_data_count;
+    public static final MethodHandle whiteout_m2_M2SerializeResultAnimDataEntry_get_data_data = NativeHandles1.whiteout_m2_M2SerializeResultAnimDataEntry_get_data_data;
+    public static final MethodHandle whiteout_m2_M2SerializeResultAnimDataEntry_get_fileDataId = NativeHandles1.whiteout_m2_M2SerializeResultAnimDataEntry_get_fileDataId;
+    public static final MethodHandle whiteout_m2_M2SerializeResultAnimDataEntry_get_pathOffset = NativeHandles1.whiteout_m2_M2SerializeResultAnimDataEntry_get_pathOffset;
+    public static final MethodHandle whiteout_m2_M2SerializeResultAnimDataEntry_get_subAnimId = NativeHandles1.whiteout_m2_M2SerializeResultAnimDataEntry_get_subAnimId;
+    public static final MethodHandle whiteout_m2_M2SerializeResultAnimDataEntry_set_animId = NativeHandles1.whiteout_m2_M2SerializeResultAnimDataEntry_set_animId;
+    public static final MethodHandle whiteout_m2_M2SerializeResultAnimDataEntry_set_fileDataId = NativeHandles1.whiteout_m2_M2SerializeResultAnimDataEntry_set_fileDataId;
+    public static final MethodHandle whiteout_m2_M2SerializeResultAnimDataEntry_set_pathOffset = NativeHandles1.whiteout_m2_M2SerializeResultAnimDataEntry_set_pathOffset;
+    public static final MethodHandle whiteout_m2_M2SerializeResultAnimDataEntry_set_subAnimId = NativeHandles1.whiteout_m2_M2SerializeResultAnimDataEntry_set_subAnimId;
+    public static final MethodHandle whiteout_m2_M2SerializeResultPhysicsFileEntry_assign_data = NativeHandles1.whiteout_m2_M2SerializeResultPhysicsFileEntry_assign_data;
+    public static final MethodHandle whiteout_m2_M2SerializeResultPhysicsFileEntry_get_data_count = NativeHandles1.whiteout_m2_M2SerializeResultPhysicsFileEntry_get_data_count;
+    public static final MethodHandle whiteout_m2_M2SerializeResultPhysicsFileEntry_get_data_data = NativeHandles1.whiteout_m2_M2SerializeResultPhysicsFileEntry_get_data_data;
+    public static final MethodHandle whiteout_m2_M2SerializeResultPhysicsFileEntry_get_fileDataId = NativeHandles1.whiteout_m2_M2SerializeResultPhysicsFileEntry_get_fileDataId;
+    public static final MethodHandle whiteout_m2_M2SerializeResultPhysicsFileEntry_get_pathOffset = NativeHandles1.whiteout_m2_M2SerializeResultPhysicsFileEntry_get_pathOffset;
+    public static final MethodHandle whiteout_m2_M2SerializeResultPhysicsFileEntry_set_fileDataId = NativeHandles1.whiteout_m2_M2SerializeResultPhysicsFileEntry_set_fileDataId;
+    public static final MethodHandle whiteout_m2_M2SerializeResultPhysicsFileEntry_set_pathOffset = NativeHandles1.whiteout_m2_M2SerializeResultPhysicsFileEntry_set_pathOffset;
+    public static final MethodHandle whiteout_m2_M2SerializeResultSkeletonFileEntry_assign_data = NativeHandles1.whiteout_m2_M2SerializeResultSkeletonFileEntry_assign_data;
+    public static final MethodHandle whiteout_m2_M2SerializeResultSkeletonFileEntry_get_data_count = NativeHandles1.whiteout_m2_M2SerializeResultSkeletonFileEntry_get_data_count;
+    public static final MethodHandle whiteout_m2_M2SerializeResultSkeletonFileEntry_get_data_data = NativeHandles1.whiteout_m2_M2SerializeResultSkeletonFileEntry_get_data_data;
+    public static final MethodHandle whiteout_m2_M2SerializeResultSkeletonFileEntry_get_fileDataId = NativeHandles1.whiteout_m2_M2SerializeResultSkeletonFileEntry_get_fileDataId;
+    public static final MethodHandle whiteout_m2_M2SerializeResultSkeletonFileEntry_get_pathOffset = NativeHandles1.whiteout_m2_M2SerializeResultSkeletonFileEntry_get_pathOffset;
+    public static final MethodHandle whiteout_m2_M2SerializeResultSkeletonFileEntry_set_fileDataId = NativeHandles1.whiteout_m2_M2SerializeResultSkeletonFileEntry_set_fileDataId;
+    public static final MethodHandle whiteout_m2_M2SerializeResultSkeletonFileEntry_set_pathOffset = NativeHandles1.whiteout_m2_M2SerializeResultSkeletonFileEntry_set_pathOffset;
+    public static final MethodHandle whiteout_m2_M2SerializeResultSkinFileEntry_assign_data = NativeHandles1.whiteout_m2_M2SerializeResultSkinFileEntry_assign_data;
+    public static final MethodHandle whiteout_m2_M2SerializeResultSkinFileEntry_get_data_count = NativeHandles1.whiteout_m2_M2SerializeResultSkinFileEntry_get_data_count;
+    public static final MethodHandle whiteout_m2_M2SerializeResultSkinFileEntry_get_data_data = NativeHandles1.whiteout_m2_M2SerializeResultSkinFileEntry_get_data_data;
+    public static final MethodHandle whiteout_m2_M2SerializeResultSkinFileEntry_get_fileDataId = NativeHandles1.whiteout_m2_M2SerializeResultSkinFileEntry_get_fileDataId;
+    public static final MethodHandle whiteout_m2_M2SerializeResultSkinFileEntry_get_pathOffset = NativeHandles1.whiteout_m2_M2SerializeResultSkinFileEntry_get_pathOffset;
+    public static final MethodHandle whiteout_m2_M2SerializeResultSkinFileEntry_set_fileDataId = NativeHandles1.whiteout_m2_M2SerializeResultSkinFileEntry_set_fileDataId;
+    public static final MethodHandle whiteout_m2_M2SerializeResultSkinFileEntry_set_pathOffset = NativeHandles1.whiteout_m2_M2SerializeResultSkinFileEntry_set_pathOffset;
+    public static final MethodHandle whiteout_m2_M2SerializeResult_assign_m2Data = NativeHandles1.whiteout_m2_M2SerializeResult_assign_m2Data;
+    public static final MethodHandle whiteout_m2_M2SerializeResult_get_animData_at = NativeHandles1.whiteout_m2_M2SerializeResult_get_animData_at;
+    public static final MethodHandle whiteout_m2_M2SerializeResult_get_animData_count = NativeHandles1.whiteout_m2_M2SerializeResult_get_animData_count;
+    public static final MethodHandle whiteout_m2_M2SerializeResult_get_m2Data_count = NativeHandles1.whiteout_m2_M2SerializeResult_get_m2Data_count;
+    public static final MethodHandle whiteout_m2_M2SerializeResult_get_m2Data_data = NativeHandles1.whiteout_m2_M2SerializeResult_get_m2Data_data;
+    public static final MethodHandle whiteout_m2_M2SerializeResult_get_physicsData = NativeHandles1.whiteout_m2_M2SerializeResult_get_physicsData;
+    public static final MethodHandle whiteout_m2_M2SerializeResult_get_skeletonData = NativeHandles1.whiteout_m2_M2SerializeResult_get_skeletonData;
+    public static final MethodHandle whiteout_m2_M2SerializeResult_get_skinData_at = NativeHandles1.whiteout_m2_M2SerializeResult_get_skinData_at;
+    public static final MethodHandle whiteout_m2_M2SerializeResult_get_skinData_count = NativeHandles1.whiteout_m2_M2SerializeResult_get_skinData_count;
+    public static final MethodHandle whiteout_m2_M2SerializeResult_get_skinlodData_at = NativeHandles1.whiteout_m2_M2SerializeResult_get_skinlodData_at;
+    public static final MethodHandle whiteout_m2_M2SerializeResult_get_skinlodData_count = NativeHandles1.whiteout_m2_M2SerializeResult_get_skinlodData_count;
+    public static final MethodHandle whiteout_m2_M2SerializeResult_has_physicsData = NativeHandles1.whiteout_m2_M2SerializeResult_has_physicsData;
+    public static final MethodHandle whiteout_m2_M2SerializeResult_has_skeletonData = NativeHandles1.whiteout_m2_M2SerializeResult_has_skeletonData;
+    public static final MethodHandle whiteout_m2_M2SerializeResult_reset_physicsData = NativeHandles1.whiteout_m2_M2SerializeResult_reset_physicsData;
+    public static final MethodHandle whiteout_m2_M2SerializeResult_reset_skeletonData = NativeHandles1.whiteout_m2_M2SerializeResult_reset_skeletonData;
+    public static final MethodHandle whiteout_m2_M2SerializeResult_resize_animData = NativeHandles1.whiteout_m2_M2SerializeResult_resize_animData;
+    public static final MethodHandle whiteout_m2_M2SerializeResult_resize_skinData = NativeHandles1.whiteout_m2_M2SerializeResult_resize_skinData;
+    public static final MethodHandle whiteout_m2_M2SerializeResult_resize_skinlodData = NativeHandles1.whiteout_m2_M2SerializeResult_resize_skinlodData;
+    public static final MethodHandle whiteout_m2_M2SerializeResult_set_physicsData = NativeHandles1.whiteout_m2_M2SerializeResult_set_physicsData;
+    public static final MethodHandle whiteout_m2_M2SerializeResult_set_skeletonData = NativeHandles1.whiteout_m2_M2SerializeResult_set_skeletonData;
+    public static final MethodHandle whiteout_m2_M2ShadowBatch_get_colorId = NativeHandles1.whiteout_m2_M2ShadowBatch_get_colorId;
+    public static final MethodHandle whiteout_m2_M2ShadowBatch_get_flags = NativeHandles1.whiteout_m2_M2ShadowBatch_get_flags;
+    public static final MethodHandle whiteout_m2_M2ShadowBatch_get_flags2 = NativeHandles1.whiteout_m2_M2ShadowBatch_get_flags2;
+    public static final MethodHandle whiteout_m2_M2ShadowBatch_get_submeshId = NativeHandles1.whiteout_m2_M2ShadowBatch_get_submeshId;
+    public static final MethodHandle whiteout_m2_M2ShadowBatch_get_textureId = NativeHandles1.whiteout_m2_M2ShadowBatch_get_textureId;
+    public static final MethodHandle whiteout_m2_M2ShadowBatch_get_transparencyId = NativeHandles1.whiteout_m2_M2ShadowBatch_get_transparencyId;
+    public static final MethodHandle whiteout_m2_M2ShadowBatch_get_unknown0 = NativeHandles1.whiteout_m2_M2ShadowBatch_get_unknown0;
+    public static final MethodHandle whiteout_m2_M2ShadowBatch_set_colorId = NativeHandles1.whiteout_m2_M2ShadowBatch_set_colorId;
+    public static final MethodHandle whiteout_m2_M2ShadowBatch_set_flags = NativeHandles1.whiteout_m2_M2ShadowBatch_set_flags;
+    public static final MethodHandle whiteout_m2_M2ShadowBatch_set_flags2 = NativeHandles1.whiteout_m2_M2ShadowBatch_set_flags2;
+    public static final MethodHandle whiteout_m2_M2ShadowBatch_set_submeshId = NativeHandles1.whiteout_m2_M2ShadowBatch_set_submeshId;
+    public static final MethodHandle whiteout_m2_M2ShadowBatch_set_textureId = NativeHandles1.whiteout_m2_M2ShadowBatch_set_textureId;
+    public static final MethodHandle whiteout_m2_M2ShadowBatch_set_transparencyId = NativeHandles1.whiteout_m2_M2ShadowBatch_set_transparencyId;
+    public static final MethodHandle whiteout_m2_M2ShadowBatch_set_unknown0 = NativeHandles1.whiteout_m2_M2ShadowBatch_set_unknown0;
+    public static final MethodHandle whiteout_m2_M2ShoulderJoint_get_coneAngle = NativeHandles1.whiteout_m2_M2ShoulderJoint_get_coneAngle;
+    public static final MethodHandle whiteout_m2_M2ShoulderJoint_get_frameA = NativeHandles1.whiteout_m2_M2ShoulderJoint_get_frameA;
+    public static final MethodHandle whiteout_m2_M2ShoulderJoint_get_frameB = NativeHandles1.whiteout_m2_M2ShoulderJoint_get_frameB;
+    public static final MethodHandle whiteout_m2_M2ShoulderJoint_get_lowerTwistAngle = NativeHandles1.whiteout_m2_M2ShoulderJoint_get_lowerTwistAngle;
+    public static final MethodHandle whiteout_m2_M2ShoulderJoint_get_maxMotorTorque = NativeHandles1.whiteout_m2_M2ShoulderJoint_get_maxMotorTorque;
+    public static final MethodHandle whiteout_m2_M2ShoulderJoint_get_motorDampingRatio = NativeHandles1.whiteout_m2_M2ShoulderJoint_get_motorDampingRatio;
+    public static final MethodHandle whiteout_m2_M2ShoulderJoint_get_motorFrequencyHz = NativeHandles1.whiteout_m2_M2ShoulderJoint_get_motorFrequencyHz;
+    public static final MethodHandle whiteout_m2_M2ShoulderJoint_get_motorMode = NativeHandles1.whiteout_m2_M2ShoulderJoint_get_motorMode;
+    public static final MethodHandle whiteout_m2_M2ShoulderJoint_get_upperTwistAngle = NativeHandles1.whiteout_m2_M2ShoulderJoint_get_upperTwistAngle;
+    public static final MethodHandle whiteout_m2_M2ShoulderJoint_set_coneAngle = NativeHandles1.whiteout_m2_M2ShoulderJoint_set_coneAngle;
+    public static final MethodHandle whiteout_m2_M2ShoulderJoint_set_lowerTwistAngle = NativeHandles1.whiteout_m2_M2ShoulderJoint_set_lowerTwistAngle;
+    public static final MethodHandle whiteout_m2_M2ShoulderJoint_set_maxMotorTorque = NativeHandles1.whiteout_m2_M2ShoulderJoint_set_maxMotorTorque;
+    public static final MethodHandle whiteout_m2_M2ShoulderJoint_set_motorDampingRatio = NativeHandles1.whiteout_m2_M2ShoulderJoint_set_motorDampingRatio;
+    public static final MethodHandle whiteout_m2_M2ShoulderJoint_set_motorFrequencyHz = NativeHandles1.whiteout_m2_M2ShoulderJoint_set_motorFrequencyHz;
+    public static final MethodHandle whiteout_m2_M2ShoulderJoint_set_motorMode = NativeHandles1.whiteout_m2_M2ShoulderJoint_set_motorMode;
+    public static final MethodHandle whiteout_m2_M2ShoulderJoint_set_upperTwistAngle = NativeHandles1.whiteout_m2_M2ShoulderJoint_set_upperTwistAngle;
+    public static final MethodHandle whiteout_m2_M2SkinProfile_assign_bones = NativeHandles1.whiteout_m2_M2SkinProfile_assign_bones;
+    public static final MethodHandle whiteout_m2_M2SkinProfile_assign_indices = NativeHandles1.whiteout_m2_M2SkinProfile_assign_indices;
+    public static final MethodHandle whiteout_m2_M2SkinProfile_assign_vertices = NativeHandles1.whiteout_m2_M2SkinProfile_assign_vertices;
+    public static final MethodHandle whiteout_m2_M2SkinProfile_get_batches_at = NativeHandles1.whiteout_m2_M2SkinProfile_get_batches_at;
+    public static final MethodHandle whiteout_m2_M2SkinProfile_get_batches_count = NativeHandles1.whiteout_m2_M2SkinProfile_get_batches_count;
+    public static final MethodHandle whiteout_m2_M2SkinProfile_get_bones_count = NativeHandles1.whiteout_m2_M2SkinProfile_get_bones_count;
+    public static final MethodHandle whiteout_m2_M2SkinProfile_get_bones_data = NativeHandles1.whiteout_m2_M2SkinProfile_get_bones_data;
+    public static final MethodHandle whiteout_m2_M2SkinProfile_get_indices_count = NativeHandles1.whiteout_m2_M2SkinProfile_get_indices_count;
+    public static final MethodHandle whiteout_m2_M2SkinProfile_get_indices_data = NativeHandles1.whiteout_m2_M2SkinProfile_get_indices_data;
+    public static final MethodHandle whiteout_m2_M2SkinProfile_get_lodVertexBase = NativeHandles1.whiteout_m2_M2SkinProfile_get_lodVertexBase;
+    public static final MethodHandle whiteout_m2_M2SkinProfile_get_shadowBatches_at = NativeHandles1.whiteout_m2_M2SkinProfile_get_shadowBatches_at;
+    public static final MethodHandle whiteout_m2_M2SkinProfile_get_shadowBatches_count = NativeHandles1.whiteout_m2_M2SkinProfile_get_shadowBatches_count;
+    public static final MethodHandle whiteout_m2_M2SkinProfile_get_submeshes_at = NativeHandles1.whiteout_m2_M2SkinProfile_get_submeshes_at;
+    public static final MethodHandle whiteout_m2_M2SkinProfile_get_submeshes_count = NativeHandles1.whiteout_m2_M2SkinProfile_get_submeshes_count;
+    public static final MethodHandle whiteout_m2_M2SkinProfile_get_vertices_count = NativeHandles1.whiteout_m2_M2SkinProfile_get_vertices_count;
+    public static final MethodHandle whiteout_m2_M2SkinProfile_get_vertices_data = NativeHandles1.whiteout_m2_M2SkinProfile_get_vertices_data;
+    public static final MethodHandle whiteout_m2_M2SkinProfile_resize_batches = NativeHandles1.whiteout_m2_M2SkinProfile_resize_batches;
+    public static final MethodHandle whiteout_m2_M2SkinProfile_resize_shadowBatches = NativeHandles1.whiteout_m2_M2SkinProfile_resize_shadowBatches;
+    public static final MethodHandle whiteout_m2_M2SkinProfile_resize_submeshes = NativeHandles1.whiteout_m2_M2SkinProfile_resize_submeshes;
+    public static final MethodHandle whiteout_m2_M2SkinProfile_set_lodVertexBase = NativeHandles1.whiteout_m2_M2SkinProfile_set_lodVertexBase;
+    public static final MethodHandle whiteout_m2_M2SkinSection_get_boneComboIndex = NativeHandles1.whiteout_m2_M2SkinSection_get_boneComboIndex;
+    public static final MethodHandle whiteout_m2_M2SkinSection_get_boneCount = NativeHandles1.whiteout_m2_M2SkinSection_get_boneCount;
+    public static final MethodHandle whiteout_m2_M2SkinSection_get_boneInfluences = NativeHandles1.whiteout_m2_M2SkinSection_get_boneInfluences;
+    public static final MethodHandle whiteout_m2_M2SkinSection_get_centerBoneIndex = NativeHandles1.whiteout_m2_M2SkinSection_get_centerBoneIndex;
+    public static final MethodHandle whiteout_m2_M2SkinSection_get_centerPosition = NativeHandles1.whiteout_m2_M2SkinSection_get_centerPosition;
+    public static final MethodHandle whiteout_m2_M2SkinSection_get_indexCount = NativeHandles1.whiteout_m2_M2SkinSection_get_indexCount;
+    public static final MethodHandle whiteout_m2_M2SkinSection_get_indexStart = NativeHandles1.whiteout_m2_M2SkinSection_get_indexStart;
+    public static final MethodHandle whiteout_m2_M2SkinSection_get_level = NativeHandles1.whiteout_m2_M2SkinSection_get_level;
+    public static final MethodHandle whiteout_m2_M2SkinSection_get_skinSectionId = NativeHandles1.whiteout_m2_M2SkinSection_get_skinSectionId;
+    public static final MethodHandle whiteout_m2_M2SkinSection_get_sortCenterPosition = NativeHandles1.whiteout_m2_M2SkinSection_get_sortCenterPosition;
+    public static final MethodHandle whiteout_m2_M2SkinSection_get_sortRadius = NativeHandles1.whiteout_m2_M2SkinSection_get_sortRadius;
+    public static final MethodHandle whiteout_m2_M2SkinSection_get_vertexCount = NativeHandles1.whiteout_m2_M2SkinSection_get_vertexCount;
+    public static final MethodHandle whiteout_m2_M2SkinSection_get_vertexStart = NativeHandles1.whiteout_m2_M2SkinSection_get_vertexStart;
+    public static final MethodHandle whiteout_m2_M2SkinSection_set_boneComboIndex = NativeHandles1.whiteout_m2_M2SkinSection_set_boneComboIndex;
+    public static final MethodHandle whiteout_m2_M2SkinSection_set_boneCount = NativeHandles1.whiteout_m2_M2SkinSection_set_boneCount;
+    public static final MethodHandle whiteout_m2_M2SkinSection_set_boneInfluences = NativeHandles1.whiteout_m2_M2SkinSection_set_boneInfluences;
+    public static final MethodHandle whiteout_m2_M2SkinSection_set_centerBoneIndex = NativeHandles1.whiteout_m2_M2SkinSection_set_centerBoneIndex;
+    public static final MethodHandle whiteout_m2_M2SkinSection_set_centerPosition = NativeHandles1.whiteout_m2_M2SkinSection_set_centerPosition;
+    public static final MethodHandle whiteout_m2_M2SkinSection_set_indexCount = NativeHandles1.whiteout_m2_M2SkinSection_set_indexCount;
+    public static final MethodHandle whiteout_m2_M2SkinSection_set_indexStart = NativeHandles1.whiteout_m2_M2SkinSection_set_indexStart;
+    public static final MethodHandle whiteout_m2_M2SkinSection_set_level = NativeHandles1.whiteout_m2_M2SkinSection_set_level;
+    public static final MethodHandle whiteout_m2_M2SkinSection_set_skinSectionId = NativeHandles1.whiteout_m2_M2SkinSection_set_skinSectionId;
+    public static final MethodHandle whiteout_m2_M2SkinSection_set_sortCenterPosition = NativeHandles1.whiteout_m2_M2SkinSection_set_sortCenterPosition;
+    public static final MethodHandle whiteout_m2_M2SkinSection_set_sortRadius = NativeHandles1.whiteout_m2_M2SkinSection_set_sortRadius;
+    public static final MethodHandle whiteout_m2_M2SkinSection_set_vertexCount = NativeHandles1.whiteout_m2_M2SkinSection_set_vertexCount;
+    public static final MethodHandle whiteout_m2_M2SkinSection_set_vertexStart = NativeHandles1.whiteout_m2_M2SkinSection_set_vertexStart;
+    public static final MethodHandle whiteout_m2_M2SphereShape_get_localPosition = NativeHandles1.whiteout_m2_M2SphereShape_get_localPosition;
+    public static final MethodHandle whiteout_m2_M2SphereShape_get_radius = NativeHandles1.whiteout_m2_M2SphereShape_get_radius;
+    public static final MethodHandle whiteout_m2_M2SphereShape_set_localPosition = NativeHandles1.whiteout_m2_M2SphereShape_set_localPosition;
+    public static final MethodHandle whiteout_m2_M2SphereShape_set_radius = NativeHandles1.whiteout_m2_M2SphereShape_set_radius;
+    public static final MethodHandle whiteout_m2_M2SphericalJoint_get_anchorA = NativeHandles1.whiteout_m2_M2SphericalJoint_get_anchorA;
+    public static final MethodHandle whiteout_m2_M2SphericalJoint_get_anchorB = NativeHandles1.whiteout_m2_M2SphericalJoint_get_anchorB;
+    public static final MethodHandle whiteout_m2_M2SphericalJoint_get_frictionTorque = NativeHandles1.whiteout_m2_M2SphericalJoint_get_frictionTorque;
+    public static final MethodHandle whiteout_m2_M2SphericalJoint_set_anchorA = NativeHandles1.whiteout_m2_M2SphericalJoint_set_anchorA;
+    public static final MethodHandle whiteout_m2_M2SphericalJoint_set_anchorB = NativeHandles1.whiteout_m2_M2SphericalJoint_set_anchorB;
+    public static final MethodHandle whiteout_m2_M2SphericalJoint_set_frictionTorque = NativeHandles1.whiteout_m2_M2SphericalJoint_set_frictionTorque;
+    public static final MethodHandle whiteout_m2_M2TextureTransform_get_rotation = NativeHandles1.whiteout_m2_M2TextureTransform_get_rotation;
+    public static final MethodHandle whiteout_m2_M2TextureTransform_get_scaling = NativeHandles1.whiteout_m2_M2TextureTransform_get_scaling;
+    public static final MethodHandle whiteout_m2_M2TextureTransform_get_translation = NativeHandles1.whiteout_m2_M2TextureTransform_get_translation;
+    public static final MethodHandle whiteout_m2_M2TextureWeight_get_weight = NativeHandles1.whiteout_m2_M2TextureWeight_get_weight;
+    public static final MethodHandle whiteout_m2_M2Texture_get_filename = NativeHandles1.whiteout_m2_M2Texture_get_filename;
+    public static final MethodHandle whiteout_m2_M2Texture_get_flags = NativeHandles1.whiteout_m2_M2Texture_get_flags;
+    public static final MethodHandle whiteout_m2_M2Texture_get_type = NativeHandles1.whiteout_m2_M2Texture_get_type;
+    public static final MethodHandle whiteout_m2_M2Texture_set_filename = NativeHandles1.whiteout_m2_M2Texture_set_filename;
+    public static final MethodHandle whiteout_m2_M2Texture_set_flags = NativeHandles1.whiteout_m2_M2Texture_set_flags;
+    public static final MethodHandle whiteout_m2_M2Texture_set_type = NativeHandles1.whiteout_m2_M2Texture_set_type;
+    public static final MethodHandle whiteout_m2_M2TexturedLightData_get_textureLookup = NativeHandles1.whiteout_m2_M2TexturedLightData_get_textureLookup;
+    public static final MethodHandle whiteout_m2_M2TexturedLightData_get_unknown0 = NativeHandles1.whiteout_m2_M2TexturedLightData_get_unknown0;
+    public static final MethodHandle whiteout_m2_M2TexturedLightData_get_unknown1 = NativeHandles1.whiteout_m2_M2TexturedLightData_get_unknown1;
+    public static final MethodHandle whiteout_m2_M2TexturedLightData_get_unknown2 = NativeHandles1.whiteout_m2_M2TexturedLightData_get_unknown2;
+    public static final MethodHandle whiteout_m2_M2TexturedLightData_set_textureLookup = NativeHandles1.whiteout_m2_M2TexturedLightData_set_textureLookup;
+    public static final MethodHandle whiteout_m2_M2TexturedLightData_set_unknown0 = NativeHandles1.whiteout_m2_M2TexturedLightData_set_unknown0;
+    public static final MethodHandle whiteout_m2_M2TexturedLightData_set_unknown1 = NativeHandles1.whiteout_m2_M2TexturedLightData_set_unknown1;
+    public static final MethodHandle whiteout_m2_M2TexturedLightData_set_unknown2 = NativeHandles1.whiteout_m2_M2TexturedLightData_set_unknown2;
+    public static final MethodHandle whiteout_m2_M2Vertex_get_boneIndices_at = NativeHandles1.whiteout_m2_M2Vertex_get_boneIndices_at;
+    public static final MethodHandle whiteout_m2_M2Vertex_get_boneWeights_at = NativeHandles1.whiteout_m2_M2Vertex_get_boneWeights_at;
+    public static final MethodHandle whiteout_m2_M2Vertex_get_normal = NativeHandles1.whiteout_m2_M2Vertex_get_normal;
+    public static final MethodHandle whiteout_m2_M2Vertex_get_position = NativeHandles1.whiteout_m2_M2Vertex_get_position;
+    public static final MethodHandle whiteout_m2_M2Vertex_get_texCoords_at = NativeHandles1.whiteout_m2_M2Vertex_get_texCoords_at;
+    public static final MethodHandle whiteout_m2_M2Vertex_set_boneIndices_at = NativeHandles1.whiteout_m2_M2Vertex_set_boneIndices_at;
+    public static final MethodHandle whiteout_m2_M2Vertex_set_boneWeights_at = NativeHandles1.whiteout_m2_M2Vertex_set_boneWeights_at;
+    public static final MethodHandle whiteout_m2_M2Vertex_set_normal = NativeHandles1.whiteout_m2_M2Vertex_set_normal;
+    public static final MethodHandle whiteout_m2_M2Vertex_set_position = NativeHandles1.whiteout_m2_M2Vertex_set_position;
+    public static final MethodHandle whiteout_m2_M2WaterfallData_get_baseColor = NativeHandles1.whiteout_m2_M2WaterfallData_get_baseColor;
+    public static final MethodHandle whiteout_m2_M2WaterfallData_get_bumpScale = NativeHandles1.whiteout_m2_M2WaterfallData_get_bumpScale;
+    public static final MethodHandle whiteout_m2_M2WaterfallData_get_flags = NativeHandles1.whiteout_m2_M2WaterfallData_get_flags;
+    public static final MethodHandle whiteout_m2_M2WaterfallData_get_unknown0 = NativeHandles1.whiteout_m2_M2WaterfallData_get_unknown0;
+    public static final MethodHandle whiteout_m2_M2WaterfallData_get_unknown1 = NativeHandles1.whiteout_m2_M2WaterfallData_get_unknown1;
+    public static final MethodHandle whiteout_m2_M2WaterfallData_get_unknown2 = NativeHandles1.whiteout_m2_M2WaterfallData_get_unknown2;
+    public static final MethodHandle whiteout_m2_M2WaterfallData_get_unknown3 = NativeHandles1.whiteout_m2_M2WaterfallData_get_unknown3;
+    public static final MethodHandle whiteout_m2_M2WaterfallData_get_unknown4 = NativeHandles1.whiteout_m2_M2WaterfallData_get_unknown4;
+    public static final MethodHandle whiteout_m2_M2WaterfallData_get_value0_w = NativeHandles1.whiteout_m2_M2WaterfallData_get_value0_w;
+    public static final MethodHandle whiteout_m2_M2WaterfallData_get_value0_x = NativeHandles1.whiteout_m2_M2WaterfallData_get_value0_x;
+    public static final MethodHandle whiteout_m2_M2WaterfallData_get_value0_y = NativeHandles1.whiteout_m2_M2WaterfallData_get_value0_y;
+    public static final MethodHandle whiteout_m2_M2WaterfallData_get_value0_z = NativeHandles1.whiteout_m2_M2WaterfallData_get_value0_z;
+    public static final MethodHandle whiteout_m2_M2WaterfallData_get_value1_w = NativeHandles1.whiteout_m2_M2WaterfallData_get_value1_w;
+    public static final MethodHandle whiteout_m2_M2WaterfallData_get_value1_x = NativeHandles1.whiteout_m2_M2WaterfallData_get_value1_x;
+    public static final MethodHandle whiteout_m2_M2WaterfallData_get_value1_y = NativeHandles1.whiteout_m2_M2WaterfallData_get_value1_y;
+    public static final MethodHandle whiteout_m2_M2WaterfallData_get_value2_w = NativeHandles1.whiteout_m2_M2WaterfallData_get_value2_w;
+    public static final MethodHandle whiteout_m2_M2WaterfallData_get_value3_w = NativeHandles1.whiteout_m2_M2WaterfallData_get_value3_w;
+    public static final MethodHandle whiteout_m2_M2WaterfallData_get_value3_x = NativeHandles1.whiteout_m2_M2WaterfallData_get_value3_x;
+    public static final MethodHandle whiteout_m2_M2WaterfallData_get_value3_y = NativeHandles1.whiteout_m2_M2WaterfallData_get_value3_y;
+    public static final MethodHandle whiteout_m2_M2WaterfallData_get_value3_z = NativeHandles1.whiteout_m2_M2WaterfallData_get_value3_z;
+    public static final MethodHandle whiteout_m2_M2WaterfallData_get_value4_y = NativeHandles1.whiteout_m2_M2WaterfallData_get_value4_y;
+    public static final MethodHandle whiteout_m2_M2WaterfallData_set_baseColor = NativeHandles1.whiteout_m2_M2WaterfallData_set_baseColor;
+    public static final MethodHandle whiteout_m2_M2WaterfallData_set_bumpScale = NativeHandles1.whiteout_m2_M2WaterfallData_set_bumpScale;
+    public static final MethodHandle whiteout_m2_M2WaterfallData_set_flags = NativeHandles1.whiteout_m2_M2WaterfallData_set_flags;
+    public static final MethodHandle whiteout_m2_M2WaterfallData_set_unknown0 = NativeHandles1.whiteout_m2_M2WaterfallData_set_unknown0;
+    public static final MethodHandle whiteout_m2_M2WaterfallData_set_unknown1 = NativeHandles1.whiteout_m2_M2WaterfallData_set_unknown1;
+    public static final MethodHandle whiteout_m2_M2WaterfallData_set_unknown2 = NativeHandles1.whiteout_m2_M2WaterfallData_set_unknown2;
+    public static final MethodHandle whiteout_m2_M2WaterfallData_set_unknown3 = NativeHandles1.whiteout_m2_M2WaterfallData_set_unknown3;
+    public static final MethodHandle whiteout_m2_M2WaterfallData_set_unknown4 = NativeHandles1.whiteout_m2_M2WaterfallData_set_unknown4;
+    public static final MethodHandle whiteout_m2_M2WaterfallData_set_value0_w = NativeHandles1.whiteout_m2_M2WaterfallData_set_value0_w;
+    public static final MethodHandle whiteout_m2_M2WaterfallData_set_value0_x = NativeHandles1.whiteout_m2_M2WaterfallData_set_value0_x;
+    public static final MethodHandle whiteout_m2_M2WaterfallData_set_value0_y = NativeHandles1.whiteout_m2_M2WaterfallData_set_value0_y;
+    public static final MethodHandle whiteout_m2_M2WaterfallData_set_value0_z = NativeHandles1.whiteout_m2_M2WaterfallData_set_value0_z;
+    public static final MethodHandle whiteout_m2_M2WaterfallData_set_value1_w = NativeHandles1.whiteout_m2_M2WaterfallData_set_value1_w;
+    public static final MethodHandle whiteout_m2_M2WaterfallData_set_value1_x = NativeHandles1.whiteout_m2_M2WaterfallData_set_value1_x;
+    public static final MethodHandle whiteout_m2_M2WaterfallData_set_value1_y = NativeHandles1.whiteout_m2_M2WaterfallData_set_value1_y;
+    public static final MethodHandle whiteout_m2_M2WaterfallData_set_value2_w = NativeHandles1.whiteout_m2_M2WaterfallData_set_value2_w;
+    public static final MethodHandle whiteout_m2_M2WaterfallData_set_value3_w = NativeHandles1.whiteout_m2_M2WaterfallData_set_value3_w;
+    public static final MethodHandle whiteout_m2_M2WaterfallData_set_value3_x = NativeHandles1.whiteout_m2_M2WaterfallData_set_value3_x;
+    public static final MethodHandle whiteout_m2_M2WaterfallData_set_value3_y = NativeHandles1.whiteout_m2_M2WaterfallData_set_value3_y;
+    public static final MethodHandle whiteout_m2_M2WaterfallData_set_value3_z = NativeHandles1.whiteout_m2_M2WaterfallData_set_value3_z;
+    public static final MethodHandle whiteout_m2_M2WaterfallData_set_value4_y = NativeHandles1.whiteout_m2_M2WaterfallData_set_value4_y;
+    public static final MethodHandle whiteout_m2_M2WeldJoint_get_angularDampingRatio = NativeHandles1.whiteout_m2_M2WeldJoint_get_angularDampingRatio;
+    public static final MethodHandle whiteout_m2_M2WeldJoint_get_angularFrequencyHz = NativeHandles1.whiteout_m2_M2WeldJoint_get_angularFrequencyHz;
+    public static final MethodHandle whiteout_m2_M2WeldJoint_get_frameA = NativeHandles1.whiteout_m2_M2WeldJoint_get_frameA;
+    public static final MethodHandle whiteout_m2_M2WeldJoint_get_frameB = NativeHandles1.whiteout_m2_M2WeldJoint_get_frameB;
+    public static final MethodHandle whiteout_m2_M2WeldJoint_get_linearDampingRatio = NativeHandles1.whiteout_m2_M2WeldJoint_get_linearDampingRatio;
+    public static final MethodHandle whiteout_m2_M2WeldJoint_get_linearFrequencyHz = NativeHandles1.whiteout_m2_M2WeldJoint_get_linearFrequencyHz;
+    public static final MethodHandle whiteout_m2_M2WeldJoint_get_unused70 = NativeHandles1.whiteout_m2_M2WeldJoint_get_unused70;
+    public static final MethodHandle whiteout_m2_M2WeldJoint_set_angularDampingRatio = NativeHandles1.whiteout_m2_M2WeldJoint_set_angularDampingRatio;
+    public static final MethodHandle whiteout_m2_M2WeldJoint_set_angularFrequencyHz = NativeHandles1.whiteout_m2_M2WeldJoint_set_angularFrequencyHz;
+    public static final MethodHandle whiteout_m2_M2WeldJoint_set_linearDampingRatio = NativeHandles1.whiteout_m2_M2WeldJoint_set_linearDampingRatio;
+    public static final MethodHandle whiteout_m2_M2WeldJoint_set_linearFrequencyHz = NativeHandles1.whiteout_m2_M2WeldJoint_set_linearFrequencyHz;
+    public static final MethodHandle whiteout_m2_M2WeldJoint_set_unused70 = NativeHandles1.whiteout_m2_M2WeldJoint_set_unused70;
+    public static final MethodHandle whiteout_m2_M2WriteOptions_get_baseStem = NativeHandles1.whiteout_m2_M2WriteOptions_get_baseStem;
+    public static final MethodHandle whiteout_m2_M2WriteOptions_get_emitSkeleton = NativeHandles1.whiteout_m2_M2WriteOptions_get_emitSkeleton;
+    public static final MethodHandle whiteout_m2_M2WriteOptions_get_format = NativeHandles1.whiteout_m2_M2WriteOptions_get_format;
+    public static final MethodHandle whiteout_m2_M2WriteOptions_get_m2Version = NativeHandles1.whiteout_m2_M2WriteOptions_get_m2Version;
+    public static final MethodHandle whiteout_m2_M2WriteOptions_set_baseStem = NativeHandles1.whiteout_m2_M2WriteOptions_set_baseStem;
+    public static final MethodHandle whiteout_m2_M2WriteOptions_set_emitSkeleton = NativeHandles1.whiteout_m2_M2WriteOptions_set_emitSkeleton;
+    public static final MethodHandle whiteout_m2_M2WriteOptions_set_format = NativeHandles1.whiteout_m2_M2WriteOptions_set_format;
+    public static final MethodHandle whiteout_m2_M2WriteOptions_set_m2Version = NativeHandles1.whiteout_m2_M2WriteOptions_set_m2Version;
 }

@@ -24,16 +24,6 @@ public final class Native {
         "whiteout_textures_MipLevel_new", FunctionDescriptor.of(ValueLayout.ADDRESS));
     public static final MethodHandle whiteout_textures_MipLevel_delete = find(
         "whiteout_textures_MipLevel_delete", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_textures_MipLevel_get_width = find("whiteout_textures_MipLevel_get_width", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_textures_MipLevel_set_width = find("whiteout_textures_MipLevel_set_width", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_INT));
-    public static final MethodHandle whiteout_textures_MipLevel_get_height = find("whiteout_textures_MipLevel_get_height", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_textures_MipLevel_set_height = find("whiteout_textures_MipLevel_set_height", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_INT));
-    public static final MethodHandle whiteout_textures_MipLevel_get_depth = find("whiteout_textures_MipLevel_get_depth", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_textures_MipLevel_set_depth = find("whiteout_textures_MipLevel_set_depth", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_INT));
-    public static final MethodHandle whiteout_textures_MipLevel_get_offset = find("whiteout_textures_MipLevel_get_offset", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_textures_MipLevel_set_offset = find("whiteout_textures_MipLevel_set_offset", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
-    public static final MethodHandle whiteout_textures_MipLevel_get_size = find("whiteout_textures_MipLevel_get_size", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_textures_MipLevel_set_size = find("whiteout_textures_MipLevel_set_size", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
 
     // -- Texture --
     public static final MethodHandle whiteout_textures_Texture_new = find(
@@ -55,7 +45,7 @@ public final class Native {
     public static final MethodHandle whiteout_textures_Texture_fillChannel = find(
         "whiteout_textures_Texture_fillChannel", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS, ValueLayout.JAVA_INT, ValueLayout.JAVA_FLOAT));
     public static final MethodHandle whiteout_textures_Texture_mergeChannels = find(
-        "whiteout_textures_Texture_mergeChannels", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
+        "whiteout_textures_Texture_mergeChannels", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
     public static final MethodHandle whiteout_textures_Texture_copyFromNormalToRGBA = find(
         "whiteout_textures_Texture_copyFromNormalToRGBA", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.ADDRESS));
     public static final MethodHandle whiteout_textures_Texture_generateMipmaps = find(
@@ -152,20 +142,6 @@ public final class Native {
         "whiteout_textures_PngApngFrameInfo_new", FunctionDescriptor.of(ValueLayout.ADDRESS));
     public static final MethodHandle whiteout_textures_PngApngFrameInfo_delete = find(
         "whiteout_textures_PngApngFrameInfo_delete", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_textures_PngApngFrameInfo_get_width = find("whiteout_textures_PngApngFrameInfo_get_width", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_textures_PngApngFrameInfo_set_width = find("whiteout_textures_PngApngFrameInfo_set_width", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_INT));
-    public static final MethodHandle whiteout_textures_PngApngFrameInfo_get_height = find("whiteout_textures_PngApngFrameInfo_get_height", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_textures_PngApngFrameInfo_set_height = find("whiteout_textures_PngApngFrameInfo_set_height", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_INT));
-    public static final MethodHandle whiteout_textures_PngApngFrameInfo_get_xOffset = find("whiteout_textures_PngApngFrameInfo_get_xOffset", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_textures_PngApngFrameInfo_set_xOffset = find("whiteout_textures_PngApngFrameInfo_set_xOffset", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_INT));
-    public static final MethodHandle whiteout_textures_PngApngFrameInfo_get_yOffset = find("whiteout_textures_PngApngFrameInfo_get_yOffset", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_textures_PngApngFrameInfo_set_yOffset = find("whiteout_textures_PngApngFrameInfo_set_yOffset", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_INT));
-    public static final MethodHandle whiteout_textures_PngApngFrameInfo_get_delayMs = find("whiteout_textures_PngApngFrameInfo_get_delayMs", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_textures_PngApngFrameInfo_set_delayMs = find("whiteout_textures_PngApngFrameInfo_set_delayMs", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_INT));
-    public static final MethodHandle whiteout_textures_PngApngFrameInfo_get_disposeOp = find("whiteout_textures_PngApngFrameInfo_get_disposeOp", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_textures_PngApngFrameInfo_set_disposeOp = find("whiteout_textures_PngApngFrameInfo_set_disposeOp", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_INT));
-    public static final MethodHandle whiteout_textures_PngApngFrameInfo_get_blendOp = find("whiteout_textures_PngApngFrameInfo_get_blendOp", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_textures_PngApngFrameInfo_set_blendOp = find("whiteout_textures_PngApngFrameInfo_set_blendOp", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_INT));
 
     // -- PngParser --
     public static final MethodHandle whiteout_textures_PngParser_new = find(
@@ -208,8 +184,6 @@ public final class Native {
         "whiteout_textures_PngApngSaveOptions_new", FunctionDescriptor.of(ValueLayout.ADDRESS));
     public static final MethodHandle whiteout_textures_PngApngSaveOptions_delete = find(
         "whiteout_textures_PngApngSaveOptions_delete", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_textures_PngApngSaveOptions_get_loopCount = find("whiteout_textures_PngApngSaveOptions_get_loopCount", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_textures_PngApngSaveOptions_set_loopCount = find("whiteout_textures_PngApngSaveOptions_set_loopCount", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_INT));
 
     // -- PngWriter --
     public static final MethodHandle whiteout_textures_PngWriter_new = find(
@@ -247,7 +221,7 @@ public final class Native {
     public static final MethodHandle whiteout_textures_JpegWriter_new = find(
         "whiteout_textures_JpegWriter_new", FunctionDescriptor.of(ValueLayout.ADDRESS));
     public static final MethodHandle whiteout_textures_JpegWriter_new_quality_pool_progressive = find(
-        "whiteout_textures_JpegWriter_new_quality_pool_progressive", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.JAVA_INT, ValueLayout.ADDRESS, ValueLayout.JAVA_BYTE));
+        "whiteout_textures_JpegWriter_new_quality_pool_progressive", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.JAVA_INT, ValueLayout.ADDRESS, ValueLayout.JAVA_INT));
     public static final MethodHandle whiteout_textures_JpegWriter_delete = find(
         "whiteout_textures_JpegWriter_delete", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS));
     public static final MethodHandle whiteout_textures_JpegWriter_write = find(
@@ -428,16 +402,6 @@ public final class Native {
         "whiteout_textures_GifSaveOptions_new", FunctionDescriptor.of(ValueLayout.ADDRESS));
     public static final MethodHandle whiteout_textures_GifSaveOptions_delete = find(
         "whiteout_textures_GifSaveOptions_delete", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_textures_GifSaveOptions_get_delayCs = find("whiteout_textures_GifSaveOptions_get_delayCs", FunctionDescriptor.of(ValueLayout.JAVA_SHORT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_textures_GifSaveOptions_set_delayCs = find("whiteout_textures_GifSaveOptions_set_delayCs", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_SHORT));
-    public static final MethodHandle whiteout_textures_GifSaveOptions_get_loopCount = find("whiteout_textures_GifSaveOptions_get_loopCount", FunctionDescriptor.of(ValueLayout.JAVA_SHORT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_textures_GifSaveOptions_set_loopCount = find("whiteout_textures_GifSaveOptions_set_loopCount", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_SHORT));
-    public static final MethodHandle whiteout_textures_GifSaveOptions_get_dither = find("whiteout_textures_GifSaveOptions_get_dither", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_textures_GifSaveOptions_set_dither = find("whiteout_textures_GifSaveOptions_set_dither", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_INT));
-    public static final MethodHandle whiteout_textures_GifSaveOptions_get_ditherStrength = find("whiteout_textures_GifSaveOptions_get_ditherStrength", FunctionDescriptor.of(ValueLayout.JAVA_FLOAT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_textures_GifSaveOptions_set_ditherStrength = find("whiteout_textures_GifSaveOptions_set_ditherStrength", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_FLOAT));
-    public static final MethodHandle whiteout_textures_GifSaveOptions_get_transparent = find("whiteout_textures_GifSaveOptions_get_transparent", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
-    public static final MethodHandle whiteout_textures_GifSaveOptions_set_transparent = find("whiteout_textures_GifSaveOptions_set_transparent", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_INT));
 
     // -- GifWriter --
     public static final MethodHandle whiteout_textures_GifWriter_new = find(
@@ -447,11 +411,11 @@ public final class Native {
     public static final MethodHandle whiteout_textures_GifWriter_delete = find(
         "whiteout_textures_GifWriter_delete", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS));
     public static final MethodHandle whiteout_textures_GifWriter_write = find(
-        "whiteout_textures_GifWriter_write", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
+        "whiteout_textures_GifWriter_write", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
     public static final MethodHandle whiteout_textures_GifWriter_write_frames = find(
         "whiteout_textures_GifWriter_write_frames", FunctionDescriptor.of(BYTES_LAYOUT, ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
     public static final MethodHandle whiteout_textures_GifWriter_write_filePath_frames_opts = find(
-        "whiteout_textures_GifWriter_write_filePath_frames_opts", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
+        "whiteout_textures_GifWriter_write_filePath_frames_opts", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
     public static final MethodHandle whiteout_textures_GifWriter_write_frames_opts = find(
         "whiteout_textures_GifWriter_write_frames_opts", FunctionDescriptor.of(BYTES_LAYOUT, ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
     public static final MethodHandle whiteout_textures_GifWriter_hasIssues = find(
@@ -461,4 +425,40 @@ public final class Native {
     public static final MethodHandle whiteout_textures_GifWriter_getIssues_at = find(
         "whiteout_textures_GifWriter_getIssues_at", FunctionDescriptor.of(CSTRING_LAYOUT, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
 
+    public static final MethodHandle whiteout_textures_GifSaveOptions_get_delayCs = find("whiteout_textures_GifSaveOptions_get_delayCs", FunctionDescriptor.of(ValueLayout.JAVA_SHORT, ValueLayout.ADDRESS));
+    public static final MethodHandle whiteout_textures_GifSaveOptions_get_dither = find("whiteout_textures_GifSaveOptions_get_dither", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
+    public static final MethodHandle whiteout_textures_GifSaveOptions_get_ditherStrength = find("whiteout_textures_GifSaveOptions_get_ditherStrength", FunctionDescriptor.of(ValueLayout.JAVA_FLOAT, ValueLayout.ADDRESS));
+    public static final MethodHandle whiteout_textures_GifSaveOptions_get_loopCount = find("whiteout_textures_GifSaveOptions_get_loopCount", FunctionDescriptor.of(ValueLayout.JAVA_SHORT, ValueLayout.ADDRESS));
+    public static final MethodHandle whiteout_textures_GifSaveOptions_get_transparent = find("whiteout_textures_GifSaveOptions_get_transparent", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
+    public static final MethodHandle whiteout_textures_GifSaveOptions_set_delayCs = find("whiteout_textures_GifSaveOptions_set_delayCs", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_SHORT));
+    public static final MethodHandle whiteout_textures_GifSaveOptions_set_dither = find("whiteout_textures_GifSaveOptions_set_dither", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_INT));
+    public static final MethodHandle whiteout_textures_GifSaveOptions_set_ditherStrength = find("whiteout_textures_GifSaveOptions_set_ditherStrength", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_FLOAT));
+    public static final MethodHandle whiteout_textures_GifSaveOptions_set_loopCount = find("whiteout_textures_GifSaveOptions_set_loopCount", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_SHORT));
+    public static final MethodHandle whiteout_textures_GifSaveOptions_set_transparent = find("whiteout_textures_GifSaveOptions_set_transparent", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_INT));
+    public static final MethodHandle whiteout_textures_MipLevel_get_depth = find("whiteout_textures_MipLevel_get_depth", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
+    public static final MethodHandle whiteout_textures_MipLevel_get_height = find("whiteout_textures_MipLevel_get_height", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
+    public static final MethodHandle whiteout_textures_MipLevel_get_offset = find("whiteout_textures_MipLevel_get_offset", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
+    public static final MethodHandle whiteout_textures_MipLevel_get_size = find("whiteout_textures_MipLevel_get_size", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
+    public static final MethodHandle whiteout_textures_MipLevel_get_width = find("whiteout_textures_MipLevel_get_width", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
+    public static final MethodHandle whiteout_textures_MipLevel_set_depth = find("whiteout_textures_MipLevel_set_depth", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_INT));
+    public static final MethodHandle whiteout_textures_MipLevel_set_height = find("whiteout_textures_MipLevel_set_height", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_INT));
+    public static final MethodHandle whiteout_textures_MipLevel_set_offset = find("whiteout_textures_MipLevel_set_offset", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
+    public static final MethodHandle whiteout_textures_MipLevel_set_size = find("whiteout_textures_MipLevel_set_size", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
+    public static final MethodHandle whiteout_textures_MipLevel_set_width = find("whiteout_textures_MipLevel_set_width", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_INT));
+    public static final MethodHandle whiteout_textures_PngApngFrameInfo_get_blendOp = find("whiteout_textures_PngApngFrameInfo_get_blendOp", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
+    public static final MethodHandle whiteout_textures_PngApngFrameInfo_get_delayMs = find("whiteout_textures_PngApngFrameInfo_get_delayMs", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
+    public static final MethodHandle whiteout_textures_PngApngFrameInfo_get_disposeOp = find("whiteout_textures_PngApngFrameInfo_get_disposeOp", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
+    public static final MethodHandle whiteout_textures_PngApngFrameInfo_get_height = find("whiteout_textures_PngApngFrameInfo_get_height", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
+    public static final MethodHandle whiteout_textures_PngApngFrameInfo_get_width = find("whiteout_textures_PngApngFrameInfo_get_width", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
+    public static final MethodHandle whiteout_textures_PngApngFrameInfo_get_xOffset = find("whiteout_textures_PngApngFrameInfo_get_xOffset", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
+    public static final MethodHandle whiteout_textures_PngApngFrameInfo_get_yOffset = find("whiteout_textures_PngApngFrameInfo_get_yOffset", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
+    public static final MethodHandle whiteout_textures_PngApngFrameInfo_set_blendOp = find("whiteout_textures_PngApngFrameInfo_set_blendOp", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_INT));
+    public static final MethodHandle whiteout_textures_PngApngFrameInfo_set_delayMs = find("whiteout_textures_PngApngFrameInfo_set_delayMs", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_INT));
+    public static final MethodHandle whiteout_textures_PngApngFrameInfo_set_disposeOp = find("whiteout_textures_PngApngFrameInfo_set_disposeOp", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_INT));
+    public static final MethodHandle whiteout_textures_PngApngFrameInfo_set_height = find("whiteout_textures_PngApngFrameInfo_set_height", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_INT));
+    public static final MethodHandle whiteout_textures_PngApngFrameInfo_set_width = find("whiteout_textures_PngApngFrameInfo_set_width", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_INT));
+    public static final MethodHandle whiteout_textures_PngApngFrameInfo_set_xOffset = find("whiteout_textures_PngApngFrameInfo_set_xOffset", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_INT));
+    public static final MethodHandle whiteout_textures_PngApngFrameInfo_set_yOffset = find("whiteout_textures_PngApngFrameInfo_set_yOffset", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_INT));
+    public static final MethodHandle whiteout_textures_PngApngSaveOptions_get_loopCount = find("whiteout_textures_PngApngSaveOptions_get_loopCount", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
+    public static final MethodHandle whiteout_textures_PngApngSaveOptions_set_loopCount = find("whiteout_textures_PngApngSaveOptions_set_loopCount", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_INT));
 }

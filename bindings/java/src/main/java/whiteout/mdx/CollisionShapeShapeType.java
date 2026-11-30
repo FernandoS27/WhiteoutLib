@@ -5,16 +5,44 @@ package whiteout.mdx;
 /**
  * The enumerators' values are this library's, not the file's: `CLID` numbers a cylinder 1 and a plane 3 (`collisionShapeFileType`).
  */
-public enum CollisionShapeShapeType {
-    Box(0),
-    Plane(1),
-    Sphere(2),
-    Cylinder(3);
+public final class CollisionShapeShapeType {
+    public static final CollisionShapeShapeType Box = new CollisionShapeShapeType(0);
+    public static final CollisionShapeShapeType Plane = new CollisionShapeShapeType(1);
+    public static final CollisionShapeShapeType Sphere = new CollisionShapeShapeType(2);
+    public static final CollisionShapeShapeType Cylinder = new CollisionShapeShapeType(3);
 
+    private static final CollisionShapeShapeType[] NAMED = { Box, Plane, Sphere, Cylinder };
+    private static final String[] NAMES = { "Box", "Plane", "Sphere", "Cylinder" };
+
+    /** The value as C++ stores it. An open enum keeps any value. */
     public final int value;
-    CollisionShapeShapeType(int v) { this.value = v; }
+
+    private CollisionShapeShapeType(int v) { this.value = v; }
+
+    /** The named constant for {@code v}, or a value of its own when no constant names it. */
     public static CollisionShapeShapeType fromInt(int v) {
-        for (var e : values()) if (e.value == v) return e;
-        throw new IllegalArgumentException("unknown CollisionShapeShapeType: " + v);
+        for (CollisionShapeShapeType c : NAMED) if (c.value == v) return c;
+        return new CollisionShapeShapeType(v);
+    }
+
+    /** The named constants. */
+    public static java.util.List<CollisionShapeShapeType> values() { return java.util.List.of(NAMED); }
+
+    /** The constant's name, or null for a value no constant names. */
+    public String name() {
+        for (int i = 0; i < NAMED.length; ++i) if (NAMED[i].value == value) return NAMES[i];
+        return null;
+    }
+
+    @Override
+    public boolean equals(Object o) { return o instanceof CollisionShapeShapeType other && other.value == value; }
+
+    @Override
+    public int hashCode() { return Integer.hashCode(value); }
+
+    @Override
+    public String toString() {
+        String n = name();
+        return n != null ? n : "CollisionShapeShapeType(" + value + ")";
     }
 }

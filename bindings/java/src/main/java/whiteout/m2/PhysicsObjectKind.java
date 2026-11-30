@@ -7,22 +7,50 @@ package whiteout.m2;
  * 
  * A file with no PHYT reads as 0.
  */
-public enum PhysicsObjectKind {
+public final class PhysicsObjectKind {
     /** Ragdoll whose kinematic bodies follow the model, not their bones: items worn on a character. 0 and 1 take the same branch in the client. */
-    AttachedRagdoll(0),
+    public static final PhysicsObjectKind AttachedRagdoll = new PhysicsObjectKind(0);
     /** Ragdoll whose kinematic bodies follow the model, not their bones: items worn on a character. 0 and 1 take the same branch in the client. */
-    AttachedRagdollAlt(1),
+    public static final PhysicsObjectKind AttachedRagdollAlt = new PhysicsObjectKind(1);
     /** Vegetation phantom built from the model's bounds and pushed by units. Needs a PHYV, and builds no bodies. */
-    VegetationPhantom(2),
+    public static final PhysicsObjectKind VegetationPhantom = new PhysicsObjectKind(2);
     /** Ragdoll in the shared physics world. */
-    Ragdoll(3),
+    public static final PhysicsObjectKind Ragdoll = new PhysicsObjectKind(3);
     /** Ragdoll in a physics world of its own, solved with twelve position iterations rather than two. */
-    PrivateWorldRagdoll(4);
+    public static final PhysicsObjectKind PrivateWorldRagdoll = new PhysicsObjectKind(4);
 
+    private static final PhysicsObjectKind[] NAMED = { AttachedRagdoll, AttachedRagdollAlt, VegetationPhantom, Ragdoll, PrivateWorldRagdoll };
+    private static final String[] NAMES = { "AttachedRagdoll", "AttachedRagdollAlt", "VegetationPhantom", "Ragdoll", "PrivateWorldRagdoll" };
+
+    /** The value as C++ stores it. An open enum keeps any value. */
     public final int value;
-    PhysicsObjectKind(int v) { this.value = v; }
+
+    private PhysicsObjectKind(int v) { this.value = v; }
+
+    /** The named constant for {@code v}, or a value of its own when no constant names it. */
     public static PhysicsObjectKind fromInt(int v) {
-        for (var e : values()) if (e.value == v) return e;
-        throw new IllegalArgumentException("unknown PhysicsObjectKind: " + v);
+        for (PhysicsObjectKind c : NAMED) if (c.value == v) return c;
+        return new PhysicsObjectKind(v);
+    }
+
+    /** The named constants. */
+    public static java.util.List<PhysicsObjectKind> values() { return java.util.List.of(NAMED); }
+
+    /** The constant's name, or null for a value no constant names. */
+    public String name() {
+        for (int i = 0; i < NAMED.length; ++i) if (NAMED[i].value == value) return NAMES[i];
+        return null;
+    }
+
+    @Override
+    public boolean equals(Object o) { return o instanceof PhysicsObjectKind other && other.value == value; }
+
+    @Override
+    public int hashCode() { return Integer.hashCode(value); }
+
+    @Override
+    public String toString() {
+        String n = name();
+        return n != null ? n : "PhysicsObjectKind(" + value + ")";
     }
 }

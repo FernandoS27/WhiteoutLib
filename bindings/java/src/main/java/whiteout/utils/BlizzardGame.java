@@ -7,34 +7,62 @@ package whiteout.utils;
  * 
  * The `Unknown` value is used for games discovered via generic heuristics (e.g. the Windows Uninstall registry scan) that don't match a known title. In that case, inspect the `name` field of the result for the display name.
  */
-public enum BlizzardGame {
-    Unknown(0),
-    WorldOfWarcraft(1),
-    WorldOfWarcraftClassic(2),
-    WorldOfWarcraftClassicEra(3),
-    WarcraftIIBattleNetEdition(4),
-    WarcraftIIRemastered(5),
-    WarcraftIII(6),
-    WarcraftIIIReforged(7),
-    StarCraft(8),
-    StarCraftRemastered(9),
-    StarCraftII(10),
-    Diablo(11),
-    DiabloII(12),
-    DiabloIIResurrected(13),
-    DiabloIII(14),
-    DiabloIV(15),
-    DiabloImmortal(16),
-    HeroesOfTheStorm(17),
-    Overwatch2(18),
-    Hearthstone(19),
-    BlizzardArcadeCollection(20),
-    BattleNet(21);
+public final class BlizzardGame {
+    public static final BlizzardGame Unknown = new BlizzardGame(0);
+    public static final BlizzardGame WorldOfWarcraft = new BlizzardGame(1);
+    public static final BlizzardGame WorldOfWarcraftClassic = new BlizzardGame(2);
+    public static final BlizzardGame WorldOfWarcraftClassicEra = new BlizzardGame(3);
+    public static final BlizzardGame WarcraftIIBattleNetEdition = new BlizzardGame(4);
+    public static final BlizzardGame WarcraftIIRemastered = new BlizzardGame(5);
+    public static final BlizzardGame WarcraftIII = new BlizzardGame(6);
+    public static final BlizzardGame WarcraftIIIReforged = new BlizzardGame(7);
+    public static final BlizzardGame StarCraft = new BlizzardGame(8);
+    public static final BlizzardGame StarCraftRemastered = new BlizzardGame(9);
+    public static final BlizzardGame StarCraftII = new BlizzardGame(10);
+    public static final BlizzardGame Diablo = new BlizzardGame(11);
+    public static final BlizzardGame DiabloII = new BlizzardGame(12);
+    public static final BlizzardGame DiabloIIResurrected = new BlizzardGame(13);
+    public static final BlizzardGame DiabloIII = new BlizzardGame(14);
+    public static final BlizzardGame DiabloIV = new BlizzardGame(15);
+    public static final BlizzardGame DiabloImmortal = new BlizzardGame(16);
+    public static final BlizzardGame HeroesOfTheStorm = new BlizzardGame(17);
+    public static final BlizzardGame Overwatch2 = new BlizzardGame(18);
+    public static final BlizzardGame Hearthstone = new BlizzardGame(19);
+    public static final BlizzardGame BlizzardArcadeCollection = new BlizzardGame(20);
+    public static final BlizzardGame BattleNet = new BlizzardGame(21);
 
+    private static final BlizzardGame[] NAMED = { Unknown, WorldOfWarcraft, WorldOfWarcraftClassic, WorldOfWarcraftClassicEra, WarcraftIIBattleNetEdition, WarcraftIIRemastered, WarcraftIII, WarcraftIIIReforged, StarCraft, StarCraftRemastered, StarCraftII, Diablo, DiabloII, DiabloIIResurrected, DiabloIII, DiabloIV, DiabloImmortal, HeroesOfTheStorm, Overwatch2, Hearthstone, BlizzardArcadeCollection, BattleNet };
+    private static final String[] NAMES = { "Unknown", "WorldOfWarcraft", "WorldOfWarcraftClassic", "WorldOfWarcraftClassicEra", "WarcraftIIBattleNetEdition", "WarcraftIIRemastered", "WarcraftIII", "WarcraftIIIReforged", "StarCraft", "StarCraftRemastered", "StarCraftII", "Diablo", "DiabloII", "DiabloIIResurrected", "DiabloIII", "DiabloIV", "DiabloImmortal", "HeroesOfTheStorm", "Overwatch2", "Hearthstone", "BlizzardArcadeCollection", "BattleNet" };
+
+    /** The value as C++ stores it. An open enum keeps any value. */
     public final int value;
-    BlizzardGame(int v) { this.value = v; }
+
+    private BlizzardGame(int v) { this.value = v; }
+
+    /** The named constant for {@code v}, or a value of its own when no constant names it. */
     public static BlizzardGame fromInt(int v) {
-        for (var e : values()) if (e.value == v) return e;
-        throw new IllegalArgumentException("unknown BlizzardGame: " + v);
+        for (BlizzardGame c : NAMED) if (c.value == v) return c;
+        return new BlizzardGame(v);
+    }
+
+    /** The named constants. */
+    public static java.util.List<BlizzardGame> values() { return java.util.List.of(NAMED); }
+
+    /** The constant's name, or null for a value no constant names. */
+    public String name() {
+        for (int i = 0; i < NAMED.length; ++i) if (NAMED[i].value == value) return NAMES[i];
+        return null;
+    }
+
+    @Override
+    public boolean equals(Object o) { return o instanceof BlizzardGame other && other.value == value; }
+
+    @Override
+    public int hashCode() { return Integer.hashCode(value); }
+
+    @Override
+    public String toString() {
+        String n = name();
+        return n != null ? n : "BlizzardGame(" + value + ")";
     }
 }

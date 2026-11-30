@@ -108,6 +108,9 @@ PYBIND11_MAKE_OPAQUE(std::vector<whiteout::models::wem::UnknownChunk>);
 #include <pybind11/stl_bind.h>
 #include <pybind11/operators.h>
 #include <pybind11/numpy.h>
+#include <pybind11/native_enum.h>
+
+#include "scalar_casters.h"
 
 namespace py = pybind11;
 
@@ -171,23 +174,6 @@ auto bindBufferVector(py::module_& m, const char* name) {
 } // namespace
 // Part 1 of bind_wem(), which calls the parts in order.
 void bind_wem_1(py::module_& m) {
-    py::enum_<whiteout::models::wem::ForceVolume>(m, "ForceVolume", R"doc(Appended, never reordered.)doc")
-        .value("SPHERE", whiteout::models::wem::ForceVolume::Sphere)
-        .value("CYLINDER", whiteout::models::wem::ForceVolume::Cylinder)
-        .value("BOX", whiteout::models::wem::ForceVolume::Box)
-        .value("HEMISPHERE", whiteout::models::wem::ForceVolume::Hemisphere)
-        .value("CONE", whiteout::models::wem::ForceVolume::Cone)
-        .value("COUNT", whiteout::models::wem::ForceVolume::Count)
-    ;
-
-    py::enum_<whiteout::models::wem::ForceFieldProperty>(m, "ForceFieldProperty", R"doc(A force field's animatable properties, in `EmitterProperty` sub order.)doc")
-        .value("STRENGTH", whiteout::models::wem::ForceFieldProperty::Strength)
-        .value("WIDTH", whiteout::models::wem::ForceFieldProperty::Width)
-        .value("HEIGHT", whiteout::models::wem::ForceFieldProperty::Height)
-        .value("LENGTH", whiteout::models::wem::ForceFieldProperty::Length)
-        .value("COUNT", whiteout::models::wem::ForceFieldProperty::Count)
-    ;
-
     py::enum_<whiteout::models::wem::VertexWarpProperty>(m, "VertexWarpProperty", R"doc(A vertex warp's animatable properties, in `EmitterProperty` sub order.)doc")
         .value("RADIUS", whiteout::models::wem::VertexWarpProperty::Radius)
         .value("HEIGHT", whiteout::models::wem::VertexWarpProperty::Height)
@@ -222,7 +208,7 @@ void bind_wem_1(py::module_& m) {
         .value("COUNT", whiteout::models::wem::NodeKind::Count)
     ;
 
-    py::enum_<whiteout::models::wem::NodeFlags>(m, "NodeFlags", R"doc(What at least two formats mean the same way.
+    py::native_enum<whiteout::models::wem::NodeFlags>(m, "NodeFlags", "enum.IntFlag", R"doc(What at least two formats mean the same way.
 
 The inherit bits and the billboard family are MDX's vocabulary, and M3's `BoneFlag` carries the same concepts. Everything else rides in `native`.)doc")
         .value("NONE", whiteout::models::wem::NodeFlags::None)
@@ -234,8 +220,8 @@ The inherit bits and the billboard family are MDX's vocabulary, and M3's `BoneFl
         .value("BILLBOARD_LOCK_X", whiteout::models::wem::NodeFlags::BillboardLockX)
         .value("BILLBOARD_LOCK_Y", whiteout::models::wem::NodeFlags::BillboardLockY)
         .value("BILLBOARD_LOCK_Z", whiteout::models::wem::NodeFlags::BillboardLockZ)
-        .value("MODEL_SPACE", whiteout::models::wem::NodeFlags::ModelSpace, R"doc(The node's transform is authored in model space.)doc")
-    ;
+        .value("MODEL_SPACE", whiteout::models::wem::NodeFlags::ModelSpace)
+        .finalize();
 
     py::enum_<whiteout::models::wem::LightKind>(m, "LightKind")
         .value("OMNI", whiteout::models::wem::LightKind::Omni)
@@ -379,14 +365,14 @@ Closed on purpose. A source property with no entry here is **dropped with an `An
         .value("COUNT", whiteout::models::wem::Interpolation::Count)
     ;
 
-    py::enum_<whiteout::models::wem::ClipFlags>(m, "ClipFlags", R"doc(What starts this clip, beyond a host asking for it by name.
+    py::native_enum<whiteout::models::wem::ClipFlags>(m, "ClipFlags", "enum.IntFlag", R"doc(What starts this clip, beyond a host asking for it by name.
 
 **`AutoPlay | WorldClocked` is one concept across three formats**: M3's SEQS flag 0x2, M2's global sequences, MDX's `globalSeqId` tracks. All three are a loop the model runs on its own, off a clock that is not the host play's — and all three become this.)doc")
         .value("NONE", whiteout::models::wem::ClipFlags::None)
-        .value("AUTO_PLAY", whiteout::models::wem::ClipFlags::AutoPlay, R"doc(Started at anim-state init, not by a play request.)doc")
-        .value("PERSISTENT", whiteout::models::wem::ClipFlags::Persistent, R"doc(Survives an anim-state change.)doc")
-        .value("WORLD_CLOCKED", whiteout::models::wem::ClipFlags::WorldClocked, R"doc(Timed off the world clock, not the play's own bracket.)doc")
-    ;
+        .value("AUTO_PLAY", whiteout::models::wem::ClipFlags::AutoPlay)
+        .value("PERSISTENT", whiteout::models::wem::ClipFlags::Persistent)
+        .value("WORLD_CLOCKED", whiteout::models::wem::ClipFlags::WorldClocked)
+        .finalize();
 
     py::enum_<whiteout::models::wem::ReadRule>(m, "ReadRule", R"doc(How one of a clip's tracks is read: the interpolation, the window and the wrap of the game the clip was made for (WEM_ANIMATION_RUNTIME_DESIGN.md §3.1).
 
@@ -617,6 +603,46 @@ Stored, because a conversion rewrites the keys for another game and the rule has
         .value("CAPSULE", whiteout::models::wem::ClothColliderKind::Capsule)
         .value("PLANE", whiteout::models::wem::ClothColliderKind::Plane)
         .value("COUNT", whiteout::models::wem::ClothColliderKind::Count)
+    ;
+
+    py::enum_<whiteout::models::wem::ClothCageKind>(m, "ClothCageKind", R"doc(The simulation mesh the editor builds (EDIT_MODE_PHYSICS_CLOTH_DESIGN.md §5.2): picked by *Auto*, the faces themselves, a grid flowing from the pinned edge, a strip down a chain, an edge collapse, or faces of the user's own.)doc")
+        .value("AUTO", whiteout::models::wem::ClothCageKind::Auto)
+        .value("AS_MODELLED", whiteout::models::wem::ClothCageKind::AsModelled)
+        .value("GRID", whiteout::models::wem::ClothCageKind::Grid)
+        .value("STRIP", whiteout::models::wem::ClothCageKind::Strip)
+        .value("REDUCED", whiteout::models::wem::ClothCageKind::Reduced)
+        .value("FROM_FACES", whiteout::models::wem::ClothCageKind::FromFaces)
+        .value("COUNT", whiteout::models::wem::ClothCageKind::Count)
+    ;
+
+    py::enum_<whiteout::models::wem::ClothBakeInto>(m, "ClothBakeInto", R"doc(Where a bake writes a cloth's motion (§10.1): keys on its cloth bones, or a driver track per free particle that only an export makes bones of.)doc")
+        .value("BONES", whiteout::models::wem::ClothBakeInto::Bones)
+        .value("FULL_DETAIL", whiteout::models::wem::ClothBakeInto::FullDetail)
+        .value("COUNT", whiteout::models::wem::ClothBakeInto::Count)
+    ;
+
+    py::enum_<whiteout::models::wem::ClothDetail>(m, "ClothDetail", R"doc(How many bones a cloth baked in *Full detail* becomes for a target that runs no cloth (BONE_REDUCTION_RESEARCH.md §7.4): a tier fits at most its budget to the drawn faces' motion, within its error of the cloth's size.)doc")
+        .value("LOW", whiteout::models::wem::ClothDetail::Low, R"doc(24 bones, 0.5% RMS.)doc")
+        .value("MEDIUM", whiteout::models::wem::ClothDetail::Medium, R"doc(40 bones, 0.25%.)doc")
+        .value("HIGH", whiteout::models::wem::ClothDetail::High, R"doc(64 bones, 0.1%.)doc")
+        .value("ULTRA", whiteout::models::wem::ClothDetail::Ultra, R"doc(128 bones, 0.05%.)doc")
+        .value("FULL", whiteout::models::wem::ClothDetail::Full, R"doc(A bone per free particle.)doc")
+    ;
+
+    py::enum_<whiteout::models::wem::RigStart>(m, "RigStart", R"doc(When a rig starts simulating.)doc")
+        .value("ANIMATED", whiteout::models::wem::RigStart::Animated)
+        .value("ON_DEATH", whiteout::models::wem::RigStart::OnDeath)
+        .value("ALWAYS", whiteout::models::wem::RigStart::Always)
+        .value("NEVER", whiteout::models::wem::RigStart::Never)
+        .value("COUNT", whiteout::models::wem::RigStart::Count)
+    ;
+
+    py::enum_<whiteout::models::wem::WowPhysicsKind>(m, "WowPhysicsKind", R"doc(What World of Warcraft makes of a model's physics (`PHYT`). The file's 0 and 1 take the same branch in the client and are one kind here.)doc")
+        .value("WORN_ITEM", whiteout::models::wem::WowPhysicsKind::WornItem, R"doc(A ragdoll whose kinematic bodies follow the model, not their bones.)doc")
+        .value("VEGETATION", whiteout::models::wem::WowPhysicsKind::Vegetation, R"doc(A phantom built from the model's bounds, pushed by units. No bodies.)doc")
+        .value("RAGDOLL", whiteout::models::wem::WowPhysicsKind::Ragdoll, R"doc(A ragdoll in the shared world.)doc")
+        .value("PRIVATE_WORLD", whiteout::models::wem::WowPhysicsKind::PrivateWorld, R"doc(A ragdoll in a world of its own, solved with more position iterations.)doc")
+        .value("COUNT", whiteout::models::wem::WowPhysicsKind::Count)
     ;
 
 }

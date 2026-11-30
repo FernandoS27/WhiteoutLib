@@ -11,6 +11,7 @@ import type {
     Vector3f, Quaternion, Texture, EnumValue,
 } from "../../packages/js-node/index";
 import type * as mdx from "../../packages/js-node/types/mdx";
+import type * as m2 from "../../packages/js-node/types/m2";
 import type * as textures from "../../packages/js-node/types/textures";
 
 declare const whiteout: WhiteoutNodeAPI;
@@ -22,8 +23,8 @@ const bone: mdx.Bone = new whiteout.mdx.Bone();
 bone.node.parentId = whiteout.mdx.NoParent;
 bone.geosetId      = whiteout.mdx.MultipleGeosets;
 
-const model = new whiteout.mdx.Model();
-model.bones.push_back(bone);
+const model = whiteout.mdx.Model();
+model.bones.push(bone);
 
 
 // ── 2. Node-only OsFileSystem + M2 disk parse ─────────────────────────
@@ -33,11 +34,11 @@ const exists: boolean = fs.fileExists("character/human/character.m2");
 fs.delete();
 
 // `m2.parse` takes rootPath + mainPath (no bytes map).
-const m2model = whiteout.m2.parse(
+const m2model: m2.Model = whiteout.m2.parse(
     "C:/Games/Wow/Data/character/human",
     "character.m2",
+    { strict: true },
 );
-m2model.delete();
 
 
 // ── 3. SimpleThreadPool + texture pipeline ────────────────────────────
@@ -79,10 +80,12 @@ handler.delete();
 
 // ── 5. MPQ on-disk surface ────────────────────────────────────────────
 
-const archive = whiteout.mpq.open("War3.mpq");
-if (archive) {
+try {
+    const archive = whiteout.mpq.open("War3.mpq");    // throws OpenError
     const bytes: Uint8Array | null = archive.readFile("war3map.j");
     archive.delete();
+} catch (e) {
+    if (e instanceof whiteout.OpenError) console.error(e.message);
 }
 
 

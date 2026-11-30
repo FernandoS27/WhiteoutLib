@@ -34,6 +34,8 @@
 #include <utility>
 #include <vector>
 
+#include "bytes_marshal.h"
+
 namespace emscripten::internal {
 
 // `null | Uint8Array` for byte-buffer returns. Full specialisation: wins
@@ -48,17 +50,14 @@ struct BindingType<std::optional<std::vector<std::uint8_t>>> {
         if (!value.has_value()) {
             return BindingType<val>::toWireType(val::null(), tag);
         }
-        // `new Uint8Array(typedMemoryView)` copies the bytes on the JS
-        // side, so the returned array survives WASM memory growth.
-        val u8arr = val::global("Uint8Array").new_(
-            typed_memory_view(value->size(), value->data()));
-        return BindingType<val>::toWireType(u8arr, tag);
+        return BindingType<val>::toWireType(
+            whiteout::wasm::bytes_to_js(value->data(), value->size()), tag);
     }
 
     static std::optional<std::vector<std::uint8_t>> fromWireType(WireType wt) {
         val js = BindingType<val>::fromWireType(wt);
         if (js.isNull() || js.isUndefined()) return std::nullopt;
-        return convertJSArrayToNumberVector<std::uint8_t>(js);
+        return whiteout::wasm::bytes_from_js(js);
     }
 };
 

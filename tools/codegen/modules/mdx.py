@@ -21,11 +21,13 @@ CONFIG = ModuleConfig(
         'include/whiteout/models/mdx/writer.h',
     ],
     output_path='bindings/wasm/mdx_bindings.cpp',
-    pybind_parts=2,
+    pybind_parts=1,
     include_dirs=['include'],
     # bindings.cpp registers these — don't double-register here.
     skip_vector_js_names=['VectorU8', 'VectorString'],
     auto_bind=True,
+    native_roundtrip=('whiteout::mdx::Writer().write(whiteout::mdx::Parser().parse('
+                      'b, whiteout::mdx::MDLXFormat::MDX))'),
     auto_bind_skip=[
         # TrackHeader is an internal binary-layout struct (chunk tag + count +
         # interpolation type), not a Model field. The Track<T> *template*

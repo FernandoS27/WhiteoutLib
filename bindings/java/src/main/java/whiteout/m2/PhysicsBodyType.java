@@ -5,18 +5,46 @@ package whiteout.m2;
 /**
  * How the client drives a body — the value stored in BODY is inverted relative to Domino's own `dmBodyType`.
  */
-public enum PhysicsBodyType {
+public final class PhysicsBodyType {
     /** Animation-driven collider. Becomes `dmBodyType` 1; the client keeps it glued to its bone and the simulation only reads it. */
-    Kinematic(0),
+    public static final PhysicsBodyType Kinematic = new PhysicsBodyType(0);
     /** Simulated. Becomes `dmBodyType` 0 and gets its bone transform written back every frame. These are the cloth/tassel segments. */
-    Dynamic(1),
+    public static final PhysicsBodyType Dynamic = new PhysicsBodyType(1);
     /** Any value from 2 up: `dmBodyType` 2. No shipped body uses it. */
-    Static(2);
+    public static final PhysicsBodyType Static = new PhysicsBodyType(2);
 
+    private static final PhysicsBodyType[] NAMED = { Kinematic, Dynamic, Static };
+    private static final String[] NAMES = { "Kinematic", "Dynamic", "Static" };
+
+    /** The value as C++ stores it. An open enum keeps any value. */
     public final int value;
-    PhysicsBodyType(int v) { this.value = v; }
+
+    private PhysicsBodyType(int v) { this.value = v; }
+
+    /** The named constant for {@code v}, or a value of its own when no constant names it. */
     public static PhysicsBodyType fromInt(int v) {
-        for (var e : values()) if (e.value == v) return e;
-        throw new IllegalArgumentException("unknown PhysicsBodyType: " + v);
+        for (PhysicsBodyType c : NAMED) if (c.value == v) return c;
+        return new PhysicsBodyType(v);
+    }
+
+    /** The named constants. */
+    public static java.util.List<PhysicsBodyType> values() { return java.util.List.of(NAMED); }
+
+    /** The constant's name, or null for a value no constant names. */
+    public String name() {
+        for (int i = 0; i < NAMED.length; ++i) if (NAMED[i].value == value) return NAMES[i];
+        return null;
+    }
+
+    @Override
+    public boolean equals(Object o) { return o instanceof PhysicsBodyType other && other.value == value; }
+
+    @Override
+    public int hashCode() { return Integer.hashCode(value); }
+
+    @Override
+    public String toString() {
+        String n = name();
+        return n != null ? n : "PhysicsBodyType(" + value + ")";
     }
 }

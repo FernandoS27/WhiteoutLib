@@ -140,6 +140,8 @@ struct Model {
     std::optional<ParentSkeleton> parentSkeleton;
 };
 
+/// The container a writer produces: pre-Legion `MD20`, or chunked `MD21`.
+/// @bind closed
 enum class Format : u32 {
     ClassicMD20 = 0,
     LegionMD21 = 1,

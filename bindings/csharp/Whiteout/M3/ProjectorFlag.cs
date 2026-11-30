@@ -4,16 +4,27 @@
 
 namespace Whiteout.M3;
 
-/// <summary>Projector flags (PROJ.flags)</summary>
+/// <summary>
+/// Projector flags (PROJ.flags)
+/// </summary>
+[System.Flags]
 public enum ProjectorFlag : int
 {
     None = 0,
-    /// <summary>Static position</summary>
+    /// <summary>
+    /// Static position
+    /// </summary>
     Static = 1,
-    /// <summary>Unknown</summary>
+    /// <summary>
+    /// Unknown
+    /// </summary>
     UnknownFlag0x2 = 2,
-    /// <summary>Unknown</summary>
+    /// <summary>
+    /// Unknown
+    /// </summary>
     UnknownFlag0x4 = 4,
-    /// <summary>Unknown</summary>
+    /// <summary>
+    /// Unknown
+    /// </summary>
     UnknownFlag0x8 = 8,
 }

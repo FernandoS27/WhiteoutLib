@@ -72,6 +72,7 @@ struct DepthState {
     }
 };
 
+/// @bind flags
 enum class MaterialFlags : u32 {
     None = 0,
     Unlit = 0x01,    ///< MDX Unshaded, M2 Unlit, M3; D3's tag 0xA000F.

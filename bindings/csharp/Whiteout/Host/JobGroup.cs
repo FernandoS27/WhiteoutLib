@@ -8,7 +8,13 @@ using Whiteout.Host.Internal;
 
 namespace Whiteout.Host;
 
-/// <summary>Thread-safe counter-based completion primitive for grouped jobs.</summary>
+/// <summary>
+/// Thread-safe counter-based completion primitive for grouped jobs.
+///
+/// A JobGroup starts with zero pending jobs. Call add() before submitting work, then call done() once per completed job. wait() blocks until the pending count reaches zero.
+///
+/// Typical usage pattern: 1. add(N) 2. submit N tasks 3. each task calls done() on completion 4. wait() to join the group
+/// </summary>
 public sealed class JobGroup : WhiteoutHandle
 {
     public JobGroup() : base(NativeMethods.whiteout_host_JobGroup_new()) { }
@@ -21,28 +27,40 @@ public sealed class JobGroup : WhiteoutHandle
         return true;
     }
 
-    /// <summary>Check whether the group has no pending jobs.</summary>
+    /// <summary>
+    /// Check whether the group has no pending jobs.
+    /// </summary>
     public bool IsReady
     {
         get => NativeMethods.whiteout_host_JobGroup_isReady(DangerousGet()) != 0;
     }
 
 
-    /// <summary>Increment the number of pending jobs.</summary>
-    public void Add(ulong n)
+    /// <summary>
+    /// Increment the number of pending jobs.
+    /// </summary>
+    /// <param name="n">Number of jobs to add to the group.</param>
+    public void Add(ulong n = 1)
     {
         NativeMethods.whiteout_host_JobGroup_add(DangerousGet(), n);
     }
 
 
-    /// <summary>Mark one pending job as completed.</summary>
+    /// <summary>
+    /// Mark one pending job as completed.
+    ///
+    /// When the pending count reaches zero, all waiters are notified.
+    /// </summary>
+    /// <remarks>done() calls must be balanced with prior add() calls.</remarks>
     public void Done()
     {
         NativeMethods.whiteout_host_JobGroup_done(DangerousGet());
     }
 
 
-    /// <summary>Block until all pending jobs in the group are completed.</summary>
+    /// <summary>
+    /// Block until all pending jobs in the group are completed.
+    /// </summary>
     public void Await()
     {
         NativeMethods.whiteout_host_JobGroup_await(DangerousGet());

@@ -15,7 +15,28 @@ from .ir import (
     BindClass, BindConstant, BindEnum, BindField, BindModule,
     TypeKind, TypeRef,
 )
-from .parser import js_name_for_type, _short_name
+from .parser import js_name_for_type, _short_name, is_flat_array, is_scalar_array
+from . import support, surface
+
+# The module's data classes when JS takes them by value (emit_wasm_data.Data),
+# set for the length of one `emit`.
+_DATA = None
+
+
+def _data_tag(t: TypeRef) -> str | None:
+    """The wire tag of a parameter or return that is (a list or an optional
+    of) a data class; None otherwise or when the module crosses no data."""
+    return _DATA.type_tag(t) if _DATA is not None else None
+
+
+def _has_data(t: TypeRef | None) -> bool:
+    """Whether `t` holds a data class anywhere (such a vector or optional is
+    never registered: its element no longer is)."""
+    if _DATA is None or t is None:
+        return False
+    if t.kind == TypeKind.NESTED and _data_tag(t):
+        return True
+    return _has_data(t.element)
 
 
 # Whole-word-substitute bare whiteout primitives (`u32` etc.) with their
@@ -54,6 +75,8 @@ HEADER = '''// SPDX-License-Identifier: BSD-3-Clause
 // Must be included before the EMSCRIPTEN_BINDINGS block so the BindingType
 // specialisation is in scope when the binding macros instantiate.
 #include "optional_marshal.h"
+// f16 / unorm / snorm / fixed_point cross as numbers.
+#include "scalar_marshal.h"
 
 '''
 
@@ -108,6 +131,8 @@ _WHITEOUT_PRIMITIVES = {'u8', 'u16', 'u32', 'u64',
 # Scalar[N*components] array; we expose a zero-copy `.view()` returning the
 # matching JS TypedArray (Uint8Array / Float32Array / etc.).
 def _buffer_descriptor(t: TypeRef) -> tuple[str, int] | None:
+    if t.kind == TypeKind.PRIMITIVE and t.wrapper:
+        return None   # a float to JS, an integer in memory
     if t.kind == TypeKind.PRIMITIVE:
         short = _short_name(t.cpp_text)
         if short in ('u8', 'u16', 'u32', 'u64', 'i8', 'i16', 'i32', 'i64',
@@ -119,6 +144,9 @@ def _buffer_descriptor(t: TypeRef) -> tuple[str, int] | None:
         if short == 'Vector3f': return 'float', 3
         if short in ('Vector4f', 'Quaternion'): return 'float', 4
         if short == 'ColorBGRA': return 'whiteout::u8', 4
+    if is_flat_array(t):
+        inner = _buffer_descriptor(t.element)
+        return (inner[0], t.array_size) if inner else None
     return None
 
 
@@ -142,6 +170,8 @@ def _typed_array_for_scalar(scalar_cpp: str) -> str:
 def _cpp_type(t: TypeRef, ns: str) -> str:
     """Render a TypeRef back into C++ source text (fully qualified)."""
     if t.kind == TypeKind.PRIMITIVE:
+        if t.wrapper:
+            return t.wrapper   # crosses as a number: scalar_marshal.h
         # whiteout::u32 etc. are aliases that aren't visible without the
         # namespace qualifier from the EMSCRIPTEN_BINDINGS scope.
         short = _short_name(t.cpp_text)
@@ -180,15 +210,31 @@ def _emit_enum(out: StringIO, e: BindEnum, ns: str):
     # module-default namespace; types in sub-namespaces (e.g. textures::blp)
     # would otherwise be misqualified.
     use_ns = e.cpp_namespace or ns
-    out.write(f'    enum_<{_enum_qual(e.cpp_qualifier, use_ns)}>("{e.js_name}")\n')
-    for i, v in enumerate(e.values):
-        end = ';' if i == len(e.values) - 1 else ''
-        out.write(f'        .value("{v.js_name}", {_enum_qual(v.cpp_qualifier, use_ns)}){end}\n')
-    out.write('\n')
+    qual = _enum_qual(e.cpp_qualifier, use_ns)
+    # One number per named value, `Enum$Value`; the package's index.js
+    # gathers them into a constants object. (A `val` object built here
+    # fails on pthread workers, where binding registration order differs.)
+    seen = set()
+    for v in e.values:
+        if v.js_name in seen:
+            continue
+        seen.add(v.js_name)
+        out.write(f'    constant("{e.js_name}${v.js_name}", static_cast<std::underlying_type_t<{qual}>>'
+                  f'({_enum_qual(v.cpp_qualifier, use_ns)}));\n')
 
 
 def _emit_value_object(out: StringIO, c: BindClass, ns: str):
     use_ns = c.cpp_namespace or ns
+    if c.cpp_qualifier == 'Matrix44f':
+        # Its floats live in a base-class array the IR does not see: crosses
+        # as 16 numbers, row-major (`m[row * 4 + col]`).
+        out.write('    value_array<whiteout::Matrix44f>("Matrix44f")\n')
+        for i in range(16):
+            r, col = divmod(i, 4)
+            out.write(f'        .element(+[](const whiteout::Matrix44f& m) {{ return m.data[{r}][{col}]; }},'
+                      f' +[](whiteout::Matrix44f& m, float v) {{ m.data[{r}][{col}] = v; }})\n')
+        out.write('    ;\n\n')
+        return
     cpp_qual = (
         f'whiteout::{c.cpp_qualifier}'
         if c.cpp_qualifier in ('Vector2f', 'Vector3f', 'Vector4f', 'Quaternion')
@@ -196,11 +242,15 @@ def _emit_value_object(out: StringIO, c: BindClass, ns: str):
     )
     out.write(f'    value_object<{cpp_qual}>("{c.js_name}")\n')
     for f in c.fields:
+        if f.accessors:
+            out.write(f'        .field("{f.name}", &{cpp_qual}::{f.accessors[0]}, '
+                      f'&{cpp_qual}::{f.accessors[1]})\n')
+            continue
         out.write(f'        .field("{f.name}", &{cpp_qual}::{f.cpp_name})\n')
     out.write('    ;\n\n')  # Defensive: trailing ; on its own line.
 
 
-def _emit_method(out: StringIO, m, cls_qual: str, ns: str):
+def _emit_method(out: StringIO, m, cls_qual: str, ns: str, js_name: str = ''):
     """Emit one Embind .function(...) / .class_function(...) line.
 
     Mirror of emit_pybind._emit_method:
@@ -212,6 +262,7 @@ def _emit_method(out: StringIO, m, cls_qual: str, ns: str):
       - trimmed default params   → lambda wrapper (needs_wrapper)
     """
     binder = 'class_function' if m.is_static else 'function'
+    js_name = js_name or m.name   # surface.js_binding_name
 
     # Helper: render the function-type signature for select_overload<...>.
     # Embind's syntax embeds the `const` qualifier in the signature itself
@@ -269,6 +320,17 @@ def _emit_method(out: StringIO, m, cls_qual: str, ns: str):
     else:
         m_needs_wrapper = m.needs_wrapper
 
+    # Data parameters and returns cross by value (wire.h), through a wrapper.
+    data_params = {i: _data_tag(p.type) for i, p in enumerate(m.params) if _data_tag(p.type)}
+    ret_tag = _data_tag(m.return_type) if m.return_type.cpp_text != 'void' else None
+    if data_params or ret_tag:
+        m_needs_wrapper = True
+    # A defaulted parameter arrives as a `val`: `undefined` leaves it to the
+    # C++ default (the call is made without it and those after it).
+    first_default = next((i for i, p in enumerate(m.params) if p.has_default), len(m.params))
+    if first_default < len(m.params) or m.error_param >= 0:
+        m_needs_wrapper = True
+
     if not (m.bytes_in or m.bytes_out or m_needs_wrapper):
         target = f'&{cls_qual}::{m.cpp_name}'
         if m.is_overloaded:
@@ -279,20 +341,31 @@ def _emit_method(out: StringIO, m, cls_qual: str, ns: str):
             '*' in (p.cpp_raw or '') for p in m.params
         )
         if has_raw_ptr_param:
-            out.write(f'        .{binder}("{m.name}", {target}, allow_raw_pointers())\n')
+            out.write(f'        .{binder}("{js_name}", {target}, allow_raw_pointers())\n')
         else:
-            out.write(f'        .{binder}("{m.name}", {target})\n')
+            out.write(f'        .{binder}("{js_name}", {target})\n')
         return
 
-    # Lambda wrapper for marshalling spans / bytes / trimmed defaults.
-    # `std::span<const T>` (for any primitive T) goes through Embind's
-    # `convertJSArrayToNumberVector<T>` — accepts JS arrays and typed
-    # arrays alike. The intermediate vector copies into WASM heap (no
-    # true zero-copy across the JS/WASM boundary without sharing the
-    # underlying ArrayBuffer, which Embind doesn't do natively).
-    span_params = [(i, p) for i, p in enumerate(m.params)
-                   if p.span_scalar is not None]
-    out.write(f'        .{binder}("{m.name}",\n')
+    # Lambda wrapper for marshalling spans / bytes / data / defaults.
+    # `std::span<const u8>` takes any JS buffer (bytes_marshal.h); other
+    # spans go through Embind's `convertJSArrayToNumberVector<T>`, which
+    # accepts JS arrays and typed arrays alike. Either copies into the heap.
+    def _value_type(p) -> str:
+        # Preserve `const`/`&`/`*` decorations from the cursor's original
+        # spelling so by-reference / by-pointer params (especially
+        # abstract-class interfaces like WorkerPool) don't degrade to
+        # by-value, and `const std::string&` doesn't lose its const.
+        base = _cpp_type(p.type, ns)
+        raw = p.cpp_raw or ''
+        if 'const ' in raw and not base.startswith('const '):
+            base = 'const ' + base
+        if '&' in raw and '&' not in base:
+            base += '&'
+        elif '*' in raw and '*' not in base:
+            base += '*'
+        return base
+
+    out.write(f'        .{binder}("{js_name}",\n')
     out.write('                  optional_override([](')
     if not m.is_static:
         out.write(f'\n                      {cls_qual}& self')
@@ -300,69 +373,107 @@ def _emit_method(out: StringIO, m, cls_qual: str, ns: str):
     for i, p in enumerate(m.params):
         out.write(sep)
         sep = ',\n                      '
-        if p.span_scalar is not None:
+        if i >= first_default:
+            out.write(f'const emscripten::val& __d_{i}')
+        elif p.span_scalar is not None:
             out.write(f'const emscripten::val& __js_arr_{i}')
+        elif i in data_params:
+            out.write(f'const emscripten::val& __wl_{i}')
         else:
-            # Preserve `const`/`&`/`*` decorations from the cursor's original
-            # spelling so by-reference / by-pointer params (especially
-            # abstract-class interfaces like WorkerPool) don't degrade to
-            # by-value, and `const std::string&` doesn't lose its const.
-            base = _cpp_type(p.type, ns)
-            raw = p.cpp_raw or ''
-            if 'const ' in raw and not base.startswith('const '):
-                base = 'const ' + base
-            if '&' in raw and '&' not in base:
-                base += '&'
-            elif '*' in raw and '*' not in base:
-                base += '*'
-            out.write(f'{base} {p.name}')
+            out.write(f'{_value_type(p)} {p.name}')
     out.write(') {\n')
-    for i, p in span_params:
-        short, _ = p.span_scalar
-        pname = p.name
-        out.write(f'                      auto __vec_{i} = emscripten::convertJSArrayToNumberVector<whiteout::{short}>(__js_arr_{i});\n')
-        out.write(f'                      std::span<const whiteout::{short}> {pname}(__vec_{i}.data(), __vec_{i}.size());\n')
+    ind = '                      '
+
+    def _prologue(i: int, p, src: str) -> list[str]:
+        """Statements that make the C++ argument `p.name` from `src`."""
+        if p.span_scalar is not None:
+            short, _ = p.span_scalar
+            make = (f'whiteout::wasm::bytes_from_js({src})' if short == 'u8' else
+                    f'emscripten::convertJSArrayToNumberVector<whiteout::{short}>({src})')
+            return [f'auto __vec_{i} = {make};',
+                    f'std::span<const whiteout::{short}> {p.name}(__vec_{i}.data(), __vec_{i}.size());']
+        if i in data_params:
+            return [f'{_cpp_type(p.type, ns)} {p.name}{{}};',
+                    f'wl::from_js("{data_params[i]}", {src}, {p.name});']
+        if '*' in (p.cpp_raw or ''):
+            t = _cpp_type(p.type, ns)
+            return [f'{t}* {p.name} = {src}.isNull() ? nullptr : '
+                    f'{src}.as<{t}*>(allow_raw_pointers());']
+        return [f'auto {p.name} = {src}.as<{_cpp_type(p.type, ns)}>();']
+
+    for i, p in enumerate(m.params[:first_default]):
+        if p.span_scalar is not None:
+            lines = _prologue(i, p, f'__js_arr_{i}')
+        elif i in data_params:
+            lines = _prologue(i, p, f'__wl_{i}')
+        else:
+            continue
+        out.write(''.join(f'{ind}{x}\n' for x in lines))
+
     qualified_call = (
         f'{cls_qual}::{m.cpp_name}' if m.is_static else f'self.{m.cpp_name}'
     )
-    args = ', '.join(p.name for p in m.params)
-    call = f'{qualified_call}({args})'
+
+    def _call(count: int) -> str:
+        names = [p.name for p in m.params[:count]]
+        if m.error_param >= 0:
+            # The overload that also says why (surface.reasons: 'error_param').
+            names.insert(m.error_param, '&__error')
+        return f'{qualified_call}({", ".join(names)})'
 
     ret = m.return_type
-    if ret.cpp_text == 'void':
-        out.write(f'                      {call};\n')
-        out.write('                  }))\n')
-        return
-
     # Raw-pointer params (typical for abstract-base parameters like
     # `WorkerPool*`) also require the policy on the wrapped binding.
     needs_raw_ptr_policy = any('*' in (p.cpp_raw or '') for p in m.params)
-    if (ret.kind == TypeKind.OPTIONAL
+    if ret.cpp_text == 'void':
+        convert = None
+    elif ret_tag:
+        convert = f'wl::to_js("{ret_tag}", {{}})'
+    elif (ret.kind == TypeKind.OPTIONAL
             and ret.element.kind in (TypeKind.NESTED, TypeKind.UNKNOWN)):
         # `optional<class>` → heap pointer or nullptr → JS `null | T`.
         # Routing through `to_optional_ptr<T>` (rather than `val(...)`)
         # avoids Embind's wire-marshalling layer trying to copy-construct
         # move-only classes like `mpq::Storage`. JS owns the resulting
         # wrapper — caller must `.delete()` it.
-        elem_cpp = _cpp_type(ret.element, ns)
-        out.write(f'                      return whiteout::wasm::to_optional_ptr<{elem_cpp}>({call});\n')
+        convert = f'whiteout::wasm::to_optional_ptr<{_cpp_type(ret.element, ns)}>({{}})'
         needs_raw_ptr_policy = True
     elif ret_is_class_ref:
         # Builder-pattern reference return — fire the side effect and hand
         # the JS-side wrapper back the *same* object pointer. Preserves
         # method chaining (`builder.declareX(...).declareY(...).build()`)
         # without forcing Embind to value-marshal a move-only class.
-        # The call expression is `self.method(...)` returning T& — wrap
-        # it in `&(...)` to turn that into a `T*`.
-        out.write(f'                      return &({call});\n')
+        convert = '&({})'
         needs_raw_ptr_policy = True
     elif m.return_is_move_only:
         # Plain move-only class return → heap pointer; JS owns it.
-        elem_cpp = _cpp_type(ret, ns)
-        out.write(f'                      return whiteout::wasm::to_heap_ptr<{elem_cpp}>({call});\n')
+        convert = f'whiteout::wasm::to_heap_ptr<{_cpp_type(ret, ns)}>({{}})'
         needs_raw_ptr_policy = True
     else:
-        out.write(f'                      return {call};\n')
+        convert = '{}'
+
+    def _finish(count: int, pad: str) -> str:
+        """The statements that call with `count` arguments and return."""
+        call = _call(count)
+        if m.error_param >= 0:
+            if convert is None or ret_is_class_ref:
+                raise support.Unsupported(f'{m.location}: an error overload with this return')
+            return (f'{pad}std::string __error;\n'
+                    f'{pad}auto __r = {call};\n'
+                    f'{pad}whiteout::wasm::set_reason(__r ? std::string() : std::move(__error));\n'
+                    f'{pad}return {convert.format("std::move(__r)")};\n')
+        if convert is None:
+            return f'{pad}{call};\n{pad}return;\n'
+        return f'{pad}return {convert.format(call)};\n'
+
+    # Each trailing default left `undefined` is the call without it.
+    for k in range(first_default, len(m.params)):
+        out.write(f'{ind}if (__d_{k}.isUndefined()) {{\n')
+        out.write(_finish(k, ind + '    '))
+        out.write(f'{ind}}}\n')
+        p = m.params[k]
+        out.write(''.join(f'{ind}{x}\n' for x in _prologue(k, p, f'__d_{k}')))
+    out.write(_finish(len(m.params), ind))
 
     if needs_raw_ptr_policy:
         # Embind requires the `allow_raw_pointers()` policy when a binding
@@ -408,6 +519,23 @@ def _emit_class(out: StringIO, c: BindClass, ns: str):
             base += '*'
         return base
     for ctor in c.constructors:
+        if any(_data_tag(p.type) for p in ctor.params):
+            # A data argument arrives as a JS value: a factory unpacks it.
+            decls, pro, args = [], [], []
+            for i, p in enumerate(ctor.params):
+                tag = _data_tag(p.type)
+                if tag:
+                    decls.append(f'const emscripten::val& __wl_{i}')
+                    pro.append(f'{_cpp_type(p.type, ns)} __a{i}{{}}; '
+                               f'wl::from_js("{tag}", __wl_{i}, __a{i});')
+                else:
+                    decls.append(f'{_ctor_param_type(p)} __a{i}')
+                args.append(f'__a{i}')
+            out.write(f'        .constructor(optional_override([]({", ".join(decls)}) {{\n'
+                      + ''.join(f'            {x}\n' for x in pro)
+                      + f'            return new {cpp_qual}({", ".join(args)});\n'
+                      + '        }), allow_raw_pointers())\n')
+            continue
         sig = ', '.join(_ctor_param_type(p) for p in ctor.params)
         out.write(f'        .constructor<{sig}>()\n')
 
@@ -440,6 +568,15 @@ def _emit_class(out: StringIO, c: BindClass, ns: str):
                     f'(&{cpp_qual}::{f.cpp_name})')
         else:
             mptr = f'&{cpp_qual}::{f.cpp_name}'
+        if f.accessors:
+            mptr = f'&{cpp_qual}::{f.accessors[0]}, &{cpp_qual}::{f.accessors[1]}'
+        tag = _data_tag(f.type)
+        if tag:
+            # A service's data field: a copy out, a copy in.
+            mptr = (f'optional_override([](const {cpp_qual}& self) {{ '
+                    f'return wl::to_js("{tag}", self.{f.cpp_name}); }}), '
+                    f'optional_override([]({cpp_qual}& self, const emscripten::val& v) {{ '
+                    f'wl::from_js("{tag}", v, self.{f.cpp_name}); }})')
         out.write(f'        .property("{f.name}", {mptr})\n')
         if f.array_with_view:
             out.write(f'        .function("{f.name}View",\n')
@@ -460,9 +597,65 @@ def _emit_class(out: StringIO, c: BindClass, ns: str):
 
     # Methods.
     for m in c.methods:
-        _emit_method(out, m, cpp_qual, ns)
+        _emit_method(out, m, cpp_qual, ns, surface.js_binding_name(c, m))
 
     out.write('    ;\n\n')
+
+
+def _emit_value_methods(out: StringIO, c: BindClass, module: BindModule):
+    """A data class's methods as module functions taking the value first
+    (`M3VertexBuffer_getPositions(vb)`): the value is unpacked, the method
+    runs, and a non-const method with no result returns the updated value."""
+    from .emit_wasm_data import bulk
+    cp = next(cp for cp, bc in _DATA.data if bc is c)
+    tag, cpp_qual = _DATA.tag(cp), _DATA.cpp(c)
+    ns = module.cpp_namespace
+    for m in c.methods:
+        if any(p.has_default for p in m.params):
+            raise support.Unsupported(f'{m.location}: a defaulted parameter on a method '
+                                      f'of a data class (JS passes every argument)')
+        decls, pro, args, ok = ['const emscripten::val& __self'], [], [], not m.is_static
+        for i, p in enumerate(m.params):
+            ptag = _data_tag(p.type)
+            if ptag:
+                decls.append(f'const emscripten::val& __wl_{i}')
+                pro.append(f'{_cpp_type(p.type, ns)} {p.name}{{}}; '
+                           f'wl::from_js("{ptag}", __wl_{i}, {p.name});')
+            elif p.type.kind == TypeKind.STRING:
+                decls.append(f'const std::string& {p.name}')
+            elif p.type.kind in (TypeKind.PRIMITIVE, TypeKind.ENUM):
+                decls.append(f'{_cpp_type(p.type, ns)} {p.name}')
+            else:
+                ok = False
+            args.append(p.name)
+        ret = m.return_type
+        call = f'self.{m.cpp_name}({", ".join(args)})'
+        rtag = _data_tag(ret) if ret.cpp_text != 'void' else None
+        b = bulk(ret.element, _DATA) if ret.kind == TypeKind.VECTOR and ret.element else None
+        if ret.cpp_text == 'void':
+            result = (f'{call};\n            return '
+                      + ('emscripten::val::undefined()' if m.is_const
+                         else f'wl::to_js("{tag}", self)'))
+        elif rtag:
+            result = f'return wl::to_js("{rtag}", {call})'
+        elif b and ret.element.kind != TypeKind.ENUM and not ret.element.wrapper:
+            result = f'return wl::to_typed({call})'
+        elif ret.kind == TypeKind.ENUM:
+            result = f'return emscripten::val(static_cast<int32_t>({call}))'
+        elif ret.kind in (TypeKind.PRIMITIVE, TypeKind.STRING):
+            result = f'return emscripten::val({call})'
+        else:
+            ok = False
+        if not ok:
+            support.skip(module, 'embind', 'method', f'{c.cpp_qualifier}.{m.name}',
+                         'no by-value form for its parameter or return shape')
+            continue
+        name = surface.js_binding_name(c, m)
+        out.write(f'    function("{c.js_name}_{name}", optional_override([]({", ".join(decls)}) {{\n'
+                  f'            {cpp_qual} self{{}};\n'
+                  f'            wl::from_js("{tag}", __self, self);\n'
+                  + ''.join(f'            {x}\n' for x in pro)
+                  + f'            {result};\n        }}));\n')
 
 
 def _vector_js_name(v: TypeRef, prefix: str) -> str:
@@ -470,7 +663,19 @@ def _vector_js_name(v: TypeRef, prefix: str) -> str:
     return 'Vector' + js_name_for_type(v.element, prefix)
 
 
-def emit(module: BindModule) -> str:
+def emit(module: BindModule, by_value: bool = False) -> str:
+    """`by_value`: data classes cross as values (ModuleConfig.by_value)."""
+    global _DATA
+    if by_value:
+        from .emit_wasm_data import Data
+        _DATA = Data(module)
+    try:
+        return _emit(module)
+    finally:
+        _DATA = None
+
+
+def _emit(module: BindModule) -> str:
     ns = module.cpp_namespace
     buf = StringIO()
     buf.write(HEADER.format(module=module.name))
@@ -485,10 +690,22 @@ def emit(module: BindModule) -> str:
     # include it.
     if 'whiteout/interfaces.h' not in '\n'.join(module.headers):
         buf.write('#include <whiteout/interfaces.h>\n')
+    buf.write('\n#include "enum_marshal.h"\n')
+    if _DATA is not None:
+        buf.write(f'// Data classes cross by value: wire.h.\n#include "{module.name}_data.h"\n')
     buf.write('\n')
     buf.write(_HELPERS_BASE)
     buf.write(_HELPERS_END)
     buf.write('\n')
+    # Every enum crosses as its integer, so a flags word or a value this
+    # version does not name survives (enum_marshal.h).
+    skip_enums = set(module.skip_class_js_names)
+    marshalled = [e for e in module.enums if e.js_name not in skip_enums]
+    for e in marshalled:
+        buf.write(f'WHITEOUT_EMBIND_ENUM_AS_NUMBER('
+                  f'{_enum_qual(e.cpp_qualifier, e.cpp_namespace or ns)})\n')
+    if marshalled:
+        buf.write('\n')
     buf.write(f'EMSCRIPTEN_BINDINGS({module.embind_block}) {{\n')
     buf.write('    using namespace emscripten;\n\n')
 
@@ -510,9 +727,13 @@ def emit(module: BindModule) -> str:
         for e in enums:
             _emit_enum(buf, e, ns)
 
+    # Data classes are values (data/<module>.js), not registered classes.
+    data_keys = {cp.key for cp, _ in _DATA.data} if _DATA is not None else set()
+    skip_data = lambda c: c.js_name in skip or c.cpp_qualifier in data_keys  # noqa: E731
+
     # Value-object math types first (other classes may reference them by value).
-    value_classes = [c for c in module.classes if c.is_value_object and c.js_name not in skip]
-    other_classes = [c for c in module.classes if not c.is_value_object and c.js_name not in skip]
+    value_classes = [c for c in module.classes if c.is_value_object and not skip_data(c)]
+    other_classes = [c for c in module.classes if not c.is_value_object and not skip_data(c)]
     if value_classes:
         buf.write('    // ── Value-object types (plain JS objects) ────────────────────────────\n')
         for c in value_classes:
@@ -524,6 +745,14 @@ def emit(module: BindModule) -> str:
         for c in other_classes:
             _emit_class(buf, c, ns)
 
+    if _DATA is not None and any(c.methods for _cp, c in _DATA.data):
+        # (The data header registers `_wlDefault_` and `_wlEcho_` itself.)
+        buf.write('    // ── Data classes\' methods, as functions of a value ─────────────────\n')
+        for _cp, c in _DATA.data:
+            if c.methods:
+                _emit_value_methods(buf, c, module)
+        buf.write('\n')
+
     # Runtime registration of `std::optional<T>` for every T that appears
     # in an optional return. Without this, Embind throws "Cannot call X
     # due to unbound types: std::optional<…>" at call time. The
@@ -532,8 +761,10 @@ def emit(module: BindModule) -> str:
     optional_targets: list[str] = []
     seen_opt: set[str] = set()
     for c in module.classes:
+        if c.cpp_qualifier in data_keys:
+            continue
         for m in c.methods:
-            if m.return_type.kind != TypeKind.OPTIONAL:
+            if m.return_type.kind != TypeKind.OPTIONAL or _has_data(m.return_type):
                 continue
             elem = m.return_type.element
             elem_cpp = _cpp_type(elem, ns)
@@ -553,11 +784,18 @@ def emit(module: BindModule) -> str:
         seen = set(module.skip_vector_js_names)
         for v in sorted(module.vector_types, key=lambda x: x.cpp_text):
             js = _vector_js_name(v, module.js_prefix)
-            if js in seen:
+            if js in seen or _has_data(v):
                 continue
             seen.add(js)
             elem_cpp = _cpp_type(v.element, ns)
             info = _buffer_descriptor(v.element)
+            if is_scalar_array(v.element):
+                # The element crosses as a JS array of N numbers. Whoever
+                # registers the vector registers this too (skip_vector_js_names).
+                buf.write(f'    value_array<{elem_cpp}>("{js_name_for_type(v.element, module.js_prefix)}")')
+                for i in range(v.element.array_size):
+                    buf.write(f'\n        .element(emscripten::index<{i}>())')
+                buf.write(';\n')
             if info is None:
                 buf.write(f'    register_vector<{elem_cpp}>("{js}");\n')
             else:

@@ -21,8 +21,7 @@ namespace whiteout::utils {
 ///   utils::OsFileSystem fs("C:/Games/Warcraft III/Data");
 ///   auto data = fs.readFile("units/human/arthas/arthas.mdx");
 ///
-/// @bind methods, ctors=string, move_only, extends=whiteout::interfaces::VirtualPathFileSystem,
-/// java_package=whiteout.utils
+/// @bind methods, ctors=string, move_only, extends=whiteout::interfaces::VirtualPathFileSystem
 class OsFileSystem : public interfaces::VirtualPathFileSystem {
 public:
     /// Construct with a root directory. The path is stored as-is;
@@ -41,6 +40,7 @@ public:
     /// Read a file at `rootPath / path`. Returns an empty vector if not found.
     std::vector<u8> readFile(const std::string& path) const override;
 
+    /// @bind fails=false
     bool writeFile(const std::string& path, const std::vector<u8>& data) override;
 
     bool fileExists(const std::string& path) const override;

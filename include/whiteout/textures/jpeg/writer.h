@@ -39,6 +39,7 @@ namespace whiteout::textures::jpeg {
 /// @bind methods=buffer_only, js_name=JpegWriter
 class Writer : public textures::Writer {
 public:
+    /// @bind retains=pool
     explicit Writer(i32 quality = 75, interfaces::WorkerPool* pool = nullptr,
                     bool progressive = false);
     ~Writer();
@@ -47,7 +48,7 @@ public:
     Writer& operator=(const Writer&) = delete;
 
     /// Serialize the texture to a JPEG file on disk.
-    void write(const std::string& filePath, const Texture& texture) override;
+    bool write(const std::string& filePath, const Texture& texture) override;
 
     /// Serialize the texture to a JPEG byte buffer.
     std::vector<u8> write(const Texture& texture) override;

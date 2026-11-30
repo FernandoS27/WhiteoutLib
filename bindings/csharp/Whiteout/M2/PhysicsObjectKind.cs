@@ -4,17 +4,31 @@
 
 namespace Whiteout.M2;
 
-/// <summary>What a model's `PHYT` makes of it (`PHYS_FORMAT.md` §3.10).</summary>
+/// <summary>
+/// What a model's `PHYT` makes of it (`PHYS_FORMAT.md` §3.10).
+///
+/// A file with no PHYT reads as 0.
+/// </summary>
 public enum PhysicsObjectKind : int
 {
-    /// <summary>Ragdoll whose kinematic bodies follow the model, not their bones: items worn on a character. 0 and 1 take the same branch in the client.</summary>
+    /// <summary>
+    /// Ragdoll whose kinematic bodies follow the model, not their bones: items worn on a character. 0 and 1 take the same branch in the client.
+    /// </summary>
     AttachedRagdoll = 0,
-    /// <summary>Ragdoll whose kinematic bodies follow the model, not their bones: items worn on a character. 0 and 1 take the same branch in the client.</summary>
+    /// <summary>
+    /// Ragdoll whose kinematic bodies follow the model, not their bones: items worn on a character. 0 and 1 take the same branch in the client.
+    /// </summary>
     AttachedRagdollAlt = 1,
-    /// <summary>Vegetation phantom built from the model's bounds and pushed by units. Needs a PHYV, and builds no bodies.</summary>
+    /// <summary>
+    /// Vegetation phantom built from the model's bounds and pushed by units. Needs a PHYV, and builds no bodies.
+    /// </summary>
     VegetationPhantom = 2,
-    /// <summary>Ragdoll in the shared physics world.</summary>
+    /// <summary>
+    /// Ragdoll in the shared physics world.
+    /// </summary>
     Ragdoll = 3,
-    /// <summary>Ragdoll in a physics world of its own, solved with twelve position iterations rather than two.</summary>
+    /// <summary>
+    /// Ragdoll in a physics world of its own, solved with twelve position iterations rather than two.
+    /// </summary>
     PrivateWorldRagdoll = 4,
 }

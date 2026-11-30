@@ -59,15 +59,33 @@ const composed: number = whiteout.flags(
 );
 
 
-// ── 4. Vector containers expose the Embind iteration API ──────────────
+// ── 4. A model is a plain value: arrays of objects ────────────────────
 
 bone.geosetId = 0;
-const seqs = sequence as any;  // not actually a vector; just here to demo
-const model = new whiteout.mdx.Model();
+const model = whiteout.mdx.Model();
 model.modelName = "test";
-model.bones.push_back(bone);
-const len: number = model.bones.size();
-const first: mdx.Bone = model.bones.get(0);
+model.bones.push(bone);
+const len: number = model.bones.length;
+const first: mdx.Bone = model.bones[0];
+
+// Bytes out are a Uint8Array; any buffer goes in.
+const written: Uint8Array = whiteout.mdx.write(model);
+const reread: mdx.Model = whiteout.mdx.parse(written.buffer, { strict: true });
+
+
+// ── 4b. Failures throw; services are disposable ───────────────────────
+
+try {
+    whiteout.mdx.parse(new Uint8Array(4));
+} catch (e) {
+    if (e instanceof whiteout.ParseError) {
+        const issues: string[] = e.issues;
+    }
+}
+const parser: mdx.Parser = new whiteout.mdx.Parser();
+const parsed: mdx.Model = parser.parse(written);           // one name, overloads
+const fromDisk: mdx.Model = parser.parse("model.mdx");
+parser[Symbol.dispose]();
 
 
 // ── 5. Texture surface ────────────────────────────────────────────────
@@ -88,11 +106,11 @@ const m2Bone: any = new whiteout.m2.Bone();
 
 // ── 7. Track instantiations are typed ─────────────────────────────────
 
-const track = new whiteout.mdx.TrackQuaternion();
-track.isUsed   = true;
-track.keyCount = 2;
+const track: mdx.TrackQuaternion = whiteout.mdx.TrackQuaternion();
+track.isUsed    = true;
+track.keyCount  = 2n;                                   // 64-bit: a bigint
+track.keys      = new Float32Array([0, 0, 0, 1]);       // four per key
 const q: Quaternion = { x: 0, y: 0, z: 0, w: 1 };
-track.keys.push_back(q);
 
 
 // All the references above MUST type-check. If `tsc` fails, the public

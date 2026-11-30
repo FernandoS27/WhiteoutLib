@@ -52,52 +52,98 @@ public final class Parser implements AutoCloseable {
         this.owned = true;
     }
 
+    private boolean closed;
+
+    /** The native object; {@link IllegalStateException} once closed. */
+    MemorySegment live() {
+        if (closed) throw new IllegalStateException(getClass().getSimpleName() + " is closed");
+        return handle;
+    }
+
     @Override
-    public void close() {
-        if (!owned) return;
+    public synchronized void close() {
+        if (!owned || closed) return;
+        closed = true;
         if (handle != null && !handle.equals(MemorySegment.NULL)) {
             NativeCommon.invokeNative(Native.whiteout_m3_M3Parser_delete, handle);
         }
     }
 
     /**
-     * Parse an M3 file from disk @param filePath Path to the M3 file @return Parsed M3 model data @throws std::runtime_error If file cannot be opened or parsing fails in strict mode
-     *
-     * @param filePath String input.
+     * {@code Parser::parse}; throws
+     * {@link whiteout.common.WhiteoutException} when it fails.
      */
     public Model parse(String filePath) {
+        var __result = parse__raw(filePath);
+        if (lastParseFailed()) throw whiteout.common.WhiteoutException.failure(whiteout.common.WhiteoutException.Kind.PARSE, "M3Parser.parse", null, getIssues());
+        return __result;
+    }
+
+    /**
+     * Parse an M3 file from disk
+     * 
+     * @param filePath Path to the M3 file
+     * @return Parsed M3 model data
+     */
+    private Model parse__raw(String filePath) {
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment filePath_seg = filePath == null
                 ? MemorySegment.NULL
                 : arena.allocateFrom(filePath, StandardCharsets.UTF_8);
-            MemorySegment __h = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_m3_M3Parser_parse, handle, filePath_seg);
-            return new Model(__h, true);
+            return Model.fromOwned((MemorySegment) NativeCommon.invokeNative(Native.whiteout_m3_M3Parser_parse, live(), filePath_seg));
         }
     }
 
+    /** As {@link #parse}, with a {@link java.nio.file.Path}. */
+    public Model parse(java.nio.file.Path filePath) {
+        return parse(filePath.toString());
+    }
+
     /**
-     * Parse an M3 file from memory buffer @param buffer Memory buffer containing M3 data @return Parsed M3 model data @throws std::runtime_error If parsing fails in strict mode
-     *
-     * @param buffer byte[] input.
+     * {@code Parser::parse}; throws
+     * {@link whiteout.common.WhiteoutException} when it fails.
      */
     public Model parse(byte[] buffer) {
+        var __result = parse__raw(buffer);
+        if (lastParseFailed()) throw whiteout.common.WhiteoutException.failure(whiteout.common.WhiteoutException.Kind.PARSE, "M3Parser.parse", null, getIssues());
+        return __result;
+    }
+
+    /**
+     * Parse an M3 file from memory buffer
+     * 
+     * @param buffer Memory buffer containing M3 data
+     * @return Parsed M3 model data
+     */
+    private Model parse__raw(byte[] buffer) {
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment buffer_seg = arena.allocate(buffer.length * 1L);
             MemorySegment.copy(buffer, 0, buffer_seg, ValueLayout.JAVA_BYTE, 0, buffer.length);
-            MemorySegment __h = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_m3_M3Parser_parse_buffer, handle, buffer_seg, (long) buffer.length);
-            return new Model(__h, true);
+            return Model.fromOwned((MemorySegment) NativeCommon.invokeNative(Native.whiteout_m3_M3Parser_parse_buffer, live(), buffer_seg, (long) buffer.length));
         }
     }
 
     /**
-     * Check if parsing encountered any issues @return True if there were warnings or recoverable errors
+     * Check if parsing encountered any issues
+     * 
+     * @return True if there were warnings or recoverable errors
      */
     public boolean hasIssues() {
-        return ((int) NativeCommon.invokeNative(Native.whiteout_m3_M3Parser_hasIssues, handle)) != 0;
+        return ((int) NativeCommon.invokeNative(Native.whiteout_m3_M3Parser_hasIssues, live())) != 0;
     }
 
     /**
-     * Get list of issues encountered during parsing @return Vector of issue description strings
+     * Whether the last parse produced no usable model: the data could not be read or is not an M3 file (`MD34` or `MD33`). Issues alone are warnings; this is the failure.
+     * @return boolean result.
+     */
+    public boolean lastParseFailed() {
+        return ((int) NativeCommon.invokeNative(Native.whiteout_m3_M3Parser_lastParseFailed, live())) != 0;
+    }
+
+    /**
+     * Get list of issues encountered during parsing
+     * 
+     * @return Vector of issue description strings
      * @return the strings, materialised in one native call.
      */
     public java.util.List<String> getIssues() {

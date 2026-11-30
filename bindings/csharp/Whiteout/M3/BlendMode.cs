@@ -4,19 +4,33 @@
 
 namespace Whiteout.M3;
 
-/// <summary>Blend mode for materials (MAT_.blendMode, VOL_.blendMode)</summary>
+/// <summary>
+/// Blend mode for materials (MAT_.blendMode, VOL_.blendMode)
+/// </summary>
 public enum BlendMode : int
 {
-    /// <summary>Fully opaque</summary>
+    /// <summary>
+    /// Fully opaque
+    /// </summary>
     Opaque = 0,
-    /// <summary>Standard alpha blending</summary>
+    /// <summary>
+    /// Standard alpha blending
+    /// </summary>
     AlphaBlend = 1,
-    /// <summary>Additive blending</summary>
+    /// <summary>
+    /// Additive blending
+    /// </summary>
     Add = 2,
-    /// <summary>Alpha-modulated additive</summary>
+    /// <summary>
+    /// Alpha-modulated additive
+    /// </summary>
     AlphaAdd = 3,
-    /// <summary>Multiplicative blending</summary>
+    /// <summary>
+    /// Multiplicative blending
+    /// </summary>
     Mod = 4,
-    /// <summary>Double multiplicative</summary>
+    /// <summary>
+    /// Double multiplicative
+    /// </summary>
     Mod2x = 5,
 }

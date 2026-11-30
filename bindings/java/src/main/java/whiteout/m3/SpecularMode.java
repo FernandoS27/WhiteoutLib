@@ -5,16 +5,44 @@ package whiteout.m3;
 /**
  * Specular mode (MAT_.specularMode)
  */
-public enum SpecularMode {
+public final class SpecularMode {
     /** Use RGB channels for specularity */
-    RGB(0),
+    public static final SpecularMode RGB = new SpecularMode(0);
     /** Use alpha channel only */
-    AlphaOnly(1);
+    public static final SpecularMode AlphaOnly = new SpecularMode(1);
 
+    private static final SpecularMode[] NAMED = { RGB, AlphaOnly };
+    private static final String[] NAMES = { "RGB", "AlphaOnly" };
+
+    /** The value as C++ stores it. An open enum keeps any value. */
     public final int value;
-    SpecularMode(int v) { this.value = v; }
+
+    private SpecularMode(int v) { this.value = v; }
+
+    /** The named constant for {@code v}, or a value of its own when no constant names it. */
     public static SpecularMode fromInt(int v) {
-        for (var e : values()) if (e.value == v) return e;
-        throw new IllegalArgumentException("unknown SpecularMode: " + v);
+        for (SpecularMode c : NAMED) if (c.value == v) return c;
+        return new SpecularMode(v);
+    }
+
+    /** The named constants. */
+    public static java.util.List<SpecularMode> values() { return java.util.List.of(NAMED); }
+
+    /** The constant's name, or null for a value no constant names. */
+    public String name() {
+        for (int i = 0; i < NAMED.length; ++i) if (NAMED[i].value == value) return NAMES[i];
+        return null;
+    }
+
+    @Override
+    public boolean equals(Object o) { return o instanceof SpecularMode other && other.value == value; }
+
+    @Override
+    public int hashCode() { return Integer.hashCode(value); }
+
+    @Override
+    public String toString() {
+        String n = name();
+        return n != null ? n : "SpecularMode(" + value + ")";
     }
 }

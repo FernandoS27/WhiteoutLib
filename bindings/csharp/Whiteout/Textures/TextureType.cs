@@ -4,17 +4,29 @@
 
 namespace Whiteout.Textures;
 
-/// <summary>Dimensionality / topology of a texture resource.</summary>
+/// <summary>
+/// Dimensionality / topology of a texture resource.
+/// </summary>
 public enum TextureType : int
 {
-    /// <summary>Standard 2D image (1 layer).</summary>
+    /// <summary>
+    /// Standard 2D image (1 layer).
+    /// </summary>
     Texture2D = 0,
-    /// <summary>Volume texture (depth &gt; 1, depth halves each mip).</summary>
+    /// <summary>
+    /// Volume texture (depth &gt; 1, depth halves each mip).
+    /// </summary>
     Texture3D = 1,
-    /// <summary>Cube map (6 square layers, one per face).</summary>
+    /// <summary>
+    /// Cube map (6 square layers, one per face).
+    /// </summary>
     TextureCube = 2,
-    /// <summary>Array of 2D images (arraySize layers).</summary>
+    /// <summary>
+    /// Array of 2D images (arraySize layers).
+    /// </summary>
     Texture2DArray = 3,
-    /// <summary>Array of cube maps (6 × arraySize layers).</summary>
+    /// <summary>
+    /// Array of cube maps (6 × arraySize layers).
+    /// </summary>
     TextureCubeArray = 4,
 }

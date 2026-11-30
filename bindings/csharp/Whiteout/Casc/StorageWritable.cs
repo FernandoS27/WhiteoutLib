@@ -8,9 +8,17 @@ using Whiteout.Casc.Internal;
 
 namespace Whiteout.Casc;
 
-/// <summary>Writable CASC storage (read + write + save)</summary>
+/// <summary>
+/// Writable CASC storage (read + write + save)
+///
+/// Inherits all read operations from Storage. Adds write overlay and persist-to-disk support.
+///
+/// Only local-backed storages can be writable (CDN is read-only).
+/// </summary>
 public sealed class StorageWritable : WhiteoutHandle
 {
+    internal readonly System.Collections.Generic.List<object> Retained = new();
+
     internal StorageWritable(IntPtr handle, bool owned = true) : base(handle, owned) { }
 
     protected override bool ReleaseHandle()
@@ -19,58 +27,168 @@ public sealed class StorageWritable : WhiteoutHandle
         return true;
     }
 
-    /// <summary>Create a new empty storage in memory.</summary>
-    public static StorageWritable Create(CreateOptions opts, Whiteout.Host.WorkerPool pool)
+    /// <summary>
+    /// </summary>
+    /// <exception cref="global::Whiteout.WhiteoutException">When the call fails.</exception>
+    public static StorageWritable Open(string basePath)
     {
-        var __h = NativeMethods.whiteout_casc_CascStorageWritable_create(opts.DangerousGet(), pool.DangerousGet());
-        return new StorageWritable(__h);
+        var __result = Open__Raw(basePath);
+        return __result ?? throw global::Whiteout.WhiteoutException.Failure("open", "StorageWritable.Open", global::Whiteout.Common.NativeCommon.TakeReason(), null);
+    }
+
+    private static StorageWritable? Open__Raw(string basePath)
+    {
+        var __h = NativeMethods.whiteout_casc_CascStorageWritable_open(basePath);
+        return __h == IntPtr.Zero ? null : new StorageWritable(__h);
     }
 
 
-    /// <summary>Reserve a file-data-ID for a named asset.</summary>
-    public uint? ReserveFileId(string name)
+    /// <summary>
+    /// Create a new empty storage in memory.
+    ///
+    /// No file is written to disk until save() is called.
+    /// </summary>
+    /// <param name="opts">Creation options (product name, version, root format).</param>
+    /// <param name="pool">Optional WorkerPool for parallel I/O.</param>
+    /// <returns>A valid empty StorageWritable ready for writeFile() calls.</returns>
+    public static StorageWritable Create(CreateOptions? opts = null, Whiteout.Host.WorkerPool? pool = null)
+    {
+        var __opts = (opts ?? new CreateOptions()).ToNative();
+        try
+        {
+            var __h = NativeMethods.whiteout_casc_CascStorageWritable_create(__opts, pool?.DangerousGet() ?? IntPtr.Zero);
+            var __r = new StorageWritable(__h);
+            if (pool is not null) __r.Retained.Add(pool);
+            return __r;
+        }
+        finally
+        {
+            global::Whiteout.Casc.CreateOptions.FreeNative(__opts);
+        }
+    }
+
+
+    /// <summary>
+    /// Reserve a file-data-ID for a named asset.
+    ///
+    /// Allocates the next available file-data-ID and associates it with <c>name</c>.  The interpretation of <c>name</c> depends on the root format:
+    ///
+    /// - **WoW / WoWTvfs**: <c>name</c> is a full CASC path (e.g. `"Base\\creatures\\beast\\beast.m2"`). - **Diablo 3 / Diablo 4 / TVFS**: <c>name</c> is `"asset_name.ext"`, where the extension determines the SNO group.  A CoreTOC entry is created automatically.
+    ///
+    /// Returns <c>null</c> if the name already exists in the root or in a previous reservation.
+    ///
+    /// Example:
+    /// auto id = storage.reserveFileId("my_beast.app"); if (id) storage.writeFile(*id, data);
+    /// </summary>
+    /// <exception cref="global::Whiteout.WhiteoutException">When the call fails.</exception>
+    public uint ReserveFileId(string name)
+    {
+        var __result = ReserveFileId__Raw(name);
+        return __result ?? throw global::Whiteout.WhiteoutException.Failure("", "StorageWritable.ReserveFileId", null, null);
+    }
+
+    private uint? ReserveFileId__Raw(string name)
     {
         return NativeMethods.whiteout_casc_CascStorageWritable_reserveFileId(DangerousGet(), name, out var __v) != 0 ? __v : null;
     }
 
 
-    /// <summary>Write a file by path.</summary>
-    public bool WriteFile(string path, ReadOnlySpan<byte> data, WriteOptions opts)
+    /// <summary>
+    /// Write a file by path.
+    ///
+    /// Data is stored in an in-memory overlay until save() is called.
+    /// </summary>
+    /// <param name="path">CASC path for the new or updated file.</param>
+    /// <param name="data">File contents.</param>
+    /// <param name="opts">Write options (locale, content flags, compression).</param>
+    /// <returns>True on success.</returns>
+    /// <exception cref="global::Whiteout.WhiteoutException">When the call fails.</exception>
+    public void WriteFile(string path, ReadOnlySpan<byte> data, WriteOptions? opts = null)
     {
-        return NativeMethods.whiteout_casc_CascStorageWritable_writeFile(DangerousGet(), path, data, (nuint)data.Length, opts.DangerousGet()) != 0;
+        var __result = WriteFile__Raw(path, data, opts);
+        if (!__result) throw global::Whiteout.WhiteoutException.Failure("write", "StorageWritable.WriteFile", null, null);
+    }
+
+    private bool WriteFile__Raw(string path, ReadOnlySpan<byte> data, WriteOptions? opts = null)
+    {
+        var __opts = (opts ?? new WriteOptions()).ToNative();
+        try
+        {
+            return NativeMethods.whiteout_casc_CascStorageWritable_writeFile(DangerousGet(), path, data, (nuint)data.Length, __opts) != 0;
+        }
+        finally
+        {
+            global::Whiteout.Casc.WriteOptions.FreeNative(__opts);
+        }
     }
 
 
-    /// <summary>@overload Write a file by FileDataId.</summary>
-    public bool WriteFileFileIdDataOptsHint(int fileId, ReadOnlySpan<byte> data, WriteOptions opts, FileIdHint hint)
+    /// <summary>
+    /// </summary>
+    /// <exception cref="global::Whiteout.WhiteoutException">When the call fails.</exception>
+    public void WriteFile(int fileId, ReadOnlySpan<byte> data, WriteOptions? opts = null, FileIdHint hint = FileIdHint.None)
     {
-        return NativeMethods.whiteout_casc_CascStorageWritable_writeFile_fileId_data_opts_hint(DangerousGet(), fileId, data, (nuint)data.Length, opts.DangerousGet(), (int)hint) != 0;
+        var __result = WriteFile__Raw(fileId, data, opts, hint);
+        if (!__result) throw global::Whiteout.WhiteoutException.Failure("write", "StorageWritable.WriteFile", null, null);
+    }
+
+    private bool WriteFile__Raw(int fileId, ReadOnlySpan<byte> data, WriteOptions? opts = null, FileIdHint hint = FileIdHint.None)
+    {
+        var __opts = (opts ?? new WriteOptions()).ToNative();
+        try
+        {
+            return NativeMethods.whiteout_casc_CascStorageWritable_writeFile_fileId_data_opts_hint(DangerousGet(), fileId, data, (nuint)data.Length, __opts, (int)hint) != 0;
+        }
+        finally
+        {
+            global::Whiteout.Casc.WriteOptions.FreeNative(__opts);
+        }
     }
 
 
-    /// <summary>Mark a file for deletion (effective on next save).</summary>
+    /// <summary>
+    /// Mark a file for deletion (effective on next save).
+    /// </summary>
     public bool DeleteFile(string path)
     {
         return NativeMethods.whiteout_casc_CascStorageWritable_deleteFile(DangerousGet(), path) != 0;
     }
 
 
-    /// <summary>@overload</summary>
-    public bool DeleteFileFileIdHint(int fileId, FileIdHint hint)
+    /// <summary>
+    /// </summary>
+    public bool DeleteFile(int fileId, FileIdHint hint = FileIdHint.None)
     {
         return NativeMethods.whiteout_casc_CascStorageWritable_deleteFile_fileId_hint(DangerousGet(), fileId, (int)hint) != 0;
     }
 
 
-    /// <summary>Persist all pending changes to disk (writes to the original location).</summary>
-    public bool Save()
+    /// <summary>
+    /// Persist all pending changes to disk (writes to the original location).
+    /// </summary>
+    /// <exception cref="global::Whiteout.WhiteoutException">When the call fails.</exception>
+    public void Save()
+    {
+        var __result = Save__Raw();
+        if (!__result) throw global::Whiteout.WhiteoutException.Failure("write", "StorageWritable.Save", null, null);
+    }
+
+    private bool Save__Raw()
     {
         return NativeMethods.whiteout_casc_CascStorageWritable_save(DangerousGet()) != 0;
     }
 
 
-    /// <summary>@overload Persist to a specific output path.</summary>
-    public bool SavePath(string path)
+    /// <summary>
+    /// </summary>
+    /// <exception cref="global::Whiteout.WhiteoutException">When the call fails.</exception>
+    public void Save(string path)
+    {
+        var __result = Save__Raw(path);
+        if (!__result) throw global::Whiteout.WhiteoutException.Failure("write", "StorageWritable.Save", null, null);
+    }
+
+    private bool Save__Raw(string path)
     {
         return NativeMethods.whiteout_casc_CascStorageWritable_save_path(DangerousGet(), path) != 0;
     }

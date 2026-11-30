@@ -24,19 +24,25 @@
 #include <whiteout/utils/vertex_buffer.h>
 #include <whiteout/interfaces.h>
 
+PYBIND11_MAKE_OPAQUE(std::vector<std::array<whiteout::f32, 4>>);
+PYBIND11_MAKE_OPAQUE(std::vector<std::array<whiteout::u32, 4>>);
 PYBIND11_MAKE_OPAQUE(std::vector<whiteout::u8>);
 PYBIND11_MAKE_OPAQUE(std::vector<whiteout::Vector2f>);
 PYBIND11_MAKE_OPAQUE(std::vector<whiteout::Vector3f>);
 PYBIND11_MAKE_OPAQUE(std::vector<whiteout::Vector4f>);
-PYBIND11_MAKE_OPAQUE(std::vector<whiteout::utils::VertexBuffer::Attribute>);
 PYBIND11_MAKE_OPAQUE(std::vector<std::string>);
 
 #include <pybind11/stl.h>
 #include <pybind11/stl_bind.h>
 #include <pybind11/operators.h>
 #include <pybind11/numpy.h>
+#include <pybind11/native_enum.h>
+
+#include "scalar_casters.h"
 
 namespace py = pybind11;
+
+#include "utils_data.h"
 
 void bind_utils(py::module_& m) {
     py::enum_<whiteout::utils::AttributeClass>(m, "AttributeClass")
@@ -66,25 +72,7 @@ void bind_utils(py::module_& m) {
         .value("INT32", whiteout::utils::AttributeEncoding::Int32)
     ;
 
-    py::class_<whiteout::utils::VertexBuffer::Attribute>(m, "VertexBufferAttribute")
-        .def(py::init<>())
-        .def(py::init([](whiteout::utils::AttributeClass attr_class, whiteout::utils::AttributeEncoding encoding, whiteout::u64 component_count, whiteout::u64 offset) {
-            return whiteout::utils::VertexBuffer::Attribute{attr_class, encoding, component_count, offset};
-        }), py::arg("attr_class") = whiteout::utils::VertexBuffer::Attribute{}.attr_class, py::arg("encoding") = whiteout::utils::VertexBuffer::Attribute{}.encoding, py::arg("component_count") = whiteout::utils::VertexBuffer::Attribute{}.component_count, py::arg("offset") = whiteout::utils::VertexBuffer::Attribute{}.offset)
-        .def("__repr__", [](const whiteout::utils::VertexBuffer::Attribute& self) {
-            std::ostringstream oss;
-            oss << "VertexBufferAttribute(";
-            oss << "attr_class=" << static_cast<int>(self.attr_class) << ", ";
-            oss << "encoding=" << static_cast<int>(self.encoding) << ", ";
-            oss << "component_count=" << self.component_count << ", ";
-            oss << "offset=" << self.offset << ")";
-            return oss.str();
-        })
-        .def_readwrite("attr_class", &whiteout::utils::VertexBuffer::Attribute::attr_class)
-        .def_readwrite("encoding", &whiteout::utils::VertexBuffer::Attribute::encoding)
-        .def_readwrite("component_count", &whiteout::utils::VertexBuffer::Attribute::component_count)
-        .def_readwrite("offset", &whiteout::utils::VertexBuffer::Attribute::offset)
-    ;
+    wl_py::define_utils(m);
 
     py::class_<whiteout::utils::VertexBuffer>(m, "VertexBuffer")
         .def(py::init<>())
@@ -99,10 +87,20 @@ void bind_utils(py::module_& m) {
         .def("get_normals", &whiteout::utils::VertexBuffer::getNormals, R"doc(Extract vertex normals (3 x i8 at offset 20, divided by 127.0))doc")
         .def("get_tangents", &whiteout::utils::VertexBuffer::getTangents, R"doc(Extract tangent vectors (3 x i8 + sign byte at end of vertex))doc")
         .def("get_u_vs", py::overload_cast<size_t>(&whiteout::utils::VertexBuffer::getUVs, py::const_), py::arg("which"), R"doc(Extract UV coordinates for a layer, decoded by the attribute's encoding: float and normalized encodings give the coordinate itself, and a raw integer one is StarCraft II's i16 fixed point (divided by 2048.0), which is the buffer this reader was first written for.)doc")
-        .def("get_u_vs", py::overload_cast<size_t, whiteout::f32, whiteout::f32>(&whiteout::utils::VertexBuffer::getUVs, py::const_), py::arg("which"), py::arg("uvMultiply"), py::arg("uvOffset"), R"doc(Extract UV coordinates using region-level scale/offset (REGN v5+) @param which UV layer index (0-based) @param uvMultiply UV scale factor (default 16.0 in REGN v5+) @param uvOffset UV offset (default 0.0 in REGN v5+) @return Vector of UV coordinates: float_uv = i16_uv * uvMultiply + uvOffset)doc")
+        .def("get_u_vs", py::overload_cast<size_t, whiteout::f32, whiteout::f32>(&whiteout::utils::VertexBuffer::getUVs, py::const_), py::arg("which"), py::arg("uv_multiply"), py::arg("uv_offset"), R"doc(Extract UV coordinates using region-level scale/offset (REGN v5+)
+
+Args:
+    which: UV layer index (0-based)
+    uvMultiply: UV scale factor (default 16.0 in REGN v5+)
+    uvOffset: UV offset (default 0.0 in REGN v5+)
+
+Returns:
+    Vector of UV coordinates: float_uv = i16_uv * uvMultiply + uvOffset)doc")
         .def("get_colors", py::overload_cast<>(&whiteout::utils::VertexBuffer::getColors, py::const_))
-        .def("get_colors", py::overload_cast<size_t>(&whiteout::utils::VertexBuffer::getColors, py::const_), py::arg("which"), R"doc(The @p which'th colour layer. Diablo III authors two — a tint and a baked occlusion mask — and reading only the first drops the second.)doc")
+        .def("get_colors", py::overload_cast<size_t>(&whiteout::utils::VertexBuffer::getColors, py::const_), py::arg("which"), R"doc(The ``which``'th colour layer. Diablo III authors two — a tint and a baked occlusion mask — and reading only the first drops the second.)doc")
         .def("get_binormals", &whiteout::utils::VertexBuffer::getBinormals, R"doc(The binormal layer, when the buffer declares one. Its own attribute rather than a sign bit on the tangent: D3 authors both vectors, and reconstructing one from the other assumes an orthonormal frame that content does not promise.)doc")
+        .def("get_bone_indices", &whiteout::utils::VertexBuffer::getBoneIndices, R"doc(Extract bone indices (4 x u8 at offset 16, region-local))doc")
+        .def("get_bone_weights", &whiteout::utils::VertexBuffer::getBoneWeights, R"doc(Extract bone weights (4 x u8 at offset 12, divide by 255.0))doc")
     ;
 
     py::class_<whiteout::utils::VertexBufferBuilder>(m, "VertexBufferBuilder")
@@ -123,9 +121,13 @@ void bind_utils(py::module_& m) {
                     static_cast<std::size_t>(__buf_0.size));
                 self.declareIntAttribute(data, components, attr_class, encoding, align);
             }, py::arg("data"), py::arg("components"), py::arg("attr_class"), py::arg("encoding"), py::arg("align") = size_t{}, R"doc(Non-template integer-attribute entry point — accepts an already- flattened `u32` array. Smaller integer types (u8/u16/i8/i16/i32) are upcast at the call site. `std::span` keeps the boundary zero-copy.)doc")
-        .def("build", &whiteout::utils::VertexBufferBuilder::build, py::arg("pool") = nullptr, R"doc(Build the interleaved vertex buffer from all declared attributes. @param pool  Optional WorkerPool for parallel encoding. When non-null and the vertex count is large enough, the vertex encoding loop is split into cache-friendly chunks across workers.)doc")
+        .def("build", &whiteout::utils::VertexBufferBuilder::build, py::arg("pool") = nullptr, R"doc(Build the interleaved vertex buffer from all declared attributes.
+
+Args:
+    pool: Optional WorkerPool for parallel encoding. When non-null and the vertex count is large enough, the vertex encoding loop is split into cache-friendly chunks across workers.)doc")
     ;
 
-    py::bind_vector<std::vector<whiteout::utils::VertexBuffer::Attribute>>(m, "VectorUtilsVertexBufferAttribute");
+    py::bind_vector<std::vector<std::array<whiteout::f32, 4>>>(m, "VectorArrayF32x4");
+    py::bind_vector<std::vector<std::array<whiteout::u32, 4>>>(m, "VectorArrayU32x4");
 
 }

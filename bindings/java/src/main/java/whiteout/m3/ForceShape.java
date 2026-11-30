@@ -5,22 +5,50 @@ package whiteout.m3;
 /**
  * Influence volume shape for a force (FOR_)
  */
-public enum ForceShape {
+public final class ForceShape {
     /** Spherical influence volume */
-    Sphere(0),
+    public static final ForceShape Sphere = new ForceShape(0);
     /** Cylindrical influence volume */
-    Cylinder(1),
+    public static final ForceShape Cylinder = new ForceShape(1);
     /** Box influence volume */
-    Box(2),
+    public static final ForceShape Box = new ForceShape(2);
     /** Hemispherical influence volume */
-    Hemisphere(3),
+    public static final ForceShape Hemisphere = new ForceShape(3);
     /** Conical influence volume */
-    Cone(4);
+    public static final ForceShape Cone = new ForceShape(4);
 
+    private static final ForceShape[] NAMED = { Sphere, Cylinder, Box, Hemisphere, Cone };
+    private static final String[] NAMES = { "Sphere", "Cylinder", "Box", "Hemisphere", "Cone" };
+
+    /** The value as C++ stores it. An open enum keeps any value. */
     public final int value;
-    ForceShape(int v) { this.value = v; }
+
+    private ForceShape(int v) { this.value = v; }
+
+    /** The named constant for {@code v}, or a value of its own when no constant names it. */
     public static ForceShape fromInt(int v) {
-        for (var e : values()) if (e.value == v) return e;
-        throw new IllegalArgumentException("unknown ForceShape: " + v);
+        for (ForceShape c : NAMED) if (c.value == v) return c;
+        return new ForceShape(v);
+    }
+
+    /** The named constants. */
+    public static java.util.List<ForceShape> values() { return java.util.List.of(NAMED); }
+
+    /** The constant's name, or null for a value no constant names. */
+    public String name() {
+        for (int i = 0; i < NAMED.length; ++i) if (NAMED[i].value == value) return NAMES[i];
+        return null;
+    }
+
+    @Override
+    public boolean equals(Object o) { return o instanceof ForceShape other && other.value == value; }
+
+    @Override
+    public int hashCode() { return Integer.hashCode(value); }
+
+    @Override
+    public String toString() {
+        String n = name();
+        return n != null ? n : "ForceShape(" + value + ")";
     }
 }

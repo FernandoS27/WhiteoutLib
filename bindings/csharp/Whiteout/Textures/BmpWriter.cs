@@ -8,7 +8,9 @@ using Whiteout.Textures.Internal;
 
 namespace Whiteout.Textures;
 
-/// <summary>Encodes a Texture into BMP format.</summary>
+/// <summary>
+/// Encodes a Texture into BMP format.
+/// </summary>
 public sealed class BmpWriter : WhiteoutHandle
 {
     public BmpWriter() : base(NativeMethods.whiteout_textures_BmpWriter_new()) { }
@@ -21,14 +23,17 @@ public sealed class BmpWriter : WhiteoutHandle
         return true;
     }
 
-    /// <summary>@return true if the last write produced any issues.</summary>
+    /// <summary>
+    /// </summary>
     public bool HasIssues
     {
         get => NativeMethods.whiteout_textures_BmpWriter_hasIssues(DangerousGet()) != 0;
     }
 
 
-    /// <summary>Serialize the texture to a BMP byte buffer.</summary>
+    /// <summary>
+    /// Serialize the texture to a BMP byte buffer.
+    /// </summary>
     public byte[] Write(Texture texture)
     {
         var __b = NativeMethods.whiteout_textures_BmpWriter_write(DangerousGet(), texture.DangerousGet());
@@ -36,7 +41,8 @@ public sealed class BmpWriter : WhiteoutHandle
     }
 
 
-    /// <summary>@return accumulated issues from the last write call.</summary>
+    /// <summary>
+    /// </summary>
     public IReadOnlyList<string> Issues =>
         new NativeListView<string>(
             DangerousGet(),

@@ -5,52 +5,80 @@ package whiteout.textures;
 /**
  * Semantic role of a texture in a material.
  */
-public enum TextureKind {
+public final class TextureKind {
     /** Unknown or application-specific usage. */
-    Other(0),
+    public static final TextureKind Other = new TextureKind(0);
     /** Diffuse / base colour (legacy). */
-    Diffuse(1),
+    public static final TextureKind Diffuse = new TextureKind(1);
     /** Tangent-space normal map. */
-    Normal(2),
+    public static final TextureKind Normal = new TextureKind(2);
     /** Specular intensity / colour. */
-    Specular(3),
+    public static final TextureKind Specular = new TextureKind(3);
     /** ORM packed texture (R=AO, G=Roughness, B=Metalness, A=Unused). */
-    ORM(4),
+    public static final TextureKind ORM = new TextureKind(4);
     /** PBR base colour (albedo). */
-    Albedo(5),
+    public static final TextureKind Albedo = new TextureKind(5);
     /** Roughness (single channel). */
-    Roughness(6),
+    public static final TextureKind Roughness = new TextureKind(6);
     /** Metalness (single channel). */
-    Metalness(7),
+    public static final TextureKind Metalness = new TextureKind(7);
     /** Ambient occlusion (single channel). */
-    AmbientOcclusion(8),
+    public static final TextureKind AmbientOcclusion = new TextureKind(8);
     /** Gloss / smoothness (single channel). */
-    Gloss(9),
+    public static final TextureKind Gloss = new TextureKind(9);
     /** Emissive colour / intensity. */
-    Emissive(10),
+    public static final TextureKind Emissive = new TextureKind(10);
     /** Opacity / alpha mask (single channel, linear). */
-    AlphaMask(11),
+    public static final TextureKind AlphaMask = new TextureKind(11);
     /** Hard binary mask (0 or 1); alpha-coverage-preserving filter. */
-    BinaryMask(12),
+    public static final TextureKind BinaryMask = new TextureKind(12);
     /** Smooth transparency mask; alpha-coverage-preserving, continuous values. */
-    TransparencyMask(13),
+    public static final TextureKind TransparencyMask = new TextureKind(13);
     /** Blend weight mask; alpha-coverage-preserving with soft transitions. */
-    BlendMask(14),
+    public static final TextureKind BlendMask = new TextureKind(14);
     /** Lightmap or baked light contribution (HDR colour). */
-    Lightmap(15),
+    public static final TextureKind Lightmap = new TextureKind(15);
     /** Environment / reflection map (equirectangular, GGX prefiltered). */
-    EnvironmentPBR(16),
+    public static final TextureKind EnvironmentPBR = new TextureKind(16);
     /** Environment map (equirectangular, spherical Kaiser-filtered). */
-    EnvironmentLegacy(17),
+    public static final TextureKind EnvironmentLegacy = new TextureKind(17);
     /** Packed multi-channel texture where each channel carries a distinct semantic role.  Use setChannelKind() / channelKind() to assign and query the per-channel kinds.  generateMipmaps() will apply a kind-appropriate filter to every channel independently. */
-    Multikind(18),
+    public static final TextureKind Multikind = new TextureKind(18);
     /** Channel is not used and carries no semantic meaning.  Only valid as a per-channel kind on a Multikind texture (set via setChannelKind()). generateMipmaps() applies a plain box filter to Unused channels. */
-    Unused(19);
+    public static final TextureKind Unused = new TextureKind(19);
 
+    private static final TextureKind[] NAMED = { Other, Diffuse, Normal, Specular, ORM, Albedo, Roughness, Metalness, AmbientOcclusion, Gloss, Emissive, AlphaMask, BinaryMask, TransparencyMask, BlendMask, Lightmap, EnvironmentPBR, EnvironmentLegacy, Multikind, Unused };
+    private static final String[] NAMES = { "Other", "Diffuse", "Normal", "Specular", "ORM", "Albedo", "Roughness", "Metalness", "AmbientOcclusion", "Gloss", "Emissive", "AlphaMask", "BinaryMask", "TransparencyMask", "BlendMask", "Lightmap", "EnvironmentPBR", "EnvironmentLegacy", "Multikind", "Unused" };
+
+    /** The value as C++ stores it. An open enum keeps any value. */
     public final int value;
-    TextureKind(int v) { this.value = v; }
+
+    private TextureKind(int v) { this.value = v; }
+
+    /** The named constant for {@code v}, or a value of its own when no constant names it. */
     public static TextureKind fromInt(int v) {
-        for (var e : values()) if (e.value == v) return e;
-        throw new IllegalArgumentException("unknown TextureKind: " + v);
+        for (TextureKind c : NAMED) if (c.value == v) return c;
+        return new TextureKind(v);
+    }
+
+    /** The named constants. */
+    public static java.util.List<TextureKind> values() { return java.util.List.of(NAMED); }
+
+    /** The constant's name, or null for a value no constant names. */
+    public String name() {
+        for (int i = 0; i < NAMED.length; ++i) if (NAMED[i].value == value) return NAMES[i];
+        return null;
+    }
+
+    @Override
+    public boolean equals(Object o) { return o instanceof TextureKind other && other.value == value; }
+
+    @Override
+    public int hashCode() { return Integer.hashCode(value); }
+
+    @Override
+    public String toString() {
+        String n = name();
+        return n != null ? n : "TextureKind(" + value + ")";
     }
 }

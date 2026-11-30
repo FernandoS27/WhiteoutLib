@@ -4,60 +4,115 @@
 
 namespace Whiteout.Mdx;
 
-/// <summary>Flags controlling node behavior and rendering</summary>
+/// <summary>
+/// Flags controlling node behavior and rendering
+/// </summary>
+[System.Flags]
 public enum NodeFlag : int
 {
     None = 0,
-    /// <summary>Don't inherit parent translation</summary>
+    /// <summary>
+    /// Don't inherit parent translation
+    /// </summary>
     DontInheritTranslation = 1,
-    /// <summary>Don't inherit parent scaling</summary>
+    /// <summary>
+    /// Don't inherit parent scaling
+    /// </summary>
     DontInheritScaling = 2,
-    /// <summary>Don't inherit parent rotation</summary>
+    /// <summary>
+    /// Don't inherit parent rotation
+    /// </summary>
     DontInheritRotation = 4,
-    /// <summary>Always face camera</summary>
+    /// <summary>
+    /// Always face camera
+    /// </summary>
     Billboarded = 8,
-    /// <summary>Billboard but lock X axis</summary>
+    /// <summary>
+    /// Billboard but lock X axis
+    /// </summary>
     BillboardedLockX = 16,
-    /// <summary>Billboard but lock Y axis</summary>
+    /// <summary>
+    /// Billboard but lock Y axis
+    /// </summary>
     BillboardedLockY = 32,
-    /// <summary>Billboard but lock Z axis</summary>
+    /// <summary>
+    /// Billboard but lock Z axis
+    /// </summary>
     BillboardedLockZ = 64,
-    /// <summary>Anchored to camera</summary>
+    /// <summary>
+    /// Anchored to camera
+    /// </summary>
     CameraAnchored = 128,
-    /// <summary>This is a bone</summary>
+    /// <summary>
+    /// This is a bone
+    /// </summary>
     Bone = 256,
-    /// <summary>This is a light</summary>
+    /// <summary>
+    /// This is a light
+    /// </summary>
     Light = 512,
-    /// <summary>This is an event object</summary>
+    /// <summary>
+    /// This is an event object
+    /// </summary>
     EventObject = 1024,
-    /// <summary>This is an attachment</summary>
+    /// <summary>
+    /// This is an attachment
+    /// </summary>
     Attachment = 2048,
-    /// <summary>This is a particle emitter</summary>
+    /// <summary>
+    /// This is a particle emitter
+    /// </summary>
     ParticleEmitter = 4096,
-    /// <summary>This is a collision shape</summary>
+    /// <summary>
+    /// This is a collision shape
+    /// </summary>
     CollisionShape = 8192,
-    /// <summary>This is a ribbon emitter</summary>
+    /// <summary>
+    /// This is a ribbon emitter
+    /// </summary>
     RibbonEmitter = 16384,
-    /// <summary>Unshaded (PE2/Popcorn) / EmitterUsesMdl (PE)</summary>
+    /// <summary>
+    /// Unshaded (PE2/Popcorn) / EmitterUsesMdl (PE)
+    /// </summary>
     Unshaded = 32768,
-    /// <summary>Particle emitter uses MDL model</summary>
+    /// <summary>
+    /// Particle emitter uses MDL model
+    /// </summary>
     EmitterUsesMdl = 32768,
-    /// <summary>Sort primitives (PE2/Popcorn)</summary>
+    /// <summary>
+    /// Sort primitives (PE2/Popcorn)
+    /// </summary>
     SortPrimitives = 65536,
-    /// <summary>Alias of SortPrimitives</summary>
+    /// <summary>
+    /// Alias of SortPrimitives
+    /// </summary>
     SortPrimsFarZ = 65536,
-    /// <summary>Particle emitter uses TGA (PE only)</summary>
+    /// <summary>
+    /// Particle emitter uses TGA (PE only)
+    /// </summary>
     EmitterUsesTga = 65536,
-    /// <summary>Line-shaped emitter (PE2)</summary>
+    /// <summary>
+    /// Line-shaped emitter (PE2)
+    /// </summary>
     LineEmitter = 131072,
-    /// <summary>Unfogged (Popcorn emitter)</summary>
+    /// <summary>
+    /// Unfogged (Popcorn emitter)
+    /// </summary>
     PopcornUnfogged = 131072,
-    /// <summary>Not affected by fog (PE2)</summary>
+    /// <summary>
+    /// Not affected by fog (PE2)
+    /// </summary>
     Unfogged = 262144,
-    /// <summary>Particle scaling (Popcorn emitter)</summary>
+    /// <summary>
+    /// Particle scaling (Popcorn emitter)
+    /// </summary>
     PopcornScaling = 262144,
-    /// <summary>Use model space coordinates</summary>
+    /// <summary>
+    /// Use model space coordinates
+    /// </summary>
     ModelSpace = 524288,
-    /// <summary>XY quad billboarding</summary>
+    /// <summary>
+    /// XY quad billboarding
+    /// </summary>
     XYQuad = 1048576,
 }

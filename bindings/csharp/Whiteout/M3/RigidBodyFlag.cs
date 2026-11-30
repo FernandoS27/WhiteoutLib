@@ -4,28 +4,51 @@
 
 namespace Whiteout.M3;
 
-/// <summary>Rigid body flags (PHRB.flags)</summary>
+/// <summary>
+/// Rigid body flags (PHRB.flags)
+/// </summary>
+[System.Flags]
 public enum RigidBodyFlag : int
 {
     None = 0,
-    /// <summary>Can collide</summary>
+    /// <summary>
+    /// Can collide
+    /// </summary>
     Collidable = 1,
-    /// <summary>Walkable surface</summary>
+    /// <summary>
+    /// Walkable surface
+    /// </summary>
     Walkable = 2,
-    /// <summary>Can be stacked</summary>
+    /// <summary>
+    /// Can be stacked
+    /// </summary>
     Stackable = 4,
-    /// <summary>Simulate collisions</summary>
+    /// <summary>
+    /// Simulate collisions
+    /// </summary>
     SimulateCollision = 8,
-    /// <summary>Name unverified: the 5.0 client has no reader</summary>
+    /// <summary>
+    /// Name unverified: the 5.0 client has no reader
+    /// </summary>
     IgnoreLocalBodies = 16,
-    /// <summary>Name unverified: the 5.0 client has no reader</summary>
+    /// <summary>
+    /// Name unverified: the 5.0 client has no reader
+    /// </summary>
     AlwaysExists = 32,
-    /// <summary>Takes the nearest bodied ancestor's dynamic state</summary>
+    /// <summary>
+    /// Takes the nearest bodied ancestor's dynamic state
+    /// </summary>
     InheritDynamic = 64,
-    /// <summary>Setup and deactivation leave the bone's physics bit alone</summary>
+    /// <summary>
+    /// Setup and deactivation leave the bone's physics bit alone
+    /// </summary>
     KeepBoneDriven = 128,
-    /// <summary>Stays kinematic when the model ragdolls (Heroes)</summary>
+    /// <summary>
+    /// Stays kinematic when the model ragdolls (Heroes)
+    /// </summary>
     ExemptFromRagdoll = 256,
-    /// <summary>The 5.0 client has no reader</summary>
+    /// <summary>
+    /// The 5.0 client has no reader
+    /// </summary>
     Unknown9 = 512,
 }

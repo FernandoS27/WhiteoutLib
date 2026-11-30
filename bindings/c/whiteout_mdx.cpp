@@ -2724,6 +2724,10 @@ int32_t whiteout_mdx_MdxParser_hasIssues(const whiteout_MdxParser* self) {
     return reinterpret_cast<const whiteout::mdx::Parser*>(self)->hasIssues();
 }
 
+int32_t whiteout_mdx_MdxParser_lastParseFailed(const whiteout_MdxParser* self) {
+    return reinterpret_cast<const whiteout::mdx::Parser*>(self)->lastParseFailed();
+}
+
 size_t whiteout_mdx_MdxParser_getIssues_count(const whiteout_MdxParser* self) {
     return reinterpret_cast<const whiteout::mdx::Parser*>(self)->getIssues().size();
 }
@@ -2748,8 +2752,8 @@ void whiteout_mdx_MdxWriter_delete(whiteout_MdxWriter* self) {
     delete reinterpret_cast<whiteout::mdx::Writer*>(self);
 }
 
-void whiteout_mdx_MdxWriter_write(whiteout_MdxWriter* self, const char* filePath, struct whiteout_MdxModel* mdlx, int32_t mdlFormat) {
-    reinterpret_cast<whiteout::mdx::Writer*>(self)->write(std::string(filePath ? filePath : ""), *reinterpret_cast<const whiteout::mdx::Model*>(mdlx), static_cast<whiteout::mdx::MdlFormat>(mdlFormat));
+int32_t whiteout_mdx_MdxWriter_write(whiteout_MdxWriter* self, const char* filePath, struct whiteout_MdxModel* mdlx, int32_t mdlFormat) {
+    return reinterpret_cast<whiteout::mdx::Writer*>(self)->write(std::string(filePath ? filePath : ""), *reinterpret_cast<const whiteout::mdx::Model*>(mdlx), static_cast<whiteout::mdx::MdlFormat>(mdlFormat));
 }
 
 whiteout_Bytes whiteout_mdx_MdxWriter_write_mdx_format_mdlFormat(whiteout_MdxWriter* self, struct whiteout_MdxModel* mdx, int32_t format, int32_t mdlFormat) {

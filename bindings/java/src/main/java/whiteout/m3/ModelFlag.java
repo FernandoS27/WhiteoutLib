@@ -5,63 +5,110 @@ package whiteout.m3;
 /**
  * Model-wide flags (MODL.flags) — tangents, FOW, instancing, etc.
  */
-public enum ModelFlag {
-    None(0),
+public final class ModelFlag {
+    public static final ModelFlag None = new ModelFlag(0);
     /** Tangents computed */
-    Tangents(1),
+    public static final ModelFlag Tangents = new ModelFlag(1);
     /** Bone transforms fixed */
-    BonesFixed(2),
+    public static final ModelFlag BonesFixed = new ModelFlag(2);
     /** UV densities computed */
-    UVDensitiesComputed(4),
+    public static final ModelFlag UVDensitiesComputed = new ModelFlag(4);
     /** Uses relative bounds */
-    RelativeBounds(8),
+    public static final ModelFlag RelativeBounds = new ModelFlag(8);
     /** Section bounds fixed */
-    SectionBoundsFixed(16),
+    public static final ModelFlag SectionBoundsFixed = new ModelFlag(16);
     /** Track sets computed */
-    TrackSetsComputed(32),
+    public static final ModelFlag TrackSetsComputed = new ModelFlag(32);
     /** Track collection sorted */
-    TrackCollectionSorted(64),
+    public static final ModelFlag TrackCollectionSorted = new ModelFlag(64);
     /** Model accepts splats */
-    AcceptsSplats(128),
+    public static final ModelFlag AcceptsSplats = new ModelFlag(128);
     /** Animated base flag valid */
-    TrackAnimatedBaseFlagValid(2048),
+    public static final ModelFlag TrackAnimatedBaseFlagValid = new ModelFlag(2048);
     /** File marked dirty */
-    FileDirty(4096),
+    public static final ModelFlag FileDirty = new ModelFlag(4096);
     /** FOW: do not tint */
-    FowDoNotUseTint(16384),
+    public static final ModelFlag FowDoNotUseTint = new ModelFlag(16384);
     /** Uses instanced vertex buffer */
-    InstancedVB(32768),
+    public static final ModelFlag InstancedVB = new ModelFlag(32768);
     /** Force sampled FOW */
-    ForceSampledFOW(65536),
+    public static final ModelFlag ForceSampledFOW = new ModelFlag(65536);
     /** Instanced model */
-    InstancedModel(131072),
+    public static final ModelFlag InstancedModel = new ModelFlag(131072);
     /** Never use FOW */
-    NeverUseFOW(262144),
+    public static final ModelFlag NeverUseFOW = new ModelFlag(262144);
     /** Bone animated flags solved */
-    BoneAnimatedFlagSolved(524288),
+    public static final ModelFlag BoneAnimatedFlagSolved = new ModelFlag(524288);
     /** Allow local light shadows */
-    AllowLocalLightShadows(1048576),
+    public static final ModelFlag AllowLocalLightShadows = new ModelFlag(1048576);
     /** Avoid sampled FOW */
-    AvoidSampledFOW(2097152);
+    public static final ModelFlag AvoidSampledFOW = new ModelFlag(2097152);
 
+    private static final ModelFlag[] NAMED = { None, Tangents, BonesFixed, UVDensitiesComputed, RelativeBounds, SectionBoundsFixed, TrackSetsComputed, TrackCollectionSorted, AcceptsSplats, TrackAnimatedBaseFlagValid, FileDirty, FowDoNotUseTint, InstancedVB, ForceSampledFOW, InstancedModel, NeverUseFOW, BoneAnimatedFlagSolved, AllowLocalLightShadows, AvoidSampledFOW };
+    private static final String[] NAMES = { "None", "Tangents", "BonesFixed", "UVDensitiesComputed", "RelativeBounds", "SectionBoundsFixed", "TrackSetsComputed", "TrackCollectionSorted", "AcceptsSplats", "TrackAnimatedBaseFlagValid", "FileDirty", "FowDoNotUseTint", "InstancedVB", "ForceSampledFOW", "InstancedModel", "NeverUseFOW", "BoneAnimatedFlagSolved", "AllowLocalLightShadows", "AvoidSampledFOW" };
+
+    /** The value as C++ stores it. A word of flags keeps any value. */
     public final int value;
-    ModelFlag(int v) { this.value = v; }
+
+    private ModelFlag(int v) { this.value = v; }
+
+    /** The named constant for {@code v}, or a value of its own when no constant names it. */
     public static ModelFlag fromInt(int v) {
-        for (var e : values()) if (e.value == v) return e;
+        for (ModelFlag c : NAMED) if (c.value == v) return c;
+        return new ModelFlag(v);
+    }
+
+    /** The named constants. */
+    public static java.util.List<ModelFlag> values() { return java.util.List.of(NAMED); }
+
+    /** The constant's name, or null for a value no constant names. */
+    public String name() {
+        for (int i = 0; i < NAMED.length; ++i) if (NAMED[i].value == value) return NAMES[i];
         return null;
     }
-    /** Decompose a packed int into its set of ModelFlag bits. */
-    public static java.util.EnumSet<ModelFlag> unpack(int packed) {
-        java.util.EnumSet<ModelFlag> out = java.util.EnumSet.noneOf(ModelFlag.class);
-        for (var e : values()) {
-            if (e.value != 0 && (packed & e.value) == e.value) out.add(e);
-        }
-        return out;
-    }
-    /** OR every flag in {@code flags} together into a packed int. */
-    public static int pack(java.util.Set<ModelFlag> flags) {
+
+    /** Every flag of both. */
+    public ModelFlag or(ModelFlag other) { return fromInt(value | other.value); }
+    /** The flags both have. */
+    public ModelFlag and(ModelFlag other) { return fromInt(value & other.value); }
+    /** These flags without the ones of {@code other}. */
+    public ModelFlag andNot(ModelFlag other) { return fromInt(value & ~other.value); }
+    /** Whether every flag of {@code other} is set. */
+    public boolean contains(ModelFlag other) { return (value & other.value) == other.value; }
+    /** Whether no flag is set. */
+    public boolean isEmpty() { return value == 0; }
+
+    /** The flags of {@code flags} together. */
+    public static ModelFlag of(ModelFlag... flags) {
         int v = 0;
         for (ModelFlag f : flags) v |= f.value;
-        return v;
+        return fromInt(v);
+    }
+
+    /** The named single-bit flags that are set. A bit no constant names stays in
+     *  {@link #value} but is not listed. */
+    public java.util.Set<ModelFlag> bits() {
+        java.util.Set<ModelFlag> out = new java.util.LinkedHashSet<>();
+        for (ModelFlag c : NAMED) {
+            if (c.value != 0 && (c.value & (c.value - 1)) == 0 && (value & c.value) == c.value) out.add(c);
+        }
+        return java.util.Collections.unmodifiableSet(out);
+    }
+
+    @Override
+    public boolean equals(Object o) { return o instanceof ModelFlag other && other.value == value; }
+
+    @Override
+    public int hashCode() { return Integer.hashCode(value); }
+
+    @Override
+    public String toString() {
+        String n = name();
+        if (n != null) return n;
+        StringBuilder sb = new StringBuilder();
+        int rest = value;
+        for (ModelFlag c : bits()) { if (sb.length() > 0) sb.append('|'); sb.append(c.name()); rest &= ~c.value; }
+        if (rest != 0) { if (sb.length() > 0) sb.append('|'); sb.append("0x").append(Integer.toHexString(rest)); }
+        return sb.toString();
     }
 }

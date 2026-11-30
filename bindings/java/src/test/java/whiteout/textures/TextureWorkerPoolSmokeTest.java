@@ -73,10 +73,7 @@ public class TextureWorkerPoolSmokeTest {
 
     static void testGenerateMipmapsReturnsEmpty() {
         try (Texture src = Texture.create2D(PixelFormat.RGBA8, 256, 256, 1)) {
-            java.util.Optional<String> err = src.generateMipmaps(0, null);
-            require(err.isEmpty(),
-                "generateMipmaps with no pool succeeds, no error string ("
-                + err + ")");
+            src.generateMipmaps(0, null);   // a C++ error message would throw
         }
     }
 
@@ -84,10 +81,7 @@ public class TextureWorkerPoolSmokeTest {
         AtomicInteger submitted = new AtomicInteger();
         WorkerPool impl = new SyncWorkerPool(submitted, /*threads=*/ 4L);
         try (Texture src = Texture.create2D(PixelFormat.RGBA8, 256, 256, 1)) {
-            java.util.Optional<String> err = src.generateMipmaps(0, impl);
-            require(err.isEmpty(),
-                "generateMipmaps with Java pool returns empty Optional (success), got "
-                + err);
+            src.generateMipmaps(0, impl);
         }
         System.out.println("  generateMipmaps java pool submitted " + submitted.get() + " task(s)");
         java.lang.ref.Reference.reachabilityFence(impl);

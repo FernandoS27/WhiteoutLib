@@ -8,7 +8,9 @@ using Whiteout.Textures.Internal;
 
 namespace Whiteout.Textures;
 
-/// <summary>Encodes a Texture into TIFF format.</summary>
+/// <summary>
+/// Encodes a Texture into TIFF format.
+/// </summary>
 public sealed class TiffWriter : WhiteoutHandle
 {
     public TiffWriter() : base(NativeMethods.whiteout_textures_TiffWriter_new()) { }
@@ -21,14 +23,17 @@ public sealed class TiffWriter : WhiteoutHandle
         return true;
     }
 
-    /// <summary>@return true if the last write produced any issues.</summary>
+    /// <summary>
+    /// </summary>
     public bool HasIssues
     {
         get => NativeMethods.whiteout_textures_TiffWriter_hasIssues(DangerousGet()) != 0;
     }
 
 
-    /// <summary>Serialize the texture to a TIFF byte buffer.</summary>
+    /// <summary>
+    /// Serialize the texture to a TIFF byte buffer.
+    /// </summary>
     public byte[] Write(Texture texture)
     {
         var __b = NativeMethods.whiteout_textures_TiffWriter_write(DangerousGet(), texture.DangerousGet());
@@ -36,7 +41,8 @@ public sealed class TiffWriter : WhiteoutHandle
     }
 
 
-    /// <summary>@return accumulated issues from the last write call.</summary>
+    /// <summary>
+    /// </summary>
     public IReadOnlyList<string> Issues =>
         new NativeListView<string>(
             DangerousGet(),

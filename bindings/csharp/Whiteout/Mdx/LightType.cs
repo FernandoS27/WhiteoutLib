@@ -4,13 +4,21 @@
 
 namespace Whiteout.Mdx;
 
-/// <summary>Type of light source</summary>
+/// <summary>
+/// Type of light source
+/// </summary>
 public enum LightType : int
 {
-    /// <summary>Point light (radiates in all directions)</summary>
+    /// <summary>
+    /// Point light (radiates in all directions)
+    /// </summary>
     Omni = 0,
-    /// <summary>Directional light (like sunlight)</summary>
+    /// <summary>
+    /// Directional light (like sunlight)
+    /// </summary>
     Directional = 1,
-    /// <summary>Ambient light (affects everything equally)</summary>
+    /// <summary>
+    /// Ambient light (affects everything equally)
+    /// </summary>
     Ambient = 2,
 }

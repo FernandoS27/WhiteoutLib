@@ -41,21 +41,20 @@ def test_mpq_enums():
 
 
 def test_mpq_options_kwargs_and_repr():
-    """POD value_objects gained kwargs + repr from the codegen."""
-    # `BZip2` (camelCase in C++) ends up as `B_ZIP2` after PEP-8 snake-then-
-    # upper conversion. Same for `PKware` → `P_KWARE`. Accept the name the
-    # codegen produces — preserving acronyms generically isn't easy.
+    """Data classes take keywords and print their fields."""
+    # Brand words stay one word (`naming.py`): `BZip2` is `BZIP2`, `PKWare`
+    # is `PKWARE`.
     wo = w.mpq.WriteOptions(
-        compression=w.mpq.Compression.B_ZIP2,
+        compression=w.mpq.Compression.BZIP2,
         locale=0x0409,
         encrypt=False,
         single_unit=True,
     )
-    assert wo.compression == w.mpq.Compression.B_ZIP2
+    assert wo.compression == w.mpq.Compression.BZIP2
     assert wo.locale == 0x0409
     assert wo.single_unit is True
     assert "WriteOptions" in repr(wo)
-    assert "encrypt=0" in repr(wo)
+    assert "encrypt=False" in repr(wo)
 
     co = w.mpq.CreateOptions(
         version=w.mpq.FormatVersion.V2,
@@ -83,7 +82,7 @@ def test_mpq_create_write_save_reopen_read():
             sector_size_shift=3,
         ))
         try:
-            assert storage.write_file("hello.txt", payload) is True
+            storage.write_file("hello.txt", payload)   # raises WriteError on failure
             # save() with no path returns False because the storage was
             # created in-memory (no source path). Use save(path) instead.
             # Currently the codegen only binds save() not save(path); use
@@ -96,10 +95,13 @@ def test_mpq_create_write_save_reopen_read():
             storage.close()
 
 
-def test_mpq_open_returns_none_for_missing_file():
+def test_mpq_open_raises_for_missing_file():
     with tempfile.TemporaryDirectory() as td:
-        missing = str(Path(td) / "does-not-exist.mpq")
-        assert w.mpq.Storage.open(missing) is None
+        missing = Path(td) / "does-not-exist.mpq"
+        with pytest.raises(w.OpenError) as raised:
+            w.mpq.Storage.open(missing)
+        # The reason comes from the overload that fills a `std::string* error`.
+        assert str(raised.value) != "Storage.open failed"
 
 
 def test_mpq_storage_read_missing_returns_none():

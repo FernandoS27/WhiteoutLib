@@ -20,10 +20,13 @@ public sealed class VertexBufferBuilder : WhiteoutHandle
         return true;
     }
 
-    /// <summary>Build the interleaved vertex buffer from all declared attributes. @param pool  Optional WorkerPool for parallel encoding. When non-null and the vertex count is large enough, the vertex encoding loop is split into cache-friendly chunks across workers.</summary>
-    public VertexBuffer Build(Whiteout.Host.WorkerPool pool)
+    /// <summary>
+    /// Build the interleaved vertex buffer from all declared attributes.
+    /// </summary>
+    /// <param name="pool">Optional WorkerPool for parallel encoding. When non-null and the vertex count is large enough, the vertex encoding loop is split into cache-friendly chunks across workers.</param>
+    public VertexBuffer Build(Whiteout.Host.WorkerPool? pool = null)
     {
-        var __h = NativeMethods.whiteout_utils_UtilsVertexBufferBuilder_build(DangerousGet(), pool.DangerousGet());
+        var __h = NativeMethods.whiteout_utils_UtilsVertexBufferBuilder_build(DangerousGet(), pool?.DangerousGet() ?? IntPtr.Zero);
         return new VertexBuffer(__h);
     }
 

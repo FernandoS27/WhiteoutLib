@@ -111,19 +111,19 @@ Writer::Writer() : pImpl(std::make_unique<Impl>()) {}
 
 Writer::~Writer() = default;
 
-void Writer::write(const std::string& filePath, const Texture& texture) {
-    write(filePath, texture, SaveOptions{});
+bool Writer::write(const std::string& filePath, const Texture& texture) {
+    return write(filePath, texture, SaveOptions{});
 }
 
 std::vector<u8> Writer::write(const Texture& texture) {
     return write(texture, SaveOptions{});
 }
 
-void Writer::write(const std::string& filePath, const Texture& texture, const SaveOptions& opts) {
+bool Writer::write(const std::string& filePath, const Texture& texture, const SaveOptions& opts) {
     auto data = pImpl->write(texture, opts);
     if (data.empty())
-        return;
-    write_file_bytes(filePath, data, *pImpl);
+        return false;
+    return write_file_bytes(filePath, data, *pImpl);
 }
 
 std::vector<u8> Writer::write(const Texture& texture, const SaveOptions& opts) {

@@ -66,6 +66,7 @@ public:
     std::optional<Texture> parse(const std::string& filePath) override;
 
     /// Parse a PNG byte buffer.
+    /// @bind fails=empty
     std::optional<Texture> parse(std::span<const u8> buffer) override;
 
     /// @return true if the last parse produced any issues.

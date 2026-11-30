@@ -40,13 +40,13 @@ public:
     Writer& operator=(const Writer&) = delete;
 
     /// Serialize the texture to a TEX file on disk (base override, uses default options).
-    void write(const std::string& filePath, const Texture& texture) override;
+    bool write(const std::string& filePath, const Texture& texture) override;
 
     /// Serialize the texture to a TEX byte buffer (base override, uses default options).
     std::vector<u8> write(const Texture& texture) override;
 
     /// Serialize the texture to a TEX file on disk.
-    void write(const std::string& filePath, const Texture& texture, const SaveOptions& opts);
+    bool write(const std::string& filePath, const Texture& texture, const SaveOptions& opts);
 
     /// Serialize the texture to a TEX byte buffer.
     std::vector<u8> write(const Texture& texture, const SaveOptions& opts);

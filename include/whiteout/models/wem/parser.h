@@ -50,6 +50,7 @@ public:
     Parser(Parser&&) noexcept;
     Parser& operator=(Parser&&) noexcept;
 
+    /// @bind fails=empty
     std::optional<Document> parse(const std::string& filePath, const ReadOptions& options = {});
     std::optional<Document> parse(std::span<const u8> bytes, const ReadOptions& options = {});
 

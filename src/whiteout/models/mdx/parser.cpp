@@ -28,6 +28,7 @@ class Parser::Impl {
 public:
     UpgradeMode upgradeMode = UpgradeMode::UpgradeOldVersions;
     std::vector<std::string> issues;
+    bool failed = false; ///< The last parse produced no usable model.
     static constexpr u32 CurrentVersion = 1800; ///< Newest MDX version this parser reads
     /// What UpgradeOldVersions rewrites a v900/v1000 model as. Deliberately not
     /// CurrentVersion: emitting 3.0 lights and wide skin weights would make the
@@ -194,6 +195,8 @@ Parser::Parser(UpgradeMode upgradeMode) : pImpl(std::make_unique<Impl>()) {
 Parser::~Parser() = default;
 
 Model Parser::parse(const std::string& filePath) {
+    pImpl->issues.clear();
+    pImpl->failed = false;
     // Detect format from file extension
     auto dotPos = filePath.rfind('.');
     if (dotPos != std::string::npos) {
@@ -205,6 +208,7 @@ Model Parser::parse(const std::string& filePath) {
             auto file = common::open_ifstream(filePath, std::ios::ate);
             if (!file.is_open()) {
                 pImpl->issues.push_back("Failed to open file: " + filePath);
+                pImpl->failed = true;
                 return Model{};
             }
             auto size = file.tellg();
@@ -220,6 +224,7 @@ Model Parser::parse(const std::string& filePath) {
     auto file = common::open_ifstream(filePath, std::ios::binary);
     if (!file.is_open()) {
         pImpl->issues.push_back("Failed to open file: " + filePath);
+        pImpl->failed = true;
         return Model{};
     }
     BinaryReader reader(file);
@@ -227,6 +232,8 @@ Model Parser::parse(const std::string& filePath) {
 }
 
 Model Parser::parse(std::span<const u8> buffer, MDLXFormat format) {
+    pImpl->issues.clear();
+    pImpl->failed = false;
     if (format == MDLXFormat::MDL) {
         std::string_view const source(reinterpret_cast<const char*>(buffer.data()), buffer.size());
         Model model = convertMdlToModel(source, pImpl->issues);
@@ -242,6 +249,10 @@ Model Parser::parse(std::span<const u8> buffer, MDLXFormat format) {
 
 bool Parser::hasIssues() const {
     return !pImpl->issues.empty();
+}
+
+bool Parser::lastParseFailed() const {
+    return pImpl->failed;
 }
 
 const std::vector<std::string>& Parser::getIssues() const {
@@ -263,6 +274,7 @@ Model Parser::Impl::parse(BinaryReader& reader) {
             "Invalid MDX file: expected magic 'MDLX', got '" +
             text::Printable(std::string(reinterpret_cast<char*>(&magic), 4)) + "'";
         issues.push_back(error);
+        failed = true;
         return mdx; // Return empty MDX file on failure
     }
 

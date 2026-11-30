@@ -139,14 +139,14 @@ def test_value_object_ctor_and_repr():
 
 
 def test_mdx_track_quaternion():
-    """vector<Quaternion> registration matters; would crash before fix #1
-    in the earlier review."""
+    """A vector of quaternions is an (N, 4) float32 array."""
     tr = w.mdx.TrackQuaternion()
     q = w.Quaternion()
     q.x, q.y, q.z, q.w = 0.0, 0.0, 0.0, 1.0
-    tr.keys.append(q)
-    assert len(tr.keys) == 1
-    assert tr.keys[0].w == 1.0
+    tr.keys = [q]
+    keys = w._echo(tr).keys
+    assert keys.shape == (1, 4)
+    assert keys[0, 3] == 1.0
 
 
 def test_mdx_enum_aliases_share_value():
@@ -225,24 +225,28 @@ _WRONG_FILES = {
 }
 
 
+def _parsed(parser, *args):
+    """The parser after a parse that may fail: a failure raises ParseError
+    carrying the parser's issues."""
+    try:
+        parser.parse(*args)
+    except w.ParseError as e:
+        assert e.issues == list(parser.get_issues())
+    return parser
+
+
 def _parse_m2(data):
     fs = w.InMemoryFileSystem()
     fs.add_file("models/x.m2", data)
-    parser = w.m2.Parser()
-    parser.parse(fs, "models/x.m2")
-    return parser
+    return _parsed(w.m2.Parser(), fs, "models/x.m2")
 
 
 def _parse_m3(data):
-    parser = w.m3.Parser()
-    parser.parse(data)
-    return parser
+    return _parsed(w.m3.Parser(), data)
 
 
 def _parse_mdx(data):
-    parser = w.mdx.Parser()
-    parser.parse(data, w.mdx.MDLXFormat.MDX)
-    return parser
+    return _parsed(w.mdx.Parser(), data, w.mdx.MDLXFormat.MDX)
 
 
 # A `std::string` parameter accepts `bytes`, so with the path overload bound
@@ -263,7 +267,8 @@ def test_wem_parses_bytes_rather_than_taking_them_for_a_path():
 
 def test_tex_parses_bytes_rather_than_taking_them_for_a_path():
     parser = w.TexParser()
-    parser.parse(b"not a texture")
+    with pytest.raises(w.ParseError):
+        parser.parse(b"not a texture")
     assert not any("open" in issue.lower() for issue in parser.get_issues())
 
 

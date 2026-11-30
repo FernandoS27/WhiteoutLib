@@ -5,16 +5,44 @@ package whiteout.m3;
 /**
  * Projector / decal projection type (PROJ): from 1, as every shipped record reads (EDIT_MODE_SC2_PROFILE_PLAN.md S7.1).
  */
-public enum ProjectionType {
+public final class ProjectionType {
     /** Orthographic projection */
-    Orthographic(1),
+    public static final ProjectionType Orthographic = new ProjectionType(1);
     /** Perspective projection */
-    Perspective(2);
+    public static final ProjectionType Perspective = new ProjectionType(2);
 
+    private static final ProjectionType[] NAMED = { Orthographic, Perspective };
+    private static final String[] NAMES = { "Orthographic", "Perspective" };
+
+    /** The value as C++ stores it. An open enum keeps any value. */
     public final int value;
-    ProjectionType(int v) { this.value = v; }
+
+    private ProjectionType(int v) { this.value = v; }
+
+    /** The named constant for {@code v}, or a value of its own when no constant names it. */
     public static ProjectionType fromInt(int v) {
-        for (var e : values()) if (e.value == v) return e;
-        throw new IllegalArgumentException("unknown ProjectionType: " + v);
+        for (ProjectionType c : NAMED) if (c.value == v) return c;
+        return new ProjectionType(v);
+    }
+
+    /** The named constants. */
+    public static java.util.List<ProjectionType> values() { return java.util.List.of(NAMED); }
+
+    /** The constant's name, or null for a value no constant names. */
+    public String name() {
+        for (int i = 0; i < NAMED.length; ++i) if (NAMED[i].value == value) return NAMES[i];
+        return null;
+    }
+
+    @Override
+    public boolean equals(Object o) { return o instanceof ProjectionType other && other.value == value; }
+
+    @Override
+    public int hashCode() { return Integer.hashCode(value); }
+
+    @Override
+    public String toString() {
+        String n = name();
+        return n != null ? n : "ProjectionType(" + value + ")";
     }
 }

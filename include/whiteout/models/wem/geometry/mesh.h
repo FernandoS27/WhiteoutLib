@@ -54,6 +54,7 @@ namespace wem {
 /// and `materialLayer`. The shared bag (`native_bag.h`); see `NodeNative`.
 using SectionNative = NativeBag;
 
+/// @bind flags
 enum class SectionFlags : u32 {
     None = 0,
     Hidden = 0x1,          ///< M3's per-batch visibility bit; the section is not submitted.

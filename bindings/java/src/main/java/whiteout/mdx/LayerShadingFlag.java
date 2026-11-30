@@ -5,49 +5,96 @@ package whiteout.mdx;
 /**
  * Shader and rendering flags
  */
-public enum LayerShadingFlag {
-    None(0),
+public final class LayerShadingFlag {
+    public static final LayerShadingFlag None = new LayerShadingFlag(0);
     /** Not affected by lighting */
-    Unshaded(1),
+    public static final LayerShadingFlag Unshaded = new LayerShadingFlag(1);
     /** Spherical environment mapping */
-    SphereEnvMap(2),
+    public static final LayerShadingFlag SphereEnvMap = new LayerShadingFlag(2);
     /** Texture U-wrap */
-    WrapWidth(4),
+    public static final LayerShadingFlag WrapWidth = new LayerShadingFlag(4);
     /** Texture V-wrap */
-    WrapHeight(8),
+    public static final LayerShadingFlag WrapHeight = new LayerShadingFlag(8);
     /** Render both sides of polygons */
-    TwoSided(16),
+    public static final LayerShadingFlag TwoSided = new LayerShadingFlag(16);
     /** Not affected by fog */
-    Unfogged(32),
+    public static final LayerShadingFlag Unfogged = new LayerShadingFlag(32);
     /** Disable depth testing */
-    NoDepthTest(64),
+    public static final LayerShadingFlag NoDepthTest = new LayerShadingFlag(64);
     /** Don't write to depth buffer */
-    NoDepthSet(128),
+    public static final LayerShadingFlag NoDepthSet = new LayerShadingFlag(128);
     /** Reforged: bypass lighting pipeline */
-    Unlit(256),
+    public static final LayerShadingFlag Unlit = new LayerShadingFlag(256);
     /** Render back faces into the shadow map */
-    BackFacesForShadows(512),
+    public static final LayerShadingFlag BackFacesForShadows = new LayerShadingFlag(512);
     /** HD: sample baked occlusion (ORM red) at UV set 1 */
-    AmbientOcclusion(1024);
+    public static final LayerShadingFlag AmbientOcclusion = new LayerShadingFlag(1024);
 
+    private static final LayerShadingFlag[] NAMED = { None, Unshaded, SphereEnvMap, WrapWidth, WrapHeight, TwoSided, Unfogged, NoDepthTest, NoDepthSet, Unlit, BackFacesForShadows, AmbientOcclusion };
+    private static final String[] NAMES = { "None", "Unshaded", "SphereEnvMap", "WrapWidth", "WrapHeight", "TwoSided", "Unfogged", "NoDepthTest", "NoDepthSet", "Unlit", "BackFacesForShadows", "AmbientOcclusion" };
+
+    /** The value as C++ stores it. A word of flags keeps any value. */
     public final int value;
-    LayerShadingFlag(int v) { this.value = v; }
+
+    private LayerShadingFlag(int v) { this.value = v; }
+
+    /** The named constant for {@code v}, or a value of its own when no constant names it. */
     public static LayerShadingFlag fromInt(int v) {
-        for (var e : values()) if (e.value == v) return e;
+        for (LayerShadingFlag c : NAMED) if (c.value == v) return c;
+        return new LayerShadingFlag(v);
+    }
+
+    /** The named constants. */
+    public static java.util.List<LayerShadingFlag> values() { return java.util.List.of(NAMED); }
+
+    /** The constant's name, or null for a value no constant names. */
+    public String name() {
+        for (int i = 0; i < NAMED.length; ++i) if (NAMED[i].value == value) return NAMES[i];
         return null;
     }
-    /** Decompose a packed int into its set of LayerShadingFlag bits. */
-    public static java.util.EnumSet<LayerShadingFlag> unpack(int packed) {
-        java.util.EnumSet<LayerShadingFlag> out = java.util.EnumSet.noneOf(LayerShadingFlag.class);
-        for (var e : values()) {
-            if (e.value != 0 && (packed & e.value) == e.value) out.add(e);
-        }
-        return out;
-    }
-    /** OR every flag in {@code flags} together into a packed int. */
-    public static int pack(java.util.Set<LayerShadingFlag> flags) {
+
+    /** Every flag of both. */
+    public LayerShadingFlag or(LayerShadingFlag other) { return fromInt(value | other.value); }
+    /** The flags both have. */
+    public LayerShadingFlag and(LayerShadingFlag other) { return fromInt(value & other.value); }
+    /** These flags without the ones of {@code other}. */
+    public LayerShadingFlag andNot(LayerShadingFlag other) { return fromInt(value & ~other.value); }
+    /** Whether every flag of {@code other} is set. */
+    public boolean contains(LayerShadingFlag other) { return (value & other.value) == other.value; }
+    /** Whether no flag is set. */
+    public boolean isEmpty() { return value == 0; }
+
+    /** The flags of {@code flags} together. */
+    public static LayerShadingFlag of(LayerShadingFlag... flags) {
         int v = 0;
         for (LayerShadingFlag f : flags) v |= f.value;
-        return v;
+        return fromInt(v);
+    }
+
+    /** The named single-bit flags that are set. A bit no constant names stays in
+     *  {@link #value} but is not listed. */
+    public java.util.Set<LayerShadingFlag> bits() {
+        java.util.Set<LayerShadingFlag> out = new java.util.LinkedHashSet<>();
+        for (LayerShadingFlag c : NAMED) {
+            if (c.value != 0 && (c.value & (c.value - 1)) == 0 && (value & c.value) == c.value) out.add(c);
+        }
+        return java.util.Collections.unmodifiableSet(out);
+    }
+
+    @Override
+    public boolean equals(Object o) { return o instanceof LayerShadingFlag other && other.value == value; }
+
+    @Override
+    public int hashCode() { return Integer.hashCode(value); }
+
+    @Override
+    public String toString() {
+        String n = name();
+        if (n != null) return n;
+        StringBuilder sb = new StringBuilder();
+        int rest = value;
+        for (LayerShadingFlag c : bits()) { if (sb.length() > 0) sb.append('|'); sb.append(c.name()); rest &= ~c.value; }
+        if (rest != 0) { if (sb.length() > 0) sb.append('|'); sb.append("0x").append(Integer.toHexString(rest)); }
+        return sb.toString();
     }
 }

@@ -60,13 +60,16 @@ function makePng(width, height, rgbPixels) {
 const ONE_PIXEL_RED_PNG = makePng(1, 1, [255, 0, 0]);
 
 
-// ── Helpers ─────────────────────────────────────────────────────────────
-// Vector / string properties on Embind class objects return COPIES; to
-// mutate in place use read-modify-write. Math types (Vector3f, Quaternion,
-// Extent) are value_object — pass plain JS objects, no .delete() needed.
-function withField(obj, name, mutate) {
-    const v = obj[name];
-    try { mutate(v); obj[name] = v; } finally { v.delete(); }
+// ── Data values ─────────────────────────────────────────────────────────
+// Models and the other data types are plain values: a factory gives the
+// default (`whiteout.mdx.Bone()`), numeric runs are typed arrays, lists are
+// arrays, and nothing needs `.delete()`. Services (parsers, writers,
+// textures, storages) are still objects with methods. `echo` sends a value
+// into C++ and back.
+
+function echo(whiteout, tag, value) {
+    const module = tag.split(".")[0];
+    return whiteout.module[`_wlEcho_${module}`](tag, value);
 }
 
 
@@ -93,143 +96,91 @@ test("png round-trip", async () => {
     reTex.delete();
 });
 
-test("blp parser returns null on garbage (Lenient mode)", async () => {
+test("blp parser throws a ParseError on garbage", async () => {
     const whiteout = await Whiteout();
     const garbage = new Uint8Array([0xde, 0xad, 0xbe, 0xef, 0xca, 0xfe, 0xba, 0xbe]);
-    // `optional<Texture>` surfaces as `null | Texture` thanks to the
-    // BindingType bridge in optional_marshal.h; Lenient parsers return
-    // nullopt on failure rather than throwing.
-    assert.equal(whiteout.blp.parse(garbage), null);
+    // The parser's empty optional becomes a ParseError carrying its issues.
+    assert.throws(() => whiteout.blp.parse(garbage), (e) =>
+        e instanceof whiteout.ParseError && e.issues.length > 0);
 });
 
 
 // ── MDX ─────────────────────────────────────────────────────────────────
 
-test("mdx parser is lenient on garbage", async () => {
+test("mdx parser throws a ParseError on garbage", async () => {
     const whiteout = await Whiteout();
     const garbage = new Uint8Array([0xde, 0xad, 0xbe, 0xef, 0xde, 0xad, 0xbe, 0xef]);
-    let model;
-    try {
-        model = whiteout.mdx.parse(garbage);
-        assert.equal(model.geosets.size(), 0);
-        assert.equal(model.bones.size(), 0);
-    } finally {
-        model?.delete();
-    }
+    assert.throws(() => whiteout.mdx.parse(garbage), (e) =>
+        e instanceof whiteout.ParseError && e instanceof whiteout.WhiteoutError
+        && e.issues.some((issue) => issue.includes("MDLX")));
 });
 
 test("mdx round-trip empty model", async () => {
     const whiteout = await Whiteout();
-    const empty = new whiteout.mdx.Model();
-    try {
-        const bytes = whiteout.mdx.write(empty);
-        assert.ok(bytes.length > 0);
-
-        const reParsed = whiteout.mdx.parse(bytes);
-        try {
-            assert.equal(reParsed.geosets.size(), 0);
-        } finally {
-            reParsed.delete();
-        }
-    } finally {
-        empty.delete();
-    }
+    const bytes = whiteout.mdx.write(whiteout.mdx.Model());
+    assert.ok(bytes.length > 0);
+    assert.equal(whiteout.mdx.parse(bytes).geosets.length, 0);
 });
 
 test("mdx full type tree: build, mutate, round-trip", async () => {
     const whiteout = await Whiteout();
+    const mdx = whiteout.mdx;
 
-    const model = new whiteout.mdx.Model();
-    try {
-        model.version = 800;
-        model.modelName = "TestModel";
-        model.blendTime = 150;
+    const model = mdx.Model();
+    model.version = 800;
+    model.modelName = "TestModel";
+    model.blendTime = 150;
+    model.modelExtent = {
+        boundsRadius: 42.0,
+        minimum: { x: -1, y: -2, z: -3 },
+        maximum: { x:  4, y:  5, z:  6 },
+    };
 
-        // Extent / Vector3f are value_object — plain JS object literals.
-        model.modelExtent = {
-            boundsRadius: 42.0,
-            minimum: { x: -1, y: -2, z: -3 },
-            maximum: { x:  4, y:  5, z:  6 },
-        };
+    const seq = mdx.Sequence();
+    seq.name = "Stand";
+    seq.intervalEnd = 33;
+    seq.flags = mdx.SequenceFlag.None;
+    seq.rarity = 1.5;
+    model.sequences.push(seq);
 
-        withField(model, "sequences", (seqs) => {
-            const seq = new whiteout.mdx.Sequence();
-            seq.name = "Stand";
-            seq.intervalEnd = 33;
-            seq.flags = whiteout.mdx.SequenceFlag.None;
-            seq.rarity = 1.5;
-            seqs.push_back(seq);
-            seq.delete();
-        });
+    const tex = mdx.Texture();
+    tex.replaceableId = 1;
+    tex.fileName = "Textures/test.blp";
+    tex.flags = mdx.TextureFlag.WrapWidth;
+    model.textures.push(tex);
 
-        withField(model, "textures", (texs) => {
-            const tex = new whiteout.mdx.Texture();
-            tex.replaceableId = 1;
-            tex.fileName = "Textures/test.blp";
-            tex.flags = whiteout.mdx.TextureFlag.WrapWidth;
-            texs.push_back(tex);
-            tex.delete();
-        });
+    const layer = mdx.Layer();
+    layer.filterMode = mdx.LayerFilterMode.Blend;
+    layer.alpha = 0.75;
+    const mat = mdx.Material();
+    mat.priorityPlane = 5;
+    mat.flags = mdx.MaterialFlag.TwoSided;
+    mat.layers.push(layer);
+    model.materials.push(mat);
 
-        withField(model, "materials", (mats) => {
-            const mat = new whiteout.mdx.Material();
-            mat.priorityPlane = 5;
-            mat.flags = whiteout.mdx.MaterialFlag.TwoSided;
-            withField(mat, "layers", (layers) => {
-                const layer = new whiteout.mdx.Layer();
-                layer.filterMode = whiteout.mdx.LayerFilterMode.Blend;
-                layer.alpha = 0.75;
-                layers.push_back(layer);
-                layer.delete();
-            });
-            mats.push_back(mat);
-            mat.delete();
-        });
+    const bone = mdx.Bone();
+    bone.node.name = "Bone_Root";
+    bone.node.parentId = mdx.NoParent;
+    bone.node.flags = mdx.NodeFlag.Bone;
+    bone.node.type = mdx.NodeType.Bone;
+    bone.geosetId = mdx.MultipleGeosets;
+    bone.geosetAnimationId = mdx.MultipleGeosets;
+    model.bones.push(bone);
 
-        withField(model, "bones", (bones) => {
-            const bone = new whiteout.mdx.Bone();
-            const node = new whiteout.mdx.Node();
-            node.name = "Bone_Root";
-            node.parentId = whiteout.mdx.NoParent;
-            node.flags = whiteout.mdx.NodeFlag.Bone;
-            node.type = whiteout.mdx.NodeType.Bone;
-            bone.node = node;
-            bone.geosetId = whiteout.mdx.MultipleGeosets;
-            bone.geosetAnimationId = whiteout.mdx.MultipleGeosets;
-            bones.push_back(bone);
-            node.delete(); bone.delete();
-        });
+    model.pivotPoints = new Float32Array([0.5, 1.0, 1.5]);   // x, y, z per point
 
-        withField(model, "pivotPoints", (pp) => {
-            pp.push_back({ x: 0.5, y: 1.0, z: 1.5 });
-        });
+    const bytes = mdx.write(model);
+    assert.ok(bytes.length > 100);
 
-        const bytes = whiteout.mdx.write(model);
-        assert.ok(bytes.length > 100);
-
-        const reParsed = whiteout.mdx.parse(bytes);
-        try {
-            assert.equal(reParsed.modelName, "TestModel");
-            assert.equal(reParsed.modelExtent.boundsRadius, 42.0);
-            assert.equal(reParsed.sequences.size(), 1);
-            assert.equal(reParsed.bones.size(), 1);
-
-            const s0 = reParsed.sequences.get(0);
-            assert.equal(s0.name, "Stand");
-            s0.delete();
-
-            const b0 = reParsed.bones.get(0);
-            assert.equal(b0.node.name, "Bone_Root");
-            b0.delete();
-
-            const pivot = reParsed.pivotPoints.get(0);
-            assert.ok(Math.abs(pivot.x - 0.5) < 1e-5);
-        } finally {
-            reParsed.delete();
-        }
-    } finally {
-        model.delete();
-    }
+    const back = mdx.parse(bytes);
+    assert.equal(back.modelName, "TestModel");
+    assert.equal(back.modelExtent.boundsRadius, 42.0);
+    assert.equal(back.sequences.length, 1);
+    assert.equal(back.sequences[0].name, "Stand");
+    assert.equal(back.bones.length, 1);
+    assert.equal(back.bones[0].node.name, "Bone_Root");
+    assert.ok(back.pivotPoints instanceof Float32Array);
+    assert.ok(Math.abs(back.pivotPoints[0] - 0.5) < 1e-5);
 });
 
 test("mdx exposes static sentinel constants", async () => {
@@ -241,296 +192,155 @@ test("mdx exposes static sentinel constants", async () => {
 
 test("mdx ShaderType covers full Reforged enum", async () => {
     const whiteout = await Whiteout();
-    assert.equal(whiteout.mdx.LayerShaderType.DebugTexture.value, 9);
-    assert.equal(whiteout.mdx.LayerShaderType.GaussianBlur.value, 13);
-    assert.equal(whiteout.mdx.LayerShaderType.Imgui.value, 25);
+    assert.equal(whiteout.mdx.LayerShaderType.DebugTexture, 9);
+    assert.equal(whiteout.mdx.LayerShaderType.GaussianBlur, 13);
+    assert.equal(whiteout.mdx.LayerShaderType.Imgui, 25);
+});
+
+test("enums are numbers: flags combine, unnamed values survive", async () => {
+    const whiteout = await Whiteout();
+    const F = whiteout.mdx.NodeFlag;
+    const node = whiteout.mdx.Node();
+    node.flags = F.DontInheritTranslation | F.Billboarded;
+    assert.equal(echo(whiteout, "mdx.Node", node).flags, F.DontInheritTranslation | F.Billboarded);
+    node.flags = 1 << 30;   // a bit no constant names
+    assert.equal(echo(whiteout, "mdx.Node", node).flags, 1 << 30);
+    const layer = whiteout.mdx.Layer();
+    layer.filterMode = 99;  // a value this version does not name
+    assert.equal(echo(whiteout, "mdx.Layer", layer).filterMode, 99);
+    assert.equal(typeof whiteout.mdx.LayerFilterMode.Blend, "number");
+});
+
+test("matrices, f16, fixed-point and vectors of arrays cross as numbers", async () => {
+    const whiteout = await Whiteout();
+
+    const e = whiteout.m3.Event();
+    e.transform = Array.from({ length: 16 }, (_, i) => i);   // 16 numbers, row-major
+    assert.deepEqual(echo(whiteout, "m3.Event", e).transform, e.transform);
+
+    const light = whiteout.m2.DetailedLightData();
+    light.scale = 0.5;                                       // an f16
+    assert.equal(echo(whiteout, "m2.DetailedLightData", light).scale, 0.5);
+
+    const shape = whiteout.m3.PhysicsShape();
+    shape.meshFaceIndices16 = new Uint16Array([1, 2, 3, 4, 5, 6, 7]);  // one array<u16, 7> row
+    assert.deepEqual([...echo(whiteout, "m3.PhysicsShape", shape).meshFaceIndices16],
+                     [1, 2, 3, 4, 5, 6, 7]);
+
+    const pe = whiteout.m2.ParticleEmitter();
+    pe.multiTexScale = [0.5, -1];                            // fixed_point<i8, 5>
+    assert.deepEqual(echo(whiteout, "m2.ParticleEmitter", pe).multiTexScale, [0.5, -1]);
 });
 
 test("mdx NodeFlag aliases share underlying values", async () => {
     const whiteout = await Whiteout();
     const F = whiteout.mdx.NodeFlag;
-    assert.equal(F.Unshaded.value,        0x8000);
-    assert.equal(F.EmitterUsesMdl.value,  0x8000);
-    assert.equal(F.SortPrimitives.value,  0x10000);
-    assert.equal(F.EmitterUsesTga.value,  0x10000);
-    assert.equal(F.LineEmitter.value,     0x20000);
-    assert.equal(F.PopcornUnfogged.value, 0x20000);
-    assert.equal(F.Unfogged.value,        0x40000);
-    assert.equal(F.PopcornScaling.value,  0x40000);
+    assert.equal(F.Unshaded,        0x8000);
+    assert.equal(F.EmitterUsesMdl,  0x8000);
+    assert.equal(F.SortPrimitives,  0x10000);
+    assert.equal(F.EmitterUsesTga,  0x10000);
+    assert.equal(F.LineEmitter,     0x20000);
+    assert.equal(F.PopcornUnfogged, 0x20000);
+    assert.equal(F.Unfogged,        0x40000);
+    assert.equal(F.PopcornScaling,  0x40000);
 });
 
-test("mdx Geoset.vertexGroups round-trip + view path", async () => {
+test("mdx Geoset.vertexGroups is a Uint8Array", async () => {
     const whiteout = await Whiteout();
-    const g = new whiteout.mdx.Geoset();
-    try {
-        const vg = g.vertexGroups;
-        vg.push_back(7);
-        vg.push_back(11);
-        g.vertexGroups = vg;
-        vg.delete();
-
-        const view = g.vertexGroupsView();
-        assert.equal(view.length, 2);
-        assert.equal(view[0], 7);
-        assert.equal(view[1], 11);
-    } finally {
-        g.delete();
-    }
+    const g = whiteout.mdx.Geoset();
+    assert.ok(g.vertexGroups instanceof Uint8Array);
+    g.vertexGroups = new Uint8Array([7, 11]);
+    assert.deepEqual([...echo(whiteout, "mdx.Geoset", g).vertexGroups], [7, 11]);
 });
 
-test("mdx Track<Quaternion> keys vector is registered", async () => {
+test("mdx Track<Quaternion> keys are a flat Float32Array, four per key", async () => {
     const whiteout = await Whiteout();
-    const tr = new whiteout.mdx.TrackQuaternion();
-    try {
-        const keys = tr.keys;
-        keys.push_back({ x: 0, y: 0, z: 0, w: 1 });
-        tr.keys = keys;
-        keys.delete();
-
-        const after = tr.keys;
-        assert.equal(after.size(), 1);
-        assert.equal(after.get(0).w, 1);
-        after.delete();
-    } finally {
-        tr.delete();
-    }
+    const tr = whiteout.mdx.TrackQuaternion();
+    tr.keys = new Float32Array([0, 0, 0, 1]);
+    const back = echo(whiteout, "mdx.TrackQuaternion", tr);
+    assert.ok(back.keys instanceof Float32Array);
+    assert.equal(back.keys.length, 4);
+    assert.equal(back.keys[3], 1);
 });
 
-test("ParticleEmitter2 segment setter throws on wrong size", async () => {
+test("mdx ParticleEmitter2 segment colours are a fixed array of three", async () => {
     const whiteout = await Whiteout();
-    const pe = new whiteout.mdx.ParticleEmitter2();
-    try {
-        const v3 = new whiteout.module.VectorVector3f();
-        try {
-            v3.push_back({ x: 1, y: 0, z: 0 });
-            v3.push_back({ x: 0, y: 1, z: 0 });
-            assert.throws(() => pe.setSegmentColor(v3));
-        } finally {
-            v3.delete();
-        }
-    } finally {
-        pe.delete();
-    }
+    const pe = whiteout.mdx.ParticleEmitter2();
+    assert.equal(pe.segmentColor.length, 3);
+    pe.segmentColor = [{ x: 1, y: 0, z: 0 }, { x: 0, y: 1, z: 0 }, { x: 0, y: 0, z: 1 }];
+    assert.deepEqual(echo(whiteout, "mdx.ParticleEmitter2", pe).segmentColor[1], { x: 0, y: 1, z: 0 });
 });
 
 test("mdx Track<f32> field is wired through", async () => {
     const whiteout = await Whiteout();
+    const mdx = whiteout.mdx;
 
-    const model = new whiteout.mdx.Model();
-    try {
-        const ga = new whiteout.mdx.GeosetAnimation();
-        ga.alpha = 0.5;
-        ga.geosetId = 0xFFFFFFFF;
+    const ga = mdx.GeosetAnimation();
+    ga.alpha = 0.5;
+    ga.geosetId = 0xFFFFFFFF;
+    ga.alphaTracks.isUsed = true;
+    ga.alphaTracks.interpolationType = mdx.InterpolationType.Linear;
+    ga.alphaTracks.timestamps = new Uint32Array([0, 33]);
+    ga.alphaTracks.keys = new Float32Array([1, 0]);
+    const model = mdx.Model();
+    model.geosetAnimations.push(ga);
 
-        const tr = new whiteout.mdx.TrackF32();
-        tr.isUsed = true;
-        tr.interpolationType = whiteout.mdx.InterpolationType.Linear;
-        tr.keyCount = 2;
-        withField(tr, "timestamps", (ts) => { ts.push_back(0); ts.push_back(33); });
-        withField(tr, "keys", (ks) => { ks.push_back(1.0); ks.push_back(0.0); });
-        ga.alphaTracks = tr;
-        tr.delete();
+    const back = mdx.parse(mdx.write(model));
+    assert.equal(back.geosetAnimations.length, 1);
+    const tracks = back.geosetAnimations[0].alphaTracks;
+    assert.equal(tracks.isUsed, true);
+    assert.equal(tracks.timestamps.length, 2);
+    assert.equal(tracks.keys.length, 2);
+});
 
-        withField(model, "geosetAnimations", (gas) => gas.push_back(ga));
-        ga.delete();
+test("numeric runs come back as typed arrays; plain arrays go in", async () => {
+    const whiteout = await Whiteout();
 
-        const bytes = whiteout.mdx.write(model);
-        const reParsed = whiteout.mdx.parse(bytes);
-        try {
-            assert.equal(reParsed.geosetAnimations.size(), 1);
-            const ga2 = reParsed.geosetAnimations.get(0);
-            const tracks = ga2.alphaTracks;
-            assert.equal(tracks.isUsed, true);
-            assert.equal(tracks.timestamps.size(), 2);
-            assert.equal(tracks.keys.size(), 2);
-            tracks.delete();
-            ga2.delete();
-        } finally {
-            reParsed.delete();
-        }
-    } finally {
-        model.delete();
-    }
+    const tr = whiteout.mdx.TrackF32();
+    tr.keys = [1, 2, 3];
+    tr.timestamps = new Uint32Array([0, 33, 66]);
+    const back = echo(whiteout, "mdx.TrackF32", tr);
+    assert.ok(back.keys instanceof Float32Array);
+    assert.deepEqual([...back.keys], [1, 2, 3]);
+    assert.ok(back.timestamps instanceof Uint32Array);
+    assert.deepEqual([...back.timestamps], [0, 33, 66]);
+
+    const model = whiteout.mdx.Model();
+    model.pivotPoints = new Float32Array([1, 2, 3, 4, 5, 6]);   // two Vector3f
+    const pivots = echo(whiteout, "mdx.Model", model).pivotPoints;
+    assert.ok(pivots instanceof Float32Array);
+    assert.deepEqual([...pivots], [1, 2, 3, 4, 5, 6]);
 });
 
 
-// ── .view() — zero-copy TypedArray over WASM heap ──────────────────────
+// ── Math-type factories, lists ──────────────────────────────────────────
 
-test("vector .view() — primitive Float32Array, zero-copy + writable", async () => {
+test("vec2/vec3/vec4/quat factories return plain literals", async () => {
     const whiteout = await Whiteout();
+    assert.deepEqual(whiteout.vec2(1, 2), { x: 1, y: 2 });
+    assert.deepEqual(whiteout.vec3(1, 2, 3), { x: 1, y: 2, z: 3 });
+    assert.deepEqual(whiteout.vec4(1, 2, 3, 4), { x: 1, y: 2, z: 3, w: 4 });
+    assert.deepEqual(whiteout.quat(0, 0, 0, 1), { x: 0, y: 0, z: 0, w: 1 });
 
-    const tr = new whiteout.mdx.TrackF32();
-    try {
-        const keys = tr.keys;
-        try {
-            keys.push_back(1.0);
-            keys.push_back(2.0);
-            keys.push_back(3.0);
-
-            const view = keys.view();
-            assert.ok(view instanceof Float32Array, "expected Float32Array");
-            assert.equal(view.length, 3);
-            assert.deepEqual([...view], [1.0, 2.0, 3.0]);
-
-            // Mutate through the view and verify the C++ side sees it.
-            view[1] = 99.0;
-            assert.equal(keys.get(1), 99.0);
-        } finally {
-            keys.delete();
-        }
-    } finally {
-        tr.delete();
-    }
+    const model = whiteout.mdx.Model();
+    model.modelExtent = {
+        boundsRadius: 5,
+        minimum: whiteout.vec3(-1, -2, -3),
+        maximum: whiteout.vec3( 4,  5,  6),
+    };
+    const back = echo(whiteout, "mdx.Model", model);
+    assert.equal(back.modelExtent.minimum.y, -2);
+    assert.equal(back.modelExtent.maximum.z,  6);
 });
 
-test("vector .view() — primitive Uint32Array for u32 timestamps", async () => {
+test("lists of structs are arrays of plain objects", async () => {
     const whiteout = await Whiteout();
-    const tr = new whiteout.mdx.TrackF32();
-    try {
-        const ts = tr.timestamps;
-        try {
-            ts.push_back(0);
-            ts.push_back(33);
-            ts.push_back(66);
-            const view = ts.view();
-            assert.ok(view instanceof Uint32Array);
-            assert.deepEqual([...view], [0, 33, 66]);
-        } finally {
-            ts.delete();
-        }
-    } finally {
-        tr.delete();
-    }
-});
-
-test("vector .view() — Vector3f flattens to Float32Array of length N*3", async () => {
-    const whiteout = await Whiteout();
-
-    const model = new whiteout.mdx.Model();
-    try {
-        const pivots = model.pivotPoints;
-        try {
-            pivots.push_back({ x: 1, y: 2, z: 3 });
-            pivots.push_back({ x: 4, y: 5, z: 6 });
-
-            const view = pivots.view();
-            assert.ok(view instanceof Float32Array);
-            assert.equal(view.length, 6);
-            // Layout is [x0,y0,z0, x1,y1,z1].
-            assert.deepEqual([...view], [1, 2, 3, 4, 5, 6]);
-
-            // Stride access matches indexed get().
-            const p1 = pivots.get(1);
-            assert.equal(view[1*3 + 0], p1.x);
-            assert.equal(view[1*3 + 1], p1.y);
-            assert.equal(view[1*3 + 2], p1.z);
-        } finally {
-            pivots.delete();
-        }
-    } finally {
-        model.delete();
-    }
-});
-
-test("vector .view() — Quaternion exposes flat Float32Array(N*4)", async () => {
-    const whiteout = await Whiteout();
-    const tr = new whiteout.mdx.TrackQuaternion();
-    try {
-        const keys = tr.keys;
-        try {
-            keys.push_back({ x: 0, y: 0, z: 0, w: 1 });
-            keys.push_back({ x: 1, y: 0, z: 0, w: 0 });
-            const view = keys.view();
-            assert.ok(view instanceof Float32Array);
-            assert.equal(view.length, 8);
-            assert.deepEqual([...view.slice(0, 4)], [0, 0, 0, 1]);
-            assert.deepEqual([...view.slice(4, 8)], [1, 0, 0, 0]);
-        } finally {
-            keys.delete();
-        }
-    } finally {
-        tr.delete();
-    }
-});
-
-
-// ── Math-type factories + iteration ─────────────────────────────────────
-
-test("vec2/vec3/vec4/quat factories return value_object literals", async () => {
-    const whiteout = await Whiteout();
-
-    const a = whiteout.vec2(1, 2);
-    assert.deepEqual(a, { x: 1, y: 2 });
-
-    const b = whiteout.vec3(1, 2, 3);
-    assert.deepEqual(b, { x: 1, y: 2, z: 3 });
-
-    const c = whiteout.vec4(1, 2, 3, 4);
-    assert.deepEqual(c, { x: 1, y: 2, z: 3, w: 4 });
-
-    const q = whiteout.quat(0, 0, 0, 1);
-    assert.deepEqual(q, { x: 0, y: 0, z: 0, w: 1 });
-
-    // Round-trip through a value_object field on a model.
-    const model = new whiteout.mdx.Model();
-    try {
-        model.modelExtent = {
-            boundsRadius: 5,
-            minimum: whiteout.vec3(-1, -2, -3),
-            maximum: whiteout.vec3( 4,  5,  6),
-        };
-        assert.equal(model.modelExtent.minimum.y, -2);
-        assert.equal(model.modelExtent.maximum.z,  6);
-    } finally {
-        model.delete();
-    }
-});
-
-test("vector for...of yields each element by value", async () => {
-    const whiteout = await Whiteout();
-
-    const tr = new whiteout.mdx.TrackF32();
-    try {
-        const keys = tr.keys;
-        try {
-            keys.push_back(1.0);
-            keys.push_back(2.0);
-            keys.push_back(3.0);
-
-            const collected = [];
-            for (const k of keys) collected.push(k);
-            assert.deepEqual(collected, [1.0, 2.0, 3.0]);
-
-            // Iterator yields a copy — mutation via the loop variable
-            // doesn't write back. Validate that semantic so users know.
-            for (const _v of keys) { /* no-op */ }
-            assert.equal(keys.size(), 3);
-        } finally {
-            keys.delete();
-        }
-    } finally {
-        tr.delete();
-    }
-});
-
-test("vector of math structs iterates as plain objects", async () => {
-    const whiteout = await Whiteout();
-    const model = new whiteout.mdx.Model();
-    try {
-        const pivots = model.pivotPoints;
-        try {
-            pivots.push_back(whiteout.vec3(1, 2, 3));
-            pivots.push_back(whiteout.vec3(4, 5, 6));
-
-            const ys = [];
-            for (const p of pivots) ys.push(p.y);
-            assert.deepEqual(ys, [2, 5]);
-        } finally {
-            pivots.delete();
-        }
-    } finally {
-        model.delete();
-    }
+    const model = whiteout.mdx.Model();
+    model.sequences.push(whiteout.mdx.Sequence(), whiteout.mdx.Sequence());
+    model.sequences[1].name = "Walk";
+    const back = echo(whiteout, "mdx.Model", model);
+    assert.ok(Array.isArray(back.sequences));
+    assert.deepEqual(back.sequences.map((s) => s.name), ["", "Walk"]);
 });
 
 
@@ -538,28 +348,20 @@ test("vector of math structs iterates as plain objects", async () => {
 
 test("m2 model: full type tree exposed", async () => {
     const whiteout = await Whiteout();
-    const m = new whiteout.m2.Model();
-    try {
-        m.modelName = "TestModel";
-        assert.equal(m.bones.size(), 0);
-        assert.equal(m.vertices.size(), 0);
-
-        const bones = m.bones;
-        const b = new whiteout.m2.Bone();
-        bones.push_back(b);
-        m.bones = bones;
-        b.delete(); bones.delete();
-        assert.equal(m.bones.size(), 1);
-
-        m.bounding = {
-            minimum: { x: -1, y: -2, z: -3 },
-            maximum: { x:  1, y:  2, z:  3 },
-            sphereRadius: 5.0,
-        };
-        assert.equal(m.bounding.sphereRadius, 5.0);
-    } finally {
-        m.delete();
-    }
+    const m = whiteout.m2.Model();
+    m.modelName = "TestModel";
+    assert.equal(m.bones.length, 0);
+    assert.equal(m.vertices.length, 0);
+    m.bones.push(whiteout.m2.Bone());
+    m.bounding = {
+        minimum: { x: -1, y: -2, z: -3 },
+        maximum: { x:  1, y:  2, z:  3 },
+        sphereRadius: 5.0,
+    };
+    const back = echo(whiteout, "m2.Model", m);
+    assert.equal(back.modelName, "TestModel");
+    assert.equal(back.bones.length, 1);
+    assert.equal(back.bounding.sphereRadius, 5.0);
 });
 
 test("m2 enums live under whiteout.m2 namespace", async () => {
@@ -574,21 +376,27 @@ test("m2 enums live under whiteout.m2 namespace", async () => {
 
 test("m3 model: full type tree exposed", async () => {
     const whiteout = await Whiteout();
-    const m = new whiteout.m3.Model();
-    try {
-        m.skinBoneCount = 42;
-        m.name = "M3Test";
-        assert.equal(m.skinBoneCount, 42);
-        assert.equal(m.name, "M3Test");
+    const m = whiteout.m3.Model();
+    m.skinBoneCount = 42;
+    m.name = "M3Test";
+    m.bones.push(whiteout.m3.Bone());
+    const back = echo(whiteout, "m3.Model", m);
+    assert.equal(back.skinBoneCount, 42);
+    assert.equal(back.name, "M3Test");
+    assert.equal(back.bones.length, 1);
+});
 
-        const bones = m.bones;
-        bones.push_back(new whiteout.m3.Bone());
-        m.bones = bones;
-        bones.delete();
-        assert.equal(m.bones.size(), 1);
-    } finally {
-        m.delete();
-    }
+test("m3 VertexBuffer's methods take the value", async () => {
+    const whiteout = await Whiteout();
+    const VB = whiteout.m3.VertexBuffer;
+    const vb = VB();
+    vb.flags = whiteout.m3.VertexFormatFlag.UV1;
+    const bytes = new Uint8Array(32);                      // one 32-byte UV1 vertex
+    const view = new DataView(bytes.buffer);
+    [1, 2, 3].forEach((v, i) => view.setFloat32(4 * i, v, true));
+    vb.data = bytes;
+    assert.equal(VB.vertexCount(vb), 1);
+    assert.deepEqual([...VB.getPositions(vb)], [1, 2, 3]);
 });
 
 test("m3 BlendMode is rich and lives under whiteout.m3", async () => {
@@ -610,26 +418,25 @@ test("mpq submodule surface is exposed", async () => {
     assert.ok(whiteout.mpq.FormatVersion);
     assert.equal(typeof whiteout.mpq.Storage.open, "function");
     assert.equal(typeof whiteout.mpq.Storage.create, "function");
+    assert.equal(typeof whiteout.mpq.CreateOptions, "function");   // a data factory
 });
 
-test("mpq.Storage.open returns null for missing path (optional<Storage>)", async () => {
+test("mpq.Storage.open throws an OpenError with the reason for a missing path", async () => {
     const whiteout = await Whiteout();
-    // The to_optional_val<T> codegen path maps nullopt → JS null, even
-    // for move-only Storage. This is what makes the optional marshaller
-    // pull its weight.
-    const result = whiteout.mpq.Storage.open("/does/not/exist.mpq");
-    assert.equal(result, null);
+    // The open overload that fills a `std::string* error` gives the reason.
+    assert.throws(() => whiteout.mpq.Storage.open("/does/not/exist.mpq"), (e) =>
+        e instanceof whiteout.OpenError && /memory-map/.test(e.message));
 });
 
 test("mpq.Storage.create + write + read round-trip in memory", async () => {
     const whiteout = await Whiteout();
-    // CreateOptions / WriteOptions are Embind value_objects — pass plain
-    // JS literals with the fields as keys.
-    const storage = whiteout.mpq.Storage.create({
-        version: whiteout.mpq.FormatVersion.V1,
-        hashTableSize: 64,
-        sectorSizeShift: 3,
-    });
+    // CreateOptions / WriteOptions are values: a factory's default, or a
+    // literal naming the fields to set.
+    const opts = whiteout.mpq.CreateOptions();
+    opts.version = whiteout.mpq.FormatVersion.V1;
+    opts.hashTableSize = 64;
+    opts.sectorSizeShift = 3;
+    const storage = whiteout.mpq.Storage.create(opts);
     try {
         const data = new Uint8Array([1, 2, 3, 4, 5]);
         const writeOpts = {
@@ -638,7 +445,7 @@ test("mpq.Storage.create + write + read round-trip in memory", async () => {
             encrypt: false,
             singleUnit: false,
         };
-        assert.equal(storage.writeFile("payload.bin", data, writeOpts), true);
+        storage.writeFile("payload.bin", data, writeOpts);   // throws WriteError on failure
         assert.equal(storage.fileExists("payload.bin"), true);
 
         // readFile returns `optional<vector<u8>>` → `null | Uint8Array`
@@ -672,9 +479,9 @@ test("mpq.Storage.create + write + read round-trip in memory", async () => {
 
 function bytesPerEncoding(M, enc) {
     const E = M.UtilsAttributeEncoding;
-    if (enc === E.Float32.value || enc === E.UInt32.value || enc === E.Int32.value) return 4;
-    if (enc === E.Float16.value || enc === E.SNorm16.value || enc === E.UNorm16.value
-            || enc === E.UInt16.value || enc === E.Int16.value) return 2;
+    if (enc === E.Float32 || enc === E.UInt32 || enc === E.Int32) return 4;
+    if (enc === E.Float16 || enc === E.SNorm16 || enc === E.UNorm16
+            || enc === E.UInt16 || enc === E.Int16) return 2;
     return 1;
 }
 
@@ -696,7 +503,7 @@ for (const enc of FLOAT_ENCODINGS) {
             const buf = builder.build();
             try {
                 assert.equal(buf.vertexCount(), 3);
-                assert.equal(buf.vertexSize(), 3 * bytesPerEncoding(M, encoding.value));
+                assert.equal(buf.vertexSize(), 3 * bytesPerEncoding(M, encoding));
             } finally { buf.delete(); }
         } finally { builder.delete(); }
     });
@@ -720,7 +527,7 @@ for (const enc of INT_ENCODINGS) {
             const buf = builder.build();
             try {
                 assert.equal(buf.vertexCount(), 2);
-                assert.equal(buf.vertexSize(), 4 * bytesPerEncoding(M, encoding.value));
+                assert.equal(buf.vertexSize(), 4 * bytesPerEncoding(M, encoding));
             } finally { buf.delete(); }
         } finally { builder.delete(); }
     });
@@ -816,10 +623,12 @@ test("utils — align argument pads the next attribute's offset", async () => {
     const unaligned = build(0);
     const aligned   = build(4);
     try {
-        const uvUnaligned = unaligned.layout.get(2).offset;
-        const uvAligned   = aligned.layout.get(2).offset;
+        // `layout` is an array of plain values (data by value).
+        const uvUnaligned = unaligned.layout[2].offset;
+        const uvAligned   = aligned.layout[2].offset;
         assert.ok(uvAligned >= uvUnaligned, "aligned UV offset should not be smaller");
-        assert.equal(uvAligned % 4, 0, "aligned UV offset must be 4-byte aligned");
+        // A 64-bit offset: a BigInt.
+        assert.equal(uvAligned % 4n, 0n, "aligned UV offset must be 4-byte aligned");
     } finally {
         unaligned.delete();
         aligned.delete();

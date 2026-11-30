@@ -5,20 +5,48 @@ package whiteout.m3;
 /**
  * Ribbon cross-section type (maps to b_iRibbonType in Ribbon.fx)
  */
-public enum RibbonType {
+public final class RibbonType {
     /** Camera-facing ribbon strip */
-    Billboard(0),
+    public static final RibbonType Billboard = new RibbonType(0);
     /** Flat/planar ribbon strip */
-    Planar(1),
+    public static final RibbonType Planar = new RibbonType(1);
     /** Cylindrical cross-section */
-    Cylinder(2),
+    public static final RibbonType Cylinder = new RibbonType(2);
     /** Star-shaped cross-section */
-    Star(3);
+    public static final RibbonType Star = new RibbonType(3);
 
+    private static final RibbonType[] NAMED = { Billboard, Planar, Cylinder, Star };
+    private static final String[] NAMES = { "Billboard", "Planar", "Cylinder", "Star" };
+
+    /** The value as C++ stores it. An open enum keeps any value. */
     public final int value;
-    RibbonType(int v) { this.value = v; }
+
+    private RibbonType(int v) { this.value = v; }
+
+    /** The named constant for {@code v}, or a value of its own when no constant names it. */
     public static RibbonType fromInt(int v) {
-        for (var e : values()) if (e.value == v) return e;
-        throw new IllegalArgumentException("unknown RibbonType: " + v);
+        for (RibbonType c : NAMED) if (c.value == v) return c;
+        return new RibbonType(v);
+    }
+
+    /** The named constants. */
+    public static java.util.List<RibbonType> values() { return java.util.List.of(NAMED); }
+
+    /** The constant's name, or null for a value no constant names. */
+    public String name() {
+        for (int i = 0; i < NAMED.length; ++i) if (NAMED[i].value == value) return NAMES[i];
+        return null;
+    }
+
+    @Override
+    public boolean equals(Object o) { return o instanceof RibbonType other && other.value == value; }
+
+    @Override
+    public int hashCode() { return Integer.hashCode(value); }
+
+    @Override
+    public String toString() {
+        String n = name();
+        return n != null ? n : "RibbonType(" + value + ")";
     }
 }

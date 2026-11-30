@@ -11,7 +11,7 @@ import whiteout.common.internal.NativeCommon;
 import whiteout.host.internal.Native;
 
 /**
- * Opaque handle around `std::vector<BlizzardGameInfo>` returned by `BlizzardGameFinder::findAll()`. Iterate via size() + at(index).
+ * Opaque handle around `std::vector&lt;BlizzardGameInfo&gt;` returned by `BlizzardGameFinder::findAll()`. Iterate via size() + at(index).
  *
  * <p><b>Lifecycle.</b> Instances hold a handle to a native
  * BlizzardGameInfoList allocation. Always release them with
@@ -40,9 +40,18 @@ public final class BlizzardGameInfoList implements AutoCloseable {
         this.owned = owned;
     }
 
+    private boolean closed;
+
+    /** The native object; {@link IllegalStateException} once closed. */
+    MemorySegment live() {
+        if (closed) throw new IllegalStateException(getClass().getSimpleName() + " is closed");
+        return handle;
+    }
+
     @Override
-    public void close() {
-        if (!owned) return;
+    public synchronized void close() {
+        if (!owned || closed) return;
+        closed = true;
         if (handle != null && !handle.equals(MemorySegment.NULL)) {
             NativeCommon.invokeNative(Native.whiteout_host_BlizzardGameInfoList_delete, handle);
         }
@@ -53,18 +62,17 @@ public final class BlizzardGameInfoList implements AutoCloseable {
      * @return long result.
      */
     public long size() {
-        return (long) NativeCommon.invokeNative(Native.whiteout_host_BlizzardGameInfoList_size, handle);
+        return (long) NativeCommon.invokeNative(Native.whiteout_host_BlizzardGameInfoList_size, live());
     }
 
     /**
-     * Borrowed reference to entry at @p index. Valid until this list is destroyed.
+     * Borrowed reference to entry at {@code index}. Valid until this list is destroyed.
      *
      * @param index long input.
      * @return a fresh BlizzardGameInfo owning a native allocation.
      */
     public BlizzardGameInfo at(long index) {
-        MemorySegment __h = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_host_BlizzardGameInfoList_at, handle, index);
-        return new BlizzardGameInfo(__h, false);
+        return BlizzardGameInfo.fromRef((MemorySegment) NativeCommon.invokeNative(Native.whiteout_host_BlizzardGameInfoList_at, live(), index));
     }
 
     @Override public String toString() {

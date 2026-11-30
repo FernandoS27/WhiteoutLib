@@ -5,47 +5,94 @@ package whiteout.m3;
 /**
  * Rigid body flags (PHRB.flags)
  */
-public enum RigidBodyFlag {
-    None(0),
+public final class RigidBodyFlag {
+    public static final RigidBodyFlag None = new RigidBodyFlag(0);
     /** Can collide */
-    Collidable(1),
+    public static final RigidBodyFlag Collidable = new RigidBodyFlag(1);
     /** Walkable surface */
-    Walkable(2),
+    public static final RigidBodyFlag Walkable = new RigidBodyFlag(2);
     /** Can be stacked */
-    Stackable(4),
+    public static final RigidBodyFlag Stackable = new RigidBodyFlag(4);
     /** Simulate collisions */
-    SimulateCollision(8),
+    public static final RigidBodyFlag SimulateCollision = new RigidBodyFlag(8);
     /** Name unverified: the 5.0 client has no reader */
-    IgnoreLocalBodies(16),
+    public static final RigidBodyFlag IgnoreLocalBodies = new RigidBodyFlag(16);
     /** Name unverified: the 5.0 client has no reader */
-    AlwaysExists(32),
+    public static final RigidBodyFlag AlwaysExists = new RigidBodyFlag(32);
     /** Takes the nearest bodied ancestor's dynamic state */
-    InheritDynamic(64),
+    public static final RigidBodyFlag InheritDynamic = new RigidBodyFlag(64);
     /** Setup and deactivation leave the bone's physics bit alone */
-    KeepBoneDriven(128),
+    public static final RigidBodyFlag KeepBoneDriven = new RigidBodyFlag(128);
     /** Stays kinematic when the model ragdolls (Heroes) */
-    ExemptFromRagdoll(256),
+    public static final RigidBodyFlag ExemptFromRagdoll = new RigidBodyFlag(256);
     /** The 5.0 client has no reader */
-    Unknown9(512);
+    public static final RigidBodyFlag Unknown9 = new RigidBodyFlag(512);
 
+    private static final RigidBodyFlag[] NAMED = { None, Collidable, Walkable, Stackable, SimulateCollision, IgnoreLocalBodies, AlwaysExists, InheritDynamic, KeepBoneDriven, ExemptFromRagdoll, Unknown9 };
+    private static final String[] NAMES = { "None", "Collidable", "Walkable", "Stackable", "SimulateCollision", "IgnoreLocalBodies", "AlwaysExists", "InheritDynamic", "KeepBoneDriven", "ExemptFromRagdoll", "Unknown9" };
+
+    /** The value as C++ stores it. A word of flags keeps any value. */
     public final int value;
-    RigidBodyFlag(int v) { this.value = v; }
+
+    private RigidBodyFlag(int v) { this.value = v; }
+
+    /** The named constant for {@code v}, or a value of its own when no constant names it. */
     public static RigidBodyFlag fromInt(int v) {
-        for (var e : values()) if (e.value == v) return e;
+        for (RigidBodyFlag c : NAMED) if (c.value == v) return c;
+        return new RigidBodyFlag(v);
+    }
+
+    /** The named constants. */
+    public static java.util.List<RigidBodyFlag> values() { return java.util.List.of(NAMED); }
+
+    /** The constant's name, or null for a value no constant names. */
+    public String name() {
+        for (int i = 0; i < NAMED.length; ++i) if (NAMED[i].value == value) return NAMES[i];
         return null;
     }
-    /** Decompose a packed int into its set of RigidBodyFlag bits. */
-    public static java.util.EnumSet<RigidBodyFlag> unpack(int packed) {
-        java.util.EnumSet<RigidBodyFlag> out = java.util.EnumSet.noneOf(RigidBodyFlag.class);
-        for (var e : values()) {
-            if (e.value != 0 && (packed & e.value) == e.value) out.add(e);
-        }
-        return out;
-    }
-    /** OR every flag in {@code flags} together into a packed int. */
-    public static int pack(java.util.Set<RigidBodyFlag> flags) {
+
+    /** Every flag of both. */
+    public RigidBodyFlag or(RigidBodyFlag other) { return fromInt(value | other.value); }
+    /** The flags both have. */
+    public RigidBodyFlag and(RigidBodyFlag other) { return fromInt(value & other.value); }
+    /** These flags without the ones of {@code other}. */
+    public RigidBodyFlag andNot(RigidBodyFlag other) { return fromInt(value & ~other.value); }
+    /** Whether every flag of {@code other} is set. */
+    public boolean contains(RigidBodyFlag other) { return (value & other.value) == other.value; }
+    /** Whether no flag is set. */
+    public boolean isEmpty() { return value == 0; }
+
+    /** The flags of {@code flags} together. */
+    public static RigidBodyFlag of(RigidBodyFlag... flags) {
         int v = 0;
         for (RigidBodyFlag f : flags) v |= f.value;
-        return v;
+        return fromInt(v);
+    }
+
+    /** The named single-bit flags that are set. A bit no constant names stays in
+     *  {@link #value} but is not listed. */
+    public java.util.Set<RigidBodyFlag> bits() {
+        java.util.Set<RigidBodyFlag> out = new java.util.LinkedHashSet<>();
+        for (RigidBodyFlag c : NAMED) {
+            if (c.value != 0 && (c.value & (c.value - 1)) == 0 && (value & c.value) == c.value) out.add(c);
+        }
+        return java.util.Collections.unmodifiableSet(out);
+    }
+
+    @Override
+    public boolean equals(Object o) { return o instanceof RigidBodyFlag other && other.value == value; }
+
+    @Override
+    public int hashCode() { return Integer.hashCode(value); }
+
+    @Override
+    public String toString() {
+        String n = name();
+        if (n != null) return n;
+        StringBuilder sb = new StringBuilder();
+        int rest = value;
+        for (RigidBodyFlag c : bits()) { if (sb.length() > 0) sb.append('|'); sb.append(c.name()); rest &= ~c.value; }
+        if (rest != 0) { if (sb.length() > 0) sb.append('|'); sb.append("0x").append(Integer.toHexString(rest)); }
+        return sb.toString();
     }
 }

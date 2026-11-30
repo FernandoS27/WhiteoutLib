@@ -29,23 +29,28 @@ CONFIG = ModuleConfig(
         'include/whiteout/models/m3/writer.h',
     ],
     output_path='bindings/wasm/m3_bindings.cpp',
-    pybind_parts=5,
+    pybind_parts=1,
     include_dirs=['include'],
     skip_vector_js_names=[
         'VectorU8', 'VectorString',
         'VectorVector2f', 'VectorVector3f', 'VectorVector4f', 'VectorQuaternion',
         'VectorU16', 'VectorU32', 'VectorF32',
+        # m2 registers these (SkinProfile.bones, with its std::array
+        # element; AnimationTrack<i16>).
+        'VectorArrayU8x4', 'VectorI16',
     ],
-    skip_class_js_names=['Vector2f', 'Vector3f', 'Vector4f', 'Quaternion'],
+    skip_class_js_names=['Vector2f', 'Vector3f', 'Vector4f', 'Quaternion', 'Matrix44f'],
     auto_bind=True,
+    # M3_DEFINE_VERSION_ACCESSORS: the format version a struct was read at
+    # (or will be written at), private, -1 when unset.
+    properties=[('version', 'i32', 'getVersion', 'forceVersion')],
+    unpack_hooks={'VertexBuffer': 'initialize'},
+    native_roundtrip='whiteout::m3::Writer().write(whiteout::m3::Parser().parse(b))',
     auto_bind_skip=[
-        # AnimBlock/Reference/Flag are runtime parsing primitives, not
-        # Model surface area. (AnimRef is now bound via @bind value_template
-        # and instantiated per-T from the structs that use it.)
-        'Reference', 'AnimBlock', 'Flag',
-        # VertexBuffer is a binary blob with format flags; M3 vertex data is
-        # better consumed via raw bytes than a per-attribute wrapper.
-        'VertexBuffer',
+        # Reference is a parsing primitive, not Model surface area. (AnimRef
+        # and AnimBlock are bound via @bind value_template, instantiated per-T
+        # from the structs that use them.)
+        'Reference',
     ],
     # `--backend wem-native`: the SC2/Heroes half of the WEM native material
     # blocks (design §7.3). The roots are the material bodies themselves; the
@@ -79,6 +84,7 @@ CONFIG = ModuleConfig(
         # The kind discriminator. Nothing the generator can reach names it —
         # `M3Material`, which does, is authored.
         extra_enums=['MaterialType'],
+        includes=['whiteout/models/wem/native/m3_keys.h'],
         # Every body is inline in the authored `M3Material`'s NM3_ chunk.
         tags={},
         # The scene records go back at the version they were read at: a

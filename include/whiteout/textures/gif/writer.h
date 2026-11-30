@@ -76,6 +76,7 @@ struct SaveOptions {
 /// @bind methods, js_name=GifWriter
 class Writer {
 public:
+    /// @bind retains=pool
     explicit Writer(interfaces::WorkerPool* pool = nullptr);
     ~Writer();
 
@@ -83,16 +84,20 @@ public:
     Writer& operator=(const Writer&) = delete;
 
     /// Write frames to a GIF file on disk using default options.
-    void write(const std::string& filePath, const std::vector<Texture>& frames);
+    /// @bind fails=false, rust_name=write_file
+    bool write(const std::string& filePath, const std::vector<Texture>& frames);
 
     /// Write frames to a GIF byte buffer using default options.
+    /// @bind rust_name=write
     std::vector<u8> write(const std::vector<Texture>& frames);
 
     /// Write frames to a GIF file on disk with explicit options.
-    void write(const std::string& filePath, const std::vector<Texture>& frames,
+    /// @bind rust_name=write_file_with_options, fails=false
+    bool write(const std::string& filePath, const std::vector<Texture>& frames,
                const SaveOptions& opts);
 
     /// Write frames to a GIF byte buffer with explicit options.
+    /// @bind rust_name=write_with_options
     std::vector<u8> write(const std::vector<Texture>& frames, const SaveOptions& opts);
 
     /// @return true if the last write produced any issues.

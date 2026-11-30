@@ -23,6 +23,13 @@ internal struct NativeBytes
     public bool IsEmpty => Data == IntPtr.Zero;
 
     /// <summary>
+    /// An empty <c>std::optional</c>: no data and no owner. A buffer that is
+    /// present but empty (an empty file) has no data either, but it has an
+    /// owner, which <see cref="ToManagedArray"/> frees.
+    /// </summary>
+    public bool IsMissing => Data == IntPtr.Zero && Owner == IntPtr.Zero;
+
+    /// <summary>
     /// Copy contents into a managed array. <paramref name="freeAfter"/> calls
     /// <c>whiteout_Bytes_free</c> on the native owner; pass <c>false</c> only
     /// for borrowed buffers (<c>_owner == NULL</c>).

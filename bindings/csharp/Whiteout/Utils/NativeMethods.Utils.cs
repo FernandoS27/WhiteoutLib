@@ -9,17 +9,55 @@ namespace Whiteout.Utils.Internal;
 internal static partial class NativeMethods
 {
     [LibraryImport(Runtime.LibraryName)]
+    internal static partial nuint whiteout_utils_Vector3fList_size(IntPtr self);
+
+    [LibraryImport(Runtime.LibraryName)]
+    internal static partial IntPtr whiteout_utils_Vector3fList_data(IntPtr self);
+
+    [LibraryImport(Runtime.LibraryName)]
+    internal static partial void whiteout_utils_Vector3fList_delete(IntPtr self);
+
+    [LibraryImport(Runtime.LibraryName)]
+    internal static partial nuint whiteout_utils_Vector4fList_size(IntPtr self);
+
+    [LibraryImport(Runtime.LibraryName)]
+    internal static partial IntPtr whiteout_utils_Vector4fList_data(IntPtr self);
+
+    [LibraryImport(Runtime.LibraryName)]
+    internal static partial void whiteout_utils_Vector4fList_delete(IntPtr self);
+
+    [LibraryImport(Runtime.LibraryName)]
+    internal static partial nuint whiteout_utils_Vector2fList_size(IntPtr self);
+
+    [LibraryImport(Runtime.LibraryName)]
+    internal static partial IntPtr whiteout_utils_Vector2fList_data(IntPtr self);
+
+    [LibraryImport(Runtime.LibraryName)]
+    internal static partial void whiteout_utils_Vector2fList_delete(IntPtr self);
+
+    [LibraryImport(Runtime.LibraryName)]
+    internal static partial nuint whiteout_utils_U32x4List_size(IntPtr self);
+
+    [LibraryImport(Runtime.LibraryName)]
+    internal static partial IntPtr whiteout_utils_U32x4List_data(IntPtr self);
+
+    [LibraryImport(Runtime.LibraryName)]
+    internal static partial void whiteout_utils_U32x4List_delete(IntPtr self);
+
+    [LibraryImport(Runtime.LibraryName)]
+    internal static partial nuint whiteout_utils_F32x4List_size(IntPtr self);
+
+    [LibraryImport(Runtime.LibraryName)]
+    internal static partial IntPtr whiteout_utils_F32x4List_data(IntPtr self);
+
+    [LibraryImport(Runtime.LibraryName)]
+    internal static partial void whiteout_utils_F32x4List_delete(IntPtr self);
+
+    [LibraryImport(Runtime.LibraryName)]
     internal static partial IntPtr whiteout_utils_UtilsVertexBuffer_new();
 
     [LibraryImport(Runtime.LibraryName)]
     internal static partial void whiteout_utils_UtilsVertexBuffer_delete(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial nuint whiteout_utils_UtilsVertexBuffer_get_layout_count(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial IntPtr whiteout_utils_UtilsVertexBuffer_get_layout_at(IntPtr self, nuint index);
-
 
     [LibraryImport(Runtime.LibraryName)]
     internal static partial uint whiteout_utils_UtilsVertexBuffer_get_vertex_stride(IntPtr self);
@@ -46,38 +84,50 @@ internal static partial class NativeMethods
 
 
     [LibraryImport(Runtime.LibraryName)]
+    internal static partial IntPtr whiteout_utils_UtilsVertexBuffer_getPositions(IntPtr self);
+
+
+    [LibraryImport(Runtime.LibraryName)]
+    internal static partial IntPtr whiteout_utils_UtilsVertexBuffer_getNormals(IntPtr self);
+
+
+    [LibraryImport(Runtime.LibraryName)]
+    internal static partial IntPtr whiteout_utils_UtilsVertexBuffer_getTangents(IntPtr self);
+
+
+    [LibraryImport(Runtime.LibraryName)]
+    internal static partial IntPtr whiteout_utils_UtilsVertexBuffer_getUVs(IntPtr self, ulong which);
+
+
+    [LibraryImport(Runtime.LibraryName)]
+    internal static partial IntPtr whiteout_utils_UtilsVertexBuffer_getUVs_which_uvMultiply_uvOffset(IntPtr self, ulong which, float uvMultiply, float uvOffset);
+
+
+    [LibraryImport(Runtime.LibraryName)]
+    internal static partial IntPtr whiteout_utils_UtilsVertexBuffer_getColors(IntPtr self);
+
+
+    [LibraryImport(Runtime.LibraryName)]
+    internal static partial IntPtr whiteout_utils_UtilsVertexBuffer_getColors_which(IntPtr self, ulong which);
+
+
+    [LibraryImport(Runtime.LibraryName)]
+    internal static partial IntPtr whiteout_utils_UtilsVertexBuffer_getBinormals(IntPtr self);
+
+
+    [LibraryImport(Runtime.LibraryName)]
+    internal static partial IntPtr whiteout_utils_UtilsVertexBuffer_getBoneIndices(IntPtr self);
+
+
+    [LibraryImport(Runtime.LibraryName)]
+    internal static partial IntPtr whiteout_utils_UtilsVertexBuffer_getBoneWeights(IntPtr self);
+
+
+    [LibraryImport(Runtime.LibraryName)]
     internal static partial IntPtr whiteout_utils_UtilsVertexBufferAttribute_new();
 
     [LibraryImport(Runtime.LibraryName)]
     internal static partial void whiteout_utils_UtilsVertexBufferAttribute_delete(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial int whiteout_utils_UtilsVertexBufferAttribute_get_attr_class(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_utils_UtilsVertexBufferAttribute_set_attr_class(IntPtr self, int value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial int whiteout_utils_UtilsVertexBufferAttribute_get_encoding(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_utils_UtilsVertexBufferAttribute_set_encoding(IntPtr self, int value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial ulong whiteout_utils_UtilsVertexBufferAttribute_get_component_count(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_utils_UtilsVertexBufferAttribute_set_component_count(IntPtr self, ulong value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial ulong whiteout_utils_UtilsVertexBufferAttribute_get_offset(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_utils_UtilsVertexBufferAttribute_set_offset(IntPtr self, ulong value);
-
 
     [LibraryImport(Runtime.LibraryName)]
     internal static partial IntPtr whiteout_utils_UtilsVertexBufferBuilder_new();

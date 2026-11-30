@@ -54,8 +54,8 @@ public sealed class D2rTextureTest
     public void Parse_RejectsGarbageWithoutCrashing()
     {
         using var parser = new D2rTextureParser();
-        Assert.Null(parser.Parse(new byte[64]));
-        Assert.Null(parser.Parse(ReadOnlySpan<byte>.Empty));
+        Assert.Throws<ParseException>(() => parser.Parse(new byte[64]));
+        Assert.Throws<ParseException>(() => parser.Parse(ReadOnlySpan<byte>.Empty));
     }
 
     [Fact]

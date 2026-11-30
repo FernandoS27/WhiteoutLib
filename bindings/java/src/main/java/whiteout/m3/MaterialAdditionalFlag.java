@@ -5,33 +5,80 @@ package whiteout.m3;
 /**
  * Additional standard-material flags (MAT_.additionalFlags)
  */
-public enum MaterialAdditionalFlag {
-    None(0),
+public final class MaterialAdditionalFlag {
+    public static final MaterialAdditionalFlag None = new MaterialAdditionalFlag(0);
     /** Enable depth blend falloff */
-    DepthBlendFalloff(1),
+    public static final MaterialAdditionalFlag DepthBlendFalloff = new MaterialAdditionalFlag(1);
     /** Uses vertex color */
-    VertexColor(4),
+    public static final MaterialAdditionalFlag VertexColor = new MaterialAdditionalFlag(4);
     /** Uses vertex alpha */
-    VertexAlpha(8);
+    public static final MaterialAdditionalFlag VertexAlpha = new MaterialAdditionalFlag(8);
 
+    private static final MaterialAdditionalFlag[] NAMED = { None, DepthBlendFalloff, VertexColor, VertexAlpha };
+    private static final String[] NAMES = { "None", "DepthBlendFalloff", "VertexColor", "VertexAlpha" };
+
+    /** The value as C++ stores it. A word of flags keeps any value. */
     public final int value;
-    MaterialAdditionalFlag(int v) { this.value = v; }
+
+    private MaterialAdditionalFlag(int v) { this.value = v; }
+
+    /** The named constant for {@code v}, or a value of its own when no constant names it. */
     public static MaterialAdditionalFlag fromInt(int v) {
-        for (var e : values()) if (e.value == v) return e;
+        for (MaterialAdditionalFlag c : NAMED) if (c.value == v) return c;
+        return new MaterialAdditionalFlag(v);
+    }
+
+    /** The named constants. */
+    public static java.util.List<MaterialAdditionalFlag> values() { return java.util.List.of(NAMED); }
+
+    /** The constant's name, or null for a value no constant names. */
+    public String name() {
+        for (int i = 0; i < NAMED.length; ++i) if (NAMED[i].value == value) return NAMES[i];
         return null;
     }
-    /** Decompose a packed int into its set of MaterialAdditionalFlag bits. */
-    public static java.util.EnumSet<MaterialAdditionalFlag> unpack(int packed) {
-        java.util.EnumSet<MaterialAdditionalFlag> out = java.util.EnumSet.noneOf(MaterialAdditionalFlag.class);
-        for (var e : values()) {
-            if (e.value != 0 && (packed & e.value) == e.value) out.add(e);
-        }
-        return out;
-    }
-    /** OR every flag in {@code flags} together into a packed int. */
-    public static int pack(java.util.Set<MaterialAdditionalFlag> flags) {
+
+    /** Every flag of both. */
+    public MaterialAdditionalFlag or(MaterialAdditionalFlag other) { return fromInt(value | other.value); }
+    /** The flags both have. */
+    public MaterialAdditionalFlag and(MaterialAdditionalFlag other) { return fromInt(value & other.value); }
+    /** These flags without the ones of {@code other}. */
+    public MaterialAdditionalFlag andNot(MaterialAdditionalFlag other) { return fromInt(value & ~other.value); }
+    /** Whether every flag of {@code other} is set. */
+    public boolean contains(MaterialAdditionalFlag other) { return (value & other.value) == other.value; }
+    /** Whether no flag is set. */
+    public boolean isEmpty() { return value == 0; }
+
+    /** The flags of {@code flags} together. */
+    public static MaterialAdditionalFlag of(MaterialAdditionalFlag... flags) {
         int v = 0;
         for (MaterialAdditionalFlag f : flags) v |= f.value;
-        return v;
+        return fromInt(v);
+    }
+
+    /** The named single-bit flags that are set. A bit no constant names stays in
+     *  {@link #value} but is not listed. */
+    public java.util.Set<MaterialAdditionalFlag> bits() {
+        java.util.Set<MaterialAdditionalFlag> out = new java.util.LinkedHashSet<>();
+        for (MaterialAdditionalFlag c : NAMED) {
+            if (c.value != 0 && (c.value & (c.value - 1)) == 0 && (value & c.value) == c.value) out.add(c);
+        }
+        return java.util.Collections.unmodifiableSet(out);
+    }
+
+    @Override
+    public boolean equals(Object o) { return o instanceof MaterialAdditionalFlag other && other.value == value; }
+
+    @Override
+    public int hashCode() { return Integer.hashCode(value); }
+
+    @Override
+    public String toString() {
+        String n = name();
+        if (n != null) return n;
+        StringBuilder sb = new StringBuilder();
+        int rest = value;
+        for (MaterialAdditionalFlag c : bits()) { if (sb.length() > 0) sb.append('|'); sb.append(c.name()); rest &= ~c.value; }
+        if (rest != 0) { if (sb.length() > 0) sb.append('|'); sb.append("0x").append(Integer.toHexString(rest)); }
+        return sb.toString();
     }
 }

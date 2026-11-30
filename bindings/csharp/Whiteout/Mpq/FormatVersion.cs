@@ -4,11 +4,17 @@
 
 namespace Whiteout.Mpq;
 
-/// <summary>MPQ format version.</summary>
+/// <summary>
+/// MPQ format version.
+/// </summary>
 public enum FormatVersion : int
 {
-    /// <summary>Original format (up to 4 GB archives).</summary>
+    /// <summary>
+    /// Original format (up to 4 GB archives).
+    /// </summary>
     V1 = 0,
-    /// <summary>Extended format (&gt;4 GB archives, hi-block table).</summary>
+    /// <summary>
+    /// Extended format (&gt;4 GB archives, hi-block table).
+    /// </summary>
     V2 = 1,
 }

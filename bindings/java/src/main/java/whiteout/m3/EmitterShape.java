@@ -5,28 +5,56 @@ package whiteout.m3;
 /**
  * Particle / ribbon emitter shape (PAR_ / RIB_)
  */
-public enum EmitterShape {
+public final class EmitterShape {
     /** Emit from a single point */
-    Point(0),
+    public static final EmitterShape Point = new EmitterShape(0);
     /** Emit from a rectangular plane */
-    Plane(1),
+    public static final EmitterShape Plane = new EmitterShape(1);
     /** Emit from a sphere surface/volume */
-    Sphere(2),
+    public static final EmitterShape Sphere = new EmitterShape(2);
     /** Emit from a box volume */
-    Box(3),
+    public static final EmitterShape Box = new EmitterShape(3);
     /** Emit from a cylinder */
-    Cylinder(4),
+    public static final EmitterShape Cylinder = new EmitterShape(4);
     /** Emit from a disc */
-    Disc(5),
+    public static final EmitterShape Disc = new EmitterShape(5);
     /** Emit from a spline path, splineLineData */
-    Spline(6),
+    public static final EmitterShape Spline = new EmitterShape(6);
     /** Emit from mesh surface, mesh region indices in shapeRegions */
-    Mesh(7);
+    public static final EmitterShape Mesh = new EmitterShape(7);
 
+    private static final EmitterShape[] NAMED = { Point, Plane, Sphere, Box, Cylinder, Disc, Spline, Mesh };
+    private static final String[] NAMES = { "Point", "Plane", "Sphere", "Box", "Cylinder", "Disc", "Spline", "Mesh" };
+
+    /** The value as C++ stores it. An open enum keeps any value. */
     public final int value;
-    EmitterShape(int v) { this.value = v; }
+
+    private EmitterShape(int v) { this.value = v; }
+
+    /** The named constant for {@code v}, or a value of its own when no constant names it. */
     public static EmitterShape fromInt(int v) {
-        for (var e : values()) if (e.value == v) return e;
-        throw new IllegalArgumentException("unknown EmitterShape: " + v);
+        for (EmitterShape c : NAMED) if (c.value == v) return c;
+        return new EmitterShape(v);
+    }
+
+    /** The named constants. */
+    public static java.util.List<EmitterShape> values() { return java.util.List.of(NAMED); }
+
+    /** The constant's name, or null for a value no constant names. */
+    public String name() {
+        for (int i = 0; i < NAMED.length; ++i) if (NAMED[i].value == value) return NAMES[i];
+        return null;
+    }
+
+    @Override
+    public boolean equals(Object o) { return o instanceof EmitterShape other && other.value == value; }
+
+    @Override
+    public int hashCode() { return Integer.hashCode(value); }
+
+    @Override
+    public String toString() {
+        String n = name();
+        return n != null ? n : "EmitterShape(" + value + ")";
     }
 }

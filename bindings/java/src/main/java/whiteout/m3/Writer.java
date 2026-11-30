@@ -50,43 +50,78 @@ public final class Writer implements AutoCloseable {
         this.owned = true;
     }
 
+    private boolean closed;
+
+    /** The native object; {@link IllegalStateException} once closed. */
+    MemorySegment live() {
+        if (closed) throw new IllegalStateException(getClass().getSimpleName() + " is closed");
+        return handle;
+    }
+
     @Override
-    public void close() {
-        if (!owned) return;
+    public synchronized void close() {
+        if (!owned || closed) return;
+        closed = true;
         if (handle != null && !handle.equals(MemorySegment.NULL)) {
             NativeCommon.invokeNative(Native.whiteout_m3_M3Writer_delete, handle);
         }
     }
 
     /**
-     * Write an M3 model to a file on disk @param filePath Output file path @param model Model data to serialize @throws std::runtime_error If file cannot be created or writing fails
-     *
-     * @param filePath String input.
-     * @param model Model input.
+     * {@code Writer::write}; throws
+     * {@link whiteout.common.WhiteoutException} when it fails.
      */
     public void write(String filePath, Model model) {
+        var __result = write__raw(filePath, model);
+        if (!__result) throw whiteout.common.WhiteoutException.failure(whiteout.common.WhiteoutException.Kind.WRITE, "M3Writer.write", null, null);
+    }
+
+    /**
+     * Write an M3 model to a file on disk
+     * 
+     * @param filePath Output file path
+     * @param model Model data to serialize
+     * @return False when the file could not be opened or written
+     */
+    private boolean write__raw(String filePath, Model model) {
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment filePath_seg = filePath == null
                 ? MemorySegment.NULL
                 : arena.allocateFrom(filePath, StandardCharsets.UTF_8);
-            NativeCommon.invokeNative(Native.whiteout_m3_M3Writer_write, handle, filePath_seg, model == null ? MemorySegment.NULL : model.handle);
+            MemorySegment __model_n = java.util.Objects.requireNonNull(model, "model").toNative();
+            try {
+                return ((int) NativeCommon.invokeNative(Native.whiteout_m3_M3Writer_write, live(), filePath_seg, __model_n)) != 0;
+            } finally {
+                Model.freeNative(__model_n);
+            }
         }
     }
 
+    /** As {@link #write}, with a {@link java.nio.file.Path}. */
+    public void write(java.nio.file.Path filePath, Model model) {
+        write(filePath.toString(), model);
+    }
+
     /**
-     * Write an M3 model to a byte buffer @param model Model data to serialize @return Byte buffer containing the M3 file data
-     *
-     * @param model Model input.
+     * Write an M3 model to a byte buffer
+     * 
+     * @param model Model data to serialize
+     * @return Byte buffer containing the M3 file data
      */
     public byte[] write(Model model) {
         try (Arena arena = Arena.ofConfined()) {
-            MemorySegment __struct = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_m3_M3Writer_write_model, arena, handle, model == null ? MemorySegment.NULL : model.handle);
-            MemorySegment __data = __struct.get(ValueLayout.ADDRESS, 0);
-            long __size = __struct.get(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS.byteSize());
-            if (__data == null || __data.equals(MemorySegment.NULL)) return new byte[0];
-            byte[] __out = __data.reinterpret(__size).toArray(ValueLayout.JAVA_BYTE);
-            NativeCommon.invokeNative(Native.whiteout_Bytes_free, __struct);
-            return __out;
+            MemorySegment __model_n = java.util.Objects.requireNonNull(model, "model").toNative();
+            try {
+                MemorySegment __struct = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_m3_M3Writer_write_model, arena, live(), __model_n);
+                MemorySegment __data = __struct.get(ValueLayout.ADDRESS, 0);
+                long __size = __struct.get(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS.byteSize());
+                byte[] __out = (__data == null || __data.equals(MemorySegment.NULL))
+                    ? new byte[0] : __data.reinterpret(__size).toArray(ValueLayout.JAVA_BYTE);
+                NativeCommon.invokeNative(Native.whiteout_Bytes_free, __struct);
+                return __out;
+            } finally {
+                Model.freeNative(__model_n);
+            }
         }
     }
 

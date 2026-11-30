@@ -59,6 +59,7 @@ SHARED_VALUE_TYPES = {
     'whiteout::Vector3f': 'Vector3f',
     'whiteout::Vector4f': 'Vector4f',
     'whiteout::Quaternion': 'Quaternion',
+    'whiteout::Matrix44f': 'Matrix44f',
 }
 
 SCALAR_DEFAULTS = {'bool': 'false'}
@@ -198,8 +199,14 @@ class Mirror:
         out = []
         for f in cls.fields:
             wem = _field_wem(f, self.overrides, cls.cpp_qualifier)
-            if wem.get('skip'):
-                continue
+            if wem.get('skip') or f.accessors:
+                continue   # accessors: not a member to mirror (versioned roots
+                           # carry the version as `sourceVersion`)
+            if wem.get('as'):
+                # The mirror's type wins over the bound one (`m3::Flag` is
+                # bound, but the mirror keeps the u32 inside it).
+                f = BindField(name=f.name, cpp_name=f.cpp_name, doc=f.doc, wem=wem,
+                              type=TypeRef(cpp_text=wem['as'], kind=TypeKind.PRIMITIVE))
             out.append(f)
         # Aliased fields go back where they were declared: the field order is
         # the byte order, so "wherever it landed" is not good enough.
@@ -606,6 +613,7 @@ def emit_header(module: BindModule, config: ModuleConfig, repo_root: Path,
     out.append('#include <whiteout/models/wem/chunk_traits.h>')
     out.append('#include <whiteout/models/wem/native/flag_ops.h>')
     out.append('#include <whiteout/vector_types.h>')
+    out.extend(f'#include <{inc}>' for inc in spec.includes)
     out.append('')
     out.append('namespace whiteout {')
     out.append('namespace models {')

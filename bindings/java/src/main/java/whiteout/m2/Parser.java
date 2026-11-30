@@ -48,12 +48,31 @@ public final class Parser implements AutoCloseable {
         this.owned = true;
     }
 
+    private boolean closed;
+
+    /** The native object; {@link IllegalStateException} once closed. */
+    MemorySegment live() {
+        if (closed) throw new IllegalStateException(getClass().getSimpleName() + " is closed");
+        return handle;
+    }
+
     @Override
-    public void close() {
-        if (!owned) return;
+    public synchronized void close() {
+        if (!owned || closed) return;
+        closed = true;
         if (handle != null && !handle.equals(MemorySegment.NULL)) {
             NativeCommon.invokeNative(Native.whiteout_m2_M2Parser_delete, handle);
         }
+    }
+
+    /**
+     * {@code Parser::parse}; throws
+     * {@link whiteout.common.WhiteoutException} when it fails.
+     */
+    public Model parse(whiteout.interfaces.VirtualPathFileSystem fs, String filePath) {
+        var __result = parse__raw(fs, filePath);
+        if (lastParseFailed()) throw whiteout.common.WhiteoutException.failure(whiteout.common.WhiteoutException.Kind.PARSE, "M2Parser.parse", null, getIssues());
+        return __result;
     }
 
     /**
@@ -62,7 +81,7 @@ public final class Parser implements AutoCloseable {
      * @param filePath String input.
      * @return a fresh Model owning a native allocation.
      */
-    public Model parse(whiteout.interfaces.VirtualPathFileSystem fs, String filePath) {
+    private Model parse__raw(whiteout.interfaces.VirtualPathFileSystem fs, String filePath) {
         try (Arena arena = Arena.ofConfined()) {
             long __fs_h = fs == null ? 0L
                 : whiteout.host.VirtualPathFileSystems.resolveNative(fs, fs);
@@ -72,12 +91,26 @@ public final class Parser implements AutoCloseable {
                 ? MemorySegment.NULL
                 : arena.allocateFrom(filePath, StandardCharsets.UTF_8);
             try {
-                MemorySegment __h = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_m2_M2Parser_parse, handle, __fs_seg, filePath_seg);
-                return new Model(__h, true);
+                return Model.fromOwned((MemorySegment) NativeCommon.invokeNative(Native.whiteout_m2_M2Parser_parse, live(), __fs_seg, filePath_seg));
             } finally {
                 java.lang.ref.Reference.reachabilityFence(fs);
             }
         }
+    }
+
+    /** As {@link #parse}, with a {@link java.nio.file.Path}. */
+    public Model parse(whiteout.interfaces.VirtualPathFileSystem fs, java.nio.file.Path filePath) {
+        return parse(fs, filePath.toString());
+    }
+
+    /**
+     * {@code Parser::parse}; throws
+     * {@link whiteout.common.WhiteoutException} when it fails.
+     */
+    public Model parse(whiteout.interfaces.CascFileSystem cascFs, byte[] buffer) {
+        var __result = parse__raw(cascFs, buffer);
+        if (lastParseFailed()) throw whiteout.common.WhiteoutException.failure(whiteout.common.WhiteoutException.Kind.PARSE, "M2Parser.parse", null, getIssues());
+        return __result;
     }
 
     /**
@@ -86,7 +119,7 @@ public final class Parser implements AutoCloseable {
      * @param buffer byte[] input.
      * @return a fresh Model owning a native allocation.
      */
-    public Model parse(whiteout.interfaces.CascFileSystem cascFs, byte[] buffer) {
+    private Model parse__raw(whiteout.interfaces.CascFileSystem cascFs, byte[] buffer) {
         try (Arena arena = Arena.ofConfined()) {
             long __cascFs_h = cascFs == null ? 0L
                 : whiteout.host.CascFileSystems.resolveNative(cascFs, cascFs);
@@ -95,8 +128,7 @@ public final class Parser implements AutoCloseable {
             MemorySegment buffer_seg = arena.allocate(buffer.length * 1L);
             MemorySegment.copy(buffer, 0, buffer_seg, ValueLayout.JAVA_BYTE, 0, buffer.length);
             try {
-                MemorySegment __h = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_m2_M2Parser_parse_cascFs_buffer, handle, __cascFs_seg, buffer_seg, (long) buffer.length);
-                return new Model(__h, true);
+                return Model.fromOwned((MemorySegment) NativeCommon.invokeNative(Native.whiteout_m2_M2Parser_parse_cascFs_buffer, live(), __cascFs_seg, buffer_seg, (long) buffer.length));
             } finally {
                 java.lang.ref.Reference.reachabilityFence(cascFs);
             }
@@ -108,12 +140,12 @@ public final class Parser implements AutoCloseable {
      * 
      * This is what the client does — nothing reads a `.anim` until something plays that sequence — and on a character model with a hundred of them it is the difference between a load that reads one file and one that reads a hundred. See sequence_loader.h.
      * 
-     * The @p fs passed to parse() has to outlive the returned Model, because the deferred reads go back through it.
+     * The {@code fs} passed to parse() has to outlive the returned Model, because the deferred reads go back through it.
      *
      * @param enable boolean input.
      */
     public void setLazyAnimations(boolean enable) {
-        NativeCommon.invokeNative(Native.whiteout_m2_M2Parser_setLazyAnimations, handle, (enable ? 1 : 0));
+        NativeCommon.invokeNative(Native.whiteout_m2_M2Parser_setLazyAnimations, live(), (enable ? 1 : 0));
     }
 
     /**
@@ -121,7 +153,15 @@ public final class Parser implements AutoCloseable {
      * @return boolean result.
      */
     public boolean hasIssues() {
-        return ((int) NativeCommon.invokeNative(Native.whiteout_m2_M2Parser_hasIssues, handle)) != 0;
+        return ((int) NativeCommon.invokeNative(Native.whiteout_m2_M2Parser_hasIssues, live())) != 0;
+    }
+
+    /**
+     * Whether the last parse produced no usable model: the data could not be read or is not an `.m2`. Issues alone are warnings; this is the failure.
+     * @return boolean result.
+     */
+    public boolean lastParseFailed() {
+        return ((int) NativeCommon.invokeNative(Native.whiteout_m2_M2Parser_lastParseFailed, live())) != 0;
     }
 
     /**

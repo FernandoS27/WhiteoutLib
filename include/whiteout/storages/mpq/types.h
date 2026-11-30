@@ -33,7 +33,7 @@ enum class FormatVersion : u16 {
     V2 = 1, ///< Extended format (>4 GB archives, hi-block table).
 };
 
-/// @bind
+/// @bind flags
 /// Compression algorithm for writing files.
 enum class Compression : u8 {
     None = 0x00,        ///< No compression; data stored verbatim.
@@ -71,7 +71,7 @@ static constexpr u16 EnglishUK = 0x0809;
 // File Flags (public subset)
 // ============================================================================
 
-/// @bind
+/// @bind flags
 enum class FileFlags : u32 {
     None = 0,
     Compressed = 0x00000200, ///< File uses sector compression.

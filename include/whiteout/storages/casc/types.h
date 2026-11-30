@@ -148,7 +148,7 @@ enum class RootFormat : u8 {
 /// In Diablo IV, a single SNO ID can map to multiple entries (child, meta,
 /// payload, etc.).  The hint tells the root which variant to return.
 /// Roots that don't use sub-types (e.g. WoW) ignore the hint.
-/// @bind js_name=FileIdHint
+/// @bind js_name=FileIdHint, closed
 enum class FileIdHint : u8 {
     None,    ///< Default — return the primary entry (child/main content).
     Meta,    ///< Metadata entry.

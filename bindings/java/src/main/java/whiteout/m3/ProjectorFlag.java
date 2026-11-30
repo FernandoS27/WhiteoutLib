@@ -5,35 +5,82 @@ package whiteout.m3;
 /**
  * Projector flags (PROJ.flags)
  */
-public enum ProjectorFlag {
-    None(0),
+public final class ProjectorFlag {
+    public static final ProjectorFlag None = new ProjectorFlag(0);
     /** Static position */
-    Static(1),
+    public static final ProjectorFlag Static = new ProjectorFlag(1);
     /** Unknown */
-    UnknownFlag0x2(2),
+    public static final ProjectorFlag UnknownFlag0x2 = new ProjectorFlag(2);
     /** Unknown */
-    UnknownFlag0x4(4),
+    public static final ProjectorFlag UnknownFlag0x4 = new ProjectorFlag(4);
     /** Unknown */
-    UnknownFlag0x8(8);
+    public static final ProjectorFlag UnknownFlag0x8 = new ProjectorFlag(8);
 
+    private static final ProjectorFlag[] NAMED = { None, Static, UnknownFlag0x2, UnknownFlag0x4, UnknownFlag0x8 };
+    private static final String[] NAMES = { "None", "Static", "UnknownFlag0x2", "UnknownFlag0x4", "UnknownFlag0x8" };
+
+    /** The value as C++ stores it. A word of flags keeps any value. */
     public final int value;
-    ProjectorFlag(int v) { this.value = v; }
+
+    private ProjectorFlag(int v) { this.value = v; }
+
+    /** The named constant for {@code v}, or a value of its own when no constant names it. */
     public static ProjectorFlag fromInt(int v) {
-        for (var e : values()) if (e.value == v) return e;
+        for (ProjectorFlag c : NAMED) if (c.value == v) return c;
+        return new ProjectorFlag(v);
+    }
+
+    /** The named constants. */
+    public static java.util.List<ProjectorFlag> values() { return java.util.List.of(NAMED); }
+
+    /** The constant's name, or null for a value no constant names. */
+    public String name() {
+        for (int i = 0; i < NAMED.length; ++i) if (NAMED[i].value == value) return NAMES[i];
         return null;
     }
-    /** Decompose a packed int into its set of ProjectorFlag bits. */
-    public static java.util.EnumSet<ProjectorFlag> unpack(int packed) {
-        java.util.EnumSet<ProjectorFlag> out = java.util.EnumSet.noneOf(ProjectorFlag.class);
-        for (var e : values()) {
-            if (e.value != 0 && (packed & e.value) == e.value) out.add(e);
-        }
-        return out;
-    }
-    /** OR every flag in {@code flags} together into a packed int. */
-    public static int pack(java.util.Set<ProjectorFlag> flags) {
+
+    /** Every flag of both. */
+    public ProjectorFlag or(ProjectorFlag other) { return fromInt(value | other.value); }
+    /** The flags both have. */
+    public ProjectorFlag and(ProjectorFlag other) { return fromInt(value & other.value); }
+    /** These flags without the ones of {@code other}. */
+    public ProjectorFlag andNot(ProjectorFlag other) { return fromInt(value & ~other.value); }
+    /** Whether every flag of {@code other} is set. */
+    public boolean contains(ProjectorFlag other) { return (value & other.value) == other.value; }
+    /** Whether no flag is set. */
+    public boolean isEmpty() { return value == 0; }
+
+    /** The flags of {@code flags} together. */
+    public static ProjectorFlag of(ProjectorFlag... flags) {
         int v = 0;
         for (ProjectorFlag f : flags) v |= f.value;
-        return v;
+        return fromInt(v);
+    }
+
+    /** The named single-bit flags that are set. A bit no constant names stays in
+     *  {@link #value} but is not listed. */
+    public java.util.Set<ProjectorFlag> bits() {
+        java.util.Set<ProjectorFlag> out = new java.util.LinkedHashSet<>();
+        for (ProjectorFlag c : NAMED) {
+            if (c.value != 0 && (c.value & (c.value - 1)) == 0 && (value & c.value) == c.value) out.add(c);
+        }
+        return java.util.Collections.unmodifiableSet(out);
+    }
+
+    @Override
+    public boolean equals(Object o) { return o instanceof ProjectorFlag other && other.value == value; }
+
+    @Override
+    public int hashCode() { return Integer.hashCode(value); }
+
+    @Override
+    public String toString() {
+        String n = name();
+        if (n != null) return n;
+        StringBuilder sb = new StringBuilder();
+        int rest = value;
+        for (ProjectorFlag c : bits()) { if (sb.length() > 0) sb.append('|'); sb.append(c.name()); rest &= ~c.value; }
+        if (rest != 0) { if (sb.length() > 0) sb.append('|'); sb.append("0x").append(Integer.toHexString(rest)); }
+        return sb.toString();
     }
 }

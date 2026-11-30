@@ -29,7 +29,7 @@ CONFIG = ModuleConfig(
         'include/whiteout/models/m2/writer.h',
     ],
     output_path='bindings/wasm/m2_bindings.cpp',
-    pybind_parts=4,
+    pybind_parts=1,
     include_dirs=['include'],
     skip_vector_js_names=[
         'VectorU8', 'VectorString',
@@ -38,12 +38,9 @@ CONFIG = ModuleConfig(
         'VectorU16', 'VectorU32', 'VectorF32',
     ],
     # Shared math classes / value_objects are owned by mdx_bindings.cpp.
-    skip_class_js_names=['Vector2f', 'Vector3f', 'Vector4f', 'Quaternion'],
+    skip_class_js_names=['Vector2f', 'Vector3f', 'Vector4f', 'Quaternion', 'Matrix44f'],
     auto_bind=True,
     auto_bind_skip=[
-        # Format is a top-level enum used by the parser; not a public Model
-        # field. Keep internal.
-        'Format',
         # Model::parentSkeleton is `@bind skip`; its type holds a loader handle.
         'ParentSkeleton',
     ],

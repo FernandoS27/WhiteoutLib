@@ -5,16 +5,44 @@ package whiteout.m3;
 /**
  * Volume noise camera position mode (VON_.drawTransparency)
  */
-public enum VolumeNoiseCameraMode {
+public final class VolumeNoiseCameraMode {
     /** Camera is outside the volume */
-    Outside(0),
+    public static final VolumeNoiseCameraMode Outside = new VolumeNoiseCameraMode(0);
     /** Camera is inside the volume */
-    Inside(1);
+    public static final VolumeNoiseCameraMode Inside = new VolumeNoiseCameraMode(1);
 
+    private static final VolumeNoiseCameraMode[] NAMED = { Outside, Inside };
+    private static final String[] NAMES = { "Outside", "Inside" };
+
+    /** The value as C++ stores it. An open enum keeps any value. */
     public final int value;
-    VolumeNoiseCameraMode(int v) { this.value = v; }
+
+    private VolumeNoiseCameraMode(int v) { this.value = v; }
+
+    /** The named constant for {@code v}, or a value of its own when no constant names it. */
     public static VolumeNoiseCameraMode fromInt(int v) {
-        for (var e : values()) if (e.value == v) return e;
-        throw new IllegalArgumentException("unknown VolumeNoiseCameraMode: " + v);
+        for (VolumeNoiseCameraMode c : NAMED) if (c.value == v) return c;
+        return new VolumeNoiseCameraMode(v);
+    }
+
+    /** The named constants. */
+    public static java.util.List<VolumeNoiseCameraMode> values() { return java.util.List.of(NAMED); }
+
+    /** The constant's name, or null for a value no constant names. */
+    public String name() {
+        for (int i = 0; i < NAMED.length; ++i) if (NAMED[i].value == value) return NAMES[i];
+        return null;
+    }
+
+    @Override
+    public boolean equals(Object o) { return o instanceof VolumeNoiseCameraMode other && other.value == value; }
+
+    @Override
+    public int hashCode() { return Integer.hashCode(value); }
+
+    @Override
+    public String toString() {
+        String n = name();
+        return n != null ? n : "VolumeNoiseCameraMode(" + value + ")";
     }
 }

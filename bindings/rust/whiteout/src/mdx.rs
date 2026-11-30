@@ -10,136 +10,232 @@
 #[allow(unused_imports)]
 use crate::support::{BorrowedSlice, Bytes};
 
-#[repr(i32)]
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum InterpolationType {
-    None = 0,
-    Linear = 1,
-    Hermite = 2,
-    Bezier = 3,
+/// Open: a value this version does not name is kept as it is, not an error.
+#[repr(transparent)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub struct InterpolationType(pub i32);
+
+impl InterpolationType {
+    pub const NONE: Self = Self(0);
+    pub const LINEAR: Self = Self(1);
+    pub const HERMITE: Self = Self(2);
+    pub const BEZIER: Self = Self(3);
+
+    /// The constant's name, or `None` for a value this version does not name.
+    pub const fn name(self) -> Option<&'static str> {
+        match self.0 {
+            0 => Some("NONE"),
+            1 => Some("LINEAR"),
+            2 => Some("HERMITE"),
+            3 => Some("BEZIER"),
+            _ => None,
+        }
+    }
 }
 
-impl TryFrom<i32> for InterpolationType {
-    type Error = crate::Error;
-    fn try_from(v: i32) -> Result<Self, crate::Error> {
-        match v {
-            0 => Ok(InterpolationType::None),
-            1 => Ok(InterpolationType::Linear),
-            2 => Ok(InterpolationType::Hermite),
-            3 => Ok(InterpolationType::Bezier),
-            other => Err(crate::Error::UnknownEnum {
-                name: "InterpolationType",
-                value: other,
-            }),
+impl core::fmt::Debug for InterpolationType {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self.name() {
+            Some(n) => write!(f, "InterpolationType::{n}"),
+            None => write!(f, "InterpolationType({})", self.0),
         }
+    }
+}
+
+impl From<i32> for InterpolationType {
+    fn from(v: i32) -> Self {
+        Self(v)
+    }
+}
+
+impl From<InterpolationType> for i32 {
+    fn from(v: InterpolationType) -> i32 {
+        v.0
     }
 }
 
 /// Sequence playback flags
-#[repr(i32)]
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum SequenceFlag {
-    None = 0,
+/// Bit flags. Combine with `|`, test with [`SequenceFlag::contains`].
+#[repr(transparent)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub struct SequenceFlag(pub i32);
+
+impl SequenceFlag {
+    pub const NONE: Self = Self(0);
     /// Sequence plays once instead of looping
-    NonLooping = 1,
+    pub const NON_LOOPING: Self = Self(1);
+
+    #[inline]
+    pub const fn contains(self, other: Self) -> bool {
+        (self.0 & other.0) == other.0
+    }
+
+    #[inline]
+    pub const fn is_empty(self) -> bool {
+        self.0 == 0
+    }
 }
 
-impl TryFrom<i32> for SequenceFlag {
-    type Error = crate::Error;
-    fn try_from(v: i32) -> Result<Self, crate::Error> {
-        match v {
-            0 => Ok(SequenceFlag::None),
-            1 => Ok(SequenceFlag::NonLooping),
-            other => Err(crate::Error::UnknownEnum {
-                name: "SequenceFlag",
-                value: other,
-            }),
-        }
+impl core::ops::BitOr for SequenceFlag {
+    type Output = Self;
+    #[inline]
+    fn bitor(self, rhs: Self) -> Self {
+        Self(self.0 | rhs.0)
+    }
+}
+
+impl core::ops::BitAnd for SequenceFlag {
+    type Output = Self;
+    #[inline]
+    fn bitand(self, rhs: Self) -> Self {
+        Self(self.0 & rhs.0)
+    }
+}
+
+impl core::ops::Not for SequenceFlag {
+    type Output = Self;
+    #[inline]
+    fn not(self) -> Self {
+        Self(!self.0)
+    }
+}
+
+impl core::fmt::Debug for SequenceFlag {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        write!(f, "SequenceFlag({:#x})", self.0)
     }
 }
 
 /// Texture wrap flags
-#[repr(i32)]
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum TextureFlag {
-    None = 0,
+/// Bit flags. Combine with `|`, test with [`TextureFlag::contains`].
+#[repr(transparent)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub struct TextureFlag(pub i32);
+
+impl TextureFlag {
+    pub const NONE: Self = Self(0);
     /// Wrap texture horizontally
-    WrapWidth = 1,
+    pub const WRAP_WIDTH: Self = Self(1);
     /// Wrap texture vertically
-    WrapHeight = 2,
+    pub const WRAP_HEIGHT: Self = Self(2);
+
+    #[inline]
+    pub const fn contains(self, other: Self) -> bool {
+        (self.0 & other.0) == other.0
+    }
+
+    #[inline]
+    pub const fn is_empty(self) -> bool {
+        self.0 == 0
+    }
 }
 
-impl TryFrom<i32> for TextureFlag {
-    type Error = crate::Error;
-    fn try_from(v: i32) -> Result<Self, crate::Error> {
-        match v {
-            0 => Ok(TextureFlag::None),
-            1 => Ok(TextureFlag::WrapWidth),
-            2 => Ok(TextureFlag::WrapHeight),
-            other => Err(crate::Error::UnknownEnum {
-                name: "TextureFlag",
-                value: other,
-            }),
-        }
+impl core::ops::BitOr for TextureFlag {
+    type Output = Self;
+    #[inline]
+    fn bitor(self, rhs: Self) -> Self {
+        Self(self.0 | rhs.0)
+    }
+}
+
+impl core::ops::BitAnd for TextureFlag {
+    type Output = Self;
+    #[inline]
+    fn bitand(self, rhs: Self) -> Self {
+        Self(self.0 & rhs.0)
+    }
+}
+
+impl core::ops::Not for TextureFlag {
+    type Output = Self;
+    #[inline]
+    fn not(self) -> Self {
+        Self(!self.0)
+    }
+}
+
+impl core::fmt::Debug for TextureFlag {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        write!(f, "TextureFlag({:#x})", self.0)
     }
 }
 
 /// Type of node in the hierarchy
-#[repr(i32)]
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum NodeType {
+/// Open: a value this version does not name is kept as it is, not an error.
+#[repr(transparent)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub struct NodeType(pub i32);
+
+impl NodeType {
     /// Skeleton bone
-    Bone = 0,
+    pub const BONE: Self = Self(0);
     /// Light source
-    Light = 1,
+    pub const LIGHT: Self = Self(1);
     /// Helper/attachment point
-    Helper = 2,
+    pub const HELPER: Self = Self(2);
     /// Equipment attachment
-    Attachment = 3,
+    pub const ATTACHMENT: Self = Self(3);
     /// Particle emitter v1
-    ParticleEmitter = 4,
+    pub const PARTICLE_EMITTER: Self = Self(4);
     /// Particle emitter v2
-    ParticleEmitter2 = 5,
+    pub const PARTICLE_EMITTER2: Self = Self(5);
     /// Ribbon trail emitter
-    RibbonEmitter = 6,
+    pub const RIBBON_EMITTER: Self = Self(6);
     /// Event trigger
-    EventObject = 7,
+    pub const EVENT_OBJECT: Self = Self(7);
     /// Camera
-    Camera = 8,
+    pub const CAMERA: Self = Self(8);
     /// Collision volume
-    CollisionShape = 9,
+    pub const COLLISION_SHAPE: Self = Self(9);
     /// Face effect (Reforged)
-    FaceEffect = 10,
+    pub const FACE_EFFECT: Self = Self(10);
     /// PopcornFX emitter (Reforged)
-    CornEmitter = 11,
+    pub const CORN_EMITTER: Self = Self(11);
+
+    /// The constant's name, or `None` for a value this version does not name.
+    pub const fn name(self) -> Option<&'static str> {
+        match self.0 {
+            0 => Some("BONE"),
+            1 => Some("LIGHT"),
+            2 => Some("HELPER"),
+            3 => Some("ATTACHMENT"),
+            4 => Some("PARTICLE_EMITTER"),
+            5 => Some("PARTICLE_EMITTER2"),
+            6 => Some("RIBBON_EMITTER"),
+            7 => Some("EVENT_OBJECT"),
+            8 => Some("CAMERA"),
+            9 => Some("COLLISION_SHAPE"),
+            10 => Some("FACE_EFFECT"),
+            11 => Some("CORN_EMITTER"),
+            _ => None,
+        }
+    }
 }
 
-impl TryFrom<i32> for NodeType {
-    type Error = crate::Error;
-    fn try_from(v: i32) -> Result<Self, crate::Error> {
-        match v {
-            0 => Ok(NodeType::Bone),
-            1 => Ok(NodeType::Light),
-            2 => Ok(NodeType::Helper),
-            3 => Ok(NodeType::Attachment),
-            4 => Ok(NodeType::ParticleEmitter),
-            5 => Ok(NodeType::ParticleEmitter2),
-            6 => Ok(NodeType::RibbonEmitter),
-            7 => Ok(NodeType::EventObject),
-            8 => Ok(NodeType::Camera),
-            9 => Ok(NodeType::CollisionShape),
-            10 => Ok(NodeType::FaceEffect),
-            11 => Ok(NodeType::CornEmitter),
-            other => Err(crate::Error::UnknownEnum {
-                name: "NodeType",
-                value: other,
-            }),
+impl core::fmt::Debug for NodeType {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self.name() {
+            Some(n) => write!(f, "NodeType::{n}"),
+            None => write!(f, "NodeType({})", self.0),
         }
+    }
+}
+
+impl From<i32> for NodeType {
+    fn from(v: i32) -> Self {
+        Self(v)
+    }
+}
+
+impl From<NodeType> for i32 {
+    fn from(v: NodeType) -> i32 {
+        v.0
     }
 }
 
 /// Flags controlling node behavior and rendering
 /// Bit flags. Combine with `|`, test with [`NodeFlag::contains`].
+#[repr(transparent)]
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub struct NodeFlag(pub i32);
 
@@ -240,117 +336,156 @@ impl core::fmt::Debug for NodeFlag {
 }
 
 /// Blending/filter mode for the layer
-#[repr(i32)]
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum LayerFilterMode {
-    /// No blending
-    None = 0,
-    /// Alpha test transparency
-    Transparent = 1,
-    /// Alpha blending
-    Blend = 2,
-    /// Additive blending
-    Additive = 3,
-    /// Additive alpha blending
-    AddAlpha = 4,
-    /// Modulate (multiply) blending
-    Modulate = 5,
-    /// Modulate 2x (brighten)
-    Modulate2x = 6,
-    Count = 7,
-}
+/// Open: a value this version does not name is kept as it is, not an error.
+#[repr(transparent)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub struct LayerFilterMode(pub i32);
 
-impl TryFrom<i32> for LayerFilterMode {
-    type Error = crate::Error;
-    fn try_from(v: i32) -> Result<Self, crate::Error> {
-        match v {
-            0 => Ok(LayerFilterMode::None),
-            1 => Ok(LayerFilterMode::Transparent),
-            2 => Ok(LayerFilterMode::Blend),
-            3 => Ok(LayerFilterMode::Additive),
-            4 => Ok(LayerFilterMode::AddAlpha),
-            5 => Ok(LayerFilterMode::Modulate),
-            6 => Ok(LayerFilterMode::Modulate2x),
-            7 => Ok(LayerFilterMode::Count),
-            other => Err(crate::Error::UnknownEnum {
-                name: "LayerFilterMode",
-                value: other,
-            }),
+impl LayerFilterMode {
+    /// No blending
+    pub const NONE: Self = Self(0);
+    /// Alpha test transparency
+    pub const TRANSPARENT: Self = Self(1);
+    /// Alpha blending
+    pub const BLEND: Self = Self(2);
+    /// Additive blending
+    pub const ADDITIVE: Self = Self(3);
+    /// Additive alpha blending
+    pub const ADD_ALPHA: Self = Self(4);
+    /// Modulate (multiply) blending
+    pub const MODULATE: Self = Self(5);
+    /// Modulate 2x (brighten)
+    pub const MODULATE2X: Self = Self(6);
+    pub const COUNT: Self = Self(7);
+
+    /// The constant's name, or `None` for a value this version does not name.
+    pub const fn name(self) -> Option<&'static str> {
+        match self.0 {
+            0 => Some("NONE"),
+            1 => Some("TRANSPARENT"),
+            2 => Some("BLEND"),
+            3 => Some("ADDITIVE"),
+            4 => Some("ADD_ALPHA"),
+            5 => Some("MODULATE"),
+            6 => Some("MODULATE2X"),
+            7 => Some("COUNT"),
+            _ => None,
         }
     }
 }
 
-#[repr(i32)]
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum LayerShaderType {
-    SD = 0,
-    HD = 1,
-    SDOnHD = 2,
-    Terrain = 3,
-    Water = 4,
-    Fog = 5,
-    Foliage = 6,
-    FoliagePush = 7,
-    Sprite = 8,
-    DebugTexture = 9,
-    DepthOfField = 10,
-    BloomCombine = 11,
-    BloomExtract = 12,
-    GaussianBlur = 13,
-    Tonemap = 14,
-    Movie = 15,
-    FFXCMAAEdge0 = 16,
-    FFXCMAAEdge1 = 17,
-    FFXCMAAEdgeCombine = 18,
-    FFXCMAAProcessAndApply = 19,
-    PopcornFX = 20,
-    ConeIndicator = 21,
-    CliffBlightMiscTerrain = 22,
-    Distortion = 23,
-    Crystal = 24,
-    Imgui = 25,
+impl core::fmt::Debug for LayerFilterMode {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self.name() {
+            Some(n) => write!(f, "LayerFilterMode::{n}"),
+            None => write!(f, "LayerFilterMode({})", self.0),
+        }
+    }
 }
 
-impl TryFrom<i32> for LayerShaderType {
-    type Error = crate::Error;
-    fn try_from(v: i32) -> Result<Self, crate::Error> {
-        match v {
-            0 => Ok(LayerShaderType::SD),
-            1 => Ok(LayerShaderType::HD),
-            2 => Ok(LayerShaderType::SDOnHD),
-            3 => Ok(LayerShaderType::Terrain),
-            4 => Ok(LayerShaderType::Water),
-            5 => Ok(LayerShaderType::Fog),
-            6 => Ok(LayerShaderType::Foliage),
-            7 => Ok(LayerShaderType::FoliagePush),
-            8 => Ok(LayerShaderType::Sprite),
-            9 => Ok(LayerShaderType::DebugTexture),
-            10 => Ok(LayerShaderType::DepthOfField),
-            11 => Ok(LayerShaderType::BloomCombine),
-            12 => Ok(LayerShaderType::BloomExtract),
-            13 => Ok(LayerShaderType::GaussianBlur),
-            14 => Ok(LayerShaderType::Tonemap),
-            15 => Ok(LayerShaderType::Movie),
-            16 => Ok(LayerShaderType::FFXCMAAEdge0),
-            17 => Ok(LayerShaderType::FFXCMAAEdge1),
-            18 => Ok(LayerShaderType::FFXCMAAEdgeCombine),
-            19 => Ok(LayerShaderType::FFXCMAAProcessAndApply),
-            20 => Ok(LayerShaderType::PopcornFX),
-            21 => Ok(LayerShaderType::ConeIndicator),
-            22 => Ok(LayerShaderType::CliffBlightMiscTerrain),
-            23 => Ok(LayerShaderType::Distortion),
-            24 => Ok(LayerShaderType::Crystal),
-            25 => Ok(LayerShaderType::Imgui),
-            other => Err(crate::Error::UnknownEnum {
-                name: "LayerShaderType",
-                value: other,
-            }),
+impl From<i32> for LayerFilterMode {
+    fn from(v: i32) -> Self {
+        Self(v)
+    }
+}
+
+impl From<LayerFilterMode> for i32 {
+    fn from(v: LayerFilterMode) -> i32 {
+        v.0
+    }
+}
+
+/// Open: a value this version does not name is kept as it is, not an error.
+#[repr(transparent)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub struct LayerShaderType(pub i32);
+
+impl LayerShaderType {
+    pub const SD: Self = Self(0);
+    pub const HD: Self = Self(1);
+    pub const SD_ON_HD: Self = Self(2);
+    pub const TERRAIN: Self = Self(3);
+    pub const WATER: Self = Self(4);
+    pub const FOG: Self = Self(5);
+    pub const FOLIAGE: Self = Self(6);
+    pub const FOLIAGE_PUSH: Self = Self(7);
+    pub const SPRITE: Self = Self(8);
+    pub const DEBUG_TEXTURE: Self = Self(9);
+    pub const DEPTH_OF_FIELD: Self = Self(10);
+    pub const BLOOM_COMBINE: Self = Self(11);
+    pub const BLOOM_EXTRACT: Self = Self(12);
+    pub const GAUSSIAN_BLUR: Self = Self(13);
+    pub const TONEMAP: Self = Self(14);
+    pub const MOVIE: Self = Self(15);
+    pub const FFXCMAA_EDGE0: Self = Self(16);
+    pub const FFXCMAA_EDGE1: Self = Self(17);
+    pub const FFXCMAA_EDGE_COMBINE: Self = Self(18);
+    pub const FFXCMAA_PROCESS_AND_APPLY: Self = Self(19);
+    pub const POPCORNFX: Self = Self(20);
+    pub const CONE_INDICATOR: Self = Self(21);
+    pub const CLIFF_BLIGHT_MISC_TERRAIN: Self = Self(22);
+    pub const DISTORTION: Self = Self(23);
+    pub const CRYSTAL: Self = Self(24);
+    pub const IMGUI: Self = Self(25);
+
+    /// The constant's name, or `None` for a value this version does not name.
+    pub const fn name(self) -> Option<&'static str> {
+        match self.0 {
+            0 => Some("SD"),
+            1 => Some("HD"),
+            2 => Some("SD_ON_HD"),
+            3 => Some("TERRAIN"),
+            4 => Some("WATER"),
+            5 => Some("FOG"),
+            6 => Some("FOLIAGE"),
+            7 => Some("FOLIAGE_PUSH"),
+            8 => Some("SPRITE"),
+            9 => Some("DEBUG_TEXTURE"),
+            10 => Some("DEPTH_OF_FIELD"),
+            11 => Some("BLOOM_COMBINE"),
+            12 => Some("BLOOM_EXTRACT"),
+            13 => Some("GAUSSIAN_BLUR"),
+            14 => Some("TONEMAP"),
+            15 => Some("MOVIE"),
+            16 => Some("FFXCMAA_EDGE0"),
+            17 => Some("FFXCMAA_EDGE1"),
+            18 => Some("FFXCMAA_EDGE_COMBINE"),
+            19 => Some("FFXCMAA_PROCESS_AND_APPLY"),
+            20 => Some("POPCORNFX"),
+            21 => Some("CONE_INDICATOR"),
+            22 => Some("CLIFF_BLIGHT_MISC_TERRAIN"),
+            23 => Some("DISTORTION"),
+            24 => Some("CRYSTAL"),
+            25 => Some("IMGUI"),
+            _ => None,
         }
+    }
+}
+
+impl core::fmt::Debug for LayerShaderType {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self.name() {
+            Some(n) => write!(f, "LayerShaderType::{n}"),
+            None => write!(f, "LayerShaderType({})", self.0),
+        }
+    }
+}
+
+impl From<i32> for LayerShaderType {
+    fn from(v: i32) -> Self {
+        Self(v)
+    }
+}
+
+impl From<LayerShaderType> for i32 {
+    fn from(v: LayerShaderType) -> i32 {
+        v.0
     }
 }
 
 /// Shader and rendering flags
 /// Bit flags. Combine with `|`, test with [`LayerShadingFlag::contains`].
+#[repr(transparent)]
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub struct LayerShadingFlag(pub i32);
 
@@ -420,39 +555,59 @@ impl core::fmt::Debug for LayerShadingFlag {
     }
 }
 
-#[repr(i32)]
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum LayerSlotType {
-    DiffuseMap = 0,
-    NormalMap = 1,
-    ORMMap = 2,
-    EmissiveMap = 3,
-    TeamColor = 4,
-    EnvironmentMap = 5,
-    Unknown = 6,
+/// Open: a value this version does not name is kept as it is, not an error.
+#[repr(transparent)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub struct LayerSlotType(pub i32);
+
+impl LayerSlotType {
+    pub const DIFFUSE_MAP: Self = Self(0);
+    pub const NORMAL_MAP: Self = Self(1);
+    pub const ORM_MAP: Self = Self(2);
+    pub const EMISSIVE_MAP: Self = Self(3);
+    pub const TEAM_COLOR: Self = Self(4);
+    pub const ENVIRONMENT_MAP: Self = Self(5);
+    pub const UNKNOWN: Self = Self(6);
+
+    /// The constant's name, or `None` for a value this version does not name.
+    pub const fn name(self) -> Option<&'static str> {
+        match self.0 {
+            0 => Some("DIFFUSE_MAP"),
+            1 => Some("NORMAL_MAP"),
+            2 => Some("ORM_MAP"),
+            3 => Some("EMISSIVE_MAP"),
+            4 => Some("TEAM_COLOR"),
+            5 => Some("ENVIRONMENT_MAP"),
+            6 => Some("UNKNOWN"),
+            _ => None,
+        }
+    }
 }
 
-impl TryFrom<i32> for LayerSlotType {
-    type Error = crate::Error;
-    fn try_from(v: i32) -> Result<Self, crate::Error> {
-        match v {
-            0 => Ok(LayerSlotType::DiffuseMap),
-            1 => Ok(LayerSlotType::NormalMap),
-            2 => Ok(LayerSlotType::ORMMap),
-            3 => Ok(LayerSlotType::EmissiveMap),
-            4 => Ok(LayerSlotType::TeamColor),
-            5 => Ok(LayerSlotType::EnvironmentMap),
-            6 => Ok(LayerSlotType::Unknown),
-            other => Err(crate::Error::UnknownEnum {
-                name: "LayerSlotType",
-                value: other,
-            }),
+impl core::fmt::Debug for LayerSlotType {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self.name() {
+            Some(n) => write!(f, "LayerSlotType::{n}"),
+            None => write!(f, "LayerSlotType({})", self.0),
         }
+    }
+}
+
+impl From<i32> for LayerSlotType {
+    fn from(v: i32) -> Self {
+        Self(v)
+    }
+}
+
+impl From<LayerSlotType> for i32 {
+    fn from(v: LayerSlotType) -> i32 {
+        v.0
     }
 }
 
 /// Material-level flags
 /// Bit flags. Combine with `|`, test with [`MaterialFlag::contains`].
+#[repr(transparent)]
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub struct MaterialFlag(pub i32);
 
@@ -515,87 +670,154 @@ impl core::fmt::Debug for MaterialFlag {
 }
 
 /// Geoset animation flags
-#[repr(i32)]
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum GeosetAnimationFlag {
-    None = 0,
+/// Bit flags. Combine with `|`, test with [`GeosetAnimationFlag::contains`].
+#[repr(transparent)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub struct GeosetAnimationFlag(pub i32);
+
+impl GeosetAnimationFlag {
+    pub const NONE: Self = Self(0);
     /// Geoset casts a drop shadow
-    DropShadow = 1,
+    pub const DROP_SHADOW: Self = Self(1);
     /// Use the per-geoset color/alpha values (else inherit)
-    Color = 2,
+    pub const COLOR: Self = Self(2);
+
+    #[inline]
+    pub const fn contains(self, other: Self) -> bool {
+        (self.0 & other.0) == other.0
+    }
+
+    #[inline]
+    pub const fn is_empty(self) -> bool {
+        self.0 == 0
+    }
 }
 
-impl TryFrom<i32> for GeosetAnimationFlag {
-    type Error = crate::Error;
-    fn try_from(v: i32) -> Result<Self, crate::Error> {
-        match v {
-            0 => Ok(GeosetAnimationFlag::None),
-            1 => Ok(GeosetAnimationFlag::DropShadow),
-            2 => Ok(GeosetAnimationFlag::Color),
-            other => Err(crate::Error::UnknownEnum {
-                name: "GeosetAnimationFlag",
-                value: other,
-            }),
-        }
+impl core::ops::BitOr for GeosetAnimationFlag {
+    type Output = Self;
+    #[inline]
+    fn bitor(self, rhs: Self) -> Self {
+        Self(self.0 | rhs.0)
+    }
+}
+
+impl core::ops::BitAnd for GeosetAnimationFlag {
+    type Output = Self;
+    #[inline]
+    fn bitand(self, rhs: Self) -> Self {
+        Self(self.0 & rhs.0)
+    }
+}
+
+impl core::ops::Not for GeosetAnimationFlag {
+    type Output = Self;
+    #[inline]
+    fn not(self) -> Self {
+        Self(!self.0)
+    }
+}
+
+impl core::fmt::Debug for GeosetAnimationFlag {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        write!(f, "GeosetAnimationFlag({:#x})", self.0)
     }
 }
 
 /// Type of light source
-#[repr(i32)]
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum LightType {
-    /// Point light (radiates in all directions)
-    Omni = 0,
-    /// Directional light (like sunlight)
-    Directional = 1,
-    /// Ambient light (affects everything equally)
-    Ambient = 2,
-}
+/// Open: a value this version does not name is kept as it is, not an error.
+#[repr(transparent)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub struct LightType(pub i32);
 
-impl TryFrom<i32> for LightType {
-    type Error = crate::Error;
-    fn try_from(v: i32) -> Result<Self, crate::Error> {
-        match v {
-            0 => Ok(LightType::Omni),
-            1 => Ok(LightType::Directional),
-            2 => Ok(LightType::Ambient),
-            other => Err(crate::Error::UnknownEnum {
-                name: "LightType",
-                value: other,
-            }),
+impl LightType {
+    /// Point light (radiates in all directions)
+    pub const OMNI: Self = Self(0);
+    /// Directional light (like sunlight)
+    pub const DIRECTIONAL: Self = Self(1);
+    /// Ambient light (affects everything equally)
+    pub const AMBIENT: Self = Self(2);
+
+    /// The constant's name, or `None` for a value this version does not name.
+    pub const fn name(self) -> Option<&'static str> {
+        match self.0 {
+            0 => Some("OMNI"),
+            1 => Some("DIRECTIONAL"),
+            2 => Some("AMBIENT"),
+            _ => None,
         }
     }
 }
 
-/// The enumerators' values are this library's, not the file's: `CLID` numbers a cylinder 1 and a plane 3 (`collisionShapeFileType`).
-#[repr(i32)]
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum CollisionShapeShapeType {
-    Box = 0,
-    Plane = 1,
-    Sphere = 2,
-    Cylinder = 3,
+impl core::fmt::Debug for LightType {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self.name() {
+            Some(n) => write!(f, "LightType::{n}"),
+            None => write!(f, "LightType({})", self.0),
+        }
+    }
 }
 
-impl TryFrom<i32> for CollisionShapeShapeType {
-    type Error = crate::Error;
-    fn try_from(v: i32) -> Result<Self, crate::Error> {
-        match v {
-            0 => Ok(CollisionShapeShapeType::Box),
-            1 => Ok(CollisionShapeShapeType::Plane),
-            2 => Ok(CollisionShapeShapeType::Sphere),
-            3 => Ok(CollisionShapeShapeType::Cylinder),
-            other => Err(crate::Error::UnknownEnum {
-                name: "CollisionShapeShapeType",
-                value: other,
-            }),
+impl From<i32> for LightType {
+    fn from(v: i32) -> Self {
+        Self(v)
+    }
+}
+
+impl From<LightType> for i32 {
+    fn from(v: LightType) -> i32 {
+        v.0
+    }
+}
+
+/// The enumerators' values are this library's, not the file's: `CLID` numbers a cylinder 1 and a plane 3 (`collisionShapeFileType`).
+/// Open: a value this version does not name is kept as it is, not an error.
+#[repr(transparent)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub struct CollisionShapeShapeType(pub i32);
+
+impl CollisionShapeShapeType {
+    pub const BOX: Self = Self(0);
+    pub const PLANE: Self = Self(1);
+    pub const SPHERE: Self = Self(2);
+    pub const CYLINDER: Self = Self(3);
+
+    /// The constant's name, or `None` for a value this version does not name.
+    pub const fn name(self) -> Option<&'static str> {
+        match self.0 {
+            0 => Some("BOX"),
+            1 => Some("PLANE"),
+            2 => Some("SPHERE"),
+            3 => Some("CYLINDER"),
+            _ => None,
         }
+    }
+}
+
+impl core::fmt::Debug for CollisionShapeShapeType {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self.name() {
+            Some(n) => write!(f, "CollisionShapeShapeType::{n}"),
+            None => write!(f, "CollisionShapeShapeType({})", self.0),
+        }
+    }
+}
+
+impl From<i32> for CollisionShapeShapeType {
+    fn from(v: i32) -> Self {
+        Self(v)
+    }
+}
+
+impl From<CollisionShapeShapeType> for i32 {
+    fn from(v: CollisionShapeShapeType) -> i32 {
+        v.0
     }
 }
 
 /// Source format selector for buffer-based parsing.
 #[repr(i32)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[non_exhaustive] // a later version may add a value
 pub enum MDLXFormat {
     /// Binary MDX format
     MDX = 0,
@@ -620,6 +842,7 @@ impl TryFrom<i32> for MDLXFormat {
 /// Version handling mode
 #[repr(i32)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[non_exhaustive] // a later version may add a value
 pub enum UpgradeMode {
     /// Automatically upgrade older versions to latest format
     UpgradeOldVersions = 0,
@@ -646,6 +869,7 @@ impl TryFrom<i32> for UpgradeMode {
 /// Only affects the .mdl text output path; MDX binary is unchanged.
 #[repr(i32)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[non_exhaustive] // a later version may add a value
 pub enum MdlFormat {
     /// Engine-faithful dialect — matches what Warcraft III's MDL writer produces. HD layers use a per-layer `Shader "name",` directive and `static TextureID id <= slot,` for sub-textures. Files written in this dialect parse cleanly through the in-game MDL reader. (Default.)
     WarcraftIII = 0,
@@ -667,102 +891,115 @@ impl TryFrom<i32> for MdlFormat {
     }
 }
 
+#[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct Extent {
-    pub(crate) raw: core::ptr::NonNull<ffi::whiteout_MdxExtent>,
-}
-
-impl Drop for Extent {
-    fn drop(&mut self) {
-        // SAFETY: `raw` came from a native constructor and Drop runs once.
-        unsafe { ffi::whiteout_mdx_MdxExtent_delete(self.raw.as_ptr()) }
-    }
-}
-
-impl Extent {
-    /// # Safety
-    /// `raw` must be a live handle this value takes ownership of.
-    #[allow(dead_code)] // used by whichever methods return this type
-    pub(crate) unsafe fn from_raw(raw: *mut ffi::whiteout_MdxExtent) -> Option<Self> {
-        core::ptr::NonNull::new(raw).map(|raw| Extent { raw })
-    }
-}
-
-// SAFETY: handles are plain heap pointers with no thread affinity. `Sync`
-// is deliberately NOT implemented — the C++ types make no documented
-// guarantee about concurrent use, and claiming one we haven't verified
-// would be unsound. See `@bind thread_safe` in the plan.
-unsafe impl Send for Extent {}
-
-impl core::fmt::Debug for Extent {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        f.debug_struct("Extent").finish_non_exhaustive()
-    }
-}
-
-impl Extent {
-    /// # Panics
-    /// Panics if the native allocation fails.
-    pub fn new() -> Self {
-        // SAFETY: the native constructor returns a live handle; a null here
-        // means the library is unusable.
-        unsafe {
-            let raw = ffi::whiteout_mdx_MdxExtent_new();
-            Self::from_raw(raw).expect("native Extent allocation failed")
-        }
-    }
-
-    pub fn bounds_radius(&self) -> f32 {
-        // SAFETY: plain scalar read through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxExtent_get_boundsRadius(self.raw.as_ptr()) }
-    }
-
-    pub fn set_bounds_radius(&mut self, value: f32) {
-        // SAFETY: plain scalar write through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxExtent_set_boundsRadius(self.raw.as_ptr(), value) }
-    }
-
-    pub fn minimum(&self) -> crate::math::Vector3f {
-        // SAFETY: the getter returns an interior pointer to a
-        // layout-identical POD; we copy it out immediately.
-        unsafe {
-            *(ffi::whiteout_mdx_MdxExtent_get_minimum(self.raw.as_ptr())
-                as *const crate::math::Vector3f)
-        }
-    }
-
-    pub fn set_minimum(&mut self, value: crate::math::Vector3f) {
-        // SAFETY: as above, in the other direction.
-        unsafe {
-            ffi::whiteout_mdx_MdxExtent_set_minimum(
-                self.raw.as_ptr(),
-                &value as *const crate::math::Vector3f as *const _,
-            )
-        }
-    }
-
-    pub fn maximum(&self) -> crate::math::Vector3f {
-        // SAFETY: the getter returns an interior pointer to a
-        // layout-identical POD; we copy it out immediately.
-        unsafe {
-            *(ffi::whiteout_mdx_MdxExtent_get_maximum(self.raw.as_ptr())
-                as *const crate::math::Vector3f)
-        }
-    }
-
-    pub fn set_maximum(&mut self, value: crate::math::Vector3f) {
-        // SAFETY: as above, in the other direction.
-        unsafe {
-            ffi::whiteout_mdx_MdxExtent_set_maximum(
-                self.raw.as_ptr(),
-                &value as *const crate::math::Vector3f as *const _,
-            )
-        }
-    }
+    pub bounds_radius: f32,
+    pub minimum: crate::math::Vector3f,
+    pub maximum: crate::math::Vector3f,
 }
 
 impl Default for Extent {
+    /// The C++ default, read from a new native value.
     fn default() -> Self {
-        Self::new()
+        // SAFETY: `_new` returns a live handle, freed by `from_owned`.
+        unsafe { Self::from_owned(ffi::whiteout_mdx_MdxExtent_new()) }
+            .expect("native Extent allocation failed")
+    }
+}
+
+impl Extent {
+    /// The C++ default; the same as [`Default::default`].
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// `self` written into a native value and read back: the round-trip
+    /// tests.
+    #[doc(hidden)]
+    pub fn round_trip(&self) -> Self {
+        // SAFETY: a temporary made, read and freed here.
+        unsafe {
+            let h = self.to_native();
+            let v = Self::read(h);
+            Self::free_native(h);
+            v
+        }
+    }
+}
+
+#[allow(dead_code, unused_unsafe, clippy::needless_borrow)]
+impl Extent {
+    /// The value of the native `h`, which stays the caller's.
+    ///
+    /// # Safety
+    /// `h` must be a live `whiteout_MdxExtent`.
+    pub(crate) unsafe fn read(h: *mut ffi::whiteout_MdxExtent) -> Self {
+        unsafe {
+            Extent {
+                bounds_radius: ffi::whiteout_mdx_MdxExtent_get_boundsRadius(h),
+                minimum: *ffi::whiteout_mdx_MdxExtent_get_minimum(h),
+                maximum: *ffi::whiteout_mdx_MdxExtent_get_maximum(h),
+            }
+        }
+    }
+
+    /// Writes every field into the native `h`.
+    ///
+    /// # Safety
+    /// `h` must be a live `whiteout_MdxExtent`.
+    pub(crate) unsafe fn write(&self, h: *mut ffi::whiteout_MdxExtent) {
+        unsafe {
+            ffi::whiteout_mdx_MdxExtent_set_boundsRadius(h, self.bounds_radius);
+            ffi::whiteout_mdx_MdxExtent_set_minimum(h, &self.minimum);
+            ffi::whiteout_mdx_MdxExtent_set_maximum(h, &self.maximum);
+        }
+    }
+
+    /// A new native value holding `self`, for one call; free it with
+    /// [`Self::free_native`].
+    pub(crate) unsafe fn to_native(&self) -> *mut ffi::whiteout_MdxExtent {
+        unsafe {
+            let h = ffi::whiteout_mdx_MdxExtent_new();
+            self.write(h);
+            h
+        }
+    }
+
+    /// Frees a value made by [`Self::to_native`].
+    ///
+    /// # Safety
+    /// `h` must have come from `to_native` and not been freed.
+    pub(crate) unsafe fn free_native(h: *mut ffi::whiteout_MdxExtent) {
+        unsafe { ffi::whiteout_mdx_MdxExtent_delete(h) }
+    }
+
+    /// Reads a native value the library handed over, and frees it; `None`
+    /// for a null one.
+    ///
+    /// # Safety
+    /// `h` must be null or an owned, live `whiteout_MdxExtent`.
+    pub(crate) unsafe fn from_owned(h: *mut ffi::whiteout_MdxExtent) -> Option<Self> {
+        if h.is_null() {
+            return None;
+        }
+        unsafe {
+            let v = Self::read(h);
+            ffi::whiteout_mdx_MdxExtent_delete(h);
+            Some(v)
+        }
+    }
+
+    /// Reads a native value the library still owns; `None` for a null one.
+    ///
+    /// # Safety
+    /// `h` must be null or a live `whiteout_MdxExtent`.
+    pub(crate) unsafe fn from_ref(h: *mut ffi::whiteout_MdxExtent) -> Option<Self> {
+        if h.is_null() {
+            None
+        } else {
+            unsafe { Some(Self::read(h)) }
+        }
     }
 }
 
@@ -771,1479 +1008,632 @@ impl Default for Extent {
 /// This structure represents an entire MDX model, including all geometry, materials, animations, and metadata. It can represent models from Warcraft III Classic (version 800) through Reforged (version 1200).
 ///
 /// The structure is organized into chunks, each containing a specific type of data. Not all chunks are required - optional chunks can have empty vectors.
+#[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct Model {
-    pub(crate) raw: core::ptr::NonNull<ffi::whiteout_MdxModel>,
-}
-
-impl Drop for Model {
-    fn drop(&mut self) {
-        // SAFETY: `raw` came from a native constructor and Drop runs once.
-        unsafe { ffi::whiteout_mdx_MdxModel_delete(self.raw.as_ptr()) }
-    }
-}
-
-impl Model {
-    /// # Safety
-    /// `raw` must be a live handle this value takes ownership of.
-    #[allow(dead_code)] // used by whichever methods return this type
-    pub(crate) unsafe fn from_raw(raw: *mut ffi::whiteout_MdxModel) -> Option<Self> {
-        core::ptr::NonNull::new(raw).map(|raw| Model { raw })
-    }
-}
-
-// SAFETY: handles are plain heap pointers with no thread affinity. `Sync`
-// is deliberately NOT implemented — the C++ types make no documented
-// guarantee about concurrent use, and claiming one we haven't verified
-// would be unsound. See `@bind thread_safe` in the plan.
-unsafe impl Send for Model {}
-
-impl core::fmt::Debug for Model {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        f.debug_struct("Model").finish_non_exhaustive()
-    }
-}
-
-impl Model {
-    /// # Panics
-    /// Panics if the native allocation fails.
-    pub fn new() -> Self {
-        // SAFETY: the native constructor returns a live handle; a null here
-        // means the library is unusable.
-        unsafe {
-            let raw = ffi::whiteout_mdx_MdxModel_new();
-            Self::from_raw(raw).expect("native Model allocation failed")
-        }
-    }
-
     /// MDX version: 800 (Classic), 900, 1000, 1100, 1200 (Reforged)
-    pub fn version(&self) -> u32 {
-        // SAFETY: plain scalar read through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxModel_get_version(self.raw.as_ptr()) }
-    }
-
-    pub fn set_version(&mut self, value: u32) {
-        // SAFETY: plain scalar write through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxModel_set_version(self.raw.as_ptr(), value) }
-    }
-
+    pub version: u32,
     /// Name of the model
-    pub fn model_name(&self) -> String {
-        // SAFETY: the native side hands over an owned CString.
-        unsafe {
-            crate::support::take_string(ffi::whiteout_mdx_MdxModel_get_modelName(self.raw.as_ptr()))
-        }
-    }
-
-    pub fn set_model_name(&mut self, value: &str) {
-        let value = std::ffi::CString::new(value).unwrap_or_default();
-        // SAFETY: the pointer outlives the call.
-        unsafe { ffi::whiteout_mdx_MdxModel_set_modelName(self.raw.as_ptr(), value.as_ptr()) }
-    }
-
+    pub model_name: String,
     /// Path to external animation file (rarely used)
-    pub fn animation_file_name(&self) -> String {
-        // SAFETY: the native side hands over an owned CString.
-        unsafe {
-            crate::support::take_string(ffi::whiteout_mdx_MdxModel_get_animationFileName(
-                self.raw.as_ptr(),
-            ))
-        }
-    }
-
-    pub fn set_animation_file_name(&mut self, value: &str) {
-        let value = std::ffi::CString::new(value).unwrap_or_default();
-        // SAFETY: the pointer outlives the call.
-        unsafe {
-            ffi::whiteout_mdx_MdxModel_set_animationFileName(self.raw.as_ptr(), value.as_ptr())
-        }
-    }
-
+    pub animation_file_name: String,
     /// Bounding volume for the entire model
-    /// Borrows the field in place — no copy, no allocation.
-    pub fn model_extent(&self) -> crate::support::Ref<'_, Extent> {
-        // SAFETY: an interior pointer into `self`, valid for this
-        // borrow and never freed by the `Ref`.
-        unsafe {
-            crate::support::Ref::new(Extent {
-                raw: core::ptr::NonNull::new_unchecked(ffi::whiteout_mdx_MdxModel_get_modelExtent(
-                    self.raw.as_ptr(),
-                )),
-            })
-        }
-    }
-
-    pub fn model_extent_mut(&mut self) -> crate::support::RefMut<'_, Extent> {
-        // SAFETY: as above; `&mut self` guarantees exclusivity.
-        unsafe {
-            crate::support::RefMut::new(Extent {
-                raw: core::ptr::NonNull::new_unchecked(ffi::whiteout_mdx_MdxModel_get_modelExtent(
-                    self.raw.as_ptr(),
-                )),
-            })
-        }
-    }
-
+    pub model_extent: Extent,
     /// Time in milliseconds to blend between animations
-    pub fn blend_time(&self) -> u32 {
-        // SAFETY: plain scalar read through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxModel_get_blendTime(self.raw.as_ptr()) }
-    }
-
-    pub fn set_blend_time(&mut self, value: u32) {
-        // SAFETY: plain scalar write through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxModel_set_blendTime(self.raw.as_ptr(), value) }
-    }
-
+    pub blend_time: u32,
     /// Global looping animation durations
-    /// Zero-copy view of the underlying `std::vector`.
-    pub fn global_sequences(&self) -> &[u32] {
-        // SAFETY: `_data`/`_count` describe one contiguous C++
-        // allocation, borrowed for as long as `self` is.
-        unsafe {
-            let n = ffi::whiteout_mdx_MdxModel_get_globalSequences_count(self.raw.as_ptr());
-            let p = ffi::whiteout_mdx_MdxModel_get_globalSequences_data(self.raw.as_ptr());
-            if p.is_null() || n == 0 {
-                &[]
-            } else {
-                core::slice::from_raw_parts(p, n)
-            }
-        }
-    }
-
-    /// Zero-copy mutable view. Resize first — the borrow forbids it after.
-    pub fn global_sequences_mut(&mut self) -> &mut [u32] {
-        // SAFETY: as above; `&mut self` rules out aliasing and resizing.
-        unsafe {
-            let n = ffi::whiteout_mdx_MdxModel_get_globalSequences_count(self.raw.as_ptr());
-            let p =
-                ffi::whiteout_mdx_MdxModel_get_globalSequences_data(self.raw.as_ptr()) as *mut u32;
-            if p.is_null() || n == 0 {
-                &mut []
-            } else {
-                core::slice::from_raw_parts_mut(p, n)
-            }
-        }
-    }
-
-    pub fn set_global_sequences(&mut self, values: &[u32]) {
-        // SAFETY: the native side copies `values` before returning.
-        unsafe {
-            ffi::whiteout_mdx_MdxModel_assign_globalSequences(
-                self.raw.as_ptr(),
-                values.as_ptr() as *const _,
-                values.len(),
-            )
-        }
-    }
-
-    pub fn resize_global_sequences(&mut self, count: usize) {
-        // SAFETY: reallocation is safe here precisely because
-        // `&mut self` means no slice borrow is outstanding.
-        unsafe { ffi::whiteout_mdx_MdxModel_resize_globalSequences(self.raw.as_ptr(), count) }
-    }
-
+    pub global_sequences: Vec<u32>,
     /// Named animation sequences
-    pub fn sequences_len(&self) -> usize {
-        // SAFETY: scalar read through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxModel_get_sequences_count(self.raw.as_ptr()) }
-    }
-
-    /// Borrows element `index` in place. `None` when out of range.
-    pub fn sequences(&self, index: usize) -> Option<crate::support::Ref<'_, Sequence>> {
-        if index >= self.sequences_len() {
-            return None;
-        }
-        // SAFETY: index checked above; the pointer is interior to `self`.
-        unsafe {
-            Some(crate::support::Ref::new(Sequence {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxModel_get_sequences_at(self.raw.as_ptr(), index),
-                ),
-            }))
-        }
-    }
-
-    pub fn sequences_mut(&mut self, index: usize) -> Option<crate::support::RefMut<'_, Sequence>> {
-        if index >= self.sequences_len() {
-            return None;
-        }
-        // SAFETY: as above; `&mut self` guarantees exclusivity.
-        unsafe {
-            Some(crate::support::RefMut::new(Sequence {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxModel_get_sequences_at(self.raw.as_ptr(), index),
-                ),
-            }))
-        }
-    }
-
-    /// Iterate the elements, borrowing each in turn.
-    pub fn sequences_iter(
-        &self,
-    ) -> impl ExactSizeIterator<Item = crate::support::Ref<'_, Sequence>> {
-        (0..self.sequences_len()).map(move |i| self.sequences(i).expect("index below len"))
-    }
-
-    pub fn resize_sequences(&mut self, count: usize) {
-        // SAFETY: exclusive access, so no borrow is outstanding.
-        unsafe { ffi::whiteout_mdx_MdxModel_resize_sequences(self.raw.as_ptr(), count) }
-    }
-
+    pub sequences: Vec<Sequence>,
     /// Texture paths and settings
-    pub fn textures_len(&self) -> usize {
-        // SAFETY: scalar read through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxModel_get_textures_count(self.raw.as_ptr()) }
-    }
-
-    /// Borrows element `index` in place. `None` when out of range.
-    pub fn textures(&self, index: usize) -> Option<crate::support::Ref<'_, Texture>> {
-        if index >= self.textures_len() {
-            return None;
-        }
-        // SAFETY: index checked above; the pointer is interior to `self`.
-        unsafe {
-            Some(crate::support::Ref::new(Texture {
-                raw: core::ptr::NonNull::new_unchecked(ffi::whiteout_mdx_MdxModel_get_textures_at(
-                    self.raw.as_ptr(),
-                    index,
-                )),
-            }))
-        }
-    }
-
-    pub fn textures_mut(&mut self, index: usize) -> Option<crate::support::RefMut<'_, Texture>> {
-        if index >= self.textures_len() {
-            return None;
-        }
-        // SAFETY: as above; `&mut self` guarantees exclusivity.
-        unsafe {
-            Some(crate::support::RefMut::new(Texture {
-                raw: core::ptr::NonNull::new_unchecked(ffi::whiteout_mdx_MdxModel_get_textures_at(
-                    self.raw.as_ptr(),
-                    index,
-                )),
-            }))
-        }
-    }
-
-    /// Iterate the elements, borrowing each in turn.
-    pub fn textures_iter(&self) -> impl ExactSizeIterator<Item = crate::support::Ref<'_, Texture>> {
-        (0..self.textures_len()).map(move |i| self.textures(i).expect("index below len"))
-    }
-
-    pub fn resize_textures(&mut self, count: usize) {
-        // SAFETY: exclusive access, so no borrow is outstanding.
-        unsafe { ffi::whiteout_mdx_MdxModel_resize_textures(self.raw.as_ptr(), count) }
-    }
-
+    pub textures: Vec<Texture>,
     /// Sounds (deprecated)
-    pub fn sounds_len(&self) -> usize {
-        // SAFETY: scalar read through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxModel_get_sounds_count(self.raw.as_ptr()) }
-    }
-
-    /// Borrows element `index` in place. `None` when out of range.
-    pub fn sounds(&self, index: usize) -> Option<crate::support::Ref<'_, Sound>> {
-        if index >= self.sounds_len() {
-            return None;
-        }
-        // SAFETY: index checked above; the pointer is interior to `self`.
-        unsafe {
-            Some(crate::support::Ref::new(Sound {
-                raw: core::ptr::NonNull::new_unchecked(ffi::whiteout_mdx_MdxModel_get_sounds_at(
-                    self.raw.as_ptr(),
-                    index,
-                )),
-            }))
-        }
-    }
-
-    pub fn sounds_mut(&mut self, index: usize) -> Option<crate::support::RefMut<'_, Sound>> {
-        if index >= self.sounds_len() {
-            return None;
-        }
-        // SAFETY: as above; `&mut self` guarantees exclusivity.
-        unsafe {
-            Some(crate::support::RefMut::new(Sound {
-                raw: core::ptr::NonNull::new_unchecked(ffi::whiteout_mdx_MdxModel_get_sounds_at(
-                    self.raw.as_ptr(),
-                    index,
-                )),
-            }))
-        }
-    }
-
-    /// Iterate the elements, borrowing each in turn.
-    pub fn sounds_iter(&self) -> impl ExactSizeIterator<Item = crate::support::Ref<'_, Sound>> {
-        (0..self.sounds_len()).map(move |i| self.sounds(i).expect("index below len"))
-    }
-
-    pub fn resize_sounds(&mut self, count: usize) {
-        // SAFETY: exclusive access, so no borrow is outstanding.
-        unsafe { ffi::whiteout_mdx_MdxModel_resize_sounds(self.raw.as_ptr(), count) }
-    }
-
+    pub sounds: Vec<Sound>,
     /// Sound emitters (deprecated)
-    pub fn sound_emitters_len(&self) -> usize {
-        // SAFETY: scalar read through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxModel_get_soundEmitters_count(self.raw.as_ptr()) }
-    }
-
-    /// Borrows element `index` in place. `None` when out of range.
-    pub fn sound_emitters(&self, index: usize) -> Option<crate::support::Ref<'_, SoundEmitter>> {
-        if index >= self.sound_emitters_len() {
-            return None;
-        }
-        // SAFETY: index checked above; the pointer is interior to `self`.
-        unsafe {
-            Some(crate::support::Ref::new(SoundEmitter {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxModel_get_soundEmitters_at(self.raw.as_ptr(), index),
-                ),
-            }))
-        }
-    }
-
-    pub fn sound_emitters_mut(
-        &mut self,
-        index: usize,
-    ) -> Option<crate::support::RefMut<'_, SoundEmitter>> {
-        if index >= self.sound_emitters_len() {
-            return None;
-        }
-        // SAFETY: as above; `&mut self` guarantees exclusivity.
-        unsafe {
-            Some(crate::support::RefMut::new(SoundEmitter {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxModel_get_soundEmitters_at(self.raw.as_ptr(), index),
-                ),
-            }))
-        }
-    }
-
-    /// Iterate the elements, borrowing each in turn.
-    pub fn sound_emitters_iter(
-        &self,
-    ) -> impl ExactSizeIterator<Item = crate::support::Ref<'_, SoundEmitter>> {
-        (0..self.sound_emitters_len())
-            .map(move |i| self.sound_emitters(i).expect("index below len"))
-    }
-
-    pub fn resize_sound_emitters(&mut self, count: usize) {
-        // SAFETY: exclusive access, so no borrow is outstanding.
-        unsafe { ffi::whiteout_mdx_MdxModel_resize_soundEmitters(self.raw.as_ptr(), count) }
-    }
-
+    pub sound_emitters: Vec<SoundEmitter>,
     /// Material definitions
-    pub fn materials_len(&self) -> usize {
-        // SAFETY: scalar read through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxModel_get_materials_count(self.raw.as_ptr()) }
-    }
-
-    /// Borrows element `index` in place. `None` when out of range.
-    pub fn materials(&self, index: usize) -> Option<crate::support::Ref<'_, Material>> {
-        if index >= self.materials_len() {
-            return None;
-        }
-        // SAFETY: index checked above; the pointer is interior to `self`.
-        unsafe {
-            Some(crate::support::Ref::new(Material {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxModel_get_materials_at(self.raw.as_ptr(), index),
-                ),
-            }))
-        }
-    }
-
-    pub fn materials_mut(&mut self, index: usize) -> Option<crate::support::RefMut<'_, Material>> {
-        if index >= self.materials_len() {
-            return None;
-        }
-        // SAFETY: as above; `&mut self` guarantees exclusivity.
-        unsafe {
-            Some(crate::support::RefMut::new(Material {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxModel_get_materials_at(self.raw.as_ptr(), index),
-                ),
-            }))
-        }
-    }
-
-    /// Iterate the elements, borrowing each in turn.
-    pub fn materials_iter(
-        &self,
-    ) -> impl ExactSizeIterator<Item = crate::support::Ref<'_, Material>> {
-        (0..self.materials_len()).map(move |i| self.materials(i).expect("index below len"))
-    }
-
-    pub fn resize_materials(&mut self, count: usize) {
-        // SAFETY: exclusive access, so no borrow is outstanding.
-        unsafe { ffi::whiteout_mdx_MdxModel_resize_materials(self.raw.as_ptr(), count) }
-    }
-
+    pub materials: Vec<Material>,
     /// UV animation data
-    pub fn texture_animations_len(&self) -> usize {
-        // SAFETY: scalar read through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxModel_get_textureAnimations_count(self.raw.as_ptr()) }
-    }
-
-    /// Borrows element `index` in place. `None` when out of range.
-    pub fn texture_animations(
-        &self,
-        index: usize,
-    ) -> Option<crate::support::Ref<'_, TextureAnimation>> {
-        if index >= self.texture_animations_len() {
-            return None;
-        }
-        // SAFETY: index checked above; the pointer is interior to `self`.
-        unsafe {
-            Some(crate::support::Ref::new(TextureAnimation {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxModel_get_textureAnimations_at(self.raw.as_ptr(), index),
-                ),
-            }))
-        }
-    }
-
-    pub fn texture_animations_mut(
-        &mut self,
-        index: usize,
-    ) -> Option<crate::support::RefMut<'_, TextureAnimation>> {
-        if index >= self.texture_animations_len() {
-            return None;
-        }
-        // SAFETY: as above; `&mut self` guarantees exclusivity.
-        unsafe {
-            Some(crate::support::RefMut::new(TextureAnimation {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxModel_get_textureAnimations_at(self.raw.as_ptr(), index),
-                ),
-            }))
-        }
-    }
-
-    /// Iterate the elements, borrowing each in turn.
-    pub fn texture_animations_iter(
-        &self,
-    ) -> impl ExactSizeIterator<Item = crate::support::Ref<'_, TextureAnimation>> {
-        (0..self.texture_animations_len())
-            .map(move |i| self.texture_animations(i).expect("index below len"))
-    }
-
-    pub fn resize_texture_animations(&mut self, count: usize) {
-        // SAFETY: exclusive access, so no borrow is outstanding.
-        unsafe { ffi::whiteout_mdx_MdxModel_resize_textureAnimations(self.raw.as_ptr(), count) }
-    }
-
+    pub texture_animations: Vec<TextureAnimation>,
     /// Mesh geometry
-    pub fn geosets_len(&self) -> usize {
-        // SAFETY: scalar read through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxModel_get_geosets_count(self.raw.as_ptr()) }
-    }
-
-    /// Borrows element `index` in place. `None` when out of range.
-    pub fn geosets(&self, index: usize) -> Option<crate::support::Ref<'_, Geoset>> {
-        if index >= self.geosets_len() {
-            return None;
-        }
-        // SAFETY: index checked above; the pointer is interior to `self`.
-        unsafe {
-            Some(crate::support::Ref::new(Geoset {
-                raw: core::ptr::NonNull::new_unchecked(ffi::whiteout_mdx_MdxModel_get_geosets_at(
-                    self.raw.as_ptr(),
-                    index,
-                )),
-            }))
-        }
-    }
-
-    pub fn geosets_mut(&mut self, index: usize) -> Option<crate::support::RefMut<'_, Geoset>> {
-        if index >= self.geosets_len() {
-            return None;
-        }
-        // SAFETY: as above; `&mut self` guarantees exclusivity.
-        unsafe {
-            Some(crate::support::RefMut::new(Geoset {
-                raw: core::ptr::NonNull::new_unchecked(ffi::whiteout_mdx_MdxModel_get_geosets_at(
-                    self.raw.as_ptr(),
-                    index,
-                )),
-            }))
-        }
-    }
-
-    /// Iterate the elements, borrowing each in turn.
-    pub fn geosets_iter(&self) -> impl ExactSizeIterator<Item = crate::support::Ref<'_, Geoset>> {
-        (0..self.geosets_len()).map(move |i| self.geosets(i).expect("index below len"))
-    }
-
-    pub fn resize_geosets(&mut self, count: usize) {
-        // SAFETY: exclusive access, so no borrow is outstanding.
-        unsafe { ffi::whiteout_mdx_MdxModel_resize_geosets(self.raw.as_ptr(), count) }
-    }
-
+    pub geosets: Vec<Geoset>,
     /// Mesh visibility/color animation
-    pub fn geoset_animations_len(&self) -> usize {
-        // SAFETY: scalar read through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxModel_get_geosetAnimations_count(self.raw.as_ptr()) }
-    }
-
-    /// Borrows element `index` in place. `None` when out of range.
-    pub fn geoset_animations(
-        &self,
-        index: usize,
-    ) -> Option<crate::support::Ref<'_, GeosetAnimation>> {
-        if index >= self.geoset_animations_len() {
-            return None;
-        }
-        // SAFETY: index checked above; the pointer is interior to `self`.
-        unsafe {
-            Some(crate::support::Ref::new(GeosetAnimation {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxModel_get_geosetAnimations_at(self.raw.as_ptr(), index),
-                ),
-            }))
-        }
-    }
-
-    pub fn geoset_animations_mut(
-        &mut self,
-        index: usize,
-    ) -> Option<crate::support::RefMut<'_, GeosetAnimation>> {
-        if index >= self.geoset_animations_len() {
-            return None;
-        }
-        // SAFETY: as above; `&mut self` guarantees exclusivity.
-        unsafe {
-            Some(crate::support::RefMut::new(GeosetAnimation {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxModel_get_geosetAnimations_at(self.raw.as_ptr(), index),
-                ),
-            }))
-        }
-    }
-
-    /// Iterate the elements, borrowing each in turn.
-    pub fn geoset_animations_iter(
-        &self,
-    ) -> impl ExactSizeIterator<Item = crate::support::Ref<'_, GeosetAnimation>> {
-        (0..self.geoset_animations_len())
-            .map(move |i| self.geoset_animations(i).expect("index below len"))
-    }
-
-    pub fn resize_geoset_animations(&mut self, count: usize) {
-        // SAFETY: exclusive access, so no borrow is outstanding.
-        unsafe { ffi::whiteout_mdx_MdxModel_resize_geosetAnimations(self.raw.as_ptr(), count) }
-    }
-
+    pub geoset_animations: Vec<GeosetAnimation>,
     /// Skeleton bones
-    pub fn bones_len(&self) -> usize {
-        // SAFETY: scalar read through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxModel_get_bones_count(self.raw.as_ptr()) }
-    }
-
-    /// Borrows element `index` in place. `None` when out of range.
-    pub fn bones(&self, index: usize) -> Option<crate::support::Ref<'_, Bone>> {
-        if index >= self.bones_len() {
-            return None;
-        }
-        // SAFETY: index checked above; the pointer is interior to `self`.
-        unsafe {
-            Some(crate::support::Ref::new(Bone {
-                raw: core::ptr::NonNull::new_unchecked(ffi::whiteout_mdx_MdxModel_get_bones_at(
-                    self.raw.as_ptr(),
-                    index,
-                )),
-            }))
-        }
-    }
-
-    pub fn bones_mut(&mut self, index: usize) -> Option<crate::support::RefMut<'_, Bone>> {
-        if index >= self.bones_len() {
-            return None;
-        }
-        // SAFETY: as above; `&mut self` guarantees exclusivity.
-        unsafe {
-            Some(crate::support::RefMut::new(Bone {
-                raw: core::ptr::NonNull::new_unchecked(ffi::whiteout_mdx_MdxModel_get_bones_at(
-                    self.raw.as_ptr(),
-                    index,
-                )),
-            }))
-        }
-    }
-
-    /// Iterate the elements, borrowing each in turn.
-    pub fn bones_iter(&self) -> impl ExactSizeIterator<Item = crate::support::Ref<'_, Bone>> {
-        (0..self.bones_len()).map(move |i| self.bones(i).expect("index below len"))
-    }
-
-    pub fn resize_bones(&mut self, count: usize) {
-        // SAFETY: exclusive access, so no borrow is outstanding.
-        unsafe { ffi::whiteout_mdx_MdxModel_resize_bones(self.raw.as_ptr(), count) }
-    }
-
+    pub bones: Vec<Bone>,
     /// Helper/attachment nodes
-    pub fn helpers_len(&self) -> usize {
-        // SAFETY: scalar read through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxModel_get_helpers_count(self.raw.as_ptr()) }
-    }
-
-    /// Borrows element `index` in place. `None` when out of range.
-    pub fn helpers(&self, index: usize) -> Option<crate::support::Ref<'_, Helper>> {
-        if index >= self.helpers_len() {
-            return None;
-        }
-        // SAFETY: index checked above; the pointer is interior to `self`.
-        unsafe {
-            Some(crate::support::Ref::new(Helper {
-                raw: core::ptr::NonNull::new_unchecked(ffi::whiteout_mdx_MdxModel_get_helpers_at(
-                    self.raw.as_ptr(),
-                    index,
-                )),
-            }))
-        }
-    }
-
-    pub fn helpers_mut(&mut self, index: usize) -> Option<crate::support::RefMut<'_, Helper>> {
-        if index >= self.helpers_len() {
-            return None;
-        }
-        // SAFETY: as above; `&mut self` guarantees exclusivity.
-        unsafe {
-            Some(crate::support::RefMut::new(Helper {
-                raw: core::ptr::NonNull::new_unchecked(ffi::whiteout_mdx_MdxModel_get_helpers_at(
-                    self.raw.as_ptr(),
-                    index,
-                )),
-            }))
-        }
-    }
-
-    /// Iterate the elements, borrowing each in turn.
-    pub fn helpers_iter(&self) -> impl ExactSizeIterator<Item = crate::support::Ref<'_, Helper>> {
-        (0..self.helpers_len()).map(move |i| self.helpers(i).expect("index below len"))
-    }
-
-    pub fn resize_helpers(&mut self, count: usize) {
-        // SAFETY: exclusive access, so no borrow is outstanding.
-        unsafe { ffi::whiteout_mdx_MdxModel_resize_helpers(self.raw.as_ptr(), count) }
-    }
-
+    pub helpers: Vec<Helper>,
     /// Equipment attachment points
-    pub fn attachments_len(&self) -> usize {
-        // SAFETY: scalar read through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxModel_get_attachments_count(self.raw.as_ptr()) }
-    }
-
-    /// Borrows element `index` in place. `None` when out of range.
-    pub fn attachments(&self, index: usize) -> Option<crate::support::Ref<'_, Attachment>> {
-        if index >= self.attachments_len() {
-            return None;
-        }
-        // SAFETY: index checked above; the pointer is interior to `self`.
-        unsafe {
-            Some(crate::support::Ref::new(Attachment {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxModel_get_attachments_at(self.raw.as_ptr(), index),
-                ),
-            }))
-        }
-    }
-
-    pub fn attachments_mut(
-        &mut self,
-        index: usize,
-    ) -> Option<crate::support::RefMut<'_, Attachment>> {
-        if index >= self.attachments_len() {
-            return None;
-        }
-        // SAFETY: as above; `&mut self` guarantees exclusivity.
-        unsafe {
-            Some(crate::support::RefMut::new(Attachment {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxModel_get_attachments_at(self.raw.as_ptr(), index),
-                ),
-            }))
-        }
-    }
-
-    /// Iterate the elements, borrowing each in turn.
-    pub fn attachments_iter(
-        &self,
-    ) -> impl ExactSizeIterator<Item = crate::support::Ref<'_, Attachment>> {
-        (0..self.attachments_len()).map(move |i| self.attachments(i).expect("index below len"))
-    }
-
-    pub fn resize_attachments(&mut self, count: usize) {
-        // SAFETY: exclusive access, so no borrow is outstanding.
-        unsafe { ffi::whiteout_mdx_MdxModel_resize_attachments(self.raw.as_ptr(), count) }
-    }
-
+    pub attachments: Vec<Attachment>,
     /// Pivot points for nodes
-    /// Zero-copy view of the underlying `std::vector`.
-    pub fn pivot_points(&self) -> &[crate::math::Vector3f] {
-        // SAFETY: `_data`/`_count` describe one contiguous C++
-        // allocation, borrowed for as long as `self` is.
-        unsafe {
-            let n = ffi::whiteout_mdx_MdxModel_get_pivotPoints_count(self.raw.as_ptr());
-            let p = ffi::whiteout_mdx_MdxModel_get_pivotPoints_data(self.raw.as_ptr())
-                as *const crate::math::Vector3f;
-            if p.is_null() || n == 0 {
-                &[]
-            } else {
-                core::slice::from_raw_parts(p, n)
-            }
-        }
-    }
-
-    /// Zero-copy mutable view. Resize first — the borrow forbids it after.
-    pub fn pivot_points_mut(&mut self) -> &mut [crate::math::Vector3f] {
-        // SAFETY: as above; `&mut self` rules out aliasing and resizing.
-        unsafe {
-            let n = ffi::whiteout_mdx_MdxModel_get_pivotPoints_count(self.raw.as_ptr());
-            let p = ffi::whiteout_mdx_MdxModel_get_pivotPoints_data(self.raw.as_ptr())
-                as *const crate::math::Vector3f as *mut crate::math::Vector3f;
-            if p.is_null() || n == 0 {
-                &mut []
-            } else {
-                core::slice::from_raw_parts_mut(p, n)
-            }
-        }
-    }
-
-    pub fn set_pivot_points(&mut self, values: &[crate::math::Vector3f]) {
-        // SAFETY: the native side copies `values` before returning.
-        unsafe {
-            ffi::whiteout_mdx_MdxModel_assign_pivotPoints(
-                self.raw.as_ptr(),
-                values.as_ptr() as *const _,
-                values.len(),
-            )
-        }
-    }
-
-    pub fn resize_pivot_points(&mut self, count: usize) {
-        // SAFETY: reallocation is safe here precisely because
-        // `&mut self` means no slice borrow is outstanding.
-        unsafe { ffi::whiteout_mdx_MdxModel_resize_pivotPoints(self.raw.as_ptr(), count) }
-    }
-
+    pub pivot_points: Vec<crate::math::Vector3f>,
     /// Light sources
-    pub fn lights_len(&self) -> usize {
-        // SAFETY: scalar read through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxModel_get_lights_count(self.raw.as_ptr()) }
-    }
-
-    /// Borrows element `index` in place. `None` when out of range.
-    pub fn lights(&self, index: usize) -> Option<crate::support::Ref<'_, Light>> {
-        if index >= self.lights_len() {
-            return None;
-        }
-        // SAFETY: index checked above; the pointer is interior to `self`.
-        unsafe {
-            Some(crate::support::Ref::new(Light {
-                raw: core::ptr::NonNull::new_unchecked(ffi::whiteout_mdx_MdxModel_get_lights_at(
-                    self.raw.as_ptr(),
-                    index,
-                )),
-            }))
-        }
-    }
-
-    pub fn lights_mut(&mut self, index: usize) -> Option<crate::support::RefMut<'_, Light>> {
-        if index >= self.lights_len() {
-            return None;
-        }
-        // SAFETY: as above; `&mut self` guarantees exclusivity.
-        unsafe {
-            Some(crate::support::RefMut::new(Light {
-                raw: core::ptr::NonNull::new_unchecked(ffi::whiteout_mdx_MdxModel_get_lights_at(
-                    self.raw.as_ptr(),
-                    index,
-                )),
-            }))
-        }
-    }
-
-    /// Iterate the elements, borrowing each in turn.
-    pub fn lights_iter(&self) -> impl ExactSizeIterator<Item = crate::support::Ref<'_, Light>> {
-        (0..self.lights_len()).map(move |i| self.lights(i).expect("index below len"))
-    }
-
-    pub fn resize_lights(&mut self, count: usize) {
-        // SAFETY: exclusive access, so no borrow is outstanding.
-        unsafe { ffi::whiteout_mdx_MdxModel_resize_lights(self.raw.as_ptr(), count) }
-    }
-
+    pub lights: Vec<Light>,
     /// Particle emitters v1
-    pub fn particle_emitters_len(&self) -> usize {
-        // SAFETY: scalar read through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxModel_get_particleEmitters_count(self.raw.as_ptr()) }
-    }
-
-    /// Borrows element `index` in place. `None` when out of range.
-    pub fn particle_emitters(
-        &self,
-        index: usize,
-    ) -> Option<crate::support::Ref<'_, ParticleEmitter>> {
-        if index >= self.particle_emitters_len() {
-            return None;
-        }
-        // SAFETY: index checked above; the pointer is interior to `self`.
-        unsafe {
-            Some(crate::support::Ref::new(ParticleEmitter {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxModel_get_particleEmitters_at(self.raw.as_ptr(), index),
-                ),
-            }))
-        }
-    }
-
-    pub fn particle_emitters_mut(
-        &mut self,
-        index: usize,
-    ) -> Option<crate::support::RefMut<'_, ParticleEmitter>> {
-        if index >= self.particle_emitters_len() {
-            return None;
-        }
-        // SAFETY: as above; `&mut self` guarantees exclusivity.
-        unsafe {
-            Some(crate::support::RefMut::new(ParticleEmitter {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxModel_get_particleEmitters_at(self.raw.as_ptr(), index),
-                ),
-            }))
-        }
-    }
-
-    /// Iterate the elements, borrowing each in turn.
-    pub fn particle_emitters_iter(
-        &self,
-    ) -> impl ExactSizeIterator<Item = crate::support::Ref<'_, ParticleEmitter>> {
-        (0..self.particle_emitters_len())
-            .map(move |i| self.particle_emitters(i).expect("index below len"))
-    }
-
-    pub fn resize_particle_emitters(&mut self, count: usize) {
-        // SAFETY: exclusive access, so no borrow is outstanding.
-        unsafe { ffi::whiteout_mdx_MdxModel_resize_particleEmitters(self.raw.as_ptr(), count) }
-    }
-
+    pub particle_emitters: Vec<ParticleEmitter>,
     /// Particle emitters v2
-    pub fn particle_emitters_2_len(&self) -> usize {
-        // SAFETY: scalar read through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxModel_get_particleEmitters2_count(self.raw.as_ptr()) }
-    }
-
-    /// Borrows element `index` in place. `None` when out of range.
-    pub fn particle_emitters_2(
-        &self,
-        index: usize,
-    ) -> Option<crate::support::Ref<'_, ParticleEmitter2>> {
-        if index >= self.particle_emitters_2_len() {
-            return None;
-        }
-        // SAFETY: index checked above; the pointer is interior to `self`.
-        unsafe {
-            Some(crate::support::Ref::new(ParticleEmitter2 {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxModel_get_particleEmitters2_at(self.raw.as_ptr(), index),
-                ),
-            }))
-        }
-    }
-
-    pub fn particle_emitters_2_mut(
-        &mut self,
-        index: usize,
-    ) -> Option<crate::support::RefMut<'_, ParticleEmitter2>> {
-        if index >= self.particle_emitters_2_len() {
-            return None;
-        }
-        // SAFETY: as above; `&mut self` guarantees exclusivity.
-        unsafe {
-            Some(crate::support::RefMut::new(ParticleEmitter2 {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxModel_get_particleEmitters2_at(self.raw.as_ptr(), index),
-                ),
-            }))
-        }
-    }
-
-    /// Iterate the elements, borrowing each in turn.
-    pub fn particle_emitters_2_iter(
-        &self,
-    ) -> impl ExactSizeIterator<Item = crate::support::Ref<'_, ParticleEmitter2>> {
-        (0..self.particle_emitters_2_len())
-            .map(move |i| self.particle_emitters_2(i).expect("index below len"))
-    }
-
-    pub fn resize_particle_emitters_2(&mut self, count: usize) {
-        // SAFETY: exclusive access, so no borrow is outstanding.
-        unsafe { ffi::whiteout_mdx_MdxModel_resize_particleEmitters2(self.raw.as_ptr(), count) }
-    }
-
+    pub particle_emitters2: Vec<ParticleEmitter2>,
     /// Ribbon trail effects
-    pub fn ribbon_emitters_len(&self) -> usize {
-        // SAFETY: scalar read through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxModel_get_ribbonEmitters_count(self.raw.as_ptr()) }
-    }
-
-    /// Borrows element `index` in place. `None` when out of range.
-    pub fn ribbon_emitters(&self, index: usize) -> Option<crate::support::Ref<'_, RibbonEmitter>> {
-        if index >= self.ribbon_emitters_len() {
-            return None;
-        }
-        // SAFETY: index checked above; the pointer is interior to `self`.
-        unsafe {
-            Some(crate::support::Ref::new(RibbonEmitter {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxModel_get_ribbonEmitters_at(self.raw.as_ptr(), index),
-                ),
-            }))
-        }
-    }
-
-    pub fn ribbon_emitters_mut(
-        &mut self,
-        index: usize,
-    ) -> Option<crate::support::RefMut<'_, RibbonEmitter>> {
-        if index >= self.ribbon_emitters_len() {
-            return None;
-        }
-        // SAFETY: as above; `&mut self` guarantees exclusivity.
-        unsafe {
-            Some(crate::support::RefMut::new(RibbonEmitter {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxModel_get_ribbonEmitters_at(self.raw.as_ptr(), index),
-                ),
-            }))
-        }
-    }
-
-    /// Iterate the elements, borrowing each in turn.
-    pub fn ribbon_emitters_iter(
-        &self,
-    ) -> impl ExactSizeIterator<Item = crate::support::Ref<'_, RibbonEmitter>> {
-        (0..self.ribbon_emitters_len())
-            .map(move |i| self.ribbon_emitters(i).expect("index below len"))
-    }
-
-    pub fn resize_ribbon_emitters(&mut self, count: usize) {
-        // SAFETY: exclusive access, so no borrow is outstanding.
-        unsafe { ffi::whiteout_mdx_MdxModel_resize_ribbonEmitters(self.raw.as_ptr(), count) }
-    }
-
+    pub ribbon_emitters: Vec<RibbonEmitter>,
     /// PopcornFX emitters (Reforged)
-    pub fn corn_emitters_len(&self) -> usize {
-        // SAFETY: scalar read through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxModel_get_cornEmitters_count(self.raw.as_ptr()) }
-    }
-
-    /// Borrows element `index` in place. `None` when out of range.
-    pub fn corn_emitters(&self, index: usize) -> Option<crate::support::Ref<'_, CornEmitter>> {
-        if index >= self.corn_emitters_len() {
-            return None;
-        }
-        // SAFETY: index checked above; the pointer is interior to `self`.
-        unsafe {
-            Some(crate::support::Ref::new(CornEmitter {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxModel_get_cornEmitters_at(self.raw.as_ptr(), index),
-                ),
-            }))
-        }
-    }
-
-    pub fn corn_emitters_mut(
-        &mut self,
-        index: usize,
-    ) -> Option<crate::support::RefMut<'_, CornEmitter>> {
-        if index >= self.corn_emitters_len() {
-            return None;
-        }
-        // SAFETY: as above; `&mut self` guarantees exclusivity.
-        unsafe {
-            Some(crate::support::RefMut::new(CornEmitter {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxModel_get_cornEmitters_at(self.raw.as_ptr(), index),
-                ),
-            }))
-        }
-    }
-
-    /// Iterate the elements, borrowing each in turn.
-    pub fn corn_emitters_iter(
-        &self,
-    ) -> impl ExactSizeIterator<Item = crate::support::Ref<'_, CornEmitter>> {
-        (0..self.corn_emitters_len()).map(move |i| self.corn_emitters(i).expect("index below len"))
-    }
-
-    pub fn resize_corn_emitters(&mut self, count: usize) {
-        // SAFETY: exclusive access, so no borrow is outstanding.
-        unsafe { ffi::whiteout_mdx_MdxModel_resize_cornEmitters(self.raw.as_ptr(), count) }
-    }
-
+    pub corn_emitters: Vec<CornEmitter>,
     /// Animation event triggers
-    pub fn event_objects_len(&self) -> usize {
-        // SAFETY: scalar read through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxModel_get_eventObjects_count(self.raw.as_ptr()) }
-    }
-
-    /// Borrows element `index` in place. `None` when out of range.
-    pub fn event_objects(&self, index: usize) -> Option<crate::support::Ref<'_, EventObject>> {
-        if index >= self.event_objects_len() {
-            return None;
-        }
-        // SAFETY: index checked above; the pointer is interior to `self`.
-        unsafe {
-            Some(crate::support::Ref::new(EventObject {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxModel_get_eventObjects_at(self.raw.as_ptr(), index),
-                ),
-            }))
-        }
-    }
-
-    pub fn event_objects_mut(
-        &mut self,
-        index: usize,
-    ) -> Option<crate::support::RefMut<'_, EventObject>> {
-        if index >= self.event_objects_len() {
-            return None;
-        }
-        // SAFETY: as above; `&mut self` guarantees exclusivity.
-        unsafe {
-            Some(crate::support::RefMut::new(EventObject {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxModel_get_eventObjects_at(self.raw.as_ptr(), index),
-                ),
-            }))
-        }
-    }
-
-    /// Iterate the elements, borrowing each in turn.
-    pub fn event_objects_iter(
-        &self,
-    ) -> impl ExactSizeIterator<Item = crate::support::Ref<'_, EventObject>> {
-        (0..self.event_objects_len()).map(move |i| self.event_objects(i).expect("index below len"))
-    }
-
-    pub fn resize_event_objects(&mut self, count: usize) {
-        // SAFETY: exclusive access, so no borrow is outstanding.
-        unsafe { ffi::whiteout_mdx_MdxModel_resize_eventObjects(self.raw.as_ptr(), count) }
-    }
-
+    pub event_objects: Vec<EventObject>,
     /// Camera definitions
-    pub fn cameras_len(&self) -> usize {
-        // SAFETY: scalar read through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxModel_get_cameras_count(self.raw.as_ptr()) }
-    }
-
-    /// Borrows element `index` in place. `None` when out of range.
-    pub fn cameras(&self, index: usize) -> Option<crate::support::Ref<'_, Camera>> {
-        if index >= self.cameras_len() {
-            return None;
-        }
-        // SAFETY: index checked above; the pointer is interior to `self`.
-        unsafe {
-            Some(crate::support::Ref::new(Camera {
-                raw: core::ptr::NonNull::new_unchecked(ffi::whiteout_mdx_MdxModel_get_cameras_at(
-                    self.raw.as_ptr(),
-                    index,
-                )),
-            }))
-        }
-    }
-
-    pub fn cameras_mut(&mut self, index: usize) -> Option<crate::support::RefMut<'_, Camera>> {
-        if index >= self.cameras_len() {
-            return None;
-        }
-        // SAFETY: as above; `&mut self` guarantees exclusivity.
-        unsafe {
-            Some(crate::support::RefMut::new(Camera {
-                raw: core::ptr::NonNull::new_unchecked(ffi::whiteout_mdx_MdxModel_get_cameras_at(
-                    self.raw.as_ptr(),
-                    index,
-                )),
-            }))
-        }
-    }
-
-    /// Iterate the elements, borrowing each in turn.
-    pub fn cameras_iter(&self) -> impl ExactSizeIterator<Item = crate::support::Ref<'_, Camera>> {
-        (0..self.cameras_len()).map(move |i| self.cameras(i).expect("index below len"))
-    }
-
-    pub fn resize_cameras(&mut self, count: usize) {
-        // SAFETY: exclusive access, so no borrow is outstanding.
-        unsafe { ffi::whiteout_mdx_MdxModel_resize_cameras(self.raw.as_ptr(), count) }
-    }
-
+    pub cameras: Vec<Camera>,
     /// Collision geometry
-    pub fn collision_shapes_len(&self) -> usize {
-        // SAFETY: scalar read through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxModel_get_collisionShapes_count(self.raw.as_ptr()) }
-    }
-
-    /// Borrows element `index` in place. `None` when out of range.
-    pub fn collision_shapes(
-        &self,
-        index: usize,
-    ) -> Option<crate::support::Ref<'_, CollisionShape>> {
-        if index >= self.collision_shapes_len() {
-            return None;
-        }
-        // SAFETY: index checked above; the pointer is interior to `self`.
-        unsafe {
-            Some(crate::support::Ref::new(CollisionShape {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxModel_get_collisionShapes_at(self.raw.as_ptr(), index),
-                ),
-            }))
-        }
-    }
-
-    pub fn collision_shapes_mut(
-        &mut self,
-        index: usize,
-    ) -> Option<crate::support::RefMut<'_, CollisionShape>> {
-        if index >= self.collision_shapes_len() {
-            return None;
-        }
-        // SAFETY: as above; `&mut self` guarantees exclusivity.
-        unsafe {
-            Some(crate::support::RefMut::new(CollisionShape {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxModel_get_collisionShapes_at(self.raw.as_ptr(), index),
-                ),
-            }))
-        }
-    }
-
-    /// Iterate the elements, borrowing each in turn.
-    pub fn collision_shapes_iter(
-        &self,
-    ) -> impl ExactSizeIterator<Item = crate::support::Ref<'_, CollisionShape>> {
-        (0..self.collision_shapes_len())
-            .map(move |i| self.collision_shapes(i).expect("index below len"))
-    }
-
-    pub fn resize_collision_shapes(&mut self, count: usize) {
-        // SAFETY: exclusive access, so no borrow is outstanding.
-        unsafe { ffi::whiteout_mdx_MdxModel_resize_collisionShapes(self.raw.as_ptr(), count) }
-    }
-
+    pub collision_shapes: Vec<CollisionShape>,
     /// Facial effects (Reforged)
-    pub fn face_effects_len(&self) -> usize {
-        // SAFETY: scalar read through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxModel_get_faceEffects_count(self.raw.as_ptr()) }
-    }
-
-    /// Borrows element `index` in place. `None` when out of range.
-    pub fn face_effects(&self, index: usize) -> Option<crate::support::Ref<'_, FaceEffect>> {
-        if index >= self.face_effects_len() {
-            return None;
-        }
-        // SAFETY: index checked above; the pointer is interior to `self`.
-        unsafe {
-            Some(crate::support::Ref::new(FaceEffect {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxModel_get_faceEffects_at(self.raw.as_ptr(), index),
-                ),
-            }))
-        }
-    }
-
-    pub fn face_effects_mut(
-        &mut self,
-        index: usize,
-    ) -> Option<crate::support::RefMut<'_, FaceEffect>> {
-        if index >= self.face_effects_len() {
-            return None;
-        }
-        // SAFETY: as above; `&mut self` guarantees exclusivity.
-        unsafe {
-            Some(crate::support::RefMut::new(FaceEffect {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxModel_get_faceEffects_at(self.raw.as_ptr(), index),
-                ),
-            }))
-        }
-    }
-
-    /// Iterate the elements, borrowing each in turn.
-    pub fn face_effects_iter(
-        &self,
-    ) -> impl ExactSizeIterator<Item = crate::support::Ref<'_, FaceEffect>> {
-        (0..self.face_effects_len()).map(move |i| self.face_effects(i).expect("index below len"))
-    }
-
-    pub fn resize_face_effects(&mut self, count: usize) {
-        // SAFETY: exclusive access, so no borrow is outstanding.
-        unsafe { ffi::whiteout_mdx_MdxModel_resize_faceEffects(self.raw.as_ptr(), count) }
-    }
+    pub face_effects: Vec<FaceEffect>,
 }
 
 impl Default for Model {
+    /// The C++ default, read from a new native value.
     fn default() -> Self {
-        Self::new()
+        // SAFETY: `_new` returns a live handle, freed by `from_owned`.
+        unsafe { Self::from_owned(ffi::whiteout_mdx_MdxModel_new()) }
+            .expect("native Model allocation failed")
+    }
+}
+
+impl Model {
+    /// The C++ default; the same as [`Default::default`].
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// `self` written into a native value and read back: the round-trip
+    /// tests.
+    #[doc(hidden)]
+    pub fn round_trip(&self) -> Self {
+        // SAFETY: a temporary made, read and freed here.
+        unsafe {
+            let h = self.to_native();
+            let v = Self::read(h);
+            Self::free_native(h);
+            v
+        }
+    }
+}
+
+#[allow(dead_code, unused_unsafe, clippy::needless_borrow)]
+impl Model {
+    /// The value of the native `h`, which stays the caller's.
+    ///
+    /// # Safety
+    /// `h` must be a live `whiteout_MdxModel`.
+    pub(crate) unsafe fn read(h: *mut ffi::whiteout_MdxModel) -> Self {
+        unsafe {
+            Model {
+                version: ffi::whiteout_mdx_MdxModel_get_version(h),
+                model_name: crate::support::take_string(ffi::whiteout_mdx_MdxModel_get_modelName(
+                    h,
+                )),
+                animation_file_name: crate::support::take_string(
+                    ffi::whiteout_mdx_MdxModel_get_animationFileName(h),
+                ),
+                model_extent: Extent::read(ffi::whiteout_mdx_MdxModel_get_modelExtent(h)),
+                blend_time: ffi::whiteout_mdx_MdxModel_get_blendTime(h),
+                global_sequences: crate::support::read_slice(
+                    ffi::whiteout_mdx_MdxModel_get_globalSequences_data(h),
+                    ffi::whiteout_mdx_MdxModel_get_globalSequences_count(h),
+                ),
+                sequences: (0..ffi::whiteout_mdx_MdxModel_get_sequences_count(h))
+                    .map(|i| Sequence::read(ffi::whiteout_mdx_MdxModel_get_sequences_at(h, i)))
+                    .collect(),
+                textures: (0..ffi::whiteout_mdx_MdxModel_get_textures_count(h))
+                    .map(|i| Texture::read(ffi::whiteout_mdx_MdxModel_get_textures_at(h, i)))
+                    .collect(),
+                sounds: (0..ffi::whiteout_mdx_MdxModel_get_sounds_count(h))
+                    .map(|i| Sound::read(ffi::whiteout_mdx_MdxModel_get_sounds_at(h, i)))
+                    .collect(),
+                sound_emitters: (0..ffi::whiteout_mdx_MdxModel_get_soundEmitters_count(h))
+                    .map(|i| {
+                        SoundEmitter::read(ffi::whiteout_mdx_MdxModel_get_soundEmitters_at(h, i))
+                    })
+                    .collect(),
+                materials: (0..ffi::whiteout_mdx_MdxModel_get_materials_count(h))
+                    .map(|i| Material::read(ffi::whiteout_mdx_MdxModel_get_materials_at(h, i)))
+                    .collect(),
+                texture_animations: (0..ffi::whiteout_mdx_MdxModel_get_textureAnimations_count(h))
+                    .map(|i| {
+                        TextureAnimation::read(ffi::whiteout_mdx_MdxModel_get_textureAnimations_at(
+                            h, i,
+                        ))
+                    })
+                    .collect(),
+                geosets: (0..ffi::whiteout_mdx_MdxModel_get_geosets_count(h))
+                    .map(|i| Geoset::read(ffi::whiteout_mdx_MdxModel_get_geosets_at(h, i)))
+                    .collect(),
+                geoset_animations: (0..ffi::whiteout_mdx_MdxModel_get_geosetAnimations_count(h))
+                    .map(|i| {
+                        GeosetAnimation::read(ffi::whiteout_mdx_MdxModel_get_geosetAnimations_at(
+                            h, i,
+                        ))
+                    })
+                    .collect(),
+                bones: (0..ffi::whiteout_mdx_MdxModel_get_bones_count(h))
+                    .map(|i| Bone::read(ffi::whiteout_mdx_MdxModel_get_bones_at(h, i)))
+                    .collect(),
+                helpers: (0..ffi::whiteout_mdx_MdxModel_get_helpers_count(h))
+                    .map(|i| Helper::read(ffi::whiteout_mdx_MdxModel_get_helpers_at(h, i)))
+                    .collect(),
+                attachments: (0..ffi::whiteout_mdx_MdxModel_get_attachments_count(h))
+                    .map(|i| Attachment::read(ffi::whiteout_mdx_MdxModel_get_attachments_at(h, i)))
+                    .collect(),
+                pivot_points: crate::support::read_slice(
+                    ffi::whiteout_mdx_MdxModel_get_pivotPoints_data(h)
+                        as *const crate::math::Vector3f,
+                    ffi::whiteout_mdx_MdxModel_get_pivotPoints_count(h),
+                ),
+                lights: (0..ffi::whiteout_mdx_MdxModel_get_lights_count(h))
+                    .map(|i| Light::read(ffi::whiteout_mdx_MdxModel_get_lights_at(h, i)))
+                    .collect(),
+                particle_emitters: (0..ffi::whiteout_mdx_MdxModel_get_particleEmitters_count(h))
+                    .map(|i| {
+                        ParticleEmitter::read(ffi::whiteout_mdx_MdxModel_get_particleEmitters_at(
+                            h, i,
+                        ))
+                    })
+                    .collect(),
+                particle_emitters2: (0..ffi::whiteout_mdx_MdxModel_get_particleEmitters2_count(h))
+                    .map(|i| {
+                        ParticleEmitter2::read(ffi::whiteout_mdx_MdxModel_get_particleEmitters2_at(
+                            h, i,
+                        ))
+                    })
+                    .collect(),
+                ribbon_emitters: (0..ffi::whiteout_mdx_MdxModel_get_ribbonEmitters_count(h))
+                    .map(|i| {
+                        RibbonEmitter::read(ffi::whiteout_mdx_MdxModel_get_ribbonEmitters_at(h, i))
+                    })
+                    .collect(),
+                corn_emitters: (0..ffi::whiteout_mdx_MdxModel_get_cornEmitters_count(h))
+                    .map(|i| {
+                        CornEmitter::read(ffi::whiteout_mdx_MdxModel_get_cornEmitters_at(h, i))
+                    })
+                    .collect(),
+                event_objects: (0..ffi::whiteout_mdx_MdxModel_get_eventObjects_count(h))
+                    .map(|i| {
+                        EventObject::read(ffi::whiteout_mdx_MdxModel_get_eventObjects_at(h, i))
+                    })
+                    .collect(),
+                cameras: (0..ffi::whiteout_mdx_MdxModel_get_cameras_count(h))
+                    .map(|i| Camera::read(ffi::whiteout_mdx_MdxModel_get_cameras_at(h, i)))
+                    .collect(),
+                collision_shapes: (0..ffi::whiteout_mdx_MdxModel_get_collisionShapes_count(h))
+                    .map(|i| {
+                        CollisionShape::read(ffi::whiteout_mdx_MdxModel_get_collisionShapes_at(
+                            h, i,
+                        ))
+                    })
+                    .collect(),
+                face_effects: (0..ffi::whiteout_mdx_MdxModel_get_faceEffects_count(h))
+                    .map(|i| FaceEffect::read(ffi::whiteout_mdx_MdxModel_get_faceEffects_at(h, i)))
+                    .collect(),
+            }
+        }
+    }
+
+    /// Writes every field into the native `h`.
+    ///
+    /// # Safety
+    /// `h` must be a live `whiteout_MdxModel`.
+    pub(crate) unsafe fn write(&self, h: *mut ffi::whiteout_MdxModel) {
+        unsafe {
+            ffi::whiteout_mdx_MdxModel_set_version(h, self.version);
+            ffi::whiteout_mdx_MdxModel_set_modelName(
+                h,
+                crate::support::c_string(&self.model_name).as_ptr(),
+            );
+            ffi::whiteout_mdx_MdxModel_set_animationFileName(
+                h,
+                crate::support::c_string(&self.animation_file_name).as_ptr(),
+            );
+            self.model_extent
+                .write(ffi::whiteout_mdx_MdxModel_get_modelExtent(h));
+            ffi::whiteout_mdx_MdxModel_set_blendTime(h, self.blend_time);
+            ffi::whiteout_mdx_MdxModel_assign_globalSequences(
+                h,
+                self.global_sequences.as_ptr() as *const _,
+                self.global_sequences.len(),
+            );
+            ffi::whiteout_mdx_MdxModel_resize_sequences(h, self.sequences.len());
+            for (i, e) in self.sequences.iter().enumerate() {
+                e.write(ffi::whiteout_mdx_MdxModel_get_sequences_at(h, i));
+            }
+            ffi::whiteout_mdx_MdxModel_resize_textures(h, self.textures.len());
+            for (i, e) in self.textures.iter().enumerate() {
+                e.write(ffi::whiteout_mdx_MdxModel_get_textures_at(h, i));
+            }
+            ffi::whiteout_mdx_MdxModel_resize_sounds(h, self.sounds.len());
+            for (i, e) in self.sounds.iter().enumerate() {
+                e.write(ffi::whiteout_mdx_MdxModel_get_sounds_at(h, i));
+            }
+            ffi::whiteout_mdx_MdxModel_resize_soundEmitters(h, self.sound_emitters.len());
+            for (i, e) in self.sound_emitters.iter().enumerate() {
+                e.write(ffi::whiteout_mdx_MdxModel_get_soundEmitters_at(h, i));
+            }
+            ffi::whiteout_mdx_MdxModel_resize_materials(h, self.materials.len());
+            for (i, e) in self.materials.iter().enumerate() {
+                e.write(ffi::whiteout_mdx_MdxModel_get_materials_at(h, i));
+            }
+            ffi::whiteout_mdx_MdxModel_resize_textureAnimations(h, self.texture_animations.len());
+            for (i, e) in self.texture_animations.iter().enumerate() {
+                e.write(ffi::whiteout_mdx_MdxModel_get_textureAnimations_at(h, i));
+            }
+            ffi::whiteout_mdx_MdxModel_resize_geosets(h, self.geosets.len());
+            for (i, e) in self.geosets.iter().enumerate() {
+                e.write(ffi::whiteout_mdx_MdxModel_get_geosets_at(h, i));
+            }
+            ffi::whiteout_mdx_MdxModel_resize_geosetAnimations(h, self.geoset_animations.len());
+            for (i, e) in self.geoset_animations.iter().enumerate() {
+                e.write(ffi::whiteout_mdx_MdxModel_get_geosetAnimations_at(h, i));
+            }
+            ffi::whiteout_mdx_MdxModel_resize_bones(h, self.bones.len());
+            for (i, e) in self.bones.iter().enumerate() {
+                e.write(ffi::whiteout_mdx_MdxModel_get_bones_at(h, i));
+            }
+            ffi::whiteout_mdx_MdxModel_resize_helpers(h, self.helpers.len());
+            for (i, e) in self.helpers.iter().enumerate() {
+                e.write(ffi::whiteout_mdx_MdxModel_get_helpers_at(h, i));
+            }
+            ffi::whiteout_mdx_MdxModel_resize_attachments(h, self.attachments.len());
+            for (i, e) in self.attachments.iter().enumerate() {
+                e.write(ffi::whiteout_mdx_MdxModel_get_attachments_at(h, i));
+            }
+            ffi::whiteout_mdx_MdxModel_assign_pivotPoints(
+                h,
+                self.pivot_points.as_ptr() as *const _,
+                self.pivot_points.len(),
+            );
+            ffi::whiteout_mdx_MdxModel_resize_lights(h, self.lights.len());
+            for (i, e) in self.lights.iter().enumerate() {
+                e.write(ffi::whiteout_mdx_MdxModel_get_lights_at(h, i));
+            }
+            ffi::whiteout_mdx_MdxModel_resize_particleEmitters(h, self.particle_emitters.len());
+            for (i, e) in self.particle_emitters.iter().enumerate() {
+                e.write(ffi::whiteout_mdx_MdxModel_get_particleEmitters_at(h, i));
+            }
+            ffi::whiteout_mdx_MdxModel_resize_particleEmitters2(h, self.particle_emitters2.len());
+            for (i, e) in self.particle_emitters2.iter().enumerate() {
+                e.write(ffi::whiteout_mdx_MdxModel_get_particleEmitters2_at(h, i));
+            }
+            ffi::whiteout_mdx_MdxModel_resize_ribbonEmitters(h, self.ribbon_emitters.len());
+            for (i, e) in self.ribbon_emitters.iter().enumerate() {
+                e.write(ffi::whiteout_mdx_MdxModel_get_ribbonEmitters_at(h, i));
+            }
+            ffi::whiteout_mdx_MdxModel_resize_cornEmitters(h, self.corn_emitters.len());
+            for (i, e) in self.corn_emitters.iter().enumerate() {
+                e.write(ffi::whiteout_mdx_MdxModel_get_cornEmitters_at(h, i));
+            }
+            ffi::whiteout_mdx_MdxModel_resize_eventObjects(h, self.event_objects.len());
+            for (i, e) in self.event_objects.iter().enumerate() {
+                e.write(ffi::whiteout_mdx_MdxModel_get_eventObjects_at(h, i));
+            }
+            ffi::whiteout_mdx_MdxModel_resize_cameras(h, self.cameras.len());
+            for (i, e) in self.cameras.iter().enumerate() {
+                e.write(ffi::whiteout_mdx_MdxModel_get_cameras_at(h, i));
+            }
+            ffi::whiteout_mdx_MdxModel_resize_collisionShapes(h, self.collision_shapes.len());
+            for (i, e) in self.collision_shapes.iter().enumerate() {
+                e.write(ffi::whiteout_mdx_MdxModel_get_collisionShapes_at(h, i));
+            }
+            ffi::whiteout_mdx_MdxModel_resize_faceEffects(h, self.face_effects.len());
+            for (i, e) in self.face_effects.iter().enumerate() {
+                e.write(ffi::whiteout_mdx_MdxModel_get_faceEffects_at(h, i));
+            }
+        }
+    }
+
+    /// A new native value holding `self`, for one call; free it with
+    /// [`Self::free_native`].
+    pub(crate) unsafe fn to_native(&self) -> *mut ffi::whiteout_MdxModel {
+        unsafe {
+            let h = ffi::whiteout_mdx_MdxModel_new();
+            self.write(h);
+            h
+        }
+    }
+
+    /// Frees a value made by [`Self::to_native`].
+    ///
+    /// # Safety
+    /// `h` must have come from `to_native` and not been freed.
+    pub(crate) unsafe fn free_native(h: *mut ffi::whiteout_MdxModel) {
+        unsafe { ffi::whiteout_mdx_MdxModel_delete(h) }
+    }
+
+    /// Reads a native value the library handed over, and frees it; `None`
+    /// for a null one.
+    ///
+    /// # Safety
+    /// `h` must be null or an owned, live `whiteout_MdxModel`.
+    pub(crate) unsafe fn from_owned(h: *mut ffi::whiteout_MdxModel) -> Option<Self> {
+        if h.is_null() {
+            return None;
+        }
+        unsafe {
+            let v = Self::read(h);
+            ffi::whiteout_mdx_MdxModel_delete(h);
+            Some(v)
+        }
+    }
+
+    /// Reads a native value the library still owns; `None` for a null one.
+    ///
+    /// # Safety
+    /// `h` must be null or a live `whiteout_MdxModel`.
+    pub(crate) unsafe fn from_ref(h: *mut ffi::whiteout_MdxModel) -> Option<Self> {
+        if h.is_null() {
+            None
+        } else {
+            unsafe { Some(Self::read(h)) }
+        }
     }
 }
 
 /// Animation sequence definition
 ///
 /// Sequences define named animation clips with specific frame ranges. Examples: "Stand", "Walk", "Attack", "Death"
+#[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct Sequence {
-    pub(crate) raw: core::ptr::NonNull<ffi::whiteout_MdxSequence>,
-}
-
-impl Drop for Sequence {
-    fn drop(&mut self) {
-        // SAFETY: `raw` came from a native constructor and Drop runs once.
-        unsafe { ffi::whiteout_mdx_MdxSequence_delete(self.raw.as_ptr()) }
-    }
-}
-
-impl Sequence {
-    /// # Safety
-    /// `raw` must be a live handle this value takes ownership of.
-    #[allow(dead_code)] // used by whichever methods return this type
-    pub(crate) unsafe fn from_raw(raw: *mut ffi::whiteout_MdxSequence) -> Option<Self> {
-        core::ptr::NonNull::new(raw).map(|raw| Sequence { raw })
-    }
-}
-
-// SAFETY: handles are plain heap pointers with no thread affinity. `Sync`
-// is deliberately NOT implemented — the C++ types make no documented
-// guarantee about concurrent use, and claiming one we haven't verified
-// would be unsound. See `@bind thread_safe` in the plan.
-unsafe impl Send for Sequence {}
-
-impl core::fmt::Debug for Sequence {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        f.debug_struct("Sequence").finish_non_exhaustive()
-    }
-}
-
-impl Sequence {
-    /// # Panics
-    /// Panics if the native allocation fails.
-    pub fn new() -> Self {
-        // SAFETY: the native constructor returns a live handle; a null here
-        // means the library is unusable.
-        unsafe {
-            let raw = ffi::whiteout_mdx_MdxSequence_new();
-            Self::from_raw(raw).expect("native Sequence allocation failed")
-        }
-    }
-
     /// Sequence name (e.g., "Stand", "Walk")
-    pub fn name(&self) -> String {
-        // SAFETY: the native side hands over an owned CString.
-        unsafe {
-            crate::support::take_string(ffi::whiteout_mdx_MdxSequence_get_name(self.raw.as_ptr()))
-        }
-    }
-
-    pub fn set_name(&mut self, value: &str) {
-        let value = std::ffi::CString::new(value).unwrap_or_default();
-        // SAFETY: the pointer outlives the call.
-        unsafe { ffi::whiteout_mdx_MdxSequence_set_name(self.raw.as_ptr(), value.as_ptr()) }
-    }
-
+    pub name: String,
     /// Starting frame number
-    pub fn interval_start(&self) -> u32 {
-        // SAFETY: plain scalar read through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxSequence_get_intervalStart(self.raw.as_ptr()) }
-    }
-
-    pub fn set_interval_start(&mut self, value: u32) {
-        // SAFETY: plain scalar write through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxSequence_set_intervalStart(self.raw.as_ptr(), value) }
-    }
-
+    pub interval_start: u32,
     /// Ending frame number (exclusive)
-    pub fn interval_end(&self) -> u32 {
-        // SAFETY: plain scalar read through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxSequence_get_intervalEnd(self.raw.as_ptr()) }
-    }
-
-    pub fn set_interval_end(&mut self, value: u32) {
-        // SAFETY: plain scalar write through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxSequence_set_intervalEnd(self.raw.as_ptr(), value) }
-    }
-
+    pub interval_end: u32,
     /// Movement speed during this animation
-    pub fn move_speed(&self) -> f32 {
-        // SAFETY: plain scalar read through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxSequence_get_moveSpeed(self.raw.as_ptr()) }
-    }
-
-    pub fn set_move_speed(&mut self, value: f32) {
-        // SAFETY: plain scalar write through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxSequence_set_moveSpeed(self.raw.as_ptr(), value) }
-    }
-
+    pub move_speed: f32,
     /// Playback flags
-    pub fn flags(&self) -> SequenceFlag {
-        // SAFETY: scalar read; the discriminant is validated below.
-        unsafe { ffi::whiteout_mdx_MdxSequence_get_flags(self.raw.as_ptr()) }
-            .try_into()
-            .expect("unknown enum discriminant from the native library")
-    }
-
-    pub fn set_flags(&mut self, value: SequenceFlag) {
-        // SAFETY: scalar write through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxSequence_set_flags(self.raw.as_ptr(), value as i32) }
-    }
-
+    pub flags: SequenceFlag,
     /// Rarity factor for variation sequences
-    pub fn rarity(&self) -> f32 {
-        // SAFETY: plain scalar read through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxSequence_get_rarity(self.raw.as_ptr()) }
-    }
-
-    pub fn set_rarity(&mut self, value: f32) {
-        // SAFETY: plain scalar write through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxSequence_set_rarity(self.raw.as_ptr(), value) }
-    }
-
+    pub rarity: f32,
     /// Sync point for blending
-    pub fn sync_point(&self) -> u32 {
-        // SAFETY: plain scalar read through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxSequence_get_syncPoint(self.raw.as_ptr()) }
-    }
-
-    pub fn set_sync_point(&mut self, value: u32) {
-        // SAFETY: plain scalar write through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxSequence_set_syncPoint(self.raw.as_ptr(), value) }
-    }
-
+    pub sync_point: u32,
     /// Bounding volume for this sequence
-    /// Borrows the field in place — no copy, no allocation.
-    pub fn extent(&self) -> crate::support::Ref<'_, Extent> {
-        // SAFETY: an interior pointer into `self`, valid for this
-        // borrow and never freed by the `Ref`.
-        unsafe {
-            crate::support::Ref::new(Extent {
-                raw: core::ptr::NonNull::new_unchecked(ffi::whiteout_mdx_MdxSequence_get_extent(
-                    self.raw.as_ptr(),
-                )),
-            })
-        }
-    }
-
-    pub fn extent_mut(&mut self) -> crate::support::RefMut<'_, Extent> {
-        // SAFETY: as above; `&mut self` guarantees exclusivity.
-        unsafe {
-            crate::support::RefMut::new(Extent {
-                raw: core::ptr::NonNull::new_unchecked(ffi::whiteout_mdx_MdxSequence_get_extent(
-                    self.raw.as_ptr(),
-                )),
-            })
-        }
-    }
+    pub extent: Extent,
 }
 
 impl Default for Sequence {
+    /// The C++ default, read from a new native value.
     fn default() -> Self {
-        Self::new()
+        // SAFETY: `_new` returns a live handle, freed by `from_owned`.
+        unsafe { Self::from_owned(ffi::whiteout_mdx_MdxSequence_new()) }
+            .expect("native Sequence allocation failed")
+    }
+}
+
+impl Sequence {
+    /// The C++ default; the same as [`Default::default`].
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// `self` written into a native value and read back: the round-trip
+    /// tests.
+    #[doc(hidden)]
+    pub fn round_trip(&self) -> Self {
+        // SAFETY: a temporary made, read and freed here.
+        unsafe {
+            let h = self.to_native();
+            let v = Self::read(h);
+            Self::free_native(h);
+            v
+        }
+    }
+}
+
+#[allow(dead_code, unused_unsafe, clippy::needless_borrow)]
+impl Sequence {
+    /// The value of the native `h`, which stays the caller's.
+    ///
+    /// # Safety
+    /// `h` must be a live `whiteout_MdxSequence`.
+    pub(crate) unsafe fn read(h: *mut ffi::whiteout_MdxSequence) -> Self {
+        unsafe {
+            Sequence {
+                name: crate::support::take_string(ffi::whiteout_mdx_MdxSequence_get_name(h)),
+                interval_start: ffi::whiteout_mdx_MdxSequence_get_intervalStart(h),
+                interval_end: ffi::whiteout_mdx_MdxSequence_get_intervalEnd(h),
+                move_speed: ffi::whiteout_mdx_MdxSequence_get_moveSpeed(h),
+                flags: SequenceFlag(ffi::whiteout_mdx_MdxSequence_get_flags(h)),
+                rarity: ffi::whiteout_mdx_MdxSequence_get_rarity(h),
+                sync_point: ffi::whiteout_mdx_MdxSequence_get_syncPoint(h),
+                extent: Extent::read(ffi::whiteout_mdx_MdxSequence_get_extent(h)),
+            }
+        }
+    }
+
+    /// Writes every field into the native `h`.
+    ///
+    /// # Safety
+    /// `h` must be a live `whiteout_MdxSequence`.
+    pub(crate) unsafe fn write(&self, h: *mut ffi::whiteout_MdxSequence) {
+        unsafe {
+            ffi::whiteout_mdx_MdxSequence_set_name(
+                h,
+                crate::support::c_string(&self.name).as_ptr(),
+            );
+            ffi::whiteout_mdx_MdxSequence_set_intervalStart(h, self.interval_start);
+            ffi::whiteout_mdx_MdxSequence_set_intervalEnd(h, self.interval_end);
+            ffi::whiteout_mdx_MdxSequence_set_moveSpeed(h, self.move_speed);
+            ffi::whiteout_mdx_MdxSequence_set_flags(h, self.flags.0);
+            ffi::whiteout_mdx_MdxSequence_set_rarity(h, self.rarity);
+            ffi::whiteout_mdx_MdxSequence_set_syncPoint(h, self.sync_point);
+            self.extent
+                .write(ffi::whiteout_mdx_MdxSequence_get_extent(h));
+        }
+    }
+
+    /// A new native value holding `self`, for one call; free it with
+    /// [`Self::free_native`].
+    pub(crate) unsafe fn to_native(&self) -> *mut ffi::whiteout_MdxSequence {
+        unsafe {
+            let h = ffi::whiteout_mdx_MdxSequence_new();
+            self.write(h);
+            h
+        }
+    }
+
+    /// Frees a value made by [`Self::to_native`].
+    ///
+    /// # Safety
+    /// `h` must have come from `to_native` and not been freed.
+    pub(crate) unsafe fn free_native(h: *mut ffi::whiteout_MdxSequence) {
+        unsafe { ffi::whiteout_mdx_MdxSequence_delete(h) }
+    }
+
+    /// Reads a native value the library handed over, and frees it; `None`
+    /// for a null one.
+    ///
+    /// # Safety
+    /// `h` must be null or an owned, live `whiteout_MdxSequence`.
+    pub(crate) unsafe fn from_owned(h: *mut ffi::whiteout_MdxSequence) -> Option<Self> {
+        if h.is_null() {
+            return None;
+        }
+        unsafe {
+            let v = Self::read(h);
+            ffi::whiteout_mdx_MdxSequence_delete(h);
+            Some(v)
+        }
+    }
+
+    /// Reads a native value the library still owns; `None` for a null one.
+    ///
+    /// # Safety
+    /// `h` must be null or a live `whiteout_MdxSequence`.
+    pub(crate) unsafe fn from_ref(h: *mut ffi::whiteout_MdxSequence) -> Option<Self> {
+        if h.is_null() {
+            None
+        } else {
+            unsafe { Some(Self::read(h)) }
+        }
     }
 }
 
 /// Texture definition
 ///
 /// Defines a texture file path and its properties.
+#[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct Texture {
-    pub(crate) raw: core::ptr::NonNull<ffi::whiteout_MdxTexture>,
-}
-
-impl Drop for Texture {
-    fn drop(&mut self) {
-        // SAFETY: `raw` came from a native constructor and Drop runs once.
-        unsafe { ffi::whiteout_mdx_MdxTexture_delete(self.raw.as_ptr()) }
-    }
-}
-
-impl Texture {
-    /// # Safety
-    /// `raw` must be a live handle this value takes ownership of.
-    #[allow(dead_code)] // used by whichever methods return this type
-    pub(crate) unsafe fn from_raw(raw: *mut ffi::whiteout_MdxTexture) -> Option<Self> {
-        core::ptr::NonNull::new(raw).map(|raw| Texture { raw })
-    }
-}
-
-// SAFETY: handles are plain heap pointers with no thread affinity. `Sync`
-// is deliberately NOT implemented — the C++ types make no documented
-// guarantee about concurrent use, and claiming one we haven't verified
-// would be unsound. See `@bind thread_safe` in the plan.
-unsafe impl Send for Texture {}
-
-impl core::fmt::Debug for Texture {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        f.debug_struct("Texture").finish_non_exhaustive()
-    }
-}
-
-impl Texture {
-    /// # Panics
-    /// Panics if the native allocation fails.
-    pub fn new() -> Self {
-        // SAFETY: the native constructor returns a live handle; a null here
-        // means the library is unusable.
-        unsafe {
-            let raw = ffi::whiteout_mdx_MdxTexture_new();
-            Self::from_raw(raw).expect("native Texture allocation failed")
-        }
-    }
-
-    pub fn replaceable_id(&self) -> u32 {
-        // SAFETY: plain scalar read through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxTexture_get_replaceableId(self.raw.as_ptr()) }
-    }
-
-    pub fn set_replaceable_id(&mut self, value: u32) {
-        // SAFETY: plain scalar write through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxTexture_set_replaceableId(self.raw.as_ptr(), value) }
-    }
-
+    pub replaceable_id: u32,
     /// Path to texture file (BLP, DDS or TGA)
-    pub fn file_name(&self) -> String {
-        // SAFETY: the native side hands over an owned CString.
-        unsafe {
-            crate::support::take_string(ffi::whiteout_mdx_MdxTexture_get_fileName(
-                self.raw.as_ptr(),
-            ))
-        }
-    }
-
-    pub fn set_file_name(&mut self, value: &str) {
-        let value = std::ffi::CString::new(value).unwrap_or_default();
-        // SAFETY: the pointer outlives the call.
-        unsafe { ffi::whiteout_mdx_MdxTexture_set_fileName(self.raw.as_ptr(), value.as_ptr()) }
-    }
-
+    pub file_name: String,
     /// Texture wrap flags
-    pub fn flags(&self) -> SequenceFlag {
-        // SAFETY: scalar read; the discriminant is validated below.
-        unsafe { ffi::whiteout_mdx_MdxTexture_get_flags(self.raw.as_ptr()) }
-            .try_into()
-            .expect("unknown enum discriminant from the native library")
-    }
-
-    pub fn set_flags(&mut self, value: SequenceFlag) {
-        // SAFETY: scalar write through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxTexture_set_flags(self.raw.as_ptr(), value as i32) }
-    }
+    pub flags: SequenceFlag,
 }
 
 impl Default for Texture {
+    /// The C++ default, read from a new native value.
     fn default() -> Self {
-        Self::new()
+        // SAFETY: `_new` returns a live handle, freed by `from_owned`.
+        unsafe { Self::from_owned(ffi::whiteout_mdx_MdxTexture_new()) }
+            .expect("native Texture allocation failed")
+    }
+}
+
+impl Texture {
+    /// The C++ default; the same as [`Default::default`].
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// `self` written into a native value and read back: the round-trip
+    /// tests.
+    #[doc(hidden)]
+    pub fn round_trip(&self) -> Self {
+        // SAFETY: a temporary made, read and freed here.
+        unsafe {
+            let h = self.to_native();
+            let v = Self::read(h);
+            Self::free_native(h);
+            v
+        }
+    }
+}
+
+#[allow(dead_code, unused_unsafe, clippy::needless_borrow)]
+impl Texture {
+    /// The value of the native `h`, which stays the caller's.
+    ///
+    /// # Safety
+    /// `h` must be a live `whiteout_MdxTexture`.
+    pub(crate) unsafe fn read(h: *mut ffi::whiteout_MdxTexture) -> Self {
+        unsafe {
+            Texture {
+                replaceable_id: ffi::whiteout_mdx_MdxTexture_get_replaceableId(h),
+                file_name: crate::support::take_string(ffi::whiteout_mdx_MdxTexture_get_fileName(
+                    h,
+                )),
+                flags: SequenceFlag(ffi::whiteout_mdx_MdxTexture_get_flags(h)),
+            }
+        }
+    }
+
+    /// Writes every field into the native `h`.
+    ///
+    /// # Safety
+    /// `h` must be a live `whiteout_MdxTexture`.
+    pub(crate) unsafe fn write(&self, h: *mut ffi::whiteout_MdxTexture) {
+        unsafe {
+            ffi::whiteout_mdx_MdxTexture_set_replaceableId(h, self.replaceable_id);
+            ffi::whiteout_mdx_MdxTexture_set_fileName(
+                h,
+                crate::support::c_string(&self.file_name).as_ptr(),
+            );
+            ffi::whiteout_mdx_MdxTexture_set_flags(h, self.flags.0);
+        }
+    }
+
+    /// A new native value holding `self`, for one call; free it with
+    /// [`Self::free_native`].
+    pub(crate) unsafe fn to_native(&self) -> *mut ffi::whiteout_MdxTexture {
+        unsafe {
+            let h = ffi::whiteout_mdx_MdxTexture_new();
+            self.write(h);
+            h
+        }
+    }
+
+    /// Frees a value made by [`Self::to_native`].
+    ///
+    /// # Safety
+    /// `h` must have come from `to_native` and not been freed.
+    pub(crate) unsafe fn free_native(h: *mut ffi::whiteout_MdxTexture) {
+        unsafe { ffi::whiteout_mdx_MdxTexture_delete(h) }
+    }
+
+    /// Reads a native value the library handed over, and frees it; `None`
+    /// for a null one.
+    ///
+    /// # Safety
+    /// `h` must be null or an owned, live `whiteout_MdxTexture`.
+    pub(crate) unsafe fn from_owned(h: *mut ffi::whiteout_MdxTexture) -> Option<Self> {
+        if h.is_null() {
+            return None;
+        }
+        unsafe {
+            let v = Self::read(h);
+            ffi::whiteout_mdx_MdxTexture_delete(h);
+            Some(v)
+        }
+    }
+
+    /// Reads a native value the library still owns; `None` for a null one.
+    ///
+    /// # Safety
+    /// `h` must be null or a live `whiteout_MdxTexture`.
+    pub(crate) unsafe fn from_ref(h: *mut ffi::whiteout_MdxTexture) -> Option<Self> {
+        if h.is_null() {
+            None
+        } else {
+            unsafe { Some(Self::read(h)) }
+        }
     }
 }
 
@@ -2252,101 +1642,127 @@ impl Default for Texture {
 /// Sounds define audio file paths and playback properties. While readers for this chunk exist in the internal game code, no known shipped model contains SNDS data.
 ///
 /// Binary layout: 56 bytes per entry
+#[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct Sound {
-    pub(crate) raw: core::ptr::NonNull<ffi::whiteout_MdxSound>,
-}
-
-impl Drop for Sound {
-    fn drop(&mut self) {
-        // SAFETY: `raw` came from a native constructor and Drop runs once.
-        unsafe { ffi::whiteout_mdx_MdxSound_delete(self.raw.as_ptr()) }
-    }
-}
-
-impl Sound {
-    /// # Safety
-    /// `raw` must be a live handle this value takes ownership of.
-    #[allow(dead_code)] // used by whichever methods return this type
-    pub(crate) unsafe fn from_raw(raw: *mut ffi::whiteout_MdxSound) -> Option<Self> {
-        core::ptr::NonNull::new(raw).map(|raw| Sound { raw })
-    }
-}
-
-// SAFETY: handles are plain heap pointers with no thread affinity. `Sync`
-// is deliberately NOT implemented — the C++ types make no documented
-// guarantee about concurrent use, and claiming one we haven't verified
-// would be unsound. See `@bind thread_safe` in the plan.
-unsafe impl Send for Sound {}
-
-impl core::fmt::Debug for Sound {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        f.debug_struct("Sound").finish_non_exhaustive()
-    }
-}
-
-impl Sound {
-    /// # Panics
-    /// Panics if the native allocation fails.
-    pub fn new() -> Self {
-        // SAFETY: the native constructor returns a live handle; a null here
-        // means the library is unusable.
-        unsafe {
-            let raw = ffi::whiteout_mdx_MdxSound_new();
-            Self::from_raw(raw).expect("native Sound allocation failed")
-        }
-    }
-
     /// Path to sound file (44 bytes, null-terminated)
-    pub fn sound_file(&self) -> String {
-        // SAFETY: the native side hands over an owned CString.
-        unsafe {
-            crate::support::take_string(ffi::whiteout_mdx_MdxSound_get_soundFile(self.raw.as_ptr()))
-        }
-    }
-
-    pub fn set_sound_file(&mut self, value: &str) {
-        let value = std::ffi::CString::new(value).unwrap_or_default();
-        // SAFETY: the pointer outlives the call.
-        unsafe { ffi::whiteout_mdx_MdxSound_set_soundFile(self.raw.as_ptr(), value.as_ptr()) }
-    }
-
+    pub sound_file: String,
     /// Maximum audible distance
-    pub fn maximum_distance(&self) -> f32 {
-        // SAFETY: plain scalar read through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxSound_get_maximumDistance(self.raw.as_ptr()) }
-    }
-
-    pub fn set_maximum_distance(&mut self, value: f32) {
-        // SAFETY: plain scalar write through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxSound_set_maximumDistance(self.raw.as_ptr(), value) }
-    }
-
+    pub maximum_distance: f32,
     /// Minimum distance (full volume)
-    pub fn minimum_distance(&self) -> f32 {
-        // SAFETY: plain scalar read through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxSound_get_minimumDistance(self.raw.as_ptr()) }
-    }
-
-    pub fn set_minimum_distance(&mut self, value: f32) {
-        // SAFETY: plain scalar write through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxSound_set_minimumDistance(self.raw.as_ptr(), value) }
-    }
-
+    pub minimum_distance: f32,
     /// Sound channel identifier
-    pub fn sound_channel(&self) -> u32 {
-        // SAFETY: plain scalar read through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxSound_get_soundChannel(self.raw.as_ptr()) }
-    }
-
-    pub fn set_sound_channel(&mut self, value: u32) {
-        // SAFETY: plain scalar write through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxSound_set_soundChannel(self.raw.as_ptr(), value) }
-    }
+    pub sound_channel: u32,
 }
 
 impl Default for Sound {
+    /// The C++ default, read from a new native value.
     fn default() -> Self {
-        Self::new()
+        // SAFETY: `_new` returns a live handle, freed by `from_owned`.
+        unsafe { Self::from_owned(ffi::whiteout_mdx_MdxSound_new()) }
+            .expect("native Sound allocation failed")
+    }
+}
+
+impl Sound {
+    /// The C++ default; the same as [`Default::default`].
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// `self` written into a native value and read back: the round-trip
+    /// tests.
+    #[doc(hidden)]
+    pub fn round_trip(&self) -> Self {
+        // SAFETY: a temporary made, read and freed here.
+        unsafe {
+            let h = self.to_native();
+            let v = Self::read(h);
+            Self::free_native(h);
+            v
+        }
+    }
+}
+
+#[allow(dead_code, unused_unsafe, clippy::needless_borrow)]
+impl Sound {
+    /// The value of the native `h`, which stays the caller's.
+    ///
+    /// # Safety
+    /// `h` must be a live `whiteout_MdxSound`.
+    pub(crate) unsafe fn read(h: *mut ffi::whiteout_MdxSound) -> Self {
+        unsafe {
+            Sound {
+                sound_file: crate::support::take_string(ffi::whiteout_mdx_MdxSound_get_soundFile(
+                    h,
+                )),
+                maximum_distance: ffi::whiteout_mdx_MdxSound_get_maximumDistance(h),
+                minimum_distance: ffi::whiteout_mdx_MdxSound_get_minimumDistance(h),
+                sound_channel: ffi::whiteout_mdx_MdxSound_get_soundChannel(h),
+            }
+        }
+    }
+
+    /// Writes every field into the native `h`.
+    ///
+    /// # Safety
+    /// `h` must be a live `whiteout_MdxSound`.
+    pub(crate) unsafe fn write(&self, h: *mut ffi::whiteout_MdxSound) {
+        unsafe {
+            ffi::whiteout_mdx_MdxSound_set_soundFile(
+                h,
+                crate::support::c_string(&self.sound_file).as_ptr(),
+            );
+            ffi::whiteout_mdx_MdxSound_set_maximumDistance(h, self.maximum_distance);
+            ffi::whiteout_mdx_MdxSound_set_minimumDistance(h, self.minimum_distance);
+            ffi::whiteout_mdx_MdxSound_set_soundChannel(h, self.sound_channel);
+        }
+    }
+
+    /// A new native value holding `self`, for one call; free it with
+    /// [`Self::free_native`].
+    pub(crate) unsafe fn to_native(&self) -> *mut ffi::whiteout_MdxSound {
+        unsafe {
+            let h = ffi::whiteout_mdx_MdxSound_new();
+            self.write(h);
+            h
+        }
+    }
+
+    /// Frees a value made by [`Self::to_native`].
+    ///
+    /// # Safety
+    /// `h` must have come from `to_native` and not been freed.
+    pub(crate) unsafe fn free_native(h: *mut ffi::whiteout_MdxSound) {
+        unsafe { ffi::whiteout_mdx_MdxSound_delete(h) }
+    }
+
+    /// Reads a native value the library handed over, and frees it; `None`
+    /// for a null one.
+    ///
+    /// # Safety
+    /// `h` must be null or an owned, live `whiteout_MdxSound`.
+    pub(crate) unsafe fn from_owned(h: *mut ffi::whiteout_MdxSound) -> Option<Self> {
+        if h.is_null() {
+            return None;
+        }
+        unsafe {
+            let v = Self::read(h);
+            ffi::whiteout_mdx_MdxSound_delete(h);
+            Some(v)
+        }
+    }
+
+    /// Reads a native value the library still owns; `None` for a null one.
+    ///
+    /// # Safety
+    /// `h` must be null or a live `whiteout_MdxSound`.
+    pub(crate) unsafe fn from_ref(h: *mut ffi::whiteout_MdxSound) -> Option<Self> {
+        if h.is_null() {
+            None
+        } else {
+            unsafe { Some(Self::read(h)) }
+        }
     }
 }
 
@@ -2355,4748 +1771,2855 @@ impl Default for Sound {
 /// Nodes form the skeleton and attachment system of the model. Each node can have a parent creating a transformation hierarchy. Nodes can be: - Bones (for skeletal animation) - Helpers (attachment points) - Lights - Particle emitters - And other special objects
 ///
 /// Nodes contain transformation animation tracks (translation, rotation, scaling).
+#[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct Node {
-    pub(crate) raw: core::ptr::NonNull<ffi::whiteout_MdxNode>,
-}
-
-impl Drop for Node {
-    fn drop(&mut self) {
-        // SAFETY: `raw` came from a native constructor and Drop runs once.
-        unsafe { ffi::whiteout_mdx_MdxNode_delete(self.raw.as_ptr()) }
-    }
-}
-
-impl Node {
-    /// # Safety
-    /// `raw` must be a live handle this value takes ownership of.
-    #[allow(dead_code)] // used by whichever methods return this type
-    pub(crate) unsafe fn from_raw(raw: *mut ffi::whiteout_MdxNode) -> Option<Self> {
-        core::ptr::NonNull::new(raw).map(|raw| Node { raw })
-    }
-}
-
-// SAFETY: handles are plain heap pointers with no thread affinity. `Sync`
-// is deliberately NOT implemented — the C++ types make no documented
-// guarantee about concurrent use, and claiming one we haven't verified
-// would be unsound. See `@bind thread_safe` in the plan.
-unsafe impl Send for Node {}
-
-impl core::fmt::Debug for Node {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        f.debug_struct("Node").finish_non_exhaustive()
-    }
-}
-
-impl Node {
-    /// # Panics
-    /// Panics if the native allocation fails.
-    pub fn new() -> Self {
-        // SAFETY: the native constructor returns a live handle; a null here
-        // means the library is unusable.
-        unsafe {
-            let raw = ffi::whiteout_mdx_MdxNode_new();
-            Self::from_raw(raw).expect("native Node allocation failed")
-        }
-    }
-
     /// Node name (for debugging/reference)
-    pub fn name(&self) -> String {
-        // SAFETY: the native side hands over an owned CString.
-        unsafe {
-            crate::support::take_string(ffi::whiteout_mdx_MdxNode_get_name(self.raw.as_ptr()))
-        }
-    }
-
-    pub fn set_name(&mut self, value: &str) {
-        let value = std::ffi::CString::new(value).unwrap_or_default();
-        // SAFETY: the pointer outlives the call.
-        unsafe { ffi::whiteout_mdx_MdxNode_set_name(self.raw.as_ptr(), value.as_ptr()) }
-    }
-
+    pub name: String,
     /// Unique ID for this node
-    pub fn object_id(&self) -> u32 {
-        // SAFETY: plain scalar read through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxNode_get_objectId(self.raw.as_ptr()) }
-    }
-
-    pub fn set_object_id(&mut self, value: u32) {
-        // SAFETY: plain scalar write through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxNode_set_objectId(self.raw.as_ptr(), value) }
-    }
-
+    pub object_id: u32,
     /// Parent node ID or NO_PARENT
-    pub fn parent_id(&self) -> u32 {
-        // SAFETY: plain scalar read through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxNode_get_parentId(self.raw.as_ptr()) }
-    }
-
-    pub fn set_parent_id(&mut self, value: u32) {
-        // SAFETY: plain scalar write through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxNode_set_parentId(self.raw.as_ptr(), value) }
-    }
-
+    pub parent_id: u32,
     /// Combination of NodeFlag values
-    pub fn flags(&self) -> NodeFlag {
-        // SAFETY: scalar read; a flag set accepts any bits.
-        NodeFlag(unsafe { ffi::whiteout_mdx_MdxNode_get_flags(self.raw.as_ptr()) })
-    }
-
-    pub fn set_flags(&mut self, value: NodeFlag) {
-        // SAFETY: scalar write through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxNode_set_flags(self.raw.as_ptr(), value.0) }
-    }
-
+    pub flags: NodeFlag,
     /// Type of this node
-    pub fn type_(&self) -> NodeType {
-        // SAFETY: scalar read; the discriminant is validated below.
-        unsafe { ffi::whiteout_mdx_MdxNode_get_type(self.raw.as_ptr()) }
-            .try_into()
-            .expect("unknown enum discriminant from the native library")
-    }
-
-    pub fn set_type_(&mut self, value: NodeType) {
-        // SAFETY: scalar write through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxNode_set_type(self.raw.as_ptr(), value as i32) }
-    }
-
+    pub type_: NodeType,
     /// Used to link related nodes of the same type
-    pub fn node_family_id(&self) -> u32 {
-        // SAFETY: plain scalar read through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxNode_get_nodeFamilyId(self.raw.as_ptr()) }
-    }
-
-    pub fn set_node_family_id(&mut self, value: u32) {
-        // SAFETY: plain scalar write through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxNode_set_nodeFamilyId(self.raw.as_ptr(), value) }
-    }
-
+    pub node_family_id: u32,
     /// Position animation
-    /// Borrows the field in place — no copy, no allocation.
-    pub fn translation_tracks(&self) -> crate::support::Ref<'_, TrackVector3f> {
-        // SAFETY: an interior pointer into `self`, valid for this
-        // borrow and never freed by the `Ref`.
-        unsafe {
-            crate::support::Ref::new(TrackVector3f {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxNode_get_translationTracks(self.raw.as_ptr()),
-                ),
-            })
-        }
-    }
-
-    pub fn translation_tracks_mut(&mut self) -> crate::support::RefMut<'_, TrackVector3f> {
-        // SAFETY: as above; `&mut self` guarantees exclusivity.
-        unsafe {
-            crate::support::RefMut::new(TrackVector3f {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxNode_get_translationTracks(self.raw.as_ptr()),
-                ),
-            })
-        }
-    }
-
+    pub translation_tracks: TrackVector3f,
     /// Rotation animation (quaternion XYZW)
-    /// Borrows the field in place — no copy, no allocation.
-    pub fn rotation_tracks(&self) -> crate::support::Ref<'_, TrackQuaternion> {
-        // SAFETY: an interior pointer into `self`, valid for this
-        // borrow and never freed by the `Ref`.
-        unsafe {
-            crate::support::Ref::new(TrackQuaternion {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxNode_get_rotationTracks(self.raw.as_ptr()),
-                ),
-            })
-        }
-    }
-
-    pub fn rotation_tracks_mut(&mut self) -> crate::support::RefMut<'_, TrackQuaternion> {
-        // SAFETY: as above; `&mut self` guarantees exclusivity.
-        unsafe {
-            crate::support::RefMut::new(TrackQuaternion {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxNode_get_rotationTracks(self.raw.as_ptr()),
-                ),
-            })
-        }
-    }
-
+    pub rotation_tracks: TrackQuaternion,
     /// Scale animation
-    /// Borrows the field in place — no copy, no allocation.
-    pub fn scaling_tracks(&self) -> crate::support::Ref<'_, TrackVector3f> {
-        // SAFETY: an interior pointer into `self`, valid for this
-        // borrow and never freed by the `Ref`.
-        unsafe {
-            crate::support::Ref::new(TrackVector3f {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxNode_get_scalingTracks(self.raw.as_ptr()),
-                ),
-            })
-        }
-    }
-
-    pub fn scaling_tracks_mut(&mut self) -> crate::support::RefMut<'_, TrackVector3f> {
-        // SAFETY: as above; `&mut self` guarantees exclusivity.
-        unsafe {
-            crate::support::RefMut::new(TrackVector3f {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxNode_get_scalingTracks(self.raw.as_ptr()),
-                ),
-            })
-        }
-    }
+    pub scaling_tracks: TrackVector3f,
 }
 
 impl Default for Node {
+    /// The C++ default, read from a new native value.
     fn default() -> Self {
-        Self::new()
+        // SAFETY: `_new` returns a live handle, freed by `from_owned`.
+        unsafe { Self::from_owned(ffi::whiteout_mdx_MdxNode_new()) }
+            .expect("native Node allocation failed")
+    }
+}
+
+impl Node {
+    /// The C++ default; the same as [`Default::default`].
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// `self` written into a native value and read back: the round-trip
+    /// tests.
+    #[doc(hidden)]
+    pub fn round_trip(&self) -> Self {
+        // SAFETY: a temporary made, read and freed here.
+        unsafe {
+            let h = self.to_native();
+            let v = Self::read(h);
+            Self::free_native(h);
+            v
+        }
+    }
+}
+
+#[allow(dead_code, unused_unsafe, clippy::needless_borrow)]
+impl Node {
+    /// The value of the native `h`, which stays the caller's.
+    ///
+    /// # Safety
+    /// `h` must be a live `whiteout_MdxNode`.
+    pub(crate) unsafe fn read(h: *mut ffi::whiteout_MdxNode) -> Self {
+        unsafe {
+            Node {
+                name: crate::support::take_string(ffi::whiteout_mdx_MdxNode_get_name(h)),
+                object_id: ffi::whiteout_mdx_MdxNode_get_objectId(h),
+                parent_id: ffi::whiteout_mdx_MdxNode_get_parentId(h),
+                flags: NodeFlag(ffi::whiteout_mdx_MdxNode_get_flags(h)),
+                type_: NodeType(ffi::whiteout_mdx_MdxNode_get_type(h)),
+                node_family_id: ffi::whiteout_mdx_MdxNode_get_nodeFamilyId(h),
+                translation_tracks: TrackVector3f::read(
+                    ffi::whiteout_mdx_MdxNode_get_translationTracks(h),
+                ),
+                rotation_tracks: TrackQuaternion::read(
+                    ffi::whiteout_mdx_MdxNode_get_rotationTracks(h),
+                ),
+                scaling_tracks: TrackVector3f::read(ffi::whiteout_mdx_MdxNode_get_scalingTracks(h)),
+            }
+        }
+    }
+
+    /// Writes every field into the native `h`.
+    ///
+    /// # Safety
+    /// `h` must be a live `whiteout_MdxNode`.
+    pub(crate) unsafe fn write(&self, h: *mut ffi::whiteout_MdxNode) {
+        unsafe {
+            ffi::whiteout_mdx_MdxNode_set_name(h, crate::support::c_string(&self.name).as_ptr());
+            ffi::whiteout_mdx_MdxNode_set_objectId(h, self.object_id);
+            ffi::whiteout_mdx_MdxNode_set_parentId(h, self.parent_id);
+            ffi::whiteout_mdx_MdxNode_set_flags(h, self.flags.0);
+            ffi::whiteout_mdx_MdxNode_set_type(h, self.type_.0);
+            ffi::whiteout_mdx_MdxNode_set_nodeFamilyId(h, self.node_family_id);
+            self.translation_tracks
+                .write(ffi::whiteout_mdx_MdxNode_get_translationTracks(h));
+            self.rotation_tracks
+                .write(ffi::whiteout_mdx_MdxNode_get_rotationTracks(h));
+            self.scaling_tracks
+                .write(ffi::whiteout_mdx_MdxNode_get_scalingTracks(h));
+        }
+    }
+
+    /// A new native value holding `self`, for one call; free it with
+    /// [`Self::free_native`].
+    pub(crate) unsafe fn to_native(&self) -> *mut ffi::whiteout_MdxNode {
+        unsafe {
+            let h = ffi::whiteout_mdx_MdxNode_new();
+            self.write(h);
+            h
+        }
+    }
+
+    /// Frees a value made by [`Self::to_native`].
+    ///
+    /// # Safety
+    /// `h` must have come from `to_native` and not been freed.
+    pub(crate) unsafe fn free_native(h: *mut ffi::whiteout_MdxNode) {
+        unsafe { ffi::whiteout_mdx_MdxNode_delete(h) }
+    }
+
+    /// Reads a native value the library handed over, and frees it; `None`
+    /// for a null one.
+    ///
+    /// # Safety
+    /// `h` must be null or an owned, live `whiteout_MdxNode`.
+    pub(crate) unsafe fn from_owned(h: *mut ffi::whiteout_MdxNode) -> Option<Self> {
+        if h.is_null() {
+            return None;
+        }
+        unsafe {
+            let v = Self::read(h);
+            ffi::whiteout_mdx_MdxNode_delete(h);
+            Some(v)
+        }
+    }
+
+    /// Reads a native value the library still owns; `None` for a null one.
+    ///
+    /// # Safety
+    /// `h` must be null or a live `whiteout_MdxNode`.
+    pub(crate) unsafe fn from_ref(h: *mut ffi::whiteout_MdxNode) -> Option<Self> {
+        if h.is_null() {
+            None
+        } else {
+            unsafe { Some(Self::read(h)) }
+        }
     }
 }
 
 /// Sound emitter attached to the model hierarchy (deprecated)
 ///
 /// Sound emitters are positioned nodes that can emit sounds at specific animation frames via KSEK tracks. While readers exist in the internal game code, no known shipped model contains SNEM data.
+#[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct SoundEmitter {
-    pub(crate) raw: core::ptr::NonNull<ffi::whiteout_MdxSoundEmitter>,
-}
-
-impl Drop for SoundEmitter {
-    fn drop(&mut self) {
-        // SAFETY: `raw` came from a native constructor and Drop runs once.
-        unsafe { ffi::whiteout_mdx_MdxSoundEmitter_delete(self.raw.as_ptr()) }
-    }
-}
-
-impl SoundEmitter {
-    /// # Safety
-    /// `raw` must be a live handle this value takes ownership of.
-    #[allow(dead_code)] // used by whichever methods return this type
-    pub(crate) unsafe fn from_raw(raw: *mut ffi::whiteout_MdxSoundEmitter) -> Option<Self> {
-        core::ptr::NonNull::new(raw).map(|raw| SoundEmitter { raw })
-    }
-}
-
-// SAFETY: handles are plain heap pointers with no thread affinity. `Sync`
-// is deliberately NOT implemented — the C++ types make no documented
-// guarantee about concurrent use, and claiming one we haven't verified
-// would be unsound. See `@bind thread_safe` in the plan.
-unsafe impl Send for SoundEmitter {}
-
-impl core::fmt::Debug for SoundEmitter {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        f.debug_struct("SoundEmitter").finish_non_exhaustive()
-    }
-}
-
-impl SoundEmitter {
-    /// # Panics
-    /// Panics if the native allocation fails.
-    pub fn new() -> Self {
-        // SAFETY: the native constructor returns a live handle; a null here
-        // means the library is unusable.
-        unsafe {
-            let raw = ffi::whiteout_mdx_MdxSoundEmitter_new();
-            Self::from_raw(raw).expect("native SoundEmitter allocation failed")
-        }
-    }
-
     /// Base node data with transform
-    /// Borrows the field in place — no copy, no allocation.
-    pub fn node(&self) -> crate::support::Ref<'_, Node> {
-        // SAFETY: an interior pointer into `self`, valid for this
-        // borrow and never freed by the `Ref`.
-        unsafe {
-            crate::support::Ref::new(Node {
-                raw: core::ptr::NonNull::new_unchecked(ffi::whiteout_mdx_MdxSoundEmitter_get_node(
-                    self.raw.as_ptr(),
-                )),
-            })
-        }
-    }
-
-    pub fn node_mut(&mut self) -> crate::support::RefMut<'_, Node> {
-        // SAFETY: as above; `&mut self` guarantees exclusivity.
-        unsafe {
-            crate::support::RefMut::new(Node {
-                raw: core::ptr::NonNull::new_unchecked(ffi::whiteout_mdx_MdxSoundEmitter_get_node(
-                    self.raw.as_ptr(),
-                )),
-            })
-        }
-    }
-
+    pub node: Node,
     /// KSEK - sound event track (u32 values)
-    /// Borrows the field in place — no copy, no allocation.
-    pub fn sound_track(&self) -> crate::support::Ref<'_, TrackU32> {
-        // SAFETY: an interior pointer into `self`, valid for this
-        // borrow and never freed by the `Ref`.
-        unsafe {
-            crate::support::Ref::new(TrackU32 {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxSoundEmitter_get_soundTrack(self.raw.as_ptr()),
-                ),
-            })
-        }
-    }
-
-    pub fn sound_track_mut(&mut self) -> crate::support::RefMut<'_, TrackU32> {
-        // SAFETY: as above; `&mut self` guarantees exclusivity.
-        unsafe {
-            crate::support::RefMut::new(TrackU32 {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxSoundEmitter_get_soundTrack(self.raw.as_ptr()),
-                ),
-            })
-        }
-    }
+    pub sound_track: TrackU32,
 }
 
 impl Default for SoundEmitter {
+    /// The C++ default, read from a new native value.
     fn default() -> Self {
-        Self::new()
+        // SAFETY: `_new` returns a live handle, freed by `from_owned`.
+        unsafe { Self::from_owned(ffi::whiteout_mdx_MdxSoundEmitter_new()) }
+            .expect("native SoundEmitter allocation failed")
+    }
+}
+
+impl SoundEmitter {
+    /// The C++ default; the same as [`Default::default`].
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// `self` written into a native value and read back: the round-trip
+    /// tests.
+    #[doc(hidden)]
+    pub fn round_trip(&self) -> Self {
+        // SAFETY: a temporary made, read and freed here.
+        unsafe {
+            let h = self.to_native();
+            let v = Self::read(h);
+            Self::free_native(h);
+            v
+        }
+    }
+}
+
+#[allow(dead_code, unused_unsafe, clippy::needless_borrow)]
+impl SoundEmitter {
+    /// The value of the native `h`, which stays the caller's.
+    ///
+    /// # Safety
+    /// `h` must be a live `whiteout_MdxSoundEmitter`.
+    pub(crate) unsafe fn read(h: *mut ffi::whiteout_MdxSoundEmitter) -> Self {
+        unsafe {
+            SoundEmitter {
+                node: Node::read(ffi::whiteout_mdx_MdxSoundEmitter_get_node(h)),
+                sound_track: TrackU32::read(ffi::whiteout_mdx_MdxSoundEmitter_get_soundTrack(h)),
+            }
+        }
+    }
+
+    /// Writes every field into the native `h`.
+    ///
+    /// # Safety
+    /// `h` must be a live `whiteout_MdxSoundEmitter`.
+    pub(crate) unsafe fn write(&self, h: *mut ffi::whiteout_MdxSoundEmitter) {
+        unsafe {
+            self.node
+                .write(ffi::whiteout_mdx_MdxSoundEmitter_get_node(h));
+            self.sound_track
+                .write(ffi::whiteout_mdx_MdxSoundEmitter_get_soundTrack(h));
+        }
+    }
+
+    /// A new native value holding `self`, for one call; free it with
+    /// [`Self::free_native`].
+    pub(crate) unsafe fn to_native(&self) -> *mut ffi::whiteout_MdxSoundEmitter {
+        unsafe {
+            let h = ffi::whiteout_mdx_MdxSoundEmitter_new();
+            self.write(h);
+            h
+        }
+    }
+
+    /// Frees a value made by [`Self::to_native`].
+    ///
+    /// # Safety
+    /// `h` must have come from `to_native` and not been freed.
+    pub(crate) unsafe fn free_native(h: *mut ffi::whiteout_MdxSoundEmitter) {
+        unsafe { ffi::whiteout_mdx_MdxSoundEmitter_delete(h) }
+    }
+
+    /// Reads a native value the library handed over, and frees it; `None`
+    /// for a null one.
+    ///
+    /// # Safety
+    /// `h` must be null or an owned, live `whiteout_MdxSoundEmitter`.
+    pub(crate) unsafe fn from_owned(h: *mut ffi::whiteout_MdxSoundEmitter) -> Option<Self> {
+        if h.is_null() {
+            return None;
+        }
+        unsafe {
+            let v = Self::read(h);
+            ffi::whiteout_mdx_MdxSoundEmitter_delete(h);
+            Some(v)
+        }
+    }
+
+    /// Reads a native value the library still owns; `None` for a null one.
+    ///
+    /// # Safety
+    /// `h` must be null or a live `whiteout_MdxSoundEmitter`.
+    pub(crate) unsafe fn from_ref(h: *mut ffi::whiteout_MdxSoundEmitter) -> Option<Self> {
+        if h.is_null() {
+            None
+        } else {
+            unsafe { Some(Self::read(h)) }
+        }
     }
 }
 
 /// Material rendering layer
 ///
 /// Materials can have multiple layers, each with its own texture and blending mode. Layers control how textures are combined and rendered.
+#[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct Layer {
-    pub(crate) raw: core::ptr::NonNull<ffi::whiteout_MdxLayer>,
-}
-
-impl Drop for Layer {
-    fn drop(&mut self) {
-        // SAFETY: `raw` came from a native constructor and Drop runs once.
-        unsafe { ffi::whiteout_mdx_MdxLayer_delete(self.raw.as_ptr()) }
-    }
-}
-
-impl Layer {
-    /// # Safety
-    /// `raw` must be a live handle this value takes ownership of.
-    #[allow(dead_code)] // used by whichever methods return this type
-    pub(crate) unsafe fn from_raw(raw: *mut ffi::whiteout_MdxLayer) -> Option<Self> {
-        core::ptr::NonNull::new(raw).map(|raw| Layer { raw })
-    }
-}
-
-// SAFETY: handles are plain heap pointers with no thread affinity. `Sync`
-// is deliberately NOT implemented — the C++ types make no documented
-// guarantee about concurrent use, and claiming one we haven't verified
-// would be unsound. See `@bind thread_safe` in the plan.
-unsafe impl Send for Layer {}
-
-impl core::fmt::Debug for Layer {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        f.debug_struct("Layer").finish_non_exhaustive()
-    }
-}
-
-impl Layer {
-    /// # Panics
-    /// Panics if the native allocation fails.
-    pub fn new() -> Self {
-        // SAFETY: the native constructor returns a live handle; a null here
-        // means the library is unusable.
-        unsafe {
-            let raw = ffi::whiteout_mdx_MdxLayer_new();
-            Self::from_raw(raw).expect("native Layer allocation failed")
-        }
-    }
-
     /// Blending mode
-    pub fn filter_mode(&self) -> LayerFilterMode {
-        // SAFETY: scalar read; the discriminant is validated below.
-        unsafe { ffi::whiteout_mdx_MdxLayer_get_filterMode(self.raw.as_ptr()) }
-            .try_into()
-            .expect("unknown enum discriminant from the native library")
-    }
-
-    pub fn set_filter_mode(&mut self, value: LayerFilterMode) {
-        // SAFETY: scalar write through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxLayer_set_filterMode(self.raw.as_ptr(), value as i32) }
-    }
-
+    pub filter_mode: LayerFilterMode,
     /// Rendering flags
-    pub fn shading_flags(&self) -> LayerShadingFlag {
-        // SAFETY: scalar read; a flag set accepts any bits.
-        LayerShadingFlag(unsafe { ffi::whiteout_mdx_MdxLayer_get_shadingFlags(self.raw.as_ptr()) })
-    }
-
-    pub fn set_shading_flags(&mut self, value: LayerShadingFlag) {
-        // SAFETY: scalar write through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxLayer_set_shadingFlags(self.raw.as_ptr(), value.0) }
-    }
-
+    pub shading_flags: LayerShadingFlag,
     /// Texture index (versions 800-1100)
-    pub fn texture_id(&self) -> u32 {
-        // SAFETY: plain scalar read through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxLayer_get_textureId(self.raw.as_ptr()) }
-    }
-
-    pub fn set_texture_id(&mut self, value: u32) {
-        // SAFETY: plain scalar write through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxLayer_set_textureId(self.raw.as_ptr(), value) }
-    }
-
+    pub texture_id: u32,
     /// Texture animation index
-    pub fn texture_animation_id(&self) -> u32 {
-        // SAFETY: plain scalar read through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxLayer_get_textureAnimationId(self.raw.as_ptr()) }
-    }
-
-    pub fn set_texture_animation_id(&mut self, value: u32) {
-        // SAFETY: plain scalar write through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxLayer_set_textureAnimationId(self.raw.as_ptr(), value) }
-    }
-
+    pub texture_animation_id: u32,
     /// Texture coordinate set index
-    pub fn coord_id(&self) -> u32 {
-        // SAFETY: plain scalar read through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxLayer_get_coordId(self.raw.as_ptr()) }
-    }
-
-    pub fn set_coord_id(&mut self, value: u32) {
-        // SAFETY: plain scalar write through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxLayer_set_coordId(self.raw.as_ptr(), value) }
-    }
-
+    pub coord_id: u32,
     /// Layer opacity
-    pub fn alpha(&self) -> f32 {
-        // SAFETY: plain scalar read through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxLayer_get_alpha(self.raw.as_ptr()) }
-    }
-
-    pub fn set_alpha(&mut self, value: f32) {
-        // SAFETY: plain scalar write through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxLayer_set_alpha(self.raw.as_ptr(), value) }
-    }
-
+    pub alpha: f32,
     /// Emissive light intensity (default 1.0)
-    pub fn emissive_gain(&self) -> f32 {
-        // SAFETY: plain scalar read through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxLayer_get_emissiveGain(self.raw.as_ptr()) }
-    }
-
-    pub fn set_emissive_gain(&mut self, value: f32) {
-        // SAFETY: plain scalar write through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxLayer_set_emissiveGain(self.raw.as_ptr(), value) }
-    }
-
+    pub emissive_gain: f32,
     /// Fresnel effect color
-    pub fn fresnel_color(&self) -> crate::math::Vector3f {
-        // SAFETY: the getter returns an interior pointer to a
-        // layout-identical POD; we copy it out immediately.
-        unsafe {
-            *(ffi::whiteout_mdx_MdxLayer_get_fresnelColor(self.raw.as_ptr())
-                as *const crate::math::Vector3f)
-        }
-    }
-
-    pub fn set_fresnel_color(&mut self, value: crate::math::Vector3f) {
-        // SAFETY: as above, in the other direction.
-        unsafe {
-            ffi::whiteout_mdx_MdxLayer_set_fresnelColor(
-                self.raw.as_ptr(),
-                &value as *const crate::math::Vector3f as *const _,
-            )
-        }
-    }
-
+    pub fresnel_color: crate::math::Vector3f,
     /// Fresnel effect opacity
-    pub fn fresnel_opacity(&self) -> f32 {
-        // SAFETY: plain scalar read through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxLayer_get_fresnelOpacity(self.raw.as_ptr()) }
-    }
-
-    pub fn set_fresnel_opacity(&mut self, value: f32) {
-        // SAFETY: plain scalar write through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxLayer_set_fresnelOpacity(self.raw.as_ptr(), value) }
-    }
-
+    pub fresnel_opacity: f32,
     /// Fresnel team color factor
-    pub fn fresnel_team_color(&self) -> f32 {
-        // SAFETY: plain scalar read through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxLayer_get_fresnelTeamColor(self.raw.as_ptr()) }
-    }
-
-    pub fn set_fresnel_team_color(&mut self, value: f32) {
-        // SAFETY: plain scalar write through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxLayer_set_fresnelTeamColor(self.raw.as_ptr(), value) }
-    }
-
+    pub fresnel_team_color: f32,
     /// Shader to use for this layer
-    pub fn shader(&self) -> LayerShaderType {
-        // SAFETY: scalar read; the discriminant is validated below.
-        unsafe { ffi::whiteout_mdx_MdxLayer_get_shader(self.raw.as_ptr()) }
-            .try_into()
-            .expect("unknown enum discriminant from the native library")
-    }
-
-    pub fn set_shader(&mut self, value: LayerShaderType) {
-        // SAFETY: scalar write through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxLayer_set_shader(self.raw.as_ptr(), value as i32) }
-    }
-
+    pub shader: LayerShaderType,
     /// True if using Reforged HD shading
-    pub fn is_hd(&self) -> bool {
-        // SAFETY: plain scalar read through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxLayer_get_isHd(self.raw.as_ptr()) != 0 }
-    }
-
-    pub fn set_is_hd(&mut self, value: bool) {
-        // SAFETY: plain scalar write through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxLayer_set_isHd(self.raw.as_ptr(), if value { 1 } else { 0 }) }
-    }
-
+    pub is_hd: bool,
     /// Multi-texture support (version 1200+)
-    pub fn sub_textures_len(&self) -> usize {
-        // SAFETY: scalar read through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxLayer_get_subTextures_count(self.raw.as_ptr()) }
-    }
-
-    /// Borrows element `index` in place. `None` when out of range.
-    pub fn sub_textures(&self, index: usize) -> Option<crate::support::Ref<'_, LayerSubTexture>> {
-        if index >= self.sub_textures_len() {
-            return None;
-        }
-        // SAFETY: index checked above; the pointer is interior to `self`.
-        unsafe {
-            Some(crate::support::Ref::new(LayerSubTexture {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxLayer_get_subTextures_at(self.raw.as_ptr(), index),
-                ),
-            }))
-        }
-    }
-
-    pub fn sub_textures_mut(
-        &mut self,
-        index: usize,
-    ) -> Option<crate::support::RefMut<'_, LayerSubTexture>> {
-        if index >= self.sub_textures_len() {
-            return None;
-        }
-        // SAFETY: as above; `&mut self` guarantees exclusivity.
-        unsafe {
-            Some(crate::support::RefMut::new(LayerSubTexture {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxLayer_get_subTextures_at(self.raw.as_ptr(), index),
-                ),
-            }))
-        }
-    }
-
-    /// Iterate the elements, borrowing each in turn.
-    pub fn sub_textures_iter(
-        &self,
-    ) -> impl ExactSizeIterator<Item = crate::support::Ref<'_, LayerSubTexture>> {
-        (0..self.sub_textures_len()).map(move |i| self.sub_textures(i).expect("index below len"))
-    }
-
-    pub fn resize_sub_textures(&mut self, count: usize) {
-        // SAFETY: exclusive access, so no borrow is outstanding.
-        unsafe { ffi::whiteout_mdx_MdxLayer_resize_subTextures(self.raw.as_ptr(), count) }
-    }
-
+    pub sub_textures: Vec<LayerSubTexture>,
     /// Texture ID animation (versions 800-1100)
-    /// Borrows the field in place — no copy, no allocation.
-    pub fn texture_id_tracks(&self) -> crate::support::Ref<'_, TrackU32> {
-        // SAFETY: an interior pointer into `self`, valid for this
-        // borrow and never freed by the `Ref`.
-        unsafe {
-            crate::support::Ref::new(TrackU32 {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxLayer_get_textureIdTracks(self.raw.as_ptr()),
-                ),
-            })
-        }
-    }
-
-    pub fn texture_id_tracks_mut(&mut self) -> crate::support::RefMut<'_, TrackU32> {
-        // SAFETY: as above; `&mut self` guarantees exclusivity.
-        unsafe {
-            crate::support::RefMut::new(TrackU32 {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxLayer_get_textureIdTracks(self.raw.as_ptr()),
-                ),
-            })
-        }
-    }
-
+    pub texture_id_tracks: TrackU32,
     /// Alpha animation
-    /// Borrows the field in place — no copy, no allocation.
-    pub fn alpha_tracks(&self) -> crate::support::Ref<'_, TrackF32> {
-        // SAFETY: an interior pointer into `self`, valid for this
-        // borrow and never freed by the `Ref`.
-        unsafe {
-            crate::support::Ref::new(TrackF32 {
-                raw: core::ptr::NonNull::new_unchecked(ffi::whiteout_mdx_MdxLayer_get_alphaTracks(
-                    self.raw.as_ptr(),
-                )),
-            })
-        }
-    }
-
-    pub fn alpha_tracks_mut(&mut self) -> crate::support::RefMut<'_, TrackF32> {
-        // SAFETY: as above; `&mut self` guarantees exclusivity.
-        unsafe {
-            crate::support::RefMut::new(TrackF32 {
-                raw: core::ptr::NonNull::new_unchecked(ffi::whiteout_mdx_MdxLayer_get_alphaTracks(
-                    self.raw.as_ptr(),
-                )),
-            })
-        }
-    }
-
+    pub alpha_tracks: TrackF32,
     /// Emissive gain animation
-    /// Borrows the field in place — no copy, no allocation.
-    pub fn emissive_gain_tracks(&self) -> crate::support::Ref<'_, TrackF32> {
-        // SAFETY: an interior pointer into `self`, valid for this
-        // borrow and never freed by the `Ref`.
-        unsafe {
-            crate::support::Ref::new(TrackF32 {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxLayer_get_emissiveGainTracks(self.raw.as_ptr()),
-                ),
-            })
-        }
-    }
-
-    pub fn emissive_gain_tracks_mut(&mut self) -> crate::support::RefMut<'_, TrackF32> {
-        // SAFETY: as above; `&mut self` guarantees exclusivity.
-        unsafe {
-            crate::support::RefMut::new(TrackF32 {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxLayer_get_emissiveGainTracks(self.raw.as_ptr()),
-                ),
-            })
-        }
-    }
-
+    pub emissive_gain_tracks: TrackF32,
     /// Fresnel color animation
-    /// Borrows the field in place — no copy, no allocation.
-    pub fn fresnel_color_tracks(&self) -> crate::support::Ref<'_, TrackVector3f> {
-        // SAFETY: an interior pointer into `self`, valid for this
-        // borrow and never freed by the `Ref`.
-        unsafe {
-            crate::support::Ref::new(TrackVector3f {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxLayer_get_fresnelColorTracks(self.raw.as_ptr()),
-                ),
-            })
-        }
-    }
-
-    pub fn fresnel_color_tracks_mut(&mut self) -> crate::support::RefMut<'_, TrackVector3f> {
-        // SAFETY: as above; `&mut self` guarantees exclusivity.
-        unsafe {
-            crate::support::RefMut::new(TrackVector3f {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxLayer_get_fresnelColorTracks(self.raw.as_ptr()),
-                ),
-            })
-        }
-    }
-
+    pub fresnel_color_tracks: TrackVector3f,
     /// Fresnel alpha animation
-    /// Borrows the field in place — no copy, no allocation.
-    pub fn fresnel_alpha_tracks(&self) -> crate::support::Ref<'_, TrackF32> {
-        // SAFETY: an interior pointer into `self`, valid for this
-        // borrow and never freed by the `Ref`.
-        unsafe {
-            crate::support::Ref::new(TrackF32 {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxLayer_get_fresnelAlphaTracks(self.raw.as_ptr()),
-                ),
-            })
-        }
-    }
-
-    pub fn fresnel_alpha_tracks_mut(&mut self) -> crate::support::RefMut<'_, TrackF32> {
-        // SAFETY: as above; `&mut self` guarantees exclusivity.
-        unsafe {
-            crate::support::RefMut::new(TrackF32 {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxLayer_get_fresnelAlphaTracks(self.raw.as_ptr()),
-                ),
-            })
-        }
-    }
-
+    pub fresnel_alpha_tracks: TrackF32,
     /// Fresnel team color animation
-    /// Borrows the field in place — no copy, no allocation.
-    pub fn fresnel_team_color_tracks(&self) -> crate::support::Ref<'_, TrackF32> {
-        // SAFETY: an interior pointer into `self`, valid for this
-        // borrow and never freed by the `Ref`.
-        unsafe {
-            crate::support::Ref::new(TrackF32 {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxLayer_get_fresnelTeamColorTracks(self.raw.as_ptr()),
-                ),
-            })
-        }
-    }
-
-    pub fn fresnel_team_color_tracks_mut(&mut self) -> crate::support::RefMut<'_, TrackF32> {
-        // SAFETY: as above; `&mut self` guarantees exclusivity.
-        unsafe {
-            crate::support::RefMut::new(TrackF32 {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxLayer_get_fresnelTeamColorTracks(self.raw.as_ptr()),
-                ),
-            })
-        }
-    }
+    pub fresnel_team_color_tracks: TrackF32,
 }
 
 impl Default for Layer {
+    /// The C++ default, read from a new native value.
     fn default() -> Self {
-        Self::new()
+        // SAFETY: `_new` returns a live handle, freed by `from_owned`.
+        unsafe { Self::from_owned(ffi::whiteout_mdx_MdxLayer_new()) }
+            .expect("native Layer allocation failed")
+    }
+}
+
+impl Layer {
+    /// The C++ default; the same as [`Default::default`].
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// `self` written into a native value and read back: the round-trip
+    /// tests.
+    #[doc(hidden)]
+    pub fn round_trip(&self) -> Self {
+        // SAFETY: a temporary made, read and freed here.
+        unsafe {
+            let h = self.to_native();
+            let v = Self::read(h);
+            Self::free_native(h);
+            v
+        }
+    }
+}
+
+#[allow(dead_code, unused_unsafe, clippy::needless_borrow)]
+impl Layer {
+    /// The value of the native `h`, which stays the caller's.
+    ///
+    /// # Safety
+    /// `h` must be a live `whiteout_MdxLayer`.
+    pub(crate) unsafe fn read(h: *mut ffi::whiteout_MdxLayer) -> Self {
+        unsafe {
+            Layer {
+                filter_mode: LayerFilterMode(ffi::whiteout_mdx_MdxLayer_get_filterMode(h)),
+                shading_flags: LayerShadingFlag(ffi::whiteout_mdx_MdxLayer_get_shadingFlags(h)),
+                texture_id: ffi::whiteout_mdx_MdxLayer_get_textureId(h),
+                texture_animation_id: ffi::whiteout_mdx_MdxLayer_get_textureAnimationId(h),
+                coord_id: ffi::whiteout_mdx_MdxLayer_get_coordId(h),
+                alpha: ffi::whiteout_mdx_MdxLayer_get_alpha(h),
+                emissive_gain: ffi::whiteout_mdx_MdxLayer_get_emissiveGain(h),
+                fresnel_color: *ffi::whiteout_mdx_MdxLayer_get_fresnelColor(h),
+                fresnel_opacity: ffi::whiteout_mdx_MdxLayer_get_fresnelOpacity(h),
+                fresnel_team_color: ffi::whiteout_mdx_MdxLayer_get_fresnelTeamColor(h),
+                shader: LayerShaderType(ffi::whiteout_mdx_MdxLayer_get_shader(h)),
+                is_hd: ffi::whiteout_mdx_MdxLayer_get_isHd(h) != 0,
+                sub_textures: (0..ffi::whiteout_mdx_MdxLayer_get_subTextures_count(h))
+                    .map(|i| {
+                        LayerSubTexture::read(ffi::whiteout_mdx_MdxLayer_get_subTextures_at(h, i))
+                    })
+                    .collect(),
+                texture_id_tracks: TrackU32::read(ffi::whiteout_mdx_MdxLayer_get_textureIdTracks(
+                    h,
+                )),
+                alpha_tracks: TrackF32::read(ffi::whiteout_mdx_MdxLayer_get_alphaTracks(h)),
+                emissive_gain_tracks: TrackF32::read(
+                    ffi::whiteout_mdx_MdxLayer_get_emissiveGainTracks(h),
+                ),
+                fresnel_color_tracks: TrackVector3f::read(
+                    ffi::whiteout_mdx_MdxLayer_get_fresnelColorTracks(h),
+                ),
+                fresnel_alpha_tracks: TrackF32::read(
+                    ffi::whiteout_mdx_MdxLayer_get_fresnelAlphaTracks(h),
+                ),
+                fresnel_team_color_tracks: TrackF32::read(
+                    ffi::whiteout_mdx_MdxLayer_get_fresnelTeamColorTracks(h),
+                ),
+            }
+        }
+    }
+
+    /// Writes every field into the native `h`.
+    ///
+    /// # Safety
+    /// `h` must be a live `whiteout_MdxLayer`.
+    pub(crate) unsafe fn write(&self, h: *mut ffi::whiteout_MdxLayer) {
+        unsafe {
+            ffi::whiteout_mdx_MdxLayer_set_filterMode(h, self.filter_mode.0);
+            ffi::whiteout_mdx_MdxLayer_set_shadingFlags(h, self.shading_flags.0);
+            ffi::whiteout_mdx_MdxLayer_set_textureId(h, self.texture_id);
+            ffi::whiteout_mdx_MdxLayer_set_textureAnimationId(h, self.texture_animation_id);
+            ffi::whiteout_mdx_MdxLayer_set_coordId(h, self.coord_id);
+            ffi::whiteout_mdx_MdxLayer_set_alpha(h, self.alpha);
+            ffi::whiteout_mdx_MdxLayer_set_emissiveGain(h, self.emissive_gain);
+            ffi::whiteout_mdx_MdxLayer_set_fresnelColor(h, &self.fresnel_color);
+            ffi::whiteout_mdx_MdxLayer_set_fresnelOpacity(h, self.fresnel_opacity);
+            ffi::whiteout_mdx_MdxLayer_set_fresnelTeamColor(h, self.fresnel_team_color);
+            ffi::whiteout_mdx_MdxLayer_set_shader(h, self.shader.0);
+            ffi::whiteout_mdx_MdxLayer_set_isHd(h, i32::from(self.is_hd));
+            ffi::whiteout_mdx_MdxLayer_resize_subTextures(h, self.sub_textures.len());
+            for (i, e) in self.sub_textures.iter().enumerate() {
+                e.write(ffi::whiteout_mdx_MdxLayer_get_subTextures_at(h, i));
+            }
+            self.texture_id_tracks
+                .write(ffi::whiteout_mdx_MdxLayer_get_textureIdTracks(h));
+            self.alpha_tracks
+                .write(ffi::whiteout_mdx_MdxLayer_get_alphaTracks(h));
+            self.emissive_gain_tracks
+                .write(ffi::whiteout_mdx_MdxLayer_get_emissiveGainTracks(h));
+            self.fresnel_color_tracks
+                .write(ffi::whiteout_mdx_MdxLayer_get_fresnelColorTracks(h));
+            self.fresnel_alpha_tracks
+                .write(ffi::whiteout_mdx_MdxLayer_get_fresnelAlphaTracks(h));
+            self.fresnel_team_color_tracks
+                .write(ffi::whiteout_mdx_MdxLayer_get_fresnelTeamColorTracks(h));
+        }
+    }
+
+    /// A new native value holding `self`, for one call; free it with
+    /// [`Self::free_native`].
+    pub(crate) unsafe fn to_native(&self) -> *mut ffi::whiteout_MdxLayer {
+        unsafe {
+            let h = ffi::whiteout_mdx_MdxLayer_new();
+            self.write(h);
+            h
+        }
+    }
+
+    /// Frees a value made by [`Self::to_native`].
+    ///
+    /// # Safety
+    /// `h` must have come from `to_native` and not been freed.
+    pub(crate) unsafe fn free_native(h: *mut ffi::whiteout_MdxLayer) {
+        unsafe { ffi::whiteout_mdx_MdxLayer_delete(h) }
+    }
+
+    /// Reads a native value the library handed over, and frees it; `None`
+    /// for a null one.
+    ///
+    /// # Safety
+    /// `h` must be null or an owned, live `whiteout_MdxLayer`.
+    pub(crate) unsafe fn from_owned(h: *mut ffi::whiteout_MdxLayer) -> Option<Self> {
+        if h.is_null() {
+            return None;
+        }
+        unsafe {
+            let v = Self::read(h);
+            ffi::whiteout_mdx_MdxLayer_delete(h);
+            Some(v)
+        }
+    }
+
+    /// Reads a native value the library still owns; `None` for a null one.
+    ///
+    /// # Safety
+    /// `h` must be null or a live `whiteout_MdxLayer`.
+    pub(crate) unsafe fn from_ref(h: *mut ffi::whiteout_MdxLayer) -> Option<Self> {
+        if h.is_null() {
+            None
+        } else {
+            unsafe { Some(Self::read(h)) }
+        }
     }
 }
 
 /// Sub-texture definition (Reforged multi-texture)
+#[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct LayerSubTexture {
-    pub(crate) raw: core::ptr::NonNull<ffi::whiteout_MdxLayerSubTexture>,
-}
-
-impl Drop for LayerSubTexture {
-    fn drop(&mut self) {
-        // SAFETY: `raw` came from a native constructor and Drop runs once.
-        unsafe { ffi::whiteout_mdx_MdxLayerSubTexture_delete(self.raw.as_ptr()) }
-    }
-}
-
-impl LayerSubTexture {
-    /// # Safety
-    /// `raw` must be a live handle this value takes ownership of.
-    #[allow(dead_code)] // used by whichever methods return this type
-    pub(crate) unsafe fn from_raw(raw: *mut ffi::whiteout_MdxLayerSubTexture) -> Option<Self> {
-        core::ptr::NonNull::new(raw).map(|raw| LayerSubTexture { raw })
-    }
-}
-
-// SAFETY: handles are plain heap pointers with no thread affinity. `Sync`
-// is deliberately NOT implemented — the C++ types make no documented
-// guarantee about concurrent use, and claiming one we haven't verified
-// would be unsound. See `@bind thread_safe` in the plan.
-unsafe impl Send for LayerSubTexture {}
-
-impl core::fmt::Debug for LayerSubTexture {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        f.debug_struct("LayerSubTexture").finish_non_exhaustive()
-    }
-}
-
-impl LayerSubTexture {
-    /// # Panics
-    /// Panics if the native allocation fails.
-    pub fn new() -> Self {
-        // SAFETY: the native constructor returns a live handle; a null here
-        // means the library is unusable.
-        unsafe {
-            let raw = ffi::whiteout_mdx_MdxLayerSubTexture_new();
-            Self::from_raw(raw).expect("native LayerSubTexture allocation failed")
-        }
-    }
-
     /// Index into texture array
-    pub fn texture_id(&self) -> u32 {
-        // SAFETY: plain scalar read through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxLayerSubTexture_get_textureId(self.raw.as_ptr()) }
-    }
-
-    pub fn set_texture_id(&mut self, value: u32) {
-        // SAFETY: plain scalar write through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxLayerSubTexture_set_textureId(self.raw.as_ptr(), value) }
-    }
-
+    pub texture_id: u32,
     /// Texture slot number
-    pub fn slot(&self) -> LayerSlotType {
-        // SAFETY: scalar read; the discriminant is validated below.
-        unsafe { ffi::whiteout_mdx_MdxLayerSubTexture_get_slot(self.raw.as_ptr()) }
-            .try_into()
-            .expect("unknown enum discriminant from the native library")
-    }
-
-    pub fn set_slot(&mut self, value: LayerSlotType) {
-        // SAFETY: scalar write through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxLayerSubTexture_set_slot(self.raw.as_ptr(), value as i32) }
-    }
-
+    pub slot: LayerSlotType,
     /// Texture ID animation
-    /// Borrows the field in place — no copy, no allocation.
-    pub fn tracks(&self) -> crate::support::Ref<'_, TrackU32> {
-        // SAFETY: an interior pointer into `self`, valid for this
-        // borrow and never freed by the `Ref`.
-        unsafe {
-            crate::support::Ref::new(TrackU32 {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxLayerSubTexture_get_tracks(self.raw.as_ptr()),
-                ),
-            })
-        }
-    }
-
-    pub fn tracks_mut(&mut self) -> crate::support::RefMut<'_, TrackU32> {
-        // SAFETY: as above; `&mut self` guarantees exclusivity.
-        unsafe {
-            crate::support::RefMut::new(TrackU32 {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxLayerSubTexture_get_tracks(self.raw.as_ptr()),
-                ),
-            })
-        }
-    }
+    pub tracks: TrackU32,
 }
 
 impl Default for LayerSubTexture {
+    /// The C++ default, read from a new native value.
     fn default() -> Self {
-        Self::new()
+        // SAFETY: `_new` returns a live handle, freed by `from_owned`.
+        unsafe { Self::from_owned(ffi::whiteout_mdx_MdxLayerSubTexture_new()) }
+            .expect("native LayerSubTexture allocation failed")
+    }
+}
+
+impl LayerSubTexture {
+    /// The C++ default; the same as [`Default::default`].
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// `self` written into a native value and read back: the round-trip
+    /// tests.
+    #[doc(hidden)]
+    pub fn round_trip(&self) -> Self {
+        // SAFETY: a temporary made, read and freed here.
+        unsafe {
+            let h = self.to_native();
+            let v = Self::read(h);
+            Self::free_native(h);
+            v
+        }
+    }
+}
+
+#[allow(dead_code, unused_unsafe, clippy::needless_borrow)]
+impl LayerSubTexture {
+    /// The value of the native `h`, which stays the caller's.
+    ///
+    /// # Safety
+    /// `h` must be a live `whiteout_MdxLayerSubTexture`.
+    pub(crate) unsafe fn read(h: *mut ffi::whiteout_MdxLayerSubTexture) -> Self {
+        unsafe {
+            LayerSubTexture {
+                texture_id: ffi::whiteout_mdx_MdxLayerSubTexture_get_textureId(h),
+                slot: LayerSlotType(ffi::whiteout_mdx_MdxLayerSubTexture_get_slot(h)),
+                tracks: TrackU32::read(ffi::whiteout_mdx_MdxLayerSubTexture_get_tracks(h)),
+            }
+        }
+    }
+
+    /// Writes every field into the native `h`.
+    ///
+    /// # Safety
+    /// `h` must be a live `whiteout_MdxLayerSubTexture`.
+    pub(crate) unsafe fn write(&self, h: *mut ffi::whiteout_MdxLayerSubTexture) {
+        unsafe {
+            ffi::whiteout_mdx_MdxLayerSubTexture_set_textureId(h, self.texture_id);
+            ffi::whiteout_mdx_MdxLayerSubTexture_set_slot(h, self.slot.0);
+            self.tracks
+                .write(ffi::whiteout_mdx_MdxLayerSubTexture_get_tracks(h));
+        }
+    }
+
+    /// A new native value holding `self`, for one call; free it with
+    /// [`Self::free_native`].
+    pub(crate) unsafe fn to_native(&self) -> *mut ffi::whiteout_MdxLayerSubTexture {
+        unsafe {
+            let h = ffi::whiteout_mdx_MdxLayerSubTexture_new();
+            self.write(h);
+            h
+        }
+    }
+
+    /// Frees a value made by [`Self::to_native`].
+    ///
+    /// # Safety
+    /// `h` must have come from `to_native` and not been freed.
+    pub(crate) unsafe fn free_native(h: *mut ffi::whiteout_MdxLayerSubTexture) {
+        unsafe { ffi::whiteout_mdx_MdxLayerSubTexture_delete(h) }
+    }
+
+    /// Reads a native value the library handed over, and frees it; `None`
+    /// for a null one.
+    ///
+    /// # Safety
+    /// `h` must be null or an owned, live `whiteout_MdxLayerSubTexture`.
+    pub(crate) unsafe fn from_owned(h: *mut ffi::whiteout_MdxLayerSubTexture) -> Option<Self> {
+        if h.is_null() {
+            return None;
+        }
+        unsafe {
+            let v = Self::read(h);
+            ffi::whiteout_mdx_MdxLayerSubTexture_delete(h);
+            Some(v)
+        }
+    }
+
+    /// Reads a native value the library still owns; `None` for a null one.
+    ///
+    /// # Safety
+    /// `h` must be null or a live `whiteout_MdxLayerSubTexture`.
+    pub(crate) unsafe fn from_ref(h: *mut ffi::whiteout_MdxLayerSubTexture) -> Option<Self> {
+        if h.is_null() {
+            None
+        } else {
+            unsafe { Some(Self::read(h)) }
+        }
     }
 }
 
 /// Material definition with rendering properties
 ///
 /// Materials define how surfaces are rendered. Each material contains one or more layers that specify textures and blending modes.
+#[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct Material {
-    pub(crate) raw: core::ptr::NonNull<ffi::whiteout_MdxMaterial>,
-}
-
-impl Drop for Material {
-    fn drop(&mut self) {
-        // SAFETY: `raw` came from a native constructor and Drop runs once.
-        unsafe { ffi::whiteout_mdx_MdxMaterial_delete(self.raw.as_ptr()) }
-    }
-}
-
-impl Material {
-    /// # Safety
-    /// `raw` must be a live handle this value takes ownership of.
-    #[allow(dead_code)] // used by whichever methods return this type
-    pub(crate) unsafe fn from_raw(raw: *mut ffi::whiteout_MdxMaterial) -> Option<Self> {
-        core::ptr::NonNull::new(raw).map(|raw| Material { raw })
-    }
-}
-
-// SAFETY: handles are plain heap pointers with no thread affinity. `Sync`
-// is deliberately NOT implemented — the C++ types make no documented
-// guarantee about concurrent use, and claiming one we haven't verified
-// would be unsound. See `@bind thread_safe` in the plan.
-unsafe impl Send for Material {}
-
-impl core::fmt::Debug for Material {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        f.debug_struct("Material").finish_non_exhaustive()
-    }
-}
-
-impl Material {
-    /// # Panics
-    /// Panics if the native allocation fails.
-    pub fn new() -> Self {
-        // SAFETY: the native constructor returns a live handle; a null here
-        // means the library is unusable.
-        unsafe {
-            let raw = ffi::whiteout_mdx_MdxMaterial_new();
-            Self::from_raw(raw).expect("native Material allocation failed")
-        }
-    }
-
     /// Rendering priority (higher = render last); signed
-    pub fn priority_plane(&self) -> i32 {
-        // SAFETY: plain scalar read through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxMaterial_get_priorityPlane(self.raw.as_ptr()) }
-    }
-
-    pub fn set_priority_plane(&mut self, value: i32) {
-        // SAFETY: plain scalar write through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxMaterial_set_priorityPlane(self.raw.as_ptr(), value) }
-    }
-
+    pub priority_plane: i32,
     /// Material flags
-    pub fn flags(&self) -> SequenceFlag {
-        // SAFETY: scalar read; the discriminant is validated below.
-        unsafe { ffi::whiteout_mdx_MdxMaterial_get_flags(self.raw.as_ptr()) }
-            .try_into()
-            .expect("unknown enum discriminant from the native library")
-    }
-
-    pub fn set_flags(&mut self, value: SequenceFlag) {
-        // SAFETY: scalar write through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxMaterial_set_flags(self.raw.as_ptr(), value as i32) }
-    }
-
+    pub flags: SequenceFlag,
     /// Shader name (Reforged)
-    pub fn shader(&self) -> String {
-        // SAFETY: the native side hands over an owned CString.
-        unsafe {
-            crate::support::take_string(ffi::whiteout_mdx_MdxMaterial_get_shader(self.raw.as_ptr()))
-        }
-    }
-
-    pub fn set_shader(&mut self, value: &str) {
-        let value = std::ffi::CString::new(value).unwrap_or_default();
-        // SAFETY: the pointer outlives the call.
-        unsafe { ffi::whiteout_mdx_MdxMaterial_set_shader(self.raw.as_ptr(), value.as_ptr()) }
-    }
-
+    pub shader: String,
     /// Rendering layers
-    pub fn layers_len(&self) -> usize {
-        // SAFETY: scalar read through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxMaterial_get_layers_count(self.raw.as_ptr()) }
-    }
-
-    /// Borrows element `index` in place. `None` when out of range.
-    pub fn layers(&self, index: usize) -> Option<crate::support::Ref<'_, Layer>> {
-        if index >= self.layers_len() {
-            return None;
-        }
-        // SAFETY: index checked above; the pointer is interior to `self`.
-        unsafe {
-            Some(crate::support::Ref::new(Layer {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxMaterial_get_layers_at(self.raw.as_ptr(), index),
-                ),
-            }))
-        }
-    }
-
-    pub fn layers_mut(&mut self, index: usize) -> Option<crate::support::RefMut<'_, Layer>> {
-        if index >= self.layers_len() {
-            return None;
-        }
-        // SAFETY: as above; `&mut self` guarantees exclusivity.
-        unsafe {
-            Some(crate::support::RefMut::new(Layer {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxMaterial_get_layers_at(self.raw.as_ptr(), index),
-                ),
-            }))
-        }
-    }
-
-    /// Iterate the elements, borrowing each in turn.
-    pub fn layers_iter(&self) -> impl ExactSizeIterator<Item = crate::support::Ref<'_, Layer>> {
-        (0..self.layers_len()).map(move |i| self.layers(i).expect("index below len"))
-    }
-
-    pub fn resize_layers(&mut self, count: usize) {
-        // SAFETY: exclusive access, so no borrow is outstanding.
-        unsafe { ffi::whiteout_mdx_MdxMaterial_resize_layers(self.raw.as_ptr(), count) }
-    }
+    pub layers: Vec<Layer>,
 }
 
 impl Default for Material {
+    /// The C++ default, read from a new native value.
     fn default() -> Self {
-        Self::new()
+        // SAFETY: `_new` returns a live handle, freed by `from_owned`.
+        unsafe { Self::from_owned(ffi::whiteout_mdx_MdxMaterial_new()) }
+            .expect("native Material allocation failed")
+    }
+}
+
+impl Material {
+    /// The C++ default; the same as [`Default::default`].
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// `self` written into a native value and read back: the round-trip
+    /// tests.
+    #[doc(hidden)]
+    pub fn round_trip(&self) -> Self {
+        // SAFETY: a temporary made, read and freed here.
+        unsafe {
+            let h = self.to_native();
+            let v = Self::read(h);
+            Self::free_native(h);
+            v
+        }
+    }
+}
+
+#[allow(dead_code, unused_unsafe, clippy::needless_borrow)]
+impl Material {
+    /// The value of the native `h`, which stays the caller's.
+    ///
+    /// # Safety
+    /// `h` must be a live `whiteout_MdxMaterial`.
+    pub(crate) unsafe fn read(h: *mut ffi::whiteout_MdxMaterial) -> Self {
+        unsafe {
+            Material {
+                priority_plane: ffi::whiteout_mdx_MdxMaterial_get_priorityPlane(h),
+                flags: SequenceFlag(ffi::whiteout_mdx_MdxMaterial_get_flags(h)),
+                shader: crate::support::take_string(ffi::whiteout_mdx_MdxMaterial_get_shader(h)),
+                layers: (0..ffi::whiteout_mdx_MdxMaterial_get_layers_count(h))
+                    .map(|i| Layer::read(ffi::whiteout_mdx_MdxMaterial_get_layers_at(h, i)))
+                    .collect(),
+            }
+        }
+    }
+
+    /// Writes every field into the native `h`.
+    ///
+    /// # Safety
+    /// `h` must be a live `whiteout_MdxMaterial`.
+    pub(crate) unsafe fn write(&self, h: *mut ffi::whiteout_MdxMaterial) {
+        unsafe {
+            ffi::whiteout_mdx_MdxMaterial_set_priorityPlane(h, self.priority_plane);
+            ffi::whiteout_mdx_MdxMaterial_set_flags(h, self.flags.0);
+            ffi::whiteout_mdx_MdxMaterial_set_shader(
+                h,
+                crate::support::c_string(&self.shader).as_ptr(),
+            );
+            ffi::whiteout_mdx_MdxMaterial_resize_layers(h, self.layers.len());
+            for (i, e) in self.layers.iter().enumerate() {
+                e.write(ffi::whiteout_mdx_MdxMaterial_get_layers_at(h, i));
+            }
+        }
+    }
+
+    /// A new native value holding `self`, for one call; free it with
+    /// [`Self::free_native`].
+    pub(crate) unsafe fn to_native(&self) -> *mut ffi::whiteout_MdxMaterial {
+        unsafe {
+            let h = ffi::whiteout_mdx_MdxMaterial_new();
+            self.write(h);
+            h
+        }
+    }
+
+    /// Frees a value made by [`Self::to_native`].
+    ///
+    /// # Safety
+    /// `h` must have come from `to_native` and not been freed.
+    pub(crate) unsafe fn free_native(h: *mut ffi::whiteout_MdxMaterial) {
+        unsafe { ffi::whiteout_mdx_MdxMaterial_delete(h) }
+    }
+
+    /// Reads a native value the library handed over, and frees it; `None`
+    /// for a null one.
+    ///
+    /// # Safety
+    /// `h` must be null or an owned, live `whiteout_MdxMaterial`.
+    pub(crate) unsafe fn from_owned(h: *mut ffi::whiteout_MdxMaterial) -> Option<Self> {
+        if h.is_null() {
+            return None;
+        }
+        unsafe {
+            let v = Self::read(h);
+            ffi::whiteout_mdx_MdxMaterial_delete(h);
+            Some(v)
+        }
+    }
+
+    /// Reads a native value the library still owns; `None` for a null one.
+    ///
+    /// # Safety
+    /// `h` must be null or a live `whiteout_MdxMaterial`.
+    pub(crate) unsafe fn from_ref(h: *mut ffi::whiteout_MdxMaterial) -> Option<Self> {
+        if h.is_null() {
+            None
+        } else {
+            unsafe { Some(Self::read(h)) }
+        }
     }
 }
 
 /// UV coordinate animation
 ///
 /// Texture animations transform UV coordinates over time, creating effects like scrolling water, rotating symbols, etc.
+#[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct TextureAnimation {
-    pub(crate) raw: core::ptr::NonNull<ffi::whiteout_MdxTextureAnimation>,
-}
-
-impl Drop for TextureAnimation {
-    fn drop(&mut self) {
-        // SAFETY: `raw` came from a native constructor and Drop runs once.
-        unsafe { ffi::whiteout_mdx_MdxTextureAnimation_delete(self.raw.as_ptr()) }
-    }
-}
-
-impl TextureAnimation {
-    /// # Safety
-    /// `raw` must be a live handle this value takes ownership of.
-    #[allow(dead_code)] // used by whichever methods return this type
-    pub(crate) unsafe fn from_raw(raw: *mut ffi::whiteout_MdxTextureAnimation) -> Option<Self> {
-        core::ptr::NonNull::new(raw).map(|raw| TextureAnimation { raw })
-    }
-}
-
-// SAFETY: handles are plain heap pointers with no thread affinity. `Sync`
-// is deliberately NOT implemented — the C++ types make no documented
-// guarantee about concurrent use, and claiming one we haven't verified
-// would be unsound. See `@bind thread_safe` in the plan.
-unsafe impl Send for TextureAnimation {}
-
-impl core::fmt::Debug for TextureAnimation {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        f.debug_struct("TextureAnimation").finish_non_exhaustive()
-    }
-}
-
-impl TextureAnimation {
-    /// # Panics
-    /// Panics if the native allocation fails.
-    pub fn new() -> Self {
-        // SAFETY: the native constructor returns a live handle; a null here
-        // means the library is unusable.
-        unsafe {
-            let raw = ffi::whiteout_mdx_MdxTextureAnimation_new();
-            Self::from_raw(raw).expect("native TextureAnimation allocation failed")
-        }
-    }
-
     /// UV translation animation
-    /// Borrows the field in place — no copy, no allocation.
-    pub fn translation_tracks(&self) -> crate::support::Ref<'_, TrackVector3f> {
-        // SAFETY: an interior pointer into `self`, valid for this
-        // borrow and never freed by the `Ref`.
-        unsafe {
-            crate::support::Ref::new(TrackVector3f {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxTextureAnimation_get_translationTracks(self.raw.as_ptr()),
-                ),
-            })
-        }
-    }
-
-    pub fn translation_tracks_mut(&mut self) -> crate::support::RefMut<'_, TrackVector3f> {
-        // SAFETY: as above; `&mut self` guarantees exclusivity.
-        unsafe {
-            crate::support::RefMut::new(TrackVector3f {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxTextureAnimation_get_translationTracks(self.raw.as_ptr()),
-                ),
-            })
-        }
-    }
-
+    pub translation_tracks: TrackVector3f,
     /// UV rotation animation (quaternion XYZW)
-    /// Borrows the field in place — no copy, no allocation.
-    pub fn rotation_tracks(&self) -> crate::support::Ref<'_, TrackQuaternion> {
-        // SAFETY: an interior pointer into `self`, valid for this
-        // borrow and never freed by the `Ref`.
-        unsafe {
-            crate::support::Ref::new(TrackQuaternion {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxTextureAnimation_get_rotationTracks(self.raw.as_ptr()),
-                ),
-            })
-        }
-    }
-
-    pub fn rotation_tracks_mut(&mut self) -> crate::support::RefMut<'_, TrackQuaternion> {
-        // SAFETY: as above; `&mut self` guarantees exclusivity.
-        unsafe {
-            crate::support::RefMut::new(TrackQuaternion {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxTextureAnimation_get_rotationTracks(self.raw.as_ptr()),
-                ),
-            })
-        }
-    }
-
+    pub rotation_tracks: TrackQuaternion,
     /// UV scaling animation
-    /// Borrows the field in place — no copy, no allocation.
-    pub fn scaling_tracks(&self) -> crate::support::Ref<'_, TrackVector3f> {
-        // SAFETY: an interior pointer into `self`, valid for this
-        // borrow and never freed by the `Ref`.
-        unsafe {
-            crate::support::Ref::new(TrackVector3f {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxTextureAnimation_get_scalingTracks(self.raw.as_ptr()),
-                ),
-            })
-        }
-    }
-
-    pub fn scaling_tracks_mut(&mut self) -> crate::support::RefMut<'_, TrackVector3f> {
-        // SAFETY: as above; `&mut self` guarantees exclusivity.
-        unsafe {
-            crate::support::RefMut::new(TrackVector3f {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxTextureAnimation_get_scalingTracks(self.raw.as_ptr()),
-                ),
-            })
-        }
-    }
+    pub scaling_tracks: TrackVector3f,
 }
 
 impl Default for TextureAnimation {
+    /// The C++ default, read from a new native value.
     fn default() -> Self {
-        Self::new()
+        // SAFETY: `_new` returns a live handle, freed by `from_owned`.
+        unsafe { Self::from_owned(ffi::whiteout_mdx_MdxTextureAnimation_new()) }
+            .expect("native TextureAnimation allocation failed")
+    }
+}
+
+impl TextureAnimation {
+    /// The C++ default; the same as [`Default::default`].
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// `self` written into a native value and read back: the round-trip
+    /// tests.
+    #[doc(hidden)]
+    pub fn round_trip(&self) -> Self {
+        // SAFETY: a temporary made, read and freed here.
+        unsafe {
+            let h = self.to_native();
+            let v = Self::read(h);
+            Self::free_native(h);
+            v
+        }
+    }
+}
+
+#[allow(dead_code, unused_unsafe, clippy::needless_borrow)]
+impl TextureAnimation {
+    /// The value of the native `h`, which stays the caller's.
+    ///
+    /// # Safety
+    /// `h` must be a live `whiteout_MdxTextureAnimation`.
+    pub(crate) unsafe fn read(h: *mut ffi::whiteout_MdxTextureAnimation) -> Self {
+        unsafe {
+            TextureAnimation {
+                translation_tracks: TrackVector3f::read(
+                    ffi::whiteout_mdx_MdxTextureAnimation_get_translationTracks(h),
+                ),
+                rotation_tracks: TrackQuaternion::read(
+                    ffi::whiteout_mdx_MdxTextureAnimation_get_rotationTracks(h),
+                ),
+                scaling_tracks: TrackVector3f::read(
+                    ffi::whiteout_mdx_MdxTextureAnimation_get_scalingTracks(h),
+                ),
+            }
+        }
+    }
+
+    /// Writes every field into the native `h`.
+    ///
+    /// # Safety
+    /// `h` must be a live `whiteout_MdxTextureAnimation`.
+    pub(crate) unsafe fn write(&self, h: *mut ffi::whiteout_MdxTextureAnimation) {
+        unsafe {
+            self.translation_tracks.write(
+                ffi::whiteout_mdx_MdxTextureAnimation_get_translationTracks(h),
+            );
+            self.rotation_tracks
+                .write(ffi::whiteout_mdx_MdxTextureAnimation_get_rotationTracks(h));
+            self.scaling_tracks
+                .write(ffi::whiteout_mdx_MdxTextureAnimation_get_scalingTracks(h));
+        }
+    }
+
+    /// A new native value holding `self`, for one call; free it with
+    /// [`Self::free_native`].
+    pub(crate) unsafe fn to_native(&self) -> *mut ffi::whiteout_MdxTextureAnimation {
+        unsafe {
+            let h = ffi::whiteout_mdx_MdxTextureAnimation_new();
+            self.write(h);
+            h
+        }
+    }
+
+    /// Frees a value made by [`Self::to_native`].
+    ///
+    /// # Safety
+    /// `h` must have come from `to_native` and not been freed.
+    pub(crate) unsafe fn free_native(h: *mut ffi::whiteout_MdxTextureAnimation) {
+        unsafe { ffi::whiteout_mdx_MdxTextureAnimation_delete(h) }
+    }
+
+    /// Reads a native value the library handed over, and frees it; `None`
+    /// for a null one.
+    ///
+    /// # Safety
+    /// `h` must be null or an owned, live `whiteout_MdxTextureAnimation`.
+    pub(crate) unsafe fn from_owned(h: *mut ffi::whiteout_MdxTextureAnimation) -> Option<Self> {
+        if h.is_null() {
+            return None;
+        }
+        unsafe {
+            let v = Self::read(h);
+            ffi::whiteout_mdx_MdxTextureAnimation_delete(h);
+            Some(v)
+        }
+    }
+
+    /// Reads a native value the library still owns; `None` for a null one.
+    ///
+    /// # Safety
+    /// `h` must be null or a live `whiteout_MdxTextureAnimation`.
+    pub(crate) unsafe fn from_ref(h: *mut ffi::whiteout_MdxTextureAnimation) -> Option<Self> {
+        if h.is_null() {
+            None
+        } else {
+            unsafe { Some(Self::read(h)) }
+        }
     }
 }
 
 /// Mesh geometry
 ///
 /// A geoset is a complete mesh with vertices, normals, faces, and skinning data. Models can have multiple geosets with different materials or LOD levels.
+#[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct Geoset {
-    pub(crate) raw: core::ptr::NonNull<ffi::whiteout_MdxGeoset>,
-}
-
-impl Drop for Geoset {
-    fn drop(&mut self) {
-        // SAFETY: `raw` came from a native constructor and Drop runs once.
-        unsafe { ffi::whiteout_mdx_MdxGeoset_delete(self.raw.as_ptr()) }
-    }
-}
-
-impl Geoset {
-    /// # Safety
-    /// `raw` must be a live handle this value takes ownership of.
-    #[allow(dead_code)] // used by whichever methods return this type
-    pub(crate) unsafe fn from_raw(raw: *mut ffi::whiteout_MdxGeoset) -> Option<Self> {
-        core::ptr::NonNull::new(raw).map(|raw| Geoset { raw })
-    }
-}
-
-// SAFETY: handles are plain heap pointers with no thread affinity. `Sync`
-// is deliberately NOT implemented — the C++ types make no documented
-// guarantee about concurrent use, and claiming one we haven't verified
-// would be unsound. See `@bind thread_safe` in the plan.
-unsafe impl Send for Geoset {}
-
-impl core::fmt::Debug for Geoset {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        f.debug_struct("Geoset").finish_non_exhaustive()
-    }
-}
-
-impl Geoset {
-    /// # Panics
-    /// Panics if the native allocation fails.
-    pub fn new() -> Self {
-        // SAFETY: the native constructor returns a live handle; a null here
-        // means the library is unusable.
-        unsafe {
-            let raw = ffi::whiteout_mdx_MdxGeoset_new();
-            Self::from_raw(raw).expect("native Geoset allocation failed")
-        }
-    }
-
     /// Vertex positions
-    /// Zero-copy view of the underlying `std::vector`.
-    pub fn vertex_positions(&self) -> &[crate::math::Vector3f] {
-        // SAFETY: `_data`/`_count` describe one contiguous C++
-        // allocation, borrowed for as long as `self` is.
-        unsafe {
-            let n = ffi::whiteout_mdx_MdxGeoset_get_vertexPositions_count(self.raw.as_ptr());
-            let p = ffi::whiteout_mdx_MdxGeoset_get_vertexPositions_data(self.raw.as_ptr())
-                as *const crate::math::Vector3f;
-            if p.is_null() || n == 0 {
-                &[]
-            } else {
-                core::slice::from_raw_parts(p, n)
-            }
-        }
-    }
-
-    /// Zero-copy mutable view. Resize first — the borrow forbids it after.
-    pub fn vertex_positions_mut(&mut self) -> &mut [crate::math::Vector3f] {
-        // SAFETY: as above; `&mut self` rules out aliasing and resizing.
-        unsafe {
-            let n = ffi::whiteout_mdx_MdxGeoset_get_vertexPositions_count(self.raw.as_ptr());
-            let p = ffi::whiteout_mdx_MdxGeoset_get_vertexPositions_data(self.raw.as_ptr())
-                as *const crate::math::Vector3f as *mut crate::math::Vector3f;
-            if p.is_null() || n == 0 {
-                &mut []
-            } else {
-                core::slice::from_raw_parts_mut(p, n)
-            }
-        }
-    }
-
-    pub fn set_vertex_positions(&mut self, values: &[crate::math::Vector3f]) {
-        // SAFETY: the native side copies `values` before returning.
-        unsafe {
-            ffi::whiteout_mdx_MdxGeoset_assign_vertexPositions(
-                self.raw.as_ptr(),
-                values.as_ptr() as *const _,
-                values.len(),
-            )
-        }
-    }
-
-    pub fn resize_vertex_positions(&mut self, count: usize) {
-        // SAFETY: reallocation is safe here precisely because
-        // `&mut self` means no slice borrow is outstanding.
-        unsafe { ffi::whiteout_mdx_MdxGeoset_resize_vertexPositions(self.raw.as_ptr(), count) }
-    }
-
+    pub vertex_positions: Vec<crate::math::Vector3f>,
     /// Vertex normals
-    /// Zero-copy view of the underlying `std::vector`.
-    pub fn vertex_normals(&self) -> &[crate::math::Vector3f] {
-        // SAFETY: `_data`/`_count` describe one contiguous C++
-        // allocation, borrowed for as long as `self` is.
-        unsafe {
-            let n = ffi::whiteout_mdx_MdxGeoset_get_vertexNormals_count(self.raw.as_ptr());
-            let p = ffi::whiteout_mdx_MdxGeoset_get_vertexNormals_data(self.raw.as_ptr())
-                as *const crate::math::Vector3f;
-            if p.is_null() || n == 0 {
-                &[]
-            } else {
-                core::slice::from_raw_parts(p, n)
-            }
-        }
-    }
-
-    /// Zero-copy mutable view. Resize first — the borrow forbids it after.
-    pub fn vertex_normals_mut(&mut self) -> &mut [crate::math::Vector3f] {
-        // SAFETY: as above; `&mut self` rules out aliasing and resizing.
-        unsafe {
-            let n = ffi::whiteout_mdx_MdxGeoset_get_vertexNormals_count(self.raw.as_ptr());
-            let p = ffi::whiteout_mdx_MdxGeoset_get_vertexNormals_data(self.raw.as_ptr())
-                as *const crate::math::Vector3f as *mut crate::math::Vector3f;
-            if p.is_null() || n == 0 {
-                &mut []
-            } else {
-                core::slice::from_raw_parts_mut(p, n)
-            }
-        }
-    }
-
-    pub fn set_vertex_normals(&mut self, values: &[crate::math::Vector3f]) {
-        // SAFETY: the native side copies `values` before returning.
-        unsafe {
-            ffi::whiteout_mdx_MdxGeoset_assign_vertexNormals(
-                self.raw.as_ptr(),
-                values.as_ptr() as *const _,
-                values.len(),
-            )
-        }
-    }
-
-    pub fn resize_vertex_normals(&mut self, count: usize) {
-        // SAFETY: reallocation is safe here precisely because
-        // `&mut self` means no slice borrow is outstanding.
-        unsafe { ffi::whiteout_mdx_MdxGeoset_resize_vertexNormals(self.raw.as_ptr(), count) }
-    }
-
+    pub vertex_normals: Vec<crate::math::Vector3f>,
     /// Face type groups (4 = triangles)
-    /// Zero-copy view of the underlying `std::vector`.
-    pub fn face_type_groups(&self) -> &[u32] {
-        // SAFETY: `_data`/`_count` describe one contiguous C++
-        // allocation, borrowed for as long as `self` is.
-        unsafe {
-            let n = ffi::whiteout_mdx_MdxGeoset_get_faceTypeGroups_count(self.raw.as_ptr());
-            let p = ffi::whiteout_mdx_MdxGeoset_get_faceTypeGroups_data(self.raw.as_ptr());
-            if p.is_null() || n == 0 {
-                &[]
-            } else {
-                core::slice::from_raw_parts(p, n)
-            }
-        }
-    }
-
-    /// Zero-copy mutable view. Resize first — the borrow forbids it after.
-    pub fn face_type_groups_mut(&mut self) -> &mut [u32] {
-        // SAFETY: as above; `&mut self` rules out aliasing and resizing.
-        unsafe {
-            let n = ffi::whiteout_mdx_MdxGeoset_get_faceTypeGroups_count(self.raw.as_ptr());
-            let p =
-                ffi::whiteout_mdx_MdxGeoset_get_faceTypeGroups_data(self.raw.as_ptr()) as *mut u32;
-            if p.is_null() || n == 0 {
-                &mut []
-            } else {
-                core::slice::from_raw_parts_mut(p, n)
-            }
-        }
-    }
-
-    pub fn set_face_type_groups(&mut self, values: &[u32]) {
-        // SAFETY: the native side copies `values` before returning.
-        unsafe {
-            ffi::whiteout_mdx_MdxGeoset_assign_faceTypeGroups(
-                self.raw.as_ptr(),
-                values.as_ptr() as *const _,
-                values.len(),
-            )
-        }
-    }
-
-    pub fn resize_face_type_groups(&mut self, count: usize) {
-        // SAFETY: reallocation is safe here precisely because
-        // `&mut self` means no slice borrow is outstanding.
-        unsafe { ffi::whiteout_mdx_MdxGeoset_resize_faceTypeGroups(self.raw.as_ptr(), count) }
-    }
-
+    pub face_type_groups: Vec<u32>,
     /// Number of indices per group
-    /// Zero-copy view of the underlying `std::vector`.
-    pub fn face_groups(&self) -> &[u32] {
-        // SAFETY: `_data`/`_count` describe one contiguous C++
-        // allocation, borrowed for as long as `self` is.
-        unsafe {
-            let n = ffi::whiteout_mdx_MdxGeoset_get_faceGroups_count(self.raw.as_ptr());
-            let p = ffi::whiteout_mdx_MdxGeoset_get_faceGroups_data(self.raw.as_ptr());
-            if p.is_null() || n == 0 {
-                &[]
-            } else {
-                core::slice::from_raw_parts(p, n)
-            }
-        }
-    }
-
-    /// Zero-copy mutable view. Resize first — the borrow forbids it after.
-    pub fn face_groups_mut(&mut self) -> &mut [u32] {
-        // SAFETY: as above; `&mut self` rules out aliasing and resizing.
-        unsafe {
-            let n = ffi::whiteout_mdx_MdxGeoset_get_faceGroups_count(self.raw.as_ptr());
-            let p = ffi::whiteout_mdx_MdxGeoset_get_faceGroups_data(self.raw.as_ptr()) as *mut u32;
-            if p.is_null() || n == 0 {
-                &mut []
-            } else {
-                core::slice::from_raw_parts_mut(p, n)
-            }
-        }
-    }
-
-    pub fn set_face_groups(&mut self, values: &[u32]) {
-        // SAFETY: the native side copies `values` before returning.
-        unsafe {
-            ffi::whiteout_mdx_MdxGeoset_assign_faceGroups(
-                self.raw.as_ptr(),
-                values.as_ptr() as *const _,
-                values.len(),
-            )
-        }
-    }
-
-    pub fn resize_face_groups(&mut self, count: usize) {
-        // SAFETY: reallocation is safe here precisely because
-        // `&mut self` means no slice borrow is outstanding.
-        unsafe { ffi::whiteout_mdx_MdxGeoset_resize_faceGroups(self.raw.as_ptr(), count) }
-    }
-
+    pub face_groups: Vec<u32>,
     /// Vertex indices (triangles)
-    /// Zero-copy view of the underlying `std::vector`.
-    pub fn faces(&self) -> &[u16] {
-        // SAFETY: `_data`/`_count` describe one contiguous C++
-        // allocation, borrowed for as long as `self` is.
-        unsafe {
-            let n = ffi::whiteout_mdx_MdxGeoset_get_faces_count(self.raw.as_ptr());
-            let p = ffi::whiteout_mdx_MdxGeoset_get_faces_data(self.raw.as_ptr());
-            if p.is_null() || n == 0 {
-                &[]
-            } else {
-                core::slice::from_raw_parts(p, n)
-            }
-        }
-    }
-
-    /// Zero-copy mutable view. Resize first — the borrow forbids it after.
-    pub fn faces_mut(&mut self) -> &mut [u16] {
-        // SAFETY: as above; `&mut self` rules out aliasing and resizing.
-        unsafe {
-            let n = ffi::whiteout_mdx_MdxGeoset_get_faces_count(self.raw.as_ptr());
-            let p = ffi::whiteout_mdx_MdxGeoset_get_faces_data(self.raw.as_ptr()) as *mut u16;
-            if p.is_null() || n == 0 {
-                &mut []
-            } else {
-                core::slice::from_raw_parts_mut(p, n)
-            }
-        }
-    }
-
-    pub fn set_faces(&mut self, values: &[u16]) {
-        // SAFETY: the native side copies `values` before returning.
-        unsafe {
-            ffi::whiteout_mdx_MdxGeoset_assign_faces(
-                self.raw.as_ptr(),
-                values.as_ptr() as *const _,
-                values.len(),
-            )
-        }
-    }
-
-    pub fn resize_faces(&mut self, count: usize) {
-        // SAFETY: reallocation is safe here precisely because
-        // `&mut self` means no slice borrow is outstanding.
-        unsafe { ffi::whiteout_mdx_MdxGeoset_resize_faces(self.raw.as_ptr(), count) }
-    }
-
+    pub faces: Vec<u16>,
     /// Bone groups per vertex
-    /// Zero-copy view of the underlying `std::vector`.
-    pub fn vertex_groups(&self) -> &[u8] {
-        // SAFETY: `_data`/`_count` describe one contiguous C++
-        // allocation, borrowed for as long as `self` is.
-        unsafe {
-            let n = ffi::whiteout_mdx_MdxGeoset_get_vertexGroups_count(self.raw.as_ptr());
-            let p = ffi::whiteout_mdx_MdxGeoset_get_vertexGroups_data(self.raw.as_ptr());
-            if p.is_null() || n == 0 {
-                &[]
-            } else {
-                core::slice::from_raw_parts(p, n)
-            }
-        }
-    }
-
-    /// Zero-copy mutable view. Resize first — the borrow forbids it after.
-    pub fn vertex_groups_mut(&mut self) -> &mut [u8] {
-        // SAFETY: as above; `&mut self` rules out aliasing and resizing.
-        unsafe {
-            let n = ffi::whiteout_mdx_MdxGeoset_get_vertexGroups_count(self.raw.as_ptr());
-            let p = ffi::whiteout_mdx_MdxGeoset_get_vertexGroups_data(self.raw.as_ptr()) as *mut u8;
-            if p.is_null() || n == 0 {
-                &mut []
-            } else {
-                core::slice::from_raw_parts_mut(p, n)
-            }
-        }
-    }
-
-    pub fn set_vertex_groups(&mut self, values: &[u8]) {
-        // SAFETY: the native side copies `values` before returning.
-        unsafe {
-            ffi::whiteout_mdx_MdxGeoset_assign_vertexGroups(
-                self.raw.as_ptr(),
-                values.as_ptr() as *const _,
-                values.len(),
-            )
-        }
-    }
-
-    pub fn resize_vertex_groups(&mut self, count: usize) {
-        // SAFETY: reallocation is safe here precisely because
-        // `&mut self` means no slice borrow is outstanding.
-        unsafe { ffi::whiteout_mdx_MdxGeoset_resize_vertexGroups(self.raw.as_ptr(), count) }
-    }
-
+    pub vertex_groups: Vec<u8>,
     /// Number of matrices per group
-    /// Zero-copy view of the underlying `std::vector`.
-    pub fn matrix_groups(&self) -> &[u32] {
-        // SAFETY: `_data`/`_count` describe one contiguous C++
-        // allocation, borrowed for as long as `self` is.
-        unsafe {
-            let n = ffi::whiteout_mdx_MdxGeoset_get_matrixGroups_count(self.raw.as_ptr());
-            let p = ffi::whiteout_mdx_MdxGeoset_get_matrixGroups_data(self.raw.as_ptr());
-            if p.is_null() || n == 0 {
-                &[]
-            } else {
-                core::slice::from_raw_parts(p, n)
-            }
-        }
-    }
-
-    /// Zero-copy mutable view. Resize first — the borrow forbids it after.
-    pub fn matrix_groups_mut(&mut self) -> &mut [u32] {
-        // SAFETY: as above; `&mut self` rules out aliasing and resizing.
-        unsafe {
-            let n = ffi::whiteout_mdx_MdxGeoset_get_matrixGroups_count(self.raw.as_ptr());
-            let p =
-                ffi::whiteout_mdx_MdxGeoset_get_matrixGroups_data(self.raw.as_ptr()) as *mut u32;
-            if p.is_null() || n == 0 {
-                &mut []
-            } else {
-                core::slice::from_raw_parts_mut(p, n)
-            }
-        }
-    }
-
-    pub fn set_matrix_groups(&mut self, values: &[u32]) {
-        // SAFETY: the native side copies `values` before returning.
-        unsafe {
-            ffi::whiteout_mdx_MdxGeoset_assign_matrixGroups(
-                self.raw.as_ptr(),
-                values.as_ptr() as *const _,
-                values.len(),
-            )
-        }
-    }
-
-    pub fn resize_matrix_groups(&mut self, count: usize) {
-        // SAFETY: reallocation is safe here precisely because
-        // `&mut self` means no slice borrow is outstanding.
-        unsafe { ffi::whiteout_mdx_MdxGeoset_resize_matrixGroups(self.raw.as_ptr(), count) }
-    }
-
+    pub matrix_groups: Vec<u32>,
     /// Bone indices
-    /// Zero-copy view of the underlying `std::vector`.
-    pub fn matrix_indices(&self) -> &[u32] {
-        // SAFETY: `_data`/`_count` describe one contiguous C++
-        // allocation, borrowed for as long as `self` is.
-        unsafe {
-            let n = ffi::whiteout_mdx_MdxGeoset_get_matrixIndices_count(self.raw.as_ptr());
-            let p = ffi::whiteout_mdx_MdxGeoset_get_matrixIndices_data(self.raw.as_ptr());
-            if p.is_null() || n == 0 {
-                &[]
-            } else {
-                core::slice::from_raw_parts(p, n)
-            }
-        }
-    }
-
-    /// Zero-copy mutable view. Resize first — the borrow forbids it after.
-    pub fn matrix_indices_mut(&mut self) -> &mut [u32] {
-        // SAFETY: as above; `&mut self` rules out aliasing and resizing.
-        unsafe {
-            let n = ffi::whiteout_mdx_MdxGeoset_get_matrixIndices_count(self.raw.as_ptr());
-            let p =
-                ffi::whiteout_mdx_MdxGeoset_get_matrixIndices_data(self.raw.as_ptr()) as *mut u32;
-            if p.is_null() || n == 0 {
-                &mut []
-            } else {
-                core::slice::from_raw_parts_mut(p, n)
-            }
-        }
-    }
-
-    pub fn set_matrix_indices(&mut self, values: &[u32]) {
-        // SAFETY: the native side copies `values` before returning.
-        unsafe {
-            ffi::whiteout_mdx_MdxGeoset_assign_matrixIndices(
-                self.raw.as_ptr(),
-                values.as_ptr() as *const _,
-                values.len(),
-            )
-        }
-    }
-
-    pub fn resize_matrix_indices(&mut self, count: usize) {
-        // SAFETY: reallocation is safe here precisely because
-        // `&mut self` means no slice borrow is outstanding.
-        unsafe { ffi::whiteout_mdx_MdxGeoset_resize_matrixIndices(self.raw.as_ptr(), count) }
-    }
-
+    pub matrix_indices: Vec<u32>,
     /// Material index
-    pub fn material_id(&self) -> u32 {
-        // SAFETY: plain scalar read through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxGeoset_get_materialId(self.raw.as_ptr()) }
-    }
-
-    pub fn set_material_id(&mut self, value: u32) {
-        // SAFETY: plain scalar write through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxGeoset_set_materialId(self.raw.as_ptr(), value) }
-    }
-
+    pub material_id: u32,
     /// Selection group (for editor)
-    pub fn selection_group(&self) -> u32 {
-        // SAFETY: plain scalar read through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxGeoset_get_selectionGroup(self.raw.as_ptr()) }
-    }
-
-    pub fn set_selection_group(&mut self, value: u32) {
-        // SAFETY: plain scalar write through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxGeoset_set_selectionGroup(self.raw.as_ptr(), value) }
-    }
-
+    pub selection_group: u32,
     /// Selection flags
-    pub fn selection_flags(&self) -> u32 {
-        // SAFETY: plain scalar read through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxGeoset_get_selectionFlags(self.raw.as_ptr()) }
-    }
-
-    pub fn set_selection_flags(&mut self, value: u32) {
-        // SAFETY: plain scalar write through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxGeoset_set_selectionFlags(self.raw.as_ptr(), value) }
-    }
-
+    pub selection_flags: u32,
     /// Level of detail index
-    pub fn lod(&self) -> u32 {
-        // SAFETY: plain scalar read through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxGeoset_get_lod(self.raw.as_ptr()) }
-    }
-
-    pub fn set_lod(&mut self, value: u32) {
-        // SAFETY: plain scalar write through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxGeoset_set_lod(self.raw.as_ptr(), value) }
-    }
-
+    pub lod: u32,
     /// LOD name
-    pub fn lod_name(&self) -> String {
-        // SAFETY: the native side hands over an owned CString.
-        unsafe {
-            crate::support::take_string(ffi::whiteout_mdx_MdxGeoset_get_lodName(self.raw.as_ptr()))
-        }
-    }
-
-    pub fn set_lod_name(&mut self, value: &str) {
-        let value = std::ffi::CString::new(value).unwrap_or_default();
-        // SAFETY: the pointer outlives the call.
-        unsafe { ffi::whiteout_mdx_MdxGeoset_set_lodName(self.raw.as_ptr(), value.as_ptr()) }
-    }
-
+    pub lod_name: String,
     /// Bounding volume
-    /// Borrows the field in place — no copy, no allocation.
-    pub fn extent(&self) -> crate::support::Ref<'_, Extent> {
-        // SAFETY: an interior pointer into `self`, valid for this
-        // borrow and never freed by the `Ref`.
-        unsafe {
-            crate::support::Ref::new(Extent {
-                raw: core::ptr::NonNull::new_unchecked(ffi::whiteout_mdx_MdxGeoset_get_extent(
-                    self.raw.as_ptr(),
-                )),
-            })
-        }
-    }
-
-    pub fn extent_mut(&mut self) -> crate::support::RefMut<'_, Extent> {
-        // SAFETY: as above; `&mut self` guarantees exclusivity.
-        unsafe {
-            crate::support::RefMut::new(Extent {
-                raw: core::ptr::NonNull::new_unchecked(ffi::whiteout_mdx_MdxGeoset_get_extent(
-                    self.raw.as_ptr(),
-                )),
-            })
-        }
-    }
-
+    pub extent: Extent,
     /// Per-sequence bounding volumes
-    pub fn sequence_extents_len(&self) -> usize {
-        // SAFETY: scalar read through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxGeoset_get_sequenceExtents_count(self.raw.as_ptr()) }
-    }
-
-    /// Borrows element `index` in place. `None` when out of range.
-    pub fn sequence_extents(&self, index: usize) -> Option<crate::support::Ref<'_, Extent>> {
-        if index >= self.sequence_extents_len() {
-            return None;
-        }
-        // SAFETY: index checked above; the pointer is interior to `self`.
-        unsafe {
-            Some(crate::support::Ref::new(Extent {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxGeoset_get_sequenceExtents_at(self.raw.as_ptr(), index),
-                ),
-            }))
-        }
-    }
-
-    pub fn sequence_extents_mut(
-        &mut self,
-        index: usize,
-    ) -> Option<crate::support::RefMut<'_, Extent>> {
-        if index >= self.sequence_extents_len() {
-            return None;
-        }
-        // SAFETY: as above; `&mut self` guarantees exclusivity.
-        unsafe {
-            Some(crate::support::RefMut::new(Extent {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxGeoset_get_sequenceExtents_at(self.raw.as_ptr(), index),
-                ),
-            }))
-        }
-    }
-
-    /// Iterate the elements, borrowing each in turn.
-    pub fn sequence_extents_iter(
-        &self,
-    ) -> impl ExactSizeIterator<Item = crate::support::Ref<'_, Extent>> {
-        (0..self.sequence_extents_len())
-            .map(move |i| self.sequence_extents(i).expect("index below len"))
-    }
-
-    pub fn resize_sequence_extents(&mut self, count: usize) {
-        // SAFETY: exclusive access, so no borrow is outstanding.
-        unsafe { ffi::whiteout_mdx_MdxGeoset_resize_sequenceExtents(self.raw.as_ptr(), count) }
-    }
-
+    pub sequence_extents: Vec<Extent>,
     /// Tangent vectors (for normal mapping)
-    /// Zero-copy view of the underlying `std::vector`.
-    pub fn tangents(&self) -> &[crate::math::Vector4f] {
-        // SAFETY: `_data`/`_count` describe one contiguous C++
-        // allocation, borrowed for as long as `self` is.
-        unsafe {
-            let n = ffi::whiteout_mdx_MdxGeoset_get_tangents_count(self.raw.as_ptr());
-            let p = ffi::whiteout_mdx_MdxGeoset_get_tangents_data(self.raw.as_ptr())
-                as *const crate::math::Vector4f;
-            if p.is_null() || n == 0 {
-                &[]
-            } else {
-                core::slice::from_raw_parts(p, n)
-            }
-        }
-    }
-
-    /// Zero-copy mutable view. Resize first — the borrow forbids it after.
-    pub fn tangents_mut(&mut self) -> &mut [crate::math::Vector4f] {
-        // SAFETY: as above; `&mut self` rules out aliasing and resizing.
-        unsafe {
-            let n = ffi::whiteout_mdx_MdxGeoset_get_tangents_count(self.raw.as_ptr());
-            let p = ffi::whiteout_mdx_MdxGeoset_get_tangents_data(self.raw.as_ptr())
-                as *const crate::math::Vector4f as *mut crate::math::Vector4f;
-            if p.is_null() || n == 0 {
-                &mut []
-            } else {
-                core::slice::from_raw_parts_mut(p, n)
-            }
-        }
-    }
-
-    pub fn set_tangents(&mut self, values: &[crate::math::Vector4f]) {
-        // SAFETY: the native side copies `values` before returning.
-        unsafe {
-            ffi::whiteout_mdx_MdxGeoset_assign_tangents(
-                self.raw.as_ptr(),
-                values.as_ptr() as *const _,
-                values.len(),
-            )
-        }
-    }
-
-    pub fn resize_tangents(&mut self, count: usize) {
-        // SAFETY: reallocation is safe here precisely because
-        // `&mut self` means no slice borrow is outstanding.
-        unsafe { ffi::whiteout_mdx_MdxGeoset_resize_tangents(self.raw.as_ptr(), count) }
-    }
-
+    pub tangents: Vec<crate::math::Vector4f>,
     /// Four bone indices then four weights (summing to 255) per vertex. u16 because v1400+ stores them that way and cinematics index past 255 bones; files below 1400 store bytes.
-    /// Zero-copy view of the underlying `std::vector`.
-    pub fn skin_data(&self) -> &[u16] {
-        // SAFETY: `_data`/`_count` describe one contiguous C++
-        // allocation, borrowed for as long as `self` is.
-        unsafe {
-            let n = ffi::whiteout_mdx_MdxGeoset_get_skinData_count(self.raw.as_ptr());
-            let p = ffi::whiteout_mdx_MdxGeoset_get_skinData_data(self.raw.as_ptr());
-            if p.is_null() || n == 0 {
-                &[]
-            } else {
-                core::slice::from_raw_parts(p, n)
-            }
-        }
-    }
-
-    /// Zero-copy mutable view. Resize first — the borrow forbids it after.
-    pub fn skin_data_mut(&mut self) -> &mut [u16] {
-        // SAFETY: as above; `&mut self` rules out aliasing and resizing.
-        unsafe {
-            let n = ffi::whiteout_mdx_MdxGeoset_get_skinData_count(self.raw.as_ptr());
-            let p = ffi::whiteout_mdx_MdxGeoset_get_skinData_data(self.raw.as_ptr()) as *mut u16;
-            if p.is_null() || n == 0 {
-                &mut []
-            } else {
-                core::slice::from_raw_parts_mut(p, n)
-            }
-        }
-    }
-
-    pub fn set_skin_data(&mut self, values: &[u16]) {
-        // SAFETY: the native side copies `values` before returning.
-        unsafe {
-            ffi::whiteout_mdx_MdxGeoset_assign_skinData(
-                self.raw.as_ptr(),
-                values.as_ptr() as *const _,
-                values.len(),
-            )
-        }
-    }
-
-    pub fn resize_skin_data(&mut self, count: usize) {
-        // SAFETY: reallocation is safe here precisely because
-        // `&mut self` means no slice borrow is outstanding.
-        unsafe { ffi::whiteout_mdx_MdxGeoset_resize_skinData(self.raw.as_ptr(), count) }
-    }
-
+    pub skin_data: Vec<u16>,
     /// UV coordinates (multiple sets)
-    /// Number of inner sequences.
-    pub fn texture_coordinate_sets_len(&self) -> usize {
-        // SAFETY: scalar read through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxGeoset_get_textureCoordinateSets_count(self.raw.as_ptr()) }
-    }
-
-    /// Zero-copy view of inner sequence `outer`. Empty when out of range.
-    ///
-    /// Each inner vector is contiguous on its own, but the outer one
-    /// is a vector of vectors — so this borrows per sequence rather
-    /// than handing back one flat slice.
-    pub fn texture_coordinate_sets(&self, outer: usize) -> &[crate::math::Vector2f] {
-        if outer >= self.texture_coordinate_sets_len() {
-            return &[];
-        }
-        // SAFETY: index checked; the pointer borrows `self`.
-        unsafe {
-            let n = ffi::whiteout_mdx_MdxGeoset_get_textureCoordinateSets_inner_count(
-                self.raw.as_ptr(),
-                outer,
-            );
-            let p = ffi::whiteout_mdx_MdxGeoset_get_textureCoordinateSets_inner_data(
-                self.raw.as_ptr(),
-                outer,
-            ) as *const crate::math::Vector2f;
-            if p.is_null() || n == 0 {
-                &[]
-            } else {
-                core::slice::from_raw_parts(p, n)
-            }
-        }
-    }
-
-    pub fn texture_coordinate_sets_mut(&mut self, outer: usize) -> &mut [crate::math::Vector2f] {
-        if outer >= self.texture_coordinate_sets_len() {
-            return &mut [];
-        }
-        // SAFETY: as above; `&mut self` rules out aliasing.
-        unsafe {
-            let n = ffi::whiteout_mdx_MdxGeoset_get_textureCoordinateSets_inner_count(
-                self.raw.as_ptr(),
-                outer,
-            );
-            let p = ffi::whiteout_mdx_MdxGeoset_get_textureCoordinateSets_inner_data(
-                self.raw.as_ptr(),
-                outer,
-            ) as *const crate::math::Vector2f as *mut crate::math::Vector2f;
-            if p.is_null() || n == 0 {
-                &mut []
-            } else {
-                core::slice::from_raw_parts_mut(p, n)
-            }
-        }
-    }
-
-    pub fn set_texture_coordinate_sets(&mut self, outer: usize, values: &[crate::math::Vector2f]) {
-        // SAFETY: the native side copies `values` before returning.
-        unsafe {
-            ffi::whiteout_mdx_MdxGeoset_assign_textureCoordinateSets_inner(
-                self.raw.as_ptr(),
-                outer,
-                values.as_ptr() as *const _,
-                values.len(),
-            )
-        }
-    }
-
-    /// Resize the outer sequence. Do this before taking any borrow.
-    pub fn resize_texture_coordinate_sets(&mut self, count: usize) {
-        // SAFETY: exclusive access, so no borrow is outstanding.
-        unsafe {
-            ffi::whiteout_mdx_MdxGeoset_resize_textureCoordinateSets(self.raw.as_ptr(), count)
-        }
-    }
-
-    pub fn resize_texture_coordinate_sets_inner(&mut self, outer: usize, count: usize) {
-        // SAFETY: as above.
-        unsafe {
-            ffi::whiteout_mdx_MdxGeoset_resize_textureCoordinateSets_inner(
-                self.raw.as_ptr(),
-                outer,
-                count,
-            )
-        }
-    }
+    pub texture_coordinate_sets: Vec<Vec<crate::math::Vector2f>>,
 }
 
 impl Default for Geoset {
+    /// The C++ default, read from a new native value.
     fn default() -> Self {
-        Self::new()
+        // SAFETY: `_new` returns a live handle, freed by `from_owned`.
+        unsafe { Self::from_owned(ffi::whiteout_mdx_MdxGeoset_new()) }
+            .expect("native Geoset allocation failed")
+    }
+}
+
+impl Geoset {
+    /// The C++ default; the same as [`Default::default`].
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// `self` written into a native value and read back: the round-trip
+    /// tests.
+    #[doc(hidden)]
+    pub fn round_trip(&self) -> Self {
+        // SAFETY: a temporary made, read and freed here.
+        unsafe {
+            let h = self.to_native();
+            let v = Self::read(h);
+            Self::free_native(h);
+            v
+        }
+    }
+}
+
+#[allow(dead_code, unused_unsafe, clippy::needless_borrow)]
+impl Geoset {
+    /// The value of the native `h`, which stays the caller's.
+    ///
+    /// # Safety
+    /// `h` must be a live `whiteout_MdxGeoset`.
+    pub(crate) unsafe fn read(h: *mut ffi::whiteout_MdxGeoset) -> Self {
+        unsafe {
+            Geoset {
+                vertex_positions: crate::support::read_slice(
+                    ffi::whiteout_mdx_MdxGeoset_get_vertexPositions_data(h)
+                        as *const crate::math::Vector3f,
+                    ffi::whiteout_mdx_MdxGeoset_get_vertexPositions_count(h),
+                ),
+                vertex_normals: crate::support::read_slice(
+                    ffi::whiteout_mdx_MdxGeoset_get_vertexNormals_data(h)
+                        as *const crate::math::Vector3f,
+                    ffi::whiteout_mdx_MdxGeoset_get_vertexNormals_count(h),
+                ),
+                face_type_groups: crate::support::read_slice(
+                    ffi::whiteout_mdx_MdxGeoset_get_faceTypeGroups_data(h),
+                    ffi::whiteout_mdx_MdxGeoset_get_faceTypeGroups_count(h),
+                ),
+                face_groups: crate::support::read_slice(
+                    ffi::whiteout_mdx_MdxGeoset_get_faceGroups_data(h),
+                    ffi::whiteout_mdx_MdxGeoset_get_faceGroups_count(h),
+                ),
+                faces: crate::support::read_slice(
+                    ffi::whiteout_mdx_MdxGeoset_get_faces_data(h),
+                    ffi::whiteout_mdx_MdxGeoset_get_faces_count(h),
+                ),
+                vertex_groups: crate::support::read_slice(
+                    ffi::whiteout_mdx_MdxGeoset_get_vertexGroups_data(h),
+                    ffi::whiteout_mdx_MdxGeoset_get_vertexGroups_count(h),
+                ),
+                matrix_groups: crate::support::read_slice(
+                    ffi::whiteout_mdx_MdxGeoset_get_matrixGroups_data(h),
+                    ffi::whiteout_mdx_MdxGeoset_get_matrixGroups_count(h),
+                ),
+                matrix_indices: crate::support::read_slice(
+                    ffi::whiteout_mdx_MdxGeoset_get_matrixIndices_data(h),
+                    ffi::whiteout_mdx_MdxGeoset_get_matrixIndices_count(h),
+                ),
+                material_id: ffi::whiteout_mdx_MdxGeoset_get_materialId(h),
+                selection_group: ffi::whiteout_mdx_MdxGeoset_get_selectionGroup(h),
+                selection_flags: ffi::whiteout_mdx_MdxGeoset_get_selectionFlags(h),
+                lod: ffi::whiteout_mdx_MdxGeoset_get_lod(h),
+                lod_name: crate::support::take_string(ffi::whiteout_mdx_MdxGeoset_get_lodName(h)),
+                extent: Extent::read(ffi::whiteout_mdx_MdxGeoset_get_extent(h)),
+                sequence_extents: (0..ffi::whiteout_mdx_MdxGeoset_get_sequenceExtents_count(h))
+                    .map(|i| Extent::read(ffi::whiteout_mdx_MdxGeoset_get_sequenceExtents_at(h, i)))
+                    .collect(),
+                tangents: crate::support::read_slice(
+                    ffi::whiteout_mdx_MdxGeoset_get_tangents_data(h)
+                        as *const crate::math::Vector4f,
+                    ffi::whiteout_mdx_MdxGeoset_get_tangents_count(h),
+                ),
+                skin_data: crate::support::read_slice(
+                    ffi::whiteout_mdx_MdxGeoset_get_skinData_data(h),
+                    ffi::whiteout_mdx_MdxGeoset_get_skinData_count(h),
+                ),
+                texture_coordinate_sets: (0
+                    ..ffi::whiteout_mdx_MdxGeoset_get_textureCoordinateSets_count(h))
+                    .map(|i| {
+                        crate::support::read_slice(
+                            ffi::whiteout_mdx_MdxGeoset_get_textureCoordinateSets_inner_data(h, i)
+                                as *const crate::math::Vector2f,
+                            ffi::whiteout_mdx_MdxGeoset_get_textureCoordinateSets_inner_count(h, i),
+                        )
+                    })
+                    .collect(),
+            }
+        }
+    }
+
+    /// Writes every field into the native `h`.
+    ///
+    /// # Safety
+    /// `h` must be a live `whiteout_MdxGeoset`.
+    pub(crate) unsafe fn write(&self, h: *mut ffi::whiteout_MdxGeoset) {
+        unsafe {
+            ffi::whiteout_mdx_MdxGeoset_assign_vertexPositions(
+                h,
+                self.vertex_positions.as_ptr() as *const _,
+                self.vertex_positions.len(),
+            );
+            ffi::whiteout_mdx_MdxGeoset_assign_vertexNormals(
+                h,
+                self.vertex_normals.as_ptr() as *const _,
+                self.vertex_normals.len(),
+            );
+            ffi::whiteout_mdx_MdxGeoset_assign_faceTypeGroups(
+                h,
+                self.face_type_groups.as_ptr() as *const _,
+                self.face_type_groups.len(),
+            );
+            ffi::whiteout_mdx_MdxGeoset_assign_faceGroups(
+                h,
+                self.face_groups.as_ptr() as *const _,
+                self.face_groups.len(),
+            );
+            ffi::whiteout_mdx_MdxGeoset_assign_faces(
+                h,
+                self.faces.as_ptr() as *const _,
+                self.faces.len(),
+            );
+            ffi::whiteout_mdx_MdxGeoset_assign_vertexGroups(
+                h,
+                self.vertex_groups.as_ptr() as *const _,
+                self.vertex_groups.len(),
+            );
+            ffi::whiteout_mdx_MdxGeoset_assign_matrixGroups(
+                h,
+                self.matrix_groups.as_ptr() as *const _,
+                self.matrix_groups.len(),
+            );
+            ffi::whiteout_mdx_MdxGeoset_assign_matrixIndices(
+                h,
+                self.matrix_indices.as_ptr() as *const _,
+                self.matrix_indices.len(),
+            );
+            ffi::whiteout_mdx_MdxGeoset_set_materialId(h, self.material_id);
+            ffi::whiteout_mdx_MdxGeoset_set_selectionGroup(h, self.selection_group);
+            ffi::whiteout_mdx_MdxGeoset_set_selectionFlags(h, self.selection_flags);
+            ffi::whiteout_mdx_MdxGeoset_set_lod(h, self.lod);
+            ffi::whiteout_mdx_MdxGeoset_set_lodName(
+                h,
+                crate::support::c_string(&self.lod_name).as_ptr(),
+            );
+            self.extent.write(ffi::whiteout_mdx_MdxGeoset_get_extent(h));
+            ffi::whiteout_mdx_MdxGeoset_resize_sequenceExtents(h, self.sequence_extents.len());
+            for (i, e) in self.sequence_extents.iter().enumerate() {
+                e.write(ffi::whiteout_mdx_MdxGeoset_get_sequenceExtents_at(h, i));
+            }
+            ffi::whiteout_mdx_MdxGeoset_assign_tangents(
+                h,
+                self.tangents.as_ptr() as *const _,
+                self.tangents.len(),
+            );
+            ffi::whiteout_mdx_MdxGeoset_assign_skinData(
+                h,
+                self.skin_data.as_ptr() as *const _,
+                self.skin_data.len(),
+            );
+            ffi::whiteout_mdx_MdxGeoset_resize_textureCoordinateSets(
+                h,
+                self.texture_coordinate_sets.len(),
+            );
+            for (i, e) in self.texture_coordinate_sets.iter().enumerate() {
+                ffi::whiteout_mdx_MdxGeoset_assign_textureCoordinateSets_inner(
+                    h,
+                    i,
+                    e.as_ptr() as *const _,
+                    e.len(),
+                );
+            }
+        }
+    }
+
+    /// A new native value holding `self`, for one call; free it with
+    /// [`Self::free_native`].
+    pub(crate) unsafe fn to_native(&self) -> *mut ffi::whiteout_MdxGeoset {
+        unsafe {
+            let h = ffi::whiteout_mdx_MdxGeoset_new();
+            self.write(h);
+            h
+        }
+    }
+
+    /// Frees a value made by [`Self::to_native`].
+    ///
+    /// # Safety
+    /// `h` must have come from `to_native` and not been freed.
+    pub(crate) unsafe fn free_native(h: *mut ffi::whiteout_MdxGeoset) {
+        unsafe { ffi::whiteout_mdx_MdxGeoset_delete(h) }
+    }
+
+    /// Reads a native value the library handed over, and frees it; `None`
+    /// for a null one.
+    ///
+    /// # Safety
+    /// `h` must be null or an owned, live `whiteout_MdxGeoset`.
+    pub(crate) unsafe fn from_owned(h: *mut ffi::whiteout_MdxGeoset) -> Option<Self> {
+        if h.is_null() {
+            return None;
+        }
+        unsafe {
+            let v = Self::read(h);
+            ffi::whiteout_mdx_MdxGeoset_delete(h);
+            Some(v)
+        }
+    }
+
+    /// Reads a native value the library still owns; `None` for a null one.
+    ///
+    /// # Safety
+    /// `h` must be null or a live `whiteout_MdxGeoset`.
+    pub(crate) unsafe fn from_ref(h: *mut ffi::whiteout_MdxGeoset) -> Option<Self> {
+        if h.is_null() {
+            None
+        } else {
+            unsafe { Some(Self::read(h)) }
+        }
     }
 }
 
 /// Geoset visibility and color animation
 ///
 /// Geoset animations control the visibility and color tinting of meshes.
+#[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct GeosetAnimation {
-    pub(crate) raw: core::ptr::NonNull<ffi::whiteout_MdxGeosetAnimation>,
-}
-
-impl Drop for GeosetAnimation {
-    fn drop(&mut self) {
-        // SAFETY: `raw` came from a native constructor and Drop runs once.
-        unsafe { ffi::whiteout_mdx_MdxGeosetAnimation_delete(self.raw.as_ptr()) }
-    }
-}
-
-impl GeosetAnimation {
-    /// # Safety
-    /// `raw` must be a live handle this value takes ownership of.
-    #[allow(dead_code)] // used by whichever methods return this type
-    pub(crate) unsafe fn from_raw(raw: *mut ffi::whiteout_MdxGeosetAnimation) -> Option<Self> {
-        core::ptr::NonNull::new(raw).map(|raw| GeosetAnimation { raw })
-    }
-}
-
-// SAFETY: handles are plain heap pointers with no thread affinity. `Sync`
-// is deliberately NOT implemented — the C++ types make no documented
-// guarantee about concurrent use, and claiming one we haven't verified
-// would be unsound. See `@bind thread_safe` in the plan.
-unsafe impl Send for GeosetAnimation {}
-
-impl core::fmt::Debug for GeosetAnimation {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        f.debug_struct("GeosetAnimation").finish_non_exhaustive()
-    }
-}
-
-impl GeosetAnimation {
-    /// # Panics
-    /// Panics if the native allocation fails.
-    pub fn new() -> Self {
-        // SAFETY: the native constructor returns a live handle; a null here
-        // means the library is unusable.
-        unsafe {
-            let raw = ffi::whiteout_mdx_MdxGeosetAnimation_new();
-            Self::from_raw(raw).expect("native GeosetAnimation allocation failed")
-        }
-    }
-
     /// Base alpha value
-    pub fn alpha(&self) -> f32 {
-        // SAFETY: plain scalar read through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxGeosetAnimation_get_alpha(self.raw.as_ptr()) }
-    }
-
-    pub fn set_alpha(&mut self, value: f32) {
-        // SAFETY: plain scalar write through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxGeosetAnimation_set_alpha(self.raw.as_ptr(), value) }
-    }
-
+    pub alpha: f32,
     /// Animation flags
-    pub fn flags(&self) -> SequenceFlag {
-        // SAFETY: scalar read; the discriminant is validated below.
-        unsafe { ffi::whiteout_mdx_MdxGeosetAnimation_get_flags(self.raw.as_ptr()) }
-            .try_into()
-            .expect("unknown enum discriminant from the native library")
-    }
-
-    pub fn set_flags(&mut self, value: SequenceFlag) {
-        // SAFETY: scalar write through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxGeosetAnimation_set_flags(self.raw.as_ptr(), value as i32) }
-    }
-
+    pub flags: SequenceFlag,
     /// Base color tint
-    pub fn color(&self) -> crate::math::Vector3f {
-        // SAFETY: the getter returns an interior pointer to a
-        // layout-identical POD; we copy it out immediately.
-        unsafe {
-            *(ffi::whiteout_mdx_MdxGeosetAnimation_get_color(self.raw.as_ptr())
-                as *const crate::math::Vector3f)
-        }
-    }
-
-    pub fn set_color(&mut self, value: crate::math::Vector3f) {
-        // SAFETY: as above, in the other direction.
-        unsafe {
-            ffi::whiteout_mdx_MdxGeosetAnimation_set_color(
-                self.raw.as_ptr(),
-                &value as *const crate::math::Vector3f as *const _,
-            )
-        }
-    }
-
+    pub color: crate::math::Vector3f,
     /// Target geoset index
-    pub fn geoset_id(&self) -> u32 {
-        // SAFETY: plain scalar read through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxGeosetAnimation_get_geosetId(self.raw.as_ptr()) }
-    }
-
-    pub fn set_geoset_id(&mut self, value: u32) {
-        // SAFETY: plain scalar write through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxGeosetAnimation_set_geosetId(self.raw.as_ptr(), value) }
-    }
-
+    pub geoset_id: u32,
     /// Alpha animation
-    /// Borrows the field in place — no copy, no allocation.
-    pub fn alpha_tracks(&self) -> crate::support::Ref<'_, TrackF32> {
-        // SAFETY: an interior pointer into `self`, valid for this
-        // borrow and never freed by the `Ref`.
-        unsafe {
-            crate::support::Ref::new(TrackF32 {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxGeosetAnimation_get_alphaTracks(self.raw.as_ptr()),
-                ),
-            })
-        }
-    }
-
-    pub fn alpha_tracks_mut(&mut self) -> crate::support::RefMut<'_, TrackF32> {
-        // SAFETY: as above; `&mut self` guarantees exclusivity.
-        unsafe {
-            crate::support::RefMut::new(TrackF32 {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxGeosetAnimation_get_alphaTracks(self.raw.as_ptr()),
-                ),
-            })
-        }
-    }
-
+    pub alpha_tracks: TrackF32,
     /// Color animation
-    /// Borrows the field in place — no copy, no allocation.
-    pub fn color_tracks(&self) -> crate::support::Ref<'_, TrackVector3f> {
-        // SAFETY: an interior pointer into `self`, valid for this
-        // borrow and never freed by the `Ref`.
-        unsafe {
-            crate::support::Ref::new(TrackVector3f {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxGeosetAnimation_get_colorTracks(self.raw.as_ptr()),
-                ),
-            })
-        }
-    }
-
-    pub fn color_tracks_mut(&mut self) -> crate::support::RefMut<'_, TrackVector3f> {
-        // SAFETY: as above; `&mut self` guarantees exclusivity.
-        unsafe {
-            crate::support::RefMut::new(TrackVector3f {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxGeosetAnimation_get_colorTracks(self.raw.as_ptr()),
-                ),
-            })
-        }
-    }
+    pub color_tracks: TrackVector3f,
 }
 
 impl Default for GeosetAnimation {
+    /// The C++ default, read from a new native value.
     fn default() -> Self {
-        Self::new()
+        // SAFETY: `_new` returns a live handle, freed by `from_owned`.
+        unsafe { Self::from_owned(ffi::whiteout_mdx_MdxGeosetAnimation_new()) }
+            .expect("native GeosetAnimation allocation failed")
+    }
+}
+
+impl GeosetAnimation {
+    /// The C++ default; the same as [`Default::default`].
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// `self` written into a native value and read back: the round-trip
+    /// tests.
+    #[doc(hidden)]
+    pub fn round_trip(&self) -> Self {
+        // SAFETY: a temporary made, read and freed here.
+        unsafe {
+            let h = self.to_native();
+            let v = Self::read(h);
+            Self::free_native(h);
+            v
+        }
+    }
+}
+
+#[allow(dead_code, unused_unsafe, clippy::needless_borrow)]
+impl GeosetAnimation {
+    /// The value of the native `h`, which stays the caller's.
+    ///
+    /// # Safety
+    /// `h` must be a live `whiteout_MdxGeosetAnimation`.
+    pub(crate) unsafe fn read(h: *mut ffi::whiteout_MdxGeosetAnimation) -> Self {
+        unsafe {
+            GeosetAnimation {
+                alpha: ffi::whiteout_mdx_MdxGeosetAnimation_get_alpha(h),
+                flags: SequenceFlag(ffi::whiteout_mdx_MdxGeosetAnimation_get_flags(h)),
+                color: *ffi::whiteout_mdx_MdxGeosetAnimation_get_color(h),
+                geoset_id: ffi::whiteout_mdx_MdxGeosetAnimation_get_geosetId(h),
+                alpha_tracks: TrackF32::read(ffi::whiteout_mdx_MdxGeosetAnimation_get_alphaTracks(
+                    h,
+                )),
+                color_tracks: TrackVector3f::read(
+                    ffi::whiteout_mdx_MdxGeosetAnimation_get_colorTracks(h),
+                ),
+            }
+        }
+    }
+
+    /// Writes every field into the native `h`.
+    ///
+    /// # Safety
+    /// `h` must be a live `whiteout_MdxGeosetAnimation`.
+    pub(crate) unsafe fn write(&self, h: *mut ffi::whiteout_MdxGeosetAnimation) {
+        unsafe {
+            ffi::whiteout_mdx_MdxGeosetAnimation_set_alpha(h, self.alpha);
+            ffi::whiteout_mdx_MdxGeosetAnimation_set_flags(h, self.flags.0);
+            ffi::whiteout_mdx_MdxGeosetAnimation_set_color(h, &self.color);
+            ffi::whiteout_mdx_MdxGeosetAnimation_set_geosetId(h, self.geoset_id);
+            self.alpha_tracks
+                .write(ffi::whiteout_mdx_MdxGeosetAnimation_get_alphaTracks(h));
+            self.color_tracks
+                .write(ffi::whiteout_mdx_MdxGeosetAnimation_get_colorTracks(h));
+        }
+    }
+
+    /// A new native value holding `self`, for one call; free it with
+    /// [`Self::free_native`].
+    pub(crate) unsafe fn to_native(&self) -> *mut ffi::whiteout_MdxGeosetAnimation {
+        unsafe {
+            let h = ffi::whiteout_mdx_MdxGeosetAnimation_new();
+            self.write(h);
+            h
+        }
+    }
+
+    /// Frees a value made by [`Self::to_native`].
+    ///
+    /// # Safety
+    /// `h` must have come from `to_native` and not been freed.
+    pub(crate) unsafe fn free_native(h: *mut ffi::whiteout_MdxGeosetAnimation) {
+        unsafe { ffi::whiteout_mdx_MdxGeosetAnimation_delete(h) }
+    }
+
+    /// Reads a native value the library handed over, and frees it; `None`
+    /// for a null one.
+    ///
+    /// # Safety
+    /// `h` must be null or an owned, live `whiteout_MdxGeosetAnimation`.
+    pub(crate) unsafe fn from_owned(h: *mut ffi::whiteout_MdxGeosetAnimation) -> Option<Self> {
+        if h.is_null() {
+            return None;
+        }
+        unsafe {
+            let v = Self::read(h);
+            ffi::whiteout_mdx_MdxGeosetAnimation_delete(h);
+            Some(v)
+        }
+    }
+
+    /// Reads a native value the library still owns; `None` for a null one.
+    ///
+    /// # Safety
+    /// `h` must be null or a live `whiteout_MdxGeosetAnimation`.
+    pub(crate) unsafe fn from_ref(h: *mut ffi::whiteout_MdxGeosetAnimation) -> Option<Self> {
+        if h.is_null() {
+            None
+        } else {
+            unsafe { Some(Self::read(h)) }
+        }
     }
 }
 
 /// Skeleton bone for skinned animation
 ///
 /// Bones  form the skeleton that deforms mesh geometry. Each bone is a node in the hierarchy and can affect one or more geosets.
+#[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct Bone {
-    pub(crate) raw: core::ptr::NonNull<ffi::whiteout_MdxBone>,
-}
-
-impl Drop for Bone {
-    fn drop(&mut self) {
-        // SAFETY: `raw` came from a native constructor and Drop runs once.
-        unsafe { ffi::whiteout_mdx_MdxBone_delete(self.raw.as_ptr()) }
-    }
-}
-
-impl Bone {
-    /// # Safety
-    /// `raw` must be a live handle this value takes ownership of.
-    #[allow(dead_code)] // used by whichever methods return this type
-    pub(crate) unsafe fn from_raw(raw: *mut ffi::whiteout_MdxBone) -> Option<Self> {
-        core::ptr::NonNull::new(raw).map(|raw| Bone { raw })
-    }
-}
-
-// SAFETY: handles are plain heap pointers with no thread affinity. `Sync`
-// is deliberately NOT implemented — the C++ types make no documented
-// guarantee about concurrent use, and claiming one we haven't verified
-// would be unsound. See `@bind thread_safe` in the plan.
-unsafe impl Send for Bone {}
-
-impl core::fmt::Debug for Bone {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        f.debug_struct("Bone").finish_non_exhaustive()
-    }
-}
-
-impl Bone {
-    /// # Panics
-    /// Panics if the native allocation fails.
-    pub fn new() -> Self {
-        // SAFETY: the native constructor returns a live handle; a null here
-        // means the library is unusable.
-        unsafe {
-            let raw = ffi::whiteout_mdx_MdxBone_new();
-            Self::from_raw(raw).expect("native Bone allocation failed")
-        }
-    }
-
     /// Base node data with transform
-    /// Borrows the field in place — no copy, no allocation.
-    pub fn node(&self) -> crate::support::Ref<'_, Node> {
-        // SAFETY: an interior pointer into `self`, valid for this
-        // borrow and never freed by the `Ref`.
-        unsafe {
-            crate::support::Ref::new(Node {
-                raw: core::ptr::NonNull::new_unchecked(ffi::whiteout_mdx_MdxBone_get_node(
-                    self.raw.as_ptr(),
-                )),
-            })
-        }
-    }
-
-    pub fn node_mut(&mut self) -> crate::support::RefMut<'_, Node> {
-        // SAFETY: as above; `&mut self` guarantees exclusivity.
-        unsafe {
-            crate::support::RefMut::new(Node {
-                raw: core::ptr::NonNull::new_unchecked(ffi::whiteout_mdx_MdxBone_get_node(
-                    self.raw.as_ptr(),
-                )),
-            })
-        }
-    }
-
+    pub node: Node,
     /// Geoset this bone affects
-    pub fn geoset_id(&self) -> u32 {
-        // SAFETY: plain scalar read through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxBone_get_geosetId(self.raw.as_ptr()) }
-    }
-
-    pub fn set_geoset_id(&mut self, value: u32) {
-        // SAFETY: plain scalar write through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxBone_set_geosetId(self.raw.as_ptr(), value) }
-    }
-
+    pub geoset_id: u32,
     /// Geoset animation index
-    pub fn geoset_animation_id(&self) -> u32 {
-        // SAFETY: plain scalar read through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxBone_get_geosetAnimationId(self.raw.as_ptr()) }
-    }
-
-    pub fn set_geoset_animation_id(&mut self, value: u32) {
-        // SAFETY: plain scalar write through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxBone_set_geosetAnimationId(self.raw.as_ptr(), value) }
-    }
+    pub geoset_animation_id: u32,
 }
 
 impl Default for Bone {
+    /// The C++ default, read from a new native value.
     fn default() -> Self {
-        Self::new()
+        // SAFETY: `_new` returns a live handle, freed by `from_owned`.
+        unsafe { Self::from_owned(ffi::whiteout_mdx_MdxBone_new()) }
+            .expect("native Bone allocation failed")
+    }
+}
+
+impl Bone {
+    /// The C++ default; the same as [`Default::default`].
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// `self` written into a native value and read back: the round-trip
+    /// tests.
+    #[doc(hidden)]
+    pub fn round_trip(&self) -> Self {
+        // SAFETY: a temporary made, read and freed here.
+        unsafe {
+            let h = self.to_native();
+            let v = Self::read(h);
+            Self::free_native(h);
+            v
+        }
+    }
+}
+
+#[allow(dead_code, unused_unsafe, clippy::needless_borrow)]
+impl Bone {
+    /// The value of the native `h`, which stays the caller's.
+    ///
+    /// # Safety
+    /// `h` must be a live `whiteout_MdxBone`.
+    pub(crate) unsafe fn read(h: *mut ffi::whiteout_MdxBone) -> Self {
+        unsafe {
+            Bone {
+                node: Node::read(ffi::whiteout_mdx_MdxBone_get_node(h)),
+                geoset_id: ffi::whiteout_mdx_MdxBone_get_geosetId(h),
+                geoset_animation_id: ffi::whiteout_mdx_MdxBone_get_geosetAnimationId(h),
+            }
+        }
+    }
+
+    /// Writes every field into the native `h`.
+    ///
+    /// # Safety
+    /// `h` must be a live `whiteout_MdxBone`.
+    pub(crate) unsafe fn write(&self, h: *mut ffi::whiteout_MdxBone) {
+        unsafe {
+            self.node.write(ffi::whiteout_mdx_MdxBone_get_node(h));
+            ffi::whiteout_mdx_MdxBone_set_geosetId(h, self.geoset_id);
+            ffi::whiteout_mdx_MdxBone_set_geosetAnimationId(h, self.geoset_animation_id);
+        }
+    }
+
+    /// A new native value holding `self`, for one call; free it with
+    /// [`Self::free_native`].
+    pub(crate) unsafe fn to_native(&self) -> *mut ffi::whiteout_MdxBone {
+        unsafe {
+            let h = ffi::whiteout_mdx_MdxBone_new();
+            self.write(h);
+            h
+        }
+    }
+
+    /// Frees a value made by [`Self::to_native`].
+    ///
+    /// # Safety
+    /// `h` must have come from `to_native` and not been freed.
+    pub(crate) unsafe fn free_native(h: *mut ffi::whiteout_MdxBone) {
+        unsafe { ffi::whiteout_mdx_MdxBone_delete(h) }
+    }
+
+    /// Reads a native value the library handed over, and frees it; `None`
+    /// for a null one.
+    ///
+    /// # Safety
+    /// `h` must be null or an owned, live `whiteout_MdxBone`.
+    pub(crate) unsafe fn from_owned(h: *mut ffi::whiteout_MdxBone) -> Option<Self> {
+        if h.is_null() {
+            return None;
+        }
+        unsafe {
+            let v = Self::read(h);
+            ffi::whiteout_mdx_MdxBone_delete(h);
+            Some(v)
+        }
+    }
+
+    /// Reads a native value the library still owns; `None` for a null one.
+    ///
+    /// # Safety
+    /// `h` must be null or a live `whiteout_MdxBone`.
+    pub(crate) unsafe fn from_ref(h: *mut ffi::whiteout_MdxBone) -> Option<Self> {
+        if h.is_null() {
+            None
+        } else {
+            unsafe { Some(Self::read(h)) }
+        }
     }
 }
 
 /// Light source
 ///
 /// Lights can be attached to bones to move with animations. They affect how the model is rendered in the game engine.
+#[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct Light {
-    pub(crate) raw: core::ptr::NonNull<ffi::whiteout_MdxLight>,
-}
-
-impl Drop for Light {
-    fn drop(&mut self) {
-        // SAFETY: `raw` came from a native constructor and Drop runs once.
-        unsafe { ffi::whiteout_mdx_MdxLight_delete(self.raw.as_ptr()) }
-    }
-}
-
-impl Light {
-    /// # Safety
-    /// `raw` must be a live handle this value takes ownership of.
-    #[allow(dead_code)] // used by whichever methods return this type
-    pub(crate) unsafe fn from_raw(raw: *mut ffi::whiteout_MdxLight) -> Option<Self> {
-        core::ptr::NonNull::new(raw).map(|raw| Light { raw })
-    }
-}
-
-// SAFETY: handles are plain heap pointers with no thread affinity. `Sync`
-// is deliberately NOT implemented — the C++ types make no documented
-// guarantee about concurrent use, and claiming one we haven't verified
-// would be unsound. See `@bind thread_safe` in the plan.
-unsafe impl Send for Light {}
-
-impl core::fmt::Debug for Light {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        f.debug_struct("Light").finish_non_exhaustive()
-    }
-}
-
-impl Light {
-    /// # Panics
-    /// Panics if the native allocation fails.
-    pub fn new() -> Self {
-        // SAFETY: the native constructor returns a live handle; a null here
-        // means the library is unusable.
-        unsafe {
-            let raw = ffi::whiteout_mdx_MdxLight_new();
-            Self::from_raw(raw).expect("native Light allocation failed")
-        }
-    }
-
     /// Base node data
-    /// Borrows the field in place — no copy, no allocation.
-    pub fn node(&self) -> crate::support::Ref<'_, Node> {
-        // SAFETY: an interior pointer into `self`, valid for this
-        // borrow and never freed by the `Ref`.
-        unsafe {
-            crate::support::Ref::new(Node {
-                raw: core::ptr::NonNull::new_unchecked(ffi::whiteout_mdx_MdxLight_get_node(
-                    self.raw.as_ptr(),
-                )),
-            })
-        }
-    }
-
-    pub fn node_mut(&mut self) -> crate::support::RefMut<'_, Node> {
-        // SAFETY: as above; `&mut self` guarantees exclusivity.
-        unsafe {
-            crate::support::RefMut::new(Node {
-                raw: core::ptr::NonNull::new_unchecked(ffi::whiteout_mdx_MdxLight_get_node(
-                    self.raw.as_ptr(),
-                )),
-            })
-        }
-    }
-
+    pub node: Node,
     /// Type of light
-    pub fn type_(&self) -> LightType {
-        // SAFETY: scalar read; the discriminant is validated below.
-        unsafe { ffi::whiteout_mdx_MdxLight_get_type(self.raw.as_ptr()) }
-            .try_into()
-            .expect("unknown enum discriminant from the native library")
-    }
-
-    pub fn set_type_(&mut self, value: LightType) {
-        // SAFETY: scalar write through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxLight_set_type(self.raw.as_ptr(), value as i32) }
-    }
-
+    pub type_: LightType,
     /// Distance where attenuation begins
-    pub fn attenuation_start(&self) -> f32 {
-        // SAFETY: plain scalar read through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxLight_get_attenuationStart(self.raw.as_ptr()) }
-    }
-
-    pub fn set_attenuation_start(&mut self, value: f32) {
-        // SAFETY: plain scalar write through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxLight_set_attenuationStart(self.raw.as_ptr(), value) }
-    }
-
+    pub attenuation_start: f32,
     /// Distance where light reaches zero
-    pub fn attenuation_end(&self) -> f32 {
-        // SAFETY: plain scalar read through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxLight_get_attenuationEnd(self.raw.as_ptr()) }
-    }
-
-    pub fn set_attenuation_end(&mut self, value: f32) {
-        // SAFETY: plain scalar write through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxLight_set_attenuationEnd(self.raw.as_ptr(), value) }
-    }
-
+    pub attenuation_end: f32,
     /// Light color (RGB)
-    pub fn color(&self) -> crate::math::Vector3f {
-        // SAFETY: the getter returns an interior pointer to a
-        // layout-identical POD; we copy it out immediately.
-        unsafe {
-            *(ffi::whiteout_mdx_MdxLight_get_color(self.raw.as_ptr())
-                as *const crate::math::Vector3f)
-        }
-    }
-
-    pub fn set_color(&mut self, value: crate::math::Vector3f) {
-        // SAFETY: as above, in the other direction.
-        unsafe {
-            ffi::whiteout_mdx_MdxLight_set_color(
-                self.raw.as_ptr(),
-                &value as *const crate::math::Vector3f as *const _,
-            )
-        }
-    }
-
+    pub color: crate::math::Vector3f,
     /// Light intensity
-    pub fn intensity(&self) -> f32 {
-        // SAFETY: plain scalar read through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxLight_get_intensity(self.raw.as_ptr()) }
-    }
-
-    pub fn set_intensity(&mut self, value: f32) {
-        // SAFETY: plain scalar write through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxLight_set_intensity(self.raw.as_ptr(), value) }
-    }
-
+    pub intensity: f32,
     /// Ambient light color
-    pub fn ambient_color(&self) -> crate::math::Vector3f {
-        // SAFETY: the getter returns an interior pointer to a
-        // layout-identical POD; we copy it out immediately.
-        unsafe {
-            *(ffi::whiteout_mdx_MdxLight_get_ambientColor(self.raw.as_ptr())
-                as *const crate::math::Vector3f)
-        }
-    }
-
-    pub fn set_ambient_color(&mut self, value: crate::math::Vector3f) {
-        // SAFETY: as above, in the other direction.
-        unsafe {
-            ffi::whiteout_mdx_MdxLight_set_ambientColor(
-                self.raw.as_ptr(),
-                &value as *const crate::math::Vector3f as *const _,
-            )
-        }
-    }
-
+    pub ambient_color: crate::math::Vector3f,
     /// Ambient intensity
-    pub fn ambient_intensity(&self) -> f32 {
-        // SAFETY: plain scalar read through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxLight_get_ambientIntensity(self.raw.as_ptr()) }
-    }
-
-    pub fn set_ambient_intensity(&mut self, value: f32) {
-        // SAFETY: plain scalar write through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxLight_set_ambientIntensity(self.raw.as_ptr(), value) }
-    }
-
+    pub ambient_intensity: f32,
     /// Shadow darkness (Reforged)
-    pub fn shadow_intensity(&self) -> f32 {
-        // SAFETY: plain scalar read through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxLight_get_shadowIntensity(self.raw.as_ptr()) }
-    }
-
-    pub fn set_shadow_intensity(&mut self, value: f32) {
-        // SAFETY: plain scalar write through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxLight_set_shadowIntensity(self.raw.as_ptr(), value) }
-    }
-
+    pub shadow_intensity: f32,
     /// v1300+, stored as a u32 on disk
-    pub fn shadow_casting(&self) -> bool {
-        // SAFETY: plain scalar read through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxLight_get_shadowCasting(self.raw.as_ptr()) != 0 }
-    }
-
-    pub fn set_shadow_casting(&mut self, value: bool) {
-        // SAFETY: plain scalar write through a live handle.
-        unsafe {
-            ffi::whiteout_mdx_MdxLight_set_shadowCasting(
-                self.raw.as_ptr(),
-                if value { 1 } else { 0 },
-            )
-        }
-    }
-
+    pub shadow_casting: bool,
     /// v1300+
-    pub fn shadow_casting_start(&self) -> f32 {
-        // SAFETY: plain scalar read through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxLight_get_shadowCastingStart(self.raw.as_ptr()) }
-    }
-
-    pub fn set_shadow_casting_start(&mut self, value: f32) {
-        // SAFETY: plain scalar write through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxLight_set_shadowCastingStart(self.raw.as_ptr(), value) }
-    }
-
+    pub shadow_casting_start: f32,
     /// v1300+
-    pub fn shadow_casting_end(&self) -> f32 {
-        // SAFETY: plain scalar read through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxLight_get_shadowCastingEnd(self.raw.as_ptr()) }
-    }
-
-    pub fn set_shadow_casting_end(&mut self, value: f32) {
-        // SAFETY: plain scalar write through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxLight_set_shadowCastingEnd(self.raw.as_ptr(), value) }
-    }
-
+    pub shadow_casting_end: f32,
     /// v1600+
-    pub fn quadratic_falloff(&self) -> f32 {
-        // SAFETY: plain scalar read through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxLight_get_quadraticFalloff(self.raw.as_ptr()) }
-    }
-
-    pub fn set_quadratic_falloff(&mut self, value: f32) {
-        // SAFETY: plain scalar write through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxLight_set_quadraticFalloff(self.raw.as_ptr(), value) }
-    }
-
+    pub quadratic_falloff: f32,
     /// v1600+
-    pub fn linear_falloff(&self) -> f32 {
-        // SAFETY: plain scalar read through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxLight_get_linearFalloff(self.raw.as_ptr()) }
-    }
-
-    pub fn set_linear_falloff(&mut self, value: f32) {
-        // SAFETY: plain scalar write through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxLight_set_linearFalloff(self.raw.as_ptr(), value) }
-    }
-
+    pub linear_falloff: f32,
     /// v1600+
-    pub fn damping(&self) -> f32 {
-        // SAFETY: plain scalar read through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxLight_get_damping(self.raw.as_ptr()) }
-    }
-
-    pub fn set_damping(&mut self, value: f32) {
-        // SAFETY: plain scalar write through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxLight_set_damping(self.raw.as_ptr(), value) }
-    }
-
+    pub damping: f32,
     /// Attenuation start animation
-    /// Borrows the field in place — no copy, no allocation.
-    pub fn attenuation_start_tracks(&self) -> crate::support::Ref<'_, TrackF32> {
-        // SAFETY: an interior pointer into `self`, valid for this
-        // borrow and never freed by the `Ref`.
-        unsafe {
-            crate::support::Ref::new(TrackF32 {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxLight_get_attenuationStartTracks(self.raw.as_ptr()),
-                ),
-            })
-        }
-    }
-
-    pub fn attenuation_start_tracks_mut(&mut self) -> crate::support::RefMut<'_, TrackF32> {
-        // SAFETY: as above; `&mut self` guarantees exclusivity.
-        unsafe {
-            crate::support::RefMut::new(TrackF32 {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxLight_get_attenuationStartTracks(self.raw.as_ptr()),
-                ),
-            })
-        }
-    }
-
+    pub attenuation_start_tracks: TrackF32,
     /// Attenuation end animation
-    /// Borrows the field in place — no copy, no allocation.
-    pub fn attenuation_end_tracks(&self) -> crate::support::Ref<'_, TrackF32> {
-        // SAFETY: an interior pointer into `self`, valid for this
-        // borrow and never freed by the `Ref`.
-        unsafe {
-            crate::support::Ref::new(TrackF32 {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxLight_get_attenuationEndTracks(self.raw.as_ptr()),
-                ),
-            })
-        }
-    }
-
-    pub fn attenuation_end_tracks_mut(&mut self) -> crate::support::RefMut<'_, TrackF32> {
-        // SAFETY: as above; `&mut self` guarantees exclusivity.
-        unsafe {
-            crate::support::RefMut::new(TrackF32 {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxLight_get_attenuationEndTracks(self.raw.as_ptr()),
-                ),
-            })
-        }
-    }
-
+    pub attenuation_end_tracks: TrackF32,
     /// Color animation
-    /// Borrows the field in place — no copy, no allocation.
-    pub fn color_tracks(&self) -> crate::support::Ref<'_, TrackVector3f> {
-        // SAFETY: an interior pointer into `self`, valid for this
-        // borrow and never freed by the `Ref`.
-        unsafe {
-            crate::support::Ref::new(TrackVector3f {
-                raw: core::ptr::NonNull::new_unchecked(ffi::whiteout_mdx_MdxLight_get_colorTracks(
-                    self.raw.as_ptr(),
-                )),
-            })
-        }
-    }
-
-    pub fn color_tracks_mut(&mut self) -> crate::support::RefMut<'_, TrackVector3f> {
-        // SAFETY: as above; `&mut self` guarantees exclusivity.
-        unsafe {
-            crate::support::RefMut::new(TrackVector3f {
-                raw: core::ptr::NonNull::new_unchecked(ffi::whiteout_mdx_MdxLight_get_colorTracks(
-                    self.raw.as_ptr(),
-                )),
-            })
-        }
-    }
-
+    pub color_tracks: TrackVector3f,
     /// Intensity animation
-    /// Borrows the field in place — no copy, no allocation.
-    pub fn intensity_tracks(&self) -> crate::support::Ref<'_, TrackF32> {
-        // SAFETY: an interior pointer into `self`, valid for this
-        // borrow and never freed by the `Ref`.
-        unsafe {
-            crate::support::Ref::new(TrackF32 {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxLight_get_intensityTracks(self.raw.as_ptr()),
-                ),
-            })
-        }
-    }
-
-    pub fn intensity_tracks_mut(&mut self) -> crate::support::RefMut<'_, TrackF32> {
-        // SAFETY: as above; `&mut self` guarantees exclusivity.
-        unsafe {
-            crate::support::RefMut::new(TrackF32 {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxLight_get_intensityTracks(self.raw.as_ptr()),
-                ),
-            })
-        }
-    }
-
+    pub intensity_tracks: TrackF32,
     /// Ambient intensity animation
-    /// Borrows the field in place — no copy, no allocation.
-    pub fn ambient_intensity_tracks(&self) -> crate::support::Ref<'_, TrackF32> {
-        // SAFETY: an interior pointer into `self`, valid for this
-        // borrow and never freed by the `Ref`.
-        unsafe {
-            crate::support::Ref::new(TrackF32 {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxLight_get_ambientIntensityTracks(self.raw.as_ptr()),
-                ),
-            })
-        }
-    }
-
-    pub fn ambient_intensity_tracks_mut(&mut self) -> crate::support::RefMut<'_, TrackF32> {
-        // SAFETY: as above; `&mut self` guarantees exclusivity.
-        unsafe {
-            crate::support::RefMut::new(TrackF32 {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxLight_get_ambientIntensityTracks(self.raw.as_ptr()),
-                ),
-            })
-        }
-    }
-
+    pub ambient_intensity_tracks: TrackF32,
     /// Ambient color animation
-    /// Borrows the field in place — no copy, no allocation.
-    pub fn ambient_color_tracks(&self) -> crate::support::Ref<'_, TrackVector3f> {
-        // SAFETY: an interior pointer into `self`, valid for this
-        // borrow and never freed by the `Ref`.
-        unsafe {
-            crate::support::Ref::new(TrackVector3f {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxLight_get_ambientColorTracks(self.raw.as_ptr()),
-                ),
-            })
-        }
-    }
-
-    pub fn ambient_color_tracks_mut(&mut self) -> crate::support::RefMut<'_, TrackVector3f> {
-        // SAFETY: as above; `&mut self` guarantees exclusivity.
-        unsafe {
-            crate::support::RefMut::new(TrackVector3f {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxLight_get_ambientColorTracks(self.raw.as_ptr()),
-                ),
-            })
-        }
-    }
-
+    pub ambient_color_tracks: TrackVector3f,
     /// Visibility animation
-    /// Borrows the field in place — no copy, no allocation.
-    pub fn visibility_tracks(&self) -> crate::support::Ref<'_, TrackF32> {
-        // SAFETY: an interior pointer into `self`, valid for this
-        // borrow and never freed by the `Ref`.
-        unsafe {
-            crate::support::Ref::new(TrackF32 {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxLight_get_visibilityTracks(self.raw.as_ptr()),
-                ),
-            })
-        }
-    }
-
-    pub fn visibility_tracks_mut(&mut self) -> crate::support::RefMut<'_, TrackF32> {
-        // SAFETY: as above; `&mut self` guarantees exclusivity.
-        unsafe {
-            crate::support::RefMut::new(TrackF32 {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxLight_get_visibilityTracks(self.raw.as_ptr()),
-                ),
-            })
-        }
-    }
-
+    pub visibility_tracks: TrackF32,
     /// Shadow intensity animation (Reforged)
-    /// Borrows the field in place — no copy, no allocation.
-    pub fn shadow_intensity_tracks(&self) -> crate::support::Ref<'_, TrackF32> {
-        // SAFETY: an interior pointer into `self`, valid for this
-        // borrow and never freed by the `Ref`.
-        unsafe {
-            crate::support::Ref::new(TrackF32 {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxLight_get_shadowIntensityTracks(self.raw.as_ptr()),
-                ),
-            })
-        }
-    }
-
-    pub fn shadow_intensity_tracks_mut(&mut self) -> crate::support::RefMut<'_, TrackF32> {
-        // SAFETY: as above; `&mut self` guarantees exclusivity.
-        unsafe {
-            crate::support::RefMut::new(TrackF32 {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxLight_get_shadowIntensityTracks(self.raw.as_ptr()),
-                ),
-            })
-        }
-    }
-
+    pub shadow_intensity_tracks: TrackF32,
     /// KLSS, v1300+
-    /// Borrows the field in place — no copy, no allocation.
-    pub fn shadow_casting_start_tracks(&self) -> crate::support::Ref<'_, TrackF32> {
-        // SAFETY: an interior pointer into `self`, valid for this
-        // borrow and never freed by the `Ref`.
-        unsafe {
-            crate::support::Ref::new(TrackF32 {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxLight_get_shadowCastingStartTracks(self.raw.as_ptr()),
-                ),
-            })
-        }
-    }
-
-    pub fn shadow_casting_start_tracks_mut(&mut self) -> crate::support::RefMut<'_, TrackF32> {
-        // SAFETY: as above; `&mut self` guarantees exclusivity.
-        unsafe {
-            crate::support::RefMut::new(TrackF32 {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxLight_get_shadowCastingStartTracks(self.raw.as_ptr()),
-                ),
-            })
-        }
-    }
-
+    pub shadow_casting_start_tracks: TrackF32,
     /// KLSE, v1300+
-    /// Borrows the field in place — no copy, no allocation.
-    pub fn shadow_casting_end_tracks(&self) -> crate::support::Ref<'_, TrackF32> {
-        // SAFETY: an interior pointer into `self`, valid for this
-        // borrow and never freed by the `Ref`.
-        unsafe {
-            crate::support::Ref::new(TrackF32 {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxLight_get_shadowCastingEndTracks(self.raw.as_ptr()),
-                ),
-            })
-        }
-    }
-
-    pub fn shadow_casting_end_tracks_mut(&mut self) -> crate::support::RefMut<'_, TrackF32> {
-        // SAFETY: as above; `&mut self` guarantees exclusivity.
-        unsafe {
-            crate::support::RefMut::new(TrackF32 {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxLight_get_shadowCastingEndTracks(self.raw.as_ptr()),
-                ),
-            })
-        }
-    }
-
+    pub shadow_casting_end_tracks: TrackF32,
     /// KLQF, v1600+
-    /// Borrows the field in place — no copy, no allocation.
-    pub fn quadratic_falloff_tracks(&self) -> crate::support::Ref<'_, TrackF32> {
-        // SAFETY: an interior pointer into `self`, valid for this
-        // borrow and never freed by the `Ref`.
-        unsafe {
-            crate::support::Ref::new(TrackF32 {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxLight_get_quadraticFalloffTracks(self.raw.as_ptr()),
-                ),
-            })
-        }
-    }
-
-    pub fn quadratic_falloff_tracks_mut(&mut self) -> crate::support::RefMut<'_, TrackF32> {
-        // SAFETY: as above; `&mut self` guarantees exclusivity.
-        unsafe {
-            crate::support::RefMut::new(TrackF32 {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxLight_get_quadraticFalloffTracks(self.raw.as_ptr()),
-                ),
-            })
-        }
-    }
-
+    pub quadratic_falloff_tracks: TrackF32,
     /// KLLF, v1600+
-    /// Borrows the field in place — no copy, no allocation.
-    pub fn linear_falloff_tracks(&self) -> crate::support::Ref<'_, TrackF32> {
-        // SAFETY: an interior pointer into `self`, valid for this
-        // borrow and never freed by the `Ref`.
-        unsafe {
-            crate::support::Ref::new(TrackF32 {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxLight_get_linearFalloffTracks(self.raw.as_ptr()),
-                ),
-            })
-        }
-    }
-
-    pub fn linear_falloff_tracks_mut(&mut self) -> crate::support::RefMut<'_, TrackF32> {
-        // SAFETY: as above; `&mut self` guarantees exclusivity.
-        unsafe {
-            crate::support::RefMut::new(TrackF32 {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxLight_get_linearFalloffTracks(self.raw.as_ptr()),
-                ),
-            })
-        }
-    }
-
+    pub linear_falloff_tracks: TrackF32,
     /// KLDA, v1600+
-    /// Borrows the field in place — no copy, no allocation.
-    pub fn damping_tracks(&self) -> crate::support::Ref<'_, TrackF32> {
-        // SAFETY: an interior pointer into `self`, valid for this
-        // borrow and never freed by the `Ref`.
-        unsafe {
-            crate::support::Ref::new(TrackF32 {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxLight_get_dampingTracks(self.raw.as_ptr()),
-                ),
-            })
-        }
-    }
-
-    pub fn damping_tracks_mut(&mut self) -> crate::support::RefMut<'_, TrackF32> {
-        // SAFETY: as above; `&mut self` guarantees exclusivity.
-        unsafe {
-            crate::support::RefMut::new(TrackF32 {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxLight_get_dampingTracks(self.raw.as_ptr()),
-                ),
-            })
-        }
-    }
+    pub damping_tracks: TrackF32,
 }
 
 impl Default for Light {
+    /// The C++ default, read from a new native value.
     fn default() -> Self {
-        Self::new()
+        // SAFETY: `_new` returns a live handle, freed by `from_owned`.
+        unsafe { Self::from_owned(ffi::whiteout_mdx_MdxLight_new()) }
+            .expect("native Light allocation failed")
+    }
+}
+
+impl Light {
+    /// The C++ default; the same as [`Default::default`].
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// `self` written into a native value and read back: the round-trip
+    /// tests.
+    #[doc(hidden)]
+    pub fn round_trip(&self) -> Self {
+        // SAFETY: a temporary made, read and freed here.
+        unsafe {
+            let h = self.to_native();
+            let v = Self::read(h);
+            Self::free_native(h);
+            v
+        }
+    }
+}
+
+#[allow(dead_code, unused_unsafe, clippy::needless_borrow)]
+impl Light {
+    /// The value of the native `h`, which stays the caller's.
+    ///
+    /// # Safety
+    /// `h` must be a live `whiteout_MdxLight`.
+    pub(crate) unsafe fn read(h: *mut ffi::whiteout_MdxLight) -> Self {
+        unsafe {
+            Light {
+                node: Node::read(ffi::whiteout_mdx_MdxLight_get_node(h)),
+                type_: LightType(ffi::whiteout_mdx_MdxLight_get_type(h)),
+                attenuation_start: ffi::whiteout_mdx_MdxLight_get_attenuationStart(h),
+                attenuation_end: ffi::whiteout_mdx_MdxLight_get_attenuationEnd(h),
+                color: *ffi::whiteout_mdx_MdxLight_get_color(h),
+                intensity: ffi::whiteout_mdx_MdxLight_get_intensity(h),
+                ambient_color: *ffi::whiteout_mdx_MdxLight_get_ambientColor(h),
+                ambient_intensity: ffi::whiteout_mdx_MdxLight_get_ambientIntensity(h),
+                shadow_intensity: ffi::whiteout_mdx_MdxLight_get_shadowIntensity(h),
+                shadow_casting: ffi::whiteout_mdx_MdxLight_get_shadowCasting(h) != 0,
+                shadow_casting_start: ffi::whiteout_mdx_MdxLight_get_shadowCastingStart(h),
+                shadow_casting_end: ffi::whiteout_mdx_MdxLight_get_shadowCastingEnd(h),
+                quadratic_falloff: ffi::whiteout_mdx_MdxLight_get_quadraticFalloff(h),
+                linear_falloff: ffi::whiteout_mdx_MdxLight_get_linearFalloff(h),
+                damping: ffi::whiteout_mdx_MdxLight_get_damping(h),
+                attenuation_start_tracks: TrackF32::read(
+                    ffi::whiteout_mdx_MdxLight_get_attenuationStartTracks(h),
+                ),
+                attenuation_end_tracks: TrackF32::read(
+                    ffi::whiteout_mdx_MdxLight_get_attenuationEndTracks(h),
+                ),
+                color_tracks: TrackVector3f::read(ffi::whiteout_mdx_MdxLight_get_colorTracks(h)),
+                intensity_tracks: TrackF32::read(ffi::whiteout_mdx_MdxLight_get_intensityTracks(h)),
+                ambient_intensity_tracks: TrackF32::read(
+                    ffi::whiteout_mdx_MdxLight_get_ambientIntensityTracks(h),
+                ),
+                ambient_color_tracks: TrackVector3f::read(
+                    ffi::whiteout_mdx_MdxLight_get_ambientColorTracks(h),
+                ),
+                visibility_tracks: TrackF32::read(ffi::whiteout_mdx_MdxLight_get_visibilityTracks(
+                    h,
+                )),
+                shadow_intensity_tracks: TrackF32::read(
+                    ffi::whiteout_mdx_MdxLight_get_shadowIntensityTracks(h),
+                ),
+                shadow_casting_start_tracks: TrackF32::read(
+                    ffi::whiteout_mdx_MdxLight_get_shadowCastingStartTracks(h),
+                ),
+                shadow_casting_end_tracks: TrackF32::read(
+                    ffi::whiteout_mdx_MdxLight_get_shadowCastingEndTracks(h),
+                ),
+                quadratic_falloff_tracks: TrackF32::read(
+                    ffi::whiteout_mdx_MdxLight_get_quadraticFalloffTracks(h),
+                ),
+                linear_falloff_tracks: TrackF32::read(
+                    ffi::whiteout_mdx_MdxLight_get_linearFalloffTracks(h),
+                ),
+                damping_tracks: TrackF32::read(ffi::whiteout_mdx_MdxLight_get_dampingTracks(h)),
+            }
+        }
+    }
+
+    /// Writes every field into the native `h`.
+    ///
+    /// # Safety
+    /// `h` must be a live `whiteout_MdxLight`.
+    pub(crate) unsafe fn write(&self, h: *mut ffi::whiteout_MdxLight) {
+        unsafe {
+            self.node.write(ffi::whiteout_mdx_MdxLight_get_node(h));
+            ffi::whiteout_mdx_MdxLight_set_type(h, self.type_.0);
+            ffi::whiteout_mdx_MdxLight_set_attenuationStart(h, self.attenuation_start);
+            ffi::whiteout_mdx_MdxLight_set_attenuationEnd(h, self.attenuation_end);
+            ffi::whiteout_mdx_MdxLight_set_color(h, &self.color);
+            ffi::whiteout_mdx_MdxLight_set_intensity(h, self.intensity);
+            ffi::whiteout_mdx_MdxLight_set_ambientColor(h, &self.ambient_color);
+            ffi::whiteout_mdx_MdxLight_set_ambientIntensity(h, self.ambient_intensity);
+            ffi::whiteout_mdx_MdxLight_set_shadowIntensity(h, self.shadow_intensity);
+            ffi::whiteout_mdx_MdxLight_set_shadowCasting(h, i32::from(self.shadow_casting));
+            ffi::whiteout_mdx_MdxLight_set_shadowCastingStart(h, self.shadow_casting_start);
+            ffi::whiteout_mdx_MdxLight_set_shadowCastingEnd(h, self.shadow_casting_end);
+            ffi::whiteout_mdx_MdxLight_set_quadraticFalloff(h, self.quadratic_falloff);
+            ffi::whiteout_mdx_MdxLight_set_linearFalloff(h, self.linear_falloff);
+            ffi::whiteout_mdx_MdxLight_set_damping(h, self.damping);
+            self.attenuation_start_tracks
+                .write(ffi::whiteout_mdx_MdxLight_get_attenuationStartTracks(h));
+            self.attenuation_end_tracks
+                .write(ffi::whiteout_mdx_MdxLight_get_attenuationEndTracks(h));
+            self.color_tracks
+                .write(ffi::whiteout_mdx_MdxLight_get_colorTracks(h));
+            self.intensity_tracks
+                .write(ffi::whiteout_mdx_MdxLight_get_intensityTracks(h));
+            self.ambient_intensity_tracks
+                .write(ffi::whiteout_mdx_MdxLight_get_ambientIntensityTracks(h));
+            self.ambient_color_tracks
+                .write(ffi::whiteout_mdx_MdxLight_get_ambientColorTracks(h));
+            self.visibility_tracks
+                .write(ffi::whiteout_mdx_MdxLight_get_visibilityTracks(h));
+            self.shadow_intensity_tracks
+                .write(ffi::whiteout_mdx_MdxLight_get_shadowIntensityTracks(h));
+            self.shadow_casting_start_tracks
+                .write(ffi::whiteout_mdx_MdxLight_get_shadowCastingStartTracks(h));
+            self.shadow_casting_end_tracks
+                .write(ffi::whiteout_mdx_MdxLight_get_shadowCastingEndTracks(h));
+            self.quadratic_falloff_tracks
+                .write(ffi::whiteout_mdx_MdxLight_get_quadraticFalloffTracks(h));
+            self.linear_falloff_tracks
+                .write(ffi::whiteout_mdx_MdxLight_get_linearFalloffTracks(h));
+            self.damping_tracks
+                .write(ffi::whiteout_mdx_MdxLight_get_dampingTracks(h));
+        }
+    }
+
+    /// A new native value holding `self`, for one call; free it with
+    /// [`Self::free_native`].
+    pub(crate) unsafe fn to_native(&self) -> *mut ffi::whiteout_MdxLight {
+        unsafe {
+            let h = ffi::whiteout_mdx_MdxLight_new();
+            self.write(h);
+            h
+        }
+    }
+
+    /// Frees a value made by [`Self::to_native`].
+    ///
+    /// # Safety
+    /// `h` must have come from `to_native` and not been freed.
+    pub(crate) unsafe fn free_native(h: *mut ffi::whiteout_MdxLight) {
+        unsafe { ffi::whiteout_mdx_MdxLight_delete(h) }
+    }
+
+    /// Reads a native value the library handed over, and frees it; `None`
+    /// for a null one.
+    ///
+    /// # Safety
+    /// `h` must be null or an owned, live `whiteout_MdxLight`.
+    pub(crate) unsafe fn from_owned(h: *mut ffi::whiteout_MdxLight) -> Option<Self> {
+        if h.is_null() {
+            return None;
+        }
+        unsafe {
+            let v = Self::read(h);
+            ffi::whiteout_mdx_MdxLight_delete(h);
+            Some(v)
+        }
+    }
+
+    /// Reads a native value the library still owns; `None` for a null one.
+    ///
+    /// # Safety
+    /// `h` must be null or a live `whiteout_MdxLight`.
+    pub(crate) unsafe fn from_ref(h: *mut ffi::whiteout_MdxLight) -> Option<Self> {
+        if h.is_null() {
+            None
+        } else {
+            unsafe { Some(Self::read(h)) }
+        }
     }
 }
 
 /// Helper node (attachment point)
 ///
 /// Helpers are simple nodes used as attachment points for effects, weapons, or other objects. They don't render anything themselves.
+#[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct Helper {
-    pub(crate) raw: core::ptr::NonNull<ffi::whiteout_MdxHelper>,
-}
-
-impl Drop for Helper {
-    fn drop(&mut self) {
-        // SAFETY: `raw` came from a native constructor and Drop runs once.
-        unsafe { ffi::whiteout_mdx_MdxHelper_delete(self.raw.as_ptr()) }
-    }
-}
-
-impl Helper {
-    /// # Safety
-    /// `raw` must be a live handle this value takes ownership of.
-    #[allow(dead_code)] // used by whichever methods return this type
-    pub(crate) unsafe fn from_raw(raw: *mut ffi::whiteout_MdxHelper) -> Option<Self> {
-        core::ptr::NonNull::new(raw).map(|raw| Helper { raw })
-    }
-}
-
-// SAFETY: handles are plain heap pointers with no thread affinity. `Sync`
-// is deliberately NOT implemented — the C++ types make no documented
-// guarantee about concurrent use, and claiming one we haven't verified
-// would be unsound. See `@bind thread_safe` in the plan.
-unsafe impl Send for Helper {}
-
-impl core::fmt::Debug for Helper {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        f.debug_struct("Helper").finish_non_exhaustive()
-    }
-}
-
-impl Helper {
-    /// # Panics
-    /// Panics if the native allocation fails.
-    pub fn new() -> Self {
-        // SAFETY: the native constructor returns a live handle; a null here
-        // means the library is unusable.
-        unsafe {
-            let raw = ffi::whiteout_mdx_MdxHelper_new();
-            Self::from_raw(raw).expect("native Helper allocation failed")
-        }
-    }
-
     /// Base node data with transform
-    /// Borrows the field in place — no copy, no allocation.
-    pub fn node(&self) -> crate::support::Ref<'_, Node> {
-        // SAFETY: an interior pointer into `self`, valid for this
-        // borrow and never freed by the `Ref`.
-        unsafe {
-            crate::support::Ref::new(Node {
-                raw: core::ptr::NonNull::new_unchecked(ffi::whiteout_mdx_MdxHelper_get_node(
-                    self.raw.as_ptr(),
-                )),
-            })
-        }
-    }
-
-    pub fn node_mut(&mut self) -> crate::support::RefMut<'_, Node> {
-        // SAFETY: as above; `&mut self` guarantees exclusivity.
-        unsafe {
-            crate::support::RefMut::new(Node {
-                raw: core::ptr::NonNull::new_unchecked(ffi::whiteout_mdx_MdxHelper_get_node(
-                    self.raw.as_ptr(),
-                )),
-            })
-        }
-    }
+    pub node: Node,
 }
 
 impl Default for Helper {
+    /// The C++ default, read from a new native value.
     fn default() -> Self {
-        Self::new()
+        // SAFETY: `_new` returns a live handle, freed by `from_owned`.
+        unsafe { Self::from_owned(ffi::whiteout_mdx_MdxHelper_new()) }
+            .expect("native Helper allocation failed")
+    }
+}
+
+impl Helper {
+    /// The C++ default; the same as [`Default::default`].
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// `self` written into a native value and read back: the round-trip
+    /// tests.
+    #[doc(hidden)]
+    pub fn round_trip(&self) -> Self {
+        // SAFETY: a temporary made, read and freed here.
+        unsafe {
+            let h = self.to_native();
+            let v = Self::read(h);
+            Self::free_native(h);
+            v
+        }
+    }
+}
+
+#[allow(dead_code, unused_unsafe, clippy::needless_borrow)]
+impl Helper {
+    /// The value of the native `h`, which stays the caller's.
+    ///
+    /// # Safety
+    /// `h` must be a live `whiteout_MdxHelper`.
+    pub(crate) unsafe fn read(h: *mut ffi::whiteout_MdxHelper) -> Self {
+        unsafe {
+            Helper {
+                node: Node::read(ffi::whiteout_mdx_MdxHelper_get_node(h)),
+            }
+        }
+    }
+
+    /// Writes every field into the native `h`.
+    ///
+    /// # Safety
+    /// `h` must be a live `whiteout_MdxHelper`.
+    pub(crate) unsafe fn write(&self, h: *mut ffi::whiteout_MdxHelper) {
+        unsafe {
+            self.node.write(ffi::whiteout_mdx_MdxHelper_get_node(h));
+        }
+    }
+
+    /// A new native value holding `self`, for one call; free it with
+    /// [`Self::free_native`].
+    pub(crate) unsafe fn to_native(&self) -> *mut ffi::whiteout_MdxHelper {
+        unsafe {
+            let h = ffi::whiteout_mdx_MdxHelper_new();
+            self.write(h);
+            h
+        }
+    }
+
+    /// Frees a value made by [`Self::to_native`].
+    ///
+    /// # Safety
+    /// `h` must have come from `to_native` and not been freed.
+    pub(crate) unsafe fn free_native(h: *mut ffi::whiteout_MdxHelper) {
+        unsafe { ffi::whiteout_mdx_MdxHelper_delete(h) }
+    }
+
+    /// Reads a native value the library handed over, and frees it; `None`
+    /// for a null one.
+    ///
+    /// # Safety
+    /// `h` must be null or an owned, live `whiteout_MdxHelper`.
+    pub(crate) unsafe fn from_owned(h: *mut ffi::whiteout_MdxHelper) -> Option<Self> {
+        if h.is_null() {
+            return None;
+        }
+        unsafe {
+            let v = Self::read(h);
+            ffi::whiteout_mdx_MdxHelper_delete(h);
+            Some(v)
+        }
+    }
+
+    /// Reads a native value the library still owns; `None` for a null one.
+    ///
+    /// # Safety
+    /// `h` must be null or a live `whiteout_MdxHelper`.
+    pub(crate) unsafe fn from_ref(h: *mut ffi::whiteout_MdxHelper) -> Option<Self> {
+        if h.is_null() {
+            None
+        } else {
+            unsafe { Some(Self::read(h)) }
+        }
     }
 }
 
 /// Attachment point for external models
 ///
 /// Attachments define points where other models (like weapons or shields) can be attached to this model.
+#[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct Attachment {
-    pub(crate) raw: core::ptr::NonNull<ffi::whiteout_MdxAttachment>,
-}
-
-impl Drop for Attachment {
-    fn drop(&mut self) {
-        // SAFETY: `raw` came from a native constructor and Drop runs once.
-        unsafe { ffi::whiteout_mdx_MdxAttachment_delete(self.raw.as_ptr()) }
-    }
-}
-
-impl Attachment {
-    /// # Safety
-    /// `raw` must be a live handle this value takes ownership of.
-    #[allow(dead_code)] // used by whichever methods return this type
-    pub(crate) unsafe fn from_raw(raw: *mut ffi::whiteout_MdxAttachment) -> Option<Self> {
-        core::ptr::NonNull::new(raw).map(|raw| Attachment { raw })
-    }
-}
-
-// SAFETY: handles are plain heap pointers with no thread affinity. `Sync`
-// is deliberately NOT implemented — the C++ types make no documented
-// guarantee about concurrent use, and claiming one we haven't verified
-// would be unsound. See `@bind thread_safe` in the plan.
-unsafe impl Send for Attachment {}
-
-impl core::fmt::Debug for Attachment {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        f.debug_struct("Attachment").finish_non_exhaustive()
-    }
-}
-
-impl Attachment {
-    /// # Panics
-    /// Panics if the native allocation fails.
-    pub fn new() -> Self {
-        // SAFETY: the native constructor returns a live handle; a null here
-        // means the library is unusable.
-        unsafe {
-            let raw = ffi::whiteout_mdx_MdxAttachment_new();
-            Self::from_raw(raw).expect("native Attachment allocation failed")
-        }
-    }
-
     /// Base node data
-    /// Borrows the field in place — no copy, no allocation.
-    pub fn node(&self) -> crate::support::Ref<'_, Node> {
-        // SAFETY: an interior pointer into `self`, valid for this
-        // borrow and never freed by the `Ref`.
-        unsafe {
-            crate::support::Ref::new(Node {
-                raw: core::ptr::NonNull::new_unchecked(ffi::whiteout_mdx_MdxAttachment_get_node(
-                    self.raw.as_ptr(),
-                )),
-            })
-        }
-    }
-
-    pub fn node_mut(&mut self) -> crate::support::RefMut<'_, Node> {
-        // SAFETY: as above; `&mut self` guarantees exclusivity.
-        unsafe {
-            crate::support::RefMut::new(Node {
-                raw: core::ptr::NonNull::new_unchecked(ffi::whiteout_mdx_MdxAttachment_get_node(
-                    self.raw.as_ptr(),
-                )),
-            })
-        }
-    }
-
+    pub node: Node,
     /// Path to attached model
-    pub fn path(&self) -> String {
-        // SAFETY: the native side hands over an owned CString.
-        unsafe {
-            crate::support::take_string(ffi::whiteout_mdx_MdxAttachment_get_path(self.raw.as_ptr()))
-        }
-    }
-
-    pub fn set_path(&mut self, value: &str) {
-        let value = std::ffi::CString::new(value).unwrap_or_default();
-        // SAFETY: the pointer outlives the call.
-        unsafe { ffi::whiteout_mdx_MdxAttachment_set_path(self.raw.as_ptr(), value.as_ptr()) }
-    }
-
+    pub path: String,
     /// Attachment slot ID
-    pub fn attachment_id(&self) -> u32 {
-        // SAFETY: plain scalar read through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxAttachment_get_attachmentId(self.raw.as_ptr()) }
-    }
-
-    pub fn set_attachment_id(&mut self, value: u32) {
-        // SAFETY: plain scalar write through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxAttachment_set_attachmentId(self.raw.as_ptr(), value) }
-    }
-
+    pub attachment_id: u32,
     /// Visibility animation
-    /// Borrows the field in place — no copy, no allocation.
-    pub fn visibility_tracks(&self) -> crate::support::Ref<'_, TrackF32> {
-        // SAFETY: an interior pointer into `self`, valid for this
-        // borrow and never freed by the `Ref`.
-        unsafe {
-            crate::support::Ref::new(TrackF32 {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxAttachment_get_visibilityTracks(self.raw.as_ptr()),
-                ),
-            })
-        }
-    }
-
-    pub fn visibility_tracks_mut(&mut self) -> crate::support::RefMut<'_, TrackF32> {
-        // SAFETY: as above; `&mut self` guarantees exclusivity.
-        unsafe {
-            crate::support::RefMut::new(TrackF32 {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxAttachment_get_visibilityTracks(self.raw.as_ptr()),
-                ),
-            })
-        }
-    }
+    pub visibility_tracks: TrackF32,
 }
 
 impl Default for Attachment {
+    /// The C++ default, read from a new native value.
     fn default() -> Self {
-        Self::new()
+        // SAFETY: `_new` returns a live handle, freed by `from_owned`.
+        unsafe { Self::from_owned(ffi::whiteout_mdx_MdxAttachment_new()) }
+            .expect("native Attachment allocation failed")
+    }
+}
+
+impl Attachment {
+    /// The C++ default; the same as [`Default::default`].
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// `self` written into a native value and read back: the round-trip
+    /// tests.
+    #[doc(hidden)]
+    pub fn round_trip(&self) -> Self {
+        // SAFETY: a temporary made, read and freed here.
+        unsafe {
+            let h = self.to_native();
+            let v = Self::read(h);
+            Self::free_native(h);
+            v
+        }
+    }
+}
+
+#[allow(dead_code, unused_unsafe, clippy::needless_borrow)]
+impl Attachment {
+    /// The value of the native `h`, which stays the caller's.
+    ///
+    /// # Safety
+    /// `h` must be a live `whiteout_MdxAttachment`.
+    pub(crate) unsafe fn read(h: *mut ffi::whiteout_MdxAttachment) -> Self {
+        unsafe {
+            Attachment {
+                node: Node::read(ffi::whiteout_mdx_MdxAttachment_get_node(h)),
+                path: crate::support::take_string(ffi::whiteout_mdx_MdxAttachment_get_path(h)),
+                attachment_id: ffi::whiteout_mdx_MdxAttachment_get_attachmentId(h),
+                visibility_tracks: TrackF32::read(
+                    ffi::whiteout_mdx_MdxAttachment_get_visibilityTracks(h),
+                ),
+            }
+        }
+    }
+
+    /// Writes every field into the native `h`.
+    ///
+    /// # Safety
+    /// `h` must be a live `whiteout_MdxAttachment`.
+    pub(crate) unsafe fn write(&self, h: *mut ffi::whiteout_MdxAttachment) {
+        unsafe {
+            self.node.write(ffi::whiteout_mdx_MdxAttachment_get_node(h));
+            ffi::whiteout_mdx_MdxAttachment_set_path(
+                h,
+                crate::support::c_string(&self.path).as_ptr(),
+            );
+            ffi::whiteout_mdx_MdxAttachment_set_attachmentId(h, self.attachment_id);
+            self.visibility_tracks
+                .write(ffi::whiteout_mdx_MdxAttachment_get_visibilityTracks(h));
+        }
+    }
+
+    /// A new native value holding `self`, for one call; free it with
+    /// [`Self::free_native`].
+    pub(crate) unsafe fn to_native(&self) -> *mut ffi::whiteout_MdxAttachment {
+        unsafe {
+            let h = ffi::whiteout_mdx_MdxAttachment_new();
+            self.write(h);
+            h
+        }
+    }
+
+    /// Frees a value made by [`Self::to_native`].
+    ///
+    /// # Safety
+    /// `h` must have come from `to_native` and not been freed.
+    pub(crate) unsafe fn free_native(h: *mut ffi::whiteout_MdxAttachment) {
+        unsafe { ffi::whiteout_mdx_MdxAttachment_delete(h) }
+    }
+
+    /// Reads a native value the library handed over, and frees it; `None`
+    /// for a null one.
+    ///
+    /// # Safety
+    /// `h` must be null or an owned, live `whiteout_MdxAttachment`.
+    pub(crate) unsafe fn from_owned(h: *mut ffi::whiteout_MdxAttachment) -> Option<Self> {
+        if h.is_null() {
+            return None;
+        }
+        unsafe {
+            let v = Self::read(h);
+            ffi::whiteout_mdx_MdxAttachment_delete(h);
+            Some(v)
+        }
+    }
+
+    /// Reads a native value the library still owns; `None` for a null one.
+    ///
+    /// # Safety
+    /// `h` must be null or a live `whiteout_MdxAttachment`.
+    pub(crate) unsafe fn from_ref(h: *mut ffi::whiteout_MdxAttachment) -> Option<Self> {
+        if h.is_null() {
+            None
+        } else {
+            unsafe { Some(Self::read(h)) }
+        }
     }
 }
 
 /// Particle emitter version 1 (uses external model)
 ///
 /// Legacy particle emitter that spawns copies of an external model file. Used for effects like footprints, blood splatter, etc.
+#[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct ParticleEmitter {
-    pub(crate) raw: core::ptr::NonNull<ffi::whiteout_MdxParticleEmitter>,
-}
-
-impl Drop for ParticleEmitter {
-    fn drop(&mut self) {
-        // SAFETY: `raw` came from a native constructor and Drop runs once.
-        unsafe { ffi::whiteout_mdx_MdxParticleEmitter_delete(self.raw.as_ptr()) }
-    }
-}
-
-impl ParticleEmitter {
-    /// # Safety
-    /// `raw` must be a live handle this value takes ownership of.
-    #[allow(dead_code)] // used by whichever methods return this type
-    pub(crate) unsafe fn from_raw(raw: *mut ffi::whiteout_MdxParticleEmitter) -> Option<Self> {
-        core::ptr::NonNull::new(raw).map(|raw| ParticleEmitter { raw })
-    }
-}
-
-// SAFETY: handles are plain heap pointers with no thread affinity. `Sync`
-// is deliberately NOT implemented — the C++ types make no documented
-// guarantee about concurrent use, and claiming one we haven't verified
-// would be unsound. See `@bind thread_safe` in the plan.
-unsafe impl Send for ParticleEmitter {}
-
-impl core::fmt::Debug for ParticleEmitter {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        f.debug_struct("ParticleEmitter").finish_non_exhaustive()
-    }
-}
-
-impl ParticleEmitter {
-    /// # Panics
-    /// Panics if the native allocation fails.
-    pub fn new() -> Self {
-        // SAFETY: the native constructor returns a live handle; a null here
-        // means the library is unusable.
-        unsafe {
-            let raw = ffi::whiteout_mdx_MdxParticleEmitter_new();
-            Self::from_raw(raw).expect("native ParticleEmitter allocation failed")
-        }
-    }
-
     /// Base node data
-    /// Borrows the field in place — no copy, no allocation.
-    pub fn node(&self) -> crate::support::Ref<'_, Node> {
-        // SAFETY: an interior pointer into `self`, valid for this
-        // borrow and never freed by the `Ref`.
-        unsafe {
-            crate::support::Ref::new(Node {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxParticleEmitter_get_node(self.raw.as_ptr()),
-                ),
-            })
-        }
-    }
-
-    pub fn node_mut(&mut self) -> crate::support::RefMut<'_, Node> {
-        // SAFETY: as above; `&mut self` guarantees exclusivity.
-        unsafe {
-            crate::support::RefMut::new(Node {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxParticleEmitter_get_node(self.raw.as_ptr()),
-                ),
-            })
-        }
-    }
-
+    pub node: Node,
     /// Particles per second
-    pub fn emission_rate(&self) -> f32 {
-        // SAFETY: plain scalar read through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxParticleEmitter_get_emissionRate(self.raw.as_ptr()) }
-    }
-
-    pub fn set_emission_rate(&mut self, value: f32) {
-        // SAFETY: plain scalar write through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxParticleEmitter_set_emissionRate(self.raw.as_ptr(), value) }
-    }
-
+    pub emission_rate: f32,
     /// Gravity force
-    pub fn gravity(&self) -> f32 {
-        // SAFETY: plain scalar read through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxParticleEmitter_get_gravity(self.raw.as_ptr()) }
-    }
-
-    pub fn set_gravity(&mut self, value: f32) {
-        // SAFETY: plain scalar write through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxParticleEmitter_set_gravity(self.raw.as_ptr(), value) }
-    }
-
+    pub gravity: f32,
     /// Emission longitude angle
-    pub fn longitude(&self) -> f32 {
-        // SAFETY: plain scalar read through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxParticleEmitter_get_longitude(self.raw.as_ptr()) }
-    }
-
-    pub fn set_longitude(&mut self, value: f32) {
-        // SAFETY: plain scalar write through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxParticleEmitter_set_longitude(self.raw.as_ptr(), value) }
-    }
-
+    pub longitude: f32,
     /// Emission latitude angle
-    pub fn latitude(&self) -> f32 {
-        // SAFETY: plain scalar read through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxParticleEmitter_get_latitude(self.raw.as_ptr()) }
-    }
-
-    pub fn set_latitude(&mut self, value: f32) {
-        // SAFETY: plain scalar write through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxParticleEmitter_set_latitude(self.raw.as_ptr(), value) }
-    }
-
+    pub latitude: f32,
     /// Model to spawn as particles
-    pub fn spawn_model_file_name(&self) -> String {
-        // SAFETY: the native side hands over an owned CString.
-        unsafe {
-            crate::support::take_string(
-                ffi::whiteout_mdx_MdxParticleEmitter_get_spawnModelFileName(self.raw.as_ptr()),
-            )
-        }
-    }
-
-    pub fn set_spawn_model_file_name(&mut self, value: &str) {
-        let value = std::ffi::CString::new(value).unwrap_or_default();
-        // SAFETY: the pointer outlives the call.
-        unsafe {
-            ffi::whiteout_mdx_MdxParticleEmitter_set_spawnModelFileName(
-                self.raw.as_ptr(),
-                value.as_ptr(),
-            )
-        }
-    }
-
+    pub spawn_model_file_name: String,
     /// Particle lifetime in seconds
-    pub fn lifespan(&self) -> f32 {
-        // SAFETY: plain scalar read through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxParticleEmitter_get_lifespan(self.raw.as_ptr()) }
-    }
-
-    pub fn set_lifespan(&mut self, value: f32) {
-        // SAFETY: plain scalar write through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxParticleEmitter_set_lifespan(self.raw.as_ptr(), value) }
-    }
-
+    pub lifespan: f32,
     /// Initial particle speed
-    pub fn initial_velocity(&self) -> f32 {
-        // SAFETY: plain scalar read through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxParticleEmitter_get_initialVelocity(self.raw.as_ptr()) }
-    }
-
-    pub fn set_initial_velocity(&mut self, value: f32) {
-        // SAFETY: plain scalar write through a live handle.
-        unsafe {
-            ffi::whiteout_mdx_MdxParticleEmitter_set_initialVelocity(self.raw.as_ptr(), value)
-        }
-    }
-
+    pub initial_velocity: f32,
     /// Emission rate animation
-    /// Borrows the field in place — no copy, no allocation.
-    pub fn emission_rate_tracks(&self) -> crate::support::Ref<'_, TrackF32> {
-        // SAFETY: an interior pointer into `self`, valid for this
-        // borrow and never freed by the `Ref`.
-        unsafe {
-            crate::support::Ref::new(TrackF32 {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxParticleEmitter_get_emissionRateTracks(self.raw.as_ptr()),
-                ),
-            })
-        }
-    }
-
-    pub fn emission_rate_tracks_mut(&mut self) -> crate::support::RefMut<'_, TrackF32> {
-        // SAFETY: as above; `&mut self` guarantees exclusivity.
-        unsafe {
-            crate::support::RefMut::new(TrackF32 {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxParticleEmitter_get_emissionRateTracks(self.raw.as_ptr()),
-                ),
-            })
-        }
-    }
-
+    pub emission_rate_tracks: TrackF32,
     /// Gravity animation
-    /// Borrows the field in place — no copy, no allocation.
-    pub fn gravity_tracks(&self) -> crate::support::Ref<'_, TrackF32> {
-        // SAFETY: an interior pointer into `self`, valid for this
-        // borrow and never freed by the `Ref`.
-        unsafe {
-            crate::support::Ref::new(TrackF32 {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxParticleEmitter_get_gravityTracks(self.raw.as_ptr()),
-                ),
-            })
-        }
-    }
-
-    pub fn gravity_tracks_mut(&mut self) -> crate::support::RefMut<'_, TrackF32> {
-        // SAFETY: as above; `&mut self` guarantees exclusivity.
-        unsafe {
-            crate::support::RefMut::new(TrackF32 {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxParticleEmitter_get_gravityTracks(self.raw.as_ptr()),
-                ),
-            })
-        }
-    }
-
+    pub gravity_tracks: TrackF32,
     /// Longitude animation
-    /// Borrows the field in place — no copy, no allocation.
-    pub fn longitude_tracks(&self) -> crate::support::Ref<'_, TrackF32> {
-        // SAFETY: an interior pointer into `self`, valid for this
-        // borrow and never freed by the `Ref`.
-        unsafe {
-            crate::support::Ref::new(TrackF32 {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxParticleEmitter_get_longitudeTracks(self.raw.as_ptr()),
-                ),
-            })
-        }
-    }
-
-    pub fn longitude_tracks_mut(&mut self) -> crate::support::RefMut<'_, TrackF32> {
-        // SAFETY: as above; `&mut self` guarantees exclusivity.
-        unsafe {
-            crate::support::RefMut::new(TrackF32 {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxParticleEmitter_get_longitudeTracks(self.raw.as_ptr()),
-                ),
-            })
-        }
-    }
-
+    pub longitude_tracks: TrackF32,
     /// Latitude animation
-    /// Borrows the field in place — no copy, no allocation.
-    pub fn latitude_tracks(&self) -> crate::support::Ref<'_, TrackF32> {
-        // SAFETY: an interior pointer into `self`, valid for this
-        // borrow and never freed by the `Ref`.
-        unsafe {
-            crate::support::Ref::new(TrackF32 {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxParticleEmitter_get_latitudeTracks(self.raw.as_ptr()),
-                ),
-            })
-        }
-    }
-
-    pub fn latitude_tracks_mut(&mut self) -> crate::support::RefMut<'_, TrackF32> {
-        // SAFETY: as above; `&mut self` guarantees exclusivity.
-        unsafe {
-            crate::support::RefMut::new(TrackF32 {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxParticleEmitter_get_latitudeTracks(self.raw.as_ptr()),
-                ),
-            })
-        }
-    }
-
+    pub latitude_tracks: TrackF32,
     /// Lifespan animation
-    /// Borrows the field in place — no copy, no allocation.
-    pub fn lifespan_tracks(&self) -> crate::support::Ref<'_, TrackF32> {
-        // SAFETY: an interior pointer into `self`, valid for this
-        // borrow and never freed by the `Ref`.
-        unsafe {
-            crate::support::Ref::new(TrackF32 {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxParticleEmitter_get_lifespanTracks(self.raw.as_ptr()),
-                ),
-            })
-        }
-    }
-
-    pub fn lifespan_tracks_mut(&mut self) -> crate::support::RefMut<'_, TrackF32> {
-        // SAFETY: as above; `&mut self` guarantees exclusivity.
-        unsafe {
-            crate::support::RefMut::new(TrackF32 {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxParticleEmitter_get_lifespanTracks(self.raw.as_ptr()),
-                ),
-            })
-        }
-    }
-
+    pub lifespan_tracks: TrackF32,
     /// Speed animation
-    /// Borrows the field in place — no copy, no allocation.
-    pub fn speed_tracks(&self) -> crate::support::Ref<'_, TrackF32> {
-        // SAFETY: an interior pointer into `self`, valid for this
-        // borrow and never freed by the `Ref`.
-        unsafe {
-            crate::support::Ref::new(TrackF32 {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxParticleEmitter_get_speedTracks(self.raw.as_ptr()),
-                ),
-            })
-        }
-    }
-
-    pub fn speed_tracks_mut(&mut self) -> crate::support::RefMut<'_, TrackF32> {
-        // SAFETY: as above; `&mut self` guarantees exclusivity.
-        unsafe {
-            crate::support::RefMut::new(TrackF32 {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxParticleEmitter_get_speedTracks(self.raw.as_ptr()),
-                ),
-            })
-        }
-    }
-
+    pub speed_tracks: TrackF32,
     /// Visibility animation
-    /// Borrows the field in place — no copy, no allocation.
-    pub fn visibility_tracks(&self) -> crate::support::Ref<'_, TrackF32> {
-        // SAFETY: an interior pointer into `self`, valid for this
-        // borrow and never freed by the `Ref`.
-        unsafe {
-            crate::support::Ref::new(TrackF32 {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxParticleEmitter_get_visibilityTracks(self.raw.as_ptr()),
-                ),
-            })
-        }
-    }
-
-    pub fn visibility_tracks_mut(&mut self) -> crate::support::RefMut<'_, TrackF32> {
-        // SAFETY: as above; `&mut self` guarantees exclusivity.
-        unsafe {
-            crate::support::RefMut::new(TrackF32 {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxParticleEmitter_get_visibilityTracks(self.raw.as_ptr()),
-                ),
-            })
-        }
-    }
+    pub visibility_tracks: TrackF32,
 }
 
 impl Default for ParticleEmitter {
+    /// The C++ default, read from a new native value.
     fn default() -> Self {
-        Self::new()
+        // SAFETY: `_new` returns a live handle, freed by `from_owned`.
+        unsafe { Self::from_owned(ffi::whiteout_mdx_MdxParticleEmitter_new()) }
+            .expect("native ParticleEmitter allocation failed")
+    }
+}
+
+impl ParticleEmitter {
+    /// The C++ default; the same as [`Default::default`].
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// `self` written into a native value and read back: the round-trip
+    /// tests.
+    #[doc(hidden)]
+    pub fn round_trip(&self) -> Self {
+        // SAFETY: a temporary made, read and freed here.
+        unsafe {
+            let h = self.to_native();
+            let v = Self::read(h);
+            Self::free_native(h);
+            v
+        }
+    }
+}
+
+#[allow(dead_code, unused_unsafe, clippy::needless_borrow)]
+impl ParticleEmitter {
+    /// The value of the native `h`, which stays the caller's.
+    ///
+    /// # Safety
+    /// `h` must be a live `whiteout_MdxParticleEmitter`.
+    pub(crate) unsafe fn read(h: *mut ffi::whiteout_MdxParticleEmitter) -> Self {
+        unsafe {
+            ParticleEmitter {
+                node: Node::read(ffi::whiteout_mdx_MdxParticleEmitter_get_node(h)),
+                emission_rate: ffi::whiteout_mdx_MdxParticleEmitter_get_emissionRate(h),
+                gravity: ffi::whiteout_mdx_MdxParticleEmitter_get_gravity(h),
+                longitude: ffi::whiteout_mdx_MdxParticleEmitter_get_longitude(h),
+                latitude: ffi::whiteout_mdx_MdxParticleEmitter_get_latitude(h),
+                spawn_model_file_name: crate::support::take_string(
+                    ffi::whiteout_mdx_MdxParticleEmitter_get_spawnModelFileName(h),
+                ),
+                lifespan: ffi::whiteout_mdx_MdxParticleEmitter_get_lifespan(h),
+                initial_velocity: ffi::whiteout_mdx_MdxParticleEmitter_get_initialVelocity(h),
+                emission_rate_tracks: TrackF32::read(
+                    ffi::whiteout_mdx_MdxParticleEmitter_get_emissionRateTracks(h),
+                ),
+                gravity_tracks: TrackF32::read(
+                    ffi::whiteout_mdx_MdxParticleEmitter_get_gravityTracks(h),
+                ),
+                longitude_tracks: TrackF32::read(
+                    ffi::whiteout_mdx_MdxParticleEmitter_get_longitudeTracks(h),
+                ),
+                latitude_tracks: TrackF32::read(
+                    ffi::whiteout_mdx_MdxParticleEmitter_get_latitudeTracks(h),
+                ),
+                lifespan_tracks: TrackF32::read(
+                    ffi::whiteout_mdx_MdxParticleEmitter_get_lifespanTracks(h),
+                ),
+                speed_tracks: TrackF32::read(ffi::whiteout_mdx_MdxParticleEmitter_get_speedTracks(
+                    h,
+                )),
+                visibility_tracks: TrackF32::read(
+                    ffi::whiteout_mdx_MdxParticleEmitter_get_visibilityTracks(h),
+                ),
+            }
+        }
+    }
+
+    /// Writes every field into the native `h`.
+    ///
+    /// # Safety
+    /// `h` must be a live `whiteout_MdxParticleEmitter`.
+    pub(crate) unsafe fn write(&self, h: *mut ffi::whiteout_MdxParticleEmitter) {
+        unsafe {
+            self.node
+                .write(ffi::whiteout_mdx_MdxParticleEmitter_get_node(h));
+            ffi::whiteout_mdx_MdxParticleEmitter_set_emissionRate(h, self.emission_rate);
+            ffi::whiteout_mdx_MdxParticleEmitter_set_gravity(h, self.gravity);
+            ffi::whiteout_mdx_MdxParticleEmitter_set_longitude(h, self.longitude);
+            ffi::whiteout_mdx_MdxParticleEmitter_set_latitude(h, self.latitude);
+            ffi::whiteout_mdx_MdxParticleEmitter_set_spawnModelFileName(
+                h,
+                crate::support::c_string(&self.spawn_model_file_name).as_ptr(),
+            );
+            ffi::whiteout_mdx_MdxParticleEmitter_set_lifespan(h, self.lifespan);
+            ffi::whiteout_mdx_MdxParticleEmitter_set_initialVelocity(h, self.initial_velocity);
+            self.emission_rate_tracks.write(
+                ffi::whiteout_mdx_MdxParticleEmitter_get_emissionRateTracks(h),
+            );
+            self.gravity_tracks
+                .write(ffi::whiteout_mdx_MdxParticleEmitter_get_gravityTracks(h));
+            self.longitude_tracks
+                .write(ffi::whiteout_mdx_MdxParticleEmitter_get_longitudeTracks(h));
+            self.latitude_tracks
+                .write(ffi::whiteout_mdx_MdxParticleEmitter_get_latitudeTracks(h));
+            self.lifespan_tracks
+                .write(ffi::whiteout_mdx_MdxParticleEmitter_get_lifespanTracks(h));
+            self.speed_tracks
+                .write(ffi::whiteout_mdx_MdxParticleEmitter_get_speedTracks(h));
+            self.visibility_tracks
+                .write(ffi::whiteout_mdx_MdxParticleEmitter_get_visibilityTracks(h));
+        }
+    }
+
+    /// A new native value holding `self`, for one call; free it with
+    /// [`Self::free_native`].
+    pub(crate) unsafe fn to_native(&self) -> *mut ffi::whiteout_MdxParticleEmitter {
+        unsafe {
+            let h = ffi::whiteout_mdx_MdxParticleEmitter_new();
+            self.write(h);
+            h
+        }
+    }
+
+    /// Frees a value made by [`Self::to_native`].
+    ///
+    /// # Safety
+    /// `h` must have come from `to_native` and not been freed.
+    pub(crate) unsafe fn free_native(h: *mut ffi::whiteout_MdxParticleEmitter) {
+        unsafe { ffi::whiteout_mdx_MdxParticleEmitter_delete(h) }
+    }
+
+    /// Reads a native value the library handed over, and frees it; `None`
+    /// for a null one.
+    ///
+    /// # Safety
+    /// `h` must be null or an owned, live `whiteout_MdxParticleEmitter`.
+    pub(crate) unsafe fn from_owned(h: *mut ffi::whiteout_MdxParticleEmitter) -> Option<Self> {
+        if h.is_null() {
+            return None;
+        }
+        unsafe {
+            let v = Self::read(h);
+            ffi::whiteout_mdx_MdxParticleEmitter_delete(h);
+            Some(v)
+        }
+    }
+
+    /// Reads a native value the library still owns; `None` for a null one.
+    ///
+    /// # Safety
+    /// `h` must be null or a live `whiteout_MdxParticleEmitter`.
+    pub(crate) unsafe fn from_ref(h: *mut ffi::whiteout_MdxParticleEmitter) -> Option<Self> {
+        if h.is_null() {
+            None
+        } else {
+            unsafe { Some(Self::read(h)) }
+        }
     }
 }
 
 /// Particle emitter version 2 (sprite-based)
 ///
 /// More advanced particle system that uses sprite textures. Supports various particle shapes, blending modes, and animation over the particle lifetime. Used for fire, smoke, magic effects, etc.
+#[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct ParticleEmitter2 {
-    pub(crate) raw: core::ptr::NonNull<ffi::whiteout_MdxParticleEmitter2>,
-}
-
-impl Drop for ParticleEmitter2 {
-    fn drop(&mut self) {
-        // SAFETY: `raw` came from a native constructor and Drop runs once.
-        unsafe { ffi::whiteout_mdx_MdxParticleEmitter2_delete(self.raw.as_ptr()) }
-    }
-}
-
-impl ParticleEmitter2 {
-    /// # Safety
-    /// `raw` must be a live handle this value takes ownership of.
-    #[allow(dead_code)] // used by whichever methods return this type
-    pub(crate) unsafe fn from_raw(raw: *mut ffi::whiteout_MdxParticleEmitter2) -> Option<Self> {
-        core::ptr::NonNull::new(raw).map(|raw| ParticleEmitter2 { raw })
-    }
-}
-
-// SAFETY: handles are plain heap pointers with no thread affinity. `Sync`
-// is deliberately NOT implemented — the C++ types make no documented
-// guarantee about concurrent use, and claiming one we haven't verified
-// would be unsound. See `@bind thread_safe` in the plan.
-unsafe impl Send for ParticleEmitter2 {}
-
-impl core::fmt::Debug for ParticleEmitter2 {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        f.debug_struct("ParticleEmitter2").finish_non_exhaustive()
-    }
-}
-
-impl ParticleEmitter2 {
-    /// # Panics
-    /// Panics if the native allocation fails.
-    pub fn new() -> Self {
-        // SAFETY: the native constructor returns a live handle; a null here
-        // means the library is unusable.
-        unsafe {
-            let raw = ffi::whiteout_mdx_MdxParticleEmitter2_new();
-            Self::from_raw(raw).expect("native ParticleEmitter2 allocation failed")
-        }
-    }
-
     /// Base node data
-    /// Borrows the field in place — no copy, no allocation.
-    pub fn node(&self) -> crate::support::Ref<'_, Node> {
-        // SAFETY: an interior pointer into `self`, valid for this
-        // borrow and never freed by the `Ref`.
-        unsafe {
-            crate::support::Ref::new(Node {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxParticleEmitter2_get_node(self.raw.as_ptr()),
-                ),
-            })
-        }
-    }
-
-    pub fn node_mut(&mut self) -> crate::support::RefMut<'_, Node> {
-        // SAFETY: as above; `&mut self` guarantees exclusivity.
-        unsafe {
-            crate::support::RefMut::new(Node {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxParticleEmitter2_get_node(self.raw.as_ptr()),
-                ),
-            })
-        }
-    }
-
+    pub node: Node,
     /// Particle speed
-    pub fn speed(&self) -> f32 {
-        // SAFETY: plain scalar read through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxParticleEmitter2_get_speed(self.raw.as_ptr()) }
-    }
-
-    pub fn set_speed(&mut self, value: f32) {
-        // SAFETY: plain scalar write through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxParticleEmitter2_set_speed(self.raw.as_ptr(), value) }
-    }
-
+    pub speed: f32,
     /// Speed variation (randomness)
-    pub fn variation(&self) -> f32 {
-        // SAFETY: plain scalar read through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxParticleEmitter2_get_variation(self.raw.as_ptr()) }
-    }
-
-    pub fn set_variation(&mut self, value: f32) {
-        // SAFETY: plain scalar write through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxParticleEmitter2_set_variation(self.raw.as_ptr(), value) }
-    }
-
+    pub variation: f32,
     /// Emission cone latitude
-    pub fn latitude(&self) -> f32 {
-        // SAFETY: plain scalar read through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxParticleEmitter2_get_latitude(self.raw.as_ptr()) }
-    }
-
-    pub fn set_latitude(&mut self, value: f32) {
-        // SAFETY: plain scalar write through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxParticleEmitter2_set_latitude(self.raw.as_ptr(), value) }
-    }
-
+    pub latitude: f32,
     /// Gravity acceleration
-    pub fn gravity(&self) -> f32 {
-        // SAFETY: plain scalar read through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxParticleEmitter2_get_gravity(self.raw.as_ptr()) }
-    }
-
-    pub fn set_gravity(&mut self, value: f32) {
-        // SAFETY: plain scalar write through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxParticleEmitter2_set_gravity(self.raw.as_ptr(), value) }
-    }
-
+    pub gravity: f32,
     /// Particle lifetime in seconds
-    pub fn lifespan(&self) -> f32 {
-        // SAFETY: plain scalar read through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxParticleEmitter2_get_lifespan(self.raw.as_ptr()) }
-    }
-
-    pub fn set_lifespan(&mut self, value: f32) {
-        // SAFETY: plain scalar write through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxParticleEmitter2_set_lifespan(self.raw.as_ptr(), value) }
-    }
-
+    pub lifespan: f32,
     /// Particles per second
-    pub fn emission_rate(&self) -> f32 {
-        // SAFETY: plain scalar read through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxParticleEmitter2_get_emissionRate(self.raw.as_ptr()) }
-    }
-
-    pub fn set_emission_rate(&mut self, value: f32) {
-        // SAFETY: plain scalar write through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxParticleEmitter2_set_emissionRate(self.raw.as_ptr(), value) }
-    }
-
+    pub emission_rate: f32,
     /// Particle length (for tail effect)
-    pub fn length(&self) -> f32 {
-        // SAFETY: plain scalar read through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxParticleEmitter2_get_length(self.raw.as_ptr()) }
-    }
-
-    pub fn set_length(&mut self, value: f32) {
-        // SAFETY: plain scalar write through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxParticleEmitter2_set_length(self.raw.as_ptr(), value) }
-    }
-
+    pub length: f32,
     /// Particle width
-    pub fn width(&self) -> f32 {
-        // SAFETY: plain scalar read through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxParticleEmitter2_get_width(self.raw.as_ptr()) }
-    }
-
-    pub fn set_width(&mut self, value: f32) {
-        // SAFETY: plain scalar write through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxParticleEmitter2_set_width(self.raw.as_ptr(), value) }
-    }
-
+    pub width: f32,
     /// Blending mode
-    pub fn filter_mode(&self) -> u32 {
-        // SAFETY: plain scalar read through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxParticleEmitter2_get_filterMode(self.raw.as_ptr()) }
-    }
-
-    pub fn set_filter_mode(&mut self, value: u32) {
-        // SAFETY: plain scalar write through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxParticleEmitter2_set_filterMode(self.raw.as_ptr(), value) }
-    }
-
+    pub filter_mode: u32,
     /// Texture atlas rows
-    pub fn rows(&self) -> u32 {
-        // SAFETY: plain scalar read through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxParticleEmitter2_get_rows(self.raw.as_ptr()) }
-    }
-
-    pub fn set_rows(&mut self, value: u32) {
-        // SAFETY: plain scalar write through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxParticleEmitter2_set_rows(self.raw.as_ptr(), value) }
-    }
-
+    pub rows: u32,
     /// Texture atlas columns
-    pub fn columns(&self) -> u32 {
-        // SAFETY: plain scalar read through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxParticleEmitter2_get_columns(self.raw.as_ptr()) }
-    }
-
-    pub fn set_columns(&mut self, value: u32) {
-        // SAFETY: plain scalar write through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxParticleEmitter2_set_columns(self.raw.as_ptr(), value) }
-    }
-
+    pub columns: u32,
     /// Head/tail flags
-    pub fn head_or_tail(&self) -> u32 {
-        // SAFETY: plain scalar read through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxParticleEmitter2_get_headOrTail(self.raw.as_ptr()) }
-    }
-
-    pub fn set_head_or_tail(&mut self, value: u32) {
-        // SAFETY: plain scalar write through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxParticleEmitter2_set_headOrTail(self.raw.as_ptr(), value) }
-    }
-
+    pub head_or_tail: u32,
     /// Tail particle length
-    pub fn tail_length(&self) -> f32 {
-        // SAFETY: plain scalar read through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxParticleEmitter2_get_tailLength(self.raw.as_ptr()) }
-    }
-
-    pub fn set_tail_length(&mut self, value: f32) {
-        // SAFETY: plain scalar write through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxParticleEmitter2_set_tailLength(self.raw.as_ptr(), value) }
-    }
-
+    pub tail_length: f32,
     /// Middle time for segment animation
-    pub fn time(&self) -> f32 {
-        // SAFETY: plain scalar read through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxParticleEmitter2_get_time(self.raw.as_ptr()) }
-    }
-
-    pub fn set_time(&mut self, value: f32) {
-        // SAFETY: plain scalar write through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxParticleEmitter2_set_time(self.raw.as_ptr(), value) }
-    }
-
+    pub time: f32,
     /// Color at start/middle/end
-    /// Number of elements — a fixed-size C++ array.
-    pub const fn segment_color_len() -> usize {
-        3
-    }
-
-    /// # Panics
-    /// If `index >= 3`, matching Rust slice indexing. The
-    /// native accessor does no bounds checking of its own, so
-    /// this check is what keeps the method safe to call.
-    pub fn segment_color(&self, index: usize) -> crate::math::Vector3f {
-        assert!(
-            index < 3,
-            "segment_color index {index} out of range (len 3)"
-        );
-        // SAFETY: index checked above; the getter returns an
-        // interior pointer to a layout-identical POD, copied
-        // out immediately.
-        unsafe {
-            *(ffi::whiteout_mdx_MdxParticleEmitter2_get_segmentColor_at(self.raw.as_ptr(), index)
-                as *const crate::math::Vector3f)
-        }
-    }
-
+    pub segment_color: [crate::math::Vector3f; 3],
     /// Alpha at start/middle/end
-    /// Number of elements — a fixed-size C++ array.
-    pub const fn segment_alpha_len() -> usize {
-        3
-    }
-
-    /// # Panics
-    /// If `index >= 3`, matching Rust slice indexing.
-    pub fn segment_alpha(&self, index: usize) -> u8 {
-        assert!(
-            index < 3,
-            "segment_alpha index {index} out of range (len 3)"
-        );
-        // SAFETY: index checked above; plain scalar read.
-        unsafe {
-            ffi::whiteout_mdx_MdxParticleEmitter2_get_segmentAlpha_at(self.raw.as_ptr(), index)
-        }
-    }
-
-    /// # Panics
-    /// If `index >= 3`.
-    pub fn set_segment_alpha(&mut self, index: usize, value: u8) {
-        assert!(
-            index < 3,
-            "segment_alpha index {index} out of range (len 3)"
-        );
-        // SAFETY: index checked above.
-        unsafe {
-            ffi::whiteout_mdx_MdxParticleEmitter2_set_segmentAlpha_at(
-                self.raw.as_ptr(),
-                index,
-                value,
-            )
-        }
-    }
-
+    pub segment_alpha: [u8; 3],
     /// Scale at start/middle/end
-    /// Number of elements — a fixed-size C++ array.
-    pub const fn segment_scaling_len() -> usize {
-        3
-    }
-
-    /// # Panics
-    /// If `index >= 3`, matching Rust slice indexing.
-    pub fn segment_scaling(&self, index: usize) -> f32 {
-        assert!(
-            index < 3,
-            "segment_scaling index {index} out of range (len 3)"
-        );
-        // SAFETY: index checked above; plain scalar read.
-        unsafe {
-            ffi::whiteout_mdx_MdxParticleEmitter2_get_segmentScaling_at(self.raw.as_ptr(), index)
-        }
-    }
-
-    /// # Panics
-    /// If `index >= 3`.
-    pub fn set_segment_scaling(&mut self, index: usize, value: f32) {
-        assert!(
-            index < 3,
-            "segment_scaling index {index} out of range (len 3)"
-        );
-        // SAFETY: index checked above.
-        unsafe {
-            ffi::whiteout_mdx_MdxParticleEmitter2_set_segmentScaling_at(
-                self.raw.as_ptr(),
-                index,
-                value,
-            )
-        }
-    }
-
+    pub segment_scaling: [f32; 3],
     /// Head lifetime intervals
-    /// Number of elements — a fixed-size C++ array.
-    pub const fn head_interval_len() -> usize {
-        3
-    }
-
-    /// # Panics
-    /// If `index >= 3`, matching Rust slice indexing.
-    pub fn head_interval(&self, index: usize) -> u32 {
-        assert!(
-            index < 3,
-            "head_interval index {index} out of range (len 3)"
-        );
-        // SAFETY: index checked above; plain scalar read.
-        unsafe {
-            ffi::whiteout_mdx_MdxParticleEmitter2_get_headInterval_at(self.raw.as_ptr(), index)
-        }
-    }
-
-    /// # Panics
-    /// If `index >= 3`.
-    pub fn set_head_interval(&mut self, index: usize, value: u32) {
-        assert!(
-            index < 3,
-            "head_interval index {index} out of range (len 3)"
-        );
-        // SAFETY: index checked above.
-        unsafe {
-            ffi::whiteout_mdx_MdxParticleEmitter2_set_headInterval_at(
-                self.raw.as_ptr(),
-                index,
-                value,
-            )
-        }
-    }
-
+    pub head_interval: [u32; 3],
     /// Head decay intervals
-    /// Number of elements — a fixed-size C++ array.
-    pub const fn head_decay_interval_len() -> usize {
-        3
-    }
-
-    /// # Panics
-    /// If `index >= 3`, matching Rust slice indexing.
-    pub fn head_decay_interval(&self, index: usize) -> u32 {
-        assert!(
-            index < 3,
-            "head_decay_interval index {index} out of range (len 3)"
-        );
-        // SAFETY: index checked above; plain scalar read.
-        unsafe {
-            ffi::whiteout_mdx_MdxParticleEmitter2_get_headDecayInterval_at(self.raw.as_ptr(), index)
-        }
-    }
-
-    /// # Panics
-    /// If `index >= 3`.
-    pub fn set_head_decay_interval(&mut self, index: usize, value: u32) {
-        assert!(
-            index < 3,
-            "head_decay_interval index {index} out of range (len 3)"
-        );
-        // SAFETY: index checked above.
-        unsafe {
-            ffi::whiteout_mdx_MdxParticleEmitter2_set_headDecayInterval_at(
-                self.raw.as_ptr(),
-                index,
-                value,
-            )
-        }
-    }
-
+    pub head_decay_interval: [u32; 3],
     /// Tail lifetime intervals
-    /// Number of elements — a fixed-size C++ array.
-    pub const fn tail_interval_len() -> usize {
-        3
-    }
-
-    /// # Panics
-    /// If `index >= 3`, matching Rust slice indexing.
-    pub fn tail_interval(&self, index: usize) -> u32 {
-        assert!(
-            index < 3,
-            "tail_interval index {index} out of range (len 3)"
-        );
-        // SAFETY: index checked above; plain scalar read.
-        unsafe {
-            ffi::whiteout_mdx_MdxParticleEmitter2_get_tailInterval_at(self.raw.as_ptr(), index)
-        }
-    }
-
-    /// # Panics
-    /// If `index >= 3`.
-    pub fn set_tail_interval(&mut self, index: usize, value: u32) {
-        assert!(
-            index < 3,
-            "tail_interval index {index} out of range (len 3)"
-        );
-        // SAFETY: index checked above.
-        unsafe {
-            ffi::whiteout_mdx_MdxParticleEmitter2_set_tailInterval_at(
-                self.raw.as_ptr(),
-                index,
-                value,
-            )
-        }
-    }
-
+    pub tail_interval: [u32; 3],
     /// Tail decay intervals
-    /// Number of elements — a fixed-size C++ array.
-    pub const fn tail_decay_interval_len() -> usize {
-        3
-    }
-
-    /// # Panics
-    /// If `index >= 3`, matching Rust slice indexing.
-    pub fn tail_decay_interval(&self, index: usize) -> u32 {
-        assert!(
-            index < 3,
-            "tail_decay_interval index {index} out of range (len 3)"
-        );
-        // SAFETY: index checked above; plain scalar read.
-        unsafe {
-            ffi::whiteout_mdx_MdxParticleEmitter2_get_tailDecayInterval_at(self.raw.as_ptr(), index)
-        }
-    }
-
-    /// # Panics
-    /// If `index >= 3`.
-    pub fn set_tail_decay_interval(&mut self, index: usize, value: u32) {
-        assert!(
-            index < 3,
-            "tail_decay_interval index {index} out of range (len 3)"
-        );
-        // SAFETY: index checked above.
-        unsafe {
-            ffi::whiteout_mdx_MdxParticleEmitter2_set_tailDecayInterval_at(
-                self.raw.as_ptr(),
-                index,
-                value,
-            )
-        }
-    }
-
+    pub tail_decay_interval: [u32; 3],
     /// Texture index
-    pub fn texture_id(&self) -> u32 {
-        // SAFETY: plain scalar read through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxParticleEmitter2_get_textureId(self.raw.as_ptr()) }
-    }
-
-    pub fn set_texture_id(&mut self, value: u32) {
-        // SAFETY: plain scalar write through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxParticleEmitter2_set_textureId(self.raw.as_ptr(), value) }
-    }
-
+    pub texture_id: u32,
     /// Squirt flag (burst mode)
-    pub fn squirt(&self) -> u32 {
-        // SAFETY: plain scalar read through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxParticleEmitter2_get_squirt(self.raw.as_ptr()) }
-    }
-
-    pub fn set_squirt(&mut self, value: u32) {
-        // SAFETY: plain scalar write through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxParticleEmitter2_set_squirt(self.raw.as_ptr(), value) }
-    }
-
+    pub squirt: u32,
     /// Rendering priority; signed
-    pub fn priority_plane(&self) -> i32 {
-        // SAFETY: plain scalar read through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxParticleEmitter2_get_priorityPlane(self.raw.as_ptr()) }
-    }
-
-    pub fn set_priority_plane(&mut self, value: i32) {
-        // SAFETY: plain scalar write through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxParticleEmitter2_set_priorityPlane(self.raw.as_ptr(), value) }
-    }
-
+    pub priority_plane: i32,
     /// Replaceable texture ID
-    pub fn replaceable_id(&self) -> u32 {
-        // SAFETY: plain scalar read through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxParticleEmitter2_get_replaceableId(self.raw.as_ptr()) }
-    }
-
-    pub fn set_replaceable_id(&mut self, value: u32) {
-        // SAFETY: plain scalar write through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxParticleEmitter2_set_replaceableId(self.raw.as_ptr(), value) }
-    }
-
+    pub replaceable_id: u32,
     /// Speed animation
-    /// Borrows the field in place — no copy, no allocation.
-    pub fn speed_tracks(&self) -> crate::support::Ref<'_, TrackF32> {
-        // SAFETY: an interior pointer into `self`, valid for this
-        // borrow and never freed by the `Ref`.
-        unsafe {
-            crate::support::Ref::new(TrackF32 {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxParticleEmitter2_get_speedTracks(self.raw.as_ptr()),
-                ),
-            })
-        }
-    }
-
-    pub fn speed_tracks_mut(&mut self) -> crate::support::RefMut<'_, TrackF32> {
-        // SAFETY: as above; `&mut self` guarantees exclusivity.
-        unsafe {
-            crate::support::RefMut::new(TrackF32 {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxParticleEmitter2_get_speedTracks(self.raw.as_ptr()),
-                ),
-            })
-        }
-    }
-
+    pub speed_tracks: TrackF32,
     /// Variation animation
-    /// Borrows the field in place — no copy, no allocation.
-    pub fn variation_tracks(&self) -> crate::support::Ref<'_, TrackF32> {
-        // SAFETY: an interior pointer into `self`, valid for this
-        // borrow and never freed by the `Ref`.
-        unsafe {
-            crate::support::Ref::new(TrackF32 {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxParticleEmitter2_get_variationTracks(self.raw.as_ptr()),
-                ),
-            })
-        }
-    }
-
-    pub fn variation_tracks_mut(&mut self) -> crate::support::RefMut<'_, TrackF32> {
-        // SAFETY: as above; `&mut self` guarantees exclusivity.
-        unsafe {
-            crate::support::RefMut::new(TrackF32 {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxParticleEmitter2_get_variationTracks(self.raw.as_ptr()),
-                ),
-            })
-        }
-    }
-
+    pub variation_tracks: TrackF32,
     /// Latitude animation
-    /// Borrows the field in place — no copy, no allocation.
-    pub fn latitude_tracks(&self) -> crate::support::Ref<'_, TrackF32> {
-        // SAFETY: an interior pointer into `self`, valid for this
-        // borrow and never freed by the `Ref`.
-        unsafe {
-            crate::support::Ref::new(TrackF32 {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxParticleEmitter2_get_latitudeTracks(self.raw.as_ptr()),
-                ),
-            })
-        }
-    }
-
-    pub fn latitude_tracks_mut(&mut self) -> crate::support::RefMut<'_, TrackF32> {
-        // SAFETY: as above; `&mut self` guarantees exclusivity.
-        unsafe {
-            crate::support::RefMut::new(TrackF32 {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxParticleEmitter2_get_latitudeTracks(self.raw.as_ptr()),
-                ),
-            })
-        }
-    }
-
+    pub latitude_tracks: TrackF32,
     /// Gravity animation
-    /// Borrows the field in place — no copy, no allocation.
-    pub fn gravity_tracks(&self) -> crate::support::Ref<'_, TrackF32> {
-        // SAFETY: an interior pointer into `self`, valid for this
-        // borrow and never freed by the `Ref`.
-        unsafe {
-            crate::support::Ref::new(TrackF32 {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxParticleEmitter2_get_gravityTracks(self.raw.as_ptr()),
-                ),
-            })
-        }
-    }
-
-    pub fn gravity_tracks_mut(&mut self) -> crate::support::RefMut<'_, TrackF32> {
-        // SAFETY: as above; `&mut self` guarantees exclusivity.
-        unsafe {
-            crate::support::RefMut::new(TrackF32 {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxParticleEmitter2_get_gravityTracks(self.raw.as_ptr()),
-                ),
-            })
-        }
-    }
-
+    pub gravity_tracks: TrackF32,
     /// Emission rate animation
-    /// Borrows the field in place — no copy, no allocation.
-    pub fn emission_rate_tracks(&self) -> crate::support::Ref<'_, TrackF32> {
-        // SAFETY: an interior pointer into `self`, valid for this
-        // borrow and never freed by the `Ref`.
-        unsafe {
-            crate::support::Ref::new(TrackF32 {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxParticleEmitter2_get_emissionRateTracks(self.raw.as_ptr()),
-                ),
-            })
-        }
-    }
-
-    pub fn emission_rate_tracks_mut(&mut self) -> crate::support::RefMut<'_, TrackF32> {
-        // SAFETY: as above; `&mut self` guarantees exclusivity.
-        unsafe {
-            crate::support::RefMut::new(TrackF32 {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxParticleEmitter2_get_emissionRateTracks(self.raw.as_ptr()),
-                ),
-            })
-        }
-    }
-
+    pub emission_rate_tracks: TrackF32,
     /// Length animation
-    /// Borrows the field in place — no copy, no allocation.
-    pub fn length_tracks(&self) -> crate::support::Ref<'_, TrackF32> {
-        // SAFETY: an interior pointer into `self`, valid for this
-        // borrow and never freed by the `Ref`.
-        unsafe {
-            crate::support::Ref::new(TrackF32 {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxParticleEmitter2_get_lengthTracks(self.raw.as_ptr()),
-                ),
-            })
-        }
-    }
-
-    pub fn length_tracks_mut(&mut self) -> crate::support::RefMut<'_, TrackF32> {
-        // SAFETY: as above; `&mut self` guarantees exclusivity.
-        unsafe {
-            crate::support::RefMut::new(TrackF32 {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxParticleEmitter2_get_lengthTracks(self.raw.as_ptr()),
-                ),
-            })
-        }
-    }
-
+    pub length_tracks: TrackF32,
     /// Width animation
-    /// Borrows the field in place — no copy, no allocation.
-    pub fn width_tracks(&self) -> crate::support::Ref<'_, TrackF32> {
-        // SAFETY: an interior pointer into `self`, valid for this
-        // borrow and never freed by the `Ref`.
-        unsafe {
-            crate::support::Ref::new(TrackF32 {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxParticleEmitter2_get_widthTracks(self.raw.as_ptr()),
-                ),
-            })
-        }
-    }
-
-    pub fn width_tracks_mut(&mut self) -> crate::support::RefMut<'_, TrackF32> {
-        // SAFETY: as above; `&mut self` guarantees exclusivity.
-        unsafe {
-            crate::support::RefMut::new(TrackF32 {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxParticleEmitter2_get_widthTracks(self.raw.as_ptr()),
-                ),
-            })
-        }
-    }
-
+    pub width_tracks: TrackF32,
     /// Visibility animation
-    /// Borrows the field in place — no copy, no allocation.
-    pub fn visibility_tracks(&self) -> crate::support::Ref<'_, TrackF32> {
-        // SAFETY: an interior pointer into `self`, valid for this
-        // borrow and never freed by the `Ref`.
-        unsafe {
-            crate::support::Ref::new(TrackF32 {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxParticleEmitter2_get_visibilityTracks(self.raw.as_ptr()),
-                ),
-            })
-        }
-    }
-
-    pub fn visibility_tracks_mut(&mut self) -> crate::support::RefMut<'_, TrackF32> {
-        // SAFETY: as above; `&mut self` guarantees exclusivity.
-        unsafe {
-            crate::support::RefMut::new(TrackF32 {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxParticleEmitter2_get_visibilityTracks(self.raw.as_ptr()),
-                ),
-            })
-        }
-    }
+    pub visibility_tracks: TrackF32,
 }
 
 impl Default for ParticleEmitter2 {
+    /// The C++ default, read from a new native value.
     fn default() -> Self {
-        Self::new()
+        // SAFETY: `_new` returns a live handle, freed by `from_owned`.
+        unsafe { Self::from_owned(ffi::whiteout_mdx_MdxParticleEmitter2_new()) }
+            .expect("native ParticleEmitter2 allocation failed")
+    }
+}
+
+impl ParticleEmitter2 {
+    /// The C++ default; the same as [`Default::default`].
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// `self` written into a native value and read back: the round-trip
+    /// tests.
+    #[doc(hidden)]
+    pub fn round_trip(&self) -> Self {
+        // SAFETY: a temporary made, read and freed here.
+        unsafe {
+            let h = self.to_native();
+            let v = Self::read(h);
+            Self::free_native(h);
+            v
+        }
+    }
+}
+
+#[allow(dead_code, unused_unsafe, clippy::needless_borrow)]
+impl ParticleEmitter2 {
+    /// The value of the native `h`, which stays the caller's.
+    ///
+    /// # Safety
+    /// `h` must be a live `whiteout_MdxParticleEmitter2`.
+    pub(crate) unsafe fn read(h: *mut ffi::whiteout_MdxParticleEmitter2) -> Self {
+        unsafe {
+            ParticleEmitter2 {
+                node: Node::read(ffi::whiteout_mdx_MdxParticleEmitter2_get_node(h)),
+                speed: ffi::whiteout_mdx_MdxParticleEmitter2_get_speed(h),
+                variation: ffi::whiteout_mdx_MdxParticleEmitter2_get_variation(h),
+                latitude: ffi::whiteout_mdx_MdxParticleEmitter2_get_latitude(h),
+                gravity: ffi::whiteout_mdx_MdxParticleEmitter2_get_gravity(h),
+                lifespan: ffi::whiteout_mdx_MdxParticleEmitter2_get_lifespan(h),
+                emission_rate: ffi::whiteout_mdx_MdxParticleEmitter2_get_emissionRate(h),
+                length: ffi::whiteout_mdx_MdxParticleEmitter2_get_length(h),
+                width: ffi::whiteout_mdx_MdxParticleEmitter2_get_width(h),
+                filter_mode: ffi::whiteout_mdx_MdxParticleEmitter2_get_filterMode(h),
+                rows: ffi::whiteout_mdx_MdxParticleEmitter2_get_rows(h),
+                columns: ffi::whiteout_mdx_MdxParticleEmitter2_get_columns(h),
+                head_or_tail: ffi::whiteout_mdx_MdxParticleEmitter2_get_headOrTail(h),
+                tail_length: ffi::whiteout_mdx_MdxParticleEmitter2_get_tailLength(h),
+                time: ffi::whiteout_mdx_MdxParticleEmitter2_get_time(h),
+                segment_color: core::array::from_fn(|i| {
+                    *ffi::whiteout_mdx_MdxParticleEmitter2_get_segmentColor_at(h, i)
+                }),
+                segment_alpha: core::array::from_fn(|i| {
+                    ffi::whiteout_mdx_MdxParticleEmitter2_get_segmentAlpha_at(h, i)
+                }),
+                segment_scaling: core::array::from_fn(|i| {
+                    ffi::whiteout_mdx_MdxParticleEmitter2_get_segmentScaling_at(h, i)
+                }),
+                head_interval: core::array::from_fn(|i| {
+                    ffi::whiteout_mdx_MdxParticleEmitter2_get_headInterval_at(h, i)
+                }),
+                head_decay_interval: core::array::from_fn(|i| {
+                    ffi::whiteout_mdx_MdxParticleEmitter2_get_headDecayInterval_at(h, i)
+                }),
+                tail_interval: core::array::from_fn(|i| {
+                    ffi::whiteout_mdx_MdxParticleEmitter2_get_tailInterval_at(h, i)
+                }),
+                tail_decay_interval: core::array::from_fn(|i| {
+                    ffi::whiteout_mdx_MdxParticleEmitter2_get_tailDecayInterval_at(h, i)
+                }),
+                texture_id: ffi::whiteout_mdx_MdxParticleEmitter2_get_textureId(h),
+                squirt: ffi::whiteout_mdx_MdxParticleEmitter2_get_squirt(h),
+                priority_plane: ffi::whiteout_mdx_MdxParticleEmitter2_get_priorityPlane(h),
+                replaceable_id: ffi::whiteout_mdx_MdxParticleEmitter2_get_replaceableId(h),
+                speed_tracks: TrackF32::read(
+                    ffi::whiteout_mdx_MdxParticleEmitter2_get_speedTracks(h),
+                ),
+                variation_tracks: TrackF32::read(
+                    ffi::whiteout_mdx_MdxParticleEmitter2_get_variationTracks(h),
+                ),
+                latitude_tracks: TrackF32::read(
+                    ffi::whiteout_mdx_MdxParticleEmitter2_get_latitudeTracks(h),
+                ),
+                gravity_tracks: TrackF32::read(
+                    ffi::whiteout_mdx_MdxParticleEmitter2_get_gravityTracks(h),
+                ),
+                emission_rate_tracks: TrackF32::read(
+                    ffi::whiteout_mdx_MdxParticleEmitter2_get_emissionRateTracks(h),
+                ),
+                length_tracks: TrackF32::read(
+                    ffi::whiteout_mdx_MdxParticleEmitter2_get_lengthTracks(h),
+                ),
+                width_tracks: TrackF32::read(
+                    ffi::whiteout_mdx_MdxParticleEmitter2_get_widthTracks(h),
+                ),
+                visibility_tracks: TrackF32::read(
+                    ffi::whiteout_mdx_MdxParticleEmitter2_get_visibilityTracks(h),
+                ),
+            }
+        }
+    }
+
+    /// Writes every field into the native `h`.
+    ///
+    /// # Safety
+    /// `h` must be a live `whiteout_MdxParticleEmitter2`.
+    pub(crate) unsafe fn write(&self, h: *mut ffi::whiteout_MdxParticleEmitter2) {
+        unsafe {
+            self.node
+                .write(ffi::whiteout_mdx_MdxParticleEmitter2_get_node(h));
+            ffi::whiteout_mdx_MdxParticleEmitter2_set_speed(h, self.speed);
+            ffi::whiteout_mdx_MdxParticleEmitter2_set_variation(h, self.variation);
+            ffi::whiteout_mdx_MdxParticleEmitter2_set_latitude(h, self.latitude);
+            ffi::whiteout_mdx_MdxParticleEmitter2_set_gravity(h, self.gravity);
+            ffi::whiteout_mdx_MdxParticleEmitter2_set_lifespan(h, self.lifespan);
+            ffi::whiteout_mdx_MdxParticleEmitter2_set_emissionRate(h, self.emission_rate);
+            ffi::whiteout_mdx_MdxParticleEmitter2_set_length(h, self.length);
+            ffi::whiteout_mdx_MdxParticleEmitter2_set_width(h, self.width);
+            ffi::whiteout_mdx_MdxParticleEmitter2_set_filterMode(h, self.filter_mode);
+            ffi::whiteout_mdx_MdxParticleEmitter2_set_rows(h, self.rows);
+            ffi::whiteout_mdx_MdxParticleEmitter2_set_columns(h, self.columns);
+            ffi::whiteout_mdx_MdxParticleEmitter2_set_headOrTail(h, self.head_or_tail);
+            ffi::whiteout_mdx_MdxParticleEmitter2_set_tailLength(h, self.tail_length);
+            ffi::whiteout_mdx_MdxParticleEmitter2_set_time(h, self.time);
+            for (i, e) in self.segment_color.iter().enumerate() {
+                *ffi::whiteout_mdx_MdxParticleEmitter2_get_segmentColor_at(h, i) = *e;
+            }
+            for (i, e) in self.segment_alpha.iter().enumerate() {
+                ffi::whiteout_mdx_MdxParticleEmitter2_set_segmentAlpha_at(h, i, *e);
+            }
+            for (i, e) in self.segment_scaling.iter().enumerate() {
+                ffi::whiteout_mdx_MdxParticleEmitter2_set_segmentScaling_at(h, i, *e);
+            }
+            for (i, e) in self.head_interval.iter().enumerate() {
+                ffi::whiteout_mdx_MdxParticleEmitter2_set_headInterval_at(h, i, *e);
+            }
+            for (i, e) in self.head_decay_interval.iter().enumerate() {
+                ffi::whiteout_mdx_MdxParticleEmitter2_set_headDecayInterval_at(h, i, *e);
+            }
+            for (i, e) in self.tail_interval.iter().enumerate() {
+                ffi::whiteout_mdx_MdxParticleEmitter2_set_tailInterval_at(h, i, *e);
+            }
+            for (i, e) in self.tail_decay_interval.iter().enumerate() {
+                ffi::whiteout_mdx_MdxParticleEmitter2_set_tailDecayInterval_at(h, i, *e);
+            }
+            ffi::whiteout_mdx_MdxParticleEmitter2_set_textureId(h, self.texture_id);
+            ffi::whiteout_mdx_MdxParticleEmitter2_set_squirt(h, self.squirt);
+            ffi::whiteout_mdx_MdxParticleEmitter2_set_priorityPlane(h, self.priority_plane);
+            ffi::whiteout_mdx_MdxParticleEmitter2_set_replaceableId(h, self.replaceable_id);
+            self.speed_tracks
+                .write(ffi::whiteout_mdx_MdxParticleEmitter2_get_speedTracks(h));
+            self.variation_tracks
+                .write(ffi::whiteout_mdx_MdxParticleEmitter2_get_variationTracks(h));
+            self.latitude_tracks
+                .write(ffi::whiteout_mdx_MdxParticleEmitter2_get_latitudeTracks(h));
+            self.gravity_tracks
+                .write(ffi::whiteout_mdx_MdxParticleEmitter2_get_gravityTracks(h));
+            self.emission_rate_tracks
+                .write(ffi::whiteout_mdx_MdxParticleEmitter2_get_emissionRateTracks(h));
+            self.length_tracks
+                .write(ffi::whiteout_mdx_MdxParticleEmitter2_get_lengthTracks(h));
+            self.width_tracks
+                .write(ffi::whiteout_mdx_MdxParticleEmitter2_get_widthTracks(h));
+            self.visibility_tracks.write(
+                ffi::whiteout_mdx_MdxParticleEmitter2_get_visibilityTracks(h),
+            );
+        }
+    }
+
+    /// A new native value holding `self`, for one call; free it with
+    /// [`Self::free_native`].
+    pub(crate) unsafe fn to_native(&self) -> *mut ffi::whiteout_MdxParticleEmitter2 {
+        unsafe {
+            let h = ffi::whiteout_mdx_MdxParticleEmitter2_new();
+            self.write(h);
+            h
+        }
+    }
+
+    /// Frees a value made by [`Self::to_native`].
+    ///
+    /// # Safety
+    /// `h` must have come from `to_native` and not been freed.
+    pub(crate) unsafe fn free_native(h: *mut ffi::whiteout_MdxParticleEmitter2) {
+        unsafe { ffi::whiteout_mdx_MdxParticleEmitter2_delete(h) }
+    }
+
+    /// Reads a native value the library handed over, and frees it; `None`
+    /// for a null one.
+    ///
+    /// # Safety
+    /// `h` must be null or an owned, live `whiteout_MdxParticleEmitter2`.
+    pub(crate) unsafe fn from_owned(h: *mut ffi::whiteout_MdxParticleEmitter2) -> Option<Self> {
+        if h.is_null() {
+            return None;
+        }
+        unsafe {
+            let v = Self::read(h);
+            ffi::whiteout_mdx_MdxParticleEmitter2_delete(h);
+            Some(v)
+        }
+    }
+
+    /// Reads a native value the library still owns; `None` for a null one.
+    ///
+    /// # Safety
+    /// `h` must be null or a live `whiteout_MdxParticleEmitter2`.
+    pub(crate) unsafe fn from_ref(h: *mut ffi::whiteout_MdxParticleEmitter2) -> Option<Self> {
+        if h.is_null() {
+            None
+        } else {
+            unsafe { Some(Self::read(h)) }
+        }
     }
 }
 
 /// Ribbon/trail emitter
 ///
 /// Creates ribbon trails that follow the emitter's movement, like sword trails, missile contrails, etc.
+#[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct RibbonEmitter {
-    pub(crate) raw: core::ptr::NonNull<ffi::whiteout_MdxRibbonEmitter>,
-}
-
-impl Drop for RibbonEmitter {
-    fn drop(&mut self) {
-        // SAFETY: `raw` came from a native constructor and Drop runs once.
-        unsafe { ffi::whiteout_mdx_MdxRibbonEmitter_delete(self.raw.as_ptr()) }
-    }
-}
-
-impl RibbonEmitter {
-    /// # Safety
-    /// `raw` must be a live handle this value takes ownership of.
-    #[allow(dead_code)] // used by whichever methods return this type
-    pub(crate) unsafe fn from_raw(raw: *mut ffi::whiteout_MdxRibbonEmitter) -> Option<Self> {
-        core::ptr::NonNull::new(raw).map(|raw| RibbonEmitter { raw })
-    }
-}
-
-// SAFETY: handles are plain heap pointers with no thread affinity. `Sync`
-// is deliberately NOT implemented — the C++ types make no documented
-// guarantee about concurrent use, and claiming one we haven't verified
-// would be unsound. See `@bind thread_safe` in the plan.
-unsafe impl Send for RibbonEmitter {}
-
-impl core::fmt::Debug for RibbonEmitter {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        f.debug_struct("RibbonEmitter").finish_non_exhaustive()
-    }
-}
-
-impl RibbonEmitter {
-    /// # Panics
-    /// Panics if the native allocation fails.
-    pub fn new() -> Self {
-        // SAFETY: the native constructor returns a live handle; a null here
-        // means the library is unusable.
-        unsafe {
-            let raw = ffi::whiteout_mdx_MdxRibbonEmitter_new();
-            Self::from_raw(raw).expect("native RibbonEmitter allocation failed")
-        }
-    }
-
     /// Base node data
-    /// Borrows the field in place — no copy, no allocation.
-    pub fn node(&self) -> crate::support::Ref<'_, Node> {
-        // SAFETY: an interior pointer into `self`, valid for this
-        // borrow and never freed by the `Ref`.
-        unsafe {
-            crate::support::Ref::new(Node {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxRibbonEmitter_get_node(self.raw.as_ptr()),
-                ),
-            })
-        }
-    }
-
-    pub fn node_mut(&mut self) -> crate::support::RefMut<'_, Node> {
-        // SAFETY: as above; `&mut self` guarantees exclusivity.
-        unsafe {
-            crate::support::RefMut::new(Node {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxRibbonEmitter_get_node(self.raw.as_ptr()),
-                ),
-            })
-        }
-    }
-
+    pub node: Node,
     /// Height above attachment point
-    pub fn height_above(&self) -> f32 {
-        // SAFETY: plain scalar read through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxRibbonEmitter_get_heightAbove(self.raw.as_ptr()) }
-    }
-
-    pub fn set_height_above(&mut self, value: f32) {
-        // SAFETY: plain scalar write through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxRibbonEmitter_set_heightAbove(self.raw.as_ptr(), value) }
-    }
-
+    pub height_above: f32,
     /// Height below attachment point
-    pub fn height_below(&self) -> f32 {
-        // SAFETY: plain scalar read through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxRibbonEmitter_get_heightBelow(self.raw.as_ptr()) }
-    }
-
-    pub fn set_height_below(&mut self, value: f32) {
-        // SAFETY: plain scalar write through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxRibbonEmitter_set_heightBelow(self.raw.as_ptr(), value) }
-    }
-
+    pub height_below: f32,
     /// Ribbon opacity
-    pub fn alpha(&self) -> f32 {
-        // SAFETY: plain scalar read through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxRibbonEmitter_get_alpha(self.raw.as_ptr()) }
-    }
-
-    pub fn set_alpha(&mut self, value: f32) {
-        // SAFETY: plain scalar write through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxRibbonEmitter_set_alpha(self.raw.as_ptr(), value) }
-    }
-
+    pub alpha: f32,
     /// Ribbon color
-    pub fn color(&self) -> crate::math::Vector3f {
-        // SAFETY: the getter returns an interior pointer to a
-        // layout-identical POD; we copy it out immediately.
-        unsafe {
-            *(ffi::whiteout_mdx_MdxRibbonEmitter_get_color(self.raw.as_ptr())
-                as *const crate::math::Vector3f)
-        }
-    }
-
-    pub fn set_color(&mut self, value: crate::math::Vector3f) {
-        // SAFETY: as above, in the other direction.
-        unsafe {
-            ffi::whiteout_mdx_MdxRibbonEmitter_set_color(
-                self.raw.as_ptr(),
-                &value as *const crate::math::Vector3f as *const _,
-            )
-        }
-    }
-
+    pub color: crate::math::Vector3f,
     /// Ribbon segment lifetime
-    pub fn lifespan(&self) -> f32 {
-        // SAFETY: plain scalar read through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxRibbonEmitter_get_lifespan(self.raw.as_ptr()) }
-    }
-
-    pub fn set_lifespan(&mut self, value: f32) {
-        // SAFETY: plain scalar write through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxRibbonEmitter_set_lifespan(self.raw.as_ptr(), value) }
-    }
-
+    pub lifespan: f32,
     /// Texture slot in material
-    pub fn texture_slot(&self) -> u32 {
-        // SAFETY: plain scalar read through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxRibbonEmitter_get_textureSlot(self.raw.as_ptr()) }
-    }
-
-    pub fn set_texture_slot(&mut self, value: u32) {
-        // SAFETY: plain scalar write through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxRibbonEmitter_set_textureSlot(self.raw.as_ptr(), value) }
-    }
-
+    pub texture_slot: u32,
     /// Emission rate
-    pub fn emission_rate(&self) -> u32 {
-        // SAFETY: plain scalar read through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxRibbonEmitter_get_emissionRate(self.raw.as_ptr()) }
-    }
-
-    pub fn set_emission_rate(&mut self, value: u32) {
-        // SAFETY: plain scalar write through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxRibbonEmitter_set_emissionRate(self.raw.as_ptr(), value) }
-    }
-
+    pub emission_rate: u32,
     /// Texture atlas rows
-    pub fn rows(&self) -> u32 {
-        // SAFETY: plain scalar read through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxRibbonEmitter_get_rows(self.raw.as_ptr()) }
-    }
-
-    pub fn set_rows(&mut self, value: u32) {
-        // SAFETY: plain scalar write through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxRibbonEmitter_set_rows(self.raw.as_ptr(), value) }
-    }
-
+    pub rows: u32,
     /// Texture atlas columns
-    pub fn columns(&self) -> u32 {
-        // SAFETY: plain scalar read through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxRibbonEmitter_get_columns(self.raw.as_ptr()) }
-    }
-
-    pub fn set_columns(&mut self, value: u32) {
-        // SAFETY: plain scalar write through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxRibbonEmitter_set_columns(self.raw.as_ptr(), value) }
-    }
-
+    pub columns: u32,
     /// Material index
-    pub fn material_id(&self) -> u32 {
-        // SAFETY: plain scalar read through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxRibbonEmitter_get_materialId(self.raw.as_ptr()) }
-    }
-
-    pub fn set_material_id(&mut self, value: u32) {
-        // SAFETY: plain scalar write through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxRibbonEmitter_set_materialId(self.raw.as_ptr(), value) }
-    }
-
+    pub material_id: u32,
     /// Gravity effect
-    pub fn gravity(&self) -> f32 {
-        // SAFETY: plain scalar read through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxRibbonEmitter_get_gravity(self.raw.as_ptr()) }
-    }
-
-    pub fn set_gravity(&mut self, value: f32) {
-        // SAFETY: plain scalar write through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxRibbonEmitter_set_gravity(self.raw.as_ptr(), value) }
-    }
-
+    pub gravity: f32,
     /// Height above animation
-    /// Borrows the field in place — no copy, no allocation.
-    pub fn height_above_tracks(&self) -> crate::support::Ref<'_, TrackF32> {
-        // SAFETY: an interior pointer into `self`, valid for this
-        // borrow and never freed by the `Ref`.
-        unsafe {
-            crate::support::Ref::new(TrackF32 {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxRibbonEmitter_get_heightAboveTracks(self.raw.as_ptr()),
-                ),
-            })
-        }
-    }
-
-    pub fn height_above_tracks_mut(&mut self) -> crate::support::RefMut<'_, TrackF32> {
-        // SAFETY: as above; `&mut self` guarantees exclusivity.
-        unsafe {
-            crate::support::RefMut::new(TrackF32 {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxRibbonEmitter_get_heightAboveTracks(self.raw.as_ptr()),
-                ),
-            })
-        }
-    }
-
+    pub height_above_tracks: TrackF32,
     /// Height below animation
-    /// Borrows the field in place — no copy, no allocation.
-    pub fn height_below_tracks(&self) -> crate::support::Ref<'_, TrackF32> {
-        // SAFETY: an interior pointer into `self`, valid for this
-        // borrow and never freed by the `Ref`.
-        unsafe {
-            crate::support::Ref::new(TrackF32 {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxRibbonEmitter_get_heightBelowTracks(self.raw.as_ptr()),
-                ),
-            })
-        }
-    }
-
-    pub fn height_below_tracks_mut(&mut self) -> crate::support::RefMut<'_, TrackF32> {
-        // SAFETY: as above; `&mut self` guarantees exclusivity.
-        unsafe {
-            crate::support::RefMut::new(TrackF32 {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxRibbonEmitter_get_heightBelowTracks(self.raw.as_ptr()),
-                ),
-            })
-        }
-    }
-
+    pub height_below_tracks: TrackF32,
     /// Alpha animation
-    /// Borrows the field in place — no copy, no allocation.
-    pub fn alpha_tracks(&self) -> crate::support::Ref<'_, TrackF32> {
-        // SAFETY: an interior pointer into `self`, valid for this
-        // borrow and never freed by the `Ref`.
-        unsafe {
-            crate::support::Ref::new(TrackF32 {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxRibbonEmitter_get_alphaTracks(self.raw.as_ptr()),
-                ),
-            })
-        }
-    }
-
-    pub fn alpha_tracks_mut(&mut self) -> crate::support::RefMut<'_, TrackF32> {
-        // SAFETY: as above; `&mut self` guarantees exclusivity.
-        unsafe {
-            crate::support::RefMut::new(TrackF32 {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxRibbonEmitter_get_alphaTracks(self.raw.as_ptr()),
-                ),
-            })
-        }
-    }
-
+    pub alpha_tracks: TrackF32,
     /// Color animation
-    /// Borrows the field in place — no copy, no allocation.
-    pub fn color_tracks(&self) -> crate::support::Ref<'_, TrackVector3f> {
-        // SAFETY: an interior pointer into `self`, valid for this
-        // borrow and never freed by the `Ref`.
-        unsafe {
-            crate::support::Ref::new(TrackVector3f {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxRibbonEmitter_get_colorTracks(self.raw.as_ptr()),
-                ),
-            })
-        }
-    }
-
-    pub fn color_tracks_mut(&mut self) -> crate::support::RefMut<'_, TrackVector3f> {
-        // SAFETY: as above; `&mut self` guarantees exclusivity.
-        unsafe {
-            crate::support::RefMut::new(TrackVector3f {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxRibbonEmitter_get_colorTracks(self.raw.as_ptr()),
-                ),
-            })
-        }
-    }
-
+    pub color_tracks: TrackVector3f,
     /// Texture slot animation
-    /// Borrows the field in place — no copy, no allocation.
-    pub fn texture_slot_tracks(&self) -> crate::support::Ref<'_, TrackU32> {
-        // SAFETY: an interior pointer into `self`, valid for this
-        // borrow and never freed by the `Ref`.
-        unsafe {
-            crate::support::Ref::new(TrackU32 {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxRibbonEmitter_get_textureSlotTracks(self.raw.as_ptr()),
-                ),
-            })
-        }
-    }
-
-    pub fn texture_slot_tracks_mut(&mut self) -> crate::support::RefMut<'_, TrackU32> {
-        // SAFETY: as above; `&mut self` guarantees exclusivity.
-        unsafe {
-            crate::support::RefMut::new(TrackU32 {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxRibbonEmitter_get_textureSlotTracks(self.raw.as_ptr()),
-                ),
-            })
-        }
-    }
-
+    pub texture_slot_tracks: TrackU32,
     /// Visibility animation
-    /// Borrows the field in place — no copy, no allocation.
-    pub fn visibility_tracks(&self) -> crate::support::Ref<'_, TrackF32> {
-        // SAFETY: an interior pointer into `self`, valid for this
-        // borrow and never freed by the `Ref`.
-        unsafe {
-            crate::support::Ref::new(TrackF32 {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxRibbonEmitter_get_visibilityTracks(self.raw.as_ptr()),
-                ),
-            })
-        }
-    }
-
-    pub fn visibility_tracks_mut(&mut self) -> crate::support::RefMut<'_, TrackF32> {
-        // SAFETY: as above; `&mut self` guarantees exclusivity.
-        unsafe {
-            crate::support::RefMut::new(TrackF32 {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxRibbonEmitter_get_visibilityTracks(self.raw.as_ptr()),
-                ),
-            })
-        }
-    }
+    pub visibility_tracks: TrackF32,
 }
 
 impl Default for RibbonEmitter {
+    /// The C++ default, read from a new native value.
     fn default() -> Self {
-        Self::new()
+        // SAFETY: `_new` returns a live handle, freed by `from_owned`.
+        unsafe { Self::from_owned(ffi::whiteout_mdx_MdxRibbonEmitter_new()) }
+            .expect("native RibbonEmitter allocation failed")
+    }
+}
+
+impl RibbonEmitter {
+    /// The C++ default; the same as [`Default::default`].
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// `self` written into a native value and read back: the round-trip
+    /// tests.
+    #[doc(hidden)]
+    pub fn round_trip(&self) -> Self {
+        // SAFETY: a temporary made, read and freed here.
+        unsafe {
+            let h = self.to_native();
+            let v = Self::read(h);
+            Self::free_native(h);
+            v
+        }
+    }
+}
+
+#[allow(dead_code, unused_unsafe, clippy::needless_borrow)]
+impl RibbonEmitter {
+    /// The value of the native `h`, which stays the caller's.
+    ///
+    /// # Safety
+    /// `h` must be a live `whiteout_MdxRibbonEmitter`.
+    pub(crate) unsafe fn read(h: *mut ffi::whiteout_MdxRibbonEmitter) -> Self {
+        unsafe {
+            RibbonEmitter {
+                node: Node::read(ffi::whiteout_mdx_MdxRibbonEmitter_get_node(h)),
+                height_above: ffi::whiteout_mdx_MdxRibbonEmitter_get_heightAbove(h),
+                height_below: ffi::whiteout_mdx_MdxRibbonEmitter_get_heightBelow(h),
+                alpha: ffi::whiteout_mdx_MdxRibbonEmitter_get_alpha(h),
+                color: *ffi::whiteout_mdx_MdxRibbonEmitter_get_color(h),
+                lifespan: ffi::whiteout_mdx_MdxRibbonEmitter_get_lifespan(h),
+                texture_slot: ffi::whiteout_mdx_MdxRibbonEmitter_get_textureSlot(h),
+                emission_rate: ffi::whiteout_mdx_MdxRibbonEmitter_get_emissionRate(h),
+                rows: ffi::whiteout_mdx_MdxRibbonEmitter_get_rows(h),
+                columns: ffi::whiteout_mdx_MdxRibbonEmitter_get_columns(h),
+                material_id: ffi::whiteout_mdx_MdxRibbonEmitter_get_materialId(h),
+                gravity: ffi::whiteout_mdx_MdxRibbonEmitter_get_gravity(h),
+                height_above_tracks: TrackF32::read(
+                    ffi::whiteout_mdx_MdxRibbonEmitter_get_heightAboveTracks(h),
+                ),
+                height_below_tracks: TrackF32::read(
+                    ffi::whiteout_mdx_MdxRibbonEmitter_get_heightBelowTracks(h),
+                ),
+                alpha_tracks: TrackF32::read(ffi::whiteout_mdx_MdxRibbonEmitter_get_alphaTracks(h)),
+                color_tracks: TrackVector3f::read(
+                    ffi::whiteout_mdx_MdxRibbonEmitter_get_colorTracks(h),
+                ),
+                texture_slot_tracks: TrackU32::read(
+                    ffi::whiteout_mdx_MdxRibbonEmitter_get_textureSlotTracks(h),
+                ),
+                visibility_tracks: TrackF32::read(
+                    ffi::whiteout_mdx_MdxRibbonEmitter_get_visibilityTracks(h),
+                ),
+            }
+        }
+    }
+
+    /// Writes every field into the native `h`.
+    ///
+    /// # Safety
+    /// `h` must be a live `whiteout_MdxRibbonEmitter`.
+    pub(crate) unsafe fn write(&self, h: *mut ffi::whiteout_MdxRibbonEmitter) {
+        unsafe {
+            self.node
+                .write(ffi::whiteout_mdx_MdxRibbonEmitter_get_node(h));
+            ffi::whiteout_mdx_MdxRibbonEmitter_set_heightAbove(h, self.height_above);
+            ffi::whiteout_mdx_MdxRibbonEmitter_set_heightBelow(h, self.height_below);
+            ffi::whiteout_mdx_MdxRibbonEmitter_set_alpha(h, self.alpha);
+            ffi::whiteout_mdx_MdxRibbonEmitter_set_color(h, &self.color);
+            ffi::whiteout_mdx_MdxRibbonEmitter_set_lifespan(h, self.lifespan);
+            ffi::whiteout_mdx_MdxRibbonEmitter_set_textureSlot(h, self.texture_slot);
+            ffi::whiteout_mdx_MdxRibbonEmitter_set_emissionRate(h, self.emission_rate);
+            ffi::whiteout_mdx_MdxRibbonEmitter_set_rows(h, self.rows);
+            ffi::whiteout_mdx_MdxRibbonEmitter_set_columns(h, self.columns);
+            ffi::whiteout_mdx_MdxRibbonEmitter_set_materialId(h, self.material_id);
+            ffi::whiteout_mdx_MdxRibbonEmitter_set_gravity(h, self.gravity);
+            self.height_above_tracks
+                .write(ffi::whiteout_mdx_MdxRibbonEmitter_get_heightAboveTracks(h));
+            self.height_below_tracks
+                .write(ffi::whiteout_mdx_MdxRibbonEmitter_get_heightBelowTracks(h));
+            self.alpha_tracks
+                .write(ffi::whiteout_mdx_MdxRibbonEmitter_get_alphaTracks(h));
+            self.color_tracks
+                .write(ffi::whiteout_mdx_MdxRibbonEmitter_get_colorTracks(h));
+            self.texture_slot_tracks
+                .write(ffi::whiteout_mdx_MdxRibbonEmitter_get_textureSlotTracks(h));
+            self.visibility_tracks
+                .write(ffi::whiteout_mdx_MdxRibbonEmitter_get_visibilityTracks(h));
+        }
+    }
+
+    /// A new native value holding `self`, for one call; free it with
+    /// [`Self::free_native`].
+    pub(crate) unsafe fn to_native(&self) -> *mut ffi::whiteout_MdxRibbonEmitter {
+        unsafe {
+            let h = ffi::whiteout_mdx_MdxRibbonEmitter_new();
+            self.write(h);
+            h
+        }
+    }
+
+    /// Frees a value made by [`Self::to_native`].
+    ///
+    /// # Safety
+    /// `h` must have come from `to_native` and not been freed.
+    pub(crate) unsafe fn free_native(h: *mut ffi::whiteout_MdxRibbonEmitter) {
+        unsafe { ffi::whiteout_mdx_MdxRibbonEmitter_delete(h) }
+    }
+
+    /// Reads a native value the library handed over, and frees it; `None`
+    /// for a null one.
+    ///
+    /// # Safety
+    /// `h` must be null or an owned, live `whiteout_MdxRibbonEmitter`.
+    pub(crate) unsafe fn from_owned(h: *mut ffi::whiteout_MdxRibbonEmitter) -> Option<Self> {
+        if h.is_null() {
+            return None;
+        }
+        unsafe {
+            let v = Self::read(h);
+            ffi::whiteout_mdx_MdxRibbonEmitter_delete(h);
+            Some(v)
+        }
+    }
+
+    /// Reads a native value the library still owns; `None` for a null one.
+    ///
+    /// # Safety
+    /// `h` must be null or a live `whiteout_MdxRibbonEmitter`.
+    pub(crate) unsafe fn from_ref(h: *mut ffi::whiteout_MdxRibbonEmitter) -> Option<Self> {
+        if h.is_null() {
+            None
+        } else {
+            unsafe { Some(Self::read(h)) }
+        }
     }
 }
 
 /// Animation event trigger
 ///
 /// Event objects fire events at specific animation frames, used to trigger sounds, spawn effects, etc. synchronized with animations.
+#[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct EventObject {
-    pub(crate) raw: core::ptr::NonNull<ffi::whiteout_MdxEventObject>,
-}
-
-impl Drop for EventObject {
-    fn drop(&mut self) {
-        // SAFETY: `raw` came from a native constructor and Drop runs once.
-        unsafe { ffi::whiteout_mdx_MdxEventObject_delete(self.raw.as_ptr()) }
-    }
-}
-
-impl EventObject {
-    /// # Safety
-    /// `raw` must be a live handle this value takes ownership of.
-    #[allow(dead_code)] // used by whichever methods return this type
-    pub(crate) unsafe fn from_raw(raw: *mut ffi::whiteout_MdxEventObject) -> Option<Self> {
-        core::ptr::NonNull::new(raw).map(|raw| EventObject { raw })
-    }
-}
-
-// SAFETY: handles are plain heap pointers with no thread affinity. `Sync`
-// is deliberately NOT implemented — the C++ types make no documented
-// guarantee about concurrent use, and claiming one we haven't verified
-// would be unsound. See `@bind thread_safe` in the plan.
-unsafe impl Send for EventObject {}
-
-impl core::fmt::Debug for EventObject {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        f.debug_struct("EventObject").finish_non_exhaustive()
-    }
-}
-
-impl EventObject {
-    /// # Panics
-    /// Panics if the native allocation fails.
-    pub fn new() -> Self {
-        // SAFETY: the native constructor returns a live handle; a null here
-        // means the library is unusable.
-        unsafe {
-            let raw = ffi::whiteout_mdx_MdxEventObject_new();
-            Self::from_raw(raw).expect("native EventObject allocation failed")
-        }
-    }
-
     /// Base node data
-    /// Borrows the field in place — no copy, no allocation.
-    pub fn node(&self) -> crate::support::Ref<'_, Node> {
-        // SAFETY: an interior pointer into `self`, valid for this
-        // borrow and never freed by the `Ref`.
-        unsafe {
-            crate::support::Ref::new(Node {
-                raw: core::ptr::NonNull::new_unchecked(ffi::whiteout_mdx_MdxEventObject_get_node(
-                    self.raw.as_ptr(),
-                )),
-            })
-        }
-    }
-
-    pub fn node_mut(&mut self) -> crate::support::RefMut<'_, Node> {
-        // SAFETY: as above; `&mut self` guarantees exclusivity.
-        unsafe {
-            crate::support::RefMut::new(Node {
-                raw: core::ptr::NonNull::new_unchecked(ffi::whiteout_mdx_MdxEventObject_get_node(
-                    self.raw.as_ptr(),
-                )),
-            })
-        }
-    }
-
+    pub node: Node,
     /// Global sequence if looping
-    pub fn global_sequence_id(&self) -> u32 {
-        // SAFETY: plain scalar read through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxEventObject_get_globalSequenceId(self.raw.as_ptr()) }
-    }
-
-    pub fn set_global_sequence_id(&mut self, value: u32) {
-        // SAFETY: plain scalar write through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxEventObject_set_globalSequenceId(self.raw.as_ptr(), value) }
-    }
-
+    pub global_sequence_id: u32,
     /// Frame numbers when events fire
-    /// Zero-copy view of the underlying `std::vector`.
-    pub fn event_track_times(&self) -> &[u32] {
-        // SAFETY: `_data`/`_count` describe one contiguous C++
-        // allocation, borrowed for as long as `self` is.
-        unsafe {
-            let n = ffi::whiteout_mdx_MdxEventObject_get_eventTrackTimes_count(self.raw.as_ptr());
-            let p = ffi::whiteout_mdx_MdxEventObject_get_eventTrackTimes_data(self.raw.as_ptr());
-            if p.is_null() || n == 0 {
-                &[]
-            } else {
-                core::slice::from_raw_parts(p, n)
-            }
-        }
-    }
-
-    /// Zero-copy mutable view. Resize first — the borrow forbids it after.
-    pub fn event_track_times_mut(&mut self) -> &mut [u32] {
-        // SAFETY: as above; `&mut self` rules out aliasing and resizing.
-        unsafe {
-            let n = ffi::whiteout_mdx_MdxEventObject_get_eventTrackTimes_count(self.raw.as_ptr());
-            let p = ffi::whiteout_mdx_MdxEventObject_get_eventTrackTimes_data(self.raw.as_ptr())
-                as *mut u32;
-            if p.is_null() || n == 0 {
-                &mut []
-            } else {
-                core::slice::from_raw_parts_mut(p, n)
-            }
-        }
-    }
-
-    pub fn set_event_track_times(&mut self, values: &[u32]) {
-        // SAFETY: the native side copies `values` before returning.
-        unsafe {
-            ffi::whiteout_mdx_MdxEventObject_assign_eventTrackTimes(
-                self.raw.as_ptr(),
-                values.as_ptr() as *const _,
-                values.len(),
-            )
-        }
-    }
-
-    pub fn resize_event_track_times(&mut self, count: usize) {
-        // SAFETY: reallocation is safe here precisely because
-        // `&mut self` means no slice borrow is outstanding.
-        unsafe { ffi::whiteout_mdx_MdxEventObject_resize_eventTrackTimes(self.raw.as_ptr(), count) }
-    }
+    pub event_track_times: Vec<u32>,
 }
 
 impl Default for EventObject {
+    /// The C++ default, read from a new native value.
     fn default() -> Self {
-        Self::new()
+        // SAFETY: `_new` returns a live handle, freed by `from_owned`.
+        unsafe { Self::from_owned(ffi::whiteout_mdx_MdxEventObject_new()) }
+            .expect("native EventObject allocation failed")
+    }
+}
+
+impl EventObject {
+    /// The C++ default; the same as [`Default::default`].
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// `self` written into a native value and read back: the round-trip
+    /// tests.
+    #[doc(hidden)]
+    pub fn round_trip(&self) -> Self {
+        // SAFETY: a temporary made, read and freed here.
+        unsafe {
+            let h = self.to_native();
+            let v = Self::read(h);
+            Self::free_native(h);
+            v
+        }
+    }
+}
+
+#[allow(dead_code, unused_unsafe, clippy::needless_borrow)]
+impl EventObject {
+    /// The value of the native `h`, which stays the caller's.
+    ///
+    /// # Safety
+    /// `h` must be a live `whiteout_MdxEventObject`.
+    pub(crate) unsafe fn read(h: *mut ffi::whiteout_MdxEventObject) -> Self {
+        unsafe {
+            EventObject {
+                node: Node::read(ffi::whiteout_mdx_MdxEventObject_get_node(h)),
+                global_sequence_id: ffi::whiteout_mdx_MdxEventObject_get_globalSequenceId(h),
+                event_track_times: crate::support::read_slice(
+                    ffi::whiteout_mdx_MdxEventObject_get_eventTrackTimes_data(h),
+                    ffi::whiteout_mdx_MdxEventObject_get_eventTrackTimes_count(h),
+                ),
+            }
+        }
+    }
+
+    /// Writes every field into the native `h`.
+    ///
+    /// # Safety
+    /// `h` must be a live `whiteout_MdxEventObject`.
+    pub(crate) unsafe fn write(&self, h: *mut ffi::whiteout_MdxEventObject) {
+        unsafe {
+            self.node
+                .write(ffi::whiteout_mdx_MdxEventObject_get_node(h));
+            ffi::whiteout_mdx_MdxEventObject_set_globalSequenceId(h, self.global_sequence_id);
+            ffi::whiteout_mdx_MdxEventObject_assign_eventTrackTimes(
+                h,
+                self.event_track_times.as_ptr() as *const _,
+                self.event_track_times.len(),
+            );
+        }
+    }
+
+    /// A new native value holding `self`, for one call; free it with
+    /// [`Self::free_native`].
+    pub(crate) unsafe fn to_native(&self) -> *mut ffi::whiteout_MdxEventObject {
+        unsafe {
+            let h = ffi::whiteout_mdx_MdxEventObject_new();
+            self.write(h);
+            h
+        }
+    }
+
+    /// Frees a value made by [`Self::to_native`].
+    ///
+    /// # Safety
+    /// `h` must have come from `to_native` and not been freed.
+    pub(crate) unsafe fn free_native(h: *mut ffi::whiteout_MdxEventObject) {
+        unsafe { ffi::whiteout_mdx_MdxEventObject_delete(h) }
+    }
+
+    /// Reads a native value the library handed over, and frees it; `None`
+    /// for a null one.
+    ///
+    /// # Safety
+    /// `h` must be null or an owned, live `whiteout_MdxEventObject`.
+    pub(crate) unsafe fn from_owned(h: *mut ffi::whiteout_MdxEventObject) -> Option<Self> {
+        if h.is_null() {
+            return None;
+        }
+        unsafe {
+            let v = Self::read(h);
+            ffi::whiteout_mdx_MdxEventObject_delete(h);
+            Some(v)
+        }
+    }
+
+    /// Reads a native value the library still owns; `None` for a null one.
+    ///
+    /// # Safety
+    /// `h` must be null or a live `whiteout_MdxEventObject`.
+    pub(crate) unsafe fn from_ref(h: *mut ffi::whiteout_MdxEventObject) -> Option<Self> {
+        if h.is_null() {
+            None
+        } else {
+            unsafe { Some(Self::read(h)) }
+        }
     }
 }
 
 /// Camera definition
 ///
 /// Cameras define viewpoints that can be used for portrait renders or in-game cutscenes.
+#[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct Camera {
-    pub(crate) raw: core::ptr::NonNull<ffi::whiteout_MdxCamera>,
-}
-
-impl Drop for Camera {
-    fn drop(&mut self) {
-        // SAFETY: `raw` came from a native constructor and Drop runs once.
-        unsafe { ffi::whiteout_mdx_MdxCamera_delete(self.raw.as_ptr()) }
-    }
-}
-
-impl Camera {
-    /// # Safety
-    /// `raw` must be a live handle this value takes ownership of.
-    #[allow(dead_code)] // used by whichever methods return this type
-    pub(crate) unsafe fn from_raw(raw: *mut ffi::whiteout_MdxCamera) -> Option<Self> {
-        core::ptr::NonNull::new(raw).map(|raw| Camera { raw })
-    }
-}
-
-// SAFETY: handles are plain heap pointers with no thread affinity. `Sync`
-// is deliberately NOT implemented — the C++ types make no documented
-// guarantee about concurrent use, and claiming one we haven't verified
-// would be unsound. See `@bind thread_safe` in the plan.
-unsafe impl Send for Camera {}
-
-impl core::fmt::Debug for Camera {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        f.debug_struct("Camera").finish_non_exhaustive()
-    }
-}
-
-impl Camera {
-    /// # Panics
-    /// Panics if the native allocation fails.
-    pub fn new() -> Self {
-        // SAFETY: the native constructor returns a live handle; a null here
-        // means the library is unusable.
-        unsafe {
-            let raw = ffi::whiteout_mdx_MdxCamera_new();
-            Self::from_raw(raw).expect("native Camera allocation failed")
-        }
-    }
-
     /// Camera name
-    pub fn name(&self) -> String {
-        // SAFETY: the native side hands over an owned CString.
-        unsafe {
-            crate::support::take_string(ffi::whiteout_mdx_MdxCamera_get_name(self.raw.as_ptr()))
-        }
-    }
-
-    pub fn set_name(&mut self, value: &str) {
-        let value = std::ffi::CString::new(value).unwrap_or_default();
-        // SAFETY: the pointer outlives the call.
-        unsafe { ffi::whiteout_mdx_MdxCamera_set_name(self.raw.as_ptr(), value.as_ptr()) }
-    }
-
+    pub name: String,
     /// Camera position
-    pub fn position(&self) -> crate::math::Vector3f {
-        // SAFETY: the getter returns an interior pointer to a
-        // layout-identical POD; we copy it out immediately.
-        unsafe {
-            *(ffi::whiteout_mdx_MdxCamera_get_position(self.raw.as_ptr())
-                as *const crate::math::Vector3f)
-        }
-    }
-
-    pub fn set_position(&mut self, value: crate::math::Vector3f) {
-        // SAFETY: as above, in the other direction.
-        unsafe {
-            ffi::whiteout_mdx_MdxCamera_set_position(
-                self.raw.as_ptr(),
-                &value as *const crate::math::Vector3f as *const _,
-            )
-        }
-    }
-
+    pub position: crate::math::Vector3f,
     /// Field of view angle in radians
-    pub fn field_of_view(&self) -> f32 {
-        // SAFETY: plain scalar read through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxCamera_get_fieldOfView(self.raw.as_ptr()) }
-    }
-
-    pub fn set_field_of_view(&mut self, value: f32) {
-        // SAFETY: plain scalar write through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxCamera_set_fieldOfView(self.raw.as_ptr(), value) }
-    }
-
+    pub field_of_view: f32,
     /// Far clipping distance
-    pub fn far_clipping_plane(&self) -> f32 {
-        // SAFETY: plain scalar read through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxCamera_get_farClippingPlane(self.raw.as_ptr()) }
-    }
-
-    pub fn set_far_clipping_plane(&mut self, value: f32) {
-        // SAFETY: plain scalar write through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxCamera_set_farClippingPlane(self.raw.as_ptr(), value) }
-    }
-
+    pub far_clipping_plane: f32,
     /// Near clipping distance
-    pub fn near_clipping_plane(&self) -> f32 {
-        // SAFETY: plain scalar read through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxCamera_get_nearClippingPlane(self.raw.as_ptr()) }
-    }
-
-    pub fn set_near_clipping_plane(&mut self, value: f32) {
-        // SAFETY: plain scalar write through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxCamera_set_nearClippingPlane(self.raw.as_ptr(), value) }
-    }
-
+    pub near_clipping_plane: f32,
     /// Look-at target position
-    pub fn target_position(&self) -> crate::math::Vector3f {
-        // SAFETY: the getter returns an interior pointer to a
-        // layout-identical POD; we copy it out immediately.
-        unsafe {
-            *(ffi::whiteout_mdx_MdxCamera_get_targetPosition(self.raw.as_ptr())
-                as *const crate::math::Vector3f)
-        }
-    }
-
-    pub fn set_target_position(&mut self, value: crate::math::Vector3f) {
-        // SAFETY: as above, in the other direction.
-        unsafe {
-            ffi::whiteout_mdx_MdxCamera_set_targetPosition(
-                self.raw.as_ptr(),
-                &value as *const crate::math::Vector3f as *const _,
-            )
-        }
-    }
-
+    pub target_position: crate::math::Vector3f,
     /// Position animation
-    /// Borrows the field in place — no copy, no allocation.
-    pub fn position_tracks(&self) -> crate::support::Ref<'_, TrackVector3f> {
-        // SAFETY: an interior pointer into `self`, valid for this
-        // borrow and never freed by the `Ref`.
-        unsafe {
-            crate::support::Ref::new(TrackVector3f {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxCamera_get_positionTracks(self.raw.as_ptr()),
-                ),
-            })
-        }
-    }
-
-    pub fn position_tracks_mut(&mut self) -> crate::support::RefMut<'_, TrackVector3f> {
-        // SAFETY: as above; `&mut self` guarantees exclusivity.
-        unsafe {
-            crate::support::RefMut::new(TrackVector3f {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxCamera_get_positionTracks(self.raw.as_ptr()),
-                ),
-            })
-        }
-    }
-
+    pub position_tracks: TrackVector3f,
     /// Target rotation animation
-    /// Borrows the field in place — no copy, no allocation.
-    pub fn target_rotation_tracks(&self) -> crate::support::Ref<'_, TrackF32> {
-        // SAFETY: an interior pointer into `self`, valid for this
-        // borrow and never freed by the `Ref`.
-        unsafe {
-            crate::support::Ref::new(TrackF32 {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxCamera_get_targetRotationTracks(self.raw.as_ptr()),
-                ),
-            })
-        }
-    }
-
-    pub fn target_rotation_tracks_mut(&mut self) -> crate::support::RefMut<'_, TrackF32> {
-        // SAFETY: as above; `&mut self` guarantees exclusivity.
-        unsafe {
-            crate::support::RefMut::new(TrackF32 {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxCamera_get_targetRotationTracks(self.raw.as_ptr()),
-                ),
-            })
-        }
-    }
-
+    pub target_rotation_tracks: TrackF32,
     /// Target position animation
-    /// Borrows the field in place — no copy, no allocation.
-    pub fn target_position_tracks(&self) -> crate::support::Ref<'_, TrackVector3f> {
-        // SAFETY: an interior pointer into `self`, valid for this
-        // borrow and never freed by the `Ref`.
-        unsafe {
-            crate::support::Ref::new(TrackVector3f {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxCamera_get_targetPositionTracks(self.raw.as_ptr()),
-                ),
-            })
-        }
-    }
-
-    pub fn target_position_tracks_mut(&mut self) -> crate::support::RefMut<'_, TrackVector3f> {
-        // SAFETY: as above; `&mut self` guarantees exclusivity.
-        unsafe {
-            crate::support::RefMut::new(TrackVector3f {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxCamera_get_targetPositionTracks(self.raw.as_ptr()),
-                ),
-            })
-        }
-    }
-
+    pub target_position_tracks: TrackVector3f,
     /// KCVS
-    /// Borrows the field in place — no copy, no allocation.
-    pub fn visibility_tracks(&self) -> crate::support::Ref<'_, TrackF32> {
-        // SAFETY: an interior pointer into `self`, valid for this
-        // borrow and never freed by the `Ref`.
-        unsafe {
-            crate::support::Ref::new(TrackF32 {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxCamera_get_visibilityTracks(self.raw.as_ptr()),
-                ),
-            })
-        }
-    }
-
-    pub fn visibility_tracks_mut(&mut self) -> crate::support::RefMut<'_, TrackF32> {
-        // SAFETY: as above; `&mut self` guarantees exclusivity.
-        unsafe {
-            crate::support::RefMut::new(TrackF32 {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxCamera_get_visibilityTracks(self.raw.as_ptr()),
-                ),
-            })
-        }
-    }
-
+    pub visibility_tracks: TrackF32,
     /// IDUF
-    /// Borrows the field in place — no copy, no allocation.
-    pub fn focus_distance_tracks(&self) -> crate::support::Ref<'_, TrackF32> {
-        // SAFETY: an interior pointer into `self`, valid for this
-        // borrow and never freed by the `Ref`.
-        unsafe {
-            crate::support::Ref::new(TrackF32 {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxCamera_get_focusDistanceTracks(self.raw.as_ptr()),
-                ),
-            })
-        }
-    }
-
-    pub fn focus_distance_tracks_mut(&mut self) -> crate::support::RefMut<'_, TrackF32> {
-        // SAFETY: as above; `&mut self` guarantees exclusivity.
-        unsafe {
-            crate::support::RefMut::new(TrackF32 {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxCamera_get_focusDistanceTracks(self.raw.as_ptr()),
-                ),
-            })
-        }
-    }
-
+    pub focus_distance_tracks: TrackF32,
     /// ELAF
-    /// Borrows the field in place — no copy, no allocation.
-    pub fn focal_length_tracks(&self) -> crate::support::Ref<'_, TrackF32> {
-        // SAFETY: an interior pointer into `self`, valid for this
-        // borrow and never freed by the `Ref`.
-        unsafe {
-            crate::support::Ref::new(TrackF32 {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxCamera_get_focalLengthTracks(self.raw.as_ptr()),
-                ),
-            })
-        }
-    }
-
-    pub fn focal_length_tracks_mut(&mut self) -> crate::support::RefMut<'_, TrackF32> {
-        // SAFETY: as above; `&mut self` guarantees exclusivity.
-        unsafe {
-            crate::support::RefMut::new(TrackF32 {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxCamera_get_focalLengthTracks(self.raw.as_ptr()),
-                ),
-            })
-        }
-    }
-
+    pub focal_length_tracks: TrackF32,
     /// PTSF
-    /// Borrows the field in place — no copy, no allocation.
-    pub fn f_stop_tracks(&self) -> crate::support::Ref<'_, TrackF32> {
-        // SAFETY: an interior pointer into `self`, valid for this
-        // borrow and never freed by the `Ref`.
-        unsafe {
-            crate::support::Ref::new(TrackF32 {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxCamera_get_fStopTracks(self.raw.as_ptr()),
-                ),
-            })
-        }
-    }
-
-    pub fn f_stop_tracks_mut(&mut self) -> crate::support::RefMut<'_, TrackF32> {
-        // SAFETY: as above; `&mut self` guarantees exclusivity.
-        unsafe {
-            crate::support::RefMut::new(TrackF32 {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxCamera_get_fStopTracks(self.raw.as_ptr()),
-                ),
-            })
-        }
-    }
+    pub f_stop_tracks: TrackF32,
 }
 
 impl Default for Camera {
+    /// The C++ default, read from a new native value.
     fn default() -> Self {
-        Self::new()
+        // SAFETY: `_new` returns a live handle, freed by `from_owned`.
+        unsafe { Self::from_owned(ffi::whiteout_mdx_MdxCamera_new()) }
+            .expect("native Camera allocation failed")
+    }
+}
+
+impl Camera {
+    /// The C++ default; the same as [`Default::default`].
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// `self` written into a native value and read back: the round-trip
+    /// tests.
+    #[doc(hidden)]
+    pub fn round_trip(&self) -> Self {
+        // SAFETY: a temporary made, read and freed here.
+        unsafe {
+            let h = self.to_native();
+            let v = Self::read(h);
+            Self::free_native(h);
+            v
+        }
+    }
+}
+
+#[allow(dead_code, unused_unsafe, clippy::needless_borrow)]
+impl Camera {
+    /// The value of the native `h`, which stays the caller's.
+    ///
+    /// # Safety
+    /// `h` must be a live `whiteout_MdxCamera`.
+    pub(crate) unsafe fn read(h: *mut ffi::whiteout_MdxCamera) -> Self {
+        unsafe {
+            Camera {
+                name: crate::support::take_string(ffi::whiteout_mdx_MdxCamera_get_name(h)),
+                position: *ffi::whiteout_mdx_MdxCamera_get_position(h),
+                field_of_view: ffi::whiteout_mdx_MdxCamera_get_fieldOfView(h),
+                far_clipping_plane: ffi::whiteout_mdx_MdxCamera_get_farClippingPlane(h),
+                near_clipping_plane: ffi::whiteout_mdx_MdxCamera_get_nearClippingPlane(h),
+                target_position: *ffi::whiteout_mdx_MdxCamera_get_targetPosition(h),
+                position_tracks: TrackVector3f::read(
+                    ffi::whiteout_mdx_MdxCamera_get_positionTracks(h),
+                ),
+                target_rotation_tracks: TrackF32::read(
+                    ffi::whiteout_mdx_MdxCamera_get_targetRotationTracks(h),
+                ),
+                target_position_tracks: TrackVector3f::read(
+                    ffi::whiteout_mdx_MdxCamera_get_targetPositionTracks(h),
+                ),
+                visibility_tracks: TrackF32::read(
+                    ffi::whiteout_mdx_MdxCamera_get_visibilityTracks(h),
+                ),
+                focus_distance_tracks: TrackF32::read(
+                    ffi::whiteout_mdx_MdxCamera_get_focusDistanceTracks(h),
+                ),
+                focal_length_tracks: TrackF32::read(
+                    ffi::whiteout_mdx_MdxCamera_get_focalLengthTracks(h),
+                ),
+                f_stop_tracks: TrackF32::read(ffi::whiteout_mdx_MdxCamera_get_fStopTracks(h)),
+            }
+        }
+    }
+
+    /// Writes every field into the native `h`.
+    ///
+    /// # Safety
+    /// `h` must be a live `whiteout_MdxCamera`.
+    pub(crate) unsafe fn write(&self, h: *mut ffi::whiteout_MdxCamera) {
+        unsafe {
+            ffi::whiteout_mdx_MdxCamera_set_name(h, crate::support::c_string(&self.name).as_ptr());
+            ffi::whiteout_mdx_MdxCamera_set_position(h, &self.position);
+            ffi::whiteout_mdx_MdxCamera_set_fieldOfView(h, self.field_of_view);
+            ffi::whiteout_mdx_MdxCamera_set_farClippingPlane(h, self.far_clipping_plane);
+            ffi::whiteout_mdx_MdxCamera_set_nearClippingPlane(h, self.near_clipping_plane);
+            ffi::whiteout_mdx_MdxCamera_set_targetPosition(h, &self.target_position);
+            self.position_tracks
+                .write(ffi::whiteout_mdx_MdxCamera_get_positionTracks(h));
+            self.target_rotation_tracks
+                .write(ffi::whiteout_mdx_MdxCamera_get_targetRotationTracks(h));
+            self.target_position_tracks
+                .write(ffi::whiteout_mdx_MdxCamera_get_targetPositionTracks(h));
+            self.visibility_tracks
+                .write(ffi::whiteout_mdx_MdxCamera_get_visibilityTracks(h));
+            self.focus_distance_tracks
+                .write(ffi::whiteout_mdx_MdxCamera_get_focusDistanceTracks(h));
+            self.focal_length_tracks
+                .write(ffi::whiteout_mdx_MdxCamera_get_focalLengthTracks(h));
+            self.f_stop_tracks
+                .write(ffi::whiteout_mdx_MdxCamera_get_fStopTracks(h));
+        }
+    }
+
+    /// A new native value holding `self`, for one call; free it with
+    /// [`Self::free_native`].
+    pub(crate) unsafe fn to_native(&self) -> *mut ffi::whiteout_MdxCamera {
+        unsafe {
+            let h = ffi::whiteout_mdx_MdxCamera_new();
+            self.write(h);
+            h
+        }
+    }
+
+    /// Frees a value made by [`Self::to_native`].
+    ///
+    /// # Safety
+    /// `h` must have come from `to_native` and not been freed.
+    pub(crate) unsafe fn free_native(h: *mut ffi::whiteout_MdxCamera) {
+        unsafe { ffi::whiteout_mdx_MdxCamera_delete(h) }
+    }
+
+    /// Reads a native value the library handed over, and frees it; `None`
+    /// for a null one.
+    ///
+    /// # Safety
+    /// `h` must be null or an owned, live `whiteout_MdxCamera`.
+    pub(crate) unsafe fn from_owned(h: *mut ffi::whiteout_MdxCamera) -> Option<Self> {
+        if h.is_null() {
+            return None;
+        }
+        unsafe {
+            let v = Self::read(h);
+            ffi::whiteout_mdx_MdxCamera_delete(h);
+            Some(v)
+        }
+    }
+
+    /// Reads a native value the library still owns; `None` for a null one.
+    ///
+    /// # Safety
+    /// `h` must be null or a live `whiteout_MdxCamera`.
+    pub(crate) unsafe fn from_ref(h: *mut ffi::whiteout_MdxCamera) -> Option<Self> {
+        if h.is_null() {
+            None
+        } else {
+            unsafe { Some(Self::read(h)) }
+        }
     }
 }
 
@@ -7105,575 +4628,440 @@ impl Default for Camera {
 /// Collision shapes define simplified geometry for collision detection.
 ///
 /// What each type holds here, and what `CLID` stores for it (Warcraft III 3.0's `MDL::ReadBinCollisions`, the same at every version): - Box: two corners. 24 bytes. - Cylinder: `vertices` is its base and its top, which stands straight above the base on Z; the file stores the base, the height and the radius. 20. - Sphere: its centre, and the radius. 16. - Plane: two corners whose X span is its length and Y span its width, which are the two numbers the file stores. 8.
+#[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct CollisionShape {
-    pub(crate) raw: core::ptr::NonNull<ffi::whiteout_MdxCollisionShape>,
-}
-
-impl Drop for CollisionShape {
-    fn drop(&mut self) {
-        // SAFETY: `raw` came from a native constructor and Drop runs once.
-        unsafe { ffi::whiteout_mdx_MdxCollisionShape_delete(self.raw.as_ptr()) }
-    }
-}
-
-impl CollisionShape {
-    /// # Safety
-    /// `raw` must be a live handle this value takes ownership of.
-    #[allow(dead_code)] // used by whichever methods return this type
-    pub(crate) unsafe fn from_raw(raw: *mut ffi::whiteout_MdxCollisionShape) -> Option<Self> {
-        core::ptr::NonNull::new(raw).map(|raw| CollisionShape { raw })
-    }
-}
-
-// SAFETY: handles are plain heap pointers with no thread affinity. `Sync`
-// is deliberately NOT implemented — the C++ types make no documented
-// guarantee about concurrent use, and claiming one we haven't verified
-// would be unsound. See `@bind thread_safe` in the plan.
-unsafe impl Send for CollisionShape {}
-
-impl core::fmt::Debug for CollisionShape {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        f.debug_struct("CollisionShape").finish_non_exhaustive()
-    }
-}
-
-impl CollisionShape {
-    /// # Panics
-    /// Panics if the native allocation fails.
-    pub fn new() -> Self {
-        // SAFETY: the native constructor returns a live handle; a null here
-        // means the library is unusable.
-        unsafe {
-            let raw = ffi::whiteout_mdx_MdxCollisionShape_new();
-            Self::from_raw(raw).expect("native CollisionShape allocation failed")
-        }
-    }
-
     /// Base node data
-    /// Borrows the field in place — no copy, no allocation.
-    pub fn node(&self) -> crate::support::Ref<'_, Node> {
-        // SAFETY: an interior pointer into `self`, valid for this
-        // borrow and never freed by the `Ref`.
-        unsafe {
-            crate::support::Ref::new(Node {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxCollisionShape_get_node(self.raw.as_ptr()),
-                ),
-            })
-        }
-    }
-
-    pub fn node_mut(&mut self) -> crate::support::RefMut<'_, Node> {
-        // SAFETY: as above; `&mut self` guarantees exclusivity.
-        unsafe {
-            crate::support::RefMut::new(Node {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxCollisionShape_get_node(self.raw.as_ptr()),
-                ),
-            })
-        }
-    }
-
+    pub node: Node,
     /// Shape type
-    pub fn type_(&self) -> CollisionShapeShapeType {
-        // SAFETY: scalar read; the discriminant is validated below.
-        unsafe { ffi::whiteout_mdx_MdxCollisionShape_get_type(self.raw.as_ptr()) }
-            .try_into()
-            .expect("unknown enum discriminant from the native library")
-    }
-
-    pub fn set_type_(&mut self, value: CollisionShapeShapeType) {
-        // SAFETY: scalar write through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxCollisionShape_set_type(self.raw.as_ptr(), value as i32) }
-    }
-
+    pub type_: CollisionShapeShapeType,
     /// Shape vertices (see the type list above)
-    /// Zero-copy view of the underlying `std::vector`.
-    pub fn vertices(&self) -> &[crate::math::Vector3f] {
-        // SAFETY: `_data`/`_count` describe one contiguous C++
-        // allocation, borrowed for as long as `self` is.
-        unsafe {
-            let n = ffi::whiteout_mdx_MdxCollisionShape_get_vertices_count(self.raw.as_ptr());
-            let p = ffi::whiteout_mdx_MdxCollisionShape_get_vertices_data(self.raw.as_ptr())
-                as *const crate::math::Vector3f;
-            if p.is_null() || n == 0 {
-                &[]
-            } else {
-                core::slice::from_raw_parts(p, n)
-            }
-        }
-    }
-
-    /// Zero-copy mutable view. Resize first — the borrow forbids it after.
-    pub fn vertices_mut(&mut self) -> &mut [crate::math::Vector3f] {
-        // SAFETY: as above; `&mut self` rules out aliasing and resizing.
-        unsafe {
-            let n = ffi::whiteout_mdx_MdxCollisionShape_get_vertices_count(self.raw.as_ptr());
-            let p = ffi::whiteout_mdx_MdxCollisionShape_get_vertices_data(self.raw.as_ptr())
-                as *const crate::math::Vector3f as *mut crate::math::Vector3f;
-            if p.is_null() || n == 0 {
-                &mut []
-            } else {
-                core::slice::from_raw_parts_mut(p, n)
-            }
-        }
-    }
-
-    pub fn set_vertices(&mut self, values: &[crate::math::Vector3f]) {
-        // SAFETY: the native side copies `values` before returning.
-        unsafe {
-            ffi::whiteout_mdx_MdxCollisionShape_assign_vertices(
-                self.raw.as_ptr(),
-                values.as_ptr() as *const _,
-                values.len(),
-            )
-        }
-    }
-
-    pub fn resize_vertices(&mut self, count: usize) {
-        // SAFETY: reallocation is safe here precisely because
-        // `&mut self` means no slice borrow is outstanding.
-        unsafe { ffi::whiteout_mdx_MdxCollisionShape_resize_vertices(self.raw.as_ptr(), count) }
-    }
-
+    pub vertices: Vec<crate::math::Vector3f>,
     /// Radius (sphere/cylinder only)
-    pub fn radius(&self) -> f32 {
-        // SAFETY: plain scalar read through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxCollisionShape_get_radius(self.raw.as_ptr()) }
-    }
-
-    pub fn set_radius(&mut self, value: f32) {
-        // SAFETY: plain scalar write through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxCollisionShape_set_radius(self.raw.as_ptr(), value) }
-    }
+    pub radius: f32,
 }
 
 impl Default for CollisionShape {
+    /// The C++ default, read from a new native value.
     fn default() -> Self {
-        Self::new()
+        // SAFETY: `_new` returns a live handle, freed by `from_owned`.
+        unsafe { Self::from_owned(ffi::whiteout_mdx_MdxCollisionShape_new()) }
+            .expect("native CollisionShape allocation failed")
+    }
+}
+
+impl CollisionShape {
+    /// The C++ default; the same as [`Default::default`].
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// `self` written into a native value and read back: the round-trip
+    /// tests.
+    #[doc(hidden)]
+    pub fn round_trip(&self) -> Self {
+        // SAFETY: a temporary made, read and freed here.
+        unsafe {
+            let h = self.to_native();
+            let v = Self::read(h);
+            Self::free_native(h);
+            v
+        }
+    }
+}
+
+#[allow(dead_code, unused_unsafe, clippy::needless_borrow)]
+impl CollisionShape {
+    /// The value of the native `h`, which stays the caller's.
+    ///
+    /// # Safety
+    /// `h` must be a live `whiteout_MdxCollisionShape`.
+    pub(crate) unsafe fn read(h: *mut ffi::whiteout_MdxCollisionShape) -> Self {
+        unsafe {
+            CollisionShape {
+                node: Node::read(ffi::whiteout_mdx_MdxCollisionShape_get_node(h)),
+                type_: CollisionShapeShapeType(ffi::whiteout_mdx_MdxCollisionShape_get_type(h)),
+                vertices: crate::support::read_slice(
+                    ffi::whiteout_mdx_MdxCollisionShape_get_vertices_data(h)
+                        as *const crate::math::Vector3f,
+                    ffi::whiteout_mdx_MdxCollisionShape_get_vertices_count(h),
+                ),
+                radius: ffi::whiteout_mdx_MdxCollisionShape_get_radius(h),
+            }
+        }
+    }
+
+    /// Writes every field into the native `h`.
+    ///
+    /// # Safety
+    /// `h` must be a live `whiteout_MdxCollisionShape`.
+    pub(crate) unsafe fn write(&self, h: *mut ffi::whiteout_MdxCollisionShape) {
+        unsafe {
+            self.node
+                .write(ffi::whiteout_mdx_MdxCollisionShape_get_node(h));
+            ffi::whiteout_mdx_MdxCollisionShape_set_type(h, self.type_.0);
+            ffi::whiteout_mdx_MdxCollisionShape_assign_vertices(
+                h,
+                self.vertices.as_ptr() as *const _,
+                self.vertices.len(),
+            );
+            ffi::whiteout_mdx_MdxCollisionShape_set_radius(h, self.radius);
+        }
+    }
+
+    /// A new native value holding `self`, for one call; free it with
+    /// [`Self::free_native`].
+    pub(crate) unsafe fn to_native(&self) -> *mut ffi::whiteout_MdxCollisionShape {
+        unsafe {
+            let h = ffi::whiteout_mdx_MdxCollisionShape_new();
+            self.write(h);
+            h
+        }
+    }
+
+    /// Frees a value made by [`Self::to_native`].
+    ///
+    /// # Safety
+    /// `h` must have come from `to_native` and not been freed.
+    pub(crate) unsafe fn free_native(h: *mut ffi::whiteout_MdxCollisionShape) {
+        unsafe { ffi::whiteout_mdx_MdxCollisionShape_delete(h) }
+    }
+
+    /// Reads a native value the library handed over, and frees it; `None`
+    /// for a null one.
+    ///
+    /// # Safety
+    /// `h` must be null or an owned, live `whiteout_MdxCollisionShape`.
+    pub(crate) unsafe fn from_owned(h: *mut ffi::whiteout_MdxCollisionShape) -> Option<Self> {
+        if h.is_null() {
+            return None;
+        }
+        unsafe {
+            let v = Self::read(h);
+            ffi::whiteout_mdx_MdxCollisionShape_delete(h);
+            Some(v)
+        }
+    }
+
+    /// Reads a native value the library still owns; `None` for a null one.
+    ///
+    /// # Safety
+    /// `h` must be null or a live `whiteout_MdxCollisionShape`.
+    pub(crate) unsafe fn from_ref(h: *mut ffi::whiteout_MdxCollisionShape) -> Option<Self> {
+        if h.is_null() {
+            None
+        } else {
+            unsafe { Some(Self::read(h)) }
+        }
     }
 }
 
 /// Facial animation effect (Reforged)
 ///
 /// Holds a name and a path to the FaceFX setup file used for a character's face.
+#[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct FaceEffect {
-    pub(crate) raw: core::ptr::NonNull<ffi::whiteout_MdxFaceEffect>,
-}
-
-impl Drop for FaceEffect {
-    fn drop(&mut self) {
-        // SAFETY: `raw` came from a native constructor and Drop runs once.
-        unsafe { ffi::whiteout_mdx_MdxFaceEffect_delete(self.raw.as_ptr()) }
-    }
-}
-
-impl FaceEffect {
-    /// # Safety
-    /// `raw` must be a live handle this value takes ownership of.
-    #[allow(dead_code)] // used by whichever methods return this type
-    pub(crate) unsafe fn from_raw(raw: *mut ffi::whiteout_MdxFaceEffect) -> Option<Self> {
-        core::ptr::NonNull::new(raw).map(|raw| FaceEffect { raw })
-    }
-}
-
-// SAFETY: handles are plain heap pointers with no thread affinity. `Sync`
-// is deliberately NOT implemented — the C++ types make no documented
-// guarantee about concurrent use, and claiming one we haven't verified
-// would be unsound. See `@bind thread_safe` in the plan.
-unsafe impl Send for FaceEffect {}
-
-impl core::fmt::Debug for FaceEffect {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        f.debug_struct("FaceEffect").finish_non_exhaustive()
-    }
-}
-
-impl FaceEffect {
-    /// # Panics
-    /// Panics if the native allocation fails.
-    pub fn new() -> Self {
-        // SAFETY: the native constructor returns a live handle; a null here
-        // means the library is unusable.
-        unsafe {
-            let raw = ffi::whiteout_mdx_MdxFaceEffect_new();
-            Self::from_raw(raw).expect("native FaceEffect allocation failed")
-        }
-    }
-
     /// Section name
-    pub fn name(&self) -> String {
-        // SAFETY: the native side hands over an owned CString.
-        unsafe {
-            crate::support::take_string(ffi::whiteout_mdx_MdxFaceEffect_get_name(self.raw.as_ptr()))
-        }
-    }
-
-    pub fn set_name(&mut self, value: &str) {
-        let value = std::ffi::CString::new(value).unwrap_or_default();
-        // SAFETY: the pointer outlives the call.
-        unsafe { ffi::whiteout_mdx_MdxFaceEffect_set_name(self.raw.as_ptr(), value.as_ptr()) }
-    }
-
+    pub name: String,
     /// Path to facial animation data
-    pub fn path(&self) -> String {
-        // SAFETY: the native side hands over an owned CString.
-        unsafe {
-            crate::support::take_string(ffi::whiteout_mdx_MdxFaceEffect_get_path(self.raw.as_ptr()))
-        }
-    }
-
-    pub fn set_path(&mut self, value: &str) {
-        let value = std::ffi::CString::new(value).unwrap_or_default();
-        // SAFETY: the pointer outlives the call.
-        unsafe { ffi::whiteout_mdx_MdxFaceEffect_set_path(self.raw.as_ptr(), value.as_ptr()) }
-    }
+    pub path: String,
 }
 
 impl Default for FaceEffect {
+    /// The C++ default, read from a new native value.
     fn default() -> Self {
-        Self::new()
+        // SAFETY: `_new` returns a live handle, freed by `from_owned`.
+        unsafe { Self::from_owned(ffi::whiteout_mdx_MdxFaceEffect_new()) }
+            .expect("native FaceEffect allocation failed")
+    }
+}
+
+impl FaceEffect {
+    /// The C++ default; the same as [`Default::default`].
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// `self` written into a native value and read back: the round-trip
+    /// tests.
+    #[doc(hidden)]
+    pub fn round_trip(&self) -> Self {
+        // SAFETY: a temporary made, read and freed here.
+        unsafe {
+            let h = self.to_native();
+            let v = Self::read(h);
+            Self::free_native(h);
+            v
+        }
+    }
+}
+
+#[allow(dead_code, unused_unsafe, clippy::needless_borrow)]
+impl FaceEffect {
+    /// The value of the native `h`, which stays the caller's.
+    ///
+    /// # Safety
+    /// `h` must be a live `whiteout_MdxFaceEffect`.
+    pub(crate) unsafe fn read(h: *mut ffi::whiteout_MdxFaceEffect) -> Self {
+        unsafe {
+            FaceEffect {
+                name: crate::support::take_string(ffi::whiteout_mdx_MdxFaceEffect_get_name(h)),
+                path: crate::support::take_string(ffi::whiteout_mdx_MdxFaceEffect_get_path(h)),
+            }
+        }
+    }
+
+    /// Writes every field into the native `h`.
+    ///
+    /// # Safety
+    /// `h` must be a live `whiteout_MdxFaceEffect`.
+    pub(crate) unsafe fn write(&self, h: *mut ffi::whiteout_MdxFaceEffect) {
+        unsafe {
+            ffi::whiteout_mdx_MdxFaceEffect_set_name(
+                h,
+                crate::support::c_string(&self.name).as_ptr(),
+            );
+            ffi::whiteout_mdx_MdxFaceEffect_set_path(
+                h,
+                crate::support::c_string(&self.path).as_ptr(),
+            );
+        }
+    }
+
+    /// A new native value holding `self`, for one call; free it with
+    /// [`Self::free_native`].
+    pub(crate) unsafe fn to_native(&self) -> *mut ffi::whiteout_MdxFaceEffect {
+        unsafe {
+            let h = ffi::whiteout_mdx_MdxFaceEffect_new();
+            self.write(h);
+            h
+        }
+    }
+
+    /// Frees a value made by [`Self::to_native`].
+    ///
+    /// # Safety
+    /// `h` must have come from `to_native` and not been freed.
+    pub(crate) unsafe fn free_native(h: *mut ffi::whiteout_MdxFaceEffect) {
+        unsafe { ffi::whiteout_mdx_MdxFaceEffect_delete(h) }
+    }
+
+    /// Reads a native value the library handed over, and frees it; `None`
+    /// for a null one.
+    ///
+    /// # Safety
+    /// `h` must be null or an owned, live `whiteout_MdxFaceEffect`.
+    pub(crate) unsafe fn from_owned(h: *mut ffi::whiteout_MdxFaceEffect) -> Option<Self> {
+        if h.is_null() {
+            return None;
+        }
+        unsafe {
+            let v = Self::read(h);
+            ffi::whiteout_mdx_MdxFaceEffect_delete(h);
+            Some(v)
+        }
+    }
+
+    /// Reads a native value the library still owns; `None` for a null one.
+    ///
+    /// # Safety
+    /// `h` must be null or a live `whiteout_MdxFaceEffect`.
+    pub(crate) unsafe fn from_ref(h: *mut ffi::whiteout_MdxFaceEffect) -> Option<Self> {
+        if h.is_null() {
+            None
+        } else {
+            unsafe { Some(Self::read(h)) }
+        }
     }
 }
 
 /// PopcornFX particle emitter (Reforged)
 ///
 /// Advanced particle system using PopcornFX technology in Warcraft III: Reforged. Color (RGB) and alpha are stored as separate fields with independent animation tracks.
+#[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct CornEmitter {
-    pub(crate) raw: core::ptr::NonNull<ffi::whiteout_MdxCornEmitter>,
-}
-
-impl Drop for CornEmitter {
-    fn drop(&mut self) {
-        // SAFETY: `raw` came from a native constructor and Drop runs once.
-        unsafe { ffi::whiteout_mdx_MdxCornEmitter_delete(self.raw.as_ptr()) }
-    }
-}
-
-impl CornEmitter {
-    /// # Safety
-    /// `raw` must be a live handle this value takes ownership of.
-    #[allow(dead_code)] // used by whichever methods return this type
-    pub(crate) unsafe fn from_raw(raw: *mut ffi::whiteout_MdxCornEmitter) -> Option<Self> {
-        core::ptr::NonNull::new(raw).map(|raw| CornEmitter { raw })
-    }
-}
-
-// SAFETY: handles are plain heap pointers with no thread affinity. `Sync`
-// is deliberately NOT implemented — the C++ types make no documented
-// guarantee about concurrent use, and claiming one we haven't verified
-// would be unsound. See `@bind thread_safe` in the plan.
-unsafe impl Send for CornEmitter {}
-
-impl core::fmt::Debug for CornEmitter {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        f.debug_struct("CornEmitter").finish_non_exhaustive()
-    }
-}
-
-impl CornEmitter {
-    /// # Panics
-    /// Panics if the native allocation fails.
-    pub fn new() -> Self {
-        // SAFETY: the native constructor returns a live handle; a null here
-        // means the library is unusable.
-        unsafe {
-            let raw = ffi::whiteout_mdx_MdxCornEmitter_new();
-            Self::from_raw(raw).expect("native CornEmitter allocation failed")
-        }
-    }
-
     /// Base node data
-    /// Borrows the field in place — no copy, no allocation.
-    pub fn node(&self) -> crate::support::Ref<'_, Node> {
-        // SAFETY: an interior pointer into `self`, valid for this
-        // borrow and never freed by the `Ref`.
-        unsafe {
-            crate::support::Ref::new(Node {
-                raw: core::ptr::NonNull::new_unchecked(ffi::whiteout_mdx_MdxCornEmitter_get_node(
-                    self.raw.as_ptr(),
-                )),
-            })
-        }
-    }
-
-    pub fn node_mut(&mut self) -> crate::support::RefMut<'_, Node> {
-        // SAFETY: as above; `&mut self` guarantees exclusivity.
-        unsafe {
-            crate::support::RefMut::new(Node {
-                raw: core::ptr::NonNull::new_unchecked(ffi::whiteout_mdx_MdxCornEmitter_get_node(
-                    self.raw.as_ptr(),
-                )),
-            })
-        }
-    }
-
+    pub node: Node,
     /// Particle lifetime (default)
-    pub fn life_span(&self) -> f32 {
-        // SAFETY: plain scalar read through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxCornEmitter_get_lifeSpan(self.raw.as_ptr()) }
-    }
-
-    pub fn set_life_span(&mut self, value: f32) {
-        // SAFETY: plain scalar write through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxCornEmitter_set_lifeSpan(self.raw.as_ptr(), value) }
-    }
-
+    pub life_span: f32,
     /// Emission rate (default)
-    pub fn emission_rate(&self) -> f32 {
-        // SAFETY: plain scalar read through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxCornEmitter_get_emissionRate(self.raw.as_ptr()) }
-    }
-
-    pub fn set_emission_rate(&mut self, value: f32) {
-        // SAFETY: plain scalar write through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxCornEmitter_set_emissionRate(self.raw.as_ptr(), value) }
-    }
-
+    pub emission_rate: f32,
     /// Particle speed (default)
-    pub fn speed(&self) -> f32 {
-        // SAFETY: plain scalar read through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxCornEmitter_get_speed(self.raw.as_ptr()) }
-    }
-
-    pub fn set_speed(&mut self, value: f32) {
-        // SAFETY: plain scalar write through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxCornEmitter_set_speed(self.raw.as_ptr(), value) }
-    }
-
+    pub speed: f32,
     /// Particle color (RGB)
-    pub fn color(&self) -> crate::math::Vector3f {
-        // SAFETY: the getter returns an interior pointer to a
-        // layout-identical POD; we copy it out immediately.
-        unsafe {
-            *(ffi::whiteout_mdx_MdxCornEmitter_get_color(self.raw.as_ptr())
-                as *const crate::math::Vector3f)
-        }
-    }
-
-    pub fn set_color(&mut self, value: crate::math::Vector3f) {
-        // SAFETY: as above, in the other direction.
-        unsafe {
-            ffi::whiteout_mdx_MdxCornEmitter_set_color(
-                self.raw.as_ptr(),
-                &value as *const crate::math::Vector3f as *const _,
-            )
-        }
-    }
-
+    pub color: crate::math::Vector3f,
     /// Particle alpha (default)
-    pub fn alpha(&self) -> f32 {
-        // SAFETY: plain scalar read through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxCornEmitter_get_alpha(self.raw.as_ptr()) }
-    }
-
-    pub fn set_alpha(&mut self, value: f32) {
-        // SAFETY: plain scalar write through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxCornEmitter_set_alpha(self.raw.as_ptr(), value) }
-    }
-
+    pub alpha: f32,
     /// Replaceable texture ID
-    pub fn replaceable_id(&self) -> u32 {
-        // SAFETY: plain scalar read through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxCornEmitter_get_replaceableId(self.raw.as_ptr()) }
-    }
-
-    pub fn set_replaceable_id(&mut self, value: u32) {
-        // SAFETY: plain scalar write through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxCornEmitter_set_replaceableId(self.raw.as_ptr(), value) }
-    }
-
+    pub replaceable_id: u32,
     /// Path to PopcornFX effect
-    pub fn path(&self) -> String {
-        // SAFETY: the native side hands over an owned CString.
-        unsafe {
-            crate::support::take_string(ffi::whiteout_mdx_MdxCornEmitter_get_path(
-                self.raw.as_ptr(),
-            ))
-        }
-    }
-
-    pub fn set_path(&mut self, value: &str) {
-        let value = std::ffi::CString::new(value).unwrap_or_default();
-        // SAFETY: the pointer outlives the call.
-        unsafe { ffi::whiteout_mdx_MdxCornEmitter_set_path(self.raw.as_ptr(), value.as_ptr()) }
-    }
-
+    pub path: String,
     /// Animation visibility guide
-    pub fn anim_visibility_guide(&self) -> String {
-        // SAFETY: the native side hands over an owned CString.
-        unsafe {
-            crate::support::take_string(ffi::whiteout_mdx_MdxCornEmitter_get_animVisibilityGuide(
-                self.raw.as_ptr(),
-            ))
-        }
-    }
-
-    pub fn set_anim_visibility_guide(&mut self, value: &str) {
-        let value = std::ffi::CString::new(value).unwrap_or_default();
-        // SAFETY: the pointer outlives the call.
-        unsafe {
-            ffi::whiteout_mdx_MdxCornEmitter_set_animVisibilityGuide(
-                self.raw.as_ptr(),
-                value.as_ptr(),
-            )
-        }
-    }
-
+    pub anim_visibility_guide: String,
     /// Lifespan animation
-    /// Borrows the field in place — no copy, no allocation.
-    pub fn life_span_tracks(&self) -> crate::support::Ref<'_, TrackF32> {
-        // SAFETY: an interior pointer into `self`, valid for this
-        // borrow and never freed by the `Ref`.
-        unsafe {
-            crate::support::Ref::new(TrackF32 {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxCornEmitter_get_lifeSpanTracks(self.raw.as_ptr()),
-                ),
-            })
-        }
-    }
-
-    pub fn life_span_tracks_mut(&mut self) -> crate::support::RefMut<'_, TrackF32> {
-        // SAFETY: as above; `&mut self` guarantees exclusivity.
-        unsafe {
-            crate::support::RefMut::new(TrackF32 {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxCornEmitter_get_lifeSpanTracks(self.raw.as_ptr()),
-                ),
-            })
-        }
-    }
-
+    pub life_span_tracks: TrackF32,
     /// Emission rate animation
-    /// Borrows the field in place — no copy, no allocation.
-    pub fn emission_rate_tracks(&self) -> crate::support::Ref<'_, TrackF32> {
-        // SAFETY: an interior pointer into `self`, valid for this
-        // borrow and never freed by the `Ref`.
-        unsafe {
-            crate::support::Ref::new(TrackF32 {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxCornEmitter_get_emissionRateTracks(self.raw.as_ptr()),
-                ),
-            })
-        }
-    }
-
-    pub fn emission_rate_tracks_mut(&mut self) -> crate::support::RefMut<'_, TrackF32> {
-        // SAFETY: as above; `&mut self` guarantees exclusivity.
-        unsafe {
-            crate::support::RefMut::new(TrackF32 {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxCornEmitter_get_emissionRateTracks(self.raw.as_ptr()),
-                ),
-            })
-        }
-    }
-
+    pub emission_rate_tracks: TrackF32,
     /// Speed animation
-    /// Borrows the field in place — no copy, no allocation.
-    pub fn speed_tracks(&self) -> crate::support::Ref<'_, TrackF32> {
-        // SAFETY: an interior pointer into `self`, valid for this
-        // borrow and never freed by the `Ref`.
-        unsafe {
-            crate::support::Ref::new(TrackF32 {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxCornEmitter_get_speedTracks(self.raw.as_ptr()),
-                ),
-            })
-        }
-    }
-
-    pub fn speed_tracks_mut(&mut self) -> crate::support::RefMut<'_, TrackF32> {
-        // SAFETY: as above; `&mut self` guarantees exclusivity.
-        unsafe {
-            crate::support::RefMut::new(TrackF32 {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxCornEmitter_get_speedTracks(self.raw.as_ptr()),
-                ),
-            })
-        }
-    }
-
+    pub speed_tracks: TrackF32,
     /// Color animation
-    /// Borrows the field in place — no copy, no allocation.
-    pub fn color_tracks(&self) -> crate::support::Ref<'_, TrackVector3f> {
-        // SAFETY: an interior pointer into `self`, valid for this
-        // borrow and never freed by the `Ref`.
-        unsafe {
-            crate::support::Ref::new(TrackVector3f {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxCornEmitter_get_colorTracks(self.raw.as_ptr()),
-                ),
-            })
-        }
-    }
-
-    pub fn color_tracks_mut(&mut self) -> crate::support::RefMut<'_, TrackVector3f> {
-        // SAFETY: as above; `&mut self` guarantees exclusivity.
-        unsafe {
-            crate::support::RefMut::new(TrackVector3f {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxCornEmitter_get_colorTracks(self.raw.as_ptr()),
-                ),
-            })
-        }
-    }
-
+    pub color_tracks: TrackVector3f,
     /// Alpha animation
-    /// Borrows the field in place — no copy, no allocation.
-    pub fn alpha_tracks(&self) -> crate::support::Ref<'_, TrackF32> {
-        // SAFETY: an interior pointer into `self`, valid for this
-        // borrow and never freed by the `Ref`.
-        unsafe {
-            crate::support::Ref::new(TrackF32 {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxCornEmitter_get_alphaTracks(self.raw.as_ptr()),
-                ),
-            })
-        }
-    }
-
-    pub fn alpha_tracks_mut(&mut self) -> crate::support::RefMut<'_, TrackF32> {
-        // SAFETY: as above; `&mut self` guarantees exclusivity.
-        unsafe {
-            crate::support::RefMut::new(TrackF32 {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxCornEmitter_get_alphaTracks(self.raw.as_ptr()),
-                ),
-            })
-        }
-    }
-
+    pub alpha_tracks: TrackF32,
     /// Visibility animation
-    /// Borrows the field in place — no copy, no allocation.
-    pub fn visibility_tracks(&self) -> crate::support::Ref<'_, TrackF32> {
-        // SAFETY: an interior pointer into `self`, valid for this
-        // borrow and never freed by the `Ref`.
-        unsafe {
-            crate::support::Ref::new(TrackF32 {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxCornEmitter_get_visibilityTracks(self.raw.as_ptr()),
-                ),
-            })
-        }
-    }
-
-    pub fn visibility_tracks_mut(&mut self) -> crate::support::RefMut<'_, TrackF32> {
-        // SAFETY: as above; `&mut self` guarantees exclusivity.
-        unsafe {
-            crate::support::RefMut::new(TrackF32 {
-                raw: core::ptr::NonNull::new_unchecked(
-                    ffi::whiteout_mdx_MdxCornEmitter_get_visibilityTracks(self.raw.as_ptr()),
-                ),
-            })
-        }
-    }
+    pub visibility_tracks: TrackF32,
 }
 
 impl Default for CornEmitter {
+    /// The C++ default, read from a new native value.
     fn default() -> Self {
-        Self::new()
+        // SAFETY: `_new` returns a live handle, freed by `from_owned`.
+        unsafe { Self::from_owned(ffi::whiteout_mdx_MdxCornEmitter_new()) }
+            .expect("native CornEmitter allocation failed")
+    }
+}
+
+impl CornEmitter {
+    /// The C++ default; the same as [`Default::default`].
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// `self` written into a native value and read back: the round-trip
+    /// tests.
+    #[doc(hidden)]
+    pub fn round_trip(&self) -> Self {
+        // SAFETY: a temporary made, read and freed here.
+        unsafe {
+            let h = self.to_native();
+            let v = Self::read(h);
+            Self::free_native(h);
+            v
+        }
+    }
+}
+
+#[allow(dead_code, unused_unsafe, clippy::needless_borrow)]
+impl CornEmitter {
+    /// The value of the native `h`, which stays the caller's.
+    ///
+    /// # Safety
+    /// `h` must be a live `whiteout_MdxCornEmitter`.
+    pub(crate) unsafe fn read(h: *mut ffi::whiteout_MdxCornEmitter) -> Self {
+        unsafe {
+            CornEmitter {
+                node: Node::read(ffi::whiteout_mdx_MdxCornEmitter_get_node(h)),
+                life_span: ffi::whiteout_mdx_MdxCornEmitter_get_lifeSpan(h),
+                emission_rate: ffi::whiteout_mdx_MdxCornEmitter_get_emissionRate(h),
+                speed: ffi::whiteout_mdx_MdxCornEmitter_get_speed(h),
+                color: *ffi::whiteout_mdx_MdxCornEmitter_get_color(h),
+                alpha: ffi::whiteout_mdx_MdxCornEmitter_get_alpha(h),
+                replaceable_id: ffi::whiteout_mdx_MdxCornEmitter_get_replaceableId(h),
+                path: crate::support::take_string(ffi::whiteout_mdx_MdxCornEmitter_get_path(h)),
+                anim_visibility_guide: crate::support::take_string(
+                    ffi::whiteout_mdx_MdxCornEmitter_get_animVisibilityGuide(h),
+                ),
+                life_span_tracks: TrackF32::read(
+                    ffi::whiteout_mdx_MdxCornEmitter_get_lifeSpanTracks(h),
+                ),
+                emission_rate_tracks: TrackF32::read(
+                    ffi::whiteout_mdx_MdxCornEmitter_get_emissionRateTracks(h),
+                ),
+                speed_tracks: TrackF32::read(ffi::whiteout_mdx_MdxCornEmitter_get_speedTracks(h)),
+                color_tracks: TrackVector3f::read(
+                    ffi::whiteout_mdx_MdxCornEmitter_get_colorTracks(h),
+                ),
+                alpha_tracks: TrackF32::read(ffi::whiteout_mdx_MdxCornEmitter_get_alphaTracks(h)),
+                visibility_tracks: TrackF32::read(
+                    ffi::whiteout_mdx_MdxCornEmitter_get_visibilityTracks(h),
+                ),
+            }
+        }
+    }
+
+    /// Writes every field into the native `h`.
+    ///
+    /// # Safety
+    /// `h` must be a live `whiteout_MdxCornEmitter`.
+    pub(crate) unsafe fn write(&self, h: *mut ffi::whiteout_MdxCornEmitter) {
+        unsafe {
+            self.node
+                .write(ffi::whiteout_mdx_MdxCornEmitter_get_node(h));
+            ffi::whiteout_mdx_MdxCornEmitter_set_lifeSpan(h, self.life_span);
+            ffi::whiteout_mdx_MdxCornEmitter_set_emissionRate(h, self.emission_rate);
+            ffi::whiteout_mdx_MdxCornEmitter_set_speed(h, self.speed);
+            ffi::whiteout_mdx_MdxCornEmitter_set_color(h, &self.color);
+            ffi::whiteout_mdx_MdxCornEmitter_set_alpha(h, self.alpha);
+            ffi::whiteout_mdx_MdxCornEmitter_set_replaceableId(h, self.replaceable_id);
+            ffi::whiteout_mdx_MdxCornEmitter_set_path(
+                h,
+                crate::support::c_string(&self.path).as_ptr(),
+            );
+            ffi::whiteout_mdx_MdxCornEmitter_set_animVisibilityGuide(
+                h,
+                crate::support::c_string(&self.anim_visibility_guide).as_ptr(),
+            );
+            self.life_span_tracks
+                .write(ffi::whiteout_mdx_MdxCornEmitter_get_lifeSpanTracks(h));
+            self.emission_rate_tracks
+                .write(ffi::whiteout_mdx_MdxCornEmitter_get_emissionRateTracks(h));
+            self.speed_tracks
+                .write(ffi::whiteout_mdx_MdxCornEmitter_get_speedTracks(h));
+            self.color_tracks
+                .write(ffi::whiteout_mdx_MdxCornEmitter_get_colorTracks(h));
+            self.alpha_tracks
+                .write(ffi::whiteout_mdx_MdxCornEmitter_get_alphaTracks(h));
+            self.visibility_tracks
+                .write(ffi::whiteout_mdx_MdxCornEmitter_get_visibilityTracks(h));
+        }
+    }
+
+    /// A new native value holding `self`, for one call; free it with
+    /// [`Self::free_native`].
+    pub(crate) unsafe fn to_native(&self) -> *mut ffi::whiteout_MdxCornEmitter {
+        unsafe {
+            let h = ffi::whiteout_mdx_MdxCornEmitter_new();
+            self.write(h);
+            h
+        }
+    }
+
+    /// Frees a value made by [`Self::to_native`].
+    ///
+    /// # Safety
+    /// `h` must have come from `to_native` and not been freed.
+    pub(crate) unsafe fn free_native(h: *mut ffi::whiteout_MdxCornEmitter) {
+        unsafe { ffi::whiteout_mdx_MdxCornEmitter_delete(h) }
+    }
+
+    /// Reads a native value the library handed over, and frees it; `None`
+    /// for a null one.
+    ///
+    /// # Safety
+    /// `h` must be null or an owned, live `whiteout_MdxCornEmitter`.
+    pub(crate) unsafe fn from_owned(h: *mut ffi::whiteout_MdxCornEmitter) -> Option<Self> {
+        if h.is_null() {
+            return None;
+        }
+        unsafe {
+            let v = Self::read(h);
+            ffi::whiteout_mdx_MdxCornEmitter_delete(h);
+            Some(v)
+        }
+    }
+
+    /// Reads a native value the library still owns; `None` for a null one.
+    ///
+    /// # Safety
+    /// `h` must be null or a live `whiteout_MdxCornEmitter`.
+    pub(crate) unsafe fn from_ref(h: *mut ffi::whiteout_MdxCornEmitter) -> Option<Self> {
+        if h.is_null() {
+            None
+        } else {
+            unsafe { Some(Self::read(h)) }
+        }
     }
 }
 
@@ -7726,42 +5114,121 @@ impl Parser {
         }
     }
 
+    /// # Panics
+    /// Panics if the native allocation fails.
+    pub fn new_upgrade_mode(upgrade_mode: UpgradeMode) -> Self {
+        // SAFETY: the native constructor returns a live handle; a null here
+        // means the library is unusable.
+        unsafe {
+            let raw = ffi::whiteout_mdx_MdxParser_new_upgradeMode(upgrade_mode as i32);
+            Self::from_raw(raw).expect("native Parser allocation failed")
+        }
+    }
+
     /// Parse an MDX file from disk
     ///
     /// The format is detected from the file extension: `.mdl` for text MDL format, `.mdx` (or any other extension) for binary MDX format.
     ///
-    /// @param filePath Path to the MDX/MDL file @return Parsed MDX file data @throws std::runtime_error If file cannot be opened or parsing fails in strict mode
-    pub fn parse_file(&mut self, file_path: &str) -> Option<Model> {
-        let file_path_cstr = std::ffi::CString::new(file_path).unwrap_or_default();
-        // SAFETY: handle is live for the duration of the call.
-        unsafe {
-            Model::from_raw(ffi::whiteout_mdx_MdxParser_parse(
-                self.raw.as_ptr(),
-                file_path_cstr.as_ptr(),
-            ))
+    /// # Arguments
+    ///
+    /// * `filePath` - Path to the MDX/MDL file
+    ///
+    /// Returns parsed MDX file data
+    ///
+    /// # Errors
+    ///
+    /// [`crate::Error::Parse`] when it fails.
+    pub fn parse_file(
+        &mut self,
+        file_path: impl AsRef<std::path::Path>,
+    ) -> Result<Model, crate::Error> {
+        #[allow(clippy::redundant_closure_call)]
+        let __raw = (|| -> Option<Model> {
+            let file_path_cstr =
+                std::ffi::CString::new(file_path.as_ref().to_string_lossy().as_bytes())
+                    .unwrap_or_default();
+            // SAFETY: handle is live for the duration of the call.
+            unsafe {
+                Model::from_owned(ffi::whiteout_mdx_MdxParser_parse(
+                    self.raw.as_ptr(),
+                    file_path_cstr.as_ptr(),
+                ))
+            }
+        })();
+        match __raw {
+            Some(v) if !self.last_parse_failed() => Ok(v),
+            _ => Err({
+                let __issues: Vec<String> = self.issues();
+                crate::Error::Parse {
+                    message: crate::support::failure_message(
+                        "Parser::parse_file",
+                        String::new(),
+                        &__issues,
+                    ),
+                    issues: __issues,
+                }
+            }),
         }
     }
 
-    /// Parse an MDX/MDL file from memory buffer @param buffer Memory buffer containing MDX/MDL data @param format Source format (MDX binary or MDL text) @return Parsed MDX file data @throws std::runtime_error If parsing fails in strict mode
-    pub fn parse(&mut self, buffer: &[u8], format: MDLXFormat) -> Option<Model> {
-        // SAFETY: handle is live for the duration of the call.
-        unsafe {
-            Model::from_raw(ffi::whiteout_mdx_MdxParser_parse_buffer_format(
-                self.raw.as_ptr(),
-                buffer.as_ptr(),
-                buffer.len(),
-                format as i32,
-            ))
+    /// Parse an MDX/MDL file from memory buffer
+    ///
+    /// # Arguments
+    ///
+    /// * `buffer` - Memory buffer containing MDX/MDL data
+    /// * `format` - Source format (MDX binary or MDL text)
+    ///
+    /// Returns parsed MDX file data
+    ///
+    /// # Errors
+    ///
+    /// [`crate::Error::Parse`] when it fails.
+    pub fn parse(&mut self, buffer: &[u8], format: MDLXFormat) -> Result<Model, crate::Error> {
+        #[allow(clippy::redundant_closure_call)]
+        let __raw = (|| -> Option<Model> {
+            // SAFETY: handle is live for the duration of the call.
+            unsafe {
+                Model::from_owned(ffi::whiteout_mdx_MdxParser_parse_buffer_format(
+                    self.raw.as_ptr(),
+                    buffer.as_ptr(),
+                    buffer.len(),
+                    format as i32,
+                ))
+            }
+        })();
+        match __raw {
+            Some(v) if !self.last_parse_failed() => Ok(v),
+            _ => Err({
+                let __issues: Vec<String> = self.issues();
+                crate::Error::Parse {
+                    message: crate::support::failure_message(
+                        "Parser::parse",
+                        String::new(),
+                        &__issues,
+                    ),
+                    issues: __issues,
+                }
+            }),
         }
     }
 
-    /// Check if parsing encountered any issues @return True if there were warnings or recoverable errors
+    /// Check if parsing encountered any issues
+    ///
+    /// Returns true if there were warnings or recoverable errors
     pub fn has_issues(&self) -> bool {
         // SAFETY: handle is live for the duration of the call.
         unsafe { ffi::whiteout_mdx_MdxParser_hasIssues(self.raw.as_ptr()) != 0 }
     }
 
-    /// Get list of issues encountered during parsing @return Vector of issue description strings
+    /// Whether the last parse produced no usable model: the file could not be opened, or is not MDX. Issues alone are warnings; this is the failure.
+    pub fn last_parse_failed(&self) -> bool {
+        // SAFETY: handle is live for the duration of the call.
+        unsafe { ffi::whiteout_mdx_MdxParser_lastParseFailed(self.raw.as_ptr()) != 0 }
+    }
+
+    /// Get list of issues encountered during parsing
+    ///
+    /// Returns vector of issue description strings
     pub fn issues(&self) -> Vec<String> {
         // SAFETY: index stays below the reported count.
         unsafe {
@@ -7841,31 +5308,79 @@ impl Writer {
     ///
     /// The format is detected from the file extension: `.mdl` for text MDL format, `.mdx` (or any other extension) for binary MDX format.
     ///
-    /// @param filePath  Path where the file should be written @param mdlx      Model data to write @param mdlFormat MDL text dialect (only used when writing .mdl); defaults to WarcraftIII (engine-faithful). @throws std::runtime_error If file cannot be created or written
-    pub fn write_file(&mut self, file_path: &str, mdlx: &Model, mdl_format: MdlFormat) {
-        let file_path_cstr = std::ffi::CString::new(file_path).unwrap_or_default();
-        // SAFETY: handle is live for the duration of the call.
-        unsafe {
-            ffi::whiteout_mdx_MdxWriter_write(
-                self.raw.as_ptr(),
-                file_path_cstr.as_ptr(),
-                mdlx.raw.as_ptr(),
-                mdl_format as i32,
-            );
+    /// # Arguments
+    ///
+    /// * `filePath` - Path where the file should be written
+    /// * `mdlx` - Model data to write
+    /// * `mdlFormat` - MDL text dialect (only used when writing .mdl); defaults to WarcraftIII (engine-faithful).
+    ///
+    /// Returns false when the file could not be opened or written
+    ///
+    /// # Errors
+    ///
+    /// [`crate::Error::Write`] when it fails.
+    pub fn write_file(
+        &mut self,
+        file_path: impl AsRef<std::path::Path>,
+        mdlx: &Model,
+        mdl_format: MdlFormat,
+    ) -> Result<(), crate::Error> {
+        #[allow(clippy::redundant_closure_call)]
+        let __raw = (|| -> bool {
+            let file_path_cstr =
+                std::ffi::CString::new(file_path.as_ref().to_string_lossy().as_bytes())
+                    .unwrap_or_default();
+            let mdlx_native = unsafe { mdlx.to_native() };
+            // SAFETY: handle is live for the call; the staged
+            // option handles are freed immediately after.
+            unsafe {
+                let __r = ffi::whiteout_mdx_MdxWriter_write(
+                    self.raw.as_ptr(),
+                    file_path_cstr.as_ptr(),
+                    mdlx_native,
+                    mdl_format as i32,
+                ) != 0;
+                Model::free_native(mdlx_native);
+                __r
+            }
+        })();
+        if __raw {
+            Ok(())
+        } else {
+            Err({
+                let __issues: Vec<String> = Vec::new();
+                crate::Error::Write(crate::support::failure_message(
+                    "Writer::write_file",
+                    String::new(),
+                    &__issues,
+                ))
+            })
         }
     }
 
-    /// Write a model to a byte buffer @param mdx       Model data to write @param format    Output format (MDX binary or MDL text, defaults to MDX) @param mdlFormat MDL text dialect (only used when format == MDL); defaults to WarcraftIII (engine-faithful). @return Vector containing the binary MDX data or UTF-8 MDL text
+    /// Write a model to a byte buffer
+    ///
+    /// # Arguments
+    ///
+    /// * `mdx` - Model data to write
+    /// * `format` - Output format (MDX binary or MDL text, defaults to MDX)
+    /// * `mdlFormat` - MDL text dialect (only used when format == MDL); defaults to WarcraftIII (engine-faithful).
+    ///
+    /// Returns vector containing the binary MDX data or UTF-8 MDL text
     pub fn write(&mut self, mdx: &Model, format: MDLXFormat, mdl_format: MdlFormat) -> Bytes {
-        // SAFETY: handle is live for the duration of the call.
+        let mdx_native = unsafe { mdx.to_native() };
+        // SAFETY: handle is live for the call; the staged
+        // option handles are freed immediately after.
         unsafe {
-            Bytes::from_raw(ffi::whiteout_mdx_MdxWriter_write_mdx_format_mdlFormat(
+            let __r = Bytes::from_raw(ffi::whiteout_mdx_MdxWriter_write_mdx_format_mdlFormat(
                 self.raw.as_ptr(),
-                mdx.raw.as_ptr(),
+                mdx_native,
                 format as i32,
                 mdl_format as i32,
             ))
-            .unwrap_or_else(Bytes::empty)
+            .unwrap_or_else(Bytes::empty);
+            Model::free_native(mdx_native);
+            __r
         }
     }
 }
@@ -7881,207 +5396,147 @@ impl Default for Writer {
 /// Tracks store animation data as a series of keyframes. The interpolation type determines how values between keyframes are calculated.
 ///
 /// @tparam T The value type (f32, Vector3f, Vector4f, u32, etc.)
+#[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct TrackVector3f {
-    pub(crate) raw: core::ptr::NonNull<ffi::whiteout_MdxTrackVector3f>,
-}
-
-impl Drop for TrackVector3f {
-    fn drop(&mut self) {
-        // SAFETY: `raw` came from a native constructor and Drop runs once.
-        unsafe { ffi::whiteout_mdx_MdxTrackVector3f_delete(self.raw.as_ptr()) }
-    }
-}
-
-impl TrackVector3f {
-    /// # Safety
-    /// `raw` must be a live handle this value takes ownership of.
-    #[allow(dead_code)] // used by whichever methods return this type
-    pub(crate) unsafe fn from_raw(raw: *mut ffi::whiteout_MdxTrackVector3f) -> Option<Self> {
-        core::ptr::NonNull::new(raw).map(|raw| TrackVector3f { raw })
-    }
-}
-
-// SAFETY: handles are plain heap pointers with no thread affinity. `Sync`
-// is deliberately NOT implemented — the C++ types make no documented
-// guarantee about concurrent use, and claiming one we haven't verified
-// would be unsound. See `@bind thread_safe` in the plan.
-unsafe impl Send for TrackVector3f {}
-
-impl core::fmt::Debug for TrackVector3f {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        f.debug_struct("TrackVector3f").finish_non_exhaustive()
-    }
-}
-
-impl TrackVector3f {
-    /// # Panics
-    /// Panics if the native allocation fails.
-    pub fn new() -> Self {
-        // SAFETY: the native constructor returns a live handle; a null here
-        // means the library is unusable.
-        unsafe {
-            let raw = ffi::whiteout_mdx_MdxTrackVector3f_new();
-            Self::from_raw(raw).expect("native TrackVector3f allocation failed")
-        }
-    }
-
     /// Whether this track contains animation data
-    pub fn is_used(&self) -> bool {
-        // SAFETY: plain scalar read through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxTrackVector3f_get_isUsed(self.raw.as_ptr()) != 0 }
-    }
-
-    pub fn set_is_used(&mut self, value: bool) {
-        // SAFETY: plain scalar write through a live handle.
-        unsafe {
-            ffi::whiteout_mdx_MdxTrackVector3f_set_isUsed(
-                self.raw.as_ptr(),
-                if value { 1 } else { 0 },
-            )
-        }
-    }
-
+    pub is_used: bool,
     /// Interpolation type
-    pub fn interpolation_type(&self) -> InterpolationType {
-        // SAFETY: scalar read; the discriminant is validated below.
-        unsafe { ffi::whiteout_mdx_MdxTrackVector3f_get_interpolationType(self.raw.as_ptr()) }
-            .try_into()
-            .expect("unknown enum discriminant from the native library")
-    }
-
-    pub fn set_interpolation_type(&mut self, value: InterpolationType) {
-        // SAFETY: scalar write through a live handle.
-        unsafe {
-            ffi::whiteout_mdx_MdxTrackVector3f_set_interpolationType(
-                self.raw.as_ptr(),
-                value as i32,
-            )
-        }
-    }
-
+    pub interpolation_type: InterpolationType,
     /// Global sequence ID if applicable
-    pub fn global_sequence_id(&self) -> u32 {
-        // SAFETY: plain scalar read through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxTrackVector3f_get_globalSequenceId(self.raw.as_ptr()) }
-    }
-
-    pub fn set_global_sequence_id(&mut self, value: u32) {
-        // SAFETY: plain scalar write through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxTrackVector3f_set_globalSequenceId(self.raw.as_ptr(), value) }
-    }
-
+    pub global_sequence_id: u32,
     /// Number of keyframes
-    pub fn key_count(&self) -> usize {
-        // SAFETY: plain scalar read through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxTrackVector3f_get_keyCount(self.raw.as_ptr()) }
-    }
-
-    pub fn set_key_count(&mut self, value: usize) {
-        // SAFETY: plain scalar write through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxTrackVector3f_set_keyCount(self.raw.as_ptr(), value) }
-    }
-
+    pub key_count: u64,
     /// Keyframe times, in milliseconds (see `keyTime`)
-    /// Zero-copy view of the underlying `std::vector`.
-    pub fn timestamps(&self) -> &[u32] {
-        // SAFETY: `_data`/`_count` describe one contiguous C++
-        // allocation, borrowed for as long as `self` is.
-        unsafe {
-            let n = ffi::whiteout_mdx_MdxTrackVector3f_get_timestamps_count(self.raw.as_ptr());
-            let p = ffi::whiteout_mdx_MdxTrackVector3f_get_timestamps_data(self.raw.as_ptr());
-            if p.is_null() || n == 0 {
-                &[]
-            } else {
-                core::slice::from_raw_parts(p, n)
-            }
-        }
-    }
-
-    /// Zero-copy mutable view. Resize first — the borrow forbids it after.
-    pub fn timestamps_mut(&mut self) -> &mut [u32] {
-        // SAFETY: as above; `&mut self` rules out aliasing and resizing.
-        unsafe {
-            let n = ffi::whiteout_mdx_MdxTrackVector3f_get_timestamps_count(self.raw.as_ptr());
-            let p = ffi::whiteout_mdx_MdxTrackVector3f_get_timestamps_data(self.raw.as_ptr())
-                as *mut u32;
-            if p.is_null() || n == 0 {
-                &mut []
-            } else {
-                core::slice::from_raw_parts_mut(p, n)
-            }
-        }
-    }
-
-    pub fn set_timestamps(&mut self, values: &[u32]) {
-        // SAFETY: the native side copies `values` before returning.
-        unsafe {
-            ffi::whiteout_mdx_MdxTrackVector3f_assign_timestamps(
-                self.raw.as_ptr(),
-                values.as_ptr() as *const _,
-                values.len(),
-            )
-        }
-    }
-
-    pub fn resize_timestamps(&mut self, count: usize) {
-        // SAFETY: reallocation is safe here precisely because
-        // `&mut self` means no slice borrow is outstanding.
-        unsafe { ffi::whiteout_mdx_MdxTrackVector3f_resize_timestamps(self.raw.as_ptr(), count) }
-    }
-
+    pub timestamps: Vec<u32>,
     /// Raw keyframe data
-    /// Zero-copy view of the underlying `std::vector`.
-    pub fn keys(&self) -> &[crate::math::Vector3f] {
-        // SAFETY: `_data`/`_count` describe one contiguous C++
-        // allocation, borrowed for as long as `self` is.
-        unsafe {
-            let n = ffi::whiteout_mdx_MdxTrackVector3f_get_keys_count(self.raw.as_ptr());
-            let p = ffi::whiteout_mdx_MdxTrackVector3f_get_keys_data(self.raw.as_ptr())
-                as *const crate::math::Vector3f;
-            if p.is_null() || n == 0 {
-                &[]
-            } else {
-                core::slice::from_raw_parts(p, n)
-            }
-        }
-    }
-
-    /// Zero-copy mutable view. Resize first — the borrow forbids it after.
-    pub fn keys_mut(&mut self) -> &mut [crate::math::Vector3f] {
-        // SAFETY: as above; `&mut self` rules out aliasing and resizing.
-        unsafe {
-            let n = ffi::whiteout_mdx_MdxTrackVector3f_get_keys_count(self.raw.as_ptr());
-            let p = ffi::whiteout_mdx_MdxTrackVector3f_get_keys_data(self.raw.as_ptr())
-                as *const crate::math::Vector3f as *mut crate::math::Vector3f;
-            if p.is_null() || n == 0 {
-                &mut []
-            } else {
-                core::slice::from_raw_parts_mut(p, n)
-            }
-        }
-    }
-
-    pub fn set_keys(&mut self, values: &[crate::math::Vector3f]) {
-        // SAFETY: the native side copies `values` before returning.
-        unsafe {
-            ffi::whiteout_mdx_MdxTrackVector3f_assign_keys(
-                self.raw.as_ptr(),
-                values.as_ptr() as *const _,
-                values.len(),
-            )
-        }
-    }
-
-    pub fn resize_keys(&mut self, count: usize) {
-        // SAFETY: reallocation is safe here precisely because
-        // `&mut self` means no slice borrow is outstanding.
-        unsafe { ffi::whiteout_mdx_MdxTrackVector3f_resize_keys(self.raw.as_ptr(), count) }
-    }
+    pub keys: Vec<crate::math::Vector3f>,
 }
 
 impl Default for TrackVector3f {
+    /// The C++ default, read from a new native value.
     fn default() -> Self {
-        Self::new()
+        // SAFETY: `_new` returns a live handle, freed by `from_owned`.
+        unsafe { Self::from_owned(ffi::whiteout_mdx_MdxTrackVector3f_new()) }
+            .expect("native TrackVector3f allocation failed")
+    }
+}
+
+impl TrackVector3f {
+    /// The C++ default; the same as [`Default::default`].
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// `self` written into a native value and read back: the round-trip
+    /// tests.
+    #[doc(hidden)]
+    pub fn round_trip(&self) -> Self {
+        // SAFETY: a temporary made, read and freed here.
+        unsafe {
+            let h = self.to_native();
+            let v = Self::read(h);
+            Self::free_native(h);
+            v
+        }
+    }
+}
+
+#[allow(dead_code, unused_unsafe, clippy::needless_borrow)]
+impl TrackVector3f {
+    /// The value of the native `h`, which stays the caller's.
+    ///
+    /// # Safety
+    /// `h` must be a live `whiteout_MdxTrackVector3f`.
+    pub(crate) unsafe fn read(h: *mut ffi::whiteout_MdxTrackVector3f) -> Self {
+        unsafe {
+            TrackVector3f {
+                is_used: ffi::whiteout_mdx_MdxTrackVector3f_get_isUsed(h) != 0,
+                interpolation_type: InterpolationType(
+                    ffi::whiteout_mdx_MdxTrackVector3f_get_interpolationType(h),
+                ),
+                global_sequence_id: ffi::whiteout_mdx_MdxTrackVector3f_get_globalSequenceId(h),
+                key_count: ffi::whiteout_mdx_MdxTrackVector3f_get_keyCount(h),
+                timestamps: crate::support::read_slice(
+                    ffi::whiteout_mdx_MdxTrackVector3f_get_timestamps_data(h),
+                    ffi::whiteout_mdx_MdxTrackVector3f_get_timestamps_count(h),
+                ),
+                keys: crate::support::read_slice(
+                    ffi::whiteout_mdx_MdxTrackVector3f_get_keys_data(h)
+                        as *const crate::math::Vector3f,
+                    ffi::whiteout_mdx_MdxTrackVector3f_get_keys_count(h),
+                ),
+            }
+        }
+    }
+
+    /// Writes every field into the native `h`.
+    ///
+    /// # Safety
+    /// `h` must be a live `whiteout_MdxTrackVector3f`.
+    pub(crate) unsafe fn write(&self, h: *mut ffi::whiteout_MdxTrackVector3f) {
+        unsafe {
+            ffi::whiteout_mdx_MdxTrackVector3f_set_isUsed(h, i32::from(self.is_used));
+            ffi::whiteout_mdx_MdxTrackVector3f_set_interpolationType(h, self.interpolation_type.0);
+            ffi::whiteout_mdx_MdxTrackVector3f_set_globalSequenceId(h, self.global_sequence_id);
+            ffi::whiteout_mdx_MdxTrackVector3f_set_keyCount(h, self.key_count);
+            ffi::whiteout_mdx_MdxTrackVector3f_assign_timestamps(
+                h,
+                self.timestamps.as_ptr() as *const _,
+                self.timestamps.len(),
+            );
+            ffi::whiteout_mdx_MdxTrackVector3f_assign_keys(
+                h,
+                self.keys.as_ptr() as *const _,
+                self.keys.len(),
+            );
+        }
+    }
+
+    /// A new native value holding `self`, for one call; free it with
+    /// [`Self::free_native`].
+    pub(crate) unsafe fn to_native(&self) -> *mut ffi::whiteout_MdxTrackVector3f {
+        unsafe {
+            let h = ffi::whiteout_mdx_MdxTrackVector3f_new();
+            self.write(h);
+            h
+        }
+    }
+
+    /// Frees a value made by [`Self::to_native`].
+    ///
+    /// # Safety
+    /// `h` must have come from `to_native` and not been freed.
+    pub(crate) unsafe fn free_native(h: *mut ffi::whiteout_MdxTrackVector3f) {
+        unsafe { ffi::whiteout_mdx_MdxTrackVector3f_delete(h) }
+    }
+
+    /// Reads a native value the library handed over, and frees it; `None`
+    /// for a null one.
+    ///
+    /// # Safety
+    /// `h` must be null or an owned, live `whiteout_MdxTrackVector3f`.
+    pub(crate) unsafe fn from_owned(h: *mut ffi::whiteout_MdxTrackVector3f) -> Option<Self> {
+        if h.is_null() {
+            return None;
+        }
+        unsafe {
+            let v = Self::read(h);
+            ffi::whiteout_mdx_MdxTrackVector3f_delete(h);
+            Some(v)
+        }
+    }
+
+    /// Reads a native value the library still owns; `None` for a null one.
+    ///
+    /// # Safety
+    /// `h` must be null or a live `whiteout_MdxTrackVector3f`.
+    pub(crate) unsafe fn from_ref(h: *mut ffi::whiteout_MdxTrackVector3f) -> Option<Self> {
+        if h.is_null() {
+            None
+        } else {
+            unsafe { Some(Self::read(h)) }
+        }
     }
 }
 
@@ -8090,210 +5545,150 @@ impl Default for TrackVector3f {
 /// Tracks store animation data as a series of keyframes. The interpolation type determines how values between keyframes are calculated.
 ///
 /// @tparam T The value type (f32, Vector3f, Vector4f, u32, etc.)
+#[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct TrackQuaternion {
-    pub(crate) raw: core::ptr::NonNull<ffi::whiteout_MdxTrackQuaternion>,
-}
-
-impl Drop for TrackQuaternion {
-    fn drop(&mut self) {
-        // SAFETY: `raw` came from a native constructor and Drop runs once.
-        unsafe { ffi::whiteout_mdx_MdxTrackQuaternion_delete(self.raw.as_ptr()) }
-    }
-}
-
-impl TrackQuaternion {
-    /// # Safety
-    /// `raw` must be a live handle this value takes ownership of.
-    #[allow(dead_code)] // used by whichever methods return this type
-    pub(crate) unsafe fn from_raw(raw: *mut ffi::whiteout_MdxTrackQuaternion) -> Option<Self> {
-        core::ptr::NonNull::new(raw).map(|raw| TrackQuaternion { raw })
-    }
-}
-
-// SAFETY: handles are plain heap pointers with no thread affinity. `Sync`
-// is deliberately NOT implemented — the C++ types make no documented
-// guarantee about concurrent use, and claiming one we haven't verified
-// would be unsound. See `@bind thread_safe` in the plan.
-unsafe impl Send for TrackQuaternion {}
-
-impl core::fmt::Debug for TrackQuaternion {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        f.debug_struct("TrackQuaternion").finish_non_exhaustive()
-    }
-}
-
-impl TrackQuaternion {
-    /// # Panics
-    /// Panics if the native allocation fails.
-    pub fn new() -> Self {
-        // SAFETY: the native constructor returns a live handle; a null here
-        // means the library is unusable.
-        unsafe {
-            let raw = ffi::whiteout_mdx_MdxTrackQuaternion_new();
-            Self::from_raw(raw).expect("native TrackQuaternion allocation failed")
-        }
-    }
-
     /// Whether this track contains animation data
-    pub fn is_used(&self) -> bool {
-        // SAFETY: plain scalar read through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxTrackQuaternion_get_isUsed(self.raw.as_ptr()) != 0 }
-    }
-
-    pub fn set_is_used(&mut self, value: bool) {
-        // SAFETY: plain scalar write through a live handle.
-        unsafe {
-            ffi::whiteout_mdx_MdxTrackQuaternion_set_isUsed(
-                self.raw.as_ptr(),
-                if value { 1 } else { 0 },
-            )
-        }
-    }
-
+    pub is_used: bool,
     /// Interpolation type
-    pub fn interpolation_type(&self) -> InterpolationType {
-        // SAFETY: scalar read; the discriminant is validated below.
-        unsafe { ffi::whiteout_mdx_MdxTrackQuaternion_get_interpolationType(self.raw.as_ptr()) }
-            .try_into()
-            .expect("unknown enum discriminant from the native library")
-    }
-
-    pub fn set_interpolation_type(&mut self, value: InterpolationType) {
-        // SAFETY: scalar write through a live handle.
-        unsafe {
-            ffi::whiteout_mdx_MdxTrackQuaternion_set_interpolationType(
-                self.raw.as_ptr(),
-                value as i32,
-            )
-        }
-    }
-
+    pub interpolation_type: InterpolationType,
     /// Global sequence ID if applicable
-    pub fn global_sequence_id(&self) -> u32 {
-        // SAFETY: plain scalar read through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxTrackQuaternion_get_globalSequenceId(self.raw.as_ptr()) }
-    }
-
-    pub fn set_global_sequence_id(&mut self, value: u32) {
-        // SAFETY: plain scalar write through a live handle.
-        unsafe {
-            ffi::whiteout_mdx_MdxTrackQuaternion_set_globalSequenceId(self.raw.as_ptr(), value)
-        }
-    }
-
+    pub global_sequence_id: u32,
     /// Number of keyframes
-    pub fn key_count(&self) -> usize {
-        // SAFETY: plain scalar read through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxTrackQuaternion_get_keyCount(self.raw.as_ptr()) }
-    }
-
-    pub fn set_key_count(&mut self, value: usize) {
-        // SAFETY: plain scalar write through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxTrackQuaternion_set_keyCount(self.raw.as_ptr(), value) }
-    }
-
+    pub key_count: u64,
     /// Keyframe times, in milliseconds (see `keyTime`)
-    /// Zero-copy view of the underlying `std::vector`.
-    pub fn timestamps(&self) -> &[u32] {
-        // SAFETY: `_data`/`_count` describe one contiguous C++
-        // allocation, borrowed for as long as `self` is.
-        unsafe {
-            let n = ffi::whiteout_mdx_MdxTrackQuaternion_get_timestamps_count(self.raw.as_ptr());
-            let p = ffi::whiteout_mdx_MdxTrackQuaternion_get_timestamps_data(self.raw.as_ptr());
-            if p.is_null() || n == 0 {
-                &[]
-            } else {
-                core::slice::from_raw_parts(p, n)
-            }
-        }
-    }
-
-    /// Zero-copy mutable view. Resize first — the borrow forbids it after.
-    pub fn timestamps_mut(&mut self) -> &mut [u32] {
-        // SAFETY: as above; `&mut self` rules out aliasing and resizing.
-        unsafe {
-            let n = ffi::whiteout_mdx_MdxTrackQuaternion_get_timestamps_count(self.raw.as_ptr());
-            let p = ffi::whiteout_mdx_MdxTrackQuaternion_get_timestamps_data(self.raw.as_ptr())
-                as *mut u32;
-            if p.is_null() || n == 0 {
-                &mut []
-            } else {
-                core::slice::from_raw_parts_mut(p, n)
-            }
-        }
-    }
-
-    pub fn set_timestamps(&mut self, values: &[u32]) {
-        // SAFETY: the native side copies `values` before returning.
-        unsafe {
-            ffi::whiteout_mdx_MdxTrackQuaternion_assign_timestamps(
-                self.raw.as_ptr(),
-                values.as_ptr() as *const _,
-                values.len(),
-            )
-        }
-    }
-
-    pub fn resize_timestamps(&mut self, count: usize) {
-        // SAFETY: reallocation is safe here precisely because
-        // `&mut self` means no slice borrow is outstanding.
-        unsafe { ffi::whiteout_mdx_MdxTrackQuaternion_resize_timestamps(self.raw.as_ptr(), count) }
-    }
-
+    pub timestamps: Vec<u32>,
     /// Raw keyframe data
-    /// Zero-copy view of the underlying `std::vector`.
-    pub fn keys(&self) -> &[crate::math::Quaternion] {
-        // SAFETY: `_data`/`_count` describe one contiguous C++
-        // allocation, borrowed for as long as `self` is.
-        unsafe {
-            let n = ffi::whiteout_mdx_MdxTrackQuaternion_get_keys_count(self.raw.as_ptr());
-            let p = ffi::whiteout_mdx_MdxTrackQuaternion_get_keys_data(self.raw.as_ptr())
-                as *const crate::math::Quaternion;
-            if p.is_null() || n == 0 {
-                &[]
-            } else {
-                core::slice::from_raw_parts(p, n)
-            }
-        }
-    }
-
-    /// Zero-copy mutable view. Resize first — the borrow forbids it after.
-    pub fn keys_mut(&mut self) -> &mut [crate::math::Quaternion] {
-        // SAFETY: as above; `&mut self` rules out aliasing and resizing.
-        unsafe {
-            let n = ffi::whiteout_mdx_MdxTrackQuaternion_get_keys_count(self.raw.as_ptr());
-            let p = ffi::whiteout_mdx_MdxTrackQuaternion_get_keys_data(self.raw.as_ptr())
-                as *const crate::math::Quaternion
-                as *mut crate::math::Quaternion;
-            if p.is_null() || n == 0 {
-                &mut []
-            } else {
-                core::slice::from_raw_parts_mut(p, n)
-            }
-        }
-    }
-
-    pub fn set_keys(&mut self, values: &[crate::math::Quaternion]) {
-        // SAFETY: the native side copies `values` before returning.
-        unsafe {
-            ffi::whiteout_mdx_MdxTrackQuaternion_assign_keys(
-                self.raw.as_ptr(),
-                values.as_ptr() as *const _,
-                values.len(),
-            )
-        }
-    }
-
-    pub fn resize_keys(&mut self, count: usize) {
-        // SAFETY: reallocation is safe here precisely because
-        // `&mut self` means no slice borrow is outstanding.
-        unsafe { ffi::whiteout_mdx_MdxTrackQuaternion_resize_keys(self.raw.as_ptr(), count) }
-    }
+    pub keys: Vec<crate::math::Quaternion>,
 }
 
 impl Default for TrackQuaternion {
+    /// The C++ default, read from a new native value.
     fn default() -> Self {
-        Self::new()
+        // SAFETY: `_new` returns a live handle, freed by `from_owned`.
+        unsafe { Self::from_owned(ffi::whiteout_mdx_MdxTrackQuaternion_new()) }
+            .expect("native TrackQuaternion allocation failed")
+    }
+}
+
+impl TrackQuaternion {
+    /// The C++ default; the same as [`Default::default`].
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// `self` written into a native value and read back: the round-trip
+    /// tests.
+    #[doc(hidden)]
+    pub fn round_trip(&self) -> Self {
+        // SAFETY: a temporary made, read and freed here.
+        unsafe {
+            let h = self.to_native();
+            let v = Self::read(h);
+            Self::free_native(h);
+            v
+        }
+    }
+}
+
+#[allow(dead_code, unused_unsafe, clippy::needless_borrow)]
+impl TrackQuaternion {
+    /// The value of the native `h`, which stays the caller's.
+    ///
+    /// # Safety
+    /// `h` must be a live `whiteout_MdxTrackQuaternion`.
+    pub(crate) unsafe fn read(h: *mut ffi::whiteout_MdxTrackQuaternion) -> Self {
+        unsafe {
+            TrackQuaternion {
+                is_used: ffi::whiteout_mdx_MdxTrackQuaternion_get_isUsed(h) != 0,
+                interpolation_type: InterpolationType(
+                    ffi::whiteout_mdx_MdxTrackQuaternion_get_interpolationType(h),
+                ),
+                global_sequence_id: ffi::whiteout_mdx_MdxTrackQuaternion_get_globalSequenceId(h),
+                key_count: ffi::whiteout_mdx_MdxTrackQuaternion_get_keyCount(h),
+                timestamps: crate::support::read_slice(
+                    ffi::whiteout_mdx_MdxTrackQuaternion_get_timestamps_data(h),
+                    ffi::whiteout_mdx_MdxTrackQuaternion_get_timestamps_count(h),
+                ),
+                keys: crate::support::read_slice(
+                    ffi::whiteout_mdx_MdxTrackQuaternion_get_keys_data(h)
+                        as *const crate::math::Quaternion,
+                    ffi::whiteout_mdx_MdxTrackQuaternion_get_keys_count(h),
+                ),
+            }
+        }
+    }
+
+    /// Writes every field into the native `h`.
+    ///
+    /// # Safety
+    /// `h` must be a live `whiteout_MdxTrackQuaternion`.
+    pub(crate) unsafe fn write(&self, h: *mut ffi::whiteout_MdxTrackQuaternion) {
+        unsafe {
+            ffi::whiteout_mdx_MdxTrackQuaternion_set_isUsed(h, i32::from(self.is_used));
+            ffi::whiteout_mdx_MdxTrackQuaternion_set_interpolationType(
+                h,
+                self.interpolation_type.0,
+            );
+            ffi::whiteout_mdx_MdxTrackQuaternion_set_globalSequenceId(h, self.global_sequence_id);
+            ffi::whiteout_mdx_MdxTrackQuaternion_set_keyCount(h, self.key_count);
+            ffi::whiteout_mdx_MdxTrackQuaternion_assign_timestamps(
+                h,
+                self.timestamps.as_ptr() as *const _,
+                self.timestamps.len(),
+            );
+            ffi::whiteout_mdx_MdxTrackQuaternion_assign_keys(
+                h,
+                self.keys.as_ptr() as *const _,
+                self.keys.len(),
+            );
+        }
+    }
+
+    /// A new native value holding `self`, for one call; free it with
+    /// [`Self::free_native`].
+    pub(crate) unsafe fn to_native(&self) -> *mut ffi::whiteout_MdxTrackQuaternion {
+        unsafe {
+            let h = ffi::whiteout_mdx_MdxTrackQuaternion_new();
+            self.write(h);
+            h
+        }
+    }
+
+    /// Frees a value made by [`Self::to_native`].
+    ///
+    /// # Safety
+    /// `h` must have come from `to_native` and not been freed.
+    pub(crate) unsafe fn free_native(h: *mut ffi::whiteout_MdxTrackQuaternion) {
+        unsafe { ffi::whiteout_mdx_MdxTrackQuaternion_delete(h) }
+    }
+
+    /// Reads a native value the library handed over, and frees it; `None`
+    /// for a null one.
+    ///
+    /// # Safety
+    /// `h` must be null or an owned, live `whiteout_MdxTrackQuaternion`.
+    pub(crate) unsafe fn from_owned(h: *mut ffi::whiteout_MdxTrackQuaternion) -> Option<Self> {
+        if h.is_null() {
+            return None;
+        }
+        unsafe {
+            let v = Self::read(h);
+            ffi::whiteout_mdx_MdxTrackQuaternion_delete(h);
+            Some(v)
+        }
+    }
+
+    /// Reads a native value the library still owns; `None` for a null one.
+    ///
+    /// # Safety
+    /// `h` must be null or a live `whiteout_MdxTrackQuaternion`.
+    pub(crate) unsafe fn from_ref(h: *mut ffi::whiteout_MdxTrackQuaternion) -> Option<Self> {
+        if h.is_null() {
+            None
+        } else {
+            unsafe { Some(Self::read(h)) }
+        }
     }
 }
 
@@ -8302,199 +5697,146 @@ impl Default for TrackQuaternion {
 /// Tracks store animation data as a series of keyframes. The interpolation type determines how values between keyframes are calculated.
 ///
 /// @tparam T The value type (f32, Vector3f, Vector4f, u32, etc.)
+#[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct TrackU32 {
-    pub(crate) raw: core::ptr::NonNull<ffi::whiteout_MdxTrackU32>,
-}
-
-impl Drop for TrackU32 {
-    fn drop(&mut self) {
-        // SAFETY: `raw` came from a native constructor and Drop runs once.
-        unsafe { ffi::whiteout_mdx_MdxTrackU32_delete(self.raw.as_ptr()) }
-    }
-}
-
-impl TrackU32 {
-    /// # Safety
-    /// `raw` must be a live handle this value takes ownership of.
-    #[allow(dead_code)] // used by whichever methods return this type
-    pub(crate) unsafe fn from_raw(raw: *mut ffi::whiteout_MdxTrackU32) -> Option<Self> {
-        core::ptr::NonNull::new(raw).map(|raw| TrackU32 { raw })
-    }
-}
-
-// SAFETY: handles are plain heap pointers with no thread affinity. `Sync`
-// is deliberately NOT implemented — the C++ types make no documented
-// guarantee about concurrent use, and claiming one we haven't verified
-// would be unsound. See `@bind thread_safe` in the plan.
-unsafe impl Send for TrackU32 {}
-
-impl core::fmt::Debug for TrackU32 {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        f.debug_struct("TrackU32").finish_non_exhaustive()
-    }
-}
-
-impl TrackU32 {
-    /// # Panics
-    /// Panics if the native allocation fails.
-    pub fn new() -> Self {
-        // SAFETY: the native constructor returns a live handle; a null here
-        // means the library is unusable.
-        unsafe {
-            let raw = ffi::whiteout_mdx_MdxTrackU32_new();
-            Self::from_raw(raw).expect("native TrackU32 allocation failed")
-        }
-    }
-
     /// Whether this track contains animation data
-    pub fn is_used(&self) -> bool {
-        // SAFETY: plain scalar read through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxTrackU32_get_isUsed(self.raw.as_ptr()) != 0 }
-    }
-
-    pub fn set_is_used(&mut self, value: bool) {
-        // SAFETY: plain scalar write through a live handle.
-        unsafe {
-            ffi::whiteout_mdx_MdxTrackU32_set_isUsed(self.raw.as_ptr(), if value { 1 } else { 0 })
-        }
-    }
-
+    pub is_used: bool,
     /// Interpolation type
-    pub fn interpolation_type(&self) -> InterpolationType {
-        // SAFETY: scalar read; the discriminant is validated below.
-        unsafe { ffi::whiteout_mdx_MdxTrackU32_get_interpolationType(self.raw.as_ptr()) }
-            .try_into()
-            .expect("unknown enum discriminant from the native library")
-    }
-
-    pub fn set_interpolation_type(&mut self, value: InterpolationType) {
-        // SAFETY: scalar write through a live handle.
-        unsafe {
-            ffi::whiteout_mdx_MdxTrackU32_set_interpolationType(self.raw.as_ptr(), value as i32)
-        }
-    }
-
+    pub interpolation_type: InterpolationType,
     /// Global sequence ID if applicable
-    pub fn global_sequence_id(&self) -> u32 {
-        // SAFETY: plain scalar read through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxTrackU32_get_globalSequenceId(self.raw.as_ptr()) }
-    }
-
-    pub fn set_global_sequence_id(&mut self, value: u32) {
-        // SAFETY: plain scalar write through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxTrackU32_set_globalSequenceId(self.raw.as_ptr(), value) }
-    }
-
+    pub global_sequence_id: u32,
     /// Number of keyframes
-    pub fn key_count(&self) -> usize {
-        // SAFETY: plain scalar read through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxTrackU32_get_keyCount(self.raw.as_ptr()) }
-    }
-
-    pub fn set_key_count(&mut self, value: usize) {
-        // SAFETY: plain scalar write through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxTrackU32_set_keyCount(self.raw.as_ptr(), value) }
-    }
-
+    pub key_count: u64,
     /// Keyframe times, in milliseconds (see `keyTime`)
-    /// Zero-copy view of the underlying `std::vector`.
-    pub fn timestamps(&self) -> &[u32] {
-        // SAFETY: `_data`/`_count` describe one contiguous C++
-        // allocation, borrowed for as long as `self` is.
-        unsafe {
-            let n = ffi::whiteout_mdx_MdxTrackU32_get_timestamps_count(self.raw.as_ptr());
-            let p = ffi::whiteout_mdx_MdxTrackU32_get_timestamps_data(self.raw.as_ptr());
-            if p.is_null() || n == 0 {
-                &[]
-            } else {
-                core::slice::from_raw_parts(p, n)
-            }
-        }
-    }
-
-    /// Zero-copy mutable view. Resize first — the borrow forbids it after.
-    pub fn timestamps_mut(&mut self) -> &mut [u32] {
-        // SAFETY: as above; `&mut self` rules out aliasing and resizing.
-        unsafe {
-            let n = ffi::whiteout_mdx_MdxTrackU32_get_timestamps_count(self.raw.as_ptr());
-            let p =
-                ffi::whiteout_mdx_MdxTrackU32_get_timestamps_data(self.raw.as_ptr()) as *mut u32;
-            if p.is_null() || n == 0 {
-                &mut []
-            } else {
-                core::slice::from_raw_parts_mut(p, n)
-            }
-        }
-    }
-
-    pub fn set_timestamps(&mut self, values: &[u32]) {
-        // SAFETY: the native side copies `values` before returning.
-        unsafe {
-            ffi::whiteout_mdx_MdxTrackU32_assign_timestamps(
-                self.raw.as_ptr(),
-                values.as_ptr() as *const _,
-                values.len(),
-            )
-        }
-    }
-
-    pub fn resize_timestamps(&mut self, count: usize) {
-        // SAFETY: reallocation is safe here precisely because
-        // `&mut self` means no slice borrow is outstanding.
-        unsafe { ffi::whiteout_mdx_MdxTrackU32_resize_timestamps(self.raw.as_ptr(), count) }
-    }
-
+    pub timestamps: Vec<u32>,
     /// Raw keyframe data
-    /// Zero-copy view of the underlying `std::vector`.
-    pub fn keys(&self) -> &[u32] {
-        // SAFETY: `_data`/`_count` describe one contiguous C++
-        // allocation, borrowed for as long as `self` is.
-        unsafe {
-            let n = ffi::whiteout_mdx_MdxTrackU32_get_keys_count(self.raw.as_ptr());
-            let p = ffi::whiteout_mdx_MdxTrackU32_get_keys_data(self.raw.as_ptr());
-            if p.is_null() || n == 0 {
-                &[]
-            } else {
-                core::slice::from_raw_parts(p, n)
-            }
-        }
-    }
-
-    /// Zero-copy mutable view. Resize first — the borrow forbids it after.
-    pub fn keys_mut(&mut self) -> &mut [u32] {
-        // SAFETY: as above; `&mut self` rules out aliasing and resizing.
-        unsafe {
-            let n = ffi::whiteout_mdx_MdxTrackU32_get_keys_count(self.raw.as_ptr());
-            let p = ffi::whiteout_mdx_MdxTrackU32_get_keys_data(self.raw.as_ptr()) as *mut u32;
-            if p.is_null() || n == 0 {
-                &mut []
-            } else {
-                core::slice::from_raw_parts_mut(p, n)
-            }
-        }
-    }
-
-    pub fn set_keys(&mut self, values: &[u32]) {
-        // SAFETY: the native side copies `values` before returning.
-        unsafe {
-            ffi::whiteout_mdx_MdxTrackU32_assign_keys(
-                self.raw.as_ptr(),
-                values.as_ptr() as *const _,
-                values.len(),
-            )
-        }
-    }
-
-    pub fn resize_keys(&mut self, count: usize) {
-        // SAFETY: reallocation is safe here precisely because
-        // `&mut self` means no slice borrow is outstanding.
-        unsafe { ffi::whiteout_mdx_MdxTrackU32_resize_keys(self.raw.as_ptr(), count) }
-    }
+    pub keys: Vec<u32>,
 }
 
 impl Default for TrackU32 {
+    /// The C++ default, read from a new native value.
     fn default() -> Self {
-        Self::new()
+        // SAFETY: `_new` returns a live handle, freed by `from_owned`.
+        unsafe { Self::from_owned(ffi::whiteout_mdx_MdxTrackU32_new()) }
+            .expect("native TrackU32 allocation failed")
+    }
+}
+
+impl TrackU32 {
+    /// The C++ default; the same as [`Default::default`].
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// `self` written into a native value and read back: the round-trip
+    /// tests.
+    #[doc(hidden)]
+    pub fn round_trip(&self) -> Self {
+        // SAFETY: a temporary made, read and freed here.
+        unsafe {
+            let h = self.to_native();
+            let v = Self::read(h);
+            Self::free_native(h);
+            v
+        }
+    }
+}
+
+#[allow(dead_code, unused_unsafe, clippy::needless_borrow)]
+impl TrackU32 {
+    /// The value of the native `h`, which stays the caller's.
+    ///
+    /// # Safety
+    /// `h` must be a live `whiteout_MdxTrackU32`.
+    pub(crate) unsafe fn read(h: *mut ffi::whiteout_MdxTrackU32) -> Self {
+        unsafe {
+            TrackU32 {
+                is_used: ffi::whiteout_mdx_MdxTrackU32_get_isUsed(h) != 0,
+                interpolation_type: InterpolationType(
+                    ffi::whiteout_mdx_MdxTrackU32_get_interpolationType(h),
+                ),
+                global_sequence_id: ffi::whiteout_mdx_MdxTrackU32_get_globalSequenceId(h),
+                key_count: ffi::whiteout_mdx_MdxTrackU32_get_keyCount(h),
+                timestamps: crate::support::read_slice(
+                    ffi::whiteout_mdx_MdxTrackU32_get_timestamps_data(h),
+                    ffi::whiteout_mdx_MdxTrackU32_get_timestamps_count(h),
+                ),
+                keys: crate::support::read_slice(
+                    ffi::whiteout_mdx_MdxTrackU32_get_keys_data(h),
+                    ffi::whiteout_mdx_MdxTrackU32_get_keys_count(h),
+                ),
+            }
+        }
+    }
+
+    /// Writes every field into the native `h`.
+    ///
+    /// # Safety
+    /// `h` must be a live `whiteout_MdxTrackU32`.
+    pub(crate) unsafe fn write(&self, h: *mut ffi::whiteout_MdxTrackU32) {
+        unsafe {
+            ffi::whiteout_mdx_MdxTrackU32_set_isUsed(h, i32::from(self.is_used));
+            ffi::whiteout_mdx_MdxTrackU32_set_interpolationType(h, self.interpolation_type.0);
+            ffi::whiteout_mdx_MdxTrackU32_set_globalSequenceId(h, self.global_sequence_id);
+            ffi::whiteout_mdx_MdxTrackU32_set_keyCount(h, self.key_count);
+            ffi::whiteout_mdx_MdxTrackU32_assign_timestamps(
+                h,
+                self.timestamps.as_ptr() as *const _,
+                self.timestamps.len(),
+            );
+            ffi::whiteout_mdx_MdxTrackU32_assign_keys(
+                h,
+                self.keys.as_ptr() as *const _,
+                self.keys.len(),
+            );
+        }
+    }
+
+    /// A new native value holding `self`, for one call; free it with
+    /// [`Self::free_native`].
+    pub(crate) unsafe fn to_native(&self) -> *mut ffi::whiteout_MdxTrackU32 {
+        unsafe {
+            let h = ffi::whiteout_mdx_MdxTrackU32_new();
+            self.write(h);
+            h
+        }
+    }
+
+    /// Frees a value made by [`Self::to_native`].
+    ///
+    /// # Safety
+    /// `h` must have come from `to_native` and not been freed.
+    pub(crate) unsafe fn free_native(h: *mut ffi::whiteout_MdxTrackU32) {
+        unsafe { ffi::whiteout_mdx_MdxTrackU32_delete(h) }
+    }
+
+    /// Reads a native value the library handed over, and frees it; `None`
+    /// for a null one.
+    ///
+    /// # Safety
+    /// `h` must be null or an owned, live `whiteout_MdxTrackU32`.
+    pub(crate) unsafe fn from_owned(h: *mut ffi::whiteout_MdxTrackU32) -> Option<Self> {
+        if h.is_null() {
+            return None;
+        }
+        unsafe {
+            let v = Self::read(h);
+            ffi::whiteout_mdx_MdxTrackU32_delete(h);
+            Some(v)
+        }
+    }
+
+    /// Reads a native value the library still owns; `None` for a null one.
+    ///
+    /// # Safety
+    /// `h` must be null or a live `whiteout_MdxTrackU32`.
+    pub(crate) unsafe fn from_ref(h: *mut ffi::whiteout_MdxTrackU32) -> Option<Self> {
+        if h.is_null() {
+            None
+        } else {
+            unsafe { Some(Self::read(h)) }
+        }
     }
 }
 
@@ -8503,199 +5845,146 @@ impl Default for TrackU32 {
 /// Tracks store animation data as a series of keyframes. The interpolation type determines how values between keyframes are calculated.
 ///
 /// @tparam T The value type (f32, Vector3f, Vector4f, u32, etc.)
+#[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct TrackF32 {
-    pub(crate) raw: core::ptr::NonNull<ffi::whiteout_MdxTrackF32>,
-}
-
-impl Drop for TrackF32 {
-    fn drop(&mut self) {
-        // SAFETY: `raw` came from a native constructor and Drop runs once.
-        unsafe { ffi::whiteout_mdx_MdxTrackF32_delete(self.raw.as_ptr()) }
-    }
-}
-
-impl TrackF32 {
-    /// # Safety
-    /// `raw` must be a live handle this value takes ownership of.
-    #[allow(dead_code)] // used by whichever methods return this type
-    pub(crate) unsafe fn from_raw(raw: *mut ffi::whiteout_MdxTrackF32) -> Option<Self> {
-        core::ptr::NonNull::new(raw).map(|raw| TrackF32 { raw })
-    }
-}
-
-// SAFETY: handles are plain heap pointers with no thread affinity. `Sync`
-// is deliberately NOT implemented — the C++ types make no documented
-// guarantee about concurrent use, and claiming one we haven't verified
-// would be unsound. See `@bind thread_safe` in the plan.
-unsafe impl Send for TrackF32 {}
-
-impl core::fmt::Debug for TrackF32 {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        f.debug_struct("TrackF32").finish_non_exhaustive()
-    }
-}
-
-impl TrackF32 {
-    /// # Panics
-    /// Panics if the native allocation fails.
-    pub fn new() -> Self {
-        // SAFETY: the native constructor returns a live handle; a null here
-        // means the library is unusable.
-        unsafe {
-            let raw = ffi::whiteout_mdx_MdxTrackF32_new();
-            Self::from_raw(raw).expect("native TrackF32 allocation failed")
-        }
-    }
-
     /// Whether this track contains animation data
-    pub fn is_used(&self) -> bool {
-        // SAFETY: plain scalar read through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxTrackF32_get_isUsed(self.raw.as_ptr()) != 0 }
-    }
-
-    pub fn set_is_used(&mut self, value: bool) {
-        // SAFETY: plain scalar write through a live handle.
-        unsafe {
-            ffi::whiteout_mdx_MdxTrackF32_set_isUsed(self.raw.as_ptr(), if value { 1 } else { 0 })
-        }
-    }
-
+    pub is_used: bool,
     /// Interpolation type
-    pub fn interpolation_type(&self) -> InterpolationType {
-        // SAFETY: scalar read; the discriminant is validated below.
-        unsafe { ffi::whiteout_mdx_MdxTrackF32_get_interpolationType(self.raw.as_ptr()) }
-            .try_into()
-            .expect("unknown enum discriminant from the native library")
-    }
-
-    pub fn set_interpolation_type(&mut self, value: InterpolationType) {
-        // SAFETY: scalar write through a live handle.
-        unsafe {
-            ffi::whiteout_mdx_MdxTrackF32_set_interpolationType(self.raw.as_ptr(), value as i32)
-        }
-    }
-
+    pub interpolation_type: InterpolationType,
     /// Global sequence ID if applicable
-    pub fn global_sequence_id(&self) -> u32 {
-        // SAFETY: plain scalar read through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxTrackF32_get_globalSequenceId(self.raw.as_ptr()) }
-    }
-
-    pub fn set_global_sequence_id(&mut self, value: u32) {
-        // SAFETY: plain scalar write through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxTrackF32_set_globalSequenceId(self.raw.as_ptr(), value) }
-    }
-
+    pub global_sequence_id: u32,
     /// Number of keyframes
-    pub fn key_count(&self) -> usize {
-        // SAFETY: plain scalar read through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxTrackF32_get_keyCount(self.raw.as_ptr()) }
-    }
-
-    pub fn set_key_count(&mut self, value: usize) {
-        // SAFETY: plain scalar write through a live handle.
-        unsafe { ffi::whiteout_mdx_MdxTrackF32_set_keyCount(self.raw.as_ptr(), value) }
-    }
-
+    pub key_count: u64,
     /// Keyframe times, in milliseconds (see `keyTime`)
-    /// Zero-copy view of the underlying `std::vector`.
-    pub fn timestamps(&self) -> &[u32] {
-        // SAFETY: `_data`/`_count` describe one contiguous C++
-        // allocation, borrowed for as long as `self` is.
-        unsafe {
-            let n = ffi::whiteout_mdx_MdxTrackF32_get_timestamps_count(self.raw.as_ptr());
-            let p = ffi::whiteout_mdx_MdxTrackF32_get_timestamps_data(self.raw.as_ptr());
-            if p.is_null() || n == 0 {
-                &[]
-            } else {
-                core::slice::from_raw_parts(p, n)
-            }
-        }
-    }
-
-    /// Zero-copy mutable view. Resize first — the borrow forbids it after.
-    pub fn timestamps_mut(&mut self) -> &mut [u32] {
-        // SAFETY: as above; `&mut self` rules out aliasing and resizing.
-        unsafe {
-            let n = ffi::whiteout_mdx_MdxTrackF32_get_timestamps_count(self.raw.as_ptr());
-            let p =
-                ffi::whiteout_mdx_MdxTrackF32_get_timestamps_data(self.raw.as_ptr()) as *mut u32;
-            if p.is_null() || n == 0 {
-                &mut []
-            } else {
-                core::slice::from_raw_parts_mut(p, n)
-            }
-        }
-    }
-
-    pub fn set_timestamps(&mut self, values: &[u32]) {
-        // SAFETY: the native side copies `values` before returning.
-        unsafe {
-            ffi::whiteout_mdx_MdxTrackF32_assign_timestamps(
-                self.raw.as_ptr(),
-                values.as_ptr() as *const _,
-                values.len(),
-            )
-        }
-    }
-
-    pub fn resize_timestamps(&mut self, count: usize) {
-        // SAFETY: reallocation is safe here precisely because
-        // `&mut self` means no slice borrow is outstanding.
-        unsafe { ffi::whiteout_mdx_MdxTrackF32_resize_timestamps(self.raw.as_ptr(), count) }
-    }
-
+    pub timestamps: Vec<u32>,
     /// Raw keyframe data
-    /// Zero-copy view of the underlying `std::vector`.
-    pub fn keys(&self) -> &[f32] {
-        // SAFETY: `_data`/`_count` describe one contiguous C++
-        // allocation, borrowed for as long as `self` is.
-        unsafe {
-            let n = ffi::whiteout_mdx_MdxTrackF32_get_keys_count(self.raw.as_ptr());
-            let p = ffi::whiteout_mdx_MdxTrackF32_get_keys_data(self.raw.as_ptr());
-            if p.is_null() || n == 0 {
-                &[]
-            } else {
-                core::slice::from_raw_parts(p, n)
-            }
-        }
-    }
-
-    /// Zero-copy mutable view. Resize first — the borrow forbids it after.
-    pub fn keys_mut(&mut self) -> &mut [f32] {
-        // SAFETY: as above; `&mut self` rules out aliasing and resizing.
-        unsafe {
-            let n = ffi::whiteout_mdx_MdxTrackF32_get_keys_count(self.raw.as_ptr());
-            let p = ffi::whiteout_mdx_MdxTrackF32_get_keys_data(self.raw.as_ptr()) as *mut f32;
-            if p.is_null() || n == 0 {
-                &mut []
-            } else {
-                core::slice::from_raw_parts_mut(p, n)
-            }
-        }
-    }
-
-    pub fn set_keys(&mut self, values: &[f32]) {
-        // SAFETY: the native side copies `values` before returning.
-        unsafe {
-            ffi::whiteout_mdx_MdxTrackF32_assign_keys(
-                self.raw.as_ptr(),
-                values.as_ptr() as *const _,
-                values.len(),
-            )
-        }
-    }
-
-    pub fn resize_keys(&mut self, count: usize) {
-        // SAFETY: reallocation is safe here precisely because
-        // `&mut self` means no slice borrow is outstanding.
-        unsafe { ffi::whiteout_mdx_MdxTrackF32_resize_keys(self.raw.as_ptr(), count) }
-    }
+    pub keys: Vec<f32>,
 }
 
 impl Default for TrackF32 {
+    /// The C++ default, read from a new native value.
     fn default() -> Self {
-        Self::new()
+        // SAFETY: `_new` returns a live handle, freed by `from_owned`.
+        unsafe { Self::from_owned(ffi::whiteout_mdx_MdxTrackF32_new()) }
+            .expect("native TrackF32 allocation failed")
+    }
+}
+
+impl TrackF32 {
+    /// The C++ default; the same as [`Default::default`].
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// `self` written into a native value and read back: the round-trip
+    /// tests.
+    #[doc(hidden)]
+    pub fn round_trip(&self) -> Self {
+        // SAFETY: a temporary made, read and freed here.
+        unsafe {
+            let h = self.to_native();
+            let v = Self::read(h);
+            Self::free_native(h);
+            v
+        }
+    }
+}
+
+#[allow(dead_code, unused_unsafe, clippy::needless_borrow)]
+impl TrackF32 {
+    /// The value of the native `h`, which stays the caller's.
+    ///
+    /// # Safety
+    /// `h` must be a live `whiteout_MdxTrackF32`.
+    pub(crate) unsafe fn read(h: *mut ffi::whiteout_MdxTrackF32) -> Self {
+        unsafe {
+            TrackF32 {
+                is_used: ffi::whiteout_mdx_MdxTrackF32_get_isUsed(h) != 0,
+                interpolation_type: InterpolationType(
+                    ffi::whiteout_mdx_MdxTrackF32_get_interpolationType(h),
+                ),
+                global_sequence_id: ffi::whiteout_mdx_MdxTrackF32_get_globalSequenceId(h),
+                key_count: ffi::whiteout_mdx_MdxTrackF32_get_keyCount(h),
+                timestamps: crate::support::read_slice(
+                    ffi::whiteout_mdx_MdxTrackF32_get_timestamps_data(h),
+                    ffi::whiteout_mdx_MdxTrackF32_get_timestamps_count(h),
+                ),
+                keys: crate::support::read_slice(
+                    ffi::whiteout_mdx_MdxTrackF32_get_keys_data(h),
+                    ffi::whiteout_mdx_MdxTrackF32_get_keys_count(h),
+                ),
+            }
+        }
+    }
+
+    /// Writes every field into the native `h`.
+    ///
+    /// # Safety
+    /// `h` must be a live `whiteout_MdxTrackF32`.
+    pub(crate) unsafe fn write(&self, h: *mut ffi::whiteout_MdxTrackF32) {
+        unsafe {
+            ffi::whiteout_mdx_MdxTrackF32_set_isUsed(h, i32::from(self.is_used));
+            ffi::whiteout_mdx_MdxTrackF32_set_interpolationType(h, self.interpolation_type.0);
+            ffi::whiteout_mdx_MdxTrackF32_set_globalSequenceId(h, self.global_sequence_id);
+            ffi::whiteout_mdx_MdxTrackF32_set_keyCount(h, self.key_count);
+            ffi::whiteout_mdx_MdxTrackF32_assign_timestamps(
+                h,
+                self.timestamps.as_ptr() as *const _,
+                self.timestamps.len(),
+            );
+            ffi::whiteout_mdx_MdxTrackF32_assign_keys(
+                h,
+                self.keys.as_ptr() as *const _,
+                self.keys.len(),
+            );
+        }
+    }
+
+    /// A new native value holding `self`, for one call; free it with
+    /// [`Self::free_native`].
+    pub(crate) unsafe fn to_native(&self) -> *mut ffi::whiteout_MdxTrackF32 {
+        unsafe {
+            let h = ffi::whiteout_mdx_MdxTrackF32_new();
+            self.write(h);
+            h
+        }
+    }
+
+    /// Frees a value made by [`Self::to_native`].
+    ///
+    /// # Safety
+    /// `h` must have come from `to_native` and not been freed.
+    pub(crate) unsafe fn free_native(h: *mut ffi::whiteout_MdxTrackF32) {
+        unsafe { ffi::whiteout_mdx_MdxTrackF32_delete(h) }
+    }
+
+    /// Reads a native value the library handed over, and frees it; `None`
+    /// for a null one.
+    ///
+    /// # Safety
+    /// `h` must be null or an owned, live `whiteout_MdxTrackF32`.
+    pub(crate) unsafe fn from_owned(h: *mut ffi::whiteout_MdxTrackF32) -> Option<Self> {
+        if h.is_null() {
+            return None;
+        }
+        unsafe {
+            let v = Self::read(h);
+            ffi::whiteout_mdx_MdxTrackF32_delete(h);
+            Some(v)
+        }
+    }
+
+    /// Reads a native value the library still owns; `None` for a null one.
+    ///
+    /// # Safety
+    /// `h` must be null or a live `whiteout_MdxTrackF32`.
+    pub(crate) unsafe fn from_ref(h: *mut ffi::whiteout_MdxTrackF32) -> Option<Self> {
+        if h.is_null() {
+            None
+        } else {
+            unsafe { Some(Self::read(h)) }
+        }
     }
 }
 
@@ -8835,1748 +6124,82 @@ pub mod ffi {
         // Extent
         pub fn whiteout_mdx_MdxExtent_new() -> *mut whiteout_MdxExtent;
         pub fn whiteout_mdx_MdxExtent_delete(self_: *mut whiteout_MdxExtent);
-        pub fn whiteout_mdx_MdxExtent_get_boundsRadius(self_: *mut whiteout_MdxExtent) -> f32;
-        pub fn whiteout_mdx_MdxExtent_set_boundsRadius(self_: *mut whiteout_MdxExtent, value: f32);
-        pub fn whiteout_mdx_MdxExtent_get_minimum(
-            self_: *mut whiteout_MdxExtent,
-        ) -> *mut core::ffi::c_void;
-        pub fn whiteout_mdx_MdxExtent_set_minimum(
-            self_: *mut whiteout_MdxExtent,
-            value: *const core::ffi::c_void,
-        );
-        pub fn whiteout_mdx_MdxExtent_get_maximum(
-            self_: *mut whiteout_MdxExtent,
-        ) -> *mut core::ffi::c_void;
-        pub fn whiteout_mdx_MdxExtent_set_maximum(
-            self_: *mut whiteout_MdxExtent,
-            value: *const core::ffi::c_void,
-        );
         // Model
         pub fn whiteout_mdx_MdxModel_new() -> *mut whiteout_MdxModel;
         pub fn whiteout_mdx_MdxModel_delete(self_: *mut whiteout_MdxModel);
-        pub fn whiteout_mdx_MdxModel_get_version(self_: *mut whiteout_MdxModel) -> u32;
-        pub fn whiteout_mdx_MdxModel_set_version(self_: *mut whiteout_MdxModel, value: u32);
-        pub fn whiteout_mdx_MdxModel_get_modelName(self_: *mut whiteout_MdxModel) -> RawCString;
-        pub fn whiteout_mdx_MdxModel_set_modelName(
-            self_: *mut whiteout_MdxModel,
-            value: *const core::ffi::c_char,
-        );
-        pub fn whiteout_mdx_MdxModel_get_animationFileName(
-            self_: *mut whiteout_MdxModel,
-        ) -> RawCString;
-        pub fn whiteout_mdx_MdxModel_set_animationFileName(
-            self_: *mut whiteout_MdxModel,
-            value: *const core::ffi::c_char,
-        );
-        pub fn whiteout_mdx_MdxModel_get_modelExtent(
-            self_: *mut whiteout_MdxModel,
-        ) -> *mut whiteout_MdxExtent;
-        pub fn whiteout_mdx_MdxModel_set_modelExtent(
-            self_: *mut whiteout_MdxModel,
-            value: *const whiteout_MdxExtent,
-        );
-        pub fn whiteout_mdx_MdxModel_get_blendTime(self_: *mut whiteout_MdxModel) -> u32;
-        pub fn whiteout_mdx_MdxModel_set_blendTime(self_: *mut whiteout_MdxModel, value: u32);
-        pub fn whiteout_mdx_MdxModel_get_globalSequences_count(
-            self_: *mut whiteout_MdxModel,
-        ) -> usize;
-        pub fn whiteout_mdx_MdxModel_resize_globalSequences(
-            self_: *mut whiteout_MdxModel,
-            count: usize,
-        );
-        pub fn whiteout_mdx_MdxModel_get_globalSequences_data(
-            self_: *mut whiteout_MdxModel,
-        ) -> *const u32;
-        pub fn whiteout_mdx_MdxModel_assign_globalSequences(
-            self_: *mut whiteout_MdxModel,
-            data: *const u32,
-            count: usize,
-        );
-        pub fn whiteout_mdx_MdxModel_get_sequences_count(self_: *mut whiteout_MdxModel) -> usize;
-        pub fn whiteout_mdx_MdxModel_resize_sequences(self_: *mut whiteout_MdxModel, count: usize);
-        pub fn whiteout_mdx_MdxModel_get_sequences_at(
-            self_: *mut whiteout_MdxModel,
-            index: usize,
-        ) -> *mut whiteout_MdxSequence;
-        pub fn whiteout_mdx_MdxModel_get_textures_count(self_: *mut whiteout_MdxModel) -> usize;
-        pub fn whiteout_mdx_MdxModel_resize_textures(self_: *mut whiteout_MdxModel, count: usize);
-        pub fn whiteout_mdx_MdxModel_get_textures_at(
-            self_: *mut whiteout_MdxModel,
-            index: usize,
-        ) -> *mut whiteout_MdxTexture;
-        pub fn whiteout_mdx_MdxModel_get_sounds_count(self_: *mut whiteout_MdxModel) -> usize;
-        pub fn whiteout_mdx_MdxModel_resize_sounds(self_: *mut whiteout_MdxModel, count: usize);
-        pub fn whiteout_mdx_MdxModel_get_sounds_at(
-            self_: *mut whiteout_MdxModel,
-            index: usize,
-        ) -> *mut whiteout_MdxSound;
-        pub fn whiteout_mdx_MdxModel_get_soundEmitters_count(
-            self_: *mut whiteout_MdxModel,
-        ) -> usize;
-        pub fn whiteout_mdx_MdxModel_resize_soundEmitters(
-            self_: *mut whiteout_MdxModel,
-            count: usize,
-        );
-        pub fn whiteout_mdx_MdxModel_get_soundEmitters_at(
-            self_: *mut whiteout_MdxModel,
-            index: usize,
-        ) -> *mut whiteout_MdxSoundEmitter;
-        pub fn whiteout_mdx_MdxModel_get_materials_count(self_: *mut whiteout_MdxModel) -> usize;
-        pub fn whiteout_mdx_MdxModel_resize_materials(self_: *mut whiteout_MdxModel, count: usize);
-        pub fn whiteout_mdx_MdxModel_get_materials_at(
-            self_: *mut whiteout_MdxModel,
-            index: usize,
-        ) -> *mut whiteout_MdxMaterial;
-        pub fn whiteout_mdx_MdxModel_get_textureAnimations_count(
-            self_: *mut whiteout_MdxModel,
-        ) -> usize;
-        pub fn whiteout_mdx_MdxModel_resize_textureAnimations(
-            self_: *mut whiteout_MdxModel,
-            count: usize,
-        );
-        pub fn whiteout_mdx_MdxModel_get_textureAnimations_at(
-            self_: *mut whiteout_MdxModel,
-            index: usize,
-        ) -> *mut whiteout_MdxTextureAnimation;
-        pub fn whiteout_mdx_MdxModel_get_geosets_count(self_: *mut whiteout_MdxModel) -> usize;
-        pub fn whiteout_mdx_MdxModel_resize_geosets(self_: *mut whiteout_MdxModel, count: usize);
-        pub fn whiteout_mdx_MdxModel_get_geosets_at(
-            self_: *mut whiteout_MdxModel,
-            index: usize,
-        ) -> *mut whiteout_MdxGeoset;
-        pub fn whiteout_mdx_MdxModel_get_geosetAnimations_count(
-            self_: *mut whiteout_MdxModel,
-        ) -> usize;
-        pub fn whiteout_mdx_MdxModel_resize_geosetAnimations(
-            self_: *mut whiteout_MdxModel,
-            count: usize,
-        );
-        pub fn whiteout_mdx_MdxModel_get_geosetAnimations_at(
-            self_: *mut whiteout_MdxModel,
-            index: usize,
-        ) -> *mut whiteout_MdxGeosetAnimation;
-        pub fn whiteout_mdx_MdxModel_get_bones_count(self_: *mut whiteout_MdxModel) -> usize;
-        pub fn whiteout_mdx_MdxModel_resize_bones(self_: *mut whiteout_MdxModel, count: usize);
-        pub fn whiteout_mdx_MdxModel_get_bones_at(
-            self_: *mut whiteout_MdxModel,
-            index: usize,
-        ) -> *mut whiteout_MdxBone;
-        pub fn whiteout_mdx_MdxModel_get_helpers_count(self_: *mut whiteout_MdxModel) -> usize;
-        pub fn whiteout_mdx_MdxModel_resize_helpers(self_: *mut whiteout_MdxModel, count: usize);
-        pub fn whiteout_mdx_MdxModel_get_helpers_at(
-            self_: *mut whiteout_MdxModel,
-            index: usize,
-        ) -> *mut whiteout_MdxHelper;
-        pub fn whiteout_mdx_MdxModel_get_attachments_count(self_: *mut whiteout_MdxModel) -> usize;
-        pub fn whiteout_mdx_MdxModel_resize_attachments(
-            self_: *mut whiteout_MdxModel,
-            count: usize,
-        );
-        pub fn whiteout_mdx_MdxModel_get_attachments_at(
-            self_: *mut whiteout_MdxModel,
-            index: usize,
-        ) -> *mut whiteout_MdxAttachment;
-        pub fn whiteout_mdx_MdxModel_get_pivotPoints_count(self_: *mut whiteout_MdxModel) -> usize;
-        pub fn whiteout_mdx_MdxModel_resize_pivotPoints(
-            self_: *mut whiteout_MdxModel,
-            count: usize,
-        );
-        pub fn whiteout_mdx_MdxModel_get_pivotPoints_data(
-            self_: *mut whiteout_MdxModel,
-        ) -> *const f32;
-        pub fn whiteout_mdx_MdxModel_assign_pivotPoints(
-            self_: *mut whiteout_MdxModel,
-            data: *const f32,
-            count: usize,
-        );
-        pub fn whiteout_mdx_MdxModel_get_lights_count(self_: *mut whiteout_MdxModel) -> usize;
-        pub fn whiteout_mdx_MdxModel_resize_lights(self_: *mut whiteout_MdxModel, count: usize);
-        pub fn whiteout_mdx_MdxModel_get_lights_at(
-            self_: *mut whiteout_MdxModel,
-            index: usize,
-        ) -> *mut whiteout_MdxLight;
-        pub fn whiteout_mdx_MdxModel_get_particleEmitters_count(
-            self_: *mut whiteout_MdxModel,
-        ) -> usize;
-        pub fn whiteout_mdx_MdxModel_resize_particleEmitters(
-            self_: *mut whiteout_MdxModel,
-            count: usize,
-        );
-        pub fn whiteout_mdx_MdxModel_get_particleEmitters_at(
-            self_: *mut whiteout_MdxModel,
-            index: usize,
-        ) -> *mut whiteout_MdxParticleEmitter;
-        pub fn whiteout_mdx_MdxModel_get_particleEmitters2_count(
-            self_: *mut whiteout_MdxModel,
-        ) -> usize;
-        pub fn whiteout_mdx_MdxModel_resize_particleEmitters2(
-            self_: *mut whiteout_MdxModel,
-            count: usize,
-        );
-        pub fn whiteout_mdx_MdxModel_get_particleEmitters2_at(
-            self_: *mut whiteout_MdxModel,
-            index: usize,
-        ) -> *mut whiteout_MdxParticleEmitter2;
-        pub fn whiteout_mdx_MdxModel_get_ribbonEmitters_count(
-            self_: *mut whiteout_MdxModel,
-        ) -> usize;
-        pub fn whiteout_mdx_MdxModel_resize_ribbonEmitters(
-            self_: *mut whiteout_MdxModel,
-            count: usize,
-        );
-        pub fn whiteout_mdx_MdxModel_get_ribbonEmitters_at(
-            self_: *mut whiteout_MdxModel,
-            index: usize,
-        ) -> *mut whiteout_MdxRibbonEmitter;
-        pub fn whiteout_mdx_MdxModel_get_cornEmitters_count(self_: *mut whiteout_MdxModel)
-            -> usize;
-        pub fn whiteout_mdx_MdxModel_resize_cornEmitters(
-            self_: *mut whiteout_MdxModel,
-            count: usize,
-        );
-        pub fn whiteout_mdx_MdxModel_get_cornEmitters_at(
-            self_: *mut whiteout_MdxModel,
-            index: usize,
-        ) -> *mut whiteout_MdxCornEmitter;
-        pub fn whiteout_mdx_MdxModel_get_eventObjects_count(self_: *mut whiteout_MdxModel)
-            -> usize;
-        pub fn whiteout_mdx_MdxModel_resize_eventObjects(
-            self_: *mut whiteout_MdxModel,
-            count: usize,
-        );
-        pub fn whiteout_mdx_MdxModel_get_eventObjects_at(
-            self_: *mut whiteout_MdxModel,
-            index: usize,
-        ) -> *mut whiteout_MdxEventObject;
-        pub fn whiteout_mdx_MdxModel_get_cameras_count(self_: *mut whiteout_MdxModel) -> usize;
-        pub fn whiteout_mdx_MdxModel_resize_cameras(self_: *mut whiteout_MdxModel, count: usize);
-        pub fn whiteout_mdx_MdxModel_get_cameras_at(
-            self_: *mut whiteout_MdxModel,
-            index: usize,
-        ) -> *mut whiteout_MdxCamera;
-        pub fn whiteout_mdx_MdxModel_get_collisionShapes_count(
-            self_: *mut whiteout_MdxModel,
-        ) -> usize;
-        pub fn whiteout_mdx_MdxModel_resize_collisionShapes(
-            self_: *mut whiteout_MdxModel,
-            count: usize,
-        );
-        pub fn whiteout_mdx_MdxModel_get_collisionShapes_at(
-            self_: *mut whiteout_MdxModel,
-            index: usize,
-        ) -> *mut whiteout_MdxCollisionShape;
-        pub fn whiteout_mdx_MdxModel_get_faceEffects_count(self_: *mut whiteout_MdxModel) -> usize;
-        pub fn whiteout_mdx_MdxModel_resize_faceEffects(
-            self_: *mut whiteout_MdxModel,
-            count: usize,
-        );
-        pub fn whiteout_mdx_MdxModel_get_faceEffects_at(
-            self_: *mut whiteout_MdxModel,
-            index: usize,
-        ) -> *mut whiteout_MdxFaceEffect;
         // Sequence
         pub fn whiteout_mdx_MdxSequence_new() -> *mut whiteout_MdxSequence;
         pub fn whiteout_mdx_MdxSequence_delete(self_: *mut whiteout_MdxSequence);
-        pub fn whiteout_mdx_MdxSequence_get_name(self_: *mut whiteout_MdxSequence) -> RawCString;
-        pub fn whiteout_mdx_MdxSequence_set_name(
-            self_: *mut whiteout_MdxSequence,
-            value: *const core::ffi::c_char,
-        );
-        pub fn whiteout_mdx_MdxSequence_get_intervalStart(self_: *mut whiteout_MdxSequence) -> u32;
-        pub fn whiteout_mdx_MdxSequence_set_intervalStart(
-            self_: *mut whiteout_MdxSequence,
-            value: u32,
-        );
-        pub fn whiteout_mdx_MdxSequence_get_intervalEnd(self_: *mut whiteout_MdxSequence) -> u32;
-        pub fn whiteout_mdx_MdxSequence_set_intervalEnd(
-            self_: *mut whiteout_MdxSequence,
-            value: u32,
-        );
-        pub fn whiteout_mdx_MdxSequence_get_moveSpeed(self_: *mut whiteout_MdxSequence) -> f32;
-        pub fn whiteout_mdx_MdxSequence_set_moveSpeed(self_: *mut whiteout_MdxSequence, value: f32);
-        pub fn whiteout_mdx_MdxSequence_get_flags(self_: *mut whiteout_MdxSequence) -> i32;
-        pub fn whiteout_mdx_MdxSequence_set_flags(self_: *mut whiteout_MdxSequence, value: i32);
-        pub fn whiteout_mdx_MdxSequence_get_rarity(self_: *mut whiteout_MdxSequence) -> f32;
-        pub fn whiteout_mdx_MdxSequence_set_rarity(self_: *mut whiteout_MdxSequence, value: f32);
-        pub fn whiteout_mdx_MdxSequence_get_syncPoint(self_: *mut whiteout_MdxSequence) -> u32;
-        pub fn whiteout_mdx_MdxSequence_set_syncPoint(self_: *mut whiteout_MdxSequence, value: u32);
-        pub fn whiteout_mdx_MdxSequence_get_extent(
-            self_: *mut whiteout_MdxSequence,
-        ) -> *mut whiteout_MdxExtent;
-        pub fn whiteout_mdx_MdxSequence_set_extent(
-            self_: *mut whiteout_MdxSequence,
-            value: *const whiteout_MdxExtent,
-        );
         // Texture
         pub fn whiteout_mdx_MdxTexture_new() -> *mut whiteout_MdxTexture;
         pub fn whiteout_mdx_MdxTexture_delete(self_: *mut whiteout_MdxTexture);
-        pub fn whiteout_mdx_MdxTexture_get_replaceableId(self_: *mut whiteout_MdxTexture) -> u32;
-        pub fn whiteout_mdx_MdxTexture_set_replaceableId(
-            self_: *mut whiteout_MdxTexture,
-            value: u32,
-        );
-        pub fn whiteout_mdx_MdxTexture_get_fileName(self_: *mut whiteout_MdxTexture) -> RawCString;
-        pub fn whiteout_mdx_MdxTexture_set_fileName(
-            self_: *mut whiteout_MdxTexture,
-            value: *const core::ffi::c_char,
-        );
-        pub fn whiteout_mdx_MdxTexture_get_flags(self_: *mut whiteout_MdxTexture) -> i32;
-        pub fn whiteout_mdx_MdxTexture_set_flags(self_: *mut whiteout_MdxTexture, value: i32);
         // Sound
         pub fn whiteout_mdx_MdxSound_new() -> *mut whiteout_MdxSound;
         pub fn whiteout_mdx_MdxSound_delete(self_: *mut whiteout_MdxSound);
-        pub fn whiteout_mdx_MdxSound_get_soundFile(self_: *mut whiteout_MdxSound) -> RawCString;
-        pub fn whiteout_mdx_MdxSound_set_soundFile(
-            self_: *mut whiteout_MdxSound,
-            value: *const core::ffi::c_char,
-        );
-        pub fn whiteout_mdx_MdxSound_get_maximumDistance(self_: *mut whiteout_MdxSound) -> f32;
-        pub fn whiteout_mdx_MdxSound_set_maximumDistance(self_: *mut whiteout_MdxSound, value: f32);
-        pub fn whiteout_mdx_MdxSound_get_minimumDistance(self_: *mut whiteout_MdxSound) -> f32;
-        pub fn whiteout_mdx_MdxSound_set_minimumDistance(self_: *mut whiteout_MdxSound, value: f32);
-        pub fn whiteout_mdx_MdxSound_get_soundChannel(self_: *mut whiteout_MdxSound) -> u32;
-        pub fn whiteout_mdx_MdxSound_set_soundChannel(self_: *mut whiteout_MdxSound, value: u32);
         // Node
         pub fn whiteout_mdx_MdxNode_new() -> *mut whiteout_MdxNode;
         pub fn whiteout_mdx_MdxNode_delete(self_: *mut whiteout_MdxNode);
-        pub fn whiteout_mdx_MdxNode_get_name(self_: *mut whiteout_MdxNode) -> RawCString;
-        pub fn whiteout_mdx_MdxNode_set_name(
-            self_: *mut whiteout_MdxNode,
-            value: *const core::ffi::c_char,
-        );
-        pub fn whiteout_mdx_MdxNode_get_objectId(self_: *mut whiteout_MdxNode) -> u32;
-        pub fn whiteout_mdx_MdxNode_set_objectId(self_: *mut whiteout_MdxNode, value: u32);
-        pub fn whiteout_mdx_MdxNode_get_parentId(self_: *mut whiteout_MdxNode) -> u32;
-        pub fn whiteout_mdx_MdxNode_set_parentId(self_: *mut whiteout_MdxNode, value: u32);
-        pub fn whiteout_mdx_MdxNode_get_flags(self_: *mut whiteout_MdxNode) -> i32;
-        pub fn whiteout_mdx_MdxNode_set_flags(self_: *mut whiteout_MdxNode, value: i32);
-        pub fn whiteout_mdx_MdxNode_get_type(self_: *mut whiteout_MdxNode) -> i32;
-        pub fn whiteout_mdx_MdxNode_set_type(self_: *mut whiteout_MdxNode, value: i32);
-        pub fn whiteout_mdx_MdxNode_get_nodeFamilyId(self_: *mut whiteout_MdxNode) -> u32;
-        pub fn whiteout_mdx_MdxNode_set_nodeFamilyId(self_: *mut whiteout_MdxNode, value: u32);
-        pub fn whiteout_mdx_MdxNode_get_translationTracks(
-            self_: *mut whiteout_MdxNode,
-        ) -> *mut whiteout_MdxTrackVector3f;
-        pub fn whiteout_mdx_MdxNode_set_translationTracks(
-            self_: *mut whiteout_MdxNode,
-            value: *const whiteout_MdxTrackVector3f,
-        );
-        pub fn whiteout_mdx_MdxNode_get_rotationTracks(
-            self_: *mut whiteout_MdxNode,
-        ) -> *mut whiteout_MdxTrackQuaternion;
-        pub fn whiteout_mdx_MdxNode_set_rotationTracks(
-            self_: *mut whiteout_MdxNode,
-            value: *const whiteout_MdxTrackQuaternion,
-        );
-        pub fn whiteout_mdx_MdxNode_get_scalingTracks(
-            self_: *mut whiteout_MdxNode,
-        ) -> *mut whiteout_MdxTrackVector3f;
-        pub fn whiteout_mdx_MdxNode_set_scalingTracks(
-            self_: *mut whiteout_MdxNode,
-            value: *const whiteout_MdxTrackVector3f,
-        );
         // SoundEmitter
         pub fn whiteout_mdx_MdxSoundEmitter_new() -> *mut whiteout_MdxSoundEmitter;
         pub fn whiteout_mdx_MdxSoundEmitter_delete(self_: *mut whiteout_MdxSoundEmitter);
-        pub fn whiteout_mdx_MdxSoundEmitter_get_node(
-            self_: *mut whiteout_MdxSoundEmitter,
-        ) -> *mut whiteout_MdxNode;
-        pub fn whiteout_mdx_MdxSoundEmitter_set_node(
-            self_: *mut whiteout_MdxSoundEmitter,
-            value: *const whiteout_MdxNode,
-        );
-        pub fn whiteout_mdx_MdxSoundEmitter_get_soundTrack(
-            self_: *mut whiteout_MdxSoundEmitter,
-        ) -> *mut whiteout_MdxTrackU32;
-        pub fn whiteout_mdx_MdxSoundEmitter_set_soundTrack(
-            self_: *mut whiteout_MdxSoundEmitter,
-            value: *const whiteout_MdxTrackU32,
-        );
         // Layer
         pub fn whiteout_mdx_MdxLayer_new() -> *mut whiteout_MdxLayer;
         pub fn whiteout_mdx_MdxLayer_delete(self_: *mut whiteout_MdxLayer);
-        pub fn whiteout_mdx_MdxLayer_get_filterMode(self_: *mut whiteout_MdxLayer) -> i32;
-        pub fn whiteout_mdx_MdxLayer_set_filterMode(self_: *mut whiteout_MdxLayer, value: i32);
-        pub fn whiteout_mdx_MdxLayer_get_shadingFlags(self_: *mut whiteout_MdxLayer) -> i32;
-        pub fn whiteout_mdx_MdxLayer_set_shadingFlags(self_: *mut whiteout_MdxLayer, value: i32);
-        pub fn whiteout_mdx_MdxLayer_get_textureId(self_: *mut whiteout_MdxLayer) -> u32;
-        pub fn whiteout_mdx_MdxLayer_set_textureId(self_: *mut whiteout_MdxLayer, value: u32);
-        pub fn whiteout_mdx_MdxLayer_get_textureAnimationId(self_: *mut whiteout_MdxLayer) -> u32;
-        pub fn whiteout_mdx_MdxLayer_set_textureAnimationId(
-            self_: *mut whiteout_MdxLayer,
-            value: u32,
-        );
-        pub fn whiteout_mdx_MdxLayer_get_coordId(self_: *mut whiteout_MdxLayer) -> u32;
-        pub fn whiteout_mdx_MdxLayer_set_coordId(self_: *mut whiteout_MdxLayer, value: u32);
-        pub fn whiteout_mdx_MdxLayer_get_alpha(self_: *mut whiteout_MdxLayer) -> f32;
-        pub fn whiteout_mdx_MdxLayer_set_alpha(self_: *mut whiteout_MdxLayer, value: f32);
-        pub fn whiteout_mdx_MdxLayer_get_emissiveGain(self_: *mut whiteout_MdxLayer) -> f32;
-        pub fn whiteout_mdx_MdxLayer_set_emissiveGain(self_: *mut whiteout_MdxLayer, value: f32);
-        pub fn whiteout_mdx_MdxLayer_get_fresnelColor(
-            self_: *mut whiteout_MdxLayer,
-        ) -> *mut core::ffi::c_void;
-        pub fn whiteout_mdx_MdxLayer_set_fresnelColor(
-            self_: *mut whiteout_MdxLayer,
-            value: *const core::ffi::c_void,
-        );
-        pub fn whiteout_mdx_MdxLayer_get_fresnelOpacity(self_: *mut whiteout_MdxLayer) -> f32;
-        pub fn whiteout_mdx_MdxLayer_set_fresnelOpacity(self_: *mut whiteout_MdxLayer, value: f32);
-        pub fn whiteout_mdx_MdxLayer_get_fresnelTeamColor(self_: *mut whiteout_MdxLayer) -> f32;
-        pub fn whiteout_mdx_MdxLayer_set_fresnelTeamColor(
-            self_: *mut whiteout_MdxLayer,
-            value: f32,
-        );
-        pub fn whiteout_mdx_MdxLayer_get_shader(self_: *mut whiteout_MdxLayer) -> i32;
-        pub fn whiteout_mdx_MdxLayer_set_shader(self_: *mut whiteout_MdxLayer, value: i32);
-        pub fn whiteout_mdx_MdxLayer_get_isHd(self_: *mut whiteout_MdxLayer) -> i32;
-        pub fn whiteout_mdx_MdxLayer_set_isHd(self_: *mut whiteout_MdxLayer, value: i32);
-        pub fn whiteout_mdx_MdxLayer_get_subTextures_count(self_: *mut whiteout_MdxLayer) -> usize;
-        pub fn whiteout_mdx_MdxLayer_resize_subTextures(
-            self_: *mut whiteout_MdxLayer,
-            count: usize,
-        );
-        pub fn whiteout_mdx_MdxLayer_get_subTextures_at(
-            self_: *mut whiteout_MdxLayer,
-            index: usize,
-        ) -> *mut whiteout_MdxLayerSubTexture;
-        pub fn whiteout_mdx_MdxLayer_get_textureIdTracks(
-            self_: *mut whiteout_MdxLayer,
-        ) -> *mut whiteout_MdxTrackU32;
-        pub fn whiteout_mdx_MdxLayer_set_textureIdTracks(
-            self_: *mut whiteout_MdxLayer,
-            value: *const whiteout_MdxTrackU32,
-        );
-        pub fn whiteout_mdx_MdxLayer_get_alphaTracks(
-            self_: *mut whiteout_MdxLayer,
-        ) -> *mut whiteout_MdxTrackF32;
-        pub fn whiteout_mdx_MdxLayer_set_alphaTracks(
-            self_: *mut whiteout_MdxLayer,
-            value: *const whiteout_MdxTrackF32,
-        );
-        pub fn whiteout_mdx_MdxLayer_get_emissiveGainTracks(
-            self_: *mut whiteout_MdxLayer,
-        ) -> *mut whiteout_MdxTrackF32;
-        pub fn whiteout_mdx_MdxLayer_set_emissiveGainTracks(
-            self_: *mut whiteout_MdxLayer,
-            value: *const whiteout_MdxTrackF32,
-        );
-        pub fn whiteout_mdx_MdxLayer_get_fresnelColorTracks(
-            self_: *mut whiteout_MdxLayer,
-        ) -> *mut whiteout_MdxTrackVector3f;
-        pub fn whiteout_mdx_MdxLayer_set_fresnelColorTracks(
-            self_: *mut whiteout_MdxLayer,
-            value: *const whiteout_MdxTrackVector3f,
-        );
-        pub fn whiteout_mdx_MdxLayer_get_fresnelAlphaTracks(
-            self_: *mut whiteout_MdxLayer,
-        ) -> *mut whiteout_MdxTrackF32;
-        pub fn whiteout_mdx_MdxLayer_set_fresnelAlphaTracks(
-            self_: *mut whiteout_MdxLayer,
-            value: *const whiteout_MdxTrackF32,
-        );
-        pub fn whiteout_mdx_MdxLayer_get_fresnelTeamColorTracks(
-            self_: *mut whiteout_MdxLayer,
-        ) -> *mut whiteout_MdxTrackF32;
-        pub fn whiteout_mdx_MdxLayer_set_fresnelTeamColorTracks(
-            self_: *mut whiteout_MdxLayer,
-            value: *const whiteout_MdxTrackF32,
-        );
         // LayerSubTexture
         pub fn whiteout_mdx_MdxLayerSubTexture_new() -> *mut whiteout_MdxLayerSubTexture;
         pub fn whiteout_mdx_MdxLayerSubTexture_delete(self_: *mut whiteout_MdxLayerSubTexture);
-        pub fn whiteout_mdx_MdxLayerSubTexture_get_textureId(
-            self_: *mut whiteout_MdxLayerSubTexture,
-        ) -> u32;
-        pub fn whiteout_mdx_MdxLayerSubTexture_set_textureId(
-            self_: *mut whiteout_MdxLayerSubTexture,
-            value: u32,
-        );
-        pub fn whiteout_mdx_MdxLayerSubTexture_get_slot(
-            self_: *mut whiteout_MdxLayerSubTexture,
-        ) -> i32;
-        pub fn whiteout_mdx_MdxLayerSubTexture_set_slot(
-            self_: *mut whiteout_MdxLayerSubTexture,
-            value: i32,
-        );
-        pub fn whiteout_mdx_MdxLayerSubTexture_get_tracks(
-            self_: *mut whiteout_MdxLayerSubTexture,
-        ) -> *mut whiteout_MdxTrackU32;
-        pub fn whiteout_mdx_MdxLayerSubTexture_set_tracks(
-            self_: *mut whiteout_MdxLayerSubTexture,
-            value: *const whiteout_MdxTrackU32,
-        );
         // Material
         pub fn whiteout_mdx_MdxMaterial_new() -> *mut whiteout_MdxMaterial;
         pub fn whiteout_mdx_MdxMaterial_delete(self_: *mut whiteout_MdxMaterial);
-        pub fn whiteout_mdx_MdxMaterial_get_priorityPlane(self_: *mut whiteout_MdxMaterial) -> i32;
-        pub fn whiteout_mdx_MdxMaterial_set_priorityPlane(
-            self_: *mut whiteout_MdxMaterial,
-            value: i32,
-        );
-        pub fn whiteout_mdx_MdxMaterial_get_flags(self_: *mut whiteout_MdxMaterial) -> i32;
-        pub fn whiteout_mdx_MdxMaterial_set_flags(self_: *mut whiteout_MdxMaterial, value: i32);
-        pub fn whiteout_mdx_MdxMaterial_get_shader(self_: *mut whiteout_MdxMaterial) -> RawCString;
-        pub fn whiteout_mdx_MdxMaterial_set_shader(
-            self_: *mut whiteout_MdxMaterial,
-            value: *const core::ffi::c_char,
-        );
-        pub fn whiteout_mdx_MdxMaterial_get_layers_count(self_: *mut whiteout_MdxMaterial)
-            -> usize;
-        pub fn whiteout_mdx_MdxMaterial_resize_layers(
-            self_: *mut whiteout_MdxMaterial,
-            count: usize,
-        );
-        pub fn whiteout_mdx_MdxMaterial_get_layers_at(
-            self_: *mut whiteout_MdxMaterial,
-            index: usize,
-        ) -> *mut whiteout_MdxLayer;
         // TextureAnimation
         pub fn whiteout_mdx_MdxTextureAnimation_new() -> *mut whiteout_MdxTextureAnimation;
         pub fn whiteout_mdx_MdxTextureAnimation_delete(self_: *mut whiteout_MdxTextureAnimation);
-        pub fn whiteout_mdx_MdxTextureAnimation_get_translationTracks(
-            self_: *mut whiteout_MdxTextureAnimation,
-        ) -> *mut whiteout_MdxTrackVector3f;
-        pub fn whiteout_mdx_MdxTextureAnimation_set_translationTracks(
-            self_: *mut whiteout_MdxTextureAnimation,
-            value: *const whiteout_MdxTrackVector3f,
-        );
-        pub fn whiteout_mdx_MdxTextureAnimation_get_rotationTracks(
-            self_: *mut whiteout_MdxTextureAnimation,
-        ) -> *mut whiteout_MdxTrackQuaternion;
-        pub fn whiteout_mdx_MdxTextureAnimation_set_rotationTracks(
-            self_: *mut whiteout_MdxTextureAnimation,
-            value: *const whiteout_MdxTrackQuaternion,
-        );
-        pub fn whiteout_mdx_MdxTextureAnimation_get_scalingTracks(
-            self_: *mut whiteout_MdxTextureAnimation,
-        ) -> *mut whiteout_MdxTrackVector3f;
-        pub fn whiteout_mdx_MdxTextureAnimation_set_scalingTracks(
-            self_: *mut whiteout_MdxTextureAnimation,
-            value: *const whiteout_MdxTrackVector3f,
-        );
         // Geoset
         pub fn whiteout_mdx_MdxGeoset_new() -> *mut whiteout_MdxGeoset;
         pub fn whiteout_mdx_MdxGeoset_delete(self_: *mut whiteout_MdxGeoset);
-        pub fn whiteout_mdx_MdxGeoset_get_vertexPositions_count(
-            self_: *mut whiteout_MdxGeoset,
-        ) -> usize;
-        pub fn whiteout_mdx_MdxGeoset_resize_vertexPositions(
-            self_: *mut whiteout_MdxGeoset,
-            count: usize,
-        );
-        pub fn whiteout_mdx_MdxGeoset_get_vertexPositions_data(
-            self_: *mut whiteout_MdxGeoset,
-        ) -> *const f32;
-        pub fn whiteout_mdx_MdxGeoset_assign_vertexPositions(
-            self_: *mut whiteout_MdxGeoset,
-            data: *const f32,
-            count: usize,
-        );
-        pub fn whiteout_mdx_MdxGeoset_get_vertexNormals_count(
-            self_: *mut whiteout_MdxGeoset,
-        ) -> usize;
-        pub fn whiteout_mdx_MdxGeoset_resize_vertexNormals(
-            self_: *mut whiteout_MdxGeoset,
-            count: usize,
-        );
-        pub fn whiteout_mdx_MdxGeoset_get_vertexNormals_data(
-            self_: *mut whiteout_MdxGeoset,
-        ) -> *const f32;
-        pub fn whiteout_mdx_MdxGeoset_assign_vertexNormals(
-            self_: *mut whiteout_MdxGeoset,
-            data: *const f32,
-            count: usize,
-        );
-        pub fn whiteout_mdx_MdxGeoset_get_faceTypeGroups_count(
-            self_: *mut whiteout_MdxGeoset,
-        ) -> usize;
-        pub fn whiteout_mdx_MdxGeoset_resize_faceTypeGroups(
-            self_: *mut whiteout_MdxGeoset,
-            count: usize,
-        );
-        pub fn whiteout_mdx_MdxGeoset_get_faceTypeGroups_data(
-            self_: *mut whiteout_MdxGeoset,
-        ) -> *const u32;
-        pub fn whiteout_mdx_MdxGeoset_assign_faceTypeGroups(
-            self_: *mut whiteout_MdxGeoset,
-            data: *const u32,
-            count: usize,
-        );
-        pub fn whiteout_mdx_MdxGeoset_get_faceGroups_count(self_: *mut whiteout_MdxGeoset)
-            -> usize;
-        pub fn whiteout_mdx_MdxGeoset_resize_faceGroups(
-            self_: *mut whiteout_MdxGeoset,
-            count: usize,
-        );
-        pub fn whiteout_mdx_MdxGeoset_get_faceGroups_data(
-            self_: *mut whiteout_MdxGeoset,
-        ) -> *const u32;
-        pub fn whiteout_mdx_MdxGeoset_assign_faceGroups(
-            self_: *mut whiteout_MdxGeoset,
-            data: *const u32,
-            count: usize,
-        );
-        pub fn whiteout_mdx_MdxGeoset_get_faces_count(self_: *mut whiteout_MdxGeoset) -> usize;
-        pub fn whiteout_mdx_MdxGeoset_resize_faces(self_: *mut whiteout_MdxGeoset, count: usize);
-        pub fn whiteout_mdx_MdxGeoset_get_faces_data(self_: *mut whiteout_MdxGeoset) -> *const u16;
-        pub fn whiteout_mdx_MdxGeoset_assign_faces(
-            self_: *mut whiteout_MdxGeoset,
-            data: *const u16,
-            count: usize,
-        );
-        pub fn whiteout_mdx_MdxGeoset_get_vertexGroups_count(
-            self_: *mut whiteout_MdxGeoset,
-        ) -> usize;
-        pub fn whiteout_mdx_MdxGeoset_resize_vertexGroups(
-            self_: *mut whiteout_MdxGeoset,
-            count: usize,
-        );
-        pub fn whiteout_mdx_MdxGeoset_get_vertexGroups_data(
-            self_: *mut whiteout_MdxGeoset,
-        ) -> *const u8;
-        pub fn whiteout_mdx_MdxGeoset_assign_vertexGroups(
-            self_: *mut whiteout_MdxGeoset,
-            data: *const u8,
-            count: usize,
-        );
-        pub fn whiteout_mdx_MdxGeoset_get_matrixGroups_count(
-            self_: *mut whiteout_MdxGeoset,
-        ) -> usize;
-        pub fn whiteout_mdx_MdxGeoset_resize_matrixGroups(
-            self_: *mut whiteout_MdxGeoset,
-            count: usize,
-        );
-        pub fn whiteout_mdx_MdxGeoset_get_matrixGroups_data(
-            self_: *mut whiteout_MdxGeoset,
-        ) -> *const u32;
-        pub fn whiteout_mdx_MdxGeoset_assign_matrixGroups(
-            self_: *mut whiteout_MdxGeoset,
-            data: *const u32,
-            count: usize,
-        );
-        pub fn whiteout_mdx_MdxGeoset_get_matrixIndices_count(
-            self_: *mut whiteout_MdxGeoset,
-        ) -> usize;
-        pub fn whiteout_mdx_MdxGeoset_resize_matrixIndices(
-            self_: *mut whiteout_MdxGeoset,
-            count: usize,
-        );
-        pub fn whiteout_mdx_MdxGeoset_get_matrixIndices_data(
-            self_: *mut whiteout_MdxGeoset,
-        ) -> *const u32;
-        pub fn whiteout_mdx_MdxGeoset_assign_matrixIndices(
-            self_: *mut whiteout_MdxGeoset,
-            data: *const u32,
-            count: usize,
-        );
-        pub fn whiteout_mdx_MdxGeoset_get_materialId(self_: *mut whiteout_MdxGeoset) -> u32;
-        pub fn whiteout_mdx_MdxGeoset_set_materialId(self_: *mut whiteout_MdxGeoset, value: u32);
-        pub fn whiteout_mdx_MdxGeoset_get_selectionGroup(self_: *mut whiteout_MdxGeoset) -> u32;
-        pub fn whiteout_mdx_MdxGeoset_set_selectionGroup(
-            self_: *mut whiteout_MdxGeoset,
-            value: u32,
-        );
-        pub fn whiteout_mdx_MdxGeoset_get_selectionFlags(self_: *mut whiteout_MdxGeoset) -> u32;
-        pub fn whiteout_mdx_MdxGeoset_set_selectionFlags(
-            self_: *mut whiteout_MdxGeoset,
-            value: u32,
-        );
-        pub fn whiteout_mdx_MdxGeoset_get_lod(self_: *mut whiteout_MdxGeoset) -> u32;
-        pub fn whiteout_mdx_MdxGeoset_set_lod(self_: *mut whiteout_MdxGeoset, value: u32);
-        pub fn whiteout_mdx_MdxGeoset_get_lodName(self_: *mut whiteout_MdxGeoset) -> RawCString;
-        pub fn whiteout_mdx_MdxGeoset_set_lodName(
-            self_: *mut whiteout_MdxGeoset,
-            value: *const core::ffi::c_char,
-        );
-        pub fn whiteout_mdx_MdxGeoset_get_extent(
-            self_: *mut whiteout_MdxGeoset,
-        ) -> *mut whiteout_MdxExtent;
-        pub fn whiteout_mdx_MdxGeoset_set_extent(
-            self_: *mut whiteout_MdxGeoset,
-            value: *const whiteout_MdxExtent,
-        );
-        pub fn whiteout_mdx_MdxGeoset_get_sequenceExtents_count(
-            self_: *mut whiteout_MdxGeoset,
-        ) -> usize;
-        pub fn whiteout_mdx_MdxGeoset_resize_sequenceExtents(
-            self_: *mut whiteout_MdxGeoset,
-            count: usize,
-        );
-        pub fn whiteout_mdx_MdxGeoset_get_sequenceExtents_at(
-            self_: *mut whiteout_MdxGeoset,
-            index: usize,
-        ) -> *mut whiteout_MdxExtent;
-        pub fn whiteout_mdx_MdxGeoset_get_tangents_count(self_: *mut whiteout_MdxGeoset) -> usize;
-        pub fn whiteout_mdx_MdxGeoset_resize_tangents(self_: *mut whiteout_MdxGeoset, count: usize);
-        pub fn whiteout_mdx_MdxGeoset_get_tangents_data(
-            self_: *mut whiteout_MdxGeoset,
-        ) -> *const f32;
-        pub fn whiteout_mdx_MdxGeoset_assign_tangents(
-            self_: *mut whiteout_MdxGeoset,
-            data: *const f32,
-            count: usize,
-        );
-        pub fn whiteout_mdx_MdxGeoset_get_skinData_count(self_: *mut whiteout_MdxGeoset) -> usize;
-        pub fn whiteout_mdx_MdxGeoset_resize_skinData(self_: *mut whiteout_MdxGeoset, count: usize);
-        pub fn whiteout_mdx_MdxGeoset_get_skinData_data(
-            self_: *mut whiteout_MdxGeoset,
-        ) -> *const u16;
-        pub fn whiteout_mdx_MdxGeoset_assign_skinData(
-            self_: *mut whiteout_MdxGeoset,
-            data: *const u16,
-            count: usize,
-        );
-        pub fn whiteout_mdx_MdxGeoset_get_textureCoordinateSets_count(
-            self_: *mut whiteout_MdxGeoset,
-        ) -> usize;
-        pub fn whiteout_mdx_MdxGeoset_get_textureCoordinateSets_inner_count(
-            self_: *mut whiteout_MdxGeoset,
-            outer: usize,
-        ) -> usize;
-        pub fn whiteout_mdx_MdxGeoset_resize_textureCoordinateSets(
-            self_: *mut whiteout_MdxGeoset,
-            count: usize,
-        );
-        pub fn whiteout_mdx_MdxGeoset_resize_textureCoordinateSets_inner(
-            self_: *mut whiteout_MdxGeoset,
-            outer: usize,
-            count: usize,
-        );
-        pub fn whiteout_mdx_MdxGeoset_get_textureCoordinateSets_inner_data(
-            self_: *mut whiteout_MdxGeoset,
-            outer: usize,
-        ) -> *const f32;
-        pub fn whiteout_mdx_MdxGeoset_assign_textureCoordinateSets_inner(
-            self_: *mut whiteout_MdxGeoset,
-            outer: usize,
-            data: *const f32,
-            count: usize,
-        );
         // GeosetAnimation
         pub fn whiteout_mdx_MdxGeosetAnimation_new() -> *mut whiteout_MdxGeosetAnimation;
         pub fn whiteout_mdx_MdxGeosetAnimation_delete(self_: *mut whiteout_MdxGeosetAnimation);
-        pub fn whiteout_mdx_MdxGeosetAnimation_get_alpha(
-            self_: *mut whiteout_MdxGeosetAnimation,
-        ) -> f32;
-        pub fn whiteout_mdx_MdxGeosetAnimation_set_alpha(
-            self_: *mut whiteout_MdxGeosetAnimation,
-            value: f32,
-        );
-        pub fn whiteout_mdx_MdxGeosetAnimation_get_flags(
-            self_: *mut whiteout_MdxGeosetAnimation,
-        ) -> i32;
-        pub fn whiteout_mdx_MdxGeosetAnimation_set_flags(
-            self_: *mut whiteout_MdxGeosetAnimation,
-            value: i32,
-        );
-        pub fn whiteout_mdx_MdxGeosetAnimation_get_color(
-            self_: *mut whiteout_MdxGeosetAnimation,
-        ) -> *mut core::ffi::c_void;
-        pub fn whiteout_mdx_MdxGeosetAnimation_set_color(
-            self_: *mut whiteout_MdxGeosetAnimation,
-            value: *const core::ffi::c_void,
-        );
-        pub fn whiteout_mdx_MdxGeosetAnimation_get_geosetId(
-            self_: *mut whiteout_MdxGeosetAnimation,
-        ) -> u32;
-        pub fn whiteout_mdx_MdxGeosetAnimation_set_geosetId(
-            self_: *mut whiteout_MdxGeosetAnimation,
-            value: u32,
-        );
-        pub fn whiteout_mdx_MdxGeosetAnimation_get_alphaTracks(
-            self_: *mut whiteout_MdxGeosetAnimation,
-        ) -> *mut whiteout_MdxTrackF32;
-        pub fn whiteout_mdx_MdxGeosetAnimation_set_alphaTracks(
-            self_: *mut whiteout_MdxGeosetAnimation,
-            value: *const whiteout_MdxTrackF32,
-        );
-        pub fn whiteout_mdx_MdxGeosetAnimation_get_colorTracks(
-            self_: *mut whiteout_MdxGeosetAnimation,
-        ) -> *mut whiteout_MdxTrackVector3f;
-        pub fn whiteout_mdx_MdxGeosetAnimation_set_colorTracks(
-            self_: *mut whiteout_MdxGeosetAnimation,
-            value: *const whiteout_MdxTrackVector3f,
-        );
         // Bone
         pub fn whiteout_mdx_MdxBone_new() -> *mut whiteout_MdxBone;
         pub fn whiteout_mdx_MdxBone_delete(self_: *mut whiteout_MdxBone);
-        pub fn whiteout_mdx_MdxBone_get_node(self_: *mut whiteout_MdxBone)
-            -> *mut whiteout_MdxNode;
-        pub fn whiteout_mdx_MdxBone_set_node(
-            self_: *mut whiteout_MdxBone,
-            value: *const whiteout_MdxNode,
-        );
-        pub fn whiteout_mdx_MdxBone_get_geosetId(self_: *mut whiteout_MdxBone) -> u32;
-        pub fn whiteout_mdx_MdxBone_set_geosetId(self_: *mut whiteout_MdxBone, value: u32);
-        pub fn whiteout_mdx_MdxBone_get_geosetAnimationId(self_: *mut whiteout_MdxBone) -> u32;
-        pub fn whiteout_mdx_MdxBone_set_geosetAnimationId(self_: *mut whiteout_MdxBone, value: u32);
         // Light
         pub fn whiteout_mdx_MdxLight_new() -> *mut whiteout_MdxLight;
         pub fn whiteout_mdx_MdxLight_delete(self_: *mut whiteout_MdxLight);
-        pub fn whiteout_mdx_MdxLight_get_node(
-            self_: *mut whiteout_MdxLight,
-        ) -> *mut whiteout_MdxNode;
-        pub fn whiteout_mdx_MdxLight_set_node(
-            self_: *mut whiteout_MdxLight,
-            value: *const whiteout_MdxNode,
-        );
-        pub fn whiteout_mdx_MdxLight_get_type(self_: *mut whiteout_MdxLight) -> i32;
-        pub fn whiteout_mdx_MdxLight_set_type(self_: *mut whiteout_MdxLight, value: i32);
-        pub fn whiteout_mdx_MdxLight_get_attenuationStart(self_: *mut whiteout_MdxLight) -> f32;
-        pub fn whiteout_mdx_MdxLight_set_attenuationStart(
-            self_: *mut whiteout_MdxLight,
-            value: f32,
-        );
-        pub fn whiteout_mdx_MdxLight_get_attenuationEnd(self_: *mut whiteout_MdxLight) -> f32;
-        pub fn whiteout_mdx_MdxLight_set_attenuationEnd(self_: *mut whiteout_MdxLight, value: f32);
-        pub fn whiteout_mdx_MdxLight_get_color(
-            self_: *mut whiteout_MdxLight,
-        ) -> *mut core::ffi::c_void;
-        pub fn whiteout_mdx_MdxLight_set_color(
-            self_: *mut whiteout_MdxLight,
-            value: *const core::ffi::c_void,
-        );
-        pub fn whiteout_mdx_MdxLight_get_intensity(self_: *mut whiteout_MdxLight) -> f32;
-        pub fn whiteout_mdx_MdxLight_set_intensity(self_: *mut whiteout_MdxLight, value: f32);
-        pub fn whiteout_mdx_MdxLight_get_ambientColor(
-            self_: *mut whiteout_MdxLight,
-        ) -> *mut core::ffi::c_void;
-        pub fn whiteout_mdx_MdxLight_set_ambientColor(
-            self_: *mut whiteout_MdxLight,
-            value: *const core::ffi::c_void,
-        );
-        pub fn whiteout_mdx_MdxLight_get_ambientIntensity(self_: *mut whiteout_MdxLight) -> f32;
-        pub fn whiteout_mdx_MdxLight_set_ambientIntensity(
-            self_: *mut whiteout_MdxLight,
-            value: f32,
-        );
-        pub fn whiteout_mdx_MdxLight_get_shadowIntensity(self_: *mut whiteout_MdxLight) -> f32;
-        pub fn whiteout_mdx_MdxLight_set_shadowIntensity(self_: *mut whiteout_MdxLight, value: f32);
-        pub fn whiteout_mdx_MdxLight_get_shadowCasting(self_: *mut whiteout_MdxLight) -> i32;
-        pub fn whiteout_mdx_MdxLight_set_shadowCasting(self_: *mut whiteout_MdxLight, value: i32);
-        pub fn whiteout_mdx_MdxLight_get_shadowCastingStart(self_: *mut whiteout_MdxLight) -> f32;
-        pub fn whiteout_mdx_MdxLight_set_shadowCastingStart(
-            self_: *mut whiteout_MdxLight,
-            value: f32,
-        );
-        pub fn whiteout_mdx_MdxLight_get_shadowCastingEnd(self_: *mut whiteout_MdxLight) -> f32;
-        pub fn whiteout_mdx_MdxLight_set_shadowCastingEnd(
-            self_: *mut whiteout_MdxLight,
-            value: f32,
-        );
-        pub fn whiteout_mdx_MdxLight_get_quadraticFalloff(self_: *mut whiteout_MdxLight) -> f32;
-        pub fn whiteout_mdx_MdxLight_set_quadraticFalloff(
-            self_: *mut whiteout_MdxLight,
-            value: f32,
-        );
-        pub fn whiteout_mdx_MdxLight_get_linearFalloff(self_: *mut whiteout_MdxLight) -> f32;
-        pub fn whiteout_mdx_MdxLight_set_linearFalloff(self_: *mut whiteout_MdxLight, value: f32);
-        pub fn whiteout_mdx_MdxLight_get_damping(self_: *mut whiteout_MdxLight) -> f32;
-        pub fn whiteout_mdx_MdxLight_set_damping(self_: *mut whiteout_MdxLight, value: f32);
-        pub fn whiteout_mdx_MdxLight_get_attenuationStartTracks(
-            self_: *mut whiteout_MdxLight,
-        ) -> *mut whiteout_MdxTrackF32;
-        pub fn whiteout_mdx_MdxLight_set_attenuationStartTracks(
-            self_: *mut whiteout_MdxLight,
-            value: *const whiteout_MdxTrackF32,
-        );
-        pub fn whiteout_mdx_MdxLight_get_attenuationEndTracks(
-            self_: *mut whiteout_MdxLight,
-        ) -> *mut whiteout_MdxTrackF32;
-        pub fn whiteout_mdx_MdxLight_set_attenuationEndTracks(
-            self_: *mut whiteout_MdxLight,
-            value: *const whiteout_MdxTrackF32,
-        );
-        pub fn whiteout_mdx_MdxLight_get_colorTracks(
-            self_: *mut whiteout_MdxLight,
-        ) -> *mut whiteout_MdxTrackVector3f;
-        pub fn whiteout_mdx_MdxLight_set_colorTracks(
-            self_: *mut whiteout_MdxLight,
-            value: *const whiteout_MdxTrackVector3f,
-        );
-        pub fn whiteout_mdx_MdxLight_get_intensityTracks(
-            self_: *mut whiteout_MdxLight,
-        ) -> *mut whiteout_MdxTrackF32;
-        pub fn whiteout_mdx_MdxLight_set_intensityTracks(
-            self_: *mut whiteout_MdxLight,
-            value: *const whiteout_MdxTrackF32,
-        );
-        pub fn whiteout_mdx_MdxLight_get_ambientIntensityTracks(
-            self_: *mut whiteout_MdxLight,
-        ) -> *mut whiteout_MdxTrackF32;
-        pub fn whiteout_mdx_MdxLight_set_ambientIntensityTracks(
-            self_: *mut whiteout_MdxLight,
-            value: *const whiteout_MdxTrackF32,
-        );
-        pub fn whiteout_mdx_MdxLight_get_ambientColorTracks(
-            self_: *mut whiteout_MdxLight,
-        ) -> *mut whiteout_MdxTrackVector3f;
-        pub fn whiteout_mdx_MdxLight_set_ambientColorTracks(
-            self_: *mut whiteout_MdxLight,
-            value: *const whiteout_MdxTrackVector3f,
-        );
-        pub fn whiteout_mdx_MdxLight_get_visibilityTracks(
-            self_: *mut whiteout_MdxLight,
-        ) -> *mut whiteout_MdxTrackF32;
-        pub fn whiteout_mdx_MdxLight_set_visibilityTracks(
-            self_: *mut whiteout_MdxLight,
-            value: *const whiteout_MdxTrackF32,
-        );
-        pub fn whiteout_mdx_MdxLight_get_shadowIntensityTracks(
-            self_: *mut whiteout_MdxLight,
-        ) -> *mut whiteout_MdxTrackF32;
-        pub fn whiteout_mdx_MdxLight_set_shadowIntensityTracks(
-            self_: *mut whiteout_MdxLight,
-            value: *const whiteout_MdxTrackF32,
-        );
-        pub fn whiteout_mdx_MdxLight_get_shadowCastingStartTracks(
-            self_: *mut whiteout_MdxLight,
-        ) -> *mut whiteout_MdxTrackF32;
-        pub fn whiteout_mdx_MdxLight_set_shadowCastingStartTracks(
-            self_: *mut whiteout_MdxLight,
-            value: *const whiteout_MdxTrackF32,
-        );
-        pub fn whiteout_mdx_MdxLight_get_shadowCastingEndTracks(
-            self_: *mut whiteout_MdxLight,
-        ) -> *mut whiteout_MdxTrackF32;
-        pub fn whiteout_mdx_MdxLight_set_shadowCastingEndTracks(
-            self_: *mut whiteout_MdxLight,
-            value: *const whiteout_MdxTrackF32,
-        );
-        pub fn whiteout_mdx_MdxLight_get_quadraticFalloffTracks(
-            self_: *mut whiteout_MdxLight,
-        ) -> *mut whiteout_MdxTrackF32;
-        pub fn whiteout_mdx_MdxLight_set_quadraticFalloffTracks(
-            self_: *mut whiteout_MdxLight,
-            value: *const whiteout_MdxTrackF32,
-        );
-        pub fn whiteout_mdx_MdxLight_get_linearFalloffTracks(
-            self_: *mut whiteout_MdxLight,
-        ) -> *mut whiteout_MdxTrackF32;
-        pub fn whiteout_mdx_MdxLight_set_linearFalloffTracks(
-            self_: *mut whiteout_MdxLight,
-            value: *const whiteout_MdxTrackF32,
-        );
-        pub fn whiteout_mdx_MdxLight_get_dampingTracks(
-            self_: *mut whiteout_MdxLight,
-        ) -> *mut whiteout_MdxTrackF32;
-        pub fn whiteout_mdx_MdxLight_set_dampingTracks(
-            self_: *mut whiteout_MdxLight,
-            value: *const whiteout_MdxTrackF32,
-        );
         // Helper
         pub fn whiteout_mdx_MdxHelper_new() -> *mut whiteout_MdxHelper;
         pub fn whiteout_mdx_MdxHelper_delete(self_: *mut whiteout_MdxHelper);
-        pub fn whiteout_mdx_MdxHelper_get_node(
-            self_: *mut whiteout_MdxHelper,
-        ) -> *mut whiteout_MdxNode;
-        pub fn whiteout_mdx_MdxHelper_set_node(
-            self_: *mut whiteout_MdxHelper,
-            value: *const whiteout_MdxNode,
-        );
         // Attachment
         pub fn whiteout_mdx_MdxAttachment_new() -> *mut whiteout_MdxAttachment;
         pub fn whiteout_mdx_MdxAttachment_delete(self_: *mut whiteout_MdxAttachment);
-        pub fn whiteout_mdx_MdxAttachment_get_node(
-            self_: *mut whiteout_MdxAttachment,
-        ) -> *mut whiteout_MdxNode;
-        pub fn whiteout_mdx_MdxAttachment_set_node(
-            self_: *mut whiteout_MdxAttachment,
-            value: *const whiteout_MdxNode,
-        );
-        pub fn whiteout_mdx_MdxAttachment_get_path(
-            self_: *mut whiteout_MdxAttachment,
-        ) -> RawCString;
-        pub fn whiteout_mdx_MdxAttachment_set_path(
-            self_: *mut whiteout_MdxAttachment,
-            value: *const core::ffi::c_char,
-        );
-        pub fn whiteout_mdx_MdxAttachment_get_attachmentId(
-            self_: *mut whiteout_MdxAttachment,
-        ) -> u32;
-        pub fn whiteout_mdx_MdxAttachment_set_attachmentId(
-            self_: *mut whiteout_MdxAttachment,
-            value: u32,
-        );
-        pub fn whiteout_mdx_MdxAttachment_get_visibilityTracks(
-            self_: *mut whiteout_MdxAttachment,
-        ) -> *mut whiteout_MdxTrackF32;
-        pub fn whiteout_mdx_MdxAttachment_set_visibilityTracks(
-            self_: *mut whiteout_MdxAttachment,
-            value: *const whiteout_MdxTrackF32,
-        );
         // ParticleEmitter
         pub fn whiteout_mdx_MdxParticleEmitter_new() -> *mut whiteout_MdxParticleEmitter;
         pub fn whiteout_mdx_MdxParticleEmitter_delete(self_: *mut whiteout_MdxParticleEmitter);
-        pub fn whiteout_mdx_MdxParticleEmitter_get_node(
-            self_: *mut whiteout_MdxParticleEmitter,
-        ) -> *mut whiteout_MdxNode;
-        pub fn whiteout_mdx_MdxParticleEmitter_set_node(
-            self_: *mut whiteout_MdxParticleEmitter,
-            value: *const whiteout_MdxNode,
-        );
-        pub fn whiteout_mdx_MdxParticleEmitter_get_emissionRate(
-            self_: *mut whiteout_MdxParticleEmitter,
-        ) -> f32;
-        pub fn whiteout_mdx_MdxParticleEmitter_set_emissionRate(
-            self_: *mut whiteout_MdxParticleEmitter,
-            value: f32,
-        );
-        pub fn whiteout_mdx_MdxParticleEmitter_get_gravity(
-            self_: *mut whiteout_MdxParticleEmitter,
-        ) -> f32;
-        pub fn whiteout_mdx_MdxParticleEmitter_set_gravity(
-            self_: *mut whiteout_MdxParticleEmitter,
-            value: f32,
-        );
-        pub fn whiteout_mdx_MdxParticleEmitter_get_longitude(
-            self_: *mut whiteout_MdxParticleEmitter,
-        ) -> f32;
-        pub fn whiteout_mdx_MdxParticleEmitter_set_longitude(
-            self_: *mut whiteout_MdxParticleEmitter,
-            value: f32,
-        );
-        pub fn whiteout_mdx_MdxParticleEmitter_get_latitude(
-            self_: *mut whiteout_MdxParticleEmitter,
-        ) -> f32;
-        pub fn whiteout_mdx_MdxParticleEmitter_set_latitude(
-            self_: *mut whiteout_MdxParticleEmitter,
-            value: f32,
-        );
-        pub fn whiteout_mdx_MdxParticleEmitter_get_spawnModelFileName(
-            self_: *mut whiteout_MdxParticleEmitter,
-        ) -> RawCString;
-        pub fn whiteout_mdx_MdxParticleEmitter_set_spawnModelFileName(
-            self_: *mut whiteout_MdxParticleEmitter,
-            value: *const core::ffi::c_char,
-        );
-        pub fn whiteout_mdx_MdxParticleEmitter_get_lifespan(
-            self_: *mut whiteout_MdxParticleEmitter,
-        ) -> f32;
-        pub fn whiteout_mdx_MdxParticleEmitter_set_lifespan(
-            self_: *mut whiteout_MdxParticleEmitter,
-            value: f32,
-        );
-        pub fn whiteout_mdx_MdxParticleEmitter_get_initialVelocity(
-            self_: *mut whiteout_MdxParticleEmitter,
-        ) -> f32;
-        pub fn whiteout_mdx_MdxParticleEmitter_set_initialVelocity(
-            self_: *mut whiteout_MdxParticleEmitter,
-            value: f32,
-        );
-        pub fn whiteout_mdx_MdxParticleEmitter_get_emissionRateTracks(
-            self_: *mut whiteout_MdxParticleEmitter,
-        ) -> *mut whiteout_MdxTrackF32;
-        pub fn whiteout_mdx_MdxParticleEmitter_set_emissionRateTracks(
-            self_: *mut whiteout_MdxParticleEmitter,
-            value: *const whiteout_MdxTrackF32,
-        );
-        pub fn whiteout_mdx_MdxParticleEmitter_get_gravityTracks(
-            self_: *mut whiteout_MdxParticleEmitter,
-        ) -> *mut whiteout_MdxTrackF32;
-        pub fn whiteout_mdx_MdxParticleEmitter_set_gravityTracks(
-            self_: *mut whiteout_MdxParticleEmitter,
-            value: *const whiteout_MdxTrackF32,
-        );
-        pub fn whiteout_mdx_MdxParticleEmitter_get_longitudeTracks(
-            self_: *mut whiteout_MdxParticleEmitter,
-        ) -> *mut whiteout_MdxTrackF32;
-        pub fn whiteout_mdx_MdxParticleEmitter_set_longitudeTracks(
-            self_: *mut whiteout_MdxParticleEmitter,
-            value: *const whiteout_MdxTrackF32,
-        );
-        pub fn whiteout_mdx_MdxParticleEmitter_get_latitudeTracks(
-            self_: *mut whiteout_MdxParticleEmitter,
-        ) -> *mut whiteout_MdxTrackF32;
-        pub fn whiteout_mdx_MdxParticleEmitter_set_latitudeTracks(
-            self_: *mut whiteout_MdxParticleEmitter,
-            value: *const whiteout_MdxTrackF32,
-        );
-        pub fn whiteout_mdx_MdxParticleEmitter_get_lifespanTracks(
-            self_: *mut whiteout_MdxParticleEmitter,
-        ) -> *mut whiteout_MdxTrackF32;
-        pub fn whiteout_mdx_MdxParticleEmitter_set_lifespanTracks(
-            self_: *mut whiteout_MdxParticleEmitter,
-            value: *const whiteout_MdxTrackF32,
-        );
-        pub fn whiteout_mdx_MdxParticleEmitter_get_speedTracks(
-            self_: *mut whiteout_MdxParticleEmitter,
-        ) -> *mut whiteout_MdxTrackF32;
-        pub fn whiteout_mdx_MdxParticleEmitter_set_speedTracks(
-            self_: *mut whiteout_MdxParticleEmitter,
-            value: *const whiteout_MdxTrackF32,
-        );
-        pub fn whiteout_mdx_MdxParticleEmitter_get_visibilityTracks(
-            self_: *mut whiteout_MdxParticleEmitter,
-        ) -> *mut whiteout_MdxTrackF32;
-        pub fn whiteout_mdx_MdxParticleEmitter_set_visibilityTracks(
-            self_: *mut whiteout_MdxParticleEmitter,
-            value: *const whiteout_MdxTrackF32,
-        );
         // ParticleEmitter2
         pub fn whiteout_mdx_MdxParticleEmitter2_new() -> *mut whiteout_MdxParticleEmitter2;
         pub fn whiteout_mdx_MdxParticleEmitter2_delete(self_: *mut whiteout_MdxParticleEmitter2);
-        pub fn whiteout_mdx_MdxParticleEmitter2_get_node(
-            self_: *mut whiteout_MdxParticleEmitter2,
-        ) -> *mut whiteout_MdxNode;
-        pub fn whiteout_mdx_MdxParticleEmitter2_set_node(
-            self_: *mut whiteout_MdxParticleEmitter2,
-            value: *const whiteout_MdxNode,
-        );
-        pub fn whiteout_mdx_MdxParticleEmitter2_get_speed(
-            self_: *mut whiteout_MdxParticleEmitter2,
-        ) -> f32;
-        pub fn whiteout_mdx_MdxParticleEmitter2_set_speed(
-            self_: *mut whiteout_MdxParticleEmitter2,
-            value: f32,
-        );
-        pub fn whiteout_mdx_MdxParticleEmitter2_get_variation(
-            self_: *mut whiteout_MdxParticleEmitter2,
-        ) -> f32;
-        pub fn whiteout_mdx_MdxParticleEmitter2_set_variation(
-            self_: *mut whiteout_MdxParticleEmitter2,
-            value: f32,
-        );
-        pub fn whiteout_mdx_MdxParticleEmitter2_get_latitude(
-            self_: *mut whiteout_MdxParticleEmitter2,
-        ) -> f32;
-        pub fn whiteout_mdx_MdxParticleEmitter2_set_latitude(
-            self_: *mut whiteout_MdxParticleEmitter2,
-            value: f32,
-        );
-        pub fn whiteout_mdx_MdxParticleEmitter2_get_gravity(
-            self_: *mut whiteout_MdxParticleEmitter2,
-        ) -> f32;
-        pub fn whiteout_mdx_MdxParticleEmitter2_set_gravity(
-            self_: *mut whiteout_MdxParticleEmitter2,
-            value: f32,
-        );
-        pub fn whiteout_mdx_MdxParticleEmitter2_get_lifespan(
-            self_: *mut whiteout_MdxParticleEmitter2,
-        ) -> f32;
-        pub fn whiteout_mdx_MdxParticleEmitter2_set_lifespan(
-            self_: *mut whiteout_MdxParticleEmitter2,
-            value: f32,
-        );
-        pub fn whiteout_mdx_MdxParticleEmitter2_get_emissionRate(
-            self_: *mut whiteout_MdxParticleEmitter2,
-        ) -> f32;
-        pub fn whiteout_mdx_MdxParticleEmitter2_set_emissionRate(
-            self_: *mut whiteout_MdxParticleEmitter2,
-            value: f32,
-        );
-        pub fn whiteout_mdx_MdxParticleEmitter2_get_length(
-            self_: *mut whiteout_MdxParticleEmitter2,
-        ) -> f32;
-        pub fn whiteout_mdx_MdxParticleEmitter2_set_length(
-            self_: *mut whiteout_MdxParticleEmitter2,
-            value: f32,
-        );
-        pub fn whiteout_mdx_MdxParticleEmitter2_get_width(
-            self_: *mut whiteout_MdxParticleEmitter2,
-        ) -> f32;
-        pub fn whiteout_mdx_MdxParticleEmitter2_set_width(
-            self_: *mut whiteout_MdxParticleEmitter2,
-            value: f32,
-        );
-        pub fn whiteout_mdx_MdxParticleEmitter2_get_filterMode(
-            self_: *mut whiteout_MdxParticleEmitter2,
-        ) -> u32;
-        pub fn whiteout_mdx_MdxParticleEmitter2_set_filterMode(
-            self_: *mut whiteout_MdxParticleEmitter2,
-            value: u32,
-        );
-        pub fn whiteout_mdx_MdxParticleEmitter2_get_rows(
-            self_: *mut whiteout_MdxParticleEmitter2,
-        ) -> u32;
-        pub fn whiteout_mdx_MdxParticleEmitter2_set_rows(
-            self_: *mut whiteout_MdxParticleEmitter2,
-            value: u32,
-        );
-        pub fn whiteout_mdx_MdxParticleEmitter2_get_columns(
-            self_: *mut whiteout_MdxParticleEmitter2,
-        ) -> u32;
-        pub fn whiteout_mdx_MdxParticleEmitter2_set_columns(
-            self_: *mut whiteout_MdxParticleEmitter2,
-            value: u32,
-        );
-        pub fn whiteout_mdx_MdxParticleEmitter2_get_headOrTail(
-            self_: *mut whiteout_MdxParticleEmitter2,
-        ) -> u32;
-        pub fn whiteout_mdx_MdxParticleEmitter2_set_headOrTail(
-            self_: *mut whiteout_MdxParticleEmitter2,
-            value: u32,
-        );
-        pub fn whiteout_mdx_MdxParticleEmitter2_get_tailLength(
-            self_: *mut whiteout_MdxParticleEmitter2,
-        ) -> f32;
-        pub fn whiteout_mdx_MdxParticleEmitter2_set_tailLength(
-            self_: *mut whiteout_MdxParticleEmitter2,
-            value: f32,
-        );
-        pub fn whiteout_mdx_MdxParticleEmitter2_get_time(
-            self_: *mut whiteout_MdxParticleEmitter2,
-        ) -> f32;
-        pub fn whiteout_mdx_MdxParticleEmitter2_set_time(
-            self_: *mut whiteout_MdxParticleEmitter2,
-            value: f32,
-        );
-        pub fn whiteout_mdx_MdxParticleEmitter2_segmentColor_size() -> usize;
-        pub fn whiteout_mdx_MdxParticleEmitter2_get_segmentColor_at(
-            self_: *mut whiteout_MdxParticleEmitter2,
-            index: usize,
-        ) -> *mut core::ffi::c_void;
-        pub fn whiteout_mdx_MdxParticleEmitter2_segmentAlpha_size() -> usize;
-        pub fn whiteout_mdx_MdxParticleEmitter2_get_segmentAlpha_at(
-            self_: *mut whiteout_MdxParticleEmitter2,
-            index: usize,
-        ) -> u8;
-        pub fn whiteout_mdx_MdxParticleEmitter2_set_segmentAlpha_at(
-            self_: *mut whiteout_MdxParticleEmitter2,
-            index: usize,
-            value: u8,
-        );
-        pub fn whiteout_mdx_MdxParticleEmitter2_segmentScaling_size() -> usize;
-        pub fn whiteout_mdx_MdxParticleEmitter2_get_segmentScaling_at(
-            self_: *mut whiteout_MdxParticleEmitter2,
-            index: usize,
-        ) -> f32;
-        pub fn whiteout_mdx_MdxParticleEmitter2_set_segmentScaling_at(
-            self_: *mut whiteout_MdxParticleEmitter2,
-            index: usize,
-            value: f32,
-        );
-        pub fn whiteout_mdx_MdxParticleEmitter2_headInterval_size() -> usize;
-        pub fn whiteout_mdx_MdxParticleEmitter2_get_headInterval_at(
-            self_: *mut whiteout_MdxParticleEmitter2,
-            index: usize,
-        ) -> u32;
-        pub fn whiteout_mdx_MdxParticleEmitter2_set_headInterval_at(
-            self_: *mut whiteout_MdxParticleEmitter2,
-            index: usize,
-            value: u32,
-        );
-        pub fn whiteout_mdx_MdxParticleEmitter2_headDecayInterval_size() -> usize;
-        pub fn whiteout_mdx_MdxParticleEmitter2_get_headDecayInterval_at(
-            self_: *mut whiteout_MdxParticleEmitter2,
-            index: usize,
-        ) -> u32;
-        pub fn whiteout_mdx_MdxParticleEmitter2_set_headDecayInterval_at(
-            self_: *mut whiteout_MdxParticleEmitter2,
-            index: usize,
-            value: u32,
-        );
-        pub fn whiteout_mdx_MdxParticleEmitter2_tailInterval_size() -> usize;
-        pub fn whiteout_mdx_MdxParticleEmitter2_get_tailInterval_at(
-            self_: *mut whiteout_MdxParticleEmitter2,
-            index: usize,
-        ) -> u32;
-        pub fn whiteout_mdx_MdxParticleEmitter2_set_tailInterval_at(
-            self_: *mut whiteout_MdxParticleEmitter2,
-            index: usize,
-            value: u32,
-        );
-        pub fn whiteout_mdx_MdxParticleEmitter2_tailDecayInterval_size() -> usize;
-        pub fn whiteout_mdx_MdxParticleEmitter2_get_tailDecayInterval_at(
-            self_: *mut whiteout_MdxParticleEmitter2,
-            index: usize,
-        ) -> u32;
-        pub fn whiteout_mdx_MdxParticleEmitter2_set_tailDecayInterval_at(
-            self_: *mut whiteout_MdxParticleEmitter2,
-            index: usize,
-            value: u32,
-        );
-        pub fn whiteout_mdx_MdxParticleEmitter2_get_textureId(
-            self_: *mut whiteout_MdxParticleEmitter2,
-        ) -> u32;
-        pub fn whiteout_mdx_MdxParticleEmitter2_set_textureId(
-            self_: *mut whiteout_MdxParticleEmitter2,
-            value: u32,
-        );
-        pub fn whiteout_mdx_MdxParticleEmitter2_get_squirt(
-            self_: *mut whiteout_MdxParticleEmitter2,
-        ) -> u32;
-        pub fn whiteout_mdx_MdxParticleEmitter2_set_squirt(
-            self_: *mut whiteout_MdxParticleEmitter2,
-            value: u32,
-        );
-        pub fn whiteout_mdx_MdxParticleEmitter2_get_priorityPlane(
-            self_: *mut whiteout_MdxParticleEmitter2,
-        ) -> i32;
-        pub fn whiteout_mdx_MdxParticleEmitter2_set_priorityPlane(
-            self_: *mut whiteout_MdxParticleEmitter2,
-            value: i32,
-        );
-        pub fn whiteout_mdx_MdxParticleEmitter2_get_replaceableId(
-            self_: *mut whiteout_MdxParticleEmitter2,
-        ) -> u32;
-        pub fn whiteout_mdx_MdxParticleEmitter2_set_replaceableId(
-            self_: *mut whiteout_MdxParticleEmitter2,
-            value: u32,
-        );
-        pub fn whiteout_mdx_MdxParticleEmitter2_get_speedTracks(
-            self_: *mut whiteout_MdxParticleEmitter2,
-        ) -> *mut whiteout_MdxTrackF32;
-        pub fn whiteout_mdx_MdxParticleEmitter2_set_speedTracks(
-            self_: *mut whiteout_MdxParticleEmitter2,
-            value: *const whiteout_MdxTrackF32,
-        );
-        pub fn whiteout_mdx_MdxParticleEmitter2_get_variationTracks(
-            self_: *mut whiteout_MdxParticleEmitter2,
-        ) -> *mut whiteout_MdxTrackF32;
-        pub fn whiteout_mdx_MdxParticleEmitter2_set_variationTracks(
-            self_: *mut whiteout_MdxParticleEmitter2,
-            value: *const whiteout_MdxTrackF32,
-        );
-        pub fn whiteout_mdx_MdxParticleEmitter2_get_latitudeTracks(
-            self_: *mut whiteout_MdxParticleEmitter2,
-        ) -> *mut whiteout_MdxTrackF32;
-        pub fn whiteout_mdx_MdxParticleEmitter2_set_latitudeTracks(
-            self_: *mut whiteout_MdxParticleEmitter2,
-            value: *const whiteout_MdxTrackF32,
-        );
-        pub fn whiteout_mdx_MdxParticleEmitter2_get_gravityTracks(
-            self_: *mut whiteout_MdxParticleEmitter2,
-        ) -> *mut whiteout_MdxTrackF32;
-        pub fn whiteout_mdx_MdxParticleEmitter2_set_gravityTracks(
-            self_: *mut whiteout_MdxParticleEmitter2,
-            value: *const whiteout_MdxTrackF32,
-        );
-        pub fn whiteout_mdx_MdxParticleEmitter2_get_emissionRateTracks(
-            self_: *mut whiteout_MdxParticleEmitter2,
-        ) -> *mut whiteout_MdxTrackF32;
-        pub fn whiteout_mdx_MdxParticleEmitter2_set_emissionRateTracks(
-            self_: *mut whiteout_MdxParticleEmitter2,
-            value: *const whiteout_MdxTrackF32,
-        );
-        pub fn whiteout_mdx_MdxParticleEmitter2_get_lengthTracks(
-            self_: *mut whiteout_MdxParticleEmitter2,
-        ) -> *mut whiteout_MdxTrackF32;
-        pub fn whiteout_mdx_MdxParticleEmitter2_set_lengthTracks(
-            self_: *mut whiteout_MdxParticleEmitter2,
-            value: *const whiteout_MdxTrackF32,
-        );
-        pub fn whiteout_mdx_MdxParticleEmitter2_get_widthTracks(
-            self_: *mut whiteout_MdxParticleEmitter2,
-        ) -> *mut whiteout_MdxTrackF32;
-        pub fn whiteout_mdx_MdxParticleEmitter2_set_widthTracks(
-            self_: *mut whiteout_MdxParticleEmitter2,
-            value: *const whiteout_MdxTrackF32,
-        );
-        pub fn whiteout_mdx_MdxParticleEmitter2_get_visibilityTracks(
-            self_: *mut whiteout_MdxParticleEmitter2,
-        ) -> *mut whiteout_MdxTrackF32;
-        pub fn whiteout_mdx_MdxParticleEmitter2_set_visibilityTracks(
-            self_: *mut whiteout_MdxParticleEmitter2,
-            value: *const whiteout_MdxTrackF32,
-        );
         // RibbonEmitter
         pub fn whiteout_mdx_MdxRibbonEmitter_new() -> *mut whiteout_MdxRibbonEmitter;
         pub fn whiteout_mdx_MdxRibbonEmitter_delete(self_: *mut whiteout_MdxRibbonEmitter);
-        pub fn whiteout_mdx_MdxRibbonEmitter_get_node(
-            self_: *mut whiteout_MdxRibbonEmitter,
-        ) -> *mut whiteout_MdxNode;
-        pub fn whiteout_mdx_MdxRibbonEmitter_set_node(
-            self_: *mut whiteout_MdxRibbonEmitter,
-            value: *const whiteout_MdxNode,
-        );
-        pub fn whiteout_mdx_MdxRibbonEmitter_get_heightAbove(
-            self_: *mut whiteout_MdxRibbonEmitter,
-        ) -> f32;
-        pub fn whiteout_mdx_MdxRibbonEmitter_set_heightAbove(
-            self_: *mut whiteout_MdxRibbonEmitter,
-            value: f32,
-        );
-        pub fn whiteout_mdx_MdxRibbonEmitter_get_heightBelow(
-            self_: *mut whiteout_MdxRibbonEmitter,
-        ) -> f32;
-        pub fn whiteout_mdx_MdxRibbonEmitter_set_heightBelow(
-            self_: *mut whiteout_MdxRibbonEmitter,
-            value: f32,
-        );
-        pub fn whiteout_mdx_MdxRibbonEmitter_get_alpha(
-            self_: *mut whiteout_MdxRibbonEmitter,
-        ) -> f32;
-        pub fn whiteout_mdx_MdxRibbonEmitter_set_alpha(
-            self_: *mut whiteout_MdxRibbonEmitter,
-            value: f32,
-        );
-        pub fn whiteout_mdx_MdxRibbonEmitter_get_color(
-            self_: *mut whiteout_MdxRibbonEmitter,
-        ) -> *mut core::ffi::c_void;
-        pub fn whiteout_mdx_MdxRibbonEmitter_set_color(
-            self_: *mut whiteout_MdxRibbonEmitter,
-            value: *const core::ffi::c_void,
-        );
-        pub fn whiteout_mdx_MdxRibbonEmitter_get_lifespan(
-            self_: *mut whiteout_MdxRibbonEmitter,
-        ) -> f32;
-        pub fn whiteout_mdx_MdxRibbonEmitter_set_lifespan(
-            self_: *mut whiteout_MdxRibbonEmitter,
-            value: f32,
-        );
-        pub fn whiteout_mdx_MdxRibbonEmitter_get_textureSlot(
-            self_: *mut whiteout_MdxRibbonEmitter,
-        ) -> u32;
-        pub fn whiteout_mdx_MdxRibbonEmitter_set_textureSlot(
-            self_: *mut whiteout_MdxRibbonEmitter,
-            value: u32,
-        );
-        pub fn whiteout_mdx_MdxRibbonEmitter_get_emissionRate(
-            self_: *mut whiteout_MdxRibbonEmitter,
-        ) -> u32;
-        pub fn whiteout_mdx_MdxRibbonEmitter_set_emissionRate(
-            self_: *mut whiteout_MdxRibbonEmitter,
-            value: u32,
-        );
-        pub fn whiteout_mdx_MdxRibbonEmitter_get_rows(self_: *mut whiteout_MdxRibbonEmitter)
-            -> u32;
-        pub fn whiteout_mdx_MdxRibbonEmitter_set_rows(
-            self_: *mut whiteout_MdxRibbonEmitter,
-            value: u32,
-        );
-        pub fn whiteout_mdx_MdxRibbonEmitter_get_columns(
-            self_: *mut whiteout_MdxRibbonEmitter,
-        ) -> u32;
-        pub fn whiteout_mdx_MdxRibbonEmitter_set_columns(
-            self_: *mut whiteout_MdxRibbonEmitter,
-            value: u32,
-        );
-        pub fn whiteout_mdx_MdxRibbonEmitter_get_materialId(
-            self_: *mut whiteout_MdxRibbonEmitter,
-        ) -> u32;
-        pub fn whiteout_mdx_MdxRibbonEmitter_set_materialId(
-            self_: *mut whiteout_MdxRibbonEmitter,
-            value: u32,
-        );
-        pub fn whiteout_mdx_MdxRibbonEmitter_get_gravity(
-            self_: *mut whiteout_MdxRibbonEmitter,
-        ) -> f32;
-        pub fn whiteout_mdx_MdxRibbonEmitter_set_gravity(
-            self_: *mut whiteout_MdxRibbonEmitter,
-            value: f32,
-        );
-        pub fn whiteout_mdx_MdxRibbonEmitter_get_heightAboveTracks(
-            self_: *mut whiteout_MdxRibbonEmitter,
-        ) -> *mut whiteout_MdxTrackF32;
-        pub fn whiteout_mdx_MdxRibbonEmitter_set_heightAboveTracks(
-            self_: *mut whiteout_MdxRibbonEmitter,
-            value: *const whiteout_MdxTrackF32,
-        );
-        pub fn whiteout_mdx_MdxRibbonEmitter_get_heightBelowTracks(
-            self_: *mut whiteout_MdxRibbonEmitter,
-        ) -> *mut whiteout_MdxTrackF32;
-        pub fn whiteout_mdx_MdxRibbonEmitter_set_heightBelowTracks(
-            self_: *mut whiteout_MdxRibbonEmitter,
-            value: *const whiteout_MdxTrackF32,
-        );
-        pub fn whiteout_mdx_MdxRibbonEmitter_get_alphaTracks(
-            self_: *mut whiteout_MdxRibbonEmitter,
-        ) -> *mut whiteout_MdxTrackF32;
-        pub fn whiteout_mdx_MdxRibbonEmitter_set_alphaTracks(
-            self_: *mut whiteout_MdxRibbonEmitter,
-            value: *const whiteout_MdxTrackF32,
-        );
-        pub fn whiteout_mdx_MdxRibbonEmitter_get_colorTracks(
-            self_: *mut whiteout_MdxRibbonEmitter,
-        ) -> *mut whiteout_MdxTrackVector3f;
-        pub fn whiteout_mdx_MdxRibbonEmitter_set_colorTracks(
-            self_: *mut whiteout_MdxRibbonEmitter,
-            value: *const whiteout_MdxTrackVector3f,
-        );
-        pub fn whiteout_mdx_MdxRibbonEmitter_get_textureSlotTracks(
-            self_: *mut whiteout_MdxRibbonEmitter,
-        ) -> *mut whiteout_MdxTrackU32;
-        pub fn whiteout_mdx_MdxRibbonEmitter_set_textureSlotTracks(
-            self_: *mut whiteout_MdxRibbonEmitter,
-            value: *const whiteout_MdxTrackU32,
-        );
-        pub fn whiteout_mdx_MdxRibbonEmitter_get_visibilityTracks(
-            self_: *mut whiteout_MdxRibbonEmitter,
-        ) -> *mut whiteout_MdxTrackF32;
-        pub fn whiteout_mdx_MdxRibbonEmitter_set_visibilityTracks(
-            self_: *mut whiteout_MdxRibbonEmitter,
-            value: *const whiteout_MdxTrackF32,
-        );
         // EventObject
         pub fn whiteout_mdx_MdxEventObject_new() -> *mut whiteout_MdxEventObject;
         pub fn whiteout_mdx_MdxEventObject_delete(self_: *mut whiteout_MdxEventObject);
-        pub fn whiteout_mdx_MdxEventObject_get_node(
-            self_: *mut whiteout_MdxEventObject,
-        ) -> *mut whiteout_MdxNode;
-        pub fn whiteout_mdx_MdxEventObject_set_node(
-            self_: *mut whiteout_MdxEventObject,
-            value: *const whiteout_MdxNode,
-        );
-        pub fn whiteout_mdx_MdxEventObject_get_globalSequenceId(
-            self_: *mut whiteout_MdxEventObject,
-        ) -> u32;
-        pub fn whiteout_mdx_MdxEventObject_set_globalSequenceId(
-            self_: *mut whiteout_MdxEventObject,
-            value: u32,
-        );
-        pub fn whiteout_mdx_MdxEventObject_get_eventTrackTimes_count(
-            self_: *mut whiteout_MdxEventObject,
-        ) -> usize;
-        pub fn whiteout_mdx_MdxEventObject_resize_eventTrackTimes(
-            self_: *mut whiteout_MdxEventObject,
-            count: usize,
-        );
-        pub fn whiteout_mdx_MdxEventObject_get_eventTrackTimes_data(
-            self_: *mut whiteout_MdxEventObject,
-        ) -> *const u32;
-        pub fn whiteout_mdx_MdxEventObject_assign_eventTrackTimes(
-            self_: *mut whiteout_MdxEventObject,
-            data: *const u32,
-            count: usize,
-        );
         // Camera
         pub fn whiteout_mdx_MdxCamera_new() -> *mut whiteout_MdxCamera;
         pub fn whiteout_mdx_MdxCamera_delete(self_: *mut whiteout_MdxCamera);
-        pub fn whiteout_mdx_MdxCamera_get_name(self_: *mut whiteout_MdxCamera) -> RawCString;
-        pub fn whiteout_mdx_MdxCamera_set_name(
-            self_: *mut whiteout_MdxCamera,
-            value: *const core::ffi::c_char,
-        );
-        pub fn whiteout_mdx_MdxCamera_get_position(
-            self_: *mut whiteout_MdxCamera,
-        ) -> *mut core::ffi::c_void;
-        pub fn whiteout_mdx_MdxCamera_set_position(
-            self_: *mut whiteout_MdxCamera,
-            value: *const core::ffi::c_void,
-        );
-        pub fn whiteout_mdx_MdxCamera_get_fieldOfView(self_: *mut whiteout_MdxCamera) -> f32;
-        pub fn whiteout_mdx_MdxCamera_set_fieldOfView(self_: *mut whiteout_MdxCamera, value: f32);
-        pub fn whiteout_mdx_MdxCamera_get_farClippingPlane(self_: *mut whiteout_MdxCamera) -> f32;
-        pub fn whiteout_mdx_MdxCamera_set_farClippingPlane(
-            self_: *mut whiteout_MdxCamera,
-            value: f32,
-        );
-        pub fn whiteout_mdx_MdxCamera_get_nearClippingPlane(self_: *mut whiteout_MdxCamera) -> f32;
-        pub fn whiteout_mdx_MdxCamera_set_nearClippingPlane(
-            self_: *mut whiteout_MdxCamera,
-            value: f32,
-        );
-        pub fn whiteout_mdx_MdxCamera_get_targetPosition(
-            self_: *mut whiteout_MdxCamera,
-        ) -> *mut core::ffi::c_void;
-        pub fn whiteout_mdx_MdxCamera_set_targetPosition(
-            self_: *mut whiteout_MdxCamera,
-            value: *const core::ffi::c_void,
-        );
-        pub fn whiteout_mdx_MdxCamera_get_positionTracks(
-            self_: *mut whiteout_MdxCamera,
-        ) -> *mut whiteout_MdxTrackVector3f;
-        pub fn whiteout_mdx_MdxCamera_set_positionTracks(
-            self_: *mut whiteout_MdxCamera,
-            value: *const whiteout_MdxTrackVector3f,
-        );
-        pub fn whiteout_mdx_MdxCamera_get_targetRotationTracks(
-            self_: *mut whiteout_MdxCamera,
-        ) -> *mut whiteout_MdxTrackF32;
-        pub fn whiteout_mdx_MdxCamera_set_targetRotationTracks(
-            self_: *mut whiteout_MdxCamera,
-            value: *const whiteout_MdxTrackF32,
-        );
-        pub fn whiteout_mdx_MdxCamera_get_targetPositionTracks(
-            self_: *mut whiteout_MdxCamera,
-        ) -> *mut whiteout_MdxTrackVector3f;
-        pub fn whiteout_mdx_MdxCamera_set_targetPositionTracks(
-            self_: *mut whiteout_MdxCamera,
-            value: *const whiteout_MdxTrackVector3f,
-        );
-        pub fn whiteout_mdx_MdxCamera_get_visibilityTracks(
-            self_: *mut whiteout_MdxCamera,
-        ) -> *mut whiteout_MdxTrackF32;
-        pub fn whiteout_mdx_MdxCamera_set_visibilityTracks(
-            self_: *mut whiteout_MdxCamera,
-            value: *const whiteout_MdxTrackF32,
-        );
-        pub fn whiteout_mdx_MdxCamera_get_focusDistanceTracks(
-            self_: *mut whiteout_MdxCamera,
-        ) -> *mut whiteout_MdxTrackF32;
-        pub fn whiteout_mdx_MdxCamera_set_focusDistanceTracks(
-            self_: *mut whiteout_MdxCamera,
-            value: *const whiteout_MdxTrackF32,
-        );
-        pub fn whiteout_mdx_MdxCamera_get_focalLengthTracks(
-            self_: *mut whiteout_MdxCamera,
-        ) -> *mut whiteout_MdxTrackF32;
-        pub fn whiteout_mdx_MdxCamera_set_focalLengthTracks(
-            self_: *mut whiteout_MdxCamera,
-            value: *const whiteout_MdxTrackF32,
-        );
-        pub fn whiteout_mdx_MdxCamera_get_fStopTracks(
-            self_: *mut whiteout_MdxCamera,
-        ) -> *mut whiteout_MdxTrackF32;
-        pub fn whiteout_mdx_MdxCamera_set_fStopTracks(
-            self_: *mut whiteout_MdxCamera,
-            value: *const whiteout_MdxTrackF32,
-        );
         // CollisionShape
         pub fn whiteout_mdx_MdxCollisionShape_new() -> *mut whiteout_MdxCollisionShape;
         pub fn whiteout_mdx_MdxCollisionShape_delete(self_: *mut whiteout_MdxCollisionShape);
-        pub fn whiteout_mdx_MdxCollisionShape_get_node(
-            self_: *mut whiteout_MdxCollisionShape,
-        ) -> *mut whiteout_MdxNode;
-        pub fn whiteout_mdx_MdxCollisionShape_set_node(
-            self_: *mut whiteout_MdxCollisionShape,
-            value: *const whiteout_MdxNode,
-        );
-        pub fn whiteout_mdx_MdxCollisionShape_get_type(
-            self_: *mut whiteout_MdxCollisionShape,
-        ) -> i32;
-        pub fn whiteout_mdx_MdxCollisionShape_set_type(
-            self_: *mut whiteout_MdxCollisionShape,
-            value: i32,
-        );
-        pub fn whiteout_mdx_MdxCollisionShape_get_vertices_count(
-            self_: *mut whiteout_MdxCollisionShape,
-        ) -> usize;
-        pub fn whiteout_mdx_MdxCollisionShape_resize_vertices(
-            self_: *mut whiteout_MdxCollisionShape,
-            count: usize,
-        );
-        pub fn whiteout_mdx_MdxCollisionShape_get_vertices_data(
-            self_: *mut whiteout_MdxCollisionShape,
-        ) -> *const f32;
-        pub fn whiteout_mdx_MdxCollisionShape_assign_vertices(
-            self_: *mut whiteout_MdxCollisionShape,
-            data: *const f32,
-            count: usize,
-        );
-        pub fn whiteout_mdx_MdxCollisionShape_get_radius(
-            self_: *mut whiteout_MdxCollisionShape,
-        ) -> f32;
-        pub fn whiteout_mdx_MdxCollisionShape_set_radius(
-            self_: *mut whiteout_MdxCollisionShape,
-            value: f32,
-        );
         // FaceEffect
         pub fn whiteout_mdx_MdxFaceEffect_new() -> *mut whiteout_MdxFaceEffect;
         pub fn whiteout_mdx_MdxFaceEffect_delete(self_: *mut whiteout_MdxFaceEffect);
-        pub fn whiteout_mdx_MdxFaceEffect_get_name(
-            self_: *mut whiteout_MdxFaceEffect,
-        ) -> RawCString;
-        pub fn whiteout_mdx_MdxFaceEffect_set_name(
-            self_: *mut whiteout_MdxFaceEffect,
-            value: *const core::ffi::c_char,
-        );
-        pub fn whiteout_mdx_MdxFaceEffect_get_path(
-            self_: *mut whiteout_MdxFaceEffect,
-        ) -> RawCString;
-        pub fn whiteout_mdx_MdxFaceEffect_set_path(
-            self_: *mut whiteout_MdxFaceEffect,
-            value: *const core::ffi::c_char,
-        );
         // CornEmitter
         pub fn whiteout_mdx_MdxCornEmitter_new() -> *mut whiteout_MdxCornEmitter;
         pub fn whiteout_mdx_MdxCornEmitter_delete(self_: *mut whiteout_MdxCornEmitter);
-        pub fn whiteout_mdx_MdxCornEmitter_get_node(
-            self_: *mut whiteout_MdxCornEmitter,
-        ) -> *mut whiteout_MdxNode;
-        pub fn whiteout_mdx_MdxCornEmitter_set_node(
-            self_: *mut whiteout_MdxCornEmitter,
-            value: *const whiteout_MdxNode,
-        );
-        pub fn whiteout_mdx_MdxCornEmitter_get_lifeSpan(self_: *mut whiteout_MdxCornEmitter)
-            -> f32;
-        pub fn whiteout_mdx_MdxCornEmitter_set_lifeSpan(
-            self_: *mut whiteout_MdxCornEmitter,
-            value: f32,
-        );
-        pub fn whiteout_mdx_MdxCornEmitter_get_emissionRate(
-            self_: *mut whiteout_MdxCornEmitter,
-        ) -> f32;
-        pub fn whiteout_mdx_MdxCornEmitter_set_emissionRate(
-            self_: *mut whiteout_MdxCornEmitter,
-            value: f32,
-        );
-        pub fn whiteout_mdx_MdxCornEmitter_get_speed(self_: *mut whiteout_MdxCornEmitter) -> f32;
-        pub fn whiteout_mdx_MdxCornEmitter_set_speed(
-            self_: *mut whiteout_MdxCornEmitter,
-            value: f32,
-        );
-        pub fn whiteout_mdx_MdxCornEmitter_get_color(
-            self_: *mut whiteout_MdxCornEmitter,
-        ) -> *mut core::ffi::c_void;
-        pub fn whiteout_mdx_MdxCornEmitter_set_color(
-            self_: *mut whiteout_MdxCornEmitter,
-            value: *const core::ffi::c_void,
-        );
-        pub fn whiteout_mdx_MdxCornEmitter_get_alpha(self_: *mut whiteout_MdxCornEmitter) -> f32;
-        pub fn whiteout_mdx_MdxCornEmitter_set_alpha(
-            self_: *mut whiteout_MdxCornEmitter,
-            value: f32,
-        );
-        pub fn whiteout_mdx_MdxCornEmitter_get_replaceableId(
-            self_: *mut whiteout_MdxCornEmitter,
-        ) -> u32;
-        pub fn whiteout_mdx_MdxCornEmitter_set_replaceableId(
-            self_: *mut whiteout_MdxCornEmitter,
-            value: u32,
-        );
-        pub fn whiteout_mdx_MdxCornEmitter_get_path(
-            self_: *mut whiteout_MdxCornEmitter,
-        ) -> RawCString;
-        pub fn whiteout_mdx_MdxCornEmitter_set_path(
-            self_: *mut whiteout_MdxCornEmitter,
-            value: *const core::ffi::c_char,
-        );
-        pub fn whiteout_mdx_MdxCornEmitter_get_animVisibilityGuide(
-            self_: *mut whiteout_MdxCornEmitter,
-        ) -> RawCString;
-        pub fn whiteout_mdx_MdxCornEmitter_set_animVisibilityGuide(
-            self_: *mut whiteout_MdxCornEmitter,
-            value: *const core::ffi::c_char,
-        );
-        pub fn whiteout_mdx_MdxCornEmitter_get_lifeSpanTracks(
-            self_: *mut whiteout_MdxCornEmitter,
-        ) -> *mut whiteout_MdxTrackF32;
-        pub fn whiteout_mdx_MdxCornEmitter_set_lifeSpanTracks(
-            self_: *mut whiteout_MdxCornEmitter,
-            value: *const whiteout_MdxTrackF32,
-        );
-        pub fn whiteout_mdx_MdxCornEmitter_get_emissionRateTracks(
-            self_: *mut whiteout_MdxCornEmitter,
-        ) -> *mut whiteout_MdxTrackF32;
-        pub fn whiteout_mdx_MdxCornEmitter_set_emissionRateTracks(
-            self_: *mut whiteout_MdxCornEmitter,
-            value: *const whiteout_MdxTrackF32,
-        );
-        pub fn whiteout_mdx_MdxCornEmitter_get_speedTracks(
-            self_: *mut whiteout_MdxCornEmitter,
-        ) -> *mut whiteout_MdxTrackF32;
-        pub fn whiteout_mdx_MdxCornEmitter_set_speedTracks(
-            self_: *mut whiteout_MdxCornEmitter,
-            value: *const whiteout_MdxTrackF32,
-        );
-        pub fn whiteout_mdx_MdxCornEmitter_get_colorTracks(
-            self_: *mut whiteout_MdxCornEmitter,
-        ) -> *mut whiteout_MdxTrackVector3f;
-        pub fn whiteout_mdx_MdxCornEmitter_set_colorTracks(
-            self_: *mut whiteout_MdxCornEmitter,
-            value: *const whiteout_MdxTrackVector3f,
-        );
-        pub fn whiteout_mdx_MdxCornEmitter_get_alphaTracks(
-            self_: *mut whiteout_MdxCornEmitter,
-        ) -> *mut whiteout_MdxTrackF32;
-        pub fn whiteout_mdx_MdxCornEmitter_set_alphaTracks(
-            self_: *mut whiteout_MdxCornEmitter,
-            value: *const whiteout_MdxTrackF32,
-        );
-        pub fn whiteout_mdx_MdxCornEmitter_get_visibilityTracks(
-            self_: *mut whiteout_MdxCornEmitter,
-        ) -> *mut whiteout_MdxTrackF32;
-        pub fn whiteout_mdx_MdxCornEmitter_set_visibilityTracks(
-            self_: *mut whiteout_MdxCornEmitter,
-            value: *const whiteout_MdxTrackF32,
-        );
         // Parser
         pub fn whiteout_mdx_MdxParser_new() -> *mut whiteout_MdxParser;
-        pub fn whiteout_mdx_MdxParser_new_upgradeMode(
-            _0: *mut core::ffi::c_void,
-        ) -> *mut whiteout_MdxParser;
+        pub fn whiteout_mdx_MdxParser_new_upgradeMode(upgrade_mode: i32)
+            -> *mut whiteout_MdxParser;
         pub fn whiteout_mdx_MdxParser_delete(self_: *mut whiteout_MdxParser);
         pub fn whiteout_mdx_MdxParser_parse(
             self_: *mut whiteout_MdxParser,
@@ -10589,6 +6212,7 @@ pub mod ffi {
             format: i32,
         ) -> *mut whiteout_MdxModel;
         pub fn whiteout_mdx_MdxParser_hasIssues(self_: *mut whiteout_MdxParser) -> i32;
+        pub fn whiteout_mdx_MdxParser_lastParseFailed(self_: *mut whiteout_MdxParser) -> i32;
         pub fn whiteout_mdx_MdxParser_getIssues_count(self_: *mut whiteout_MdxParser) -> usize;
         pub fn whiteout_mdx_MdxParser_getIssues_at(
             self_: *mut whiteout_MdxParser,
@@ -10602,7 +6226,7 @@ pub mod ffi {
             file_path: *const core::ffi::c_char,
             mdlx: *mut whiteout_MdxModel,
             mdl_format: i32,
-        );
+        ) -> i32;
         pub fn whiteout_mdx_MdxWriter_write_mdx_format_mdlFormat(
             self_: *mut whiteout_MdxWriter,
             mdx: *mut whiteout_MdxModel,
@@ -10612,222 +6236,1338 @@ pub mod ffi {
         // TrackVector3f
         pub fn whiteout_mdx_MdxTrackVector3f_new() -> *mut whiteout_MdxTrackVector3f;
         pub fn whiteout_mdx_MdxTrackVector3f_delete(self_: *mut whiteout_MdxTrackVector3f);
-        pub fn whiteout_mdx_MdxTrackVector3f_get_isUsed(
-            self_: *mut whiteout_MdxTrackVector3f,
-        ) -> i32;
-        pub fn whiteout_mdx_MdxTrackVector3f_set_isUsed(
-            self_: *mut whiteout_MdxTrackVector3f,
-            value: i32,
-        );
-        pub fn whiteout_mdx_MdxTrackVector3f_get_interpolationType(
-            self_: *mut whiteout_MdxTrackVector3f,
-        ) -> i32;
-        pub fn whiteout_mdx_MdxTrackVector3f_set_interpolationType(
-            self_: *mut whiteout_MdxTrackVector3f,
-            value: i32,
-        );
-        pub fn whiteout_mdx_MdxTrackVector3f_get_globalSequenceId(
-            self_: *mut whiteout_MdxTrackVector3f,
-        ) -> u32;
-        pub fn whiteout_mdx_MdxTrackVector3f_set_globalSequenceId(
-            self_: *mut whiteout_MdxTrackVector3f,
-            value: u32,
-        );
-        pub fn whiteout_mdx_MdxTrackVector3f_get_keyCount(
-            self_: *mut whiteout_MdxTrackVector3f,
-        ) -> usize;
-        pub fn whiteout_mdx_MdxTrackVector3f_set_keyCount(
-            self_: *mut whiteout_MdxTrackVector3f,
-            value: usize,
-        );
-        pub fn whiteout_mdx_MdxTrackVector3f_get_timestamps_count(
-            self_: *mut whiteout_MdxTrackVector3f,
-        ) -> usize;
-        pub fn whiteout_mdx_MdxTrackVector3f_resize_timestamps(
-            self_: *mut whiteout_MdxTrackVector3f,
-            count: usize,
-        );
-        pub fn whiteout_mdx_MdxTrackVector3f_get_timestamps_data(
-            self_: *mut whiteout_MdxTrackVector3f,
-        ) -> *const u32;
-        pub fn whiteout_mdx_MdxTrackVector3f_assign_timestamps(
-            self_: *mut whiteout_MdxTrackVector3f,
-            data: *const u32,
-            count: usize,
-        );
-        pub fn whiteout_mdx_MdxTrackVector3f_get_keys_count(
-            self_: *mut whiteout_MdxTrackVector3f,
-        ) -> usize;
-        pub fn whiteout_mdx_MdxTrackVector3f_resize_keys(
-            self_: *mut whiteout_MdxTrackVector3f,
-            count: usize,
-        );
-        pub fn whiteout_mdx_MdxTrackVector3f_get_keys_data(
-            self_: *mut whiteout_MdxTrackVector3f,
-        ) -> *const f32;
-        pub fn whiteout_mdx_MdxTrackVector3f_assign_keys(
-            self_: *mut whiteout_MdxTrackVector3f,
-            data: *const f32,
-            count: usize,
-        );
         // TrackQuaternion
         pub fn whiteout_mdx_MdxTrackQuaternion_new() -> *mut whiteout_MdxTrackQuaternion;
         pub fn whiteout_mdx_MdxTrackQuaternion_delete(self_: *mut whiteout_MdxTrackQuaternion);
-        pub fn whiteout_mdx_MdxTrackQuaternion_get_isUsed(
-            self_: *mut whiteout_MdxTrackQuaternion,
-        ) -> i32;
-        pub fn whiteout_mdx_MdxTrackQuaternion_set_isUsed(
-            self_: *mut whiteout_MdxTrackQuaternion,
-            value: i32,
-        );
-        pub fn whiteout_mdx_MdxTrackQuaternion_get_interpolationType(
-            self_: *mut whiteout_MdxTrackQuaternion,
-        ) -> i32;
-        pub fn whiteout_mdx_MdxTrackQuaternion_set_interpolationType(
-            self_: *mut whiteout_MdxTrackQuaternion,
-            value: i32,
-        );
-        pub fn whiteout_mdx_MdxTrackQuaternion_get_globalSequenceId(
-            self_: *mut whiteout_MdxTrackQuaternion,
-        ) -> u32;
-        pub fn whiteout_mdx_MdxTrackQuaternion_set_globalSequenceId(
-            self_: *mut whiteout_MdxTrackQuaternion,
-            value: u32,
-        );
-        pub fn whiteout_mdx_MdxTrackQuaternion_get_keyCount(
-            self_: *mut whiteout_MdxTrackQuaternion,
-        ) -> usize;
-        pub fn whiteout_mdx_MdxTrackQuaternion_set_keyCount(
-            self_: *mut whiteout_MdxTrackQuaternion,
-            value: usize,
-        );
-        pub fn whiteout_mdx_MdxTrackQuaternion_get_timestamps_count(
-            self_: *mut whiteout_MdxTrackQuaternion,
-        ) -> usize;
-        pub fn whiteout_mdx_MdxTrackQuaternion_resize_timestamps(
-            self_: *mut whiteout_MdxTrackQuaternion,
-            count: usize,
-        );
-        pub fn whiteout_mdx_MdxTrackQuaternion_get_timestamps_data(
-            self_: *mut whiteout_MdxTrackQuaternion,
-        ) -> *const u32;
-        pub fn whiteout_mdx_MdxTrackQuaternion_assign_timestamps(
-            self_: *mut whiteout_MdxTrackQuaternion,
-            data: *const u32,
-            count: usize,
-        );
-        pub fn whiteout_mdx_MdxTrackQuaternion_get_keys_count(
-            self_: *mut whiteout_MdxTrackQuaternion,
-        ) -> usize;
-        pub fn whiteout_mdx_MdxTrackQuaternion_resize_keys(
-            self_: *mut whiteout_MdxTrackQuaternion,
-            count: usize,
-        );
-        pub fn whiteout_mdx_MdxTrackQuaternion_get_keys_data(
-            self_: *mut whiteout_MdxTrackQuaternion,
-        ) -> *const f32;
-        pub fn whiteout_mdx_MdxTrackQuaternion_assign_keys(
-            self_: *mut whiteout_MdxTrackQuaternion,
-            data: *const f32,
-            count: usize,
-        );
         // TrackU32
         pub fn whiteout_mdx_MdxTrackU32_new() -> *mut whiteout_MdxTrackU32;
         pub fn whiteout_mdx_MdxTrackU32_delete(self_: *mut whiteout_MdxTrackU32);
-        pub fn whiteout_mdx_MdxTrackU32_get_isUsed(self_: *mut whiteout_MdxTrackU32) -> i32;
-        pub fn whiteout_mdx_MdxTrackU32_set_isUsed(self_: *mut whiteout_MdxTrackU32, value: i32);
-        pub fn whiteout_mdx_MdxTrackU32_get_interpolationType(
-            self_: *mut whiteout_MdxTrackU32,
-        ) -> i32;
-        pub fn whiteout_mdx_MdxTrackU32_set_interpolationType(
-            self_: *mut whiteout_MdxTrackU32,
-            value: i32,
-        );
-        pub fn whiteout_mdx_MdxTrackU32_get_globalSequenceId(
-            self_: *mut whiteout_MdxTrackU32,
-        ) -> u32;
-        pub fn whiteout_mdx_MdxTrackU32_set_globalSequenceId(
-            self_: *mut whiteout_MdxTrackU32,
-            value: u32,
-        );
-        pub fn whiteout_mdx_MdxTrackU32_get_keyCount(self_: *mut whiteout_MdxTrackU32) -> usize;
-        pub fn whiteout_mdx_MdxTrackU32_set_keyCount(
-            self_: *mut whiteout_MdxTrackU32,
-            value: usize,
-        );
-        pub fn whiteout_mdx_MdxTrackU32_get_timestamps_count(
-            self_: *mut whiteout_MdxTrackU32,
-        ) -> usize;
-        pub fn whiteout_mdx_MdxTrackU32_resize_timestamps(
-            self_: *mut whiteout_MdxTrackU32,
-            count: usize,
-        );
-        pub fn whiteout_mdx_MdxTrackU32_get_timestamps_data(
-            self_: *mut whiteout_MdxTrackU32,
-        ) -> *const u32;
-        pub fn whiteout_mdx_MdxTrackU32_assign_timestamps(
-            self_: *mut whiteout_MdxTrackU32,
-            data: *const u32,
-            count: usize,
-        );
-        pub fn whiteout_mdx_MdxTrackU32_get_keys_count(self_: *mut whiteout_MdxTrackU32) -> usize;
-        pub fn whiteout_mdx_MdxTrackU32_resize_keys(self_: *mut whiteout_MdxTrackU32, count: usize);
-        pub fn whiteout_mdx_MdxTrackU32_get_keys_data(
-            self_: *mut whiteout_MdxTrackU32,
-        ) -> *const u32;
-        pub fn whiteout_mdx_MdxTrackU32_assign_keys(
-            self_: *mut whiteout_MdxTrackU32,
-            data: *const u32,
-            count: usize,
-        );
         // TrackF32
         pub fn whiteout_mdx_MdxTrackF32_new() -> *mut whiteout_MdxTrackF32;
         pub fn whiteout_mdx_MdxTrackF32_delete(self_: *mut whiteout_MdxTrackF32);
-        pub fn whiteout_mdx_MdxTrackF32_get_isUsed(self_: *mut whiteout_MdxTrackF32) -> i32;
-        pub fn whiteout_mdx_MdxTrackF32_set_isUsed(self_: *mut whiteout_MdxTrackF32, value: i32);
-        pub fn whiteout_mdx_MdxTrackF32_get_interpolationType(
-            self_: *mut whiteout_MdxTrackF32,
-        ) -> i32;
-        pub fn whiteout_mdx_MdxTrackF32_set_interpolationType(
-            self_: *mut whiteout_MdxTrackF32,
-            value: i32,
+        pub fn whiteout_mdx_MdxAttachment_get_attachmentId(a0: *mut whiteout_MdxAttachment) -> u32;
+        pub fn whiteout_mdx_MdxAttachment_get_node(
+            a0: *mut whiteout_MdxAttachment,
+        ) -> *mut whiteout_MdxNode;
+        pub fn whiteout_mdx_MdxAttachment_get_path(a0: *mut whiteout_MdxAttachment) -> RawCString;
+        pub fn whiteout_mdx_MdxAttachment_get_visibilityTracks(
+            a0: *mut whiteout_MdxAttachment,
+        ) -> *mut whiteout_MdxTrackF32;
+        pub fn whiteout_mdx_MdxAttachment_set_attachmentId(
+            a0: *mut whiteout_MdxAttachment,
+            a1: u32,
         );
-        pub fn whiteout_mdx_MdxTrackF32_get_globalSequenceId(
-            self_: *mut whiteout_MdxTrackF32,
-        ) -> u32;
-        pub fn whiteout_mdx_MdxTrackF32_set_globalSequenceId(
-            self_: *mut whiteout_MdxTrackF32,
-            value: u32,
+        pub fn whiteout_mdx_MdxAttachment_set_path(
+            a0: *mut whiteout_MdxAttachment,
+            a1: *const core::ffi::c_char,
         );
-        pub fn whiteout_mdx_MdxTrackF32_get_keyCount(self_: *mut whiteout_MdxTrackF32) -> usize;
-        pub fn whiteout_mdx_MdxTrackF32_set_keyCount(
-            self_: *mut whiteout_MdxTrackF32,
-            value: usize,
+        pub fn whiteout_mdx_MdxBone_get_geosetAnimationId(a0: *mut whiteout_MdxBone) -> u32;
+        pub fn whiteout_mdx_MdxBone_get_geosetId(a0: *mut whiteout_MdxBone) -> u32;
+        pub fn whiteout_mdx_MdxBone_get_node(a0: *mut whiteout_MdxBone) -> *mut whiteout_MdxNode;
+        pub fn whiteout_mdx_MdxBone_set_geosetAnimationId(a0: *mut whiteout_MdxBone, a1: u32);
+        pub fn whiteout_mdx_MdxBone_set_geosetId(a0: *mut whiteout_MdxBone, a1: u32);
+        pub fn whiteout_mdx_MdxCamera_get_fStopTracks(
+            a0: *mut whiteout_MdxCamera,
+        ) -> *mut whiteout_MdxTrackF32;
+        pub fn whiteout_mdx_MdxCamera_get_farClippingPlane(a0: *mut whiteout_MdxCamera) -> f32;
+        pub fn whiteout_mdx_MdxCamera_get_fieldOfView(a0: *mut whiteout_MdxCamera) -> f32;
+        pub fn whiteout_mdx_MdxCamera_get_focalLengthTracks(
+            a0: *mut whiteout_MdxCamera,
+        ) -> *mut whiteout_MdxTrackF32;
+        pub fn whiteout_mdx_MdxCamera_get_focusDistanceTracks(
+            a0: *mut whiteout_MdxCamera,
+        ) -> *mut whiteout_MdxTrackF32;
+        pub fn whiteout_mdx_MdxCamera_get_name(a0: *mut whiteout_MdxCamera) -> RawCString;
+        pub fn whiteout_mdx_MdxCamera_get_nearClippingPlane(a0: *mut whiteout_MdxCamera) -> f32;
+        pub fn whiteout_mdx_MdxCamera_get_position(
+            a0: *mut whiteout_MdxCamera,
+        ) -> *mut crate::math::Vector3f;
+        pub fn whiteout_mdx_MdxCamera_get_positionTracks(
+            a0: *mut whiteout_MdxCamera,
+        ) -> *mut whiteout_MdxTrackVector3f;
+        pub fn whiteout_mdx_MdxCamera_get_targetPosition(
+            a0: *mut whiteout_MdxCamera,
+        ) -> *mut crate::math::Vector3f;
+        pub fn whiteout_mdx_MdxCamera_get_targetPositionTracks(
+            a0: *mut whiteout_MdxCamera,
+        ) -> *mut whiteout_MdxTrackVector3f;
+        pub fn whiteout_mdx_MdxCamera_get_targetRotationTracks(
+            a0: *mut whiteout_MdxCamera,
+        ) -> *mut whiteout_MdxTrackF32;
+        pub fn whiteout_mdx_MdxCamera_get_visibilityTracks(
+            a0: *mut whiteout_MdxCamera,
+        ) -> *mut whiteout_MdxTrackF32;
+        pub fn whiteout_mdx_MdxCamera_set_farClippingPlane(a0: *mut whiteout_MdxCamera, a1: f32);
+        pub fn whiteout_mdx_MdxCamera_set_fieldOfView(a0: *mut whiteout_MdxCamera, a1: f32);
+        pub fn whiteout_mdx_MdxCamera_set_name(
+            a0: *mut whiteout_MdxCamera,
+            a1: *const core::ffi::c_char,
         );
-        pub fn whiteout_mdx_MdxTrackF32_get_timestamps_count(
-            self_: *mut whiteout_MdxTrackF32,
+        pub fn whiteout_mdx_MdxCamera_set_nearClippingPlane(a0: *mut whiteout_MdxCamera, a1: f32);
+        pub fn whiteout_mdx_MdxCamera_set_position(
+            a0: *mut whiteout_MdxCamera,
+            a1: *const crate::math::Vector3f,
+        );
+        pub fn whiteout_mdx_MdxCamera_set_targetPosition(
+            a0: *mut whiteout_MdxCamera,
+            a1: *const crate::math::Vector3f,
+        );
+        pub fn whiteout_mdx_MdxCollisionShape_assign_vertices(
+            a0: *mut whiteout_MdxCollisionShape,
+            a1: *const f32,
+            a2: usize,
+        );
+        pub fn whiteout_mdx_MdxCollisionShape_get_node(
+            a0: *mut whiteout_MdxCollisionShape,
+        ) -> *mut whiteout_MdxNode;
+        pub fn whiteout_mdx_MdxCollisionShape_get_radius(
+            a0: *mut whiteout_MdxCollisionShape,
+        ) -> f32;
+        pub fn whiteout_mdx_MdxCollisionShape_get_type(a0: *mut whiteout_MdxCollisionShape) -> i32;
+        pub fn whiteout_mdx_MdxCollisionShape_get_vertices_count(
+            a0: *mut whiteout_MdxCollisionShape,
         ) -> usize;
-        pub fn whiteout_mdx_MdxTrackF32_resize_timestamps(
-            self_: *mut whiteout_MdxTrackF32,
-            count: usize,
-        );
-        pub fn whiteout_mdx_MdxTrackF32_get_timestamps_data(
-            self_: *mut whiteout_MdxTrackF32,
-        ) -> *const u32;
-        pub fn whiteout_mdx_MdxTrackF32_assign_timestamps(
-            self_: *mut whiteout_MdxTrackF32,
-            data: *const u32,
-            count: usize,
-        );
-        pub fn whiteout_mdx_MdxTrackF32_get_keys_count(self_: *mut whiteout_MdxTrackF32) -> usize;
-        pub fn whiteout_mdx_MdxTrackF32_resize_keys(self_: *mut whiteout_MdxTrackF32, count: usize);
-        pub fn whiteout_mdx_MdxTrackF32_get_keys_data(
-            self_: *mut whiteout_MdxTrackF32,
+        pub fn whiteout_mdx_MdxCollisionShape_get_vertices_data(
+            a0: *mut whiteout_MdxCollisionShape,
         ) -> *const f32;
+        pub fn whiteout_mdx_MdxCollisionShape_set_radius(
+            a0: *mut whiteout_MdxCollisionShape,
+            a1: f32,
+        );
+        pub fn whiteout_mdx_MdxCollisionShape_set_type(
+            a0: *mut whiteout_MdxCollisionShape,
+            a1: i32,
+        );
+        pub fn whiteout_mdx_MdxCornEmitter_get_alpha(a0: *mut whiteout_MdxCornEmitter) -> f32;
+        pub fn whiteout_mdx_MdxCornEmitter_get_alphaTracks(
+            a0: *mut whiteout_MdxCornEmitter,
+        ) -> *mut whiteout_MdxTrackF32;
+        pub fn whiteout_mdx_MdxCornEmitter_get_animVisibilityGuide(
+            a0: *mut whiteout_MdxCornEmitter,
+        ) -> RawCString;
+        pub fn whiteout_mdx_MdxCornEmitter_get_color(
+            a0: *mut whiteout_MdxCornEmitter,
+        ) -> *mut crate::math::Vector3f;
+        pub fn whiteout_mdx_MdxCornEmitter_get_colorTracks(
+            a0: *mut whiteout_MdxCornEmitter,
+        ) -> *mut whiteout_MdxTrackVector3f;
+        pub fn whiteout_mdx_MdxCornEmitter_get_emissionRate(
+            a0: *mut whiteout_MdxCornEmitter,
+        ) -> f32;
+        pub fn whiteout_mdx_MdxCornEmitter_get_emissionRateTracks(
+            a0: *mut whiteout_MdxCornEmitter,
+        ) -> *mut whiteout_MdxTrackF32;
+        pub fn whiteout_mdx_MdxCornEmitter_get_lifeSpan(a0: *mut whiteout_MdxCornEmitter) -> f32;
+        pub fn whiteout_mdx_MdxCornEmitter_get_lifeSpanTracks(
+            a0: *mut whiteout_MdxCornEmitter,
+        ) -> *mut whiteout_MdxTrackF32;
+        pub fn whiteout_mdx_MdxCornEmitter_get_node(
+            a0: *mut whiteout_MdxCornEmitter,
+        ) -> *mut whiteout_MdxNode;
+        pub fn whiteout_mdx_MdxCornEmitter_get_path(a0: *mut whiteout_MdxCornEmitter)
+            -> RawCString;
+        pub fn whiteout_mdx_MdxCornEmitter_get_replaceableId(
+            a0: *mut whiteout_MdxCornEmitter,
+        ) -> u32;
+        pub fn whiteout_mdx_MdxCornEmitter_get_speed(a0: *mut whiteout_MdxCornEmitter) -> f32;
+        pub fn whiteout_mdx_MdxCornEmitter_get_speedTracks(
+            a0: *mut whiteout_MdxCornEmitter,
+        ) -> *mut whiteout_MdxTrackF32;
+        pub fn whiteout_mdx_MdxCornEmitter_get_visibilityTracks(
+            a0: *mut whiteout_MdxCornEmitter,
+        ) -> *mut whiteout_MdxTrackF32;
+        pub fn whiteout_mdx_MdxCornEmitter_set_alpha(a0: *mut whiteout_MdxCornEmitter, a1: f32);
+        pub fn whiteout_mdx_MdxCornEmitter_set_animVisibilityGuide(
+            a0: *mut whiteout_MdxCornEmitter,
+            a1: *const core::ffi::c_char,
+        );
+        pub fn whiteout_mdx_MdxCornEmitter_set_color(
+            a0: *mut whiteout_MdxCornEmitter,
+            a1: *const crate::math::Vector3f,
+        );
+        pub fn whiteout_mdx_MdxCornEmitter_set_emissionRate(
+            a0: *mut whiteout_MdxCornEmitter,
+            a1: f32,
+        );
+        pub fn whiteout_mdx_MdxCornEmitter_set_lifeSpan(a0: *mut whiteout_MdxCornEmitter, a1: f32);
+        pub fn whiteout_mdx_MdxCornEmitter_set_path(
+            a0: *mut whiteout_MdxCornEmitter,
+            a1: *const core::ffi::c_char,
+        );
+        pub fn whiteout_mdx_MdxCornEmitter_set_replaceableId(
+            a0: *mut whiteout_MdxCornEmitter,
+            a1: u32,
+        );
+        pub fn whiteout_mdx_MdxCornEmitter_set_speed(a0: *mut whiteout_MdxCornEmitter, a1: f32);
+        pub fn whiteout_mdx_MdxEventObject_assign_eventTrackTimes(
+            a0: *mut whiteout_MdxEventObject,
+            a1: *const u32,
+            a2: usize,
+        );
+        pub fn whiteout_mdx_MdxEventObject_get_eventTrackTimes_count(
+            a0: *mut whiteout_MdxEventObject,
+        ) -> usize;
+        pub fn whiteout_mdx_MdxEventObject_get_eventTrackTimes_data(
+            a0: *mut whiteout_MdxEventObject,
+        ) -> *const u32;
+        pub fn whiteout_mdx_MdxEventObject_get_globalSequenceId(
+            a0: *mut whiteout_MdxEventObject,
+        ) -> u32;
+        pub fn whiteout_mdx_MdxEventObject_get_node(
+            a0: *mut whiteout_MdxEventObject,
+        ) -> *mut whiteout_MdxNode;
+        pub fn whiteout_mdx_MdxEventObject_set_globalSequenceId(
+            a0: *mut whiteout_MdxEventObject,
+            a1: u32,
+        );
+        pub fn whiteout_mdx_MdxExtent_get_boundsRadius(a0: *mut whiteout_MdxExtent) -> f32;
+        pub fn whiteout_mdx_MdxExtent_get_maximum(
+            a0: *mut whiteout_MdxExtent,
+        ) -> *mut crate::math::Vector3f;
+        pub fn whiteout_mdx_MdxExtent_get_minimum(
+            a0: *mut whiteout_MdxExtent,
+        ) -> *mut crate::math::Vector3f;
+        pub fn whiteout_mdx_MdxExtent_set_boundsRadius(a0: *mut whiteout_MdxExtent, a1: f32);
+        pub fn whiteout_mdx_MdxExtent_set_maximum(
+            a0: *mut whiteout_MdxExtent,
+            a1: *const crate::math::Vector3f,
+        );
+        pub fn whiteout_mdx_MdxExtent_set_minimum(
+            a0: *mut whiteout_MdxExtent,
+            a1: *const crate::math::Vector3f,
+        );
+        pub fn whiteout_mdx_MdxFaceEffect_get_name(a0: *mut whiteout_MdxFaceEffect) -> RawCString;
+        pub fn whiteout_mdx_MdxFaceEffect_get_path(a0: *mut whiteout_MdxFaceEffect) -> RawCString;
+        pub fn whiteout_mdx_MdxFaceEffect_set_name(
+            a0: *mut whiteout_MdxFaceEffect,
+            a1: *const core::ffi::c_char,
+        );
+        pub fn whiteout_mdx_MdxFaceEffect_set_path(
+            a0: *mut whiteout_MdxFaceEffect,
+            a1: *const core::ffi::c_char,
+        );
+        pub fn whiteout_mdx_MdxGeosetAnimation_get_alpha(
+            a0: *mut whiteout_MdxGeosetAnimation,
+        ) -> f32;
+        pub fn whiteout_mdx_MdxGeosetAnimation_get_alphaTracks(
+            a0: *mut whiteout_MdxGeosetAnimation,
+        ) -> *mut whiteout_MdxTrackF32;
+        pub fn whiteout_mdx_MdxGeosetAnimation_get_color(
+            a0: *mut whiteout_MdxGeosetAnimation,
+        ) -> *mut crate::math::Vector3f;
+        pub fn whiteout_mdx_MdxGeosetAnimation_get_colorTracks(
+            a0: *mut whiteout_MdxGeosetAnimation,
+        ) -> *mut whiteout_MdxTrackVector3f;
+        pub fn whiteout_mdx_MdxGeosetAnimation_get_flags(
+            a0: *mut whiteout_MdxGeosetAnimation,
+        ) -> i32;
+        pub fn whiteout_mdx_MdxGeosetAnimation_get_geosetId(
+            a0: *mut whiteout_MdxGeosetAnimation,
+        ) -> u32;
+        pub fn whiteout_mdx_MdxGeosetAnimation_set_alpha(
+            a0: *mut whiteout_MdxGeosetAnimation,
+            a1: f32,
+        );
+        pub fn whiteout_mdx_MdxGeosetAnimation_set_color(
+            a0: *mut whiteout_MdxGeosetAnimation,
+            a1: *const crate::math::Vector3f,
+        );
+        pub fn whiteout_mdx_MdxGeosetAnimation_set_flags(
+            a0: *mut whiteout_MdxGeosetAnimation,
+            a1: i32,
+        );
+        pub fn whiteout_mdx_MdxGeosetAnimation_set_geosetId(
+            a0: *mut whiteout_MdxGeosetAnimation,
+            a1: u32,
+        );
+        pub fn whiteout_mdx_MdxGeoset_assign_faceGroups(
+            a0: *mut whiteout_MdxGeoset,
+            a1: *const u32,
+            a2: usize,
+        );
+        pub fn whiteout_mdx_MdxGeoset_assign_faceTypeGroups(
+            a0: *mut whiteout_MdxGeoset,
+            a1: *const u32,
+            a2: usize,
+        );
+        pub fn whiteout_mdx_MdxGeoset_assign_faces(
+            a0: *mut whiteout_MdxGeoset,
+            a1: *const u16,
+            a2: usize,
+        );
+        pub fn whiteout_mdx_MdxGeoset_assign_matrixGroups(
+            a0: *mut whiteout_MdxGeoset,
+            a1: *const u32,
+            a2: usize,
+        );
+        pub fn whiteout_mdx_MdxGeoset_assign_matrixIndices(
+            a0: *mut whiteout_MdxGeoset,
+            a1: *const u32,
+            a2: usize,
+        );
+        pub fn whiteout_mdx_MdxGeoset_assign_skinData(
+            a0: *mut whiteout_MdxGeoset,
+            a1: *const u16,
+            a2: usize,
+        );
+        pub fn whiteout_mdx_MdxGeoset_assign_tangents(
+            a0: *mut whiteout_MdxGeoset,
+            a1: *const f32,
+            a2: usize,
+        );
+        pub fn whiteout_mdx_MdxGeoset_assign_textureCoordinateSets_inner(
+            a0: *mut whiteout_MdxGeoset,
+            a1: usize,
+            a2: *const f32,
+            a3: usize,
+        );
+        pub fn whiteout_mdx_MdxGeoset_assign_vertexGroups(
+            a0: *mut whiteout_MdxGeoset,
+            a1: *const u8,
+            a2: usize,
+        );
+        pub fn whiteout_mdx_MdxGeoset_assign_vertexNormals(
+            a0: *mut whiteout_MdxGeoset,
+            a1: *const f32,
+            a2: usize,
+        );
+        pub fn whiteout_mdx_MdxGeoset_assign_vertexPositions(
+            a0: *mut whiteout_MdxGeoset,
+            a1: *const f32,
+            a2: usize,
+        );
+        pub fn whiteout_mdx_MdxGeoset_get_extent(
+            a0: *mut whiteout_MdxGeoset,
+        ) -> *mut whiteout_MdxExtent;
+        pub fn whiteout_mdx_MdxGeoset_get_faceGroups_count(a0: *mut whiteout_MdxGeoset) -> usize;
+        pub fn whiteout_mdx_MdxGeoset_get_faceGroups_data(
+            a0: *mut whiteout_MdxGeoset,
+        ) -> *const u32;
+        pub fn whiteout_mdx_MdxGeoset_get_faceTypeGroups_count(
+            a0: *mut whiteout_MdxGeoset,
+        ) -> usize;
+        pub fn whiteout_mdx_MdxGeoset_get_faceTypeGroups_data(
+            a0: *mut whiteout_MdxGeoset,
+        ) -> *const u32;
+        pub fn whiteout_mdx_MdxGeoset_get_faces_count(a0: *mut whiteout_MdxGeoset) -> usize;
+        pub fn whiteout_mdx_MdxGeoset_get_faces_data(a0: *mut whiteout_MdxGeoset) -> *const u16;
+        pub fn whiteout_mdx_MdxGeoset_get_lod(a0: *mut whiteout_MdxGeoset) -> u32;
+        pub fn whiteout_mdx_MdxGeoset_get_lodName(a0: *mut whiteout_MdxGeoset) -> RawCString;
+        pub fn whiteout_mdx_MdxGeoset_get_materialId(a0: *mut whiteout_MdxGeoset) -> u32;
+        pub fn whiteout_mdx_MdxGeoset_get_matrixGroups_count(a0: *mut whiteout_MdxGeoset) -> usize;
+        pub fn whiteout_mdx_MdxGeoset_get_matrixGroups_data(
+            a0: *mut whiteout_MdxGeoset,
+        ) -> *const u32;
+        pub fn whiteout_mdx_MdxGeoset_get_matrixIndices_count(a0: *mut whiteout_MdxGeoset)
+            -> usize;
+        pub fn whiteout_mdx_MdxGeoset_get_matrixIndices_data(
+            a0: *mut whiteout_MdxGeoset,
+        ) -> *const u32;
+        pub fn whiteout_mdx_MdxGeoset_get_selectionFlags(a0: *mut whiteout_MdxGeoset) -> u32;
+        pub fn whiteout_mdx_MdxGeoset_get_selectionGroup(a0: *mut whiteout_MdxGeoset) -> u32;
+        pub fn whiteout_mdx_MdxGeoset_get_sequenceExtents_at(
+            a0: *mut whiteout_MdxGeoset,
+            a1: usize,
+        ) -> *mut whiteout_MdxExtent;
+        pub fn whiteout_mdx_MdxGeoset_get_sequenceExtents_count(
+            a0: *mut whiteout_MdxGeoset,
+        ) -> usize;
+        pub fn whiteout_mdx_MdxGeoset_get_skinData_count(a0: *mut whiteout_MdxGeoset) -> usize;
+        pub fn whiteout_mdx_MdxGeoset_get_skinData_data(a0: *mut whiteout_MdxGeoset) -> *const u16;
+        pub fn whiteout_mdx_MdxGeoset_get_tangents_count(a0: *mut whiteout_MdxGeoset) -> usize;
+        pub fn whiteout_mdx_MdxGeoset_get_tangents_data(a0: *mut whiteout_MdxGeoset) -> *const f32;
+        pub fn whiteout_mdx_MdxGeoset_get_textureCoordinateSets_count(
+            a0: *mut whiteout_MdxGeoset,
+        ) -> usize;
+        pub fn whiteout_mdx_MdxGeoset_get_textureCoordinateSets_inner_count(
+            a0: *mut whiteout_MdxGeoset,
+            a1: usize,
+        ) -> usize;
+        pub fn whiteout_mdx_MdxGeoset_get_textureCoordinateSets_inner_data(
+            a0: *mut whiteout_MdxGeoset,
+            a1: usize,
+        ) -> *const f32;
+        pub fn whiteout_mdx_MdxGeoset_get_vertexGroups_count(a0: *mut whiteout_MdxGeoset) -> usize;
+        pub fn whiteout_mdx_MdxGeoset_get_vertexGroups_data(
+            a0: *mut whiteout_MdxGeoset,
+        ) -> *const u8;
+        pub fn whiteout_mdx_MdxGeoset_get_vertexNormals_count(a0: *mut whiteout_MdxGeoset)
+            -> usize;
+        pub fn whiteout_mdx_MdxGeoset_get_vertexNormals_data(
+            a0: *mut whiteout_MdxGeoset,
+        ) -> *const f32;
+        pub fn whiteout_mdx_MdxGeoset_get_vertexPositions_count(
+            a0: *mut whiteout_MdxGeoset,
+        ) -> usize;
+        pub fn whiteout_mdx_MdxGeoset_get_vertexPositions_data(
+            a0: *mut whiteout_MdxGeoset,
+        ) -> *const f32;
+        pub fn whiteout_mdx_MdxGeoset_resize_sequenceExtents(
+            a0: *mut whiteout_MdxGeoset,
+            a1: usize,
+        );
+        pub fn whiteout_mdx_MdxGeoset_resize_textureCoordinateSets(
+            a0: *mut whiteout_MdxGeoset,
+            a1: usize,
+        );
+        pub fn whiteout_mdx_MdxGeoset_set_lod(a0: *mut whiteout_MdxGeoset, a1: u32);
+        pub fn whiteout_mdx_MdxGeoset_set_lodName(
+            a0: *mut whiteout_MdxGeoset,
+            a1: *const core::ffi::c_char,
+        );
+        pub fn whiteout_mdx_MdxGeoset_set_materialId(a0: *mut whiteout_MdxGeoset, a1: u32);
+        pub fn whiteout_mdx_MdxGeoset_set_selectionFlags(a0: *mut whiteout_MdxGeoset, a1: u32);
+        pub fn whiteout_mdx_MdxGeoset_set_selectionGroup(a0: *mut whiteout_MdxGeoset, a1: u32);
+        pub fn whiteout_mdx_MdxHelper_get_node(
+            a0: *mut whiteout_MdxHelper,
+        ) -> *mut whiteout_MdxNode;
+        pub fn whiteout_mdx_MdxLayerSubTexture_get_slot(
+            a0: *mut whiteout_MdxLayerSubTexture,
+        ) -> i32;
+        pub fn whiteout_mdx_MdxLayerSubTexture_get_textureId(
+            a0: *mut whiteout_MdxLayerSubTexture,
+        ) -> u32;
+        pub fn whiteout_mdx_MdxLayerSubTexture_get_tracks(
+            a0: *mut whiteout_MdxLayerSubTexture,
+        ) -> *mut whiteout_MdxTrackU32;
+        pub fn whiteout_mdx_MdxLayerSubTexture_set_slot(
+            a0: *mut whiteout_MdxLayerSubTexture,
+            a1: i32,
+        );
+        pub fn whiteout_mdx_MdxLayerSubTexture_set_textureId(
+            a0: *mut whiteout_MdxLayerSubTexture,
+            a1: u32,
+        );
+        pub fn whiteout_mdx_MdxLayer_get_alpha(a0: *mut whiteout_MdxLayer) -> f32;
+        pub fn whiteout_mdx_MdxLayer_get_alphaTracks(
+            a0: *mut whiteout_MdxLayer,
+        ) -> *mut whiteout_MdxTrackF32;
+        pub fn whiteout_mdx_MdxLayer_get_coordId(a0: *mut whiteout_MdxLayer) -> u32;
+        pub fn whiteout_mdx_MdxLayer_get_emissiveGain(a0: *mut whiteout_MdxLayer) -> f32;
+        pub fn whiteout_mdx_MdxLayer_get_emissiveGainTracks(
+            a0: *mut whiteout_MdxLayer,
+        ) -> *mut whiteout_MdxTrackF32;
+        pub fn whiteout_mdx_MdxLayer_get_filterMode(a0: *mut whiteout_MdxLayer) -> i32;
+        pub fn whiteout_mdx_MdxLayer_get_fresnelAlphaTracks(
+            a0: *mut whiteout_MdxLayer,
+        ) -> *mut whiteout_MdxTrackF32;
+        pub fn whiteout_mdx_MdxLayer_get_fresnelColor(
+            a0: *mut whiteout_MdxLayer,
+        ) -> *mut crate::math::Vector3f;
+        pub fn whiteout_mdx_MdxLayer_get_fresnelColorTracks(
+            a0: *mut whiteout_MdxLayer,
+        ) -> *mut whiteout_MdxTrackVector3f;
+        pub fn whiteout_mdx_MdxLayer_get_fresnelOpacity(a0: *mut whiteout_MdxLayer) -> f32;
+        pub fn whiteout_mdx_MdxLayer_get_fresnelTeamColor(a0: *mut whiteout_MdxLayer) -> f32;
+        pub fn whiteout_mdx_MdxLayer_get_fresnelTeamColorTracks(
+            a0: *mut whiteout_MdxLayer,
+        ) -> *mut whiteout_MdxTrackF32;
+        pub fn whiteout_mdx_MdxLayer_get_isHd(a0: *mut whiteout_MdxLayer) -> i32;
+        pub fn whiteout_mdx_MdxLayer_get_shader(a0: *mut whiteout_MdxLayer) -> i32;
+        pub fn whiteout_mdx_MdxLayer_get_shadingFlags(a0: *mut whiteout_MdxLayer) -> i32;
+        pub fn whiteout_mdx_MdxLayer_get_subTextures_at(
+            a0: *mut whiteout_MdxLayer,
+            a1: usize,
+        ) -> *mut whiteout_MdxLayerSubTexture;
+        pub fn whiteout_mdx_MdxLayer_get_subTextures_count(a0: *mut whiteout_MdxLayer) -> usize;
+        pub fn whiteout_mdx_MdxLayer_get_textureAnimationId(a0: *mut whiteout_MdxLayer) -> u32;
+        pub fn whiteout_mdx_MdxLayer_get_textureId(a0: *mut whiteout_MdxLayer) -> u32;
+        pub fn whiteout_mdx_MdxLayer_get_textureIdTracks(
+            a0: *mut whiteout_MdxLayer,
+        ) -> *mut whiteout_MdxTrackU32;
+        pub fn whiteout_mdx_MdxLayer_resize_subTextures(a0: *mut whiteout_MdxLayer, a1: usize);
+        pub fn whiteout_mdx_MdxLayer_set_alpha(a0: *mut whiteout_MdxLayer, a1: f32);
+        pub fn whiteout_mdx_MdxLayer_set_coordId(a0: *mut whiteout_MdxLayer, a1: u32);
+        pub fn whiteout_mdx_MdxLayer_set_emissiveGain(a0: *mut whiteout_MdxLayer, a1: f32);
+        pub fn whiteout_mdx_MdxLayer_set_filterMode(a0: *mut whiteout_MdxLayer, a1: i32);
+        pub fn whiteout_mdx_MdxLayer_set_fresnelColor(
+            a0: *mut whiteout_MdxLayer,
+            a1: *const crate::math::Vector3f,
+        );
+        pub fn whiteout_mdx_MdxLayer_set_fresnelOpacity(a0: *mut whiteout_MdxLayer, a1: f32);
+        pub fn whiteout_mdx_MdxLayer_set_fresnelTeamColor(a0: *mut whiteout_MdxLayer, a1: f32);
+        pub fn whiteout_mdx_MdxLayer_set_isHd(a0: *mut whiteout_MdxLayer, a1: i32);
+        pub fn whiteout_mdx_MdxLayer_set_shader(a0: *mut whiteout_MdxLayer, a1: i32);
+        pub fn whiteout_mdx_MdxLayer_set_shadingFlags(a0: *mut whiteout_MdxLayer, a1: i32);
+        pub fn whiteout_mdx_MdxLayer_set_textureAnimationId(a0: *mut whiteout_MdxLayer, a1: u32);
+        pub fn whiteout_mdx_MdxLayer_set_textureId(a0: *mut whiteout_MdxLayer, a1: u32);
+        pub fn whiteout_mdx_MdxLight_get_ambientColor(
+            a0: *mut whiteout_MdxLight,
+        ) -> *mut crate::math::Vector3f;
+        pub fn whiteout_mdx_MdxLight_get_ambientColorTracks(
+            a0: *mut whiteout_MdxLight,
+        ) -> *mut whiteout_MdxTrackVector3f;
+        pub fn whiteout_mdx_MdxLight_get_ambientIntensity(a0: *mut whiteout_MdxLight) -> f32;
+        pub fn whiteout_mdx_MdxLight_get_ambientIntensityTracks(
+            a0: *mut whiteout_MdxLight,
+        ) -> *mut whiteout_MdxTrackF32;
+        pub fn whiteout_mdx_MdxLight_get_attenuationEnd(a0: *mut whiteout_MdxLight) -> f32;
+        pub fn whiteout_mdx_MdxLight_get_attenuationEndTracks(
+            a0: *mut whiteout_MdxLight,
+        ) -> *mut whiteout_MdxTrackF32;
+        pub fn whiteout_mdx_MdxLight_get_attenuationStart(a0: *mut whiteout_MdxLight) -> f32;
+        pub fn whiteout_mdx_MdxLight_get_attenuationStartTracks(
+            a0: *mut whiteout_MdxLight,
+        ) -> *mut whiteout_MdxTrackF32;
+        pub fn whiteout_mdx_MdxLight_get_color(
+            a0: *mut whiteout_MdxLight,
+        ) -> *mut crate::math::Vector3f;
+        pub fn whiteout_mdx_MdxLight_get_colorTracks(
+            a0: *mut whiteout_MdxLight,
+        ) -> *mut whiteout_MdxTrackVector3f;
+        pub fn whiteout_mdx_MdxLight_get_damping(a0: *mut whiteout_MdxLight) -> f32;
+        pub fn whiteout_mdx_MdxLight_get_dampingTracks(
+            a0: *mut whiteout_MdxLight,
+        ) -> *mut whiteout_MdxTrackF32;
+        pub fn whiteout_mdx_MdxLight_get_intensity(a0: *mut whiteout_MdxLight) -> f32;
+        pub fn whiteout_mdx_MdxLight_get_intensityTracks(
+            a0: *mut whiteout_MdxLight,
+        ) -> *mut whiteout_MdxTrackF32;
+        pub fn whiteout_mdx_MdxLight_get_linearFalloff(a0: *mut whiteout_MdxLight) -> f32;
+        pub fn whiteout_mdx_MdxLight_get_linearFalloffTracks(
+            a0: *mut whiteout_MdxLight,
+        ) -> *mut whiteout_MdxTrackF32;
+        pub fn whiteout_mdx_MdxLight_get_node(a0: *mut whiteout_MdxLight) -> *mut whiteout_MdxNode;
+        pub fn whiteout_mdx_MdxLight_get_quadraticFalloff(a0: *mut whiteout_MdxLight) -> f32;
+        pub fn whiteout_mdx_MdxLight_get_quadraticFalloffTracks(
+            a0: *mut whiteout_MdxLight,
+        ) -> *mut whiteout_MdxTrackF32;
+        pub fn whiteout_mdx_MdxLight_get_shadowCasting(a0: *mut whiteout_MdxLight) -> i32;
+        pub fn whiteout_mdx_MdxLight_get_shadowCastingEnd(a0: *mut whiteout_MdxLight) -> f32;
+        pub fn whiteout_mdx_MdxLight_get_shadowCastingEndTracks(
+            a0: *mut whiteout_MdxLight,
+        ) -> *mut whiteout_MdxTrackF32;
+        pub fn whiteout_mdx_MdxLight_get_shadowCastingStart(a0: *mut whiteout_MdxLight) -> f32;
+        pub fn whiteout_mdx_MdxLight_get_shadowCastingStartTracks(
+            a0: *mut whiteout_MdxLight,
+        ) -> *mut whiteout_MdxTrackF32;
+        pub fn whiteout_mdx_MdxLight_get_shadowIntensity(a0: *mut whiteout_MdxLight) -> f32;
+        pub fn whiteout_mdx_MdxLight_get_shadowIntensityTracks(
+            a0: *mut whiteout_MdxLight,
+        ) -> *mut whiteout_MdxTrackF32;
+        pub fn whiteout_mdx_MdxLight_get_type(a0: *mut whiteout_MdxLight) -> i32;
+        pub fn whiteout_mdx_MdxLight_get_visibilityTracks(
+            a0: *mut whiteout_MdxLight,
+        ) -> *mut whiteout_MdxTrackF32;
+        pub fn whiteout_mdx_MdxLight_set_ambientColor(
+            a0: *mut whiteout_MdxLight,
+            a1: *const crate::math::Vector3f,
+        );
+        pub fn whiteout_mdx_MdxLight_set_ambientIntensity(a0: *mut whiteout_MdxLight, a1: f32);
+        pub fn whiteout_mdx_MdxLight_set_attenuationEnd(a0: *mut whiteout_MdxLight, a1: f32);
+        pub fn whiteout_mdx_MdxLight_set_attenuationStart(a0: *mut whiteout_MdxLight, a1: f32);
+        pub fn whiteout_mdx_MdxLight_set_color(
+            a0: *mut whiteout_MdxLight,
+            a1: *const crate::math::Vector3f,
+        );
+        pub fn whiteout_mdx_MdxLight_set_damping(a0: *mut whiteout_MdxLight, a1: f32);
+        pub fn whiteout_mdx_MdxLight_set_intensity(a0: *mut whiteout_MdxLight, a1: f32);
+        pub fn whiteout_mdx_MdxLight_set_linearFalloff(a0: *mut whiteout_MdxLight, a1: f32);
+        pub fn whiteout_mdx_MdxLight_set_quadraticFalloff(a0: *mut whiteout_MdxLight, a1: f32);
+        pub fn whiteout_mdx_MdxLight_set_shadowCasting(a0: *mut whiteout_MdxLight, a1: i32);
+        pub fn whiteout_mdx_MdxLight_set_shadowCastingEnd(a0: *mut whiteout_MdxLight, a1: f32);
+        pub fn whiteout_mdx_MdxLight_set_shadowCastingStart(a0: *mut whiteout_MdxLight, a1: f32);
+        pub fn whiteout_mdx_MdxLight_set_shadowIntensity(a0: *mut whiteout_MdxLight, a1: f32);
+        pub fn whiteout_mdx_MdxLight_set_type(a0: *mut whiteout_MdxLight, a1: i32);
+        pub fn whiteout_mdx_MdxMaterial_get_flags(a0: *mut whiteout_MdxMaterial) -> i32;
+        pub fn whiteout_mdx_MdxMaterial_get_layers_at(
+            a0: *mut whiteout_MdxMaterial,
+            a1: usize,
+        ) -> *mut whiteout_MdxLayer;
+        pub fn whiteout_mdx_MdxMaterial_get_layers_count(a0: *mut whiteout_MdxMaterial) -> usize;
+        pub fn whiteout_mdx_MdxMaterial_get_priorityPlane(a0: *mut whiteout_MdxMaterial) -> i32;
+        pub fn whiteout_mdx_MdxMaterial_get_shader(a0: *mut whiteout_MdxMaterial) -> RawCString;
+        pub fn whiteout_mdx_MdxMaterial_resize_layers(a0: *mut whiteout_MdxMaterial, a1: usize);
+        pub fn whiteout_mdx_MdxMaterial_set_flags(a0: *mut whiteout_MdxMaterial, a1: i32);
+        pub fn whiteout_mdx_MdxMaterial_set_priorityPlane(a0: *mut whiteout_MdxMaterial, a1: i32);
+        pub fn whiteout_mdx_MdxMaterial_set_shader(
+            a0: *mut whiteout_MdxMaterial,
+            a1: *const core::ffi::c_char,
+        );
+        pub fn whiteout_mdx_MdxModel_assign_globalSequences(
+            a0: *mut whiteout_MdxModel,
+            a1: *const u32,
+            a2: usize,
+        );
+        pub fn whiteout_mdx_MdxModel_assign_pivotPoints(
+            a0: *mut whiteout_MdxModel,
+            a1: *const f32,
+            a2: usize,
+        );
+        pub fn whiteout_mdx_MdxModel_get_animationFileName(
+            a0: *mut whiteout_MdxModel,
+        ) -> RawCString;
+        pub fn whiteout_mdx_MdxModel_get_attachments_at(
+            a0: *mut whiteout_MdxModel,
+            a1: usize,
+        ) -> *mut whiteout_MdxAttachment;
+        pub fn whiteout_mdx_MdxModel_get_attachments_count(a0: *mut whiteout_MdxModel) -> usize;
+        pub fn whiteout_mdx_MdxModel_get_blendTime(a0: *mut whiteout_MdxModel) -> u32;
+        pub fn whiteout_mdx_MdxModel_get_bones_at(
+            a0: *mut whiteout_MdxModel,
+            a1: usize,
+        ) -> *mut whiteout_MdxBone;
+        pub fn whiteout_mdx_MdxModel_get_bones_count(a0: *mut whiteout_MdxModel) -> usize;
+        pub fn whiteout_mdx_MdxModel_get_cameras_at(
+            a0: *mut whiteout_MdxModel,
+            a1: usize,
+        ) -> *mut whiteout_MdxCamera;
+        pub fn whiteout_mdx_MdxModel_get_cameras_count(a0: *mut whiteout_MdxModel) -> usize;
+        pub fn whiteout_mdx_MdxModel_get_collisionShapes_at(
+            a0: *mut whiteout_MdxModel,
+            a1: usize,
+        ) -> *mut whiteout_MdxCollisionShape;
+        pub fn whiteout_mdx_MdxModel_get_collisionShapes_count(a0: *mut whiteout_MdxModel)
+            -> usize;
+        pub fn whiteout_mdx_MdxModel_get_cornEmitters_at(
+            a0: *mut whiteout_MdxModel,
+            a1: usize,
+        ) -> *mut whiteout_MdxCornEmitter;
+        pub fn whiteout_mdx_MdxModel_get_cornEmitters_count(a0: *mut whiteout_MdxModel) -> usize;
+        pub fn whiteout_mdx_MdxModel_get_eventObjects_at(
+            a0: *mut whiteout_MdxModel,
+            a1: usize,
+        ) -> *mut whiteout_MdxEventObject;
+        pub fn whiteout_mdx_MdxModel_get_eventObjects_count(a0: *mut whiteout_MdxModel) -> usize;
+        pub fn whiteout_mdx_MdxModel_get_faceEffects_at(
+            a0: *mut whiteout_MdxModel,
+            a1: usize,
+        ) -> *mut whiteout_MdxFaceEffect;
+        pub fn whiteout_mdx_MdxModel_get_faceEffects_count(a0: *mut whiteout_MdxModel) -> usize;
+        pub fn whiteout_mdx_MdxModel_get_geosetAnimations_at(
+            a0: *mut whiteout_MdxModel,
+            a1: usize,
+        ) -> *mut whiteout_MdxGeosetAnimation;
+        pub fn whiteout_mdx_MdxModel_get_geosetAnimations_count(
+            a0: *mut whiteout_MdxModel,
+        ) -> usize;
+        pub fn whiteout_mdx_MdxModel_get_geosets_at(
+            a0: *mut whiteout_MdxModel,
+            a1: usize,
+        ) -> *mut whiteout_MdxGeoset;
+        pub fn whiteout_mdx_MdxModel_get_geosets_count(a0: *mut whiteout_MdxModel) -> usize;
+        pub fn whiteout_mdx_MdxModel_get_globalSequences_count(a0: *mut whiteout_MdxModel)
+            -> usize;
+        pub fn whiteout_mdx_MdxModel_get_globalSequences_data(
+            a0: *mut whiteout_MdxModel,
+        ) -> *const u32;
+        pub fn whiteout_mdx_MdxModel_get_helpers_at(
+            a0: *mut whiteout_MdxModel,
+            a1: usize,
+        ) -> *mut whiteout_MdxHelper;
+        pub fn whiteout_mdx_MdxModel_get_helpers_count(a0: *mut whiteout_MdxModel) -> usize;
+        pub fn whiteout_mdx_MdxModel_get_lights_at(
+            a0: *mut whiteout_MdxModel,
+            a1: usize,
+        ) -> *mut whiteout_MdxLight;
+        pub fn whiteout_mdx_MdxModel_get_lights_count(a0: *mut whiteout_MdxModel) -> usize;
+        pub fn whiteout_mdx_MdxModel_get_materials_at(
+            a0: *mut whiteout_MdxModel,
+            a1: usize,
+        ) -> *mut whiteout_MdxMaterial;
+        pub fn whiteout_mdx_MdxModel_get_materials_count(a0: *mut whiteout_MdxModel) -> usize;
+        pub fn whiteout_mdx_MdxModel_get_modelExtent(
+            a0: *mut whiteout_MdxModel,
+        ) -> *mut whiteout_MdxExtent;
+        pub fn whiteout_mdx_MdxModel_get_modelName(a0: *mut whiteout_MdxModel) -> RawCString;
+        pub fn whiteout_mdx_MdxModel_get_particleEmitters2_at(
+            a0: *mut whiteout_MdxModel,
+            a1: usize,
+        ) -> *mut whiteout_MdxParticleEmitter2;
+        pub fn whiteout_mdx_MdxModel_get_particleEmitters2_count(
+            a0: *mut whiteout_MdxModel,
+        ) -> usize;
+        pub fn whiteout_mdx_MdxModel_get_particleEmitters_at(
+            a0: *mut whiteout_MdxModel,
+            a1: usize,
+        ) -> *mut whiteout_MdxParticleEmitter;
+        pub fn whiteout_mdx_MdxModel_get_particleEmitters_count(
+            a0: *mut whiteout_MdxModel,
+        ) -> usize;
+        pub fn whiteout_mdx_MdxModel_get_pivotPoints_count(a0: *mut whiteout_MdxModel) -> usize;
+        pub fn whiteout_mdx_MdxModel_get_pivotPoints_data(a0: *mut whiteout_MdxModel)
+            -> *const f32;
+        pub fn whiteout_mdx_MdxModel_get_ribbonEmitters_at(
+            a0: *mut whiteout_MdxModel,
+            a1: usize,
+        ) -> *mut whiteout_MdxRibbonEmitter;
+        pub fn whiteout_mdx_MdxModel_get_ribbonEmitters_count(a0: *mut whiteout_MdxModel) -> usize;
+        pub fn whiteout_mdx_MdxModel_get_sequences_at(
+            a0: *mut whiteout_MdxModel,
+            a1: usize,
+        ) -> *mut whiteout_MdxSequence;
+        pub fn whiteout_mdx_MdxModel_get_sequences_count(a0: *mut whiteout_MdxModel) -> usize;
+        pub fn whiteout_mdx_MdxModel_get_soundEmitters_at(
+            a0: *mut whiteout_MdxModel,
+            a1: usize,
+        ) -> *mut whiteout_MdxSoundEmitter;
+        pub fn whiteout_mdx_MdxModel_get_soundEmitters_count(a0: *mut whiteout_MdxModel) -> usize;
+        pub fn whiteout_mdx_MdxModel_get_sounds_at(
+            a0: *mut whiteout_MdxModel,
+            a1: usize,
+        ) -> *mut whiteout_MdxSound;
+        pub fn whiteout_mdx_MdxModel_get_sounds_count(a0: *mut whiteout_MdxModel) -> usize;
+        pub fn whiteout_mdx_MdxModel_get_textureAnimations_at(
+            a0: *mut whiteout_MdxModel,
+            a1: usize,
+        ) -> *mut whiteout_MdxTextureAnimation;
+        pub fn whiteout_mdx_MdxModel_get_textureAnimations_count(
+            a0: *mut whiteout_MdxModel,
+        ) -> usize;
+        pub fn whiteout_mdx_MdxModel_get_textures_at(
+            a0: *mut whiteout_MdxModel,
+            a1: usize,
+        ) -> *mut whiteout_MdxTexture;
+        pub fn whiteout_mdx_MdxModel_get_textures_count(a0: *mut whiteout_MdxModel) -> usize;
+        pub fn whiteout_mdx_MdxModel_get_version(a0: *mut whiteout_MdxModel) -> u32;
+        pub fn whiteout_mdx_MdxModel_resize_attachments(a0: *mut whiteout_MdxModel, a1: usize);
+        pub fn whiteout_mdx_MdxModel_resize_bones(a0: *mut whiteout_MdxModel, a1: usize);
+        pub fn whiteout_mdx_MdxModel_resize_cameras(a0: *mut whiteout_MdxModel, a1: usize);
+        pub fn whiteout_mdx_MdxModel_resize_collisionShapes(a0: *mut whiteout_MdxModel, a1: usize);
+        pub fn whiteout_mdx_MdxModel_resize_cornEmitters(a0: *mut whiteout_MdxModel, a1: usize);
+        pub fn whiteout_mdx_MdxModel_resize_eventObjects(a0: *mut whiteout_MdxModel, a1: usize);
+        pub fn whiteout_mdx_MdxModel_resize_faceEffects(a0: *mut whiteout_MdxModel, a1: usize);
+        pub fn whiteout_mdx_MdxModel_resize_geosetAnimations(a0: *mut whiteout_MdxModel, a1: usize);
+        pub fn whiteout_mdx_MdxModel_resize_geosets(a0: *mut whiteout_MdxModel, a1: usize);
+        pub fn whiteout_mdx_MdxModel_resize_helpers(a0: *mut whiteout_MdxModel, a1: usize);
+        pub fn whiteout_mdx_MdxModel_resize_lights(a0: *mut whiteout_MdxModel, a1: usize);
+        pub fn whiteout_mdx_MdxModel_resize_materials(a0: *mut whiteout_MdxModel, a1: usize);
+        pub fn whiteout_mdx_MdxModel_resize_particleEmitters(a0: *mut whiteout_MdxModel, a1: usize);
+        pub fn whiteout_mdx_MdxModel_resize_particleEmitters2(
+            a0: *mut whiteout_MdxModel,
+            a1: usize,
+        );
+        pub fn whiteout_mdx_MdxModel_resize_ribbonEmitters(a0: *mut whiteout_MdxModel, a1: usize);
+        pub fn whiteout_mdx_MdxModel_resize_sequences(a0: *mut whiteout_MdxModel, a1: usize);
+        pub fn whiteout_mdx_MdxModel_resize_soundEmitters(a0: *mut whiteout_MdxModel, a1: usize);
+        pub fn whiteout_mdx_MdxModel_resize_sounds(a0: *mut whiteout_MdxModel, a1: usize);
+        pub fn whiteout_mdx_MdxModel_resize_textureAnimations(
+            a0: *mut whiteout_MdxModel,
+            a1: usize,
+        );
+        pub fn whiteout_mdx_MdxModel_resize_textures(a0: *mut whiteout_MdxModel, a1: usize);
+        pub fn whiteout_mdx_MdxModel_set_animationFileName(
+            a0: *mut whiteout_MdxModel,
+            a1: *const core::ffi::c_char,
+        );
+        pub fn whiteout_mdx_MdxModel_set_blendTime(a0: *mut whiteout_MdxModel, a1: u32);
+        pub fn whiteout_mdx_MdxModel_set_modelName(
+            a0: *mut whiteout_MdxModel,
+            a1: *const core::ffi::c_char,
+        );
+        pub fn whiteout_mdx_MdxModel_set_version(a0: *mut whiteout_MdxModel, a1: u32);
+        pub fn whiteout_mdx_MdxNode_get_flags(a0: *mut whiteout_MdxNode) -> i32;
+        pub fn whiteout_mdx_MdxNode_get_name(a0: *mut whiteout_MdxNode) -> RawCString;
+        pub fn whiteout_mdx_MdxNode_get_nodeFamilyId(a0: *mut whiteout_MdxNode) -> u32;
+        pub fn whiteout_mdx_MdxNode_get_objectId(a0: *mut whiteout_MdxNode) -> u32;
+        pub fn whiteout_mdx_MdxNode_get_parentId(a0: *mut whiteout_MdxNode) -> u32;
+        pub fn whiteout_mdx_MdxNode_get_rotationTracks(
+            a0: *mut whiteout_MdxNode,
+        ) -> *mut whiteout_MdxTrackQuaternion;
+        pub fn whiteout_mdx_MdxNode_get_scalingTracks(
+            a0: *mut whiteout_MdxNode,
+        ) -> *mut whiteout_MdxTrackVector3f;
+        pub fn whiteout_mdx_MdxNode_get_translationTracks(
+            a0: *mut whiteout_MdxNode,
+        ) -> *mut whiteout_MdxTrackVector3f;
+        pub fn whiteout_mdx_MdxNode_get_type(a0: *mut whiteout_MdxNode) -> i32;
+        pub fn whiteout_mdx_MdxNode_set_flags(a0: *mut whiteout_MdxNode, a1: i32);
+        pub fn whiteout_mdx_MdxNode_set_name(
+            a0: *mut whiteout_MdxNode,
+            a1: *const core::ffi::c_char,
+        );
+        pub fn whiteout_mdx_MdxNode_set_nodeFamilyId(a0: *mut whiteout_MdxNode, a1: u32);
+        pub fn whiteout_mdx_MdxNode_set_objectId(a0: *mut whiteout_MdxNode, a1: u32);
+        pub fn whiteout_mdx_MdxNode_set_parentId(a0: *mut whiteout_MdxNode, a1: u32);
+        pub fn whiteout_mdx_MdxNode_set_type(a0: *mut whiteout_MdxNode, a1: i32);
+        pub fn whiteout_mdx_MdxParticleEmitter2_get_columns(
+            a0: *mut whiteout_MdxParticleEmitter2,
+        ) -> u32;
+        pub fn whiteout_mdx_MdxParticleEmitter2_get_emissionRate(
+            a0: *mut whiteout_MdxParticleEmitter2,
+        ) -> f32;
+        pub fn whiteout_mdx_MdxParticleEmitter2_get_emissionRateTracks(
+            a0: *mut whiteout_MdxParticleEmitter2,
+        ) -> *mut whiteout_MdxTrackF32;
+        pub fn whiteout_mdx_MdxParticleEmitter2_get_filterMode(
+            a0: *mut whiteout_MdxParticleEmitter2,
+        ) -> u32;
+        pub fn whiteout_mdx_MdxParticleEmitter2_get_gravity(
+            a0: *mut whiteout_MdxParticleEmitter2,
+        ) -> f32;
+        pub fn whiteout_mdx_MdxParticleEmitter2_get_gravityTracks(
+            a0: *mut whiteout_MdxParticleEmitter2,
+        ) -> *mut whiteout_MdxTrackF32;
+        pub fn whiteout_mdx_MdxParticleEmitter2_get_headDecayInterval_at(
+            a0: *mut whiteout_MdxParticleEmitter2,
+            a1: usize,
+        ) -> u32;
+        pub fn whiteout_mdx_MdxParticleEmitter2_get_headInterval_at(
+            a0: *mut whiteout_MdxParticleEmitter2,
+            a1: usize,
+        ) -> u32;
+        pub fn whiteout_mdx_MdxParticleEmitter2_get_headOrTail(
+            a0: *mut whiteout_MdxParticleEmitter2,
+        ) -> u32;
+        pub fn whiteout_mdx_MdxParticleEmitter2_get_latitude(
+            a0: *mut whiteout_MdxParticleEmitter2,
+        ) -> f32;
+        pub fn whiteout_mdx_MdxParticleEmitter2_get_latitudeTracks(
+            a0: *mut whiteout_MdxParticleEmitter2,
+        ) -> *mut whiteout_MdxTrackF32;
+        pub fn whiteout_mdx_MdxParticleEmitter2_get_length(
+            a0: *mut whiteout_MdxParticleEmitter2,
+        ) -> f32;
+        pub fn whiteout_mdx_MdxParticleEmitter2_get_lengthTracks(
+            a0: *mut whiteout_MdxParticleEmitter2,
+        ) -> *mut whiteout_MdxTrackF32;
+        pub fn whiteout_mdx_MdxParticleEmitter2_get_lifespan(
+            a0: *mut whiteout_MdxParticleEmitter2,
+        ) -> f32;
+        pub fn whiteout_mdx_MdxParticleEmitter2_get_node(
+            a0: *mut whiteout_MdxParticleEmitter2,
+        ) -> *mut whiteout_MdxNode;
+        pub fn whiteout_mdx_MdxParticleEmitter2_get_priorityPlane(
+            a0: *mut whiteout_MdxParticleEmitter2,
+        ) -> i32;
+        pub fn whiteout_mdx_MdxParticleEmitter2_get_replaceableId(
+            a0: *mut whiteout_MdxParticleEmitter2,
+        ) -> u32;
+        pub fn whiteout_mdx_MdxParticleEmitter2_get_rows(
+            a0: *mut whiteout_MdxParticleEmitter2,
+        ) -> u32;
+        pub fn whiteout_mdx_MdxParticleEmitter2_get_segmentAlpha_at(
+            a0: *mut whiteout_MdxParticleEmitter2,
+            a1: usize,
+        ) -> u8;
+        pub fn whiteout_mdx_MdxParticleEmitter2_get_segmentColor_at(
+            a0: *mut whiteout_MdxParticleEmitter2,
+            a1: usize,
+        ) -> *mut crate::math::Vector3f;
+        pub fn whiteout_mdx_MdxParticleEmitter2_get_segmentScaling_at(
+            a0: *mut whiteout_MdxParticleEmitter2,
+            a1: usize,
+        ) -> f32;
+        pub fn whiteout_mdx_MdxParticleEmitter2_get_speed(
+            a0: *mut whiteout_MdxParticleEmitter2,
+        ) -> f32;
+        pub fn whiteout_mdx_MdxParticleEmitter2_get_speedTracks(
+            a0: *mut whiteout_MdxParticleEmitter2,
+        ) -> *mut whiteout_MdxTrackF32;
+        pub fn whiteout_mdx_MdxParticleEmitter2_get_squirt(
+            a0: *mut whiteout_MdxParticleEmitter2,
+        ) -> u32;
+        pub fn whiteout_mdx_MdxParticleEmitter2_get_tailDecayInterval_at(
+            a0: *mut whiteout_MdxParticleEmitter2,
+            a1: usize,
+        ) -> u32;
+        pub fn whiteout_mdx_MdxParticleEmitter2_get_tailInterval_at(
+            a0: *mut whiteout_MdxParticleEmitter2,
+            a1: usize,
+        ) -> u32;
+        pub fn whiteout_mdx_MdxParticleEmitter2_get_tailLength(
+            a0: *mut whiteout_MdxParticleEmitter2,
+        ) -> f32;
+        pub fn whiteout_mdx_MdxParticleEmitter2_get_textureId(
+            a0: *mut whiteout_MdxParticleEmitter2,
+        ) -> u32;
+        pub fn whiteout_mdx_MdxParticleEmitter2_get_time(
+            a0: *mut whiteout_MdxParticleEmitter2,
+        ) -> f32;
+        pub fn whiteout_mdx_MdxParticleEmitter2_get_variation(
+            a0: *mut whiteout_MdxParticleEmitter2,
+        ) -> f32;
+        pub fn whiteout_mdx_MdxParticleEmitter2_get_variationTracks(
+            a0: *mut whiteout_MdxParticleEmitter2,
+        ) -> *mut whiteout_MdxTrackF32;
+        pub fn whiteout_mdx_MdxParticleEmitter2_get_visibilityTracks(
+            a0: *mut whiteout_MdxParticleEmitter2,
+        ) -> *mut whiteout_MdxTrackF32;
+        pub fn whiteout_mdx_MdxParticleEmitter2_get_width(
+            a0: *mut whiteout_MdxParticleEmitter2,
+        ) -> f32;
+        pub fn whiteout_mdx_MdxParticleEmitter2_get_widthTracks(
+            a0: *mut whiteout_MdxParticleEmitter2,
+        ) -> *mut whiteout_MdxTrackF32;
+        pub fn whiteout_mdx_MdxParticleEmitter2_set_columns(
+            a0: *mut whiteout_MdxParticleEmitter2,
+            a1: u32,
+        );
+        pub fn whiteout_mdx_MdxParticleEmitter2_set_emissionRate(
+            a0: *mut whiteout_MdxParticleEmitter2,
+            a1: f32,
+        );
+        pub fn whiteout_mdx_MdxParticleEmitter2_set_filterMode(
+            a0: *mut whiteout_MdxParticleEmitter2,
+            a1: u32,
+        );
+        pub fn whiteout_mdx_MdxParticleEmitter2_set_gravity(
+            a0: *mut whiteout_MdxParticleEmitter2,
+            a1: f32,
+        );
+        pub fn whiteout_mdx_MdxParticleEmitter2_set_headDecayInterval_at(
+            a0: *mut whiteout_MdxParticleEmitter2,
+            a1: usize,
+            a2: u32,
+        );
+        pub fn whiteout_mdx_MdxParticleEmitter2_set_headInterval_at(
+            a0: *mut whiteout_MdxParticleEmitter2,
+            a1: usize,
+            a2: u32,
+        );
+        pub fn whiteout_mdx_MdxParticleEmitter2_set_headOrTail(
+            a0: *mut whiteout_MdxParticleEmitter2,
+            a1: u32,
+        );
+        pub fn whiteout_mdx_MdxParticleEmitter2_set_latitude(
+            a0: *mut whiteout_MdxParticleEmitter2,
+            a1: f32,
+        );
+        pub fn whiteout_mdx_MdxParticleEmitter2_set_length(
+            a0: *mut whiteout_MdxParticleEmitter2,
+            a1: f32,
+        );
+        pub fn whiteout_mdx_MdxParticleEmitter2_set_lifespan(
+            a0: *mut whiteout_MdxParticleEmitter2,
+            a1: f32,
+        );
+        pub fn whiteout_mdx_MdxParticleEmitter2_set_priorityPlane(
+            a0: *mut whiteout_MdxParticleEmitter2,
+            a1: i32,
+        );
+        pub fn whiteout_mdx_MdxParticleEmitter2_set_replaceableId(
+            a0: *mut whiteout_MdxParticleEmitter2,
+            a1: u32,
+        );
+        pub fn whiteout_mdx_MdxParticleEmitter2_set_rows(
+            a0: *mut whiteout_MdxParticleEmitter2,
+            a1: u32,
+        );
+        pub fn whiteout_mdx_MdxParticleEmitter2_set_segmentAlpha_at(
+            a0: *mut whiteout_MdxParticleEmitter2,
+            a1: usize,
+            a2: u8,
+        );
+        pub fn whiteout_mdx_MdxParticleEmitter2_set_segmentScaling_at(
+            a0: *mut whiteout_MdxParticleEmitter2,
+            a1: usize,
+            a2: f32,
+        );
+        pub fn whiteout_mdx_MdxParticleEmitter2_set_speed(
+            a0: *mut whiteout_MdxParticleEmitter2,
+            a1: f32,
+        );
+        pub fn whiteout_mdx_MdxParticleEmitter2_set_squirt(
+            a0: *mut whiteout_MdxParticleEmitter2,
+            a1: u32,
+        );
+        pub fn whiteout_mdx_MdxParticleEmitter2_set_tailDecayInterval_at(
+            a0: *mut whiteout_MdxParticleEmitter2,
+            a1: usize,
+            a2: u32,
+        );
+        pub fn whiteout_mdx_MdxParticleEmitter2_set_tailInterval_at(
+            a0: *mut whiteout_MdxParticleEmitter2,
+            a1: usize,
+            a2: u32,
+        );
+        pub fn whiteout_mdx_MdxParticleEmitter2_set_tailLength(
+            a0: *mut whiteout_MdxParticleEmitter2,
+            a1: f32,
+        );
+        pub fn whiteout_mdx_MdxParticleEmitter2_set_textureId(
+            a0: *mut whiteout_MdxParticleEmitter2,
+            a1: u32,
+        );
+        pub fn whiteout_mdx_MdxParticleEmitter2_set_time(
+            a0: *mut whiteout_MdxParticleEmitter2,
+            a1: f32,
+        );
+        pub fn whiteout_mdx_MdxParticleEmitter2_set_variation(
+            a0: *mut whiteout_MdxParticleEmitter2,
+            a1: f32,
+        );
+        pub fn whiteout_mdx_MdxParticleEmitter2_set_width(
+            a0: *mut whiteout_MdxParticleEmitter2,
+            a1: f32,
+        );
+        pub fn whiteout_mdx_MdxParticleEmitter_get_emissionRate(
+            a0: *mut whiteout_MdxParticleEmitter,
+        ) -> f32;
+        pub fn whiteout_mdx_MdxParticleEmitter_get_emissionRateTracks(
+            a0: *mut whiteout_MdxParticleEmitter,
+        ) -> *mut whiteout_MdxTrackF32;
+        pub fn whiteout_mdx_MdxParticleEmitter_get_gravity(
+            a0: *mut whiteout_MdxParticleEmitter,
+        ) -> f32;
+        pub fn whiteout_mdx_MdxParticleEmitter_get_gravityTracks(
+            a0: *mut whiteout_MdxParticleEmitter,
+        ) -> *mut whiteout_MdxTrackF32;
+        pub fn whiteout_mdx_MdxParticleEmitter_get_initialVelocity(
+            a0: *mut whiteout_MdxParticleEmitter,
+        ) -> f32;
+        pub fn whiteout_mdx_MdxParticleEmitter_get_latitude(
+            a0: *mut whiteout_MdxParticleEmitter,
+        ) -> f32;
+        pub fn whiteout_mdx_MdxParticleEmitter_get_latitudeTracks(
+            a0: *mut whiteout_MdxParticleEmitter,
+        ) -> *mut whiteout_MdxTrackF32;
+        pub fn whiteout_mdx_MdxParticleEmitter_get_lifespan(
+            a0: *mut whiteout_MdxParticleEmitter,
+        ) -> f32;
+        pub fn whiteout_mdx_MdxParticleEmitter_get_lifespanTracks(
+            a0: *mut whiteout_MdxParticleEmitter,
+        ) -> *mut whiteout_MdxTrackF32;
+        pub fn whiteout_mdx_MdxParticleEmitter_get_longitude(
+            a0: *mut whiteout_MdxParticleEmitter,
+        ) -> f32;
+        pub fn whiteout_mdx_MdxParticleEmitter_get_longitudeTracks(
+            a0: *mut whiteout_MdxParticleEmitter,
+        ) -> *mut whiteout_MdxTrackF32;
+        pub fn whiteout_mdx_MdxParticleEmitter_get_node(
+            a0: *mut whiteout_MdxParticleEmitter,
+        ) -> *mut whiteout_MdxNode;
+        pub fn whiteout_mdx_MdxParticleEmitter_get_spawnModelFileName(
+            a0: *mut whiteout_MdxParticleEmitter,
+        ) -> RawCString;
+        pub fn whiteout_mdx_MdxParticleEmitter_get_speedTracks(
+            a0: *mut whiteout_MdxParticleEmitter,
+        ) -> *mut whiteout_MdxTrackF32;
+        pub fn whiteout_mdx_MdxParticleEmitter_get_visibilityTracks(
+            a0: *mut whiteout_MdxParticleEmitter,
+        ) -> *mut whiteout_MdxTrackF32;
+        pub fn whiteout_mdx_MdxParticleEmitter_set_emissionRate(
+            a0: *mut whiteout_MdxParticleEmitter,
+            a1: f32,
+        );
+        pub fn whiteout_mdx_MdxParticleEmitter_set_gravity(
+            a0: *mut whiteout_MdxParticleEmitter,
+            a1: f32,
+        );
+        pub fn whiteout_mdx_MdxParticleEmitter_set_initialVelocity(
+            a0: *mut whiteout_MdxParticleEmitter,
+            a1: f32,
+        );
+        pub fn whiteout_mdx_MdxParticleEmitter_set_latitude(
+            a0: *mut whiteout_MdxParticleEmitter,
+            a1: f32,
+        );
+        pub fn whiteout_mdx_MdxParticleEmitter_set_lifespan(
+            a0: *mut whiteout_MdxParticleEmitter,
+            a1: f32,
+        );
+        pub fn whiteout_mdx_MdxParticleEmitter_set_longitude(
+            a0: *mut whiteout_MdxParticleEmitter,
+            a1: f32,
+        );
+        pub fn whiteout_mdx_MdxParticleEmitter_set_spawnModelFileName(
+            a0: *mut whiteout_MdxParticleEmitter,
+            a1: *const core::ffi::c_char,
+        );
+        pub fn whiteout_mdx_MdxRibbonEmitter_get_alpha(a0: *mut whiteout_MdxRibbonEmitter) -> f32;
+        pub fn whiteout_mdx_MdxRibbonEmitter_get_alphaTracks(
+            a0: *mut whiteout_MdxRibbonEmitter,
+        ) -> *mut whiteout_MdxTrackF32;
+        pub fn whiteout_mdx_MdxRibbonEmitter_get_color(
+            a0: *mut whiteout_MdxRibbonEmitter,
+        ) -> *mut crate::math::Vector3f;
+        pub fn whiteout_mdx_MdxRibbonEmitter_get_colorTracks(
+            a0: *mut whiteout_MdxRibbonEmitter,
+        ) -> *mut whiteout_MdxTrackVector3f;
+        pub fn whiteout_mdx_MdxRibbonEmitter_get_columns(a0: *mut whiteout_MdxRibbonEmitter)
+            -> u32;
+        pub fn whiteout_mdx_MdxRibbonEmitter_get_emissionRate(
+            a0: *mut whiteout_MdxRibbonEmitter,
+        ) -> u32;
+        pub fn whiteout_mdx_MdxRibbonEmitter_get_gravity(a0: *mut whiteout_MdxRibbonEmitter)
+            -> f32;
+        pub fn whiteout_mdx_MdxRibbonEmitter_get_heightAbove(
+            a0: *mut whiteout_MdxRibbonEmitter,
+        ) -> f32;
+        pub fn whiteout_mdx_MdxRibbonEmitter_get_heightAboveTracks(
+            a0: *mut whiteout_MdxRibbonEmitter,
+        ) -> *mut whiteout_MdxTrackF32;
+        pub fn whiteout_mdx_MdxRibbonEmitter_get_heightBelow(
+            a0: *mut whiteout_MdxRibbonEmitter,
+        ) -> f32;
+        pub fn whiteout_mdx_MdxRibbonEmitter_get_heightBelowTracks(
+            a0: *mut whiteout_MdxRibbonEmitter,
+        ) -> *mut whiteout_MdxTrackF32;
+        pub fn whiteout_mdx_MdxRibbonEmitter_get_lifespan(
+            a0: *mut whiteout_MdxRibbonEmitter,
+        ) -> f32;
+        pub fn whiteout_mdx_MdxRibbonEmitter_get_materialId(
+            a0: *mut whiteout_MdxRibbonEmitter,
+        ) -> u32;
+        pub fn whiteout_mdx_MdxRibbonEmitter_get_node(
+            a0: *mut whiteout_MdxRibbonEmitter,
+        ) -> *mut whiteout_MdxNode;
+        pub fn whiteout_mdx_MdxRibbonEmitter_get_rows(a0: *mut whiteout_MdxRibbonEmitter) -> u32;
+        pub fn whiteout_mdx_MdxRibbonEmitter_get_textureSlot(
+            a0: *mut whiteout_MdxRibbonEmitter,
+        ) -> u32;
+        pub fn whiteout_mdx_MdxRibbonEmitter_get_textureSlotTracks(
+            a0: *mut whiteout_MdxRibbonEmitter,
+        ) -> *mut whiteout_MdxTrackU32;
+        pub fn whiteout_mdx_MdxRibbonEmitter_get_visibilityTracks(
+            a0: *mut whiteout_MdxRibbonEmitter,
+        ) -> *mut whiteout_MdxTrackF32;
+        pub fn whiteout_mdx_MdxRibbonEmitter_set_alpha(a0: *mut whiteout_MdxRibbonEmitter, a1: f32);
+        pub fn whiteout_mdx_MdxRibbonEmitter_set_color(
+            a0: *mut whiteout_MdxRibbonEmitter,
+            a1: *const crate::math::Vector3f,
+        );
+        pub fn whiteout_mdx_MdxRibbonEmitter_set_columns(
+            a0: *mut whiteout_MdxRibbonEmitter,
+            a1: u32,
+        );
+        pub fn whiteout_mdx_MdxRibbonEmitter_set_emissionRate(
+            a0: *mut whiteout_MdxRibbonEmitter,
+            a1: u32,
+        );
+        pub fn whiteout_mdx_MdxRibbonEmitter_set_gravity(
+            a0: *mut whiteout_MdxRibbonEmitter,
+            a1: f32,
+        );
+        pub fn whiteout_mdx_MdxRibbonEmitter_set_heightAbove(
+            a0: *mut whiteout_MdxRibbonEmitter,
+            a1: f32,
+        );
+        pub fn whiteout_mdx_MdxRibbonEmitter_set_heightBelow(
+            a0: *mut whiteout_MdxRibbonEmitter,
+            a1: f32,
+        );
+        pub fn whiteout_mdx_MdxRibbonEmitter_set_lifespan(
+            a0: *mut whiteout_MdxRibbonEmitter,
+            a1: f32,
+        );
+        pub fn whiteout_mdx_MdxRibbonEmitter_set_materialId(
+            a0: *mut whiteout_MdxRibbonEmitter,
+            a1: u32,
+        );
+        pub fn whiteout_mdx_MdxRibbonEmitter_set_rows(a0: *mut whiteout_MdxRibbonEmitter, a1: u32);
+        pub fn whiteout_mdx_MdxRibbonEmitter_set_textureSlot(
+            a0: *mut whiteout_MdxRibbonEmitter,
+            a1: u32,
+        );
+        pub fn whiteout_mdx_MdxSequence_get_extent(
+            a0: *mut whiteout_MdxSequence,
+        ) -> *mut whiteout_MdxExtent;
+        pub fn whiteout_mdx_MdxSequence_get_flags(a0: *mut whiteout_MdxSequence) -> i32;
+        pub fn whiteout_mdx_MdxSequence_get_intervalEnd(a0: *mut whiteout_MdxSequence) -> u32;
+        pub fn whiteout_mdx_MdxSequence_get_intervalStart(a0: *mut whiteout_MdxSequence) -> u32;
+        pub fn whiteout_mdx_MdxSequence_get_moveSpeed(a0: *mut whiteout_MdxSequence) -> f32;
+        pub fn whiteout_mdx_MdxSequence_get_name(a0: *mut whiteout_MdxSequence) -> RawCString;
+        pub fn whiteout_mdx_MdxSequence_get_rarity(a0: *mut whiteout_MdxSequence) -> f32;
+        pub fn whiteout_mdx_MdxSequence_get_syncPoint(a0: *mut whiteout_MdxSequence) -> u32;
+        pub fn whiteout_mdx_MdxSequence_set_flags(a0: *mut whiteout_MdxSequence, a1: i32);
+        pub fn whiteout_mdx_MdxSequence_set_intervalEnd(a0: *mut whiteout_MdxSequence, a1: u32);
+        pub fn whiteout_mdx_MdxSequence_set_intervalStart(a0: *mut whiteout_MdxSequence, a1: u32);
+        pub fn whiteout_mdx_MdxSequence_set_moveSpeed(a0: *mut whiteout_MdxSequence, a1: f32);
+        pub fn whiteout_mdx_MdxSequence_set_name(
+            a0: *mut whiteout_MdxSequence,
+            a1: *const core::ffi::c_char,
+        );
+        pub fn whiteout_mdx_MdxSequence_set_rarity(a0: *mut whiteout_MdxSequence, a1: f32);
+        pub fn whiteout_mdx_MdxSequence_set_syncPoint(a0: *mut whiteout_MdxSequence, a1: u32);
+        pub fn whiteout_mdx_MdxSoundEmitter_get_node(
+            a0: *mut whiteout_MdxSoundEmitter,
+        ) -> *mut whiteout_MdxNode;
+        pub fn whiteout_mdx_MdxSoundEmitter_get_soundTrack(
+            a0: *mut whiteout_MdxSoundEmitter,
+        ) -> *mut whiteout_MdxTrackU32;
+        pub fn whiteout_mdx_MdxSound_get_maximumDistance(a0: *mut whiteout_MdxSound) -> f32;
+        pub fn whiteout_mdx_MdxSound_get_minimumDistance(a0: *mut whiteout_MdxSound) -> f32;
+        pub fn whiteout_mdx_MdxSound_get_soundChannel(a0: *mut whiteout_MdxSound) -> u32;
+        pub fn whiteout_mdx_MdxSound_get_soundFile(a0: *mut whiteout_MdxSound) -> RawCString;
+        pub fn whiteout_mdx_MdxSound_set_maximumDistance(a0: *mut whiteout_MdxSound, a1: f32);
+        pub fn whiteout_mdx_MdxSound_set_minimumDistance(a0: *mut whiteout_MdxSound, a1: f32);
+        pub fn whiteout_mdx_MdxSound_set_soundChannel(a0: *mut whiteout_MdxSound, a1: u32);
+        pub fn whiteout_mdx_MdxSound_set_soundFile(
+            a0: *mut whiteout_MdxSound,
+            a1: *const core::ffi::c_char,
+        );
+        pub fn whiteout_mdx_MdxTextureAnimation_get_rotationTracks(
+            a0: *mut whiteout_MdxTextureAnimation,
+        ) -> *mut whiteout_MdxTrackQuaternion;
+        pub fn whiteout_mdx_MdxTextureAnimation_get_scalingTracks(
+            a0: *mut whiteout_MdxTextureAnimation,
+        ) -> *mut whiteout_MdxTrackVector3f;
+        pub fn whiteout_mdx_MdxTextureAnimation_get_translationTracks(
+            a0: *mut whiteout_MdxTextureAnimation,
+        ) -> *mut whiteout_MdxTrackVector3f;
+        pub fn whiteout_mdx_MdxTexture_get_fileName(a0: *mut whiteout_MdxTexture) -> RawCString;
+        pub fn whiteout_mdx_MdxTexture_get_flags(a0: *mut whiteout_MdxTexture) -> i32;
+        pub fn whiteout_mdx_MdxTexture_get_replaceableId(a0: *mut whiteout_MdxTexture) -> u32;
+        pub fn whiteout_mdx_MdxTexture_set_fileName(
+            a0: *mut whiteout_MdxTexture,
+            a1: *const core::ffi::c_char,
+        );
+        pub fn whiteout_mdx_MdxTexture_set_flags(a0: *mut whiteout_MdxTexture, a1: i32);
+        pub fn whiteout_mdx_MdxTexture_set_replaceableId(a0: *mut whiteout_MdxTexture, a1: u32);
         pub fn whiteout_mdx_MdxTrackF32_assign_keys(
-            self_: *mut whiteout_MdxTrackF32,
-            data: *const f32,
-            count: usize,
+            a0: *mut whiteout_MdxTrackF32,
+            a1: *const f32,
+            a2: usize,
+        );
+        pub fn whiteout_mdx_MdxTrackF32_assign_timestamps(
+            a0: *mut whiteout_MdxTrackF32,
+            a1: *const u32,
+            a2: usize,
+        );
+        pub fn whiteout_mdx_MdxTrackF32_get_globalSequenceId(a0: *mut whiteout_MdxTrackF32) -> u32;
+        pub fn whiteout_mdx_MdxTrackF32_get_interpolationType(a0: *mut whiteout_MdxTrackF32)
+            -> i32;
+        pub fn whiteout_mdx_MdxTrackF32_get_isUsed(a0: *mut whiteout_MdxTrackF32) -> i32;
+        pub fn whiteout_mdx_MdxTrackF32_get_keyCount(a0: *mut whiteout_MdxTrackF32) -> u64;
+        pub fn whiteout_mdx_MdxTrackF32_get_keys_count(a0: *mut whiteout_MdxTrackF32) -> usize;
+        pub fn whiteout_mdx_MdxTrackF32_get_keys_data(a0: *mut whiteout_MdxTrackF32) -> *const f32;
+        pub fn whiteout_mdx_MdxTrackF32_get_timestamps_count(
+            a0: *mut whiteout_MdxTrackF32,
+        ) -> usize;
+        pub fn whiteout_mdx_MdxTrackF32_get_timestamps_data(
+            a0: *mut whiteout_MdxTrackF32,
+        ) -> *const u32;
+        pub fn whiteout_mdx_MdxTrackF32_set_globalSequenceId(
+            a0: *mut whiteout_MdxTrackF32,
+            a1: u32,
+        );
+        pub fn whiteout_mdx_MdxTrackF32_set_interpolationType(
+            a0: *mut whiteout_MdxTrackF32,
+            a1: i32,
+        );
+        pub fn whiteout_mdx_MdxTrackF32_set_isUsed(a0: *mut whiteout_MdxTrackF32, a1: i32);
+        pub fn whiteout_mdx_MdxTrackF32_set_keyCount(a0: *mut whiteout_MdxTrackF32, a1: u64);
+        pub fn whiteout_mdx_MdxTrackQuaternion_assign_keys(
+            a0: *mut whiteout_MdxTrackQuaternion,
+            a1: *const f32,
+            a2: usize,
+        );
+        pub fn whiteout_mdx_MdxTrackQuaternion_assign_timestamps(
+            a0: *mut whiteout_MdxTrackQuaternion,
+            a1: *const u32,
+            a2: usize,
+        );
+        pub fn whiteout_mdx_MdxTrackQuaternion_get_globalSequenceId(
+            a0: *mut whiteout_MdxTrackQuaternion,
+        ) -> u32;
+        pub fn whiteout_mdx_MdxTrackQuaternion_get_interpolationType(
+            a0: *mut whiteout_MdxTrackQuaternion,
+        ) -> i32;
+        pub fn whiteout_mdx_MdxTrackQuaternion_get_isUsed(
+            a0: *mut whiteout_MdxTrackQuaternion,
+        ) -> i32;
+        pub fn whiteout_mdx_MdxTrackQuaternion_get_keyCount(
+            a0: *mut whiteout_MdxTrackQuaternion,
+        ) -> u64;
+        pub fn whiteout_mdx_MdxTrackQuaternion_get_keys_count(
+            a0: *mut whiteout_MdxTrackQuaternion,
+        ) -> usize;
+        pub fn whiteout_mdx_MdxTrackQuaternion_get_keys_data(
+            a0: *mut whiteout_MdxTrackQuaternion,
+        ) -> *const f32;
+        pub fn whiteout_mdx_MdxTrackQuaternion_get_timestamps_count(
+            a0: *mut whiteout_MdxTrackQuaternion,
+        ) -> usize;
+        pub fn whiteout_mdx_MdxTrackQuaternion_get_timestamps_data(
+            a0: *mut whiteout_MdxTrackQuaternion,
+        ) -> *const u32;
+        pub fn whiteout_mdx_MdxTrackQuaternion_set_globalSequenceId(
+            a0: *mut whiteout_MdxTrackQuaternion,
+            a1: u32,
+        );
+        pub fn whiteout_mdx_MdxTrackQuaternion_set_interpolationType(
+            a0: *mut whiteout_MdxTrackQuaternion,
+            a1: i32,
+        );
+        pub fn whiteout_mdx_MdxTrackQuaternion_set_isUsed(
+            a0: *mut whiteout_MdxTrackQuaternion,
+            a1: i32,
+        );
+        pub fn whiteout_mdx_MdxTrackQuaternion_set_keyCount(
+            a0: *mut whiteout_MdxTrackQuaternion,
+            a1: u64,
+        );
+        pub fn whiteout_mdx_MdxTrackU32_assign_keys(
+            a0: *mut whiteout_MdxTrackU32,
+            a1: *const u32,
+            a2: usize,
+        );
+        pub fn whiteout_mdx_MdxTrackU32_assign_timestamps(
+            a0: *mut whiteout_MdxTrackU32,
+            a1: *const u32,
+            a2: usize,
+        );
+        pub fn whiteout_mdx_MdxTrackU32_get_globalSequenceId(a0: *mut whiteout_MdxTrackU32) -> u32;
+        pub fn whiteout_mdx_MdxTrackU32_get_interpolationType(a0: *mut whiteout_MdxTrackU32)
+            -> i32;
+        pub fn whiteout_mdx_MdxTrackU32_get_isUsed(a0: *mut whiteout_MdxTrackU32) -> i32;
+        pub fn whiteout_mdx_MdxTrackU32_get_keyCount(a0: *mut whiteout_MdxTrackU32) -> u64;
+        pub fn whiteout_mdx_MdxTrackU32_get_keys_count(a0: *mut whiteout_MdxTrackU32) -> usize;
+        pub fn whiteout_mdx_MdxTrackU32_get_keys_data(a0: *mut whiteout_MdxTrackU32) -> *const u32;
+        pub fn whiteout_mdx_MdxTrackU32_get_timestamps_count(
+            a0: *mut whiteout_MdxTrackU32,
+        ) -> usize;
+        pub fn whiteout_mdx_MdxTrackU32_get_timestamps_data(
+            a0: *mut whiteout_MdxTrackU32,
+        ) -> *const u32;
+        pub fn whiteout_mdx_MdxTrackU32_set_globalSequenceId(
+            a0: *mut whiteout_MdxTrackU32,
+            a1: u32,
+        );
+        pub fn whiteout_mdx_MdxTrackU32_set_interpolationType(
+            a0: *mut whiteout_MdxTrackU32,
+            a1: i32,
+        );
+        pub fn whiteout_mdx_MdxTrackU32_set_isUsed(a0: *mut whiteout_MdxTrackU32, a1: i32);
+        pub fn whiteout_mdx_MdxTrackU32_set_keyCount(a0: *mut whiteout_MdxTrackU32, a1: u64);
+        pub fn whiteout_mdx_MdxTrackVector3f_assign_keys(
+            a0: *mut whiteout_MdxTrackVector3f,
+            a1: *const f32,
+            a2: usize,
+        );
+        pub fn whiteout_mdx_MdxTrackVector3f_assign_timestamps(
+            a0: *mut whiteout_MdxTrackVector3f,
+            a1: *const u32,
+            a2: usize,
+        );
+        pub fn whiteout_mdx_MdxTrackVector3f_get_globalSequenceId(
+            a0: *mut whiteout_MdxTrackVector3f,
+        ) -> u32;
+        pub fn whiteout_mdx_MdxTrackVector3f_get_interpolationType(
+            a0: *mut whiteout_MdxTrackVector3f,
+        ) -> i32;
+        pub fn whiteout_mdx_MdxTrackVector3f_get_isUsed(a0: *mut whiteout_MdxTrackVector3f) -> i32;
+        pub fn whiteout_mdx_MdxTrackVector3f_get_keyCount(
+            a0: *mut whiteout_MdxTrackVector3f,
+        ) -> u64;
+        pub fn whiteout_mdx_MdxTrackVector3f_get_keys_count(
+            a0: *mut whiteout_MdxTrackVector3f,
+        ) -> usize;
+        pub fn whiteout_mdx_MdxTrackVector3f_get_keys_data(
+            a0: *mut whiteout_MdxTrackVector3f,
+        ) -> *const f32;
+        pub fn whiteout_mdx_MdxTrackVector3f_get_timestamps_count(
+            a0: *mut whiteout_MdxTrackVector3f,
+        ) -> usize;
+        pub fn whiteout_mdx_MdxTrackVector3f_get_timestamps_data(
+            a0: *mut whiteout_MdxTrackVector3f,
+        ) -> *const u32;
+        pub fn whiteout_mdx_MdxTrackVector3f_set_globalSequenceId(
+            a0: *mut whiteout_MdxTrackVector3f,
+            a1: u32,
+        );
+        pub fn whiteout_mdx_MdxTrackVector3f_set_interpolationType(
+            a0: *mut whiteout_MdxTrackVector3f,
+            a1: i32,
+        );
+        pub fn whiteout_mdx_MdxTrackVector3f_set_isUsed(
+            a0: *mut whiteout_MdxTrackVector3f,
+            a1: i32,
+        );
+        pub fn whiteout_mdx_MdxTrackVector3f_set_keyCount(
+            a0: *mut whiteout_MdxTrackVector3f,
+            a1: u64,
         );
     }
 }

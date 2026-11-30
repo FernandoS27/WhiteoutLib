@@ -5,75 +5,136 @@ package whiteout.m3;
 /**
  * Standard material rendering flags (MAT_.flags)
  */
-public enum MaterialFlag {
-    None(0),
+public final class MaterialFlag {
+    public static final MaterialFlag None = new MaterialFlag(0);
     /** Enable vertex color */
-    VertexColor(1),
+    public static final MaterialFlag VertexColor = new MaterialFlag(1);
     /** Enable vertex alpha */
-    VertexAlpha(2),
+    public static final MaterialFlag VertexAlpha = new MaterialFlag(2);
     /** Blend the normal-blend layers by factors 0-3 (v19+) */
-    NormalBlend(4),
+    public static final MaterialFlag NormalBlend = new MaterialFlag(4);
     /** Two-sided rendering */
-    TwoSided(8),
+    public static final MaterialFlag TwoSided = new MaterialFlag(8);
     /** Unlit / unshaded */
-    Unshaded(16),
+    public static final MaterialFlag Unshaded = new MaterialFlag(16);
     /** Does not cast shadows */
-    NoShadowsCast(32),
+    public static final MaterialFlag NoShadowsCast = new MaterialFlag(32);
     /** Excluded from hit testing */
-    NoHitTest(64),
+    public static final MaterialFlag NoHitTest = new MaterialFlag(64);
     /** Does not receive shadows */
-    NoShadowsReceive(128),
+    public static final MaterialFlag NoShadowsReceive = new MaterialFlag(128);
     /** Z-fill pre-pass */
-    DepthPrepass(256),
+    public static final MaterialFlag DepthPrepass = new MaterialFlag(256);
     /** Terrain HDR mode */
-    TerrainHDR(512),
+    public static final MaterialFlag TerrainHDR = new MaterialFlag(512);
     /** Simulate roughness */
-    SimulateRoughness(2048),
+    public static final MaterialFlag SimulateRoughness = new MaterialFlag(2048);
     /** Pixel forward lighting */
-    PixelForwardLighting(4096),
+    public static final MaterialFlag PixelForwardLighting = new MaterialFlag(4096);
     /** Not affected by fog */
-    Unfogged(8192),
+    public static final MaterialFlag Unfogged = new MaterialFlag(8192);
     /** Transparent shadows */
-    TransparentShadows(16384),
+    public static final MaterialFlag TransparentShadows = new MaterialFlag(16384);
     /** Decal lighting mode */
-    DecalLighting(32768),
+    public static final MaterialFlag DecalLighting = new MaterialFlag(32768);
     /** Transparent depth effects */
-    TransparentDepthEffects(65536),
+    public static final MaterialFlag TransparentDepthEffects = new MaterialFlag(65536);
     /** Transparent local lights */
-    TransparentLocalLights(131072),
+    public static final MaterialFlag TransparentLocalLights = new MaterialFlag(131072);
     /** Disable soft blending */
-    DisableSoft(262144),
+    public static final MaterialFlag DisableSoft = new MaterialFlag(262144);
     /** Double Lambert shading */
-    DoubleLambert(524288),
+    public static final MaterialFlag DoubleLambert = new MaterialFlag(524288);
     /** Hair layer sorting */
-    HairLayerSorting(1048576),
+    public static final MaterialFlag HairLayerSorting = new MaterialFlag(1048576);
     /** Accept splat projections */
-    AcceptSplats(2097152),
+    public static final MaterialFlag AcceptSplats = new MaterialFlag(2097152);
     /** Decal low LOD required */
-    DecalLowRequired(4194304),
+    public static final MaterialFlag DecalLowRequired = new MaterialFlag(4194304);
     /** Emissive low LOD required */
-    EmisLowRequired(8388608),
+    public static final MaterialFlag EmisLowRequired = new MaterialFlag(8388608);
     /** Specular low LOD required */
-    SpecLowRequired(16777216),
+    public static final MaterialFlag SpecLowRequired = new MaterialFlag(16777216);
     /** Accept splats only */
-    AcceptSplatsOnly(33554432),
+    public static final MaterialFlag AcceptSplatsOnly = new MaterialFlag(33554432);
     /** Background object */
-    BackgroundObject(67108864),
+    public static final MaterialFlag BackgroundObject = new MaterialFlag(67108864);
     /** Second normal blend, by factors 4-7 (v19+) */
-    NormalBlend2(134217728),
+    public static final MaterialFlag NormalBlend2 = new MaterialFlag(134217728);
     /** Depth prepass low LOD */
-    DepthPrepassLowRequired(268435456),
+    public static final MaterialFlag DepthPrepassLowRequired = new MaterialFlag(268435456);
     /** Disable highlighting */
-    NoHighlighting(536870912),
+    public static final MaterialFlag NoHighlighting = new MaterialFlag(536870912);
     /** Clamp output */
-    ClampOutput(1073741824),
+    public static final MaterialFlag ClampOutput = new MaterialFlag(1073741824);
     /** Geometry visible (v17+) */
-    GeometryVisible(-2147483648);
+    public static final MaterialFlag GeometryVisible = new MaterialFlag(-2147483648);
 
+    private static final MaterialFlag[] NAMED = { None, VertexColor, VertexAlpha, NormalBlend, TwoSided, Unshaded, NoShadowsCast, NoHitTest, NoShadowsReceive, DepthPrepass, TerrainHDR, SimulateRoughness, PixelForwardLighting, Unfogged, TransparentShadows, DecalLighting, TransparentDepthEffects, TransparentLocalLights, DisableSoft, DoubleLambert, HairLayerSorting, AcceptSplats, DecalLowRequired, EmisLowRequired, SpecLowRequired, AcceptSplatsOnly, BackgroundObject, NormalBlend2, DepthPrepassLowRequired, NoHighlighting, ClampOutput, GeometryVisible };
+    private static final String[] NAMES = { "None", "VertexColor", "VertexAlpha", "NormalBlend", "TwoSided", "Unshaded", "NoShadowsCast", "NoHitTest", "NoShadowsReceive", "DepthPrepass", "TerrainHDR", "SimulateRoughness", "PixelForwardLighting", "Unfogged", "TransparentShadows", "DecalLighting", "TransparentDepthEffects", "TransparentLocalLights", "DisableSoft", "DoubleLambert", "HairLayerSorting", "AcceptSplats", "DecalLowRequired", "EmisLowRequired", "SpecLowRequired", "AcceptSplatsOnly", "BackgroundObject", "NormalBlend2", "DepthPrepassLowRequired", "NoHighlighting", "ClampOutput", "GeometryVisible" };
+
+    /** The value as C++ stores it. A word of flags keeps any value. */
     public final int value;
-    MaterialFlag(int v) { this.value = v; }
+
+    private MaterialFlag(int v) { this.value = v; }
+
+    /** The named constant for {@code v}, or a value of its own when no constant names it. */
     public static MaterialFlag fromInt(int v) {
-        for (var e : values()) if (e.value == v) return e;
-        throw new IllegalArgumentException("unknown MaterialFlag: " + v);
+        for (MaterialFlag c : NAMED) if (c.value == v) return c;
+        return new MaterialFlag(v);
+    }
+
+    /** The named constants. */
+    public static java.util.List<MaterialFlag> values() { return java.util.List.of(NAMED); }
+
+    /** The constant's name, or null for a value no constant names. */
+    public String name() {
+        for (int i = 0; i < NAMED.length; ++i) if (NAMED[i].value == value) return NAMES[i];
+        return null;
+    }
+
+    /** Every flag of both. */
+    public MaterialFlag or(MaterialFlag other) { return fromInt(value | other.value); }
+    /** The flags both have. */
+    public MaterialFlag and(MaterialFlag other) { return fromInt(value & other.value); }
+    /** These flags without the ones of {@code other}. */
+    public MaterialFlag andNot(MaterialFlag other) { return fromInt(value & ~other.value); }
+    /** Whether every flag of {@code other} is set. */
+    public boolean contains(MaterialFlag other) { return (value & other.value) == other.value; }
+    /** Whether no flag is set. */
+    public boolean isEmpty() { return value == 0; }
+
+    /** The flags of {@code flags} together. */
+    public static MaterialFlag of(MaterialFlag... flags) {
+        int v = 0;
+        for (MaterialFlag f : flags) v |= f.value;
+        return fromInt(v);
+    }
+
+    /** The named single-bit flags that are set. A bit no constant names stays in
+     *  {@link #value} but is not listed. */
+    public java.util.Set<MaterialFlag> bits() {
+        java.util.Set<MaterialFlag> out = new java.util.LinkedHashSet<>();
+        for (MaterialFlag c : NAMED) {
+            if (c.value != 0 && (c.value & (c.value - 1)) == 0 && (value & c.value) == c.value) out.add(c);
+        }
+        return java.util.Collections.unmodifiableSet(out);
+    }
+
+    @Override
+    public boolean equals(Object o) { return o instanceof MaterialFlag other && other.value == value; }
+
+    @Override
+    public int hashCode() { return Integer.hashCode(value); }
+
+    @Override
+    public String toString() {
+        String n = name();
+        if (n != null) return n;
+        StringBuilder sb = new StringBuilder();
+        int rest = value;
+        for (MaterialFlag c : bits()) { if (sb.length() > 0) sb.append('|'); sb.append(c.name()); rest &= ~c.value; }
+        if (rest != 0) { if (sb.length() > 0) sb.append('|'); sb.append("0x").append(Integer.toHexString(rest)); }
+        return sb.toString();
     }
 }

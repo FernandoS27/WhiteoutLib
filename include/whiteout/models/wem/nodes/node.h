@@ -231,6 +231,7 @@ constexpr bool IsEmitterSystemKind(NodeKind kind) {
  * The inherit bits and the billboard family are MDX's vocabulary, and M3's
  * `BoneFlag` carries the same concepts. Everything else rides in `native`.
  */
+/// @bind flags
 enum class NodeFlags : u32 {
     None = 0,
     Hidden = 0x0001,

@@ -4,7 +4,9 @@
 
 namespace Whiteout.Casc;
 
-/// <summary>Entry returned by enumerate/list operations.</summary>
+/// <summary>
+/// Entry returned by enumerate/list operations.
+/// </summary>
 public sealed record FindEntry(
     byte[] CKey,
     ulong FileSize,

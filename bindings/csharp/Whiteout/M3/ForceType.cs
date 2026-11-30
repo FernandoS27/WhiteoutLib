@@ -4,15 +4,25 @@
 
 namespace Whiteout.M3;
 
-/// <summary>Force-field kind (FOR_), as the SC2 5.0 client applies it</summary>
+/// <summary>
+/// Force-field kind (FOR_), as the SC2 5.0 client applies it
+/// </summary>
 public enum ForceType : int
 {
-    /// <summary>Pushes along the field's own axis</summary>
+    /// <summary>
+    /// Pushes along the field's own axis
+    /// </summary>
     Directional = 0,
-    /// <summary>Pushes away from the centre (toward it when negative)</summary>
+    /// <summary>
+    /// Pushes away from the centre (toward it when negative)
+    /// </summary>
     Radial = 1,
-    /// <summary>Slows what moves through it</summary>
+    /// <summary>
+    /// Slows what moves through it
+    /// </summary>
     Drag = 2,
-    /// <summary>Swirls around the field's axis</summary>
+    /// <summary>
+    /// Swirls around the field's axis
+    /// </summary>
     Vortex = 3,
 }

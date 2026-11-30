@@ -4,19 +4,33 @@
 
 namespace Whiteout.M3;
 
-/// <summary>Physics collision shape type (PHSH)</summary>
+/// <summary>
+/// Physics collision shape type (PHSH)
+/// </summary>
 public enum PhysicsShapeType : int
 {
-    /// <summary>Box (half-extents in shapeDimensions)</summary>
+    /// <summary>
+    /// Box (half-extents in shapeDimensions)
+    /// </summary>
     Box = 0,
-    /// <summary>Sphere (radius in shapeDimensions.x)</summary>
+    /// <summary>
+    /// Sphere (radius in shapeDimensions.x)
+    /// </summary>
     Sphere = 1,
-    /// <summary>Capsule (radius + height)</summary>
+    /// <summary>
+    /// Capsule (radius + height)
+    /// </summary>
     Capsule = 2,
-    /// <summary>Cylinder (radius + height)</summary>
+    /// <summary>
+    /// Cylinder (radius + height)
+    /// </summary>
     Cylinder = 3,
-    /// <summary>Convex hull (vertex/half-edge data)</summary>
+    /// <summary>
+    /// Convex hull (vertex/half-edge data)
+    /// </summary>
     ConvexHull = 4,
-    /// <summary>Triangle mesh (face/edge/normal data)</summary>
+    /// <summary>
+    /// Triangle mesh (face/edge/normal data)
+    /// </summary>
     Mesh = 5,
 }

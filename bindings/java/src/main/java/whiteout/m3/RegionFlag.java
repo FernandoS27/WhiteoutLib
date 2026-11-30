@@ -5,35 +5,82 @@ package whiteout.m3;
 /**
  * Region flags (REGN.flags, v4+)
  */
-public enum RegionFlag {
-    None(0),
+public final class RegionFlag {
+    public static final RegionFlag None = new RegionFlag(0);
     /** Region is hidden */
-    Hidden(1),
+    public static final RegionFlag Hidden = new RegionFlag(1);
     /** Placeholder region */
-    Placeholder(2),
+    public static final RegionFlag Placeholder = new RegionFlag(2);
     /** Cloth-simulated */
-    ClothSimulated(4),
+    public static final RegionFlag ClothSimulated = new RegionFlag(4);
     /** Cloth-influenced */
-    ClothInfluenced(8);
+    public static final RegionFlag ClothInfluenced = new RegionFlag(8);
 
+    private static final RegionFlag[] NAMED = { None, Hidden, Placeholder, ClothSimulated, ClothInfluenced };
+    private static final String[] NAMES = { "None", "Hidden", "Placeholder", "ClothSimulated", "ClothInfluenced" };
+
+    /** The value as C++ stores it. A word of flags keeps any value. */
     public final int value;
-    RegionFlag(int v) { this.value = v; }
+
+    private RegionFlag(int v) { this.value = v; }
+
+    /** The named constant for {@code v}, or a value of its own when no constant names it. */
     public static RegionFlag fromInt(int v) {
-        for (var e : values()) if (e.value == v) return e;
+        for (RegionFlag c : NAMED) if (c.value == v) return c;
+        return new RegionFlag(v);
+    }
+
+    /** The named constants. */
+    public static java.util.List<RegionFlag> values() { return java.util.List.of(NAMED); }
+
+    /** The constant's name, or null for a value no constant names. */
+    public String name() {
+        for (int i = 0; i < NAMED.length; ++i) if (NAMED[i].value == value) return NAMES[i];
         return null;
     }
-    /** Decompose a packed int into its set of RegionFlag bits. */
-    public static java.util.EnumSet<RegionFlag> unpack(int packed) {
-        java.util.EnumSet<RegionFlag> out = java.util.EnumSet.noneOf(RegionFlag.class);
-        for (var e : values()) {
-            if (e.value != 0 && (packed & e.value) == e.value) out.add(e);
-        }
-        return out;
-    }
-    /** OR every flag in {@code flags} together into a packed int. */
-    public static int pack(java.util.Set<RegionFlag> flags) {
+
+    /** Every flag of both. */
+    public RegionFlag or(RegionFlag other) { return fromInt(value | other.value); }
+    /** The flags both have. */
+    public RegionFlag and(RegionFlag other) { return fromInt(value & other.value); }
+    /** These flags without the ones of {@code other}. */
+    public RegionFlag andNot(RegionFlag other) { return fromInt(value & ~other.value); }
+    /** Whether every flag of {@code other} is set. */
+    public boolean contains(RegionFlag other) { return (value & other.value) == other.value; }
+    /** Whether no flag is set. */
+    public boolean isEmpty() { return value == 0; }
+
+    /** The flags of {@code flags} together. */
+    public static RegionFlag of(RegionFlag... flags) {
         int v = 0;
         for (RegionFlag f : flags) v |= f.value;
-        return v;
+        return fromInt(v);
+    }
+
+    /** The named single-bit flags that are set. A bit no constant names stays in
+     *  {@link #value} but is not listed. */
+    public java.util.Set<RegionFlag> bits() {
+        java.util.Set<RegionFlag> out = new java.util.LinkedHashSet<>();
+        for (RegionFlag c : NAMED) {
+            if (c.value != 0 && (c.value & (c.value - 1)) == 0 && (value & c.value) == c.value) out.add(c);
+        }
+        return java.util.Collections.unmodifiableSet(out);
+    }
+
+    @Override
+    public boolean equals(Object o) { return o instanceof RegionFlag other && other.value == value; }
+
+    @Override
+    public int hashCode() { return Integer.hashCode(value); }
+
+    @Override
+    public String toString() {
+        String n = name();
+        if (n != null) return n;
+        StringBuilder sb = new StringBuilder();
+        int rest = value;
+        for (RegionFlag c : bits()) { if (sb.length() > 0) sb.append('|'); sb.append(c.name()); rest &= ~c.value; }
+        if (rest != 0) { if (sb.length() > 0) sb.append('|'); sb.append("0x").append(Integer.toHexString(rest)); }
+        return sb.toString();
     }
 }

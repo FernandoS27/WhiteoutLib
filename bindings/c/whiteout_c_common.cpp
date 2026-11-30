@@ -7,10 +7,25 @@
 
 #include <cstdint>
 #include <string>
+#include <utility>
 #include <vector>
 #include <whiteout/vector_types.h>
 
+namespace whiteout_c {
+// The slot `whiteout_take_reason` reads, one per calling thread. A module's
+// function whose C++ call has an error overload fills it.
+std::string& reason() {
+    static thread_local std::string text;
+    return text;
+}
+} // namespace whiteout_c
+
 extern "C" {
+
+whiteout_CString whiteout_take_reason(void) {
+    auto* owned = new std::string(std::exchange(whiteout_c::reason(), std::string()));
+    return { owned->c_str(), owned->size(), owned };
+}
 
 void whiteout_Bytes_free(whiteout_Bytes buf) {
     if (!buf._owner) return;

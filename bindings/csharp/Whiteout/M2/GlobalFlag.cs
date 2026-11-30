@@ -4,62 +4,119 @@
 
 namespace Whiteout.M2;
 
-/// <summary>The MD20 header's `globalFlags`, named for what WoW 12.1 does with each bit (`M2_FLAGS_RE.md`).</summary>
+/// <summary>
+/// The MD20 header's `globalFlags`, named for what WoW 12.1 does with each bit (`M2_FLAGS_RE.md`).
+/// </summary>
+[System.Flags]
 public enum GlobalFlag : int
 {
     None = 0,
-    /// <summary>Ground alignment, read as the 2-bit value `flags &amp; 3`: 1 pitches the model onto the ground normal, 3 aligns it fully, and 2 alone does nothing.</summary>
+    /// <summary>
+    /// Ground alignment, read as the 2-bit value `flags &amp; 3`: 1 pitches the model onto the ground normal, 3 aligns it fully, and 2 alone does nothing.
+    /// </summary>
     GroundTiltPitch = 1,
-    /// <summary>The high half of the ground-alignment value; see GroundTiltPitch.</summary>
+    /// <summary>
+    /// The high half of the ground-alignment value; see GroundTiltPitch.
+    /// </summary>
     GroundTiltFull = 2,
-    /// <summary>The model does not inherit its attach parent's render state: alpha, diffuse, emissive and model effect. Fade is inherited regardless.</summary>
+    /// <summary>
+    /// The model does not inherit its attach parent's render state: alpha, diffuse, emissive and model effect. Fade is inherited regardless.
+    /// </summary>
     NoParentRenderState = 4,
-    /// <summary>Files of version 271 and below: the header carries `textureCombinerCombos` after its fixed part. The 12.1 client never tests it, so the parser ignores it from version 272 on.</summary>
+    /// <summary>
+    /// Files of version 271 and below: the header carries `textureCombinerCombos` after its fixed part. The 12.1 client never tests it, so the parser ignores it from version 272 on.
+    /// </summary>
     UseTextureCombinerCombos = 8,
-    /// <summary>Transparent batches sort by the model's distance first, as one unit; clear, each batch sorts by its own animated centre.</summary>
+    /// <summary>
+    /// Transparent batches sort by the model's distance first, as one unit; clear, each batch sorts by its own animated centre.
+    /// </summary>
     SortAsOneUnit = 16,
-    /// <summary>The only gate on creating the `.phys` ragdoll or phantom, whether the definition came from PFDC or PFID.</summary>
+    /// <summary>
+    /// The only gate on creating the `.phys` ragdoll or phantom, whether the definition came from PFDC or PFID.
+    /// </summary>
     CreatePhysics = 32,
-    /// <summary>Consecutive compatible batches merge, and the model casts dynamic shadows.</summary>
+    /// <summary>
+    /// Consecutive compatible batches merge, and the model casts dynamic shadows.
+    /// </summary>
     MergeBatchesCastShadows = 128,
-    /// <summary>Emitters of record type 4 are relinked when the model attaches to a parent.</summary>
+    /// <summary>
+    /// Emitters of record type 4 are relinked when the model attaches to a parent.
+    /// </summary>
     ParentLinkedParticles = 256,
-    /// <summary>Files of version 271 and below: the particle record carries the 16-byte multi-texture scroll tail. From 272 on the tail is always there.</summary>
+    /// <summary>
+    /// Files of version 271 and below: the particle record carries the 16-byte multi-texture scroll tail. From 272 on the tail is always there.
+    /// </summary>
     NewParticleRecord = 512,
-    /// <summary>12.1's reading of 0x200, on a character body: its HelmetAnimScaled bones take a per-race scale from `HelmetAnimScaling`.</summary>
+    /// <summary>
+    /// 12.1's reading of 0x200, on a character body: its HelmetAnimScaled bones take a per-race scale from `HelmetAnimScaling`.
+    /// </summary>
     HelmetAnimScaling = 512,
-    /// <summary>No reader in 12.1.</summary>
+    /// <summary>
+    /// No reader in 12.1.
+    /// </summary>
     Unk0x400 = 1024,
-    /// <summary>Texture transforms are driven by bone sequences through textureTransformBoneMap.</summary>
+    /// <summary>
+    /// Texture transforms are driven by bone sequences through textureTransformBoneMap.
+    /// </summary>
     TextureTransformsUsesBoneSequences = 2048,
-    /// <summary>Particles fade where they meet scene depth, over their own size.</summary>
+    /// <summary>
+    /// Particles fade where they meet scene depth, over their own size.
+    /// </summary>
     SoftParticles = 4096,
-    /// <summary>Each skin profile owns a slice of the vertex array starting at its SkinProfile::lodVertexBase; clear, every profile indexes from 0.</summary>
+    /// <summary>
+    /// Each skin profile owns a slice of the vertex array starting at its SkinProfile::lodVertexBase; clear, every profile indexes from 0.
+    /// </summary>
     PerSkinVertexBlocks = 8192,
-    /// <summary>A skinned attachment posed by its parent model: the client rebinds its bones to the parent skeleton by Bone::boneNameCRC.</summary>
+    /// <summary>
+    /// A skinned attachment posed by its parent model: the client rebinds its bones to the parent skeleton by Bone::boneNameCRC.
+    /// </summary>
     ParentSkeletonBound = 16384,
-    /// <summary>Point lights take their attenuation start and end from their tracks; clear, the client uses 1.6666 and 5.2666 times the model scale. (WOW_M2_FLAGS.md reads this as a ribbon bit: the 156-byte record it describes is the light.)</summary>
+    /// <summary>
+    /// Point lights take their attenuation start and end from their tracks; clear, the client uses 1.6666 and 5.2666 times the model scale. (WOW_M2_FLAGS.md reads this as a ribbon bit: the 156-byte record it describes is the light.)
+    /// </summary>
     LightAttenuationTracks = 32768,
-    /// <summary>Ribbons resolve their textureTransformIndex through textureTransformCombos; clear, the index is ignored. (WOW_M2_FLAGS.md reads this as a particle bit: the 176-byte record is the ribbon.)</summary>
+    /// <summary>
+    /// Ribbons resolve their textureTransformIndex through textureTransformCombos; clear, the index is ignored. (WOW_M2_FLAGS.md reads this as a particle bit: the 176-byte record is the ribbon.)
+    /// </summary>
     RibbonTextureTransforms = 131072,
-    /// <summary>In the bone-wind system: the palette entries of every bone but the root carry wind amplitude and phase for a wind vertex-shader permutation.</summary>
+    /// <summary>
+    /// In the bone-wind system: the palette entries of every bone but the root carry wind amplitude and phase for a wind vertex-shader permutation.
+    /// </summary>
     BoneWind = 262144,
-    /// <summary>Sequences and bones come from the SKID `.skel`, not the header.</summary>
+    /// <summary>
+    /// Sequences and bones come from the SKID `.skel`, not the header.
+    /// </summary>
     ExternalSkeleton = 1048576,
-    /// <summary>External `.anim` files are a chunk stream whose AFM2 chunk holds the sequence data; clear, the whole file is sequence data.</summary>
+    /// <summary>
+    /// External `.anim` files are a chunk stream whose AFM2 chunk holds the sequence data; clear, the whole file is sequence data.
+    /// </summary>
     ChunkedAnimAfm2 = 2097152,
-    /// <summary>Sets a texture-creation flag nothing in the 12.1 client reads.</summary>
+    /// <summary>
+    /// Sets a texture-creation flag nothing in the 12.1 client reads.
+    /// </summary>
     NamedTextureRequestInert = 8388608,
-    /// <summary>Ignore the PFID physics file, whatever the model carries.</summary>
+    /// <summary>
+    /// Ignore the PFID physics file, whatever the model carries.
+    /// </summary>
     SuppressPhysicsFile = 16777216,
-    /// <summary>Skip the HiZ occlusion test.</summary>
+    /// <summary>
+    /// Skip the HiZ occlusion test.
+    /// </summary>
     SkipOcclusionQuery = 33554432,
-    /// <summary>Treat the model as visible without querying occlusion.</summary>
+    /// <summary>
+    /// Treat the model as visible without querying occlusion.
+    /// </summary>
     ForceUnoccluded = 67108864,
-    /// <summary>ORs 0x10 into the stencil reference the model's opaque draws write.</summary>
+    /// <summary>
+    /// ORs 0x10 into the stencil reference the model's opaque draws write.
+    /// </summary>
     StencilMark0x10 = 134217728,
-    /// <summary>At the last LDV1 LOD the model draws through the reduced `FlipbookImpostor` model effect.</summary>
+    /// <summary>
+    /// At the last LDV1 LOD the model draws through the reduced `FlipbookImpostor` model effect.
+    /// </summary>
     LastLodReducedEffect = 268435456,
-    /// <summary>The model's projected decals paint on M2 models too, not only on terrain and WMOs.</summary>
+    /// <summary>
+    /// The model's projected decals paint on M2 models too, not only on terrain and WMOs.
+    /// </summary>
     DecalsPaintModels = 536870912,
 }

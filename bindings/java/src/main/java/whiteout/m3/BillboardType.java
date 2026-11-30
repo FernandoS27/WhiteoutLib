@@ -7,26 +7,54 @@ package whiteout.m3;
  * 
  * Recovered from `CBBSolver::ApplyBillboard` (SC2 `0x1027F1F30`). The aim direction points *away* from the eye, so "aims at" below means the named axis lies along it and its negation points back at the camera.
  */
-public enum BillboardType {
+public final class BillboardType {
     /** Turns about world X; local +Y aims along the direction */
-    LockWorldX(0),
+    public static final BillboardType LockWorldX = new BillboardType(0);
     /** Turns about world Y; local +X aims (Y is the locked one) */
-    LockWorldY(1),
+    public static final BillboardType LockWorldY = new BillboardType(1);
     /** Turns about world Z; local +Y aims. The upright poster */
-    LockWorldZ(2),
+    public static final BillboardType LockWorldZ = new BillboardType(2);
     /** Turns about the bone's own world X; local +Z faces the camera */
-    LockBoneX(3),
+    public static final BillboardType LockBoneX = new BillboardType(3);
     /** Parsed and instantiated, never applied */
-    Disabled(4),
+    public static final BillboardType Disabled = new BillboardType(4);
     /** The bone's own world Y becomes local Z; local +Y faces the camera */
-    LockBoneY(5),
+    public static final BillboardType LockBoneY = new BillboardType(5);
     /** Free; local +Y aims, and the camera's up axis sets the roll */
-    Full(6);
+    public static final BillboardType Full = new BillboardType(6);
 
+    private static final BillboardType[] NAMED = { LockWorldX, LockWorldY, LockWorldZ, LockBoneX, Disabled, LockBoneY, Full };
+    private static final String[] NAMES = { "LockWorldX", "LockWorldY", "LockWorldZ", "LockBoneX", "Disabled", "LockBoneY", "Full" };
+
+    /** The value as C++ stores it. An open enum keeps any value. */
     public final int value;
-    BillboardType(int v) { this.value = v; }
+
+    private BillboardType(int v) { this.value = v; }
+
+    /** The named constant for {@code v}, or a value of its own when no constant names it. */
     public static BillboardType fromInt(int v) {
-        for (var e : values()) if (e.value == v) return e;
-        throw new IllegalArgumentException("unknown BillboardType: " + v);
+        for (BillboardType c : NAMED) if (c.value == v) return c;
+        return new BillboardType(v);
+    }
+
+    /** The named constants. */
+    public static java.util.List<BillboardType> values() { return java.util.List.of(NAMED); }
+
+    /** The constant's name, or null for a value no constant names. */
+    public String name() {
+        for (int i = 0; i < NAMED.length; ++i) if (NAMED[i].value == value) return NAMES[i];
+        return null;
+    }
+
+    @Override
+    public boolean equals(Object o) { return o instanceof BillboardType other && other.value == value; }
+
+    @Override
+    public int hashCode() { return Integer.hashCode(value); }
+
+    @Override
+    public String toString() {
+        String n = name();
+        return n != null ? n : "BillboardType(" + value + ")";
     }
 }

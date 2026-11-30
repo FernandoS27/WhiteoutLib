@@ -7,74 +7,121 @@ package whiteout.m2;
  * 
  * The client ORs the file word with a runtime word, so the bits marked runtime below are never meant to come from a file.
  */
-public enum BoneFlag {
-    None(0),
-    IgnoreParentTranslate(1),
-    IgnoreParentScale(2),
-    IgnoreParentRotation(4),
-    /** @name Billboards One switch over `flags & BillboardMask`: exactly one of these, or none. Two or more set give no billboard at all. @{ */
-    SphericalBillboard(8),
-    /** @name Billboards One switch over `flags & BillboardMask`: exactly one of these, or none. Two or more set give no billboard at all. @{ */
-    CylindricalBillboardX(16),
-    /** @name Billboards One switch over `flags & BillboardMask`: exactly one of these, or none. Two or more set give no billboard at all. @{ */
-    CylindricalBillboardY(32),
-    /** @name Billboards One switch over `flags & BillboardMask`: exactly one of these, or none. Two or more set give no billboard at all. @{ */
-    CylindricalBillboardZ(64),
+public final class BoneFlag {
+    public static final BoneFlag None = new BoneFlag(0);
+    public static final BoneFlag IgnoreParentTranslate = new BoneFlag(1);
+    public static final BoneFlag IgnoreParentScale = new BoneFlag(2);
+    public static final BoneFlag IgnoreParentRotation = new BoneFlag(4);
+    /** @name Billboards One switch over `flags &amp; BillboardMask`: exactly one of these, or none. Two or more set give no billboard at all. @{ */
+    public static final BoneFlag SphericalBillboard = new BoneFlag(8);
+    /** @name Billboards One switch over `flags &amp; BillboardMask`: exactly one of these, or none. Two or more set give no billboard at all. @{ */
+    public static final BoneFlag CylindricalBillboardX = new BoneFlag(16);
+    /** @name Billboards One switch over `flags &amp; BillboardMask`: exactly one of these, or none. Two or more set give no billboard at all. @{ */
+    public static final BoneFlag CylindricalBillboardY = new BoneFlag(32);
+    /** @name Billboards One switch over `flags &amp; BillboardMask`: exactly one of these, or none. Two or more set give no billboard at all. @{ */
+    public static final BoneFlag CylindricalBillboardZ = new BoneFlag(64);
     /** Faces the camera position rather than lying flat against the view. */
-    BillboardAimAtCamera(67108864),
+    public static final BoneFlag BillboardAimAtCamera = new BoneFlag(67108864);
     /** @} A procedural matrix is multiplied into the local transform. */
-    ProceduralTransform(128),
+    public static final BoneFlag ProceduralTransform = new BoneFlag(128);
     /** Has animation; with ProceduralTransform clear too, the bone skips animation. */
-    Transformed(512),
+    public static final BoneFlag Transformed = new BoneFlag(512);
     /** Eligible for physics: a live dynamic body on the bone replaces its animation. */
-    Kinematic(1024),
+    public static final BoneFlag Kinematic = new BoneFlag(1024);
     /** Left out of the spawn table of type-4 "spawn on the body" emitters. */
-    NoBodySpawn(2048),
+    public static final BoneFlag NoBodySpawn = new BoneFlag(2048);
     /** The helmet-scaling pass writes its per-race scale into this bone. */
-    HelmetAnimScaled(4096),
+    public static final BoneFlag HelmetAnimScaled = new BoneFlag(4096);
     /** runtime */
-    PrimarySequenceAttached(8192),
+    public static final BoneFlag PrimarySequenceAttached = new BoneFlag(8192);
     /** runtime */
-    SecondarySequenceAttached(16384),
+    public static final BoneFlag SecondarySequenceAttached = new BoneFlag(16384);
     /** @name Bone-LOD tiers Nested: a bone in tier 0 is in tiers 1 and 2 too. LDV1 names the tier each LOD culls, and a culled bone stops animating. @{ */
-    LodTier0(65536),
+    public static final BoneFlag LodTier0 = new BoneFlag(65536);
     /** @name Bone-LOD tiers Nested: a bone in tier 0 is in tiers 1 and 2 too. LDV1 names the tier each LOD culls, and a culled bone stops animating. @{ */
-    LodTier1(131072),
+    public static final BoneFlag LodTier1 = new BoneFlag(131072);
     /** @name Bone-LOD tiers Nested: a bone in tier 0 is in tiers 1 and 2 too. LDV1 names the tier each LOD culls, and a culled bone stops animating. @{ */
-    LodTier2(262144),
+    public static final BoneFlag LodTier2 = new BoneFlag(262144);
     /** @} Dropped once onto the ground below its pivot, on the first frame. */
-    GroundSnap(524288),
+    public static final BoneFlag GroundSnap = new BoneFlag(524288);
     /** runtime: a loaded skin references the bone or a descendant. */
-    SkinnedRuntime(1048576),
+    public static final BoneFlag SkinnedRuntime = new BoneFlag(1048576);
     /** runtime: a PHYT-2 phantom offsets the bone */
-    VegetationPush(2097152),
+    public static final BoneFlag VegetationPush = new BoneFlag(2097152);
     /** runtime: a dynamic body owns the bone */
-    PhysicsDriven(4194304),
+    public static final BoneFlag PhysicsDriven = new BoneFlag(4194304);
     /** runtime: the bone's blend weight is its own, not scaled by its parent's. */
-    AbsoluteBlendWeight(8388608),
+    public static final BoneFlag AbsoluteBlendWeight = new BoneFlag(8388608);
     /** With ProceduralTransform, rotate in model space about the bone's current pivot, discarding the procedural translation. */
-    ProceduralModelSpace(16777216),
+    public static final BoneFlag ProceduralModelSpace = new BoneFlag(16777216);
     /** Animated every frame even when no loaded skin references it. */
-    AlwaysAnimate(33554432);
+    public static final BoneFlag AlwaysAnimate = new BoneFlag(33554432);
 
+    private static final BoneFlag[] NAMED = { None, IgnoreParentTranslate, IgnoreParentScale, IgnoreParentRotation, SphericalBillboard, CylindricalBillboardX, CylindricalBillboardY, CylindricalBillboardZ, BillboardAimAtCamera, ProceduralTransform, Transformed, Kinematic, NoBodySpawn, HelmetAnimScaled, PrimarySequenceAttached, SecondarySequenceAttached, LodTier0, LodTier1, LodTier2, GroundSnap, SkinnedRuntime, VegetationPush, PhysicsDriven, AbsoluteBlendWeight, ProceduralModelSpace, AlwaysAnimate };
+    private static final String[] NAMES = { "None", "IgnoreParentTranslate", "IgnoreParentScale", "IgnoreParentRotation", "SphericalBillboard", "CylindricalBillboardX", "CylindricalBillboardY", "CylindricalBillboardZ", "BillboardAimAtCamera", "ProceduralTransform", "Transformed", "Kinematic", "NoBodySpawn", "HelmetAnimScaled", "PrimarySequenceAttached", "SecondarySequenceAttached", "LodTier0", "LodTier1", "LodTier2", "GroundSnap", "SkinnedRuntime", "VegetationPush", "PhysicsDriven", "AbsoluteBlendWeight", "ProceduralModelSpace", "AlwaysAnimate" };
+
+    /** The value as C++ stores it. A word of flags keeps any value. */
     public final int value;
-    BoneFlag(int v) { this.value = v; }
+
+    private BoneFlag(int v) { this.value = v; }
+
+    /** The named constant for {@code v}, or a value of its own when no constant names it. */
     public static BoneFlag fromInt(int v) {
-        for (var e : values()) if (e.value == v) return e;
+        for (BoneFlag c : NAMED) if (c.value == v) return c;
+        return new BoneFlag(v);
+    }
+
+    /** The named constants. */
+    public static java.util.List<BoneFlag> values() { return java.util.List.of(NAMED); }
+
+    /** The constant's name, or null for a value no constant names. */
+    public String name() {
+        for (int i = 0; i < NAMED.length; ++i) if (NAMED[i].value == value) return NAMES[i];
         return null;
     }
-    /** Decompose a packed int into its set of BoneFlag bits. */
-    public static java.util.EnumSet<BoneFlag> unpack(int packed) {
-        java.util.EnumSet<BoneFlag> out = java.util.EnumSet.noneOf(BoneFlag.class);
-        for (var e : values()) {
-            if (e.value != 0 && (packed & e.value) == e.value) out.add(e);
-        }
-        return out;
-    }
-    /** OR every flag in {@code flags} together into a packed int. */
-    public static int pack(java.util.Set<BoneFlag> flags) {
+
+    /** Every flag of both. */
+    public BoneFlag or(BoneFlag other) { return fromInt(value | other.value); }
+    /** The flags both have. */
+    public BoneFlag and(BoneFlag other) { return fromInt(value & other.value); }
+    /** These flags without the ones of {@code other}. */
+    public BoneFlag andNot(BoneFlag other) { return fromInt(value & ~other.value); }
+    /** Whether every flag of {@code other} is set. */
+    public boolean contains(BoneFlag other) { return (value & other.value) == other.value; }
+    /** Whether no flag is set. */
+    public boolean isEmpty() { return value == 0; }
+
+    /** The flags of {@code flags} together. */
+    public static BoneFlag of(BoneFlag... flags) {
         int v = 0;
         for (BoneFlag f : flags) v |= f.value;
-        return v;
+        return fromInt(v);
+    }
+
+    /** The named single-bit flags that are set. A bit no constant names stays in
+     *  {@link #value} but is not listed. */
+    public java.util.Set<BoneFlag> bits() {
+        java.util.Set<BoneFlag> out = new java.util.LinkedHashSet<>();
+        for (BoneFlag c : NAMED) {
+            if (c.value != 0 && (c.value & (c.value - 1)) == 0 && (value & c.value) == c.value) out.add(c);
+        }
+        return java.util.Collections.unmodifiableSet(out);
+    }
+
+    @Override
+    public boolean equals(Object o) { return o instanceof BoneFlag other && other.value == value; }
+
+    @Override
+    public int hashCode() { return Integer.hashCode(value); }
+
+    @Override
+    public String toString() {
+        String n = name();
+        if (n != null) return n;
+        StringBuilder sb = new StringBuilder();
+        int rest = value;
+        for (BoneFlag c : bits()) { if (sb.length() > 0) sb.append('|'); sb.append(c.name()); rest &= ~c.value; }
+        if (rest != 0) { if (sb.length() > 0) sb.append('|'); sb.append("0x").append(Integer.toHexString(rest)); }
+        return sb.toString();
     }
 }

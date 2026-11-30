@@ -4,15 +4,27 @@
 
 namespace Whiteout.Textures;
 
-/// <summary>Individual colour / data channel within a pixel.</summary>
+/// <summary>
+/// Individual colour / data channel within a pixel.
+///
+/// The numeric value matches the zero-based channel index used by every uncompressed PixelFormat (R=0, G=1, B=2, A=3).
+/// </summary>
 public enum Channel : int
 {
-    /// <summary>Red   (or single-channel value for R* formats).</summary>
+    /// <summary>
+    /// Red   (or single-channel value for R* formats).
+    /// </summary>
     R = 0,
-    /// <summary>Green (or second channel for RG* formats).</summary>
+    /// <summary>
+    /// Green (or second channel for RG* formats).
+    /// </summary>
     G = 1,
-    /// <summary>Blue  (RGBA* formats only).</summary>
+    /// <summary>
+    /// Blue  (RGBA* formats only).
+    /// </summary>
     B = 2,
-    /// <summary>Alpha (RGBA* formats only).</summary>
+    /// <summary>
+    /// Alpha (RGBA* formats only).
+    /// </summary>
     A = 3,
 }

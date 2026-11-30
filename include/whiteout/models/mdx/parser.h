@@ -47,6 +47,7 @@ using common::BinaryReader;
 /**
  * @brief Source format selector for buffer-based parsing.
  */
+/// @bind closed
 enum class MDLXFormat {
     MDX, ///< Binary MDX format
     MDL  ///< Text MDL format
@@ -66,7 +67,7 @@ public:
     /**
      * @brief Version handling mode
      */
-    /// @bind js_name=MdxUpgradeMode
+    /// @bind js_name=MdxUpgradeMode, closed
     enum class UpgradeMode {
         UpgradeOldVersions, ///< Automatically upgrade older versions to latest format
         PreserveOriginal    ///< Keep original version and structure as-is
@@ -89,8 +90,8 @@ public:
      *
      * @param filePath Path to the MDX/MDL file
      * @return Parsed MDX file data
-     * @throws std::runtime_error If file cannot be opened or parsing fails in strict mode
      */
+    /// @bind fails=parse_failed
     Model parse(const std::string& filePath);
 
     /**
@@ -98,7 +99,6 @@ public:
      * @param buffer Memory buffer containing MDX/MDL data
      * @param format Source format (MDX binary or MDL text)
      * @return Parsed MDX file data
-     * @throws std::runtime_error If parsing fails in strict mode
      */
     Model parse(std::span<const u8> buffer, MDLXFormat format = MDLXFormat::MDX);
 
@@ -107,6 +107,13 @@ public:
      * @return True if there were warnings or recoverable errors
      */
     bool hasIssues() const;
+
+    /**
+     * @brief Whether the last parse produced no usable model: the file could
+     *        not be opened, or is not MDX. Issues alone are warnings; this is
+     *        the failure.
+     */
+    bool lastParseFailed() const;
 
     /**
      * @brief Get list of issues encountered during parsing

@@ -5,22 +5,50 @@ package whiteout.textures;
 /**
  * Dimensionality / topology of a texture resource.
  */
-public enum TextureType {
+public final class TextureType {
     /** Standard 2D image (1 layer). */
-    Texture2D(0),
-    /** Volume texture (depth > 1, depth halves each mip). */
-    Texture3D(1),
+    public static final TextureType Texture2D = new TextureType(0);
+    /** Volume texture (depth &gt; 1, depth halves each mip). */
+    public static final TextureType Texture3D = new TextureType(1);
     /** Cube map (6 square layers, one per face). */
-    TextureCube(2),
+    public static final TextureType TextureCube = new TextureType(2);
     /** Array of 2D images (arraySize layers). */
-    Texture2DArray(3),
+    public static final TextureType Texture2DArray = new TextureType(3);
     /** Array of cube maps (6 × arraySize layers). */
-    TextureCubeArray(4);
+    public static final TextureType TextureCubeArray = new TextureType(4);
 
+    private static final TextureType[] NAMED = { Texture2D, Texture3D, TextureCube, Texture2DArray, TextureCubeArray };
+    private static final String[] NAMES = { "Texture2D", "Texture3D", "TextureCube", "Texture2DArray", "TextureCubeArray" };
+
+    /** The value as C++ stores it. An open enum keeps any value. */
     public final int value;
-    TextureType(int v) { this.value = v; }
+
+    private TextureType(int v) { this.value = v; }
+
+    /** The named constant for {@code v}, or a value of its own when no constant names it. */
     public static TextureType fromInt(int v) {
-        for (var e : values()) if (e.value == v) return e;
-        throw new IllegalArgumentException("unknown TextureType: " + v);
+        for (TextureType c : NAMED) if (c.value == v) return c;
+        return new TextureType(v);
+    }
+
+    /** The named constants. */
+    public static java.util.List<TextureType> values() { return java.util.List.of(NAMED); }
+
+    /** The constant's name, or null for a value no constant names. */
+    public String name() {
+        for (int i = 0; i < NAMED.length; ++i) if (NAMED[i].value == value) return NAMES[i];
+        return null;
+    }
+
+    @Override
+    public boolean equals(Object o) { return o instanceof TextureType other && other.value == value; }
+
+    @Override
+    public int hashCode() { return Integer.hashCode(value); }
+
+    @Override
+    public String toString() {
+        String n = name();
+        return n != null ? n : "TextureType(" + value + ")";
     }
 }

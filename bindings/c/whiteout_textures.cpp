@@ -1163,16 +1163,16 @@ void whiteout_textures_GifWriter_delete(whiteout_GifWriter* self) {
     delete reinterpret_cast<whiteout::textures::gif::Writer*>(self);
 }
 
-void whiteout_textures_GifWriter_write(whiteout_GifWriter* self, const char* filePath, const struct whiteout_Texture* const* frames, size_t frames_size) {
-    reinterpret_cast<whiteout::textures::gif::Writer*>(self)->write(std::string(filePath ? filePath : ""), ([&]{ std::vector<whiteout::textures::Texture> __v; __v.reserve(frames_size); for (size_t __i = 0; __i < frames_size; ++__i) __v.emplace_back(*reinterpret_cast<const whiteout::textures::Texture*>(frames[__i])); return __v; })());
+int32_t whiteout_textures_GifWriter_write(whiteout_GifWriter* self, const char* filePath, const struct whiteout_Texture* const* frames, size_t frames_size) {
+    return reinterpret_cast<whiteout::textures::gif::Writer*>(self)->write(std::string(filePath ? filePath : ""), ([&]{ std::vector<whiteout::textures::Texture> __v; __v.reserve(frames_size); for (size_t __i = 0; __i < frames_size; ++__i) __v.emplace_back(*reinterpret_cast<const whiteout::textures::Texture*>(frames[__i])); return __v; })());
 }
 
 whiteout_Bytes whiteout_textures_GifWriter_write_frames(whiteout_GifWriter* self, const struct whiteout_Texture* const* frames, size_t frames_size) {
     return wrapBytes(reinterpret_cast<whiteout::textures::gif::Writer*>(self)->write(([&]{ std::vector<whiteout::textures::Texture> __v; __v.reserve(frames_size); for (size_t __i = 0; __i < frames_size; ++__i) __v.emplace_back(*reinterpret_cast<const whiteout::textures::Texture*>(frames[__i])); return __v; })()));
 }
 
-void whiteout_textures_GifWriter_write_filePath_frames_opts(whiteout_GifWriter* self, const char* filePath, const struct whiteout_Texture* const* frames, size_t frames_size, struct whiteout_GifSaveOptions* opts) {
-    reinterpret_cast<whiteout::textures::gif::Writer*>(self)->write(std::string(filePath ? filePath : ""), ([&]{ std::vector<whiteout::textures::Texture> __v; __v.reserve(frames_size); for (size_t __i = 0; __i < frames_size; ++__i) __v.emplace_back(*reinterpret_cast<const whiteout::textures::Texture*>(frames[__i])); return __v; })(), *reinterpret_cast<const whiteout::textures::gif::SaveOptions*>(opts));
+int32_t whiteout_textures_GifWriter_write_filePath_frames_opts(whiteout_GifWriter* self, const char* filePath, const struct whiteout_Texture* const* frames, size_t frames_size, struct whiteout_GifSaveOptions* opts) {
+    return reinterpret_cast<whiteout::textures::gif::Writer*>(self)->write(std::string(filePath ? filePath : ""), ([&]{ std::vector<whiteout::textures::Texture> __v; __v.reserve(frames_size); for (size_t __i = 0; __i < frames_size; ++__i) __v.emplace_back(*reinterpret_cast<const whiteout::textures::Texture*>(frames[__i])); return __v; })(), *reinterpret_cast<const whiteout::textures::gif::SaveOptions*>(opts));
 }
 
 whiteout_Bytes whiteout_textures_GifWriter_write_frames_opts(whiteout_GifWriter* self, const struct whiteout_Texture* const* frames, size_t frames_size, struct whiteout_GifSaveOptions* opts) {

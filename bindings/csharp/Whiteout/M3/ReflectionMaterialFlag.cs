@@ -4,18 +4,31 @@
 
 namespace Whiteout.M3;
 
-/// <summary>Reflection material flags (REF_.flags, v2+)</summary>
+/// <summary>
+/// Reflection material flags (REF_.flags, v2+)
+/// </summary>
+[System.Flags]
 public enum ReflectionMaterialFlag : int
 {
     None = 0,
-    /// <summary>Bend the mirror image by the normal map</summary>
+    /// <summary>
+    /// Bend the mirror image by the normal map
+    /// </summary>
     UseDisplacement = 1,
-    /// <summary>Scale the strength by the strength map's alpha</summary>
+    /// <summary>
+    /// Scale the strength by the strength map's alpha
+    /// </summary>
     UseStrengthMap = 2,
-    /// <summary>Render in transparent pass</summary>
+    /// <summary>
+    /// Render in transparent pass
+    /// </summary>
     RenderInTransparentPass = 4,
-    /// <summary>Blur the mirror image with distance</summary>
+    /// <summary>
+    /// Blur the mirror image with distance
+    /// </summary>
     Blurring = 8,
-    /// <summary>Limit the blur by the blur mask's alpha</summary>
+    /// <summary>
+    /// Limit the blur by the blur mask's alpha
+    /// </summary>
     UseBlurMask = 16,
 }

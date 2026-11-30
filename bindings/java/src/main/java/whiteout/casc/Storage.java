@@ -19,7 +19,7 @@ import whiteout.casc.internal.Native;
  * 
  * Uses the PImpl (Pointer to Implementation) idiom to hide internals.
  * 
- * @see StorageWritable for write + persist operations.
+ * See StorageWritable for write + persist operations.
  *
  * <p><b>Lifecycle.</b> Instances hold a handle to a native
  * Storage allocation. Always release them with
@@ -42,27 +42,48 @@ public final class Storage implements AutoCloseable {
     final MemorySegment handle;
     final boolean owned;
 
+    final java.util.List<Object> retained = new java.util.ArrayList<>(1);
+
     Storage(MemorySegment seg, boolean owned) {
         this.handle = (seg == null || seg.equals(MemorySegment.NULL))
             ? seg : seg.reinterpret(BYTES);
         this.owned = owned;
     }
 
+    private boolean closed;
+
+    /** The native object; {@link IllegalStateException} once closed. */
+    MemorySegment live() {
+        if (closed) throw new IllegalStateException(getClass().getSimpleName() + " is closed");
+        return handle;
+    }
+
     @Override
-    public void close() {
-        if (!owned) return;
+    public synchronized void close() {
+        if (!owned || closed) return;
+        closed = true;
         if (handle != null && !handle.equals(MemorySegment.NULL)) {
             NativeCommon.invokeNative(Native.whiteout_casc_CascStorage_delete, handle);
         }
     }
 
     /**
-     * Open an existing local CASC storage. @param path Path to the game's top-level directory (containing .build.info) or its Data subdirectory. @param pool Optional WorkerPool for parallel I/O (non-owning). @return A valid Storage, or std::nullopt on failure.
-     *
-     * @param path String input.
-     * @param pool WorkerPool input.
+     * {@code Storage::open}; throws
+     * {@link whiteout.common.WhiteoutException} when it fails.
      */
-    public static java.util.Optional<Storage> open(String path, whiteout.interfaces.WorkerPool pool) {
+    public static Storage open(String path, whiteout.interfaces.WorkerPool pool) {
+        var __result = open__raw(path, pool);
+        return __result.orElseThrow(() -> whiteout.common.WhiteoutException.failure(whiteout.common.WhiteoutException.Kind.OPEN, "CascStorage.open", whiteout.common.internal.NativeCommon.takeReason(), null));
+    }
+
+    /**
+     * Open an existing local CASC storage.
+     * 
+     * @param path Path to the game's top-level directory (containing .build.info) or its Data subdirectory.
+     * @param pool Optional WorkerPool for parallel I/O (non-owning).
+     * @return A valid Storage, or null on failure.
+     */
+    private static java.util.Optional<Storage> open__raw(String path, whiteout.interfaces.WorkerPool pool) {
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment path_seg = path == null
                 ? MemorySegment.NULL
@@ -74,22 +95,37 @@ public final class Storage implements AutoCloseable {
             try {
                 MemorySegment __h = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_casc_CascStorage_open, path_seg, __pool_seg);
                 if (__h == null || __h.equals(MemorySegment.NULL)) return java.util.Optional.empty();
-                return java.util.Optional.of(new Storage(__h, true));
+                Storage __r = new Storage(__h, true);
+                if (pool != null) __r.retained.add(pool);
+                return java.util.Optional.of(__r);
             } finally {
                 java.lang.ref.Reference.reachabilityFence(pool);
             }
         }
     }
 
+    /** As {@link #open}, with a {@link java.nio.file.Path}. */
+    public static Storage open(java.nio.file.Path path, whiteout.interfaces.WorkerPool pool) {
+        return open(path.toString(), pool);
+    }
+
     /**
-     * @overload Open with locale mask.
+     * {@code Storage::open}; throws
+     * {@link whiteout.common.WhiteoutException} when it fails.
+     */
+    public static Storage open(String path, int localeMask, whiteout.interfaces.WorkerPool pool) {
+        var __result = open__raw(path, localeMask, pool);
+        return __result.orElseThrow(() -> whiteout.common.WhiteoutException.failure(whiteout.common.WhiteoutException.Kind.OPEN, "CascStorage.open", null, null));
+    }
+
+    /**
      *
      * @param path String input.
      * @param localeMask int input.
      * @param pool WorkerPool input.
      * @return a fresh java.util.Optional<Storage> owning a native allocation.
      */
-    public static java.util.Optional<Storage> open(String path, int localeMask, whiteout.interfaces.WorkerPool pool) {
+    private static java.util.Optional<Storage> open__raw(String path, int localeMask, whiteout.interfaces.WorkerPool pool) {
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment path_seg = path == null
                 ? MemorySegment.NULL
@@ -101,22 +137,38 @@ public final class Storage implements AutoCloseable {
             try {
                 MemorySegment __h = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_casc_CascStorage_open_path_localeMask_pool, path_seg, localeMask, __pool_seg);
                 if (__h == null || __h.equals(MemorySegment.NULL)) return java.util.Optional.empty();
-                return java.util.Optional.of(new Storage(__h, true));
+                Storage __r = new Storage(__h, true);
+                if (pool != null) __r.retained.add(pool);
+                return java.util.Optional.of(__r);
             } finally {
                 java.lang.ref.Reference.reachabilityFence(pool);
             }
         }
     }
 
+    /** As {@link #open}, with a {@link java.nio.file.Path}. */
+    public static Storage open(java.nio.file.Path path, int localeMask, whiteout.interfaces.WorkerPool pool) {
+        return open(path.toString(), localeMask, pool);
+    }
+
     /**
-     * @overload Open a specific product from a multi-product `.build.info`. @param product Product code selecting the build, e.g. "w3" (Warcraft III retail) vs "w3t" (its PTR). Matched case-insensitively against the active builds; empty selects the first active build. See OpenOptions::product. Open fails if the product has no active build.
+     * {@code Storage::open}; throws
+     * {@link whiteout.common.WhiteoutException} when it fails.
+     */
+    public static Storage open(String path, String product, whiteout.interfaces.WorkerPool pool) {
+        var __result = open__raw(path, product, pool);
+        return __result.orElseThrow(() -> whiteout.common.WhiteoutException.failure(whiteout.common.WhiteoutException.Kind.OPEN, "CascStorage.open", null, null));
+    }
+
+    /**
+     * 
+     * @param product Product code selecting the build, e.g. "w3" (Warcraft III retail) vs "w3t" (its PTR). Matched case-insensitively against the active builds; empty selects the first active build. See OpenOptions::product. Open fails if the product has no active build.
      *
      * @param path String input.
-     * @param product String input.
      * @param pool WorkerPool input.
      * @return a fresh java.util.Optional<Storage> owning a native allocation.
      */
-    public static java.util.Optional<Storage> open(String path, String product, whiteout.interfaces.WorkerPool pool) {
+    private static java.util.Optional<Storage> open__raw(String path, String product, whiteout.interfaces.WorkerPool pool) {
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment path_seg = path == null
                 ? MemorySegment.NULL
@@ -131,39 +183,50 @@ public final class Storage implements AutoCloseable {
             try {
                 MemorySegment __h = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_casc_CascStorage_open_path_product_pool, path_seg, product_seg, __pool_seg);
                 if (__h == null || __h.equals(MemorySegment.NULL)) return java.util.Optional.empty();
-                return java.util.Optional.of(new Storage(__h, true));
+                Storage __r = new Storage(__h, true);
+                if (pool != null) __r.retained.add(pool);
+                return java.util.Optional.of(__r);
             } finally {
                 java.lang.ref.Reference.reachabilityFence(pool);
             }
         }
     }
 
+    /** As {@link #open}, with a {@link java.nio.file.Path}. */
+    public static Storage open(java.nio.file.Path path, String product, whiteout.interfaces.WorkerPool pool) {
+        return open(path.toString(), product, pool);
+    }
+
     /**
+     * 
      * @return True if this storage reads from local disk.
      */
     public boolean isLocal() {
-        return ((int) NativeCommon.invokeNative(Native.whiteout_casc_CascStorage_isLocal, handle)) != 0;
+        return ((int) NativeCommon.invokeNative(Native.whiteout_casc_CascStorage_isLocal, live())) != 0;
     }
 
     /**
+     * 
      * @return True if this storage reads from CDN.
      */
     public boolean isOnline() {
-        return ((int) NativeCommon.invokeNative(Native.whiteout_casc_CascStorage_isOnline, handle)) != 0;
+        return ((int) NativeCommon.invokeNative(Native.whiteout_casc_CascStorage_isOnline, live())) != 0;
     }
 
     /**
+     * 
      * @return True if this storage has a write overlay (StorageWritable).
      */
     public boolean isWritable() {
-        return ((int) NativeCommon.invokeNative(Native.whiteout_casc_CascStorage_isWritable, handle)) != 0;
+        return ((int) NativeCommon.invokeNative(Native.whiteout_casc_CascStorage_isWritable, live())) != 0;
     }
 
     /**
+     * 
      * @return The root manifest format, or RootFormat::Unknown.
      */
     public RootFormat rootFormat() {
-        return RootFormat.fromInt((int) NativeCommon.invokeNative(Native.whiteout_casc_CascStorage_rootFormat, handle));
+        return RootFormat.fromInt((int) NativeCommon.invokeNative(Native.whiteout_casc_CascStorage_rootFormat, live()));
     }
 
     /**
@@ -176,93 +239,110 @@ public final class Storage implements AutoCloseable {
      * @return 0 when the storage has no root, or the root cannot say.
      */
     public long entryCount() {
-        return (long) NativeCommon.invokeNative(Native.whiteout_casc_CascStorage_entryCount, handle);
+        return (long) NativeCommon.invokeNative(Native.whiteout_casc_CascStorage_entryCount, live());
     }
 
     /**
-     * @return File contents, or std::nullopt if the path is not found.
+     * 
+     * @return File contents, or null if the path is not found.
      *
      * @param cascPath String input.
      */
-    public byte[] readFile(String cascPath) {
+    public java.util.Optional<byte[]> readFile(String cascPath) {
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment cascPath_seg = cascPath == null
                 ? MemorySegment.NULL
                 : arena.allocateFrom(cascPath, StandardCharsets.UTF_8);
-            MemorySegment __struct = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_casc_CascStorage_readFile, arena, handle, cascPath_seg);
+            MemorySegment __struct = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_casc_CascStorage_readFile, arena, live(), cascPath_seg);
+            MemorySegment __owner = __struct.get(ValueLayout.ADDRESS, 2 * ValueLayout.ADDRESS.byteSize());
+            if (__owner == null || __owner.equals(MemorySegment.NULL)) return java.util.Optional.empty();
             MemorySegment __data = __struct.get(ValueLayout.ADDRESS, 0);
             long __size = __struct.get(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS.byteSize());
-            if (__data == null || __data.equals(MemorySegment.NULL)) return new byte[0];
-            byte[] __out = __data.reinterpret(__size).toArray(ValueLayout.JAVA_BYTE);
+            byte[] __out = (__data == null || __data.equals(MemorySegment.NULL))
+                ? new byte[0] : __data.reinterpret(__size).toArray(ValueLayout.JAVA_BYTE);
             NativeCommon.invokeNative(Native.whiteout_Bytes_free, __struct);
-            return __out;
+            return java.util.Optional.of(__out);
         }
     }
 
+    /** As {@link #readFile}, with a {@link java.nio.file.Path}. */
+    public java.util.Optional<byte[]> readFile(java.nio.file.Path cascPath) {
+        return readFile(cascPath.toString());
+    }
+
     /**
-     * @overload Read a file by path with locale and open flags.
      *
      * @param cascPath String input.
      * @param localeFlags int input.
      * @param openFlags int input.
-     * @return a fresh byte[] copied out of native memory.
+     * @return a fresh java.util.Optional<byte[]> owning a native allocation.
      */
-    public byte[] readFile(String cascPath, int localeFlags, int openFlags) {
+    public java.util.Optional<byte[]> readFile(String cascPath, int localeFlags, int openFlags) {
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment cascPath_seg = cascPath == null
                 ? MemorySegment.NULL
                 : arena.allocateFrom(cascPath, StandardCharsets.UTF_8);
-            MemorySegment __struct = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_casc_CascStorage_readFile_cascPath_localeFlags_openFlags, arena, handle, cascPath_seg, localeFlags, openFlags);
+            MemorySegment __struct = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_casc_CascStorage_readFile_cascPath_localeFlags_openFlags, arena, live(), cascPath_seg, localeFlags, openFlags);
+            MemorySegment __owner = __struct.get(ValueLayout.ADDRESS, 2 * ValueLayout.ADDRESS.byteSize());
+            if (__owner == null || __owner.equals(MemorySegment.NULL)) return java.util.Optional.empty();
             MemorySegment __data = __struct.get(ValueLayout.ADDRESS, 0);
             long __size = __struct.get(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS.byteSize());
-            if (__data == null || __data.equals(MemorySegment.NULL)) return new byte[0];
-            byte[] __out = __data.reinterpret(__size).toArray(ValueLayout.JAVA_BYTE);
+            byte[] __out = (__data == null || __data.equals(MemorySegment.NULL))
+                ? new byte[0] : __data.reinterpret(__size).toArray(ValueLayout.JAVA_BYTE);
             NativeCommon.invokeNative(Native.whiteout_Bytes_free, __struct);
-            return __out;
+            return java.util.Optional.of(__out);
         }
     }
 
+    /** As {@link #readFile}, with a {@link java.nio.file.Path}. */
+    public java.util.Optional<byte[]> readFile(java.nio.file.Path cascPath, int localeFlags, int openFlags) {
+        return readFile(cascPath.toString(), localeFlags, openFlags);
+    }
+
     /**
-     * @overload Read a file by WoW-style FileDataId.
      *
      * @param fileId int input.
      * @param hint FileIdHint input.
-     * @return a fresh byte[] copied out of native memory.
+     * @return a fresh java.util.Optional<byte[]> owning a native allocation.
      */
-    public byte[] readFile(int fileId, FileIdHint hint) {
+    public java.util.Optional<byte[]> readFile(int fileId, FileIdHint hint) {
         try (Arena arena = Arena.ofConfined()) {
-            MemorySegment __struct = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_casc_CascStorage_readFile_fileId_hint, arena, handle, fileId, hint.value);
+            MemorySegment __struct = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_casc_CascStorage_readFile_fileId_hint, arena, live(), fileId, hint.value);
+            MemorySegment __owner = __struct.get(ValueLayout.ADDRESS, 2 * ValueLayout.ADDRESS.byteSize());
+            if (__owner == null || __owner.equals(MemorySegment.NULL)) return java.util.Optional.empty();
             MemorySegment __data = __struct.get(ValueLayout.ADDRESS, 0);
             long __size = __struct.get(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS.byteSize());
-            if (__data == null || __data.equals(MemorySegment.NULL)) return new byte[0];
-            byte[] __out = __data.reinterpret(__size).toArray(ValueLayout.JAVA_BYTE);
+            byte[] __out = (__data == null || __data.equals(MemorySegment.NULL))
+                ? new byte[0] : __data.reinterpret(__size).toArray(ValueLayout.JAVA_BYTE);
             NativeCommon.invokeNative(Native.whiteout_Bytes_free, __struct);
-            return __out;
+            return java.util.Optional.of(__out);
         }
     }
 
     /**
-     * @overload Read a file by FileDataId with locale and open flags.
      *
      * @param fileId int input.
      * @param localeFlags int input.
      * @param openFlags int input.
      * @param hint FileIdHint input.
-     * @return a fresh byte[] copied out of native memory.
+     * @return a fresh java.util.Optional<byte[]> owning a native allocation.
      */
-    public byte[] readFile(int fileId, int localeFlags, int openFlags, FileIdHint hint) {
+    public java.util.Optional<byte[]> readFile(int fileId, int localeFlags, int openFlags, FileIdHint hint) {
         try (Arena arena = Arena.ofConfined()) {
-            MemorySegment __struct = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_casc_CascStorage_readFile_fileId_localeFlags_openFlags_hint, arena, handle, fileId, localeFlags, openFlags, hint.value);
+            MemorySegment __struct = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_casc_CascStorage_readFile_fileId_localeFlags_openFlags_hint, arena, live(), fileId, localeFlags, openFlags, hint.value);
+            MemorySegment __owner = __struct.get(ValueLayout.ADDRESS, 2 * ValueLayout.ADDRESS.byteSize());
+            if (__owner == null || __owner.equals(MemorySegment.NULL)) return java.util.Optional.empty();
             MemorySegment __data = __struct.get(ValueLayout.ADDRESS, 0);
             long __size = __struct.get(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS.byteSize());
-            if (__data == null || __data.equals(MemorySegment.NULL)) return new byte[0];
-            byte[] __out = __data.reinterpret(__size).toArray(ValueLayout.JAVA_BYTE);
+            byte[] __out = (__data == null || __data.equals(MemorySegment.NULL))
+                ? new byte[0] : __data.reinterpret(__size).toArray(ValueLayout.JAVA_BYTE);
             NativeCommon.invokeNative(Native.whiteout_Bytes_free, __struct);
-            return __out;
+            return java.util.Optional.of(__out);
         }
     }
 
     /**
+     * 
      * @return True if the path resolves to a known file.
      *
      * @param cascPath String input.
@@ -272,23 +352,28 @@ public final class Storage implements AutoCloseable {
             MemorySegment cascPath_seg = cascPath == null
                 ? MemorySegment.NULL
                 : arena.allocateFrom(cascPath, StandardCharsets.UTF_8);
-            return ((int) NativeCommon.invokeNative(Native.whiteout_casc_CascStorage_fileExists, handle, cascPath_seg)) != 0;
+            return ((int) NativeCommon.invokeNative(Native.whiteout_casc_CascStorage_fileExists, live(), cascPath_seg)) != 0;
         }
     }
 
+    /** As {@link #fileExists}, with a {@link java.nio.file.Path}. */
+    public boolean fileExists(java.nio.file.Path cascPath) {
+        return fileExists(cascPath.toString());
+    }
+
     /**
-     * @overload Check existence by FileDataId.
      *
      * @param fileId int input.
      * @param hint FileIdHint input.
      * @return boolean result.
      */
     public boolean fileExists(int fileId, FileIdHint hint) {
-        return ((int) NativeCommon.invokeNative(Native.whiteout_casc_CascStorage_fileExists_fileId_hint, handle, fileId, hint.value)) != 0;
+        return ((int) NativeCommon.invokeNative(Native.whiteout_casc_CascStorage_fileExists_fileId_hint, live(), fileId, hint.value)) != 0;
     }
 
     /**
-     * @return Uncompressed file size, or std::nullopt if not found.
+     * 
+     * @return Uncompressed file size, or null if not found.
      *
      * @param cascPath String input.
      */
@@ -298,13 +383,17 @@ public final class Storage implements AutoCloseable {
                 ? MemorySegment.NULL
                 : arena.allocateFrom(cascPath, StandardCharsets.UTF_8);
             MemorySegment __out_value = arena.allocate(ValueLayout.JAVA_LONG);
-            if (((int) NativeCommon.invokeNative(Native.whiteout_casc_CascStorage_fileSize, handle, cascPath_seg, __out_value)) == 0) return null;
+            if (((int) NativeCommon.invokeNative(Native.whiteout_casc_CascStorage_fileSize, live(), cascPath_seg, __out_value)) == 0) return null;
             return __out_value.get(ValueLayout.JAVA_LONG, 0L);
         }
     }
 
+    /** As {@link #fileSize}, with a {@link java.nio.file.Path}. */
+    public Long fileSize(java.nio.file.Path cascPath) {
+        return fileSize(cascPath.toString());
+    }
+
     /**
-     * @overload
      *
      * @param fileId int input.
      * @param hint FileIdHint input.
@@ -313,12 +402,13 @@ public final class Storage implements AutoCloseable {
     public Long fileSize(int fileId, FileIdHint hint) {
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment __out_value = arena.allocate(ValueLayout.JAVA_LONG);
-            if (((int) NativeCommon.invokeNative(Native.whiteout_casc_CascStorage_fileSize_fileId_hint, handle, fileId, hint.value, __out_value)) == 0) return null;
+            if (((int) NativeCommon.invokeNative(Native.whiteout_casc_CascStorage_fileSize_fileId_hint, live(), fileId, hint.value, __out_value)) == 0) return null;
             return __out_value.get(ValueLayout.JAVA_LONG, 0L);
         }
     }
 
     /**
+     * 
      * @return All known file paths.
      * @return the strings, materialised in one native call.
      */
@@ -342,6 +432,7 @@ public final class Storage implements AutoCloseable {
     }
 
     /**
+     * 
      * @return All entries with metadata.
      * @return every entry, materialised in one native call.
      */
@@ -372,14 +463,48 @@ public final class Storage implements AutoCloseable {
     }
 
     /**
+     * 
      * @return Total number of files in the root manifest.
      */
     public Integer totalFileCount() {
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment __out_value = arena.allocate(ValueLayout.JAVA_INT);
-            if (((int) NativeCommon.invokeNative(Native.whiteout_casc_CascStorage_totalFileCount, handle, __out_value)) == 0) return null;
+            if (((int) NativeCommon.invokeNative(Native.whiteout_casc_CascStorage_totalFileCount, live(), __out_value)) == 0) return null;
             return __out_value.get(ValueLayout.JAVA_INT, 0L);
         }
+    }
+
+    /**
+     * {@code Storage::addEncryptionKey}; throws
+     * {@link whiteout.common.WhiteoutException} when it fails.
+     */
+    public void addEncryptionKey(long keyName, String keyHex) {
+        var __result = addEncryptionKey__raw(keyName, keyHex);
+        if (!__result) throw whiteout.common.WhiteoutException.failure(whiteout.common.WhiteoutException.Kind.OTHER, "CascStorage.addEncryptionKey", null, null);
+    }
+
+    /**
+     *
+     * @param keyName long input.
+     * @param keyHex String input.
+     * @return boolean result.
+     */
+    private boolean addEncryptionKey__raw(long keyName, String keyHex) {
+        try (Arena arena = Arena.ofConfined()) {
+            MemorySegment keyHex_seg = keyHex == null
+                ? MemorySegment.NULL
+                : arena.allocateFrom(keyHex, StandardCharsets.UTF_8);
+            return ((int) NativeCommon.invokeNative(Native.whiteout_casc_CascStorage_addEncryptionKey, live(), keyName, keyHex_seg)) != 0;
+        }
+    }
+
+    /**
+     * {@code Storage::importKeysFromString}; throws
+     * {@link whiteout.common.WhiteoutException} when it fails.
+     */
+    public void importKeysFromString(String keyList) {
+        var __result = importKeysFromString__raw(keyList);
+        if (!__result) throw whiteout.common.WhiteoutException.failure(whiteout.common.WhiteoutException.Kind.OTHER, "CascStorage.importKeysFromString", null, null);
     }
 
     /**
@@ -388,13 +513,22 @@ public final class Storage implements AutoCloseable {
      * @param keyList String input.
      * @return boolean result.
      */
-    public boolean importKeysFromString(String keyList) {
+    private boolean importKeysFromString__raw(String keyList) {
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment keyList_seg = keyList == null
                 ? MemorySegment.NULL
                 : arena.allocateFrom(keyList, StandardCharsets.UTF_8);
-            return ((int) NativeCommon.invokeNative(Native.whiteout_casc_CascStorage_importKeysFromString, handle, keyList_seg)) != 0;
+            return ((int) NativeCommon.invokeNative(Native.whiteout_casc_CascStorage_importKeysFromString, live(), keyList_seg)) != 0;
         }
+    }
+
+    /**
+     * {@code Storage::importKeysFromFile}; throws
+     * {@link whiteout.common.WhiteoutException} when it fails.
+     */
+    public void importKeysFromFile(String keyFilePath) {
+        var __result = importKeysFromFile__raw(keyFilePath);
+        if (!__result) throw whiteout.common.WhiteoutException.failure(whiteout.common.WhiteoutException.Kind.OTHER, "CascStorage.importKeysFromFile", null, null);
     }
 
     /**
@@ -403,13 +537,18 @@ public final class Storage implements AutoCloseable {
      * @param keyFilePath String input.
      * @return boolean result.
      */
-    public boolean importKeysFromFile(String keyFilePath) {
+    private boolean importKeysFromFile__raw(String keyFilePath) {
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment keyFilePath_seg = keyFilePath == null
                 ? MemorySegment.NULL
                 : arena.allocateFrom(keyFilePath, StandardCharsets.UTF_8);
-            return ((int) NativeCommon.invokeNative(Native.whiteout_casc_CascStorage_importKeysFromFile, handle, keyFilePath_seg)) != 0;
+            return ((int) NativeCommon.invokeNative(Native.whiteout_casc_CascStorage_importKeysFromFile, live(), keyFilePath_seg)) != 0;
         }
+    }
+
+    /** As {@link #importKeysFromFile}, with a {@link java.nio.file.Path}. */
+    public void importKeysFromFile(java.nio.file.Path keyFilePath) {
+        importKeysFromFile(keyFilePath.toString());
     }
 
     /**
@@ -420,34 +559,49 @@ public final class Storage implements AutoCloseable {
      * @param on boolean input.
      */
     public void setZeroFillEncrypted(boolean on) {
-        NativeCommon.invokeNative(Native.whiteout_casc_CascStorage_setZeroFillEncrypted, handle, (on ? 1 : 0));
+        NativeCommon.invokeNative(Native.whiteout_casc_CascStorage_setZeroFillEncrypted, live(), (on ? 1 : 0));
     }
 
     /**
-     * @return The encryption key for @p keyName, or std::nullopt if not found.
+     * 
+     * @return The encryption key for {@code keyName}, or null if not found.
      *
      * @param keyName long input.
      */
-    public Object findEncryptionKey(long keyName) {
-        return (int) NativeCommon.invokeNative(Native.whiteout_casc_CascStorage_findEncryptionKey, handle, keyName);
+    public byte[] findEncryptionKey(long keyName) {
+        try (Arena arena = Arena.ofConfined()) {
+            MemorySegment __out_value = arena.allocate(ValueLayout.JAVA_BYTE, 16);
+            if (((int) NativeCommon.invokeNative(Native.whiteout_casc_CascStorage_findEncryptionKey, live(), keyName, __out_value)) == 0) return null;
+            return __out_value.toArray(ValueLayout.JAVA_BYTE);
+        }
     }
 
     /**
      * Clear the in-memory decoded-data cache (container cache).
      */
     public void flushCache() {
-        NativeCommon.invokeNative(Native.whiteout_casc_CascStorage_flushCache, handle);
+        NativeCommon.invokeNative(Native.whiteout_casc_CascStorage_flushCache, live());
+    }
+
+    /**
+     * {@code Storage::prefetch}; throws
+     * {@link whiteout.common.WhiteoutException} when it fails.
+     */
+    public void prefetch() {
+        var __result = prefetch__raw();
+        if (!__result) throw whiteout.common.WhiteoutException.failure(whiteout.common.WhiteoutException.Kind.OTHER, "CascStorage.prefetch", null, null);
     }
 
     /**
      * Force every deferred load (encoding, root, VFS, index files, orphan bitvector) to resolve. Idempotent.
      * @return boolean result.
      */
-    public boolean prefetch() {
-        return ((int) NativeCommon.invokeNative(Native.whiteout_casc_CascStorage_prefetch, handle)) != 0;
+    private boolean prefetch__raw() {
+        return ((int) NativeCommon.invokeNative(Native.whiteout_casc_CascStorage_prefetch, live())) != 0;
     }
 
     /**
+     * 
      * @return Last error code (thread-local).
      */
     public static int lastError() {

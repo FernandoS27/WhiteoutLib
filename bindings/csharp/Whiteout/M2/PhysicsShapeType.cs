@@ -4,15 +4,25 @@
 
 namespace Whiteout.M2;
 
-/// <summary>Which shape chunk a PhysicsShape indexes into.</summary>
+/// <summary>
+/// Which shape chunk a PhysicsShape indexes into.
+/// </summary>
 public enum PhysicsShapeType : int
 {
-    /// <summary>BOXS</summary>
+    /// <summary>
+    /// BOXS
+    /// </summary>
     Box = 0,
-    /// <summary>CAPS</summary>
+    /// <summary>
+    /// CAPS
+    /// </summary>
     Capsule = 1,
-    /// <summary>SPHS</summary>
+    /// <summary>
+    /// SPHS
+    /// </summary>
     Sphere = 2,
-    /// <summary>PLYT, version 3+</summary>
+    /// <summary>
+    /// PLYT, version 3+
+    /// </summary>
     Polytope = 3,
 }

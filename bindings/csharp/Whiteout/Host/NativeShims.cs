@@ -63,6 +63,13 @@ internal static partial class NativeShims
     [LibraryImport(Runtime.LibraryName)]
     internal static partial uint whiteout_csharp_test_HttpHandler_capabilities(IntPtr handle);
 
+    // A handler's getAsync with a completion callback (whiteout_host_shims.cpp).
+    [LibraryImport(Runtime.LibraryName, StringMarshalling = StringMarshalling.Utf8)]
+    internal static unsafe partial void whiteout_host_HttpHandler_getAsync(
+        IntPtr handle, string url,
+        delegate* unmanaged<IntPtr, int, byte*, nuint, byte*, nuint, void> complete,
+        IntPtr userdata);
+
     [LibraryImport(Runtime.LibraryName, StringMarshalling = StringMarshalling.Utf8)]
     internal static unsafe partial void whiteout_csharp_test_HttpHandler_getAsync(
         IntPtr handle, string url,

@@ -57,12 +57,13 @@ public:
      * @brief Construct a new Writer
      * @param pool Optional WorkerPool for parallel quantization (nullptr = serial)
      */
+    /// @bind retains=pool
     explicit Writer(interfaces::WorkerPool* pool = nullptr);
 
     /// @brief Destructor (defined in .cpp for incomplete type)
     ~Writer();
 
-    void write(const std::string& filePath, const Texture& texture) override;
+    bool write(const std::string& filePath, const Texture& texture) override;
 
     /**
      * @brief Write a BLP file to a byte buffer with default options
@@ -75,7 +76,7 @@ public:
      * @param texture Texture data to encode
      * @param opts Encoding options (version, encoding, alpha, quality)
      */
-    void write(const std::string& filePath, const Texture& texture, const SaveOptions& opts);
+    bool write(const std::string& filePath, const Texture& texture, const SaveOptions& opts);
 
     /**
      * @brief Write a BLP file to a byte buffer

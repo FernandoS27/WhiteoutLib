@@ -5,57 +5,104 @@ package whiteout.m3;
 /**
  * Ribbon emitter main flags (RIB_.flags)
  */
-public enum RibbonFlag {
-    None(0),
+public final class RibbonFlag {
+    public static final RibbonFlag None = new RibbonFlag(0);
     /** Collide with terrain */
-    CollideTerrain(2),
+    public static final RibbonFlag CollideTerrain = new RibbonFlag(2);
     /** Collide with objects */
-    CollideObjects(4),
+    public static final RibbonFlag CollideObjects = new RibbonFlag(4);
     /** Fade edges */
-    EdgeFalloff(8),
+    public static final RibbonFlag EdgeFalloff = new RibbonFlag(8);
     /** Inherit parent velocity */
-    InheritParentVelocity(16),
+    public static final RibbonFlag InheritParentVelocity = new RibbonFlag(16);
     /** Smooth size */
-    SmoothSize(32),
+    public static final RibbonFlag SmoothSize = new RibbonFlag(32);
     /** Bezier smooth size */
-    BezierSmoothSize(64),
+    public static final RibbonFlag BezierSmoothSize = new RibbonFlag(64);
     /** Use vertex alpha */
-    UseVertexAlpha(128),
+    public static final RibbonFlag UseVertexAlpha = new RibbonFlag(128);
     /** Scale time by parent */
-    ScaleTimeByParent(256),
+    public static final RibbonFlag ScaleTimeByParent = new RibbonFlag(256);
     /** Force CPU simulation */
-    ForceCPUSim(512),
+    public static final RibbonFlag ForceCPUSim = new RibbonFlag(512);
     /** Use local time */
-    LocalTime(1024),
+    public static final RibbonFlag LocalTime = new RibbonFlag(1024);
     /** Simulate on init */
-    SimulateInit(2048),
+    public static final RibbonFlag SimulateInit = new RibbonFlag(2048);
     /** Use length and time */
-    UseLengthAndTime(4096),
+    public static final RibbonFlag UseLengthAndTime = new RibbonFlag(4096);
     /** Accurate GPU tangents */
-    AccurateGPUTangents(8192),
+    public static final RibbonFlag AccurateGPUTangents = new RibbonFlag(8192);
     /** Collide through the terrain+objects collider (SC2_RIBBON_RE.md §1.3) */
-    DualCollision(16384),
+    public static final RibbonFlag DualCollision = new RibbonFlag(16384);
     /** Exchange yaw and pitch in the emission basis (§3.2) */
-    SwapYawPitch(32768);
+    public static final RibbonFlag SwapYawPitch = new RibbonFlag(32768);
 
+    private static final RibbonFlag[] NAMED = { None, CollideTerrain, CollideObjects, EdgeFalloff, InheritParentVelocity, SmoothSize, BezierSmoothSize, UseVertexAlpha, ScaleTimeByParent, ForceCPUSim, LocalTime, SimulateInit, UseLengthAndTime, AccurateGPUTangents, DualCollision, SwapYawPitch };
+    private static final String[] NAMES = { "None", "CollideTerrain", "CollideObjects", "EdgeFalloff", "InheritParentVelocity", "SmoothSize", "BezierSmoothSize", "UseVertexAlpha", "ScaleTimeByParent", "ForceCPUSim", "LocalTime", "SimulateInit", "UseLengthAndTime", "AccurateGPUTangents", "DualCollision", "SwapYawPitch" };
+
+    /** The value as C++ stores it. A word of flags keeps any value. */
     public final int value;
-    RibbonFlag(int v) { this.value = v; }
+
+    private RibbonFlag(int v) { this.value = v; }
+
+    /** The named constant for {@code v}, or a value of its own when no constant names it. */
     public static RibbonFlag fromInt(int v) {
-        for (var e : values()) if (e.value == v) return e;
+        for (RibbonFlag c : NAMED) if (c.value == v) return c;
+        return new RibbonFlag(v);
+    }
+
+    /** The named constants. */
+    public static java.util.List<RibbonFlag> values() { return java.util.List.of(NAMED); }
+
+    /** The constant's name, or null for a value no constant names. */
+    public String name() {
+        for (int i = 0; i < NAMED.length; ++i) if (NAMED[i].value == value) return NAMES[i];
         return null;
     }
-    /** Decompose a packed int into its set of RibbonFlag bits. */
-    public static java.util.EnumSet<RibbonFlag> unpack(int packed) {
-        java.util.EnumSet<RibbonFlag> out = java.util.EnumSet.noneOf(RibbonFlag.class);
-        for (var e : values()) {
-            if (e.value != 0 && (packed & e.value) == e.value) out.add(e);
-        }
-        return out;
-    }
-    /** OR every flag in {@code flags} together into a packed int. */
-    public static int pack(java.util.Set<RibbonFlag> flags) {
+
+    /** Every flag of both. */
+    public RibbonFlag or(RibbonFlag other) { return fromInt(value | other.value); }
+    /** The flags both have. */
+    public RibbonFlag and(RibbonFlag other) { return fromInt(value & other.value); }
+    /** These flags without the ones of {@code other}. */
+    public RibbonFlag andNot(RibbonFlag other) { return fromInt(value & ~other.value); }
+    /** Whether every flag of {@code other} is set. */
+    public boolean contains(RibbonFlag other) { return (value & other.value) == other.value; }
+    /** Whether no flag is set. */
+    public boolean isEmpty() { return value == 0; }
+
+    /** The flags of {@code flags} together. */
+    public static RibbonFlag of(RibbonFlag... flags) {
         int v = 0;
         for (RibbonFlag f : flags) v |= f.value;
-        return v;
+        return fromInt(v);
+    }
+
+    /** The named single-bit flags that are set. A bit no constant names stays in
+     *  {@link #value} but is not listed. */
+    public java.util.Set<RibbonFlag> bits() {
+        java.util.Set<RibbonFlag> out = new java.util.LinkedHashSet<>();
+        for (RibbonFlag c : NAMED) {
+            if (c.value != 0 && (c.value & (c.value - 1)) == 0 && (value & c.value) == c.value) out.add(c);
+        }
+        return java.util.Collections.unmodifiableSet(out);
+    }
+
+    @Override
+    public boolean equals(Object o) { return o instanceof RibbonFlag other && other.value == value; }
+
+    @Override
+    public int hashCode() { return Integer.hashCode(value); }
+
+    @Override
+    public String toString() {
+        String n = name();
+        if (n != null) return n;
+        StringBuilder sb = new StringBuilder();
+        int rest = value;
+        for (RibbonFlag c : bits()) { if (sb.length() > 0) sb.append('|'); sb.append(c.name()); rest &= ~c.value; }
+        if (rest != 0) { if (sb.length() > 0) sb.append('|'); sb.append("0x").append(Integer.toHexString(rest)); }
+        return sb.toString();
     }
 }

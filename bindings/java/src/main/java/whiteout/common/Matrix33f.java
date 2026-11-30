@@ -37,12 +37,53 @@ public final class Matrix33f implements AutoCloseable {
         this.owned = true;
     }
 
+    private boolean closed;
+
     @Override
-    public void close() {
-        if (!owned) return;
+    public synchronized void close() {
+        if (!owned || closed) return;
+        closed = true;
         if (handle != null && !handle.equals(MemorySegment.NULL)) {
             NativeCommon.invokeNative(Native.whiteout_Matrix33f_delete, handle);
         }
+    }
+
+    /**
+     * A copy of the value at {@code src} in memory the garbage collector
+     * frees: nothing needs closing.
+     */
+    public static Matrix33f copyOf(MemorySegment src) {
+        MemorySegment seg = Arena.ofAuto().allocate(BYTES, 4L);
+        // A pointer the library returns is a zero-length segment: size it.
+        MemorySegment from = src.byteSize() >= BYTES ? src : src.reinterpret(BYTES);
+        MemorySegment.copy(from, 0L, seg, 0L, BYTES);
+        return new Matrix33f(seg, false);
+    }
+
+    /** A value from its floats (row-major for a matrix), as {@link #copyOf} makes. */
+    public static Matrix33f ofFloats(float... values) {
+        return copyOf(MemorySegment.ofArray(java.util.Arrays.copyOf(values, (int) (BYTES / 4))));
+    }
+
+    /** A copy of this value, as {@link #copyOf} makes. */
+    public Matrix33f copy() {
+        return copyOf(handle);
+    }
+
+    /** The value's memory, as the native library reads it. */
+    public MemorySegment segment() {
+        return handle;
+    }
+
+    @Override
+    public boolean equals(Object o) {
+        return o instanceof Matrix33f other
+            && MemorySegment.mismatch(handle, 0L, BYTES, other.handle, 0L, BYTES) == -1L;
+    }
+
+    @Override
+    public int hashCode() {
+        return java.util.Arrays.hashCode(handle.toArray(ValueLayout.JAVA_FLOAT));
     }
 
     public static int dim() { return 3; }

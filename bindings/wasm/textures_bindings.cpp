@@ -22,6 +22,8 @@
 // Must be included before the EMSCRIPTEN_BINDINGS block so the BindingType
 // specialisation is in scope when the binding macros instantiate.
 #include "optional_marshal.h"
+// f16 / unorm / snorm / fixed_point cross as numbers.
+#include "scalar_marshal.h"
 
 #include <whiteout/common_types.h>
 #include <whiteout/textures/texture.h>
@@ -45,6 +47,10 @@
 #include <whiteout/textures/gif/writer.h>
 #include <whiteout/interfaces.h>
 
+#include "enum_marshal.h"
+// Data classes cross by value: wire.h.
+#include "textures_data.h"
+
 
 namespace {
 
@@ -65,133 +71,203 @@ void vecToArray(std::array<T, N>& a, const std::vector<T>& v) {
 
 } // namespace
 
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::textures::PixelFormat)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::textures::TextureKind)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::textures::TextureType)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::textures::Channel)
+
 EMSCRIPTEN_BINDINGS(textures) {
     using namespace emscripten;
 
     // ── Enums ────────────────────────────────────────────────────────────
-    enum_<whiteout::textures::PixelFormat>("PixelFormat")
-        .value("R8", whiteout::textures::PixelFormat::R8)
-        .value("R16", whiteout::textures::PixelFormat::R16)
-        .value("R32F", whiteout::textures::PixelFormat::R32F)
-        .value("RG8", whiteout::textures::PixelFormat::RG8)
-        .value("RG16", whiteout::textures::PixelFormat::RG16)
-        .value("RG32F", whiteout::textures::PixelFormat::RG32F)
-        .value("RGBA8", whiteout::textures::PixelFormat::RGBA8)
-        .value("RGBA16", whiteout::textures::PixelFormat::RGBA16)
-        .value("RGBA32F", whiteout::textures::PixelFormat::RGBA32F)
-        .value("R16F", whiteout::textures::PixelFormat::R16F)
-        .value("RG16F", whiteout::textures::PixelFormat::RG16F)
-        .value("RGBA16F", whiteout::textures::PixelFormat::RGBA16F)
-        .value("BC1", whiteout::textures::PixelFormat::BC1)
-        .value("BC2", whiteout::textures::PixelFormat::BC2)
-        .value("BC3", whiteout::textures::PixelFormat::BC3)
-        .value("BC4", whiteout::textures::PixelFormat::BC4)
-        .value("BC5", whiteout::textures::PixelFormat::BC5)
-        .value("BC6H", whiteout::textures::PixelFormat::BC6H)
-        .value("BC7", whiteout::textures::PixelFormat::BC7);
-
-    enum_<whiteout::textures::TextureKind>("TextureKind")
-        .value("Other", whiteout::textures::TextureKind::Other)
-        .value("Diffuse", whiteout::textures::TextureKind::Diffuse)
-        .value("Normal", whiteout::textures::TextureKind::Normal)
-        .value("Specular", whiteout::textures::TextureKind::Specular)
-        .value("ORM", whiteout::textures::TextureKind::ORM)
-        .value("Albedo", whiteout::textures::TextureKind::Albedo)
-        .value("Roughness", whiteout::textures::TextureKind::Roughness)
-        .value("Metalness", whiteout::textures::TextureKind::Metalness)
-        .value("AmbientOcclusion", whiteout::textures::TextureKind::AmbientOcclusion)
-        .value("Gloss", whiteout::textures::TextureKind::Gloss)
-        .value("Emissive", whiteout::textures::TextureKind::Emissive)
-        .value("AlphaMask", whiteout::textures::TextureKind::AlphaMask)
-        .value("BinaryMask", whiteout::textures::TextureKind::BinaryMask)
-        .value("TransparencyMask", whiteout::textures::TextureKind::TransparencyMask)
-        .value("BlendMask", whiteout::textures::TextureKind::BlendMask)
-        .value("Lightmap", whiteout::textures::TextureKind::Lightmap)
-        .value("EnvironmentPBR", whiteout::textures::TextureKind::EnvironmentPBR)
-        .value("EnvironmentLegacy", whiteout::textures::TextureKind::EnvironmentLegacy)
-        .value("Multikind", whiteout::textures::TextureKind::Multikind)
-        .value("Unused", whiteout::textures::TextureKind::Unused);
-
-    enum_<whiteout::textures::TextureType>("TextureType")
-        .value("Texture2D", whiteout::textures::TextureType::Texture2D)
-        .value("Texture3D", whiteout::textures::TextureType::Texture3D)
-        .value("TextureCube", whiteout::textures::TextureType::TextureCube)
-        .value("Texture2DArray", whiteout::textures::TextureType::Texture2DArray)
-        .value("TextureCubeArray", whiteout::textures::TextureType::TextureCubeArray);
-
-    enum_<whiteout::textures::Channel>("Channel")
-        .value("R", whiteout::textures::Channel::R)
-        .value("G", whiteout::textures::Channel::G)
-        .value("B", whiteout::textures::Channel::B)
-        .value("A", whiteout::textures::Channel::A);
-
+    constant("PixelFormat$R8", static_cast<std::underlying_type_t<whiteout::textures::PixelFormat>>(whiteout::textures::PixelFormat::R8));
+    constant("PixelFormat$R16", static_cast<std::underlying_type_t<whiteout::textures::PixelFormat>>(whiteout::textures::PixelFormat::R16));
+    constant("PixelFormat$R32F", static_cast<std::underlying_type_t<whiteout::textures::PixelFormat>>(whiteout::textures::PixelFormat::R32F));
+    constant("PixelFormat$RG8", static_cast<std::underlying_type_t<whiteout::textures::PixelFormat>>(whiteout::textures::PixelFormat::RG8));
+    constant("PixelFormat$RG16", static_cast<std::underlying_type_t<whiteout::textures::PixelFormat>>(whiteout::textures::PixelFormat::RG16));
+    constant("PixelFormat$RG32F", static_cast<std::underlying_type_t<whiteout::textures::PixelFormat>>(whiteout::textures::PixelFormat::RG32F));
+    constant("PixelFormat$RGBA8", static_cast<std::underlying_type_t<whiteout::textures::PixelFormat>>(whiteout::textures::PixelFormat::RGBA8));
+    constant("PixelFormat$RGBA16", static_cast<std::underlying_type_t<whiteout::textures::PixelFormat>>(whiteout::textures::PixelFormat::RGBA16));
+    constant("PixelFormat$RGBA32F", static_cast<std::underlying_type_t<whiteout::textures::PixelFormat>>(whiteout::textures::PixelFormat::RGBA32F));
+    constant("PixelFormat$R16F", static_cast<std::underlying_type_t<whiteout::textures::PixelFormat>>(whiteout::textures::PixelFormat::R16F));
+    constant("PixelFormat$RG16F", static_cast<std::underlying_type_t<whiteout::textures::PixelFormat>>(whiteout::textures::PixelFormat::RG16F));
+    constant("PixelFormat$RGBA16F", static_cast<std::underlying_type_t<whiteout::textures::PixelFormat>>(whiteout::textures::PixelFormat::RGBA16F));
+    constant("PixelFormat$BC1", static_cast<std::underlying_type_t<whiteout::textures::PixelFormat>>(whiteout::textures::PixelFormat::BC1));
+    constant("PixelFormat$BC2", static_cast<std::underlying_type_t<whiteout::textures::PixelFormat>>(whiteout::textures::PixelFormat::BC2));
+    constant("PixelFormat$BC3", static_cast<std::underlying_type_t<whiteout::textures::PixelFormat>>(whiteout::textures::PixelFormat::BC3));
+    constant("PixelFormat$BC4", static_cast<std::underlying_type_t<whiteout::textures::PixelFormat>>(whiteout::textures::PixelFormat::BC4));
+    constant("PixelFormat$BC5", static_cast<std::underlying_type_t<whiteout::textures::PixelFormat>>(whiteout::textures::PixelFormat::BC5));
+    constant("PixelFormat$BC6H", static_cast<std::underlying_type_t<whiteout::textures::PixelFormat>>(whiteout::textures::PixelFormat::BC6H));
+    constant("PixelFormat$BC7", static_cast<std::underlying_type_t<whiteout::textures::PixelFormat>>(whiteout::textures::PixelFormat::BC7));
+    constant("TextureKind$Other", static_cast<std::underlying_type_t<whiteout::textures::TextureKind>>(whiteout::textures::TextureKind::Other));
+    constant("TextureKind$Diffuse", static_cast<std::underlying_type_t<whiteout::textures::TextureKind>>(whiteout::textures::TextureKind::Diffuse));
+    constant("TextureKind$Normal", static_cast<std::underlying_type_t<whiteout::textures::TextureKind>>(whiteout::textures::TextureKind::Normal));
+    constant("TextureKind$Specular", static_cast<std::underlying_type_t<whiteout::textures::TextureKind>>(whiteout::textures::TextureKind::Specular));
+    constant("TextureKind$ORM", static_cast<std::underlying_type_t<whiteout::textures::TextureKind>>(whiteout::textures::TextureKind::ORM));
+    constant("TextureKind$Albedo", static_cast<std::underlying_type_t<whiteout::textures::TextureKind>>(whiteout::textures::TextureKind::Albedo));
+    constant("TextureKind$Roughness", static_cast<std::underlying_type_t<whiteout::textures::TextureKind>>(whiteout::textures::TextureKind::Roughness));
+    constant("TextureKind$Metalness", static_cast<std::underlying_type_t<whiteout::textures::TextureKind>>(whiteout::textures::TextureKind::Metalness));
+    constant("TextureKind$AmbientOcclusion", static_cast<std::underlying_type_t<whiteout::textures::TextureKind>>(whiteout::textures::TextureKind::AmbientOcclusion));
+    constant("TextureKind$Gloss", static_cast<std::underlying_type_t<whiteout::textures::TextureKind>>(whiteout::textures::TextureKind::Gloss));
+    constant("TextureKind$Emissive", static_cast<std::underlying_type_t<whiteout::textures::TextureKind>>(whiteout::textures::TextureKind::Emissive));
+    constant("TextureKind$AlphaMask", static_cast<std::underlying_type_t<whiteout::textures::TextureKind>>(whiteout::textures::TextureKind::AlphaMask));
+    constant("TextureKind$BinaryMask", static_cast<std::underlying_type_t<whiteout::textures::TextureKind>>(whiteout::textures::TextureKind::BinaryMask));
+    constant("TextureKind$TransparencyMask", static_cast<std::underlying_type_t<whiteout::textures::TextureKind>>(whiteout::textures::TextureKind::TransparencyMask));
+    constant("TextureKind$BlendMask", static_cast<std::underlying_type_t<whiteout::textures::TextureKind>>(whiteout::textures::TextureKind::BlendMask));
+    constant("TextureKind$Lightmap", static_cast<std::underlying_type_t<whiteout::textures::TextureKind>>(whiteout::textures::TextureKind::Lightmap));
+    constant("TextureKind$EnvironmentPBR", static_cast<std::underlying_type_t<whiteout::textures::TextureKind>>(whiteout::textures::TextureKind::EnvironmentPBR));
+    constant("TextureKind$EnvironmentLegacy", static_cast<std::underlying_type_t<whiteout::textures::TextureKind>>(whiteout::textures::TextureKind::EnvironmentLegacy));
+    constant("TextureKind$Multikind", static_cast<std::underlying_type_t<whiteout::textures::TextureKind>>(whiteout::textures::TextureKind::Multikind));
+    constant("TextureKind$Unused", static_cast<std::underlying_type_t<whiteout::textures::TextureKind>>(whiteout::textures::TextureKind::Unused));
+    constant("TextureType$Texture2D", static_cast<std::underlying_type_t<whiteout::textures::TextureType>>(whiteout::textures::TextureType::Texture2D));
+    constant("TextureType$Texture3D", static_cast<std::underlying_type_t<whiteout::textures::TextureType>>(whiteout::textures::TextureType::Texture3D));
+    constant("TextureType$TextureCube", static_cast<std::underlying_type_t<whiteout::textures::TextureType>>(whiteout::textures::TextureType::TextureCube));
+    constant("TextureType$Texture2DArray", static_cast<std::underlying_type_t<whiteout::textures::TextureType>>(whiteout::textures::TextureType::Texture2DArray));
+    constant("TextureType$TextureCubeArray", static_cast<std::underlying_type_t<whiteout::textures::TextureType>>(whiteout::textures::TextureType::TextureCubeArray));
+    constant("Channel$R", static_cast<std::underlying_type_t<whiteout::textures::Channel>>(whiteout::textures::Channel::R));
+    constant("Channel$G", static_cast<std::underlying_type_t<whiteout::textures::Channel>>(whiteout::textures::Channel::G));
+    constant("Channel$B", static_cast<std::underlying_type_t<whiteout::textures::Channel>>(whiteout::textures::Channel::B));
+    constant("Channel$A", static_cast<std::underlying_type_t<whiteout::textures::Channel>>(whiteout::textures::Channel::A));
     // ── Value-object types (plain JS objects) ────────────────────────────
-    value_object<whiteout::textures::MipLevel>("MipLevel")
-        .field("width", &whiteout::textures::MipLevel::width)
-        .field("height", &whiteout::textures::MipLevel::height)
-        .field("depth", &whiteout::textures::MipLevel::depth)
-        .field("offset", &whiteout::textures::MipLevel::offset)
-        .field("size", &whiteout::textures::MipLevel::size)
-    ;
-
-    value_object<whiteout::textures::png::ApngFrameInfo>("PngApngFrameInfo")
-        .field("width", &whiteout::textures::png::ApngFrameInfo::width)
-        .field("height", &whiteout::textures::png::ApngFrameInfo::height)
-        .field("xOffset", &whiteout::textures::png::ApngFrameInfo::xOffset)
-        .field("yOffset", &whiteout::textures::png::ApngFrameInfo::yOffset)
-        .field("delayMs", &whiteout::textures::png::ApngFrameInfo::delayMs)
-        .field("disposeOp", &whiteout::textures::png::ApngFrameInfo::disposeOp)
-        .field("blendOp", &whiteout::textures::png::ApngFrameInfo::blendOp)
-    ;
-
     value_object<whiteout::textures::png::ApngFrame>("PngApngFrame")
         .field("image", &whiteout::textures::png::ApngFrame::image)
         .field("delayMs", &whiteout::textures::png::ApngFrame::delayMs)
     ;
 
-    value_object<whiteout::textures::png::ApngSaveOptions>("PngApngSaveOptions")
-        .field("loopCount", &whiteout::textures::png::ApngSaveOptions::loopCount)
-    ;
-
-    value_object<whiteout::textures::gif::SaveOptions>("GifSaveOptions")
-        .field("delayCs", &whiteout::textures::gif::SaveOptions::delayCs)
-        .field("loopCount", &whiteout::textures::gif::SaveOptions::loopCount)
-        .field("dither", &whiteout::textures::gif::SaveOptions::dither)
-        .field("ditherStrength", &whiteout::textures::gif::SaveOptions::ditherStrength)
-        .field("transparent", &whiteout::textures::gif::SaveOptions::transparent)
-    ;
-
     // ── Classes ──────────────────────────────────────────────────────────
     class_<whiteout::textures::Texture>("Texture")
         .constructor<>()
-        .function("format", select_overload<void(whiteout::textures::PixelFormat)>(&whiteout::textures::Texture::format))
-        .function("format_overload2", select_overload<whiteout::textures::PixelFormat() const>(&whiteout::textures::Texture::format))
-        .function("copyAsFormat", &whiteout::textures::Texture::copyAsFormat, allow_raw_pointers())
-        .function("swapChannels", &whiteout::textures::Texture::swapChannels)
-        .function("invertChannel", &whiteout::textures::Texture::invertChannel)
-        .function("expandNormal", &whiteout::textures::Texture::expandNormal)
-        .function("fillChannel", &whiteout::textures::Texture::fillChannel)
-        .function("splitChannels", &whiteout::textures::Texture::splitChannels)
-        .class_function("mergeChannels",
+        .function("__format", select_overload<void(whiteout::textures::PixelFormat)>(&whiteout::textures::Texture::format))
+        .function("__format_overload2", select_overload<whiteout::textures::PixelFormat() const>(&whiteout::textures::Texture::format))
+        .function("__copyAsFormat",
+                  optional_override([](
+                      whiteout::textures::Texture& self,
+                      whiteout::textures::PixelFormat new_fmt,
+                      const emscripten::val& __d_1) {
+                      if (__d_1.isUndefined()) {
+                          return self.copyAsFormat(new_fmt);
+                      }
+                      whiteout::interfaces::WorkerPool* pool = __d_1.isNull() ? nullptr : __d_1.as<whiteout::interfaces::WorkerPool*>(allow_raw_pointers());
+                      return self.copyAsFormat(new_fmt, pool);
+                  }), allow_raw_pointers())
+        .function("__swapChannels", &whiteout::textures::Texture::swapChannels)
+        .function("__invertChannel", &whiteout::textures::Texture::invertChannel)
+        .function("__expandNormal", &whiteout::textures::Texture::expandNormal)
+        .function("__fillChannel", &whiteout::textures::Texture::fillChannel)
+        .function("__splitChannels", &whiteout::textures::Texture::splitChannels)
+        .class_function("__mergeChannels",
                   optional_override([](
                       const std::vector<whiteout::textures::Texture>& sources,
                       const std::vector<whiteout::textures::Channel>& targetChannels) {
                       return whiteout::wasm::to_optional_ptr<whiteout::textures::Texture>(whiteout::textures::Texture::mergeChannels(sources, targetChannels));
                   }), allow_raw_pointers())
-        .function("copyFromNormalToRGBA",
+        .function("__copyFromNormalToRGBA",
                   optional_override([](
                       whiteout::textures::Texture& self,
-                      whiteout::interfaces::WorkerPool* pool) {
+                      const emscripten::val& __d_0) {
+                      if (__d_0.isUndefined()) {
+                          return whiteout::wasm::to_optional_ptr<whiteout::textures::Texture>(self.copyFromNormalToRGBA());
+                      }
+                      whiteout::interfaces::WorkerPool* pool = __d_0.isNull() ? nullptr : __d_0.as<whiteout::interfaces::WorkerPool*>(allow_raw_pointers());
                       return whiteout::wasm::to_optional_ptr<whiteout::textures::Texture>(self.copyFromNormalToRGBA(pool));
                   }), allow_raw_pointers())
-        .function("generateMipmaps", select_overload<std::optional<std::string>(whiteout::u32, whiteout::interfaces::WorkerPool *)>(&whiteout::textures::Texture::generateMipmaps), allow_raw_pointers())
-        .function("generateMipmaps_pool", select_overload<std::optional<std::string>(whiteout::interfaces::WorkerPool *)>(&whiteout::textures::Texture::generateMipmaps), allow_raw_pointers())
-        .function("downscale", &whiteout::textures::Texture::downscale, allow_raw_pointers())
-        .class_function("create2D", &whiteout::textures::Texture::create2D)
-        .class_function("create3D", &whiteout::textures::Texture::create3D)
-        .class_function("createCube", &whiteout::textures::Texture::createCube)
-        .class_function("create2DArray", &whiteout::textures::Texture::create2DArray)
-        .class_function("createCubeArray", &whiteout::textures::Texture::createCubeArray)
+        .function("__generateMipmaps",
+                  optional_override([](
+                      whiteout::textures::Texture& self,
+                      whiteout::u32 newMipCount,
+                      const emscripten::val& __d_1) {
+                      if (__d_1.isUndefined()) {
+                          return self.generateMipmaps(newMipCount);
+                      }
+                      whiteout::interfaces::WorkerPool* pool = __d_1.isNull() ? nullptr : __d_1.as<whiteout::interfaces::WorkerPool*>(allow_raw_pointers());
+                      return self.generateMipmaps(newMipCount, pool);
+                  }), allow_raw_pointers())
+        .function("__generateMipmaps_pool",
+                  optional_override([](
+                      whiteout::textures::Texture& self,
+                      const emscripten::val& __d_0) {
+                      if (__d_0.isUndefined()) {
+                          return self.generateMipmaps();
+                      }
+                      whiteout::interfaces::WorkerPool* pool = __d_0.isNull() ? nullptr : __d_0.as<whiteout::interfaces::WorkerPool*>(allow_raw_pointers());
+                      return self.generateMipmaps(pool);
+                  }), allow_raw_pointers())
+        .function("__downscale",
+                  optional_override([](
+                      whiteout::textures::Texture& self,
+                      const emscripten::val& __d_0,
+                      const emscripten::val& __d_1) {
+                      if (__d_0.isUndefined()) {
+                          return self.downscale();
+                      }
+                      auto levels = __d_0.as<whiteout::u32>();
+                      if (__d_1.isUndefined()) {
+                          return self.downscale(levels);
+                      }
+                      whiteout::interfaces::WorkerPool* pool = __d_1.isNull() ? nullptr : __d_1.as<whiteout::interfaces::WorkerPool*>(allow_raw_pointers());
+                      return self.downscale(levels, pool);
+                  }), allow_raw_pointers())
+        .class_function("__create2D",
+                  optional_override([](
+                      whiteout::textures::PixelFormat fmt,
+                      whiteout::u32 width,
+                      whiteout::u32 height,
+                      const emscripten::val& __d_3) {
+                      if (__d_3.isUndefined()) {
+                          return whiteout::textures::Texture::create2D(fmt, width, height);
+                      }
+                      auto mipCount = __d_3.as<whiteout::u32>();
+                      return whiteout::textures::Texture::create2D(fmt, width, height, mipCount);
+                  }))
+        .class_function("__create3D",
+                  optional_override([](
+                      whiteout::textures::PixelFormat fmt,
+                      whiteout::u32 width,
+                      whiteout::u32 height,
+                      whiteout::u32 depth,
+                      const emscripten::val& __d_4) {
+                      if (__d_4.isUndefined()) {
+                          return whiteout::textures::Texture::create3D(fmt, width, height, depth);
+                      }
+                      auto mipCount = __d_4.as<whiteout::u32>();
+                      return whiteout::textures::Texture::create3D(fmt, width, height, depth, mipCount);
+                  }))
+        .class_function("__createCube",
+                  optional_override([](
+                      whiteout::textures::PixelFormat fmt,
+                      whiteout::u32 size,
+                      const emscripten::val& __d_2) {
+                      if (__d_2.isUndefined()) {
+                          return whiteout::textures::Texture::createCube(fmt, size);
+                      }
+                      auto mipCount = __d_2.as<whiteout::u32>();
+                      return whiteout::textures::Texture::createCube(fmt, size, mipCount);
+                  }))
+        .class_function("__create2DArray",
+                  optional_override([](
+                      whiteout::textures::PixelFormat fmt,
+                      whiteout::u32 width,
+                      whiteout::u32 height,
+                      whiteout::u32 arraySize,
+                      const emscripten::val& __d_4) {
+                      if (__d_4.isUndefined()) {
+                          return whiteout::textures::Texture::create2DArray(fmt, width, height, arraySize);
+                      }
+                      auto mipCount = __d_4.as<whiteout::u32>();
+                      return whiteout::textures::Texture::create2DArray(fmt, width, height, arraySize, mipCount);
+                  }))
+        .class_function("__createCubeArray",
+                  optional_override([](
+                      whiteout::textures::PixelFormat fmt,
+                      whiteout::u32 size,
+                      whiteout::u32 arraySize,
+                      const emscripten::val& __d_3) {
+                      if (__d_3.isUndefined()) {
+                          return whiteout::textures::Texture::createCubeArray(fmt, size, arraySize);
+                      }
+                      auto mipCount = __d_3.as<whiteout::u32>();
+                      return whiteout::textures::Texture::createCubeArray(fmt, size, arraySize, mipCount);
+                  }))
         .function("type", &whiteout::textures::Texture::type)
         .function("kind", &whiteout::textures::Texture::kind)
         .function("setKind", &whiteout::textures::Texture::setKind)
@@ -207,16 +283,30 @@ EMSCRIPTEN_BINDINGS(textures) {
         .function("layerCount", &whiteout::textures::Texture::layerCount)
         .function("arraySize", &whiteout::textures::Texture::arraySize)
         .function("mipCount", &whiteout::textures::Texture::mipCount)
-        .function("mipLevel",
+        .function("__mipLevel",
                   optional_override([](
                       whiteout::textures::Texture& self,
                       whiteout::u32 mip,
-                      whiteout::u32 layer) {
-                      return &(self.mipLevel(mip, layer));
-                  }), allow_raw_pointers())
+                      const emscripten::val& __d_1) {
+                      if (__d_1.isUndefined()) {
+                          return wl::to_js("textures.MipLevel", self.mipLevel(mip));
+                      }
+                      auto layer = __d_1.as<whiteout::u32>();
+                      return wl::to_js("textures.MipLevel", self.mipLevel(mip, layer));
+                  }))
         .function("dataSize", &whiteout::textures::Texture::dataSize)
         .function("data", select_overload<std::span<const unsigned char>() const>(&whiteout::textures::Texture::data))
-        .function("mipData", select_overload<std::span<const unsigned char>(whiteout::u32, whiteout::u32) const>(&whiteout::textures::Texture::mipData))
+        .function("__mipData",
+                  optional_override([](
+                      whiteout::textures::Texture& self,
+                      whiteout::u32 mip,
+                      const emscripten::val& __d_1) {
+                      if (__d_1.isUndefined()) {
+                          return self.mipData(mip);
+                      }
+                      auto layer = __d_1.as<whiteout::u32>();
+                      return self.mipData(mip, layer);
+                  }))
         .function("takeData",
                   optional_override([](
                       whiteout::textures::Texture& self) {
@@ -227,11 +317,11 @@ EMSCRIPTEN_BINDINGS(textures) {
 
     class_<whiteout::textures::blp::Parser>("BlpParser")
         .constructor<>()
-        .function("parse",
+        .function("__parse",
                   optional_override([](
                       whiteout::textures::blp::Parser& self,
                       const emscripten::val& __js_arr_0) {
-                      auto __vec_0 = emscripten::convertJSArrayToNumberVector<whiteout::u8>(__js_arr_0);
+                      auto __vec_0 = whiteout::wasm::bytes_from_js(__js_arr_0);
                       std::span<const whiteout::u8> buffer(__vec_0.data(), __vec_0.size());
                       return whiteout::wasm::to_optional_ptr<whiteout::textures::Texture>(self.parse(buffer));
                   }), allow_raw_pointers())
@@ -254,11 +344,11 @@ EMSCRIPTEN_BINDINGS(textures) {
 
     class_<whiteout::textures::png::Parser>("PngParser")
         .constructor<>()
-        .function("parse",
+        .function("__parse",
                   optional_override([](
                       whiteout::textures::png::Parser& self,
                       const emscripten::val& __js_arr_0) {
-                      auto __vec_0 = emscripten::convertJSArrayToNumberVector<whiteout::u8>(__js_arr_0);
+                      auto __vec_0 = whiteout::wasm::bytes_from_js(__js_arr_0);
                       std::span<const whiteout::u8> buffer(__vec_0.data(), __vec_0.size());
                       return whiteout::wasm::to_optional_ptr<whiteout::textures::Texture>(self.parse(buffer));
                   }), allow_raw_pointers())
@@ -278,8 +368,8 @@ EMSCRIPTEN_BINDINGS(textures) {
                   optional_override([](
                       whiteout::textures::png::Parser& self,
                       whiteout::u32 index) {
-                      return &(self.frameInfo(index));
-                  }), allow_raw_pointers())
+                      return wl::to_js("textures.PngApngFrameInfo", self.frameInfo(index));
+                  }))
     ;
 
     class_<whiteout::textures::png::Writer>("PngWriter")
@@ -290,11 +380,16 @@ EMSCRIPTEN_BINDINGS(textures) {
                       const whiteout::textures::Texture& texture) {
                       return self.write(texture);
                   }))
-        .function("writeAnimated",
+        .function("__writeAnimated",
                   optional_override([](
                       whiteout::textures::png::Writer& self,
                       const std::vector<whiteout::textures::png::ApngFrame>& frames,
-                      const whiteout::textures::png::ApngSaveOptions& opts) {
+                      const emscripten::val& __d_1) {
+                      if (__d_1.isUndefined()) {
+                          return self.writeAnimated(frames);
+                      }
+                      whiteout::textures::png::ApngSaveOptions opts{};
+                      wl::from_js("textures.PngApngSaveOptions", __d_1, opts);
                       return self.writeAnimated(frames, opts);
                   }))
         .function("hasIssues", &whiteout::textures::png::Writer::hasIssues)
@@ -304,11 +399,11 @@ EMSCRIPTEN_BINDINGS(textures) {
     class_<whiteout::textures::jpeg::Parser>("JpegParser")
         .constructor<>()
         .constructor<whiteout::interfaces::WorkerPool*>()
-        .function("parse",
+        .function("__parse",
                   optional_override([](
                       whiteout::textures::jpeg::Parser& self,
                       const emscripten::val& __js_arr_0) {
-                      auto __vec_0 = emscripten::convertJSArrayToNumberVector<whiteout::u8>(__js_arr_0);
+                      auto __vec_0 = whiteout::wasm::bytes_from_js(__js_arr_0);
                       std::span<const whiteout::u8> buffer(__vec_0.data(), __vec_0.size());
                       return whiteout::wasm::to_optional_ptr<whiteout::textures::Texture>(self.parse(buffer));
                   }), allow_raw_pointers())
@@ -331,11 +426,11 @@ EMSCRIPTEN_BINDINGS(textures) {
 
     class_<whiteout::textures::dds::Parser>("DdsParser")
         .constructor<>()
-        .function("parse",
+        .function("__parse",
                   optional_override([](
                       whiteout::textures::dds::Parser& self,
                       const emscripten::val& __js_arr_0) {
-                      auto __vec_0 = emscripten::convertJSArrayToNumberVector<whiteout::u8>(__js_arr_0);
+                      auto __vec_0 = whiteout::wasm::bytes_from_js(__js_arr_0);
                       std::span<const whiteout::u8> buffer(__vec_0.data(), __vec_0.size());
                       return whiteout::wasm::to_optional_ptr<whiteout::textures::Texture>(self.parse(buffer));
                   }), allow_raw_pointers())
@@ -357,39 +452,39 @@ EMSCRIPTEN_BINDINGS(textures) {
 
     class_<whiteout::textures::tex::Parser>("TexParser")
         .constructor<>()
-        .function("parse",
+        .function("__parse",
                   optional_override([](
                       whiteout::textures::tex::Parser& self,
                       const std::string& filePath) {
                       return whiteout::wasm::to_optional_ptr<whiteout::textures::Texture>(self.parse(filePath));
                   }), allow_raw_pointers())
-        .function("parse_buffer",
+        .function("__parse_buffer",
                   optional_override([](
                       whiteout::textures::tex::Parser& self,
                       const emscripten::val& __js_arr_0) {
-                      auto __vec_0 = emscripten::convertJSArrayToNumberVector<whiteout::u8>(__js_arr_0);
+                      auto __vec_0 = whiteout::wasm::bytes_from_js(__js_arr_0);
                       std::span<const whiteout::u8> buffer(__vec_0.data(), __vec_0.size());
                       return whiteout::wasm::to_optional_ptr<whiteout::textures::Texture>(self.parse(buffer));
                   }), allow_raw_pointers())
-        .function("parse_texFilePath_payloadFilePath",
+        .function("__parse_texFilePath_payloadFilePath",
                   optional_override([](
                       whiteout::textures::tex::Parser& self,
                       const std::string& texFilePath,
                       const std::string& payloadFilePath) {
                       return whiteout::wasm::to_optional_ptr<whiteout::textures::Texture>(self.parse(texFilePath, payloadFilePath));
                   }), allow_raw_pointers())
-        .function("parse_texData_payloadData",
+        .function("__parse_texData_payloadData",
                   optional_override([](
                       whiteout::textures::tex::Parser& self,
                       const emscripten::val& __js_arr_0,
                       const emscripten::val& __js_arr_1) {
-                      auto __vec_0 = emscripten::convertJSArrayToNumberVector<whiteout::u8>(__js_arr_0);
+                      auto __vec_0 = whiteout::wasm::bytes_from_js(__js_arr_0);
                       std::span<const whiteout::u8> texData(__vec_0.data(), __vec_0.size());
-                      auto __vec_1 = emscripten::convertJSArrayToNumberVector<whiteout::u8>(__js_arr_1);
+                      auto __vec_1 = whiteout::wasm::bytes_from_js(__js_arr_1);
                       std::span<const whiteout::u8> payloadData(__vec_1.data(), __vec_1.size());
                       return whiteout::wasm::to_optional_ptr<whiteout::textures::Texture>(self.parse(texData, payloadData));
                   }), allow_raw_pointers())
-        .function("parse_texFilePath_hiResPayloadFilePath_lowResPayloadFilePath",
+        .function("__parse_texFilePath_hiResPayloadFilePath_lowResPayloadFilePath",
                   optional_override([](
                       whiteout::textures::tex::Parser& self,
                       const std::string& texFilePath,
@@ -403,11 +498,11 @@ EMSCRIPTEN_BINDINGS(textures) {
 
     class_<whiteout::textures::d2r_texture::Parser>("D2rTextureParser")
         .constructor<>()
-        .function("parse",
+        .function("__parse",
                   optional_override([](
                       whiteout::textures::d2r_texture::Parser& self,
                       const emscripten::val& __js_arr_0) {
-                      auto __vec_0 = emscripten::convertJSArrayToNumberVector<whiteout::u8>(__js_arr_0);
+                      auto __vec_0 = whiteout::wasm::bytes_from_js(__js_arr_0);
                       std::span<const whiteout::u8> buffer(__vec_0.data(), __vec_0.size());
                       return whiteout::wasm::to_optional_ptr<whiteout::textures::Texture>(self.parse(buffer));
                   }), allow_raw_pointers())
@@ -415,7 +510,7 @@ EMSCRIPTEN_BINDINGS(textures) {
                   optional_override([](
                       whiteout::textures::d2r_texture::Parser& self,
                       const emscripten::val& __js_arr_0) {
-                      auto __vec_0 = emscripten::convertJSArrayToNumberVector<whiteout::u8>(__js_arr_0);
+                      auto __vec_0 = whiteout::wasm::bytes_from_js(__js_arr_0);
                       std::span<const whiteout::u8> buffer(__vec_0.data(), __vec_0.size());
                       return self.detect(buffer);
                   }))
@@ -437,11 +532,11 @@ EMSCRIPTEN_BINDINGS(textures) {
 
     class_<whiteout::textures::bmp::Parser>("BmpParser")
         .constructor<>()
-        .function("parse",
+        .function("__parse",
                   optional_override([](
                       whiteout::textures::bmp::Parser& self,
                       const emscripten::val& __js_arr_0) {
-                      auto __vec_0 = emscripten::convertJSArrayToNumberVector<whiteout::u8>(__js_arr_0);
+                      auto __vec_0 = whiteout::wasm::bytes_from_js(__js_arr_0);
                       std::span<const whiteout::u8> buffer(__vec_0.data(), __vec_0.size());
                       return whiteout::wasm::to_optional_ptr<whiteout::textures::Texture>(self.parse(buffer));
                   }), allow_raw_pointers())
@@ -463,11 +558,11 @@ EMSCRIPTEN_BINDINGS(textures) {
 
     class_<whiteout::textures::tga::Parser>("TgaParser")
         .constructor<>()
-        .function("parse",
+        .function("__parse",
                   optional_override([](
                       whiteout::textures::tga::Parser& self,
                       const emscripten::val& __js_arr_0) {
-                      auto __vec_0 = emscripten::convertJSArrayToNumberVector<whiteout::u8>(__js_arr_0);
+                      auto __vec_0 = whiteout::wasm::bytes_from_js(__js_arr_0);
                       std::span<const whiteout::u8> buffer(__vec_0.data(), __vec_0.size());
                       return whiteout::wasm::to_optional_ptr<whiteout::textures::Texture>(self.parse(buffer));
                   }), allow_raw_pointers())
@@ -489,11 +584,11 @@ EMSCRIPTEN_BINDINGS(textures) {
 
     class_<whiteout::textures::tiff::Parser>("TiffParser")
         .constructor<>()
-        .function("parse",
+        .function("__parse",
                   optional_override([](
                       whiteout::textures::tiff::Parser& self,
                       const emscripten::val& __js_arr_0) {
-                      auto __vec_0 = emscripten::convertJSArrayToNumberVector<whiteout::u8>(__js_arr_0);
+                      auto __vec_0 = whiteout::wasm::bytes_from_js(__js_arr_0);
                       std::span<const whiteout::u8> buffer(__vec_0.data(), __vec_0.size());
                       return whiteout::wasm::to_optional_ptr<whiteout::textures::Texture>(self.parse(buffer));
                   }), allow_raw_pointers())
@@ -516,19 +611,30 @@ EMSCRIPTEN_BINDINGS(textures) {
     class_<whiteout::textures::gif::Writer>("GifWriter")
         .constructor<>()
         .constructor<whiteout::interfaces::WorkerPool*>()
-        .function("write", select_overload<void(const std::string &, const std::vector<whiteout::textures::Texture> &)>(&whiteout::textures::gif::Writer::write))
-        .function("write_frames",
+        .function("__write", select_overload<bool(const std::string &, const std::vector<whiteout::textures::Texture> &)>(&whiteout::textures::gif::Writer::write))
+        .function("__write_frames",
                   optional_override([](
                       whiteout::textures::gif::Writer& self,
                       const std::vector<whiteout::textures::Texture>& frames) {
                       return self.write(frames);
                   }))
-        .function("write_filePath_frames_opts", select_overload<void(const std::string &, const std::vector<whiteout::textures::Texture> &, const whiteout::textures::gif::SaveOptions &)>(&whiteout::textures::gif::Writer::write))
-        .function("write_frames_opts",
+        .function("__write_filePath_frames_opts",
+                  optional_override([](
+                      whiteout::textures::gif::Writer& self,
+                      const std::string& filePath,
+                      const std::vector<whiteout::textures::Texture>& frames,
+                      const emscripten::val& __wl_2) {
+                      whiteout::textures::gif::SaveOptions opts{};
+                      wl::from_js("textures.GifSaveOptions", __wl_2, opts);
+                      return self.write(filePath, frames, opts);
+                  }))
+        .function("__write_frames_opts",
                   optional_override([](
                       whiteout::textures::gif::Writer& self,
                       const std::vector<whiteout::textures::Texture>& frames,
-                      const whiteout::textures::gif::SaveOptions& opts) {
+                      const emscripten::val& __wl_1) {
+                      whiteout::textures::gif::SaveOptions opts{};
+                      wl::from_js("textures.GifSaveOptions", __wl_1, opts);
                       return self.write(frames, opts);
                   }))
         .function("hasIssues", &whiteout::textures::gif::Writer::hasIssues)

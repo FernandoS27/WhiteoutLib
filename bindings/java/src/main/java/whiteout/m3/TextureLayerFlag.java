@@ -5,51 +5,98 @@ package whiteout.m3;
 /**
  * Texture layer flags (LAYR.flags)
  */
-public enum TextureLayerFlag {
-    None(0),
+public final class TextureLayerFlag {
+    public static final TextureLayerFlag None = new TextureLayerFlag(0);
     /** Wrap texture in U */
-    UVWrapX(4),
+    public static final TextureLayerFlag UVWrapX = new TextureLayerFlag(4);
     /** Wrap texture in V */
-    UVWrapY(8),
+    public static final TextureLayerFlag UVWrapY = new TextureLayerFlag(8);
     /** Invert color */
-    ColorInvert(16),
+    public static final TextureLayerFlag ColorInvert = new TextureLayerFlag(16);
     /** Clamp to [0,1] */
-    ColorClamp(32),
+    public static final TextureLayerFlag ColorClamp = new TextureLayerFlag(32);
     /** Additive blending */
-    ColorAdd(64),
+    public static final TextureLayerFlag ColorAdd = new TextureLayerFlag(64);
     /** Multiplicative blending */
-    ColorMultiply(128),
+    public static final TextureLayerFlag ColorMultiply = new TextureLayerFlag(128);
     /** Flipbook UVs for particles */
-    ParticleUVFlipbook(256),
+    public static final TextureLayerFlag ParticleUVFlipbook = new TextureLayerFlag(256);
     /** Video texture */
-    Video(512),
+    public static final TextureLayerFlag Video = new TextureLayerFlag(512);
     /** Solid color (no texture) */
-    Color(1024),
+    public static final TextureLayerFlag Color = new TextureLayerFlag(1024);
     /** Override texture source */
-    ReplaceTextureSource(2048),
+    public static final TextureLayerFlag ReplaceTextureSource = new TextureLayerFlag(2048);
     /** Fresnel-based UV transform */
-    FresnelTransform(16384),
+    public static final TextureLayerFlag FresnelTransform = new TextureLayerFlag(16384);
     /** Normalize fresnel values */
-    FresnelNormalize(32768);
+    public static final TextureLayerFlag FresnelNormalize = new TextureLayerFlag(32768);
 
+    private static final TextureLayerFlag[] NAMED = { None, UVWrapX, UVWrapY, ColorInvert, ColorClamp, ColorAdd, ColorMultiply, ParticleUVFlipbook, Video, Color, ReplaceTextureSource, FresnelTransform, FresnelNormalize };
+    private static final String[] NAMES = { "None", "UVWrapX", "UVWrapY", "ColorInvert", "ColorClamp", "ColorAdd", "ColorMultiply", "ParticleUVFlipbook", "Video", "Color", "ReplaceTextureSource", "FresnelTransform", "FresnelNormalize" };
+
+    /** The value as C++ stores it. A word of flags keeps any value. */
     public final int value;
-    TextureLayerFlag(int v) { this.value = v; }
+
+    private TextureLayerFlag(int v) { this.value = v; }
+
+    /** The named constant for {@code v}, or a value of its own when no constant names it. */
     public static TextureLayerFlag fromInt(int v) {
-        for (var e : values()) if (e.value == v) return e;
+        for (TextureLayerFlag c : NAMED) if (c.value == v) return c;
+        return new TextureLayerFlag(v);
+    }
+
+    /** The named constants. */
+    public static java.util.List<TextureLayerFlag> values() { return java.util.List.of(NAMED); }
+
+    /** The constant's name, or null for a value no constant names. */
+    public String name() {
+        for (int i = 0; i < NAMED.length; ++i) if (NAMED[i].value == value) return NAMES[i];
         return null;
     }
-    /** Decompose a packed int into its set of TextureLayerFlag bits. */
-    public static java.util.EnumSet<TextureLayerFlag> unpack(int packed) {
-        java.util.EnumSet<TextureLayerFlag> out = java.util.EnumSet.noneOf(TextureLayerFlag.class);
-        for (var e : values()) {
-            if (e.value != 0 && (packed & e.value) == e.value) out.add(e);
-        }
-        return out;
-    }
-    /** OR every flag in {@code flags} together into a packed int. */
-    public static int pack(java.util.Set<TextureLayerFlag> flags) {
+
+    /** Every flag of both. */
+    public TextureLayerFlag or(TextureLayerFlag other) { return fromInt(value | other.value); }
+    /** The flags both have. */
+    public TextureLayerFlag and(TextureLayerFlag other) { return fromInt(value & other.value); }
+    /** These flags without the ones of {@code other}. */
+    public TextureLayerFlag andNot(TextureLayerFlag other) { return fromInt(value & ~other.value); }
+    /** Whether every flag of {@code other} is set. */
+    public boolean contains(TextureLayerFlag other) { return (value & other.value) == other.value; }
+    /** Whether no flag is set. */
+    public boolean isEmpty() { return value == 0; }
+
+    /** The flags of {@code flags} together. */
+    public static TextureLayerFlag of(TextureLayerFlag... flags) {
         int v = 0;
         for (TextureLayerFlag f : flags) v |= f.value;
-        return v;
+        return fromInt(v);
+    }
+
+    /** The named single-bit flags that are set. A bit no constant names stays in
+     *  {@link #value} but is not listed. */
+    public java.util.Set<TextureLayerFlag> bits() {
+        java.util.Set<TextureLayerFlag> out = new java.util.LinkedHashSet<>();
+        for (TextureLayerFlag c : NAMED) {
+            if (c.value != 0 && (c.value & (c.value - 1)) == 0 && (value & c.value) == c.value) out.add(c);
+        }
+        return java.util.Collections.unmodifiableSet(out);
+    }
+
+    @Override
+    public boolean equals(Object o) { return o instanceof TextureLayerFlag other && other.value == value; }
+
+    @Override
+    public int hashCode() { return Integer.hashCode(value); }
+
+    @Override
+    public String toString() {
+        String n = name();
+        if (n != null) return n;
+        StringBuilder sb = new StringBuilder();
+        int rest = value;
+        for (TextureLayerFlag c : bits()) { if (sb.length() > 0) sb.append('|'); sb.append(c.name()); rest &= ~c.value; }
+        if (rest != 0) { if (sb.length() > 0) sb.append('|'); sb.append("0x").append(Integer.toHexString(rest)); }
+        return sb.toString();
     }
 }

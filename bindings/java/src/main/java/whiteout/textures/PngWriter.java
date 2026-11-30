@@ -50,9 +50,18 @@ public final class PngWriter implements AutoCloseable {
         this.owned = true;
     }
 
+    private boolean closed;
+
+    /** The native object; {@link IllegalStateException} once closed. */
+    MemorySegment live() {
+        if (closed) throw new IllegalStateException(getClass().getSimpleName() + " is closed");
+        return handle;
+    }
+
     @Override
-    public void close() {
-        if (!owned) return;
+    public synchronized void close() {
+        if (!owned || closed) return;
+        closed = true;
         if (handle != null && !handle.equals(MemorySegment.NULL)) {
             NativeCommon.invokeNative(Native.whiteout_textures_PngWriter_delete, handle);
         }
@@ -66,11 +75,11 @@ public final class PngWriter implements AutoCloseable {
      */
     public byte[] write(Texture texture) {
         try (Arena arena = Arena.ofConfined()) {
-            MemorySegment __struct = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_textures_PngWriter_write, arena, handle, texture == null ? MemorySegment.NULL : texture.handle);
+            MemorySegment __struct = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_textures_PngWriter_write, arena, live(), java.util.Objects.requireNonNull(texture, "texture").handle);
             MemorySegment __data = __struct.get(ValueLayout.ADDRESS, 0);
             long __size = __struct.get(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS.byteSize());
-            if (__data == null || __data.equals(MemorySegment.NULL)) return new byte[0];
-            byte[] __out = __data.reinterpret(__size).toArray(ValueLayout.JAVA_BYTE);
+            byte[] __out = (__data == null || __data.equals(MemorySegment.NULL))
+                ? new byte[0] : __data.reinterpret(__size).toArray(ValueLayout.JAVA_BYTE);
             NativeCommon.invokeNative(Native.whiteout_Bytes_free, __struct);
             return __out;
         }
@@ -79,10 +88,10 @@ public final class PngWriter implements AutoCloseable {
     /**
      * Serialize a sequence of frames into an animated PNG (APNG) byte buffer.
      * 
-     * All frames must share the same dimensions (frame 0 defines the canvas). Each frame is emitted full-canvas with disposal NONE and blend SOURCE. Returns an empty buffer on failure (lenient mode). @param frames Ordered animation frames; must be non-empty. @param opts   Encoding options (loop count).
-     *
-     * @param frames PngApngFrame[] input.
-     * @param opts PngApngSaveOptions input.
+     * All frames must share the same dimensions (frame 0 defines the canvas). Each frame is emitted full-canvas with disposal NONE and blend SOURCE. Returns an empty buffer on failure (lenient mode).
+     * 
+     * @param frames Ordered animation frames; must be non-empty.
+     * @param opts Encoding options (loop count).
      * @return a fresh byte[] copied out of native memory.
      */
     public byte[] writeAnimated(PngApngFrame[] frames, PngApngSaveOptions opts) {
@@ -96,24 +105,31 @@ public final class PngWriter implements AutoCloseable {
                         frames[__i] == null ? MemorySegment.NULL : frames[__i].handle);
                 }
             }
-            MemorySegment __struct = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_textures_PngWriter_writeAnimated, arena, handle, frames_seg, (long) (frames == null ? 0 : frames.length), opts == null ? MemorySegment.NULL : opts.handle);
-            MemorySegment __data = __struct.get(ValueLayout.ADDRESS, 0);
-            long __size = __struct.get(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS.byteSize());
-            if (__data == null || __data.equals(MemorySegment.NULL)) return new byte[0];
-            byte[] __out = __data.reinterpret(__size).toArray(ValueLayout.JAVA_BYTE);
-            NativeCommon.invokeNative(Native.whiteout_Bytes_free, __struct);
-            return __out;
+            MemorySegment __opts_n = java.util.Objects.requireNonNull(opts, "opts").toNative();
+            try {
+                MemorySegment __struct = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_textures_PngWriter_writeAnimated, arena, live(), frames_seg, (long) (frames == null ? 0 : frames.length), __opts_n);
+                MemorySegment __data = __struct.get(ValueLayout.ADDRESS, 0);
+                long __size = __struct.get(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS.byteSize());
+                byte[] __out = (__data == null || __data.equals(MemorySegment.NULL))
+                    ? new byte[0] : __data.reinterpret(__size).toArray(ValueLayout.JAVA_BYTE);
+                NativeCommon.invokeNative(Native.whiteout_Bytes_free, __struct);
+                return __out;
+            } finally {
+                PngApngSaveOptions.freeNative(__opts_n);
+            }
         }
     }
 
     /**
+     * 
      * @return true if the last write produced any issues.
      */
     public boolean hasIssues() {
-        return ((int) NativeCommon.invokeNative(Native.whiteout_textures_PngWriter_hasIssues, handle)) != 0;
+        return ((int) NativeCommon.invokeNative(Native.whiteout_textures_PngWriter_hasIssues, live())) != 0;
     }
 
     /**
+     * 
      * @return accumulated issues from the last write call.
      * @return the strings, materialised in one native call.
      */

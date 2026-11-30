@@ -20,12 +20,24 @@ public sealed class VertexBuffer : WhiteoutHandle
         return true;
     }
 
-    public IReadOnlyList<VertexBufferAttribute> Layout =>
-        new NativeListView<VertexBufferAttribute>(
-            DangerousGet(),
-            NativeMethods.whiteout_utils_UtilsVertexBuffer_get_layout_count,
-            (h, i) => new VertexBufferAttribute(NativeMethods.whiteout_utils_UtilsVertexBuffer_get_layout_at(h, i), owned: false));
-
+    public unsafe List<VertexBufferAttribute> Layout
+    {
+        get
+        {
+            var h = DangerousGet();
+            List<VertexBufferAttribute> __v;
+            { var __n = (int)NativeMethods.whiteout_utils_UtilsVertexBuffer_get_layout_count(h); var __l = new List<VertexBufferAttribute>(__n);
+              for (int __j = 0; __j < __n; __j++) { nuint __i = (nuint)__j; __l.Add(global::Whiteout.Utils.VertexBufferAttribute.Read(NativeMethods.whiteout_utils_UtilsVertexBuffer_get_layout_at(h, __i))); }
+              __v = __l; }
+            return __v;
+        }
+        set
+        {
+            var h = DangerousGet();
+            { var __l = value ?? new List<VertexBufferAttribute>(); NativeMethods.whiteout_utils_UtilsVertexBuffer_resize_layout(h, (nuint)__l.Count);
+              for (int __i = 0; __i < __l.Count; __i++) { var __e = __l[__i]; __e.Write(NativeMethods.whiteout_utils_UtilsVertexBuffer_get_layout_at(h, (nuint)__i)); } }
+        }
+    }
 
     public uint VertexStride
     {
@@ -34,31 +46,260 @@ public sealed class VertexBuffer : WhiteoutHandle
     }
 
 
-    /// <summary>Get total number of vertices in the buffer</summary>
+    /// <summary>
+    /// Get total number of vertices in the buffer
+    /// </summary>
     public ulong VertexCount
     {
         get => NativeMethods.whiteout_utils_UtilsVertexBuffer_vertexCount(DangerousGet());
     }
 
 
-    /// <summary>Get per-vertex byte stride</summary>
+    /// <summary>
+    /// Get per-vertex byte stride
+    /// </summary>
     public ulong VertexSize
     {
         get => NativeMethods.whiteout_utils_UtilsVertexBuffer_vertexSize(DangerousGet());
     }
 
 
-    /// <summary>Get number of UV layers present</summary>
+    /// <summary>
+    /// Get number of UV layers present
+    /// </summary>
     public ulong UVsNum
     {
         get => NativeMethods.whiteout_utils_UtilsVertexBuffer_UVsNum(DangerousGet());
     }
 
 
-    /// <summary>Check if vertex color data is present</summary>
+    /// <summary>
+    /// Check if vertex color data is present
+    /// </summary>
     public bool HasVertexColors
     {
         get => NativeMethods.whiteout_utils_UtilsVertexBuffer_hasVertexColors(DangerousGet()) != 0;
+    }
+
+
+    /// <summary>
+    /// Extract vertex positions (Vector3f, 12 bytes at offset 0)
+    /// </summary>
+    public Vector3f[] GetPositions()
+    {
+        IntPtr __list = NativeMethods.whiteout_utils_UtilsVertexBuffer_getPositions(DangerousGet());
+        if (__list == IntPtr.Zero) return System.Array.Empty<Vector3f>();
+        try
+        {
+            int __n = checked((int)NativeMethods.whiteout_utils_Vector3fList_size(__list));
+            unsafe
+            {
+                return new ReadOnlySpan<Vector3f>((void*)NativeMethods.whiteout_utils_Vector3fList_data(__list), __n).ToArray();
+            }
+        }
+        finally
+        {
+            NativeMethods.whiteout_utils_Vector3fList_delete(__list);
+        }
+    }
+
+
+    /// <summary>
+    /// Extract vertex normals (3 x i8 at offset 20, divided by 127.0)
+    /// </summary>
+    public Vector3f[] GetNormals()
+    {
+        IntPtr __list = NativeMethods.whiteout_utils_UtilsVertexBuffer_getNormals(DangerousGet());
+        if (__list == IntPtr.Zero) return System.Array.Empty<Vector3f>();
+        try
+        {
+            int __n = checked((int)NativeMethods.whiteout_utils_Vector3fList_size(__list));
+            unsafe
+            {
+                return new ReadOnlySpan<Vector3f>((void*)NativeMethods.whiteout_utils_Vector3fList_data(__list), __n).ToArray();
+            }
+        }
+        finally
+        {
+            NativeMethods.whiteout_utils_Vector3fList_delete(__list);
+        }
+    }
+
+
+    /// <summary>
+    /// Extract tangent vectors (3 x i8 + sign byte at end of vertex)
+    /// </summary>
+    public Vector4f[] GetTangents()
+    {
+        IntPtr __list = NativeMethods.whiteout_utils_UtilsVertexBuffer_getTangents(DangerousGet());
+        if (__list == IntPtr.Zero) return System.Array.Empty<Vector4f>();
+        try
+        {
+            int __n = checked((int)NativeMethods.whiteout_utils_Vector4fList_size(__list));
+            unsafe
+            {
+                return new ReadOnlySpan<Vector4f>((void*)NativeMethods.whiteout_utils_Vector4fList_data(__list), __n).ToArray();
+            }
+        }
+        finally
+        {
+            NativeMethods.whiteout_utils_Vector4fList_delete(__list);
+        }
+    }
+
+
+    /// <summary>
+    /// Extract UV coordinates for a layer, decoded by the attribute's encoding: float and normalized encodings give the coordinate itself, and a raw integer one is StarCraft II's i16 fixed point (divided by 2048.0), which is the buffer this reader was first written for.
+    /// </summary>
+    public Vector2f[] GetUVs(ulong which)
+    {
+        IntPtr __list = NativeMethods.whiteout_utils_UtilsVertexBuffer_getUVs(DangerousGet(), which);
+        if (__list == IntPtr.Zero) return System.Array.Empty<Vector2f>();
+        try
+        {
+            int __n = checked((int)NativeMethods.whiteout_utils_Vector2fList_size(__list));
+            unsafe
+            {
+                return new ReadOnlySpan<Vector2f>((void*)NativeMethods.whiteout_utils_Vector2fList_data(__list), __n).ToArray();
+            }
+        }
+        finally
+        {
+            NativeMethods.whiteout_utils_Vector2fList_delete(__list);
+        }
+    }
+
+
+    /// <summary>
+    /// Extract UV coordinates using region-level scale/offset (REGN v5+)
+    /// </summary>
+    /// <param name="which">UV layer index (0-based)</param>
+    /// <param name="uvMultiply">UV scale factor (default 16.0 in REGN v5+)</param>
+    /// <param name="uvOffset">UV offset (default 0.0 in REGN v5+)</param>
+    /// <returns>Vector of UV coordinates: float_uv = i16_uv * uvMultiply + uvOffset</returns>
+    public Vector2f[] GetUVs(ulong which, float uvMultiply, float uvOffset)
+    {
+        IntPtr __list = NativeMethods.whiteout_utils_UtilsVertexBuffer_getUVs_which_uvMultiply_uvOffset(DangerousGet(), which, uvMultiply, uvOffset);
+        if (__list == IntPtr.Zero) return System.Array.Empty<Vector2f>();
+        try
+        {
+            int __n = checked((int)NativeMethods.whiteout_utils_Vector2fList_size(__list));
+            unsafe
+            {
+                return new ReadOnlySpan<Vector2f>((void*)NativeMethods.whiteout_utils_Vector2fList_data(__list), __n).ToArray();
+            }
+        }
+        finally
+        {
+            NativeMethods.whiteout_utils_Vector2fList_delete(__list);
+        }
+    }
+
+
+    public Vector4f[] GetColors()
+    {
+        IntPtr __list = NativeMethods.whiteout_utils_UtilsVertexBuffer_getColors(DangerousGet());
+        if (__list == IntPtr.Zero) return System.Array.Empty<Vector4f>();
+        try
+        {
+            int __n = checked((int)NativeMethods.whiteout_utils_Vector4fList_size(__list));
+            unsafe
+            {
+                return new ReadOnlySpan<Vector4f>((void*)NativeMethods.whiteout_utils_Vector4fList_data(__list), __n).ToArray();
+            }
+        }
+        finally
+        {
+            NativeMethods.whiteout_utils_Vector4fList_delete(__list);
+        }
+    }
+
+
+    /// <summary>
+    /// The <c>which</c>'th colour layer. Diablo III authors two — a tint and a baked occlusion mask — and reading only the first drops the second.
+    /// </summary>
+    public Vector4f[] GetColors(ulong which)
+    {
+        IntPtr __list = NativeMethods.whiteout_utils_UtilsVertexBuffer_getColors_which(DangerousGet(), which);
+        if (__list == IntPtr.Zero) return System.Array.Empty<Vector4f>();
+        try
+        {
+            int __n = checked((int)NativeMethods.whiteout_utils_Vector4fList_size(__list));
+            unsafe
+            {
+                return new ReadOnlySpan<Vector4f>((void*)NativeMethods.whiteout_utils_Vector4fList_data(__list), __n).ToArray();
+            }
+        }
+        finally
+        {
+            NativeMethods.whiteout_utils_Vector4fList_delete(__list);
+        }
+    }
+
+
+    /// <summary>
+    /// The binormal layer, when the buffer declares one. Its own attribute rather than a sign bit on the tangent: D3 authors both vectors, and reconstructing one from the other assumes an orthonormal frame that content does not promise.
+    /// </summary>
+    public Vector3f[] GetBinormals()
+    {
+        IntPtr __list = NativeMethods.whiteout_utils_UtilsVertexBuffer_getBinormals(DangerousGet());
+        if (__list == IntPtr.Zero) return System.Array.Empty<Vector3f>();
+        try
+        {
+            int __n = checked((int)NativeMethods.whiteout_utils_Vector3fList_size(__list));
+            unsafe
+            {
+                return new ReadOnlySpan<Vector3f>((void*)NativeMethods.whiteout_utils_Vector3fList_data(__list), __n).ToArray();
+            }
+        }
+        finally
+        {
+            NativeMethods.whiteout_utils_Vector3fList_delete(__list);
+        }
+    }
+
+
+    /// <summary>
+    /// Extract bone indices (4 x u8 at offset 16, region-local)
+    /// </summary>
+    public uint[] GetBoneIndices()
+    {
+        IntPtr __list = NativeMethods.whiteout_utils_UtilsVertexBuffer_getBoneIndices(DangerousGet());
+        if (__list == IntPtr.Zero) return System.Array.Empty<uint>();
+        try
+        {
+            int __n = checked((int)NativeMethods.whiteout_utils_U32x4List_size(__list));
+            unsafe
+            {
+                return new ReadOnlySpan<uint>((void*)NativeMethods.whiteout_utils_U32x4List_data(__list), checked(__n * 4)).ToArray();
+            }
+        }
+        finally
+        {
+            NativeMethods.whiteout_utils_U32x4List_delete(__list);
+        }
+    }
+
+
+    /// <summary>
+    /// Extract bone weights (4 x u8 at offset 12, divide by 255.0)
+    /// </summary>
+    public float[] GetBoneWeights()
+    {
+        IntPtr __list = NativeMethods.whiteout_utils_UtilsVertexBuffer_getBoneWeights(DangerousGet());
+        if (__list == IntPtr.Zero) return System.Array.Empty<float>();
+        try
+        {
+            int __n = checked((int)NativeMethods.whiteout_utils_F32x4List_size(__list));
+            unsafe
+            {
+                return new ReadOnlySpan<float>((void*)NativeMethods.whiteout_utils_F32x4List_data(__list), checked(__n * 4)).ToArray();
+            }
+        }
+        finally
+        {
+            NativeMethods.whiteout_utils_F32x4List_delete(__list);
+        }
     }
 
 }

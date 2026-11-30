@@ -4,8 +4,8 @@
 // Embind bindings exposing whiteout_lib's models and textures to JavaScript.
 //
 // Design choices:
-//   - Inputs accept JS Uint8Array; we convert to std::vector<u8> on entry.
-//   - Outputs return std::vector<u8>; the JS facade wraps as Uint8Array.
+//   - Bytes cross as Uint8Array both ways (bytes_marshal.h); an input also
+//     takes an ArrayBuffer or any typed array.
 //   - Models are exposed as opaque handles with a small number of count
 //     accessors. Full structure introspection is out of scope for the WASM
 //     port; round-trip (parse -> write -> re-parse) is the primary use case.
@@ -17,6 +17,7 @@
 #include <cstdint>
 #include <span>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <whiteout/common_types.h>
@@ -42,6 +43,8 @@
 #include <whiteout/models/wem/writer.h>
 #include <whiteout/models/m2/parser.h>
 
+#include "optional_marshal.h"   // and bytes_marshal.h
+
 // InMemoryFileSystem is the web build's only VirtualPathFileSystem
 // implementation. The Node build links its own OsFileSystem instead and
 // doesn't need (or compile) the in-memory variant — guarded below.
@@ -54,9 +57,9 @@ using namespace whiteout;
 
 namespace {
 
-// Convert a JS Uint8Array (or any number-typed array) into a std::vector<u8>.
+// Convert a JS buffer, typed array or array of numbers into a std::vector<u8>.
 std::vector<u8> jsToBytes(const val& jsArray) {
-    return convertJSArrayToNumberVector<u8>(jsArray);
+    return whiteout::wasm::bytes_from_js(jsArray);
 }
 
 // Throw a JS-visible runtime_error with a helpful message.
@@ -130,8 +133,13 @@ void fsAddFile(wasm::InMemoryFileSystem& fs, const std::string& path,
 
 EMSCRIPTEN_BINDINGS(whiteout) {
     // ── Vector containers used as I/O ────────────────────────────────────
-    register_vector<u8>("VectorU8");
+    // (Bytes are Uint8Array, not a container: bytes_marshal.h.)
     register_vector<std::string>("VectorString");
+
+    // Why the last failing call failed, for the package's errors (surface.js).
+    function("_wlTakeReason", optional_override([] {
+                 return std::exchange(whiteout::wasm::reason(), std::string());
+             }));
 
     // Texture, all PixelFormat / TextureType enums, and all per-format
     // Parser/Writer classes are bound by tools/codegen via

@@ -30,8 +30,10 @@ public:
 
     ~Parser();
 
+    /// @bind fails=parse_failed
     Model parse(interfaces::VirtualPathFileSystem& fs, const std::string& filePath);
 
+    /// @bind rust_name=parse_casc, fails=parse_failed
     Model parse(interfaces::CascFileSystem& cascFs, std::span<const uint8_t> buffer);
 
     /// @brief Leave the keys of sequences stored in `.anim` siblings unread
@@ -47,6 +49,10 @@ public:
     void setLazyAnimations(bool enable);
 
     bool hasIssues() const;
+
+    /// Whether the last parse produced no usable model: the data could not be
+    /// read or is not an `.m2`. Issues alone are warnings; this is the failure.
+    bool lastParseFailed() const;
 
     const std::vector<std::string>& getIssues() const;
 

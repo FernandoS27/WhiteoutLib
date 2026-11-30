@@ -63,26 +63,27 @@ public class MdxParserSmokeTest {
     }
 
     static void testBitmaskPackUnpack() {
-        // Bitmask enums get auto-generated pack/unpack helpers so users
-        // don't have to OR raw .value ints by hand.
-        java.util.EnumSet<NodeFlag> set = java.util.EnumSet.of(
-            NodeFlag.DontInheritTranslation, NodeFlag.DontInheritRotation);
-        int packed = NodeFlag.pack(set);
-        require(packed == (1 | 4),
-            "pack({DontInheritTranslation, DontInheritRotation}) == 1|4, got "
-            + Integer.toHexString(packed));
-        java.util.EnumSet<NodeFlag> back = NodeFlag.unpack(packed);
-        require(back.equals(set),
-            "unpack round-trips ({DontInheritTranslation, DontInheritRotation})");
-        require(back.contains(NodeFlag.DontInheritTranslation)
-                && back.contains(NodeFlag.DontInheritRotation)
-                && !back.contains(NodeFlag.DontInheritScaling),
-            "unpack returns exactly the source bits");
-        // fromInt on a bitmask now returns null instead of throwing for
-        // OR'd combinations.
-        require(NodeFlag.fromInt(packed) == null,
-            "fromInt(OR-combined) returns null (was: throw before the fix)");
-        // Single-bit fromInt still works.
+        // A flags word is a value over its int: combine with `or`, test with
+        // `contains`, list the named bits with `bits()`.
+        NodeFlag set = NodeFlag.of(NodeFlag.DontInheritTranslation, NodeFlag.DontInheritRotation);
+        require(set.value == (1 | 4),
+            "of({DontInheritTranslation, DontInheritRotation}) == 1|4, got "
+            + Integer.toHexString(set.value));
+        require(set.equals(NodeFlag.DontInheritTranslation.or(NodeFlag.DontInheritRotation)),
+            "or() combines like of()");
+        require(set.bits().equals(java.util.Set.of(
+                NodeFlag.DontInheritTranslation, NodeFlag.DontInheritRotation)),
+            "bits() lists exactly the source bits");
+        require(set.contains(NodeFlag.DontInheritTranslation)
+                && !set.contains(NodeFlag.DontInheritScaling),
+            "contains() tests a bit");
+        // A combination is a value of its own, not an error or null.
+        require(NodeFlag.fromInt(1 | 4).equals(set), "fromInt(OR-combined) keeps the bits");
+        // A bit no constant names survives the round trip.
+        NodeFlag unnamed = NodeFlag.fromInt(1 << 30);
+        require(unnamed.value == 1 << 30 && unnamed.bits().isEmpty(),
+            "an unnamed bit is kept in value");
+        // Single-bit fromInt returns the constant.
         require(NodeFlag.fromInt(NodeFlag.DontInheritRotation.value)
                 == NodeFlag.DontInheritRotation,
             "fromInt(single bit) round-trips");

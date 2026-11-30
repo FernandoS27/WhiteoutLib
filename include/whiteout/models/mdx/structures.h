@@ -62,7 +62,7 @@ struct Sequence {
     /**
      * @brief Sequence playback flags
      */
-    /// @bind
+    /// @bind flags
     enum class Flag : u32 {
         None = 0x0,
         NonLooping = 0x1, ///< Sequence plays once instead of looping
@@ -93,7 +93,7 @@ struct Texture {
     /**
      * @brief Texture wrap flags
      */
-    /// @bind
+    /// @bind flags
     enum class Flag : u32 {
         None = 0x0,
         WrapWidth = 0x1,  ///< Wrap texture horizontally
@@ -168,7 +168,7 @@ struct Node {
     /**
      * @brief Flags controlling node behavior and rendering
      */
-    /// @bind
+    /// @bind flags
     enum class NodeFlag : u32 {
         None = 0x0,
         DontInheritTranslation = 0x1, ///< Don't inherit parent translation
@@ -302,7 +302,7 @@ struct Layer {
     /**
      * @brief Shader and rendering flags
      */
-    /// @bind
+    /// @bind flags
     /// @wem rename=MdxShadingFlag
     enum class ShadingFlag : u32 {
         None = 0,
@@ -387,7 +387,7 @@ struct Material {
     /**
      * @brief Material-level flags
      */
-    /// @bind
+    /// @bind flags
     /// @wem rename=MdxMaterialFlag
     enum class Flag : u32 {
         None = 0x0,
@@ -476,7 +476,7 @@ struct GeosetAnimation {
     /**
      * @brief Geoset animation flags
      */
-    /// @bind
+    /// @bind flags
     enum class Flag : u32 {
         None = 0x0,
         DropShadow = 0x1, ///< Geoset casts a drop shadow

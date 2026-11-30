@@ -13,11 +13,11 @@ import whiteout.host.internal.Native;
 /**
  * Abstract HTTP handler.  The library calls these methods to fetch CDN data. Users must provide a concrete implementation.
  * 
- * Both methods are pure virtual — async support is mandatory. The handler invokes @p callback exactly once when the request completes (or fails). The callback may be invoked from any thread.
+ * Both methods are pure virtual — async support is mandatory. The handler invokes {@code callback} exactly once when the request completes (or fails). The callback may be invoked from any thread.
  * 
  * Thread safety: methods may be called concurrently from multiple WorkerPool threads.  The implementation must be thread-safe.
  * 
- * java_package=whiteout.utils — abstract opaque base. Concrete impl: utils::SimpleHttpHandler.
+ * Abstract opaque base. Concrete impl: utils::SimpleHttpHandler.
  *
  * <p><b>Lifecycle.</b> Instances hold a handle to a native
  * HttpHandler allocation. Always release them with
@@ -46,9 +46,18 @@ public final class HttpHandler implements AutoCloseable, whiteout.interfaces.Htt
         this.owned = owned;
     }
 
+    private boolean closed;
+
+    /** The native object; {@link IllegalStateException} once closed. */
+    MemorySegment live() {
+        if (closed) throw new IllegalStateException(getClass().getSimpleName() + " is closed");
+        return handle;
+    }
+
     @Override
-    public void close() {
-        if (!owned) return;
+    public synchronized void close() {
+        if (!owned || closed) return;
+        closed = true;
         if (handle != null && !handle.equals(MemorySegment.NULL)) {
             NativeCommon.invokeNative(Native.whiteout_host_HttpHandler_delete, handle);
         }
@@ -59,7 +68,7 @@ public final class HttpHandler implements AutoCloseable, whiteout.interfaces.Htt
      * @return int result.
      */
     public int capabilities() {
-        return (int) NativeCommon.invokeNative(Native.whiteout_host_HttpHandler_capabilities, handle);
+        return (int) NativeCommon.invokeNative(Native.whiteout_host_HttpHandler_capabilities, live());
     }
 
     /** {@inheritDoc} */

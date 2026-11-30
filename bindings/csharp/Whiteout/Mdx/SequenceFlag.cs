@@ -4,10 +4,15 @@
 
 namespace Whiteout.Mdx;
 
-/// <summary>Sequence playback flags</summary>
+/// <summary>
+/// Sequence playback flags
+/// </summary>
+[System.Flags]
 public enum SequenceFlag : int
 {
     None = 0,
-    /// <summary>Sequence plays once instead of looping</summary>
+    /// <summary>
+    /// Sequence plays once instead of looping
+    /// </summary>
     NonLooping = 1,
 }

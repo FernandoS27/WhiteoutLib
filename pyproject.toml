@@ -90,14 +90,16 @@ logging.level = "INFO"
 
 # Wheel layout: scikit-build-core takes whatever cmake `install()` puts in
 # CMAKE_INSTALL_PREFIX and ships it under site-packages/. Our cmake install
-# rules drop the .pyd at root and the stub package at whiteout-stubs/.
+# rules lay out the `whiteout/` package: the Python layer, the `_native`
+# extension and the inline stubs (PEP 561).
 wheel.exclude = ["*.cpp", "*.h", "CMakeLists.txt"]
 
 # sdist contains everything needed to rebuild from source on the user's
 # machine (no committed pre-built binaries).
 sdist.include = [
-    "bindings/templates/python/**/*",
+    "bindings/python/whiteout/**/*",
     "bindings/python/*.cpp",
+    "bindings/python/*.h",
     "bindings/python/CMakeLists.txt",
     "bindings/wasm/**/*",            # wasm bindings for completeness
     "include/whiteout/**/*.h",

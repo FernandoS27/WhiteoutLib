@@ -4,11 +4,17 @@
 
 namespace Whiteout.M3;
 
-/// <summary>Specular mode (MAT_.specularMode)</summary>
+/// <summary>
+/// Specular mode (MAT_.specularMode)
+/// </summary>
 public enum SpecularMode : int
 {
-    /// <summary>Use RGB channels for specularity</summary>
+    /// <summary>
+    /// Use RGB channels for specularity
+    /// </summary>
     RGB = 0,
-    /// <summary>Use alpha channel only</summary>
+    /// <summary>
+    /// Use alpha channel only
+    /// </summary>
     AlphaOnly = 1,
 }

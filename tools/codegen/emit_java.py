@@ -32,14 +32,18 @@ from .ir import (
     TypeKind, TypeRef,
 )
 from .parser import _short_name
+from . import docs, support, surface
 from .emit_c import (
     _c_handle_name as _c_handle_name_ext,
     _is_method_supported as _is_method_supported_c,
-    _is_field_supported as _is_field_supported_c,
+    _is_field_supported as _is_field_supported_any,
+    _is_array2,
     _known_class_short_names,
     _resolve_handle_short,
     _is_span_const_u8,
     _optional_primitive_return,
+    _optional_array_return,
+    _scalar_vector_param_elem,
     _handle_list_return,
     _is_vector_string_return,
     _is_owned_string_list_return,
@@ -50,9 +54,20 @@ from .emit_c import (
     _record_field_c_ret,
     _is_bulk_flat_inner,
     _bulk_components,
+    _handle_list_types,
+    _list_name,
+    _list_flat,
     _SHARED_MATH_TYPES,
     _SHARED_MATH_BYTE_SIZES,
 )
+
+
+def _is_field_supported_c(f, module, known) -> bool:
+    """The C ABI's fields, less its 2-D arrays (`_is_array2`), which Java's
+    handles have no accessor shape for; the by-value copy reaches them."""
+    return _is_field_supported_any(f, module, known) and not _is_array2(f.type)
+
+
 # JNI helpers reused for emitting stubs that satisfy
 # `whiteout.interfaces.*` abstract methods Panama can't yet expose
 # (typically callback-bearing). Sharing keeps the stub signatures in
@@ -102,6 +117,8 @@ _PRIMITIVE_DIRECT = {
 def _primitive_direct_info(t: TypeRef) -> tuple[str, str] | None:
     """For a PRIMITIVE TypeRef, return `(java_type, ValueLayout)` for direct
     segment access. `None` for types we can't safely lay out."""
+    if t.wrapper:
+        return None   # an integer in memory; the C getter converts
     short = _short_name(t.cpp_text)
     return _PRIMITIVE_DIRECT.get(short)
 
@@ -144,6 +161,13 @@ def _java_ctor_param_info(p, module: BindModule | None = None) -> tuple[str, str
     parameter (e.g. raw pointers, classes / vectors without a known
     wrapper). The caller skips such ctors when emitting factories.
     """
+    data = _java_data_class(p.type, module) if module is not None else None
+    if data:
+        # A value: a native temporary, freed once the constructor returns.
+        return (data, 'ValueLayout.ADDRESS',
+                f'MemorySegment __{p.name}_n = java.util.Objects.requireNonNull('
+                f'{p.name}, "{p.name}").toNative();',
+                f'__{p.name}_n')
     if p.type.kind == TypeKind.STRING:
         # const char* on the C side; Java users pass a String. Allocate
         # off a confined arena so the C++ ctor (called inside `invoke`)
@@ -157,6 +181,10 @@ def _java_ctor_param_info(p, module: BindModule | None = None) -> tuple[str, str
     if p.type.kind == TypeKind.PRIMITIVE:
         from .parser import _short_name as _sn
         short = _sn(p.type.cpp_text)
+        if short == 'bool':
+            # One byte in a struct (the table below), an int32_t as a C
+            # argument: emit_c passes every bool as 0/1 in an int32_t.
+            return ('boolean', 'ValueLayout.JAVA_INT', '', f'({p.name} ? 1 : 0)')
         if short in _PRIMITIVE_DIRECT:
             java_t, layout = _PRIMITIVE_DIRECT[short]
             return (java_t, layout, '', p.name)
@@ -183,8 +211,9 @@ def _java_ctor_param_info(p, module: BindModule | None = None) -> tuple[str, str
         # Class-handle param (e.g. `mpq.FileSystem(Storage storage)`).
         # Java users pass the wrapper; we forward `.handle` to the C ctor.
         cls_short = _resolve_java_name(p.type.cpp_text, module)
+        # The C side dereferences it: null would crash the JVM.
         return (cls_short, 'ValueLayout.ADDRESS', '',
-                f'{p.name} == null ? MemorySegment.NULL : {p.name}.handle')
+                f'java.util.Objects.requireNonNull({p.name}, "{p.name}").handle')
     return None
 
 
@@ -207,6 +236,8 @@ def _bulk_component_short(t: TypeRef) -> str:
     """Short scalar name (`u8`/`f32`/`i32`/…) for each component of a
     bulk-flat vector element. Vectors of Vector*/Quaternion split into
     a flat `float` strip; vectors of enums marshal as int32."""
+    if t.kind == TypeKind.ARRAY:
+        return _bulk_component_short(t.element)   # std::array<scalar, N>
     if t.kind == TypeKind.PRIMITIVE:
         return _short_name(t.cpp_text)
     if t.kind == TypeKind.ENUM:
@@ -405,7 +436,7 @@ def _java_type(t: TypeRef, module: BindModule,
             return 'java.util.Optional<String>'
         if t.element.kind == TypeKind.VECTOR \
                 and _short_name(t.element.element.cpp_text) in ('u8', 'unsigned char'):
-            return 'byte[]'
+            return 'java.util.Optional<byte[]>'   # empty: no such file
         return _java_type(t.element, module, classes_in_module)
     if t.kind == TypeKind.VECTOR:
         if _short_name(t.element.cpp_text) in ('u8', 'unsigned char'):
@@ -583,6 +614,47 @@ def _ensure_native_common_import(java: str) -> str:
     )
 
 
+_NATIVE_HANDLE = re.compile(
+    r'    public static final MethodHandle (\w+) = find\((.*?)\);\n', re.DOTALL)
+_HANDLES_PER_HOLDER = 1000
+
+
+def _split_native_registry(path: str, java: str) -> dict[str, str]:
+    """A class's static initializer is limited to 64 KiB of bytecode, which
+    about 1,500 `find(...)` calls exceed (m3 has 2,500). Past 1,000, the
+    lookups move to package-private holders of 1,000 each, and `Native` keeps
+    the same public fields, each one copied from its holder."""
+    handles = _NATIVE_HANDLE.findall(java)
+    if len(handles) <= _HANDLES_PER_HOLDER:
+        return {path: java}
+    pkg = re.search(r'^package ([\w.]+);', java, re.MULTILINE).group(1)
+    base = path[:-len('Native.java')]
+    out: dict[str, str] = {}
+    holder_of: dict[str, str] = {}
+    for k in range(0, len(handles), _HANDLES_PER_HOLDER):
+        name = f'NativeHandles{k // _HANDLES_PER_HOLDER}'
+        body = []
+        for sym, args in handles[k:k + _HANDLES_PER_HOLDER]:
+            holder_of[sym] = name
+            args = re.sub(r'\b(BYTES_LAYOUT|CSTRING_LAYOUT)\b', r'NativeCommon.\1', args)
+            body.append(f'    static final MethodHandle {sym} = NativeCommon.find({args});\n')
+        out[f'{base}{name}.java'] = (
+            '// SPDX-License-Identifier: BSD-3-Clause\n'
+            '// AUTOGENERATED by tools/codegen/emit_java.py - do not edit.\n'
+            f'package {pkg};\n\n'
+            'import java.lang.foreign.*;\n'
+            'import java.lang.invoke.MethodHandle;\n'
+            'import whiteout.common.internal.NativeCommon;\n\n'
+            '/** Part of {@link Native}, split off for the class-file size limit. */\n'
+            f'final class {name} {{\n'
+            f'    private {name}() {{}}\n\n'
+            + ''.join(body) + '}\n')
+    out[path] = _NATIVE_HANDLE.sub(
+        lambda m: f'    public static final MethodHandle {m.group(1)} = '
+                  f'{holder_of[m.group(1)]}.{m.group(1)};\n', java)
+    return out
+
+
 def _postprocess_java_files(files: dict[str, str]) -> dict[str, str]:
     """Apply the invoke→invokeNative rewrite and strip Throwable-catching
     try/catch from each generated Java file. NativeCommon.java defines the
@@ -595,7 +667,10 @@ def _postprocess_java_files(files: dict[str, str]) -> dict[str, str]:
         new_content = _route_through_invoke_native(content)
         new_content = _strip_try_throwable(new_content)
         new_content = _ensure_native_common_import(new_content)
-        out[path] = new_content
+        if path.endswith('/internal/Native.java'):
+            out.update(_split_native_registry(path, new_content))
+        else:
+            out[path] = new_content
     return out
 
 
@@ -825,11 +900,10 @@ def _emit_common_native_handles(fields_map, methods_map, matrix_dims,
 
 
 def _snake_to_camel(name: str) -> str:
-    """`transform_point` → `transformPoint`. Used to rename the inlined
-    free functions so they read as idiomatic Java statics on the host
-    class."""
-    parts = name.split('_')
-    return parts[0] + ''.join(p[:1].upper() + p[1:] for p in parts[1:])
+    """`transform_point` → `transformPoint`, `hasIssues` unchanged: words as
+    `naming.py` splits them for every language."""
+    from .naming import camel
+    return camel(name) if name else name
 
 
 def _emit_common_class(name, fields, methods, matrix_dim,
@@ -953,14 +1027,63 @@ def _emit_common_class(name, fields, methods, matrix_dim,
         buf.write(f'        return new {name}({", ".join(fields)});\n')
         buf.write('    }\n\n')
 
+    buf.write('    private boolean closed;\n\n')
     buf.write('    @Override\n')
-    buf.write('    public void close() {\n')
-    buf.write('        if (!owned) return;\n')
+    buf.write('    public synchronized void close() {\n')
+    buf.write('        if (!owned || closed) return;\n')
+    buf.write('        closed = true;\n')
     buf.write('        if (handle != null && !handle.equals(MemorySegment.NULL)) {\n')
     buf.write(f'            try {{ Native.whiteout_{name}_delete.invoke(handle); }}\n')
     buf.write('            catch (Throwable __ex) { throw new RuntimeException(__ex); }\n')
     buf.write('        }\n')
     buf.write('    }\n\n')
+
+    if fields or matrix_dim is not None:
+        # Values: the data classes (P5) hold copies in memory the garbage
+        # collector frees, and compare by their floats.
+        size = 'LAYOUT.byteSize()' if fields else 'BYTES'
+        buf.write(f'''    /**
+     * A copy of the value at {{@code src}} in memory the garbage collector
+     * frees: nothing needs closing.
+     */
+    public static {name} copyOf(MemorySegment src) {{
+        MemorySegment seg = Arena.ofAuto().allocate({size}, 4L);
+        // A pointer the library returns is a zero-length segment: size it.
+        MemorySegment from = src.byteSize() >= {size} ? src : src.reinterpret({size});
+        MemorySegment.copy(from, 0L, seg, 0L, {size});
+        return new {name}(seg, false);
+    }}
+
+    /** A value from its floats (row-major for a matrix), as {{@link #copyOf}} makes. */
+    public static {name} ofFloats(float... values) {{
+        return copyOf(MemorySegment.ofArray(java.util.Arrays.copyOf(values, (int) ({size} / 4))));
+    }}
+
+    /** A copy of this value, as {{@link #copyOf}} makes. */
+    public {name} copy() {{
+        return copyOf(handle);
+    }}
+
+    /** The value's memory, as the native library reads it. */
+    public MemorySegment segment() {{
+        return handle;
+    }}
+
+''')
+    if matrix_dim is not None:
+        # The vectors already compare by value; the matrices now do too.
+        buf.write(f'''    @Override
+    public boolean equals(Object o) {{
+        return o instanceof {name} other
+            && MemorySegment.mismatch(handle, 0L, {size}, other.handle, 0L, {size}) == -1L;
+    }}
+
+    @Override
+    public int hashCode() {{
+        return java.util.Arrays.hashCode(handle.toArray(ValueLayout.JAVA_FLOAT));
+    }}
+
+''')
 
     # ── Field accessors — direct VarHandle / segment indexing ─────────
     for fld in fields:
@@ -1217,8 +1340,62 @@ def _module_classes(module: BindModule) -> list[BindClass]:
             if c.cpp_qualifier not in _SHARED_MATH_TYPES and not c.is_record]
 
 
-def emit(module: BindModule) -> dict[str, str]:
-    """Return a dict { relative_path: content } of Java files to write."""
+def _java_data_class(t: TypeRef | None, module: BindModule) -> str | None:
+    """The Java class of `t` when it is a data class crossing by value."""
+    jd = getattr(module, '_java_data', None)
+    if jd is None or t is None or t.kind not in (TypeKind.NESTED, TypeKind.UNKNOWN) \
+            or t.cpp_text.startswith('std::') or not jd.holds(t):
+        return None
+    return _resolve_java_name(t.cpp_text, module)
+
+
+def _data_methods(c: BindClass, c_short: str, classes: dict, module: BindModule) -> str:
+    """A data class's methods (m3 `VertexBuffer`): each runs on a native
+    temporary of the value, read back when the method changes it."""
+    prefix = f'whiteout_{module.name}'
+    out = []
+    for m in c.methods:
+        if m.is_skipped or _is_vector_record_return(m, module) or _is_vector_string_return(m):
+            continue
+        if not _is_supported(m, module):
+            if _is_method_supported_c(m, module):
+                support.skip(module, 'java', 'method', f'{c.cpp_qualifier}.{m.name}',
+                             'no Java lowering for a method of a data class with this shape')
+            continue
+        buf = StringIO()
+        _emit_class_method_raw(buf, m, c, c_short, classes, prefix, module, receiver='handle')
+        text = buf.getvalue()
+        if 'public ' not in text:
+            continue
+        i = text.index('{\n', text.index('public ')) + 2
+        j = text.rstrip().rfind('}')
+        body = ''.join(f'    {line}\n' for line in text[i:j].splitlines())
+        back = '' if m.is_const else '            readFrom(handle);\n'
+        out.append(text[:i] + '        MemorySegment handle = toNative();\n        try {\n' + body
+                   + f'        }} finally {{\n{back}            freeNative(handle);\n        }}\n'
+                   + text[j:])
+    return '\n' + ''.join(out) if out else ''
+
+
+def _javadoc(buf: StringIO, text: str, indent: str) -> None:
+    lines = _jdoc(text)
+    if not lines:
+        return
+    buf.write(f'{indent}/**\n')
+    for line in lines:
+        buf.write(f'{indent} *{" " + line if line else ""}\n')
+    buf.write(f'{indent} */\n')
+
+
+def emit(module: BindModule, by_value: bool = False, hooks: dict | None = None) -> dict[str, str]:
+    """Return a dict { relative_path: content } of Java files to write.
+
+    `by_value` (ModuleConfig.by_value): data classes are Java values
+    (emit_java_data.py); `hooks`: ModuleConfig.unpack_hooks."""
+    jd = None
+    if by_value:
+        from .emit_java_data import JavaData
+        jd = module._java_data = JavaData(module, hooks)
     pkg = f'whiteout.{module.name}'
     pkg_path = pkg.replace('.', '/')
     base = f'bindings/java/src/main/java/{pkg_path}'
@@ -1279,9 +1456,24 @@ def emit(module: BindModule) -> dict[str, str]:
         java_short = _java_strip_prefix(c_short, module)
         class_pkg = c.java_package or pkg
         class_base = f'bindings/java/src/main/java/{class_pkg.replace(".", "/")}'
+        if jd is not None and jd.is_data(c):
+            files[f'{class_base}/{java_short}.java'] = jd.emit_class(
+                jd.plan.classes[c.cpp_qualifier], c, _javadoc,
+                _data_methods(c, c_short, classes_in_module, module))
+            continue
         files[f'{class_base}/{java_short}.java'] = _emit_class(
             class_pkg, c, c_short, java_short, classes_in_module, module
         )
+    if jd is not None and jd.data:
+        files[f'bindings/java/src/test/java/whiteout/data/Data{_cap(module.name)}Test.java'] = \
+            jd.emit_test()
+    if jd is not None and jd.used:
+        # The data classes' field functions join the module's registry.
+        native_path = f'{internal_base}/Native.java'
+        native = files[native_path]
+        declared = set(re.findall(r'MethodHandle (\w+) =', native))
+        end = native.rstrip().rfind('}')
+        files[native_path] = native[:end] + jd.handles_text(declared) + '}\n'
 
     # Per-interface dispatch helpers. One <Iface>Handlers.java per
     # `whiteout::interfaces::*` abstract base in the module — gives
@@ -1322,7 +1514,7 @@ def _emit_record(pkg: str, c: BindClass, java_short: str,
     buf.write(f'package {pkg};\n\n')
     if c.doc:
         buf.write('/**\n')
-        for line in c.doc.splitlines():
+        for line in _jdoc(c.doc):
             buf.write(f' * {line}\n')
         buf.write(' */\n')
     components = []
@@ -1442,6 +1634,20 @@ public final class NativeCommon {
     public static final MethodHandle whiteout_CString_free =
         find("whiteout_CString_free", FunctionDescriptor.ofVoid(CSTRING_LAYOUT));
 
+    public static final MethodHandle whiteout_take_reason =
+        find("whiteout_take_reason", FunctionDescriptor.of(CSTRING_LAYOUT));
+
+    /**
+     * Why the last failing call on this thread failed, when the C++ overload
+     * it called gave a reason; null otherwise.
+     */
+    public static String takeReason() {
+        try (java.lang.foreign.Arena arena = java.lang.foreign.Arena.ofConfined()) {
+            String text = takeString((MemorySegment) invokeNative(whiteout_take_reason, arena));
+            return text.isEmpty() ? null : text;
+        }
+    }
+
     /**
      * Copy a returned {@code whiteout_CString} into a Java string and
      * release it. Freeing a borrowed string (null owner) is a no-op on the
@@ -1540,6 +1746,18 @@ def _emit_native(module: BindModule, classes: list[BindClass],
         buf.write(f'        "{prefix}_StringList_delete", FunctionDescriptor.ofVoid('
                   f'ValueLayout.ADDRESS));\n\n')
 
+    # Owned lists of math values (VertexBuffer.getPositions, ...).
+    for elem in _handle_list_types(module):
+        if _list_flat(elem) is None:
+            continue
+        lh = _list_name(elem)
+        for fn, desc in (('size', 'FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS)'),
+                         ('data', 'FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS)'),
+                         ('delete', 'FunctionDescriptor.ofVoid(ValueLayout.ADDRESS)')):
+            buf.write(f'    public static final MethodHandle {prefix}_{lh}List_{fn} = find(\n')
+            buf.write(f'        "{prefix}_{lh}List_{fn}", {desc});\n')
+        buf.write('\n')
+
     for c in classes:
         short = _c_handle_short(c.js_name)
         buf.write(f'    // -- {short} --\n')
@@ -1592,7 +1810,10 @@ def _emit_native(module: BindModule, classes: list[BindClass],
             buf.write(f'    public static final MethodHandle {sym} = find(\n')
             buf.write(f'        "{sym}", {_function_descriptor(m, c)});\n')
 
+        jd = getattr(module, '_java_data', None)
         for f in c.fields:
+            if jd is not None and (jd.is_data(c) or jd.holds(f.type)):
+                continue   # values: emit_java_data adds the handles they call
             if not _is_field_supported_c(f, module, known):
                 continue
             _emit_field_native(buf, c, f, prefix, short, module, known)
@@ -1668,6 +1889,19 @@ def _emit_field_native(buf: StringIO, c: BindClass, f: BindField,
     elif t.kind == TypeKind.NESTED:
         emit(f'{base}get_{f.name}', fd(addr, addr))
         emit(f'{base}set_{f.name}', fd('void', addr, addr))
+    elif t.kind == TypeKind.OPTIONAL:
+        layout = (addr if t.element.kind == TypeKind.NESTED
+                  else 'ValueLayout.JAVA_INT' if t.element.kind == TypeKind.ENUM
+                  else _java_layout(t.element))
+        emit(f'{base}has_{f.name}', fd('ValueLayout.JAVA_INT', addr))
+        emit(f'{base}get_{f.name}', fd(layout, addr))
+        emit(f'{base}set_{f.name}', fd('void', addr, layout))
+        emit(f'{base}reset_{f.name}', fd('void', addr))
+    elif t.kind == TypeKind.VECTOR and t.element.kind == TypeKind.STRING:
+        emit(f'{base}get_{f.name}_count', fd('ValueLayout.JAVA_LONG', addr))
+        emit(f'{base}resize_{f.name}', fd('void', addr, 'ValueLayout.JAVA_LONG'))
+        emit(f'{base}get_{f.name}_at', fd('CSTRING_LAYOUT', addr, 'ValueLayout.JAVA_LONG'))
+        emit(f'{base}set_{f.name}_at', fd('void', addr, 'ValueLayout.JAVA_LONG', addr))
     elif t.kind == TypeKind.ARRAY:
         elem_layout = _array_elem_layout(t.element)
         emit(f'{base}{f.name}_size', fd('ValueLayout.JAVA_LONG'))
@@ -1683,6 +1917,11 @@ def _emit_field_native(buf: StringIO, c: BindClass, f: BindField,
             emit(f'{base}get_{f.name}_data', fd(addr, addr))
             emit(f'{base}assign_{f.name}',
                  fd('void', addr, addr, 'ValueLayout.JAVA_LONG'))
+        elif t.element.kind == TypeKind.PRIMITIVE and t.element.wrapper:
+            # Element by element, as floats (f16, unorm16, ...).
+            emit(f'{base}get_{f.name}_at', fd('ValueLayout.JAVA_FLOAT', addr, 'ValueLayout.JAVA_LONG'))
+            emit(f'{base}set_{f.name}_at',
+                 fd('void', addr, 'ValueLayout.JAVA_LONG', 'ValueLayout.JAVA_FLOAT'))
         elif t.element.kind == TypeKind.NESTED:
             emit(f'{base}get_{f.name}_at',
                  fd('ValueLayout.ADDRESS', addr, 'ValueLayout.JAVA_LONG'))
@@ -1725,7 +1964,7 @@ def _is_supported(m: BindMethod, module: BindModule) -> bool:
         # per-field index accessors, which Java doesn't model yet. Binding
         # the bare name would throw from Native's static initialiser.
         return False
-    if _handle_list_return(m, module) is not None:
+    if _handle_list_return(m, module) is not None and _math_list_lh(m.return_type) is None:
         # `vector<Class>` comes back as an owned `whiteout_<T>List*` with
         # size/at/delete accessors. Java has no wrapper for that shape, and
         # the generic path would emit a Bytes-shaped body under a `T[]`
@@ -1759,15 +1998,20 @@ def _function_descriptor(m: BindMethod, c: BindClass) -> str:
                 and p.type.element.kind in (TypeKind.NESTED, TypeKind.UNKNOWN):
             param_layouts.append('ValueLayout.ADDRESS')   # handle-ptr array
             param_layouts.append('ValueLayout.JAVA_LONG') # count
+        elif _scalar_vector_param_elem(p) is not None:
+            param_layouts.append('ValueLayout.ADDRESS')   # element array
+            param_layouts.append('ValueLayout.JAVA_LONG') # count
         elif p.type.kind in (TypeKind.NESTED, TypeKind.UNKNOWN):
             param_layouts.append('ValueLayout.ADDRESS')
         else:
             param_layouts.append('ValueLayout.ADDRESS')
 
-    # std::optional<scalar> is lowered by emit_c to an int32 has-value flag
-    # plus a trailing `T* out_value`. Without the extra param the descriptor
-    # does not match the symbol, and the flag gets mistaken for the value.
-    if _optional_primitive_return(m) is not None:
+    # std::optional<scalar> and std::optional<std::array<scalar, N>> are
+    # lowered by emit_c to an int32 has-value flag plus a trailing
+    # `T* out_value`. Without the extra param the descriptor does not match
+    # the symbol, and the flag gets mistaken for the value.
+    if _optional_primitive_return(m) is not None or _optional_array_return(m) is not None:
+        ret_layout = 'ValueLayout.JAVA_INT'
         param_layouts.append('ValueLayout.ADDRESS')
 
     params_str = ', '.join(param_layouts) if param_layouts else ''
@@ -1781,6 +2025,24 @@ _JAVA_BOXED = {
     'byte': 'Byte', 'short': 'Short', 'int': 'Integer', 'long': 'Long',
     'float': 'Float', 'double': 'Double', 'boolean': 'Boolean',
 }
+
+
+def _retained_param(m: BindMethod) -> str:
+    """The parameter a static factory's result keeps (`@bind retains=`), when
+    this overload has it."""
+    if m.is_static and m.retains and m.retains in {p.name for p in m.params}:
+        return m.retains
+    return ''
+
+
+def _retains_any(c: BindClass) -> bool:
+    return (any(m.retains and m.retains in {p.name for p in m.params} for m in c.methods)
+            or any(ctor.retains for ctor in c.constructors))
+
+
+def _jdoc(text: str) -> list[str]:
+    """Doc text as Javadoc lines, Doxygen and C++ terms translated."""
+    return docs.render(text, 'java') if text else []
 
 
 def _optional_scalar_java(m: BindMethod) -> tuple[str, str, str] | None:
@@ -1801,9 +2063,68 @@ def _optional_scalar_java(m: BindMethod) -> tuple[str, str, str] | None:
     return _JAVA_BOXED[prim], prim, _java_layout(elem)
 
 
+def _scalar_vector_param_java(p: BindMethodParam, module: BindModule,
+                              classes: dict[str, str]) -> tuple[str, str, bool] | None:
+    """`const std::vector<T>&` for a scalar or enum T other than bytes:
+    (Java element type, FFM layout, is_enum). emit_c takes it as a
+    (`T*`, count) pair, enums as `int32_t`."""
+    if _scalar_vector_param_elem(p) is None:
+        return None
+    elem = p.type.element
+    if elem.kind == TypeKind.ENUM:
+        return _java_type(elem, module, classes), 'ValueLayout.JAVA_INT', True
+    if _short_name(elem.cpp_text) in ('u8', 'unsigned char'):
+        return None   # the byte[] path
+    prim = _java_primitive(elem)
+    if prim is None or prim == 'boolean':
+        return None
+    return prim, _java_layout(elem), False
+
+
+def _optional_array_java(m: BindMethod) -> tuple[str, str, int] | None:
+    """For `std::optional<std::array<scalar, N>>` returns: (primitive Java
+    element type, FFM layout, N). The Java method returns the array, or null
+    when the optional was empty."""
+    arr = _optional_array_return(m)
+    if arr is None:
+        return None
+    elem_cpp = re.match(r'\s*(?:std::)?array\s*<\s*([^,]+?)\s*,',
+                        m.return_type.element.cpp_text)
+    prim = _JAVA_PRIMITIVE.get(_short_name(elem_cpp.group(1))) if elem_cpp else None
+    if prim is None or prim == 'boolean':
+        return None
+    layout = {'byte': 'ValueLayout.JAVA_BYTE', 'short': 'ValueLayout.JAVA_SHORT',
+              'int': 'ValueLayout.JAVA_INT', 'long': 'ValueLayout.JAVA_LONG',
+              'float': 'ValueLayout.JAVA_FLOAT', 'double': 'ValueLayout.JAVA_DOUBLE'}[prim]
+    return prim, layout, arr[1]
+
+
+# C scalar of a flat list -> (Java array element, value layout, bytes).
+_FLAT_JAVA = {
+    'float': ('float', 'JAVA_FLOAT', 4), 'double': ('double', 'JAVA_DOUBLE', 8),
+    'uint8_t': ('byte', 'JAVA_BYTE', 1), 'int8_t': ('byte', 'JAVA_BYTE', 1),
+    'uint16_t': ('short', 'JAVA_SHORT', 2), 'int16_t': ('short', 'JAVA_SHORT', 2),
+    'uint32_t': ('int', 'JAVA_INT', 4), 'int32_t': ('int', 'JAVA_INT', 4),
+    'uint64_t': ('long', 'JAVA_LONG', 8), 'int64_t': ('long', 'JAVA_LONG', 8),
+}
+
+
+def _math_list_lh(ret: TypeRef) -> str | None:
+    """`std::vector<Vector3f>` or `std::vector<std::array<u8, 4>>` returned
+    by value: an owned `whiteout_<T>List*` whose `_data` is the packed
+    scalars. The list's name, else None."""
+    if ret.kind != TypeKind.VECTOR or ret.element is None:
+        return None
+    if _list_flat(ret.element.cpp_text) is None:
+        return None
+    return _list_name(ret.element.cpp_text)
+
+
 def _return_layout(ret: TypeRef) -> str:
     if ret.cpp_text == 'void':
         return 'void'
+    if _math_list_lh(ret) is not None:
+        return 'ValueLayout.ADDRESS'
     if ret.kind == TypeKind.PRIMITIVE:
         return _java_layout(ret)
     if ret.kind == TypeKind.ENUM:
@@ -1829,6 +2150,89 @@ def _return_layout(ret: TypeRef) -> str:
 
 # â”€â”€ Enum file â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
+def _emit_value_class(buf: StringIO, e: BindEnum, short: str) -> None:
+    """An open enum or a flags word as a final class over its int: the named
+    values are constants, and a value this version does not name is kept
+    (a Java enum would have to throw or drop it). Flags add `or`, `and`,
+    `contains` and `bits()`."""
+    consts: list[tuple[str, int, str]] = []
+    seen: set[str] = set()
+    for v in e.values:
+        name = v.js_name if v.js_name not in ('value', 'NAMED') else v.js_name + '_'
+        if name in seen:
+            continue
+        seen.add(name)
+        consts.append((name, v.value, v.doc))
+    kind = 'A word of flags' if e.is_flags else 'An open enum'
+    buf.write(f'public final class {short} {{\n')
+    for name, value, doc in consts:
+        if doc:
+            buf.write(f'    /** {" ".join(_jdoc(doc))} */\n')
+        buf.write(f'    public static final {short} {name} = new {short}({value});\n')
+    buf.write('\n')
+    buf.write(f'    private static final {short}[] NAMED = {{ {", ".join(n for n, _, _ in consts)} }};\n')
+    buf.write(f'    private static final String[] NAMES = {{ {", ".join(chr(34) + n + chr(34) for n, _, _ in consts)} }};\n\n')
+    buf.write(f'    /** The value as C++ stores it. {kind} keeps any value. */\n')
+    buf.write('    public final int value;\n\n')
+    buf.write(f'    private {short}(int v) {{ this.value = v; }}\n\n')
+    buf.write('    /** The named constant for {@code v}, or a value of its own when no constant names it. */\n')
+    buf.write(f'    public static {short} fromInt(int v) {{\n')
+    buf.write(f'        for ({short} c : NAMED) if (c.value == v) return c;\n')
+    buf.write(f'        return new {short}(v);\n')
+    buf.write('    }\n\n')
+    buf.write('    /** The named constants. */\n')
+    buf.write(f'    public static java.util.List<{short}> values() {{ return java.util.List.of(NAMED); }}\n\n')
+    buf.write('    /** The constant\'s name, or null for a value no constant names. */\n')
+    buf.write('    public String name() {\n')
+    buf.write('        for (int i = 0; i < NAMED.length; ++i) if (NAMED[i].value == value) return NAMES[i];\n')
+    buf.write('        return null;\n')
+    buf.write('    }\n\n')
+    if e.is_flags:
+        buf.write('    /** Every flag of both. */\n')
+        buf.write(f'    public {short} or({short} other) {{ return fromInt(value | other.value); }}\n')
+        buf.write('    /** The flags both have. */\n')
+        buf.write(f'    public {short} and({short} other) {{ return fromInt(value & other.value); }}\n')
+        buf.write('    /** These flags without the ones of {@code other}. */\n')
+        buf.write(f'    public {short} andNot({short} other) {{ return fromInt(value & ~other.value); }}\n')
+        buf.write('    /** Whether every flag of {@code other} is set. */\n')
+        buf.write(f'    public boolean contains({short} other) {{ return (value & other.value) == other.value; }}\n')
+        buf.write('    /** Whether no flag is set. */\n')
+        buf.write('    public boolean isEmpty() { return value == 0; }\n\n')
+        buf.write(f'    /** The flags of {{@code flags}} together. */\n')
+        buf.write(f'    public static {short} of({short}... flags) {{\n')
+        buf.write('        int v = 0;\n')
+        buf.write(f'        for ({short} f : flags) v |= f.value;\n')
+        buf.write('        return fromInt(v);\n')
+        buf.write('    }\n\n')
+        buf.write('    /** The named single-bit flags that are set. A bit no constant names stays in\n')
+        buf.write('     *  {@link #value} but is not listed. */\n')
+        buf.write(f'    public java.util.Set<{short}> bits() {{\n')
+        buf.write(f'        java.util.Set<{short}> out = new java.util.LinkedHashSet<>();\n')
+        buf.write(f'        for ({short} c : NAMED) {{\n')
+        buf.write('            if (c.value != 0 && (c.value & (c.value - 1)) == 0 && (value & c.value) == c.value) out.add(c);\n')
+        buf.write('        }\n')
+        buf.write('        return java.util.Collections.unmodifiableSet(out);\n')
+        buf.write('    }\n\n')
+    buf.write('    @Override\n')
+    buf.write(f'    public boolean equals(Object o) {{ return o instanceof {short} other && other.value == value; }}\n\n')
+    buf.write('    @Override\n')
+    buf.write('    public int hashCode() { return Integer.hashCode(value); }\n\n')
+    buf.write('    @Override\n')
+    buf.write('    public String toString() {\n')
+    buf.write('        String n = name();\n')
+    if e.is_flags:
+        buf.write('        if (n != null) return n;\n')
+        buf.write('        StringBuilder sb = new StringBuilder();\n')
+        buf.write('        int rest = value;\n')
+        buf.write(f'        for ({short} c : bits()) {{ if (sb.length() > 0) sb.append(\'|\'); sb.append(c.name()); rest &= ~c.value; }}\n')
+        buf.write('        if (rest != 0) { if (sb.length() > 0) sb.append(\'|\'); sb.append("0x").append(Integer.toHexString(rest)); }\n')
+        buf.write('        return sb.toString();\n')
+    else:
+        buf.write(f'        return n != null ? n : "{short}(" + value + ")";\n')
+    buf.write('    }\n')
+    buf.write('}\n')
+
+
 def _emit_enum(pkg: str, e: BindEnum, short: str) -> str:
     buf = StringIO()
     buf.write('// SPDX-License-Identifier: BSD-3-Clause\n')
@@ -1836,26 +2240,13 @@ def _emit_enum(pkg: str, e: BindEnum, short: str) -> str:
     buf.write(f'package {pkg};\n\n')
     if e.doc:
         buf.write('/**\n')
-        for line in e.doc.splitlines():
+        for line in _jdoc(e.doc):
             buf.write(f' * {line}\n')
         buf.write(' */\n')
-    # Bitmask detection: every non-zero value is a distinct power of
-    # two. Strict heuristic — only triggers on real bitflag enums (e.g.
-    # NodeFlag, RibbonFlag), not regular value enums where a stray
-    # constant happens to be a power of two. For bitmask enums we
-    # additionally emit a `pack(Set<X>)` / `unpack(int)` pair and a
-    # lenient `fromInt` that gracefully handles OR'd combinations.
-    nz = [v for v in e.values if v.value != 0]
-    # Bitmask heuristic: every non-zero value is a power of two AND at
-    # least one value reaches the third bit (>= 4). The latter rules out
-    # plain value enums whose ordinals happen to be {1, 2} (e.g.
-    # `ForceType { Radial=0, Wind=1, Explosion=2 }` is NOT a bitmask).
-    # Alias enumerators (same value on multiple names) are allowed —
-    # common in MDX where one bit means two things in different chunk
-    # contexts.
-    is_bitmask = (len(nz) >= 2
-                  and all(v.value > 0 and (v.value & (v.value - 1)) == 0 for v in nz)
-                  and max(v.value for v in nz) >= 4)
+    if e.is_flags or e.is_open:
+        _emit_value_class(buf, e, short)
+        return buf.getvalue()
+    is_bitmask = False
 
     buf.write(f'public enum {short} {{\n')
     seen: set[str] = set()
@@ -1991,7 +2382,11 @@ def _emit_interface_implements(c: BindClass, module: BindModule) -> str:
     iface_fqn = _interface_base_java_fqn(c)
     if iface_fqn is None:
         return ''
-    return f', {iface_fqn}, {_NATIVE_HANDLED_FQN}'
+    # A native pool runs Java work too (`execute`, emitted beside `submit`).
+    executor = (', java.util.concurrent.Executor'
+                if any(m.name == 'submit' for m in _interface_base(c, module).methods)
+                and iface_fqn.endswith('.WorkerPool') else '') if _interface_base(c, module) else ''
+    return f', {iface_fqn}, {_NATIVE_HANDLED_FQN}{executor}'
 
 
 def _emit_interface_stubs(buf: StringIO, c: BindClass, module: BindModule) -> None:
@@ -2035,6 +2430,12 @@ def _emit_interface_stubs(buf: StringIO, c: BindClass, module: BindModule) -> No
         # through to the throw-UnsupportedOperationException default
         # below.
         if iface_short == 'WorkerPool' and m.name == 'submit':
+            buf.write('    /** Run {@code command} on this pool: it is an {@link java.util.concurrent.Executor}. */\n')
+            buf.write('    @Override\n')
+            buf.write('    public void execute(Runnable command) {\n')
+            buf.write('        _submitRunnable(live().address(), java.util.Objects.requireNonNull(command, "command"),\n')
+            buf.write('            0L, 0L, 0L, 0L);\n')
+            buf.write('    }\n\n')
             buf.write('    @Override\n')
             buf.write(f'    public {sig}{throws} {{\n')
             buf.write('        long waitSem = task.waitSemaphore() == null ? 0L\n')
@@ -2108,7 +2509,7 @@ def _emit_class(pkg: str, c: BindClass, c_short: str, java_short: str,
     # follow.
     buf.write('/**\n')
     if c.doc:
-        for line in c.doc.splitlines():
+        for line in _jdoc(c.doc):
             buf.write(f' * {line}\n')
         buf.write(' *\n')
     else:
@@ -2145,6 +2546,10 @@ def _emit_class(pkg: str, c: BindClass, c_short: str, java_short: str,
     # package boundaries, and they're marshalled by value, not handles).
     buf.write('    final MemorySegment handle;\n')
     buf.write('    final boolean owned;\n\n')
+    if _retains_any(c):
+        # `@bind retains=`: what the native object keeps a pointer to stays
+        # reachable as long as this wrapper does.
+        buf.write('    final java.util.List<Object> retained = new java.util.ArrayList<>(1);\n\n')
 
     # Package-private constructor wrapping a foreign segment. Used by
     # codegen in this package; never exposed to user code.
@@ -2171,6 +2576,7 @@ def _emit_class(pkg: str, c: BindClass, c_short: str, java_short: str,
         buf.write('        } catch (Throwable __ex) { throw new RuntimeException(__ex); }\n')
         buf.write('    }\n\n')
 
+    made_ctor = False
     # Non-default constructors → static factory methods, one per ctor that
     # has a Java-surface-able signature. Mirror image of the Native.java
     # MethodHandles emitted at the same time. Naming: `create<UpperName>`
@@ -2199,15 +2605,48 @@ def _emit_class(pkg: str, c: BindClass, c_short: str, java_short: str,
                 buf.write(f'{indent}{pi[2]}\n')
         buf.write(f'{indent}MemorySegment __raw = (MemorySegment) '
                   f'Native.{prefix}_{c_short}_new_{sig_name}.invoke({invoke_args});\n')
+        for p in ctor.params:
+            cls = _java_data_class(p.type, module)
+            if cls:   # the constructor copied the value out of its temporary
+                buf.write(f'{indent}{cls}.freeNative(__{p.name}_n);\n')
         buf.write(f'{indent}if (__raw == null || __raw.equals(MemorySegment.NULL))\n')
         buf.write(f'{indent}    throw new RuntimeException("{java_short} allocation failed");\n')
-        buf.write(f'{indent}return new {java_short}(__raw, true);\n')
+        if ctor.retains:
+            buf.write(f'{indent}{java_short} __r = new {java_short}(__raw, true);\n')
+            buf.write(f'{indent}if ({ctor.retains} != null) __r.retained.add({ctor.retains});\n')
+            buf.write(f'{indent}return __r;\n')
+        else:
+            buf.write(f'{indent}return new {java_short}(__raw, true);\n')
         buf.write('        } catch (Throwable __ex) { throw new RuntimeException(__ex); }\n')
         buf.write('    }\n\n')
+        # `new SimpleThreadPool(8)`, beside `createNThreads(8)`.
+        call_args = ', '.join(p.name for p in ctor.params)
+        buf.write(f'    /** The same as {{@link #create{suffix}}}. */\n'
+                  f'    public {java_short}({java_args}) {{\n'
+                  f'        this(create{suffix}({call_args}));\n'
+                  '    }\n\n')
+        made_ctor = True
 
+    if made_ctor:
+        # Takes over the handle a factory just made (handles have no Cleaner,
+        # so the factory's object is dropped without freeing it).
+        keep = '\n        retained.addAll(from.retained);' if _retains_any(c) else ''
+        buf.write(f'    private {java_short}({java_short} from) {{\n'
+                  f'        this(from.handle, true);{keep}\n'
+                  '    }\n\n')
+
+    # Closing twice must not free twice; using it after must not reach freed
+    # memory.
+    buf.write('    private boolean closed;\n\n')
+    buf.write('    /** The native object; {@link IllegalStateException} once closed. */\n')
+    buf.write('    MemorySegment live() {\n')
+    buf.write('        if (closed) throw new IllegalStateException(getClass().getSimpleName() + " is closed");\n')
+    buf.write('        return handle;\n')
+    buf.write('    }\n\n')
     buf.write('    @Override\n')
-    buf.write('    public void close() {\n')
-    buf.write('        if (!owned) return;\n')
+    buf.write('    public synchronized void close() {\n')
+    buf.write('        if (!owned || closed) return;\n')
+    buf.write('        closed = true;\n')
     buf.write('        if (handle != null && !handle.equals(MemorySegment.NULL)) {\n')
     buf.write('            try {\n')
     buf.write(f'                Native.{prefix}_{c_short}_delete.invoke(handle);\n')
@@ -2225,6 +2664,10 @@ def _emit_class(pkg: str, c: BindClass, c_short: str, java_short: str,
             _emit_string_list_method(buf, m, c, c_short, prefix, module)
             continue
         if not _is_supported(m, module):
+            # One the C ABI lacks is counted at `c`; this one is Java's own.
+            if _is_method_supported_c(m, module):
+                support.skip(module, 'java', 'method', f'{c.cpp_qualifier}.{m.name}',
+                             'returns a vector of classes, which Java has no wrapper for')
             continue
         # `close()` and `delete()` are reserved for the AutoCloseable
         # contract emitted above — a C++ release-resources method with
@@ -2235,7 +2678,11 @@ def _emit_class(pkg: str, c: BindClass, c_short: str, java_short: str,
             continue
         _emit_class_method(buf, m, c, c_short, classes, prefix, module)
 
+    jd = getattr(module, '_java_data', None)
     for f in c.fields:
+        if jd is not None and jd.holds(f.type):
+            jd.emit_service_field(buf, c, f, _javadoc)
+            continue
         if not _is_field_supported_c(f, module, known):
             continue
         _emit_class_field(buf, f, c_short, classes, prefix, module,
@@ -2258,7 +2705,7 @@ def _emit_string_list_method(buf: StringIO, m: BindMethod, c: BindClass,
     listing. Reference returns keep the cheap pair."""
     base = f'Native.{prefix}_{c_short}_{m.name}'
     buf.write('    /**\n')
-    for line in (m.doc or 'String list.').splitlines():
+    for line in _jdoc(m.doc or 'String list.'):
         buf.write(f'     * {line}\n')
     buf.write('     * @return the strings, materialised in one native call.\n')
     buf.write('     */\n')
@@ -2309,7 +2756,7 @@ def _emit_record_list_method(buf: StringIO, m: BindMethod, c: BindClass,
     fields = [f for f in _record_fields(rec) if _record_java_type(f) is not None]
 
     buf.write('    /**\n')
-    for line in (m.doc or 'Materialised list of records.').splitlines():
+    for line in _jdoc(m.doc or 'Materialised list of records.'):
         buf.write(f'     * {line}\n')
     buf.write(f'     * @return every entry, materialised in one native call.\n')
     buf.write('     */\n')
@@ -2392,7 +2839,7 @@ def _emit_class_field(buf: StringIO, f: BindField, short: str,
     # one declaration below.
     if f.doc:
         buf.write('    /**\n')
-        for line in f.doc.splitlines():
+        for line in _jdoc(f.doc):
             buf.write(f'     * {line}\n')
         buf.write(f'     * @return the {f.name} field of this {short}.\n')
         buf.write('     */\n')
@@ -2487,23 +2934,26 @@ def _emit_class_field(buf: StringIO, f: BindField, short: str,
         # C++ copy-assignment, so a memcpy is correct. Non-POD types
         # MUST route through the C wrapper so the C++ side runs the
         # proper assignment (destructors + deep-copy).
+        # The C setter copies from the value, so null is rejected here
+        # rather than dereferenced there.
         if direct and nested_size is not None and nested_is_pod:
             seg_of = f'Handles.segmentOf(value)' if is_shared_math else 'value.handle'
             buf.write(f'    public void set{cap}({java_cls} value) {{\n')
-            buf.write('        if (value == null) {\n')
-            buf.write(f'            try {{ Native.{sym_base}set_{f.name}.invoke(handle, MemorySegment.NULL); }}\n')
-            buf.write('            catch (Throwable __ex) { throw new RuntimeException(__ex); }\n')
-            buf.write('            return;\n')
-            buf.write('        }\n')
+            buf.write('        java.util.Objects.requireNonNull(value, "value");\n')
             buf.write(f'        MemorySegment.copy({seg_of}, 0L, handle, {f.byte_offset}L, {nested_size}L);\n')
             buf.write('    }\n')
         else:
-            seg_of = ('value == null ? MemorySegment.NULL : '
-                      + ('Handles.segmentOf(value)' if is_shared_math else 'value.handle'))
+            seg_of = ('Handles.segmentOf(java.util.Objects.requireNonNull(value, "value"))'
+                      if is_shared_math else
+                      'java.util.Objects.requireNonNull(value, "value").handle')
             buf.write(f'    public void set{cap}({java_cls} value) {{\n')
             buf.write(f'        try {{ Native.{sym_base}set_{f.name}.invoke(handle, {seg_of}); }}\n')
             buf.write('        catch (Throwable __ex) { throw new RuntimeException(__ex); }\n')
             buf.write('    }\n')
+    elif t.kind == TypeKind.OPTIONAL:
+        _emit_optional_field(buf, f, sym_base, module, classes, cap)
+    elif t.kind == TypeKind.VECTOR and t.element.kind == TypeKind.STRING:
+        _emit_string_vector_field(buf, f, sym_base, cap)
     elif t.kind == TypeKind.ARRAY:
         _emit_indexed_field(buf, f, short, classes, sym_base, module,
                             count_expr=f'Native.{sym_base}{f.name}_size.invoke()',
@@ -2517,6 +2967,90 @@ def _emit_class_field(buf: StringIO, f: BindField, short: str,
                                 count_returns_long=True, has_resize=True, cap=cap)
     elif t.kind == TypeKind.NESTED_VEC:
         _emit_nested_vec_field(buf, f, short, classes, sym_base, module, cap)
+
+
+_BOXED = {'int': 'Integer', 'long': 'Long', 'short': 'Short', 'byte': 'Byte',
+          'float': 'Float', 'double': 'Double', 'boolean': 'Boolean'}
+
+
+def _emit_optional_field(buf: StringIO, f: BindField, sym_base: str, module: BindModule,
+                         classes: dict[str, str], cap: str) -> None:
+    """`std::optional<T>` fields: a class reads as `Optional<T>`, a scalar or
+    enum as null when empty; setting null (or calling reset) empties it."""
+    e = f.type.element
+    n = f'Native.{sym_base}'
+    # `_strip_try_throwable` knows two shapes: `try { x; }` + this line, and a
+    # block closed by `} catch ... }` on one line (`end`).
+    catch = '        catch (Throwable __ex) { throw new RuntimeException(__ex); }\n'
+    end = '        } catch (Throwable __ex) { throw new RuntimeException(__ex); }\n'
+    buf.write(f'    public boolean has{cap}() {{\n')
+    buf.write(f'        try {{ return (int) {n}has_{f.name}.invoke(handle) != 0; }}\n{catch}    }}\n')
+    buf.write(f'    public void reset{cap}() {{\n')
+    buf.write(f'        try {{ {n}reset_{f.name}.invoke(handle); }}\n{catch}    }}\n')
+    if e.kind == TypeKind.NESTED:
+        java_cls = _resolve_java_class(e.cpp_text, module, classes)
+        if java_cls in _SHARED_MATH_TYPES:
+            wrap, seg = f'Handles.wrap{java_cls}(__h, false)', 'Handles.segmentOf(value)'
+        else:
+            wrap, seg = _construct_handle_wrap(java_cls, '__h', 'false'), 'value.handle'
+        buf.write(f'    public java.util.Optional<{java_cls}> get{cap}() {{\n')
+        buf.write(f'        try {{\n')
+        buf.write(f'            MemorySegment __h = (MemorySegment) {n}get_{f.name}.invoke(handle);\n')
+        buf.write('            if (__h == null || __h.equals(MemorySegment.NULL)) return java.util.Optional.empty();\n')
+        buf.write(f'            return java.util.Optional.of({wrap});\n')
+        buf.write(f'{end}    }}\n')
+        buf.write(f'    /** Copies {{@code value}} in; null empties the field. */\n')
+        buf.write(f'    public void set{cap}({java_cls} value) {{\n')
+        buf.write(f'        try {{ {n}set_{f.name}.invoke(handle, value == null ? MemorySegment.NULL : {seg}); }}\n')
+        buf.write(f'{catch}    }}\n')
+        return
+    if e.kind == TypeKind.ENUM:
+        jt = _resolve_java_class(e.cpp_text, module, classes)
+        read = f'{jt}.fromInt((int) {n}get_{f.name}.invoke(handle))'
+        write = 'value.value'
+        boxed = jt
+    else:
+        jt = _java_primitive(e)
+        read = _native_to_java_primitive(jt).format(invoke=f'{n}get_{f.name}.invoke(handle)')
+        write = _java_to_native_primitive(jt).format(value='value')
+        boxed = _BOXED.get(jt, jt)
+    buf.write(f'    /** @return the value, or null when the field is empty. */\n')
+    buf.write(f'    public {boxed} get{cap}() {{\n')
+    buf.write(f'        try {{\n')
+    buf.write(f'            if ((int) {n}has_{f.name}.invoke(handle) == 0) return null;\n')
+    buf.write(f'            return {read};\n')
+    buf.write(f'{end}    }}\n')
+    buf.write(f'    public void set{cap}({jt} value) {{\n')
+    buf.write(f'        try {{ {n}set_{f.name}.invoke(handle, {write}); }}\n{catch}    }}\n')
+
+
+def _emit_string_vector_field(buf: StringIO, f: BindField, sym_base: str, cap: str) -> None:
+    """`std::vector<std::string>` fields: copied out and in as a List."""
+    n = f'Native.{sym_base}'
+    catch = '        } catch (Throwable __ex) { throw new RuntimeException(__ex); }\n'
+    buf.write(f'    public int get{cap}Count() {{\n')
+    buf.write(f'        try {{ return (int) (long) {n}get_{f.name}_count.invoke(handle); }}\n')
+    buf.write('        catch (Throwable __ex) { throw new RuntimeException(__ex); }\n    }\n')
+    buf.write(f'    public java.util.List<String> get{cap}() {{\n')
+    buf.write('        try (Arena arena = Arena.ofConfined()) {\n')
+    buf.write(f'            long __n = (long) {n}get_{f.name}_count.invoke(handle);\n')
+    buf.write('            var __out = new java.util.ArrayList<String>((int) __n);\n')
+    buf.write('            for (long __i = 0; __i < __n; __i++) {\n')
+    buf.write(f'                MemorySegment __s = (MemorySegment) {n}get_{f.name}_at.invoke(arena, handle, __i);\n')
+    buf.write('                __out.add(NativeCommon.takeString(__s));\n')
+    buf.write('            }\n')
+    buf.write('            return __out;\n')
+    buf.write(catch + '    }\n')
+    buf.write(f'    public void set{cap}(java.util.List<String> values) {{\n')
+    buf.write('        java.util.Objects.requireNonNull(values, "values");\n')
+    buf.write('        try (Arena arena = Arena.ofConfined()) {\n')
+    buf.write(f'            {n}resize_{f.name}.invoke(handle, (long) values.size());\n')
+    buf.write('            for (int __i = 0; __i < values.size(); __i++) {\n')
+    buf.write('                String __v = values.get(__i);\n')
+    buf.write('                MemorySegment __seg = arena.allocateFrom(__v == null ? "" : __v, StandardCharsets.UTF_8);\n')
+    buf.write(f'                {n}set_{f.name}_at.invoke(handle, (long) __i, __seg);\n')
+    buf.write('            }\n')
+    buf.write(catch + '    }\n')
 
 
 def _emit_bulk_vector_field(buf: StringIO, f: BindField, sym_base: str,
@@ -2804,9 +3338,119 @@ def _interface_short_name_for_param(p) -> str:
 def _emit_class_method(buf: StringIO, m: BindMethod, c: BindClass, short: str,
                        classes: dict[str, str], prefix: str,
                        module: BindModule):
+    out = StringIO()
+    _emit_class_method_raw(out, m, c, short, classes, prefix, module)
+    text = out.getvalue()
+    # A method of a Java interface keeps the interface's shape (the base may
+    # be in another module, so its methods are not at hand: any instance
+    # method of an implementing class).
+    implements = _interface_base_java_fqn(c) is not None and not m.is_static
+    if m.fails and not implements:
+        text = _fallible_java(text, m, c, module)
+    buf.write(text)
+    _emit_path_overload(buf, text, m)
+
+
+_JAVA_KIND = {'parse': 'PARSE', 'write': 'WRITE', 'open': 'OPEN', '': 'OTHER'}
+
+
+def _public_sig(text: str, m: BindMethod) -> tuple[str, str, str, str]:
+    """(modifiers, return type, name, parameters) of the public method in
+    `text`."""
+    sig = next(ln for ln in text.split('\n') if ln.startswith('    public ') and ln.endswith(' {'))
+    head, params = sig[:-2].split('(', 1)
+    params = params[:params.rindex(')')]
+    mods_ret, name = head.rsplit(' ', 1)
+    mods, ret = mods_ret.rsplit(' ', 1)
+    return mods, ret, name, params
+
+
+def _fallible_java(text: str, m: BindMethod, c: BindClass, module: BindModule) -> str:
+    """A failing method (`@bind fails=`) that throws: the generated method
+    becomes a private `<name>__raw`, and the public one turns its raw result
+    (`false`, an empty Optional, a message, the parser's failed query) into
+    a `WhiteoutException`."""
+    mods, raw, name, params = _public_sig(text, m)
+    args = ', '.join(p.rsplit(' ', 1)[1] for p in params.split(', ') if p.strip())
+    priv = text.replace(f'{mods} {raw} {name}(', f'{mods.replace("public", "private")} {raw} {name}__raw(', 1)
+    reasons = surface.reasons(c, m)
+    by_name = {x.cpp_name: x for x in c.methods}
+    if 'message' in reasons:
+        reason = '__result.get()'
+    elif 'error_param' in reasons:
+        reason = 'whiteout.common.internal.NativeCommon.takeReason()'
+    elif 'last_error' in reasons:
+        reason = f'{_java_method_name(by_name["lastError"].cpp_name)}()'
+    else:
+        reason = 'null'
+    issues = (f'{_java_method_name(by_name["getIssues"].cpp_name)}()'
+              if 'issues' in reasons else 'null')
+    failure = (f'whiteout.common.WhiteoutException.failure(whiteout.common.WhiteoutException.Kind.'
+               f'{_JAVA_KIND[surface.error_kind(m)]}, "{c.js_name}.{name}", {reason}, {issues})')
+    fails = m.fails
+    prims = {'java.util.OptionalLong': 'long', 'java.util.OptionalInt': 'int',
+             'java.util.OptionalDouble': 'double'}
+    if fails in ('false', 'message'):
+        new_ret = 'void'
+    elif raw.startswith('java.util.Optional<'):
+        new_ret = raw[len('java.util.Optional<'):-1]
+    else:
+        new_ret = prims.get(raw, raw)
+    if fails == 'false':
+        tail = f'        if (!__result) throw {failure};\n'
+    elif fails == 'message':
+        tail = f'        if (__result.isPresent()) throw {failure};\n'
+    elif fails == 'empty' and raw.startswith('java.util.Optional'):
+        tail = f'        return __result.orElseThrow(() -> {failure});\n'
+    elif fails == 'empty':   # a boxed value, null when empty
+        tail = f'        if (__result == null) throw {failure};\n        return __result;\n'
+    else:   # parse_failed
+        tail = (f'        if ({_java_method_name("lastParseFailed")}()) throw {failure};\n'
+                + (f'        return __result.orElseThrow(() -> {failure});\n'
+                   if raw.startswith('java.util.Optional') else '        return __result;\n'))
+    public = (f'    /**\n     * {{@code {c.cpp_qualifier}::{m.cpp_name}}}; throws\n'
+              f'     * {{@link whiteout.common.WhiteoutException}} when it fails.\n     */\n'
+              f'{mods} {new_ret} {name}({params}) {{\n'
+              f'        var __result = {name}__raw({args});\n{tail}    }}\n\n')
+    return public + priv
+
+
+def _emit_path_overload(buf: StringIO, text: str, m: BindMethod) -> None:
+    """A method whose path parameters are `String` also takes `Path`s."""
+    paths = [p.name for p in m.params if surface.is_path(p)]
+    if not paths:
+        return
+    mods, ret, name, params = _public_sig(text, m)
+    decls, args = [], []
+    for decl in (p for p in params.split(', ') if p.strip()):
+        pname = decl.rsplit(' ', 1)[1]
+        if pname in paths:
+            decls.append(f'java.nio.file.Path {pname}')
+            args.append(f'{pname}.toString()')
+        else:
+            decls.append(decl)
+            args.append(pname)
+    call = f'{name}({", ".join(args)})'
+    buf.write(f'    /** As {{@link #{name}}}, with a {{@link java.nio.file.Path}}. */\n'
+              f'{mods} {ret} {name}({", ".join(decls)}) {{\n'
+              f'        {"" if ret == "void" else "return "}{call};\n    }}\n\n')
+
+
+def _emit_class_method_raw(buf: StringIO, m: BindMethod, c: BindClass, short: str,
+                           classes: dict[str, str], prefix: str,
+                           module: BindModule, receiver: str = 'live()'):
     opt_scalar = _optional_scalar_java(m)
-    ret_java = (opt_scalar[0] if opt_scalar is not None
-                else _java_type(m.return_type, module, classes))
+    opt_array = _optional_array_java(m)
+    math_list = _math_list_lh(m.return_type)
+    if opt_scalar is not None:
+        ret_java = opt_scalar[0]
+    elif opt_array is not None:
+        ret_java = f'{opt_array[0]}[]'
+    elif math_list is not None:
+        # Flat, like a vector<Vector3f> field getter.
+        ret_java = _FLAT_JAVA[_list_flat(m.return_type.element.cpp_text)[0]][0] + '[]'
+    else:
+        ret_java = _java_type(m.return_type, module, classes)
 
     # Build the Java parameter list (user-facing).
     java_params = []
@@ -2817,6 +3461,9 @@ def _emit_class_method(buf: StringIO, m: BindMethod, c: BindClass, short: str,
         elif _is_interface_pointer_param(p):
             iface_short = _interface_short_name_for_param(p)
             java_params.append(f'{_INTERFACES_PKG}.{iface_short} {p.name}')
+        elif _scalar_vector_param_java(p, module, classes) is not None:
+            jt, _layout, _is_enum = _scalar_vector_param_java(p, module, classes)
+            java_params.append(f'{jt}[] {p.name}')
         elif p.type.kind in (TypeKind.NESTED, TypeKind.UNKNOWN):
             jt = _java_type(p.type, module, classes)
             java_params.append(f'{jt} {p.name}')
@@ -2834,15 +3481,15 @@ def _emit_class_method(buf: StringIO, m: BindMethod, c: BindClass, short: str,
     # at the documentation level without having to read the source. We
     # skip auto-generated tags when the C++ doc already provides them,
     # so user-supplied docs aren't shadowed by boilerplate.
-    has_return_tag = bool(m.doc) and '@return' in m.doc
+    has_return_tag = any(line.startswith('@return') for line in _jdoc(m.doc))
     documented_params = (
-        {line.split()[1] for line in m.doc.splitlines()
+        {line.split()[1] for line in _jdoc(m.doc)
          if line.strip().startswith('@param ') and len(line.split()) >= 2}
         if m.doc else set()
     )
     buf.write('    /**\n')
     if m.doc:
-        for line in m.doc.splitlines():
+        for line in _jdoc(m.doc):
             buf.write(f'     * {line}\n')
     else:
         kind = 'Static factory' if m.is_static else 'Native method'
@@ -2889,7 +3536,7 @@ def _emit_class_method(buf: StringIO, m: BindMethod, c: BindClass, short: str,
     #   - to allocate a return slot for struct-returning C funcs
     #     (FFM prepends a SegmentAllocator param for those).
     ret = m.return_type
-    returns_struct = (ret.kind == TypeKind.VECTOR or
+    returns_struct = ((ret.kind == TypeKind.VECTOR and math_list is None) or
                       ret.kind == TypeKind.STRING or
                       (ret.kind == TypeKind.OPTIONAL and
                        ret.element.kind in (TypeKind.VECTOR, TypeKind.STRING)) or
@@ -2905,12 +3552,17 @@ def _emit_class_method(buf: StringIO, m: BindMethod, c: BindClass, short: str,
         and p.type.element.kind in (TypeKind.NESTED, TypeKind.UNKNOWN)
         and not p.type.element.cpp_text.startswith('std::')
         for p in m.params)
+    has_scalar_vec_param = any(
+        _scalar_vector_param_java(p, module, classes) is not None for p in m.params)
     needs_arena = (has_span or returns_struct or has_string_param
-                   or has_byte_vec_param or has_class_vec_param
-                   # optional<scalar> writes through a `T* out_value`, which
-                   # needs a slot allocated off the arena.
-                   or opt_scalar is not None)
+                   or has_byte_vec_param or has_class_vec_param or has_scalar_vec_param
+                   # optional<scalar> and optional<array> write through a
+                   # `T* out_value`, which needs a slot allocated off the arena.
+                   or opt_scalar is not None or opt_array is not None)
 
+    if not m.is_static and m.retains and m.retains in {p.name for p in m.params}:
+        # `@bind retains=`: this object keeps the argument reachable.
+        buf.write(f'        if ({m.retains} != null) retained.add({m.retains});\n')
     if needs_arena:
         buf.write('        try (Arena arena = Arena.ofConfined()) {\n')
         body_indent = '            '
@@ -2923,11 +3575,14 @@ def _emit_class_method(buf: StringIO, m: BindMethod, c: BindClass, short: str,
     # Track interface-pointer owners — declared OUTSIDE the try{} so the
     # reachabilityFence in `finally` can name them.
     iface_owners: list[str] = []
+    data_temps: list[tuple[str, str]] = []   # (parameter, data class) made by toNative()
     # Struct returns require a leading SegmentAllocator.
     if returns_struct:
         invoke_args.append('arena')
     if not m.is_static:
-        invoke_args.append('handle')
+        # `live()`: IllegalStateException once closed; a data class's
+        # methods run on the native temporary `handle` (`_data_methods`).
+        invoke_args.append(receiver)
     for p in m.params:
         if p.span_scalar is not None:
             _jt, layout, sz = _span_elem(p.span_scalar)
@@ -2969,6 +3624,18 @@ def _emit_class_method(buf: StringIO, m: BindMethod, c: BindClass, short: str,
             buf.write(f'{body_indent}}}\n')
             invoke_args.append(f'{p.name}_seg')
             invoke_args.append(f'(long) ({p.name} == null ? 0 : {p.name}.length)')
+        elif _scalar_vector_param_java(p, module, classes) is not None:
+            # const std::vector<scalar or enum>& → (T*, count); enums as int.
+            _jt, layout, is_enum = _scalar_vector_param_java(p, module, classes)
+            buf.write(f'{body_indent}MemorySegment {p.name}_seg = {p.name} == null || {p.name}.length == 0\n')
+            buf.write(f'{body_indent}    ? MemorySegment.NULL\n')
+            buf.write(f'{body_indent}    : arena.allocate({layout}, {p.name}.length);\n')
+            buf.write(f'{body_indent}for (int __i = 0; {p.name} != null && __i < {p.name}.length; ++__i) {{\n')
+            value = f'{p.name}[__i].value' if is_enum else f'{p.name}[__i]'
+            buf.write(f'{body_indent}    {p.name}_seg.setAtIndex({layout}, __i, {value});\n')
+            buf.write(f'{body_indent}}}\n')
+            invoke_args.append(f'{p.name}_seg')
+            invoke_args.append(f'(long) ({p.name} == null ? 0 : {p.name}.length)')
         elif _is_interface_pointer_param(p):
             # Bridge a `whiteout::interfaces::X*` param: NativeHandled
             # fast-path or *Bridge.createPinned. The bridge owner is the
@@ -2986,6 +3653,13 @@ def _emit_class_method(buf: StringIO, m: BindMethod, c: BindClass, short: str,
             buf.write(f'{body_indent}    ? MemorySegment.NULL : MemorySegment.ofAddress({handle_var});\n')
             invoke_args.append(seg_var)
             iface_owners.append(p.name)
+        elif _java_data_class(p.type, module):
+            # A value: a native temporary for the call, freed after it.
+            java_cls = _java_data_class(p.type, module)
+            buf.write(f'{body_indent}MemorySegment __{p.name}_n = java.util.Objects.requireNonNull('
+                      f'{p.name}, "{p.name}").toNative();\n')
+            invoke_args.append(f'__{p.name}_n')
+            data_temps.append((p.name, java_cls))
         elif p.type.kind in (TypeKind.NESTED, TypeKind.UNKNOWN):
             java_cls = _resolve_java_class(p.type.cpp_text, module, classes)
             if java_cls in _SHARED_MATH_TYPES:
@@ -2995,8 +3669,9 @@ def _emit_class_method(buf: StringIO, m: BindMethod, c: BindClass, short: str,
                 invoke_args.append(f'Handles.segmentOf({p.name})')
             else:
                 # Per-module class — package-private field access since
-                # both classes live in the same package.
-                invoke_args.append(f'{p.name} == null ? MemorySegment.NULL : {p.name}.handle')
+                # both classes live in the same package. The C side
+                # dereferences it, so null throws here instead of crashing.
+                invoke_args.append(f'java.util.Objects.requireNonNull({p.name}, "{p.name}").handle')
         elif p.type.kind == TypeKind.ENUM:
             invoke_args.append(f'{p.name}.value')
         elif _java_primitive(p.type) == 'boolean':
@@ -3009,13 +3684,17 @@ def _emit_class_method(buf: StringIO, m: BindMethod, c: BindClass, short: str,
         _boxed, _prim, out_layout = opt_scalar
         buf.write(f'{body_indent}MemorySegment __out_value = arena.allocate({out_layout});\n')
         invoke_args.append('__out_value')
+    elif opt_array is not None:
+        _prim, out_layout, n = opt_array
+        buf.write(f'{body_indent}MemorySegment __out_value = arena.allocate({out_layout}, {n});\n')
+        invoke_args.append('__out_value')
     invoke = f'Native.{sym}.invoke({", ".join(invoke_args)})'
 
     # Interface-pointer params allocate a synthetic owner that the Cleaner
     # uses to gate the bridge's lifetime. Wrap the FFM call in try-finally
     # so reachabilityFence keeps each owner alive until after the C++ side
-    # has consumed the resolved pointer.
-    if iface_owners:
+    # has consumed the resolved pointer. Value temporaries are freed there.
+    if iface_owners or data_temps:
         buf.write(f'{body_indent}try {{\n')
         body_indent = body_indent + '    '
 
@@ -3028,8 +3707,28 @@ def _emit_class_method(buf: StringIO, m: BindMethod, c: BindClass, short: str,
         if prim == 'boolean':
             read = f'({read}) != 0'
         buf.write(f'{body_indent}return {read};\n')
+    elif opt_array is not None:
+        # Same flag, with an N-element buffer behind it; null for nullopt.
+        _prim, out_layout, _n = opt_array
+        buf.write(f'{body_indent}if (((int) {invoke}) == 0) return null;\n')
+        buf.write(f'{body_indent}return __out_value.toArray({out_layout});\n')
     elif ret.cpp_text == 'void':
         buf.write(f'{body_indent}{invoke};\n')
+    elif math_list is not None:
+        # An owned list: copy its packed floats out, then free it.
+        ls = f'Native.{prefix}_{math_list}List'
+        scalar, comps = _list_flat(ret.element.cpp_text)
+        jt, layout, size = _FLAT_JAVA[scalar]
+        buf.write(f'{body_indent}MemorySegment __list = (MemorySegment) {invoke};\n')
+        buf.write(f'{body_indent}if (__list == null || __list.equals(MemorySegment.NULL)) return new {jt}[0];\n')
+        buf.write(f'{body_indent}try {{\n')
+        buf.write(f'{body_indent}    long __n = (long) {ls}_size.invoke(__list);\n')
+        buf.write(f'{body_indent}    MemorySegment __p = (MemorySegment) {ls}_data.invoke(__list);\n')
+        buf.write(f'{body_indent}    if (__n == 0 || __p.equals(MemorySegment.NULL)) return new {jt}[0];\n')
+        buf.write(f'{body_indent}    return __p.reinterpret(__n * {comps * size}L).toArray(ValueLayout.{layout});\n')
+        buf.write(f'{body_indent}}} finally {{\n')
+        buf.write(f'{body_indent}    {ls}_delete.invoke(__list);\n')
+        buf.write(f'{body_indent}}}\n')
     elif ret.kind == TypeKind.STRING:
         # whiteout_CString → String. Always returns a non-null
         # string (callers that need optional semantics use
@@ -3058,13 +3757,25 @@ def _emit_class_method(buf: StringIO, m: BindMethod, c: BindClass, short: str,
         # span<const u8> â€” same Bytes-shaped struct return as vector<u8>,
         # but checked first so the generic UNKNOWN-handle branch doesn't
         # try to `new std::span<const u8>(handle)`.
+        # An empty vector has no data but does have an owner: free it too.
         buf.write(f'{body_indent}MemorySegment __struct = (MemorySegment) {invoke};\n')
         buf.write(f'{body_indent}MemorySegment __data = __struct.get(ValueLayout.ADDRESS, 0);\n')
         buf.write(f'{body_indent}long __size = __struct.get(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS.byteSize());\n')
-        buf.write(f'{body_indent}if (__data == null || __data.equals(MemorySegment.NULL)) return new byte[0];\n')
-        buf.write(f'{body_indent}byte[] __out = __data.reinterpret(__size).toArray(ValueLayout.JAVA_BYTE);\n')
+        buf.write(f'{body_indent}byte[] __out = (__data == null || __data.equals(MemorySegment.NULL))\n')
+        buf.write(f'{body_indent}    ? new byte[0] : __data.reinterpret(__size).toArray(ValueLayout.JAVA_BYTE);\n')
         buf.write(f'{body_indent}Native.whiteout_Bytes_free.invoke(__struct);\n')
         buf.write(f'{body_indent}return __out;\n')
+    elif _java_data_class(ret, module) or (ret.kind == TypeKind.OPTIONAL
+                                           and _java_data_class(ret.element, module)):
+        # A value read out of the native one: freed when handed over, left
+        # alone when it is an interior reference.
+        cls = _java_data_class(ret, module) or _java_data_class(ret.element, module)
+        reader = 'fromRef' if m.return_is_reference and not m.is_static else 'fromOwned'
+        value = f'{cls}.{reader}((MemorySegment) {invoke})'
+        if ret.kind == TypeKind.OPTIONAL:
+            buf.write(f'{body_indent}return java.util.Optional.ofNullable({value});\n')
+        else:
+            buf.write(f'{body_indent}return {value};\n')
     elif ret.kind == TypeKind.OPTIONAL and ret.element.kind in (TypeKind.NESTED, TypeKind.UNKNOWN):
         # nullable handle -> java.util.Optional<T>.
         elem_short = _resolve_java_class(ret.element.cpp_text, module, classes)
@@ -3074,7 +3785,13 @@ def _emit_class_method(buf: StringIO, m: BindMethod, c: BindClass, short: str,
             wrap = _construct_handle_wrap(elem_short, '__h', 'true')
         buf.write(f'{body_indent}MemorySegment __h = (MemorySegment) {invoke};\n')
         buf.write(f'{body_indent}if (__h == null || __h.equals(MemorySegment.NULL)) return java.util.Optional.empty();\n')
-        buf.write(f'{body_indent}return java.util.Optional.of({wrap});\n')
+        keep = _retained_param(m)
+        if keep and elem_short not in _SHARED_MATH_TYPES:
+            buf.write(f'{body_indent}{elem_short} __r = {wrap};\n')
+            buf.write(f'{body_indent}if ({keep} != null) __r.retained.add({keep});\n')
+            buf.write(f'{body_indent}return java.util.Optional.of(__r);\n')
+        else:
+            buf.write(f'{body_indent}return java.util.Optional.of({wrap});\n')
     elif ret.kind in (TypeKind.NESTED, TypeKind.UNKNOWN):
         elem_short = _resolve_java_class(ret.cpp_text, module, classes)
         # Reference returns hand back a BORROWED handle pointing into
@@ -3087,7 +3804,13 @@ def _emit_class_method(buf: StringIO, m: BindMethod, c: BindClass, short: str,
         else:
             wrap = _construct_handle_wrap(elem_short, '__h', owned_lit)
         buf.write(f'{body_indent}MemorySegment __h = (MemorySegment) {invoke};\n')
-        buf.write(f'{body_indent}return {wrap};\n')
+        keep = _retained_param(m)
+        if keep and elem_short not in _SHARED_MATH_TYPES:
+            buf.write(f'{body_indent}{elem_short} __r = {wrap};\n')
+            buf.write(f'{body_indent}if ({keep} != null) __r.retained.add({keep});\n')
+            buf.write(f'{body_indent}return __r;\n')
+        else:
+            buf.write(f'{body_indent}return {wrap};\n')
     elif ret.kind == TypeKind.ENUM:
         elem_short = _resolve_java_class(ret.cpp_text, module, classes)
         buf.write(f'{body_indent}return {elem_short}.fromInt((int) {invoke});\n')
@@ -3096,23 +3819,32 @@ def _emit_class_method(buf: StringIO, m: BindMethod, c: BindClass, short: str,
         # Returns whiteout_Bytes struct â€” read data/size, copy out, then
         # invoke whiteout_Bytes_free (no-op when _owner is NULL, which is
         # how span<const u8> borrowed views are tagged).
+        # An empty vector has no data but does have an owner: free it too.
         buf.write(f'{body_indent}MemorySegment __struct = (MemorySegment) {invoke};\n')
+        if ret.kind == TypeKind.OPTIONAL:
+            # No owner: nothing came back. A present but empty buffer has one.
+            buf.write(f'{body_indent}MemorySegment __owner = __struct.get(ValueLayout.ADDRESS, '
+                      f'2 * ValueLayout.ADDRESS.byteSize());\n')
+            buf.write(f'{body_indent}if (__owner == null || __owner.equals(MemorySegment.NULL)) '
+                      f'return java.util.Optional.empty();\n')
         buf.write(f'{body_indent}MemorySegment __data = __struct.get(ValueLayout.ADDRESS, 0);\n')
         buf.write(f'{body_indent}long __size = __struct.get(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS.byteSize());\n')
-        buf.write(f'{body_indent}if (__data == null || __data.equals(MemorySegment.NULL)) return new byte[0];\n')
-        buf.write(f'{body_indent}byte[] __out = __data.reinterpret(__size).toArray(ValueLayout.JAVA_BYTE);\n')
+        buf.write(f'{body_indent}byte[] __out = (__data == null || __data.equals(MemorySegment.NULL))\n')
+        buf.write(f'{body_indent}    ? new byte[0] : __data.reinterpret(__size).toArray(ValueLayout.JAVA_BYTE);\n')
         buf.write(f'{body_indent}Native.whiteout_Bytes_free.invoke(__struct);\n')
-        buf.write(f'{body_indent}return __out;\n')
+        buf.write(f'{body_indent}return {"java.util.Optional.of(__out)" if ret.kind == TypeKind.OPTIONAL else "__out"};\n')
     elif _java_primitive(ret) == 'boolean':
         buf.write(f'{body_indent}return ((int) {invoke}) != 0;\n')
     else:
         buf.write(f'{body_indent}return ({_java_primitive(ret)}) {invoke};\n')
 
-    if iface_owners:
+    if iface_owners or data_temps:
         body_indent = body_indent[:-4]
         buf.write(f'{body_indent}}} finally {{\n')
         for ow in iface_owners:
             buf.write(f'{body_indent}    java.lang.ref.Reference.reachabilityFence({ow});\n')
+        for pname, cls in data_temps:
+            buf.write(f'{body_indent}    {cls}.freeNative(__{pname}_n);\n')
         buf.write(f'{body_indent}}}\n')
 
     buf.write('        } catch (Throwable __ex) { throw new RuntimeException(__ex); }\n')

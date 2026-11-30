@@ -4,7 +4,9 @@
 
 namespace Whiteout.M3;
 
-/// <summary>Volume shape type (VOL_ / VON_)</summary>
+/// <summary>
+/// Volume shape type (VOL_ / VON_)
+/// </summary>
 public enum VolumeType : int
 {
     Box = 0,

@@ -34,6 +34,8 @@ public final class JpegWriter implements AutoCloseable {
     final MemorySegment handle;
     final boolean owned;
 
+    final java.util.List<Object> retained = new java.util.ArrayList<>(1);
+
     JpegWriter(MemorySegment seg, boolean owned) {
         this.handle = (seg == null || seg.equals(MemorySegment.NULL))
             ? seg : seg.reinterpret(BYTES);
@@ -48,20 +50,41 @@ public final class JpegWriter implements AutoCloseable {
         this.owned = true;
     }
 
-    public static JpegWriter createQualityPoolProgressive(int quality, whiteout.interfaces.WorkerPool pool, byte progressive) {
+    public static JpegWriter createQualityPoolProgressive(int quality, whiteout.interfaces.WorkerPool pool, boolean progressive) {
         long __pool_h = pool == null ? 0L
             : whiteout.host.WorkerPools.resolveNative(pool, pool);
         MemorySegment __pool_seg = __pool_h == 0L
             ? MemorySegment.NULL : MemorySegment.ofAddress(__pool_h);
-        MemorySegment __raw = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_textures_JpegWriter_new_quality_pool_progressive, quality, __pool_seg, progressive);
+        MemorySegment __raw = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_textures_JpegWriter_new_quality_pool_progressive, quality, __pool_seg, (progressive ? 1 : 0));
         if (__raw == null || __raw.equals(MemorySegment.NULL))
             throw new RuntimeException("JpegWriter allocation failed");
-        return new JpegWriter(__raw, true);
+        JpegWriter __r = new JpegWriter(__raw, true);
+        if (pool != null) __r.retained.add(pool);
+        return __r;
+    }
+
+    /** The same as {@link #createQualityPoolProgressive}. */
+    public JpegWriter(int quality, whiteout.interfaces.WorkerPool pool, boolean progressive) {
+        this(createQualityPoolProgressive(quality, pool, progressive));
+    }
+
+    private JpegWriter(JpegWriter from) {
+        this(from.handle, true);
+        retained.addAll(from.retained);
+    }
+
+    private boolean closed;
+
+    /** The native object; {@link IllegalStateException} once closed. */
+    MemorySegment live() {
+        if (closed) throw new IllegalStateException(getClass().getSimpleName() + " is closed");
+        return handle;
     }
 
     @Override
-    public void close() {
-        if (!owned) return;
+    public synchronized void close() {
+        if (!owned || closed) return;
+        closed = true;
         if (handle != null && !handle.equals(MemorySegment.NULL)) {
             NativeCommon.invokeNative(Native.whiteout_textures_JpegWriter_delete, handle);
         }
@@ -75,24 +98,26 @@ public final class JpegWriter implements AutoCloseable {
      */
     public byte[] write(Texture texture) {
         try (Arena arena = Arena.ofConfined()) {
-            MemorySegment __struct = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_textures_JpegWriter_write, arena, handle, texture == null ? MemorySegment.NULL : texture.handle);
+            MemorySegment __struct = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_textures_JpegWriter_write, arena, live(), java.util.Objects.requireNonNull(texture, "texture").handle);
             MemorySegment __data = __struct.get(ValueLayout.ADDRESS, 0);
             long __size = __struct.get(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS.byteSize());
-            if (__data == null || __data.equals(MemorySegment.NULL)) return new byte[0];
-            byte[] __out = __data.reinterpret(__size).toArray(ValueLayout.JAVA_BYTE);
+            byte[] __out = (__data == null || __data.equals(MemorySegment.NULL))
+                ? new byte[0] : __data.reinterpret(__size).toArray(ValueLayout.JAVA_BYTE);
             NativeCommon.invokeNative(Native.whiteout_Bytes_free, __struct);
             return __out;
         }
     }
 
     /**
+     * 
      * @return true if the last write produced any issues.
      */
     public boolean hasIssues() {
-        return ((int) NativeCommon.invokeNative(Native.whiteout_textures_JpegWriter_hasIssues, handle)) != 0;
+        return ((int) NativeCommon.invokeNative(Native.whiteout_textures_JpegWriter_hasIssues, live())) != 0;
     }
 
     /**
+     * 
      * @return accumulated issues from the last write call.
      * @return the strings, materialised in one native call.
      */

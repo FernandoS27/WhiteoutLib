@@ -54,6 +54,7 @@ public:
     Parser& operator=(const Parser&) = delete;
 
     /// Parse a TEX file from disk.
+    /// @bind fails=empty
     std::optional<Texture> parse(const std::string& filePath) override;
 
     /// Parse a TEX byte buffer.
@@ -68,15 +69,18 @@ public:
     FileKind detectKind(std::span<const u8> buffer) const;
 
     /// Classify a TEX file on disk as D3, D4-meta, or unknown.
+    /// @bind skip — the same nested FileKind enum as the buffer overload.
     FileKind detectKind(const std::string& filePath) const;
 
     // -- Diablo IV -----------------------------------------------------------
 
     /// Parse a D4 TEX file from two file paths (metadata .tex + pixel payload).
+    /// @bind rust_name=parse_file_with_payload, fails=empty
     std::optional<Texture> parse(const std::string& texFilePath,
                                  const std::string& payloadFilePath);
 
     /// Parse a D4 TEX file from two byte buffers (metadata + pixel payload).
+    /// @bind rust_name=parse_with_payload, fails=empty
     std::optional<Texture> parse(std::span<const u8> texData, std::span<const u8> payloadData);
 
     /// Parse a D4 TEX file from two byte buffers with metadata extraction.
@@ -84,6 +88,7 @@ public:
                                  D4TexInfo* outInfo);
 
     /// Parse a D4 TEX with hi-res + low-res payloads from file paths.
+    /// @bind rust_name=parse_file_with_payloads, fails=empty
     std::optional<Texture> parse(const std::string& texFilePath,
                                  const std::string& hiResPayloadFilePath,
                                  const std::string& lowResPayloadFilePath);

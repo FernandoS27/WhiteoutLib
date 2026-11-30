@@ -5,51 +5,98 @@ package whiteout.m3;
 /**
  * Bone flags (BONE.flags) — inheritance, IK, skin
  */
-public enum BoneFlag {
-    None(0),
+public final class BoneFlag {
+    public static final BoneFlag None = new BoneFlag(0);
     /** Inherit parent translation */
-    InheritTranslation(1),
+    public static final BoneFlag InheritTranslation = new BoneFlag(1);
     /** Inherit parent scale */
-    InheritScale(2),
+    public static final BoneFlag InheritScale = new BoneFlag(2);
     /** Inherit parent rotation */
-    InheritRotation(4),
+    public static final BoneFlag InheritRotation = new BoneFlag(4);
     /** Unused: set on no bone in 51469 corpus files */
-    Billboard1(16),
+    public static final BoneFlag Billboard1 = new BoneFlag(16);
     /** Unused: likewise. Billboarding comes from BBSC */
-    Billboard2(64),
+    public static final BoneFlag Billboard2 = new BoneFlag(64);
     /** 2D projection mode */
-    Project2D(256),
+    public static final BoneFlag Project2D = new BoneFlag(256);
     /** Has animation data */
-    Animated(512),
+    public static final BoneFlag Animated = new BoneFlag(512);
     /** IK bone */
-    InverseKinematics(1024),
+    public static final BoneFlag InverseKinematics = new BoneFlag(1024);
     /** Affects mesh skin */
-    Skinned(2048),
+    public static final BoneFlag Skinned = new BoneFlag(2048);
     /** Real bone (not helper) */
-    Real(8192),
+    public static final BoneFlag Real = new BoneFlag(8192);
     /** Primary batch bone */
-    Batch1(16384),
+    public static final BoneFlag Batch1 = new BoneFlag(16384);
     /** Descendant of batch1 bone */
-    Batch2(32768);
+    public static final BoneFlag Batch2 = new BoneFlag(32768);
 
+    private static final BoneFlag[] NAMED = { None, InheritTranslation, InheritScale, InheritRotation, Billboard1, Billboard2, Project2D, Animated, InverseKinematics, Skinned, Real, Batch1, Batch2 };
+    private static final String[] NAMES = { "None", "InheritTranslation", "InheritScale", "InheritRotation", "Billboard1", "Billboard2", "Project2D", "Animated", "InverseKinematics", "Skinned", "Real", "Batch1", "Batch2" };
+
+    /** The value as C++ stores it. A word of flags keeps any value. */
     public final int value;
-    BoneFlag(int v) { this.value = v; }
+
+    private BoneFlag(int v) { this.value = v; }
+
+    /** The named constant for {@code v}, or a value of its own when no constant names it. */
     public static BoneFlag fromInt(int v) {
-        for (var e : values()) if (e.value == v) return e;
+        for (BoneFlag c : NAMED) if (c.value == v) return c;
+        return new BoneFlag(v);
+    }
+
+    /** The named constants. */
+    public static java.util.List<BoneFlag> values() { return java.util.List.of(NAMED); }
+
+    /** The constant's name, or null for a value no constant names. */
+    public String name() {
+        for (int i = 0; i < NAMED.length; ++i) if (NAMED[i].value == value) return NAMES[i];
         return null;
     }
-    /** Decompose a packed int into its set of BoneFlag bits. */
-    public static java.util.EnumSet<BoneFlag> unpack(int packed) {
-        java.util.EnumSet<BoneFlag> out = java.util.EnumSet.noneOf(BoneFlag.class);
-        for (var e : values()) {
-            if (e.value != 0 && (packed & e.value) == e.value) out.add(e);
-        }
-        return out;
-    }
-    /** OR every flag in {@code flags} together into a packed int. */
-    public static int pack(java.util.Set<BoneFlag> flags) {
+
+    /** Every flag of both. */
+    public BoneFlag or(BoneFlag other) { return fromInt(value | other.value); }
+    /** The flags both have. */
+    public BoneFlag and(BoneFlag other) { return fromInt(value & other.value); }
+    /** These flags without the ones of {@code other}. */
+    public BoneFlag andNot(BoneFlag other) { return fromInt(value & ~other.value); }
+    /** Whether every flag of {@code other} is set. */
+    public boolean contains(BoneFlag other) { return (value & other.value) == other.value; }
+    /** Whether no flag is set. */
+    public boolean isEmpty() { return value == 0; }
+
+    /** The flags of {@code flags} together. */
+    public static BoneFlag of(BoneFlag... flags) {
         int v = 0;
         for (BoneFlag f : flags) v |= f.value;
-        return v;
+        return fromInt(v);
+    }
+
+    /** The named single-bit flags that are set. A bit no constant names stays in
+     *  {@link #value} but is not listed. */
+    public java.util.Set<BoneFlag> bits() {
+        java.util.Set<BoneFlag> out = new java.util.LinkedHashSet<>();
+        for (BoneFlag c : NAMED) {
+            if (c.value != 0 && (c.value & (c.value - 1)) == 0 && (value & c.value) == c.value) out.add(c);
+        }
+        return java.util.Collections.unmodifiableSet(out);
+    }
+
+    @Override
+    public boolean equals(Object o) { return o instanceof BoneFlag other && other.value == value; }
+
+    @Override
+    public int hashCode() { return Integer.hashCode(value); }
+
+    @Override
+    public String toString() {
+        String n = name();
+        if (n != null) return n;
+        StringBuilder sb = new StringBuilder();
+        int rest = value;
+        for (BoneFlag c : bits()) { if (sb.length() > 0) sb.append('|'); sb.append(c.name()); rest &= ~c.value; }
+        if (rest != 0) { if (sb.length() > 0) sb.append('|'); sb.append("0x").append(Integer.toHexString(rest)); }
+        return sb.toString();
     }
 }

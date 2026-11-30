@@ -8,7 +8,9 @@ using Whiteout.Host.Internal;
 
 namespace Whiteout.Host;
 
-/// <summary>Static-method facade around the free functions above so they bind through the class-method codegen path.</summary>
+/// <summary>
+/// Static-method facade around the free functions above so they bind through the class-method codegen path.
+/// </summary>
 public sealed class BlizzardGameFinder : WhiteoutHandle
 {
     internal BlizzardGameFinder(IntPtr handle, bool owned = true) : base(handle, owned) { }
@@ -19,7 +21,9 @@ public sealed class BlizzardGameFinder : WhiteoutHandle
         return true;
     }
 
-    /// <summary>Discover installed Blizzard games. See `findBlizzardGames()`.</summary>
+    /// <summary>
+    /// Discover installed Blizzard games. See `findBlizzardGames()`.
+    /// </summary>
     public static BlizzardGameInfoList FindAll()
     {
         var __h = NativeMethods.whiteout_host_BlizzardGameFinder_findAll();
@@ -27,14 +31,18 @@ public sealed class BlizzardGameFinder : WhiteoutHandle
     }
 
 
-    /// <summary>Map a display name to a BlizzardGame enum. See `blizzardGameFromName()`.</summary>
+    /// <summary>
+    /// Map a display name to a BlizzardGame enum. See `blizzardGameFromName()`.
+    /// </summary>
     public static BlizzardGame FromName(string name)
     {
         return (BlizzardGame)NativeMethods.whiteout_host_BlizzardGameFinder_fromName(name);
     }
 
 
-    /// <summary>Get the canonical display name for a known game. See `blizzardGameToName()`. Returns empty string for Unknown.</summary>
+    /// <summary>
+    /// Get the canonical display name for a known game. See `blizzardGameToName()`. Returns empty string for Unknown.
+    /// </summary>
     public static string ToName(BlizzardGame game)
     {
         var __s = NativeMethods.whiteout_host_BlizzardGameFinder_toName((int)game);

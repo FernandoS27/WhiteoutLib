@@ -7,39 +7,86 @@ package whiteout.m3;
  * 
  * These bitmask flags control the per-vertex data layout in the U8__ vertex blob. The vertex stride is: 24 + (hasColor ? 4 : 0) + (numUVs * 4) + 4 bytes.
  */
-public enum VertexFormatFlag {
-    None(0),
+public final class VertexFormatFlag {
+    public static final VertexFormatFlag None = new VertexFormatFlag(0);
     /** Bit 10 (1-based): Has vertex color (adds 4 bytes) */
-    VertexColor(512),
+    public static final VertexFormatFlag VertexColor = new VertexFormatFlag(512);
     /** Bit 18 (1-based): Has UV layer 1 (adds 4 bytes) */
-    UV1(131072),
+    public static final VertexFormatFlag UV1 = new VertexFormatFlag(131072);
     /** Bit 19 (1-based): Has UV layer 2 (adds 4 bytes) */
-    UV2(262144),
+    public static final VertexFormatFlag UV2 = new VertexFormatFlag(262144);
     /** Bit 20 (1-based): Has UV layer 3 (adds 4 bytes) */
-    UV3(524288),
+    public static final VertexFormatFlag UV3 = new VertexFormatFlag(524288);
     /** Bit 21 (1-based): Has UV layer 4 (adds 4 bytes) */
-    UV4(1048576),
+    public static final VertexFormatFlag UV4 = new VertexFormatFlag(1048576);
     /** Bit 30 (1-based): Has UV layer 5 (adds 4 bytes) */
-    UV5(536870912);
+    public static final VertexFormatFlag UV5 = new VertexFormatFlag(536870912);
 
+    private static final VertexFormatFlag[] NAMED = { None, VertexColor, UV1, UV2, UV3, UV4, UV5 };
+    private static final String[] NAMES = { "None", "VertexColor", "UV1", "UV2", "UV3", "UV4", "UV5" };
+
+    /** The value as C++ stores it. A word of flags keeps any value. */
     public final int value;
-    VertexFormatFlag(int v) { this.value = v; }
+
+    private VertexFormatFlag(int v) { this.value = v; }
+
+    /** The named constant for {@code v}, or a value of its own when no constant names it. */
     public static VertexFormatFlag fromInt(int v) {
-        for (var e : values()) if (e.value == v) return e;
+        for (VertexFormatFlag c : NAMED) if (c.value == v) return c;
+        return new VertexFormatFlag(v);
+    }
+
+    /** The named constants. */
+    public static java.util.List<VertexFormatFlag> values() { return java.util.List.of(NAMED); }
+
+    /** The constant's name, or null for a value no constant names. */
+    public String name() {
+        for (int i = 0; i < NAMED.length; ++i) if (NAMED[i].value == value) return NAMES[i];
         return null;
     }
-    /** Decompose a packed int into its set of VertexFormatFlag bits. */
-    public static java.util.EnumSet<VertexFormatFlag> unpack(int packed) {
-        java.util.EnumSet<VertexFormatFlag> out = java.util.EnumSet.noneOf(VertexFormatFlag.class);
-        for (var e : values()) {
-            if (e.value != 0 && (packed & e.value) == e.value) out.add(e);
-        }
-        return out;
-    }
-    /** OR every flag in {@code flags} together into a packed int. */
-    public static int pack(java.util.Set<VertexFormatFlag> flags) {
+
+    /** Every flag of both. */
+    public VertexFormatFlag or(VertexFormatFlag other) { return fromInt(value | other.value); }
+    /** The flags both have. */
+    public VertexFormatFlag and(VertexFormatFlag other) { return fromInt(value & other.value); }
+    /** These flags without the ones of {@code other}. */
+    public VertexFormatFlag andNot(VertexFormatFlag other) { return fromInt(value & ~other.value); }
+    /** Whether every flag of {@code other} is set. */
+    public boolean contains(VertexFormatFlag other) { return (value & other.value) == other.value; }
+    /** Whether no flag is set. */
+    public boolean isEmpty() { return value == 0; }
+
+    /** The flags of {@code flags} together. */
+    public static VertexFormatFlag of(VertexFormatFlag... flags) {
         int v = 0;
         for (VertexFormatFlag f : flags) v |= f.value;
-        return v;
+        return fromInt(v);
+    }
+
+    /** The named single-bit flags that are set. A bit no constant names stays in
+     *  {@link #value} but is not listed. */
+    public java.util.Set<VertexFormatFlag> bits() {
+        java.util.Set<VertexFormatFlag> out = new java.util.LinkedHashSet<>();
+        for (VertexFormatFlag c : NAMED) {
+            if (c.value != 0 && (c.value & (c.value - 1)) == 0 && (value & c.value) == c.value) out.add(c);
+        }
+        return java.util.Collections.unmodifiableSet(out);
+    }
+
+    @Override
+    public boolean equals(Object o) { return o instanceof VertexFormatFlag other && other.value == value; }
+
+    @Override
+    public int hashCode() { return Integer.hashCode(value); }
+
+    @Override
+    public String toString() {
+        String n = name();
+        if (n != null) return n;
+        StringBuilder sb = new StringBuilder();
+        int rest = value;
+        for (VertexFormatFlag c : bits()) { if (sb.length() > 0) sb.append('|'); sb.append(c.name()); rest &= ~c.value; }
+        if (rest != 0) { if (sb.length() > 0) sb.append('|'); sb.append("0x").append(Integer.toHexString(rest)); }
+        return sb.toString();
     }
 }

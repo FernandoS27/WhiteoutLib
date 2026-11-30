@@ -51,6 +51,108 @@ inline whiteout_CString emptyCString() {
 }
 
 } // anonymous
+
+size_t whiteout_m3_Vector3fList_size(const whiteout_Vector3fList* self) {
+    return reinterpret_cast<const std::vector<whiteout::Vector3f>*>(self)->size();
+}
+
+struct whiteout_Vector3f* whiteout_m3_Vector3fList_at(whiteout_Vector3fList* self, size_t index) {
+    auto* v = reinterpret_cast<std::vector<whiteout::Vector3f>*>(self);
+    return reinterpret_cast<struct whiteout_Vector3f*>(&(*v)[index]);
+}
+
+void whiteout_m3_Vector3fList_delete(whiteout_Vector3fList* self) {
+    delete reinterpret_cast<std::vector<whiteout::Vector3f>*>(self);
+}
+
+const float* whiteout_m3_Vector3fList_data(const whiteout_Vector3fList* self) {
+    auto* v = reinterpret_cast<const std::vector<whiteout::Vector3f>*>(self);
+    return v->empty() ? nullptr : reinterpret_cast<const float*>(v->data());
+}
+
+size_t whiteout_m3_Vector4fList_size(const whiteout_Vector4fList* self) {
+    return reinterpret_cast<const std::vector<whiteout::Vector4f>*>(self)->size();
+}
+
+struct whiteout_Vector4f* whiteout_m3_Vector4fList_at(whiteout_Vector4fList* self, size_t index) {
+    auto* v = reinterpret_cast<std::vector<whiteout::Vector4f>*>(self);
+    return reinterpret_cast<struct whiteout_Vector4f*>(&(*v)[index]);
+}
+
+void whiteout_m3_Vector4fList_delete(whiteout_Vector4fList* self) {
+    delete reinterpret_cast<std::vector<whiteout::Vector4f>*>(self);
+}
+
+const float* whiteout_m3_Vector4fList_data(const whiteout_Vector4fList* self) {
+    auto* v = reinterpret_cast<const std::vector<whiteout::Vector4f>*>(self);
+    return v->empty() ? nullptr : reinterpret_cast<const float*>(v->data());
+}
+
+size_t whiteout_m3_Vector2fList_size(const whiteout_Vector2fList* self) {
+    return reinterpret_cast<const std::vector<whiteout::Vector2f>*>(self)->size();
+}
+
+struct whiteout_Vector2f* whiteout_m3_Vector2fList_at(whiteout_Vector2fList* self, size_t index) {
+    auto* v = reinterpret_cast<std::vector<whiteout::Vector2f>*>(self);
+    return reinterpret_cast<struct whiteout_Vector2f*>(&(*v)[index]);
+}
+
+void whiteout_m3_Vector2fList_delete(whiteout_Vector2fList* self) {
+    delete reinterpret_cast<std::vector<whiteout::Vector2f>*>(self);
+}
+
+const float* whiteout_m3_Vector2fList_data(const whiteout_Vector2fList* self) {
+    auto* v = reinterpret_cast<const std::vector<whiteout::Vector2f>*>(self);
+    return v->empty() ? nullptr : reinterpret_cast<const float*>(v->data());
+}
+
+size_t whiteout_m3_ColorBGRAList_size(const whiteout_ColorBGRAList* self) {
+    return reinterpret_cast<const std::vector<whiteout::m3::ColorBGRA>*>(self)->size();
+}
+
+struct whiteout_ColorBGRA* whiteout_m3_ColorBGRAList_at(whiteout_ColorBGRAList* self, size_t index) {
+    auto* v = reinterpret_cast<std::vector<whiteout::m3::ColorBGRA>*>(self);
+    return reinterpret_cast<struct whiteout_ColorBGRA*>(&(*v)[index]);
+}
+
+void whiteout_m3_ColorBGRAList_delete(whiteout_ColorBGRAList* self) {
+    delete reinterpret_cast<std::vector<whiteout::m3::ColorBGRA>*>(self);
+}
+
+size_t whiteout_m3_U8x4List_size(const whiteout_U8x4List* self) {
+    return reinterpret_cast<const std::vector<std::array<uint8_t, 4>>*>(self)->size();
+}
+
+void whiteout_m3_U8x4List_delete(whiteout_U8x4List* self) {
+    delete reinterpret_cast<std::vector<std::array<uint8_t, 4>>*>(self);
+}
+
+const uint8_t* whiteout_m3_U8x4List_data(const whiteout_U8x4List* self) {
+    auto* v = reinterpret_cast<const std::vector<std::array<uint8_t, 4>>*>(self);
+    return v->empty() ? nullptr : reinterpret_cast<const uint8_t*>(v->data());
+}
+// ── M3Flag ─────────────────────────────────────────────────
+
+extern "C" {
+
+whiteout_M3Flag* whiteout_m3_M3Flag_new(void) {
+    return reinterpret_cast<whiteout_M3Flag*>(new whiteout::m3::Flag());
+}
+
+void whiteout_m3_M3Flag_delete(whiteout_M3Flag* self) {
+    delete reinterpret_cast<whiteout::m3::Flag*>(self);
+}
+
+uint32_t whiteout_m3_M3Flag_get_value(const whiteout_M3Flag* self) {
+    return reinterpret_cast<const whiteout::m3::Flag*>(self)->value;
+}
+
+void whiteout_m3_M3Flag_set_value(whiteout_M3Flag* self, uint32_t value) {
+    reinterpret_cast<whiteout::m3::Flag*>(self)->value = value;
+}
+
+} // extern "C"
+
 // ── M3ColorBGRA ─────────────────────────────────────────────────
 
 extern "C" {
@@ -173,6 +275,107 @@ void whiteout_m3_M3Extent_set_radius(whiteout_M3Extent* self, float value) {
 
 } // extern "C"
 
+// ── M3VertexBuffer ─────────────────────────────────────────────────
+
+extern "C" {
+
+whiteout_M3VertexBuffer* whiteout_m3_M3VertexBuffer_new(void) {
+    return reinterpret_cast<whiteout_M3VertexBuffer*>(new whiteout::m3::VertexBuffer());
+}
+
+void whiteout_m3_M3VertexBuffer_delete(whiteout_M3VertexBuffer* self) {
+    delete reinterpret_cast<whiteout::m3::VertexBuffer*>(self);
+}
+
+void whiteout_m3_M3VertexBuffer_initialize(whiteout_M3VertexBuffer* self) {
+    reinterpret_cast<whiteout::m3::VertexBuffer*>(self)->initialize();
+}
+
+uint64_t whiteout_m3_M3VertexBuffer_vertexCount(const whiteout_M3VertexBuffer* self) {
+    return reinterpret_cast<const whiteout::m3::VertexBuffer*>(self)->vertexCount();
+}
+
+uint64_t whiteout_m3_M3VertexBuffer_vertexSize(const whiteout_M3VertexBuffer* self) {
+    return reinterpret_cast<const whiteout::m3::VertexBuffer*>(self)->vertexSize();
+}
+
+uint64_t whiteout_m3_M3VertexBuffer_UVsNum(const whiteout_M3VertexBuffer* self) {
+    return reinterpret_cast<const whiteout::m3::VertexBuffer*>(self)->UVsNum();
+}
+
+int32_t whiteout_m3_M3VertexBuffer_hasVertexColors(const whiteout_M3VertexBuffer* self) {
+    return reinterpret_cast<const whiteout::m3::VertexBuffer*>(self)->hasVertexColors();
+}
+
+struct whiteout_Vector3fList* whiteout_m3_M3VertexBuffer_getPositions(const whiteout_M3VertexBuffer* self) {
+    return reinterpret_cast<struct whiteout_Vector3fList*>(
+        new std::vector<whiteout::Vector3f>(reinterpret_cast<const whiteout::m3::VertexBuffer*>(self)->getPositions()));
+}
+
+struct whiteout_Vector3fList* whiteout_m3_M3VertexBuffer_getNormals(const whiteout_M3VertexBuffer* self) {
+    return reinterpret_cast<struct whiteout_Vector3fList*>(
+        new std::vector<whiteout::Vector3f>(reinterpret_cast<const whiteout::m3::VertexBuffer*>(self)->getNormals()));
+}
+
+struct whiteout_Vector4fList* whiteout_m3_M3VertexBuffer_getTangents(const whiteout_M3VertexBuffer* self) {
+    return reinterpret_cast<struct whiteout_Vector4fList*>(
+        new std::vector<whiteout::Vector4f>(reinterpret_cast<const whiteout::m3::VertexBuffer*>(self)->getTangents()));
+}
+
+struct whiteout_Vector2fList* whiteout_m3_M3VertexBuffer_getUVs(const whiteout_M3VertexBuffer* self, uint64_t which) {
+    return reinterpret_cast<struct whiteout_Vector2fList*>(
+        new std::vector<whiteout::Vector2f>(reinterpret_cast<const whiteout::m3::VertexBuffer*>(self)->getUVs(which)));
+}
+
+struct whiteout_Vector2fList* whiteout_m3_M3VertexBuffer_getUVs_which_uvMultiply_uvOffset(const whiteout_M3VertexBuffer* self, uint64_t which, float uvMultiply, float uvOffset) {
+    return reinterpret_cast<struct whiteout_Vector2fList*>(
+        new std::vector<whiteout::Vector2f>(reinterpret_cast<const whiteout::m3::VertexBuffer*>(self)->getUVs(which, uvMultiply, uvOffset)));
+}
+
+struct whiteout_ColorBGRAList* whiteout_m3_M3VertexBuffer_getColors(const whiteout_M3VertexBuffer* self) {
+    return reinterpret_cast<struct whiteout_ColorBGRAList*>(
+        new std::vector<whiteout::m3::ColorBGRA>(reinterpret_cast<const whiteout::m3::VertexBuffer*>(self)->getColors()));
+}
+
+struct whiteout_U8x4List* whiteout_m3_M3VertexBuffer_getBoneIndices(const whiteout_M3VertexBuffer* self) {
+    return reinterpret_cast<struct whiteout_U8x4List*>(
+        new std::vector<std::array<uint8_t, 4>>(reinterpret_cast<const whiteout::m3::VertexBuffer*>(self)->getBoneIndices()));
+}
+
+struct whiteout_U8x4List* whiteout_m3_M3VertexBuffer_getBoneWeights(const whiteout_M3VertexBuffer* self) {
+    return reinterpret_cast<struct whiteout_U8x4List*>(
+        new std::vector<std::array<uint8_t, 4>>(reinterpret_cast<const whiteout::m3::VertexBuffer*>(self)->getBoneWeights()));
+}
+
+int32_t whiteout_m3_M3VertexBuffer_get_flags(const whiteout_M3VertexBuffer* self) {
+    return static_cast<int32_t>(reinterpret_cast<const whiteout::m3::VertexBuffer*>(self)->flags);
+}
+
+void whiteout_m3_M3VertexBuffer_set_flags(whiteout_M3VertexBuffer* self, int32_t value) {
+    reinterpret_cast<whiteout::m3::VertexBuffer*>(self)->flags = static_cast<whiteout::m3::VertexFormatFlag>(value);
+}
+
+size_t whiteout_m3_M3VertexBuffer_get_data_count(const whiteout_M3VertexBuffer* self) {
+    return reinterpret_cast<const whiteout::m3::VertexBuffer*>(self)->data.size();
+}
+
+void whiteout_m3_M3VertexBuffer_resize_data(whiteout_M3VertexBuffer* self, size_t count) {
+    reinterpret_cast<whiteout::m3::VertexBuffer*>(self)->data.resize(count);
+}
+
+const uint8_t* whiteout_m3_M3VertexBuffer_get_data_data(const whiteout_M3VertexBuffer* self) {
+    const auto& __v = reinterpret_cast<const whiteout::m3::VertexBuffer*>(self)->data;
+    return __v.empty() ? nullptr : reinterpret_cast<const uint8_t*>(__v.data());
+}
+
+void whiteout_m3_M3VertexBuffer_assign_data(whiteout_M3VertexBuffer* self, const uint8_t* data, size_t count) {
+    auto& __v = reinterpret_cast<whiteout::m3::VertexBuffer*>(self)->data;
+    __v.resize(count);
+    if (count) std::memcpy(__v.data(), data, count * sizeof(whiteout::u8));
+}
+
+} // extern "C"
+
 // ── M3Event ─────────────────────────────────────────────────
 
 extern "C" {
@@ -218,6 +421,14 @@ void whiteout_m3_M3Event_set_padding(whiteout_M3Event* self, uint16_t value) {
     reinterpret_cast<whiteout::m3::Event*>(self)->padding = value;
 }
 
+whiteout_Matrix44f* whiteout_m3_M3Event_get_transform(whiteout_M3Event* self) {
+    return reinterpret_cast<whiteout_Matrix44f*>(&reinterpret_cast<whiteout::m3::Event*>(self)->transform);
+}
+
+void whiteout_m3_M3Event_set_transform(whiteout_M3Event* self, const whiteout_Matrix44f* value) {
+    reinterpret_cast<whiteout::m3::Event*>(self)->transform = *reinterpret_cast<const whiteout::Matrix44f*>(value);
+}
+
 uint32_t whiteout_m3_M3Event_get_eventType(const whiteout_M3Event* self) {
     return reinterpret_cast<const whiteout::m3::Event*>(self)->eventType;
 }
@@ -249,6 +460,14 @@ uint32_t whiteout_m3_M3Event_get_extraParameter(const whiteout_M3Event* self) {
 
 void whiteout_m3_M3Event_set_extraParameter(whiteout_M3Event* self, uint32_t value) {
     reinterpret_cast<whiteout::m3::Event*>(self)->extraParameter = value;
+}
+
+int32_t whiteout_m3_M3Event_get_version(const whiteout_M3Event* self) {
+    return static_cast<int32_t>(reinterpret_cast<const whiteout::m3::Event*>(self)->getVersion());
+}
+
+void whiteout_m3_M3Event_set_version(whiteout_M3Event* self, int32_t value) {
+    reinterpret_cast<whiteout::m3::Event*>(self)->forceVersion(value);
 }
 
 } // extern "C"
@@ -381,6 +600,44 @@ void whiteout_m3_M3Sequence_assign_animationSets(whiteout_M3Sequence* self, cons
     if (count) std::memcpy(__v.data(), data, count * sizeof(whiteout::u8));
 }
 
+whiteout_M3SequenceDeprecated* whiteout_m3_M3Sequence_get_deprecated(whiteout_M3Sequence* self) {
+    return reinterpret_cast<whiteout_M3SequenceDeprecated*>(&reinterpret_cast<whiteout::m3::Sequence*>(self)->deprecated);
+}
+
+void whiteout_m3_M3Sequence_set_deprecated(whiteout_M3Sequence* self, const whiteout_M3SequenceDeprecated* value) {
+    reinterpret_cast<whiteout::m3::Sequence*>(self)->deprecated = *reinterpret_cast<const whiteout::m3::Sequence::Deprecated*>(value);
+}
+
+int32_t whiteout_m3_M3Sequence_get_version(const whiteout_M3Sequence* self) {
+    return static_cast<int32_t>(reinterpret_cast<const whiteout::m3::Sequence*>(self)->getVersion());
+}
+
+void whiteout_m3_M3Sequence_set_version(whiteout_M3Sequence* self, int32_t value) {
+    reinterpret_cast<whiteout::m3::Sequence*>(self)->forceVersion(value);
+}
+
+} // extern "C"
+
+// ── M3SequenceDeprecated ─────────────────────────────────────────────────
+
+extern "C" {
+
+whiteout_M3SequenceDeprecated* whiteout_m3_M3SequenceDeprecated_new(void) {
+    return reinterpret_cast<whiteout_M3SequenceDeprecated*>(new whiteout::m3::Sequence::Deprecated());
+}
+
+void whiteout_m3_M3SequenceDeprecated_delete(whiteout_M3SequenceDeprecated* self) {
+    delete reinterpret_cast<whiteout::m3::Sequence::Deprecated*>(self);
+}
+
+uint32_t whiteout_m3_M3SequenceDeprecated_get_unknown(const whiteout_M3SequenceDeprecated* self) {
+    return reinterpret_cast<const whiteout::m3::Sequence::Deprecated*>(self)->unknown;
+}
+
+void whiteout_m3_M3SequenceDeprecated_set_unknown(whiteout_M3SequenceDeprecated* self, uint32_t value) {
+    reinterpret_cast<whiteout::m3::Sequence::Deprecated*>(self)->unknown = value;
+}
+
 } // extern "C"
 
 // ── M3SubTrackContainer ─────────────────────────────────────────────────
@@ -482,6 +739,170 @@ void whiteout_m3_M3SubTrackContainer_set_unknown(whiteout_M3SubTrackContainer* s
     reinterpret_cast<whiteout::m3::SubTrackContainer*>(self)->unknown = value;
 }
 
+size_t whiteout_m3_M3SubTrackContainer_get_sdev_count(const whiteout_M3SubTrackContainer* self) {
+    return reinterpret_cast<const whiteout::m3::SubTrackContainer*>(self)->sdev.size();
+}
+
+void whiteout_m3_M3SubTrackContainer_resize_sdev(whiteout_M3SubTrackContainer* self, size_t count) {
+    reinterpret_cast<whiteout::m3::SubTrackContainer*>(self)->sdev.resize(count);
+}
+
+whiteout_M3AnimBlockM3Event* whiteout_m3_M3SubTrackContainer_get_sdev_at(whiteout_M3SubTrackContainer* self, size_t index) {
+    return reinterpret_cast<whiteout_M3AnimBlockM3Event*>(&reinterpret_cast<whiteout::m3::SubTrackContainer*>(self)->sdev[index]);
+}
+
+size_t whiteout_m3_M3SubTrackContainer_get_sd2v_count(const whiteout_M3SubTrackContainer* self) {
+    return reinterpret_cast<const whiteout::m3::SubTrackContainer*>(self)->sd2v.size();
+}
+
+void whiteout_m3_M3SubTrackContainer_resize_sd2v(whiteout_M3SubTrackContainer* self, size_t count) {
+    reinterpret_cast<whiteout::m3::SubTrackContainer*>(self)->sd2v.resize(count);
+}
+
+whiteout_M3AnimBlockVector2f* whiteout_m3_M3SubTrackContainer_get_sd2v_at(whiteout_M3SubTrackContainer* self, size_t index) {
+    return reinterpret_cast<whiteout_M3AnimBlockVector2f*>(&reinterpret_cast<whiteout::m3::SubTrackContainer*>(self)->sd2v[index]);
+}
+
+size_t whiteout_m3_M3SubTrackContainer_get_sd3v_count(const whiteout_M3SubTrackContainer* self) {
+    return reinterpret_cast<const whiteout::m3::SubTrackContainer*>(self)->sd3v.size();
+}
+
+void whiteout_m3_M3SubTrackContainer_resize_sd3v(whiteout_M3SubTrackContainer* self, size_t count) {
+    reinterpret_cast<whiteout::m3::SubTrackContainer*>(self)->sd3v.resize(count);
+}
+
+whiteout_M3AnimBlockVector3f* whiteout_m3_M3SubTrackContainer_get_sd3v_at(whiteout_M3SubTrackContainer* self, size_t index) {
+    return reinterpret_cast<whiteout_M3AnimBlockVector3f*>(&reinterpret_cast<whiteout::m3::SubTrackContainer*>(self)->sd3v[index]);
+}
+
+size_t whiteout_m3_M3SubTrackContainer_get_sd4q_count(const whiteout_M3SubTrackContainer* self) {
+    return reinterpret_cast<const whiteout::m3::SubTrackContainer*>(self)->sd4q.size();
+}
+
+void whiteout_m3_M3SubTrackContainer_resize_sd4q(whiteout_M3SubTrackContainer* self, size_t count) {
+    reinterpret_cast<whiteout::m3::SubTrackContainer*>(self)->sd4q.resize(count);
+}
+
+whiteout_M3AnimBlockQuaternion* whiteout_m3_M3SubTrackContainer_get_sd4q_at(whiteout_M3SubTrackContainer* self, size_t index) {
+    return reinterpret_cast<whiteout_M3AnimBlockQuaternion*>(&reinterpret_cast<whiteout::m3::SubTrackContainer*>(self)->sd4q[index]);
+}
+
+size_t whiteout_m3_M3SubTrackContainer_get_sdcc_count(const whiteout_M3SubTrackContainer* self) {
+    return reinterpret_cast<const whiteout::m3::SubTrackContainer*>(self)->sdcc.size();
+}
+
+void whiteout_m3_M3SubTrackContainer_resize_sdcc(whiteout_M3SubTrackContainer* self, size_t count) {
+    reinterpret_cast<whiteout::m3::SubTrackContainer*>(self)->sdcc.resize(count);
+}
+
+whiteout_M3AnimBlockM3ColorBGRA* whiteout_m3_M3SubTrackContainer_get_sdcc_at(whiteout_M3SubTrackContainer* self, size_t index) {
+    return reinterpret_cast<whiteout_M3AnimBlockM3ColorBGRA*>(&reinterpret_cast<whiteout::m3::SubTrackContainer*>(self)->sdcc[index]);
+}
+
+size_t whiteout_m3_M3SubTrackContainer_get_sdr3_count(const whiteout_M3SubTrackContainer* self) {
+    return reinterpret_cast<const whiteout::m3::SubTrackContainer*>(self)->sdr3.size();
+}
+
+void whiteout_m3_M3SubTrackContainer_resize_sdr3(whiteout_M3SubTrackContainer* self, size_t count) {
+    reinterpret_cast<whiteout::m3::SubTrackContainer*>(self)->sdr3.resize(count);
+}
+
+whiteout_M3AnimBlockF32* whiteout_m3_M3SubTrackContainer_get_sdr3_at(whiteout_M3SubTrackContainer* self, size_t index) {
+    return reinterpret_cast<whiteout_M3AnimBlockF32*>(&reinterpret_cast<whiteout::m3::SubTrackContainer*>(self)->sdr3[index]);
+}
+
+size_t whiteout_m3_M3SubTrackContainer_get_sdu8_count(const whiteout_M3SubTrackContainer* self) {
+    return reinterpret_cast<const whiteout::m3::SubTrackContainer*>(self)->sdu8.size();
+}
+
+void whiteout_m3_M3SubTrackContainer_resize_sdu8(whiteout_M3SubTrackContainer* self, size_t count) {
+    reinterpret_cast<whiteout::m3::SubTrackContainer*>(self)->sdu8.resize(count);
+}
+
+whiteout_M3AnimBlockU8* whiteout_m3_M3SubTrackContainer_get_sdu8_at(whiteout_M3SubTrackContainer* self, size_t index) {
+    return reinterpret_cast<whiteout_M3AnimBlockU8*>(&reinterpret_cast<whiteout::m3::SubTrackContainer*>(self)->sdu8[index]);
+}
+
+size_t whiteout_m3_M3SubTrackContainer_get_sds6_count(const whiteout_M3SubTrackContainer* self) {
+    return reinterpret_cast<const whiteout::m3::SubTrackContainer*>(self)->sds6.size();
+}
+
+void whiteout_m3_M3SubTrackContainer_resize_sds6(whiteout_M3SubTrackContainer* self, size_t count) {
+    reinterpret_cast<whiteout::m3::SubTrackContainer*>(self)->sds6.resize(count);
+}
+
+whiteout_M3AnimBlockI16* whiteout_m3_M3SubTrackContainer_get_sds6_at(whiteout_M3SubTrackContainer* self, size_t index) {
+    return reinterpret_cast<whiteout_M3AnimBlockI16*>(&reinterpret_cast<whiteout::m3::SubTrackContainer*>(self)->sds6[index]);
+}
+
+size_t whiteout_m3_M3SubTrackContainer_get_sdu6_count(const whiteout_M3SubTrackContainer* self) {
+    return reinterpret_cast<const whiteout::m3::SubTrackContainer*>(self)->sdu6.size();
+}
+
+void whiteout_m3_M3SubTrackContainer_resize_sdu6(whiteout_M3SubTrackContainer* self, size_t count) {
+    reinterpret_cast<whiteout::m3::SubTrackContainer*>(self)->sdu6.resize(count);
+}
+
+whiteout_M3AnimBlockU16* whiteout_m3_M3SubTrackContainer_get_sdu6_at(whiteout_M3SubTrackContainer* self, size_t index) {
+    return reinterpret_cast<whiteout_M3AnimBlockU16*>(&reinterpret_cast<whiteout::m3::SubTrackContainer*>(self)->sdu6[index]);
+}
+
+size_t whiteout_m3_M3SubTrackContainer_get_sds3_count(const whiteout_M3SubTrackContainer* self) {
+    return reinterpret_cast<const whiteout::m3::SubTrackContainer*>(self)->sds3.size();
+}
+
+void whiteout_m3_M3SubTrackContainer_resize_sds3(whiteout_M3SubTrackContainer* self, size_t count) {
+    reinterpret_cast<whiteout::m3::SubTrackContainer*>(self)->sds3.resize(count);
+}
+
+whiteout_M3AnimBlockI32* whiteout_m3_M3SubTrackContainer_get_sds3_at(whiteout_M3SubTrackContainer* self, size_t index) {
+    return reinterpret_cast<whiteout_M3AnimBlockI32*>(&reinterpret_cast<whiteout::m3::SubTrackContainer*>(self)->sds3[index]);
+}
+
+size_t whiteout_m3_M3SubTrackContainer_get_sdu3_count(const whiteout_M3SubTrackContainer* self) {
+    return reinterpret_cast<const whiteout::m3::SubTrackContainer*>(self)->sdu3.size();
+}
+
+void whiteout_m3_M3SubTrackContainer_resize_sdu3(whiteout_M3SubTrackContainer* self, size_t count) {
+    reinterpret_cast<whiteout::m3::SubTrackContainer*>(self)->sdu3.resize(count);
+}
+
+whiteout_M3AnimBlockU32* whiteout_m3_M3SubTrackContainer_get_sdu3_at(whiteout_M3SubTrackContainer* self, size_t index) {
+    return reinterpret_cast<whiteout_M3AnimBlockU32*>(&reinterpret_cast<whiteout::m3::SubTrackContainer*>(self)->sdu3[index]);
+}
+
+size_t whiteout_m3_M3SubTrackContainer_get_sdfg_count(const whiteout_M3SubTrackContainer* self) {
+    return reinterpret_cast<const whiteout::m3::SubTrackContainer*>(self)->sdfg.size();
+}
+
+void whiteout_m3_M3SubTrackContainer_resize_sdfg(whiteout_M3SubTrackContainer* self, size_t count) {
+    reinterpret_cast<whiteout::m3::SubTrackContainer*>(self)->sdfg.resize(count);
+}
+
+whiteout_M3AnimBlockM3Flag* whiteout_m3_M3SubTrackContainer_get_sdfg_at(whiteout_M3SubTrackContainer* self, size_t index) {
+    return reinterpret_cast<whiteout_M3AnimBlockM3Flag*>(&reinterpret_cast<whiteout::m3::SubTrackContainer*>(self)->sdfg[index]);
+}
+
+size_t whiteout_m3_M3SubTrackContainer_get_sdmb_count(const whiteout_M3SubTrackContainer* self) {
+    return reinterpret_cast<const whiteout::m3::SubTrackContainer*>(self)->sdmb.size();
+}
+
+void whiteout_m3_M3SubTrackContainer_resize_sdmb(whiteout_M3SubTrackContainer* self, size_t count) {
+    reinterpret_cast<whiteout::m3::SubTrackContainer*>(self)->sdmb.resize(count);
+}
+
+whiteout_M3AnimBlockM3Extent* whiteout_m3_M3SubTrackContainer_get_sdmb_at(whiteout_M3SubTrackContainer* self, size_t index) {
+    return reinterpret_cast<whiteout_M3AnimBlockM3Extent*>(&reinterpret_cast<whiteout::m3::SubTrackContainer*>(self)->sdmb[index]);
+}
+
+int32_t whiteout_m3_M3SubTrackContainer_get_version(const whiteout_M3SubTrackContainer* self) {
+    return static_cast<int32_t>(reinterpret_cast<const whiteout::m3::SubTrackContainer*>(self)->getVersion());
+}
+
+void whiteout_m3_M3SubTrackContainer_set_version(whiteout_M3SubTrackContainer* self, int32_t value) {
+    reinterpret_cast<whiteout::m3::SubTrackContainer*>(self)->forceVersion(value);
+}
+
 } // extern "C"
 
 // ── M3AnimationGroup ─────────────────────────────────────────────────
@@ -522,6 +943,14 @@ void whiteout_m3_M3AnimationGroup_assign_subtrackIndices(whiteout_M3AnimationGro
     auto& __v = reinterpret_cast<whiteout::m3::AnimationGroup*>(self)->subtrackIndices;
     __v.resize(count);
     if (count) std::memcpy(__v.data(), data, count * sizeof(whiteout::u32));
+}
+
+int32_t whiteout_m3_M3AnimationGroup_get_version(const whiteout_M3AnimationGroup* self) {
+    return static_cast<int32_t>(reinterpret_cast<const whiteout::m3::AnimationGroup*>(self)->getVersion());
+}
+
+void whiteout_m3_M3AnimationGroup_set_version(whiteout_M3AnimationGroup* self, int32_t value) {
+    reinterpret_cast<whiteout::m3::AnimationGroup*>(self)->forceVersion(value);
 }
 
 } // extern "C"
@@ -569,6 +998,14 @@ void whiteout_m3_M3AnimationState_set_unknown_at(whiteout_M3AnimationState* self
     reinterpret_cast<whiteout::m3::AnimationState*>(self)->unknown[index] = value;
 }
 
+int32_t whiteout_m3_M3AnimationState_get_version(const whiteout_M3AnimationState* self) {
+    return static_cast<int32_t>(reinterpret_cast<const whiteout::m3::AnimationState*>(self)->getVersion());
+}
+
+void whiteout_m3_M3AnimationState_set_version(whiteout_M3AnimationState* self, int32_t value) {
+    reinterpret_cast<whiteout::m3::AnimationState*>(self)->forceVersion(value);
+}
+
 } // extern "C"
 
 // ── M3BoneAnimationSet ─────────────────────────────────────────────────
@@ -581,6 +1018,14 @@ whiteout_M3BoneAnimationSet* whiteout_m3_M3BoneAnimationSet_new(void) {
 
 void whiteout_m3_M3BoneAnimationSet_delete(whiteout_M3BoneAnimationSet* self) {
     delete reinterpret_cast<whiteout::m3::BoneAnimationSet*>(self);
+}
+
+whiteout_M3Flag* whiteout_m3_M3BoneAnimationSet_get_flags(whiteout_M3BoneAnimationSet* self) {
+    return reinterpret_cast<whiteout_M3Flag*>(&reinterpret_cast<whiteout::m3::BoneAnimationSet*>(self)->flags);
+}
+
+void whiteout_m3_M3BoneAnimationSet_set_flags(whiteout_M3BoneAnimationSet* self, const whiteout_M3Flag* value) {
+    reinterpret_cast<whiteout::m3::BoneAnimationSet*>(self)->flags = *reinterpret_cast<const whiteout::m3::Flag*>(value);
 }
 
 uint16_t whiteout_m3_M3BoneAnimationSet_get_animationSequenceIndex(const whiteout_M3BoneAnimationSet* self) {
@@ -625,6 +1070,14 @@ void whiteout_m3_M3BoneAnimationSet_assign_splitItems(whiteout_M3BoneAnimationSe
     auto& __v = reinterpret_cast<whiteout::m3::BoneAnimationSet*>(self)->splitItems;
     __v.resize(count);
     if (count) std::memcpy(__v.data(), data, count * sizeof(whiteout::u16));
+}
+
+int32_t whiteout_m3_M3BoneAnimationSet_get_version(const whiteout_M3BoneAnimationSet* self) {
+    return static_cast<int32_t>(reinterpret_cast<const whiteout::m3::BoneAnimationSet*>(self)->getVersion());
+}
+
+void whiteout_m3_M3BoneAnimationSet_set_version(whiteout_M3BoneAnimationSet* self, int32_t value) {
+    reinterpret_cast<whiteout::m3::BoneAnimationSet*>(self)->forceVersion(value);
 }
 
 } // extern "C"
@@ -1704,6 +2157,26 @@ void whiteout_m3_M3ParticleEmitter_set_splatChance(whiteout_M3ParticleEmitter* s
     reinterpret_cast<whiteout::m3::ParticleEmitter*>(self)->splatChance = value;
 }
 
+size_t whiteout_m3_M3ParticleEmitter_get_modelPaths_count(const whiteout_M3ParticleEmitter* self) {
+    return reinterpret_cast<const whiteout::m3::ParticleEmitter*>(self)->modelPaths.size();
+}
+
+void whiteout_m3_M3ParticleEmitter_resize_modelPaths(whiteout_M3ParticleEmitter* self, size_t count) {
+    reinterpret_cast<whiteout::m3::ParticleEmitter*>(self)->modelPaths.resize(count);
+}
+
+whiteout_CString whiteout_m3_M3ParticleEmitter_get_modelPaths_at(const whiteout_M3ParticleEmitter* self, size_t index) {
+    const auto& __v = reinterpret_cast<const whiteout::m3::ParticleEmitter*>(self)->modelPaths;
+    if (index >= __v.size()) return emptyCString();
+    auto* __owned = new std::string(__v[index]);
+    return whiteout_CString{ __owned->c_str(), __owned->size(), __owned };
+}
+
+void whiteout_m3_M3ParticleEmitter_set_modelPaths_at(whiteout_M3ParticleEmitter* self, size_t index, const char* value) {
+    auto& __v = reinterpret_cast<whiteout::m3::ParticleEmitter*>(self)->modelPaths;
+    if (index < __v.size()) __v[index] = value ? value : "";
+}
+
 size_t whiteout_m3_M3ParticleEmitter_get_copyIndices_count(const whiteout_M3ParticleEmitter* self) {
     return reinterpret_cast<const whiteout::m3::ParticleEmitter*>(self)->copyIndices.size();
 }
@@ -1737,6 +2210,44 @@ int32_t whiteout_m3_M3ParticleEmitter_get_ribbonLinkIndex(const whiteout_M3Parti
 
 void whiteout_m3_M3ParticleEmitter_set_ribbonLinkIndex(whiteout_M3ParticleEmitter* self, int32_t value) {
     reinterpret_cast<whiteout::m3::ParticleEmitter*>(self)->ribbonLinkIndex = value;
+}
+
+whiteout_M3ParticleEmitterDeprecated* whiteout_m3_M3ParticleEmitter_get_deprecated(whiteout_M3ParticleEmitter* self) {
+    return reinterpret_cast<whiteout_M3ParticleEmitterDeprecated*>(&reinterpret_cast<whiteout::m3::ParticleEmitter*>(self)->deprecated);
+}
+
+void whiteout_m3_M3ParticleEmitter_set_deprecated(whiteout_M3ParticleEmitter* self, const whiteout_M3ParticleEmitterDeprecated* value) {
+    reinterpret_cast<whiteout::m3::ParticleEmitter*>(self)->deprecated = *reinterpret_cast<const whiteout::m3::ParticleEmitter::Deprecated*>(value);
+}
+
+int32_t whiteout_m3_M3ParticleEmitter_get_version(const whiteout_M3ParticleEmitter* self) {
+    return static_cast<int32_t>(reinterpret_cast<const whiteout::m3::ParticleEmitter*>(self)->getVersion());
+}
+
+void whiteout_m3_M3ParticleEmitter_set_version(whiteout_M3ParticleEmitter* self, int32_t value) {
+    reinterpret_cast<whiteout::m3::ParticleEmitter*>(self)->forceVersion(value);
+}
+
+} // extern "C"
+
+// ── M3ParticleEmitterDeprecated ─────────────────────────────────────────────────
+
+extern "C" {
+
+whiteout_M3ParticleEmitterDeprecated* whiteout_m3_M3ParticleEmitterDeprecated_new(void) {
+    return reinterpret_cast<whiteout_M3ParticleEmitterDeprecated*>(new whiteout::m3::ParticleEmitter::Deprecated());
+}
+
+void whiteout_m3_M3ParticleEmitterDeprecated_delete(whiteout_M3ParticleEmitterDeprecated* self) {
+    delete reinterpret_cast<whiteout::m3::ParticleEmitter::Deprecated*>(self);
+}
+
+float whiteout_m3_M3ParticleEmitterDeprecated_get_noiseSmoothness(const whiteout_M3ParticleEmitterDeprecated* self) {
+    return reinterpret_cast<const whiteout::m3::ParticleEmitter::Deprecated*>(self)->noiseSmoothness;
+}
+
+void whiteout_m3_M3ParticleEmitterDeprecated_set_noiseSmoothness(whiteout_M3ParticleEmitterDeprecated* self, float value) {
+    reinterpret_cast<whiteout::m3::ParticleEmitter::Deprecated*>(self)->noiseSmoothness = value;
 }
 
 } // extern "C"
@@ -1775,6 +2286,14 @@ uint32_t whiteout_m3_M3ParticleEmitterCopy_get_boneIndex(const whiteout_M3Partic
 
 void whiteout_m3_M3ParticleEmitterCopy_set_boneIndex(whiteout_M3ParticleEmitterCopy* self, uint32_t value) {
     reinterpret_cast<whiteout::m3::ParticleEmitterCopy*>(self)->boneIndex = value;
+}
+
+int32_t whiteout_m3_M3ParticleEmitterCopy_get_version(const whiteout_M3ParticleEmitterCopy* self) {
+    return static_cast<int32_t>(reinterpret_cast<const whiteout::m3::ParticleEmitterCopy*>(self)->getVersion());
+}
+
+void whiteout_m3_M3ParticleEmitterCopy_set_version(whiteout_M3ParticleEmitterCopy* self, int32_t value) {
+    reinterpret_cast<whiteout::m3::ParticleEmitterCopy*>(self)->forceVersion(value);
 }
 
 } // extern "C"
@@ -1949,6 +2468,14 @@ float whiteout_m3_M3SplineRibbon_get_velocityNormFactor(const whiteout_M3SplineR
 
 void whiteout_m3_M3SplineRibbon_set_velocityNormFactor(whiteout_M3SplineRibbon* self, float value) {
     reinterpret_cast<whiteout::m3::SplineRibbon*>(self)->velocityNormFactor = value;
+}
+
+int32_t whiteout_m3_M3SplineRibbon_get_version(const whiteout_M3SplineRibbon* self) {
+    return static_cast<int32_t>(reinterpret_cast<const whiteout::m3::SplineRibbon*>(self)->getVersion());
+}
+
+void whiteout_m3_M3SplineRibbon_set_version(whiteout_M3SplineRibbon* self, int32_t value) {
+    reinterpret_cast<whiteout::m3::SplineRibbon*>(self)->forceVersion(value);
 }
 
 } // extern "C"
@@ -2569,6 +3096,44 @@ void whiteout_m3_M3RibbonEmitter_set_overlay(whiteout_M3RibbonEmitter* self, con
     reinterpret_cast<whiteout::m3::RibbonEmitter*>(self)->overlay = *reinterpret_cast<const whiteout::m3::AnimRef<whiteout::f32>*>(value);
 }
 
+whiteout_M3RibbonEmitterDeprecated* whiteout_m3_M3RibbonEmitter_get_deprecated(whiteout_M3RibbonEmitter* self) {
+    return reinterpret_cast<whiteout_M3RibbonEmitterDeprecated*>(&reinterpret_cast<whiteout::m3::RibbonEmitter*>(self)->deprecated);
+}
+
+void whiteout_m3_M3RibbonEmitter_set_deprecated(whiteout_M3RibbonEmitter* self, const whiteout_M3RibbonEmitterDeprecated* value) {
+    reinterpret_cast<whiteout::m3::RibbonEmitter*>(self)->deprecated = *reinterpret_cast<const whiteout::m3::RibbonEmitter::Deprecated*>(value);
+}
+
+int32_t whiteout_m3_M3RibbonEmitter_get_version(const whiteout_M3RibbonEmitter* self) {
+    return static_cast<int32_t>(reinterpret_cast<const whiteout::m3::RibbonEmitter*>(self)->getVersion());
+}
+
+void whiteout_m3_M3RibbonEmitter_set_version(whiteout_M3RibbonEmitter* self, int32_t value) {
+    reinterpret_cast<whiteout::m3::RibbonEmitter*>(self)->forceVersion(value);
+}
+
+} // extern "C"
+
+// ── M3RibbonEmitterDeprecated ─────────────────────────────────────────────────
+
+extern "C" {
+
+whiteout_M3RibbonEmitterDeprecated* whiteout_m3_M3RibbonEmitterDeprecated_new(void) {
+    return reinterpret_cast<whiteout_M3RibbonEmitterDeprecated*>(new whiteout::m3::RibbonEmitter::Deprecated());
+}
+
+void whiteout_m3_M3RibbonEmitterDeprecated_delete(whiteout_M3RibbonEmitterDeprecated* self) {
+    delete reinterpret_cast<whiteout::m3::RibbonEmitter::Deprecated*>(self);
+}
+
+int32_t whiteout_m3_M3RibbonEmitterDeprecated_get_unknown3fbae7d6(const whiteout_M3RibbonEmitterDeprecated* self) {
+    return reinterpret_cast<const whiteout::m3::RibbonEmitter::Deprecated*>(self)->unknown3fbae7d6;
+}
+
+void whiteout_m3_M3RibbonEmitterDeprecated_set_unknown3fbae7d6(whiteout_M3RibbonEmitterDeprecated* self, int32_t value) {
+    reinterpret_cast<whiteout::m3::RibbonEmitter::Deprecated*>(self)->unknown3fbae7d6 = value;
+}
+
 } // extern "C"
 
 // ── M3Projector ─────────────────────────────────────────────────
@@ -2847,6 +3412,14 @@ void whiteout_m3_M3Projector_set_flags(whiteout_M3Projector* self, int32_t value
     reinterpret_cast<whiteout::m3::Projector*>(self)->flags = static_cast<whiteout::m3::ProjectorFlag>(value);
 }
 
+int32_t whiteout_m3_M3Projector_get_version(const whiteout_M3Projector* self) {
+    return static_cast<int32_t>(reinterpret_cast<const whiteout::m3::Projector*>(self)->getVersion());
+}
+
+void whiteout_m3_M3Projector_set_version(whiteout_M3Projector* self, int32_t value) {
+    reinterpret_cast<whiteout::m3::Projector*>(self)->forceVersion(value);
+}
+
 } // extern "C"
 
 // ── M3MaterialMap ─────────────────────────────────────────────────
@@ -2875,6 +3448,14 @@ uint32_t whiteout_m3_M3MaterialMap_get_materialIndex(const whiteout_M3MaterialMa
 
 void whiteout_m3_M3MaterialMap_set_materialIndex(whiteout_M3MaterialMap* self, uint32_t value) {
     reinterpret_cast<whiteout::m3::MaterialMap*>(self)->materialIndex = value;
+}
+
+int32_t whiteout_m3_M3MaterialMap_get_version(const whiteout_M3MaterialMap* self) {
+    return static_cast<int32_t>(reinterpret_cast<const whiteout::m3::MaterialMap*>(self)->getVersion());
+}
+
+void whiteout_m3_M3MaterialMap_set_version(whiteout_M3MaterialMap* self, int32_t value) {
+    reinterpret_cast<whiteout::m3::MaterialMap*>(self)->forceVersion(value);
 }
 
 } // extern "C"
@@ -3204,6 +3785,14 @@ void whiteout_m3_M3TextureLayer_set_uvDensity(whiteout_M3TextureLayer* self, uin
     reinterpret_cast<whiteout::m3::TextureLayer*>(self)->uvDensity = value;
 }
 
+int32_t whiteout_m3_M3TextureLayer_get_version(const whiteout_M3TextureLayer* self) {
+    return static_cast<int32_t>(reinterpret_cast<const whiteout::m3::TextureLayer*>(self)->getVersion());
+}
+
+void whiteout_m3_M3TextureLayer_set_version(whiteout_M3TextureLayer* self, int32_t value) {
+    reinterpret_cast<whiteout::m3::TextureLayer*>(self)->forceVersion(value);
+}
+
 } // extern "C"
 
 // ── M3StandardMaterial ─────────────────────────────────────────────────
@@ -3331,6 +3920,348 @@ void whiteout_m3_M3StandardMaterial_set_hdrEnvironmentSpecular(whiteout_M3Standa
     reinterpret_cast<whiteout::m3::StandardMaterial*>(self)->hdrEnvironmentSpecular = value;
 }
 
+int32_t whiteout_m3_M3StandardMaterial_has_diffuseLayer(const whiteout_M3StandardMaterial* self) {
+    return reinterpret_cast<const whiteout::m3::StandardMaterial*>(self)->diffuseLayer.has_value() ? 1 : 0;
+}
+
+whiteout_M3TextureLayer* whiteout_m3_M3StandardMaterial_get_diffuseLayer(whiteout_M3StandardMaterial* self) {
+    auto& __o = reinterpret_cast<whiteout::m3::StandardMaterial*>(self)->diffuseLayer;
+    return __o ? reinterpret_cast<whiteout_M3TextureLayer*>(&*__o) : nullptr;
+}
+
+void whiteout_m3_M3StandardMaterial_set_diffuseLayer(whiteout_M3StandardMaterial* self, const whiteout_M3TextureLayer* value) {
+    auto& __o = reinterpret_cast<whiteout::m3::StandardMaterial*>(self)->diffuseLayer;
+    if (value) __o = *reinterpret_cast<const whiteout::m3::TextureLayer*>(value);
+    else __o.reset();
+}
+
+void whiteout_m3_M3StandardMaterial_reset_diffuseLayer(whiteout_M3StandardMaterial* self) {
+    reinterpret_cast<whiteout::m3::StandardMaterial*>(self)->diffuseLayer.reset();
+}
+
+int32_t whiteout_m3_M3StandardMaterial_has_decalLayer(const whiteout_M3StandardMaterial* self) {
+    return reinterpret_cast<const whiteout::m3::StandardMaterial*>(self)->decalLayer.has_value() ? 1 : 0;
+}
+
+whiteout_M3TextureLayer* whiteout_m3_M3StandardMaterial_get_decalLayer(whiteout_M3StandardMaterial* self) {
+    auto& __o = reinterpret_cast<whiteout::m3::StandardMaterial*>(self)->decalLayer;
+    return __o ? reinterpret_cast<whiteout_M3TextureLayer*>(&*__o) : nullptr;
+}
+
+void whiteout_m3_M3StandardMaterial_set_decalLayer(whiteout_M3StandardMaterial* self, const whiteout_M3TextureLayer* value) {
+    auto& __o = reinterpret_cast<whiteout::m3::StandardMaterial*>(self)->decalLayer;
+    if (value) __o = *reinterpret_cast<const whiteout::m3::TextureLayer*>(value);
+    else __o.reset();
+}
+
+void whiteout_m3_M3StandardMaterial_reset_decalLayer(whiteout_M3StandardMaterial* self) {
+    reinterpret_cast<whiteout::m3::StandardMaterial*>(self)->decalLayer.reset();
+}
+
+int32_t whiteout_m3_M3StandardMaterial_has_specularLayer(const whiteout_M3StandardMaterial* self) {
+    return reinterpret_cast<const whiteout::m3::StandardMaterial*>(self)->specularLayer.has_value() ? 1 : 0;
+}
+
+whiteout_M3TextureLayer* whiteout_m3_M3StandardMaterial_get_specularLayer(whiteout_M3StandardMaterial* self) {
+    auto& __o = reinterpret_cast<whiteout::m3::StandardMaterial*>(self)->specularLayer;
+    return __o ? reinterpret_cast<whiteout_M3TextureLayer*>(&*__o) : nullptr;
+}
+
+void whiteout_m3_M3StandardMaterial_set_specularLayer(whiteout_M3StandardMaterial* self, const whiteout_M3TextureLayer* value) {
+    auto& __o = reinterpret_cast<whiteout::m3::StandardMaterial*>(self)->specularLayer;
+    if (value) __o = *reinterpret_cast<const whiteout::m3::TextureLayer*>(value);
+    else __o.reset();
+}
+
+void whiteout_m3_M3StandardMaterial_reset_specularLayer(whiteout_M3StandardMaterial* self) {
+    reinterpret_cast<whiteout::m3::StandardMaterial*>(self)->specularLayer.reset();
+}
+
+int32_t whiteout_m3_M3StandardMaterial_has_glossLayer(const whiteout_M3StandardMaterial* self) {
+    return reinterpret_cast<const whiteout::m3::StandardMaterial*>(self)->glossLayer.has_value() ? 1 : 0;
+}
+
+whiteout_M3TextureLayer* whiteout_m3_M3StandardMaterial_get_glossLayer(whiteout_M3StandardMaterial* self) {
+    auto& __o = reinterpret_cast<whiteout::m3::StandardMaterial*>(self)->glossLayer;
+    return __o ? reinterpret_cast<whiteout_M3TextureLayer*>(&*__o) : nullptr;
+}
+
+void whiteout_m3_M3StandardMaterial_set_glossLayer(whiteout_M3StandardMaterial* self, const whiteout_M3TextureLayer* value) {
+    auto& __o = reinterpret_cast<whiteout::m3::StandardMaterial*>(self)->glossLayer;
+    if (value) __o = *reinterpret_cast<const whiteout::m3::TextureLayer*>(value);
+    else __o.reset();
+}
+
+void whiteout_m3_M3StandardMaterial_reset_glossLayer(whiteout_M3StandardMaterial* self) {
+    reinterpret_cast<whiteout::m3::StandardMaterial*>(self)->glossLayer.reset();
+}
+
+int32_t whiteout_m3_M3StandardMaterial_has_emissiveLayer1(const whiteout_M3StandardMaterial* self) {
+    return reinterpret_cast<const whiteout::m3::StandardMaterial*>(self)->emissiveLayer1.has_value() ? 1 : 0;
+}
+
+whiteout_M3TextureLayer* whiteout_m3_M3StandardMaterial_get_emissiveLayer1(whiteout_M3StandardMaterial* self) {
+    auto& __o = reinterpret_cast<whiteout::m3::StandardMaterial*>(self)->emissiveLayer1;
+    return __o ? reinterpret_cast<whiteout_M3TextureLayer*>(&*__o) : nullptr;
+}
+
+void whiteout_m3_M3StandardMaterial_set_emissiveLayer1(whiteout_M3StandardMaterial* self, const whiteout_M3TextureLayer* value) {
+    auto& __o = reinterpret_cast<whiteout::m3::StandardMaterial*>(self)->emissiveLayer1;
+    if (value) __o = *reinterpret_cast<const whiteout::m3::TextureLayer*>(value);
+    else __o.reset();
+}
+
+void whiteout_m3_M3StandardMaterial_reset_emissiveLayer1(whiteout_M3StandardMaterial* self) {
+    reinterpret_cast<whiteout::m3::StandardMaterial*>(self)->emissiveLayer1.reset();
+}
+
+int32_t whiteout_m3_M3StandardMaterial_has_emissiveLayer2(const whiteout_M3StandardMaterial* self) {
+    return reinterpret_cast<const whiteout::m3::StandardMaterial*>(self)->emissiveLayer2.has_value() ? 1 : 0;
+}
+
+whiteout_M3TextureLayer* whiteout_m3_M3StandardMaterial_get_emissiveLayer2(whiteout_M3StandardMaterial* self) {
+    auto& __o = reinterpret_cast<whiteout::m3::StandardMaterial*>(self)->emissiveLayer2;
+    return __o ? reinterpret_cast<whiteout_M3TextureLayer*>(&*__o) : nullptr;
+}
+
+void whiteout_m3_M3StandardMaterial_set_emissiveLayer2(whiteout_M3StandardMaterial* self, const whiteout_M3TextureLayer* value) {
+    auto& __o = reinterpret_cast<whiteout::m3::StandardMaterial*>(self)->emissiveLayer2;
+    if (value) __o = *reinterpret_cast<const whiteout::m3::TextureLayer*>(value);
+    else __o.reset();
+}
+
+void whiteout_m3_M3StandardMaterial_reset_emissiveLayer2(whiteout_M3StandardMaterial* self) {
+    reinterpret_cast<whiteout::m3::StandardMaterial*>(self)->emissiveLayer2.reset();
+}
+
+int32_t whiteout_m3_M3StandardMaterial_has_environmentLayer(const whiteout_M3StandardMaterial* self) {
+    return reinterpret_cast<const whiteout::m3::StandardMaterial*>(self)->environmentLayer.has_value() ? 1 : 0;
+}
+
+whiteout_M3TextureLayer* whiteout_m3_M3StandardMaterial_get_environmentLayer(whiteout_M3StandardMaterial* self) {
+    auto& __o = reinterpret_cast<whiteout::m3::StandardMaterial*>(self)->environmentLayer;
+    return __o ? reinterpret_cast<whiteout_M3TextureLayer*>(&*__o) : nullptr;
+}
+
+void whiteout_m3_M3StandardMaterial_set_environmentLayer(whiteout_M3StandardMaterial* self, const whiteout_M3TextureLayer* value) {
+    auto& __o = reinterpret_cast<whiteout::m3::StandardMaterial*>(self)->environmentLayer;
+    if (value) __o = *reinterpret_cast<const whiteout::m3::TextureLayer*>(value);
+    else __o.reset();
+}
+
+void whiteout_m3_M3StandardMaterial_reset_environmentLayer(whiteout_M3StandardMaterial* self) {
+    reinterpret_cast<whiteout::m3::StandardMaterial*>(self)->environmentLayer.reset();
+}
+
+int32_t whiteout_m3_M3StandardMaterial_has_environmentMaskLayer(const whiteout_M3StandardMaterial* self) {
+    return reinterpret_cast<const whiteout::m3::StandardMaterial*>(self)->environmentMaskLayer.has_value() ? 1 : 0;
+}
+
+whiteout_M3TextureLayer* whiteout_m3_M3StandardMaterial_get_environmentMaskLayer(whiteout_M3StandardMaterial* self) {
+    auto& __o = reinterpret_cast<whiteout::m3::StandardMaterial*>(self)->environmentMaskLayer;
+    return __o ? reinterpret_cast<whiteout_M3TextureLayer*>(&*__o) : nullptr;
+}
+
+void whiteout_m3_M3StandardMaterial_set_environmentMaskLayer(whiteout_M3StandardMaterial* self, const whiteout_M3TextureLayer* value) {
+    auto& __o = reinterpret_cast<whiteout::m3::StandardMaterial*>(self)->environmentMaskLayer;
+    if (value) __o = *reinterpret_cast<const whiteout::m3::TextureLayer*>(value);
+    else __o.reset();
+}
+
+void whiteout_m3_M3StandardMaterial_reset_environmentMaskLayer(whiteout_M3StandardMaterial* self) {
+    reinterpret_cast<whiteout::m3::StandardMaterial*>(self)->environmentMaskLayer.reset();
+}
+
+int32_t whiteout_m3_M3StandardMaterial_has_alphaLayer1(const whiteout_M3StandardMaterial* self) {
+    return reinterpret_cast<const whiteout::m3::StandardMaterial*>(self)->alphaLayer1.has_value() ? 1 : 0;
+}
+
+whiteout_M3TextureLayer* whiteout_m3_M3StandardMaterial_get_alphaLayer1(whiteout_M3StandardMaterial* self) {
+    auto& __o = reinterpret_cast<whiteout::m3::StandardMaterial*>(self)->alphaLayer1;
+    return __o ? reinterpret_cast<whiteout_M3TextureLayer*>(&*__o) : nullptr;
+}
+
+void whiteout_m3_M3StandardMaterial_set_alphaLayer1(whiteout_M3StandardMaterial* self, const whiteout_M3TextureLayer* value) {
+    auto& __o = reinterpret_cast<whiteout::m3::StandardMaterial*>(self)->alphaLayer1;
+    if (value) __o = *reinterpret_cast<const whiteout::m3::TextureLayer*>(value);
+    else __o.reset();
+}
+
+void whiteout_m3_M3StandardMaterial_reset_alphaLayer1(whiteout_M3StandardMaterial* self) {
+    reinterpret_cast<whiteout::m3::StandardMaterial*>(self)->alphaLayer1.reset();
+}
+
+int32_t whiteout_m3_M3StandardMaterial_has_alphaLayer2(const whiteout_M3StandardMaterial* self) {
+    return reinterpret_cast<const whiteout::m3::StandardMaterial*>(self)->alphaLayer2.has_value() ? 1 : 0;
+}
+
+whiteout_M3TextureLayer* whiteout_m3_M3StandardMaterial_get_alphaLayer2(whiteout_M3StandardMaterial* self) {
+    auto& __o = reinterpret_cast<whiteout::m3::StandardMaterial*>(self)->alphaLayer2;
+    return __o ? reinterpret_cast<whiteout_M3TextureLayer*>(&*__o) : nullptr;
+}
+
+void whiteout_m3_M3StandardMaterial_set_alphaLayer2(whiteout_M3StandardMaterial* self, const whiteout_M3TextureLayer* value) {
+    auto& __o = reinterpret_cast<whiteout::m3::StandardMaterial*>(self)->alphaLayer2;
+    if (value) __o = *reinterpret_cast<const whiteout::m3::TextureLayer*>(value);
+    else __o.reset();
+}
+
+void whiteout_m3_M3StandardMaterial_reset_alphaLayer2(whiteout_M3StandardMaterial* self) {
+    reinterpret_cast<whiteout::m3::StandardMaterial*>(self)->alphaLayer2.reset();
+}
+
+int32_t whiteout_m3_M3StandardMaterial_has_normalLayer(const whiteout_M3StandardMaterial* self) {
+    return reinterpret_cast<const whiteout::m3::StandardMaterial*>(self)->normalLayer.has_value() ? 1 : 0;
+}
+
+whiteout_M3TextureLayer* whiteout_m3_M3StandardMaterial_get_normalLayer(whiteout_M3StandardMaterial* self) {
+    auto& __o = reinterpret_cast<whiteout::m3::StandardMaterial*>(self)->normalLayer;
+    return __o ? reinterpret_cast<whiteout_M3TextureLayer*>(&*__o) : nullptr;
+}
+
+void whiteout_m3_M3StandardMaterial_set_normalLayer(whiteout_M3StandardMaterial* self, const whiteout_M3TextureLayer* value) {
+    auto& __o = reinterpret_cast<whiteout::m3::StandardMaterial*>(self)->normalLayer;
+    if (value) __o = *reinterpret_cast<const whiteout::m3::TextureLayer*>(value);
+    else __o.reset();
+}
+
+void whiteout_m3_M3StandardMaterial_reset_normalLayer(whiteout_M3StandardMaterial* self) {
+    reinterpret_cast<whiteout::m3::StandardMaterial*>(self)->normalLayer.reset();
+}
+
+int32_t whiteout_m3_M3StandardMaterial_has_heightLayer(const whiteout_M3StandardMaterial* self) {
+    return reinterpret_cast<const whiteout::m3::StandardMaterial*>(self)->heightLayer.has_value() ? 1 : 0;
+}
+
+whiteout_M3TextureLayer* whiteout_m3_M3StandardMaterial_get_heightLayer(whiteout_M3StandardMaterial* self) {
+    auto& __o = reinterpret_cast<whiteout::m3::StandardMaterial*>(self)->heightLayer;
+    return __o ? reinterpret_cast<whiteout_M3TextureLayer*>(&*__o) : nullptr;
+}
+
+void whiteout_m3_M3StandardMaterial_set_heightLayer(whiteout_M3StandardMaterial* self, const whiteout_M3TextureLayer* value) {
+    auto& __o = reinterpret_cast<whiteout::m3::StandardMaterial*>(self)->heightLayer;
+    if (value) __o = *reinterpret_cast<const whiteout::m3::TextureLayer*>(value);
+    else __o.reset();
+}
+
+void whiteout_m3_M3StandardMaterial_reset_heightLayer(whiteout_M3StandardMaterial* self) {
+    reinterpret_cast<whiteout::m3::StandardMaterial*>(self)->heightLayer.reset();
+}
+
+int32_t whiteout_m3_M3StandardMaterial_has_lightMapLayer(const whiteout_M3StandardMaterial* self) {
+    return reinterpret_cast<const whiteout::m3::StandardMaterial*>(self)->lightMapLayer.has_value() ? 1 : 0;
+}
+
+whiteout_M3TextureLayer* whiteout_m3_M3StandardMaterial_get_lightMapLayer(whiteout_M3StandardMaterial* self) {
+    auto& __o = reinterpret_cast<whiteout::m3::StandardMaterial*>(self)->lightMapLayer;
+    return __o ? reinterpret_cast<whiteout_M3TextureLayer*>(&*__o) : nullptr;
+}
+
+void whiteout_m3_M3StandardMaterial_set_lightMapLayer(whiteout_M3StandardMaterial* self, const whiteout_M3TextureLayer* value) {
+    auto& __o = reinterpret_cast<whiteout::m3::StandardMaterial*>(self)->lightMapLayer;
+    if (value) __o = *reinterpret_cast<const whiteout::m3::TextureLayer*>(value);
+    else __o.reset();
+}
+
+void whiteout_m3_M3StandardMaterial_reset_lightMapLayer(whiteout_M3StandardMaterial* self) {
+    reinterpret_cast<whiteout::m3::StandardMaterial*>(self)->lightMapLayer.reset();
+}
+
+int32_t whiteout_m3_M3StandardMaterial_has_ambientOcclusionLayer(const whiteout_M3StandardMaterial* self) {
+    return reinterpret_cast<const whiteout::m3::StandardMaterial*>(self)->ambientOcclusionLayer.has_value() ? 1 : 0;
+}
+
+whiteout_M3TextureLayer* whiteout_m3_M3StandardMaterial_get_ambientOcclusionLayer(whiteout_M3StandardMaterial* self) {
+    auto& __o = reinterpret_cast<whiteout::m3::StandardMaterial*>(self)->ambientOcclusionLayer;
+    return __o ? reinterpret_cast<whiteout_M3TextureLayer*>(&*__o) : nullptr;
+}
+
+void whiteout_m3_M3StandardMaterial_set_ambientOcclusionLayer(whiteout_M3StandardMaterial* self, const whiteout_M3TextureLayer* value) {
+    auto& __o = reinterpret_cast<whiteout::m3::StandardMaterial*>(self)->ambientOcclusionLayer;
+    if (value) __o = *reinterpret_cast<const whiteout::m3::TextureLayer*>(value);
+    else __o.reset();
+}
+
+void whiteout_m3_M3StandardMaterial_reset_ambientOcclusionLayer(whiteout_M3StandardMaterial* self) {
+    reinterpret_cast<whiteout::m3::StandardMaterial*>(self)->ambientOcclusionLayer.reset();
+}
+
+int32_t whiteout_m3_M3StandardMaterial_has_normalBlend1MaskLayer(const whiteout_M3StandardMaterial* self) {
+    return reinterpret_cast<const whiteout::m3::StandardMaterial*>(self)->normalBlend1MaskLayer.has_value() ? 1 : 0;
+}
+
+whiteout_M3TextureLayer* whiteout_m3_M3StandardMaterial_get_normalBlend1MaskLayer(whiteout_M3StandardMaterial* self) {
+    auto& __o = reinterpret_cast<whiteout::m3::StandardMaterial*>(self)->normalBlend1MaskLayer;
+    return __o ? reinterpret_cast<whiteout_M3TextureLayer*>(&*__o) : nullptr;
+}
+
+void whiteout_m3_M3StandardMaterial_set_normalBlend1MaskLayer(whiteout_M3StandardMaterial* self, const whiteout_M3TextureLayer* value) {
+    auto& __o = reinterpret_cast<whiteout::m3::StandardMaterial*>(self)->normalBlend1MaskLayer;
+    if (value) __o = *reinterpret_cast<const whiteout::m3::TextureLayer*>(value);
+    else __o.reset();
+}
+
+void whiteout_m3_M3StandardMaterial_reset_normalBlend1MaskLayer(whiteout_M3StandardMaterial* self) {
+    reinterpret_cast<whiteout::m3::StandardMaterial*>(self)->normalBlend1MaskLayer.reset();
+}
+
+int32_t whiteout_m3_M3StandardMaterial_has_normalBlend2MaskLayer(const whiteout_M3StandardMaterial* self) {
+    return reinterpret_cast<const whiteout::m3::StandardMaterial*>(self)->normalBlend2MaskLayer.has_value() ? 1 : 0;
+}
+
+whiteout_M3TextureLayer* whiteout_m3_M3StandardMaterial_get_normalBlend2MaskLayer(whiteout_M3StandardMaterial* self) {
+    auto& __o = reinterpret_cast<whiteout::m3::StandardMaterial*>(self)->normalBlend2MaskLayer;
+    return __o ? reinterpret_cast<whiteout_M3TextureLayer*>(&*__o) : nullptr;
+}
+
+void whiteout_m3_M3StandardMaterial_set_normalBlend2MaskLayer(whiteout_M3StandardMaterial* self, const whiteout_M3TextureLayer* value) {
+    auto& __o = reinterpret_cast<whiteout::m3::StandardMaterial*>(self)->normalBlend2MaskLayer;
+    if (value) __o = *reinterpret_cast<const whiteout::m3::TextureLayer*>(value);
+    else __o.reset();
+}
+
+void whiteout_m3_M3StandardMaterial_reset_normalBlend2MaskLayer(whiteout_M3StandardMaterial* self) {
+    reinterpret_cast<whiteout::m3::StandardMaterial*>(self)->normalBlend2MaskLayer.reset();
+}
+
+int32_t whiteout_m3_M3StandardMaterial_has_normalBlend1Layer(const whiteout_M3StandardMaterial* self) {
+    return reinterpret_cast<const whiteout::m3::StandardMaterial*>(self)->normalBlend1Layer.has_value() ? 1 : 0;
+}
+
+whiteout_M3TextureLayer* whiteout_m3_M3StandardMaterial_get_normalBlend1Layer(whiteout_M3StandardMaterial* self) {
+    auto& __o = reinterpret_cast<whiteout::m3::StandardMaterial*>(self)->normalBlend1Layer;
+    return __o ? reinterpret_cast<whiteout_M3TextureLayer*>(&*__o) : nullptr;
+}
+
+void whiteout_m3_M3StandardMaterial_set_normalBlend1Layer(whiteout_M3StandardMaterial* self, const whiteout_M3TextureLayer* value) {
+    auto& __o = reinterpret_cast<whiteout::m3::StandardMaterial*>(self)->normalBlend1Layer;
+    if (value) __o = *reinterpret_cast<const whiteout::m3::TextureLayer*>(value);
+    else __o.reset();
+}
+
+void whiteout_m3_M3StandardMaterial_reset_normalBlend1Layer(whiteout_M3StandardMaterial* self) {
+    reinterpret_cast<whiteout::m3::StandardMaterial*>(self)->normalBlend1Layer.reset();
+}
+
+int32_t whiteout_m3_M3StandardMaterial_has_normalBlend2Layer(const whiteout_M3StandardMaterial* self) {
+    return reinterpret_cast<const whiteout::m3::StandardMaterial*>(self)->normalBlend2Layer.has_value() ? 1 : 0;
+}
+
+whiteout_M3TextureLayer* whiteout_m3_M3StandardMaterial_get_normalBlend2Layer(whiteout_M3StandardMaterial* self) {
+    auto& __o = reinterpret_cast<whiteout::m3::StandardMaterial*>(self)->normalBlend2Layer;
+    return __o ? reinterpret_cast<whiteout_M3TextureLayer*>(&*__o) : nullptr;
+}
+
+void whiteout_m3_M3StandardMaterial_set_normalBlend2Layer(whiteout_M3StandardMaterial* self, const whiteout_M3TextureLayer* value) {
+    auto& __o = reinterpret_cast<whiteout::m3::StandardMaterial*>(self)->normalBlend2Layer;
+    if (value) __o = *reinterpret_cast<const whiteout::m3::TextureLayer*>(value);
+    else __o.reset();
+}
+
+void whiteout_m3_M3StandardMaterial_reset_normalBlend2Layer(whiteout_M3StandardMaterial* self) {
+    reinterpret_cast<whiteout::m3::StandardMaterial*>(self)->normalBlend2Layer.reset();
+}
+
 int32_t whiteout_m3_M3StandardMaterial_get_materialClass(const whiteout_M3StandardMaterial* self) {
     return static_cast<int32_t>(reinterpret_cast<const whiteout::m3::StandardMaterial*>(self)->materialClass);
 }
@@ -3399,6 +4330,14 @@ whiteout_M3AnimRefF32* whiteout_m3_M3StandardMaterial_get_normalBlendFactors_at(
     return reinterpret_cast<whiteout_M3AnimRefF32*>(&reinterpret_cast<whiteout::m3::StandardMaterial*>(self)->normalBlendFactors[index]);
 }
 
+int32_t whiteout_m3_M3StandardMaterial_get_version(const whiteout_M3StandardMaterial* self) {
+    return static_cast<int32_t>(reinterpret_cast<const whiteout::m3::StandardMaterial*>(self)->getVersion());
+}
+
+void whiteout_m3_M3StandardMaterial_set_version(whiteout_M3StandardMaterial* self, int32_t value) {
+    reinterpret_cast<whiteout::m3::StandardMaterial*>(self)->forceVersion(value);
+}
+
 } // extern "C"
 
 // ── M3DisplacementMaterial ─────────────────────────────────────────────────
@@ -3438,12 +4377,66 @@ void whiteout_m3_M3DisplacementMaterial_set_strength(whiteout_M3DisplacementMate
     reinterpret_cast<whiteout::m3::DisplacementMaterial*>(self)->strength = *reinterpret_cast<const whiteout::m3::AnimRef<whiteout::f32>*>(value);
 }
 
+int32_t whiteout_m3_M3DisplacementMaterial_has_normalMap(const whiteout_M3DisplacementMaterial* self) {
+    return reinterpret_cast<const whiteout::m3::DisplacementMaterial*>(self)->normalMap.has_value() ? 1 : 0;
+}
+
+whiteout_M3TextureLayer* whiteout_m3_M3DisplacementMaterial_get_normalMap(whiteout_M3DisplacementMaterial* self) {
+    auto& __o = reinterpret_cast<whiteout::m3::DisplacementMaterial*>(self)->normalMap;
+    return __o ? reinterpret_cast<whiteout_M3TextureLayer*>(&*__o) : nullptr;
+}
+
+void whiteout_m3_M3DisplacementMaterial_set_normalMap(whiteout_M3DisplacementMaterial* self, const whiteout_M3TextureLayer* value) {
+    auto& __o = reinterpret_cast<whiteout::m3::DisplacementMaterial*>(self)->normalMap;
+    if (value) __o = *reinterpret_cast<const whiteout::m3::TextureLayer*>(value);
+    else __o.reset();
+}
+
+void whiteout_m3_M3DisplacementMaterial_reset_normalMap(whiteout_M3DisplacementMaterial* self) {
+    reinterpret_cast<whiteout::m3::DisplacementMaterial*>(self)->normalMap.reset();
+}
+
+int32_t whiteout_m3_M3DisplacementMaterial_has_strengthMap(const whiteout_M3DisplacementMaterial* self) {
+    return reinterpret_cast<const whiteout::m3::DisplacementMaterial*>(self)->strengthMap.has_value() ? 1 : 0;
+}
+
+whiteout_M3TextureLayer* whiteout_m3_M3DisplacementMaterial_get_strengthMap(whiteout_M3DisplacementMaterial* self) {
+    auto& __o = reinterpret_cast<whiteout::m3::DisplacementMaterial*>(self)->strengthMap;
+    return __o ? reinterpret_cast<whiteout_M3TextureLayer*>(&*__o) : nullptr;
+}
+
+void whiteout_m3_M3DisplacementMaterial_set_strengthMap(whiteout_M3DisplacementMaterial* self, const whiteout_M3TextureLayer* value) {
+    auto& __o = reinterpret_cast<whiteout::m3::DisplacementMaterial*>(self)->strengthMap;
+    if (value) __o = *reinterpret_cast<const whiteout::m3::TextureLayer*>(value);
+    else __o.reset();
+}
+
+void whiteout_m3_M3DisplacementMaterial_reset_strengthMap(whiteout_M3DisplacementMaterial* self) {
+    reinterpret_cast<whiteout::m3::DisplacementMaterial*>(self)->strengthMap.reset();
+}
+
+whiteout_M3Flag* whiteout_m3_M3DisplacementMaterial_get_flags(whiteout_M3DisplacementMaterial* self) {
+    return reinterpret_cast<whiteout_M3Flag*>(&reinterpret_cast<whiteout::m3::DisplacementMaterial*>(self)->flags);
+}
+
+void whiteout_m3_M3DisplacementMaterial_set_flags(whiteout_M3DisplacementMaterial* self, const whiteout_M3Flag* value) {
+    reinterpret_cast<whiteout::m3::DisplacementMaterial*>(self)->flags = *reinterpret_cast<const whiteout::m3::Flag*>(value);
+}
+
 uint32_t whiteout_m3_M3DisplacementMaterial_get_priority(const whiteout_M3DisplacementMaterial* self) {
     return reinterpret_cast<const whiteout::m3::DisplacementMaterial*>(self)->priority;
 }
 
 void whiteout_m3_M3DisplacementMaterial_set_priority(whiteout_M3DisplacementMaterial* self, uint32_t value) {
     reinterpret_cast<whiteout::m3::DisplacementMaterial*>(self)->priority = value;
+}
+
+int32_t whiteout_m3_M3DisplacementMaterial_get_version(const whiteout_M3DisplacementMaterial* self) {
+    return static_cast<int32_t>(reinterpret_cast<const whiteout::m3::DisplacementMaterial*>(self)->getVersion());
+}
+
+void whiteout_m3_M3DisplacementMaterial_set_version(whiteout_M3DisplacementMaterial* self, int32_t value) {
+    reinterpret_cast<whiteout::m3::DisplacementMaterial*>(self)->forceVersion(value);
 }
 
 } // extern "C"
@@ -3474,6 +4467,14 @@ whiteout_M3AnimRefF32* whiteout_m3_M3CompositeSection_get_mapMultiplier(whiteout
 
 void whiteout_m3_M3CompositeSection_set_mapMultiplier(whiteout_M3CompositeSection* self, const whiteout_M3AnimRefF32* value) {
     reinterpret_cast<whiteout::m3::CompositeSection*>(self)->mapMultiplier = *reinterpret_cast<const whiteout::m3::AnimRef<whiteout::f32>*>(value);
+}
+
+int32_t whiteout_m3_M3CompositeSection_get_version(const whiteout_M3CompositeSection* self) {
+    return static_cast<int32_t>(reinterpret_cast<const whiteout::m3::CompositeSection*>(self)->getVersion());
+}
+
+void whiteout_m3_M3CompositeSection_set_version(whiteout_M3CompositeSection* self, int32_t value) {
+    reinterpret_cast<whiteout::m3::CompositeSection*>(self)->forceVersion(value);
 }
 
 } // extern "C"
@@ -3519,6 +4520,14 @@ whiteout_M3CompositeSection* whiteout_m3_M3CompositeMaterial_get_sections_at(whi
     return reinterpret_cast<whiteout_M3CompositeSection*>(&reinterpret_cast<whiteout::m3::CompositeMaterial*>(self)->sections[index]);
 }
 
+int32_t whiteout_m3_M3CompositeMaterial_get_version(const whiteout_M3CompositeMaterial* self) {
+    return static_cast<int32_t>(reinterpret_cast<const whiteout::m3::CompositeMaterial*>(self)->getVersion());
+}
+
+void whiteout_m3_M3CompositeMaterial_set_version(whiteout_M3CompositeMaterial* self, int32_t value) {
+    reinterpret_cast<whiteout::m3::CompositeMaterial*>(self)->forceVersion(value);
+}
+
 } // extern "C"
 
 // ── M3TerrainMaterial ─────────────────────────────────────────────────
@@ -3542,12 +4551,39 @@ void whiteout_m3_M3TerrainMaterial_set_name(whiteout_M3TerrainMaterial* self, co
     reinterpret_cast<whiteout::m3::TerrainMaterial*>(self)->name = (value ? value : "");
 }
 
+int32_t whiteout_m3_M3TerrainMaterial_has_terrainMap(const whiteout_M3TerrainMaterial* self) {
+    return reinterpret_cast<const whiteout::m3::TerrainMaterial*>(self)->terrainMap.has_value() ? 1 : 0;
+}
+
+whiteout_M3TextureLayer* whiteout_m3_M3TerrainMaterial_get_terrainMap(whiteout_M3TerrainMaterial* self) {
+    auto& __o = reinterpret_cast<whiteout::m3::TerrainMaterial*>(self)->terrainMap;
+    return __o ? reinterpret_cast<whiteout_M3TextureLayer*>(&*__o) : nullptr;
+}
+
+void whiteout_m3_M3TerrainMaterial_set_terrainMap(whiteout_M3TerrainMaterial* self, const whiteout_M3TextureLayer* value) {
+    auto& __o = reinterpret_cast<whiteout::m3::TerrainMaterial*>(self)->terrainMap;
+    if (value) __o = *reinterpret_cast<const whiteout::m3::TextureLayer*>(value);
+    else __o.reset();
+}
+
+void whiteout_m3_M3TerrainMaterial_reset_terrainMap(whiteout_M3TerrainMaterial* self) {
+    reinterpret_cast<whiteout::m3::TerrainMaterial*>(self)->terrainMap.reset();
+}
+
 uint32_t whiteout_m3_M3TerrainMaterial_get_unknown(const whiteout_M3TerrainMaterial* self) {
     return reinterpret_cast<const whiteout::m3::TerrainMaterial*>(self)->unknown;
 }
 
 void whiteout_m3_M3TerrainMaterial_set_unknown(whiteout_M3TerrainMaterial* self, uint32_t value) {
     reinterpret_cast<whiteout::m3::TerrainMaterial*>(self)->unknown = value;
+}
+
+int32_t whiteout_m3_M3TerrainMaterial_get_version(const whiteout_M3TerrainMaterial* self) {
+    return static_cast<int32_t>(reinterpret_cast<const whiteout::m3::TerrainMaterial*>(self)->getVersion());
+}
+
+void whiteout_m3_M3TerrainMaterial_set_version(whiteout_M3TerrainMaterial* self, int32_t value) {
+    reinterpret_cast<whiteout::m3::TerrainMaterial*>(self)->forceVersion(value);
 }
 
 } // extern "C"
@@ -3597,12 +4633,85 @@ void whiteout_m3_M3VolumeMaterial_set_density(whiteout_M3VolumeMaterial* self, c
     reinterpret_cast<whiteout::m3::VolumeMaterial*>(self)->density = *reinterpret_cast<const whiteout::m3::AnimRef<whiteout::f32>*>(value);
 }
 
+int32_t whiteout_m3_M3VolumeMaterial_has_colorMap(const whiteout_M3VolumeMaterial* self) {
+    return reinterpret_cast<const whiteout::m3::VolumeMaterial*>(self)->colorMap.has_value() ? 1 : 0;
+}
+
+whiteout_M3TextureLayer* whiteout_m3_M3VolumeMaterial_get_colorMap(whiteout_M3VolumeMaterial* self) {
+    auto& __o = reinterpret_cast<whiteout::m3::VolumeMaterial*>(self)->colorMap;
+    return __o ? reinterpret_cast<whiteout_M3TextureLayer*>(&*__o) : nullptr;
+}
+
+void whiteout_m3_M3VolumeMaterial_set_colorMap(whiteout_M3VolumeMaterial* self, const whiteout_M3TextureLayer* value) {
+    auto& __o = reinterpret_cast<whiteout::m3::VolumeMaterial*>(self)->colorMap;
+    if (value) __o = *reinterpret_cast<const whiteout::m3::TextureLayer*>(value);
+    else __o.reset();
+}
+
+void whiteout_m3_M3VolumeMaterial_reset_colorMap(whiteout_M3VolumeMaterial* self) {
+    reinterpret_cast<whiteout::m3::VolumeMaterial*>(self)->colorMap.reset();
+}
+
+int32_t whiteout_m3_M3VolumeMaterial_has_noiseMap1(const whiteout_M3VolumeMaterial* self) {
+    return reinterpret_cast<const whiteout::m3::VolumeMaterial*>(self)->noiseMap1.has_value() ? 1 : 0;
+}
+
+whiteout_M3TextureLayer* whiteout_m3_M3VolumeMaterial_get_noiseMap1(whiteout_M3VolumeMaterial* self) {
+    auto& __o = reinterpret_cast<whiteout::m3::VolumeMaterial*>(self)->noiseMap1;
+    return __o ? reinterpret_cast<whiteout_M3TextureLayer*>(&*__o) : nullptr;
+}
+
+void whiteout_m3_M3VolumeMaterial_set_noiseMap1(whiteout_M3VolumeMaterial* self, const whiteout_M3TextureLayer* value) {
+    auto& __o = reinterpret_cast<whiteout::m3::VolumeMaterial*>(self)->noiseMap1;
+    if (value) __o = *reinterpret_cast<const whiteout::m3::TextureLayer*>(value);
+    else __o.reset();
+}
+
+void whiteout_m3_M3VolumeMaterial_reset_noiseMap1(whiteout_M3VolumeMaterial* self) {
+    reinterpret_cast<whiteout::m3::VolumeMaterial*>(self)->noiseMap1.reset();
+}
+
+int32_t whiteout_m3_M3VolumeMaterial_has_noiseMap2(const whiteout_M3VolumeMaterial* self) {
+    return reinterpret_cast<const whiteout::m3::VolumeMaterial*>(self)->noiseMap2.has_value() ? 1 : 0;
+}
+
+whiteout_M3TextureLayer* whiteout_m3_M3VolumeMaterial_get_noiseMap2(whiteout_M3VolumeMaterial* self) {
+    auto& __o = reinterpret_cast<whiteout::m3::VolumeMaterial*>(self)->noiseMap2;
+    return __o ? reinterpret_cast<whiteout_M3TextureLayer*>(&*__o) : nullptr;
+}
+
+void whiteout_m3_M3VolumeMaterial_set_noiseMap2(whiteout_M3VolumeMaterial* self, const whiteout_M3TextureLayer* value) {
+    auto& __o = reinterpret_cast<whiteout::m3::VolumeMaterial*>(self)->noiseMap2;
+    if (value) __o = *reinterpret_cast<const whiteout::m3::TextureLayer*>(value);
+    else __o.reset();
+}
+
+void whiteout_m3_M3VolumeMaterial_reset_noiseMap2(whiteout_M3VolumeMaterial* self) {
+    reinterpret_cast<whiteout::m3::VolumeMaterial*>(self)->noiseMap2.reset();
+}
+
 uint32_t whiteout_m3_M3VolumeMaterial_get_alphaThreshold(const whiteout_M3VolumeMaterial* self) {
     return reinterpret_cast<const whiteout::m3::VolumeMaterial*>(self)->alphaThreshold;
 }
 
 void whiteout_m3_M3VolumeMaterial_set_alphaThreshold(whiteout_M3VolumeMaterial* self, uint32_t value) {
     reinterpret_cast<whiteout::m3::VolumeMaterial*>(self)->alphaThreshold = value;
+}
+
+whiteout_M3Flag* whiteout_m3_M3VolumeMaterial_get_flags(whiteout_M3VolumeMaterial* self) {
+    return reinterpret_cast<whiteout_M3Flag*>(&reinterpret_cast<whiteout::m3::VolumeMaterial*>(self)->flags);
+}
+
+void whiteout_m3_M3VolumeMaterial_set_flags(whiteout_M3VolumeMaterial* self, const whiteout_M3Flag* value) {
+    reinterpret_cast<whiteout::m3::VolumeMaterial*>(self)->flags = *reinterpret_cast<const whiteout::m3::Flag*>(value);
+}
+
+int32_t whiteout_m3_M3VolumeMaterial_get_version(const whiteout_M3VolumeMaterial* self) {
+    return static_cast<int32_t>(reinterpret_cast<const whiteout::m3::VolumeMaterial*>(self)->getVersion());
+}
+
+void whiteout_m3_M3VolumeMaterial_set_version(whiteout_M3VolumeMaterial* self, int32_t value) {
+    reinterpret_cast<whiteout::m3::VolumeMaterial*>(self)->forceVersion(value);
 }
 
 } // extern "C"
@@ -3626,6 +4735,82 @@ whiteout_CString whiteout_m3_M3HairMaterial_get_name(const whiteout_M3HairMateri
 
 void whiteout_m3_M3HairMaterial_set_name(whiteout_M3HairMaterial* self, const char* value) {
     reinterpret_cast<whiteout::m3::HairMaterial*>(self)->name = (value ? value : "");
+}
+
+int32_t whiteout_m3_M3HairMaterial_has_layerBase(const whiteout_M3HairMaterial* self) {
+    return reinterpret_cast<const whiteout::m3::HairMaterial*>(self)->layerBase.has_value() ? 1 : 0;
+}
+
+whiteout_M3TextureLayer* whiteout_m3_M3HairMaterial_get_layerBase(whiteout_M3HairMaterial* self) {
+    auto& __o = reinterpret_cast<whiteout::m3::HairMaterial*>(self)->layerBase;
+    return __o ? reinterpret_cast<whiteout_M3TextureLayer*>(&*__o) : nullptr;
+}
+
+void whiteout_m3_M3HairMaterial_set_layerBase(whiteout_M3HairMaterial* self, const whiteout_M3TextureLayer* value) {
+    auto& __o = reinterpret_cast<whiteout::m3::HairMaterial*>(self)->layerBase;
+    if (value) __o = *reinterpret_cast<const whiteout::m3::TextureLayer*>(value);
+    else __o.reset();
+}
+
+void whiteout_m3_M3HairMaterial_reset_layerBase(whiteout_M3HairMaterial* self) {
+    reinterpret_cast<whiteout::m3::HairMaterial*>(self)->layerBase.reset();
+}
+
+int32_t whiteout_m3_M3HairMaterial_has_layerSpecShift(const whiteout_M3HairMaterial* self) {
+    return reinterpret_cast<const whiteout::m3::HairMaterial*>(self)->layerSpecShift.has_value() ? 1 : 0;
+}
+
+whiteout_M3TextureLayer* whiteout_m3_M3HairMaterial_get_layerSpecShift(whiteout_M3HairMaterial* self) {
+    auto& __o = reinterpret_cast<whiteout::m3::HairMaterial*>(self)->layerSpecShift;
+    return __o ? reinterpret_cast<whiteout_M3TextureLayer*>(&*__o) : nullptr;
+}
+
+void whiteout_m3_M3HairMaterial_set_layerSpecShift(whiteout_M3HairMaterial* self, const whiteout_M3TextureLayer* value) {
+    auto& __o = reinterpret_cast<whiteout::m3::HairMaterial*>(self)->layerSpecShift;
+    if (value) __o = *reinterpret_cast<const whiteout::m3::TextureLayer*>(value);
+    else __o.reset();
+}
+
+void whiteout_m3_M3HairMaterial_reset_layerSpecShift(whiteout_M3HairMaterial* self) {
+    reinterpret_cast<whiteout::m3::HairMaterial*>(self)->layerSpecShift.reset();
+}
+
+int32_t whiteout_m3_M3HairMaterial_has_layerSpecNoise(const whiteout_M3HairMaterial* self) {
+    return reinterpret_cast<const whiteout::m3::HairMaterial*>(self)->layerSpecNoise.has_value() ? 1 : 0;
+}
+
+whiteout_M3TextureLayer* whiteout_m3_M3HairMaterial_get_layerSpecNoise(whiteout_M3HairMaterial* self) {
+    auto& __o = reinterpret_cast<whiteout::m3::HairMaterial*>(self)->layerSpecNoise;
+    return __o ? reinterpret_cast<whiteout_M3TextureLayer*>(&*__o) : nullptr;
+}
+
+void whiteout_m3_M3HairMaterial_set_layerSpecNoise(whiteout_M3HairMaterial* self, const whiteout_M3TextureLayer* value) {
+    auto& __o = reinterpret_cast<whiteout::m3::HairMaterial*>(self)->layerSpecNoise;
+    if (value) __o = *reinterpret_cast<const whiteout::m3::TextureLayer*>(value);
+    else __o.reset();
+}
+
+void whiteout_m3_M3HairMaterial_reset_layerSpecNoise(whiteout_M3HairMaterial* self) {
+    reinterpret_cast<whiteout::m3::HairMaterial*>(self)->layerSpecNoise.reset();
+}
+
+int32_t whiteout_m3_M3HairMaterial_has_layerAO(const whiteout_M3HairMaterial* self) {
+    return reinterpret_cast<const whiteout::m3::HairMaterial*>(self)->layerAO.has_value() ? 1 : 0;
+}
+
+whiteout_M3TextureLayer* whiteout_m3_M3HairMaterial_get_layerAO(whiteout_M3HairMaterial* self) {
+    auto& __o = reinterpret_cast<whiteout::m3::HairMaterial*>(self)->layerAO;
+    return __o ? reinterpret_cast<whiteout_M3TextureLayer*>(&*__o) : nullptr;
+}
+
+void whiteout_m3_M3HairMaterial_set_layerAO(whiteout_M3HairMaterial* self, const whiteout_M3TextureLayer* value) {
+    auto& __o = reinterpret_cast<whiteout::m3::HairMaterial*>(self)->layerAO;
+    if (value) __o = *reinterpret_cast<const whiteout::m3::TextureLayer*>(value);
+    else __o.reset();
+}
+
+void whiteout_m3_M3HairMaterial_reset_layerAO(whiteout_M3HairMaterial* self) {
+    reinterpret_cast<whiteout::m3::HairMaterial*>(self)->layerAO.reset();
 }
 
 float whiteout_m3_M3HairMaterial_get_shiftPrimary(const whiteout_M3HairMaterial* self) {
@@ -3674,6 +4859,14 @@ float whiteout_m3_M3HairMaterial_get_specExponent1(const whiteout_M3HairMaterial
 
 void whiteout_m3_M3HairMaterial_set_specExponent1(whiteout_M3HairMaterial* self, float value) {
     reinterpret_cast<whiteout::m3::HairMaterial*>(self)->specExponent1 = value;
+}
+
+int32_t whiteout_m3_M3HairMaterial_get_version(const whiteout_M3HairMaterial* self) {
+    return static_cast<int32_t>(reinterpret_cast<const whiteout::m3::HairMaterial*>(self)->getVersion());
+}
+
+void whiteout_m3_M3HairMaterial_set_version(whiteout_M3HairMaterial* self, int32_t value) {
+    reinterpret_cast<whiteout::m3::HairMaterial*>(self)->forceVersion(value);
 }
 
 } // extern "C"
@@ -3739,6 +4932,63 @@ void whiteout_m3_M3VolumeNoiseMaterial_set_falloff(whiteout_M3VolumeNoiseMateria
     reinterpret_cast<whiteout::m3::VolumeNoiseMaterial*>(self)->falloff = *reinterpret_cast<const whiteout::m3::AnimRef<whiteout::f32>*>(value);
 }
 
+int32_t whiteout_m3_M3VolumeNoiseMaterial_has_colorMap(const whiteout_M3VolumeNoiseMaterial* self) {
+    return reinterpret_cast<const whiteout::m3::VolumeNoiseMaterial*>(self)->colorMap.has_value() ? 1 : 0;
+}
+
+whiteout_M3TextureLayer* whiteout_m3_M3VolumeNoiseMaterial_get_colorMap(whiteout_M3VolumeNoiseMaterial* self) {
+    auto& __o = reinterpret_cast<whiteout::m3::VolumeNoiseMaterial*>(self)->colorMap;
+    return __o ? reinterpret_cast<whiteout_M3TextureLayer*>(&*__o) : nullptr;
+}
+
+void whiteout_m3_M3VolumeNoiseMaterial_set_colorMap(whiteout_M3VolumeNoiseMaterial* self, const whiteout_M3TextureLayer* value) {
+    auto& __o = reinterpret_cast<whiteout::m3::VolumeNoiseMaterial*>(self)->colorMap;
+    if (value) __o = *reinterpret_cast<const whiteout::m3::TextureLayer*>(value);
+    else __o.reset();
+}
+
+void whiteout_m3_M3VolumeNoiseMaterial_reset_colorMap(whiteout_M3VolumeNoiseMaterial* self) {
+    reinterpret_cast<whiteout::m3::VolumeNoiseMaterial*>(self)->colorMap.reset();
+}
+
+int32_t whiteout_m3_M3VolumeNoiseMaterial_has_noiseMap1(const whiteout_M3VolumeNoiseMaterial* self) {
+    return reinterpret_cast<const whiteout::m3::VolumeNoiseMaterial*>(self)->noiseMap1.has_value() ? 1 : 0;
+}
+
+whiteout_M3TextureLayer* whiteout_m3_M3VolumeNoiseMaterial_get_noiseMap1(whiteout_M3VolumeNoiseMaterial* self) {
+    auto& __o = reinterpret_cast<whiteout::m3::VolumeNoiseMaterial*>(self)->noiseMap1;
+    return __o ? reinterpret_cast<whiteout_M3TextureLayer*>(&*__o) : nullptr;
+}
+
+void whiteout_m3_M3VolumeNoiseMaterial_set_noiseMap1(whiteout_M3VolumeNoiseMaterial* self, const whiteout_M3TextureLayer* value) {
+    auto& __o = reinterpret_cast<whiteout::m3::VolumeNoiseMaterial*>(self)->noiseMap1;
+    if (value) __o = *reinterpret_cast<const whiteout::m3::TextureLayer*>(value);
+    else __o.reset();
+}
+
+void whiteout_m3_M3VolumeNoiseMaterial_reset_noiseMap1(whiteout_M3VolumeNoiseMaterial* self) {
+    reinterpret_cast<whiteout::m3::VolumeNoiseMaterial*>(self)->noiseMap1.reset();
+}
+
+int32_t whiteout_m3_M3VolumeNoiseMaterial_has_noiseMap2(const whiteout_M3VolumeNoiseMaterial* self) {
+    return reinterpret_cast<const whiteout::m3::VolumeNoiseMaterial*>(self)->noiseMap2.has_value() ? 1 : 0;
+}
+
+whiteout_M3TextureLayer* whiteout_m3_M3VolumeNoiseMaterial_get_noiseMap2(whiteout_M3VolumeNoiseMaterial* self) {
+    auto& __o = reinterpret_cast<whiteout::m3::VolumeNoiseMaterial*>(self)->noiseMap2;
+    return __o ? reinterpret_cast<whiteout_M3TextureLayer*>(&*__o) : nullptr;
+}
+
+void whiteout_m3_M3VolumeNoiseMaterial_set_noiseMap2(whiteout_M3VolumeNoiseMaterial* self, const whiteout_M3TextureLayer* value) {
+    auto& __o = reinterpret_cast<whiteout::m3::VolumeNoiseMaterial*>(self)->noiseMap2;
+    if (value) __o = *reinterpret_cast<const whiteout::m3::TextureLayer*>(value);
+    else __o.reset();
+}
+
+void whiteout_m3_M3VolumeNoiseMaterial_reset_noiseMap2(whiteout_M3VolumeNoiseMaterial* self) {
+    reinterpret_cast<whiteout::m3::VolumeNoiseMaterial*>(self)->noiseMap2.reset();
+}
+
 whiteout_M3AnimRefVector3f* whiteout_m3_M3VolumeNoiseMaterial_get_scrollRate(whiteout_M3VolumeNoiseMaterial* self) {
     return reinterpret_cast<whiteout_M3AnimRefVector3f*>(&reinterpret_cast<whiteout::m3::VolumeNoiseMaterial*>(self)->scrollRate);
 }
@@ -3787,6 +5037,14 @@ void whiteout_m3_M3VolumeNoiseMaterial_set_flags(whiteout_M3VolumeNoiseMaterial*
     reinterpret_cast<whiteout::m3::VolumeNoiseMaterial*>(self)->flags = static_cast<whiteout::m3::VolumeNoiseMaterialFlag>(value);
 }
 
+int32_t whiteout_m3_M3VolumeNoiseMaterial_get_version(const whiteout_M3VolumeNoiseMaterial* self) {
+    return static_cast<int32_t>(reinterpret_cast<const whiteout::m3::VolumeNoiseMaterial*>(self)->getVersion());
+}
+
+void whiteout_m3_M3VolumeNoiseMaterial_set_version(whiteout_M3VolumeNoiseMaterial* self, int32_t value) {
+    reinterpret_cast<whiteout::m3::VolumeNoiseMaterial*>(self)->forceVersion(value);
+}
+
 } // extern "C"
 
 // ── M3CreepMaterial ─────────────────────────────────────────────────
@@ -3810,12 +5068,39 @@ void whiteout_m3_M3CreepMaterial_set_name(whiteout_M3CreepMaterial* self, const 
     reinterpret_cast<whiteout::m3::CreepMaterial*>(self)->name = (value ? value : "");
 }
 
+int32_t whiteout_m3_M3CreepMaterial_has_maskMap(const whiteout_M3CreepMaterial* self) {
+    return reinterpret_cast<const whiteout::m3::CreepMaterial*>(self)->maskMap.has_value() ? 1 : 0;
+}
+
+whiteout_M3TextureLayer* whiteout_m3_M3CreepMaterial_get_maskMap(whiteout_M3CreepMaterial* self) {
+    auto& __o = reinterpret_cast<whiteout::m3::CreepMaterial*>(self)->maskMap;
+    return __o ? reinterpret_cast<whiteout_M3TextureLayer*>(&*__o) : nullptr;
+}
+
+void whiteout_m3_M3CreepMaterial_set_maskMap(whiteout_M3CreepMaterial* self, const whiteout_M3TextureLayer* value) {
+    auto& __o = reinterpret_cast<whiteout::m3::CreepMaterial*>(self)->maskMap;
+    if (value) __o = *reinterpret_cast<const whiteout::m3::TextureLayer*>(value);
+    else __o.reset();
+}
+
+void whiteout_m3_M3CreepMaterial_reset_maskMap(whiteout_M3CreepMaterial* self) {
+    reinterpret_cast<whiteout::m3::CreepMaterial*>(self)->maskMap.reset();
+}
+
 uint32_t whiteout_m3_M3CreepMaterial_get_creepLow(const whiteout_M3CreepMaterial* self) {
     return reinterpret_cast<const whiteout::m3::CreepMaterial*>(self)->creepLow;
 }
 
 void whiteout_m3_M3CreepMaterial_set_creepLow(whiteout_M3CreepMaterial* self, uint32_t value) {
     reinterpret_cast<whiteout::m3::CreepMaterial*>(self)->creepLow = value;
+}
+
+int32_t whiteout_m3_M3CreepMaterial_get_version(const whiteout_M3CreepMaterial* self) {
+    return static_cast<int32_t>(reinterpret_cast<const whiteout::m3::CreepMaterial*>(self)->getVersion());
+}
+
+void whiteout_m3_M3CreepMaterial_set_version(whiteout_M3CreepMaterial* self, int32_t value) {
+    reinterpret_cast<whiteout::m3::CreepMaterial*>(self)->forceVersion(value);
 }
 
 } // extern "C"
@@ -3839,6 +5124,71 @@ whiteout_CString whiteout_m3_M3STBMaterial_get_name(const whiteout_M3STBMaterial
 
 void whiteout_m3_M3STBMaterial_set_name(whiteout_M3STBMaterial* self, const char* value) {
     reinterpret_cast<whiteout::m3::STBMaterial*>(self)->name = (value ? value : "");
+}
+
+int32_t whiteout_m3_M3STBMaterial_has_diffuseMap(const whiteout_M3STBMaterial* self) {
+    return reinterpret_cast<const whiteout::m3::STBMaterial*>(self)->diffuseMap.has_value() ? 1 : 0;
+}
+
+whiteout_M3TextureLayer* whiteout_m3_M3STBMaterial_get_diffuseMap(whiteout_M3STBMaterial* self) {
+    auto& __o = reinterpret_cast<whiteout::m3::STBMaterial*>(self)->diffuseMap;
+    return __o ? reinterpret_cast<whiteout_M3TextureLayer*>(&*__o) : nullptr;
+}
+
+void whiteout_m3_M3STBMaterial_set_diffuseMap(whiteout_M3STBMaterial* self, const whiteout_M3TextureLayer* value) {
+    auto& __o = reinterpret_cast<whiteout::m3::STBMaterial*>(self)->diffuseMap;
+    if (value) __o = *reinterpret_cast<const whiteout::m3::TextureLayer*>(value);
+    else __o.reset();
+}
+
+void whiteout_m3_M3STBMaterial_reset_diffuseMap(whiteout_M3STBMaterial* self) {
+    reinterpret_cast<whiteout::m3::STBMaterial*>(self)->diffuseMap.reset();
+}
+
+int32_t whiteout_m3_M3STBMaterial_has_normalMap(const whiteout_M3STBMaterial* self) {
+    return reinterpret_cast<const whiteout::m3::STBMaterial*>(self)->normalMap.has_value() ? 1 : 0;
+}
+
+whiteout_M3TextureLayer* whiteout_m3_M3STBMaterial_get_normalMap(whiteout_M3STBMaterial* self) {
+    auto& __o = reinterpret_cast<whiteout::m3::STBMaterial*>(self)->normalMap;
+    return __o ? reinterpret_cast<whiteout_M3TextureLayer*>(&*__o) : nullptr;
+}
+
+void whiteout_m3_M3STBMaterial_set_normalMap(whiteout_M3STBMaterial* self, const whiteout_M3TextureLayer* value) {
+    auto& __o = reinterpret_cast<whiteout::m3::STBMaterial*>(self)->normalMap;
+    if (value) __o = *reinterpret_cast<const whiteout::m3::TextureLayer*>(value);
+    else __o.reset();
+}
+
+void whiteout_m3_M3STBMaterial_reset_normalMap(whiteout_M3STBMaterial* self) {
+    reinterpret_cast<whiteout::m3::STBMaterial*>(self)->normalMap.reset();
+}
+
+int32_t whiteout_m3_M3STBMaterial_has_specularMap(const whiteout_M3STBMaterial* self) {
+    return reinterpret_cast<const whiteout::m3::STBMaterial*>(self)->specularMap.has_value() ? 1 : 0;
+}
+
+whiteout_M3TextureLayer* whiteout_m3_M3STBMaterial_get_specularMap(whiteout_M3STBMaterial* self) {
+    auto& __o = reinterpret_cast<whiteout::m3::STBMaterial*>(self)->specularMap;
+    return __o ? reinterpret_cast<whiteout_M3TextureLayer*>(&*__o) : nullptr;
+}
+
+void whiteout_m3_M3STBMaterial_set_specularMap(whiteout_M3STBMaterial* self, const whiteout_M3TextureLayer* value) {
+    auto& __o = reinterpret_cast<whiteout::m3::STBMaterial*>(self)->specularMap;
+    if (value) __o = *reinterpret_cast<const whiteout::m3::TextureLayer*>(value);
+    else __o.reset();
+}
+
+void whiteout_m3_M3STBMaterial_reset_specularMap(whiteout_M3STBMaterial* self) {
+    reinterpret_cast<whiteout::m3::STBMaterial*>(self)->specularMap.reset();
+}
+
+int32_t whiteout_m3_M3STBMaterial_get_version(const whiteout_M3STBMaterial* self) {
+    return static_cast<int32_t>(reinterpret_cast<const whiteout::m3::STBMaterial*>(self)->getVersion());
+}
+
+void whiteout_m3_M3STBMaterial_set_version(whiteout_M3STBMaterial* self, int32_t value) {
+    reinterpret_cast<whiteout::m3::STBMaterial*>(self)->forceVersion(value);
 }
 
 } // extern "C"
@@ -3912,6 +5262,63 @@ void whiteout_m3_M3ReflectionMaterial_set_blurDistanceMax(whiteout_M3ReflectionM
     reinterpret_cast<whiteout::m3::ReflectionMaterial*>(self)->blurDistanceMax = *reinterpret_cast<const whiteout::m3::AnimRef<whiteout::f32>*>(value);
 }
 
+int32_t whiteout_m3_M3ReflectionMaterial_has_normalMap(const whiteout_M3ReflectionMaterial* self) {
+    return reinterpret_cast<const whiteout::m3::ReflectionMaterial*>(self)->normalMap.has_value() ? 1 : 0;
+}
+
+whiteout_M3TextureLayer* whiteout_m3_M3ReflectionMaterial_get_normalMap(whiteout_M3ReflectionMaterial* self) {
+    auto& __o = reinterpret_cast<whiteout::m3::ReflectionMaterial*>(self)->normalMap;
+    return __o ? reinterpret_cast<whiteout_M3TextureLayer*>(&*__o) : nullptr;
+}
+
+void whiteout_m3_M3ReflectionMaterial_set_normalMap(whiteout_M3ReflectionMaterial* self, const whiteout_M3TextureLayer* value) {
+    auto& __o = reinterpret_cast<whiteout::m3::ReflectionMaterial*>(self)->normalMap;
+    if (value) __o = *reinterpret_cast<const whiteout::m3::TextureLayer*>(value);
+    else __o.reset();
+}
+
+void whiteout_m3_M3ReflectionMaterial_reset_normalMap(whiteout_M3ReflectionMaterial* self) {
+    reinterpret_cast<whiteout::m3::ReflectionMaterial*>(self)->normalMap.reset();
+}
+
+int32_t whiteout_m3_M3ReflectionMaterial_has_strengthMap(const whiteout_M3ReflectionMaterial* self) {
+    return reinterpret_cast<const whiteout::m3::ReflectionMaterial*>(self)->strengthMap.has_value() ? 1 : 0;
+}
+
+whiteout_M3TextureLayer* whiteout_m3_M3ReflectionMaterial_get_strengthMap(whiteout_M3ReflectionMaterial* self) {
+    auto& __o = reinterpret_cast<whiteout::m3::ReflectionMaterial*>(self)->strengthMap;
+    return __o ? reinterpret_cast<whiteout_M3TextureLayer*>(&*__o) : nullptr;
+}
+
+void whiteout_m3_M3ReflectionMaterial_set_strengthMap(whiteout_M3ReflectionMaterial* self, const whiteout_M3TextureLayer* value) {
+    auto& __o = reinterpret_cast<whiteout::m3::ReflectionMaterial*>(self)->strengthMap;
+    if (value) __o = *reinterpret_cast<const whiteout::m3::TextureLayer*>(value);
+    else __o.reset();
+}
+
+void whiteout_m3_M3ReflectionMaterial_reset_strengthMap(whiteout_M3ReflectionMaterial* self) {
+    reinterpret_cast<whiteout::m3::ReflectionMaterial*>(self)->strengthMap.reset();
+}
+
+int32_t whiteout_m3_M3ReflectionMaterial_has_blurMask(const whiteout_M3ReflectionMaterial* self) {
+    return reinterpret_cast<const whiteout::m3::ReflectionMaterial*>(self)->blurMask.has_value() ? 1 : 0;
+}
+
+whiteout_M3TextureLayer* whiteout_m3_M3ReflectionMaterial_get_blurMask(whiteout_M3ReflectionMaterial* self) {
+    auto& __o = reinterpret_cast<whiteout::m3::ReflectionMaterial*>(self)->blurMask;
+    return __o ? reinterpret_cast<whiteout_M3TextureLayer*>(&*__o) : nullptr;
+}
+
+void whiteout_m3_M3ReflectionMaterial_set_blurMask(whiteout_M3ReflectionMaterial* self, const whiteout_M3TextureLayer* value) {
+    auto& __o = reinterpret_cast<whiteout::m3::ReflectionMaterial*>(self)->blurMask;
+    if (value) __o = *reinterpret_cast<const whiteout::m3::TextureLayer*>(value);
+    else __o.reset();
+}
+
+void whiteout_m3_M3ReflectionMaterial_reset_blurMask(whiteout_M3ReflectionMaterial* self) {
+    reinterpret_cast<whiteout::m3::ReflectionMaterial*>(self)->blurMask.reset();
+}
+
 int32_t whiteout_m3_M3ReflectionMaterial_get_flags(const whiteout_M3ReflectionMaterial* self) {
     return static_cast<int32_t>(reinterpret_cast<const whiteout::m3::ReflectionMaterial*>(self)->flags);
 }
@@ -3926,6 +5333,14 @@ uint32_t whiteout_m3_M3ReflectionMaterial_get_unknown2(const whiteout_M3Reflecti
 
 void whiteout_m3_M3ReflectionMaterial_set_unknown2(whiteout_M3ReflectionMaterial* self, uint32_t value) {
     reinterpret_cast<whiteout::m3::ReflectionMaterial*>(self)->unknown2 = value;
+}
+
+int32_t whiteout_m3_M3ReflectionMaterial_get_version(const whiteout_M3ReflectionMaterial* self) {
+    return static_cast<int32_t>(reinterpret_cast<const whiteout::m3::ReflectionMaterial*>(self)->getVersion());
+}
+
+void whiteout_m3_M3ReflectionMaterial_set_version(whiteout_M3ReflectionMaterial* self, int32_t value) {
+    reinterpret_cast<whiteout::m3::ReflectionMaterial*>(self)->forceVersion(value);
 }
 
 } // extern "C"
@@ -4014,6 +5429,14 @@ void whiteout_m3_M3SubFlare_set_offset(whiteout_M3SubFlare* self, const whiteout
     reinterpret_cast<whiteout::m3::SubFlare*>(self)->offset = *reinterpret_cast<const whiteout::Vector2f*>(value);
 }
 
+int32_t whiteout_m3_M3SubFlare_get_version(const whiteout_M3SubFlare* self) {
+    return static_cast<int32_t>(reinterpret_cast<const whiteout::m3::SubFlare*>(self)->getVersion());
+}
+
+void whiteout_m3_M3SubFlare_set_version(whiteout_M3SubFlare* self, int32_t value) {
+    reinterpret_cast<whiteout::m3::SubFlare*>(self)->forceVersion(value);
+}
+
 } // extern "C"
 
 // ── M3LensFlare ─────────────────────────────────────────────────
@@ -4035,6 +5458,44 @@ whiteout_CString whiteout_m3_M3LensFlare_get_name(const whiteout_M3LensFlare* se
 
 void whiteout_m3_M3LensFlare_set_name(whiteout_M3LensFlare* self, const char* value) {
     reinterpret_cast<whiteout::m3::LensFlare*>(self)->name = (value ? value : "");
+}
+
+int32_t whiteout_m3_M3LensFlare_has_flareMap(const whiteout_M3LensFlare* self) {
+    return reinterpret_cast<const whiteout::m3::LensFlare*>(self)->flareMap.has_value() ? 1 : 0;
+}
+
+whiteout_M3TextureLayer* whiteout_m3_M3LensFlare_get_flareMap(whiteout_M3LensFlare* self) {
+    auto& __o = reinterpret_cast<whiteout::m3::LensFlare*>(self)->flareMap;
+    return __o ? reinterpret_cast<whiteout_M3TextureLayer*>(&*__o) : nullptr;
+}
+
+void whiteout_m3_M3LensFlare_set_flareMap(whiteout_M3LensFlare* self, const whiteout_M3TextureLayer* value) {
+    auto& __o = reinterpret_cast<whiteout::m3::LensFlare*>(self)->flareMap;
+    if (value) __o = *reinterpret_cast<const whiteout::m3::TextureLayer*>(value);
+    else __o.reset();
+}
+
+void whiteout_m3_M3LensFlare_reset_flareMap(whiteout_M3LensFlare* self) {
+    reinterpret_cast<whiteout::m3::LensFlare*>(self)->flareMap.reset();
+}
+
+int32_t whiteout_m3_M3LensFlare_has_maskMap(const whiteout_M3LensFlare* self) {
+    return reinterpret_cast<const whiteout::m3::LensFlare*>(self)->maskMap.has_value() ? 1 : 0;
+}
+
+whiteout_M3TextureLayer* whiteout_m3_M3LensFlare_get_maskMap(whiteout_M3LensFlare* self) {
+    auto& __o = reinterpret_cast<whiteout::m3::LensFlare*>(self)->maskMap;
+    return __o ? reinterpret_cast<whiteout_M3TextureLayer*>(&*__o) : nullptr;
+}
+
+void whiteout_m3_M3LensFlare_set_maskMap(whiteout_M3LensFlare* self, const whiteout_M3TextureLayer* value) {
+    auto& __o = reinterpret_cast<whiteout::m3::LensFlare*>(self)->maskMap;
+    if (value) __o = *reinterpret_cast<const whiteout::m3::TextureLayer*>(value);
+    else __o.reset();
+}
+
+void whiteout_m3_M3LensFlare_reset_maskMap(whiteout_M3LensFlare* self) {
+    reinterpret_cast<whiteout::m3::LensFlare*>(self)->maskMap.reset();
 }
 
 size_t whiteout_m3_M3LensFlare_get_subFlares_count(const whiteout_M3LensFlare* self) {
@@ -4114,6 +5575,14 @@ void whiteout_m3_M3LensFlare_set_size(whiteout_M3LensFlare* self, const whiteout
     reinterpret_cast<whiteout::m3::LensFlare*>(self)->size = *reinterpret_cast<const whiteout::m3::AnimRef<whiteout::f32>*>(value);
 }
 
+int32_t whiteout_m3_M3LensFlare_get_version(const whiteout_M3LensFlare* self) {
+    return static_cast<int32_t>(reinterpret_cast<const whiteout::m3::LensFlare*>(self)->getVersion());
+}
+
+void whiteout_m3_M3LensFlare_set_version(whiteout_M3LensFlare* self, int32_t value) {
+    reinterpret_cast<whiteout::m3::LensFlare*>(self)->forceVersion(value);
+}
+
 } // extern "C"
 
 // ── M3DataDrivenProperty ─────────────────────────────────────────────────
@@ -4164,6 +5633,14 @@ void whiteout_m3_M3DataDrivenProperty_assign_data(whiteout_M3DataDrivenProperty*
     if (count) std::memcpy(__v.data(), data, count * sizeof(whiteout::u8));
 }
 
+int32_t whiteout_m3_M3DataDrivenProperty_get_version(const whiteout_M3DataDrivenProperty* self) {
+    return static_cast<int32_t>(reinterpret_cast<const whiteout::m3::DataDrivenProperty*>(self)->getVersion());
+}
+
+void whiteout_m3_M3DataDrivenProperty_set_version(whiteout_M3DataDrivenProperty* self, int32_t value) {
+    reinterpret_cast<whiteout::m3::DataDrivenProperty*>(self)->forceVersion(value);
+}
+
 } // extern "C"
 
 // ── M3DataDrivenGroup ─────────────────────────────────────────────────
@@ -4207,6 +5684,14 @@ whiteout_M3DataDrivenProperty* whiteout_m3_M3DataDrivenGroup_get_properties_at(w
     return reinterpret_cast<whiteout_M3DataDrivenProperty*>(&reinterpret_cast<whiteout::m3::DataDrivenGroup*>(self)->properties[index]);
 }
 
+int32_t whiteout_m3_M3DataDrivenGroup_get_version(const whiteout_M3DataDrivenGroup* self) {
+    return static_cast<int32_t>(reinterpret_cast<const whiteout::m3::DataDrivenGroup*>(self)->getVersion());
+}
+
+void whiteout_m3_M3DataDrivenGroup_set_version(whiteout_M3DataDrivenGroup* self, int32_t value) {
+    reinterpret_cast<whiteout::m3::DataDrivenGroup*>(self)->forceVersion(value);
+}
+
 } // extern "C"
 
 // ── M3DataDrivenProperties ─────────────────────────────────────────────────
@@ -4231,6 +5716,14 @@ void whiteout_m3_M3DataDrivenProperties_resize_groups(whiteout_M3DataDrivenPrope
 
 whiteout_M3DataDrivenGroup* whiteout_m3_M3DataDrivenProperties_get_groups_at(whiteout_M3DataDrivenProperties* self, size_t index) {
     return reinterpret_cast<whiteout_M3DataDrivenGroup*>(&reinterpret_cast<whiteout::m3::DataDrivenProperties*>(self)->groups[index]);
+}
+
+int32_t whiteout_m3_M3DataDrivenProperties_get_version(const whiteout_M3DataDrivenProperties* self) {
+    return static_cast<int32_t>(reinterpret_cast<const whiteout::m3::DataDrivenProperties*>(self)->getVersion());
+}
+
+void whiteout_m3_M3DataDrivenProperties_set_version(whiteout_M3DataDrivenProperties* self, int32_t value) {
+    reinterpret_cast<whiteout::m3::DataDrivenProperties*>(self)->forceVersion(value);
 }
 
 } // extern "C"
@@ -4264,12 +5757,40 @@ void whiteout_m3_M3StandardMaterialConversion_set_blocker(whiteout_M3StandardMat
     reinterpret_cast<whiteout::m3::StandardMaterialConversion*>(self)->blocker = (value ? value : "");
 }
 
+size_t whiteout_m3_M3StandardMaterialConversion_get_lossy_count(const whiteout_M3StandardMaterialConversion* self) {
+    return reinterpret_cast<const whiteout::m3::StandardMaterialConversion*>(self)->lossy.size();
+}
+
+void whiteout_m3_M3StandardMaterialConversion_resize_lossy(whiteout_M3StandardMaterialConversion* self, size_t count) {
+    reinterpret_cast<whiteout::m3::StandardMaterialConversion*>(self)->lossy.resize(count);
+}
+
+whiteout_CString whiteout_m3_M3StandardMaterialConversion_get_lossy_at(const whiteout_M3StandardMaterialConversion* self, size_t index) {
+    const auto& __v = reinterpret_cast<const whiteout::m3::StandardMaterialConversion*>(self)->lossy;
+    if (index >= __v.size()) return emptyCString();
+    auto* __owned = new std::string(__v[index]);
+    return whiteout_CString{ __owned->c_str(), __owned->size(), __owned };
+}
+
+void whiteout_m3_M3StandardMaterialConversion_set_lossy_at(whiteout_M3StandardMaterialConversion* self, size_t index, const char* value) {
+    auto& __v = reinterpret_cast<whiteout::m3::StandardMaterialConversion*>(self)->lossy;
+    if (index < __v.size()) __v[index] = value ? value : "";
+}
+
 whiteout_M3StandardMaterial* whiteout_m3_M3StandardMaterialConversion_get_material(whiteout_M3StandardMaterialConversion* self) {
     return reinterpret_cast<whiteout_M3StandardMaterial*>(&reinterpret_cast<whiteout::m3::StandardMaterialConversion*>(self)->material);
 }
 
 void whiteout_m3_M3StandardMaterialConversion_set_material(whiteout_M3StandardMaterialConversion* self, const whiteout_M3StandardMaterial* value) {
     reinterpret_cast<whiteout::m3::StandardMaterialConversion*>(self)->material = *reinterpret_cast<const whiteout::m3::StandardMaterial*>(value);
+}
+
+int32_t whiteout_m3_M3StandardMaterialConversion_get_version(const whiteout_M3StandardMaterialConversion* self) {
+    return static_cast<int32_t>(reinterpret_cast<const whiteout::m3::StandardMaterialConversion*>(self)->getVersion());
+}
+
+void whiteout_m3_M3StandardMaterialConversion_set_version(whiteout_M3StandardMaterialConversion* self, int32_t value) {
+    reinterpret_cast<whiteout::m3::StandardMaterialConversion*>(self)->forceVersion(value);
 }
 
 } // extern "C"
@@ -4299,18 +5820,6 @@ struct whiteout_M3StandardMaterialConversion* whiteout_m3_M3DataDrivenMaterial_t
 struct whiteout_M3StandardMaterialConversion* whiteout_m3_M3DataDrivenMaterial_approximateStandardMaterial(const whiteout_M3DataDrivenMaterial* self) {
     return reinterpret_cast<struct whiteout_M3StandardMaterialConversion*>(
         new whiteout::m3::StandardMaterialConversion(reinterpret_cast<const whiteout::m3::DataDrivenMaterial*>(self)->approximateStandardMaterial()));
-}
-
-int32_t whiteout_m3_M3DataDrivenMaterial_getVersion(const whiteout_M3DataDrivenMaterial* self) {
-    return reinterpret_cast<const whiteout::m3::DataDrivenMaterial*>(self)->getVersion();
-}
-
-int32_t whiteout_m3_M3DataDrivenMaterial_setVersion(whiteout_M3DataDrivenMaterial* self, int32_t newVersion) {
-    return reinterpret_cast<whiteout::m3::DataDrivenMaterial*>(self)->setVersion(newVersion);
-}
-
-void whiteout_m3_M3DataDrivenMaterial_forceVersion(whiteout_M3DataDrivenMaterial* self, int32_t newVersion) {
-    reinterpret_cast<whiteout::m3::DataDrivenMaterial*>(self)->forceVersion(newVersion);
 }
 
 whiteout_CString whiteout_m3_M3DataDrivenMaterial_get_materialName(const whiteout_M3DataDrivenMaterial* self) {
@@ -4377,6 +5886,26 @@ void whiteout_m3_M3DataDrivenMaterial_assign_propertyBlob(whiteout_M3DataDrivenM
     auto& __v = reinterpret_cast<whiteout::m3::DataDrivenMaterial*>(self)->propertyBlob;
     __v.resize(count);
     if (count) std::memcpy(__v.data(), data, count * sizeof(whiteout::u8));
+}
+
+size_t whiteout_m3_M3DataDrivenMaterial_get_texturePaths_count(const whiteout_M3DataDrivenMaterial* self) {
+    return reinterpret_cast<const whiteout::m3::DataDrivenMaterial*>(self)->texturePaths.size();
+}
+
+void whiteout_m3_M3DataDrivenMaterial_resize_texturePaths(whiteout_M3DataDrivenMaterial* self, size_t count) {
+    reinterpret_cast<whiteout::m3::DataDrivenMaterial*>(self)->texturePaths.resize(count);
+}
+
+whiteout_CString whiteout_m3_M3DataDrivenMaterial_get_texturePaths_at(const whiteout_M3DataDrivenMaterial* self, size_t index) {
+    const auto& __v = reinterpret_cast<const whiteout::m3::DataDrivenMaterial*>(self)->texturePaths;
+    if (index >= __v.size()) return emptyCString();
+    auto* __owned = new std::string(__v[index]);
+    return whiteout_CString{ __owned->c_str(), __owned->size(), __owned };
+}
+
+void whiteout_m3_M3DataDrivenMaterial_set_texturePaths_at(whiteout_M3DataDrivenMaterial* self, size_t index, const char* value) {
+    auto& __v = reinterpret_cast<whiteout::m3::DataDrivenMaterial*>(self)->texturePaths;
+    if (index < __v.size()) __v[index] = value ? value : "";
 }
 
 float whiteout_m3_M3DataDrivenMaterial_get_unknown108(const whiteout_M3DataDrivenMaterial* self) {
@@ -4507,6 +6036,14 @@ void whiteout_m3_M3DataDrivenMaterial_set_effectNameHash3(whiteout_M3DataDrivenM
     reinterpret_cast<whiteout::m3::DataDrivenMaterial*>(self)->effectNameHash3 = value;
 }
 
+int32_t whiteout_m3_M3DataDrivenMaterial_get_version(const whiteout_M3DataDrivenMaterial* self) {
+    return static_cast<int32_t>(reinterpret_cast<const whiteout::m3::DataDrivenMaterial*>(self)->getVersion());
+}
+
+void whiteout_m3_M3DataDrivenMaterial_set_version(whiteout_M3DataDrivenMaterial* self, int32_t value) {
+    reinterpret_cast<whiteout::m3::DataDrivenMaterial*>(self)->forceVersion(value);
+}
+
 } // extern "C"
 
 // ── M3Bone ─────────────────────────────────────────────────
@@ -4592,6 +6129,14 @@ whiteout_M3AnimRefU32* whiteout_m3_M3Bone_get_visibility(whiteout_M3Bone* self) 
 
 void whiteout_m3_M3Bone_set_visibility(whiteout_M3Bone* self, const whiteout_M3AnimRefU32* value) {
     reinterpret_cast<whiteout::m3::Bone*>(self)->visibility = *reinterpret_cast<const whiteout::m3::AnimRef<whiteout::u32>*>(value);
+}
+
+int32_t whiteout_m3_M3Bone_get_version(const whiteout_M3Bone* self) {
+    return static_cast<int32_t>(reinterpret_cast<const whiteout::m3::Bone*>(self)->getVersion());
+}
+
+void whiteout_m3_M3Bone_set_version(whiteout_M3Bone* self, int32_t value) {
+    reinterpret_cast<whiteout::m3::Bone*>(self)->forceVersion(value);
 }
 
 } // extern "C"
@@ -4736,6 +6281,14 @@ void whiteout_m3_M3Region_set_uvOffset(whiteout_M3Region* self, float value) {
     reinterpret_cast<whiteout::m3::Region*>(self)->uvOffset = value;
 }
 
+int32_t whiteout_m3_M3Region_get_version(const whiteout_M3Region* self) {
+    return static_cast<int32_t>(reinterpret_cast<const whiteout::m3::Region*>(self)->getVersion());
+}
+
+void whiteout_m3_M3Region_set_version(whiteout_M3Region* self, int32_t value) {
+    reinterpret_cast<whiteout::m3::Region*>(self)->forceVersion(value);
+}
+
 } // extern "C"
 
 // ── M3Batch ─────────────────────────────────────────────────
@@ -4790,6 +6343,14 @@ void whiteout_m3_M3Batch_set_boneCount(whiteout_M3Batch* self, uint16_t value) {
     reinterpret_cast<whiteout::m3::Batch*>(self)->boneCount = value;
 }
 
+int32_t whiteout_m3_M3Batch_get_version(const whiteout_M3Batch* self) {
+    return static_cast<int32_t>(reinterpret_cast<const whiteout::m3::Batch*>(self)->getVersion());
+}
+
+void whiteout_m3_M3Batch_set_version(whiteout_M3Batch* self, int32_t value) {
+    reinterpret_cast<whiteout::m3::Batch*>(self)->forceVersion(value);
+}
+
 } // extern "C"
 
 // ── M3MeshSection ─────────────────────────────────────────────────
@@ -4818,6 +6379,14 @@ whiteout_M3AnimRefM3Extent* whiteout_m3_M3MeshSection_get_bounds(whiteout_M3Mesh
 
 void whiteout_m3_M3MeshSection_set_bounds(whiteout_M3MeshSection* self, const whiteout_M3AnimRefM3Extent* value) {
     reinterpret_cast<whiteout::m3::MeshSection*>(self)->bounds = *reinterpret_cast<const whiteout::m3::AnimRef<whiteout::m3::Extent>*>(value);
+}
+
+int32_t whiteout_m3_M3MeshSection_get_version(const whiteout_M3MeshSection* self) {
+    return static_cast<int32_t>(reinterpret_cast<const whiteout::m3::MeshSection*>(self)->getVersion());
+}
+
+void whiteout_m3_M3MeshSection_set_version(whiteout_M3MeshSection* self, int32_t value) {
+    reinterpret_cast<whiteout::m3::MeshSection*>(self)->forceVersion(value);
 }
 
 } // extern "C"
@@ -4897,6 +6466,14 @@ void whiteout_m3_M3MeshDivision_set_instances(whiteout_M3MeshDivision* self, uin
     reinterpret_cast<whiteout::m3::MeshDivision*>(self)->instances = value;
 }
 
+int32_t whiteout_m3_M3MeshDivision_get_version(const whiteout_M3MeshDivision* self) {
+    return static_cast<int32_t>(reinterpret_cast<const whiteout::m3::MeshDivision*>(self)->getVersion());
+}
+
+void whiteout_m3_M3MeshDivision_set_version(whiteout_M3MeshDivision* self, int32_t value) {
+    reinterpret_cast<whiteout::m3::MeshDivision*>(self)->forceVersion(value);
+}
+
 } // extern "C"
 
 // ── M3InitialReference ─────────────────────────────────────────────────
@@ -4909,6 +6486,22 @@ whiteout_M3InitialReference* whiteout_m3_M3InitialReference_new(void) {
 
 void whiteout_m3_M3InitialReference_delete(whiteout_M3InitialReference* self) {
     delete reinterpret_cast<whiteout::m3::InitialReference*>(self);
+}
+
+whiteout_Matrix44f* whiteout_m3_M3InitialReference_get_matrix(whiteout_M3InitialReference* self) {
+    return reinterpret_cast<whiteout_Matrix44f*>(&reinterpret_cast<whiteout::m3::InitialReference*>(self)->matrix);
+}
+
+void whiteout_m3_M3InitialReference_set_matrix(whiteout_M3InitialReference* self, const whiteout_Matrix44f* value) {
+    reinterpret_cast<whiteout::m3::InitialReference*>(self)->matrix = *reinterpret_cast<const whiteout::Matrix44f*>(value);
+}
+
+int32_t whiteout_m3_M3InitialReference_get_version(const whiteout_M3InitialReference* self) {
+    return static_cast<int32_t>(reinterpret_cast<const whiteout::m3::InitialReference*>(self)->getVersion());
+}
+
+void whiteout_m3_M3InitialReference_set_version(whiteout_M3InitialReference* self, int32_t value) {
+    reinterpret_cast<whiteout::m3::InitialReference*>(self)->forceVersion(value);
 }
 
 } // extern "C"
@@ -4950,6 +6543,14 @@ void whiteout_m3_M3AttachmentPoint_set_boneIndex(whiteout_M3AttachmentPoint* sel
     reinterpret_cast<whiteout::m3::AttachmentPoint*>(self)->boneIndex = value;
 }
 
+int32_t whiteout_m3_M3AttachmentPoint_get_version(const whiteout_M3AttachmentPoint* self) {
+    return static_cast<int32_t>(reinterpret_cast<const whiteout::m3::AttachmentPoint*>(self)->getVersion());
+}
+
+void whiteout_m3_M3AttachmentPoint_set_version(whiteout_M3AttachmentPoint* self, int32_t value) {
+    reinterpret_cast<whiteout::m3::AttachmentPoint*>(self)->forceVersion(value);
+}
+
 } // extern "C"
 
 // ── M3HitTestShape ─────────────────────────────────────────────────
@@ -4986,6 +6587,14 @@ uint16_t whiteout_m3_M3HitTestShape_get_padding(const whiteout_M3HitTestShape* s
 
 void whiteout_m3_M3HitTestShape_set_padding(whiteout_M3HitTestShape* self, uint16_t value) {
     reinterpret_cast<whiteout::m3::HitTestShape*>(self)->padding = value;
+}
+
+whiteout_Matrix44f* whiteout_m3_M3HitTestShape_get_transform(whiteout_M3HitTestShape* self) {
+    return reinterpret_cast<whiteout_Matrix44f*>(&reinterpret_cast<whiteout::m3::HitTestShape*>(self)->transform);
+}
+
+void whiteout_m3_M3HitTestShape_set_transform(whiteout_M3HitTestShape* self, const whiteout_Matrix44f* value) {
+    reinterpret_cast<whiteout::m3::HitTestShape*>(self)->transform = *reinterpret_cast<const whiteout::Matrix44f*>(value);
 }
 
 size_t whiteout_m3_M3HitTestShape_get_vertexPositions_count(const whiteout_M3HitTestShape* self) {
@@ -5050,6 +6659,14 @@ void whiteout_m3_M3HitTestShape_set_sizeZ(whiteout_M3HitTestShape* self, float v
     reinterpret_cast<whiteout::m3::HitTestShape*>(self)->sizeZ = value;
 }
 
+int32_t whiteout_m3_M3HitTestShape_get_version(const whiteout_M3HitTestShape* self) {
+    return static_cast<int32_t>(reinterpret_cast<const whiteout::m3::HitTestShape*>(self)->getVersion());
+}
+
+void whiteout_m3_M3HitTestShape_set_version(whiteout_M3HitTestShape* self, int32_t value) {
+    reinterpret_cast<whiteout::m3::HitTestShape*>(self)->forceVersion(value);
+}
+
 } // extern "C"
 
 // ── M3AttachmentVolume ─────────────────────────────────────────────────
@@ -5102,6 +6719,14 @@ uint16_t whiteout_m3_M3AttachmentVolume_get_padding(const whiteout_M3AttachmentV
 
 void whiteout_m3_M3AttachmentVolume_set_padding(whiteout_M3AttachmentVolume* self, uint16_t value) {
     reinterpret_cast<whiteout::m3::AttachmentVolume*>(self)->padding = value;
+}
+
+whiteout_Matrix44f* whiteout_m3_M3AttachmentVolume_get_transform(whiteout_M3AttachmentVolume* self) {
+    return reinterpret_cast<whiteout_Matrix44f*>(&reinterpret_cast<whiteout::m3::AttachmentVolume*>(self)->transform);
+}
+
+void whiteout_m3_M3AttachmentVolume_set_transform(whiteout_M3AttachmentVolume* self, const whiteout_Matrix44f* value) {
+    reinterpret_cast<whiteout::m3::AttachmentVolume*>(self)->transform = *reinterpret_cast<const whiteout::Matrix44f*>(value);
 }
 
 size_t whiteout_m3_M3AttachmentVolume_get_vertexPositions_count(const whiteout_M3AttachmentVolume* self) {
@@ -5166,6 +6791,14 @@ void whiteout_m3_M3AttachmentVolume_set_sizeZ(whiteout_M3AttachmentVolume* self,
     reinterpret_cast<whiteout::m3::AttachmentVolume*>(self)->sizeZ = value;
 }
 
+int32_t whiteout_m3_M3AttachmentVolume_get_version(const whiteout_M3AttachmentVolume* self) {
+    return static_cast<int32_t>(reinterpret_cast<const whiteout::m3::AttachmentVolume*>(self)->getVersion());
+}
+
+void whiteout_m3_M3AttachmentVolume_set_version(whiteout_M3AttachmentVolume* self, int32_t value) {
+    reinterpret_cast<whiteout::m3::AttachmentVolume*>(self)->forceVersion(value);
+}
+
 } // extern "C"
 
 // ── M3TriggerData ─────────────────────────────────────────────────
@@ -5208,6 +6841,14 @@ void whiteout_m3_M3TriggerData_set_name(whiteout_M3TriggerData* self, const char
     reinterpret_cast<whiteout::m3::TriggerData*>(self)->name = (value ? value : "");
 }
 
+int32_t whiteout_m3_M3TriggerData_get_version(const whiteout_M3TriggerData* self) {
+    return static_cast<int32_t>(reinterpret_cast<const whiteout::m3::TriggerData*>(self)->getVersion());
+}
+
+void whiteout_m3_M3TriggerData_set_version(whiteout_M3TriggerData* self, int32_t value) {
+    reinterpret_cast<whiteout::m3::TriggerData*>(self)->forceVersion(value);
+}
+
 } // extern "C"
 
 // ── M3TurretBehavior ─────────────────────────────────────────────────
@@ -5220,6 +6861,14 @@ whiteout_M3TurretBehavior* whiteout_m3_M3TurretBehavior_new(void) {
 
 void whiteout_m3_M3TurretBehavior_delete(whiteout_M3TurretBehavior* self) {
     delete reinterpret_cast<whiteout::m3::TurretBehavior*>(self);
+}
+
+whiteout_Matrix44f* whiteout_m3_M3TurretBehavior_get_transform(whiteout_M3TurretBehavior* self) {
+    return reinterpret_cast<whiteout_Matrix44f*>(&reinterpret_cast<whiteout::m3::TurretBehavior*>(self)->transform);
+}
+
+void whiteout_m3_M3TurretBehavior_set_transform(whiteout_M3TurretBehavior* self, const whiteout_Matrix44f* value) {
+    reinterpret_cast<whiteout::m3::TurretBehavior*>(self)->transform = *reinterpret_cast<const whiteout::Matrix44f*>(value);
 }
 
 whiteout_Vector4f* whiteout_m3_M3TurretBehavior_get_unknown1(whiteout_M3TurretBehavior* self) {
@@ -5350,6 +6999,14 @@ void whiteout_m3_M3TurretBehavior_set_mainBoneOffset(whiteout_M3TurretBehavior* 
     reinterpret_cast<whiteout::m3::TurretBehavior*>(self)->mainBoneOffset = *reinterpret_cast<const whiteout::Vector3f*>(value);
 }
 
+int32_t whiteout_m3_M3TurretBehavior_get_version(const whiteout_M3TurretBehavior* self) {
+    return static_cast<int32_t>(reinterpret_cast<const whiteout::m3::TurretBehavior*>(self)->getVersion());
+}
+
+void whiteout_m3_M3TurretBehavior_set_version(whiteout_M3TurretBehavior* self, int32_t value) {
+    reinterpret_cast<whiteout::m3::TurretBehavior*>(self)->forceVersion(value);
+}
+
 } // extern "C"
 
 // ── M3BillboardBehavior ─────────────────────────────────────────────────
@@ -5421,6 +7078,14 @@ whiteout_Quaternion* whiteout_m3_M3BillboardBehavior_get_forward(whiteout_M3Bill
 
 void whiteout_m3_M3BillboardBehavior_set_forward(whiteout_M3BillboardBehavior* self, const whiteout_Quaternion* value) {
     reinterpret_cast<whiteout::m3::BillboardBehavior*>(self)->forward = *reinterpret_cast<const whiteout::Quaternion*>(value);
+}
+
+int32_t whiteout_m3_M3BillboardBehavior_get_version(const whiteout_M3BillboardBehavior* self) {
+    return static_cast<int32_t>(reinterpret_cast<const whiteout::m3::BillboardBehavior*>(self)->getVersion());
+}
+
+void whiteout_m3_M3BillboardBehavior_set_version(whiteout_M3BillboardBehavior* self, int32_t value) {
+    reinterpret_cast<whiteout::m3::BillboardBehavior*>(self)->forceVersion(value);
 }
 
 } // extern "C"
@@ -5502,6 +7167,14 @@ float whiteout_m3_M3IKJoint_get_goalThreshold(const whiteout_M3IKJoint* self) {
 
 void whiteout_m3_M3IKJoint_set_goalThreshold(whiteout_M3IKJoint* self, float value) {
     reinterpret_cast<whiteout::m3::IKJoint*>(self)->goalThreshold = value;
+}
+
+int32_t whiteout_m3_M3IKJoint_get_version(const whiteout_M3IKJoint* self) {
+    return static_cast<int32_t>(reinterpret_cast<const whiteout::m3::IKJoint*>(self)->getVersion());
+}
+
+void whiteout_m3_M3IKJoint_set_version(whiteout_M3IKJoint* self, int32_t value) {
+    reinterpret_cast<whiteout::m3::IKJoint*>(self)->forceVersion(value);
 }
 
 } // extern "C"
@@ -5609,6 +7282,14 @@ void whiteout_m3_M3IKTwoJoint_set_searchDown(whiteout_M3IKTwoJoint* self, float 
     reinterpret_cast<whiteout::m3::IKTwoJoint*>(self)->searchDown = value;
 }
 
+int32_t whiteout_m3_M3IKTwoJoint_get_version(const whiteout_M3IKTwoJoint* self) {
+    return static_cast<int32_t>(reinterpret_cast<const whiteout::m3::IKTwoJoint*>(self)->getVersion());
+}
+
+void whiteout_m3_M3IKTwoJoint_set_version(whiteout_M3IKTwoJoint* self, int32_t value) {
+    reinterpret_cast<whiteout::m3::IKTwoJoint*>(self)->forceVersion(value);
+}
+
 } // extern "C"
 
 // ── M3IKCCD ─────────────────────────────────────────────────
@@ -5674,6 +7355,14 @@ void whiteout_m3_M3IKCCD_set_searchDown(whiteout_M3IKCCD* self, float value) {
     reinterpret_cast<whiteout::m3::IKCCD*>(self)->searchDown = value;
 }
 
+int32_t whiteout_m3_M3IKCCD_get_version(const whiteout_M3IKCCD* self) {
+    return static_cast<int32_t>(reinterpret_cast<const whiteout::m3::IKCCD*>(self)->getVersion());
+}
+
+void whiteout_m3_M3IKCCD_set_version(whiteout_M3IKCCD* self, int32_t value) {
+    reinterpret_cast<whiteout::m3::IKCCD*>(self)->forceVersion(value);
+}
+
 } // extern "C"
 
 // ── M3OneBoneSolver ─────────────────────────────────────────────────
@@ -5723,12 +7412,28 @@ void whiteout_m3_M3OneBoneSolver_set_boneFallback(whiteout_M3OneBoneSolver* self
     reinterpret_cast<whiteout::m3::OneBoneSolver*>(self)->boneFallback = value;
 }
 
+whiteout_M3Flag* whiteout_m3_M3OneBoneSolver_get_flags(whiteout_M3OneBoneSolver* self) {
+    return reinterpret_cast<whiteout_M3Flag*>(&reinterpret_cast<whiteout::m3::OneBoneSolver*>(self)->flags);
+}
+
+void whiteout_m3_M3OneBoneSolver_set_flags(whiteout_M3OneBoneSolver* self, const whiteout_M3Flag* value) {
+    reinterpret_cast<whiteout::m3::OneBoneSolver*>(self)->flags = *reinterpret_cast<const whiteout::m3::Flag*>(value);
+}
+
 float whiteout_m3_M3OneBoneSolver_get_maxAngle(const whiteout_M3OneBoneSolver* self) {
     return reinterpret_cast<const whiteout::m3::OneBoneSolver*>(self)->maxAngle;
 }
 
 void whiteout_m3_M3OneBoneSolver_set_maxAngle(whiteout_M3OneBoneSolver* self, float value) {
     reinterpret_cast<whiteout::m3::OneBoneSolver*>(self)->maxAngle = value;
+}
+
+int32_t whiteout_m3_M3OneBoneSolver_get_version(const whiteout_M3OneBoneSolver* self) {
+    return static_cast<int32_t>(reinterpret_cast<const whiteout::m3::OneBoneSolver*>(self)->getVersion());
+}
+
+void whiteout_m3_M3OneBoneSolver_set_version(whiteout_M3OneBoneSolver* self, int32_t value) {
+    reinterpret_cast<whiteout::m3::OneBoneSolver*>(self)->forceVersion(value);
 }
 
 } // extern "C"
@@ -5785,6 +7490,14 @@ void whiteout_m3_M3ShadowBox_set_height(whiteout_M3ShadowBox* self, const whiteo
     reinterpret_cast<whiteout::m3::ShadowBox*>(self)->height = *reinterpret_cast<const whiteout::m3::AnimRef<whiteout::f32>*>(value);
 }
 
+int32_t whiteout_m3_M3ShadowBox_get_version(const whiteout_M3ShadowBox* self) {
+    return static_cast<int32_t>(reinterpret_cast<const whiteout::m3::ShadowBox*>(self)->getVersion());
+}
+
+void whiteout_m3_M3ShadowBox_set_version(whiteout_M3ShadowBox* self, int32_t value) {
+    reinterpret_cast<whiteout::m3::ShadowBox*>(self)->forceVersion(value);
+}
+
 } // extern "C"
 
 // ── M3ViewVolume ─────────────────────────────────────────────────
@@ -5813,6 +7526,14 @@ whiteout_M3AnimRefVector3f* whiteout_m3_M3ViewVolume_get_size(whiteout_M3ViewVol
 
 void whiteout_m3_M3ViewVolume_set_size(whiteout_M3ViewVolume* self, const whiteout_M3AnimRefVector3f* value) {
     reinterpret_cast<whiteout::m3::ViewVolume*>(self)->size = *reinterpret_cast<const whiteout::m3::AnimRef<whiteout::Vector3f>*>(value);
+}
+
+int32_t whiteout_m3_M3ViewVolume_get_version(const whiteout_M3ViewVolume* self) {
+    return static_cast<int32_t>(reinterpret_cast<const whiteout::m3::ViewVolume*>(self)->getVersion());
+}
+
+void whiteout_m3_M3ViewVolume_set_version(whiteout_M3ViewVolume* self, int32_t value) {
+    reinterpret_cast<whiteout::m3::ViewVolume*>(self)->forceVersion(value);
 }
 
 } // extern "C"
@@ -5902,6 +7623,14 @@ uint32_t whiteout_m3_M3TrailingModel_get_reserved1(const whiteout_M3TrailingMode
 
 void whiteout_m3_M3TrailingModel_set_reserved1(whiteout_M3TrailingModel* self, uint32_t value) {
     reinterpret_cast<whiteout::m3::TrailingModel*>(self)->reserved1 = value;
+}
+
+int32_t whiteout_m3_M3TrailingModel_get_version(const whiteout_M3TrailingModel* self) {
+    return static_cast<int32_t>(reinterpret_cast<const whiteout::m3::TrailingModel*>(self)->getVersion());
+}
+
+void whiteout_m3_M3TrailingModel_set_version(whiteout_M3TrailingModel* self, int32_t value) {
+    reinterpret_cast<whiteout::m3::TrailingModel*>(self)->forceVersion(value);
 }
 
 } // extern "C"
@@ -5998,6 +7727,14 @@ void whiteout_m3_M3Force_set_length(whiteout_M3Force* self, const whiteout_M3Ani
     reinterpret_cast<whiteout::m3::Force*>(self)->length = *reinterpret_cast<const whiteout::m3::AnimRef<whiteout::f32>*>(value);
 }
 
+int32_t whiteout_m3_M3Force_get_version(const whiteout_M3Force* self) {
+    return static_cast<int32_t>(reinterpret_cast<const whiteout::m3::Force*>(self)->getVersion());
+}
+
+void whiteout_m3_M3Force_set_version(whiteout_M3Force* self, int32_t value) {
+    reinterpret_cast<whiteout::m3::Force*>(self)->forceVersion(value);
+}
+
 } // extern "C"
 
 // ── M3Warp ─────────────────────────────────────────────────
@@ -6084,6 +7821,14 @@ void whiteout_m3_M3Warp_set_radial(whiteout_M3Warp* self, const whiteout_M3AnimR
     reinterpret_cast<whiteout::m3::Warp*>(self)->radial = *reinterpret_cast<const whiteout::m3::AnimRef<whiteout::f32>*>(value);
 }
 
+int32_t whiteout_m3_M3Warp_get_version(const whiteout_M3Warp* self) {
+    return static_cast<int32_t>(reinterpret_cast<const whiteout::m3::Warp*>(self)->getVersion());
+}
+
+void whiteout_m3_M3Warp_set_version(whiteout_M3Warp* self, int32_t value) {
+    reinterpret_cast<whiteout::m3::Warp*>(self)->forceVersion(value);
+}
+
 } // extern "C"
 
 // ── M3ConvexHullHalfEdge ─────────────────────────────────────────────────
@@ -6130,6 +7875,14 @@ void whiteout_m3_M3ConvexHullHalfEdge_set_nextInFace(whiteout_M3ConvexHullHalfEd
     reinterpret_cast<whiteout::m3::ConvexHullHalfEdge*>(self)->nextInFace = value;
 }
 
+int32_t whiteout_m3_M3ConvexHullHalfEdge_get_version(const whiteout_M3ConvexHullHalfEdge* self) {
+    return static_cast<int32_t>(reinterpret_cast<const whiteout::m3::ConvexHullHalfEdge*>(self)->getVersion());
+}
+
+void whiteout_m3_M3ConvexHullHalfEdge_set_version(whiteout_M3ConvexHullHalfEdge* self, int32_t value) {
+    reinterpret_cast<whiteout::m3::ConvexHullHalfEdge*>(self)->forceVersion(value);
+}
+
 } // extern "C"
 
 // ── M3PhysicsMeshBvhNode ─────────────────────────────────────────────────
@@ -6142,6 +7895,22 @@ whiteout_M3PhysicsMeshBvhNode* whiteout_m3_M3PhysicsMeshBvhNode_new(void) {
 
 void whiteout_m3_M3PhysicsMeshBvhNode_delete(whiteout_M3PhysicsMeshBvhNode* self) {
     delete reinterpret_cast<whiteout::m3::PhysicsMeshBvhNode*>(self);
+}
+
+whiteout_Vector3f* whiteout_m3_M3PhysicsMeshBvhNode_get_normal(whiteout_M3PhysicsMeshBvhNode* self) {
+    return reinterpret_cast<whiteout_Vector3f*>(&reinterpret_cast<whiteout::m3::PhysicsMeshBvhNode*>(self)->normal);
+}
+
+void whiteout_m3_M3PhysicsMeshBvhNode_set_normal(whiteout_M3PhysicsMeshBvhNode* self, const whiteout_Vector3f* value) {
+    reinterpret_cast<whiteout::m3::PhysicsMeshBvhNode*>(self)->normal = *reinterpret_cast<const whiteout::Vector3f*>(value);
+}
+
+int32_t whiteout_m3_M3PhysicsMeshBvhNode_get_version(const whiteout_M3PhysicsMeshBvhNode* self) {
+    return static_cast<int32_t>(reinterpret_cast<const whiteout::m3::PhysicsMeshBvhNode*>(self)->getVersion());
+}
+
+void whiteout_m3_M3PhysicsMeshBvhNode_set_version(whiteout_M3PhysicsMeshBvhNode* self, int32_t value) {
+    reinterpret_cast<whiteout::m3::PhysicsMeshBvhNode*>(self)->forceVersion(value);
 }
 
 } // extern "C"
@@ -6222,6 +7991,14 @@ void whiteout_m3_M3PhysicsMeshTriangle_set_flags(whiteout_M3PhysicsMeshTriangle*
     reinterpret_cast<whiteout::m3::PhysicsMeshTriangle*>(self)->flags = value;
 }
 
+int32_t whiteout_m3_M3PhysicsMeshTriangle_get_version(const whiteout_M3PhysicsMeshTriangle* self) {
+    return static_cast<int32_t>(reinterpret_cast<const whiteout::m3::PhysicsMeshTriangle*>(self)->getVersion());
+}
+
+void whiteout_m3_M3PhysicsMeshTriangle_set_version(whiteout_M3PhysicsMeshTriangle* self, int32_t value) {
+    reinterpret_cast<whiteout::m3::PhysicsMeshTriangle*>(self)->forceVersion(value);
+}
+
 } // extern "C"
 
 // ── M3PhysicsMeshEdge ─────────────────────────────────────────────────
@@ -6276,6 +8053,14 @@ void whiteout_m3_M3PhysicsMeshEdge_set_faceB(whiteout_M3PhysicsMeshEdge* self, u
     reinterpret_cast<whiteout::m3::PhysicsMeshEdge*>(self)->faceB = value;
 }
 
+int32_t whiteout_m3_M3PhysicsMeshEdge_get_version(const whiteout_M3PhysicsMeshEdge* self) {
+    return static_cast<int32_t>(reinterpret_cast<const whiteout::m3::PhysicsMeshEdge*>(self)->getVersion());
+}
+
+void whiteout_m3_M3PhysicsMeshEdge_set_version(whiteout_M3PhysicsMeshEdge* self, int32_t value) {
+    reinterpret_cast<whiteout::m3::PhysicsMeshEdge*>(self)->forceVersion(value);
+}
+
 } // extern "C"
 
 // ── M3PhysicsShape ─────────────────────────────────────────────────
@@ -6288,6 +8073,14 @@ whiteout_M3PhysicsShape* whiteout_m3_M3PhysicsShape_new(void) {
 
 void whiteout_m3_M3PhysicsShape_delete(whiteout_M3PhysicsShape* self) {
     delete reinterpret_cast<whiteout::m3::PhysicsShape*>(self);
+}
+
+whiteout_Matrix44f* whiteout_m3_M3PhysicsShape_get_transform(whiteout_M3PhysicsShape* self) {
+    return reinterpret_cast<whiteout_Matrix44f*>(&reinterpret_cast<whiteout::m3::PhysicsShape*>(self)->transform);
+}
+
+void whiteout_m3_M3PhysicsShape_set_transform(whiteout_M3PhysicsShape* self, const whiteout_Matrix44f* value) {
+    reinterpret_cast<whiteout::m3::PhysicsShape*>(self)->transform = *reinterpret_cast<const whiteout::Matrix44f*>(value);
 }
 
 int32_t whiteout_m3_M3PhysicsShape_get_shapeType(const whiteout_M3PhysicsShape* self) {
@@ -6492,6 +8285,44 @@ void whiteout_m3_M3PhysicsShape_assign_meshVertexPositions(whiteout_M3PhysicsSha
     if (count) std::memcpy(__v.data(), data, count * sizeof(whiteout::Vector4f));
 }
 
+size_t whiteout_m3_M3PhysicsShape_get_meshFaceIndices16_count(const whiteout_M3PhysicsShape* self) {
+    return reinterpret_cast<const whiteout::m3::PhysicsShape*>(self)->meshFaceIndices16.size();
+}
+
+void whiteout_m3_M3PhysicsShape_resize_meshFaceIndices16(whiteout_M3PhysicsShape* self, size_t count) {
+    reinterpret_cast<whiteout::m3::PhysicsShape*>(self)->meshFaceIndices16.resize(count);
+}
+
+const uint16_t* whiteout_m3_M3PhysicsShape_get_meshFaceIndices16_data(const whiteout_M3PhysicsShape* self) {
+    const auto& __v = reinterpret_cast<const whiteout::m3::PhysicsShape*>(self)->meshFaceIndices16;
+    return __v.empty() ? nullptr : reinterpret_cast<const uint16_t*>(__v.data());
+}
+
+void whiteout_m3_M3PhysicsShape_assign_meshFaceIndices16(whiteout_M3PhysicsShape* self, const uint16_t* data, size_t count) {
+    auto& __v = reinterpret_cast<whiteout::m3::PhysicsShape*>(self)->meshFaceIndices16;
+    __v.resize(count);
+    if (count) std::memcpy(__v.data(), data, count * sizeof(std::array<unsigned short, 7>));
+}
+
+size_t whiteout_m3_M3PhysicsShape_get_meshFaceIndices32_count(const whiteout_M3PhysicsShape* self) {
+    return reinterpret_cast<const whiteout::m3::PhysicsShape*>(self)->meshFaceIndices32.size();
+}
+
+void whiteout_m3_M3PhysicsShape_resize_meshFaceIndices32(whiteout_M3PhysicsShape* self, size_t count) {
+    reinterpret_cast<whiteout::m3::PhysicsShape*>(self)->meshFaceIndices32.resize(count);
+}
+
+const uint32_t* whiteout_m3_M3PhysicsShape_get_meshFaceIndices32_data(const whiteout_M3PhysicsShape* self) {
+    const auto& __v = reinterpret_cast<const whiteout::m3::PhysicsShape*>(self)->meshFaceIndices32;
+    return __v.empty() ? nullptr : reinterpret_cast<const uint32_t*>(__v.data());
+}
+
+void whiteout_m3_M3PhysicsShape_assign_meshFaceIndices32(whiteout_M3PhysicsShape* self, const uint32_t* data, size_t count) {
+    auto& __v = reinterpret_cast<whiteout::m3::PhysicsShape*>(self)->meshFaceIndices32;
+    __v.resize(count);
+    if (count) std::memcpy(__v.data(), data, count * sizeof(std::array<unsigned int, 7>));
+}
+
 whiteout_Vector3f* whiteout_m3_M3PhysicsShape_get_meshBoundsCenter(whiteout_M3PhysicsShape* self) {
     return reinterpret_cast<whiteout_Vector3f*>(&reinterpret_cast<whiteout::m3::PhysicsShape*>(self)->meshBoundsCenter);
 }
@@ -6578,6 +8409,14 @@ float whiteout_m3_M3PhysicsShape_get_meshCollisionMargin(const whiteout_M3Physic
 
 void whiteout_m3_M3PhysicsShape_set_meshCollisionMargin(whiteout_M3PhysicsShape* self, float value) {
     reinterpret_cast<whiteout::m3::PhysicsShape*>(self)->meshCollisionMargin = value;
+}
+
+int32_t whiteout_m3_M3PhysicsShape_get_version(const whiteout_M3PhysicsShape* self) {
+    return static_cast<int32_t>(reinterpret_cast<const whiteout::m3::PhysicsShape*>(self)->getVersion());
+}
+
+void whiteout_m3_M3PhysicsShape_set_version(whiteout_M3PhysicsShape* self, int32_t value) {
+    reinterpret_cast<whiteout::m3::PhysicsShape*>(self)->forceVersion(value);
 }
 
 } // extern "C"
@@ -6726,6 +8565,14 @@ void whiteout_m3_M3RigidBody_set_priority(whiteout_M3RigidBody* self, uint32_t v
     reinterpret_cast<whiteout::m3::RigidBody*>(self)->priority = value;
 }
 
+int32_t whiteout_m3_M3RigidBody_get_version(const whiteout_M3RigidBody* self) {
+    return static_cast<int32_t>(reinterpret_cast<const whiteout::m3::RigidBody*>(self)->getVersion());
+}
+
+void whiteout_m3_M3RigidBody_set_version(whiteout_M3RigidBody* self, int32_t value) {
+    reinterpret_cast<whiteout::m3::RigidBody*>(self)->forceVersion(value);
+}
+
 } // extern "C"
 
 // ── M3PhysicsJoint ─────────────────────────────────────────────────
@@ -6762,6 +8609,22 @@ uint32_t whiteout_m3_M3PhysicsJoint_get_boneIndex2(const whiteout_M3PhysicsJoint
 
 void whiteout_m3_M3PhysicsJoint_set_boneIndex2(whiteout_M3PhysicsJoint* self, uint32_t value) {
     reinterpret_cast<whiteout::m3::PhysicsJoint*>(self)->boneIndex2 = value;
+}
+
+whiteout_Matrix44f* whiteout_m3_M3PhysicsJoint_get_matrixBody1(whiteout_M3PhysicsJoint* self) {
+    return reinterpret_cast<whiteout_Matrix44f*>(&reinterpret_cast<whiteout::m3::PhysicsJoint*>(self)->matrixBody1);
+}
+
+void whiteout_m3_M3PhysicsJoint_set_matrixBody1(whiteout_M3PhysicsJoint* self, const whiteout_Matrix44f* value) {
+    reinterpret_cast<whiteout::m3::PhysicsJoint*>(self)->matrixBody1 = *reinterpret_cast<const whiteout::Matrix44f*>(value);
+}
+
+whiteout_Matrix44f* whiteout_m3_M3PhysicsJoint_get_matrixBody2(whiteout_M3PhysicsJoint* self) {
+    return reinterpret_cast<whiteout_Matrix44f*>(&reinterpret_cast<whiteout::m3::PhysicsJoint*>(self)->matrixBody2);
+}
+
+void whiteout_m3_M3PhysicsJoint_set_matrixBody2(whiteout_M3PhysicsJoint* self, const whiteout_Matrix44f* value) {
+    reinterpret_cast<whiteout::m3::PhysicsJoint*>(self)->matrixBody2 = *reinterpret_cast<const whiteout::Matrix44f*>(value);
 }
 
 uint32_t whiteout_m3_M3PhysicsJoint_get_enableLimits(const whiteout_M3PhysicsJoint* self) {
@@ -6844,6 +8707,14 @@ void whiteout_m3_M3PhysicsJoint_set_enableShape(whiteout_M3PhysicsJoint* self, u
     reinterpret_cast<whiteout::m3::PhysicsJoint*>(self)->enableShape = value;
 }
 
+int32_t whiteout_m3_M3PhysicsJoint_get_version(const whiteout_M3PhysicsJoint* self) {
+    return static_cast<int32_t>(reinterpret_cast<const whiteout::m3::PhysicsJoint*>(self)->getVersion());
+}
+
+void whiteout_m3_M3PhysicsJoint_set_version(whiteout_M3PhysicsJoint* self, int32_t value) {
+    reinterpret_cast<whiteout::m3::PhysicsJoint*>(self)->forceVersion(value);
+}
+
 } // extern "C"
 
 // ── M3ClothCollider ─────────────────────────────────────────────────
@@ -6856,6 +8727,14 @@ whiteout_M3ClothCollider* whiteout_m3_M3ClothCollider_new(void) {
 
 void whiteout_m3_M3ClothCollider_delete(whiteout_M3ClothCollider* self) {
     delete reinterpret_cast<whiteout::m3::ClothCollider*>(self);
+}
+
+whiteout_Matrix44f* whiteout_m3_M3ClothCollider_get_transform(whiteout_M3ClothCollider* self) {
+    return reinterpret_cast<whiteout_Matrix44f*>(&reinterpret_cast<whiteout::m3::ClothCollider*>(self)->transform);
+}
+
+void whiteout_m3_M3ClothCollider_set_transform(whiteout_M3ClothCollider* self, const whiteout_Matrix44f* value) {
+    reinterpret_cast<whiteout::m3::ClothCollider*>(self)->transform = *reinterpret_cast<const whiteout::Matrix44f*>(value);
 }
 
 float whiteout_m3_M3ClothCollider_get_radius(const whiteout_M3ClothCollider* self) {
@@ -6880,6 +8759,14 @@ uint32_t whiteout_m3_M3ClothCollider_get_bone(const whiteout_M3ClothCollider* se
 
 void whiteout_m3_M3ClothCollider_set_bone(whiteout_M3ClothCollider* self, uint32_t value) {
     reinterpret_cast<whiteout::m3::ClothCollider*>(self)->bone = value;
+}
+
+int32_t whiteout_m3_M3ClothCollider_get_version(const whiteout_M3ClothCollider* self) {
+    return static_cast<int32_t>(reinterpret_cast<const whiteout::m3::ClothCollider*>(self)->getVersion());
+}
+
+void whiteout_m3_M3ClothCollider_set_version(whiteout_M3ClothCollider* self, int32_t value) {
+    reinterpret_cast<whiteout::m3::ClothCollider*>(self)->forceVersion(value);
 }
 
 } // extern "C"
@@ -6948,6 +8835,14 @@ void whiteout_m3_M3ClothProxy_assign_proxyWeights(whiteout_M3ClothProxy* self, c
     auto& __v = reinterpret_cast<whiteout::m3::ClothProxy*>(self)->proxyWeights;
     __v.resize(count);
     if (count) std::memcpy(__v.data(), data, count * sizeof(whiteout::u32));
+}
+
+int32_t whiteout_m3_M3ClothProxy_get_version(const whiteout_M3ClothProxy* self) {
+    return static_cast<int32_t>(reinterpret_cast<const whiteout::m3::ClothProxy*>(self)->getVersion());
+}
+
+void whiteout_m3_M3ClothProxy_set_version(whiteout_M3ClothProxy* self, int32_t value) {
+    reinterpret_cast<whiteout::m3::ClothProxy*>(self)->forceVersion(value);
 }
 
 } // extern "C"
@@ -7256,6 +9151,14 @@ void whiteout_m3_M3ClothPhysics_set_localWind(whiteout_M3ClothPhysics* self, con
     reinterpret_cast<whiteout::m3::ClothPhysics*>(self)->localWind = *reinterpret_cast<const whiteout::Vector3f*>(value);
 }
 
+int32_t whiteout_m3_M3ClothPhysics_get_version(const whiteout_M3ClothPhysics* self) {
+    return static_cast<int32_t>(reinterpret_cast<const whiteout::m3::ClothPhysics*>(self)->getVersion());
+}
+
+void whiteout_m3_M3ClothPhysics_set_version(whiteout_M3ClothPhysics* self, int32_t value) {
+    reinterpret_cast<whiteout::m3::ClothPhysics*>(self)->forceVersion(value);
+}
+
 } // extern "C"
 
 // ── M3Light ─────────────────────────────────────────────────
@@ -7380,6 +9283,14 @@ whiteout_M3AnimRefF32* whiteout_m3_M3Light_get_falloff(whiteout_M3Light* self) {
 
 void whiteout_m3_M3Light_set_falloff(whiteout_M3Light* self, const whiteout_M3AnimRefF32* value) {
     reinterpret_cast<whiteout::m3::Light*>(self)->falloff = *reinterpret_cast<const whiteout::m3::AnimRef<whiteout::f32>*>(value);
+}
+
+int32_t whiteout_m3_M3Light_get_version(const whiteout_M3Light* self) {
+    return static_cast<int32_t>(reinterpret_cast<const whiteout::m3::Light*>(self)->getVersion());
+}
+
+void whiteout_m3_M3Light_set_version(whiteout_M3Light* self, int32_t value) {
+    reinterpret_cast<whiteout::m3::Light*>(self)->forceVersion(value);
 }
 
 } // extern "C"
@@ -7525,6 +9436,14 @@ void whiteout_m3_M3Camera_set_bokehMaxCoCDiameter(whiteout_M3Camera* self, const
     reinterpret_cast<whiteout::m3::Camera*>(self)->bokehMaxCoCDiameter = *reinterpret_cast<const whiteout::m3::AnimRef<whiteout::f32>*>(value);
 }
 
+int32_t whiteout_m3_M3Camera_get_version(const whiteout_M3Camera* self) {
+    return static_cast<int32_t>(reinterpret_cast<const whiteout::m3::Camera*>(self)->getVersion());
+}
+
+void whiteout_m3_M3Camera_set_version(whiteout_M3Camera* self, int32_t value) {
+    reinterpret_cast<whiteout::m3::Camera*>(self)->forceVersion(value);
+}
+
 } // extern "C"
 
 // ── M3Model ─────────────────────────────────────────────────
@@ -7642,6 +9561,14 @@ uint32_t whiteout_m3_M3Model_get_skinBoneCount(const whiteout_M3Model* self) {
 
 void whiteout_m3_M3Model_set_skinBoneCount(whiteout_M3Model* self, uint32_t value) {
     reinterpret_cast<whiteout::m3::Model*>(self)->skinBoneCount = value;
+}
+
+whiteout_M3VertexBuffer* whiteout_m3_M3Model_get_vertices(whiteout_M3Model* self) {
+    return reinterpret_cast<whiteout_M3VertexBuffer*>(&reinterpret_cast<whiteout::m3::Model*>(self)->vertices);
+}
+
+void whiteout_m3_M3Model_set_vertices(whiteout_M3Model* self, const whiteout_M3VertexBuffer* value) {
+    reinterpret_cast<whiteout::m3::Model*>(self)->vertices = *reinterpret_cast<const whiteout::m3::VertexBuffer*>(value);
 }
 
 size_t whiteout_m3_M3Model_get_divisions_count(const whiteout_M3Model* self) {
@@ -8315,6 +10242,14 @@ void whiteout_m3_M3Model_assign_m3aAnimHashes(whiteout_M3Model* self, const uint
     if (count) std::memcpy(__v.data(), data, count * sizeof(whiteout::u32));
 }
 
+int32_t whiteout_m3_M3Model_get_version(const whiteout_M3Model* self) {
+    return static_cast<int32_t>(reinterpret_cast<const whiteout::m3::Model*>(self)->getVersion());
+}
+
+void whiteout_m3_M3Model_set_version(whiteout_M3Model* self, int32_t value) {
+    reinterpret_cast<whiteout::m3::Model*>(self)->forceVersion(value);
+}
+
 } // extern "C"
 
 // ── M3Parser ─────────────────────────────────────────────────
@@ -8343,6 +10278,10 @@ int32_t whiteout_m3_M3Parser_hasIssues(const whiteout_M3Parser* self) {
     return reinterpret_cast<const whiteout::m3::Parser*>(self)->hasIssues();
 }
 
+int32_t whiteout_m3_M3Parser_lastParseFailed(const whiteout_M3Parser* self) {
+    return reinterpret_cast<const whiteout::m3::Parser*>(self)->lastParseFailed();
+}
+
 size_t whiteout_m3_M3Parser_getIssues_count(const whiteout_M3Parser* self) {
     return reinterpret_cast<const whiteout::m3::Parser*>(self)->getIssues().size();
 }
@@ -8367,12 +10306,868 @@ void whiteout_m3_M3Writer_delete(whiteout_M3Writer* self) {
     delete reinterpret_cast<whiteout::m3::Writer*>(self);
 }
 
-void whiteout_m3_M3Writer_write(whiteout_M3Writer* self, const char* filePath, struct whiteout_M3Model* model) {
-    reinterpret_cast<whiteout::m3::Writer*>(self)->write(std::string(filePath ? filePath : ""), *reinterpret_cast<const whiteout::m3::Model*>(model));
+int32_t whiteout_m3_M3Writer_write(whiteout_M3Writer* self, const char* filePath, struct whiteout_M3Model* model) {
+    return reinterpret_cast<whiteout::m3::Writer*>(self)->write(std::string(filePath ? filePath : ""), *reinterpret_cast<const whiteout::m3::Model*>(model));
 }
 
 whiteout_Bytes whiteout_m3_M3Writer_write_model(whiteout_M3Writer* self, struct whiteout_M3Model* model) {
     return wrapBytes(reinterpret_cast<whiteout::m3::Writer*>(self)->write(*reinterpret_cast<const whiteout::m3::Model*>(model)));
+}
+
+} // extern "C"
+
+// ── M3AnimBlockM3Event ─────────────────────────────────────────────────
+
+extern "C" {
+
+whiteout_M3AnimBlockM3Event* whiteout_m3_M3AnimBlockM3Event_new(void) {
+    return reinterpret_cast<whiteout_M3AnimBlockM3Event*>(new whiteout::m3::AnimBlock<whiteout::m3::Event>());
+}
+
+void whiteout_m3_M3AnimBlockM3Event_delete(whiteout_M3AnimBlockM3Event* self) {
+    delete reinterpret_cast<whiteout::m3::AnimBlock<whiteout::m3::Event>*>(self);
+}
+
+size_t whiteout_m3_M3AnimBlockM3Event_get_timestamps_count(const whiteout_M3AnimBlockM3Event* self) {
+    return reinterpret_cast<const whiteout::m3::AnimBlock<whiteout::m3::Event>*>(self)->timestamps.size();
+}
+
+void whiteout_m3_M3AnimBlockM3Event_resize_timestamps(whiteout_M3AnimBlockM3Event* self, size_t count) {
+    reinterpret_cast<whiteout::m3::AnimBlock<whiteout::m3::Event>*>(self)->timestamps.resize(count);
+}
+
+const int32_t* whiteout_m3_M3AnimBlockM3Event_get_timestamps_data(const whiteout_M3AnimBlockM3Event* self) {
+    const auto& __v = reinterpret_cast<const whiteout::m3::AnimBlock<whiteout::m3::Event>*>(self)->timestamps;
+    return __v.empty() ? nullptr : reinterpret_cast<const int32_t*>(__v.data());
+}
+
+void whiteout_m3_M3AnimBlockM3Event_assign_timestamps(whiteout_M3AnimBlockM3Event* self, const int32_t* data, size_t count) {
+    auto& __v = reinterpret_cast<whiteout::m3::AnimBlock<whiteout::m3::Event>*>(self)->timestamps;
+    __v.resize(count);
+    if (count) std::memcpy(__v.data(), data, count * sizeof(i32));
+}
+
+uint32_t whiteout_m3_M3AnimBlockM3Event_get_flags(const whiteout_M3AnimBlockM3Event* self) {
+    return reinterpret_cast<const whiteout::m3::AnimBlock<whiteout::m3::Event>*>(self)->flags;
+}
+
+void whiteout_m3_M3AnimBlockM3Event_set_flags(whiteout_M3AnimBlockM3Event* self, uint32_t value) {
+    reinterpret_cast<whiteout::m3::AnimBlock<whiteout::m3::Event>*>(self)->flags = value;
+}
+
+uint32_t whiteout_m3_M3AnimBlockM3Event_get_endFrame(const whiteout_M3AnimBlockM3Event* self) {
+    return reinterpret_cast<const whiteout::m3::AnimBlock<whiteout::m3::Event>*>(self)->endFrame;
+}
+
+void whiteout_m3_M3AnimBlockM3Event_set_endFrame(whiteout_M3AnimBlockM3Event* self, uint32_t value) {
+    reinterpret_cast<whiteout::m3::AnimBlock<whiteout::m3::Event>*>(self)->endFrame = value;
+}
+
+size_t whiteout_m3_M3AnimBlockM3Event_get_keys_count(const whiteout_M3AnimBlockM3Event* self) {
+    return reinterpret_cast<const whiteout::m3::AnimBlock<whiteout::m3::Event>*>(self)->keys.size();
+}
+
+void whiteout_m3_M3AnimBlockM3Event_resize_keys(whiteout_M3AnimBlockM3Event* self, size_t count) {
+    reinterpret_cast<whiteout::m3::AnimBlock<whiteout::m3::Event>*>(self)->keys.resize(count);
+}
+
+whiteout_M3Event* whiteout_m3_M3AnimBlockM3Event_get_keys_at(whiteout_M3AnimBlockM3Event* self, size_t index) {
+    return reinterpret_cast<whiteout_M3Event*>(&reinterpret_cast<whiteout::m3::AnimBlock<whiteout::m3::Event>*>(self)->keys[index]);
+}
+
+} // extern "C"
+
+// ── M3AnimBlockVector2f ─────────────────────────────────────────────────
+
+extern "C" {
+
+whiteout_M3AnimBlockVector2f* whiteout_m3_M3AnimBlockVector2f_new(void) {
+    return reinterpret_cast<whiteout_M3AnimBlockVector2f*>(new whiteout::m3::AnimBlock<whiteout::Vector2f>());
+}
+
+void whiteout_m3_M3AnimBlockVector2f_delete(whiteout_M3AnimBlockVector2f* self) {
+    delete reinterpret_cast<whiteout::m3::AnimBlock<whiteout::Vector2f>*>(self);
+}
+
+size_t whiteout_m3_M3AnimBlockVector2f_get_timestamps_count(const whiteout_M3AnimBlockVector2f* self) {
+    return reinterpret_cast<const whiteout::m3::AnimBlock<whiteout::Vector2f>*>(self)->timestamps.size();
+}
+
+void whiteout_m3_M3AnimBlockVector2f_resize_timestamps(whiteout_M3AnimBlockVector2f* self, size_t count) {
+    reinterpret_cast<whiteout::m3::AnimBlock<whiteout::Vector2f>*>(self)->timestamps.resize(count);
+}
+
+const int32_t* whiteout_m3_M3AnimBlockVector2f_get_timestamps_data(const whiteout_M3AnimBlockVector2f* self) {
+    const auto& __v = reinterpret_cast<const whiteout::m3::AnimBlock<whiteout::Vector2f>*>(self)->timestamps;
+    return __v.empty() ? nullptr : reinterpret_cast<const int32_t*>(__v.data());
+}
+
+void whiteout_m3_M3AnimBlockVector2f_assign_timestamps(whiteout_M3AnimBlockVector2f* self, const int32_t* data, size_t count) {
+    auto& __v = reinterpret_cast<whiteout::m3::AnimBlock<whiteout::Vector2f>*>(self)->timestamps;
+    __v.resize(count);
+    if (count) std::memcpy(__v.data(), data, count * sizeof(i32));
+}
+
+uint32_t whiteout_m3_M3AnimBlockVector2f_get_flags(const whiteout_M3AnimBlockVector2f* self) {
+    return reinterpret_cast<const whiteout::m3::AnimBlock<whiteout::Vector2f>*>(self)->flags;
+}
+
+void whiteout_m3_M3AnimBlockVector2f_set_flags(whiteout_M3AnimBlockVector2f* self, uint32_t value) {
+    reinterpret_cast<whiteout::m3::AnimBlock<whiteout::Vector2f>*>(self)->flags = value;
+}
+
+uint32_t whiteout_m3_M3AnimBlockVector2f_get_endFrame(const whiteout_M3AnimBlockVector2f* self) {
+    return reinterpret_cast<const whiteout::m3::AnimBlock<whiteout::Vector2f>*>(self)->endFrame;
+}
+
+void whiteout_m3_M3AnimBlockVector2f_set_endFrame(whiteout_M3AnimBlockVector2f* self, uint32_t value) {
+    reinterpret_cast<whiteout::m3::AnimBlock<whiteout::Vector2f>*>(self)->endFrame = value;
+}
+
+size_t whiteout_m3_M3AnimBlockVector2f_get_keys_count(const whiteout_M3AnimBlockVector2f* self) {
+    return reinterpret_cast<const whiteout::m3::AnimBlock<whiteout::Vector2f>*>(self)->keys.size();
+}
+
+void whiteout_m3_M3AnimBlockVector2f_resize_keys(whiteout_M3AnimBlockVector2f* self, size_t count) {
+    reinterpret_cast<whiteout::m3::AnimBlock<whiteout::Vector2f>*>(self)->keys.resize(count);
+}
+
+const float* whiteout_m3_M3AnimBlockVector2f_get_keys_data(const whiteout_M3AnimBlockVector2f* self) {
+    const auto& __v = reinterpret_cast<const whiteout::m3::AnimBlock<whiteout::Vector2f>*>(self)->keys;
+    return __v.empty() ? nullptr : reinterpret_cast<const float*>(__v.data());
+}
+
+void whiteout_m3_M3AnimBlockVector2f_assign_keys(whiteout_M3AnimBlockVector2f* self, const float* data, size_t count) {
+    auto& __v = reinterpret_cast<whiteout::m3::AnimBlock<whiteout::Vector2f>*>(self)->keys;
+    __v.resize(count);
+    if (count) std::memcpy(__v.data(), data, count * sizeof(whiteout::Vector2f));
+}
+
+} // extern "C"
+
+// ── M3AnimBlockVector3f ─────────────────────────────────────────────────
+
+extern "C" {
+
+whiteout_M3AnimBlockVector3f* whiteout_m3_M3AnimBlockVector3f_new(void) {
+    return reinterpret_cast<whiteout_M3AnimBlockVector3f*>(new whiteout::m3::AnimBlock<whiteout::Vector3f>());
+}
+
+void whiteout_m3_M3AnimBlockVector3f_delete(whiteout_M3AnimBlockVector3f* self) {
+    delete reinterpret_cast<whiteout::m3::AnimBlock<whiteout::Vector3f>*>(self);
+}
+
+size_t whiteout_m3_M3AnimBlockVector3f_get_timestamps_count(const whiteout_M3AnimBlockVector3f* self) {
+    return reinterpret_cast<const whiteout::m3::AnimBlock<whiteout::Vector3f>*>(self)->timestamps.size();
+}
+
+void whiteout_m3_M3AnimBlockVector3f_resize_timestamps(whiteout_M3AnimBlockVector3f* self, size_t count) {
+    reinterpret_cast<whiteout::m3::AnimBlock<whiteout::Vector3f>*>(self)->timestamps.resize(count);
+}
+
+const int32_t* whiteout_m3_M3AnimBlockVector3f_get_timestamps_data(const whiteout_M3AnimBlockVector3f* self) {
+    const auto& __v = reinterpret_cast<const whiteout::m3::AnimBlock<whiteout::Vector3f>*>(self)->timestamps;
+    return __v.empty() ? nullptr : reinterpret_cast<const int32_t*>(__v.data());
+}
+
+void whiteout_m3_M3AnimBlockVector3f_assign_timestamps(whiteout_M3AnimBlockVector3f* self, const int32_t* data, size_t count) {
+    auto& __v = reinterpret_cast<whiteout::m3::AnimBlock<whiteout::Vector3f>*>(self)->timestamps;
+    __v.resize(count);
+    if (count) std::memcpy(__v.data(), data, count * sizeof(i32));
+}
+
+uint32_t whiteout_m3_M3AnimBlockVector3f_get_flags(const whiteout_M3AnimBlockVector3f* self) {
+    return reinterpret_cast<const whiteout::m3::AnimBlock<whiteout::Vector3f>*>(self)->flags;
+}
+
+void whiteout_m3_M3AnimBlockVector3f_set_flags(whiteout_M3AnimBlockVector3f* self, uint32_t value) {
+    reinterpret_cast<whiteout::m3::AnimBlock<whiteout::Vector3f>*>(self)->flags = value;
+}
+
+uint32_t whiteout_m3_M3AnimBlockVector3f_get_endFrame(const whiteout_M3AnimBlockVector3f* self) {
+    return reinterpret_cast<const whiteout::m3::AnimBlock<whiteout::Vector3f>*>(self)->endFrame;
+}
+
+void whiteout_m3_M3AnimBlockVector3f_set_endFrame(whiteout_M3AnimBlockVector3f* self, uint32_t value) {
+    reinterpret_cast<whiteout::m3::AnimBlock<whiteout::Vector3f>*>(self)->endFrame = value;
+}
+
+size_t whiteout_m3_M3AnimBlockVector3f_get_keys_count(const whiteout_M3AnimBlockVector3f* self) {
+    return reinterpret_cast<const whiteout::m3::AnimBlock<whiteout::Vector3f>*>(self)->keys.size();
+}
+
+void whiteout_m3_M3AnimBlockVector3f_resize_keys(whiteout_M3AnimBlockVector3f* self, size_t count) {
+    reinterpret_cast<whiteout::m3::AnimBlock<whiteout::Vector3f>*>(self)->keys.resize(count);
+}
+
+const float* whiteout_m3_M3AnimBlockVector3f_get_keys_data(const whiteout_M3AnimBlockVector3f* self) {
+    const auto& __v = reinterpret_cast<const whiteout::m3::AnimBlock<whiteout::Vector3f>*>(self)->keys;
+    return __v.empty() ? nullptr : reinterpret_cast<const float*>(__v.data());
+}
+
+void whiteout_m3_M3AnimBlockVector3f_assign_keys(whiteout_M3AnimBlockVector3f* self, const float* data, size_t count) {
+    auto& __v = reinterpret_cast<whiteout::m3::AnimBlock<whiteout::Vector3f>*>(self)->keys;
+    __v.resize(count);
+    if (count) std::memcpy(__v.data(), data, count * sizeof(whiteout::Vector3f));
+}
+
+} // extern "C"
+
+// ── M3AnimBlockQuaternion ─────────────────────────────────────────────────
+
+extern "C" {
+
+whiteout_M3AnimBlockQuaternion* whiteout_m3_M3AnimBlockQuaternion_new(void) {
+    return reinterpret_cast<whiteout_M3AnimBlockQuaternion*>(new whiteout::m3::AnimBlock<whiteout::Quaternion>());
+}
+
+void whiteout_m3_M3AnimBlockQuaternion_delete(whiteout_M3AnimBlockQuaternion* self) {
+    delete reinterpret_cast<whiteout::m3::AnimBlock<whiteout::Quaternion>*>(self);
+}
+
+size_t whiteout_m3_M3AnimBlockQuaternion_get_timestamps_count(const whiteout_M3AnimBlockQuaternion* self) {
+    return reinterpret_cast<const whiteout::m3::AnimBlock<whiteout::Quaternion>*>(self)->timestamps.size();
+}
+
+void whiteout_m3_M3AnimBlockQuaternion_resize_timestamps(whiteout_M3AnimBlockQuaternion* self, size_t count) {
+    reinterpret_cast<whiteout::m3::AnimBlock<whiteout::Quaternion>*>(self)->timestamps.resize(count);
+}
+
+const int32_t* whiteout_m3_M3AnimBlockQuaternion_get_timestamps_data(const whiteout_M3AnimBlockQuaternion* self) {
+    const auto& __v = reinterpret_cast<const whiteout::m3::AnimBlock<whiteout::Quaternion>*>(self)->timestamps;
+    return __v.empty() ? nullptr : reinterpret_cast<const int32_t*>(__v.data());
+}
+
+void whiteout_m3_M3AnimBlockQuaternion_assign_timestamps(whiteout_M3AnimBlockQuaternion* self, const int32_t* data, size_t count) {
+    auto& __v = reinterpret_cast<whiteout::m3::AnimBlock<whiteout::Quaternion>*>(self)->timestamps;
+    __v.resize(count);
+    if (count) std::memcpy(__v.data(), data, count * sizeof(i32));
+}
+
+uint32_t whiteout_m3_M3AnimBlockQuaternion_get_flags(const whiteout_M3AnimBlockQuaternion* self) {
+    return reinterpret_cast<const whiteout::m3::AnimBlock<whiteout::Quaternion>*>(self)->flags;
+}
+
+void whiteout_m3_M3AnimBlockQuaternion_set_flags(whiteout_M3AnimBlockQuaternion* self, uint32_t value) {
+    reinterpret_cast<whiteout::m3::AnimBlock<whiteout::Quaternion>*>(self)->flags = value;
+}
+
+uint32_t whiteout_m3_M3AnimBlockQuaternion_get_endFrame(const whiteout_M3AnimBlockQuaternion* self) {
+    return reinterpret_cast<const whiteout::m3::AnimBlock<whiteout::Quaternion>*>(self)->endFrame;
+}
+
+void whiteout_m3_M3AnimBlockQuaternion_set_endFrame(whiteout_M3AnimBlockQuaternion* self, uint32_t value) {
+    reinterpret_cast<whiteout::m3::AnimBlock<whiteout::Quaternion>*>(self)->endFrame = value;
+}
+
+size_t whiteout_m3_M3AnimBlockQuaternion_get_keys_count(const whiteout_M3AnimBlockQuaternion* self) {
+    return reinterpret_cast<const whiteout::m3::AnimBlock<whiteout::Quaternion>*>(self)->keys.size();
+}
+
+void whiteout_m3_M3AnimBlockQuaternion_resize_keys(whiteout_M3AnimBlockQuaternion* self, size_t count) {
+    reinterpret_cast<whiteout::m3::AnimBlock<whiteout::Quaternion>*>(self)->keys.resize(count);
+}
+
+const float* whiteout_m3_M3AnimBlockQuaternion_get_keys_data(const whiteout_M3AnimBlockQuaternion* self) {
+    const auto& __v = reinterpret_cast<const whiteout::m3::AnimBlock<whiteout::Quaternion>*>(self)->keys;
+    return __v.empty() ? nullptr : reinterpret_cast<const float*>(__v.data());
+}
+
+void whiteout_m3_M3AnimBlockQuaternion_assign_keys(whiteout_M3AnimBlockQuaternion* self, const float* data, size_t count) {
+    auto& __v = reinterpret_cast<whiteout::m3::AnimBlock<whiteout::Quaternion>*>(self)->keys;
+    __v.resize(count);
+    if (count) std::memcpy(__v.data(), data, count * sizeof(whiteout::Quaternion));
+}
+
+} // extern "C"
+
+// ── M3AnimBlockM3ColorBGRA ─────────────────────────────────────────────────
+
+extern "C" {
+
+whiteout_M3AnimBlockM3ColorBGRA* whiteout_m3_M3AnimBlockM3ColorBGRA_new(void) {
+    return reinterpret_cast<whiteout_M3AnimBlockM3ColorBGRA*>(new whiteout::m3::AnimBlock<whiteout::m3::ColorBGRA>());
+}
+
+void whiteout_m3_M3AnimBlockM3ColorBGRA_delete(whiteout_M3AnimBlockM3ColorBGRA* self) {
+    delete reinterpret_cast<whiteout::m3::AnimBlock<whiteout::m3::ColorBGRA>*>(self);
+}
+
+size_t whiteout_m3_M3AnimBlockM3ColorBGRA_get_timestamps_count(const whiteout_M3AnimBlockM3ColorBGRA* self) {
+    return reinterpret_cast<const whiteout::m3::AnimBlock<whiteout::m3::ColorBGRA>*>(self)->timestamps.size();
+}
+
+void whiteout_m3_M3AnimBlockM3ColorBGRA_resize_timestamps(whiteout_M3AnimBlockM3ColorBGRA* self, size_t count) {
+    reinterpret_cast<whiteout::m3::AnimBlock<whiteout::m3::ColorBGRA>*>(self)->timestamps.resize(count);
+}
+
+const int32_t* whiteout_m3_M3AnimBlockM3ColorBGRA_get_timestamps_data(const whiteout_M3AnimBlockM3ColorBGRA* self) {
+    const auto& __v = reinterpret_cast<const whiteout::m3::AnimBlock<whiteout::m3::ColorBGRA>*>(self)->timestamps;
+    return __v.empty() ? nullptr : reinterpret_cast<const int32_t*>(__v.data());
+}
+
+void whiteout_m3_M3AnimBlockM3ColorBGRA_assign_timestamps(whiteout_M3AnimBlockM3ColorBGRA* self, const int32_t* data, size_t count) {
+    auto& __v = reinterpret_cast<whiteout::m3::AnimBlock<whiteout::m3::ColorBGRA>*>(self)->timestamps;
+    __v.resize(count);
+    if (count) std::memcpy(__v.data(), data, count * sizeof(i32));
+}
+
+uint32_t whiteout_m3_M3AnimBlockM3ColorBGRA_get_flags(const whiteout_M3AnimBlockM3ColorBGRA* self) {
+    return reinterpret_cast<const whiteout::m3::AnimBlock<whiteout::m3::ColorBGRA>*>(self)->flags;
+}
+
+void whiteout_m3_M3AnimBlockM3ColorBGRA_set_flags(whiteout_M3AnimBlockM3ColorBGRA* self, uint32_t value) {
+    reinterpret_cast<whiteout::m3::AnimBlock<whiteout::m3::ColorBGRA>*>(self)->flags = value;
+}
+
+uint32_t whiteout_m3_M3AnimBlockM3ColorBGRA_get_endFrame(const whiteout_M3AnimBlockM3ColorBGRA* self) {
+    return reinterpret_cast<const whiteout::m3::AnimBlock<whiteout::m3::ColorBGRA>*>(self)->endFrame;
+}
+
+void whiteout_m3_M3AnimBlockM3ColorBGRA_set_endFrame(whiteout_M3AnimBlockM3ColorBGRA* self, uint32_t value) {
+    reinterpret_cast<whiteout::m3::AnimBlock<whiteout::m3::ColorBGRA>*>(self)->endFrame = value;
+}
+
+size_t whiteout_m3_M3AnimBlockM3ColorBGRA_get_keys_count(const whiteout_M3AnimBlockM3ColorBGRA* self) {
+    return reinterpret_cast<const whiteout::m3::AnimBlock<whiteout::m3::ColorBGRA>*>(self)->keys.size();
+}
+
+void whiteout_m3_M3AnimBlockM3ColorBGRA_resize_keys(whiteout_M3AnimBlockM3ColorBGRA* self, size_t count) {
+    reinterpret_cast<whiteout::m3::AnimBlock<whiteout::m3::ColorBGRA>*>(self)->keys.resize(count);
+}
+
+whiteout_M3ColorBGRA* whiteout_m3_M3AnimBlockM3ColorBGRA_get_keys_at(whiteout_M3AnimBlockM3ColorBGRA* self, size_t index) {
+    return reinterpret_cast<whiteout_M3ColorBGRA*>(&reinterpret_cast<whiteout::m3::AnimBlock<whiteout::m3::ColorBGRA>*>(self)->keys[index]);
+}
+
+} // extern "C"
+
+// ── M3AnimBlockF32 ─────────────────────────────────────────────────
+
+extern "C" {
+
+whiteout_M3AnimBlockF32* whiteout_m3_M3AnimBlockF32_new(void) {
+    return reinterpret_cast<whiteout_M3AnimBlockF32*>(new whiteout::m3::AnimBlock<whiteout::f32>());
+}
+
+void whiteout_m3_M3AnimBlockF32_delete(whiteout_M3AnimBlockF32* self) {
+    delete reinterpret_cast<whiteout::m3::AnimBlock<whiteout::f32>*>(self);
+}
+
+size_t whiteout_m3_M3AnimBlockF32_get_timestamps_count(const whiteout_M3AnimBlockF32* self) {
+    return reinterpret_cast<const whiteout::m3::AnimBlock<whiteout::f32>*>(self)->timestamps.size();
+}
+
+void whiteout_m3_M3AnimBlockF32_resize_timestamps(whiteout_M3AnimBlockF32* self, size_t count) {
+    reinterpret_cast<whiteout::m3::AnimBlock<whiteout::f32>*>(self)->timestamps.resize(count);
+}
+
+const int32_t* whiteout_m3_M3AnimBlockF32_get_timestamps_data(const whiteout_M3AnimBlockF32* self) {
+    const auto& __v = reinterpret_cast<const whiteout::m3::AnimBlock<whiteout::f32>*>(self)->timestamps;
+    return __v.empty() ? nullptr : reinterpret_cast<const int32_t*>(__v.data());
+}
+
+void whiteout_m3_M3AnimBlockF32_assign_timestamps(whiteout_M3AnimBlockF32* self, const int32_t* data, size_t count) {
+    auto& __v = reinterpret_cast<whiteout::m3::AnimBlock<whiteout::f32>*>(self)->timestamps;
+    __v.resize(count);
+    if (count) std::memcpy(__v.data(), data, count * sizeof(i32));
+}
+
+uint32_t whiteout_m3_M3AnimBlockF32_get_flags(const whiteout_M3AnimBlockF32* self) {
+    return reinterpret_cast<const whiteout::m3::AnimBlock<whiteout::f32>*>(self)->flags;
+}
+
+void whiteout_m3_M3AnimBlockF32_set_flags(whiteout_M3AnimBlockF32* self, uint32_t value) {
+    reinterpret_cast<whiteout::m3::AnimBlock<whiteout::f32>*>(self)->flags = value;
+}
+
+uint32_t whiteout_m3_M3AnimBlockF32_get_endFrame(const whiteout_M3AnimBlockF32* self) {
+    return reinterpret_cast<const whiteout::m3::AnimBlock<whiteout::f32>*>(self)->endFrame;
+}
+
+void whiteout_m3_M3AnimBlockF32_set_endFrame(whiteout_M3AnimBlockF32* self, uint32_t value) {
+    reinterpret_cast<whiteout::m3::AnimBlock<whiteout::f32>*>(self)->endFrame = value;
+}
+
+size_t whiteout_m3_M3AnimBlockF32_get_keys_count(const whiteout_M3AnimBlockF32* self) {
+    return reinterpret_cast<const whiteout::m3::AnimBlock<whiteout::f32>*>(self)->keys.size();
+}
+
+void whiteout_m3_M3AnimBlockF32_resize_keys(whiteout_M3AnimBlockF32* self, size_t count) {
+    reinterpret_cast<whiteout::m3::AnimBlock<whiteout::f32>*>(self)->keys.resize(count);
+}
+
+const float* whiteout_m3_M3AnimBlockF32_get_keys_data(const whiteout_M3AnimBlockF32* self) {
+    const auto& __v = reinterpret_cast<const whiteout::m3::AnimBlock<whiteout::f32>*>(self)->keys;
+    return __v.empty() ? nullptr : reinterpret_cast<const float*>(__v.data());
+}
+
+void whiteout_m3_M3AnimBlockF32_assign_keys(whiteout_M3AnimBlockF32* self, const float* data, size_t count) {
+    auto& __v = reinterpret_cast<whiteout::m3::AnimBlock<whiteout::f32>*>(self)->keys;
+    __v.resize(count);
+    if (count) std::memcpy(__v.data(), data, count * sizeof(whiteout::f32));
+}
+
+} // extern "C"
+
+// ── M3AnimBlockU8 ─────────────────────────────────────────────────
+
+extern "C" {
+
+whiteout_M3AnimBlockU8* whiteout_m3_M3AnimBlockU8_new(void) {
+    return reinterpret_cast<whiteout_M3AnimBlockU8*>(new whiteout::m3::AnimBlock<whiteout::u8>());
+}
+
+void whiteout_m3_M3AnimBlockU8_delete(whiteout_M3AnimBlockU8* self) {
+    delete reinterpret_cast<whiteout::m3::AnimBlock<whiteout::u8>*>(self);
+}
+
+size_t whiteout_m3_M3AnimBlockU8_get_timestamps_count(const whiteout_M3AnimBlockU8* self) {
+    return reinterpret_cast<const whiteout::m3::AnimBlock<whiteout::u8>*>(self)->timestamps.size();
+}
+
+void whiteout_m3_M3AnimBlockU8_resize_timestamps(whiteout_M3AnimBlockU8* self, size_t count) {
+    reinterpret_cast<whiteout::m3::AnimBlock<whiteout::u8>*>(self)->timestamps.resize(count);
+}
+
+const int32_t* whiteout_m3_M3AnimBlockU8_get_timestamps_data(const whiteout_M3AnimBlockU8* self) {
+    const auto& __v = reinterpret_cast<const whiteout::m3::AnimBlock<whiteout::u8>*>(self)->timestamps;
+    return __v.empty() ? nullptr : reinterpret_cast<const int32_t*>(__v.data());
+}
+
+void whiteout_m3_M3AnimBlockU8_assign_timestamps(whiteout_M3AnimBlockU8* self, const int32_t* data, size_t count) {
+    auto& __v = reinterpret_cast<whiteout::m3::AnimBlock<whiteout::u8>*>(self)->timestamps;
+    __v.resize(count);
+    if (count) std::memcpy(__v.data(), data, count * sizeof(i32));
+}
+
+uint32_t whiteout_m3_M3AnimBlockU8_get_flags(const whiteout_M3AnimBlockU8* self) {
+    return reinterpret_cast<const whiteout::m3::AnimBlock<whiteout::u8>*>(self)->flags;
+}
+
+void whiteout_m3_M3AnimBlockU8_set_flags(whiteout_M3AnimBlockU8* self, uint32_t value) {
+    reinterpret_cast<whiteout::m3::AnimBlock<whiteout::u8>*>(self)->flags = value;
+}
+
+uint32_t whiteout_m3_M3AnimBlockU8_get_endFrame(const whiteout_M3AnimBlockU8* self) {
+    return reinterpret_cast<const whiteout::m3::AnimBlock<whiteout::u8>*>(self)->endFrame;
+}
+
+void whiteout_m3_M3AnimBlockU8_set_endFrame(whiteout_M3AnimBlockU8* self, uint32_t value) {
+    reinterpret_cast<whiteout::m3::AnimBlock<whiteout::u8>*>(self)->endFrame = value;
+}
+
+size_t whiteout_m3_M3AnimBlockU8_get_keys_count(const whiteout_M3AnimBlockU8* self) {
+    return reinterpret_cast<const whiteout::m3::AnimBlock<whiteout::u8>*>(self)->keys.size();
+}
+
+void whiteout_m3_M3AnimBlockU8_resize_keys(whiteout_M3AnimBlockU8* self, size_t count) {
+    reinterpret_cast<whiteout::m3::AnimBlock<whiteout::u8>*>(self)->keys.resize(count);
+}
+
+const uint8_t* whiteout_m3_M3AnimBlockU8_get_keys_data(const whiteout_M3AnimBlockU8* self) {
+    const auto& __v = reinterpret_cast<const whiteout::m3::AnimBlock<whiteout::u8>*>(self)->keys;
+    return __v.empty() ? nullptr : reinterpret_cast<const uint8_t*>(__v.data());
+}
+
+void whiteout_m3_M3AnimBlockU8_assign_keys(whiteout_M3AnimBlockU8* self, const uint8_t* data, size_t count) {
+    auto& __v = reinterpret_cast<whiteout::m3::AnimBlock<whiteout::u8>*>(self)->keys;
+    __v.resize(count);
+    if (count) std::memcpy(__v.data(), data, count * sizeof(whiteout::u8));
+}
+
+} // extern "C"
+
+// ── M3AnimBlockI16 ─────────────────────────────────────────────────
+
+extern "C" {
+
+whiteout_M3AnimBlockI16* whiteout_m3_M3AnimBlockI16_new(void) {
+    return reinterpret_cast<whiteout_M3AnimBlockI16*>(new whiteout::m3::AnimBlock<whiteout::i16>());
+}
+
+void whiteout_m3_M3AnimBlockI16_delete(whiteout_M3AnimBlockI16* self) {
+    delete reinterpret_cast<whiteout::m3::AnimBlock<whiteout::i16>*>(self);
+}
+
+size_t whiteout_m3_M3AnimBlockI16_get_timestamps_count(const whiteout_M3AnimBlockI16* self) {
+    return reinterpret_cast<const whiteout::m3::AnimBlock<whiteout::i16>*>(self)->timestamps.size();
+}
+
+void whiteout_m3_M3AnimBlockI16_resize_timestamps(whiteout_M3AnimBlockI16* self, size_t count) {
+    reinterpret_cast<whiteout::m3::AnimBlock<whiteout::i16>*>(self)->timestamps.resize(count);
+}
+
+const int32_t* whiteout_m3_M3AnimBlockI16_get_timestamps_data(const whiteout_M3AnimBlockI16* self) {
+    const auto& __v = reinterpret_cast<const whiteout::m3::AnimBlock<whiteout::i16>*>(self)->timestamps;
+    return __v.empty() ? nullptr : reinterpret_cast<const int32_t*>(__v.data());
+}
+
+void whiteout_m3_M3AnimBlockI16_assign_timestamps(whiteout_M3AnimBlockI16* self, const int32_t* data, size_t count) {
+    auto& __v = reinterpret_cast<whiteout::m3::AnimBlock<whiteout::i16>*>(self)->timestamps;
+    __v.resize(count);
+    if (count) std::memcpy(__v.data(), data, count * sizeof(i32));
+}
+
+uint32_t whiteout_m3_M3AnimBlockI16_get_flags(const whiteout_M3AnimBlockI16* self) {
+    return reinterpret_cast<const whiteout::m3::AnimBlock<whiteout::i16>*>(self)->flags;
+}
+
+void whiteout_m3_M3AnimBlockI16_set_flags(whiteout_M3AnimBlockI16* self, uint32_t value) {
+    reinterpret_cast<whiteout::m3::AnimBlock<whiteout::i16>*>(self)->flags = value;
+}
+
+uint32_t whiteout_m3_M3AnimBlockI16_get_endFrame(const whiteout_M3AnimBlockI16* self) {
+    return reinterpret_cast<const whiteout::m3::AnimBlock<whiteout::i16>*>(self)->endFrame;
+}
+
+void whiteout_m3_M3AnimBlockI16_set_endFrame(whiteout_M3AnimBlockI16* self, uint32_t value) {
+    reinterpret_cast<whiteout::m3::AnimBlock<whiteout::i16>*>(self)->endFrame = value;
+}
+
+size_t whiteout_m3_M3AnimBlockI16_get_keys_count(const whiteout_M3AnimBlockI16* self) {
+    return reinterpret_cast<const whiteout::m3::AnimBlock<whiteout::i16>*>(self)->keys.size();
+}
+
+void whiteout_m3_M3AnimBlockI16_resize_keys(whiteout_M3AnimBlockI16* self, size_t count) {
+    reinterpret_cast<whiteout::m3::AnimBlock<whiteout::i16>*>(self)->keys.resize(count);
+}
+
+const int16_t* whiteout_m3_M3AnimBlockI16_get_keys_data(const whiteout_M3AnimBlockI16* self) {
+    const auto& __v = reinterpret_cast<const whiteout::m3::AnimBlock<whiteout::i16>*>(self)->keys;
+    return __v.empty() ? nullptr : reinterpret_cast<const int16_t*>(__v.data());
+}
+
+void whiteout_m3_M3AnimBlockI16_assign_keys(whiteout_M3AnimBlockI16* self, const int16_t* data, size_t count) {
+    auto& __v = reinterpret_cast<whiteout::m3::AnimBlock<whiteout::i16>*>(self)->keys;
+    __v.resize(count);
+    if (count) std::memcpy(__v.data(), data, count * sizeof(whiteout::i16));
+}
+
+} // extern "C"
+
+// ── M3AnimBlockU16 ─────────────────────────────────────────────────
+
+extern "C" {
+
+whiteout_M3AnimBlockU16* whiteout_m3_M3AnimBlockU16_new(void) {
+    return reinterpret_cast<whiteout_M3AnimBlockU16*>(new whiteout::m3::AnimBlock<whiteout::u16>());
+}
+
+void whiteout_m3_M3AnimBlockU16_delete(whiteout_M3AnimBlockU16* self) {
+    delete reinterpret_cast<whiteout::m3::AnimBlock<whiteout::u16>*>(self);
+}
+
+size_t whiteout_m3_M3AnimBlockU16_get_timestamps_count(const whiteout_M3AnimBlockU16* self) {
+    return reinterpret_cast<const whiteout::m3::AnimBlock<whiteout::u16>*>(self)->timestamps.size();
+}
+
+void whiteout_m3_M3AnimBlockU16_resize_timestamps(whiteout_M3AnimBlockU16* self, size_t count) {
+    reinterpret_cast<whiteout::m3::AnimBlock<whiteout::u16>*>(self)->timestamps.resize(count);
+}
+
+const int32_t* whiteout_m3_M3AnimBlockU16_get_timestamps_data(const whiteout_M3AnimBlockU16* self) {
+    const auto& __v = reinterpret_cast<const whiteout::m3::AnimBlock<whiteout::u16>*>(self)->timestamps;
+    return __v.empty() ? nullptr : reinterpret_cast<const int32_t*>(__v.data());
+}
+
+void whiteout_m3_M3AnimBlockU16_assign_timestamps(whiteout_M3AnimBlockU16* self, const int32_t* data, size_t count) {
+    auto& __v = reinterpret_cast<whiteout::m3::AnimBlock<whiteout::u16>*>(self)->timestamps;
+    __v.resize(count);
+    if (count) std::memcpy(__v.data(), data, count * sizeof(i32));
+}
+
+uint32_t whiteout_m3_M3AnimBlockU16_get_flags(const whiteout_M3AnimBlockU16* self) {
+    return reinterpret_cast<const whiteout::m3::AnimBlock<whiteout::u16>*>(self)->flags;
+}
+
+void whiteout_m3_M3AnimBlockU16_set_flags(whiteout_M3AnimBlockU16* self, uint32_t value) {
+    reinterpret_cast<whiteout::m3::AnimBlock<whiteout::u16>*>(self)->flags = value;
+}
+
+uint32_t whiteout_m3_M3AnimBlockU16_get_endFrame(const whiteout_M3AnimBlockU16* self) {
+    return reinterpret_cast<const whiteout::m3::AnimBlock<whiteout::u16>*>(self)->endFrame;
+}
+
+void whiteout_m3_M3AnimBlockU16_set_endFrame(whiteout_M3AnimBlockU16* self, uint32_t value) {
+    reinterpret_cast<whiteout::m3::AnimBlock<whiteout::u16>*>(self)->endFrame = value;
+}
+
+size_t whiteout_m3_M3AnimBlockU16_get_keys_count(const whiteout_M3AnimBlockU16* self) {
+    return reinterpret_cast<const whiteout::m3::AnimBlock<whiteout::u16>*>(self)->keys.size();
+}
+
+void whiteout_m3_M3AnimBlockU16_resize_keys(whiteout_M3AnimBlockU16* self, size_t count) {
+    reinterpret_cast<whiteout::m3::AnimBlock<whiteout::u16>*>(self)->keys.resize(count);
+}
+
+const uint16_t* whiteout_m3_M3AnimBlockU16_get_keys_data(const whiteout_M3AnimBlockU16* self) {
+    const auto& __v = reinterpret_cast<const whiteout::m3::AnimBlock<whiteout::u16>*>(self)->keys;
+    return __v.empty() ? nullptr : reinterpret_cast<const uint16_t*>(__v.data());
+}
+
+void whiteout_m3_M3AnimBlockU16_assign_keys(whiteout_M3AnimBlockU16* self, const uint16_t* data, size_t count) {
+    auto& __v = reinterpret_cast<whiteout::m3::AnimBlock<whiteout::u16>*>(self)->keys;
+    __v.resize(count);
+    if (count) std::memcpy(__v.data(), data, count * sizeof(whiteout::u16));
+}
+
+} // extern "C"
+
+// ── M3AnimBlockI32 ─────────────────────────────────────────────────
+
+extern "C" {
+
+whiteout_M3AnimBlockI32* whiteout_m3_M3AnimBlockI32_new(void) {
+    return reinterpret_cast<whiteout_M3AnimBlockI32*>(new whiteout::m3::AnimBlock<whiteout::i32>());
+}
+
+void whiteout_m3_M3AnimBlockI32_delete(whiteout_M3AnimBlockI32* self) {
+    delete reinterpret_cast<whiteout::m3::AnimBlock<whiteout::i32>*>(self);
+}
+
+size_t whiteout_m3_M3AnimBlockI32_get_timestamps_count(const whiteout_M3AnimBlockI32* self) {
+    return reinterpret_cast<const whiteout::m3::AnimBlock<whiteout::i32>*>(self)->timestamps.size();
+}
+
+void whiteout_m3_M3AnimBlockI32_resize_timestamps(whiteout_M3AnimBlockI32* self, size_t count) {
+    reinterpret_cast<whiteout::m3::AnimBlock<whiteout::i32>*>(self)->timestamps.resize(count);
+}
+
+const int32_t* whiteout_m3_M3AnimBlockI32_get_timestamps_data(const whiteout_M3AnimBlockI32* self) {
+    const auto& __v = reinterpret_cast<const whiteout::m3::AnimBlock<whiteout::i32>*>(self)->timestamps;
+    return __v.empty() ? nullptr : reinterpret_cast<const int32_t*>(__v.data());
+}
+
+void whiteout_m3_M3AnimBlockI32_assign_timestamps(whiteout_M3AnimBlockI32* self, const int32_t* data, size_t count) {
+    auto& __v = reinterpret_cast<whiteout::m3::AnimBlock<whiteout::i32>*>(self)->timestamps;
+    __v.resize(count);
+    if (count) std::memcpy(__v.data(), data, count * sizeof(i32));
+}
+
+uint32_t whiteout_m3_M3AnimBlockI32_get_flags(const whiteout_M3AnimBlockI32* self) {
+    return reinterpret_cast<const whiteout::m3::AnimBlock<whiteout::i32>*>(self)->flags;
+}
+
+void whiteout_m3_M3AnimBlockI32_set_flags(whiteout_M3AnimBlockI32* self, uint32_t value) {
+    reinterpret_cast<whiteout::m3::AnimBlock<whiteout::i32>*>(self)->flags = value;
+}
+
+uint32_t whiteout_m3_M3AnimBlockI32_get_endFrame(const whiteout_M3AnimBlockI32* self) {
+    return reinterpret_cast<const whiteout::m3::AnimBlock<whiteout::i32>*>(self)->endFrame;
+}
+
+void whiteout_m3_M3AnimBlockI32_set_endFrame(whiteout_M3AnimBlockI32* self, uint32_t value) {
+    reinterpret_cast<whiteout::m3::AnimBlock<whiteout::i32>*>(self)->endFrame = value;
+}
+
+size_t whiteout_m3_M3AnimBlockI32_get_keys_count(const whiteout_M3AnimBlockI32* self) {
+    return reinterpret_cast<const whiteout::m3::AnimBlock<whiteout::i32>*>(self)->keys.size();
+}
+
+void whiteout_m3_M3AnimBlockI32_resize_keys(whiteout_M3AnimBlockI32* self, size_t count) {
+    reinterpret_cast<whiteout::m3::AnimBlock<whiteout::i32>*>(self)->keys.resize(count);
+}
+
+const int32_t* whiteout_m3_M3AnimBlockI32_get_keys_data(const whiteout_M3AnimBlockI32* self) {
+    const auto& __v = reinterpret_cast<const whiteout::m3::AnimBlock<whiteout::i32>*>(self)->keys;
+    return __v.empty() ? nullptr : reinterpret_cast<const int32_t*>(__v.data());
+}
+
+void whiteout_m3_M3AnimBlockI32_assign_keys(whiteout_M3AnimBlockI32* self, const int32_t* data, size_t count) {
+    auto& __v = reinterpret_cast<whiteout::m3::AnimBlock<whiteout::i32>*>(self)->keys;
+    __v.resize(count);
+    if (count) std::memcpy(__v.data(), data, count * sizeof(whiteout::i32));
+}
+
+} // extern "C"
+
+// ── M3AnimBlockU32 ─────────────────────────────────────────────────
+
+extern "C" {
+
+whiteout_M3AnimBlockU32* whiteout_m3_M3AnimBlockU32_new(void) {
+    return reinterpret_cast<whiteout_M3AnimBlockU32*>(new whiteout::m3::AnimBlock<whiteout::u32>());
+}
+
+void whiteout_m3_M3AnimBlockU32_delete(whiteout_M3AnimBlockU32* self) {
+    delete reinterpret_cast<whiteout::m3::AnimBlock<whiteout::u32>*>(self);
+}
+
+size_t whiteout_m3_M3AnimBlockU32_get_timestamps_count(const whiteout_M3AnimBlockU32* self) {
+    return reinterpret_cast<const whiteout::m3::AnimBlock<whiteout::u32>*>(self)->timestamps.size();
+}
+
+void whiteout_m3_M3AnimBlockU32_resize_timestamps(whiteout_M3AnimBlockU32* self, size_t count) {
+    reinterpret_cast<whiteout::m3::AnimBlock<whiteout::u32>*>(self)->timestamps.resize(count);
+}
+
+const int32_t* whiteout_m3_M3AnimBlockU32_get_timestamps_data(const whiteout_M3AnimBlockU32* self) {
+    const auto& __v = reinterpret_cast<const whiteout::m3::AnimBlock<whiteout::u32>*>(self)->timestamps;
+    return __v.empty() ? nullptr : reinterpret_cast<const int32_t*>(__v.data());
+}
+
+void whiteout_m3_M3AnimBlockU32_assign_timestamps(whiteout_M3AnimBlockU32* self, const int32_t* data, size_t count) {
+    auto& __v = reinterpret_cast<whiteout::m3::AnimBlock<whiteout::u32>*>(self)->timestamps;
+    __v.resize(count);
+    if (count) std::memcpy(__v.data(), data, count * sizeof(i32));
+}
+
+uint32_t whiteout_m3_M3AnimBlockU32_get_flags(const whiteout_M3AnimBlockU32* self) {
+    return reinterpret_cast<const whiteout::m3::AnimBlock<whiteout::u32>*>(self)->flags;
+}
+
+void whiteout_m3_M3AnimBlockU32_set_flags(whiteout_M3AnimBlockU32* self, uint32_t value) {
+    reinterpret_cast<whiteout::m3::AnimBlock<whiteout::u32>*>(self)->flags = value;
+}
+
+uint32_t whiteout_m3_M3AnimBlockU32_get_endFrame(const whiteout_M3AnimBlockU32* self) {
+    return reinterpret_cast<const whiteout::m3::AnimBlock<whiteout::u32>*>(self)->endFrame;
+}
+
+void whiteout_m3_M3AnimBlockU32_set_endFrame(whiteout_M3AnimBlockU32* self, uint32_t value) {
+    reinterpret_cast<whiteout::m3::AnimBlock<whiteout::u32>*>(self)->endFrame = value;
+}
+
+size_t whiteout_m3_M3AnimBlockU32_get_keys_count(const whiteout_M3AnimBlockU32* self) {
+    return reinterpret_cast<const whiteout::m3::AnimBlock<whiteout::u32>*>(self)->keys.size();
+}
+
+void whiteout_m3_M3AnimBlockU32_resize_keys(whiteout_M3AnimBlockU32* self, size_t count) {
+    reinterpret_cast<whiteout::m3::AnimBlock<whiteout::u32>*>(self)->keys.resize(count);
+}
+
+const uint32_t* whiteout_m3_M3AnimBlockU32_get_keys_data(const whiteout_M3AnimBlockU32* self) {
+    const auto& __v = reinterpret_cast<const whiteout::m3::AnimBlock<whiteout::u32>*>(self)->keys;
+    return __v.empty() ? nullptr : reinterpret_cast<const uint32_t*>(__v.data());
+}
+
+void whiteout_m3_M3AnimBlockU32_assign_keys(whiteout_M3AnimBlockU32* self, const uint32_t* data, size_t count) {
+    auto& __v = reinterpret_cast<whiteout::m3::AnimBlock<whiteout::u32>*>(self)->keys;
+    __v.resize(count);
+    if (count) std::memcpy(__v.data(), data, count * sizeof(whiteout::u32));
+}
+
+} // extern "C"
+
+// ── M3AnimBlockM3Flag ─────────────────────────────────────────────────
+
+extern "C" {
+
+whiteout_M3AnimBlockM3Flag* whiteout_m3_M3AnimBlockM3Flag_new(void) {
+    return reinterpret_cast<whiteout_M3AnimBlockM3Flag*>(new whiteout::m3::AnimBlock<whiteout::m3::Flag>());
+}
+
+void whiteout_m3_M3AnimBlockM3Flag_delete(whiteout_M3AnimBlockM3Flag* self) {
+    delete reinterpret_cast<whiteout::m3::AnimBlock<whiteout::m3::Flag>*>(self);
+}
+
+size_t whiteout_m3_M3AnimBlockM3Flag_get_timestamps_count(const whiteout_M3AnimBlockM3Flag* self) {
+    return reinterpret_cast<const whiteout::m3::AnimBlock<whiteout::m3::Flag>*>(self)->timestamps.size();
+}
+
+void whiteout_m3_M3AnimBlockM3Flag_resize_timestamps(whiteout_M3AnimBlockM3Flag* self, size_t count) {
+    reinterpret_cast<whiteout::m3::AnimBlock<whiteout::m3::Flag>*>(self)->timestamps.resize(count);
+}
+
+const int32_t* whiteout_m3_M3AnimBlockM3Flag_get_timestamps_data(const whiteout_M3AnimBlockM3Flag* self) {
+    const auto& __v = reinterpret_cast<const whiteout::m3::AnimBlock<whiteout::m3::Flag>*>(self)->timestamps;
+    return __v.empty() ? nullptr : reinterpret_cast<const int32_t*>(__v.data());
+}
+
+void whiteout_m3_M3AnimBlockM3Flag_assign_timestamps(whiteout_M3AnimBlockM3Flag* self, const int32_t* data, size_t count) {
+    auto& __v = reinterpret_cast<whiteout::m3::AnimBlock<whiteout::m3::Flag>*>(self)->timestamps;
+    __v.resize(count);
+    if (count) std::memcpy(__v.data(), data, count * sizeof(i32));
+}
+
+uint32_t whiteout_m3_M3AnimBlockM3Flag_get_flags(const whiteout_M3AnimBlockM3Flag* self) {
+    return reinterpret_cast<const whiteout::m3::AnimBlock<whiteout::m3::Flag>*>(self)->flags;
+}
+
+void whiteout_m3_M3AnimBlockM3Flag_set_flags(whiteout_M3AnimBlockM3Flag* self, uint32_t value) {
+    reinterpret_cast<whiteout::m3::AnimBlock<whiteout::m3::Flag>*>(self)->flags = value;
+}
+
+uint32_t whiteout_m3_M3AnimBlockM3Flag_get_endFrame(const whiteout_M3AnimBlockM3Flag* self) {
+    return reinterpret_cast<const whiteout::m3::AnimBlock<whiteout::m3::Flag>*>(self)->endFrame;
+}
+
+void whiteout_m3_M3AnimBlockM3Flag_set_endFrame(whiteout_M3AnimBlockM3Flag* self, uint32_t value) {
+    reinterpret_cast<whiteout::m3::AnimBlock<whiteout::m3::Flag>*>(self)->endFrame = value;
+}
+
+size_t whiteout_m3_M3AnimBlockM3Flag_get_keys_count(const whiteout_M3AnimBlockM3Flag* self) {
+    return reinterpret_cast<const whiteout::m3::AnimBlock<whiteout::m3::Flag>*>(self)->keys.size();
+}
+
+void whiteout_m3_M3AnimBlockM3Flag_resize_keys(whiteout_M3AnimBlockM3Flag* self, size_t count) {
+    reinterpret_cast<whiteout::m3::AnimBlock<whiteout::m3::Flag>*>(self)->keys.resize(count);
+}
+
+whiteout_M3Flag* whiteout_m3_M3AnimBlockM3Flag_get_keys_at(whiteout_M3AnimBlockM3Flag* self, size_t index) {
+    return reinterpret_cast<whiteout_M3Flag*>(&reinterpret_cast<whiteout::m3::AnimBlock<whiteout::m3::Flag>*>(self)->keys[index]);
+}
+
+} // extern "C"
+
+// ── M3AnimBlockM3Extent ─────────────────────────────────────────────────
+
+extern "C" {
+
+whiteout_M3AnimBlockM3Extent* whiteout_m3_M3AnimBlockM3Extent_new(void) {
+    return reinterpret_cast<whiteout_M3AnimBlockM3Extent*>(new whiteout::m3::AnimBlock<whiteout::m3::Extent>());
+}
+
+void whiteout_m3_M3AnimBlockM3Extent_delete(whiteout_M3AnimBlockM3Extent* self) {
+    delete reinterpret_cast<whiteout::m3::AnimBlock<whiteout::m3::Extent>*>(self);
+}
+
+size_t whiteout_m3_M3AnimBlockM3Extent_get_timestamps_count(const whiteout_M3AnimBlockM3Extent* self) {
+    return reinterpret_cast<const whiteout::m3::AnimBlock<whiteout::m3::Extent>*>(self)->timestamps.size();
+}
+
+void whiteout_m3_M3AnimBlockM3Extent_resize_timestamps(whiteout_M3AnimBlockM3Extent* self, size_t count) {
+    reinterpret_cast<whiteout::m3::AnimBlock<whiteout::m3::Extent>*>(self)->timestamps.resize(count);
+}
+
+const int32_t* whiteout_m3_M3AnimBlockM3Extent_get_timestamps_data(const whiteout_M3AnimBlockM3Extent* self) {
+    const auto& __v = reinterpret_cast<const whiteout::m3::AnimBlock<whiteout::m3::Extent>*>(self)->timestamps;
+    return __v.empty() ? nullptr : reinterpret_cast<const int32_t*>(__v.data());
+}
+
+void whiteout_m3_M3AnimBlockM3Extent_assign_timestamps(whiteout_M3AnimBlockM3Extent* self, const int32_t* data, size_t count) {
+    auto& __v = reinterpret_cast<whiteout::m3::AnimBlock<whiteout::m3::Extent>*>(self)->timestamps;
+    __v.resize(count);
+    if (count) std::memcpy(__v.data(), data, count * sizeof(i32));
+}
+
+uint32_t whiteout_m3_M3AnimBlockM3Extent_get_flags(const whiteout_M3AnimBlockM3Extent* self) {
+    return reinterpret_cast<const whiteout::m3::AnimBlock<whiteout::m3::Extent>*>(self)->flags;
+}
+
+void whiteout_m3_M3AnimBlockM3Extent_set_flags(whiteout_M3AnimBlockM3Extent* self, uint32_t value) {
+    reinterpret_cast<whiteout::m3::AnimBlock<whiteout::m3::Extent>*>(self)->flags = value;
+}
+
+uint32_t whiteout_m3_M3AnimBlockM3Extent_get_endFrame(const whiteout_M3AnimBlockM3Extent* self) {
+    return reinterpret_cast<const whiteout::m3::AnimBlock<whiteout::m3::Extent>*>(self)->endFrame;
+}
+
+void whiteout_m3_M3AnimBlockM3Extent_set_endFrame(whiteout_M3AnimBlockM3Extent* self, uint32_t value) {
+    reinterpret_cast<whiteout::m3::AnimBlock<whiteout::m3::Extent>*>(self)->endFrame = value;
+}
+
+size_t whiteout_m3_M3AnimBlockM3Extent_get_keys_count(const whiteout_M3AnimBlockM3Extent* self) {
+    return reinterpret_cast<const whiteout::m3::AnimBlock<whiteout::m3::Extent>*>(self)->keys.size();
+}
+
+void whiteout_m3_M3AnimBlockM3Extent_resize_keys(whiteout_M3AnimBlockM3Extent* self, size_t count) {
+    reinterpret_cast<whiteout::m3::AnimBlock<whiteout::m3::Extent>*>(self)->keys.resize(count);
+}
+
+whiteout_M3Extent* whiteout_m3_M3AnimBlockM3Extent_get_keys_at(whiteout_M3AnimBlockM3Extent* self, size_t index) {
+    return reinterpret_cast<whiteout_M3Extent*>(&reinterpret_cast<whiteout::m3::AnimBlock<whiteout::m3::Extent>*>(self)->keys[index]);
 }
 
 } // extern "C"

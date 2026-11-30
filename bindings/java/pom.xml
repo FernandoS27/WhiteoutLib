@@ -172,6 +172,34 @@
     </build>
 
     <profiles>
+        <!-- The host's `<os>-<arch>`, named as NativeBinaryResolver and the
+             Gradle build name it. `-Dwhiteout.native.platform=...` still wins. -->
+        <profile>
+            <id>platform-windows-x86_64</id>
+            <activation><os><family>windows</family><arch>amd64</arch></os></activation>
+            <properties><whiteout.native.platform>windows-x86_64</whiteout.native.platform></properties>
+        </profile>
+        <profile>
+            <id>platform-linux-x86_64</id>
+            <activation><os><name>Linux</name><arch>amd64</arch></os></activation>
+            <properties><whiteout.native.platform>linux-x86_64</whiteout.native.platform></properties>
+        </profile>
+        <profile>
+            <id>platform-linux-aarch64</id>
+            <activation><os><name>Linux</name><arch>aarch64</arch></os></activation>
+            <properties><whiteout.native.platform>linux-aarch64</whiteout.native.platform></properties>
+        </profile>
+        <profile>
+            <id>platform-macos-aarch64</id>
+            <activation><os><family>mac</family><arch>aarch64</arch></os></activation>
+            <properties><whiteout.native.platform>macos-aarch64</whiteout.native.platform></properties>
+        </profile>
+        <profile>
+            <id>platform-macos-x86_64</id>
+            <activation><os><family>mac</family><arch>x86_64</arch></os></activation>
+            <properties><whiteout.native.platform>macos-x86_64</whiteout.native.platform></properties>
+        </profile>
+
         <!-- Bundle the native library into a `natives-<classifier>` jar.
              Activated by hand (`mvn -P natives ...`) — the host build only
              produces one platform at a time, and you'll typically merge

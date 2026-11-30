@@ -15,9 +15,14 @@
   "files": [
     "index.js",
     "index.d.ts",
+    "wire.js",
+    "data/",
+    "surface/",
+    "surface.js",
     "whiteout.js",
     "whiteout.wasm",
     "whiteout.d.ts",
+    "types/",
     "README.md"
   ],
   "scripts": {

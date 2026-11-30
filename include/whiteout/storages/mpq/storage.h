@@ -77,6 +77,7 @@ public:
     /// @param path  Path to the .mpq file.
     /// @param pool  Optional WorkerPool for parallel compress/decompress (non-owning).
     /// @return A valid Storage, or std::nullopt on failure.
+    /// @bind fails=empty, retains=pool
     static std::optional<Storage> open(const std::string& path,
                                        interfaces::WorkerPool* pool = nullptr);
 
@@ -89,6 +90,7 @@ public:
                                        interfaces::WorkerPool* pool = nullptr);
 
     /// Create a new empty archive in memory. No file on disk until save(path).
+    /// @bind retains=pool
     static Storage create(CreateOptions opts = {}, interfaces::WorkerPool* pool = nullptr);
 
     /// Release all resources. Same effect as letting the Storage go out of scope.
@@ -112,6 +114,7 @@ public:
     std::optional<std::vector<u8>> readFile(const std::string& name, std::string* error) const;
 
     /// Read a file's copy in @p locale, else its neutral copy.
+    /// @bind rust_name=read_file_in_locale
     std::optional<std::vector<u8>> readFile(const std::string& name, u16 locale) const;
 
     /// Read many files at once: each as readFile(name) reads it, in the
@@ -150,6 +153,7 @@ public:
     /// replaces every locale of the name with the ones written.
     /// @return true on success, false if the storage is not open or the data
     ///         is over 4 GiB (an MPQ file size is 32-bit).
+    /// @bind fails=false
     bool writeFile(const std::string& name, std::span<const u8> data, WriteOptions opts = {});
 
     /// writeFile() for data the caller is done with: the buffer is taken,
@@ -167,6 +171,7 @@ public:
 
     /// Save the archive to its original path.
     /// @return false if this Storage was created via create() with no prior save(path).
+    /// @bind fails=false
     bool save();
 
     /// Save the archive to a specific path. After saving, the new file becomes
@@ -180,6 +185,7 @@ public:
     /// lookup can reach (a protected map's decoy) is dropped. When every file
     /// has a name, the hash table is built anew, at most three quarters full.
     /// A save that cannot keep every file refuses instead: see lastError().
+    /// @bind rust_name=save_to, fails=false
     bool save(const std::string& path);
 
     /// Why the last save() failed; empty after one that succeeded.

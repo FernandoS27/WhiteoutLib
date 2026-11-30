@@ -4,10 +4,15 @@
 
 namespace Whiteout.M3;
 
-/// <summary>Volume noise material flags (VON_.flags)</summary>
+/// <summary>
+/// Volume noise material flags (VON_.flags)
+/// </summary>
+[System.Flags]
 public enum VolumeNoiseMaterialFlag : int
 {
     None = 0,
-    /// <summary>Draw in separate pass after transparency</summary>
+    /// <summary>
+    /// Draw in separate pass after transparency
+    /// </summary>
     DrawAfterTransparency = 1,
 }

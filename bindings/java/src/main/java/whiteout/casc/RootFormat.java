@@ -5,30 +5,58 @@ package whiteout.casc;
 /**
  * Root manifest format.
  */
-public enum RootFormat {
+public final class RootFormat {
     /** Could not determine format. */
-    Unknown(0),
+    public static final RootFormat Unknown = new RootFormat(0);
     /** World of Warcraft root (FileDataId-based, legacy MFST). */
-    Wow(1),
+    public static final RootFormat Wow = new RootFormat(1);
     /** World of Warcraft root (FileDataId-based, TVFS-backed, 11.x+). */
-    WowTvfs(2),
+    public static final RootFormat WowTvfs = new RootFormat(2);
     /** Diablo III root (hierarchical directory). */
-    Diablo3(3),
+    public static final RootFormat Diablo3 = new RootFormat(3);
     /** Diablo IV root (TVFS enriched with CoreTOC paths). */
-    Diablo4(4),
+    public static final RootFormat Diablo4 = new RootFormat(4);
     /** TVFS prefix-tree root (WC3 Reforged and general purpose). */
-    Tvfs(5),
+    public static final RootFormat Tvfs = new RootFormat(5);
     /** MNDX trie-based root (StarCraft II, Heroes of the Storm). */
-    Mndx(6),
+    public static final RootFormat Mndx = new RootFormat(6);
     /** Overwatch root (text manifest + CMF content manifests). */
-    Overwatch(7),
+    public static final RootFormat Overwatch = new RootFormat(7);
     /** Agent/S1 text root (SC:R, Hearthstone, etc.). */
-    Agent(8);
+    public static final RootFormat Agent = new RootFormat(8);
 
+    private static final RootFormat[] NAMED = { Unknown, Wow, WowTvfs, Diablo3, Diablo4, Tvfs, Mndx, Overwatch, Agent };
+    private static final String[] NAMES = { "Unknown", "Wow", "WowTvfs", "Diablo3", "Diablo4", "Tvfs", "Mndx", "Overwatch", "Agent" };
+
+    /** The value as C++ stores it. An open enum keeps any value. */
     public final int value;
-    RootFormat(int v) { this.value = v; }
+
+    private RootFormat(int v) { this.value = v; }
+
+    /** The named constant for {@code v}, or a value of its own when no constant names it. */
     public static RootFormat fromInt(int v) {
-        for (var e : values()) if (e.value == v) return e;
-        throw new IllegalArgumentException("unknown RootFormat: " + v);
+        for (RootFormat c : NAMED) if (c.value == v) return c;
+        return new RootFormat(v);
+    }
+
+    /** The named constants. */
+    public static java.util.List<RootFormat> values() { return java.util.List.of(NAMED); }
+
+    /** The constant's name, or null for a value no constant names. */
+    public String name() {
+        for (int i = 0; i < NAMED.length; ++i) if (NAMED[i].value == value) return NAMES[i];
+        return null;
+    }
+
+    @Override
+    public boolean equals(Object o) { return o instanceof RootFormat other && other.value == value; }
+
+    @Override
+    public int hashCode() { return Integer.hashCode(value); }
+
+    @Override
+    public String toString() {
+        String n = name();
+        return n != null ? n : "RootFormat(" + value + ")";
     }
 }

@@ -8,7 +8,9 @@ using Whiteout.Textures.Internal;
 
 namespace Whiteout.Textures;
 
-/// <summary>Encodes a Texture into DDS format.</summary>
+/// <summary>
+/// Encodes a Texture into DDS format.
+/// </summary>
 public sealed class DdsWriter : WhiteoutHandle
 {
     public DdsWriter() : base(NativeMethods.whiteout_textures_DdsWriter_new()) { }
@@ -21,14 +23,17 @@ public sealed class DdsWriter : WhiteoutHandle
         return true;
     }
 
-    /// <summary>@return true if the last write produced any issues.</summary>
+    /// <summary>
+    /// </summary>
     public bool HasIssues
     {
         get => NativeMethods.whiteout_textures_DdsWriter_hasIssues(DangerousGet()) != 0;
     }
 
 
-    /// <summary>Serialize the texture to a DDS byte buffer.</summary>
+    /// <summary>
+    /// Serialize the texture to a DDS byte buffer.
+    /// </summary>
     public byte[] Write(Texture texture)
     {
         var __b = NativeMethods.whiteout_textures_DdsWriter_write(DangerousGet(), texture.DangerousGet());
@@ -36,7 +41,8 @@ public sealed class DdsWriter : WhiteoutHandle
     }
 
 
-    /// <summary>@return accumulated issues from the last write call.</summary>
+    /// <summary>
+    /// </summary>
     public IReadOnlyList<string> Issues =>
         new NativeListView<string>(
             DangerousGet(),

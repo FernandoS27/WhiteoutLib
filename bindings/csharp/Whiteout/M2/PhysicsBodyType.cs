@@ -4,13 +4,21 @@
 
 namespace Whiteout.M2;
 
-/// <summary>How the client drives a body — the value stored in BODY is inverted relative to Domino's own `dmBodyType`.</summary>
+/// <summary>
+/// How the client drives a body — the value stored in BODY is inverted relative to Domino's own `dmBodyType`.
+/// </summary>
 public enum PhysicsBodyType : int
 {
-    /// <summary>Animation-driven collider. Becomes `dmBodyType` 1; the client keeps it glued to its bone and the simulation only reads it.</summary>
+    /// <summary>
+    /// Animation-driven collider. Becomes `dmBodyType` 1; the client keeps it glued to its bone and the simulation only reads it.
+    /// </summary>
     Kinematic = 0,
-    /// <summary>Simulated. Becomes `dmBodyType` 0 and gets its bone transform written back every frame. These are the cloth/tassel segments.</summary>
+    /// <summary>
+    /// Simulated. Becomes `dmBodyType` 0 and gets its bone transform written back every frame. These are the cloth/tassel segments.
+    /// </summary>
     Dynamic = 1,
-    /// <summary>Any value from 2 up: `dmBodyType` 2. No shipped body uses it.</summary>
+    /// <summary>
+    /// Any value from 2 up: `dmBodyType` 2. No shipped body uses it.
+    /// </summary>
     Static = 2,
 }

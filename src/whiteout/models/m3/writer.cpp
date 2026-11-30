@@ -37,14 +37,15 @@ Writer::Writer() : pImpl(std::make_unique<Impl>()) {}
 
 Writer::~Writer() = default;
 
-void Writer::write(const std::string& filePath, const Model& model) {
+bool Writer::write(const std::string& filePath, const Model& model) {
     auto file = common::open_ofstream(filePath, std::ios::binary);
     if (!file.is_open()) {
-        // Non-throwing: silently fail. Caller can verify via filesystem if needed.
-        return;
+        return false;
     }
     BinaryWriter writer(file);
     pImpl->writeToWriter(writer, model);
+    file.flush();
+    return !file.fail();
 }
 
 std::vector<u8> Writer::write(const Model& model) {

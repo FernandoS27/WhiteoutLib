@@ -4,70 +4,135 @@
 
 namespace Whiteout.M3;
 
-/// <summary>Standard material rendering flags (MAT_.flags)</summary>
+/// <summary>
+/// Standard material rendering flags (MAT_.flags)
+/// </summary>
+[System.Flags]
 public enum MaterialFlag : int
 {
     None = 0,
-    /// <summary>Enable vertex color</summary>
+    /// <summary>
+    /// Enable vertex color
+    /// </summary>
     VertexColor = 1,
-    /// <summary>Enable vertex alpha</summary>
+    /// <summary>
+    /// Enable vertex alpha
+    /// </summary>
     VertexAlpha = 2,
-    /// <summary>Blend the normal-blend layers by factors 0-3 (v19+)</summary>
+    /// <summary>
+    /// Blend the normal-blend layers by factors 0-3 (v19+)
+    /// </summary>
     NormalBlend = 4,
-    /// <summary>Two-sided rendering</summary>
+    /// <summary>
+    /// Two-sided rendering
+    /// </summary>
     TwoSided = 8,
-    /// <summary>Unlit / unshaded</summary>
+    /// <summary>
+    /// Unlit / unshaded
+    /// </summary>
     Unshaded = 16,
-    /// <summary>Does not cast shadows</summary>
+    /// <summary>
+    /// Does not cast shadows
+    /// </summary>
     NoShadowsCast = 32,
-    /// <summary>Excluded from hit testing</summary>
+    /// <summary>
+    /// Excluded from hit testing
+    /// </summary>
     NoHitTest = 64,
-    /// <summary>Does not receive shadows</summary>
+    /// <summary>
+    /// Does not receive shadows
+    /// </summary>
     NoShadowsReceive = 128,
-    /// <summary>Z-fill pre-pass</summary>
+    /// <summary>
+    /// Z-fill pre-pass
+    /// </summary>
     DepthPrepass = 256,
-    /// <summary>Terrain HDR mode</summary>
+    /// <summary>
+    /// Terrain HDR mode
+    /// </summary>
     TerrainHDR = 512,
-    /// <summary>Simulate roughness</summary>
+    /// <summary>
+    /// Simulate roughness
+    /// </summary>
     SimulateRoughness = 2048,
-    /// <summary>Pixel forward lighting</summary>
+    /// <summary>
+    /// Pixel forward lighting
+    /// </summary>
     PixelForwardLighting = 4096,
-    /// <summary>Not affected by fog</summary>
+    /// <summary>
+    /// Not affected by fog
+    /// </summary>
     Unfogged = 8192,
-    /// <summary>Transparent shadows</summary>
+    /// <summary>
+    /// Transparent shadows
+    /// </summary>
     TransparentShadows = 16384,
-    /// <summary>Decal lighting mode</summary>
+    /// <summary>
+    /// Decal lighting mode
+    /// </summary>
     DecalLighting = 32768,
-    /// <summary>Transparent depth effects</summary>
+    /// <summary>
+    /// Transparent depth effects
+    /// </summary>
     TransparentDepthEffects = 65536,
-    /// <summary>Transparent local lights</summary>
+    /// <summary>
+    /// Transparent local lights
+    /// </summary>
     TransparentLocalLights = 131072,
-    /// <summary>Disable soft blending</summary>
+    /// <summary>
+    /// Disable soft blending
+    /// </summary>
     DisableSoft = 262144,
-    /// <summary>Double Lambert shading</summary>
+    /// <summary>
+    /// Double Lambert shading
+    /// </summary>
     DoubleLambert = 524288,
-    /// <summary>Hair layer sorting</summary>
+    /// <summary>
+    /// Hair layer sorting
+    /// </summary>
     HairLayerSorting = 1048576,
-    /// <summary>Accept splat projections</summary>
+    /// <summary>
+    /// Accept splat projections
+    /// </summary>
     AcceptSplats = 2097152,
-    /// <summary>Decal low LOD required</summary>
+    /// <summary>
+    /// Decal low LOD required
+    /// </summary>
     DecalLowRequired = 4194304,
-    /// <summary>Emissive low LOD required</summary>
+    /// <summary>
+    /// Emissive low LOD required
+    /// </summary>
     EmisLowRequired = 8388608,
-    /// <summary>Specular low LOD required</summary>
+    /// <summary>
+    /// Specular low LOD required
+    /// </summary>
     SpecLowRequired = 16777216,
-    /// <summary>Accept splats only</summary>
+    /// <summary>
+    /// Accept splats only
+    /// </summary>
     AcceptSplatsOnly = 33554432,
-    /// <summary>Background object</summary>
+    /// <summary>
+    /// Background object
+    /// </summary>
     BackgroundObject = 67108864,
-    /// <summary>Second normal blend, by factors 4-7 (v19+)</summary>
+    /// <summary>
+    /// Second normal blend, by factors 4-7 (v19+)
+    /// </summary>
     NormalBlend2 = 134217728,
-    /// <summary>Depth prepass low LOD</summary>
+    /// <summary>
+    /// Depth prepass low LOD
+    /// </summary>
     DepthPrepassLowRequired = 268435456,
-    /// <summary>Disable highlighting</summary>
+    /// <summary>
+    /// Disable highlighting
+    /// </summary>
     NoHighlighting = 536870912,
-    /// <summary>Clamp output</summary>
+    /// <summary>
+    /// Clamp output
+    /// </summary>
     ClampOutput = 1073741824,
-    /// <summary>Geometry visible (v17+)</summary>
+    /// <summary>
+    /// Geometry visible (v17+)
+    /// </summary>
     GeometryVisible = -2147483648,
 }

@@ -5,37 +5,84 @@ package whiteout.m3;
 /**
  * Reflection material flags (REF_.flags, v2+)
  */
-public enum ReflectionMaterialFlag {
-    None(0),
+public final class ReflectionMaterialFlag {
+    public static final ReflectionMaterialFlag None = new ReflectionMaterialFlag(0);
     /** Bend the mirror image by the normal map */
-    UseDisplacement(1),
+    public static final ReflectionMaterialFlag UseDisplacement = new ReflectionMaterialFlag(1);
     /** Scale the strength by the strength map's alpha */
-    UseStrengthMap(2),
+    public static final ReflectionMaterialFlag UseStrengthMap = new ReflectionMaterialFlag(2);
     /** Render in transparent pass */
-    RenderInTransparentPass(4),
+    public static final ReflectionMaterialFlag RenderInTransparentPass = new ReflectionMaterialFlag(4);
     /** Blur the mirror image with distance */
-    Blurring(8),
+    public static final ReflectionMaterialFlag Blurring = new ReflectionMaterialFlag(8);
     /** Limit the blur by the blur mask's alpha */
-    UseBlurMask(16);
+    public static final ReflectionMaterialFlag UseBlurMask = new ReflectionMaterialFlag(16);
 
+    private static final ReflectionMaterialFlag[] NAMED = { None, UseDisplacement, UseStrengthMap, RenderInTransparentPass, Blurring, UseBlurMask };
+    private static final String[] NAMES = { "None", "UseDisplacement", "UseStrengthMap", "RenderInTransparentPass", "Blurring", "UseBlurMask" };
+
+    /** The value as C++ stores it. A word of flags keeps any value. */
     public final int value;
-    ReflectionMaterialFlag(int v) { this.value = v; }
+
+    private ReflectionMaterialFlag(int v) { this.value = v; }
+
+    /** The named constant for {@code v}, or a value of its own when no constant names it. */
     public static ReflectionMaterialFlag fromInt(int v) {
-        for (var e : values()) if (e.value == v) return e;
+        for (ReflectionMaterialFlag c : NAMED) if (c.value == v) return c;
+        return new ReflectionMaterialFlag(v);
+    }
+
+    /** The named constants. */
+    public static java.util.List<ReflectionMaterialFlag> values() { return java.util.List.of(NAMED); }
+
+    /** The constant's name, or null for a value no constant names. */
+    public String name() {
+        for (int i = 0; i < NAMED.length; ++i) if (NAMED[i].value == value) return NAMES[i];
         return null;
     }
-    /** Decompose a packed int into its set of ReflectionMaterialFlag bits. */
-    public static java.util.EnumSet<ReflectionMaterialFlag> unpack(int packed) {
-        java.util.EnumSet<ReflectionMaterialFlag> out = java.util.EnumSet.noneOf(ReflectionMaterialFlag.class);
-        for (var e : values()) {
-            if (e.value != 0 && (packed & e.value) == e.value) out.add(e);
-        }
-        return out;
-    }
-    /** OR every flag in {@code flags} together into a packed int. */
-    public static int pack(java.util.Set<ReflectionMaterialFlag> flags) {
+
+    /** Every flag of both. */
+    public ReflectionMaterialFlag or(ReflectionMaterialFlag other) { return fromInt(value | other.value); }
+    /** The flags both have. */
+    public ReflectionMaterialFlag and(ReflectionMaterialFlag other) { return fromInt(value & other.value); }
+    /** These flags without the ones of {@code other}. */
+    public ReflectionMaterialFlag andNot(ReflectionMaterialFlag other) { return fromInt(value & ~other.value); }
+    /** Whether every flag of {@code other} is set. */
+    public boolean contains(ReflectionMaterialFlag other) { return (value & other.value) == other.value; }
+    /** Whether no flag is set. */
+    public boolean isEmpty() { return value == 0; }
+
+    /** The flags of {@code flags} together. */
+    public static ReflectionMaterialFlag of(ReflectionMaterialFlag... flags) {
         int v = 0;
         for (ReflectionMaterialFlag f : flags) v |= f.value;
-        return v;
+        return fromInt(v);
+    }
+
+    /** The named single-bit flags that are set. A bit no constant names stays in
+     *  {@link #value} but is not listed. */
+    public java.util.Set<ReflectionMaterialFlag> bits() {
+        java.util.Set<ReflectionMaterialFlag> out = new java.util.LinkedHashSet<>();
+        for (ReflectionMaterialFlag c : NAMED) {
+            if (c.value != 0 && (c.value & (c.value - 1)) == 0 && (value & c.value) == c.value) out.add(c);
+        }
+        return java.util.Collections.unmodifiableSet(out);
+    }
+
+    @Override
+    public boolean equals(Object o) { return o instanceof ReflectionMaterialFlag other && other.value == value; }
+
+    @Override
+    public int hashCode() { return Integer.hashCode(value); }
+
+    @Override
+    public String toString() {
+        String n = name();
+        if (n != null) return n;
+        StringBuilder sb = new StringBuilder();
+        int rest = value;
+        for (ReflectionMaterialFlag c : bits()) { if (sb.length() > 0) sb.append('|'); sb.append(c.name()); rest &= ~c.value; }
+        if (rest != 0) { if (sb.length() > 0) sb.append('|'); sb.append("0x").append(Integer.toHexString(rest)); }
+        return sb.toString();
     }
 }

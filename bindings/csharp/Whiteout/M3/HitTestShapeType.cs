@@ -4,7 +4,9 @@
 
 namespace Whiteout.M3;
 
-/// <summary>Hit-test shape type (SSGS / ATVL), same semantics as PhysicsShapeType but u32</summary>
+/// <summary>
+/// Hit-test shape type (SSGS / ATVL), same semantics as PhysicsShapeType but u32
+/// </summary>
 public enum HitTestShapeType : int
 {
     Box = 0,

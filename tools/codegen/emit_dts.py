@@ -33,20 +33,21 @@ from .ir import (
     BindClass, BindEnum, BindField, BindMethod, BindModule,
     TypeKind, TypeRef,
 )
+from .parser import is_flat_array, is_scalar_array
+from . import surface
 
 
 # Math types are bound at root (whiteout.Vector3f) but referenced from
 # many modules — declare as imports from the shared file.
-_SHARED_MATH = {'Vector2f', 'Vector3f', 'Vector4f', 'Quaternion'}
+_SHARED_MATH = {'Vector2f', 'Vector3f', 'Vector4f', 'Quaternion', 'Matrix44f'}
 
 
 def _ts_primitive(short: str) -> str:
-    if short in ('u8', 'u16', 'u32', 'u64', 'i8', 'i16', 'i32', 'i64',
-                 'f32', 'f64'):
-        return 'number'
+    if short in ('u64', 'i64', 'uint64_t', 'int64_t'):
+        return 'bigint'   # -sWASM_BIGINT
     if short == 'bool':
         return 'boolean'
-    return 'number'  # default for any unknown primitive — Embind sends number
+    return 'number'  # every other scalar, and any unknown one
 
 
 # ── Buffer-friendly element -> JS TypedArray ──────────────────────────────
@@ -69,6 +70,8 @@ _TYPED_ARRAY_FOR_PRIMITIVE = {
 def _typed_array_for_element(t: TypeRef) -> str | None:
     """Return the JS TypedArray name for vector<T>.view() iff T is buffer-
     friendly (primitive or one of the standard math structs)."""
+    if t.kind == TypeKind.PRIMITIVE and t.wrapper:
+        return None
     if t.kind == TypeKind.PRIMITIVE:
         short = _strip_namespace(t.cpp_text)
         return _TYPED_ARRAY_FOR_PRIMITIVE.get(short)
@@ -78,6 +81,8 @@ def _typed_array_for_element(t: TypeRef) -> str | None:
             return 'Float32Array'
         if short == 'ColorBGRA':
             return 'Uint8Array'
+    if is_flat_array(t):
+        return _typed_array_for_element(t.element)
     return None
 
 
@@ -148,7 +153,6 @@ def _ts_type(t: TypeRef, ctx: _NameContext) -> str:
     if t.kind == TypeKind.STRING:
         return 'string'
     if t.kind == TypeKind.ENUM:
-        ctx.uses.add('EnumMember')
         js = ctx.js_name_for(t.cpp_text)
         if js is None:
             js = _flatten_qualified(_strip_namespace(t.cpp_text))
@@ -156,7 +160,9 @@ def _ts_type(t: TypeRef, ctx: _NameContext) -> str:
         if short in _SHARED_MATH:
             ctx.uses.add(short)
             return short
-        return f'EnumMember<typeof {short}>'
+        # Enums cross as numbers (enum_marshal.h); `<Name>` is the number
+        # type and the constants object of the same name names the values.
+        return short if js == ctx.js_name_for(t.cpp_text) else 'number'
     if t.kind == TypeKind.NESTED:
         js = ctx.js_name_for(t.cpp_text)
         if js is None:
@@ -168,6 +174,11 @@ def _ts_type(t: TypeRef, ctx: _NameContext) -> str:
         if short == 'Texture' and 'Texture' not in ctx.local_class_short_names:
             ctx.uses.add('Texture')
         return short
+    if t.kind == TypeKind.VECTOR and _DATA is not None and _DATA.type_tag(t.element):
+        return f'{_ts_type(t.element, ctx)}[]'   # a list of values
+    if (t.kind == TypeKind.VECTOR and t.element.kind == TypeKind.PRIMITIVE
+            and not t.element.wrapper and _strip_namespace(t.element.cpp_text) in ('u8', 'unsigned char')):
+        return 'Uint8Array'   # bytes_marshal.h
     if t.kind == TypeKind.VECTOR:
         elem_ts = _ts_type(t.element, ctx)
         view = _typed_array_for_element(t.element)
@@ -180,10 +191,69 @@ def _ts_type(t: TypeRef, ctx: _NameContext) -> str:
         ctx.uses.add('EmbindVector')
         return f'EmbindVector<EmbindVector<{_ts_type(t.element.element, ctx)}>>'
     if t.kind == TypeKind.OPTIONAL:
-        return f'{_ts_type(t.element, ctx)} | null'
+        return f'{_ts_type(t.element, ctx)} | {_optional_none(t)}'
     if t.kind == TypeKind.ARRAY:
-        return 'never'
+        # Registered as a value_array of N numbers (vector elements only).
+        return 'number[]' if is_scalar_array(t) else 'never'
+    from .parser import _is_span_const_u8
+    if _is_span_const_u8(t):
+        return 'Uint8Array'   # a copy (bytes_marshal.h)
     return 'unknown'
+
+
+def _optional_none(t: TypeRef) -> str:
+    """What an empty `std::optional` reads as: `null` for a class (a null
+    pointer) or bytes (optional_marshal.h), `undefined` for the rest
+    (Embind's own optional)."""
+    e = t.element
+    if e.kind in (TypeKind.NESTED, TypeKind.UNKNOWN):
+        return 'null'
+    if e.kind == TypeKind.VECTOR and _strip_namespace(e.element.cpp_text) in ('u8', 'unsigned char'):
+        return 'null'
+    return 'undefined'
+
+
+# Thrown on failure, by `surface.error_kind` (surface.js).
+_ERRORS = {'parse': 'ParseError', 'write': 'WriteError', 'open': 'OpenError',
+           '': 'WhiteoutError'}
+
+
+def _signature(m: BindMethod, ctx: _NameContext, arg_ts, value: str = '') -> tuple[str, str]:
+    """The parameter list and result of one overload as the package's JS
+    takes it: a default may be left out; a failure throws."""
+    first_default = next((i for i, p in enumerate(m.params) if p.has_default), len(m.params))
+    params = [value] if value else []
+    for i, p in enumerate(m.params):
+        if p.role == 'bytes':
+            ctx.uses.add('BytesLike')
+            ts = 'BytesLike'
+        elif p.span_scalar is not None:
+            ts = _TYPED_ARRAY_FOR_PRIMITIVE.get(p.span_scalar[0], 'Uint8Array') + ' | number[]'
+        else:
+            ts = arg_ts(p.type)
+            if p.role == 'interface' and ts == 'unknown':
+                ctx.uses.add('EmbindObject')
+                ts = 'EmbindObject'   # a WorkerPool, file system, ...
+            if p.type.form == 'pointer':
+                ts += ' | null'
+        params.append(f'{p.name}{"?" if i >= first_default else ""}: {ts}')
+    ret = m.return_type
+    if m.fails in ('false', 'message') or ret.cpp_text == 'void':
+        rts = 'void'
+    elif m.fails == 'empty':
+        rts = arg_ts(ret.element)
+    elif m.bytes_out:
+        rts = 'Uint8Array | null' if ret.kind == TypeKind.OPTIONAL else 'Uint8Array'
+    else:
+        rts = arg_ts(ret)
+    return ', '.join(params), rts
+
+
+def _method_doc(m: BindMethod) -> str:
+    if not m.fails:
+        return m.doc
+    throws = f'Throws {_ERRORS[surface.error_kind(m)]} on failure.'   # docs.py drops @throws
+    return f'{m.doc}\n\n{throws}' if m.doc else throws
 
 
 def _strip_prefix(name: str, prefix: str) -> str:
@@ -204,14 +274,11 @@ def _emit_jsdoc(buf: StringIO, doc: str, indent: str = ''):
     multi-line docs become a `/**\\n * line\\n */` block. Empty `doc` is a no-op."""
     if not doc:
         return
+    from .docs import render
     # `*/` would close the JSDoc block early — defang it.
-    doc = doc.replace('*/', '*\\/')
-    lines: list[str] = []
-    for para in doc.split('\n\n'):
-        if lines:
-            lines.append('')   # paragraph break -> blank `*` line
-        for ln in para.splitlines():
-            lines.append(ln)
+    lines = [ln.replace('*/', '*\\/') for ln in render(doc, 'js')]
+    if not lines:
+        return
     if len(lines) == 1:
         buf.write(f'{indent}/** {lines[0]} */\n')
         return
@@ -225,9 +292,9 @@ def _emit_jsdoc(buf: StringIO, doc: str, indent: str = ''):
 
 # Order shared imports for stable, readable output.
 _IMPORT_ORDER = [
-    'EmbindObject', 'EmbindVector', 'EmbindBufferVector',
+    'EmbindObject', 'EmbindVector', 'EmbindBufferVector', 'BytesLike',
     'EnumValue', 'EnumMember', 'Texture',
-    'Vector2f', 'Vector3f', 'Vector4f', 'Quaternion',
+    'Vector2f', 'Vector3f', 'Vector4f', 'Quaternion', 'Matrix44f',
 ]
 
 
@@ -244,8 +311,11 @@ def _emit_constants(buf: StringIO, module: BindModule):
 
 def _emit_enum(buf: StringIO, e: BindEnum, ctx: _NameContext):
     js = _strip_prefix(e.js_name, ctx.prefix)
-    ctx.uses.add('EnumValue')
     _emit_jsdoc(buf, e.doc)
+    kind = ('A word of flags: combine values with `|`.' if e.is_flags else
+            'A number; a value this version does not name is kept.')
+    buf.write(f'/** {kind} */\n')
+    buf.write(f'export type {js} = number;\n')
     buf.write(f'export const {js}: {{\n')
     seen = set()
     for v in e.values:
@@ -253,7 +323,8 @@ def _emit_enum(buf: StringIO, e: BindEnum, ctx: _NameContext):
             continue
         seen.add(v.js_name)
         _emit_jsdoc(buf, v.doc, indent='    ')
-        buf.write(f'    readonly {v.js_name}: EnumValue;\n')
+        value = v.value & 0xFFFFFFFF if v.value < 0 and e.underlying.startswith('u') else v.value
+        buf.write(f'    readonly {v.js_name}: {value};\n')
     buf.write('};\n\n')
 
 
@@ -267,6 +338,54 @@ def _emit_value_object(buf: StringIO, c: BindClass, ctx: _NameContext):
         _emit_jsdoc(buf, f.doc, indent='    ')
         buf.write(f'    {f.name}: {_ts_type(f.type, ctx)};\n')
     buf.write('}\n\n')
+
+
+def _value_ts(t: TypeRef, ctx: _NameContext) -> str:
+    """The TypeScript type of a data field: what data/<module>.js reads."""
+    from .emit_wasm_data import bulk, scalar
+    k = t.kind
+    if k == TypeKind.PRIMITIVE:
+        return scalar(t)[2]
+    if k in (TypeKind.ENUM, TypeKind.STRING, TypeKind.NESTED, TypeKind.UNKNOWN):
+        return _ts_type(t, ctx)
+    if k == TypeKind.VECTOR:
+        b = bulk(t.element, _DATA)
+        return b[0] if b else f'{_value_ts(t.element, ctx)}[]'
+    if k in (TypeKind.NESTED_VEC, TypeKind.ARRAY):
+        return f'{_value_ts(t.element, ctx)}[]'
+    if k == TypeKind.OPTIONAL:
+        return f'{_value_ts(t.element, ctx)} | null'
+    return 'unknown'
+
+
+def _emit_data(buf: StringIO, c: BindClass, ctx: _NameContext):
+    """A data class: an interface of its fields, and the factory of its
+    default value (which also carries its methods as functions of a value)."""
+    from .emit_wasm_data import bulk
+    name = _strip_prefix(c.js_name, ctx.prefix)
+    _emit_jsdoc(buf, c.doc)
+    buf.write(f'export interface {name} {{\n')
+    for f in c.fields:
+        _emit_jsdoc(buf, f.doc, indent='    ')
+        buf.write(f'    {f.name}: {_value_ts(f.type, ctx)};\n')
+    buf.write('}\n')
+    buf.write(f'/** A default {name}; `new` works too. */\n')
+    buf.write(f'export const {name}: {{\n    (): {name};\n    new (): {name};\n')
+    # What crosses as a value is typed as data; the rest Embind passes itself.
+    def arg_ts(t: TypeRef) -> str:
+        return _value_ts(t, ctx) if _DATA.type_tag(t) else _ts_type(t, ctx)
+
+    for public, ms in surface.js_groups(c):
+        for m in ms:
+            params, rts = _signature(m, ctx, arg_ts, f'value: {name}')
+            ret = m.return_type
+            if ret.cpp_text == 'void':
+                rts = 'undefined' if m.is_const else name
+            elif ret.kind == TypeKind.VECTOR and bulk(ret.element, _DATA):
+                rts = bulk(ret.element, _DATA)[0]
+            _emit_jsdoc(buf, _method_doc(m), indent='    ')
+            buf.write(f'    {public}({params}): {rts};\n')
+    buf.write('};\n\n')
 
 
 def _emit_class(buf: StringIO, c: BindClass, ctx: _NameContext):
@@ -300,42 +419,48 @@ def _emit_class(buf: StringIO, c: BindClass, ctx: _NameContext):
         buf.write(f'    get{title}(): EmbindVector<{elem}>;\n')
         buf.write(f'    set{title}(values: EmbindVector<{elem}>): void;\n')
 
-    for m in c.methods:
-        if m.bytes_in:
-            params_list = []
-            for i, p in enumerate(m.params):
-                if i == 0:
-                    params_list.append(f'{p.name}: Uint8Array')
-                else:
-                    params_list.append(f'{p.name}: {_ts_type(p.type, ctx)}')
-            params = ', '.join(params_list)
-        else:
-            params = ', '.join(
-                f'{p.name}: {_ts_type(p.type, ctx)}' for p in m.params)
-        if m.bytes_out:
-            ret = 'Uint8Array'
-        elif m.return_type.kind.value == 'optional':
-            ret = _ts_type(m.return_type.element, ctx)
-        elif m.return_type.cpp_text == 'void':
-            ret = 'void'
-        else:
-            ret = _ts_type(m.return_type, ctx)
-        _emit_jsdoc(buf, m.doc, indent='    ')
-        buf.write(f'    {m.name}({params}): {ret};\n')
+    # One public name per C++ name, its overloads as TypeScript overloads
+    # (surface.js picks among them).
+    for public, ms in surface.js_groups(c):
+        for m in ms:
+            params, ret = _signature(m, ctx, lambda t: _ts_type(t, ctx))
+            _emit_jsdoc(buf, _method_doc(m), indent='    ')
+            static = 'static ' if m.is_static else ''
+            buf.write(f'    {static}{public}({params}): {ret};\n')
 
     buf.write('}\n\n')
 
 
-def emit(module: BindModule) -> str:
+_DATA = None   # emit_wasm_data.Data while a by-value module is emitted
+
+
+def emit(module: BindModule, by_value: bool = False) -> str:
+    """`by_value`: data classes are values (ModuleConfig.by_value)."""
+    global _DATA
+    if by_value:
+        from .emit_wasm_data import Data
+        _DATA = Data(module)
+    try:
+        return _emit(module)
+    finally:
+        _DATA = None
+
+
+def _emit(module: BindModule) -> str:
     body = StringIO()
     ctx = _NameContext(module)
 
     skip = set(module.skip_class_js_names)
+    data_keys = {cp.key for cp, _ in _DATA.data} if _DATA is not None else set()
+    data_classes = [c for c in module.classes
+                    if c.cpp_qualifier in data_keys and c.js_name not in skip]
     enums = [e for e in module.enums if e.js_name not in skip]
     value_classes = [c for c in module.classes
-                     if c.is_value_object and c.js_name not in skip]
+                     if c.is_value_object and c.js_name not in skip
+                     and c.cpp_qualifier not in data_keys]
     other_classes = [c for c in module.classes
-                     if not c.is_value_object and c.js_name not in skip]
+                     if not c.is_value_object and c.js_name not in skip
+                     and c.cpp_qualifier not in data_keys]
 
     _emit_constants(body, module)
 
@@ -348,6 +473,11 @@ def emit(module: BindModule) -> str:
         body.write('// ── Value-object types (plain JS objects) ──────────────────────────\n')
         for c in value_classes:
             _emit_value_object(body, c, ctx)
+
+    if data_classes:
+        body.write('// ── Data: plain values, made by their factories ─────────────────────\n')
+        for c in data_classes:
+            _emit_data(body, c, ctx)
 
     if other_classes:
         body.write('// ── Classes ────────────────────────────────────────────────────────\n')

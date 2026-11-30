@@ -50,10 +50,10 @@ public sealed class MpqCascTest
     {
         using var pool = new ImmediatePool();
         using var storage = MpqStorage.Open(Mpq_War3, pool)!;
-        using var info = storage.ArchiveInfo();
+        var info = storage.ArchiveInfo();
         // We don't assert specific fields — the corpus MPQ has whatever
         // it has. Construction + retention is the smoke.
-        Assert.False(info.IsInvalid);
+        Assert.NotNull(info);
     }
 
     [Fact]
@@ -73,7 +73,7 @@ public sealed class MpqCascTest
     }
 
     [Fact]
-    public void Casc_OpenLocal_ReturnsNullOnNonexistentPath()
+    public void Casc_OpenLocal_ThrowsOpenExceptionOnNonexistentPath()
     {
         // We can't ship a CASC install in-tree (game CASC stores are
         // tens of GB). Smoke test: opening a path with no .build.info /
@@ -85,14 +85,9 @@ public sealed class MpqCascTest
         Directory.CreateDirectory(bogus);
         try
         {
-            using var storage = CascStorage.Open(bogus, pool);
-            // Either returns null or returns an invalid handle — both
-            // are acceptable graceful failures for the smoke test. What
-            // matters is we don't crash.
-            if (storage is not null)
-            {
-                Assert.True(storage.IsInvalid || true);
-            }
+            // The reason comes from the overload that fills a `std::string* error`.
+            var e = Assert.Throws<OpenException>(() => CascStorage.Open(bogus, pool));
+            Assert.Contains("failed:", e.Message);
         }
         finally
         {

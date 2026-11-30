@@ -4,16 +4,27 @@
 
 namespace Whiteout.M3;
 
-/// <summary>Ribbon emitter additional flags (RIB_.flags2, v8+)</summary>
+/// <summary>
+/// Ribbon emitter additional flags (RIB_.flags2, v8+)
+/// </summary>
+[System.Flags]
 public enum RibbonAdditionalFlag : int
 {
     None = 0,
-    /// <summary>Randomize emission speed</summary>
+    /// <summary>
+    /// Randomize emission speed
+    /// </summary>
     SpeedRandomize = 1,
-    /// <summary>Randomize lifespan</summary>
+    /// <summary>
+    /// Randomize lifespan
+    /// </summary>
     LifespanRandomize = 2,
-    /// <summary>Randomize mass</summary>
+    /// <summary>
+    /// Randomize mass
+    /// </summary>
     MassRandomize = 4,
-    /// <summary>World-space coordinates</summary>
+    /// <summary>
+    /// World-space coordinates
+    /// </summary>
     WorldSpace = 8,
 }

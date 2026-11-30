@@ -58,12 +58,42 @@ public final class Vector4f implements AutoCloseable {
         return new Vector4f(x, y, z, w);
     }
 
+    private boolean closed;
+
     @Override
-    public void close() {
-        if (!owned) return;
+    public synchronized void close() {
+        if (!owned || closed) return;
+        closed = true;
         if (handle != null && !handle.equals(MemorySegment.NULL)) {
             NativeCommon.invokeNative(Native.whiteout_Vector4f_delete, handle);
         }
+    }
+
+    /**
+     * A copy of the value at {@code src} in memory the garbage collector
+     * frees: nothing needs closing.
+     */
+    public static Vector4f copyOf(MemorySegment src) {
+        MemorySegment seg = Arena.ofAuto().allocate(LAYOUT.byteSize(), 4L);
+        // A pointer the library returns is a zero-length segment: size it.
+        MemorySegment from = src.byteSize() >= LAYOUT.byteSize() ? src : src.reinterpret(LAYOUT.byteSize());
+        MemorySegment.copy(from, 0L, seg, 0L, LAYOUT.byteSize());
+        return new Vector4f(seg, false);
+    }
+
+    /** A value from its floats (row-major for a matrix), as {@link #copyOf} makes. */
+    public static Vector4f ofFloats(float... values) {
+        return copyOf(MemorySegment.ofArray(java.util.Arrays.copyOf(values, (int) (LAYOUT.byteSize() / 4))));
+    }
+
+    /** A copy of this value, as {@link #copyOf} makes. */
+    public Vector4f copy() {
+        return copyOf(handle);
+    }
+
+    /** The value's memory, as the native library reads it. */
+    public MemorySegment segment() {
+        return handle;
     }
 
     public float getX() { return (float) VH_X.get(handle, 0L); }

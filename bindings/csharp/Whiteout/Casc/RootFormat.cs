@@ -4,25 +4,45 @@
 
 namespace Whiteout.Casc;
 
-/// <summary>Root manifest format.</summary>
+/// <summary>
+/// Root manifest format.
+/// </summary>
 public enum RootFormat : int
 {
-    /// <summary>Could not determine format.</summary>
+    /// <summary>
+    /// Could not determine format.
+    /// </summary>
     Unknown = 0,
-    /// <summary>World of Warcraft root (FileDataId-based, legacy MFST).</summary>
+    /// <summary>
+    /// World of Warcraft root (FileDataId-based, legacy MFST).
+    /// </summary>
     Wow = 1,
-    /// <summary>World of Warcraft root (FileDataId-based, TVFS-backed, 11.x+).</summary>
+    /// <summary>
+    /// World of Warcraft root (FileDataId-based, TVFS-backed, 11.x+).
+    /// </summary>
     WowTvfs = 2,
-    /// <summary>Diablo III root (hierarchical directory).</summary>
+    /// <summary>
+    /// Diablo III root (hierarchical directory).
+    /// </summary>
     Diablo3 = 3,
-    /// <summary>Diablo IV root (TVFS enriched with CoreTOC paths).</summary>
+    /// <summary>
+    /// Diablo IV root (TVFS enriched with CoreTOC paths).
+    /// </summary>
     Diablo4 = 4,
-    /// <summary>TVFS prefix-tree root (WC3 Reforged and general purpose).</summary>
+    /// <summary>
+    /// TVFS prefix-tree root (WC3 Reforged and general purpose).
+    /// </summary>
     Tvfs = 5,
-    /// <summary>MNDX trie-based root (StarCraft II, Heroes of the Storm).</summary>
+    /// <summary>
+    /// MNDX trie-based root (StarCraft II, Heroes of the Storm).
+    /// </summary>
     Mndx = 6,
-    /// <summary>Overwatch root (text manifest + CMF content manifests).</summary>
+    /// <summary>
+    /// Overwatch root (text manifest + CMF content manifests).
+    /// </summary>
     Overwatch = 7,
-    /// <summary>Agent/S1 text root (SC:R, Hearthstone, etc.).</summary>
+    /// <summary>
+    /// Agent/S1 text root (SC:R, Hearthstone, etc.).
+    /// </summary>
     Agent = 8,
 }

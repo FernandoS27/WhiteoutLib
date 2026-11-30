@@ -4,13 +4,21 @@
 
 namespace Whiteout.M3;
 
-/// <summary>Fresnel effect mode (LAYR.fresnelMode)</summary>
+/// <summary>
+/// Fresnel effect mode (LAYR.fresnelMode)
+/// </summary>
 public enum FresnelMode : int
 {
-    /// <summary>No fresnel effect</summary>
+    /// <summary>
+    /// No fresnel effect
+    /// </summary>
     None = 0,
-    /// <summary>Standard fresnel (edge glow)</summary>
+    /// <summary>
+    /// Standard fresnel (edge glow)
+    /// </summary>
     Standard = 1,
-    /// <summary>Inverted fresnel (center glow)</summary>
+    /// <summary>
+    /// Inverted fresnel (center glow)
+    /// </summary>
     Inverted = 2,
 }

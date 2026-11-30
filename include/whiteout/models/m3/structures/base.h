@@ -189,6 +189,7 @@ enum class InterpolationMode : u32 {
     }
 
 /** @brief Model-wide flags (MODL.flags) — tangents, FOW, instancing, etc. */
+/// @bind flags
 enum class ModelFlag : u32 {
     None = 0x0,
     Tangents = 0x00001,                   ///< Tangents computed
@@ -213,6 +214,7 @@ enum class ModelFlag : u32 {
 M3_DEFINE_FLAG_OPS(ModelFlag, u32)
 
 /** @brief Sequence playback flags (SEQS.flags) */
+/// @bind flags
 enum class SequenceFlag : u32 {
     None = 0x0,
     NotLooping = 0x1,        ///< Sequence does not loop
@@ -240,6 +242,7 @@ enum class BillboardType : u8 {
 };
 
 /** @brief Bone flags (BONE.flags) — inheritance, IK, skin */
+/// @bind flags
 enum class BoneFlag : u32 {
     None = 0x0,
     InheritTranslation = 0x0001, ///< Inherit parent translation
@@ -258,6 +261,7 @@ enum class BoneFlag : u32 {
 M3_DEFINE_FLAG_OPS(BoneFlag, u32)
 
 /** @brief Region flags (REGN.flags, v4+) */
+/// @bind flags
 enum class RegionFlag : u32 {
     None = 0x0,
     Hidden = 0x1,          ///< Region is hidden
@@ -268,6 +272,7 @@ enum class RegionFlag : u32 {
 M3_DEFINE_FLAG_OPS(RegionFlag, u32)
 
 /** @brief Additional standard-material flags (MAT_.additionalFlags) */
+/// @bind flags
 enum class MaterialAdditionalFlag : u32 {
     None = 0x0,
     DepthBlendFalloff = 0x1, ///< Enable depth blend falloff
@@ -277,6 +282,7 @@ enum class MaterialAdditionalFlag : u32 {
 M3_DEFINE_FLAG_OPS(MaterialAdditionalFlag, u32)
 
 /** @brief Standard material rendering flags (MAT_.flags) */
+/// @bind flags
 enum class MaterialFlag : u32 {
     None = 0x0,
     VertexColor = 0x00000001,             ///< Enable vertex color
@@ -319,6 +325,7 @@ enum class MaterialFlag : u32 {
 M3_DEFINE_FLAG_OPS(MaterialFlag, u32)
 
 /** @brief Texture layer flags (LAYR.flags) */
+/// @bind flags
 enum class TextureLayerFlag : u32 {
     None = 0x0,
     UVWrapX = 0x0004,              ///< Wrap texture in U
@@ -412,6 +419,7 @@ enum class FresnelMode : u32 {
 };
 
 /** @brief Reflection material flags (REF_.flags, v2+) */
+/// @bind flags
 enum class ReflectionMaterialFlag : u32 {
     None = 0x0,
     UseDisplacement = 0x1,         ///< Bend the mirror image by the normal map
@@ -422,6 +430,7 @@ enum class ReflectionMaterialFlag : u32 {
 };
 
 /** @brief Volume noise material flags (VON_.flags) */
+/// @bind flags
 enum class VolumeNoiseMaterialFlag : u32 {
     None = 0x0,
     DrawAfterTransparency = 0x1, ///< Draw in separate pass after transparency
@@ -441,6 +450,7 @@ enum class VolumeNoiseCameraMode : u32 {
 };
 
 /** @brief Light flags (LITE.flags) */
+/// @bind flags
 enum class LightFlag : u32 {
     None = 0x0,
     Shadows = 0x01,          ///< Casts shadows
@@ -453,6 +463,7 @@ enum class LightFlag : u32 {
 M3_DEFINE_FLAG_OPS(LightFlag, u32)
 
 /** @brief Particle emitter main flags (PAR_.flags) */
+/// @bind flags
 enum class ParticleFlag : u32 {
     None = 0x0,
     Sort = 0x1,                         ///< Sort by distance
@@ -492,6 +503,7 @@ enum class ParticleFlag : u32 {
 M3_DEFINE_FLAG_OPS(ParticleFlag, u32)
 
 /** @brief Particle emitter additional flags (PAR_.additionalFlags, v17+) */
+/// @bind flags
 enum class ParticleAdditionalFlag : u32 {
     None = 0x0,
     EmitSpeedRandomize = 0x1, ///< Randomize emission speed
@@ -502,6 +514,7 @@ enum class ParticleAdditionalFlag : u32 {
 M3_DEFINE_FLAG_OPS(ParticleAdditionalFlag, u32)
 
 /** @brief Particle rotation flags (PAR_.rotationFlags, v18+) */
+/// @bind flags
 enum class ParticleRotationFlag : u32 {
     None = 0x0,
     RandomUvOffset = 0x1, ///< Each particle's UVs shifted by its own random tile
@@ -516,6 +529,7 @@ enum class ParticleRotationFlag : u32 {
 M3_DEFINE_FLAG_OPS(ParticleRotationFlag, u32)
 
 /** @brief Ribbon emitter main flags (RIB_.flags) */
+/// @bind flags
 enum class RibbonFlag : u32 {
     None = 0x0,
     CollideTerrain = 0x02,        ///< Collide with terrain
@@ -537,6 +551,7 @@ enum class RibbonFlag : u32 {
 M3_DEFINE_FLAG_OPS(RibbonFlag, u32)
 
 /** @brief Ribbon emitter additional flags (RIB_.flags2, v8+) */
+/// @bind flags
 enum class RibbonAdditionalFlag : u32 {
     None = 0x0,
     SpeedRandomize = 0x01,    ///< Randomize emission speed
@@ -547,6 +562,7 @@ enum class RibbonAdditionalFlag : u32 {
 M3_DEFINE_FLAG_OPS(RibbonAdditionalFlag, u32)
 
 /** @brief Projector flags (PROJ.flags) */
+/// @bind flags
 enum class ProjectorFlag : u32 {
     None = 0x0,
     Static = 0x1,         ///< Static position
@@ -557,6 +573,7 @@ enum class ProjectorFlag : u32 {
 M3_DEFINE_FLAG_OPS(ProjectorFlag, u32)
 
 /** @brief Force flags (FOR_.flags) */
+/// @bind flags
 enum class ForceFlag : u32 {
     None = 0x0,
     Falloff = 0x01,        ///< Distance falloff
@@ -568,6 +585,7 @@ enum class ForceFlag : u32 {
 M3_DEFINE_FLAG_OPS(ForceFlag, u32)
 
 /** @brief Rigid body flags (PHRB.flags) */
+/// @bind flags
 enum class RigidBodyFlag : u32 {
     None = 0x0,
     Collidable = 0x0001,        ///< Can collide

@@ -47,6 +47,100 @@ _ANNOTATION_RES = {
     for tag in ('bind', 'wem')
 }
 
+# ── Schema ──────────────────────────────────────────────────────────────────
+# key -> (places it may appear, value). Places: class (struct, class, alias or
+# template), method, field, enum, constant. Value: 'flag' takes none, 'value'
+# requires one, a set lists the accepted values (a bare key is allowed too).
+
+_CLASS, _METHOD, _FIELD, _ENUM, _CONST = 'class', 'method', 'field', 'enum', 'constant'
+
+SCHEMA: dict[str, dict[str, tuple[frozenset, object]]] = {
+    'bind': {
+        'skip':                   (frozenset({_CLASS, _METHOD, _FIELD, _ENUM}), 'flag'),
+        'methods':                (frozenset({_CLASS}), {'buffer_only'}),
+        'value_object':           (frozenset({_CLASS}), 'flag'),
+        'record':                 (frozenset({_CLASS}), 'flag'),
+        # With `methods`: still a value (crosses by value), its methods
+        # functions that take it. Without it, fields and methods mean a service.
+        'data':                   (frozenset({_CLASS}), 'flag'),
+        'value_template':         (frozenset({_CLASS}), 'flag'),
+        'instantiate':            (frozenset({_CLASS}), 'value'),
+        'fields':                 (frozenset({_CLASS}), 'value'),
+        'no_default_ctor':        (frozenset({_CLASS}), 'flag'),
+        'move_only':              (frozenset({_CLASS}), 'flag'),
+        'ctors':                  (frozenset({_CLASS}), {'string'}),
+        'subclassable':           (frozenset({_CLASS}), 'flag'),
+        'extends':                (frozenset({_CLASS}), 'value'),
+        'release_gil_on_destroy': (frozenset({_CLASS}), 'flag'),
+        'release_gil':            (frozenset({_CLASS, _METHOD}), 'flag'),
+        'jni_package':            (frozenset({_CLASS}), 'value'),
+        'java_package':           (frozenset({_CLASS, _ENUM}), 'value'),
+        'js_name':                (frozenset({_CLASS, _ENUM, _CONST}), 'value'),
+        'cpp_expr':               (frozenset({_CONST}), 'value'),
+        'rename':                 (frozenset({_METHOD, _FIELD}), 'value'),
+        # The Rust name of one overload (Rust has no overloading); the name it
+        # had before is kept as a deprecated alias.
+        'rust_name':              (frozenset({_METHOD}), 'value'),
+        'array_with_view':        (frozenset({_FIELD}), 'flag'),
+        'submit_workertask':      (frozenset({_METHOD}), 'flag'),
+        'sync_call':              (frozenset({_METHOD}), 'value'),
+        # How a fallible method reports failure: `false`, an `empty`
+        # optional, `parse_failed` (the parser's lastParseFailed()), or a
+        # `message` (an optional string set only on failure).
+        # Written per method, never inferred: a miss is not a failure.
+        'fails':                  (frozenset({_METHOD}),
+                                   {'false', 'empty', 'parse_failed', 'message'}),
+        # The parameter whose object the callee keeps past the call; every
+        # language keeps it alive as long as the receiver.
+        'retains':                (frozenset({_METHOD, _CLASS}), 'value'),
+        # A word of independent bits, combined with `|` in every language.
+        'flags':                  (frozenset({_ENUM}), 'flag'),
+        # Only the named values occur (an argument enum, never read from a
+        # file); every other enum keeps a value it does not name.
+        'closed':                 (frozenset({_ENUM}), 'flag'),
+    },
+    'wem': {
+        'rename': (frozenset({_CLASS, _FIELD, _ENUM}), 'value'),
+        'skip':   (frozenset({_CLASS, _FIELD}), 'flag'),
+        'as':     (frozenset({_FIELD}), 'value'),
+        'member': (frozenset({_FIELD}), 'value'),
+        'manual': (frozenset({_FIELD}), 'flag'),
+        'since':  (frozenset({_FIELD}), 'value'),
+    },
+}
+
+
+class AnnotationError(Exception):
+    """A directive the schema does not know, or one in the wrong place."""
+
+
+def check_place(ann: dict[str, Any], place: str, where: str, tag: str = 'bind') -> None:
+    """Raise if a key of `ann` may not appear on a declaration of `place`."""
+    for key in ann:
+        if key.startswith('_'):
+            continue
+        places, _ = SCHEMA[tag][key]
+        if place not in places:
+            raise AnnotationError(
+                f'{where}: @{tag} {key} does not apply to a {place} '
+                f'(it applies to: {", ".join(sorted(places))})')
+
+
+def _check_key(tag: str, key: str, value: Any, where: str) -> None:
+    spec = SCHEMA[tag].get(key)
+    if spec is None:
+        raise AnnotationError(
+            f'{where}: unknown @{tag} key {key!r} (known: '
+            f'{", ".join(sorted(SCHEMA[tag]))}). A mention in prose goes in backticks.')
+    _, kind = spec
+    if kind == 'flag' and value is not True:
+        raise AnnotationError(f'{where}: @{tag} {key} takes no value')
+    if kind == 'value' and (value is True or not str(value).strip()):
+        raise AnnotationError(f'{where}: @{tag} {key} needs a value ({key}=...)')
+    if isinstance(kind, set) and value is not True and value not in kind:
+        raise AnnotationError(f'{where}: @{tag} {key}={value} is not one of '
+                              f'{", ".join(sorted(kind))}')
+
 
 def _strip_glyphs(line: str) -> str:
     """Drop leading + trailing comment glyphs and surrounding whitespace.
@@ -65,41 +159,64 @@ def _strip_glyphs(line: str) -> str:
     return s.rstrip()
 
 
-def parse_tag(raw_comment: Optional[str], tag: str) -> dict[str, Any]:
-    """Return a dict of `@<tag>` directives. {} means "no `@<tag>` found"."""
+def _directives(lines: list[str], tag: str):
+    """(rest, first line, last line) for each `@<tag>` directive in the
+    glyph-stripped comment lines. One written in backticks is a mention in
+    prose, not a directive. A directive whose line ends with a comma goes on
+    to the next line, up to that line's separator."""
+    for i, line in enumerate(lines):
+        for m in _ANNOTATION_RES[tag].finditer(line):
+            if m.start() > 0 and line[m.start() - 1] == '`':
+                continue
+            rest = m.group('rest').strip()
+            last = i
+            open_end = line[m.end():].strip() == ''   # ran to the end of its line
+            while open_end and rest.endswith(',') and last + 1 < len(lines):
+                last += 1
+                nxt = lines[last]
+                cut = _separator_index(nxt)
+                rest += ' ' + (nxt[:cut] if cut >= 0 else nxt).strip()
+                open_end = cut < 0
+            yield rest, i, last
+
+
+def _separator_index(s: str) -> int:
+    """Where the human text starts after a directive (` — ` or ` -- `)."""
+    return min((s.find(sep) for sep in ('—', '--') if sep in s), default=-1)
+
+
+def parse_tag(raw_comment: Optional[str], tag: str, where: str = '') -> dict[str, Any]:
+    """Return a dict of `@<tag>` directives. {} means "no `@<tag>` found".
+    Every key is checked against SCHEMA; `where` (file:line) goes in the
+    error."""
     if not raw_comment:
         return {}
     out: dict[str, Any] = {}
-
-    # Normalise comment to plain text by stripping glyphs line by line.
-    text_lines = [_strip_glyphs(line) for line in raw_comment.splitlines()]
-    text = '\n'.join(text_lines)
-
-    for m in _ANNOTATION_RES[tag].finditer(text):
+    lines = [_strip_glyphs(line) for line in raw_comment.splitlines()]
+    for rest, _first, _last in _directives(lines, tag):
         out['_present'] = True
-        rest = m.group('rest').strip()
-        if not rest:
-            continue
         for item in rest.split(','):
             item = item.strip()
             if not item:
                 continue
             if '=' in item:
                 k, v = item.split('=', 1)
-                out[k.strip()] = v.strip()
+                k, v = k.strip(), v.strip()
             else:
-                out[item] = True
+                k, v = item, True
+            _check_key(tag, k, v, where or '<comment>')
+            out[k] = v
     return out
 
 
-def parse(raw_comment: Optional[str]) -> dict[str, Any]:
+def parse(raw_comment: Optional[str], where: str = '') -> dict[str, Any]:
     """Return a dict of @bind directives. {} means "no @bind found"."""
-    return parse_tag(raw_comment, 'bind')
+    return parse_tag(raw_comment, 'bind', where)
 
 
-def parse_wem(raw_comment: Optional[str]) -> dict[str, Any]:
+def parse_wem(raw_comment: Optional[str], where: str = '') -> dict[str, Any]:
     """Return a dict of @wem directives. {} means "no @wem found"."""
-    return parse_tag(raw_comment, 'wem')
+    return parse_tag(raw_comment, 'wem', where)
 
 
 def is_bound(annotations: dict[str, Any]) -> bool:
@@ -126,9 +243,21 @@ def extract_doc(raw_comment: Optional[str]) -> str:
     """
     if not raw_comment:
         return ''
+    lines = [_strip_glyphs(line) for line in raw_comment.splitlines()]
+    # Lines a directive continued onto: only the text after the separator
+    # (if any) is prose.
+    continued: set[int] = set()
+    for tag in ('bind', 'wem'):
+        for _rest, first, last in _directives(lines, tag):
+            continued.update(range(first + 1, last + 1))
     paragraphs: list[list[str]] = [[]]
-    for line in raw_comment.splitlines():
-        s = _strip_glyphs(line)
+    for idx, s in enumerate(lines):
+        if idx in continued:
+            cut = _separator_index(s)
+            s = s[cut:].lstrip('—-').strip() if cut >= 0 else ''
+            if s:
+                paragraphs[-1].append(s)
+            continue
         tag_idx = min((s.find(t) for t in ('@bind', '@wem') if t in s), default=-1)
         if tag_idx >= 0:
             sep_idx = -1

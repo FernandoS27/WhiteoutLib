@@ -52,9 +52,10 @@ public:
      * @brief Write an M3 model to a file on disk
      * @param filePath Output file path
      * @param model Model data to serialize
-     * @throws std::runtime_error If file cannot be created or writing fails
+     * @return False when the file could not be opened or written
      */
-    void write(const std::string& filePath, const Model& model);
+    /// @bind fails=false
+    bool write(const std::string& filePath, const Model& model);
 
     /**
      * @brief Write an M3 model to a byte buffer

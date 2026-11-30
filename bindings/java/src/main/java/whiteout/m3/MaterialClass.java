@@ -5,20 +5,48 @@ package whiteout.m3;
 /**
  * Material rendering class (MAT_.materialClass)
  */
-public enum MaterialClass {
+public final class MaterialClass {
     /** Unit/character material */
-    Unit(0),
+    public static final MaterialClass Unit = new MaterialClass(0);
     /** Building/structure material */
-    Building(1),
+    public static final MaterialClass Building = new MaterialClass(1);
     /** Doodad/prop material */
-    Doodad(2),
+    public static final MaterialClass Doodad = new MaterialClass(2);
     /** Special effect material */
-    SpecialFX(3);
+    public static final MaterialClass SpecialFX = new MaterialClass(3);
 
+    private static final MaterialClass[] NAMED = { Unit, Building, Doodad, SpecialFX };
+    private static final String[] NAMES = { "Unit", "Building", "Doodad", "SpecialFX" };
+
+    /** The value as C++ stores it. An open enum keeps any value. */
     public final int value;
-    MaterialClass(int v) { this.value = v; }
+
+    private MaterialClass(int v) { this.value = v; }
+
+    /** The named constant for {@code v}, or a value of its own when no constant names it. */
     public static MaterialClass fromInt(int v) {
-        for (var e : values()) if (e.value == v) return e;
-        throw new IllegalArgumentException("unknown MaterialClass: " + v);
+        for (MaterialClass c : NAMED) if (c.value == v) return c;
+        return new MaterialClass(v);
+    }
+
+    /** The named constants. */
+    public static java.util.List<MaterialClass> values() { return java.util.List.of(NAMED); }
+
+    /** The constant's name, or null for a value no constant names. */
+    public String name() {
+        for (int i = 0; i < NAMED.length; ++i) if (NAMED[i].value == value) return NAMES[i];
+        return null;
+    }
+
+    @Override
+    public boolean equals(Object o) { return o instanceof MaterialClass other && other.value == value; }
+
+    @Override
+    public int hashCode() { return Integer.hashCode(value); }
+
+    @Override
+    public String toString() {
+        String n = name();
+        return n != null ? n : "MaterialClass(" + value + ")";
     }
 }

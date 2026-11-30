@@ -22,6 +22,8 @@
 // Must be included before the EMSCRIPTEN_BINDINGS block so the BindingType
 // specialisation is in scope when the binding macros instantiate.
 #include "optional_marshal.h"
+// f16 / unorm / snorm / fixed_point cross as numbers.
+#include "scalar_marshal.h"
 
 #include <whiteout/vector_types.h>
 #include <whiteout/models/wem/profile.h>
@@ -53,6 +55,8 @@
 #include <whiteout/models/wem/validate.h>
 #include <whiteout/interfaces.h>
 
+#include "enum_marshal.h"
+
 
 namespace {
 
@@ -73,991 +77,896 @@ void vecToArray(std::array<T, N>& a, const std::vector<T>& v) {
 
 } // namespace
 
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::models::wem::ProfileId)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::models::wem::Game)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::models::wem::CoordSpace)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::models::wem::Handedness)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::models::wem::RigConvention)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::models::wem::WindingOrder)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::models::wem::IndexWidth)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::models::wem::BlendMode)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::models::wem::CullMode)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::models::wem::MaterialKind)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::models::wem::NativeKind)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::models::wem::Severity)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::models::wem::DiagCode)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::models::wem::ElementKind)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::models::wem::ColorSpace)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::models::wem::WrapMode)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::models::wem::TextureKeyKind)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::models::wem::FeatureKind)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::models::wem::MaterialFlags)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::models::wem::UVMappingMode)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::models::wem::SurfaceChannel)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::models::wem::CompositeOp)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::models::wem::CombinerOp)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::models::wem::LegacySlot)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::models::wem::PbrSlot)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::models::wem::NativeSync)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::models::wem::SectionFlags)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::models::wem::EmitterLink)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::models::wem::Wc3Particle1Property)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::models::wem::Wc3Particle2Property)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::models::wem::Wc3RibbonProperty)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::models::wem::Wc3CornProperty)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::models::wem::Sc2ParticleProperty)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::models::wem::Sc2RibbonProperty)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::models::wem::Wc3ParticleFilter)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::models::wem::Wc3ParticleHeadOrTail)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::models::wem::M2ParticleProperty)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::models::wem::Sc2WaveCurve)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::models::wem::Sc2VelocityType)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::models::wem::Sc2EmitterShape)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::models::wem::Sc2ParticleInstance)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::models::wem::Sc2Smoothing)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::models::wem::Sc2RibbonType)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::models::wem::Sc2RibbonCull)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::models::wem::ForceKind)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::models::wem::ForceVolume)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::models::wem::ForceFieldProperty)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::models::wem::VertexWarpProperty)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::models::wem::NodeKind)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::models::wem::NodeFlags)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::models::wem::LightKind)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::models::wem::EventCategory)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::models::wem::CollisionShapeKind)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::models::wem::Sc2HitTest)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::models::wem::ProjectorProperty)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::models::wem::PoseSpace)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::models::wem::PoseStorage)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::models::wem::Channel)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::models::wem::Interpolation)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::models::wem::ClipFlags)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::models::wem::ReadRule)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::models::wem::BakePlays)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::models::wem::BakeFrom)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::models::wem::BakeTo)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::models::wem::LoopMatch)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::models::wem::MatchWhere)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::models::wem::MatchEase)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::models::wem::BakeFloor)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::models::wem::SoftEffectKind)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::models::wem::SoftLumpKind)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::models::wem::SoftAlong)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::models::wem::SoftAxis)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::models::wem::SoftComesFrom)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::models::wem::SoftPulse)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::models::wem::SoftBulgeShape)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::models::wem::SoftJigglePreset)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::models::wem::SoftWobblePattern)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::models::wem::SoftDripPreset)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::models::wem::SoftNeckLaw)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::models::wem::SoftSquashMode)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::models::wem::SoftAnchor)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::models::wem::SoftMeltOrder)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::models::wem::SoftRipplePlays)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::models::wem::SoftThrough)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::models::wem::PhysicsShapeKind)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::models::wem::BodyMotion)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::models::wem::JointKind)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::models::wem::JointFriction)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::models::wem::JointMotorMode)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::models::wem::ClothColliderKind)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::models::wem::ClothCageKind)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::models::wem::ClothBakeInto)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::models::wem::ClothDetail)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::models::wem::RigStart)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::models::wem::WowPhysicsKind)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::models::wem::ValidateLevel)
+
 EMSCRIPTEN_BINDINGS(wem) {
     using namespace emscripten;
 
     // ── Enums ────────────────────────────────────────────────────────────
-    enum_<whiteout::models::wem::ProfileId>("WemProfileId")
-        .value("Generic", whiteout::models::wem::ProfileId::Generic)
-        .value("Wc3Classic", whiteout::models::wem::ProfileId::Wc3Classic)
-        .value("Wc3Reforged", whiteout::models::wem::ProfileId::Wc3Reforged)
-        .value("Wow", whiteout::models::wem::ProfileId::Wow)
-        .value("Sc2", whiteout::models::wem::ProfileId::Sc2)
-        .value("Heroes", whiteout::models::wem::ProfileId::Heroes)
-        .value("Diablo3", whiteout::models::wem::ProfileId::Diablo3)
-        .value("Wc3Definitive", whiteout::models::wem::ProfileId::Wc3Definitive)
-        .value("Count", whiteout::models::wem::ProfileId::Count);
-
-    enum_<whiteout::models::wem::Game>("WemGame")
-        .value("Warcraft", whiteout::models::wem::Game::Warcraft)
-        .value("StarCraft", whiteout::models::wem::Game::StarCraft)
-        .value("Wow", whiteout::models::wem::Game::Wow)
-        .value("Diablo", whiteout::models::wem::Game::Diablo);
-
-    enum_<whiteout::models::wem::CoordSpace>("WemCoordSpace")
-        .value("Blizzard", whiteout::models::wem::CoordSpace::Blizzard)
-        .value("Sc2", whiteout::models::wem::CoordSpace::Sc2);
-
-    enum_<whiteout::models::wem::Handedness>("WemHandedness")
-        .value("Right", whiteout::models::wem::Handedness::Right)
-        .value("Left", whiteout::models::wem::Handedness::Left);
-
-    enum_<whiteout::models::wem::RigConvention>("WemRigConvention")
-        .value("PivotRelative", whiteout::models::wem::RigConvention::PivotRelative)
-        .value("ExplicitBind", whiteout::models::wem::RigConvention::ExplicitBind);
-
-    enum_<whiteout::models::wem::WindingOrder>("WemWindingOrder")
-        .value("CounterClockwise", whiteout::models::wem::WindingOrder::CounterClockwise)
-        .value("Clockwise", whiteout::models::wem::WindingOrder::Clockwise);
-
-    enum_<whiteout::models::wem::IndexWidth>("WemIndexWidth")
-        .value("U16", whiteout::models::wem::IndexWidth::U16)
-        .value("U32", whiteout::models::wem::IndexWidth::U32);
-
-    enum_<whiteout::models::wem::BlendMode>("WemBlendMode")
-        .value("Opaque", whiteout::models::wem::BlendMode::Opaque)
-        .value("AlphaKey", whiteout::models::wem::BlendMode::AlphaKey)
-        .value("AlphaBlend", whiteout::models::wem::BlendMode::AlphaBlend)
-        .value("Additive", whiteout::models::wem::BlendMode::Additive)
-        .value("AdditiveAlpha", whiteout::models::wem::BlendMode::AdditiveAlpha)
-        .value("Modulate", whiteout::models::wem::BlendMode::Modulate)
-        .value("Modulate2x", whiteout::models::wem::BlendMode::Modulate2x)
-        .value("BlendAdd", whiteout::models::wem::BlendMode::BlendAdd)
-        .value("Transparent", whiteout::models::wem::BlendMode::Transparent)
-        .value("PremultipliedAlpha", whiteout::models::wem::BlendMode::PremultipliedAlpha);
-
-    enum_<whiteout::models::wem::CullMode>("WemCullMode")
-        .value("Back", whiteout::models::wem::CullMode::Back)
-        .value("Front", whiteout::models::wem::CullMode::Front)
-        .value("None", whiteout::models::wem::CullMode::None);
-
-    enum_<whiteout::models::wem::MaterialKind>("WemMaterialKind")
-        .value("Composite", whiteout::models::wem::MaterialKind::Composite)
-        .value("Combiners", whiteout::models::wem::MaterialKind::Combiners)
-        .value("LegacyDeferred", whiteout::models::wem::MaterialKind::LegacyDeferred)
-        .value("PBRDeferred", whiteout::models::wem::MaterialKind::PBRDeferred)
-        .value("Count", whiteout::models::wem::MaterialKind::Count);
-
-    enum_<whiteout::models::wem::NativeKind>("WemNativeKind")
-        .value("None", whiteout::models::wem::NativeKind::None)
-        .value("Mdx", whiteout::models::wem::NativeKind::Mdx)
-        .value("M2", whiteout::models::wem::NativeKind::M2)
-        .value("M3", whiteout::models::wem::NativeKind::M3)
-        .value("D3", whiteout::models::wem::NativeKind::D3);
-
-    enum_<whiteout::models::wem::Severity>("WemSeverity")
-        .value("Info", whiteout::models::wem::Severity::Info)
-        .value("Warning", whiteout::models::wem::Severity::Warning)
-        .value("Error", whiteout::models::wem::Severity::Error);
-
-    enum_<whiteout::models::wem::DiagCode>("WemDiagCode")
-        .value("Unspecified", whiteout::models::wem::DiagCode::Unspecified)
-        .value("NonManifoldEdgeSplit", whiteout::models::wem::DiagCode::NonManifoldEdgeSplit)
-        .value("NonManifoldVertexSplit", whiteout::models::wem::DiagCode::NonManifoldVertexSplit)
-        .value("DegenerateFaceDropped", whiteout::models::wem::DiagCode::DegenerateFaceDropped)
-        .value("DuplicateFaceDropped", whiteout::models::wem::DiagCode::DuplicateFaceDropped)
-        .value("InconsistentWindingFlipped", whiteout::models::wem::DiagCode::InconsistentWindingFlipped)
-        .value("NgonTriangulated", whiteout::models::wem::DiagCode::NgonTriangulated)
-        .value("IsolatedVertexDropped", whiteout::models::wem::DiagCode::IsolatedVertexDropped)
-        .value("ConnectivityCorrupt", whiteout::models::wem::DiagCode::ConnectivityCorrupt)
-        .value("IndexOutOfRange", whiteout::models::wem::DiagCode::IndexOutOfRange)
-        .value("AttributeCountMismatch", whiteout::models::wem::DiagCode::AttributeCountMismatch)
-        .value("SkinBindingMalformed", whiteout::models::wem::DiagCode::SkinBindingMalformed)
-        .value("NonCanonicalNumbering", whiteout::models::wem::DiagCode::NonCanonicalNumbering)
-        .value("TriangulationMalformed", whiteout::models::wem::DiagCode::TriangulationMalformed)
-        .value("StaleTriangulation", whiteout::models::wem::DiagCode::StaleTriangulation)
-        .value("DuplicateEdge", whiteout::models::wem::DiagCode::DuplicateEdge)
-        .value("ReservedLayerMistyped", whiteout::models::wem::DiagCode::ReservedLayerMistyped)
-        .value("LossyBlendMode", whiteout::models::wem::DiagCode::LossyBlendMode)
-        .value("DroppedNativeBlock", whiteout::models::wem::DiagCode::DroppedNativeBlock)
-        .value("SlotNotBound", whiteout::models::wem::DiagCode::SlotNotBound)
-        .value("MixedShadedUnshadedStack", whiteout::models::wem::DiagCode::MixedShadedUnshadedStack)
-        .value("SceneReadingMultiLayerStack", whiteout::models::wem::DiagCode::SceneReadingMultiLayerStack)
-        .value("CollapseRefused", whiteout::models::wem::DiagCode::CollapseRefused)
-        .value("UnknownShaderCombo", whiteout::models::wem::DiagCode::UnknownShaderCombo)
-        .value("UnsupportedMaterialKind", whiteout::models::wem::DiagCode::UnsupportedMaterialKind)
-        .value("LossyKindConversion", whiteout::models::wem::DiagCode::LossyKindConversion)
-        .value("FeatureDropped", whiteout::models::wem::DiagCode::FeatureDropped)
-        .value("LayerDropped", whiteout::models::wem::DiagCode::LayerDropped)
-        .value("TextureUnresolved", whiteout::models::wem::DiagCode::TextureUnresolved)
-        .value("MaterialSlotUnused", whiteout::models::wem::DiagCode::MaterialSlotUnused)
-        .value("MaterialBodyInvalid", whiteout::models::wem::DiagCode::MaterialBodyInvalid)
-        .value("LookBindingMalformed", whiteout::models::wem::DiagCode::LookBindingMalformed)
-        .value("LookDropped", whiteout::models::wem::DiagCode::LookDropped)
-        .value("TeamPlateCovered", whiteout::models::wem::DiagCode::TeamPlateCovered)
-        .value("TeamPlateUnlit", whiteout::models::wem::DiagCode::TeamPlateUnlit)
-        .value("ShadedAdditiveFolded", whiteout::models::wem::DiagCode::ShadedAdditiveFolded)
-        .value("PassFlagsFolded", whiteout::models::wem::DiagCode::PassFlagsFolded)
-        .value("CoverageClipped", whiteout::models::wem::DiagCode::CoverageClipped)
-        .value("BaseFadeShared", whiteout::models::wem::DiagCode::BaseFadeShared)
-        .value("LitFold", whiteout::models::wem::DiagCode::LitFold)
-        .value("UnlitFold", whiteout::models::wem::DiagCode::UnlitFold)
-        .value("DoubleLit", whiteout::models::wem::DiagCode::DoubleLit)
-        .value("LitEnvFolded", whiteout::models::wem::DiagCode::LitEnvFolded)
-        .value("SoftKey", whiteout::models::wem::DiagCode::SoftKey)
-        .value("ModAlphaFolded", whiteout::models::wem::DiagCode::ModAlphaFolded)
-        .value("DepthFlagsDropped", whiteout::models::wem::DiagCode::DepthFlagsDropped)
-        .value("FlipbookDropped", whiteout::models::wem::DiagCode::FlipbookDropped)
-        .value("CompositeEmitted", whiteout::models::wem::DiagCode::CompositeEmitted)
-        .value("PassOrderFolded", whiteout::models::wem::DiagCode::PassOrderFolded)
-        .value("FresnelFolded", whiteout::models::wem::DiagCode::FresnelFolded)
-        .value("ProfileNotCarried", whiteout::models::wem::DiagCode::ProfileNotCarried)
-        .value("ProfileCoverageIncomplete", whiteout::models::wem::DiagCode::ProfileCoverageIncomplete)
-        .value("BoneInfluenceLimit", whiteout::models::wem::DiagCode::BoneInfluenceLimit)
-        .value("UvSetLimit", whiteout::models::wem::DiagCode::UvSetLimit)
-        .value("IndexWidthExceeded", whiteout::models::wem::DiagCode::IndexWidthExceeded)
-        .value("NgonUnsupported", whiteout::models::wem::DiagCode::NgonUnsupported)
-        .value("VertexColorUnsupported", whiteout::models::wem::DiagCode::VertexColorUnsupported)
-        .value("NativeKindProfileMismatch", whiteout::models::wem::DiagCode::NativeKindProfileMismatch)
-        .value("BonePaletteLimit", whiteout::models::wem::DiagCode::BonePaletteLimit)
-        .value("GeometryMismatch", whiteout::models::wem::DiagCode::GeometryMismatch)
-        .value("SectionUndrawn", whiteout::models::wem::DiagCode::SectionUndrawn)
-        .value("NodeRemovalRefused", whiteout::models::wem::DiagCode::NodeRemovalRefused)
-        .value("SkinInfluenceReassigned", whiteout::models::wem::DiagCode::SkinInfluenceReassigned)
-        .value("DanglingNodeReference", whiteout::models::wem::DiagCode::DanglingNodeReference)
-        .value("BindPoseRecomposed", whiteout::models::wem::DiagCode::BindPoseRecomposed)
-        .value("RigConventionChanged", whiteout::models::wem::DiagCode::RigConventionChanged)
-        .value("BoneShearSplit", whiteout::models::wem::DiagCode::BoneShearSplit)
-        .value("BoneShearProjected", whiteout::models::wem::DiagCode::BoneShearProjected)
-        .value("NonUniformScaleFlattened", whiteout::models::wem::DiagCode::NonUniformScaleFlattened)
-        .value("NodeKindNotCarried", whiteout::models::wem::DiagCode::NodeKindNotCarried)
-        .value("MixedInterpolationInTrack", whiteout::models::wem::DiagCode::MixedInterpolationInTrack)
-        .value("AnimChannelInvalidated", whiteout::models::wem::DiagCode::AnimChannelInvalidated)
-        .value("ClipTargetMissing", whiteout::models::wem::DiagCode::ClipTargetMissing)
-        .value("AnimTrackDropped", whiteout::models::wem::DiagCode::AnimTrackDropped)
-        .value("AnimTrackApproximated", whiteout::models::wem::DiagCode::AnimTrackApproximated)
-        .value("AnimClipRetimed", whiteout::models::wem::DiagCode::AnimClipRetimed)
-        .value("AnimTcbBaked", whiteout::models::wem::DiagCode::AnimTcbBaked)
-        .value("TrackSetBelowDefault", whiteout::models::wem::DiagCode::TrackSetBelowDefault)
-        .value("GlobalAndClipChannel", whiteout::models::wem::DiagCode::GlobalAndClipChannel)
-        .value("AnimTrackResampled", whiteout::models::wem::DiagCode::AnimTrackResampled)
-        .value("AnimLayersFlattened", whiteout::models::wem::DiagCode::AnimLayersFlattened)
-        .value("AnimStageBaked", whiteout::models::wem::DiagCode::AnimStageBaked)
-        .value("AnimStageNotBaked", whiteout::models::wem::DiagCode::AnimStageNotBaked)
-        .value("ClipRuleConverted", whiteout::models::wem::DiagCode::ClipRuleConverted)
-        .value("AnimStageInvalid", whiteout::models::wem::DiagCode::AnimStageInvalid)
-        .value("EventPayloadMismatch", whiteout::models::wem::DiagCode::EventPayloadMismatch)
-        .value("AssetUnresolved", whiteout::models::wem::DiagCode::AssetUnresolved)
-        .value("HardpointUnresolved", whiteout::models::wem::DiagCode::HardpointUnresolved)
-        .value("UnknownChunkPreserved", whiteout::models::wem::DiagCode::UnknownChunkPreserved)
-        .value("OrphanChunk", whiteout::models::wem::DiagCode::OrphanChunk)
-        .value("UnsupportedVersion", whiteout::models::wem::DiagCode::UnsupportedVersion)
-        .value("LegacyDocumentUpgraded", whiteout::models::wem::DiagCode::LegacyDocumentUpgraded)
-        .value("OperationUnsupported", whiteout::models::wem::DiagCode::OperationUnsupported)
-        .value("GeometryRescaled", whiteout::models::wem::DiagCode::GeometryRescaled)
-        .value("LevelOfDetailDropped", whiteout::models::wem::DiagCode::LevelOfDetailDropped)
-        .value("SkinProfileNotCarried", whiteout::models::wem::DiagCode::SkinProfileNotCarried)
-        .value("SkinInfluenceDuplicated", whiteout::models::wem::DiagCode::SkinInfluenceDuplicated)
-        .value("SkinWeightInvalid", whiteout::models::wem::DiagCode::SkinWeightInvalid)
-        .value("SkinInfluencesUnsorted", whiteout::models::wem::DiagCode::SkinInfluencesUnsorted)
-        .value("SkinSetupInvalid", whiteout::models::wem::DiagCode::SkinSetupInvalid)
-        .value("PhysicsConstraintDropped", whiteout::models::wem::DiagCode::PhysicsConstraintDropped)
-        .value("PhysicsVersionRefused", whiteout::models::wem::DiagCode::PhysicsVersionRefused)
-        .value("PhysicsMaterialMerged", whiteout::models::wem::DiagCode::PhysicsMaterialMerged)
-        .value("PhysicsGravityScaleDropped", whiteout::models::wem::DiagCode::PhysicsGravityScaleDropped)
-        .value("PhysicsJointKindUnsupported", whiteout::models::wem::DiagCode::PhysicsJointKindUnsupported)
-        .value("PhysicsJointFieldDropped", whiteout::models::wem::DiagCode::PhysicsJointFieldDropped)
-        .value("PhysicsJointBodyAmbiguous", whiteout::models::wem::DiagCode::PhysicsJointBodyAmbiguous)
-        .value("PhysicsHullSimplified", whiteout::models::wem::DiagCode::PhysicsHullSimplified)
-        .value("PhysicsReferenceInvalid", whiteout::models::wem::DiagCode::PhysicsReferenceInvalid)
-        .value("PhysicsJointSnaps", whiteout::models::wem::DiagCode::PhysicsJointSnaps)
-        .value("PhysicsShapeDegenerate", whiteout::models::wem::DiagCode::PhysicsShapeDegenerate)
-        .value("PhysicsUnsupported", whiteout::models::wem::DiagCode::PhysicsUnsupported)
-        .value("ClothParticleLimit", whiteout::models::wem::DiagCode::ClothParticleLimit)
-        .value("ClothAnchorBoneOutOfRange", whiteout::models::wem::DiagCode::ClothAnchorBoneOutOfRange)
-        .value("ClothSectionSplit", whiteout::models::wem::DiagCode::ClothSectionSplit)
-        .value("ClothTopologyInvalid", whiteout::models::wem::DiagCode::ClothTopologyInvalid)
-        .value("PhysicsChunkDropped", whiteout::models::wem::DiagCode::PhysicsChunkDropped)
-        .value("PhysicsRigDropped", whiteout::models::wem::DiagCode::PhysicsRigDropped)
-        .value("Count", whiteout::models::wem::DiagCode::Count);
-
-    enum_<whiteout::models::wem::ElementKind>("WemElementKind")
-        .value("None", whiteout::models::wem::ElementKind::None)
-        .value("Document", whiteout::models::wem::ElementKind::Document)
-        .value("Mesh", whiteout::models::wem::ElementKind::Mesh)
-        .value("Face", whiteout::models::wem::ElementKind::Face)
-        .value("Vertex", whiteout::models::wem::ElementKind::Vertex)
-        .value("Halfedge", whiteout::models::wem::ElementKind::Halfedge)
-        .value("Edge", whiteout::models::wem::ElementKind::Edge)
-        .value("Section", whiteout::models::wem::ElementKind::Section)
-        .value("Node", whiteout::models::wem::ElementKind::Node)
-        .value("Material", whiteout::models::wem::ElementKind::Material)
-        .value("Layer", whiteout::models::wem::ElementKind::Layer)
-        .value("Slot", whiteout::models::wem::ElementKind::Slot)
-        .value("Texture", whiteout::models::wem::ElementKind::Texture)
-        .value("Look", whiteout::models::wem::ElementKind::Look)
-        .value("Feature", whiteout::models::wem::ElementKind::Feature)
-        .value("Actor", whiteout::models::wem::ElementKind::Actor)
-        .value("Event", whiteout::models::wem::ElementKind::Event)
-        .value("Clip", whiteout::models::wem::ElementKind::Clip)
-        .value("Channel", whiteout::models::wem::ElementKind::Channel)
-        .value("Track", whiteout::models::wem::ElementKind::Track)
-        .value("Chunk", whiteout::models::wem::ElementKind::Chunk)
-        .value("PhysicsRecord", whiteout::models::wem::ElementKind::PhysicsRecord);
-
-    enum_<whiteout::models::wem::ColorSpace>("WemColorSpace")
-        .value("Auto", whiteout::models::wem::ColorSpace::Auto)
-        .value("Linear", whiteout::models::wem::ColorSpace::Linear)
-        .value("Srgb", whiteout::models::wem::ColorSpace::Srgb);
-
-    enum_<whiteout::models::wem::WrapMode>("WemWrapMode")
-        .value("Repeat", whiteout::models::wem::WrapMode::Repeat)
-        .value("Clamp", whiteout::models::wem::WrapMode::Clamp)
-        .value("Mirror", whiteout::models::wem::WrapMode::Mirror);
-
-    enum_<whiteout::models::wem::TextureKeyKind>("WemTextureKeyKind")
-        .value("None", whiteout::models::wem::TextureKeyKind::None)
-        .value("Path", whiteout::models::wem::TextureKeyKind::Path)
-        .value("FileDataId", whiteout::models::wem::TextureKeyKind::FileDataId)
-        .value("SnoId", whiteout::models::wem::TextureKeyKind::SnoId);
-
-    enum_<whiteout::models::wem::FeatureKind>("WemFeatureKind")
-        .value("Fresnel", whiteout::models::wem::FeatureKind::Fresnel)
-        .value("UvAnimation", whiteout::models::wem::FeatureKind::UvAnimation)
-        .value("LayerShading", whiteout::models::wem::FeatureKind::LayerShading)
-        .value("Count", whiteout::models::wem::FeatureKind::Count);
-
-    enum_<whiteout::models::wem::MaterialFlags>("WemMaterialFlags")
-        .value("None", whiteout::models::wem::MaterialFlags::None)
-        .value("Unlit", whiteout::models::wem::MaterialFlags::Unlit)
-        .value("Unfogged", whiteout::models::wem::MaterialFlags::Unfogged)
-        .value("NoShadowCast", whiteout::models::wem::MaterialFlags::NoShadowCast)
-        .value("NoShadowReceive", whiteout::models::wem::MaterialFlags::NoShadowReceive)
-        .value("SortNearZ", whiteout::models::wem::MaterialFlags::SortNearZ)
-        .value("SortFarZ", whiteout::models::wem::MaterialFlags::SortFarZ)
-        .value("Invisible", whiteout::models::wem::MaterialFlags::Invisible);
-
-    enum_<whiteout::models::wem::UVMappingMode>("WemUVMappingMode")
-        .value("ExplicitUV", whiteout::models::wem::UVMappingMode::ExplicitUV)
-        .value("EnvSphere", whiteout::models::wem::UVMappingMode::EnvSphere)
-        .value("EnvCube", whiteout::models::wem::UVMappingMode::EnvCube)
-        .value("EnvSphereNormal", whiteout::models::wem::UVMappingMode::EnvSphereNormal);
-
-    enum_<whiteout::models::wem::SurfaceChannel>("WemSurfaceChannel")
-        .value("Color", whiteout::models::wem::SurfaceChannel::Color)
-        .value("Emissive", whiteout::models::wem::SurfaceChannel::Emissive)
-        .value("Specular", whiteout::models::wem::SurfaceChannel::Specular)
-        .value("Normal", whiteout::models::wem::SurfaceChannel::Normal)
-        .value("AmbientOcclusion", whiteout::models::wem::SurfaceChannel::AmbientOcclusion)
-        .value("Environment", whiteout::models::wem::SurfaceChannel::Environment)
-        .value("Coverage", whiteout::models::wem::SurfaceChannel::Coverage)
-        .value("Gloss", whiteout::models::wem::SurfaceChannel::Gloss)
-        .value("Count", whiteout::models::wem::SurfaceChannel::Count);
-
-    enum_<whiteout::models::wem::CompositeOp>("WemCompositeOp")
-        .value("Set", whiteout::models::wem::CompositeOp::Set)
-        .value("AlphaKey", whiteout::models::wem::CompositeOp::AlphaKey)
-        .value("AlphaBlend", whiteout::models::wem::CompositeOp::AlphaBlend)
-        .value("Add", whiteout::models::wem::CompositeOp::Add)
-        .value("AddAlpha", whiteout::models::wem::CompositeOp::AddAlpha)
-        .value("Modulate", whiteout::models::wem::CompositeOp::Modulate)
-        .value("Modulate2x", whiteout::models::wem::CompositeOp::Modulate2x)
-        .value("Count", whiteout::models::wem::CompositeOp::Count);
-
-    enum_<whiteout::models::wem::CombinerOp>("WemCombinerOp")
-        .value("Opaque", whiteout::models::wem::CombinerOp::Opaque)
-        .value("Mod", whiteout::models::wem::CombinerOp::Mod)
-        .value("Mod2x", whiteout::models::wem::CombinerOp::Mod2x)
-        .value("Add", whiteout::models::wem::CombinerOp::Add)
-        .value("Decal", whiteout::models::wem::CombinerOp::Decal)
-        .value("Fade", whiteout::models::wem::CombinerOp::Fade)
-        .value("Pass", whiteout::models::wem::CombinerOp::Pass)
-        .value("AddAlpha", whiteout::models::wem::CombinerOp::AddAlpha)
-        .value("MaskedMod", whiteout::models::wem::CombinerOp::MaskedMod)
-        .value("MaskedMod2x", whiteout::models::wem::CombinerOp::MaskedMod2x)
-        .value("Count", whiteout::models::wem::CombinerOp::Count);
-
-    enum_<whiteout::models::wem::LegacySlot>("WemLegacySlot")
-        .value("Diffuse", whiteout::models::wem::LegacySlot::Diffuse)
-        .value("Normal", whiteout::models::wem::LegacySlot::Normal)
-        .value("Specular", whiteout::models::wem::LegacySlot::Specular)
-        .value("Gloss", whiteout::models::wem::LegacySlot::Gloss)
-        .value("Emissive", whiteout::models::wem::LegacySlot::Emissive)
-        .value("Environment", whiteout::models::wem::LegacySlot::Environment)
-        .value("AmbientOcclusion", whiteout::models::wem::LegacySlot::AmbientOcclusion)
-        .value("Height", whiteout::models::wem::LegacySlot::Height)
-        .value("Lightmap", whiteout::models::wem::LegacySlot::Lightmap)
-        .value("Detail", whiteout::models::wem::LegacySlot::Detail)
-        .value("EnvironmentMask", whiteout::models::wem::LegacySlot::EnvironmentMask)
-        .value("Count", whiteout::models::wem::LegacySlot::Count);
-
-    enum_<whiteout::models::wem::PbrSlot>("WemPbrSlot")
-        .value("BaseColor", whiteout::models::wem::PbrSlot::BaseColor)
-        .value("Normal", whiteout::models::wem::PbrSlot::Normal)
-        .value("Orm", whiteout::models::wem::PbrSlot::Orm)
-        .value("Metallic", whiteout::models::wem::PbrSlot::Metallic)
-        .value("Roughness", whiteout::models::wem::PbrSlot::Roughness)
-        .value("AmbientOcclusion", whiteout::models::wem::PbrSlot::AmbientOcclusion)
-        .value("Emissive", whiteout::models::wem::PbrSlot::Emissive)
-        .value("Environment", whiteout::models::wem::PbrSlot::Environment)
-        .value("TeamColorMask", whiteout::models::wem::PbrSlot::TeamColorMask)
-        .value("Count", whiteout::models::wem::PbrSlot::Count);
-
-    enum_<whiteout::models::wem::NativeSync>("WemNativeSync")
-        .value("Absent", whiteout::models::wem::NativeSync::Absent)
-        .value("InSync", whiteout::models::wem::NativeSync::InSync)
-        .value("NativeAuthoritative", whiteout::models::wem::NativeSync::NativeAuthoritative)
-        .value("CommonEdited", whiteout::models::wem::NativeSync::CommonEdited);
-
-    enum_<whiteout::models::wem::SectionFlags>("WemSectionFlags")
-        .value("None", whiteout::models::wem::SectionFlags::None)
-        .value("Hidden", whiteout::models::wem::SectionFlags::Hidden)
-        .value("ClothSimulated", whiteout::models::wem::SectionFlags::ClothSimulated)
-        .value("ClothInfluenced", whiteout::models::wem::SectionFlags::ClothInfluenced)
-        .value("Billboard", whiteout::models::wem::SectionFlags::Billboard)
-        .value("ProjectedShadow", whiteout::models::wem::SectionFlags::ProjectedShadow);
-
-    enum_<whiteout::models::wem::EmitterLink>("WemEmitterLink")
-        .value("CopySource", whiteout::models::wem::EmitterLink::CopySource)
-        .value("CollisionSpawn", whiteout::models::wem::EmitterLink::CollisionSpawn)
-        .value("Trail", whiteout::models::wem::EmitterLink::Trail)
-        .value("BounceRibbon", whiteout::models::wem::EmitterLink::BounceRibbon)
-        .value("SplineBone", whiteout::models::wem::EmitterLink::SplineBone)
-        .value("SkinMirror", whiteout::models::wem::EmitterLink::SkinMirror)
-        .value("RigRidesWith", whiteout::models::wem::EmitterLink::RigRidesWith)
-        .value("SplatProjector", whiteout::models::wem::EmitterLink::SplatProjector);
-
-    enum_<whiteout::models::wem::Wc3Particle1Property>("WemWc3Particle1Property")
-        .value("EmissionRate", whiteout::models::wem::Wc3Particle1Property::EmissionRate)
-        .value("Gravity", whiteout::models::wem::Wc3Particle1Property::Gravity)
-        .value("Longitude", whiteout::models::wem::Wc3Particle1Property::Longitude)
-        .value("Latitude", whiteout::models::wem::Wc3Particle1Property::Latitude)
-        .value("Lifespan", whiteout::models::wem::Wc3Particle1Property::Lifespan)
-        .value("Speed", whiteout::models::wem::Wc3Particle1Property::Speed)
-        .value("Count", whiteout::models::wem::Wc3Particle1Property::Count);
-
-    enum_<whiteout::models::wem::Wc3Particle2Property>("WemWc3Particle2Property")
-        .value("Speed", whiteout::models::wem::Wc3Particle2Property::Speed)
-        .value("Variation", whiteout::models::wem::Wc3Particle2Property::Variation)
-        .value("Latitude", whiteout::models::wem::Wc3Particle2Property::Latitude)
-        .value("Gravity", whiteout::models::wem::Wc3Particle2Property::Gravity)
-        .value("EmissionRate", whiteout::models::wem::Wc3Particle2Property::EmissionRate)
-        .value("Width", whiteout::models::wem::Wc3Particle2Property::Width)
-        .value("Length", whiteout::models::wem::Wc3Particle2Property::Length)
-        .value("Count", whiteout::models::wem::Wc3Particle2Property::Count);
-
-    enum_<whiteout::models::wem::Wc3RibbonProperty>("WemWc3RibbonProperty")
-        .value("HeightAbove", whiteout::models::wem::Wc3RibbonProperty::HeightAbove)
-        .value("HeightBelow", whiteout::models::wem::Wc3RibbonProperty::HeightBelow)
-        .value("Count", whiteout::models::wem::Wc3RibbonProperty::Count);
-
-    enum_<whiteout::models::wem::Wc3CornProperty>("WemWc3CornProperty")
-        .value("Lifespan", whiteout::models::wem::Wc3CornProperty::Lifespan)
-        .value("EmissionRate", whiteout::models::wem::Wc3CornProperty::EmissionRate)
-        .value("Speed", whiteout::models::wem::Wc3CornProperty::Speed)
-        .value("Count", whiteout::models::wem::Wc3CornProperty::Count);
-
-    enum_<whiteout::models::wem::Sc2ParticleProperty>("WemSc2ParticleProperty")
-        .value("InitialSpeed", whiteout::models::wem::Sc2ParticleProperty::InitialSpeed)
-        .value("InitialSpeedRandom", whiteout::models::wem::Sc2ParticleProperty::InitialSpeedRandom)
-        .value("InitialYaw", whiteout::models::wem::Sc2ParticleProperty::InitialYaw)
-        .value("InitialPitch", whiteout::models::wem::Sc2ParticleProperty::InitialPitch)
-        .value("InitialHorizontal", whiteout::models::wem::Sc2ParticleProperty::InitialHorizontal)
-        .value("InitialVertical", whiteout::models::wem::Sc2ParticleProperty::InitialVertical)
-        .value("Lifetime", whiteout::models::wem::Sc2ParticleProperty::Lifetime)
-        .value("LifetimeRandom", whiteout::models::wem::Sc2ParticleProperty::LifetimeRandom)
-        .value("SizeAnimation", whiteout::models::wem::Sc2ParticleProperty::SizeAnimation)
-        .value("RotationAnimation", whiteout::models::wem::Sc2ParticleProperty::RotationAnimation)
-        .value("ColorStart", whiteout::models::wem::Sc2ParticleProperty::ColorStart)
-        .value("ColorMid", whiteout::models::wem::Sc2ParticleProperty::ColorMid)
-        .value("ColorEnd", whiteout::models::wem::Sc2ParticleProperty::ColorEnd)
-        .value("EmissionRate", whiteout::models::wem::Sc2ParticleProperty::EmissionRate)
-        .value("ShapeOuter", whiteout::models::wem::Sc2ParticleProperty::ShapeOuter)
-        .value("ShapeInner", whiteout::models::wem::Sc2ParticleProperty::ShapeInner)
-        .value("OuterRadius", whiteout::models::wem::Sc2ParticleProperty::OuterRadius)
-        .value("InnerRadius", whiteout::models::wem::Sc2ParticleProperty::InnerRadius)
-        .value("SizeRandomAnimation", whiteout::models::wem::Sc2ParticleProperty::SizeRandomAnimation)
-        .value("RotationRandomAnimation", whiteout::models::wem::Sc2ParticleProperty::RotationRandomAnimation)
-        .value("ColorStartRandom", whiteout::models::wem::Sc2ParticleProperty::ColorStartRandom)
-        .value("ColorMidRandom", whiteout::models::wem::Sc2ParticleProperty::ColorMidRandom)
-        .value("ColorEndRandom", whiteout::models::wem::Sc2ParticleProperty::ColorEndRandom)
-        .value("SquirtAmount", whiteout::models::wem::Sc2ParticleProperty::SquirtAmount)
-        .value("PitchAmplitude", whiteout::models::wem::Sc2ParticleProperty::PitchAmplitude)
-        .value("PitchFrequency", whiteout::models::wem::Sc2ParticleProperty::PitchFrequency)
-        .value("YawAmplitude", whiteout::models::wem::Sc2ParticleProperty::YawAmplitude)
-        .value("YawFrequency", whiteout::models::wem::Sc2ParticleProperty::YawFrequency)
-        .value("SpeedAmplitude", whiteout::models::wem::Sc2ParticleProperty::SpeedAmplitude)
-        .value("SpeedFrequency", whiteout::models::wem::Sc2ParticleProperty::SpeedFrequency)
-        .value("SizeAmplitude", whiteout::models::wem::Sc2ParticleProperty::SizeAmplitude)
-        .value("SizeFrequency", whiteout::models::wem::Sc2ParticleProperty::SizeFrequency)
-        .value("AlphaAmplitude", whiteout::models::wem::Sc2ParticleProperty::AlphaAmplitude)
-        .value("AlphaFrequency", whiteout::models::wem::Sc2ParticleProperty::AlphaFrequency)
-        .value("ColorAmplitude", whiteout::models::wem::Sc2ParticleProperty::ColorAmplitude)
-        .value("ColorFrequency", whiteout::models::wem::Sc2ParticleProperty::ColorFrequency)
-        .value("RotationAmplitude", whiteout::models::wem::Sc2ParticleProperty::RotationAmplitude)
-        .value("RotationFrequency", whiteout::models::wem::Sc2ParticleProperty::RotationFrequency)
-        .value("HorizontalAmplitude", whiteout::models::wem::Sc2ParticleProperty::HorizontalAmplitude)
-        .value("HorizontalFrequency", whiteout::models::wem::Sc2ParticleProperty::HorizontalFrequency)
-        .value("VerticalAmplitude", whiteout::models::wem::Sc2ParticleProperty::VerticalAmplitude)
-        .value("VerticalFrequency", whiteout::models::wem::Sc2ParticleProperty::VerticalFrequency)
-        .value("ParticleVelocity", whiteout::models::wem::Sc2ParticleProperty::ParticleVelocity)
-        .value("PhaseShift", whiteout::models::wem::Sc2ParticleProperty::PhaseShift)
-        .value("AlphaThreshold", whiteout::models::wem::Sc2ParticleProperty::AlphaThreshold)
-        .value("UvOffset", whiteout::models::wem::Sc2ParticleProperty::UvOffset)
-        .value("UvAngle", whiteout::models::wem::Sc2ParticleProperty::UvAngle)
-        .value("UvTiling", whiteout::models::wem::Sc2ParticleProperty::UvTiling)
-        .value("SplinePoint", whiteout::models::wem::Sc2ParticleProperty::SplinePoint)
-        .value("LowerBound", whiteout::models::wem::Sc2ParticleProperty::LowerBound)
-        .value("UpperBound", whiteout::models::wem::Sc2ParticleProperty::UpperBound)
-        .value("TrailEmissionRate", whiteout::models::wem::Sc2ParticleProperty::TrailEmissionRate)
-        .value("Count", whiteout::models::wem::Sc2ParticleProperty::Count);
-
-    enum_<whiteout::models::wem::Sc2RibbonProperty>("WemSc2RibbonProperty")
-        .value("InitialSpeed", whiteout::models::wem::Sc2RibbonProperty::InitialSpeed)
-        .value("InitialSpeedRandom", whiteout::models::wem::Sc2RibbonProperty::InitialSpeedRandom)
-        .value("InitialYaw", whiteout::models::wem::Sc2RibbonProperty::InitialYaw)
-        .value("InitialPitch", whiteout::models::wem::Sc2RibbonProperty::InitialPitch)
-        .value("InitialHorizontal", whiteout::models::wem::Sc2RibbonProperty::InitialHorizontal)
-        .value("InitialVertical", whiteout::models::wem::Sc2RibbonProperty::InitialVertical)
-        .value("Lifetime", whiteout::models::wem::Sc2RibbonProperty::Lifetime)
-        .value("LifetimeRandom", whiteout::models::wem::Sc2RibbonProperty::LifetimeRandom)
-        .value("SizeAnimation", whiteout::models::wem::Sc2RibbonProperty::SizeAnimation)
-        .value("RotationAnimation", whiteout::models::wem::Sc2RibbonProperty::RotationAnimation)
-        .value("ColorStart", whiteout::models::wem::Sc2RibbonProperty::ColorStart)
-        .value("ColorMid", whiteout::models::wem::Sc2RibbonProperty::ColorMid)
-        .value("ColorEnd", whiteout::models::wem::Sc2RibbonProperty::ColorEnd)
-        .value("MaxLength", whiteout::models::wem::Sc2RibbonProperty::MaxLength)
-        .value("Active", whiteout::models::wem::Sc2RibbonProperty::Active)
-        .value("YawAmplitude", whiteout::models::wem::Sc2RibbonProperty::YawAmplitude)
-        .value("YawFrequency", whiteout::models::wem::Sc2RibbonProperty::YawFrequency)
-        .value("PitchAmplitude", whiteout::models::wem::Sc2RibbonProperty::PitchAmplitude)
-        .value("PitchFrequency", whiteout::models::wem::Sc2RibbonProperty::PitchFrequency)
-        .value("SpeedAmplitude", whiteout::models::wem::Sc2RibbonProperty::SpeedAmplitude)
-        .value("SpeedFrequency", whiteout::models::wem::Sc2RibbonProperty::SpeedFrequency)
-        .value("SizeAmplitude", whiteout::models::wem::Sc2RibbonProperty::SizeAmplitude)
-        .value("SizeFrequency", whiteout::models::wem::Sc2RibbonProperty::SizeFrequency)
-        .value("AlphaAmplitude", whiteout::models::wem::Sc2RibbonProperty::AlphaAmplitude)
-        .value("AlphaFrequency", whiteout::models::wem::Sc2RibbonProperty::AlphaFrequency)
-        .value("ParticleVelocity", whiteout::models::wem::Sc2RibbonProperty::ParticleVelocity)
-        .value("Overlay", whiteout::models::wem::Sc2RibbonProperty::Overlay)
-        .value("SplineVelocity", whiteout::models::wem::Sc2RibbonProperty::SplineVelocity)
-        .value("SplineVelocityBaseFactor", whiteout::models::wem::Sc2RibbonProperty::SplineVelocityBaseFactor)
-        .value("SplineVelocityEndFactor", whiteout::models::wem::Sc2RibbonProperty::SplineVelocityEndFactor)
-        .value("SplineYawAmplitude", whiteout::models::wem::Sc2RibbonProperty::SplineYawAmplitude)
-        .value("SplineYawFrequency", whiteout::models::wem::Sc2RibbonProperty::SplineYawFrequency)
-        .value("SplinePitchAmplitude", whiteout::models::wem::Sc2RibbonProperty::SplinePitchAmplitude)
-        .value("SplinePitchFrequency", whiteout::models::wem::Sc2RibbonProperty::SplinePitchFrequency)
-        .value("SplineVelocityAmplitude", whiteout::models::wem::Sc2RibbonProperty::SplineVelocityAmplitude)
-        .value("SplineVelocityFrequency", whiteout::models::wem::Sc2RibbonProperty::SplineVelocityFrequency)
-        .value("SplineYaw", whiteout::models::wem::Sc2RibbonProperty::SplineYaw)
-        .value("SplinePitch", whiteout::models::wem::Sc2RibbonProperty::SplinePitch)
-        .value("Count", whiteout::models::wem::Sc2RibbonProperty::Count);
-
-    enum_<whiteout::models::wem::Wc3ParticleFilter>("WemWc3ParticleFilter")
-        .value("Blend", whiteout::models::wem::Wc3ParticleFilter::Blend)
-        .value("Additive", whiteout::models::wem::Wc3ParticleFilter::Additive)
-        .value("Modulate", whiteout::models::wem::Wc3ParticleFilter::Modulate)
-        .value("Modulate2x", whiteout::models::wem::Wc3ParticleFilter::Modulate2x)
-        .value("AlphaKey", whiteout::models::wem::Wc3ParticleFilter::AlphaKey);
-
-    enum_<whiteout::models::wem::Wc3ParticleHeadOrTail>("WemWc3ParticleHeadOrTail")
-        .value("Head", whiteout::models::wem::Wc3ParticleHeadOrTail::Head)
-        .value("Tail", whiteout::models::wem::Wc3ParticleHeadOrTail::Tail)
-        .value("Both", whiteout::models::wem::Wc3ParticleHeadOrTail::Both);
-
-    enum_<whiteout::models::wem::M2ParticleProperty>("WemM2ParticleProperty")
-        .value("Speed", whiteout::models::wem::M2ParticleProperty::Speed)
-        .value("SpeedVariation", whiteout::models::wem::M2ParticleProperty::SpeedVariation)
-        .value("VerticalRange", whiteout::models::wem::M2ParticleProperty::VerticalRange)
-        .value("HorizontalRange", whiteout::models::wem::M2ParticleProperty::HorizontalRange)
-        .value("Gravity", whiteout::models::wem::M2ParticleProperty::Gravity)
-        .value("Lifespan", whiteout::models::wem::M2ParticleProperty::Lifespan)
-        .value("EmissionRate", whiteout::models::wem::M2ParticleProperty::EmissionRate)
-        .value("Width", whiteout::models::wem::M2ParticleProperty::Width)
-        .value("Length", whiteout::models::wem::M2ParticleProperty::Length)
-        .value("ZSource", whiteout::models::wem::M2ParticleProperty::ZSource)
-        .value("Count", whiteout::models::wem::M2ParticleProperty::Count);
-
-    enum_<whiteout::models::wem::Sc2WaveCurve>("WemSc2WaveCurve")
-        .value("None", whiteout::models::wem::Sc2WaveCurve::None)
-        .value("Sine", whiteout::models::wem::Sc2WaveCurve::Sine)
-        .value("Cosine", whiteout::models::wem::Sc2WaveCurve::Cosine)
-        .value("Sawtooth", whiteout::models::wem::Sc2WaveCurve::Sawtooth)
-        .value("Square", whiteout::models::wem::Sc2WaveCurve::Square)
-        .value("Random", whiteout::models::wem::Sc2WaveCurve::Random)
-        .value("Noise", whiteout::models::wem::Sc2WaveCurve::Noise);
-
-    enum_<whiteout::models::wem::Sc2VelocityType>("WemSc2VelocityType")
-        .value("Cone", whiteout::models::wem::Sc2VelocityType::Cone)
-        .value("Radial", whiteout::models::wem::Sc2VelocityType::Radial)
-        .value("Axis", whiteout::models::wem::Sc2VelocityType::Axis)
-        .value("Random", whiteout::models::wem::Sc2VelocityType::Random)
-        .value("MeshNormal", whiteout::models::wem::Sc2VelocityType::MeshNormal);
-
-    enum_<whiteout::models::wem::Sc2EmitterShape>("WemSc2EmitterShape")
-        .value("Point", whiteout::models::wem::Sc2EmitterShape::Point)
-        .value("Plane", whiteout::models::wem::Sc2EmitterShape::Plane)
-        .value("Sphere", whiteout::models::wem::Sc2EmitterShape::Sphere)
-        .value("Box", whiteout::models::wem::Sc2EmitterShape::Box)
-        .value("Cylinder", whiteout::models::wem::Sc2EmitterShape::Cylinder)
-        .value("Disc", whiteout::models::wem::Sc2EmitterShape::Disc)
-        .value("Spline", whiteout::models::wem::Sc2EmitterShape::Spline)
-        .value("Mesh", whiteout::models::wem::Sc2EmitterShape::Mesh);
-
-    enum_<whiteout::models::wem::Sc2ParticleInstance>("WemSc2ParticleInstance")
-        .value("Billboard", whiteout::models::wem::Sc2ParticleInstance::Billboard)
-        .value("Tail", whiteout::models::wem::Sc2ParticleInstance::Tail)
-        .value("FaceTravelDir", whiteout::models::wem::Sc2ParticleInstance::FaceTravelDir)
-        .value("FaceWorldDir", whiteout::models::wem::Sc2ParticleInstance::FaceWorldDir)
-        .value("SingleAxis", whiteout::models::wem::Sc2ParticleInstance::SingleAxis)
-        .value("TerrainOriented", whiteout::models::wem::Sc2ParticleInstance::TerrainOriented)
-        .value("TerrainDirOriented", whiteout::models::wem::Sc2ParticleInstance::TerrainDirOriented)
-        .value("EmitterOriented", whiteout::models::wem::Sc2ParticleInstance::EmitterOriented)
-        .value("PhysicsOriented", whiteout::models::wem::Sc2ParticleInstance::PhysicsOriented)
-        .value("Pinned", whiteout::models::wem::Sc2ParticleInstance::Pinned)
-        .value("Trail", whiteout::models::wem::Sc2ParticleInstance::Trail);
-
-    enum_<whiteout::models::wem::Sc2Smoothing>("WemSc2Smoothing")
-        .value("Linear", whiteout::models::wem::Sc2Smoothing::Linear)
-        .value("LinearSmooth", whiteout::models::wem::Sc2Smoothing::LinearSmooth)
-        .value("Bezier", whiteout::models::wem::Sc2Smoothing::Bezier)
-        .value("LinearWithHold", whiteout::models::wem::Sc2Smoothing::LinearWithHold)
-        .value("BezierWithHold", whiteout::models::wem::Sc2Smoothing::BezierWithHold);
-
-    enum_<whiteout::models::wem::Sc2RibbonType>("WemSc2RibbonType")
-        .value("Billboard", whiteout::models::wem::Sc2RibbonType::Billboard)
-        .value("Planar", whiteout::models::wem::Sc2RibbonType::Planar)
-        .value("Cylinder", whiteout::models::wem::Sc2RibbonType::Cylinder)
-        .value("Star", whiteout::models::wem::Sc2RibbonType::Star);
-
-    enum_<whiteout::models::wem::Sc2RibbonCull>("WemSc2RibbonCull")
-        .value("Time", whiteout::models::wem::Sc2RibbonCull::Time)
-        .value("Length", whiteout::models::wem::Sc2RibbonCull::Length);
-
-    enum_<whiteout::models::wem::ForceKind>("WemForceKind")
-        .value("Directional", whiteout::models::wem::ForceKind::Directional)
-        .value("Radial", whiteout::models::wem::ForceKind::Radial)
-        .value("Drag", whiteout::models::wem::ForceKind::Drag)
-        .value("Vortex", whiteout::models::wem::ForceKind::Vortex)
-        .value("Count", whiteout::models::wem::ForceKind::Count);
-
-    enum_<whiteout::models::wem::ForceVolume>("WemForceVolume")
-        .value("Sphere", whiteout::models::wem::ForceVolume::Sphere)
-        .value("Cylinder", whiteout::models::wem::ForceVolume::Cylinder)
-        .value("Box", whiteout::models::wem::ForceVolume::Box)
-        .value("Hemisphere", whiteout::models::wem::ForceVolume::Hemisphere)
-        .value("Cone", whiteout::models::wem::ForceVolume::Cone)
-        .value("Count", whiteout::models::wem::ForceVolume::Count);
-
-    enum_<whiteout::models::wem::ForceFieldProperty>("WemForceFieldProperty")
-        .value("Strength", whiteout::models::wem::ForceFieldProperty::Strength)
-        .value("Width", whiteout::models::wem::ForceFieldProperty::Width)
-        .value("Height", whiteout::models::wem::ForceFieldProperty::Height)
-        .value("Length", whiteout::models::wem::ForceFieldProperty::Length)
-        .value("Count", whiteout::models::wem::ForceFieldProperty::Count);
-
-    enum_<whiteout::models::wem::VertexWarpProperty>("WemVertexWarpProperty")
-        .value("Radius", whiteout::models::wem::VertexWarpProperty::Radius)
-        .value("Height", whiteout::models::wem::VertexWarpProperty::Height)
-        .value("Strength", whiteout::models::wem::VertexWarpProperty::Strength)
-        .value("Angular", whiteout::models::wem::VertexWarpProperty::Angular)
-        .value("Axial", whiteout::models::wem::VertexWarpProperty::Axial)
-        .value("Radial", whiteout::models::wem::VertexWarpProperty::Radial)
-        .value("Count", whiteout::models::wem::VertexWarpProperty::Count);
-
-    enum_<whiteout::models::wem::NodeKind>("WemNodeKind")
-        .value("Helper", whiteout::models::wem::NodeKind::Helper)
-        .value("Bone", whiteout::models::wem::NodeKind::Bone)
-        .value("Attachment", whiteout::models::wem::NodeKind::Attachment)
-        .value("Light", whiteout::models::wem::NodeKind::Light)
-        .value("Camera", whiteout::models::wem::NodeKind::Camera)
-        .value("ParticleEmitter", whiteout::models::wem::NodeKind::ParticleEmitter)
-        .value("RibbonEmitter", whiteout::models::wem::NodeKind::RibbonEmitter)
-        .value("Event", whiteout::models::wem::NodeKind::Event)
-        .value("CollisionShape", whiteout::models::wem::NodeKind::CollisionShape)
-        .value("Wc3ParticleEmitter1", whiteout::models::wem::NodeKind::Wc3ParticleEmitter1)
-        .value("Wc3ParticleEmitter2", whiteout::models::wem::NodeKind::Wc3ParticleEmitter2)
-        .value("Wc3RibbonEmitter", whiteout::models::wem::NodeKind::Wc3RibbonEmitter)
-        .value("Sc2ParticleEmitter", whiteout::models::wem::NodeKind::Sc2ParticleEmitter)
-        .value("Sc2RibbonEmitter", whiteout::models::wem::NodeKind::Sc2RibbonEmitter)
-        .value("Wc3CornEmitter", whiteout::models::wem::NodeKind::Wc3CornEmitter)
-        .value("M2ParticleEmitter", whiteout::models::wem::NodeKind::M2ParticleEmitter)
-        .value("ForceField", whiteout::models::wem::NodeKind::ForceField)
-        .value("VertexWarp", whiteout::models::wem::NodeKind::VertexWarp)
-        .value("Wc3FaceFx", whiteout::models::wem::NodeKind::Wc3FaceFx)
-        .value("Projector", whiteout::models::wem::NodeKind::Projector)
-        .value("Count", whiteout::models::wem::NodeKind::Count);
-
-    enum_<whiteout::models::wem::NodeFlags>("WemNodeFlags")
-        .value("None", whiteout::models::wem::NodeFlags::None)
-        .value("Hidden", whiteout::models::wem::NodeFlags::Hidden)
-        .value("DontInheritTranslation", whiteout::models::wem::NodeFlags::DontInheritTranslation)
-        .value("DontInheritRotation", whiteout::models::wem::NodeFlags::DontInheritRotation)
-        .value("DontInheritScale", whiteout::models::wem::NodeFlags::DontInheritScale)
-        .value("Billboarded", whiteout::models::wem::NodeFlags::Billboarded)
-        .value("BillboardLockX", whiteout::models::wem::NodeFlags::BillboardLockX)
-        .value("BillboardLockY", whiteout::models::wem::NodeFlags::BillboardLockY)
-        .value("BillboardLockZ", whiteout::models::wem::NodeFlags::BillboardLockZ)
-        .value("ModelSpace", whiteout::models::wem::NodeFlags::ModelSpace);
-
-    enum_<whiteout::models::wem::LightKind>("WemLightKind")
-        .value("Omni", whiteout::models::wem::LightKind::Omni)
-        .value("Directional", whiteout::models::wem::LightKind::Directional)
-        .value("Spot", whiteout::models::wem::LightKind::Spot)
-        .value("Ambient", whiteout::models::wem::LightKind::Ambient);
-
-    enum_<whiteout::models::wem::EventCategory>("WemEventCategory")
-        .value("None", whiteout::models::wem::EventCategory::None)
-        .value("Sound", whiteout::models::wem::EventCategory::Sound)
-        .value("Splat", whiteout::models::wem::EventCategory::Splat)
-        .value("Footprint", whiteout::models::wem::EventCategory::Footprint)
-        .value("UberSplat", whiteout::models::wem::EventCategory::UberSplat)
-        .value("SpawnModel", whiteout::models::wem::EventCategory::SpawnModel)
-        .value("MorphShow", whiteout::models::wem::EventCategory::MorphShow)
-        .value("MorphHide", whiteout::models::wem::EventCategory::MorphHide)
-        .value("Count", whiteout::models::wem::EventCategory::Count);
-
-    enum_<whiteout::models::wem::CollisionShapeKind>("WemCollisionShapeKind")
-        .value("Box", whiteout::models::wem::CollisionShapeKind::Box)
-        .value("Sphere", whiteout::models::wem::CollisionShapeKind::Sphere)
-        .value("Capsule", whiteout::models::wem::CollisionShapeKind::Capsule)
-        .value("Plane", whiteout::models::wem::CollisionShapeKind::Plane)
-        .value("Cylinder", whiteout::models::wem::CollisionShapeKind::Cylinder)
-        .value("Hull", whiteout::models::wem::CollisionShapeKind::Hull);
-
-    enum_<whiteout::models::wem::Sc2HitTest>("WemSc2HitTest")
-        .value("None", whiteout::models::wem::Sc2HitTest::None)
-        .value("Tight", whiteout::models::wem::Sc2HitTest::Tight)
-        .value("Fuzzy", whiteout::models::wem::Sc2HitTest::Fuzzy);
-
-    enum_<whiteout::models::wem::ProjectorProperty>("WemProjectorProperty")
-        .value("Active", whiteout::models::wem::ProjectorProperty::Active)
-        .value("ZBottom", whiteout::models::wem::ProjectorProperty::ZBottom)
-        .value("ZTop", whiteout::models::wem::ProjectorProperty::ZTop)
-        .value("XLeft", whiteout::models::wem::ProjectorProperty::XLeft)
-        .value("XRight", whiteout::models::wem::ProjectorProperty::XRight)
-        .value("YFront", whiteout::models::wem::ProjectorProperty::YFront)
-        .value("YBack", whiteout::models::wem::ProjectorProperty::YBack)
-        .value("Count", whiteout::models::wem::ProjectorProperty::Count);
-
-    enum_<whiteout::models::wem::PoseSpace>("WemPoseSpace")
-        .value("Model", whiteout::models::wem::PoseSpace::Model)
-        .value("ParentRelative", whiteout::models::wem::PoseSpace::ParentRelative);
-
-    enum_<whiteout::models::wem::PoseStorage>("WemPoseStorage")
-        .value("Trs", whiteout::models::wem::PoseStorage::Trs)
-        .value("Matrix", whiteout::models::wem::PoseStorage::Matrix);
-
-    enum_<whiteout::models::wem::Channel>("WemChannel")
-        .value("Translation", whiteout::models::wem::Channel::Translation)
-        .value("Rotation", whiteout::models::wem::Channel::Rotation)
-        .value("Scale", whiteout::models::wem::Channel::Scale)
-        .value("Visibility", whiteout::models::wem::Channel::Visibility)
-        .value("Color", whiteout::models::wem::Channel::Color)
-        .value("Alpha", whiteout::models::wem::Channel::Alpha)
-        .value("Intensity", whiteout::models::wem::Channel::Intensity)
-        .value("AttenuationStart", whiteout::models::wem::Channel::AttenuationStart)
-        .value("AttenuationEnd", whiteout::models::wem::Channel::AttenuationEnd)
-        .value("UvTranslate", whiteout::models::wem::Channel::UvTranslate)
-        .value("UvRotate", whiteout::models::wem::Channel::UvRotate)
-        .value("UvScale", whiteout::models::wem::Channel::UvScale)
-        .value("Weight", whiteout::models::wem::Channel::Weight)
-        .value("TextureIndex", whiteout::models::wem::Channel::TextureIndex)
-        .value("Emissive", whiteout::models::wem::Channel::Emissive)
-        .value("EmitterProperty", whiteout::models::wem::Channel::EmitterProperty)
-        .value("ShadowCastingStart", whiteout::models::wem::Channel::ShadowCastingStart)
-        .value("ShadowCastingEnd", whiteout::models::wem::Channel::ShadowCastingEnd)
-        .value("QuadraticFalloff", whiteout::models::wem::Channel::QuadraticFalloff)
-        .value("LinearFalloff", whiteout::models::wem::Channel::LinearFalloff)
-        .value("Damping", whiteout::models::wem::Channel::Damping)
-        .value("StageWeight", whiteout::models::wem::Channel::StageWeight)
-        .value("StageSourceWeight", whiteout::models::wem::Channel::StageSourceWeight)
-        .value("StageSourceEnabled", whiteout::models::wem::Channel::StageSourceEnabled)
-        .value("FocusDistance", whiteout::models::wem::Channel::FocusDistance)
-        .value("FocalLength", whiteout::models::wem::Channel::FocalLength)
-        .value("FStop", whiteout::models::wem::Channel::FStop)
-        .value("Target", whiteout::models::wem::Channel::Target)
-        .value("Roll", whiteout::models::wem::Channel::Roll)
-        .value("PhysicsDynamic", whiteout::models::wem::Channel::PhysicsDynamic)
-        .value("ClothActive", whiteout::models::wem::Channel::ClothActive)
-        .value("PhysicsRagdoll", whiteout::models::wem::Channel::PhysicsRagdoll)
-        .value("PhysicsBlend", whiteout::models::wem::Channel::PhysicsBlend)
-        .value("ClothDriverTranslation", whiteout::models::wem::Channel::ClothDriverTranslation)
-        .value("ClothDriverRotation", whiteout::models::wem::Channel::ClothDriverRotation)
-        .value("NormalTextureIndex", whiteout::models::wem::Channel::NormalTextureIndex)
-        .value("OrmTextureIndex", whiteout::models::wem::Channel::OrmTextureIndex)
-        .value("EmissiveTextureIndex", whiteout::models::wem::Channel::EmissiveTextureIndex)
-        .value("TeamColorTextureIndex", whiteout::models::wem::Channel::TeamColorTextureIndex)
-        .value("EnvironmentTextureIndex", whiteout::models::wem::Channel::EnvironmentTextureIndex)
-        .value("SoftAmount", whiteout::models::wem::Channel::SoftAmount)
-        .value("SoftLumpTranslation", whiteout::models::wem::Channel::SoftLumpTranslation)
-        .value("SoftLumpRotation", whiteout::models::wem::Channel::SoftLumpRotation)
-        .value("SoftLumpScale", whiteout::models::wem::Channel::SoftLumpScale)
-        .value("ColorAdd", whiteout::models::wem::Channel::ColorAdd)
-        .value("UvWTranslate", whiteout::models::wem::Channel::UvWTranslate)
-        .value("UvWScale", whiteout::models::wem::Channel::UvWScale)
-        .value("TriplanarTranslate", whiteout::models::wem::Channel::TriplanarTranslate)
-        .value("TriplanarScale", whiteout::models::wem::Channel::TriplanarScale)
-        .value("ParallaxHeight", whiteout::models::wem::Channel::ParallaxHeight)
-        .value("MotionBlur", whiteout::models::wem::Channel::MotionBlur)
-        .value("SectionWeight", whiteout::models::wem::Channel::SectionWeight)
-        .value("FieldOfView", whiteout::models::wem::Channel::FieldOfView)
-        .value("NearClip", whiteout::models::wem::Channel::NearClip)
-        .value("FarClip", whiteout::models::wem::Channel::FarClip)
-        .value("ShadowClip", whiteout::models::wem::Channel::ShadowClip)
-        .value("FocalDepth", whiteout::models::wem::Channel::FocalDepth)
-        .value("FalloffStart", whiteout::models::wem::Channel::FalloffStart)
-        .value("FalloffEnd", whiteout::models::wem::Channel::FalloffEnd)
-        .value("FalloffStartNear", whiteout::models::wem::Channel::FalloffStartNear)
-        .value("FalloffEndNear", whiteout::models::wem::Channel::FalloffEndNear)
-        .value("DepthOfField", whiteout::models::wem::Channel::DepthOfField)
-        .value("BokehFStop", whiteout::models::wem::Channel::BokehFStop)
-        .value("BokehMaxCoC", whiteout::models::wem::Channel::BokehMaxCoC)
-        .value("Count", whiteout::models::wem::Channel::Count);
-
-    enum_<whiteout::models::wem::Interpolation>("WemInterpolation")
-        .value("Step", whiteout::models::wem::Interpolation::Step)
-        .value("Linear", whiteout::models::wem::Interpolation::Linear)
-        .value("Hermite", whiteout::models::wem::Interpolation::Hermite)
-        .value("Bezier", whiteout::models::wem::Interpolation::Bezier)
-        .value("Slerp", whiteout::models::wem::Interpolation::Slerp)
-        .value("Count", whiteout::models::wem::Interpolation::Count);
-
-    enum_<whiteout::models::wem::ClipFlags>("WemClipFlags")
-        .value("None", whiteout::models::wem::ClipFlags::None)
-        .value("AutoPlay", whiteout::models::wem::ClipFlags::AutoPlay)
-        .value("Persistent", whiteout::models::wem::ClipFlags::Persistent)
-        .value("WorldClocked", whiteout::models::wem::ClipFlags::WorldClocked);
-
-    enum_<whiteout::models::wem::ReadRule>("WemReadRule")
-        .value("Wc3", whiteout::models::wem::ReadRule::Wc3)
-        .value("Sc2", whiteout::models::wem::ReadRule::Sc2)
-        .value("Wow", whiteout::models::wem::ReadRule::Wow);
-
-    enum_<whiteout::models::wem::BakePlays>("WemBakePlays")
-        .value("FromClip", whiteout::models::wem::BakePlays::FromClip)
-        .value("Loops", whiteout::models::wem::BakePlays::Loops)
-        .value("Once", whiteout::models::wem::BakePlays::Once);
-
-    enum_<whiteout::models::wem::BakeFrom>("WemBakeFrom")
-        .value("Auto", whiteout::models::wem::BakeFrom::Auto)
-        .value("Itself", whiteout::models::wem::BakeFrom::Itself)
-        .value("FirstFrame", whiteout::models::wem::BakeFrom::FirstFrame)
-        .value("Clip", whiteout::models::wem::BakeFrom::Clip);
-
-    enum_<whiteout::models::wem::BakeTo>("WemBakeTo")
-        .value("Auto", whiteout::models::wem::BakeTo::Auto)
-        .value("Nothing", whiteout::models::wem::BakeTo::Nothing)
-        .value("Clip", whiteout::models::wem::BakeTo::Clip);
-
-    enum_<whiteout::models::wem::LoopMatch>("WemLoopMatch")
-        .value("Crossfade", whiteout::models::wem::LoopMatch::Crossfade)
-        .value("Offset", whiteout::models::wem::LoopMatch::Offset)
-        .value("Off", whiteout::models::wem::LoopMatch::Off);
-
-    enum_<whiteout::models::wem::MatchWhere>("WemMatchWhere")
-        .value("End", whiteout::models::wem::MatchWhere::End)
-        .value("Start", whiteout::models::wem::MatchWhere::Start)
-        .value("Both", whiteout::models::wem::MatchWhere::Both);
-
-    enum_<whiteout::models::wem::MatchEase>("WemMatchEase")
-        .value("Smooth", whiteout::models::wem::MatchEase::Smooth)
-        .value("Linear", whiteout::models::wem::MatchEase::Linear)
-        .value("EaseIn", whiteout::models::wem::MatchEase::EaseIn)
-        .value("EaseOut", whiteout::models::wem::MatchEase::EaseOut)
-        .value("Custom", whiteout::models::wem::MatchEase::Custom);
-
-    enum_<whiteout::models::wem::BakeFloor>("WemBakeFloor")
-        .value("Grid", whiteout::models::wem::BakeFloor::Grid)
-        .value("Off", whiteout::models::wem::BakeFloor::Off)
-        .value("FollowsRoot", whiteout::models::wem::BakeFloor::FollowsRoot);
-
-    enum_<whiteout::models::wem::SoftEffectKind>("WemSoftEffectKind")
-        .value("Inflate", whiteout::models::wem::SoftEffectKind::Inflate)
-        .value("Bulge", whiteout::models::wem::SoftEffectKind::Bulge)
-        .value("Jiggle", whiteout::models::wem::SoftEffectKind::Jiggle)
-        .value("Wobble", whiteout::models::wem::SoftEffectKind::Wobble)
-        .value("Blobify", whiteout::models::wem::SoftEffectKind::Blobify)
-        .value("Drip", whiteout::models::wem::SoftEffectKind::Drip)
-        .value("SquashStretch", whiteout::models::wem::SoftEffectKind::SquashStretch)
-        .value("Melt", whiteout::models::wem::SoftEffectKind::Melt)
-        .value("Ripple", whiteout::models::wem::SoftEffectKind::Ripple)
-        .value("Count", whiteout::models::wem::SoftEffectKind::Count);
-
-    enum_<whiteout::models::wem::SoftLumpKind>("WemSoftLumpKind")
-        .value("Bone", whiteout::models::wem::SoftLumpKind::Bone)
-        .value("Copy", whiteout::models::wem::SoftLumpKind::Copy)
-        .value("Surface", whiteout::models::wem::SoftLumpKind::Surface)
-        .value("Count", whiteout::models::wem::SoftLumpKind::Count);
-
-    enum_<whiteout::models::wem::SoftAlong>("WemSoftAlong")
-        .value("Surface", whiteout::models::wem::SoftAlong::Surface)
-        .value("Bones", whiteout::models::wem::SoftAlong::Bones)
-        .value("Count", whiteout::models::wem::SoftAlong::Count);
-
-    enum_<whiteout::models::wem::SoftAxis>("WemSoftAxis")
-        .value("Auto", whiteout::models::wem::SoftAxis::Auto)
-        .value("Up", whiteout::models::wem::SoftAxis::Up)
-        .value("X", whiteout::models::wem::SoftAxis::X)
-        .value("Y", whiteout::models::wem::SoftAxis::Y)
-        .value("Z", whiteout::models::wem::SoftAxis::Z)
-        .value("Bone", whiteout::models::wem::SoftAxis::Bone)
-        .value("Motion", whiteout::models::wem::SoftAxis::Motion)
-        .value("Count", whiteout::models::wem::SoftAxis::Count);
-
-    enum_<whiteout::models::wem::SoftComesFrom>("WemSoftComesFrom")
-        .value("Spans", whiteout::models::wem::SoftComesFrom::Spans)
-        .value("Times", whiteout::models::wem::SoftComesFrom::Times)
-        .value("Events", whiteout::models::wem::SoftComesFrom::Events)
-        .value("Contact", whiteout::models::wem::SoftComesFrom::Contact)
-        .value("Count", whiteout::models::wem::SoftComesFrom::Count);
-
-    enum_<whiteout::models::wem::SoftPulse>("WemSoftPulse")
-        .value("None", whiteout::models::wem::SoftPulse::None)
-        .value("Breathe", whiteout::models::wem::SoftPulse::Breathe)
-        .value("Heartbeat", whiteout::models::wem::SoftPulse::Heartbeat)
-        .value("Rate", whiteout::models::wem::SoftPulse::Rate)
-        .value("Count", whiteout::models::wem::SoftPulse::Count);
-
-    enum_<whiteout::models::wem::SoftBulgeShape>("WemSoftBulgeShape")
-        .value("Round", whiteout::models::wem::SoftBulgeShape::Round)
-        .value("Ring", whiteout::models::wem::SoftBulgeShape::Ring)
-        .value("Count", whiteout::models::wem::SoftBulgeShape::Count);
-
-    enum_<whiteout::models::wem::SoftJigglePreset>("WemSoftJigglePreset")
-        .value("Custom", whiteout::models::wem::SoftJigglePreset::Custom)
-        .value("Jelly", whiteout::models::wem::SoftJigglePreset::Jelly)
-        .value("Fat", whiteout::models::wem::SoftJigglePreset::Fat)
-        .value("Muscle", whiteout::models::wem::SoftJigglePreset::Muscle)
-        .value("Rubber", whiteout::models::wem::SoftJigglePreset::Rubber)
-        .value("WaterBalloon", whiteout::models::wem::SoftJigglePreset::WaterBalloon)
-        .value("Water", whiteout::models::wem::SoftJigglePreset::Water)
-        .value("Slime", whiteout::models::wem::SoftJigglePreset::Slime)
-        .value("Count", whiteout::models::wem::SoftJigglePreset::Count);
-
-    enum_<whiteout::models::wem::SoftWobblePattern>("WemSoftWobblePattern")
-        .value("Jelly", whiteout::models::wem::SoftWobblePattern::Jelly)
-        .value("Sway", whiteout::models::wem::SoftWobblePattern::Sway)
-        .value("Roll", whiteout::models::wem::SoftWobblePattern::Roll)
-        .value("Random", whiteout::models::wem::SoftWobblePattern::Random)
-        .value("Count", whiteout::models::wem::SoftWobblePattern::Count);
-
-    enum_<whiteout::models::wem::SoftDripPreset>("WemSoftDripPreset")
-        .value("Custom", whiteout::models::wem::SoftDripPreset::Custom)
-        .value("Wax", whiteout::models::wem::SoftDripPreset::Wax)
-        .value("Slime", whiteout::models::wem::SoftDripPreset::Slime)
-        .value("Blood", whiteout::models::wem::SoftDripPreset::Blood)
-        .value("Paint", whiteout::models::wem::SoftDripPreset::Paint)
-        .value("Chocolate", whiteout::models::wem::SoftDripPreset::Chocolate)
-        .value("Honey", whiteout::models::wem::SoftDripPreset::Honey)
-        .value("Water", whiteout::models::wem::SoftDripPreset::Water)
-        .value("Count", whiteout::models::wem::SoftDripPreset::Count);
-
-    enum_<whiteout::models::wem::SoftNeckLaw>("WemSoftNeckLaw")
-        .value("Linear", whiteout::models::wem::SoftNeckLaw::Linear)
-        .value("Snap", whiteout::models::wem::SoftNeckLaw::Snap)
-        .value("Thread", whiteout::models::wem::SoftNeckLaw::Thread)
-        .value("Sets", whiteout::models::wem::SoftNeckLaw::Sets)
-        .value("Count", whiteout::models::wem::SoftNeckLaw::Count);
-
-    enum_<whiteout::models::wem::SoftSquashMode>("WemSoftSquashMode")
-        .value("Auto", whiteout::models::wem::SoftSquashMode::Auto)
-        .value("Keyed", whiteout::models::wem::SoftSquashMode::Keyed)
-        .value("Count", whiteout::models::wem::SoftSquashMode::Count);
-
-    enum_<whiteout::models::wem::SoftAnchor>("WemSoftAnchor")
-        .value("Bottom", whiteout::models::wem::SoftAnchor::Bottom)
-        .value("Centre", whiteout::models::wem::SoftAnchor::Centre)
-        .value("Pivot", whiteout::models::wem::SoftAnchor::Pivot)
-        .value("Count", whiteout::models::wem::SoftAnchor::Count);
-
-    enum_<whiteout::models::wem::SoftMeltOrder>("WemSoftMeltOrder")
-        .value("Top", whiteout::models::wem::SoftMeltOrder::Top)
-        .value("Bottom", whiteout::models::wem::SoftMeltOrder::Bottom)
-        .value("AllAtOnce", whiteout::models::wem::SoftMeltOrder::AllAtOnce)
-        .value("Count", whiteout::models::wem::SoftMeltOrder::Count);
-
-    enum_<whiteout::models::wem::SoftRipplePlays>("WemSoftRipplePlays")
-        .value("Once", whiteout::models::wem::SoftRipplePlays::Once)
-        .value("Loops", whiteout::models::wem::SoftRipplePlays::Loops)
-        .value("Count", whiteout::models::wem::SoftRipplePlays::Count);
-
-    enum_<whiteout::models::wem::SoftThrough>("WemSoftThrough")
-        .value("Skin", whiteout::models::wem::SoftThrough::Skin)
-        .value("Body", whiteout::models::wem::SoftThrough::Body)
-        .value("Count", whiteout::models::wem::SoftThrough::Count);
-
-    enum_<whiteout::models::wem::PhysicsShapeKind>("WemPhysicsShapeKind")
-        .value("Box", whiteout::models::wem::PhysicsShapeKind::Box)
-        .value("Sphere", whiteout::models::wem::PhysicsShapeKind::Sphere)
-        .value("Capsule", whiteout::models::wem::PhysicsShapeKind::Capsule)
-        .value("Cylinder", whiteout::models::wem::PhysicsShapeKind::Cylinder)
-        .value("ConvexHull", whiteout::models::wem::PhysicsShapeKind::ConvexHull)
-        .value("TriangleMesh", whiteout::models::wem::PhysicsShapeKind::TriangleMesh)
-        .value("Count", whiteout::models::wem::PhysicsShapeKind::Count);
-
-    enum_<whiteout::models::wem::BodyMotion>("WemBodyMotion")
-        .value("Dynamic", whiteout::models::wem::BodyMotion::Dynamic)
-        .value("Kinematic", whiteout::models::wem::BodyMotion::Kinematic)
-        .value("Static", whiteout::models::wem::BodyMotion::Static)
-        .value("Count", whiteout::models::wem::BodyMotion::Count);
-
-    enum_<whiteout::models::wem::JointKind>("WemJointKind")
-        .value("Spherical", whiteout::models::wem::JointKind::Spherical)
-        .value("Revolute", whiteout::models::wem::JointKind::Revolute)
-        .value("ConeTwist", whiteout::models::wem::JointKind::ConeTwist)
-        .value("Weld", whiteout::models::wem::JointKind::Weld)
-        .value("Prismatic", whiteout::models::wem::JointKind::Prismatic)
-        .value("Distance", whiteout::models::wem::JointKind::Distance)
-        .value("Count", whiteout::models::wem::JointKind::Count);
-
-    enum_<whiteout::models::wem::JointFriction>("WemJointFriction")
-        .value("None", whiteout::models::wem::JointFriction::None)
-        .value("Torque", whiteout::models::wem::JointFriction::Torque)
-        .value("GravityHold", whiteout::models::wem::JointFriction::GravityHold)
-        .value("Count", whiteout::models::wem::JointFriction::Count);
-
-    enum_<whiteout::models::wem::JointMotorMode>("WemJointMotorMode")
-        .value("Off", whiteout::models::wem::JointMotorMode::Off)
-        .value("Position", whiteout::models::wem::JointMotorMode::Position)
-        .value("Velocity", whiteout::models::wem::JointMotorMode::Velocity)
-        .value("Count", whiteout::models::wem::JointMotorMode::Count);
-
-    enum_<whiteout::models::wem::ClothColliderKind>("WemClothColliderKind")
-        .value("Capsule", whiteout::models::wem::ClothColliderKind::Capsule)
-        .value("Plane", whiteout::models::wem::ClothColliderKind::Plane)
-        .value("Count", whiteout::models::wem::ClothColliderKind::Count);
-
-    enum_<whiteout::models::wem::ClothCageKind>("WemClothCageKind")
-        .value("Auto", whiteout::models::wem::ClothCageKind::Auto)
-        .value("AsModelled", whiteout::models::wem::ClothCageKind::AsModelled)
-        .value("Grid", whiteout::models::wem::ClothCageKind::Grid)
-        .value("Strip", whiteout::models::wem::ClothCageKind::Strip)
-        .value("Reduced", whiteout::models::wem::ClothCageKind::Reduced)
-        .value("FromFaces", whiteout::models::wem::ClothCageKind::FromFaces)
-        .value("Count", whiteout::models::wem::ClothCageKind::Count);
-
-    enum_<whiteout::models::wem::ClothBakeInto>("WemClothBakeInto")
-        .value("Bones", whiteout::models::wem::ClothBakeInto::Bones)
-        .value("FullDetail", whiteout::models::wem::ClothBakeInto::FullDetail)
-        .value("Count", whiteout::models::wem::ClothBakeInto::Count);
-
-    enum_<whiteout::models::wem::ClothDetail>("WemClothDetail")
-        .value("Low", whiteout::models::wem::ClothDetail::Low)
-        .value("Medium", whiteout::models::wem::ClothDetail::Medium)
-        .value("High", whiteout::models::wem::ClothDetail::High)
-        .value("Ultra", whiteout::models::wem::ClothDetail::Ultra)
-        .value("Full", whiteout::models::wem::ClothDetail::Full);
-
-    enum_<whiteout::models::wem::RigStart>("WemRigStart")
-        .value("Animated", whiteout::models::wem::RigStart::Animated)
-        .value("OnDeath", whiteout::models::wem::RigStart::OnDeath)
-        .value("Always", whiteout::models::wem::RigStart::Always)
-        .value("Never", whiteout::models::wem::RigStart::Never)
-        .value("Count", whiteout::models::wem::RigStart::Count);
-
-    enum_<whiteout::models::wem::WowPhysicsKind>("WemWowPhysicsKind")
-        .value("WornItem", whiteout::models::wem::WowPhysicsKind::WornItem)
-        .value("Vegetation", whiteout::models::wem::WowPhysicsKind::Vegetation)
-        .value("Ragdoll", whiteout::models::wem::WowPhysicsKind::Ragdoll)
-        .value("PrivateWorld", whiteout::models::wem::WowPhysicsKind::PrivateWorld)
-        .value("Count", whiteout::models::wem::WowPhysicsKind::Count);
-
-    enum_<whiteout::models::wem::ValidateLevel>("WemValidateLevel")
-        .value("Structural", whiteout::models::wem::ValidateLevel::Structural)
-        .value("Manifold", whiteout::models::wem::ValidateLevel::Manifold)
-        .value("Profile", whiteout::models::wem::ValidateLevel::Profile);
-
+    constant("WemProfileId$Generic", static_cast<std::underlying_type_t<whiteout::models::wem::ProfileId>>(whiteout::models::wem::ProfileId::Generic));
+    constant("WemProfileId$Wc3Classic", static_cast<std::underlying_type_t<whiteout::models::wem::ProfileId>>(whiteout::models::wem::ProfileId::Wc3Classic));
+    constant("WemProfileId$Wc3Reforged", static_cast<std::underlying_type_t<whiteout::models::wem::ProfileId>>(whiteout::models::wem::ProfileId::Wc3Reforged));
+    constant("WemProfileId$Wow", static_cast<std::underlying_type_t<whiteout::models::wem::ProfileId>>(whiteout::models::wem::ProfileId::Wow));
+    constant("WemProfileId$Sc2", static_cast<std::underlying_type_t<whiteout::models::wem::ProfileId>>(whiteout::models::wem::ProfileId::Sc2));
+    constant("WemProfileId$Heroes", static_cast<std::underlying_type_t<whiteout::models::wem::ProfileId>>(whiteout::models::wem::ProfileId::Heroes));
+    constant("WemProfileId$Diablo3", static_cast<std::underlying_type_t<whiteout::models::wem::ProfileId>>(whiteout::models::wem::ProfileId::Diablo3));
+    constant("WemProfileId$Wc3Definitive", static_cast<std::underlying_type_t<whiteout::models::wem::ProfileId>>(whiteout::models::wem::ProfileId::Wc3Definitive));
+    constant("WemProfileId$Count", static_cast<std::underlying_type_t<whiteout::models::wem::ProfileId>>(whiteout::models::wem::ProfileId::Count));
+    constant("WemGame$Warcraft", static_cast<std::underlying_type_t<whiteout::models::wem::Game>>(whiteout::models::wem::Game::Warcraft));
+    constant("WemGame$StarCraft", static_cast<std::underlying_type_t<whiteout::models::wem::Game>>(whiteout::models::wem::Game::StarCraft));
+    constant("WemGame$Wow", static_cast<std::underlying_type_t<whiteout::models::wem::Game>>(whiteout::models::wem::Game::Wow));
+    constant("WemGame$Diablo", static_cast<std::underlying_type_t<whiteout::models::wem::Game>>(whiteout::models::wem::Game::Diablo));
+    constant("WemCoordSpace$Blizzard", static_cast<std::underlying_type_t<whiteout::models::wem::CoordSpace>>(whiteout::models::wem::CoordSpace::Blizzard));
+    constant("WemCoordSpace$Sc2", static_cast<std::underlying_type_t<whiteout::models::wem::CoordSpace>>(whiteout::models::wem::CoordSpace::Sc2));
+    constant("WemHandedness$Right", static_cast<std::underlying_type_t<whiteout::models::wem::Handedness>>(whiteout::models::wem::Handedness::Right));
+    constant("WemHandedness$Left", static_cast<std::underlying_type_t<whiteout::models::wem::Handedness>>(whiteout::models::wem::Handedness::Left));
+    constant("WemRigConvention$PivotRelative", static_cast<std::underlying_type_t<whiteout::models::wem::RigConvention>>(whiteout::models::wem::RigConvention::PivotRelative));
+    constant("WemRigConvention$ExplicitBind", static_cast<std::underlying_type_t<whiteout::models::wem::RigConvention>>(whiteout::models::wem::RigConvention::ExplicitBind));
+    constant("WemWindingOrder$CounterClockwise", static_cast<std::underlying_type_t<whiteout::models::wem::WindingOrder>>(whiteout::models::wem::WindingOrder::CounterClockwise));
+    constant("WemWindingOrder$Clockwise", static_cast<std::underlying_type_t<whiteout::models::wem::WindingOrder>>(whiteout::models::wem::WindingOrder::Clockwise));
+    constant("WemIndexWidth$U16", static_cast<std::underlying_type_t<whiteout::models::wem::IndexWidth>>(whiteout::models::wem::IndexWidth::U16));
+    constant("WemIndexWidth$U32", static_cast<std::underlying_type_t<whiteout::models::wem::IndexWidth>>(whiteout::models::wem::IndexWidth::U32));
+    constant("WemBlendMode$Opaque", static_cast<std::underlying_type_t<whiteout::models::wem::BlendMode>>(whiteout::models::wem::BlendMode::Opaque));
+    constant("WemBlendMode$AlphaKey", static_cast<std::underlying_type_t<whiteout::models::wem::BlendMode>>(whiteout::models::wem::BlendMode::AlphaKey));
+    constant("WemBlendMode$AlphaBlend", static_cast<std::underlying_type_t<whiteout::models::wem::BlendMode>>(whiteout::models::wem::BlendMode::AlphaBlend));
+    constant("WemBlendMode$Additive", static_cast<std::underlying_type_t<whiteout::models::wem::BlendMode>>(whiteout::models::wem::BlendMode::Additive));
+    constant("WemBlendMode$AdditiveAlpha", static_cast<std::underlying_type_t<whiteout::models::wem::BlendMode>>(whiteout::models::wem::BlendMode::AdditiveAlpha));
+    constant("WemBlendMode$Modulate", static_cast<std::underlying_type_t<whiteout::models::wem::BlendMode>>(whiteout::models::wem::BlendMode::Modulate));
+    constant("WemBlendMode$Modulate2x", static_cast<std::underlying_type_t<whiteout::models::wem::BlendMode>>(whiteout::models::wem::BlendMode::Modulate2x));
+    constant("WemBlendMode$BlendAdd", static_cast<std::underlying_type_t<whiteout::models::wem::BlendMode>>(whiteout::models::wem::BlendMode::BlendAdd));
+    constant("WemBlendMode$Transparent", static_cast<std::underlying_type_t<whiteout::models::wem::BlendMode>>(whiteout::models::wem::BlendMode::Transparent));
+    constant("WemBlendMode$PremultipliedAlpha", static_cast<std::underlying_type_t<whiteout::models::wem::BlendMode>>(whiteout::models::wem::BlendMode::PremultipliedAlpha));
+    constant("WemCullMode$Back", static_cast<std::underlying_type_t<whiteout::models::wem::CullMode>>(whiteout::models::wem::CullMode::Back));
+    constant("WemCullMode$Front", static_cast<std::underlying_type_t<whiteout::models::wem::CullMode>>(whiteout::models::wem::CullMode::Front));
+    constant("WemCullMode$None", static_cast<std::underlying_type_t<whiteout::models::wem::CullMode>>(whiteout::models::wem::CullMode::None));
+    constant("WemMaterialKind$Composite", static_cast<std::underlying_type_t<whiteout::models::wem::MaterialKind>>(whiteout::models::wem::MaterialKind::Composite));
+    constant("WemMaterialKind$Combiners", static_cast<std::underlying_type_t<whiteout::models::wem::MaterialKind>>(whiteout::models::wem::MaterialKind::Combiners));
+    constant("WemMaterialKind$LegacyDeferred", static_cast<std::underlying_type_t<whiteout::models::wem::MaterialKind>>(whiteout::models::wem::MaterialKind::LegacyDeferred));
+    constant("WemMaterialKind$PBRDeferred", static_cast<std::underlying_type_t<whiteout::models::wem::MaterialKind>>(whiteout::models::wem::MaterialKind::PBRDeferred));
+    constant("WemMaterialKind$Count", static_cast<std::underlying_type_t<whiteout::models::wem::MaterialKind>>(whiteout::models::wem::MaterialKind::Count));
+    constant("WemNativeKind$None", static_cast<std::underlying_type_t<whiteout::models::wem::NativeKind>>(whiteout::models::wem::NativeKind::None));
+    constant("WemNativeKind$Mdx", static_cast<std::underlying_type_t<whiteout::models::wem::NativeKind>>(whiteout::models::wem::NativeKind::Mdx));
+    constant("WemNativeKind$M2", static_cast<std::underlying_type_t<whiteout::models::wem::NativeKind>>(whiteout::models::wem::NativeKind::M2));
+    constant("WemNativeKind$M3", static_cast<std::underlying_type_t<whiteout::models::wem::NativeKind>>(whiteout::models::wem::NativeKind::M3));
+    constant("WemNativeKind$D3", static_cast<std::underlying_type_t<whiteout::models::wem::NativeKind>>(whiteout::models::wem::NativeKind::D3));
+    constant("WemSeverity$Info", static_cast<std::underlying_type_t<whiteout::models::wem::Severity>>(whiteout::models::wem::Severity::Info));
+    constant("WemSeverity$Warning", static_cast<std::underlying_type_t<whiteout::models::wem::Severity>>(whiteout::models::wem::Severity::Warning));
+    constant("WemSeverity$Error", static_cast<std::underlying_type_t<whiteout::models::wem::Severity>>(whiteout::models::wem::Severity::Error));
+    constant("WemDiagCode$Unspecified", static_cast<std::underlying_type_t<whiteout::models::wem::DiagCode>>(whiteout::models::wem::DiagCode::Unspecified));
+    constant("WemDiagCode$NonManifoldEdgeSplit", static_cast<std::underlying_type_t<whiteout::models::wem::DiagCode>>(whiteout::models::wem::DiagCode::NonManifoldEdgeSplit));
+    constant("WemDiagCode$NonManifoldVertexSplit", static_cast<std::underlying_type_t<whiteout::models::wem::DiagCode>>(whiteout::models::wem::DiagCode::NonManifoldVertexSplit));
+    constant("WemDiagCode$DegenerateFaceDropped", static_cast<std::underlying_type_t<whiteout::models::wem::DiagCode>>(whiteout::models::wem::DiagCode::DegenerateFaceDropped));
+    constant("WemDiagCode$DuplicateFaceDropped", static_cast<std::underlying_type_t<whiteout::models::wem::DiagCode>>(whiteout::models::wem::DiagCode::DuplicateFaceDropped));
+    constant("WemDiagCode$InconsistentWindingFlipped", static_cast<std::underlying_type_t<whiteout::models::wem::DiagCode>>(whiteout::models::wem::DiagCode::InconsistentWindingFlipped));
+    constant("WemDiagCode$NgonTriangulated", static_cast<std::underlying_type_t<whiteout::models::wem::DiagCode>>(whiteout::models::wem::DiagCode::NgonTriangulated));
+    constant("WemDiagCode$IsolatedVertexDropped", static_cast<std::underlying_type_t<whiteout::models::wem::DiagCode>>(whiteout::models::wem::DiagCode::IsolatedVertexDropped));
+    constant("WemDiagCode$ConnectivityCorrupt", static_cast<std::underlying_type_t<whiteout::models::wem::DiagCode>>(whiteout::models::wem::DiagCode::ConnectivityCorrupt));
+    constant("WemDiagCode$IndexOutOfRange", static_cast<std::underlying_type_t<whiteout::models::wem::DiagCode>>(whiteout::models::wem::DiagCode::IndexOutOfRange));
+    constant("WemDiagCode$AttributeCountMismatch", static_cast<std::underlying_type_t<whiteout::models::wem::DiagCode>>(whiteout::models::wem::DiagCode::AttributeCountMismatch));
+    constant("WemDiagCode$SkinBindingMalformed", static_cast<std::underlying_type_t<whiteout::models::wem::DiagCode>>(whiteout::models::wem::DiagCode::SkinBindingMalformed));
+    constant("WemDiagCode$NonCanonicalNumbering", static_cast<std::underlying_type_t<whiteout::models::wem::DiagCode>>(whiteout::models::wem::DiagCode::NonCanonicalNumbering));
+    constant("WemDiagCode$TriangulationMalformed", static_cast<std::underlying_type_t<whiteout::models::wem::DiagCode>>(whiteout::models::wem::DiagCode::TriangulationMalformed));
+    constant("WemDiagCode$StaleTriangulation", static_cast<std::underlying_type_t<whiteout::models::wem::DiagCode>>(whiteout::models::wem::DiagCode::StaleTriangulation));
+    constant("WemDiagCode$DuplicateEdge", static_cast<std::underlying_type_t<whiteout::models::wem::DiagCode>>(whiteout::models::wem::DiagCode::DuplicateEdge));
+    constant("WemDiagCode$ReservedLayerMistyped", static_cast<std::underlying_type_t<whiteout::models::wem::DiagCode>>(whiteout::models::wem::DiagCode::ReservedLayerMistyped));
+    constant("WemDiagCode$LossyBlendMode", static_cast<std::underlying_type_t<whiteout::models::wem::DiagCode>>(whiteout::models::wem::DiagCode::LossyBlendMode));
+    constant("WemDiagCode$DroppedNativeBlock", static_cast<std::underlying_type_t<whiteout::models::wem::DiagCode>>(whiteout::models::wem::DiagCode::DroppedNativeBlock));
+    constant("WemDiagCode$SlotNotBound", static_cast<std::underlying_type_t<whiteout::models::wem::DiagCode>>(whiteout::models::wem::DiagCode::SlotNotBound));
+    constant("WemDiagCode$MixedShadedUnshadedStack", static_cast<std::underlying_type_t<whiteout::models::wem::DiagCode>>(whiteout::models::wem::DiagCode::MixedShadedUnshadedStack));
+    constant("WemDiagCode$SceneReadingMultiLayerStack", static_cast<std::underlying_type_t<whiteout::models::wem::DiagCode>>(whiteout::models::wem::DiagCode::SceneReadingMultiLayerStack));
+    constant("WemDiagCode$CollapseRefused", static_cast<std::underlying_type_t<whiteout::models::wem::DiagCode>>(whiteout::models::wem::DiagCode::CollapseRefused));
+    constant("WemDiagCode$UnknownShaderCombo", static_cast<std::underlying_type_t<whiteout::models::wem::DiagCode>>(whiteout::models::wem::DiagCode::UnknownShaderCombo));
+    constant("WemDiagCode$UnsupportedMaterialKind", static_cast<std::underlying_type_t<whiteout::models::wem::DiagCode>>(whiteout::models::wem::DiagCode::UnsupportedMaterialKind));
+    constant("WemDiagCode$LossyKindConversion", static_cast<std::underlying_type_t<whiteout::models::wem::DiagCode>>(whiteout::models::wem::DiagCode::LossyKindConversion));
+    constant("WemDiagCode$FeatureDropped", static_cast<std::underlying_type_t<whiteout::models::wem::DiagCode>>(whiteout::models::wem::DiagCode::FeatureDropped));
+    constant("WemDiagCode$LayerDropped", static_cast<std::underlying_type_t<whiteout::models::wem::DiagCode>>(whiteout::models::wem::DiagCode::LayerDropped));
+    constant("WemDiagCode$TextureUnresolved", static_cast<std::underlying_type_t<whiteout::models::wem::DiagCode>>(whiteout::models::wem::DiagCode::TextureUnresolved));
+    constant("WemDiagCode$MaterialSlotUnused", static_cast<std::underlying_type_t<whiteout::models::wem::DiagCode>>(whiteout::models::wem::DiagCode::MaterialSlotUnused));
+    constant("WemDiagCode$MaterialBodyInvalid", static_cast<std::underlying_type_t<whiteout::models::wem::DiagCode>>(whiteout::models::wem::DiagCode::MaterialBodyInvalid));
+    constant("WemDiagCode$LookBindingMalformed", static_cast<std::underlying_type_t<whiteout::models::wem::DiagCode>>(whiteout::models::wem::DiagCode::LookBindingMalformed));
+    constant("WemDiagCode$LookDropped", static_cast<std::underlying_type_t<whiteout::models::wem::DiagCode>>(whiteout::models::wem::DiagCode::LookDropped));
+    constant("WemDiagCode$TeamPlateCovered", static_cast<std::underlying_type_t<whiteout::models::wem::DiagCode>>(whiteout::models::wem::DiagCode::TeamPlateCovered));
+    constant("WemDiagCode$TeamPlateUnlit", static_cast<std::underlying_type_t<whiteout::models::wem::DiagCode>>(whiteout::models::wem::DiagCode::TeamPlateUnlit));
+    constant("WemDiagCode$ShadedAdditiveFolded", static_cast<std::underlying_type_t<whiteout::models::wem::DiagCode>>(whiteout::models::wem::DiagCode::ShadedAdditiveFolded));
+    constant("WemDiagCode$PassFlagsFolded", static_cast<std::underlying_type_t<whiteout::models::wem::DiagCode>>(whiteout::models::wem::DiagCode::PassFlagsFolded));
+    constant("WemDiagCode$CoverageClipped", static_cast<std::underlying_type_t<whiteout::models::wem::DiagCode>>(whiteout::models::wem::DiagCode::CoverageClipped));
+    constant("WemDiagCode$BaseFadeShared", static_cast<std::underlying_type_t<whiteout::models::wem::DiagCode>>(whiteout::models::wem::DiagCode::BaseFadeShared));
+    constant("WemDiagCode$LitFold", static_cast<std::underlying_type_t<whiteout::models::wem::DiagCode>>(whiteout::models::wem::DiagCode::LitFold));
+    constant("WemDiagCode$UnlitFold", static_cast<std::underlying_type_t<whiteout::models::wem::DiagCode>>(whiteout::models::wem::DiagCode::UnlitFold));
+    constant("WemDiagCode$DoubleLit", static_cast<std::underlying_type_t<whiteout::models::wem::DiagCode>>(whiteout::models::wem::DiagCode::DoubleLit));
+    constant("WemDiagCode$LitEnvFolded", static_cast<std::underlying_type_t<whiteout::models::wem::DiagCode>>(whiteout::models::wem::DiagCode::LitEnvFolded));
+    constant("WemDiagCode$SoftKey", static_cast<std::underlying_type_t<whiteout::models::wem::DiagCode>>(whiteout::models::wem::DiagCode::SoftKey));
+    constant("WemDiagCode$ModAlphaFolded", static_cast<std::underlying_type_t<whiteout::models::wem::DiagCode>>(whiteout::models::wem::DiagCode::ModAlphaFolded));
+    constant("WemDiagCode$DepthFlagsDropped", static_cast<std::underlying_type_t<whiteout::models::wem::DiagCode>>(whiteout::models::wem::DiagCode::DepthFlagsDropped));
+    constant("WemDiagCode$FlipbookDropped", static_cast<std::underlying_type_t<whiteout::models::wem::DiagCode>>(whiteout::models::wem::DiagCode::FlipbookDropped));
+    constant("WemDiagCode$CompositeEmitted", static_cast<std::underlying_type_t<whiteout::models::wem::DiagCode>>(whiteout::models::wem::DiagCode::CompositeEmitted));
+    constant("WemDiagCode$PassOrderFolded", static_cast<std::underlying_type_t<whiteout::models::wem::DiagCode>>(whiteout::models::wem::DiagCode::PassOrderFolded));
+    constant("WemDiagCode$FresnelFolded", static_cast<std::underlying_type_t<whiteout::models::wem::DiagCode>>(whiteout::models::wem::DiagCode::FresnelFolded));
+    constant("WemDiagCode$ProfileNotCarried", static_cast<std::underlying_type_t<whiteout::models::wem::DiagCode>>(whiteout::models::wem::DiagCode::ProfileNotCarried));
+    constant("WemDiagCode$ProfileCoverageIncomplete", static_cast<std::underlying_type_t<whiteout::models::wem::DiagCode>>(whiteout::models::wem::DiagCode::ProfileCoverageIncomplete));
+    constant("WemDiagCode$BoneInfluenceLimit", static_cast<std::underlying_type_t<whiteout::models::wem::DiagCode>>(whiteout::models::wem::DiagCode::BoneInfluenceLimit));
+    constant("WemDiagCode$UvSetLimit", static_cast<std::underlying_type_t<whiteout::models::wem::DiagCode>>(whiteout::models::wem::DiagCode::UvSetLimit));
+    constant("WemDiagCode$IndexWidthExceeded", static_cast<std::underlying_type_t<whiteout::models::wem::DiagCode>>(whiteout::models::wem::DiagCode::IndexWidthExceeded));
+    constant("WemDiagCode$NgonUnsupported", static_cast<std::underlying_type_t<whiteout::models::wem::DiagCode>>(whiteout::models::wem::DiagCode::NgonUnsupported));
+    constant("WemDiagCode$VertexColorUnsupported", static_cast<std::underlying_type_t<whiteout::models::wem::DiagCode>>(whiteout::models::wem::DiagCode::VertexColorUnsupported));
+    constant("WemDiagCode$NativeKindProfileMismatch", static_cast<std::underlying_type_t<whiteout::models::wem::DiagCode>>(whiteout::models::wem::DiagCode::NativeKindProfileMismatch));
+    constant("WemDiagCode$BonePaletteLimit", static_cast<std::underlying_type_t<whiteout::models::wem::DiagCode>>(whiteout::models::wem::DiagCode::BonePaletteLimit));
+    constant("WemDiagCode$GeometryMismatch", static_cast<std::underlying_type_t<whiteout::models::wem::DiagCode>>(whiteout::models::wem::DiagCode::GeometryMismatch));
+    constant("WemDiagCode$SectionUndrawn", static_cast<std::underlying_type_t<whiteout::models::wem::DiagCode>>(whiteout::models::wem::DiagCode::SectionUndrawn));
+    constant("WemDiagCode$NodeRemovalRefused", static_cast<std::underlying_type_t<whiteout::models::wem::DiagCode>>(whiteout::models::wem::DiagCode::NodeRemovalRefused));
+    constant("WemDiagCode$SkinInfluenceReassigned", static_cast<std::underlying_type_t<whiteout::models::wem::DiagCode>>(whiteout::models::wem::DiagCode::SkinInfluenceReassigned));
+    constant("WemDiagCode$DanglingNodeReference", static_cast<std::underlying_type_t<whiteout::models::wem::DiagCode>>(whiteout::models::wem::DiagCode::DanglingNodeReference));
+    constant("WemDiagCode$BindPoseRecomposed", static_cast<std::underlying_type_t<whiteout::models::wem::DiagCode>>(whiteout::models::wem::DiagCode::BindPoseRecomposed));
+    constant("WemDiagCode$RigConventionChanged", static_cast<std::underlying_type_t<whiteout::models::wem::DiagCode>>(whiteout::models::wem::DiagCode::RigConventionChanged));
+    constant("WemDiagCode$BoneShearSplit", static_cast<std::underlying_type_t<whiteout::models::wem::DiagCode>>(whiteout::models::wem::DiagCode::BoneShearSplit));
+    constant("WemDiagCode$BoneShearProjected", static_cast<std::underlying_type_t<whiteout::models::wem::DiagCode>>(whiteout::models::wem::DiagCode::BoneShearProjected));
+    constant("WemDiagCode$NonUniformScaleFlattened", static_cast<std::underlying_type_t<whiteout::models::wem::DiagCode>>(whiteout::models::wem::DiagCode::NonUniformScaleFlattened));
+    constant("WemDiagCode$NodeKindNotCarried", static_cast<std::underlying_type_t<whiteout::models::wem::DiagCode>>(whiteout::models::wem::DiagCode::NodeKindNotCarried));
+    constant("WemDiagCode$MixedInterpolationInTrack", static_cast<std::underlying_type_t<whiteout::models::wem::DiagCode>>(whiteout::models::wem::DiagCode::MixedInterpolationInTrack));
+    constant("WemDiagCode$AnimChannelInvalidated", static_cast<std::underlying_type_t<whiteout::models::wem::DiagCode>>(whiteout::models::wem::DiagCode::AnimChannelInvalidated));
+    constant("WemDiagCode$ClipTargetMissing", static_cast<std::underlying_type_t<whiteout::models::wem::DiagCode>>(whiteout::models::wem::DiagCode::ClipTargetMissing));
+    constant("WemDiagCode$AnimTrackDropped", static_cast<std::underlying_type_t<whiteout::models::wem::DiagCode>>(whiteout::models::wem::DiagCode::AnimTrackDropped));
+    constant("WemDiagCode$AnimTrackApproximated", static_cast<std::underlying_type_t<whiteout::models::wem::DiagCode>>(whiteout::models::wem::DiagCode::AnimTrackApproximated));
+    constant("WemDiagCode$AnimClipRetimed", static_cast<std::underlying_type_t<whiteout::models::wem::DiagCode>>(whiteout::models::wem::DiagCode::AnimClipRetimed));
+    constant("WemDiagCode$AnimTcbBaked", static_cast<std::underlying_type_t<whiteout::models::wem::DiagCode>>(whiteout::models::wem::DiagCode::AnimTcbBaked));
+    constant("WemDiagCode$TrackSetBelowDefault", static_cast<std::underlying_type_t<whiteout::models::wem::DiagCode>>(whiteout::models::wem::DiagCode::TrackSetBelowDefault));
+    constant("WemDiagCode$GlobalAndClipChannel", static_cast<std::underlying_type_t<whiteout::models::wem::DiagCode>>(whiteout::models::wem::DiagCode::GlobalAndClipChannel));
+    constant("WemDiagCode$AnimTrackResampled", static_cast<std::underlying_type_t<whiteout::models::wem::DiagCode>>(whiteout::models::wem::DiagCode::AnimTrackResampled));
+    constant("WemDiagCode$AnimLayersFlattened", static_cast<std::underlying_type_t<whiteout::models::wem::DiagCode>>(whiteout::models::wem::DiagCode::AnimLayersFlattened));
+    constant("WemDiagCode$AnimStageBaked", static_cast<std::underlying_type_t<whiteout::models::wem::DiagCode>>(whiteout::models::wem::DiagCode::AnimStageBaked));
+    constant("WemDiagCode$AnimStageNotBaked", static_cast<std::underlying_type_t<whiteout::models::wem::DiagCode>>(whiteout::models::wem::DiagCode::AnimStageNotBaked));
+    constant("WemDiagCode$ClipRuleConverted", static_cast<std::underlying_type_t<whiteout::models::wem::DiagCode>>(whiteout::models::wem::DiagCode::ClipRuleConverted));
+    constant("WemDiagCode$AnimStageInvalid", static_cast<std::underlying_type_t<whiteout::models::wem::DiagCode>>(whiteout::models::wem::DiagCode::AnimStageInvalid));
+    constant("WemDiagCode$EventPayloadMismatch", static_cast<std::underlying_type_t<whiteout::models::wem::DiagCode>>(whiteout::models::wem::DiagCode::EventPayloadMismatch));
+    constant("WemDiagCode$AssetUnresolved", static_cast<std::underlying_type_t<whiteout::models::wem::DiagCode>>(whiteout::models::wem::DiagCode::AssetUnresolved));
+    constant("WemDiagCode$HardpointUnresolved", static_cast<std::underlying_type_t<whiteout::models::wem::DiagCode>>(whiteout::models::wem::DiagCode::HardpointUnresolved));
+    constant("WemDiagCode$UnknownChunkPreserved", static_cast<std::underlying_type_t<whiteout::models::wem::DiagCode>>(whiteout::models::wem::DiagCode::UnknownChunkPreserved));
+    constant("WemDiagCode$OrphanChunk", static_cast<std::underlying_type_t<whiteout::models::wem::DiagCode>>(whiteout::models::wem::DiagCode::OrphanChunk));
+    constant("WemDiagCode$UnsupportedVersion", static_cast<std::underlying_type_t<whiteout::models::wem::DiagCode>>(whiteout::models::wem::DiagCode::UnsupportedVersion));
+    constant("WemDiagCode$LegacyDocumentUpgraded", static_cast<std::underlying_type_t<whiteout::models::wem::DiagCode>>(whiteout::models::wem::DiagCode::LegacyDocumentUpgraded));
+    constant("WemDiagCode$OperationUnsupported", static_cast<std::underlying_type_t<whiteout::models::wem::DiagCode>>(whiteout::models::wem::DiagCode::OperationUnsupported));
+    constant("WemDiagCode$GeometryRescaled", static_cast<std::underlying_type_t<whiteout::models::wem::DiagCode>>(whiteout::models::wem::DiagCode::GeometryRescaled));
+    constant("WemDiagCode$LevelOfDetailDropped", static_cast<std::underlying_type_t<whiteout::models::wem::DiagCode>>(whiteout::models::wem::DiagCode::LevelOfDetailDropped));
+    constant("WemDiagCode$SkinProfileNotCarried", static_cast<std::underlying_type_t<whiteout::models::wem::DiagCode>>(whiteout::models::wem::DiagCode::SkinProfileNotCarried));
+    constant("WemDiagCode$SkinInfluenceDuplicated", static_cast<std::underlying_type_t<whiteout::models::wem::DiagCode>>(whiteout::models::wem::DiagCode::SkinInfluenceDuplicated));
+    constant("WemDiagCode$SkinWeightInvalid", static_cast<std::underlying_type_t<whiteout::models::wem::DiagCode>>(whiteout::models::wem::DiagCode::SkinWeightInvalid));
+    constant("WemDiagCode$SkinInfluencesUnsorted", static_cast<std::underlying_type_t<whiteout::models::wem::DiagCode>>(whiteout::models::wem::DiagCode::SkinInfluencesUnsorted));
+    constant("WemDiagCode$SkinSetupInvalid", static_cast<std::underlying_type_t<whiteout::models::wem::DiagCode>>(whiteout::models::wem::DiagCode::SkinSetupInvalid));
+    constant("WemDiagCode$PhysicsConstraintDropped", static_cast<std::underlying_type_t<whiteout::models::wem::DiagCode>>(whiteout::models::wem::DiagCode::PhysicsConstraintDropped));
+    constant("WemDiagCode$PhysicsVersionRefused", static_cast<std::underlying_type_t<whiteout::models::wem::DiagCode>>(whiteout::models::wem::DiagCode::PhysicsVersionRefused));
+    constant("WemDiagCode$PhysicsMaterialMerged", static_cast<std::underlying_type_t<whiteout::models::wem::DiagCode>>(whiteout::models::wem::DiagCode::PhysicsMaterialMerged));
+    constant("WemDiagCode$PhysicsGravityScaleDropped", static_cast<std::underlying_type_t<whiteout::models::wem::DiagCode>>(whiteout::models::wem::DiagCode::PhysicsGravityScaleDropped));
+    constant("WemDiagCode$PhysicsJointKindUnsupported", static_cast<std::underlying_type_t<whiteout::models::wem::DiagCode>>(whiteout::models::wem::DiagCode::PhysicsJointKindUnsupported));
+    constant("WemDiagCode$PhysicsJointFieldDropped", static_cast<std::underlying_type_t<whiteout::models::wem::DiagCode>>(whiteout::models::wem::DiagCode::PhysicsJointFieldDropped));
+    constant("WemDiagCode$PhysicsJointBodyAmbiguous", static_cast<std::underlying_type_t<whiteout::models::wem::DiagCode>>(whiteout::models::wem::DiagCode::PhysicsJointBodyAmbiguous));
+    constant("WemDiagCode$PhysicsHullSimplified", static_cast<std::underlying_type_t<whiteout::models::wem::DiagCode>>(whiteout::models::wem::DiagCode::PhysicsHullSimplified));
+    constant("WemDiagCode$PhysicsReferenceInvalid", static_cast<std::underlying_type_t<whiteout::models::wem::DiagCode>>(whiteout::models::wem::DiagCode::PhysicsReferenceInvalid));
+    constant("WemDiagCode$PhysicsJointSnaps", static_cast<std::underlying_type_t<whiteout::models::wem::DiagCode>>(whiteout::models::wem::DiagCode::PhysicsJointSnaps));
+    constant("WemDiagCode$PhysicsShapeDegenerate", static_cast<std::underlying_type_t<whiteout::models::wem::DiagCode>>(whiteout::models::wem::DiagCode::PhysicsShapeDegenerate));
+    constant("WemDiagCode$PhysicsUnsupported", static_cast<std::underlying_type_t<whiteout::models::wem::DiagCode>>(whiteout::models::wem::DiagCode::PhysicsUnsupported));
+    constant("WemDiagCode$ClothParticleLimit", static_cast<std::underlying_type_t<whiteout::models::wem::DiagCode>>(whiteout::models::wem::DiagCode::ClothParticleLimit));
+    constant("WemDiagCode$ClothAnchorBoneOutOfRange", static_cast<std::underlying_type_t<whiteout::models::wem::DiagCode>>(whiteout::models::wem::DiagCode::ClothAnchorBoneOutOfRange));
+    constant("WemDiagCode$ClothSectionSplit", static_cast<std::underlying_type_t<whiteout::models::wem::DiagCode>>(whiteout::models::wem::DiagCode::ClothSectionSplit));
+    constant("WemDiagCode$ClothTopologyInvalid", static_cast<std::underlying_type_t<whiteout::models::wem::DiagCode>>(whiteout::models::wem::DiagCode::ClothTopologyInvalid));
+    constant("WemDiagCode$PhysicsChunkDropped", static_cast<std::underlying_type_t<whiteout::models::wem::DiagCode>>(whiteout::models::wem::DiagCode::PhysicsChunkDropped));
+    constant("WemDiagCode$PhysicsRigDropped", static_cast<std::underlying_type_t<whiteout::models::wem::DiagCode>>(whiteout::models::wem::DiagCode::PhysicsRigDropped));
+    constant("WemDiagCode$Count", static_cast<std::underlying_type_t<whiteout::models::wem::DiagCode>>(whiteout::models::wem::DiagCode::Count));
+    constant("WemElementKind$None", static_cast<std::underlying_type_t<whiteout::models::wem::ElementKind>>(whiteout::models::wem::ElementKind::None));
+    constant("WemElementKind$Document", static_cast<std::underlying_type_t<whiteout::models::wem::ElementKind>>(whiteout::models::wem::ElementKind::Document));
+    constant("WemElementKind$Mesh", static_cast<std::underlying_type_t<whiteout::models::wem::ElementKind>>(whiteout::models::wem::ElementKind::Mesh));
+    constant("WemElementKind$Face", static_cast<std::underlying_type_t<whiteout::models::wem::ElementKind>>(whiteout::models::wem::ElementKind::Face));
+    constant("WemElementKind$Vertex", static_cast<std::underlying_type_t<whiteout::models::wem::ElementKind>>(whiteout::models::wem::ElementKind::Vertex));
+    constant("WemElementKind$Halfedge", static_cast<std::underlying_type_t<whiteout::models::wem::ElementKind>>(whiteout::models::wem::ElementKind::Halfedge));
+    constant("WemElementKind$Edge", static_cast<std::underlying_type_t<whiteout::models::wem::ElementKind>>(whiteout::models::wem::ElementKind::Edge));
+    constant("WemElementKind$Section", static_cast<std::underlying_type_t<whiteout::models::wem::ElementKind>>(whiteout::models::wem::ElementKind::Section));
+    constant("WemElementKind$Node", static_cast<std::underlying_type_t<whiteout::models::wem::ElementKind>>(whiteout::models::wem::ElementKind::Node));
+    constant("WemElementKind$Material", static_cast<std::underlying_type_t<whiteout::models::wem::ElementKind>>(whiteout::models::wem::ElementKind::Material));
+    constant("WemElementKind$Layer", static_cast<std::underlying_type_t<whiteout::models::wem::ElementKind>>(whiteout::models::wem::ElementKind::Layer));
+    constant("WemElementKind$Slot", static_cast<std::underlying_type_t<whiteout::models::wem::ElementKind>>(whiteout::models::wem::ElementKind::Slot));
+    constant("WemElementKind$Texture", static_cast<std::underlying_type_t<whiteout::models::wem::ElementKind>>(whiteout::models::wem::ElementKind::Texture));
+    constant("WemElementKind$Look", static_cast<std::underlying_type_t<whiteout::models::wem::ElementKind>>(whiteout::models::wem::ElementKind::Look));
+    constant("WemElementKind$Feature", static_cast<std::underlying_type_t<whiteout::models::wem::ElementKind>>(whiteout::models::wem::ElementKind::Feature));
+    constant("WemElementKind$Actor", static_cast<std::underlying_type_t<whiteout::models::wem::ElementKind>>(whiteout::models::wem::ElementKind::Actor));
+    constant("WemElementKind$Event", static_cast<std::underlying_type_t<whiteout::models::wem::ElementKind>>(whiteout::models::wem::ElementKind::Event));
+    constant("WemElementKind$Clip", static_cast<std::underlying_type_t<whiteout::models::wem::ElementKind>>(whiteout::models::wem::ElementKind::Clip));
+    constant("WemElementKind$Channel", static_cast<std::underlying_type_t<whiteout::models::wem::ElementKind>>(whiteout::models::wem::ElementKind::Channel));
+    constant("WemElementKind$Track", static_cast<std::underlying_type_t<whiteout::models::wem::ElementKind>>(whiteout::models::wem::ElementKind::Track));
+    constant("WemElementKind$Chunk", static_cast<std::underlying_type_t<whiteout::models::wem::ElementKind>>(whiteout::models::wem::ElementKind::Chunk));
+    constant("WemElementKind$PhysicsRecord", static_cast<std::underlying_type_t<whiteout::models::wem::ElementKind>>(whiteout::models::wem::ElementKind::PhysicsRecord));
+    constant("WemColorSpace$Auto", static_cast<std::underlying_type_t<whiteout::models::wem::ColorSpace>>(whiteout::models::wem::ColorSpace::Auto));
+    constant("WemColorSpace$Linear", static_cast<std::underlying_type_t<whiteout::models::wem::ColorSpace>>(whiteout::models::wem::ColorSpace::Linear));
+    constant("WemColorSpace$Srgb", static_cast<std::underlying_type_t<whiteout::models::wem::ColorSpace>>(whiteout::models::wem::ColorSpace::Srgb));
+    constant("WemWrapMode$Repeat", static_cast<std::underlying_type_t<whiteout::models::wem::WrapMode>>(whiteout::models::wem::WrapMode::Repeat));
+    constant("WemWrapMode$Clamp", static_cast<std::underlying_type_t<whiteout::models::wem::WrapMode>>(whiteout::models::wem::WrapMode::Clamp));
+    constant("WemWrapMode$Mirror", static_cast<std::underlying_type_t<whiteout::models::wem::WrapMode>>(whiteout::models::wem::WrapMode::Mirror));
+    constant("WemTextureKeyKind$None", static_cast<std::underlying_type_t<whiteout::models::wem::TextureKeyKind>>(whiteout::models::wem::TextureKeyKind::None));
+    constant("WemTextureKeyKind$Path", static_cast<std::underlying_type_t<whiteout::models::wem::TextureKeyKind>>(whiteout::models::wem::TextureKeyKind::Path));
+    constant("WemTextureKeyKind$FileDataId", static_cast<std::underlying_type_t<whiteout::models::wem::TextureKeyKind>>(whiteout::models::wem::TextureKeyKind::FileDataId));
+    constant("WemTextureKeyKind$SnoId", static_cast<std::underlying_type_t<whiteout::models::wem::TextureKeyKind>>(whiteout::models::wem::TextureKeyKind::SnoId));
+    constant("WemFeatureKind$Fresnel", static_cast<std::underlying_type_t<whiteout::models::wem::FeatureKind>>(whiteout::models::wem::FeatureKind::Fresnel));
+    constant("WemFeatureKind$UvAnimation", static_cast<std::underlying_type_t<whiteout::models::wem::FeatureKind>>(whiteout::models::wem::FeatureKind::UvAnimation));
+    constant("WemFeatureKind$LayerShading", static_cast<std::underlying_type_t<whiteout::models::wem::FeatureKind>>(whiteout::models::wem::FeatureKind::LayerShading));
+    constant("WemFeatureKind$Count", static_cast<std::underlying_type_t<whiteout::models::wem::FeatureKind>>(whiteout::models::wem::FeatureKind::Count));
+    constant("WemMaterialFlags$None", static_cast<std::underlying_type_t<whiteout::models::wem::MaterialFlags>>(whiteout::models::wem::MaterialFlags::None));
+    constant("WemMaterialFlags$Unlit", static_cast<std::underlying_type_t<whiteout::models::wem::MaterialFlags>>(whiteout::models::wem::MaterialFlags::Unlit));
+    constant("WemMaterialFlags$Unfogged", static_cast<std::underlying_type_t<whiteout::models::wem::MaterialFlags>>(whiteout::models::wem::MaterialFlags::Unfogged));
+    constant("WemMaterialFlags$NoShadowCast", static_cast<std::underlying_type_t<whiteout::models::wem::MaterialFlags>>(whiteout::models::wem::MaterialFlags::NoShadowCast));
+    constant("WemMaterialFlags$NoShadowReceive", static_cast<std::underlying_type_t<whiteout::models::wem::MaterialFlags>>(whiteout::models::wem::MaterialFlags::NoShadowReceive));
+    constant("WemMaterialFlags$SortNearZ", static_cast<std::underlying_type_t<whiteout::models::wem::MaterialFlags>>(whiteout::models::wem::MaterialFlags::SortNearZ));
+    constant("WemMaterialFlags$SortFarZ", static_cast<std::underlying_type_t<whiteout::models::wem::MaterialFlags>>(whiteout::models::wem::MaterialFlags::SortFarZ));
+    constant("WemMaterialFlags$Invisible", static_cast<std::underlying_type_t<whiteout::models::wem::MaterialFlags>>(whiteout::models::wem::MaterialFlags::Invisible));
+    constant("WemUVMappingMode$ExplicitUV", static_cast<std::underlying_type_t<whiteout::models::wem::UVMappingMode>>(whiteout::models::wem::UVMappingMode::ExplicitUV));
+    constant("WemUVMappingMode$EnvSphere", static_cast<std::underlying_type_t<whiteout::models::wem::UVMappingMode>>(whiteout::models::wem::UVMappingMode::EnvSphere));
+    constant("WemUVMappingMode$EnvCube", static_cast<std::underlying_type_t<whiteout::models::wem::UVMappingMode>>(whiteout::models::wem::UVMappingMode::EnvCube));
+    constant("WemUVMappingMode$EnvSphereNormal", static_cast<std::underlying_type_t<whiteout::models::wem::UVMappingMode>>(whiteout::models::wem::UVMappingMode::EnvSphereNormal));
+    constant("WemSurfaceChannel$Color", static_cast<std::underlying_type_t<whiteout::models::wem::SurfaceChannel>>(whiteout::models::wem::SurfaceChannel::Color));
+    constant("WemSurfaceChannel$Emissive", static_cast<std::underlying_type_t<whiteout::models::wem::SurfaceChannel>>(whiteout::models::wem::SurfaceChannel::Emissive));
+    constant("WemSurfaceChannel$Specular", static_cast<std::underlying_type_t<whiteout::models::wem::SurfaceChannel>>(whiteout::models::wem::SurfaceChannel::Specular));
+    constant("WemSurfaceChannel$Normal", static_cast<std::underlying_type_t<whiteout::models::wem::SurfaceChannel>>(whiteout::models::wem::SurfaceChannel::Normal));
+    constant("WemSurfaceChannel$AmbientOcclusion", static_cast<std::underlying_type_t<whiteout::models::wem::SurfaceChannel>>(whiteout::models::wem::SurfaceChannel::AmbientOcclusion));
+    constant("WemSurfaceChannel$Environment", static_cast<std::underlying_type_t<whiteout::models::wem::SurfaceChannel>>(whiteout::models::wem::SurfaceChannel::Environment));
+    constant("WemSurfaceChannel$Coverage", static_cast<std::underlying_type_t<whiteout::models::wem::SurfaceChannel>>(whiteout::models::wem::SurfaceChannel::Coverage));
+    constant("WemSurfaceChannel$Gloss", static_cast<std::underlying_type_t<whiteout::models::wem::SurfaceChannel>>(whiteout::models::wem::SurfaceChannel::Gloss));
+    constant("WemSurfaceChannel$Count", static_cast<std::underlying_type_t<whiteout::models::wem::SurfaceChannel>>(whiteout::models::wem::SurfaceChannel::Count));
+    constant("WemCompositeOp$Set", static_cast<std::underlying_type_t<whiteout::models::wem::CompositeOp>>(whiteout::models::wem::CompositeOp::Set));
+    constant("WemCompositeOp$AlphaKey", static_cast<std::underlying_type_t<whiteout::models::wem::CompositeOp>>(whiteout::models::wem::CompositeOp::AlphaKey));
+    constant("WemCompositeOp$AlphaBlend", static_cast<std::underlying_type_t<whiteout::models::wem::CompositeOp>>(whiteout::models::wem::CompositeOp::AlphaBlend));
+    constant("WemCompositeOp$Add", static_cast<std::underlying_type_t<whiteout::models::wem::CompositeOp>>(whiteout::models::wem::CompositeOp::Add));
+    constant("WemCompositeOp$AddAlpha", static_cast<std::underlying_type_t<whiteout::models::wem::CompositeOp>>(whiteout::models::wem::CompositeOp::AddAlpha));
+    constant("WemCompositeOp$Modulate", static_cast<std::underlying_type_t<whiteout::models::wem::CompositeOp>>(whiteout::models::wem::CompositeOp::Modulate));
+    constant("WemCompositeOp$Modulate2x", static_cast<std::underlying_type_t<whiteout::models::wem::CompositeOp>>(whiteout::models::wem::CompositeOp::Modulate2x));
+    constant("WemCompositeOp$Count", static_cast<std::underlying_type_t<whiteout::models::wem::CompositeOp>>(whiteout::models::wem::CompositeOp::Count));
+    constant("WemCombinerOp$Opaque", static_cast<std::underlying_type_t<whiteout::models::wem::CombinerOp>>(whiteout::models::wem::CombinerOp::Opaque));
+    constant("WemCombinerOp$Mod", static_cast<std::underlying_type_t<whiteout::models::wem::CombinerOp>>(whiteout::models::wem::CombinerOp::Mod));
+    constant("WemCombinerOp$Mod2x", static_cast<std::underlying_type_t<whiteout::models::wem::CombinerOp>>(whiteout::models::wem::CombinerOp::Mod2x));
+    constant("WemCombinerOp$Add", static_cast<std::underlying_type_t<whiteout::models::wem::CombinerOp>>(whiteout::models::wem::CombinerOp::Add));
+    constant("WemCombinerOp$Decal", static_cast<std::underlying_type_t<whiteout::models::wem::CombinerOp>>(whiteout::models::wem::CombinerOp::Decal));
+    constant("WemCombinerOp$Fade", static_cast<std::underlying_type_t<whiteout::models::wem::CombinerOp>>(whiteout::models::wem::CombinerOp::Fade));
+    constant("WemCombinerOp$Pass", static_cast<std::underlying_type_t<whiteout::models::wem::CombinerOp>>(whiteout::models::wem::CombinerOp::Pass));
+    constant("WemCombinerOp$AddAlpha", static_cast<std::underlying_type_t<whiteout::models::wem::CombinerOp>>(whiteout::models::wem::CombinerOp::AddAlpha));
+    constant("WemCombinerOp$MaskedMod", static_cast<std::underlying_type_t<whiteout::models::wem::CombinerOp>>(whiteout::models::wem::CombinerOp::MaskedMod));
+    constant("WemCombinerOp$MaskedMod2x", static_cast<std::underlying_type_t<whiteout::models::wem::CombinerOp>>(whiteout::models::wem::CombinerOp::MaskedMod2x));
+    constant("WemCombinerOp$Count", static_cast<std::underlying_type_t<whiteout::models::wem::CombinerOp>>(whiteout::models::wem::CombinerOp::Count));
+    constant("WemLegacySlot$Diffuse", static_cast<std::underlying_type_t<whiteout::models::wem::LegacySlot>>(whiteout::models::wem::LegacySlot::Diffuse));
+    constant("WemLegacySlot$Normal", static_cast<std::underlying_type_t<whiteout::models::wem::LegacySlot>>(whiteout::models::wem::LegacySlot::Normal));
+    constant("WemLegacySlot$Specular", static_cast<std::underlying_type_t<whiteout::models::wem::LegacySlot>>(whiteout::models::wem::LegacySlot::Specular));
+    constant("WemLegacySlot$Gloss", static_cast<std::underlying_type_t<whiteout::models::wem::LegacySlot>>(whiteout::models::wem::LegacySlot::Gloss));
+    constant("WemLegacySlot$Emissive", static_cast<std::underlying_type_t<whiteout::models::wem::LegacySlot>>(whiteout::models::wem::LegacySlot::Emissive));
+    constant("WemLegacySlot$Environment", static_cast<std::underlying_type_t<whiteout::models::wem::LegacySlot>>(whiteout::models::wem::LegacySlot::Environment));
+    constant("WemLegacySlot$AmbientOcclusion", static_cast<std::underlying_type_t<whiteout::models::wem::LegacySlot>>(whiteout::models::wem::LegacySlot::AmbientOcclusion));
+    constant("WemLegacySlot$Height", static_cast<std::underlying_type_t<whiteout::models::wem::LegacySlot>>(whiteout::models::wem::LegacySlot::Height));
+    constant("WemLegacySlot$Lightmap", static_cast<std::underlying_type_t<whiteout::models::wem::LegacySlot>>(whiteout::models::wem::LegacySlot::Lightmap));
+    constant("WemLegacySlot$Detail", static_cast<std::underlying_type_t<whiteout::models::wem::LegacySlot>>(whiteout::models::wem::LegacySlot::Detail));
+    constant("WemLegacySlot$EnvironmentMask", static_cast<std::underlying_type_t<whiteout::models::wem::LegacySlot>>(whiteout::models::wem::LegacySlot::EnvironmentMask));
+    constant("WemLegacySlot$Count", static_cast<std::underlying_type_t<whiteout::models::wem::LegacySlot>>(whiteout::models::wem::LegacySlot::Count));
+    constant("WemPbrSlot$BaseColor", static_cast<std::underlying_type_t<whiteout::models::wem::PbrSlot>>(whiteout::models::wem::PbrSlot::BaseColor));
+    constant("WemPbrSlot$Normal", static_cast<std::underlying_type_t<whiteout::models::wem::PbrSlot>>(whiteout::models::wem::PbrSlot::Normal));
+    constant("WemPbrSlot$Orm", static_cast<std::underlying_type_t<whiteout::models::wem::PbrSlot>>(whiteout::models::wem::PbrSlot::Orm));
+    constant("WemPbrSlot$Metallic", static_cast<std::underlying_type_t<whiteout::models::wem::PbrSlot>>(whiteout::models::wem::PbrSlot::Metallic));
+    constant("WemPbrSlot$Roughness", static_cast<std::underlying_type_t<whiteout::models::wem::PbrSlot>>(whiteout::models::wem::PbrSlot::Roughness));
+    constant("WemPbrSlot$AmbientOcclusion", static_cast<std::underlying_type_t<whiteout::models::wem::PbrSlot>>(whiteout::models::wem::PbrSlot::AmbientOcclusion));
+    constant("WemPbrSlot$Emissive", static_cast<std::underlying_type_t<whiteout::models::wem::PbrSlot>>(whiteout::models::wem::PbrSlot::Emissive));
+    constant("WemPbrSlot$Environment", static_cast<std::underlying_type_t<whiteout::models::wem::PbrSlot>>(whiteout::models::wem::PbrSlot::Environment));
+    constant("WemPbrSlot$TeamColorMask", static_cast<std::underlying_type_t<whiteout::models::wem::PbrSlot>>(whiteout::models::wem::PbrSlot::TeamColorMask));
+    constant("WemPbrSlot$Count", static_cast<std::underlying_type_t<whiteout::models::wem::PbrSlot>>(whiteout::models::wem::PbrSlot::Count));
+    constant("WemNativeSync$Absent", static_cast<std::underlying_type_t<whiteout::models::wem::NativeSync>>(whiteout::models::wem::NativeSync::Absent));
+    constant("WemNativeSync$InSync", static_cast<std::underlying_type_t<whiteout::models::wem::NativeSync>>(whiteout::models::wem::NativeSync::InSync));
+    constant("WemNativeSync$NativeAuthoritative", static_cast<std::underlying_type_t<whiteout::models::wem::NativeSync>>(whiteout::models::wem::NativeSync::NativeAuthoritative));
+    constant("WemNativeSync$CommonEdited", static_cast<std::underlying_type_t<whiteout::models::wem::NativeSync>>(whiteout::models::wem::NativeSync::CommonEdited));
+    constant("WemSectionFlags$None", static_cast<std::underlying_type_t<whiteout::models::wem::SectionFlags>>(whiteout::models::wem::SectionFlags::None));
+    constant("WemSectionFlags$Hidden", static_cast<std::underlying_type_t<whiteout::models::wem::SectionFlags>>(whiteout::models::wem::SectionFlags::Hidden));
+    constant("WemSectionFlags$ClothSimulated", static_cast<std::underlying_type_t<whiteout::models::wem::SectionFlags>>(whiteout::models::wem::SectionFlags::ClothSimulated));
+    constant("WemSectionFlags$ClothInfluenced", static_cast<std::underlying_type_t<whiteout::models::wem::SectionFlags>>(whiteout::models::wem::SectionFlags::ClothInfluenced));
+    constant("WemSectionFlags$Billboard", static_cast<std::underlying_type_t<whiteout::models::wem::SectionFlags>>(whiteout::models::wem::SectionFlags::Billboard));
+    constant("WemSectionFlags$ProjectedShadow", static_cast<std::underlying_type_t<whiteout::models::wem::SectionFlags>>(whiteout::models::wem::SectionFlags::ProjectedShadow));
+    constant("WemEmitterLink$CopySource", static_cast<std::underlying_type_t<whiteout::models::wem::EmitterLink>>(whiteout::models::wem::EmitterLink::CopySource));
+    constant("WemEmitterLink$CollisionSpawn", static_cast<std::underlying_type_t<whiteout::models::wem::EmitterLink>>(whiteout::models::wem::EmitterLink::CollisionSpawn));
+    constant("WemEmitterLink$Trail", static_cast<std::underlying_type_t<whiteout::models::wem::EmitterLink>>(whiteout::models::wem::EmitterLink::Trail));
+    constant("WemEmitterLink$BounceRibbon", static_cast<std::underlying_type_t<whiteout::models::wem::EmitterLink>>(whiteout::models::wem::EmitterLink::BounceRibbon));
+    constant("WemEmitterLink$SplineBone", static_cast<std::underlying_type_t<whiteout::models::wem::EmitterLink>>(whiteout::models::wem::EmitterLink::SplineBone));
+    constant("WemEmitterLink$SkinMirror", static_cast<std::underlying_type_t<whiteout::models::wem::EmitterLink>>(whiteout::models::wem::EmitterLink::SkinMirror));
+    constant("WemEmitterLink$RigRidesWith", static_cast<std::underlying_type_t<whiteout::models::wem::EmitterLink>>(whiteout::models::wem::EmitterLink::RigRidesWith));
+    constant("WemEmitterLink$SplatProjector", static_cast<std::underlying_type_t<whiteout::models::wem::EmitterLink>>(whiteout::models::wem::EmitterLink::SplatProjector));
+    constant("WemWc3Particle1Property$EmissionRate", static_cast<std::underlying_type_t<whiteout::models::wem::Wc3Particle1Property>>(whiteout::models::wem::Wc3Particle1Property::EmissionRate));
+    constant("WemWc3Particle1Property$Gravity", static_cast<std::underlying_type_t<whiteout::models::wem::Wc3Particle1Property>>(whiteout::models::wem::Wc3Particle1Property::Gravity));
+    constant("WemWc3Particle1Property$Longitude", static_cast<std::underlying_type_t<whiteout::models::wem::Wc3Particle1Property>>(whiteout::models::wem::Wc3Particle1Property::Longitude));
+    constant("WemWc3Particle1Property$Latitude", static_cast<std::underlying_type_t<whiteout::models::wem::Wc3Particle1Property>>(whiteout::models::wem::Wc3Particle1Property::Latitude));
+    constant("WemWc3Particle1Property$Lifespan", static_cast<std::underlying_type_t<whiteout::models::wem::Wc3Particle1Property>>(whiteout::models::wem::Wc3Particle1Property::Lifespan));
+    constant("WemWc3Particle1Property$Speed", static_cast<std::underlying_type_t<whiteout::models::wem::Wc3Particle1Property>>(whiteout::models::wem::Wc3Particle1Property::Speed));
+    constant("WemWc3Particle1Property$Count", static_cast<std::underlying_type_t<whiteout::models::wem::Wc3Particle1Property>>(whiteout::models::wem::Wc3Particle1Property::Count));
+    constant("WemWc3Particle2Property$Speed", static_cast<std::underlying_type_t<whiteout::models::wem::Wc3Particle2Property>>(whiteout::models::wem::Wc3Particle2Property::Speed));
+    constant("WemWc3Particle2Property$Variation", static_cast<std::underlying_type_t<whiteout::models::wem::Wc3Particle2Property>>(whiteout::models::wem::Wc3Particle2Property::Variation));
+    constant("WemWc3Particle2Property$Latitude", static_cast<std::underlying_type_t<whiteout::models::wem::Wc3Particle2Property>>(whiteout::models::wem::Wc3Particle2Property::Latitude));
+    constant("WemWc3Particle2Property$Gravity", static_cast<std::underlying_type_t<whiteout::models::wem::Wc3Particle2Property>>(whiteout::models::wem::Wc3Particle2Property::Gravity));
+    constant("WemWc3Particle2Property$EmissionRate", static_cast<std::underlying_type_t<whiteout::models::wem::Wc3Particle2Property>>(whiteout::models::wem::Wc3Particle2Property::EmissionRate));
+    constant("WemWc3Particle2Property$Width", static_cast<std::underlying_type_t<whiteout::models::wem::Wc3Particle2Property>>(whiteout::models::wem::Wc3Particle2Property::Width));
+    constant("WemWc3Particle2Property$Length", static_cast<std::underlying_type_t<whiteout::models::wem::Wc3Particle2Property>>(whiteout::models::wem::Wc3Particle2Property::Length));
+    constant("WemWc3Particle2Property$Count", static_cast<std::underlying_type_t<whiteout::models::wem::Wc3Particle2Property>>(whiteout::models::wem::Wc3Particle2Property::Count));
+    constant("WemWc3RibbonProperty$HeightAbove", static_cast<std::underlying_type_t<whiteout::models::wem::Wc3RibbonProperty>>(whiteout::models::wem::Wc3RibbonProperty::HeightAbove));
+    constant("WemWc3RibbonProperty$HeightBelow", static_cast<std::underlying_type_t<whiteout::models::wem::Wc3RibbonProperty>>(whiteout::models::wem::Wc3RibbonProperty::HeightBelow));
+    constant("WemWc3RibbonProperty$Count", static_cast<std::underlying_type_t<whiteout::models::wem::Wc3RibbonProperty>>(whiteout::models::wem::Wc3RibbonProperty::Count));
+    constant("WemWc3CornProperty$Lifespan", static_cast<std::underlying_type_t<whiteout::models::wem::Wc3CornProperty>>(whiteout::models::wem::Wc3CornProperty::Lifespan));
+    constant("WemWc3CornProperty$EmissionRate", static_cast<std::underlying_type_t<whiteout::models::wem::Wc3CornProperty>>(whiteout::models::wem::Wc3CornProperty::EmissionRate));
+    constant("WemWc3CornProperty$Speed", static_cast<std::underlying_type_t<whiteout::models::wem::Wc3CornProperty>>(whiteout::models::wem::Wc3CornProperty::Speed));
+    constant("WemWc3CornProperty$Count", static_cast<std::underlying_type_t<whiteout::models::wem::Wc3CornProperty>>(whiteout::models::wem::Wc3CornProperty::Count));
+    constant("WemSc2ParticleProperty$InitialSpeed", static_cast<std::underlying_type_t<whiteout::models::wem::Sc2ParticleProperty>>(whiteout::models::wem::Sc2ParticleProperty::InitialSpeed));
+    constant("WemSc2ParticleProperty$InitialSpeedRandom", static_cast<std::underlying_type_t<whiteout::models::wem::Sc2ParticleProperty>>(whiteout::models::wem::Sc2ParticleProperty::InitialSpeedRandom));
+    constant("WemSc2ParticleProperty$InitialYaw", static_cast<std::underlying_type_t<whiteout::models::wem::Sc2ParticleProperty>>(whiteout::models::wem::Sc2ParticleProperty::InitialYaw));
+    constant("WemSc2ParticleProperty$InitialPitch", static_cast<std::underlying_type_t<whiteout::models::wem::Sc2ParticleProperty>>(whiteout::models::wem::Sc2ParticleProperty::InitialPitch));
+    constant("WemSc2ParticleProperty$InitialHorizontal", static_cast<std::underlying_type_t<whiteout::models::wem::Sc2ParticleProperty>>(whiteout::models::wem::Sc2ParticleProperty::InitialHorizontal));
+    constant("WemSc2ParticleProperty$InitialVertical", static_cast<std::underlying_type_t<whiteout::models::wem::Sc2ParticleProperty>>(whiteout::models::wem::Sc2ParticleProperty::InitialVertical));
+    constant("WemSc2ParticleProperty$Lifetime", static_cast<std::underlying_type_t<whiteout::models::wem::Sc2ParticleProperty>>(whiteout::models::wem::Sc2ParticleProperty::Lifetime));
+    constant("WemSc2ParticleProperty$LifetimeRandom", static_cast<std::underlying_type_t<whiteout::models::wem::Sc2ParticleProperty>>(whiteout::models::wem::Sc2ParticleProperty::LifetimeRandom));
+    constant("WemSc2ParticleProperty$SizeAnimation", static_cast<std::underlying_type_t<whiteout::models::wem::Sc2ParticleProperty>>(whiteout::models::wem::Sc2ParticleProperty::SizeAnimation));
+    constant("WemSc2ParticleProperty$RotationAnimation", static_cast<std::underlying_type_t<whiteout::models::wem::Sc2ParticleProperty>>(whiteout::models::wem::Sc2ParticleProperty::RotationAnimation));
+    constant("WemSc2ParticleProperty$ColorStart", static_cast<std::underlying_type_t<whiteout::models::wem::Sc2ParticleProperty>>(whiteout::models::wem::Sc2ParticleProperty::ColorStart));
+    constant("WemSc2ParticleProperty$ColorMid", static_cast<std::underlying_type_t<whiteout::models::wem::Sc2ParticleProperty>>(whiteout::models::wem::Sc2ParticleProperty::ColorMid));
+    constant("WemSc2ParticleProperty$ColorEnd", static_cast<std::underlying_type_t<whiteout::models::wem::Sc2ParticleProperty>>(whiteout::models::wem::Sc2ParticleProperty::ColorEnd));
+    constant("WemSc2ParticleProperty$EmissionRate", static_cast<std::underlying_type_t<whiteout::models::wem::Sc2ParticleProperty>>(whiteout::models::wem::Sc2ParticleProperty::EmissionRate));
+    constant("WemSc2ParticleProperty$ShapeOuter", static_cast<std::underlying_type_t<whiteout::models::wem::Sc2ParticleProperty>>(whiteout::models::wem::Sc2ParticleProperty::ShapeOuter));
+    constant("WemSc2ParticleProperty$ShapeInner", static_cast<std::underlying_type_t<whiteout::models::wem::Sc2ParticleProperty>>(whiteout::models::wem::Sc2ParticleProperty::ShapeInner));
+    constant("WemSc2ParticleProperty$OuterRadius", static_cast<std::underlying_type_t<whiteout::models::wem::Sc2ParticleProperty>>(whiteout::models::wem::Sc2ParticleProperty::OuterRadius));
+    constant("WemSc2ParticleProperty$InnerRadius", static_cast<std::underlying_type_t<whiteout::models::wem::Sc2ParticleProperty>>(whiteout::models::wem::Sc2ParticleProperty::InnerRadius));
+    constant("WemSc2ParticleProperty$SizeRandomAnimation", static_cast<std::underlying_type_t<whiteout::models::wem::Sc2ParticleProperty>>(whiteout::models::wem::Sc2ParticleProperty::SizeRandomAnimation));
+    constant("WemSc2ParticleProperty$RotationRandomAnimation", static_cast<std::underlying_type_t<whiteout::models::wem::Sc2ParticleProperty>>(whiteout::models::wem::Sc2ParticleProperty::RotationRandomAnimation));
+    constant("WemSc2ParticleProperty$ColorStartRandom", static_cast<std::underlying_type_t<whiteout::models::wem::Sc2ParticleProperty>>(whiteout::models::wem::Sc2ParticleProperty::ColorStartRandom));
+    constant("WemSc2ParticleProperty$ColorMidRandom", static_cast<std::underlying_type_t<whiteout::models::wem::Sc2ParticleProperty>>(whiteout::models::wem::Sc2ParticleProperty::ColorMidRandom));
+    constant("WemSc2ParticleProperty$ColorEndRandom", static_cast<std::underlying_type_t<whiteout::models::wem::Sc2ParticleProperty>>(whiteout::models::wem::Sc2ParticleProperty::ColorEndRandom));
+    constant("WemSc2ParticleProperty$SquirtAmount", static_cast<std::underlying_type_t<whiteout::models::wem::Sc2ParticleProperty>>(whiteout::models::wem::Sc2ParticleProperty::SquirtAmount));
+    constant("WemSc2ParticleProperty$PitchAmplitude", static_cast<std::underlying_type_t<whiteout::models::wem::Sc2ParticleProperty>>(whiteout::models::wem::Sc2ParticleProperty::PitchAmplitude));
+    constant("WemSc2ParticleProperty$PitchFrequency", static_cast<std::underlying_type_t<whiteout::models::wem::Sc2ParticleProperty>>(whiteout::models::wem::Sc2ParticleProperty::PitchFrequency));
+    constant("WemSc2ParticleProperty$YawAmplitude", static_cast<std::underlying_type_t<whiteout::models::wem::Sc2ParticleProperty>>(whiteout::models::wem::Sc2ParticleProperty::YawAmplitude));
+    constant("WemSc2ParticleProperty$YawFrequency", static_cast<std::underlying_type_t<whiteout::models::wem::Sc2ParticleProperty>>(whiteout::models::wem::Sc2ParticleProperty::YawFrequency));
+    constant("WemSc2ParticleProperty$SpeedAmplitude", static_cast<std::underlying_type_t<whiteout::models::wem::Sc2ParticleProperty>>(whiteout::models::wem::Sc2ParticleProperty::SpeedAmplitude));
+    constant("WemSc2ParticleProperty$SpeedFrequency", static_cast<std::underlying_type_t<whiteout::models::wem::Sc2ParticleProperty>>(whiteout::models::wem::Sc2ParticleProperty::SpeedFrequency));
+    constant("WemSc2ParticleProperty$SizeAmplitude", static_cast<std::underlying_type_t<whiteout::models::wem::Sc2ParticleProperty>>(whiteout::models::wem::Sc2ParticleProperty::SizeAmplitude));
+    constant("WemSc2ParticleProperty$SizeFrequency", static_cast<std::underlying_type_t<whiteout::models::wem::Sc2ParticleProperty>>(whiteout::models::wem::Sc2ParticleProperty::SizeFrequency));
+    constant("WemSc2ParticleProperty$AlphaAmplitude", static_cast<std::underlying_type_t<whiteout::models::wem::Sc2ParticleProperty>>(whiteout::models::wem::Sc2ParticleProperty::AlphaAmplitude));
+    constant("WemSc2ParticleProperty$AlphaFrequency", static_cast<std::underlying_type_t<whiteout::models::wem::Sc2ParticleProperty>>(whiteout::models::wem::Sc2ParticleProperty::AlphaFrequency));
+    constant("WemSc2ParticleProperty$ColorAmplitude", static_cast<std::underlying_type_t<whiteout::models::wem::Sc2ParticleProperty>>(whiteout::models::wem::Sc2ParticleProperty::ColorAmplitude));
+    constant("WemSc2ParticleProperty$ColorFrequency", static_cast<std::underlying_type_t<whiteout::models::wem::Sc2ParticleProperty>>(whiteout::models::wem::Sc2ParticleProperty::ColorFrequency));
+    constant("WemSc2ParticleProperty$RotationAmplitude", static_cast<std::underlying_type_t<whiteout::models::wem::Sc2ParticleProperty>>(whiteout::models::wem::Sc2ParticleProperty::RotationAmplitude));
+    constant("WemSc2ParticleProperty$RotationFrequency", static_cast<std::underlying_type_t<whiteout::models::wem::Sc2ParticleProperty>>(whiteout::models::wem::Sc2ParticleProperty::RotationFrequency));
+    constant("WemSc2ParticleProperty$HorizontalAmplitude", static_cast<std::underlying_type_t<whiteout::models::wem::Sc2ParticleProperty>>(whiteout::models::wem::Sc2ParticleProperty::HorizontalAmplitude));
+    constant("WemSc2ParticleProperty$HorizontalFrequency", static_cast<std::underlying_type_t<whiteout::models::wem::Sc2ParticleProperty>>(whiteout::models::wem::Sc2ParticleProperty::HorizontalFrequency));
+    constant("WemSc2ParticleProperty$VerticalAmplitude", static_cast<std::underlying_type_t<whiteout::models::wem::Sc2ParticleProperty>>(whiteout::models::wem::Sc2ParticleProperty::VerticalAmplitude));
+    constant("WemSc2ParticleProperty$VerticalFrequency", static_cast<std::underlying_type_t<whiteout::models::wem::Sc2ParticleProperty>>(whiteout::models::wem::Sc2ParticleProperty::VerticalFrequency));
+    constant("WemSc2ParticleProperty$ParticleVelocity", static_cast<std::underlying_type_t<whiteout::models::wem::Sc2ParticleProperty>>(whiteout::models::wem::Sc2ParticleProperty::ParticleVelocity));
+    constant("WemSc2ParticleProperty$PhaseShift", static_cast<std::underlying_type_t<whiteout::models::wem::Sc2ParticleProperty>>(whiteout::models::wem::Sc2ParticleProperty::PhaseShift));
+    constant("WemSc2ParticleProperty$AlphaThreshold", static_cast<std::underlying_type_t<whiteout::models::wem::Sc2ParticleProperty>>(whiteout::models::wem::Sc2ParticleProperty::AlphaThreshold));
+    constant("WemSc2ParticleProperty$UvOffset", static_cast<std::underlying_type_t<whiteout::models::wem::Sc2ParticleProperty>>(whiteout::models::wem::Sc2ParticleProperty::UvOffset));
+    constant("WemSc2ParticleProperty$UvAngle", static_cast<std::underlying_type_t<whiteout::models::wem::Sc2ParticleProperty>>(whiteout::models::wem::Sc2ParticleProperty::UvAngle));
+    constant("WemSc2ParticleProperty$UvTiling", static_cast<std::underlying_type_t<whiteout::models::wem::Sc2ParticleProperty>>(whiteout::models::wem::Sc2ParticleProperty::UvTiling));
+    constant("WemSc2ParticleProperty$SplinePoint", static_cast<std::underlying_type_t<whiteout::models::wem::Sc2ParticleProperty>>(whiteout::models::wem::Sc2ParticleProperty::SplinePoint));
+    constant("WemSc2ParticleProperty$LowerBound", static_cast<std::underlying_type_t<whiteout::models::wem::Sc2ParticleProperty>>(whiteout::models::wem::Sc2ParticleProperty::LowerBound));
+    constant("WemSc2ParticleProperty$UpperBound", static_cast<std::underlying_type_t<whiteout::models::wem::Sc2ParticleProperty>>(whiteout::models::wem::Sc2ParticleProperty::UpperBound));
+    constant("WemSc2ParticleProperty$TrailEmissionRate", static_cast<std::underlying_type_t<whiteout::models::wem::Sc2ParticleProperty>>(whiteout::models::wem::Sc2ParticleProperty::TrailEmissionRate));
+    constant("WemSc2ParticleProperty$Count", static_cast<std::underlying_type_t<whiteout::models::wem::Sc2ParticleProperty>>(whiteout::models::wem::Sc2ParticleProperty::Count));
+    constant("WemSc2RibbonProperty$InitialSpeed", static_cast<std::underlying_type_t<whiteout::models::wem::Sc2RibbonProperty>>(whiteout::models::wem::Sc2RibbonProperty::InitialSpeed));
+    constant("WemSc2RibbonProperty$InitialSpeedRandom", static_cast<std::underlying_type_t<whiteout::models::wem::Sc2RibbonProperty>>(whiteout::models::wem::Sc2RibbonProperty::InitialSpeedRandom));
+    constant("WemSc2RibbonProperty$InitialYaw", static_cast<std::underlying_type_t<whiteout::models::wem::Sc2RibbonProperty>>(whiteout::models::wem::Sc2RibbonProperty::InitialYaw));
+    constant("WemSc2RibbonProperty$InitialPitch", static_cast<std::underlying_type_t<whiteout::models::wem::Sc2RibbonProperty>>(whiteout::models::wem::Sc2RibbonProperty::InitialPitch));
+    constant("WemSc2RibbonProperty$InitialHorizontal", static_cast<std::underlying_type_t<whiteout::models::wem::Sc2RibbonProperty>>(whiteout::models::wem::Sc2RibbonProperty::InitialHorizontal));
+    constant("WemSc2RibbonProperty$InitialVertical", static_cast<std::underlying_type_t<whiteout::models::wem::Sc2RibbonProperty>>(whiteout::models::wem::Sc2RibbonProperty::InitialVertical));
+    constant("WemSc2RibbonProperty$Lifetime", static_cast<std::underlying_type_t<whiteout::models::wem::Sc2RibbonProperty>>(whiteout::models::wem::Sc2RibbonProperty::Lifetime));
+    constant("WemSc2RibbonProperty$LifetimeRandom", static_cast<std::underlying_type_t<whiteout::models::wem::Sc2RibbonProperty>>(whiteout::models::wem::Sc2RibbonProperty::LifetimeRandom));
+    constant("WemSc2RibbonProperty$SizeAnimation", static_cast<std::underlying_type_t<whiteout::models::wem::Sc2RibbonProperty>>(whiteout::models::wem::Sc2RibbonProperty::SizeAnimation));
+    constant("WemSc2RibbonProperty$RotationAnimation", static_cast<std::underlying_type_t<whiteout::models::wem::Sc2RibbonProperty>>(whiteout::models::wem::Sc2RibbonProperty::RotationAnimation));
+    constant("WemSc2RibbonProperty$ColorStart", static_cast<std::underlying_type_t<whiteout::models::wem::Sc2RibbonProperty>>(whiteout::models::wem::Sc2RibbonProperty::ColorStart));
+    constant("WemSc2RibbonProperty$ColorMid", static_cast<std::underlying_type_t<whiteout::models::wem::Sc2RibbonProperty>>(whiteout::models::wem::Sc2RibbonProperty::ColorMid));
+    constant("WemSc2RibbonProperty$ColorEnd", static_cast<std::underlying_type_t<whiteout::models::wem::Sc2RibbonProperty>>(whiteout::models::wem::Sc2RibbonProperty::ColorEnd));
+    constant("WemSc2RibbonProperty$MaxLength", static_cast<std::underlying_type_t<whiteout::models::wem::Sc2RibbonProperty>>(whiteout::models::wem::Sc2RibbonProperty::MaxLength));
+    constant("WemSc2RibbonProperty$Active", static_cast<std::underlying_type_t<whiteout::models::wem::Sc2RibbonProperty>>(whiteout::models::wem::Sc2RibbonProperty::Active));
+    constant("WemSc2RibbonProperty$YawAmplitude", static_cast<std::underlying_type_t<whiteout::models::wem::Sc2RibbonProperty>>(whiteout::models::wem::Sc2RibbonProperty::YawAmplitude));
+    constant("WemSc2RibbonProperty$YawFrequency", static_cast<std::underlying_type_t<whiteout::models::wem::Sc2RibbonProperty>>(whiteout::models::wem::Sc2RibbonProperty::YawFrequency));
+    constant("WemSc2RibbonProperty$PitchAmplitude", static_cast<std::underlying_type_t<whiteout::models::wem::Sc2RibbonProperty>>(whiteout::models::wem::Sc2RibbonProperty::PitchAmplitude));
+    constant("WemSc2RibbonProperty$PitchFrequency", static_cast<std::underlying_type_t<whiteout::models::wem::Sc2RibbonProperty>>(whiteout::models::wem::Sc2RibbonProperty::PitchFrequency));
+    constant("WemSc2RibbonProperty$SpeedAmplitude", static_cast<std::underlying_type_t<whiteout::models::wem::Sc2RibbonProperty>>(whiteout::models::wem::Sc2RibbonProperty::SpeedAmplitude));
+    constant("WemSc2RibbonProperty$SpeedFrequency", static_cast<std::underlying_type_t<whiteout::models::wem::Sc2RibbonProperty>>(whiteout::models::wem::Sc2RibbonProperty::SpeedFrequency));
+    constant("WemSc2RibbonProperty$SizeAmplitude", static_cast<std::underlying_type_t<whiteout::models::wem::Sc2RibbonProperty>>(whiteout::models::wem::Sc2RibbonProperty::SizeAmplitude));
+    constant("WemSc2RibbonProperty$SizeFrequency", static_cast<std::underlying_type_t<whiteout::models::wem::Sc2RibbonProperty>>(whiteout::models::wem::Sc2RibbonProperty::SizeFrequency));
+    constant("WemSc2RibbonProperty$AlphaAmplitude", static_cast<std::underlying_type_t<whiteout::models::wem::Sc2RibbonProperty>>(whiteout::models::wem::Sc2RibbonProperty::AlphaAmplitude));
+    constant("WemSc2RibbonProperty$AlphaFrequency", static_cast<std::underlying_type_t<whiteout::models::wem::Sc2RibbonProperty>>(whiteout::models::wem::Sc2RibbonProperty::AlphaFrequency));
+    constant("WemSc2RibbonProperty$ParticleVelocity", static_cast<std::underlying_type_t<whiteout::models::wem::Sc2RibbonProperty>>(whiteout::models::wem::Sc2RibbonProperty::ParticleVelocity));
+    constant("WemSc2RibbonProperty$Overlay", static_cast<std::underlying_type_t<whiteout::models::wem::Sc2RibbonProperty>>(whiteout::models::wem::Sc2RibbonProperty::Overlay));
+    constant("WemSc2RibbonProperty$SplineVelocity", static_cast<std::underlying_type_t<whiteout::models::wem::Sc2RibbonProperty>>(whiteout::models::wem::Sc2RibbonProperty::SplineVelocity));
+    constant("WemSc2RibbonProperty$SplineVelocityBaseFactor", static_cast<std::underlying_type_t<whiteout::models::wem::Sc2RibbonProperty>>(whiteout::models::wem::Sc2RibbonProperty::SplineVelocityBaseFactor));
+    constant("WemSc2RibbonProperty$SplineVelocityEndFactor", static_cast<std::underlying_type_t<whiteout::models::wem::Sc2RibbonProperty>>(whiteout::models::wem::Sc2RibbonProperty::SplineVelocityEndFactor));
+    constant("WemSc2RibbonProperty$SplineYawAmplitude", static_cast<std::underlying_type_t<whiteout::models::wem::Sc2RibbonProperty>>(whiteout::models::wem::Sc2RibbonProperty::SplineYawAmplitude));
+    constant("WemSc2RibbonProperty$SplineYawFrequency", static_cast<std::underlying_type_t<whiteout::models::wem::Sc2RibbonProperty>>(whiteout::models::wem::Sc2RibbonProperty::SplineYawFrequency));
+    constant("WemSc2RibbonProperty$SplinePitchAmplitude", static_cast<std::underlying_type_t<whiteout::models::wem::Sc2RibbonProperty>>(whiteout::models::wem::Sc2RibbonProperty::SplinePitchAmplitude));
+    constant("WemSc2RibbonProperty$SplinePitchFrequency", static_cast<std::underlying_type_t<whiteout::models::wem::Sc2RibbonProperty>>(whiteout::models::wem::Sc2RibbonProperty::SplinePitchFrequency));
+    constant("WemSc2RibbonProperty$SplineVelocityAmplitude", static_cast<std::underlying_type_t<whiteout::models::wem::Sc2RibbonProperty>>(whiteout::models::wem::Sc2RibbonProperty::SplineVelocityAmplitude));
+    constant("WemSc2RibbonProperty$SplineVelocityFrequency", static_cast<std::underlying_type_t<whiteout::models::wem::Sc2RibbonProperty>>(whiteout::models::wem::Sc2RibbonProperty::SplineVelocityFrequency));
+    constant("WemSc2RibbonProperty$SplineYaw", static_cast<std::underlying_type_t<whiteout::models::wem::Sc2RibbonProperty>>(whiteout::models::wem::Sc2RibbonProperty::SplineYaw));
+    constant("WemSc2RibbonProperty$SplinePitch", static_cast<std::underlying_type_t<whiteout::models::wem::Sc2RibbonProperty>>(whiteout::models::wem::Sc2RibbonProperty::SplinePitch));
+    constant("WemSc2RibbonProperty$Count", static_cast<std::underlying_type_t<whiteout::models::wem::Sc2RibbonProperty>>(whiteout::models::wem::Sc2RibbonProperty::Count));
+    constant("WemWc3ParticleFilter$Blend", static_cast<std::underlying_type_t<whiteout::models::wem::Wc3ParticleFilter>>(whiteout::models::wem::Wc3ParticleFilter::Blend));
+    constant("WemWc3ParticleFilter$Additive", static_cast<std::underlying_type_t<whiteout::models::wem::Wc3ParticleFilter>>(whiteout::models::wem::Wc3ParticleFilter::Additive));
+    constant("WemWc3ParticleFilter$Modulate", static_cast<std::underlying_type_t<whiteout::models::wem::Wc3ParticleFilter>>(whiteout::models::wem::Wc3ParticleFilter::Modulate));
+    constant("WemWc3ParticleFilter$Modulate2x", static_cast<std::underlying_type_t<whiteout::models::wem::Wc3ParticleFilter>>(whiteout::models::wem::Wc3ParticleFilter::Modulate2x));
+    constant("WemWc3ParticleFilter$AlphaKey", static_cast<std::underlying_type_t<whiteout::models::wem::Wc3ParticleFilter>>(whiteout::models::wem::Wc3ParticleFilter::AlphaKey));
+    constant("WemWc3ParticleHeadOrTail$Head", static_cast<std::underlying_type_t<whiteout::models::wem::Wc3ParticleHeadOrTail>>(whiteout::models::wem::Wc3ParticleHeadOrTail::Head));
+    constant("WemWc3ParticleHeadOrTail$Tail", static_cast<std::underlying_type_t<whiteout::models::wem::Wc3ParticleHeadOrTail>>(whiteout::models::wem::Wc3ParticleHeadOrTail::Tail));
+    constant("WemWc3ParticleHeadOrTail$Both", static_cast<std::underlying_type_t<whiteout::models::wem::Wc3ParticleHeadOrTail>>(whiteout::models::wem::Wc3ParticleHeadOrTail::Both));
+    constant("WemM2ParticleProperty$Speed", static_cast<std::underlying_type_t<whiteout::models::wem::M2ParticleProperty>>(whiteout::models::wem::M2ParticleProperty::Speed));
+    constant("WemM2ParticleProperty$SpeedVariation", static_cast<std::underlying_type_t<whiteout::models::wem::M2ParticleProperty>>(whiteout::models::wem::M2ParticleProperty::SpeedVariation));
+    constant("WemM2ParticleProperty$VerticalRange", static_cast<std::underlying_type_t<whiteout::models::wem::M2ParticleProperty>>(whiteout::models::wem::M2ParticleProperty::VerticalRange));
+    constant("WemM2ParticleProperty$HorizontalRange", static_cast<std::underlying_type_t<whiteout::models::wem::M2ParticleProperty>>(whiteout::models::wem::M2ParticleProperty::HorizontalRange));
+    constant("WemM2ParticleProperty$Gravity", static_cast<std::underlying_type_t<whiteout::models::wem::M2ParticleProperty>>(whiteout::models::wem::M2ParticleProperty::Gravity));
+    constant("WemM2ParticleProperty$Lifespan", static_cast<std::underlying_type_t<whiteout::models::wem::M2ParticleProperty>>(whiteout::models::wem::M2ParticleProperty::Lifespan));
+    constant("WemM2ParticleProperty$EmissionRate", static_cast<std::underlying_type_t<whiteout::models::wem::M2ParticleProperty>>(whiteout::models::wem::M2ParticleProperty::EmissionRate));
+    constant("WemM2ParticleProperty$Width", static_cast<std::underlying_type_t<whiteout::models::wem::M2ParticleProperty>>(whiteout::models::wem::M2ParticleProperty::Width));
+    constant("WemM2ParticleProperty$Length", static_cast<std::underlying_type_t<whiteout::models::wem::M2ParticleProperty>>(whiteout::models::wem::M2ParticleProperty::Length));
+    constant("WemM2ParticleProperty$ZSource", static_cast<std::underlying_type_t<whiteout::models::wem::M2ParticleProperty>>(whiteout::models::wem::M2ParticleProperty::ZSource));
+    constant("WemM2ParticleProperty$Count", static_cast<std::underlying_type_t<whiteout::models::wem::M2ParticleProperty>>(whiteout::models::wem::M2ParticleProperty::Count));
+    constant("WemSc2WaveCurve$None", static_cast<std::underlying_type_t<whiteout::models::wem::Sc2WaveCurve>>(whiteout::models::wem::Sc2WaveCurve::None));
+    constant("WemSc2WaveCurve$Sine", static_cast<std::underlying_type_t<whiteout::models::wem::Sc2WaveCurve>>(whiteout::models::wem::Sc2WaveCurve::Sine));
+    constant("WemSc2WaveCurve$Cosine", static_cast<std::underlying_type_t<whiteout::models::wem::Sc2WaveCurve>>(whiteout::models::wem::Sc2WaveCurve::Cosine));
+    constant("WemSc2WaveCurve$Sawtooth", static_cast<std::underlying_type_t<whiteout::models::wem::Sc2WaveCurve>>(whiteout::models::wem::Sc2WaveCurve::Sawtooth));
+    constant("WemSc2WaveCurve$Square", static_cast<std::underlying_type_t<whiteout::models::wem::Sc2WaveCurve>>(whiteout::models::wem::Sc2WaveCurve::Square));
+    constant("WemSc2WaveCurve$Random", static_cast<std::underlying_type_t<whiteout::models::wem::Sc2WaveCurve>>(whiteout::models::wem::Sc2WaveCurve::Random));
+    constant("WemSc2WaveCurve$Noise", static_cast<std::underlying_type_t<whiteout::models::wem::Sc2WaveCurve>>(whiteout::models::wem::Sc2WaveCurve::Noise));
+    constant("WemSc2VelocityType$Cone", static_cast<std::underlying_type_t<whiteout::models::wem::Sc2VelocityType>>(whiteout::models::wem::Sc2VelocityType::Cone));
+    constant("WemSc2VelocityType$Radial", static_cast<std::underlying_type_t<whiteout::models::wem::Sc2VelocityType>>(whiteout::models::wem::Sc2VelocityType::Radial));
+    constant("WemSc2VelocityType$Axis", static_cast<std::underlying_type_t<whiteout::models::wem::Sc2VelocityType>>(whiteout::models::wem::Sc2VelocityType::Axis));
+    constant("WemSc2VelocityType$Random", static_cast<std::underlying_type_t<whiteout::models::wem::Sc2VelocityType>>(whiteout::models::wem::Sc2VelocityType::Random));
+    constant("WemSc2VelocityType$MeshNormal", static_cast<std::underlying_type_t<whiteout::models::wem::Sc2VelocityType>>(whiteout::models::wem::Sc2VelocityType::MeshNormal));
+    constant("WemSc2EmitterShape$Point", static_cast<std::underlying_type_t<whiteout::models::wem::Sc2EmitterShape>>(whiteout::models::wem::Sc2EmitterShape::Point));
+    constant("WemSc2EmitterShape$Plane", static_cast<std::underlying_type_t<whiteout::models::wem::Sc2EmitterShape>>(whiteout::models::wem::Sc2EmitterShape::Plane));
+    constant("WemSc2EmitterShape$Sphere", static_cast<std::underlying_type_t<whiteout::models::wem::Sc2EmitterShape>>(whiteout::models::wem::Sc2EmitterShape::Sphere));
+    constant("WemSc2EmitterShape$Box", static_cast<std::underlying_type_t<whiteout::models::wem::Sc2EmitterShape>>(whiteout::models::wem::Sc2EmitterShape::Box));
+    constant("WemSc2EmitterShape$Cylinder", static_cast<std::underlying_type_t<whiteout::models::wem::Sc2EmitterShape>>(whiteout::models::wem::Sc2EmitterShape::Cylinder));
+    constant("WemSc2EmitterShape$Disc", static_cast<std::underlying_type_t<whiteout::models::wem::Sc2EmitterShape>>(whiteout::models::wem::Sc2EmitterShape::Disc));
+    constant("WemSc2EmitterShape$Spline", static_cast<std::underlying_type_t<whiteout::models::wem::Sc2EmitterShape>>(whiteout::models::wem::Sc2EmitterShape::Spline));
+    constant("WemSc2EmitterShape$Mesh", static_cast<std::underlying_type_t<whiteout::models::wem::Sc2EmitterShape>>(whiteout::models::wem::Sc2EmitterShape::Mesh));
+    constant("WemSc2ParticleInstance$Billboard", static_cast<std::underlying_type_t<whiteout::models::wem::Sc2ParticleInstance>>(whiteout::models::wem::Sc2ParticleInstance::Billboard));
+    constant("WemSc2ParticleInstance$Tail", static_cast<std::underlying_type_t<whiteout::models::wem::Sc2ParticleInstance>>(whiteout::models::wem::Sc2ParticleInstance::Tail));
+    constant("WemSc2ParticleInstance$FaceTravelDir", static_cast<std::underlying_type_t<whiteout::models::wem::Sc2ParticleInstance>>(whiteout::models::wem::Sc2ParticleInstance::FaceTravelDir));
+    constant("WemSc2ParticleInstance$FaceWorldDir", static_cast<std::underlying_type_t<whiteout::models::wem::Sc2ParticleInstance>>(whiteout::models::wem::Sc2ParticleInstance::FaceWorldDir));
+    constant("WemSc2ParticleInstance$SingleAxis", static_cast<std::underlying_type_t<whiteout::models::wem::Sc2ParticleInstance>>(whiteout::models::wem::Sc2ParticleInstance::SingleAxis));
+    constant("WemSc2ParticleInstance$TerrainOriented", static_cast<std::underlying_type_t<whiteout::models::wem::Sc2ParticleInstance>>(whiteout::models::wem::Sc2ParticleInstance::TerrainOriented));
+    constant("WemSc2ParticleInstance$TerrainDirOriented", static_cast<std::underlying_type_t<whiteout::models::wem::Sc2ParticleInstance>>(whiteout::models::wem::Sc2ParticleInstance::TerrainDirOriented));
+    constant("WemSc2ParticleInstance$EmitterOriented", static_cast<std::underlying_type_t<whiteout::models::wem::Sc2ParticleInstance>>(whiteout::models::wem::Sc2ParticleInstance::EmitterOriented));
+    constant("WemSc2ParticleInstance$PhysicsOriented", static_cast<std::underlying_type_t<whiteout::models::wem::Sc2ParticleInstance>>(whiteout::models::wem::Sc2ParticleInstance::PhysicsOriented));
+    constant("WemSc2ParticleInstance$Pinned", static_cast<std::underlying_type_t<whiteout::models::wem::Sc2ParticleInstance>>(whiteout::models::wem::Sc2ParticleInstance::Pinned));
+    constant("WemSc2ParticleInstance$Trail", static_cast<std::underlying_type_t<whiteout::models::wem::Sc2ParticleInstance>>(whiteout::models::wem::Sc2ParticleInstance::Trail));
+    constant("WemSc2Smoothing$Linear", static_cast<std::underlying_type_t<whiteout::models::wem::Sc2Smoothing>>(whiteout::models::wem::Sc2Smoothing::Linear));
+    constant("WemSc2Smoothing$LinearSmooth", static_cast<std::underlying_type_t<whiteout::models::wem::Sc2Smoothing>>(whiteout::models::wem::Sc2Smoothing::LinearSmooth));
+    constant("WemSc2Smoothing$Bezier", static_cast<std::underlying_type_t<whiteout::models::wem::Sc2Smoothing>>(whiteout::models::wem::Sc2Smoothing::Bezier));
+    constant("WemSc2Smoothing$LinearWithHold", static_cast<std::underlying_type_t<whiteout::models::wem::Sc2Smoothing>>(whiteout::models::wem::Sc2Smoothing::LinearWithHold));
+    constant("WemSc2Smoothing$BezierWithHold", static_cast<std::underlying_type_t<whiteout::models::wem::Sc2Smoothing>>(whiteout::models::wem::Sc2Smoothing::BezierWithHold));
+    constant("WemSc2RibbonType$Billboard", static_cast<std::underlying_type_t<whiteout::models::wem::Sc2RibbonType>>(whiteout::models::wem::Sc2RibbonType::Billboard));
+    constant("WemSc2RibbonType$Planar", static_cast<std::underlying_type_t<whiteout::models::wem::Sc2RibbonType>>(whiteout::models::wem::Sc2RibbonType::Planar));
+    constant("WemSc2RibbonType$Cylinder", static_cast<std::underlying_type_t<whiteout::models::wem::Sc2RibbonType>>(whiteout::models::wem::Sc2RibbonType::Cylinder));
+    constant("WemSc2RibbonType$Star", static_cast<std::underlying_type_t<whiteout::models::wem::Sc2RibbonType>>(whiteout::models::wem::Sc2RibbonType::Star));
+    constant("WemSc2RibbonCull$Time", static_cast<std::underlying_type_t<whiteout::models::wem::Sc2RibbonCull>>(whiteout::models::wem::Sc2RibbonCull::Time));
+    constant("WemSc2RibbonCull$Length", static_cast<std::underlying_type_t<whiteout::models::wem::Sc2RibbonCull>>(whiteout::models::wem::Sc2RibbonCull::Length));
+    constant("WemForceKind$Directional", static_cast<std::underlying_type_t<whiteout::models::wem::ForceKind>>(whiteout::models::wem::ForceKind::Directional));
+    constant("WemForceKind$Radial", static_cast<std::underlying_type_t<whiteout::models::wem::ForceKind>>(whiteout::models::wem::ForceKind::Radial));
+    constant("WemForceKind$Drag", static_cast<std::underlying_type_t<whiteout::models::wem::ForceKind>>(whiteout::models::wem::ForceKind::Drag));
+    constant("WemForceKind$Vortex", static_cast<std::underlying_type_t<whiteout::models::wem::ForceKind>>(whiteout::models::wem::ForceKind::Vortex));
+    constant("WemForceKind$Count", static_cast<std::underlying_type_t<whiteout::models::wem::ForceKind>>(whiteout::models::wem::ForceKind::Count));
+    constant("WemForceVolume$Sphere", static_cast<std::underlying_type_t<whiteout::models::wem::ForceVolume>>(whiteout::models::wem::ForceVolume::Sphere));
+    constant("WemForceVolume$Cylinder", static_cast<std::underlying_type_t<whiteout::models::wem::ForceVolume>>(whiteout::models::wem::ForceVolume::Cylinder));
+    constant("WemForceVolume$Box", static_cast<std::underlying_type_t<whiteout::models::wem::ForceVolume>>(whiteout::models::wem::ForceVolume::Box));
+    constant("WemForceVolume$Hemisphere", static_cast<std::underlying_type_t<whiteout::models::wem::ForceVolume>>(whiteout::models::wem::ForceVolume::Hemisphere));
+    constant("WemForceVolume$Cone", static_cast<std::underlying_type_t<whiteout::models::wem::ForceVolume>>(whiteout::models::wem::ForceVolume::Cone));
+    constant("WemForceVolume$Count", static_cast<std::underlying_type_t<whiteout::models::wem::ForceVolume>>(whiteout::models::wem::ForceVolume::Count));
+    constant("WemForceFieldProperty$Strength", static_cast<std::underlying_type_t<whiteout::models::wem::ForceFieldProperty>>(whiteout::models::wem::ForceFieldProperty::Strength));
+    constant("WemForceFieldProperty$Width", static_cast<std::underlying_type_t<whiteout::models::wem::ForceFieldProperty>>(whiteout::models::wem::ForceFieldProperty::Width));
+    constant("WemForceFieldProperty$Height", static_cast<std::underlying_type_t<whiteout::models::wem::ForceFieldProperty>>(whiteout::models::wem::ForceFieldProperty::Height));
+    constant("WemForceFieldProperty$Length", static_cast<std::underlying_type_t<whiteout::models::wem::ForceFieldProperty>>(whiteout::models::wem::ForceFieldProperty::Length));
+    constant("WemForceFieldProperty$Count", static_cast<std::underlying_type_t<whiteout::models::wem::ForceFieldProperty>>(whiteout::models::wem::ForceFieldProperty::Count));
+    constant("WemVertexWarpProperty$Radius", static_cast<std::underlying_type_t<whiteout::models::wem::VertexWarpProperty>>(whiteout::models::wem::VertexWarpProperty::Radius));
+    constant("WemVertexWarpProperty$Height", static_cast<std::underlying_type_t<whiteout::models::wem::VertexWarpProperty>>(whiteout::models::wem::VertexWarpProperty::Height));
+    constant("WemVertexWarpProperty$Strength", static_cast<std::underlying_type_t<whiteout::models::wem::VertexWarpProperty>>(whiteout::models::wem::VertexWarpProperty::Strength));
+    constant("WemVertexWarpProperty$Angular", static_cast<std::underlying_type_t<whiteout::models::wem::VertexWarpProperty>>(whiteout::models::wem::VertexWarpProperty::Angular));
+    constant("WemVertexWarpProperty$Axial", static_cast<std::underlying_type_t<whiteout::models::wem::VertexWarpProperty>>(whiteout::models::wem::VertexWarpProperty::Axial));
+    constant("WemVertexWarpProperty$Radial", static_cast<std::underlying_type_t<whiteout::models::wem::VertexWarpProperty>>(whiteout::models::wem::VertexWarpProperty::Radial));
+    constant("WemVertexWarpProperty$Count", static_cast<std::underlying_type_t<whiteout::models::wem::VertexWarpProperty>>(whiteout::models::wem::VertexWarpProperty::Count));
+    constant("WemNodeKind$Helper", static_cast<std::underlying_type_t<whiteout::models::wem::NodeKind>>(whiteout::models::wem::NodeKind::Helper));
+    constant("WemNodeKind$Bone", static_cast<std::underlying_type_t<whiteout::models::wem::NodeKind>>(whiteout::models::wem::NodeKind::Bone));
+    constant("WemNodeKind$Attachment", static_cast<std::underlying_type_t<whiteout::models::wem::NodeKind>>(whiteout::models::wem::NodeKind::Attachment));
+    constant("WemNodeKind$Light", static_cast<std::underlying_type_t<whiteout::models::wem::NodeKind>>(whiteout::models::wem::NodeKind::Light));
+    constant("WemNodeKind$Camera", static_cast<std::underlying_type_t<whiteout::models::wem::NodeKind>>(whiteout::models::wem::NodeKind::Camera));
+    constant("WemNodeKind$ParticleEmitter", static_cast<std::underlying_type_t<whiteout::models::wem::NodeKind>>(whiteout::models::wem::NodeKind::ParticleEmitter));
+    constant("WemNodeKind$RibbonEmitter", static_cast<std::underlying_type_t<whiteout::models::wem::NodeKind>>(whiteout::models::wem::NodeKind::RibbonEmitter));
+    constant("WemNodeKind$Event", static_cast<std::underlying_type_t<whiteout::models::wem::NodeKind>>(whiteout::models::wem::NodeKind::Event));
+    constant("WemNodeKind$CollisionShape", static_cast<std::underlying_type_t<whiteout::models::wem::NodeKind>>(whiteout::models::wem::NodeKind::CollisionShape));
+    constant("WemNodeKind$Wc3ParticleEmitter1", static_cast<std::underlying_type_t<whiteout::models::wem::NodeKind>>(whiteout::models::wem::NodeKind::Wc3ParticleEmitter1));
+    constant("WemNodeKind$Wc3ParticleEmitter2", static_cast<std::underlying_type_t<whiteout::models::wem::NodeKind>>(whiteout::models::wem::NodeKind::Wc3ParticleEmitter2));
+    constant("WemNodeKind$Wc3RibbonEmitter", static_cast<std::underlying_type_t<whiteout::models::wem::NodeKind>>(whiteout::models::wem::NodeKind::Wc3RibbonEmitter));
+    constant("WemNodeKind$Sc2ParticleEmitter", static_cast<std::underlying_type_t<whiteout::models::wem::NodeKind>>(whiteout::models::wem::NodeKind::Sc2ParticleEmitter));
+    constant("WemNodeKind$Sc2RibbonEmitter", static_cast<std::underlying_type_t<whiteout::models::wem::NodeKind>>(whiteout::models::wem::NodeKind::Sc2RibbonEmitter));
+    constant("WemNodeKind$Wc3CornEmitter", static_cast<std::underlying_type_t<whiteout::models::wem::NodeKind>>(whiteout::models::wem::NodeKind::Wc3CornEmitter));
+    constant("WemNodeKind$M2ParticleEmitter", static_cast<std::underlying_type_t<whiteout::models::wem::NodeKind>>(whiteout::models::wem::NodeKind::M2ParticleEmitter));
+    constant("WemNodeKind$ForceField", static_cast<std::underlying_type_t<whiteout::models::wem::NodeKind>>(whiteout::models::wem::NodeKind::ForceField));
+    constant("WemNodeKind$VertexWarp", static_cast<std::underlying_type_t<whiteout::models::wem::NodeKind>>(whiteout::models::wem::NodeKind::VertexWarp));
+    constant("WemNodeKind$Wc3FaceFx", static_cast<std::underlying_type_t<whiteout::models::wem::NodeKind>>(whiteout::models::wem::NodeKind::Wc3FaceFx));
+    constant("WemNodeKind$Projector", static_cast<std::underlying_type_t<whiteout::models::wem::NodeKind>>(whiteout::models::wem::NodeKind::Projector));
+    constant("WemNodeKind$Count", static_cast<std::underlying_type_t<whiteout::models::wem::NodeKind>>(whiteout::models::wem::NodeKind::Count));
+    constant("WemNodeFlags$None", static_cast<std::underlying_type_t<whiteout::models::wem::NodeFlags>>(whiteout::models::wem::NodeFlags::None));
+    constant("WemNodeFlags$Hidden", static_cast<std::underlying_type_t<whiteout::models::wem::NodeFlags>>(whiteout::models::wem::NodeFlags::Hidden));
+    constant("WemNodeFlags$DontInheritTranslation", static_cast<std::underlying_type_t<whiteout::models::wem::NodeFlags>>(whiteout::models::wem::NodeFlags::DontInheritTranslation));
+    constant("WemNodeFlags$DontInheritRotation", static_cast<std::underlying_type_t<whiteout::models::wem::NodeFlags>>(whiteout::models::wem::NodeFlags::DontInheritRotation));
+    constant("WemNodeFlags$DontInheritScale", static_cast<std::underlying_type_t<whiteout::models::wem::NodeFlags>>(whiteout::models::wem::NodeFlags::DontInheritScale));
+    constant("WemNodeFlags$Billboarded", static_cast<std::underlying_type_t<whiteout::models::wem::NodeFlags>>(whiteout::models::wem::NodeFlags::Billboarded));
+    constant("WemNodeFlags$BillboardLockX", static_cast<std::underlying_type_t<whiteout::models::wem::NodeFlags>>(whiteout::models::wem::NodeFlags::BillboardLockX));
+    constant("WemNodeFlags$BillboardLockY", static_cast<std::underlying_type_t<whiteout::models::wem::NodeFlags>>(whiteout::models::wem::NodeFlags::BillboardLockY));
+    constant("WemNodeFlags$BillboardLockZ", static_cast<std::underlying_type_t<whiteout::models::wem::NodeFlags>>(whiteout::models::wem::NodeFlags::BillboardLockZ));
+    constant("WemNodeFlags$ModelSpace", static_cast<std::underlying_type_t<whiteout::models::wem::NodeFlags>>(whiteout::models::wem::NodeFlags::ModelSpace));
+    constant("WemLightKind$Omni", static_cast<std::underlying_type_t<whiteout::models::wem::LightKind>>(whiteout::models::wem::LightKind::Omni));
+    constant("WemLightKind$Directional", static_cast<std::underlying_type_t<whiteout::models::wem::LightKind>>(whiteout::models::wem::LightKind::Directional));
+    constant("WemLightKind$Spot", static_cast<std::underlying_type_t<whiteout::models::wem::LightKind>>(whiteout::models::wem::LightKind::Spot));
+    constant("WemLightKind$Ambient", static_cast<std::underlying_type_t<whiteout::models::wem::LightKind>>(whiteout::models::wem::LightKind::Ambient));
+    constant("WemEventCategory$None", static_cast<std::underlying_type_t<whiteout::models::wem::EventCategory>>(whiteout::models::wem::EventCategory::None));
+    constant("WemEventCategory$Sound", static_cast<std::underlying_type_t<whiteout::models::wem::EventCategory>>(whiteout::models::wem::EventCategory::Sound));
+    constant("WemEventCategory$Splat", static_cast<std::underlying_type_t<whiteout::models::wem::EventCategory>>(whiteout::models::wem::EventCategory::Splat));
+    constant("WemEventCategory$Footprint", static_cast<std::underlying_type_t<whiteout::models::wem::EventCategory>>(whiteout::models::wem::EventCategory::Footprint));
+    constant("WemEventCategory$UberSplat", static_cast<std::underlying_type_t<whiteout::models::wem::EventCategory>>(whiteout::models::wem::EventCategory::UberSplat));
+    constant("WemEventCategory$SpawnModel", static_cast<std::underlying_type_t<whiteout::models::wem::EventCategory>>(whiteout::models::wem::EventCategory::SpawnModel));
+    constant("WemEventCategory$MorphShow", static_cast<std::underlying_type_t<whiteout::models::wem::EventCategory>>(whiteout::models::wem::EventCategory::MorphShow));
+    constant("WemEventCategory$MorphHide", static_cast<std::underlying_type_t<whiteout::models::wem::EventCategory>>(whiteout::models::wem::EventCategory::MorphHide));
+    constant("WemEventCategory$Count", static_cast<std::underlying_type_t<whiteout::models::wem::EventCategory>>(whiteout::models::wem::EventCategory::Count));
+    constant("WemCollisionShapeKind$Box", static_cast<std::underlying_type_t<whiteout::models::wem::CollisionShapeKind>>(whiteout::models::wem::CollisionShapeKind::Box));
+    constant("WemCollisionShapeKind$Sphere", static_cast<std::underlying_type_t<whiteout::models::wem::CollisionShapeKind>>(whiteout::models::wem::CollisionShapeKind::Sphere));
+    constant("WemCollisionShapeKind$Capsule", static_cast<std::underlying_type_t<whiteout::models::wem::CollisionShapeKind>>(whiteout::models::wem::CollisionShapeKind::Capsule));
+    constant("WemCollisionShapeKind$Plane", static_cast<std::underlying_type_t<whiteout::models::wem::CollisionShapeKind>>(whiteout::models::wem::CollisionShapeKind::Plane));
+    constant("WemCollisionShapeKind$Cylinder", static_cast<std::underlying_type_t<whiteout::models::wem::CollisionShapeKind>>(whiteout::models::wem::CollisionShapeKind::Cylinder));
+    constant("WemCollisionShapeKind$Hull", static_cast<std::underlying_type_t<whiteout::models::wem::CollisionShapeKind>>(whiteout::models::wem::CollisionShapeKind::Hull));
+    constant("WemSc2HitTest$None", static_cast<std::underlying_type_t<whiteout::models::wem::Sc2HitTest>>(whiteout::models::wem::Sc2HitTest::None));
+    constant("WemSc2HitTest$Tight", static_cast<std::underlying_type_t<whiteout::models::wem::Sc2HitTest>>(whiteout::models::wem::Sc2HitTest::Tight));
+    constant("WemSc2HitTest$Fuzzy", static_cast<std::underlying_type_t<whiteout::models::wem::Sc2HitTest>>(whiteout::models::wem::Sc2HitTest::Fuzzy));
+    constant("WemProjectorProperty$Active", static_cast<std::underlying_type_t<whiteout::models::wem::ProjectorProperty>>(whiteout::models::wem::ProjectorProperty::Active));
+    constant("WemProjectorProperty$ZBottom", static_cast<std::underlying_type_t<whiteout::models::wem::ProjectorProperty>>(whiteout::models::wem::ProjectorProperty::ZBottom));
+    constant("WemProjectorProperty$ZTop", static_cast<std::underlying_type_t<whiteout::models::wem::ProjectorProperty>>(whiteout::models::wem::ProjectorProperty::ZTop));
+    constant("WemProjectorProperty$XLeft", static_cast<std::underlying_type_t<whiteout::models::wem::ProjectorProperty>>(whiteout::models::wem::ProjectorProperty::XLeft));
+    constant("WemProjectorProperty$XRight", static_cast<std::underlying_type_t<whiteout::models::wem::ProjectorProperty>>(whiteout::models::wem::ProjectorProperty::XRight));
+    constant("WemProjectorProperty$YFront", static_cast<std::underlying_type_t<whiteout::models::wem::ProjectorProperty>>(whiteout::models::wem::ProjectorProperty::YFront));
+    constant("WemProjectorProperty$YBack", static_cast<std::underlying_type_t<whiteout::models::wem::ProjectorProperty>>(whiteout::models::wem::ProjectorProperty::YBack));
+    constant("WemProjectorProperty$Count", static_cast<std::underlying_type_t<whiteout::models::wem::ProjectorProperty>>(whiteout::models::wem::ProjectorProperty::Count));
+    constant("WemPoseSpace$Model", static_cast<std::underlying_type_t<whiteout::models::wem::PoseSpace>>(whiteout::models::wem::PoseSpace::Model));
+    constant("WemPoseSpace$ParentRelative", static_cast<std::underlying_type_t<whiteout::models::wem::PoseSpace>>(whiteout::models::wem::PoseSpace::ParentRelative));
+    constant("WemPoseStorage$Trs", static_cast<std::underlying_type_t<whiteout::models::wem::PoseStorage>>(whiteout::models::wem::PoseStorage::Trs));
+    constant("WemPoseStorage$Matrix", static_cast<std::underlying_type_t<whiteout::models::wem::PoseStorage>>(whiteout::models::wem::PoseStorage::Matrix));
+    constant("WemChannel$Translation", static_cast<std::underlying_type_t<whiteout::models::wem::Channel>>(whiteout::models::wem::Channel::Translation));
+    constant("WemChannel$Rotation", static_cast<std::underlying_type_t<whiteout::models::wem::Channel>>(whiteout::models::wem::Channel::Rotation));
+    constant("WemChannel$Scale", static_cast<std::underlying_type_t<whiteout::models::wem::Channel>>(whiteout::models::wem::Channel::Scale));
+    constant("WemChannel$Visibility", static_cast<std::underlying_type_t<whiteout::models::wem::Channel>>(whiteout::models::wem::Channel::Visibility));
+    constant("WemChannel$Color", static_cast<std::underlying_type_t<whiteout::models::wem::Channel>>(whiteout::models::wem::Channel::Color));
+    constant("WemChannel$Alpha", static_cast<std::underlying_type_t<whiteout::models::wem::Channel>>(whiteout::models::wem::Channel::Alpha));
+    constant("WemChannel$Intensity", static_cast<std::underlying_type_t<whiteout::models::wem::Channel>>(whiteout::models::wem::Channel::Intensity));
+    constant("WemChannel$AttenuationStart", static_cast<std::underlying_type_t<whiteout::models::wem::Channel>>(whiteout::models::wem::Channel::AttenuationStart));
+    constant("WemChannel$AttenuationEnd", static_cast<std::underlying_type_t<whiteout::models::wem::Channel>>(whiteout::models::wem::Channel::AttenuationEnd));
+    constant("WemChannel$UvTranslate", static_cast<std::underlying_type_t<whiteout::models::wem::Channel>>(whiteout::models::wem::Channel::UvTranslate));
+    constant("WemChannel$UvRotate", static_cast<std::underlying_type_t<whiteout::models::wem::Channel>>(whiteout::models::wem::Channel::UvRotate));
+    constant("WemChannel$UvScale", static_cast<std::underlying_type_t<whiteout::models::wem::Channel>>(whiteout::models::wem::Channel::UvScale));
+    constant("WemChannel$Weight", static_cast<std::underlying_type_t<whiteout::models::wem::Channel>>(whiteout::models::wem::Channel::Weight));
+    constant("WemChannel$TextureIndex", static_cast<std::underlying_type_t<whiteout::models::wem::Channel>>(whiteout::models::wem::Channel::TextureIndex));
+    constant("WemChannel$Emissive", static_cast<std::underlying_type_t<whiteout::models::wem::Channel>>(whiteout::models::wem::Channel::Emissive));
+    constant("WemChannel$EmitterProperty", static_cast<std::underlying_type_t<whiteout::models::wem::Channel>>(whiteout::models::wem::Channel::EmitterProperty));
+    constant("WemChannel$ShadowCastingStart", static_cast<std::underlying_type_t<whiteout::models::wem::Channel>>(whiteout::models::wem::Channel::ShadowCastingStart));
+    constant("WemChannel$ShadowCastingEnd", static_cast<std::underlying_type_t<whiteout::models::wem::Channel>>(whiteout::models::wem::Channel::ShadowCastingEnd));
+    constant("WemChannel$QuadraticFalloff", static_cast<std::underlying_type_t<whiteout::models::wem::Channel>>(whiteout::models::wem::Channel::QuadraticFalloff));
+    constant("WemChannel$LinearFalloff", static_cast<std::underlying_type_t<whiteout::models::wem::Channel>>(whiteout::models::wem::Channel::LinearFalloff));
+    constant("WemChannel$Damping", static_cast<std::underlying_type_t<whiteout::models::wem::Channel>>(whiteout::models::wem::Channel::Damping));
+    constant("WemChannel$StageWeight", static_cast<std::underlying_type_t<whiteout::models::wem::Channel>>(whiteout::models::wem::Channel::StageWeight));
+    constant("WemChannel$StageSourceWeight", static_cast<std::underlying_type_t<whiteout::models::wem::Channel>>(whiteout::models::wem::Channel::StageSourceWeight));
+    constant("WemChannel$StageSourceEnabled", static_cast<std::underlying_type_t<whiteout::models::wem::Channel>>(whiteout::models::wem::Channel::StageSourceEnabled));
+    constant("WemChannel$FocusDistance", static_cast<std::underlying_type_t<whiteout::models::wem::Channel>>(whiteout::models::wem::Channel::FocusDistance));
+    constant("WemChannel$FocalLength", static_cast<std::underlying_type_t<whiteout::models::wem::Channel>>(whiteout::models::wem::Channel::FocalLength));
+    constant("WemChannel$FStop", static_cast<std::underlying_type_t<whiteout::models::wem::Channel>>(whiteout::models::wem::Channel::FStop));
+    constant("WemChannel$Target", static_cast<std::underlying_type_t<whiteout::models::wem::Channel>>(whiteout::models::wem::Channel::Target));
+    constant("WemChannel$Roll", static_cast<std::underlying_type_t<whiteout::models::wem::Channel>>(whiteout::models::wem::Channel::Roll));
+    constant("WemChannel$PhysicsDynamic", static_cast<std::underlying_type_t<whiteout::models::wem::Channel>>(whiteout::models::wem::Channel::PhysicsDynamic));
+    constant("WemChannel$ClothActive", static_cast<std::underlying_type_t<whiteout::models::wem::Channel>>(whiteout::models::wem::Channel::ClothActive));
+    constant("WemChannel$PhysicsRagdoll", static_cast<std::underlying_type_t<whiteout::models::wem::Channel>>(whiteout::models::wem::Channel::PhysicsRagdoll));
+    constant("WemChannel$PhysicsBlend", static_cast<std::underlying_type_t<whiteout::models::wem::Channel>>(whiteout::models::wem::Channel::PhysicsBlend));
+    constant("WemChannel$ClothDriverTranslation", static_cast<std::underlying_type_t<whiteout::models::wem::Channel>>(whiteout::models::wem::Channel::ClothDriverTranslation));
+    constant("WemChannel$ClothDriverRotation", static_cast<std::underlying_type_t<whiteout::models::wem::Channel>>(whiteout::models::wem::Channel::ClothDriverRotation));
+    constant("WemChannel$NormalTextureIndex", static_cast<std::underlying_type_t<whiteout::models::wem::Channel>>(whiteout::models::wem::Channel::NormalTextureIndex));
+    constant("WemChannel$OrmTextureIndex", static_cast<std::underlying_type_t<whiteout::models::wem::Channel>>(whiteout::models::wem::Channel::OrmTextureIndex));
+    constant("WemChannel$EmissiveTextureIndex", static_cast<std::underlying_type_t<whiteout::models::wem::Channel>>(whiteout::models::wem::Channel::EmissiveTextureIndex));
+    constant("WemChannel$TeamColorTextureIndex", static_cast<std::underlying_type_t<whiteout::models::wem::Channel>>(whiteout::models::wem::Channel::TeamColorTextureIndex));
+    constant("WemChannel$EnvironmentTextureIndex", static_cast<std::underlying_type_t<whiteout::models::wem::Channel>>(whiteout::models::wem::Channel::EnvironmentTextureIndex));
+    constant("WemChannel$SoftAmount", static_cast<std::underlying_type_t<whiteout::models::wem::Channel>>(whiteout::models::wem::Channel::SoftAmount));
+    constant("WemChannel$SoftLumpTranslation", static_cast<std::underlying_type_t<whiteout::models::wem::Channel>>(whiteout::models::wem::Channel::SoftLumpTranslation));
+    constant("WemChannel$SoftLumpRotation", static_cast<std::underlying_type_t<whiteout::models::wem::Channel>>(whiteout::models::wem::Channel::SoftLumpRotation));
+    constant("WemChannel$SoftLumpScale", static_cast<std::underlying_type_t<whiteout::models::wem::Channel>>(whiteout::models::wem::Channel::SoftLumpScale));
+    constant("WemChannel$ColorAdd", static_cast<std::underlying_type_t<whiteout::models::wem::Channel>>(whiteout::models::wem::Channel::ColorAdd));
+    constant("WemChannel$UvWTranslate", static_cast<std::underlying_type_t<whiteout::models::wem::Channel>>(whiteout::models::wem::Channel::UvWTranslate));
+    constant("WemChannel$UvWScale", static_cast<std::underlying_type_t<whiteout::models::wem::Channel>>(whiteout::models::wem::Channel::UvWScale));
+    constant("WemChannel$TriplanarTranslate", static_cast<std::underlying_type_t<whiteout::models::wem::Channel>>(whiteout::models::wem::Channel::TriplanarTranslate));
+    constant("WemChannel$TriplanarScale", static_cast<std::underlying_type_t<whiteout::models::wem::Channel>>(whiteout::models::wem::Channel::TriplanarScale));
+    constant("WemChannel$ParallaxHeight", static_cast<std::underlying_type_t<whiteout::models::wem::Channel>>(whiteout::models::wem::Channel::ParallaxHeight));
+    constant("WemChannel$MotionBlur", static_cast<std::underlying_type_t<whiteout::models::wem::Channel>>(whiteout::models::wem::Channel::MotionBlur));
+    constant("WemChannel$SectionWeight", static_cast<std::underlying_type_t<whiteout::models::wem::Channel>>(whiteout::models::wem::Channel::SectionWeight));
+    constant("WemChannel$FieldOfView", static_cast<std::underlying_type_t<whiteout::models::wem::Channel>>(whiteout::models::wem::Channel::FieldOfView));
+    constant("WemChannel$NearClip", static_cast<std::underlying_type_t<whiteout::models::wem::Channel>>(whiteout::models::wem::Channel::NearClip));
+    constant("WemChannel$FarClip", static_cast<std::underlying_type_t<whiteout::models::wem::Channel>>(whiteout::models::wem::Channel::FarClip));
+    constant("WemChannel$ShadowClip", static_cast<std::underlying_type_t<whiteout::models::wem::Channel>>(whiteout::models::wem::Channel::ShadowClip));
+    constant("WemChannel$FocalDepth", static_cast<std::underlying_type_t<whiteout::models::wem::Channel>>(whiteout::models::wem::Channel::FocalDepth));
+    constant("WemChannel$FalloffStart", static_cast<std::underlying_type_t<whiteout::models::wem::Channel>>(whiteout::models::wem::Channel::FalloffStart));
+    constant("WemChannel$FalloffEnd", static_cast<std::underlying_type_t<whiteout::models::wem::Channel>>(whiteout::models::wem::Channel::FalloffEnd));
+    constant("WemChannel$FalloffStartNear", static_cast<std::underlying_type_t<whiteout::models::wem::Channel>>(whiteout::models::wem::Channel::FalloffStartNear));
+    constant("WemChannel$FalloffEndNear", static_cast<std::underlying_type_t<whiteout::models::wem::Channel>>(whiteout::models::wem::Channel::FalloffEndNear));
+    constant("WemChannel$DepthOfField", static_cast<std::underlying_type_t<whiteout::models::wem::Channel>>(whiteout::models::wem::Channel::DepthOfField));
+    constant("WemChannel$BokehFStop", static_cast<std::underlying_type_t<whiteout::models::wem::Channel>>(whiteout::models::wem::Channel::BokehFStop));
+    constant("WemChannel$BokehMaxCoC", static_cast<std::underlying_type_t<whiteout::models::wem::Channel>>(whiteout::models::wem::Channel::BokehMaxCoC));
+    constant("WemChannel$Count", static_cast<std::underlying_type_t<whiteout::models::wem::Channel>>(whiteout::models::wem::Channel::Count));
+    constant("WemInterpolation$Step", static_cast<std::underlying_type_t<whiteout::models::wem::Interpolation>>(whiteout::models::wem::Interpolation::Step));
+    constant("WemInterpolation$Linear", static_cast<std::underlying_type_t<whiteout::models::wem::Interpolation>>(whiteout::models::wem::Interpolation::Linear));
+    constant("WemInterpolation$Hermite", static_cast<std::underlying_type_t<whiteout::models::wem::Interpolation>>(whiteout::models::wem::Interpolation::Hermite));
+    constant("WemInterpolation$Bezier", static_cast<std::underlying_type_t<whiteout::models::wem::Interpolation>>(whiteout::models::wem::Interpolation::Bezier));
+    constant("WemInterpolation$Slerp", static_cast<std::underlying_type_t<whiteout::models::wem::Interpolation>>(whiteout::models::wem::Interpolation::Slerp));
+    constant("WemInterpolation$Count", static_cast<std::underlying_type_t<whiteout::models::wem::Interpolation>>(whiteout::models::wem::Interpolation::Count));
+    constant("WemClipFlags$None", static_cast<std::underlying_type_t<whiteout::models::wem::ClipFlags>>(whiteout::models::wem::ClipFlags::None));
+    constant("WemClipFlags$AutoPlay", static_cast<std::underlying_type_t<whiteout::models::wem::ClipFlags>>(whiteout::models::wem::ClipFlags::AutoPlay));
+    constant("WemClipFlags$Persistent", static_cast<std::underlying_type_t<whiteout::models::wem::ClipFlags>>(whiteout::models::wem::ClipFlags::Persistent));
+    constant("WemClipFlags$WorldClocked", static_cast<std::underlying_type_t<whiteout::models::wem::ClipFlags>>(whiteout::models::wem::ClipFlags::WorldClocked));
+    constant("WemReadRule$Wc3", static_cast<std::underlying_type_t<whiteout::models::wem::ReadRule>>(whiteout::models::wem::ReadRule::Wc3));
+    constant("WemReadRule$Sc2", static_cast<std::underlying_type_t<whiteout::models::wem::ReadRule>>(whiteout::models::wem::ReadRule::Sc2));
+    constant("WemReadRule$Wow", static_cast<std::underlying_type_t<whiteout::models::wem::ReadRule>>(whiteout::models::wem::ReadRule::Wow));
+    constant("WemBakePlays$FromClip", static_cast<std::underlying_type_t<whiteout::models::wem::BakePlays>>(whiteout::models::wem::BakePlays::FromClip));
+    constant("WemBakePlays$Loops", static_cast<std::underlying_type_t<whiteout::models::wem::BakePlays>>(whiteout::models::wem::BakePlays::Loops));
+    constant("WemBakePlays$Once", static_cast<std::underlying_type_t<whiteout::models::wem::BakePlays>>(whiteout::models::wem::BakePlays::Once));
+    constant("WemBakeFrom$Auto", static_cast<std::underlying_type_t<whiteout::models::wem::BakeFrom>>(whiteout::models::wem::BakeFrom::Auto));
+    constant("WemBakeFrom$Itself", static_cast<std::underlying_type_t<whiteout::models::wem::BakeFrom>>(whiteout::models::wem::BakeFrom::Itself));
+    constant("WemBakeFrom$FirstFrame", static_cast<std::underlying_type_t<whiteout::models::wem::BakeFrom>>(whiteout::models::wem::BakeFrom::FirstFrame));
+    constant("WemBakeFrom$Clip", static_cast<std::underlying_type_t<whiteout::models::wem::BakeFrom>>(whiteout::models::wem::BakeFrom::Clip));
+    constant("WemBakeTo$Auto", static_cast<std::underlying_type_t<whiteout::models::wem::BakeTo>>(whiteout::models::wem::BakeTo::Auto));
+    constant("WemBakeTo$Nothing", static_cast<std::underlying_type_t<whiteout::models::wem::BakeTo>>(whiteout::models::wem::BakeTo::Nothing));
+    constant("WemBakeTo$Clip", static_cast<std::underlying_type_t<whiteout::models::wem::BakeTo>>(whiteout::models::wem::BakeTo::Clip));
+    constant("WemLoopMatch$Crossfade", static_cast<std::underlying_type_t<whiteout::models::wem::LoopMatch>>(whiteout::models::wem::LoopMatch::Crossfade));
+    constant("WemLoopMatch$Offset", static_cast<std::underlying_type_t<whiteout::models::wem::LoopMatch>>(whiteout::models::wem::LoopMatch::Offset));
+    constant("WemLoopMatch$Off", static_cast<std::underlying_type_t<whiteout::models::wem::LoopMatch>>(whiteout::models::wem::LoopMatch::Off));
+    constant("WemMatchWhere$End", static_cast<std::underlying_type_t<whiteout::models::wem::MatchWhere>>(whiteout::models::wem::MatchWhere::End));
+    constant("WemMatchWhere$Start", static_cast<std::underlying_type_t<whiteout::models::wem::MatchWhere>>(whiteout::models::wem::MatchWhere::Start));
+    constant("WemMatchWhere$Both", static_cast<std::underlying_type_t<whiteout::models::wem::MatchWhere>>(whiteout::models::wem::MatchWhere::Both));
+    constant("WemMatchEase$Smooth", static_cast<std::underlying_type_t<whiteout::models::wem::MatchEase>>(whiteout::models::wem::MatchEase::Smooth));
+    constant("WemMatchEase$Linear", static_cast<std::underlying_type_t<whiteout::models::wem::MatchEase>>(whiteout::models::wem::MatchEase::Linear));
+    constant("WemMatchEase$EaseIn", static_cast<std::underlying_type_t<whiteout::models::wem::MatchEase>>(whiteout::models::wem::MatchEase::EaseIn));
+    constant("WemMatchEase$EaseOut", static_cast<std::underlying_type_t<whiteout::models::wem::MatchEase>>(whiteout::models::wem::MatchEase::EaseOut));
+    constant("WemMatchEase$Custom", static_cast<std::underlying_type_t<whiteout::models::wem::MatchEase>>(whiteout::models::wem::MatchEase::Custom));
+    constant("WemBakeFloor$Grid", static_cast<std::underlying_type_t<whiteout::models::wem::BakeFloor>>(whiteout::models::wem::BakeFloor::Grid));
+    constant("WemBakeFloor$Off", static_cast<std::underlying_type_t<whiteout::models::wem::BakeFloor>>(whiteout::models::wem::BakeFloor::Off));
+    constant("WemBakeFloor$FollowsRoot", static_cast<std::underlying_type_t<whiteout::models::wem::BakeFloor>>(whiteout::models::wem::BakeFloor::FollowsRoot));
+    constant("WemSoftEffectKind$Inflate", static_cast<std::underlying_type_t<whiteout::models::wem::SoftEffectKind>>(whiteout::models::wem::SoftEffectKind::Inflate));
+    constant("WemSoftEffectKind$Bulge", static_cast<std::underlying_type_t<whiteout::models::wem::SoftEffectKind>>(whiteout::models::wem::SoftEffectKind::Bulge));
+    constant("WemSoftEffectKind$Jiggle", static_cast<std::underlying_type_t<whiteout::models::wem::SoftEffectKind>>(whiteout::models::wem::SoftEffectKind::Jiggle));
+    constant("WemSoftEffectKind$Wobble", static_cast<std::underlying_type_t<whiteout::models::wem::SoftEffectKind>>(whiteout::models::wem::SoftEffectKind::Wobble));
+    constant("WemSoftEffectKind$Blobify", static_cast<std::underlying_type_t<whiteout::models::wem::SoftEffectKind>>(whiteout::models::wem::SoftEffectKind::Blobify));
+    constant("WemSoftEffectKind$Drip", static_cast<std::underlying_type_t<whiteout::models::wem::SoftEffectKind>>(whiteout::models::wem::SoftEffectKind::Drip));
+    constant("WemSoftEffectKind$SquashStretch", static_cast<std::underlying_type_t<whiteout::models::wem::SoftEffectKind>>(whiteout::models::wem::SoftEffectKind::SquashStretch));
+    constant("WemSoftEffectKind$Melt", static_cast<std::underlying_type_t<whiteout::models::wem::SoftEffectKind>>(whiteout::models::wem::SoftEffectKind::Melt));
+    constant("WemSoftEffectKind$Ripple", static_cast<std::underlying_type_t<whiteout::models::wem::SoftEffectKind>>(whiteout::models::wem::SoftEffectKind::Ripple));
+    constant("WemSoftEffectKind$Count", static_cast<std::underlying_type_t<whiteout::models::wem::SoftEffectKind>>(whiteout::models::wem::SoftEffectKind::Count));
+    constant("WemSoftLumpKind$Bone", static_cast<std::underlying_type_t<whiteout::models::wem::SoftLumpKind>>(whiteout::models::wem::SoftLumpKind::Bone));
+    constant("WemSoftLumpKind$Copy", static_cast<std::underlying_type_t<whiteout::models::wem::SoftLumpKind>>(whiteout::models::wem::SoftLumpKind::Copy));
+    constant("WemSoftLumpKind$Surface", static_cast<std::underlying_type_t<whiteout::models::wem::SoftLumpKind>>(whiteout::models::wem::SoftLumpKind::Surface));
+    constant("WemSoftLumpKind$Count", static_cast<std::underlying_type_t<whiteout::models::wem::SoftLumpKind>>(whiteout::models::wem::SoftLumpKind::Count));
+    constant("WemSoftAlong$Surface", static_cast<std::underlying_type_t<whiteout::models::wem::SoftAlong>>(whiteout::models::wem::SoftAlong::Surface));
+    constant("WemSoftAlong$Bones", static_cast<std::underlying_type_t<whiteout::models::wem::SoftAlong>>(whiteout::models::wem::SoftAlong::Bones));
+    constant("WemSoftAlong$Count", static_cast<std::underlying_type_t<whiteout::models::wem::SoftAlong>>(whiteout::models::wem::SoftAlong::Count));
+    constant("WemSoftAxis$Auto", static_cast<std::underlying_type_t<whiteout::models::wem::SoftAxis>>(whiteout::models::wem::SoftAxis::Auto));
+    constant("WemSoftAxis$Up", static_cast<std::underlying_type_t<whiteout::models::wem::SoftAxis>>(whiteout::models::wem::SoftAxis::Up));
+    constant("WemSoftAxis$X", static_cast<std::underlying_type_t<whiteout::models::wem::SoftAxis>>(whiteout::models::wem::SoftAxis::X));
+    constant("WemSoftAxis$Y", static_cast<std::underlying_type_t<whiteout::models::wem::SoftAxis>>(whiteout::models::wem::SoftAxis::Y));
+    constant("WemSoftAxis$Z", static_cast<std::underlying_type_t<whiteout::models::wem::SoftAxis>>(whiteout::models::wem::SoftAxis::Z));
+    constant("WemSoftAxis$Bone", static_cast<std::underlying_type_t<whiteout::models::wem::SoftAxis>>(whiteout::models::wem::SoftAxis::Bone));
+    constant("WemSoftAxis$Motion", static_cast<std::underlying_type_t<whiteout::models::wem::SoftAxis>>(whiteout::models::wem::SoftAxis::Motion));
+    constant("WemSoftAxis$Count", static_cast<std::underlying_type_t<whiteout::models::wem::SoftAxis>>(whiteout::models::wem::SoftAxis::Count));
+    constant("WemSoftComesFrom$Spans", static_cast<std::underlying_type_t<whiteout::models::wem::SoftComesFrom>>(whiteout::models::wem::SoftComesFrom::Spans));
+    constant("WemSoftComesFrom$Times", static_cast<std::underlying_type_t<whiteout::models::wem::SoftComesFrom>>(whiteout::models::wem::SoftComesFrom::Times));
+    constant("WemSoftComesFrom$Events", static_cast<std::underlying_type_t<whiteout::models::wem::SoftComesFrom>>(whiteout::models::wem::SoftComesFrom::Events));
+    constant("WemSoftComesFrom$Contact", static_cast<std::underlying_type_t<whiteout::models::wem::SoftComesFrom>>(whiteout::models::wem::SoftComesFrom::Contact));
+    constant("WemSoftComesFrom$Count", static_cast<std::underlying_type_t<whiteout::models::wem::SoftComesFrom>>(whiteout::models::wem::SoftComesFrom::Count));
+    constant("WemSoftPulse$None", static_cast<std::underlying_type_t<whiteout::models::wem::SoftPulse>>(whiteout::models::wem::SoftPulse::None));
+    constant("WemSoftPulse$Breathe", static_cast<std::underlying_type_t<whiteout::models::wem::SoftPulse>>(whiteout::models::wem::SoftPulse::Breathe));
+    constant("WemSoftPulse$Heartbeat", static_cast<std::underlying_type_t<whiteout::models::wem::SoftPulse>>(whiteout::models::wem::SoftPulse::Heartbeat));
+    constant("WemSoftPulse$Rate", static_cast<std::underlying_type_t<whiteout::models::wem::SoftPulse>>(whiteout::models::wem::SoftPulse::Rate));
+    constant("WemSoftPulse$Count", static_cast<std::underlying_type_t<whiteout::models::wem::SoftPulse>>(whiteout::models::wem::SoftPulse::Count));
+    constant("WemSoftBulgeShape$Round", static_cast<std::underlying_type_t<whiteout::models::wem::SoftBulgeShape>>(whiteout::models::wem::SoftBulgeShape::Round));
+    constant("WemSoftBulgeShape$Ring", static_cast<std::underlying_type_t<whiteout::models::wem::SoftBulgeShape>>(whiteout::models::wem::SoftBulgeShape::Ring));
+    constant("WemSoftBulgeShape$Count", static_cast<std::underlying_type_t<whiteout::models::wem::SoftBulgeShape>>(whiteout::models::wem::SoftBulgeShape::Count));
+    constant("WemSoftJigglePreset$Custom", static_cast<std::underlying_type_t<whiteout::models::wem::SoftJigglePreset>>(whiteout::models::wem::SoftJigglePreset::Custom));
+    constant("WemSoftJigglePreset$Jelly", static_cast<std::underlying_type_t<whiteout::models::wem::SoftJigglePreset>>(whiteout::models::wem::SoftJigglePreset::Jelly));
+    constant("WemSoftJigglePreset$Fat", static_cast<std::underlying_type_t<whiteout::models::wem::SoftJigglePreset>>(whiteout::models::wem::SoftJigglePreset::Fat));
+    constant("WemSoftJigglePreset$Muscle", static_cast<std::underlying_type_t<whiteout::models::wem::SoftJigglePreset>>(whiteout::models::wem::SoftJigglePreset::Muscle));
+    constant("WemSoftJigglePreset$Rubber", static_cast<std::underlying_type_t<whiteout::models::wem::SoftJigglePreset>>(whiteout::models::wem::SoftJigglePreset::Rubber));
+    constant("WemSoftJigglePreset$WaterBalloon", static_cast<std::underlying_type_t<whiteout::models::wem::SoftJigglePreset>>(whiteout::models::wem::SoftJigglePreset::WaterBalloon));
+    constant("WemSoftJigglePreset$Water", static_cast<std::underlying_type_t<whiteout::models::wem::SoftJigglePreset>>(whiteout::models::wem::SoftJigglePreset::Water));
+    constant("WemSoftJigglePreset$Slime", static_cast<std::underlying_type_t<whiteout::models::wem::SoftJigglePreset>>(whiteout::models::wem::SoftJigglePreset::Slime));
+    constant("WemSoftJigglePreset$Count", static_cast<std::underlying_type_t<whiteout::models::wem::SoftJigglePreset>>(whiteout::models::wem::SoftJigglePreset::Count));
+    constant("WemSoftWobblePattern$Jelly", static_cast<std::underlying_type_t<whiteout::models::wem::SoftWobblePattern>>(whiteout::models::wem::SoftWobblePattern::Jelly));
+    constant("WemSoftWobblePattern$Sway", static_cast<std::underlying_type_t<whiteout::models::wem::SoftWobblePattern>>(whiteout::models::wem::SoftWobblePattern::Sway));
+    constant("WemSoftWobblePattern$Roll", static_cast<std::underlying_type_t<whiteout::models::wem::SoftWobblePattern>>(whiteout::models::wem::SoftWobblePattern::Roll));
+    constant("WemSoftWobblePattern$Random", static_cast<std::underlying_type_t<whiteout::models::wem::SoftWobblePattern>>(whiteout::models::wem::SoftWobblePattern::Random));
+    constant("WemSoftWobblePattern$Count", static_cast<std::underlying_type_t<whiteout::models::wem::SoftWobblePattern>>(whiteout::models::wem::SoftWobblePattern::Count));
+    constant("WemSoftDripPreset$Custom", static_cast<std::underlying_type_t<whiteout::models::wem::SoftDripPreset>>(whiteout::models::wem::SoftDripPreset::Custom));
+    constant("WemSoftDripPreset$Wax", static_cast<std::underlying_type_t<whiteout::models::wem::SoftDripPreset>>(whiteout::models::wem::SoftDripPreset::Wax));
+    constant("WemSoftDripPreset$Slime", static_cast<std::underlying_type_t<whiteout::models::wem::SoftDripPreset>>(whiteout::models::wem::SoftDripPreset::Slime));
+    constant("WemSoftDripPreset$Blood", static_cast<std::underlying_type_t<whiteout::models::wem::SoftDripPreset>>(whiteout::models::wem::SoftDripPreset::Blood));
+    constant("WemSoftDripPreset$Paint", static_cast<std::underlying_type_t<whiteout::models::wem::SoftDripPreset>>(whiteout::models::wem::SoftDripPreset::Paint));
+    constant("WemSoftDripPreset$Chocolate", static_cast<std::underlying_type_t<whiteout::models::wem::SoftDripPreset>>(whiteout::models::wem::SoftDripPreset::Chocolate));
+    constant("WemSoftDripPreset$Honey", static_cast<std::underlying_type_t<whiteout::models::wem::SoftDripPreset>>(whiteout::models::wem::SoftDripPreset::Honey));
+    constant("WemSoftDripPreset$Water", static_cast<std::underlying_type_t<whiteout::models::wem::SoftDripPreset>>(whiteout::models::wem::SoftDripPreset::Water));
+    constant("WemSoftDripPreset$Count", static_cast<std::underlying_type_t<whiteout::models::wem::SoftDripPreset>>(whiteout::models::wem::SoftDripPreset::Count));
+    constant("WemSoftNeckLaw$Linear", static_cast<std::underlying_type_t<whiteout::models::wem::SoftNeckLaw>>(whiteout::models::wem::SoftNeckLaw::Linear));
+    constant("WemSoftNeckLaw$Snap", static_cast<std::underlying_type_t<whiteout::models::wem::SoftNeckLaw>>(whiteout::models::wem::SoftNeckLaw::Snap));
+    constant("WemSoftNeckLaw$Thread", static_cast<std::underlying_type_t<whiteout::models::wem::SoftNeckLaw>>(whiteout::models::wem::SoftNeckLaw::Thread));
+    constant("WemSoftNeckLaw$Sets", static_cast<std::underlying_type_t<whiteout::models::wem::SoftNeckLaw>>(whiteout::models::wem::SoftNeckLaw::Sets));
+    constant("WemSoftNeckLaw$Count", static_cast<std::underlying_type_t<whiteout::models::wem::SoftNeckLaw>>(whiteout::models::wem::SoftNeckLaw::Count));
+    constant("WemSoftSquashMode$Auto", static_cast<std::underlying_type_t<whiteout::models::wem::SoftSquashMode>>(whiteout::models::wem::SoftSquashMode::Auto));
+    constant("WemSoftSquashMode$Keyed", static_cast<std::underlying_type_t<whiteout::models::wem::SoftSquashMode>>(whiteout::models::wem::SoftSquashMode::Keyed));
+    constant("WemSoftSquashMode$Count", static_cast<std::underlying_type_t<whiteout::models::wem::SoftSquashMode>>(whiteout::models::wem::SoftSquashMode::Count));
+    constant("WemSoftAnchor$Bottom", static_cast<std::underlying_type_t<whiteout::models::wem::SoftAnchor>>(whiteout::models::wem::SoftAnchor::Bottom));
+    constant("WemSoftAnchor$Centre", static_cast<std::underlying_type_t<whiteout::models::wem::SoftAnchor>>(whiteout::models::wem::SoftAnchor::Centre));
+    constant("WemSoftAnchor$Pivot", static_cast<std::underlying_type_t<whiteout::models::wem::SoftAnchor>>(whiteout::models::wem::SoftAnchor::Pivot));
+    constant("WemSoftAnchor$Count", static_cast<std::underlying_type_t<whiteout::models::wem::SoftAnchor>>(whiteout::models::wem::SoftAnchor::Count));
+    constant("WemSoftMeltOrder$Top", static_cast<std::underlying_type_t<whiteout::models::wem::SoftMeltOrder>>(whiteout::models::wem::SoftMeltOrder::Top));
+    constant("WemSoftMeltOrder$Bottom", static_cast<std::underlying_type_t<whiteout::models::wem::SoftMeltOrder>>(whiteout::models::wem::SoftMeltOrder::Bottom));
+    constant("WemSoftMeltOrder$AllAtOnce", static_cast<std::underlying_type_t<whiteout::models::wem::SoftMeltOrder>>(whiteout::models::wem::SoftMeltOrder::AllAtOnce));
+    constant("WemSoftMeltOrder$Count", static_cast<std::underlying_type_t<whiteout::models::wem::SoftMeltOrder>>(whiteout::models::wem::SoftMeltOrder::Count));
+    constant("WemSoftRipplePlays$Once", static_cast<std::underlying_type_t<whiteout::models::wem::SoftRipplePlays>>(whiteout::models::wem::SoftRipplePlays::Once));
+    constant("WemSoftRipplePlays$Loops", static_cast<std::underlying_type_t<whiteout::models::wem::SoftRipplePlays>>(whiteout::models::wem::SoftRipplePlays::Loops));
+    constant("WemSoftRipplePlays$Count", static_cast<std::underlying_type_t<whiteout::models::wem::SoftRipplePlays>>(whiteout::models::wem::SoftRipplePlays::Count));
+    constant("WemSoftThrough$Skin", static_cast<std::underlying_type_t<whiteout::models::wem::SoftThrough>>(whiteout::models::wem::SoftThrough::Skin));
+    constant("WemSoftThrough$Body", static_cast<std::underlying_type_t<whiteout::models::wem::SoftThrough>>(whiteout::models::wem::SoftThrough::Body));
+    constant("WemSoftThrough$Count", static_cast<std::underlying_type_t<whiteout::models::wem::SoftThrough>>(whiteout::models::wem::SoftThrough::Count));
+    constant("WemPhysicsShapeKind$Box", static_cast<std::underlying_type_t<whiteout::models::wem::PhysicsShapeKind>>(whiteout::models::wem::PhysicsShapeKind::Box));
+    constant("WemPhysicsShapeKind$Sphere", static_cast<std::underlying_type_t<whiteout::models::wem::PhysicsShapeKind>>(whiteout::models::wem::PhysicsShapeKind::Sphere));
+    constant("WemPhysicsShapeKind$Capsule", static_cast<std::underlying_type_t<whiteout::models::wem::PhysicsShapeKind>>(whiteout::models::wem::PhysicsShapeKind::Capsule));
+    constant("WemPhysicsShapeKind$Cylinder", static_cast<std::underlying_type_t<whiteout::models::wem::PhysicsShapeKind>>(whiteout::models::wem::PhysicsShapeKind::Cylinder));
+    constant("WemPhysicsShapeKind$ConvexHull", static_cast<std::underlying_type_t<whiteout::models::wem::PhysicsShapeKind>>(whiteout::models::wem::PhysicsShapeKind::ConvexHull));
+    constant("WemPhysicsShapeKind$TriangleMesh", static_cast<std::underlying_type_t<whiteout::models::wem::PhysicsShapeKind>>(whiteout::models::wem::PhysicsShapeKind::TriangleMesh));
+    constant("WemPhysicsShapeKind$Count", static_cast<std::underlying_type_t<whiteout::models::wem::PhysicsShapeKind>>(whiteout::models::wem::PhysicsShapeKind::Count));
+    constant("WemBodyMotion$Dynamic", static_cast<std::underlying_type_t<whiteout::models::wem::BodyMotion>>(whiteout::models::wem::BodyMotion::Dynamic));
+    constant("WemBodyMotion$Kinematic", static_cast<std::underlying_type_t<whiteout::models::wem::BodyMotion>>(whiteout::models::wem::BodyMotion::Kinematic));
+    constant("WemBodyMotion$Static", static_cast<std::underlying_type_t<whiteout::models::wem::BodyMotion>>(whiteout::models::wem::BodyMotion::Static));
+    constant("WemBodyMotion$Count", static_cast<std::underlying_type_t<whiteout::models::wem::BodyMotion>>(whiteout::models::wem::BodyMotion::Count));
+    constant("WemJointKind$Spherical", static_cast<std::underlying_type_t<whiteout::models::wem::JointKind>>(whiteout::models::wem::JointKind::Spherical));
+    constant("WemJointKind$Revolute", static_cast<std::underlying_type_t<whiteout::models::wem::JointKind>>(whiteout::models::wem::JointKind::Revolute));
+    constant("WemJointKind$ConeTwist", static_cast<std::underlying_type_t<whiteout::models::wem::JointKind>>(whiteout::models::wem::JointKind::ConeTwist));
+    constant("WemJointKind$Weld", static_cast<std::underlying_type_t<whiteout::models::wem::JointKind>>(whiteout::models::wem::JointKind::Weld));
+    constant("WemJointKind$Prismatic", static_cast<std::underlying_type_t<whiteout::models::wem::JointKind>>(whiteout::models::wem::JointKind::Prismatic));
+    constant("WemJointKind$Distance", static_cast<std::underlying_type_t<whiteout::models::wem::JointKind>>(whiteout::models::wem::JointKind::Distance));
+    constant("WemJointKind$Count", static_cast<std::underlying_type_t<whiteout::models::wem::JointKind>>(whiteout::models::wem::JointKind::Count));
+    constant("WemJointFriction$None", static_cast<std::underlying_type_t<whiteout::models::wem::JointFriction>>(whiteout::models::wem::JointFriction::None));
+    constant("WemJointFriction$Torque", static_cast<std::underlying_type_t<whiteout::models::wem::JointFriction>>(whiteout::models::wem::JointFriction::Torque));
+    constant("WemJointFriction$GravityHold", static_cast<std::underlying_type_t<whiteout::models::wem::JointFriction>>(whiteout::models::wem::JointFriction::GravityHold));
+    constant("WemJointFriction$Count", static_cast<std::underlying_type_t<whiteout::models::wem::JointFriction>>(whiteout::models::wem::JointFriction::Count));
+    constant("WemJointMotorMode$Off", static_cast<std::underlying_type_t<whiteout::models::wem::JointMotorMode>>(whiteout::models::wem::JointMotorMode::Off));
+    constant("WemJointMotorMode$Position", static_cast<std::underlying_type_t<whiteout::models::wem::JointMotorMode>>(whiteout::models::wem::JointMotorMode::Position));
+    constant("WemJointMotorMode$Velocity", static_cast<std::underlying_type_t<whiteout::models::wem::JointMotorMode>>(whiteout::models::wem::JointMotorMode::Velocity));
+    constant("WemJointMotorMode$Count", static_cast<std::underlying_type_t<whiteout::models::wem::JointMotorMode>>(whiteout::models::wem::JointMotorMode::Count));
+    constant("WemClothColliderKind$Capsule", static_cast<std::underlying_type_t<whiteout::models::wem::ClothColliderKind>>(whiteout::models::wem::ClothColliderKind::Capsule));
+    constant("WemClothColliderKind$Plane", static_cast<std::underlying_type_t<whiteout::models::wem::ClothColliderKind>>(whiteout::models::wem::ClothColliderKind::Plane));
+    constant("WemClothColliderKind$Count", static_cast<std::underlying_type_t<whiteout::models::wem::ClothColliderKind>>(whiteout::models::wem::ClothColliderKind::Count));
+    constant("WemClothCageKind$Auto", static_cast<std::underlying_type_t<whiteout::models::wem::ClothCageKind>>(whiteout::models::wem::ClothCageKind::Auto));
+    constant("WemClothCageKind$AsModelled", static_cast<std::underlying_type_t<whiteout::models::wem::ClothCageKind>>(whiteout::models::wem::ClothCageKind::AsModelled));
+    constant("WemClothCageKind$Grid", static_cast<std::underlying_type_t<whiteout::models::wem::ClothCageKind>>(whiteout::models::wem::ClothCageKind::Grid));
+    constant("WemClothCageKind$Strip", static_cast<std::underlying_type_t<whiteout::models::wem::ClothCageKind>>(whiteout::models::wem::ClothCageKind::Strip));
+    constant("WemClothCageKind$Reduced", static_cast<std::underlying_type_t<whiteout::models::wem::ClothCageKind>>(whiteout::models::wem::ClothCageKind::Reduced));
+    constant("WemClothCageKind$FromFaces", static_cast<std::underlying_type_t<whiteout::models::wem::ClothCageKind>>(whiteout::models::wem::ClothCageKind::FromFaces));
+    constant("WemClothCageKind$Count", static_cast<std::underlying_type_t<whiteout::models::wem::ClothCageKind>>(whiteout::models::wem::ClothCageKind::Count));
+    constant("WemClothBakeInto$Bones", static_cast<std::underlying_type_t<whiteout::models::wem::ClothBakeInto>>(whiteout::models::wem::ClothBakeInto::Bones));
+    constant("WemClothBakeInto$FullDetail", static_cast<std::underlying_type_t<whiteout::models::wem::ClothBakeInto>>(whiteout::models::wem::ClothBakeInto::FullDetail));
+    constant("WemClothBakeInto$Count", static_cast<std::underlying_type_t<whiteout::models::wem::ClothBakeInto>>(whiteout::models::wem::ClothBakeInto::Count));
+    constant("WemClothDetail$Low", static_cast<std::underlying_type_t<whiteout::models::wem::ClothDetail>>(whiteout::models::wem::ClothDetail::Low));
+    constant("WemClothDetail$Medium", static_cast<std::underlying_type_t<whiteout::models::wem::ClothDetail>>(whiteout::models::wem::ClothDetail::Medium));
+    constant("WemClothDetail$High", static_cast<std::underlying_type_t<whiteout::models::wem::ClothDetail>>(whiteout::models::wem::ClothDetail::High));
+    constant("WemClothDetail$Ultra", static_cast<std::underlying_type_t<whiteout::models::wem::ClothDetail>>(whiteout::models::wem::ClothDetail::Ultra));
+    constant("WemClothDetail$Full", static_cast<std::underlying_type_t<whiteout::models::wem::ClothDetail>>(whiteout::models::wem::ClothDetail::Full));
+    constant("WemRigStart$Animated", static_cast<std::underlying_type_t<whiteout::models::wem::RigStart>>(whiteout::models::wem::RigStart::Animated));
+    constant("WemRigStart$OnDeath", static_cast<std::underlying_type_t<whiteout::models::wem::RigStart>>(whiteout::models::wem::RigStart::OnDeath));
+    constant("WemRigStart$Always", static_cast<std::underlying_type_t<whiteout::models::wem::RigStart>>(whiteout::models::wem::RigStart::Always));
+    constant("WemRigStart$Never", static_cast<std::underlying_type_t<whiteout::models::wem::RigStart>>(whiteout::models::wem::RigStart::Never));
+    constant("WemRigStart$Count", static_cast<std::underlying_type_t<whiteout::models::wem::RigStart>>(whiteout::models::wem::RigStart::Count));
+    constant("WemWowPhysicsKind$WornItem", static_cast<std::underlying_type_t<whiteout::models::wem::WowPhysicsKind>>(whiteout::models::wem::WowPhysicsKind::WornItem));
+    constant("WemWowPhysicsKind$Vegetation", static_cast<std::underlying_type_t<whiteout::models::wem::WowPhysicsKind>>(whiteout::models::wem::WowPhysicsKind::Vegetation));
+    constant("WemWowPhysicsKind$Ragdoll", static_cast<std::underlying_type_t<whiteout::models::wem::WowPhysicsKind>>(whiteout::models::wem::WowPhysicsKind::Ragdoll));
+    constant("WemWowPhysicsKind$PrivateWorld", static_cast<std::underlying_type_t<whiteout::models::wem::WowPhysicsKind>>(whiteout::models::wem::WowPhysicsKind::PrivateWorld));
+    constant("WemWowPhysicsKind$Count", static_cast<std::underlying_type_t<whiteout::models::wem::WowPhysicsKind>>(whiteout::models::wem::WowPhysicsKind::Count));
+    constant("WemValidateLevel$Structural", static_cast<std::underlying_type_t<whiteout::models::wem::ValidateLevel>>(whiteout::models::wem::ValidateLevel::Structural));
+    constant("WemValidateLevel$Manifold", static_cast<std::underlying_type_t<whiteout::models::wem::ValidateLevel>>(whiteout::models::wem::ValidateLevel::Manifold));
+    constant("WemValidateLevel$Profile", static_cast<std::underlying_type_t<whiteout::models::wem::ValidateLevel>>(whiteout::models::wem::ValidateLevel::Profile));
     // ── Classes ──────────────────────────────────────────────────────────
     class_<whiteout::models::wem::PhysicsCaps>("WemPhysicsCaps")
         .constructor<>()
@@ -1118,10 +1027,87 @@ EMSCRIPTEN_BINDINGS(wem) {
 
     class_<whiteout::models::wem::Diagnostics>("WemDiagnostics")
         .constructor<>()
-        .function("add", &whiteout::models::wem::Diagnostics::add)
-        .function("info", &whiteout::models::wem::Diagnostics::info)
-        .function("warn", &whiteout::models::wem::Diagnostics::warn)
-        .function("error", &whiteout::models::wem::Diagnostics::error)
+        .function("__add",
+                  optional_override([](
+                      whiteout::models::wem::Diagnostics& self,
+                      whiteout::models::wem::Severity severity,
+                      whiteout::models::wem::DiagCode code,
+                      std::string message,
+                      const emscripten::val& __d_3,
+                      const emscripten::val& __d_4) {
+                      if (__d_3.isUndefined()) {
+                          self.add(severity, code, message);
+                          return;
+                      }
+                      auto where = __d_3.as<whiteout::models::wem::ElementRef>();
+                      if (__d_4.isUndefined()) {
+                          self.add(severity, code, message, where);
+                          return;
+                      }
+                      auto profile = __d_4.as<whiteout::models::wem::ProfileId>();
+                      self.add(severity, code, message, where, profile);
+                      return;
+                  }))
+        .function("__info",
+                  optional_override([](
+                      whiteout::models::wem::Diagnostics& self,
+                      whiteout::models::wem::DiagCode code,
+                      std::string message,
+                      const emscripten::val& __d_2,
+                      const emscripten::val& __d_3) {
+                      if (__d_2.isUndefined()) {
+                          self.info(code, message);
+                          return;
+                      }
+                      auto where = __d_2.as<whiteout::models::wem::ElementRef>();
+                      if (__d_3.isUndefined()) {
+                          self.info(code, message, where);
+                          return;
+                      }
+                      auto profile = __d_3.as<whiteout::models::wem::ProfileId>();
+                      self.info(code, message, where, profile);
+                      return;
+                  }))
+        .function("__warn",
+                  optional_override([](
+                      whiteout::models::wem::Diagnostics& self,
+                      whiteout::models::wem::DiagCode code,
+                      std::string message,
+                      const emscripten::val& __d_2,
+                      const emscripten::val& __d_3) {
+                      if (__d_2.isUndefined()) {
+                          self.warn(code, message);
+                          return;
+                      }
+                      auto where = __d_2.as<whiteout::models::wem::ElementRef>();
+                      if (__d_3.isUndefined()) {
+                          self.warn(code, message, where);
+                          return;
+                      }
+                      auto profile = __d_3.as<whiteout::models::wem::ProfileId>();
+                      self.warn(code, message, where, profile);
+                      return;
+                  }))
+        .function("__error",
+                  optional_override([](
+                      whiteout::models::wem::Diagnostics& self,
+                      whiteout::models::wem::DiagCode code,
+                      std::string message,
+                      const emscripten::val& __d_2,
+                      const emscripten::val& __d_3) {
+                      if (__d_2.isUndefined()) {
+                          self.error(code, message);
+                          return;
+                      }
+                      auto where = __d_2.as<whiteout::models::wem::ElementRef>();
+                      if (__d_3.isUndefined()) {
+                          self.error(code, message, where);
+                          return;
+                      }
+                      auto profile = __d_3.as<whiteout::models::wem::ProfileId>();
+                      self.error(code, message, where, profile);
+                      return;
+                  }))
         .function("append", &whiteout::models::wem::Diagnostics::append)
         .function("hasErrors", &whiteout::models::wem::Diagnostics::hasErrors)
         .function("empty", &whiteout::models::wem::Diagnostics::empty)
@@ -1154,7 +1140,17 @@ EMSCRIPTEN_BINDINGS(wem) {
         .constructor<>()
         .function("set", &whiteout::models::wem::NativeBag::set)
         .function("setText", &whiteout::models::wem::NativeBag::setText)
-        .function("value", &whiteout::models::wem::NativeBag::value)
+        .function("__value",
+                  optional_override([](
+                      whiteout::models::wem::NativeBag& self,
+                      const std::string& name,
+                      const emscripten::val& __d_1) {
+                      if (__d_1.isUndefined()) {
+                          return self.value(name);
+                      }
+                      auto fallback = __d_1.as<whiteout::i64>();
+                      return self.value(name, fallback);
+                  }))
         .function("text", &whiteout::models::wem::NativeBag::text)
         .function("empty", &whiteout::models::wem::NativeBag::empty)
     ;
@@ -1311,7 +1307,17 @@ EMSCRIPTEN_BINDINGS(wem) {
         .function("size", &whiteout::models::wem::LookTable::size)
         .function("empty", &whiteout::models::wem::LookTable::empty)
         .function("find", &whiteout::models::wem::LookTable::find)
-        .function("add", &whiteout::models::wem::LookTable::add)
+        .function("__add",
+                  optional_override([](
+                      whiteout::models::wem::LookTable& self,
+                      const std::string& name,
+                      const emscripten::val& __d_1) {
+                      if (__d_1.isUndefined()) {
+                          return self.add(name);
+                      }
+                      auto weight = __d_1.as<whiteout::i32>();
+                      return self.add(name, weight);
+                  }))
         .class_function("Single", &whiteout::models::wem::LookTable::Single)
     ;
 
@@ -1368,9 +1374,19 @@ EMSCRIPTEN_BINDINGS(wem) {
                       auto __vec_0 = emscripten::convertJSArrayToNumberVector<whiteout::u32>(__js_arr_0);
                       std::span<const whiteout::u32> remap(__vec_0.data(), __vec_0.size());
                       self.remapVertices(remap, newCount);
+                      return;
                   }))
         .function("normalize", &whiteout::models::wem::geom::SkinBinding::normalize)
-        .function("isNormalized", &whiteout::models::wem::geom::SkinBinding::isNormalized)
+        .function("__isNormalized",
+                  optional_override([](
+                      whiteout::models::wem::geom::SkinBinding& self,
+                      const emscripten::val& __d_0) {
+                      if (__d_0.isUndefined()) {
+                          return self.isNormalized();
+                      }
+                      auto tolerance = __d_0.as<whiteout::f32>();
+                      return self.isNormalized(tolerance);
+                  }))
         .function("sortByWeight", &whiteout::models::wem::geom::SkinBinding::sortByWeight)
     ;
 
@@ -2059,6 +2075,7 @@ EMSCRIPTEN_BINDINGS(wem) {
         .property("name", &whiteout::models::wem::ClipEvent::name)
         .property("value", &whiteout::models::wem::ClipEvent::value)
         .property("option", &whiteout::models::wem::ClipEvent::option)
+        .property("transform", &whiteout::models::wem::ClipEvent::transform)
         .property("extra", &whiteout::models::wem::ClipEvent::extra)
         .property("unknown", &whiteout::models::wem::ClipEvent::unknown)
         .property("rtt", &whiteout::models::wem::ClipEvent::rtt)
@@ -2764,20 +2781,28 @@ EMSCRIPTEN_BINDINGS(wem) {
 
     class_<whiteout::models::wem::Parser>("WemParser")
         .constructor<>()
-        .function("parse",
+        .function("__parse",
                   optional_override([](
                       whiteout::models::wem::Parser& self,
                       const std::string& filePath,
-                      const whiteout::models::wem::ReadOptions& options) {
+                      const emscripten::val& __d_1) {
+                      if (__d_1.isUndefined()) {
+                          return whiteout::wasm::to_optional_ptr<whiteout::models::wem::Document>(self.parse(filePath));
+                      }
+                      auto options = __d_1.as<whiteout::models::wem::ReadOptions>();
                       return whiteout::wasm::to_optional_ptr<whiteout::models::wem::Document>(self.parse(filePath, options));
                   }), allow_raw_pointers())
-        .function("parse_bytes_options",
+        .function("__parse_bytes_options",
                   optional_override([](
                       whiteout::models::wem::Parser& self,
                       const emscripten::val& __js_arr_0,
-                      const whiteout::models::wem::ReadOptions& options) {
-                      auto __vec_0 = emscripten::convertJSArrayToNumberVector<whiteout::u8>(__js_arr_0);
+                      const emscripten::val& __d_1) {
+                      auto __vec_0 = whiteout::wasm::bytes_from_js(__js_arr_0);
                       std::span<const whiteout::u8> bytes(__vec_0.data(), __vec_0.size());
+                      if (__d_1.isUndefined()) {
+                          return whiteout::wasm::to_optional_ptr<whiteout::models::wem::Document>(self.parse(bytes));
+                      }
+                      auto options = __d_1.as<whiteout::models::wem::ReadOptions>();
                       return whiteout::wasm::to_optional_ptr<whiteout::models::wem::Document>(self.parse(bytes, options));
                   }), allow_raw_pointers())
         .function("unknownChunks", &whiteout::models::wem::Parser::unknownChunks)
@@ -2790,8 +2815,8 @@ EMSCRIPTEN_BINDINGS(wem) {
 
     class_<whiteout::models::wem::Writer>("WemWriter")
         .constructor<>()
-        .function("write", select_overload<bool(const std::string &, const whiteout::models::wem::Document &)>(&whiteout::models::wem::Writer::write))
-        .function("write_document",
+        .function("__write", select_overload<bool(const std::string &, const whiteout::models::wem::Document &)>(&whiteout::models::wem::Writer::write))
+        .function("__write_document",
                   optional_override([](
                       whiteout::models::wem::Writer& self,
                       const whiteout::models::wem::Document& document) {

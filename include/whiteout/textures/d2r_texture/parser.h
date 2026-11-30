@@ -39,6 +39,7 @@ public:
     std::optional<Texture> parse(const std::string& filePath) override;
 
     /// Parse a `.texture` byte buffer.
+    /// @bind fails=empty
     std::optional<Texture> parse(std::span<const u8> buffer) override;
 
     /// Parse a `.texture` byte buffer and extract metadata.

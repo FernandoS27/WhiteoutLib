@@ -11,6 +11,7 @@ namespace m2 {
 
 /// @brief The MD20 header's `globalFlags`, named for what WoW 12.1 does with
 ///        each bit (`M2_FLAGS_RE.md`).
+/// @bind flags
 enum class GlobalFlag : u32 {
     None = 0,
     /// Ground alignment, read as the 2-bit value `flags & 3`: 1 pitches the
@@ -122,6 +123,7 @@ struct GlobalSequence {
     u32 timestamp = 0;
 };
 
+/// @bind flags
 enum class SequenceFlag : u32 {
     None = 0,
     Unk_0x1 = 0x00000001,
@@ -211,6 +213,7 @@ struct Bone {
 ///
 /// The client ORs the file word with a runtime word, so the bits marked
 /// runtime below are never meant to come from a file.
+/// @bind flags
 enum class BoneFlag : u32 {
     None = 0,
     IgnoreParentTranslate = 0x001,
@@ -297,6 +300,7 @@ struct Texture {
     std::string filename;
 };
 
+/// @bind flags
 enum class MaterialFlag : u16 {
     None = 0,
     Unlit = 0x01,
@@ -446,6 +450,7 @@ enum class ParticleBlending : u8 {
     AdditiveAlphaTest = 4,
 };
 
+/// @bind flags
 enum class ParticleFlag : u32 {
     None = 0,
     Unlit = 0x1,          // Sets the material unlit bit; particles are lit by default

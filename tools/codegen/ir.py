@@ -35,6 +35,28 @@ class TypeRef:
     kind: TypeKind = TypeKind.UNKNOWN
     element: Optional['TypeRef'] = None   # for VECTOR / NESTED_VEC / ARRAY / TRACK
     array_size: Optional[int] = None      # for ARRAY
+    # How the declaration holds it, from clang's type object: 'value',
+    # 'reference', 'pointer', 'span' or 'function' (std::function). Separate
+    # from `kind`, which emitters already branch on.
+    form: str = 'value'
+    # The bound class or enum this names (its `cpp_namespace::cpp_qualifier`),
+    # for NESTED and ENUM, or a span/pointer/reference to one. '' otherwise.
+    target: str = ''
+    # A one-integer scalar type that reads as a float (`f16`, `unorm16`,
+    # `fixed_point<i8, 5>`): `cpp_text` is then `f32`, and this is the C++
+    # spelling, which has `to_float()` and `from_float()`. A float round-trips
+    # all of them exactly.
+    wrapper: str = ''
+
+
+@dataclass
+class Doc:
+    """A doc comment, split once: the prose, `@param`, `@return` and the
+    notes (`@note`, `@warning`)."""
+    summary: str = ''
+    params: dict[str, str] = field(default_factory=dict)
+    returns: str = ''
+    notes: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -44,6 +66,7 @@ class BindField:
     type: TypeRef
     array_with_view: bool = False   # vector<u8>: also emit *View() helper
     doc: str = ''            # extracted from C++ /// comment
+    doc_info: Doc = field(default_factory=Doc)
     # Byte offset of this field within its containing struct, computed
     # by libclang. `None` when libclang couldn't determine it (templated
     # type, anonymous bitfield, etc.). Backends use this to read/write
@@ -55,6 +78,9 @@ class BindField:
     # the `@bind` dict because a field can be perfectly bindable and still be
     # wrong to mirror into a WEM native block (animation tracks are both).
     wem: dict = field(default_factory=dict)
+    # (getter, setter) for a value the class keeps private behind methods
+    # (ModuleConfig.properties); empty for a real member.
+    accessors: tuple = ()
 
 
 @dataclass
@@ -82,6 +108,13 @@ class BindMethodParam:
     # marshal numpy arrays / typed-arrays directly into the C++ span.
     # None when the param is not a span-of-primitive.
     span_scalar: Optional[tuple[str, str]] = None
+    # What the parameter is for, decided once (P2.2): 'value', 'bytes' (a
+    # span or vector of u8), 'span' (of another scalar), 'out_value' (a `T*`
+    # the call writes), 'out_error' (a `std::string*` the call fills on
+    # failure), 'callback' (std::function), 'interface' (a
+    # `whiteout::interfaces::X*`), 'retained' (kept past the call, from
+    # `@bind retains=`).
+    role: str = 'value'
 
 
 @dataclass
@@ -135,6 +168,21 @@ class BindMethod:
     # param, treat the named struct as the synchronous return type).
     annotations: dict = field(default_factory=dict)
     doc: str = ''
+    doc_info: Doc = field(default_factory=Doc)
+    # The C++ name all overloads share; `name` carries the C-symbol suffix.
+    overload_group: str = ''
+    # The exported C function, set by the C function model (cabi.py).
+    c_symbol: str = ''
+    # How it reports failure (`@bind fails=`, P3.3) and which parameter it
+    # keeps (`@bind retains=`, P3.4). '' until those land.
+    fails: str = ''
+    retains: str = ''
+    # A failing method with a sibling overload that also fills a
+    # `std::string* error`: where that pointer goes in this method's argument
+    # list, so a binding can call the sibling and keep the reason. -1: none.
+    error_param: int = -1
+    # `path:line` of the C++ declaration, for messages.
+    location: str = ''
 
 
 @dataclass
@@ -155,6 +203,7 @@ class BindEnum:
     values: list[BindEnumValue] = field(default_factory=list)
     cpp_namespace: str = ''  # full namespace, e.g. "whiteout::textures::blp"
     doc: str = ''
+    doc_info: Doc = field(default_factory=Doc)
     # Optional Java package override (mirrors BindClass.java_package).
     # Set via `@bind java_package=foo.bar` on the enum declaration.
     java_package: str = ''
@@ -164,12 +213,18 @@ class BindEnum:
     # would truncate it.
     underlying: str = 'int'
     wem: dict = field(default_factory=dict)
+    # A word of independent bits (`@bind flags`, P3.1) and whether a value
+    # it does not name is kept (`@bind closed` makes it False, P3.2).
+    is_flags: bool = False
+    is_open: bool = True
 
 
 @dataclass
 class BindConstructor:
     """Public constructor signature; all params come through unmodified."""
     params: list[BindMethodParam] = field(default_factory=list)
+    # The parameter the object keeps past construction (`@bind retains=`).
+    retains: str = ''
 
 
 @dataclass
@@ -188,6 +243,7 @@ class BindClass:
     constructors: list[BindConstructor] = field(default_factory=list)
     cpp_namespace: str = ''  # full namespace, e.g. "whiteout::textures::blp"
     doc: str = ''
+    doc_info: Doc = field(default_factory=Doc)
     # Optional base class — fully-qualified C++ name. When present, the
     # backends emit the inheritance relationship: `py::class_<C, Base>(...)`
     # in pybind11; `.base<Base>()` in Embind. The Base type must already be
@@ -250,6 +306,13 @@ class BindClass:
     # here as (name, cpp_type, wem_directives, doc, position) so `wem-native`
     # can refuse — or, with `@wem as=`, put the field back in its original slot.
     unbindable_fields: list = field(default_factory=list)
+    # Methods the parser could not model, as (name, reason): a pointer
+    # parameter or return, a vector of arrays, an unbound parameter type.
+    dropped_methods: list = field(default_factory=list)
+    # What it is, decided once: 'data' (fields, passed by value in the
+    # redesign), 'service' (does work, stays a handle), 'interface' (the host
+    # language implements it), 'record' (a small POD returned in bulk).
+    kind: str = 'data'
 
 
 @dataclass
@@ -310,6 +373,61 @@ class BindModule:
     skip_class_js_names: list[str] = field(default_factory=list)
     pyi_class_extras: dict = field(default_factory=dict)
     pyi_root_imports: list[str] = field(default_factory=list)
+    # libclang errors met while parsing, as (in a header of this repo, text).
+    clang_errors: list[tuple[bool, str]] = field(default_factory=list)
+    # Members an emitter left out, as (backend, 'field' or 'method',
+    # Class.member, reason); see support.py.
+    skipped: list[tuple[str, str, str, str]] = field(default_factory=list)
+
+
+# ── JSON ────────────────────────────────────────────────────────────────────
+# The IR round-trips through JSON, so a test can run an emitter without
+# libclang and a change to the parser shows as a diff of the IR.
+
+def to_json(module: BindModule) -> str:
+    import dataclasses
+    import json
+
+    def enc(o):
+        if isinstance(o, Enum):
+            return o.value
+        if dataclasses.is_dataclass(o):
+            return {f.name: enc(getattr(o, f.name)) for f in dataclasses.fields(o)}
+        if isinstance(o, (list, tuple)):
+            return [enc(x) for x in o]
+        if isinstance(o, dict):
+            return {str(k): enc(v) for k, v in o.items()}
+        return o
+    return json.dumps(enc(module), indent=1, ensure_ascii=False) + '\n'
+
+
+def from_json(text: str) -> BindModule:
+    import dataclasses
+    import json
+    import typing
+
+    def dec(tp, v):
+        if v is None:
+            return None
+        origin = typing.get_origin(tp)
+        args = typing.get_args(tp)
+        if origin is typing.Union:   # Optional[X]
+            inner = [a for a in args if a is not type(None)]
+            return dec(inner[0], v) if inner else v
+        if isinstance(tp, type) and issubclass(tp, Enum):
+            return tp(v)
+        if dataclasses.is_dataclass(tp):
+            hints = typing.get_type_hints(tp)
+            return tp(**{f.name: dec(hints[f.name], v[f.name])
+                         for f in dataclasses.fields(tp) if f.name in v})
+        if origin is list:
+            return [dec(args[0], x) if args else x for x in v]
+        if origin is tuple:
+            return tuple(v)
+        if origin is dict:
+            return {k: dec(args[1], x) if args else x for k, x in v.items()}
+        return v
+    return dec(BindModule, json.loads(text))
 
 
 @dataclass
@@ -351,6 +469,26 @@ class ModuleConfig:
     # `--backend wem-native` configuration; None on modules that mirror
     # nothing. See WemNative below.
     wem_native: Optional['WemNative'] = None
+    # Every enum of the module is closed (only its named values occur), as
+    # if each carried `@bind closed`: for an API whose enums are settings
+    # and states, not values read from files.
+    closed_enums: bool = False
+    # Private values a value must carry, read and written through methods:
+    # (name, C++ type, getter, setter). Each class that declares both methods
+    # gets a field of that name (BindField.accessors); without it a value
+    # copied out and back loses them (M3's per-struct format version).
+    properties: list = field(default_factory=list)
+    # Data class -> a no-argument method a by-value converter calls once it
+    # has set the fields (m3::VertexBuffer rebuilds its layout: `initialize`).
+    unpack_hooks: dict = field(default_factory=dict)
+    # JS and Python take this module's data classes by value
+    # (emit_wasm_data.py, emit_py_data.py); off for WEM, whose classes stay
+    # handles (redesign plan Q2).
+    by_value: bool = True
+    # For the per-format round-trip tests: a C++ expression parsing and
+    # rewriting the bytes `b` (a `std::span<const whiteout::u8>`) entirely in
+    # C++, giving `std::vector<whiteout::u8>`; '' when the module has none.
+    native_roundtrip: str = ''
 
 
 @dataclass
@@ -387,3 +525,6 @@ class WemNative:
     # is a discriminator: `m3::MaterialType` says which body a block holds, and
     # the thing that holds it is the authored wrapper, not a mirrored struct.
     extra_enums: list[str] = field(default_factory=list)
+    # Hand-written headers the generated one includes, for what belongs beside
+    # the mirror but is not generated from a parser header (native key names).
+    includes: list[str] = field(default_factory=list)

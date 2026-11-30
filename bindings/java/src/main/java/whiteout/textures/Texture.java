@@ -56,9 +56,18 @@ public final class Texture implements AutoCloseable {
         this.owned = true;
     }
 
+    private boolean closed;
+
+    /** The native object; {@link IllegalStateException} once closed. */
+    MemorySegment live() {
+        if (closed) throw new IllegalStateException(getClass().getSimpleName() + " is closed");
+        return handle;
+    }
+
     @Override
-    public void close() {
-        if (!owned) return;
+    public synchronized void close() {
+        if (!owned || closed) return;
+        closed = true;
         if (handle != null && !handle.equals(MemorySegment.NULL)) {
             NativeCommon.invokeNative(Native.whiteout_textures_Texture_delete, handle);
         }
@@ -72,14 +81,15 @@ public final class Texture implements AutoCloseable {
      * @param new_fmt Target pixel format.
      */
     public void format(PixelFormat new_fmt) {
-        NativeCommon.invokeNative(Native.whiteout_textures_Texture_format, handle, new_fmt.value);
+        NativeCommon.invokeNative(Native.whiteout_textures_Texture_format, live(), new_fmt.value);
     }
 
     /**
+     * 
      * @return The pixel format of the stored data.
      */
     public PixelFormat format() {
-        return PixelFormat.fromInt((int) NativeCommon.invokeNative(Native.whiteout_textures_Texture_format_overload2, handle));
+        return PixelFormat.fromInt((int) NativeCommon.invokeNative(Native.whiteout_textures_Texture_format_overload2, live()));
     }
 
     /**
@@ -87,9 +97,9 @@ public final class Texture implements AutoCloseable {
      * 
      * Conversion path: - Same format → plain copy. - BCn → decoded to native format (R8 for BC4, RG8 for BC5, RGBA32F for BC6H, RGBA8 for others), then recurse. - Uncompressed → uncompressed → per-pixel conversion. - Uncompressed → BCn → encode via the appropriate codec.
      * 
-     * @param new_fmt Target pixel format. @param pool Optional WorkerPool for parallel BCn encode/decode work. Ignored for purely uncompressed-to-uncompressed conversions. @return A new Texture with the converted data.
-     *
-     * @param pool WorkerPool input.
+     * @param new_fmt Target pixel format.
+     * @param pool Optional WorkerPool for parallel BCn encode/decode work. Ignored for purely uncompressed-to-uncompressed conversions.
+     * @return A new Texture with the converted data.
      */
     public Texture copyAsFormat(PixelFormat new_fmt, whiteout.interfaces.WorkerPool pool) {
         long __pool_h = pool == null ? 0L
@@ -97,11 +107,20 @@ public final class Texture implements AutoCloseable {
         MemorySegment __pool_seg = __pool_h == 0L
         ? MemorySegment.NULL : MemorySegment.ofAddress(__pool_h);
         try {
-        MemorySegment __h = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_textures_Texture_copyAsFormat, handle, new_fmt.value, __pool_seg);
+        MemorySegment __h = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_textures_Texture_copyAsFormat, live(), new_fmt.value, __pool_seg);
         return new Texture(__h, true);
         } finally {
         java.lang.ref.Reference.reachabilityFence(pool);
         }
+    }
+
+    /**
+     * {@code Texture::swapChannels}; throws
+     * {@link whiteout.common.WhiteoutException} when it fails.
+     */
+    public void swapChannels(Channel a, Channel b) {
+        var __result = swapChannels__raw(a, b);
+        if (!__result) throw whiteout.common.WhiteoutException.failure(whiteout.common.WhiteoutException.Kind.OTHER, "Texture.swapChannels", null, null);
     }
 
     /**
@@ -111,33 +130,52 @@ public final class Texture implements AutoCloseable {
      * 
      * Failure conditions (returns false): - The texture uses a BCn block-compressed format. - Either channel is not present in the current pixel format (e.g. Channel::B on an RG8 texture).
      * 
-     * @param a First channel to swap. @param b Second channel to swap. @return true on success (including when @p a == @p b, which is a no-op), false when the operation is not valid for this texture.
-     *
-     * @param b Channel input.
+     * @param a First channel to swap.
+     * @param b Second channel to swap.
+     * @return true on success (including when {@code a} == {@code b}, which is a no-op), false when the operation is not valid for this texture.
      */
-    public boolean swapChannels(Channel a, Channel b) {
-        return ((int) NativeCommon.invokeNative(Native.whiteout_textures_Texture_swapChannels, handle, a.value, b.value)) != 0;
+    private boolean swapChannels__raw(Channel a, Channel b) {
+        return ((int) NativeCommon.invokeNative(Native.whiteout_textures_Texture_swapChannels, live(), a.value, b.value)) != 0;
+    }
+
+    /**
+     * {@code Texture::invertChannel}; throws
+     * {@link whiteout.common.WhiteoutException} when it fails.
+     */
+    public void invertChannel(Channel ch) {
+        var __result = invertChannel__raw(ch);
+        if (!__result) throw whiteout.common.WhiteoutException.failure(whiteout.common.WhiteoutException.Kind.OTHER, "Texture.invertChannel", null, null);
     }
 
     /**
      * Invert a single channel in-place across all mip levels and array layers.
      * 
-     * Each sample value @c v is replaced with @c max_value - v, where @c max_value is the maximum representable value for the channel's underlying type (255 for u8, 65535 for u16, 1.0 for f32).
+     * Each sample value {@code v} is replaced with {@code max_value} - v, where {@code max_value} is the maximum representable value for the channel's underlying type (255 for u8, 65535 for u16, 1.0 for f32).
      * 
      * Operates directly on the stored pixel data without any intermediate copy. Supports all uncompressed PixelFormats (R*, RG*, RGBA*).
      * 
      * Failure conditions (returns false): - The texture uses a BCn block-compressed format. - The requested channel is not present in the current pixel format (e.g. Channel::B on an RG8 texture).
      * 
-     * @param ch Channel to invert. @return true on success, false when the operation is not valid for this texture.
+     * @param ch Channel to invert.
+     * @return true on success, false when the operation is not valid for this texture.
      */
-    public boolean invertChannel(Channel ch) {
-        return ((int) NativeCommon.invokeNative(Native.whiteout_textures_Texture_invertChannel, handle, ch.value)) != 0;
+    private boolean invertChannel__raw(Channel ch) {
+        return ((int) NativeCommon.invokeNative(Native.whiteout_textures_Texture_invertChannel, live(), ch.value)) != 0;
+    }
+
+    /**
+     * {@code Texture::expandNormal}; throws
+     * {@link whiteout.common.WhiteoutException} when it fails.
+     */
+    public void expandNormal(Channel xChannel, Channel yChannel, Channel zChannel) {
+        var __result = expandNormal__raw(xChannel, yChannel, zChannel);
+        if (!__result) throw whiteout.common.WhiteoutException.failure(whiteout.common.WhiteoutException.Kind.OTHER, "Texture.expandNormal", null, null);
     }
 
     /**
      * Reconstruct the Z component of a tangent-space normal map in-place.
      * 
-     * Interprets channels @p a and @p b as the packed X and Y components of a unit normal vector, computes Z = sqrt(max(0, 1 - x² - y²)), and writes the result back to channel @p c.
+     * Interprets channels {@code a} and {@code b} as the packed X and Y components of a unit normal vector, computes Z = sqrt(max(0, 1 - x² - y²)), and writes the result back to channel {@code c}.
      * 
      * Channel values are decoded from the UNORM [0, 1] storage convention to the signed [-1, 1] range before the computation (i.e. x = 2v - 1), and the reconstructed Z is re-encoded as (z + 1) / 2 before being written. This matches the encoding used by all other normal-map utilities in the library.
      * 
@@ -145,13 +183,22 @@ public final class Texture implements AutoCloseable {
      * 
      * Failure conditions (returns false): - The texture uses a BCn block-compressed format. - Any of the three channel indices is not present in the current pixel format (e.g. Channel::B on an RG8 texture).
      * 
-     * @param xChannel Channel storing the packed X component (source, read-only). @param yChannel Channel storing the packed Y component (source, read-only). @param zChannel Channel to receive the reconstructed Z component (write target). @return true on success, false when the operation is not valid for this texture.
-     *
-     * @param yChannel Channel input.
-     * @param zChannel Channel input.
+     * @param xChannel Channel storing the packed X component (source, read-only).
+     * @param yChannel Channel storing the packed Y component (source, read-only).
+     * @param zChannel Channel to receive the reconstructed Z component (write target).
+     * @return true on success, false when the operation is not valid for this texture.
      */
-    public boolean expandNormal(Channel xChannel, Channel yChannel, Channel zChannel) {
-        return ((int) NativeCommon.invokeNative(Native.whiteout_textures_Texture_expandNormal, handle, xChannel.value, yChannel.value, zChannel.value)) != 0;
+    private boolean expandNormal__raw(Channel xChannel, Channel yChannel, Channel zChannel) {
+        return ((int) NativeCommon.invokeNative(Native.whiteout_textures_Texture_expandNormal, live(), xChannel.value, yChannel.value, zChannel.value)) != 0;
+    }
+
+    /**
+     * {@code Texture::fillChannel}; throws
+     * {@link whiteout.common.WhiteoutException} when it fails.
+     */
+    public void fillChannel(Channel target, float value) {
+        var __result = fillChannel__raw(target, value);
+        if (!__result) throw whiteout.common.WhiteoutException.failure(whiteout.common.WhiteoutException.Kind.OTHER, "Texture.fillChannel", null, null);
     }
 
     /**
@@ -161,12 +208,21 @@ public final class Texture implements AutoCloseable {
      * 
      * Returns false for BCn formats or if the channel index exceeds the format's channel count.
      * 
-     * @param target Channel to fill. @param value  Value to write (interpreted as [0, 1] for integer formats). @return true on success, false when the operation is not valid.
-     *
-     * @param value float input.
+     * @param target Channel to fill.
+     * @param value Value to write (interpreted as [0, 1] for integer formats).
+     * @return true on success, false when the operation is not valid.
      */
-    public boolean fillChannel(Channel target, float value) {
-        return ((int) NativeCommon.invokeNative(Native.whiteout_textures_Texture_fillChannel, handle, target.value, value)) != 0;
+    private boolean fillChannel__raw(Channel target, float value) {
+        return ((int) NativeCommon.invokeNative(Native.whiteout_textures_Texture_fillChannel, live(), target.value, value)) != 0;
+    }
+
+    /**
+     * {@code Texture::mergeChannels}; throws
+     * {@link whiteout.common.WhiteoutException} when it fails.
+     */
+    public static Texture mergeChannels(Texture[] sources, Channel[] targetChannels) {
+        var __result = mergeChannels__raw(sources, targetChannels);
+        return __result.orElseThrow(() -> whiteout.common.WhiteoutException.failure(whiteout.common.WhiteoutException.Kind.OTHER, "Texture.mergeChannels", null, null));
     }
 
     /**
@@ -174,11 +230,11 @@ public final class Texture implements AutoCloseable {
      * 
      * Each source texture is written into the corresponding target channel of a new RGBA-width texture whose bit depth matches the sources (RGBA8, RGBA16, or RGBA32F).  All sources must share the same format, dimensions, mip count, and texture type.  Channels not covered by the input list are zero-filled.
      * 
-     * @param sources          Single-channel textures to combine. @param targetChannels   Destination channel for each source (same length as @p sources). @return The combined RGBA texture, or std::nullopt on failure.
-     *
-     * @param targetChannels byte[] input.
+     * @param sources Single-channel textures to combine.
+     * @param targetChannels Destination channel for each source (same length as {@code sources}).
+     * @return The combined RGBA texture, or null on failure.
      */
-    public static java.util.Optional<Texture> mergeChannels(Texture[] sources, byte[] targetChannels) {
+    private static java.util.Optional<Texture> mergeChannels__raw(Texture[] sources, Channel[] targetChannels) {
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment sources_seg = sources == null || sources.length == 0
                 ? MemorySegment.NULL
@@ -189,10 +245,25 @@ public final class Texture implements AutoCloseable {
                         sources[__i] == null ? MemorySegment.NULL : sources[__i].handle);
                 }
             }
-            MemorySegment __h = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_textures_Texture_mergeChannels, sources_seg, (long) (sources == null ? 0 : sources.length), targetChannels);
+            MemorySegment targetChannels_seg = targetChannels == null || targetChannels.length == 0
+                ? MemorySegment.NULL
+                : arena.allocate(ValueLayout.JAVA_INT, targetChannels.length);
+            for (int __i = 0; targetChannels != null && __i < targetChannels.length; ++__i) {
+                targetChannels_seg.setAtIndex(ValueLayout.JAVA_INT, __i, targetChannels[__i].value);
+            }
+            MemorySegment __h = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_textures_Texture_mergeChannels, sources_seg, (long) (sources == null ? 0 : sources.length), targetChannels_seg, (long) (targetChannels == null ? 0 : targetChannels.length));
             if (__h == null || __h.equals(MemorySegment.NULL)) return java.util.Optional.empty();
             return java.util.Optional.of(new Texture(__h, true));
         }
+    }
+
+    /**
+     * {@code Texture::copyFromNormalToRGBA}; throws
+     * {@link whiteout.common.WhiteoutException} when it fails.
+     */
+    public Texture copyFromNormalToRGBA(whiteout.interfaces.WorkerPool pool) {
+        var __result = copyFromNormalToRGBA__raw(pool);
+        return __result.orElseThrow(() -> whiteout.common.WhiteoutException.failure(whiteout.common.WhiteoutException.Kind.OTHER, "Texture.copyFromNormalToRGBA", null, null));
     }
 
     /**
@@ -200,20 +271,30 @@ public final class Texture implements AutoCloseable {
      * 
      * Only supported for textures whose kind() is TextureKind::Normal and whose format is RG8, RG16, RG32F, or BC5. The returned texture keeps the original shape, mip chain, kind, and sRGB flag, but stores data as RGBA8 with Z reconstructed from the packed X/Y normal in R/G.
      * 
-     * @param pool Optional WorkerPool for parallel BCn decode work when the source texture is compressed. @return Expanded RGBA8 texture, or std::nullopt when unsupported.
+     * @param pool Optional WorkerPool for parallel BCn decode work when the source texture is compressed.
+     * @return Expanded RGBA8 texture, or null when unsupported.
      */
-    public java.util.Optional<Texture> copyFromNormalToRGBA(whiteout.interfaces.WorkerPool pool) {
+    private java.util.Optional<Texture> copyFromNormalToRGBA__raw(whiteout.interfaces.WorkerPool pool) {
         long __pool_h = pool == null ? 0L
         : whiteout.host.WorkerPools.resolveNative(pool, pool);
         MemorySegment __pool_seg = __pool_h == 0L
         ? MemorySegment.NULL : MemorySegment.ofAddress(__pool_h);
         try {
-        MemorySegment __h = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_textures_Texture_copyFromNormalToRGBA, handle, __pool_seg);
+        MemorySegment __h = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_textures_Texture_copyFromNormalToRGBA, live(), __pool_seg);
         if (__h == null || __h.equals(MemorySegment.NULL)) return java.util.Optional.empty();
         return java.util.Optional.of(new Texture(__h, true));
         } finally {
         java.lang.ref.Reference.reachabilityFence(pool);
         }
+    }
+
+    /**
+     * {@code Texture::generateMipmaps}; throws
+     * {@link whiteout.common.WhiteoutException} when it fails.
+     */
+    public void generateMipmaps(int newMipCount, whiteout.interfaces.WorkerPool pool) {
+        var __result = generateMipmaps__raw(newMipCount, pool);
+        if (__result.isPresent()) throw whiteout.common.WhiteoutException.failure(whiteout.common.WhiteoutException.Kind.OTHER, "Texture.generateMipmaps", __result.get(), null);
     }
 
     /**
@@ -225,18 +306,18 @@ public final class Texture implements AutoCloseable {
      * 
      * The texture must use an uncompressed pixel format.  BCn textures should be decompressed first.  No-op if the texture has ≤ 1 mip.
      * 
-     * @param newMipCount Desired number of mip levels in the output texture. Pass kKeepMipCount (0) to preserve the existing mip count. Must be between 1 and computeMaxMipCount(width, height, depth). When 1, the mip chain is truncated to the base level only and the function returns immediately. @param pool Optional WorkerPool used to parallelize mip generation across mip levels and layers. If null, generation runs on the calling thread. @return std::nullopt on success; std::optional<std::string> with error message on failure. No exceptions are thrown.
-     *
-     * @param pool WorkerPool input.
+     * @param newMipCount Desired number of mip levels in the output texture. Pass kKeepMipCount (0) to preserve the existing mip count. Must be between 1 and computeMaxMipCount(width, height, depth). When 1, the mip chain is truncated to the base level only and the function returns immediately.
+     * @param pool Optional WorkerPool used to parallelize mip generation across mip levels and layers. If null, generation runs on the calling thread.
+     * @return null on success; optional&lt;String&gt; with error message on failure. No exceptions are thrown.
      */
-    public java.util.Optional<String> generateMipmaps(int newMipCount, whiteout.interfaces.WorkerPool pool) {
+    private java.util.Optional<String> generateMipmaps__raw(int newMipCount, whiteout.interfaces.WorkerPool pool) {
         try (Arena arena = Arena.ofConfined()) {
             long __pool_h = pool == null ? 0L
                 : whiteout.host.WorkerPools.resolveNative(pool, pool);
             MemorySegment __pool_seg = __pool_h == 0L
                 ? MemorySegment.NULL : MemorySegment.ofAddress(__pool_h);
             try {
-                MemorySegment __cstr = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_textures_Texture_generateMipmaps, arena, handle, newMipCount, __pool_seg);
+                MemorySegment __cstr = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_textures_Texture_generateMipmaps, arena, live(), newMipCount, __pool_seg);
                 MemorySegment __chars = __cstr.get(ValueLayout.ADDRESS, 0);
                 if (__chars == null || __chars.equals(MemorySegment.NULL)) {
                     NativeCommon.invokeNative(Native.whiteout_CString_free, __cstr);
@@ -253,19 +334,27 @@ public final class Texture implements AutoCloseable {
     }
 
     /**
-     * @overload Preserves existing mip count; optional worker pool.
+     * {@code Texture::generateMipmaps}; throws
+     * {@link whiteout.common.WhiteoutException} when it fails.
+     */
+    public void generateMipmaps(whiteout.interfaces.WorkerPool pool) {
+        var __result = generateMipmaps__raw(pool);
+        if (__result.isPresent()) throw whiteout.common.WhiteoutException.failure(whiteout.common.WhiteoutException.Kind.OTHER, "Texture.generateMipmaps", __result.get(), null);
+    }
+
+    /**
      *
      * @param pool WorkerPool input.
      * @return a fresh java.util.Optional<String> owning a native allocation.
      */
-    public java.util.Optional<String> generateMipmaps(whiteout.interfaces.WorkerPool pool) {
+    private java.util.Optional<String> generateMipmaps__raw(whiteout.interfaces.WorkerPool pool) {
         try (Arena arena = Arena.ofConfined()) {
             long __pool_h = pool == null ? 0L
                 : whiteout.host.WorkerPools.resolveNative(pool, pool);
             MemorySegment __pool_seg = __pool_h == 0L
                 ? MemorySegment.NULL : MemorySegment.ofAddress(__pool_h);
             try {
-                MemorySegment __cstr = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_textures_Texture_generateMipmaps_pool, arena, handle, __pool_seg);
+                MemorySegment __cstr = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_textures_Texture_generateMipmaps_pool, arena, live(), __pool_seg);
                 MemorySegment __chars = __cstr.get(ValueLayout.ADDRESS, 0);
                 if (__chars == null || __chars.equals(MemorySegment.NULL)) {
                     NativeCommon.invokeNative(Native.whiteout_CString_free, __cstr);
@@ -279,27 +368,36 @@ public final class Texture implements AutoCloseable {
                 java.lang.ref.Reference.reachabilityFence(pool);
             }
         }
+    }
+
+    /**
+     * {@code Texture::downscale}; throws
+     * {@link whiteout.common.WhiteoutException} when it fails.
+     */
+    public void downscale(int levels, whiteout.interfaces.WorkerPool pool) {
+        var __result = downscale__raw(levels, pool);
+        if (__result.isPresent()) throw whiteout.common.WhiteoutException.failure(whiteout.common.WhiteoutException.Kind.OTHER, "Texture.downscale", __result.get(), null);
     }
 
     /**
      * Downscale the texture by dropping leading mip levels.
      * 
-     * Increases the mip count by @p levels (clamped to the maximum), regenerates all mip levels from the base image, then drops the first @p levels mips — effectively halving the resolution @p levels times while preserving the original mip chain length.
+     * Increases the mip count by {@code levels} (clamped to the maximum), regenerates all mip levels from the base image, then drops the first {@code levels} mips — effectively halving the resolution {@code levels} times while preserving the original mip chain length.
      * 
-     * The texture must use an uncompressed pixel format (same requirement as generateMipmaps).  Returns an error if @p levels would reduce every dimension to zero.
+     * The texture must use an uncompressed pixel format (same requirement as generateMipmaps).  Returns an error if {@code levels} would reduce every dimension to zero.
      * 
-     * @param levels Number of mip levels to drop (default 1). @param pool   Optional WorkerPool for parallel mip generation. @return std::nullopt on success; error message on failure.
-     *
-     * @param pool WorkerPool input.
+     * @param levels Number of mip levels to drop (default 1).
+     * @param pool Optional WorkerPool for parallel mip generation.
+     * @return null on success; error message on failure.
      */
-    public java.util.Optional<String> downscale(int levels, whiteout.interfaces.WorkerPool pool) {
+    private java.util.Optional<String> downscale__raw(int levels, whiteout.interfaces.WorkerPool pool) {
         try (Arena arena = Arena.ofConfined()) {
             long __pool_h = pool == null ? 0L
                 : whiteout.host.WorkerPools.resolveNative(pool, pool);
             MemorySegment __pool_seg = __pool_h == 0L
                 ? MemorySegment.NULL : MemorySegment.ofAddress(__pool_h);
             try {
-                MemorySegment __cstr = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_textures_Texture_downscale, arena, handle, levels, __pool_seg);
+                MemorySegment __cstr = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_textures_Texture_downscale, arena, live(), levels, __pool_seg);
                 MemorySegment __chars = __cstr.get(ValueLayout.ADDRESS, 0);
                 if (__chars == null || __chars.equals(MemorySegment.NULL)) {
                     NativeCommon.invokeNative(Native.whiteout_CString_free, __cstr);
@@ -316,12 +414,13 @@ public final class Texture implements AutoCloseable {
     }
 
     /**
-     * Create a 2D texture. @param fmt       Pixel format. @param width     Width in pixels. @param height    Height in pixels. @param mipCount Number of mip levels (0 = auto-compute full chain). @return A zero-filled Texture with the requested layout.
-     *
-     * @param fmt PixelFormat input.
-     * @param width int input.
-     * @param height int input.
-     * @param mipCount int input.
+     * Create a 2D texture.
+     * 
+     * @param fmt Pixel format.
+     * @param width Width in pixels.
+     * @param height Height in pixels.
+     * @param mipCount Number of mip levels (0 = auto-compute full chain).
+     * @return A zero-filled Texture with the requested layout.
      */
     public static Texture create2D(PixelFormat fmt, int width, int height, int mipCount) {
         MemorySegment __h = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_textures_Texture_create2D, fmt.value, width, height, mipCount);
@@ -329,13 +428,14 @@ public final class Texture implements AutoCloseable {
     }
 
     /**
-     * Create a 3D (volume) texture. @param fmt       Pixel format. @param width     Width in pixels. @param height    Height in pixels. @param depth     Depth in slices. @param mipCount Number of mip levels (0 = auto-compute full chain). @return A zero-filled Texture with the requested layout.
-     *
-     * @param fmt PixelFormat input.
-     * @param width int input.
-     * @param height int input.
-     * @param depth int input.
-     * @param mipCount int input.
+     * Create a 3D (volume) texture.
+     * 
+     * @param fmt Pixel format.
+     * @param width Width in pixels.
+     * @param height Height in pixels.
+     * @param depth Depth in slices.
+     * @param mipCount Number of mip levels (0 = auto-compute full chain).
+     * @return A zero-filled Texture with the requested layout.
      */
     public static Texture create3D(PixelFormat fmt, int width, int height, int depth, int mipCount) {
         MemorySegment __h = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_textures_Texture_create3D, fmt.value, width, height, depth, mipCount);
@@ -343,11 +443,12 @@ public final class Texture implements AutoCloseable {
     }
 
     /**
-     * Create a cube-map texture. @param fmt       Pixel format. @param size      Face edge length in pixels (faces are square). @param mipCount Number of mip levels (0 = auto-compute full chain). @return A zero-filled Texture with 6 layers.
-     *
-     * @param fmt PixelFormat input.
-     * @param size int input.
-     * @param mipCount int input.
+     * Create a cube-map texture.
+     * 
+     * @param fmt Pixel format.
+     * @param size Face edge length in pixels (faces are square).
+     * @param mipCount Number of mip levels (0 = auto-compute full chain).
+     * @return A zero-filled Texture with 6 layers.
      */
     public static Texture createCube(PixelFormat fmt, int size, int mipCount) {
         MemorySegment __h = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_textures_Texture_createCube, fmt.value, size, mipCount);
@@ -355,13 +456,14 @@ public final class Texture implements AutoCloseable {
     }
 
     /**
-     * Create a 2D texture array. @param fmt       Pixel format. @param width     Width in pixels. @param height    Height in pixels. @param arraySize Number of array slices (must be ≥ 1). @param mipCount  Number of mip levels (0 = auto-compute full chain). @return A zero-filled Texture with @p arraySize layers.
-     *
-     * @param fmt PixelFormat input.
-     * @param width int input.
-     * @param height int input.
-     * @param arraySize int input.
-     * @param mipCount int input.
+     * Create a 2D texture array.
+     * 
+     * @param fmt Pixel format.
+     * @param width Width in pixels.
+     * @param height Height in pixels.
+     * @param arraySize Number of array slices (must be ≥ 1).
+     * @param mipCount Number of mip levels (0 = auto-compute full chain).
+     * @return A zero-filled Texture with {@code arraySize} layers.
      */
     public static Texture create2DArray(PixelFormat fmt, int width, int height, int arraySize, int mipCount) {
         MemorySegment __h = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_textures_Texture_create2DArray, fmt.value, width, height, arraySize, mipCount);
@@ -369,12 +471,13 @@ public final class Texture implements AutoCloseable {
     }
 
     /**
-     * Create a cube-map texture array. @param fmt       Pixel format. @param size      Face edge length in pixels (faces are square). @param arraySize Number of cube-map entries in the array (must be ≥ 1). The final layer count is 6 × @p arraySize. @param mipCount  Number of mip levels (0 = auto-compute full chain). @return A zero-filled Texture with 6 × arraySize layers.
-     *
-     * @param fmt PixelFormat input.
-     * @param size int input.
-     * @param arraySize int input.
-     * @param mipCount int input.
+     * Create a cube-map texture array.
+     * 
+     * @param fmt Pixel format.
+     * @param size Face edge length in pixels (faces are square).
+     * @param arraySize Number of cube-map entries in the array (must be ≥ 1). The final layer count is 6 × {@code arraySize}.
+     * @param mipCount Number of mip levels (0 = auto-compute full chain).
+     * @return A zero-filled Texture with 6 × arraySize layers.
      */
     public static Texture createCubeArray(PixelFormat fmt, int size, int arraySize, int mipCount) {
         MemorySegment __h = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_textures_Texture_createCubeArray, fmt.value, size, arraySize, mipCount);
@@ -382,79 +485,82 @@ public final class Texture implements AutoCloseable {
     }
 
     /**
+     * 
      * @return The texture dimensionality / topology.
      */
     public TextureType type() {
-        return TextureType.fromInt((int) NativeCommon.invokeNative(Native.whiteout_textures_Texture_type, handle));
+        return TextureType.fromInt((int) NativeCommon.invokeNative(Native.whiteout_textures_Texture_type, live()));
     }
 
     /**
+     * 
      * @return The semantic kind of this texture.
      */
     public TextureKind kind() {
-        return TextureKind.fromInt((int) NativeCommon.invokeNative(Native.whiteout_textures_Texture_kind, handle));
+        return TextureKind.fromInt((int) NativeCommon.invokeNative(Native.whiteout_textures_Texture_kind, live()));
     }
 
     /**
-     * Set the semantic kind of this texture. @note TextureKind::Unused is not valid as a top-level kind; use setChannelKind() on a Multikind texture for per-channel Unused.
+     * Set the semantic kind of this texture.
+     * 
+     * TextureKind::Unused is not valid as a top-level kind; use setChannelKind() on a Multikind texture for per-channel Unused.
      *
      * @param k TextureKind input.
      */
     public void setKind(TextureKind k) {
-        NativeCommon.invokeNative(Native.whiteout_textures_Texture_setKind, handle, k.value);
+        NativeCommon.invokeNative(Native.whiteout_textures_Texture_setKind, live(), k.value);
     }
 
     /**
-     * @return The per-channel kind for channel @p ch.
+     * Only meaningful when kind() == TextureKind::Multikind. Returns TextureKind::Other by default for all other kinds.
      * 
-     * Only meaningful when kind() == TextureKind::Multikind. Returns TextureKind::Other by default for all other kinds. @param ch Channel to query (R/G/B/A).
-     *
-     * @param ch Channel input.
+     * @param ch Channel to query (R/G/B/A).
+     * @return The per-channel kind for channel {@code ch}.
      */
     public TextureKind channelKind(Channel ch) {
-        return TextureKind.fromInt((int) NativeCommon.invokeNative(Native.whiteout_textures_Texture_channelKind, handle, ch.value));
+        return TextureKind.fromInt((int) NativeCommon.invokeNative(Native.whiteout_textures_Texture_channelKind, live(), ch.value));
     }
 
     /**
-     * Set the per-channel kind for channel @p ch.
+     * Set the per-channel kind for channel {@code ch}.
      * 
-     * Only meaningful when kind() == TextureKind::Multikind. TextureKind::Unused is permitted here to mark a channel as unused. @param ch   Channel to configure. @param kind Kind to assign, including TextureKind::Unused.
-     *
-     * @param ch Channel input.
-     * @param kind TextureKind input.
+     * Only meaningful when kind() == TextureKind::Multikind. TextureKind::Unused is permitted here to mark a channel as unused.
+     * 
+     * @param ch Channel to configure.
+     * @param kind Kind to assign, including TextureKind::Unused.
      */
     public void setChannelKind(Channel ch, TextureKind kind) {
-        NativeCommon.invokeNative(Native.whiteout_textures_Texture_setChannelKind, handle, ch.value, kind.value);
+        NativeCommon.invokeNative(Native.whiteout_textures_Texture_setChannelKind, live(), ch.value, kind.value);
     }
 
     /**
-     * @return The default fill value for channel @p ch.
+     * This value is used by consumers (e.g. channel merging, material baking) when the channel carries no source data.  Defaults to 1.0f for all channels.
      * 
-     * This value is used by consumers (e.g. channel merging, material baking) when the channel carries no source data.  Defaults to 1.0f for all channels. @param ch Channel to query (R/G/B/A).
-     *
-     * @param ch Channel input.
+     * @param ch Channel to query (R/G/B/A).
+     * @return The default fill value for channel {@code ch}.
      */
     public float channelDefault(Channel ch) {
-        return (float) NativeCommon.invokeNative(Native.whiteout_textures_Texture_channelDefault, handle, ch.value);
+        return (float) NativeCommon.invokeNative(Native.whiteout_textures_Texture_channelDefault, live(), ch.value);
     }
 
     /**
-     * Set the default fill value for channel @p ch.
+     * Set the default fill value for channel {@code ch}.
      * 
-     * The value is stored as-is (normalised [0, 1] float for integer formats, linear scale for f32 formats).  No clamping is applied at storage time. @param ch    Channel to configure (R/G/B/A). @param value Default fill value; 1.0f by convention.
-     *
-     * @param ch Channel input.
-     * @param value float input.
+     * The value is stored as-is (normalised [0, 1] float for integer formats, linear scale for f32 formats).  No clamping is applied at storage time.
+     * 
+     * @param ch Channel to configure (R/G/B/A).
+     * @param value Default fill value; 1.0f by convention.
      */
     public void setChannelDefault(Channel ch, float value) {
-        NativeCommon.invokeNative(Native.whiteout_textures_Texture_setChannelDefault, handle, ch.value, value);
+        NativeCommon.invokeNative(Native.whiteout_textures_Texture_setChannelDefault, live(), ch.value, value);
     }
 
     /**
+     * 
      * @return True if the texture data is in sRGB colour space.
      */
     public boolean isSrgb() {
-        return ((int) NativeCommon.invokeNative(Native.whiteout_textures_Texture_isSrgb, handle)) != 0;
+        return ((int) NativeCommon.invokeNative(Native.whiteout_textures_Texture_isSrgb, live())) != 0;
     }
 
     /**
@@ -463,98 +569,106 @@ public final class Texture implements AutoCloseable {
      * @param srgb boolean input.
      */
     public void setSrgb(boolean srgb) {
-        NativeCommon.invokeNative(Native.whiteout_textures_Texture_setSrgb, handle, (srgb ? 1 : 0));
+        NativeCommon.invokeNative(Native.whiteout_textures_Texture_setSrgb, live(), (srgb ? 1 : 0));
     }
 
     /**
+     * 
      * @return Base mip width in pixels.
      */
     public int width() {
-        return (int) NativeCommon.invokeNative(Native.whiteout_textures_Texture_width, handle);
+        return (int) NativeCommon.invokeNative(Native.whiteout_textures_Texture_width, live());
     }
 
     /**
+     * 
      * @return Base mip height in pixels.
      */
     public int height() {
-        return (int) NativeCommon.invokeNative(Native.whiteout_textures_Texture_height, handle);
+        return (int) NativeCommon.invokeNative(Native.whiteout_textures_Texture_height, live());
     }
 
     /**
+     * 
      * @return Base mip depth (1 for 2D / cube textures).
      */
     public int depth() {
-        return (int) NativeCommon.invokeNative(Native.whiteout_textures_Texture_depth, handle);
+        return (int) NativeCommon.invokeNative(Native.whiteout_textures_Texture_depth, live());
     }
 
     /**
+     * 
      * @return Number of array layers. - Texture2D / Texture3D: 1. - TextureCube: 6. - Texture2DArray: arraySize(). - TextureCubeArray: 6 × arraySize().
      */
     public int layerCount() {
-        return (int) NativeCommon.invokeNative(Native.whiteout_textures_Texture_layerCount, handle);
+        return (int) NativeCommon.invokeNative(Native.whiteout_textures_Texture_layerCount, live());
     }
 
     /**
+     * 
      * @return Number of array slices (1 for non-array textures). For a TextureCubeArray, this is the number of cube-maps in the array (the layer count is 6 × this value).
      */
     public int arraySize() {
-        return (int) NativeCommon.invokeNative(Native.whiteout_textures_Texture_arraySize, handle);
+        return (int) NativeCommon.invokeNative(Native.whiteout_textures_Texture_arraySize, live());
     }
 
     /**
+     * 
      * @return Number of mip levels per layer.
      */
     public int mipCount() {
-        return (int) NativeCommon.invokeNative(Native.whiteout_textures_Texture_mipCount, handle);
+        return (int) NativeCommon.invokeNative(Native.whiteout_textures_Texture_mipCount, live());
     }
 
     /**
-     * Get the mip-level descriptor for a given mip index and layer. @param mip   Mip level index (0 = base). @param layer Array layer index (0 for 2D / 3D textures). @return Reference to the MipLevel struct.
-     *
-     * @param mip int input.
-     * @param layer int input.
+     * Get the mip-level descriptor for a given mip index and layer.
+     * 
+     * @param mip Mip level index (0 = base).
+     * @param layer Array layer index (0 for 2D / 3D textures).
+     * @return Reference to the MipLevel struct.
      */
     public MipLevel mipLevel(int mip, int layer) {
-        MemorySegment __h = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_textures_Texture_mipLevel, handle, mip, layer);
-        return new MipLevel(__h, false);
+        return MipLevel.fromRef((MemorySegment) NativeCommon.invokeNative(Native.whiteout_textures_Texture_mipLevel, live(), mip, layer));
     }
 
     /**
+     * 
      * @return Total byte size of the pixel-data buffer.
      */
     public long dataSize() {
-        return (long) NativeCommon.invokeNative(Native.whiteout_textures_Texture_dataSize, handle);
+        return (long) NativeCommon.invokeNative(Native.whiteout_textures_Texture_dataSize, live());
     }
 
     /**
+     * 
      * @return Read-only span over the entire pixel-data buffer.
      */
     public byte[] data() {
         try (Arena arena = Arena.ofConfined()) {
-            MemorySegment __struct = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_textures_Texture_data, arena, handle);
+            MemorySegment __struct = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_textures_Texture_data, arena, live());
             MemorySegment __data = __struct.get(ValueLayout.ADDRESS, 0);
             long __size = __struct.get(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS.byteSize());
-            if (__data == null || __data.equals(MemorySegment.NULL)) return new byte[0];
-            byte[] __out = __data.reinterpret(__size).toArray(ValueLayout.JAVA_BYTE);
+            byte[] __out = (__data == null || __data.equals(MemorySegment.NULL))
+                ? new byte[0] : __data.reinterpret(__size).toArray(ValueLayout.JAVA_BYTE);
             NativeCommon.invokeNative(Native.whiteout_Bytes_free, __struct);
             return __out;
         }
     }
 
     /**
-     * Get a read-only span for a specific mip / layer. @param mip   Mip level index. @param layer Array layer (default 0).
-     *
-     * @param mip int input.
-     * @param layer int input.
+     * Get a read-only span for a specific mip / layer.
+     * 
+     * @param mip Mip level index.
+     * @param layer Array layer (default 0).
      * @return a fresh byte[] copied out of native memory.
      */
     public byte[] mipData(int mip, int layer) {
         try (Arena arena = Arena.ofConfined()) {
-            MemorySegment __struct = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_textures_Texture_mipData, arena, handle, mip, layer);
+            MemorySegment __struct = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_textures_Texture_mipData, arena, live(), mip, layer);
             MemorySegment __data = __struct.get(ValueLayout.ADDRESS, 0);
             long __size = __struct.get(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS.byteSize());
-            if (__data == null || __data.equals(MemorySegment.NULL)) return new byte[0];
-            byte[] __out = __data.reinterpret(__size).toArray(ValueLayout.JAVA_BYTE);
+            byte[] __out = (__data == null || __data.equals(MemorySegment.NULL))
+                ? new byte[0] : __data.reinterpret(__size).toArray(ValueLayout.JAVA_BYTE);
             NativeCommon.invokeNative(Native.whiteout_Bytes_free, __struct);
             return __out;
         }
@@ -563,15 +677,17 @@ public final class Texture implements AutoCloseable {
     /**
      * Move the data vector out of the texture (destructive).
      * 
-     * After this call the texture's dimensions and mip chain are cleared. @return The owned pixel-data buffer.
+     * After this call the texture's dimensions and mip chain are cleared.
+     * 
+     * @return The owned pixel-data buffer.
      */
     public byte[] takeData() {
         try (Arena arena = Arena.ofConfined()) {
-            MemorySegment __struct = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_textures_Texture_takeData, arena, handle);
+            MemorySegment __struct = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_textures_Texture_takeData, arena, live());
             MemorySegment __data = __struct.get(ValueLayout.ADDRESS, 0);
             long __size = __struct.get(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS.byteSize());
-            if (__data == null || __data.equals(MemorySegment.NULL)) return new byte[0];
-            byte[] __out = __data.reinterpret(__size).toArray(ValueLayout.JAVA_BYTE);
+            byte[] __out = (__data == null || __data.equals(MemorySegment.NULL))
+                ? new byte[0] : __data.reinterpret(__size).toArray(ValueLayout.JAVA_BYTE);
             NativeCommon.invokeNative(Native.whiteout_Bytes_free, __struct);
             return __out;
         }
@@ -580,9 +696,9 @@ public final class Texture implements AutoCloseable {
     /**
      * Replace the pixel-data buffer.
      * 
-     * The new buffer must match the existing allocation size. @param new_data Replacement data.
-     *
-     * @param new_data byte[] input.
+     * The new buffer must match the existing allocation size.
+     * 
+     * @param new_data Replacement data.
      */
     public void setData(byte[] new_data) {
         try (Arena arena = Arena.ofConfined()) {
@@ -592,7 +708,7 @@ public final class Texture implements AutoCloseable {
             if (new_data != null && new_data.length != 0) {
                 MemorySegment.copy(new_data, 0, new_data_seg, ValueLayout.JAVA_BYTE, 0, new_data.length);
             }
-            NativeCommon.invokeNative(Native.whiteout_textures_Texture_setData, handle, new_data_seg, (long) (new_data == null ? 0 : new_data.length));
+            NativeCommon.invokeNative(Native.whiteout_textures_Texture_setData, live(), new_data_seg, (long) (new_data == null ? 0 : new_data.length));
         }
     }
 

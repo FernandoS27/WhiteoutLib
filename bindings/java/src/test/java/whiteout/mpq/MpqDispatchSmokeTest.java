@@ -25,8 +25,8 @@ public class MpqDispatchSmokeTest {
     }
 
     static void testCreateInMemoryArchive() {
-        try (CreateOptions opts = new CreateOptions();
-             Storage storage = Storage.create(opts, /*pool=*/ null)) {
+        CreateOptions opts = CreateOptions.defaults();
+        try (Storage storage = Storage.create(opts, /*pool=*/ null)) {
             require(storage != null, "Storage.create returns non-null");
             // Fresh archive shouldn't claim a file exists.
             require(!storage.fileExists("nope.txt"),
@@ -35,8 +35,8 @@ public class MpqDispatchSmokeTest {
     }
 
     static void testFileSystemWriteRead() {
-        try (CreateOptions opts = new CreateOptions();
-             Storage storage = Storage.create(opts, /*pool=*/ null);
+        CreateOptions opts = CreateOptions.defaults();
+        try (Storage storage = Storage.create(opts, /*pool=*/ null);
              FileSystem fs = FileSystem.createStorage(storage)) {
             byte[] payload = "hello mpq".getBytes(java.nio.charset.StandardCharsets.UTF_8);
             boolean wrote = fs.writeFile("greet.txt", payload);
@@ -50,8 +50,8 @@ public class MpqDispatchSmokeTest {
     }
 
     static void testFileSystemAsInterface() {
-        try (CreateOptions opts = new CreateOptions();
-             Storage storage = Storage.create(opts, /*pool=*/ null);
+        CreateOptions opts = CreateOptions.defaults();
+        try (Storage storage = Storage.create(opts, /*pool=*/ null);
              FileSystem fs = FileSystem.createStorage(storage)) {
             // FileSystem implements both interfaces; dispatch via the
             // host helper should hit the native fast-path.
@@ -71,13 +71,12 @@ public class MpqDispatchSmokeTest {
         // dropping all-but-one overload.
         java.nio.file.Path tmpDir = java.nio.file.Files.createTempDirectory("mpq-save");
         java.nio.file.Path outFile = tmpDir.resolve("fresh.mpq");
-        try (CreateOptions opts = new CreateOptions();
-             Storage storage = Storage.create(opts, /*pool=*/ null);
+        CreateOptions opts = CreateOptions.defaults();
+        try (Storage storage = Storage.create(opts, /*pool=*/ null);
              FileSystem fs = FileSystem.createStorage(storage)) {
             byte[] payload = "saved-content".getBytes(java.nio.charset.StandardCharsets.UTF_8);
             require(fs.writeFile("data.bin", payload), "writeFile == true");
-            require(storage.save(outFile.toString()),
-                "save(path) reports success for fresh archive at " + outFile);
+            storage.save(outFile);   // a Path; throws WhiteoutException on failure
             require(java.nio.file.Files.size(outFile) > 0,
                 "saved MPQ file is non-empty (size = "
                     + java.nio.file.Files.size(outFile) + ")");

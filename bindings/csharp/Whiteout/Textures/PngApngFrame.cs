@@ -8,7 +8,9 @@ using Whiteout.Textures.Internal;
 
 namespace Whiteout.Textures;
 
-/// <summary>One frame of an animated PNG (APNG), with its display duration.</summary>
+/// <summary>
+/// One frame of an animated PNG (APNG), with its display duration.
+/// </summary>
 public sealed class PngApngFrame : WhiteoutHandle
 {
     public PngApngFrame() : base(NativeMethods.whiteout_textures_PngApngFrame_new()) { }
@@ -21,7 +23,9 @@ public sealed class PngApngFrame : WhiteoutHandle
         return true;
     }
 
-    /// <summary>Display duration in milliseconds.</summary>
+    /// <summary>
+    /// Display duration in milliseconds.
+    /// </summary>
     public uint DelayMs
     {
         get => NativeMethods.whiteout_textures_PngApngFrame_get_delayMs(DangerousGet());

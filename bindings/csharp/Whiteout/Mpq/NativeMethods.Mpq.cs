@@ -24,80 +24,10 @@ internal static partial class NativeMethods
     internal static partial void whiteout_mpq_MpqFileInfo_delete(IntPtr self);
 
     [LibraryImport(Runtime.LibraryName)]
-    internal static partial Whiteout.Common.NativeCString whiteout_mpq_MpqFileInfo_get_name(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_mpq_MpqFileInfo_set_name(IntPtr self, [MarshalAs(UnmanagedType.LPUTF8Str)] string value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial uint whiteout_mpq_MpqFileInfo_get_compressedSize(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_mpq_MpqFileInfo_set_compressedSize(IntPtr self, uint value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial uint whiteout_mpq_MpqFileInfo_get_uncompressedSize(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_mpq_MpqFileInfo_set_uncompressedSize(IntPtr self, uint value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial int whiteout_mpq_MpqFileInfo_get_flags(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_mpq_MpqFileInfo_set_flags(IntPtr self, int value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial ushort whiteout_mpq_MpqFileInfo_get_locale(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_mpq_MpqFileInfo_set_locale(IntPtr self, ushort value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
     internal static partial IntPtr whiteout_mpq_MpqArchiveInfo_new();
 
     [LibraryImport(Runtime.LibraryName)]
     internal static partial void whiteout_mpq_MpqArchiveInfo_delete(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial ushort whiteout_mpq_MpqArchiveInfo_get_formatVersion(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_mpq_MpqArchiveInfo_set_formatVersion(IntPtr self, ushort value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial uint whiteout_mpq_MpqArchiveInfo_get_hashTableEntries(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_mpq_MpqArchiveInfo_set_hashTableEntries(IntPtr self, uint value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial uint whiteout_mpq_MpqArchiveInfo_get_blockTableEntries(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_mpq_MpqArchiveInfo_set_blockTableEntries(IntPtr self, uint value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial uint whiteout_mpq_MpqArchiveInfo_get_sectorSize(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_mpq_MpqArchiveInfo_set_sectorSize(IntPtr self, uint value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial ulong whiteout_mpq_MpqArchiveInfo_get_archiveSize(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_mpq_MpqArchiveInfo_set_archiveSize(IntPtr self, ulong value);
-
 
     [LibraryImport(Runtime.LibraryName)]
     internal static partial IntPtr whiteout_mpq_MpqWriteOptions_new();
@@ -106,66 +36,10 @@ internal static partial class NativeMethods
     internal static partial void whiteout_mpq_MpqWriteOptions_delete(IntPtr self);
 
     [LibraryImport(Runtime.LibraryName)]
-    internal static partial int whiteout_mpq_MpqWriteOptions_get_compression(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_mpq_MpqWriteOptions_set_compression(IntPtr self, int value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial ushort whiteout_mpq_MpqWriteOptions_get_locale(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_mpq_MpqWriteOptions_set_locale(IntPtr self, ushort value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial int whiteout_mpq_MpqWriteOptions_get_encrypt(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_mpq_MpqWriteOptions_set_encrypt(IntPtr self, int value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial int whiteout_mpq_MpqWriteOptions_get_singleUnit(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_mpq_MpqWriteOptions_set_singleUnit(IntPtr self, int value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
     internal static partial IntPtr whiteout_mpq_MpqCreateOptions_new();
 
     [LibraryImport(Runtime.LibraryName)]
     internal static partial void whiteout_mpq_MpqCreateOptions_delete(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial int whiteout_mpq_MpqCreateOptions_get_version(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_mpq_MpqCreateOptions_set_version(IntPtr self, int value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial uint whiteout_mpq_MpqCreateOptions_get_hashTableSize(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_mpq_MpqCreateOptions_set_hashTableSize(IntPtr self, uint value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial ushort whiteout_mpq_MpqCreateOptions_get_sectorSizeShift(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_mpq_MpqCreateOptions_set_sectorSizeShift(IntPtr self, ushort value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial int whiteout_mpq_MpqCreateOptions_get_fileHashes(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_mpq_MpqCreateOptions_set_fileHashes(IntPtr self, int value);
-
 
     [LibraryImport(Runtime.LibraryName)]
     internal static partial void whiteout_mpq_MpqStorage_delete(IntPtr self);

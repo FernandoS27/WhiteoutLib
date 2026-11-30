@@ -50,12 +50,30 @@ public final class PngParser implements AutoCloseable {
         this.owned = true;
     }
 
+    private boolean closed;
+
+    /** The native object; {@link IllegalStateException} once closed. */
+    MemorySegment live() {
+        if (closed) throw new IllegalStateException(getClass().getSimpleName() + " is closed");
+        return handle;
+    }
+
     @Override
-    public void close() {
-        if (!owned) return;
+    public synchronized void close() {
+        if (!owned || closed) return;
+        closed = true;
         if (handle != null && !handle.equals(MemorySegment.NULL)) {
             NativeCommon.invokeNative(Native.whiteout_textures_PngParser_delete, handle);
         }
+    }
+
+    /**
+     * {@code Parser::parse}; throws
+     * {@link whiteout.common.WhiteoutException} when it fails.
+     */
+    public Texture parse(byte[] buffer) {
+        var __result = parse__raw(buffer);
+        return __result.orElseThrow(() -> whiteout.common.WhiteoutException.failure(whiteout.common.WhiteoutException.Kind.PARSE, "PngParser.parse", null, getIssues()));
     }
 
     /**
@@ -64,24 +82,26 @@ public final class PngParser implements AutoCloseable {
      * @param buffer byte[] input.
      * @return a fresh java.util.Optional<Texture> owning a native allocation.
      */
-    public java.util.Optional<Texture> parse(byte[] buffer) {
+    private java.util.Optional<Texture> parse__raw(byte[] buffer) {
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment buffer_seg = arena.allocate(buffer.length * 1L);
             MemorySegment.copy(buffer, 0, buffer_seg, ValueLayout.JAVA_BYTE, 0, buffer.length);
-            MemorySegment __h = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_textures_PngParser_parse, handle, buffer_seg, (long) buffer.length);
+            MemorySegment __h = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_textures_PngParser_parse, live(), buffer_seg, (long) buffer.length);
             if (__h == null || __h.equals(MemorySegment.NULL)) return java.util.Optional.empty();
             return java.util.Optional.of(new Texture(__h, true));
         }
     }
 
     /**
+     * 
      * @return true if the last parse produced any issues.
      */
     public boolean hasIssues() {
-        return ((int) NativeCommon.invokeNative(Native.whiteout_textures_PngParser_hasIssues, handle)) != 0;
+        return ((int) NativeCommon.invokeNative(Native.whiteout_textures_PngParser_hasIssues, live())) != 0;
     }
 
     /**
+     * 
      * @return accumulated issues from the last parse call.
      * @return the strings, materialised in one native call.
      */
@@ -98,53 +118,55 @@ public final class PngParser implements AutoCloseable {
     }
 
     /**
+     * 
      * @return true if the last parsed PNG carried APNG animation chunks.
      */
     public boolean isAnimated() {
-        return ((int) NativeCommon.invokeNative(Native.whiteout_textures_PngParser_isAnimated, handle)) != 0;
+        return ((int) NativeCommon.invokeNative(Native.whiteout_textures_PngParser_isAnimated, live())) != 0;
     }
 
     /**
+     * 
      * @return number of animation frames (0 when not animated).
      */
     public int frameCount() {
-        return (int) NativeCommon.invokeNative(Native.whiteout_textures_PngParser_frameCount, handle);
+        return (int) NativeCommon.invokeNative(Native.whiteout_textures_PngParser_frameCount, live());
     }
 
     /**
+     * 
      * @return APNG loop count from the `acTL` chunk; 0 means loop forever.
      */
     public int loopCount() {
-        return (int) NativeCommon.invokeNative(Native.whiteout_textures_PngParser_loopCount, handle);
+        return (int) NativeCommon.invokeNative(Native.whiteout_textures_PngParser_loopCount, live());
     }
 
     /**
-     * @return animation frame @p index, fully composited to the canvas size as an RGBA8 texture. In lenient mode an out-of-range index yields an empty texture; in strict mode it throws. @param index Zero-based frame index.
-     *
-     * @param index int input.
+     * 
+     * @param index Zero-based frame index.
+     * @return animation frame {@code index}, fully composited to the canvas size as an RGBA8 texture. In lenient mode an out-of-range index yields an empty texture; in strict mode it throws.
      */
     public Texture frame(int index) {
-        MemorySegment __h = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_textures_PngParser_frame, handle, index);
+        MemorySegment __h = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_textures_PngParser_frame, live(), index);
         return new Texture(__h, false);
     }
 
     /**
-     * @return display duration of frame @p index in milliseconds. @param index Zero-based frame index.
-     *
-     * @param index int input.
+     * 
+     * @param index Zero-based frame index.
+     * @return display duration of frame {@code index} in milliseconds.
      */
     public int frameDelayMs(int index) {
-        return (int) NativeCommon.invokeNative(Native.whiteout_textures_PngParser_frameDelayMs, handle, index);
+        return (int) NativeCommon.invokeNative(Native.whiteout_textures_PngParser_frameDelayMs, live(), index);
     }
 
     /**
-     * @return raw per-frame metadata for frame @p index. @param index Zero-based frame index.
-     *
-     * @param index int input.
+     * 
+     * @param index Zero-based frame index.
+     * @return raw per-frame metadata for frame {@code index}.
      */
     public PngApngFrameInfo frameInfo(int index) {
-        MemorySegment __h = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_textures_PngParser_frameInfo, handle, index);
-        return new PngApngFrameInfo(__h, false);
+        return PngApngFrameInfo.fromRef((MemorySegment) NativeCommon.invokeNative(Native.whiteout_textures_PngParser_frameInfo, live(), index));
     }
 
     @Override public String toString() {

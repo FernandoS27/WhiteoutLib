@@ -14,7 +14,8 @@
 #
 #   1. `cmake --install <build-dir>` into a staging dir — picks up the
 #      install() rules in bindings/python/CMakeLists.txt that already lay
-#      out the wheel content (whiteout.cpXY-<plat>.{pyd,so} + whiteout-stubs/).
+#      out the wheel content: the `whiteout/` package, holding the extension
+#      `_native.cpXY-<plat>.{pyd,so}` and its inline stubs.
 #   2. Write the `<name>-<version>.dist-info/` metadata (METADATA, WHEEL,
 #      LICENSE) read from pyproject.toml.
 #   3. Invoke `python -m wheel pack` to compute RECORD and assemble the .whl.
@@ -217,13 +218,15 @@ def cmake_install(build_dir: Path, prefix: Path) -> None:
 
 
 def find_extension(stage_dir: Path) -> Path:
-    """Locate the installed whiteout.*.{pyd,so} at the stage-dir root."""
-    for entry in stage_dir.iterdir():
-        if entry.is_file() and entry.suffix in (".pyd", ".so"):
-            if entry.name.startswith("whiteout."):
-                return entry
+    """Locate the installed whiteout/_native.*.{pyd,so} in the stage dir."""
+    package = stage_dir / "whiteout"
+    if package.is_dir():
+        for entry in package.iterdir():
+            if entry.is_file() and entry.suffix in (".pyd", ".so"):
+                if entry.name.startswith("_native."):
+                    return entry
     raise FileNotFoundError(
-        f"no whiteout.*.{{pyd,so}} found under {stage_dir} -- did cmake --install run?"
+        f"no whiteout/_native.*.{{pyd,so}} found under {stage_dir} -- did cmake --install run?"
     )
 
 
@@ -232,24 +235,19 @@ def prune_non_wheel_content(stage_dir: Path) -> None:
 
     The cmake project's top-level install() rules drop C++ headers, CMake
     export files, and licenses under <prefix>/{include,lib,share}/. None of
-    that belongs in a Python wheel; only the pybind11 module + the stubs
-    package are wheel content. We keep:
+    that belongs in a Python wheel; only the `whiteout` package is wheel
+    content. We keep:
 
-        whiteout.<abi>.<plat>.{pyd,so}      at the stage root
-        whiteout-stubs/                     at the stage root
+        whiteout/                           the package: the Python layer,
+                                            _native.<abi>.<plat>.{pyd,so}
+                                            and the inline stubs
         <name>-<version>.dist-info/         (written separately, see below)
 
     and delete every other top-level entry. Anchoring on a small whitelist
     rather than a blacklist makes this robust as the C++ install set grows.
     """
-    keep_dirs = {"whiteout-stubs"}
     for entry in stage_dir.iterdir():
-        if entry.is_dir() and entry.name in keep_dirs:
-            continue
-        if entry.is_dir() and entry.name.endswith(".dist-info"):
-            continue
-        if entry.is_file() and entry.name.startswith("whiteout.") and \
-                entry.suffix in (".pyd", ".so"):
+        if entry.is_dir() and (entry.name == "whiteout" or entry.name.endswith(".dist-info")):
             continue
         if entry.is_dir():
             shutil.rmtree(entry)

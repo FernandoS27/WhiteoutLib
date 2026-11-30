@@ -34,8 +34,13 @@ PYBIND11_MAKE_OPAQUE(std::vector<whiteout::storages::casc::FindEntry>);
 #include <pybind11/stl_bind.h>
 #include <pybind11/operators.h>
 #include <pybind11/numpy.h>
+#include <pybind11/native_enum.h>
+
+#include "scalar_casters.h"
 
 namespace py = pybind11;
+
+#include "casc_data.h"
 
 void bind_casc(py::module_& m) {
     py::enum_<whiteout::storages::casc::RootFormat>(m, "RootFormat", R"doc(Root manifest format.)doc")
@@ -78,32 +83,7 @@ void bind_casc(py::module_& m) {
             })
     ;
 
-    py::class_<whiteout::storages::casc::CreateOptions>(m, "CreateOptions", R"doc(Options for creating a new empty CASC storage.)doc")
-        .def(py::init<>())
-        .def_readwrite("product", &whiteout::storages::casc::CreateOptions::product)
-        .def_readwrite("version", &whiteout::storages::casc::CreateOptions::version)
-        .def_readwrite("archive_max_size", &whiteout::storages::casc::CreateOptions::archiveMaxSize, R"doc(1 GB.)doc")
-        .def_readwrite("blte_frame_size", &whiteout::storages::casc::CreateOptions::blteFrameSize, R"doc(64 KB.)doc")
-        .def_readwrite("root_format", &whiteout::storages::casc::CreateOptions::rootFormat)
-    ;
-
-    py::class_<whiteout::storages::casc::WriteOptions>(m, "WriteOptions", R"doc(Options for writing a file into a CASC storage.)doc")
-        .def(py::init<>())
-        .def(py::init([](whiteout::u32 locale_flags, whiteout::u32 content_flags, bool compress) {
-            return whiteout::storages::casc::WriteOptions{locale_flags, content_flags, compress};
-        }), py::arg("locale_flags") = whiteout::storages::casc::WriteOptions{}.localeFlags, py::arg("content_flags") = whiteout::storages::casc::WriteOptions{}.contentFlags, py::arg("compress") = whiteout::storages::casc::WriteOptions{}.compress)
-        .def("__repr__", [](const whiteout::storages::casc::WriteOptions& self) {
-            std::ostringstream oss;
-            oss << "WriteOptions(";
-            oss << "locale_flags=" << self.localeFlags << ", ";
-            oss << "content_flags=" << self.contentFlags << ", ";
-            oss << "compress=" << self.compress << ")";
-            return oss.str();
-        })
-        .def_readwrite("locale_flags", &whiteout::storages::casc::WriteOptions::localeFlags)
-        .def_readwrite("content_flags", &whiteout::storages::casc::WriteOptions::contentFlags)
-        .def_readwrite("compress", &whiteout::storages::casc::WriteOptions::compress)
-    ;
+    wl_py::define_casc(m);
 
     py::class_<whiteout::storages::casc::Storage>(m, "Storage", R"doc(Unified read-only CASC storage (local disk or CDN)
 
@@ -113,111 +93,181 @@ All public methods are thread-safe: read operations acquire a shared lock.
 
 Uses the PImpl (Pointer to Implementation) idiom to hide internals.
 
-@see StorageWritable for write + persist operations.)doc", py::release_gil_before_calling_cpp_dtor())
+See StorageWritable for write + persist operations.)doc", py::release_gil_before_calling_cpp_dtor())
         .def_static("open",
             [](const std::string& path, whiteout::interfaces::WorkerPool* pool) {
-                return [&] { py::gil_scoped_release nogil; return whiteout::storages::casc::Storage::open(path, pool); }();
-            }, py::arg("path"), py::arg("pool") = nullptr, py::keep_alive<0, 2>(), R"doc(Open an existing local CASC storage. @param path Path to the game's top-level directory (containing .build.info) or its Data subdirectory. @param pool Optional WorkerPool for parallel I/O (non-owning). @return A valid Storage, or std::nullopt on failure.)doc")
+                std::string __error;
+                auto __r = [&] { py::gil_scoped_release nogil; return whiteout::storages::casc::Storage::open(path, &__error, pool); }();
+                wl_py::set_reason(__r ? std::string() : std::move(__error));
+                return __r;
+            }, py::arg("path"), py::arg("pool") = nullptr, py::keep_alive<0, 2>(), R"doc(Open an existing local CASC storage.
+
+Args:
+    path: Path to the game's top-level directory (containing .build.info) or its Data subdirectory.
+    pool: Optional WorkerPool for parallel I/O (non-owning).
+
+Returns:
+    A valid Storage, or None on failure.)doc")
         .def_static("open",
             [](const std::string& path, whiteout::u32 localeMask, whiteout::interfaces::WorkerPool* pool) {
                 return [&] { py::gil_scoped_release nogil; return whiteout::storages::casc::Storage::open(path, localeMask, pool); }();
-            }, py::arg("path"), py::arg("localeMask"), py::arg("pool") = nullptr, py::keep_alive<0, 3>(), R"doc(@overload Open with locale mask.)doc")
+            }, py::arg("path"), py::arg("locale_mask"), py::arg("pool") = nullptr, py::keep_alive<0, 3>(), R"doc()doc")
         .def_static("open",
             [](const std::string& path, const std::string& product, whiteout::interfaces::WorkerPool* pool) {
                 return [&] { py::gil_scoped_release nogil; return whiteout::storages::casc::Storage::open(path, product, pool); }();
-            }, py::arg("path"), py::arg("product"), py::arg("pool") = nullptr, py::keep_alive<0, 3>(), R"doc(@overload Open a specific product from a multi-product `.build.info`. @param product Product code selecting the build, e.g. "w3" (Warcraft III retail) vs "w3t" (its PTR). Matched case-insensitively against the active builds; empty selects the first active build. See OpenOptions::product. Open fails if the product has no active build.)doc")
-        .def_static("open",
-            [](const whiteout::storages::casc::OpenOptions& opts) {
-                return [&] { py::gil_scoped_release nogil; return whiteout::storages::casc::Storage::open(opts); }();
-            }, py::arg("opts"), R"doc(@overload Open with full options. OpenOptions has unsupported field shapes (std::span, std::function). Use the (path, localeMask, pool) overloads for now.)doc")
+            }, py::arg("path"), py::arg("product"), py::arg("pool") = nullptr, py::keep_alive<0, 3>(), R"doc(
+Args:
+    product: Product code selecting the build, e.g. "w3" (Warcraft III retail) vs "w3t" (its PTR). Matched case-insensitively against the active builds; empty selects the first active build. See OpenOptions::product. Open fails if the product has no active build.)doc")
         .def("close", &whiteout::storages::casc::Storage::close, py::call_guard<py::gil_scoped_release>(), R"doc(Release all resources and invalidate the storage.)doc")
-        .def("is_local", &whiteout::storages::casc::Storage::isLocal, py::call_guard<py::gil_scoped_release>(), R"doc(@return True if this storage reads from local disk.)doc")
-        .def("is_online", &whiteout::storages::casc::Storage::isOnline, py::call_guard<py::gil_scoped_release>(), R"doc(@return True if this storage reads from CDN.)doc")
-        .def("is_writable", &whiteout::storages::casc::Storage::isWritable, py::call_guard<py::gil_scoped_release>(), R"doc(@return True if this storage has a write overlay (StorageWritable).)doc")
-        .def("root_format", &whiteout::storages::casc::Storage::rootFormat, py::call_guard<py::gil_scoped_release>(), R"doc(@return The root manifest format, or RootFormat::Unknown.)doc")
+        .def("is_local", &whiteout::storages::casc::Storage::isLocal, py::call_guard<py::gil_scoped_release>(), R"doc(
+Returns:
+    True if this storage reads from local disk.)doc")
+        .def("is_online", &whiteout::storages::casc::Storage::isOnline, py::call_guard<py::gil_scoped_release>(), R"doc(
+Returns:
+    True if this storage reads from CDN.)doc")
+        .def("is_writable", &whiteout::storages::casc::Storage::isWritable, py::call_guard<py::gil_scoped_release>(), R"doc(
+Returns:
+    True if this storage has a write overlay (StorageWritable).)doc")
+        .def("root_format", &whiteout::storages::casc::Storage::rootFormat, py::call_guard<py::gil_scoped_release>(), R"doc(
+Returns:
+    The root manifest format, or RootFormat::Unknown.)doc")
         .def("entry_count", &whiteout::storages::casc::Storage::entryCount, py::call_guard<py::gil_scoped_release>(), R"doc(How many entries enumerate() will visit.
 
 The denominator a caller needs to report progress across a walk: on a StarCraft II install that is three quarters of a million entries, and without a total the only honest thing a UI can draw is a marquee.
 
 Cheap — the root manifest already knows — but it forces the deferred load on a LoadOnDemand storage, exactly as enumerate() would.
 
-@return 0 when the storage has no root, or the root cannot say.)doc")
+Returns:
+    0 when the storage has no root, or the root cannot say.)doc")
         .def("read_file",
             [](whiteout::storages::casc::Storage& self, const std::string& cascPath) {
                 auto __r = [&] { py::gil_scoped_release nogil; return self.readFile(cascPath); }();
                 if (!__r) return py::object(py::none());
                 return py::object(py::bytes(
                     reinterpret_cast<const char*>(__r->data()), __r->size()));
-            }, py::arg("cascPath"), R"doc(@return File contents, or std::nullopt if the path is not found.)doc")
+            }, py::arg("casc_path"), R"doc(
+Returns:
+    File contents, or None if the path is not found.)doc")
         .def("read_file",
             [](whiteout::storages::casc::Storage& self, const std::string& cascPath, whiteout::u32 localeFlags, whiteout::u32 openFlags) {
                 auto __r = [&] { py::gil_scoped_release nogil; return self.readFile(cascPath, localeFlags, openFlags); }();
                 if (!__r) return py::object(py::none());
                 return py::object(py::bytes(
                     reinterpret_cast<const char*>(__r->data()), __r->size()));
-            }, py::arg("cascPath"), py::arg("localeFlags"), py::arg("openFlags") = whiteout::u32{}, R"doc(@overload Read a file by path with locale and open flags.)doc")
+            }, py::arg("casc_path"), py::arg("locale_flags"), py::arg("open_flags") = whiteout::u32{}, R"doc()doc")
         .def("read_file",
             [](whiteout::storages::casc::Storage& self, whiteout::i32 fileId, whiteout::storages::casc::FileIdHint hint) {
                 auto __r = [&] { py::gil_scoped_release nogil; return self.readFile(fileId, hint); }();
                 if (!__r) return py::object(py::none());
                 return py::object(py::bytes(
                     reinterpret_cast<const char*>(__r->data()), __r->size()));
-            }, py::arg("fileId"), py::arg("hint") = whiteout::storages::casc::FileIdHint::None, R"doc(@overload Read a file by WoW-style FileDataId.)doc")
+            }, py::arg("file_id"), py::arg("hint") = whiteout::storages::casc::FileIdHint::None, R"doc()doc")
         .def("read_file",
             [](whiteout::storages::casc::Storage& self, whiteout::i32 fileId, whiteout::u32 localeFlags, whiteout::u32 openFlags, whiteout::storages::casc::FileIdHint hint) {
                 auto __r = [&] { py::gil_scoped_release nogil; return self.readFile(fileId, localeFlags, openFlags, hint); }();
                 if (!__r) return py::object(py::none());
                 return py::object(py::bytes(
                     reinterpret_cast<const char*>(__r->data()), __r->size()));
-            }, py::arg("fileId"), py::arg("localeFlags"), py::arg("openFlags") = whiteout::u32{}, py::arg("hint") = whiteout::storages::casc::FileIdHint::None, R"doc(@overload Read a file by FileDataId with locale and open flags.)doc")
-        .def("file_exists", py::overload_cast<const std::string&>(&whiteout::storages::casc::Storage::fileExists, py::const_), py::arg("cascPath"), py::call_guard<py::gil_scoped_release>(), R"doc(@return True if the path resolves to a known file.)doc")
-        .def("file_exists", py::overload_cast<whiteout::i32, whiteout::storages::casc::FileIdHint>(&whiteout::storages::casc::Storage::fileExists, py::const_), py::arg("fileId"), py::arg("hint") = whiteout::storages::casc::FileIdHint::None, py::call_guard<py::gil_scoped_release>(), R"doc(@overload Check existence by FileDataId.)doc")
-        .def("file_size", py::overload_cast<const std::string&>(&whiteout::storages::casc::Storage::fileSize, py::const_), py::arg("cascPath"), py::call_guard<py::gil_scoped_release>(), R"doc(@return Uncompressed file size, or std::nullopt if not found.)doc")
-        .def("file_size", py::overload_cast<whiteout::i32, whiteout::storages::casc::FileIdHint>(&whiteout::storages::casc::Storage::fileSize, py::const_), py::arg("fileId"), py::arg("hint") = whiteout::storages::casc::FileIdHint::None, py::call_guard<py::gil_scoped_release>(), R"doc(@overload)doc")
-        .def("list_files", &whiteout::storages::casc::Storage::listFiles, py::call_guard<py::gil_scoped_release>(), R"doc(@return All known file paths.)doc")
-        .def("list_entries", &whiteout::storages::casc::Storage::listEntries, py::call_guard<py::gil_scoped_release>(), R"doc(@return All entries with metadata.)doc")
-        .def("total_file_count", &whiteout::storages::casc::Storage::totalFileCount, py::call_guard<py::gil_scoped_release>(), R"doc(@return Total number of files in the root manifest.)doc")
-        .def("import_keys_from_string", &whiteout::storages::casc::Storage::importKeysFromString, py::arg("keyList"), py::call_guard<py::gil_scoped_release>(), R"doc(Import encryption keys from a formatted string (one per line).)doc")
-        .def("import_keys_from_file", &whiteout::storages::casc::Storage::importKeysFromFile, py::arg("keyFilePath"), py::call_guard<py::gil_scoped_release>(), R"doc(Import encryption keys from a file.)doc")
+            }, py::arg("file_id"), py::arg("locale_flags"), py::arg("open_flags") = whiteout::u32{}, py::arg("hint") = whiteout::storages::casc::FileIdHint::None, R"doc()doc")
+        .def("file_exists", py::overload_cast<const std::string&>(&whiteout::storages::casc::Storage::fileExists, py::const_), py::arg("casc_path"), py::call_guard<py::gil_scoped_release>(), R"doc(
+Returns:
+    True if the path resolves to a known file.)doc")
+        .def("file_exists", py::overload_cast<whiteout::i32, whiteout::storages::casc::FileIdHint>(&whiteout::storages::casc::Storage::fileExists, py::const_), py::arg("file_id"), py::arg("hint") = whiteout::storages::casc::FileIdHint::None, py::call_guard<py::gil_scoped_release>(), R"doc()doc")
+        .def("file_size", py::overload_cast<const std::string&>(&whiteout::storages::casc::Storage::fileSize, py::const_), py::arg("casc_path"), py::call_guard<py::gil_scoped_release>(), R"doc(
+Returns:
+    Uncompressed file size, or None if not found.)doc")
+        .def("file_size", py::overload_cast<whiteout::i32, whiteout::storages::casc::FileIdHint>(&whiteout::storages::casc::Storage::fileSize, py::const_), py::arg("file_id"), py::arg("hint") = whiteout::storages::casc::FileIdHint::None, py::call_guard<py::gil_scoped_release>(), R"doc()doc")
+        .def("list_files", &whiteout::storages::casc::Storage::listFiles, py::call_guard<py::gil_scoped_release>(), R"doc(
+Returns:
+    All known file paths.)doc")
+        .def("list_entries", &whiteout::storages::casc::Storage::listEntries, py::call_guard<py::gil_scoped_release>(), R"doc(
+Returns:
+    All entries with metadata.)doc")
+        .def("total_file_count", &whiteout::storages::casc::Storage::totalFileCount, py::call_guard<py::gil_scoped_release>(), R"doc(
+Returns:
+    Total number of files in the root manifest.)doc")
+        .def("add_encryption_key", py::overload_cast<whiteout::u64, const std::string&>(&whiteout::storages::casc::Storage::addEncryptionKey), py::arg("key_name"), py::arg("key_hex"), py::call_guard<py::gil_scoped_release>(), R"doc()doc")
+        .def("import_keys_from_string", &whiteout::storages::casc::Storage::importKeysFromString, py::arg("key_list"), py::call_guard<py::gil_scoped_release>(), R"doc(Import encryption keys from a formatted string (one per line).)doc")
+        .def("import_keys_from_file", &whiteout::storages::casc::Storage::importKeysFromFile, py::arg("key_file_path"), py::call_guard<py::gil_scoped_release>(), R"doc(Import encryption keys from a file.)doc")
         .def("set_zero_fill_encrypted", &whiteout::storages::casc::Storage::setZeroFillEncrypted, py::arg("on"), py::call_guard<py::gil_scoped_release>(), R"doc(Substitute zeros for any frame whose encryption key is unavailable, instead of failing the read. Off by default.
 
 Unreleased content ships encrypted with keys that are not published, and a single such frame otherwise takes a whole file with it — a client database that is 99% readable is worth more than none of it. CascLib spells this CASC_OVERCOME_ENCRYPTED. Turn it on only where a partly blank file is more useful than no file.)doc")
-        .def("find_encryption_key", &whiteout::storages::casc::Storage::findEncryptionKey, py::arg("keyName"), py::call_guard<py::gil_scoped_release>(), R"doc(@return The encryption key for @p keyName, or std::nullopt if not found.)doc")
+        .def("find_encryption_key", &whiteout::storages::casc::Storage::findEncryptionKey, py::arg("key_name"), py::call_guard<py::gil_scoped_release>(), R"doc(
+Returns:
+    The encryption key for ``keyName``, or None if not found.)doc")
         .def("flush_cache", &whiteout::storages::casc::Storage::flushCache, py::call_guard<py::gil_scoped_release>(), R"doc(Clear the in-memory decoded-data cache (container cache).)doc")
         .def("prefetch", &whiteout::storages::casc::Storage::prefetch, py::call_guard<py::gil_scoped_release>(), R"doc(Force every deferred load (encoding, root, VFS, index files, orphan bitvector) to resolve. Idempotent.)doc")
-        .def_static("last_error", &whiteout::storages::casc::Storage::lastError, py::call_guard<py::gil_scoped_release>(), R"doc(@return Last error code (thread-local).)doc")
+        .def_static("last_error", &whiteout::storages::casc::Storage::lastError, py::call_guard<py::gil_scoped_release>(), R"doc(
+Returns:
+    Last error code (thread-local).)doc")
+        .def("__enter__", [](py::object self) { return self; })
+        .def("__exit__", [](whiteout::storages::casc::Storage& self, const py::args&) { self.close(); })
     ;
+    m.attr("Storage").attr("__whiteout__") = py::make_tuple(
+        py::make_tuple("open", "empty", "error_param", "open", true),
+        py::make_tuple("read_file", "", "", "", true),
+        py::make_tuple("file_exists", "", "", "", true),
+        py::make_tuple("file_size", "", "", "", true),
+        py::make_tuple("add_encryption_key", "false", "", "", false),
+        py::make_tuple("import_keys_from_string", "false", "", "", false),
+        py::make_tuple("import_keys_from_file", "false", "", "", true),
+        py::make_tuple("prefetch", "false", "", "", false));
 
     py::class_<whiteout::storages::casc::StorageWritable, whiteout::storages::casc::Storage>(m, "StorageWritable", R"doc(Writable CASC storage (read + write + save)
 
 Inherits all read operations from Storage. Adds write overlay and persist-to-disk support.
 
 Only local-backed storages can be writable (CDN is read-only).)doc", py::release_gil_before_calling_cpp_dtor())
+        .def_static("open",
+            [](const std::string& basePath) {
+                std::string __error;
+                auto __r = [&] { py::gil_scoped_release nogil; return whiteout::storages::casc::StorageWritable::open(basePath, &__error); }();
+                wl_py::set_reason(__r ? std::string() : std::move(__error));
+                return __r;
+            }, py::arg("base_path"), R"doc()doc")
         .def_static("create", &whiteout::storages::casc::StorageWritable::create, py::arg("opts") = whiteout::storages::casc::CreateOptions{}, py::arg("pool") = nullptr, py::keep_alive<0, 2>(), py::call_guard<py::gil_scoped_release>(), R"doc(Create a new empty storage in memory.
 
 No file is written to disk until save() is called.
 
-@param opts Creation options (product name, version, root format). @param pool Optional WorkerPool for parallel I/O. @return A valid empty StorageWritable ready for writeFile() calls.)doc")
+Args:
+    opts: Creation options (product name, version, root format).
+    pool: Optional WorkerPool for parallel I/O.
+
+Returns:
+    A valid empty StorageWritable ready for writeFile() calls.)doc")
         .def("reserve_file_id", &whiteout::storages::casc::StorageWritable::reserveFileId, py::arg("name"), py::call_guard<py::gil_scoped_release>(), R"doc(Reserve a file-data-ID for a named asset.
 
-Allocates the next available file-data-ID and associates it with @p name.  The interpretation of @p name depends on the root format:
+Allocates the next available file-data-ID and associates it with ``name``.  The interpretation of ``name`` depends on the root format:
 
-- **WoW / WoWTvfs**: @p name is a full CASC path (e.g. `"Base\\creatures\\beast\\beast.m2"`). - **Diablo 3 / Diablo 4 / TVFS**: @p name is `"asset_name.ext"`, where the extension determines the SNO group.  A CoreTOC entry is created automatically.
+- **WoW / WoWTvfs**: ``name`` is a full CASC path (e.g. `"Base\\creatures\\beast\\beast.m2"`). - **Diablo 3 / Diablo 4 / TVFS**: ``name`` is `"asset_name.ext"`, where the extension determines the SNO group.  A CoreTOC entry is created automatically.
 
-Returns @c std::nullopt if the name already exists in the root or in a previous reservation.
+Returns ``std::nullopt`` if the name already exists in the root or in a previous reservation.
 
-@code auto id = storage.reserveFileId("my_beast.app"); if (id) storage.writeFile(*id, data); @endcode)doc")
+Example:
+auto id = storage.reserveFileId("my_beast.app"); if (id) storage.writeFile(*id, data);)doc")
         .def("write_file", py::overload_cast<const std::string&, const std::vector<whiteout::u8>&, whiteout::storages::casc::WriteOptions>(&whiteout::storages::casc::StorageWritable::writeFile), py::arg("path"), py::arg("data"), py::arg("opts") = whiteout::storages::casc::WriteOptions{}, py::call_guard<py::gil_scoped_release>(), R"doc(Write a file by path.
 
 Data is stored in an in-memory overlay until save() is called.
 
-@param path CASC path for the new or updated file. @param data File contents. @param opts Write options (locale, content flags, compression). @return True on success.)doc")
-        .def("write_file", py::overload_cast<whiteout::i32, const std::vector<whiteout::u8>&, whiteout::storages::casc::WriteOptions, whiteout::storages::casc::FileIdHint>(&whiteout::storages::casc::StorageWritable::writeFile), py::arg("fileId"), py::arg("data"), py::arg("opts") = whiteout::storages::casc::WriteOptions{}, py::arg("hint") = whiteout::storages::casc::FileIdHint::None, py::call_guard<py::gil_scoped_release>(), R"doc(@overload Write a file by FileDataId.)doc")
+Args:
+    path: CASC path for the new or updated file.
+    data: File contents.
+    opts: Write options (locale, content flags, compression).
+
+Returns:
+    True on success.)doc")
+        .def("write_file", py::overload_cast<whiteout::i32, const std::vector<whiteout::u8>&, whiteout::storages::casc::WriteOptions, whiteout::storages::casc::FileIdHint>(&whiteout::storages::casc::StorageWritable::writeFile), py::arg("file_id"), py::arg("data"), py::arg("opts") = whiteout::storages::casc::WriteOptions{}, py::arg("hint") = whiteout::storages::casc::FileIdHint::None, py::call_guard<py::gil_scoped_release>(), R"doc()doc")
         .def("delete_file", py::overload_cast<const std::string&>(&whiteout::storages::casc::StorageWritable::deleteFile), py::arg("path"), py::call_guard<py::gil_scoped_release>(), R"doc(Mark a file for deletion (effective on next save).)doc")
-        .def("delete_file", py::overload_cast<whiteout::i32, whiteout::storages::casc::FileIdHint>(&whiteout::storages::casc::StorageWritable::deleteFile), py::arg("fileId"), py::arg("hint") = whiteout::storages::casc::FileIdHint::None, py::call_guard<py::gil_scoped_release>(), R"doc(@overload)doc")
+        .def("delete_file", py::overload_cast<whiteout::i32, whiteout::storages::casc::FileIdHint>(&whiteout::storages::casc::StorageWritable::deleteFile), py::arg("file_id"), py::arg("hint") = whiteout::storages::casc::FileIdHint::None, py::call_guard<py::gil_scoped_release>(), R"doc()doc")
         .def("save", py::overload_cast<>(&whiteout::storages::casc::StorageWritable::save), py::call_guard<py::gil_scoped_release>(), R"doc(Persist all pending changes to disk (writes to the original location).)doc")
-        .def("save", py::overload_cast<const std::string&>(&whiteout::storages::casc::StorageWritable::save), py::arg("path"), py::call_guard<py::gil_scoped_release>(), R"doc(@overload Persist to a specific output path.)doc")
+        .def("save", py::overload_cast<const std::string&>(&whiteout::storages::casc::StorageWritable::save), py::arg("path"), py::call_guard<py::gil_scoped_release>(), R"doc()doc")
     ;
+    m.attr("StorageWritable").attr("__whiteout__") = py::make_tuple(
+        py::make_tuple("open", "empty", "error_param", "open", true),
+        py::make_tuple("reserve_file_id", "empty", "", "", false),
+        py::make_tuple("write_file", "false", "", "write", true),
+        py::make_tuple("delete_file", "", "", "", true),
+        py::make_tuple("save", "false", "", "write", true));
 
     py::bind_vector<std::vector<whiteout::storages::casc::FindEntry>>(m, "VectorCascFindEntry");
 

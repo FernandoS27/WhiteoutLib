@@ -48,9 +48,18 @@ public final class VertexBuffer implements AutoCloseable {
         this.owned = true;
     }
 
+    private boolean closed;
+
+    /** The native object; {@link IllegalStateException} once closed. */
+    MemorySegment live() {
+        if (closed) throw new IllegalStateException(getClass().getSimpleName() + " is closed");
+        return handle;
+    }
+
     @Override
-    public void close() {
-        if (!owned) return;
+    public synchronized void close() {
+        if (!owned || closed) return;
+        closed = true;
         if (handle != null && !handle.equals(MemorySegment.NULL)) {
             NativeCommon.invokeNative(Native.whiteout_utils_UtilsVertexBuffer_delete, handle);
         }
@@ -61,7 +70,7 @@ public final class VertexBuffer implements AutoCloseable {
      * @return long result.
      */
     public long vertexCount() {
-        return (long) NativeCommon.invokeNative(Native.whiteout_utils_UtilsVertexBuffer_vertexCount, handle);
+        return (long) NativeCommon.invokeNative(Native.whiteout_utils_UtilsVertexBuffer_vertexCount, live());
     }
 
     /**
@@ -69,15 +78,15 @@ public final class VertexBuffer implements AutoCloseable {
      * @return long result.
      */
     public long vertexSize() {
-        return (long) NativeCommon.invokeNative(Native.whiteout_utils_UtilsVertexBuffer_vertexSize, handle);
+        return (long) NativeCommon.invokeNative(Native.whiteout_utils_UtilsVertexBuffer_vertexSize, live());
     }
 
     /**
      * Get number of UV layers present
      * @return long result.
      */
-    public long UVsNum() {
-        return (long) NativeCommon.invokeNative(Native.whiteout_utils_UtilsVertexBuffer_UVsNum, handle);
+    public long uVsNum() {
+        return (long) NativeCommon.invokeNative(Native.whiteout_utils_UtilsVertexBuffer_UVsNum, live());
     }
 
     /**
@@ -85,7 +94,185 @@ public final class VertexBuffer implements AutoCloseable {
      * @return boolean result.
      */
     public boolean hasVertexColors() {
-        return ((int) NativeCommon.invokeNative(Native.whiteout_utils_UtilsVertexBuffer_hasVertexColors, handle)) != 0;
+        return ((int) NativeCommon.invokeNative(Native.whiteout_utils_UtilsVertexBuffer_hasVertexColors, live())) != 0;
+    }
+
+    /**
+     * Extract vertex positions (Vector3f, 12 bytes at offset 0)
+     * @return a fresh float[] copied out of native memory.
+     */
+    public float[] getPositions() {
+        MemorySegment __list = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_utils_UtilsVertexBuffer_getPositions, live());
+        if (__list == null || __list.equals(MemorySegment.NULL)) return new float[0];
+        try {
+        long __n = (long) NativeCommon.invokeNative(Native.whiteout_utils_Vector3fList_size, __list);
+        MemorySegment __p = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_utils_Vector3fList_data, __list);
+        if (__n == 0 || __p.equals(MemorySegment.NULL)) return new float[0];
+        return __p.reinterpret(__n * 12L).toArray(ValueLayout.JAVA_FLOAT);
+        } finally {
+        NativeCommon.invokeNative(Native.whiteout_utils_Vector3fList_delete, __list);
+        }
+    }
+
+    /**
+     * Extract vertex normals (3 x i8 at offset 20, divided by 127.0)
+     * @return a fresh float[] copied out of native memory.
+     */
+    public float[] getNormals() {
+        MemorySegment __list = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_utils_UtilsVertexBuffer_getNormals, live());
+        if (__list == null || __list.equals(MemorySegment.NULL)) return new float[0];
+        try {
+        long __n = (long) NativeCommon.invokeNative(Native.whiteout_utils_Vector3fList_size, __list);
+        MemorySegment __p = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_utils_Vector3fList_data, __list);
+        if (__n == 0 || __p.equals(MemorySegment.NULL)) return new float[0];
+        return __p.reinterpret(__n * 12L).toArray(ValueLayout.JAVA_FLOAT);
+        } finally {
+        NativeCommon.invokeNative(Native.whiteout_utils_Vector3fList_delete, __list);
+        }
+    }
+
+    /**
+     * Extract tangent vectors (3 x i8 + sign byte at end of vertex)
+     * @return a fresh float[] copied out of native memory.
+     */
+    public float[] getTangents() {
+        MemorySegment __list = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_utils_UtilsVertexBuffer_getTangents, live());
+        if (__list == null || __list.equals(MemorySegment.NULL)) return new float[0];
+        try {
+        long __n = (long) NativeCommon.invokeNative(Native.whiteout_utils_Vector4fList_size, __list);
+        MemorySegment __p = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_utils_Vector4fList_data, __list);
+        if (__n == 0 || __p.equals(MemorySegment.NULL)) return new float[0];
+        return __p.reinterpret(__n * 16L).toArray(ValueLayout.JAVA_FLOAT);
+        } finally {
+        NativeCommon.invokeNative(Native.whiteout_utils_Vector4fList_delete, __list);
+        }
+    }
+
+    /**
+     * Extract UV coordinates for a layer, decoded by the attribute's encoding: float and normalized encodings give the coordinate itself, and a raw integer one is StarCraft II's i16 fixed point (divided by 2048.0), which is the buffer this reader was first written for.
+     *
+     * @param which long input.
+     * @return a fresh float[] copied out of native memory.
+     */
+    public float[] getUVs(long which) {
+        MemorySegment __list = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_utils_UtilsVertexBuffer_getUVs, live(), which);
+        if (__list == null || __list.equals(MemorySegment.NULL)) return new float[0];
+        try {
+        long __n = (long) NativeCommon.invokeNative(Native.whiteout_utils_Vector2fList_size, __list);
+        MemorySegment __p = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_utils_Vector2fList_data, __list);
+        if (__n == 0 || __p.equals(MemorySegment.NULL)) return new float[0];
+        return __p.reinterpret(__n * 8L).toArray(ValueLayout.JAVA_FLOAT);
+        } finally {
+        NativeCommon.invokeNative(Native.whiteout_utils_Vector2fList_delete, __list);
+        }
+    }
+
+    /**
+     * Extract UV coordinates using region-level scale/offset (REGN v5+)
+     * 
+     * @param which UV layer index (0-based)
+     * @param uvMultiply UV scale factor (default 16.0 in REGN v5+)
+     * @param uvOffset UV offset (default 0.0 in REGN v5+)
+     * @return Vector of UV coordinates: float_uv = i16_uv * uvMultiply + uvOffset
+     */
+    public float[] getUVs(long which, float uvMultiply, float uvOffset) {
+        MemorySegment __list = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_utils_UtilsVertexBuffer_getUVs_which_uvMultiply_uvOffset, live(), which, uvMultiply, uvOffset);
+        if (__list == null || __list.equals(MemorySegment.NULL)) return new float[0];
+        try {
+        long __n = (long) NativeCommon.invokeNative(Native.whiteout_utils_Vector2fList_size, __list);
+        MemorySegment __p = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_utils_Vector2fList_data, __list);
+        if (__n == 0 || __p.equals(MemorySegment.NULL)) return new float[0];
+        return __p.reinterpret(__n * 8L).toArray(ValueLayout.JAVA_FLOAT);
+        } finally {
+        NativeCommon.invokeNative(Native.whiteout_utils_Vector2fList_delete, __list);
+        }
+    }
+
+    /**
+     * Native method wrapping {@code VertexBuffer::getColors}.
+     * @return a fresh float[] copied out of native memory.
+     */
+    public float[] getColors() {
+        MemorySegment __list = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_utils_UtilsVertexBuffer_getColors, live());
+        if (__list == null || __list.equals(MemorySegment.NULL)) return new float[0];
+        try {
+        long __n = (long) NativeCommon.invokeNative(Native.whiteout_utils_Vector4fList_size, __list);
+        MemorySegment __p = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_utils_Vector4fList_data, __list);
+        if (__n == 0 || __p.equals(MemorySegment.NULL)) return new float[0];
+        return __p.reinterpret(__n * 16L).toArray(ValueLayout.JAVA_FLOAT);
+        } finally {
+        NativeCommon.invokeNative(Native.whiteout_utils_Vector4fList_delete, __list);
+        }
+    }
+
+    /**
+     * The {@code which}'th colour layer. Diablo III authors two — a tint and a baked occlusion mask — and reading only the first drops the second.
+     *
+     * @param which long input.
+     * @return a fresh float[] copied out of native memory.
+     */
+    public float[] getColors(long which) {
+        MemorySegment __list = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_utils_UtilsVertexBuffer_getColors_which, live(), which);
+        if (__list == null || __list.equals(MemorySegment.NULL)) return new float[0];
+        try {
+        long __n = (long) NativeCommon.invokeNative(Native.whiteout_utils_Vector4fList_size, __list);
+        MemorySegment __p = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_utils_Vector4fList_data, __list);
+        if (__n == 0 || __p.equals(MemorySegment.NULL)) return new float[0];
+        return __p.reinterpret(__n * 16L).toArray(ValueLayout.JAVA_FLOAT);
+        } finally {
+        NativeCommon.invokeNative(Native.whiteout_utils_Vector4fList_delete, __list);
+        }
+    }
+
+    /**
+     * The binormal layer, when the buffer declares one. Its own attribute rather than a sign bit on the tangent: D3 authors both vectors, and reconstructing one from the other assumes an orthonormal frame that content does not promise.
+     * @return a fresh float[] copied out of native memory.
+     */
+    public float[] getBinormals() {
+        MemorySegment __list = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_utils_UtilsVertexBuffer_getBinormals, live());
+        if (__list == null || __list.equals(MemorySegment.NULL)) return new float[0];
+        try {
+        long __n = (long) NativeCommon.invokeNative(Native.whiteout_utils_Vector3fList_size, __list);
+        MemorySegment __p = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_utils_Vector3fList_data, __list);
+        if (__n == 0 || __p.equals(MemorySegment.NULL)) return new float[0];
+        return __p.reinterpret(__n * 12L).toArray(ValueLayout.JAVA_FLOAT);
+        } finally {
+        NativeCommon.invokeNative(Native.whiteout_utils_Vector3fList_delete, __list);
+        }
+    }
+
+    /**
+     * Extract bone indices (4 x u8 at offset 16, region-local)
+     * @return a fresh int[] copied out of native memory.
+     */
+    public int[] getBoneIndices() {
+        MemorySegment __list = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_utils_UtilsVertexBuffer_getBoneIndices, live());
+        if (__list == null || __list.equals(MemorySegment.NULL)) return new int[0];
+        try {
+        long __n = (long) NativeCommon.invokeNative(Native.whiteout_utils_U32x4List_size, __list);
+        MemorySegment __p = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_utils_U32x4List_data, __list);
+        if (__n == 0 || __p.equals(MemorySegment.NULL)) return new int[0];
+        return __p.reinterpret(__n * 16L).toArray(ValueLayout.JAVA_INT);
+        } finally {
+        NativeCommon.invokeNative(Native.whiteout_utils_U32x4List_delete, __list);
+        }
+    }
+
+    /**
+     * Extract bone weights (4 x u8 at offset 12, divide by 255.0)
+     * @return a fresh float[] copied out of native memory.
+     */
+    public float[] getBoneWeights() {
+        MemorySegment __list = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_utils_UtilsVertexBuffer_getBoneWeights, live());
+        if (__list == null || __list.equals(MemorySegment.NULL)) return new float[0];
+        try {
+        long __n = (long) NativeCommon.invokeNative(Native.whiteout_utils_F32x4List_size, __list);
+        MemorySegment __p = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_utils_F32x4List_data, __list);
+        if (__n == 0 || __p.equals(MemorySegment.NULL)) return new float[0];
+        return __p.reinterpret(__n * 16L).toArray(ValueLayout.JAVA_FLOAT);
+        } finally {
+        NativeCommon.invokeNative(Native.whiteout_utils_F32x4List_delete, __list);
+        }
     }
 
     /** @return the data field of this UtilsVertexBuffer. */
@@ -110,23 +297,32 @@ public final class VertexBuffer implements AutoCloseable {
     public void resizeData(int count) {
         NativeCommon.invokeNative(Native.whiteout_utils_UtilsVertexBuffer_resize_data, handle, (long) count);
     }
-    /** @return the layout field of this UtilsVertexBuffer. */
-    public int getLayoutCount() {
-        return (int) (long) NativeCommon.invokeNative(Native.whiteout_utils_UtilsVertexBuffer_get_layout_count, handle);
+    @SuppressWarnings("try")
+    public java.util.List<VertexBufferAttribute> getLayout() {
+        try {
+            try (Arena arena = Arena.ofConfined()) {
+                MemorySegment h = handle;
+                return whiteout.common.internal.DataSupport.list((int) (long) Native.whiteout_utils_UtilsVertexBuffer_get_layout_count.invokeExact(h), i -> VertexBufferAttribute.read((MemorySegment) Native.whiteout_utils_UtilsVertexBuffer_get_layout_at.invokeExact(h, (long) i)));
+            }
+        } catch (Throwable __t) {
+            throw whiteout.common.internal.DataSupport.rethrow(__t);
+        }
     }
-    public VertexBufferAttribute getLayoutAt(int index) {
-        MemorySegment __h = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_utils_UtilsVertexBuffer_get_layout_at, handle, (long) index);
-        return new VertexBufferAttribute(__h, false);
+
+    @SuppressWarnings("try")
+    public void setLayout(java.util.List<VertexBufferAttribute> value) {
+        try {
+            try (Arena arena = Arena.ofConfined()) {
+                MemorySegment h = handle;
+                { var l = value == null ? java.util.List.<VertexBufferAttribute>of() : value;
+                  Native.whiteout_utils_UtilsVertexBuffer_resize_layout.invokeExact(h, (long) l.size());
+                  for (int i = 0; i < l.size(); i++) { var e = l.get(i); e.write((MemorySegment) Native.whiteout_utils_UtilsVertexBuffer_get_layout_at.invokeExact(h, (long) i)); } }
+            }
+        } catch (Throwable __t) {
+            throw whiteout.common.internal.DataSupport.rethrow(__t);
+        }
     }
-    public void resizeLayout(int count) {
-        NativeCommon.invokeNative(Native.whiteout_utils_UtilsVertexBuffer_resize_layout, handle, (long) count);
-    }
-    public java.util.List<VertexBufferAttribute> layoutView() {
-        return new java.util.AbstractList<VertexBufferAttribute>() {
-            @Override public int size() { return getLayoutCount(); }
-            @Override public VertexBufferAttribute get(int index) { return getLayoutAt(index); }
-        };
-    }
+
     /** @return the vertex_stride field of this UtilsVertexBuffer. */
     public int getVertex_stride() {
         return handle.get(ValueLayout.JAVA_INT, 48L);

@@ -22,11 +22,17 @@
 // Must be included before the EMSCRIPTEN_BINDINGS block so the BindingType
 // specialisation is in scope when the binding macros instantiate.
 #include "optional_marshal.h"
+// f16 / unorm / snorm / fixed_point cross as numbers.
+#include "scalar_marshal.h"
 
 #include <whiteout/storages/mpq/types.h>
 #include <whiteout/storages/mpq/storage.h>
 #include <whiteout/utils/mpq_file_system.h>
 #include <whiteout/interfaces.h>
+
+#include "enum_marshal.h"
+// Data classes cross by value: wire.h.
+#include "mpq_data.h"
 
 
 namespace {
@@ -48,84 +54,70 @@ void vecToArray(std::array<T, N>& a, const std::vector<T>& v) {
 
 } // namespace
 
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::storages::mpq::FormatVersion)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::storages::mpq::Compression)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::storages::mpq::FileFlags)
+
 EMSCRIPTEN_BINDINGS(mpq) {
     using namespace emscripten;
 
     // ── Enums ────────────────────────────────────────────────────────────
-    enum_<whiteout::storages::mpq::FormatVersion>("MpqFormatVersion")
-        .value("V1", whiteout::storages::mpq::FormatVersion::V1)
-        .value("V2", whiteout::storages::mpq::FormatVersion::V2);
-
-    enum_<whiteout::storages::mpq::Compression>("MpqCompression")
-        .value("None", whiteout::storages::mpq::Compression::None)
-        .value("Huffman", whiteout::storages::mpq::Compression::Huffman)
-        .value("Zlib", whiteout::storages::mpq::Compression::Zlib)
-        .value("PKware", whiteout::storages::mpq::Compression::PKware)
-        .value("BZip2", whiteout::storages::mpq::Compression::BZip2)
-        .value("Sparse", whiteout::storages::mpq::Compression::Sparse)
-        .value("AdpcmMono", whiteout::storages::mpq::Compression::AdpcmMono)
-        .value("AdpcmStereo", whiteout::storages::mpq::Compression::AdpcmStereo);
-
-    enum_<whiteout::storages::mpq::FileFlags>("MpqFileFlags")
-        .value("None", whiteout::storages::mpq::FileFlags::None)
-        .value("Compressed", whiteout::storages::mpq::FileFlags::Compressed)
-        .value("Encrypted", whiteout::storages::mpq::FileFlags::Encrypted)
-        .value("SingleUnit", whiteout::storages::mpq::FileFlags::SingleUnit)
-        .value("Exists", whiteout::storages::mpq::FileFlags::Exists);
-
-    // ── Value-object types (plain JS objects) ────────────────────────────
-    value_object<whiteout::storages::mpq::FileInfo>("MpqFileInfo")
-        .field("name", &whiteout::storages::mpq::FileInfo::name)
-        .field("compressedSize", &whiteout::storages::mpq::FileInfo::compressedSize)
-        .field("uncompressedSize", &whiteout::storages::mpq::FileInfo::uncompressedSize)
-        .field("flags", &whiteout::storages::mpq::FileInfo::flags)
-        .field("locale", &whiteout::storages::mpq::FileInfo::locale)
-    ;
-
-    value_object<whiteout::storages::mpq::ArchiveInfo>("MpqArchiveInfo")
-        .field("formatVersion", &whiteout::storages::mpq::ArchiveInfo::formatVersion)
-        .field("hashTableEntries", &whiteout::storages::mpq::ArchiveInfo::hashTableEntries)
-        .field("blockTableEntries", &whiteout::storages::mpq::ArchiveInfo::blockTableEntries)
-        .field("sectorSize", &whiteout::storages::mpq::ArchiveInfo::sectorSize)
-        .field("archiveSize", &whiteout::storages::mpq::ArchiveInfo::archiveSize)
-    ;
-
-    value_object<whiteout::storages::mpq::WriteOptions>("MpqWriteOptions")
-        .field("compression", &whiteout::storages::mpq::WriteOptions::compression)
-        .field("locale", &whiteout::storages::mpq::WriteOptions::locale)
-        .field("encrypt", &whiteout::storages::mpq::WriteOptions::encrypt)
-        .field("singleUnit", &whiteout::storages::mpq::WriteOptions::singleUnit)
-    ;
-
-    value_object<whiteout::storages::mpq::CreateOptions>("MpqCreateOptions")
-        .field("version", &whiteout::storages::mpq::CreateOptions::version)
-        .field("hashTableSize", &whiteout::storages::mpq::CreateOptions::hashTableSize)
-        .field("sectorSizeShift", &whiteout::storages::mpq::CreateOptions::sectorSizeShift)
-        .field("fileHashes", &whiteout::storages::mpq::CreateOptions::fileHashes)
-    ;
-
+    constant("MpqFormatVersion$V1", static_cast<std::underlying_type_t<whiteout::storages::mpq::FormatVersion>>(whiteout::storages::mpq::FormatVersion::V1));
+    constant("MpqFormatVersion$V2", static_cast<std::underlying_type_t<whiteout::storages::mpq::FormatVersion>>(whiteout::storages::mpq::FormatVersion::V2));
+    constant("MpqCompression$None", static_cast<std::underlying_type_t<whiteout::storages::mpq::Compression>>(whiteout::storages::mpq::Compression::None));
+    constant("MpqCompression$Huffman", static_cast<std::underlying_type_t<whiteout::storages::mpq::Compression>>(whiteout::storages::mpq::Compression::Huffman));
+    constant("MpqCompression$Zlib", static_cast<std::underlying_type_t<whiteout::storages::mpq::Compression>>(whiteout::storages::mpq::Compression::Zlib));
+    constant("MpqCompression$PKware", static_cast<std::underlying_type_t<whiteout::storages::mpq::Compression>>(whiteout::storages::mpq::Compression::PKware));
+    constant("MpqCompression$BZip2", static_cast<std::underlying_type_t<whiteout::storages::mpq::Compression>>(whiteout::storages::mpq::Compression::BZip2));
+    constant("MpqCompression$Sparse", static_cast<std::underlying_type_t<whiteout::storages::mpq::Compression>>(whiteout::storages::mpq::Compression::Sparse));
+    constant("MpqCompression$AdpcmMono", static_cast<std::underlying_type_t<whiteout::storages::mpq::Compression>>(whiteout::storages::mpq::Compression::AdpcmMono));
+    constant("MpqCompression$AdpcmStereo", static_cast<std::underlying_type_t<whiteout::storages::mpq::Compression>>(whiteout::storages::mpq::Compression::AdpcmStereo));
+    constant("MpqFileFlags$None", static_cast<std::underlying_type_t<whiteout::storages::mpq::FileFlags>>(whiteout::storages::mpq::FileFlags::None));
+    constant("MpqFileFlags$Compressed", static_cast<std::underlying_type_t<whiteout::storages::mpq::FileFlags>>(whiteout::storages::mpq::FileFlags::Compressed));
+    constant("MpqFileFlags$Encrypted", static_cast<std::underlying_type_t<whiteout::storages::mpq::FileFlags>>(whiteout::storages::mpq::FileFlags::Encrypted));
+    constant("MpqFileFlags$SingleUnit", static_cast<std::underlying_type_t<whiteout::storages::mpq::FileFlags>>(whiteout::storages::mpq::FileFlags::SingleUnit));
+    constant("MpqFileFlags$Exists", static_cast<std::underlying_type_t<whiteout::storages::mpq::FileFlags>>(whiteout::storages::mpq::FileFlags::Exists));
     // ── Classes ──────────────────────────────────────────────────────────
     class_<whiteout::storages::mpq::Storage>("MpqStorage")
-        .class_function("open",
+        .class_function("__open",
                   optional_override([](
                       const std::string& path,
-                      whiteout::interfaces::WorkerPool* pool) {
-                      return whiteout::wasm::to_optional_ptr<whiteout::storages::mpq::Storage>(whiteout::storages::mpq::Storage::open(path, pool));
+                      const emscripten::val& __d_1) {
+                      if (__d_1.isUndefined()) {
+                          std::string __error;
+                          auto __r = whiteout::storages::mpq::Storage::open(path, &__error);
+                          whiteout::wasm::set_reason(__r ? std::string() : std::move(__error));
+                          return whiteout::wasm::to_optional_ptr<whiteout::storages::mpq::Storage>(std::move(__r));
+                      }
+                      whiteout::interfaces::WorkerPool* pool = __d_1.isNull() ? nullptr : __d_1.as<whiteout::interfaces::WorkerPool*>(allow_raw_pointers());
+                      std::string __error;
+                      auto __r = whiteout::storages::mpq::Storage::open(path, &__error, pool);
+                      whiteout::wasm::set_reason(__r ? std::string() : std::move(__error));
+                      return whiteout::wasm::to_optional_ptr<whiteout::storages::mpq::Storage>(std::move(__r));
                   }), allow_raw_pointers())
-        .class_function("create",
+        .class_function("__create",
                   optional_override([](
-                      whiteout::storages::mpq::CreateOptions opts,
-                      whiteout::interfaces::WorkerPool* pool) {
+                      const emscripten::val& __d_0,
+                      const emscripten::val& __d_1) {
+                      if (__d_0.isUndefined()) {
+                          return whiteout::wasm::to_heap_ptr<whiteout::storages::mpq::Storage>(whiteout::storages::mpq::Storage::create());
+                      }
+                      whiteout::storages::mpq::CreateOptions opts{};
+                      wl::from_js("mpq.CreateOptions", __d_0, opts);
+                      if (__d_1.isUndefined()) {
+                          return whiteout::wasm::to_heap_ptr<whiteout::storages::mpq::Storage>(whiteout::storages::mpq::Storage::create(opts));
+                      }
+                      whiteout::interfaces::WorkerPool* pool = __d_1.isNull() ? nullptr : __d_1.as<whiteout::interfaces::WorkerPool*>(allow_raw_pointers());
                       return whiteout::wasm::to_heap_ptr<whiteout::storages::mpq::Storage>(whiteout::storages::mpq::Storage::create(opts, pool));
                   }), allow_raw_pointers())
         .function("close", &whiteout::storages::mpq::Storage::close)
-        .function("readFile",
+        .function("__readFile",
                   optional_override([](
                       whiteout::storages::mpq::Storage& self,
                       const std::string& name) {
                       return self.readFile(name);
                   }))
-        .function("readFile_name_locale",
+        .function("__readFile_name_locale",
                   optional_override([](
                       whiteout::storages::mpq::Storage& self,
                       const std::string& name,
@@ -137,23 +129,32 @@ EMSCRIPTEN_BINDINGS(mpq) {
                   optional_override([](
                       whiteout::storages::mpq::Storage& self,
                       const std::string& name) {
-                      return whiteout::wasm::to_optional_ptr<whiteout::storages::mpq::FileInfo>(self.fileInfo(name));
-                  }), allow_raw_pointers())
-        .function("archiveInfo", &whiteout::storages::mpq::Storage::archiveInfo)
+                      return wl::to_js("mpq.FileInfo?", self.fileInfo(name));
+                  }))
+        .function("archiveInfo",
+                  optional_override([](
+                      whiteout::storages::mpq::Storage& self) {
+                      return wl::to_js("mpq.ArchiveInfo", self.archiveInfo());
+                  }))
         .function("listFiles", &whiteout::storages::mpq::Storage::listFiles)
-        .function("writeFile",
+        .function("__writeFile",
                   optional_override([](
                       whiteout::storages::mpq::Storage& self,
                       const std::string& name,
                       const emscripten::val& __js_arr_1,
-                      whiteout::storages::mpq::WriteOptions opts) {
-                      auto __vec_1 = emscripten::convertJSArrayToNumberVector<whiteout::u8>(__js_arr_1);
+                      const emscripten::val& __d_2) {
+                      auto __vec_1 = whiteout::wasm::bytes_from_js(__js_arr_1);
                       std::span<const whiteout::u8> data(__vec_1.data(), __vec_1.size());
+                      if (__d_2.isUndefined()) {
+                          return self.writeFile(name, data);
+                      }
+                      whiteout::storages::mpq::WriteOptions opts{};
+                      wl::from_js("mpq.WriteOptions", __d_2, opts);
                       return self.writeFile(name, data, opts);
                   }))
         .function("deleteFile", &whiteout::storages::mpq::Storage::deleteFile)
-        .function("save", select_overload<bool()>(&whiteout::storages::mpq::Storage::save))
-        .function("save_path", select_overload<bool(const std::string &)>(&whiteout::storages::mpq::Storage::save))
+        .function("__save", select_overload<bool()>(&whiteout::storages::mpq::Storage::save))
+        .function("__save_path", select_overload<bool(const std::string &)>(&whiteout::storages::mpq::Storage::save))
         .function("lastError", &whiteout::storages::mpq::Storage::lastError)
     ;
 
@@ -165,14 +166,13 @@ EMSCRIPTEN_BINDINGS(mpq) {
                       const std::string& path) {
                       return self.readFile(path);
                   }))
-        .function("writeFile", &whiteout::utils::MpqFileSystem::writeFile)
+        .function("__writeFile", &whiteout::utils::MpqFileSystem::writeFile)
         .function("fileExists", &whiteout::utils::MpqFileSystem::fileExists)
     ;
 
     // ── Runtime registration for std::optional<T> returns ────────────────
     register_optional<whiteout::storages::mpq::Storage>();
     register_optional<std::vector<whiteout::u8>>();
-    register_optional<whiteout::storages::mpq::FileInfo>();
 
     // ── Vector containers ────────────────────────────────────────────────
 

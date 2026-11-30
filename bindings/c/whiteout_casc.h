@@ -154,6 +154,8 @@ whiteout_CString whiteout_casc_CascStorage_listEntries_path_at(void* snapshot, s
 void whiteout_casc_CascStorage_listEntries_free(void* snapshot);
 /* @return Total number of files in the root manifest. */
 int32_t whiteout_casc_CascStorage_totalFileCount(const whiteout_CascStorage* self, uint32_t* out_value);
+/* @overload Add a TACT encryption key from hex string. */
+int32_t whiteout_casc_CascStorage_addEncryptionKey(whiteout_CascStorage* self, uint64_t keyName, const char* keyHex);
 /* Import encryption keys from a formatted string (one per line). */
 int32_t whiteout_casc_CascStorage_importKeysFromString(whiteout_CascStorage* self, const char* keyList);
 /* Import encryption keys from a file. */
@@ -180,6 +182,8 @@ uint32_t whiteout_casc_CascStorage_lastError(void);
 /* Only local-backed storages can be writable (CDN is read-only). */
 void whiteout_casc_CascStorageWritable_delete(whiteout_CascStorageWritable* self);
 
+/* @overload Convenience: open by base path. */
+struct whiteout_CascStorageWritable* whiteout_casc_CascStorageWritable_open(const char* basePath);
 /* Create a new empty storage in memory. */
 /*  */
 /* No file is written to disk until save() is called. */

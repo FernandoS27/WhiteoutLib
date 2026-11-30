@@ -108,6 +108,9 @@ PYBIND11_MAKE_OPAQUE(std::vector<whiteout::models::wem::UnknownChunk>);
 #include <pybind11/stl_bind.h>
 #include <pybind11/operators.h>
 #include <pybind11/numpy.h>
+#include <pybind11/native_enum.h>
+
+#include "scalar_casters.h"
 
 namespace py = pybind11;
 
@@ -454,18 +457,16 @@ Codes are grouped by area and never renumbered once shipped: the recorded expect
         .value("COUNT", whiteout::models::wem::FeatureKind::Count)
     ;
 
-    py::enum_<whiteout::models::wem::MaterialFlags>(m, "MaterialFlags")
+    py::native_enum<whiteout::models::wem::MaterialFlags>(m, "MaterialFlags", "enum.IntFlag")
         .value("NONE", whiteout::models::wem::MaterialFlags::None)
-        .value("UNLIT", whiteout::models::wem::MaterialFlags::Unlit, R"doc(MDX Unshaded, M2 Unlit, M3; D3's tag 0xA000F.)doc")
-        .value("UNFOGGED", whiteout::models::wem::MaterialFlags::Unfogged, R"doc(MDX, M2.)doc")
+        .value("UNLIT", whiteout::models::wem::MaterialFlags::Unlit)
+        .value("UNFOGGED", whiteout::models::wem::MaterialFlags::Unfogged)
         .value("NO_SHADOW_CAST", whiteout::models::wem::MaterialFlags::NoShadowCast)
         .value("NO_SHADOW_RECEIVE", whiteout::models::wem::MaterialFlags::NoShadowReceive)
-        .value("SORT_NEAR_Z", whiteout::models::wem::MaterialFlags::SortNearZ, R"doc(MDX SortPrimsNearZ — a draw-order hint, not a depth mode.)doc")
-        .value("SORT_FAR_Z", whiteout::models::wem::MaterialFlags::SortFarZ, R"doc(MDX SortPrimsFarZ.)doc")
-        .value("INVISIBLE", whiteout::models::wem::MaterialFlags::Invisible, R"doc(The surface exists and does not draw.
-
-Not the same thing as a hidden *section* (`SectionFlags::Hidden`), which is why it is here: Diablo III's visibility bit is per (sub-object, look) and a material is per (slot, look), so the material is the only record with the right scope to hold it. Tyrael's two bodies and the Skeleton King's four are each other's alternates, and every one of them drew at once for as long as this lived only in the native block.)doc")
-    ;
+        .value("SORT_NEAR_Z", whiteout::models::wem::MaterialFlags::SortNearZ)
+        .value("SORT_FAR_Z", whiteout::models::wem::MaterialFlags::SortFarZ)
+        .value("INVISIBLE", whiteout::models::wem::MaterialFlags::Invisible)
+        .finalize();
 
     py::enum_<whiteout::models::wem::UVMappingMode>(m, "UVMappingMode", R"doc(How a texture's coordinates are produced. Revision 2's `UVMappingMode` had one enumerator per explicit UV set *and* the projections; the set is `TextureInput::uvSet` now, so this is only the projection family.)doc")
         .value("EXPLICIT_UV", whiteout::models::wem::UVMappingMode::ExplicitUV, R"doc(Read `uvSet` from the mesh.)doc")
@@ -558,14 +559,14 @@ Deliberate: Reforged HD is the only shipped PBR content among the six games, so 
         .value("COMMON_EDITED", whiteout::models::wem::NativeSync::CommonEdited, R"doc(Common was edited after import; native is now stale.)doc")
     ;
 
-    py::enum_<whiteout::models::wem::SectionFlags>(m, "SectionFlags")
+    py::native_enum<whiteout::models::wem::SectionFlags>(m, "SectionFlags", "enum.IntFlag")
         .value("NONE", whiteout::models::wem::SectionFlags::None)
-        .value("HIDDEN", whiteout::models::wem::SectionFlags::Hidden, R"doc(M3's per-batch visibility bit; the section is not submitted.)doc")
-        .value("CLOTH_SIMULATED", whiteout::models::wem::SectionFlags::ClothSimulated, R"doc(The section's vertices are driven by cloth.)doc")
-        .value("CLOTH_INFLUENCED", whiteout::models::wem::SectionFlags::ClothInfluenced, R"doc(The section is deformed by cloth it does not own.)doc")
-        .value("BILLBOARD", whiteout::models::wem::SectionFlags::Billboard, R"doc(The section is oriented per view rather than by its node.)doc")
-        .value("PROJECTED_SHADOW", whiteout::models::wem::SectionFlags::ProjectedShadow, R"doc(MDX's GEOA `DropShadow`: the bones linked to this mesh (`BonePayload::gateMesh`) are placed as a drop shadow.)doc")
-    ;
+        .value("HIDDEN", whiteout::models::wem::SectionFlags::Hidden)
+        .value("CLOTH_SIMULATED", whiteout::models::wem::SectionFlags::ClothSimulated)
+        .value("CLOTH_INFLUENCED", whiteout::models::wem::SectionFlags::ClothInfluenced)
+        .value("BILLBOARD", whiteout::models::wem::SectionFlags::Billboard)
+        .value("PROJECTED_SHADOW", whiteout::models::wem::SectionFlags::ProjectedShadow)
+        .finalize();
 
     py::enum_<whiteout::models::wem::EmitterLink>(m, "EmitterLink", R"doc(What one of a payload's node links points at, so `Validate` can hold it to the kind it has to be and say which link is wrong.)doc")
         .value("COPY_SOURCE", whiteout::models::wem::EmitterLink::CopySource, R"doc(`copyOf`: a `Sc2ParticleEmitter` that is not itself a copy.)doc")
@@ -807,6 +808,23 @@ Deliberate: Reforged HD is the only shipped PBR content among the six games, so 
         .value("DRAG", whiteout::models::wem::ForceKind::Drag)
         .value("VORTEX", whiteout::models::wem::ForceKind::Vortex)
         .value("COUNT", whiteout::models::wem::ForceKind::Count)
+    ;
+
+    py::enum_<whiteout::models::wem::ForceVolume>(m, "ForceVolume", R"doc(Appended, never reordered.)doc")
+        .value("SPHERE", whiteout::models::wem::ForceVolume::Sphere)
+        .value("CYLINDER", whiteout::models::wem::ForceVolume::Cylinder)
+        .value("BOX", whiteout::models::wem::ForceVolume::Box)
+        .value("HEMISPHERE", whiteout::models::wem::ForceVolume::Hemisphere)
+        .value("CONE", whiteout::models::wem::ForceVolume::Cone)
+        .value("COUNT", whiteout::models::wem::ForceVolume::Count)
+    ;
+
+    py::enum_<whiteout::models::wem::ForceFieldProperty>(m, "ForceFieldProperty", R"doc(A force field's animatable properties, in `EmitterProperty` sub order.)doc")
+        .value("STRENGTH", whiteout::models::wem::ForceFieldProperty::Strength)
+        .value("WIDTH", whiteout::models::wem::ForceFieldProperty::Width)
+        .value("HEIGHT", whiteout::models::wem::ForceFieldProperty::Height)
+        .value("LENGTH", whiteout::models::wem::ForceFieldProperty::Length)
+        .value("COUNT", whiteout::models::wem::ForceFieldProperty::Count)
     ;
 
     bind_wem_1(m);

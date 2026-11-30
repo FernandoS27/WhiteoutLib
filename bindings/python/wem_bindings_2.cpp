@@ -108,6 +108,9 @@ PYBIND11_MAKE_OPAQUE(std::vector<whiteout::models::wem::UnknownChunk>);
 #include <pybind11/stl_bind.h>
 #include <pybind11/operators.h>
 #include <pybind11/numpy.h>
+#include <pybind11/native_enum.h>
+
+#include "scalar_casters.h"
 
 namespace py = pybind11;
 
@@ -171,46 +174,6 @@ auto bindBufferVector(py::module_& m, const char* name) {
 } // namespace
 // Part 2 of bind_wem(), which calls the parts in order.
 void bind_wem_2(py::module_& m) {
-    py::enum_<whiteout::models::wem::ClothCageKind>(m, "ClothCageKind", R"doc(The simulation mesh the editor builds (EDIT_MODE_PHYSICS_CLOTH_DESIGN.md §5.2): picked by *Auto*, the faces themselves, a grid flowing from the pinned edge, a strip down a chain, an edge collapse, or faces of the user's own.)doc")
-        .value("AUTO", whiteout::models::wem::ClothCageKind::Auto)
-        .value("AS_MODELLED", whiteout::models::wem::ClothCageKind::AsModelled)
-        .value("GRID", whiteout::models::wem::ClothCageKind::Grid)
-        .value("STRIP", whiteout::models::wem::ClothCageKind::Strip)
-        .value("REDUCED", whiteout::models::wem::ClothCageKind::Reduced)
-        .value("FROM_FACES", whiteout::models::wem::ClothCageKind::FromFaces)
-        .value("COUNT", whiteout::models::wem::ClothCageKind::Count)
-    ;
-
-    py::enum_<whiteout::models::wem::ClothBakeInto>(m, "ClothBakeInto", R"doc(Where a bake writes a cloth's motion (§10.1): keys on its cloth bones, or a driver track per free particle that only an export makes bones of.)doc")
-        .value("BONES", whiteout::models::wem::ClothBakeInto::Bones)
-        .value("FULL_DETAIL", whiteout::models::wem::ClothBakeInto::FullDetail)
-        .value("COUNT", whiteout::models::wem::ClothBakeInto::Count)
-    ;
-
-    py::enum_<whiteout::models::wem::ClothDetail>(m, "ClothDetail", R"doc(How many bones a cloth baked in *Full detail* becomes for a target that runs no cloth (BONE_REDUCTION_RESEARCH.md §7.4): a tier fits at most its budget to the drawn faces' motion, within its error of the cloth's size.)doc")
-        .value("LOW", whiteout::models::wem::ClothDetail::Low, R"doc(24 bones, 0.5% RMS.)doc")
-        .value("MEDIUM", whiteout::models::wem::ClothDetail::Medium, R"doc(40 bones, 0.25%.)doc")
-        .value("HIGH", whiteout::models::wem::ClothDetail::High, R"doc(64 bones, 0.1%.)doc")
-        .value("ULTRA", whiteout::models::wem::ClothDetail::Ultra, R"doc(128 bones, 0.05%.)doc")
-        .value("FULL", whiteout::models::wem::ClothDetail::Full, R"doc(A bone per free particle.)doc")
-    ;
-
-    py::enum_<whiteout::models::wem::RigStart>(m, "RigStart", R"doc(When a rig starts simulating.)doc")
-        .value("ANIMATED", whiteout::models::wem::RigStart::Animated)
-        .value("ON_DEATH", whiteout::models::wem::RigStart::OnDeath)
-        .value("ALWAYS", whiteout::models::wem::RigStart::Always)
-        .value("NEVER", whiteout::models::wem::RigStart::Never)
-        .value("COUNT", whiteout::models::wem::RigStart::Count)
-    ;
-
-    py::enum_<whiteout::models::wem::WowPhysicsKind>(m, "WowPhysicsKind", R"doc(What World of Warcraft makes of a model's physics (`PHYT`). The file's 0 and 1 take the same branch in the client and are one kind here.)doc")
-        .value("WORN_ITEM", whiteout::models::wem::WowPhysicsKind::WornItem, R"doc(A ragdoll whose kinematic bodies follow the model, not their bones.)doc")
-        .value("VEGETATION", whiteout::models::wem::WowPhysicsKind::Vegetation, R"doc(A phantom built from the model's bounds, pushed by units. No bodies.)doc")
-        .value("RAGDOLL", whiteout::models::wem::WowPhysicsKind::Ragdoll, R"doc(A ragdoll in the shared world.)doc")
-        .value("PRIVATE_WORLD", whiteout::models::wem::WowPhysicsKind::PrivateWorld, R"doc(A ragdoll in a world of its own, solved with more position iterations.)doc")
-        .value("COUNT", whiteout::models::wem::WowPhysicsKind::Count)
-    ;
-
     py::enum_<whiteout::models::wem::ValidateLevel>(m, "ValidateLevel")
         .value("STRUCTURAL", whiteout::models::wem::ValidateLevel::Structural, R"doc(Connectivity and index ranges.)doc")
         .value("MANIFOLD", whiteout::models::wem::ValidateLevel::Manifold, R"doc(Structural, plus the §5.10 contract.)doc")
@@ -297,7 +260,14 @@ Order is insertion order and is stable, because a recorded expected-loss list is
         .def("empty", &whiteout::models::wem::Diagnostics::empty)
         .def("size", &whiteout::models::wem::Diagnostics::size)
         .def("clear", &whiteout::models::wem::Diagnostics::clear)
-        .def("all", &whiteout::models::wem::Diagnostics::all)
+        .def("all",
+            [](whiteout::models::wem::Diagnostics& self) {
+                auto __r = self.all();
+                py::list __l;
+                for (const auto& __e : __r)
+                    __l.append(py::cast(__e, py::return_value_policy::copy));
+                return __l;
+            })
         .def("by_code", &whiteout::models::wem::Diagnostics::byCode, py::arg("code"))
         .def("by_profile", &whiteout::models::wem::Diagnostics::byProfile, py::arg("profile"))
         .def("by_severity", &whiteout::models::wem::Diagnostics::bySeverity, py::arg("severity"))
@@ -322,10 +292,10 @@ Order is insertion order and is stable, because a recorded expected-loss list is
 
     py::class_<whiteout::models::wem::NativeBag>(m, "NativeBag")
         .def(py::init<>())
-        .def("set", &whiteout::models::wem::NativeBag::set, py::arg("name"), py::arg("value"), R"doc(Replaces the entry named @p name, or appends one. Insertion order is preserved, which is what makes a text dump of two documents comparable.)doc")
+        .def("set", &whiteout::models::wem::NativeBag::set, py::arg("name"), py::arg("value"), R"doc(Replaces the entry named ``name``, or appends one. Insertion order is preserved, which is what makes a text dump of two documents comparable.)doc")
         .def("set_text", &whiteout::models::wem::NativeBag::setText, py::arg("name"), py::arg("text"), R"doc(The same, for the entry's text half. An entry may carry both; the two halves are independent and neither clears the other.)doc")
-        .def("value", &whiteout::models::wem::NativeBag::value, py::arg("name"), py::arg("fallback") = whiteout::i64{}, R"doc(@p fallback when @p name is absent — the shape every converter read has.)doc")
-        .def("text", &whiteout::models::wem::NativeBag::text, py::arg("name"), R"doc(Empty when @p name is absent or carried no text.)doc")
+        .def("value", &whiteout::models::wem::NativeBag::value, py::arg("name"), py::arg("fallback") = whiteout::i64{}, R"doc(``fallback`` when ``name`` is absent — the shape every converter read has.)doc")
+        .def("text", &whiteout::models::wem::NativeBag::text, py::arg("name"), R"doc(Empty when ``name`` is absent or carried no text.)doc")
         .def("empty", &whiteout::models::wem::NativeBag::empty)
     ;
 
@@ -506,7 +476,7 @@ Static per-stage transparency is `TextureInput::weight`. The animated form — W
         .def_readwrite("looks", &whiteout::models::wem::LookTable::looks)
         .def("size", &whiteout::models::wem::LookTable::size)
         .def("empty", &whiteout::models::wem::LookTable::empty)
-        .def("find", &whiteout::models::wem::LookTable::find, py::arg("name"), R"doc(The index of the look named @p name, or `kInvalidIndex`.)doc")
+        .def("find", &whiteout::models::wem::LookTable::find, py::arg("name"), R"doc(The index of the look named ``name``, or `kInvalidIndex`.)doc")
         .def("add", &whiteout::models::wem::LookTable::add, py::arg("name"), py::arg("weight") = whiteout::i32{}, R"doc(Appends and returns its index.)doc")
         .def_static("single", &whiteout::models::wem::LookTable::Single, R"doc(The single-look table every profile without looks carries.)doc")
     ;
@@ -519,12 +489,11 @@ Static per-stage transparency is `TextureInput::weight`. The animated form — W
         .def("init_common", &whiteout::models::wem::Material::InitCommon, R"doc(Write the common material *without* marking it edited.
 
 The importer's path, and only the importer's: this is the call that says "I am deriving common **from** native right now", which is precisely the one edit that does not make native stale. Everything else uses `MutableCommon`.)doc")
-        .def("native", &whiteout::models::wem::Material::Native)
         .def("sync", &whiteout::models::wem::Material::sync)
         .def("has_native", &whiteout::models::wem::Material::hasNative)
         .def("native_kind", &whiteout::models::wem::Material::nativeKind)
-        .def("set_native_in_sync", &whiteout::models::wem::Material::SetNativeInSync, py::arg("native"), R"doc(Attach @p native and declare the common view faithful. Used by an importer whose mapping is lossless, and by an exporter that has just re-derived the block from an edited common.)doc")
-        .def("set_native_authoritative", &whiteout::models::wem::Material::SetNativeAuthoritative, py::arg("native"), R"doc(Attach @p native where common is a lossy projection of it — the usual import case, and the one that makes `native` the truth.)doc")
+        .def("set_native_in_sync", &whiteout::models::wem::Material::SetNativeInSync, py::arg("native"), R"doc(Attach ``native`` and declare the common view faithful. Used by an importer whose mapping is lossless, and by an exporter that has just re-derived the block from an edited common.)doc")
+        .def("set_native_authoritative", &whiteout::models::wem::Material::SetNativeAuthoritative, py::arg("native"), R"doc(Attach ``native`` where common is a lossy projection of it — the usual import case, and the one that makes `native` the truth.)doc")
         .def("clear_native", &whiteout::models::wem::Material::ClearNative, R"doc(Drop the block. `DeriveProfile` does this on every cross-family derive, with a `DroppedNativeBlock` diagnostic each time.)doc")
         .def("native_is_authoritative", &whiteout::models::wem::Material::NativeIsAuthoritative, R"doc(§7.1: a consumer reading this material draws from the native block.)doc")
         .def("needs_native_re_derive", &whiteout::models::wem::Material::NeedsNativeReDerive, R"doc(An exporter that sees this must re-derive the native block or refuse.)doc")
@@ -538,16 +507,15 @@ The importer's path, and only the importer's: this is the call that says "I am d
         .def_readwrite("offsets", &whiteout::models::wem::geom::SkinBinding::offsets)
         .def("empty", &whiteout::models::wem::geom::SkinBinding::empty)
         .def("vertex_count", &whiteout::models::wem::geom::SkinBinding::vertexCount)
-        .def("for_vertex", py::overload_cast<whiteout::u32>(&whiteout::models::wem::geom::SkinBinding::forVertex, py::const_), py::arg("vertex"))
         .def("max_influences", &whiteout::models::wem::geom::SkinBinding::maxInfluences, R"doc(Widest influence count over all vertices — what an exporter compares against `ProfileDesc::maxBoneInfluences`.)doc")
-        .def("reset", &whiteout::models::wem::geom::SkinBinding::reset, py::arg("vertexCount"), R"doc(Starts an empty binding for @p vertexCount vertices, all unskinned.)doc")
+        .def("reset", &whiteout::models::wem::geom::SkinBinding::reset, py::arg("vertex_count"), R"doc(Starts an empty binding for ``vertexCount`` vertices, all unskinned.)doc")
         .def("append_vertex", &whiteout::models::wem::geom::SkinBinding::appendVertex, py::arg("values"), R"doc(Appends one vertex's influences at the end. Valid only while building in vertex order, which is how importers and `VertexSplit` both work.)doc")
         .def("assign_vertex", &whiteout::models::wem::geom::SkinBinding::assignVertex, py::arg("vertex"), py::arg("values"), R"doc(Replaces one vertex's influences, whatever their count.
 
 The binding is CSR, so this splices: every later vertex's influences move and every later offset shifts. It is what an editor writes through -- `appendVertex` only ever grows the array, and a `reset(n)` before it yields n + k vertices rather than k.
 
 The vertex is left sorted heaviest first, with ties by bone, which is the order `SkinBinding` documents and the render view relies on. A vertex past the binding is ignored; an empty binding stays empty.)doc")
-        .def("append_copy_of", &whiteout::models::wem::geom::SkinBinding::appendCopyOf, py::arg("source"), R"doc(Appends a vertex whose influences copy @p source's — what a `VertexSplit` needs, since a split always creates its vertex at the end.)doc")
+        .def("append_copy_of", &whiteout::models::wem::geom::SkinBinding::appendCopyOf, py::arg("source"), R"doc(Appends a vertex whose influences copy ``source``'s — what a `VertexSplit` needs, since a split always creates its vertex at the end.)doc")
         .def("remap_vertices",
             [](whiteout::models::wem::geom::SkinBinding& self, py::array_t<whiteout::u32, py::array::c_style | py::array::forcecast> __py_arr_0, whiteout::u32 newCount) {
                 auto __buf_0 = __py_arr_0.request();
@@ -555,9 +523,9 @@ The vertex is left sorted heaviest first, with ties by bone, which is the order 
                     static_cast<const whiteout::u32*>(__buf_0.ptr),
                     static_cast<std::size_t>(__buf_0.size));
                 self.remapVertices(remap, newCount);
-            }, py::arg("remap"), py::arg("newCount"), R"doc(Rebuilds through a `GarbageCollection` table; `remap[old] == kInvalidId` drops the vertex.)doc")
+            }, py::arg("remap"), py::arg("new_count"), R"doc(Rebuilds through a `GarbageCollection` table; `remap[old] == kInvalidId` drops the vertex.)doc")
         .def("normalize", &whiteout::models::wem::geom::SkinBinding::normalize, R"doc(Scales each vertex's weights to sum to 1. Vertices with no influence, or with a total of zero, are left alone.)doc")
-        .def("is_normalized", &whiteout::models::wem::geom::SkinBinding::isNormalized, py::arg("tolerance") = static_cast<whiteout::f32>(1e-4f), R"doc(True when every skinned vertex's weights sum to 1 within @p tolerance.)doc")
+        .def("is_normalized", &whiteout::models::wem::geom::SkinBinding::isNormalized, py::arg("tolerance") = static_cast<whiteout::f32>(1e-4f), R"doc(True when every skinned vertex's weights sum to 1 within ``tolerance``.)doc")
         .def("sort_by_weight", &whiteout::models::wem::geom::SkinBinding::sortByWeight, R"doc(Sorts each vertex's influences by descending weight — the documented order, which import must establish and edits must preserve.)doc")
     ;
 
@@ -580,20 +548,18 @@ The vertex is left sorted heaviest first, with ties by bone, which is the order 
         .def_readwrite("skin", &whiteout::models::wem::Mesh::skin)
         .def_readwrite("sections", &whiteout::models::wem::Mesh::sections)
         .def_readwrite("bounds", &whiteout::models::wem::Mesh::bounds)
-        .def("face_set", &whiteout::models::wem::Mesh::faceSet, R"doc(The indexed face set — the mesh's own form.
-
-Regenerated from the connectivity first when an edit has made it stale, so this is always current even mid-edit.)doc")
         .def("set_face_set", &whiteout::models::wem::Mesh::setFaceSet, py::arg("faces"), R"doc(Replaces the geometry. Drops any connectivity and the stored triangulation, and resizes the Vertex and Face attribute domains to match; Halfedge and Edge domains are sized by `ensureConnectivity`, since only the build knows how many there are.)doc")
         .def("has_connectivity", &whiteout::models::wem::Mesh::hasConnectivity)
-        .def("ensure_connectivity", &whiteout::models::wem::Mesh::ensureConnectivity, R"doc(Builds the half-edge arrays if they are not already there.
-
-Deterministic and idempotent. Fails only on a non-manifold face set, which `MeshBuilder` cannot produce — a mesh that came through the builder always builds.)doc")
         .def("invalidate_connectivity", &whiteout::models::wem::Mesh::invalidateConnectivity, R"doc(Drops the half-edge arrays, syncing the face set first if an edit made it stale. When an edit renumbered the connectivity, it is canonicalized first (`geom::Canonicalize`): lazily deleted elements are compacted and the Halfedge and Edge layers carried to the numbering a rebuild gives, so ids held across this call are renumbered. The geometry is unchanged.)doc")
-        .def("topology", py::overload_cast<>(&whiteout::models::wem::Mesh::topology, py::const_))
         .def("vertex_count", &whiteout::models::wem::Mesh::vertexCount)
         .def("face_count", &whiteout::models::wem::Mesh::faceCount)
-        .def("face_sections", py::overload_cast<>(&whiteout::models::wem::Mesh::faceSections, py::const_))
-        .def("faces_of_section", &whiteout::models::wem::Mesh::facesOfSection, py::arg("section"), R"doc(Faces belonging to @p section, in face order. A bucket pass at the point of use, which is what replaces the old sorted-range invariant.)doc")
+        .def("face_sections",
+            [](whiteout::models::wem::Mesh& self) {
+                auto __r = self.faceSections();
+                using __T = std::remove_cv_t<typename decltype(__r)::element_type>;
+                return py::array_t<__T>(static_cast<py::ssize_t>(__r.size()), __r.data());
+            })
+        .def("faces_of_section", &whiteout::models::wem::Mesh::facesOfSection, py::arg("section"), R"doc(Faces belonging to ``section``, in face order. A bucket pass at the point of use, which is what replaces the old sorted-range invariant.)doc")
         .def("recompute_bounds", &whiteout::models::wem::Mesh::recomputeBounds, R"doc(Recomputes `bounds` and every section's `bounds` from `position`.)doc")
     ;
 
@@ -773,6 +739,133 @@ The lifetime curves are the record's fake-animation blocks: times over the parti
         .def_readwrite("type", &whiteout::models::wem::Sc2Variation::type)
         .def_readwrite("amplitude", &whiteout::models::wem::Sc2Variation::amplitude)
         .def_readwrite("frequency", &whiteout::models::wem::Sc2Variation::frequency)
+    ;
+
+    py::class_<whiteout::models::wem::Sc2ParticleEmitterPayload>(m, "Sc2ParticleEmitterPayload", R"doc(`PAR_` — the StarCraft II particle system — or one `PARC` copy of it.
+
+Field names are the M3 record's. The bit words keep the file's own bits: `flags` is `m3::ParticleFlag`, `additionalFlags` `m3::ParticleAdditionalFlag`, `rotationFlags` `m3::ParticleRotationFlag`.
+
+**A copy is a node too.** A `PARC` is another emission point of one system — its own bone, emission rate and squirt, the source's everything else — so it imports as a `Sc2ParticleEmitter` node under that bone whose `copyOf` names the source, and reads nothing of its payload but `emissionRate` and `squirtAmount`. The engine numbers copies as slots 1..n in node order.)doc")
+        .def(py::init<>())
+        .def_readwrite("copy_of", &whiteout::models::wem::Sc2ParticleEmitterPayload::copyOf, R"doc(Set on a `PARC`: the emitter it copies.)doc")
+        .def_readwrite("material_slot", &whiteout::models::wem::Sc2ParticleEmitterPayload::materialSlot, R"doc(-> `Model::materialSlots`.)doc")
+        .def_readwrite("additional_flags", &whiteout::models::wem::Sc2ParticleEmitterPayload::additionalFlags)
+        .def_readwrite("initial_speed", &whiteout::models::wem::Sc2ParticleEmitterPayload::initialSpeed)
+        .def_readwrite("initial_speed_random", &whiteout::models::wem::Sc2ParticleEmitterPayload::initialSpeedRandom)
+        .def_readwrite("initial_yaw", &whiteout::models::wem::Sc2ParticleEmitterPayload::initialYaw)
+        .def_readwrite("initial_pitch", &whiteout::models::wem::Sc2ParticleEmitterPayload::initialPitch)
+        .def_readwrite("initial_horizontal", &whiteout::models::wem::Sc2ParticleEmitterPayload::initialHorizontal)
+        .def_readwrite("initial_vertical", &whiteout::models::wem::Sc2ParticleEmitterPayload::initialVertical)
+        .def_readwrite("lifetime", &whiteout::models::wem::Sc2ParticleEmitterPayload::lifetime)
+        .def_readwrite("lifetime_random", &whiteout::models::wem::Sc2ParticleEmitterPayload::lifetimeRandom)
+        .def_readwrite("kill_radius", &whiteout::models::wem::Sc2ParticleEmitterPayload::killRadius)
+        .def_readwrite("gravity_x", &whiteout::models::wem::Sc2ParticleEmitterPayload::gravityX, R"doc(Stored as the file does; 0 everywhere shipped.)doc")
+        .def_readwrite("gravity_y", &whiteout::models::wem::Sc2ParticleEmitterPayload::gravityY)
+        .def_readwrite("gravity", &whiteout::models::wem::Sc2ParticleEmitterPayload::gravity)
+        .def_readwrite("size_mid_time", &whiteout::models::wem::Sc2ParticleEmitterPayload::sizeMidTime)
+        .def_readwrite("color_mid_time", &whiteout::models::wem::Sc2ParticleEmitterPayload::colorMidTime)
+        .def_readwrite("alpha_mid_time", &whiteout::models::wem::Sc2ParticleEmitterPayload::alphaMidTime)
+        .def_readwrite("rotation_mid_time", &whiteout::models::wem::Sc2ParticleEmitterPayload::rotationMidTime)
+        .def_readwrite("size_mid_hold_time", &whiteout::models::wem::Sc2ParticleEmitterPayload::sizeMidHoldTime)
+        .def_readwrite("color_mid_hold_time", &whiteout::models::wem::Sc2ParticleEmitterPayload::colorMidHoldTime)
+        .def_readwrite("alpha_mid_hold_time", &whiteout::models::wem::Sc2ParticleEmitterPayload::alphaMidHoldTime)
+        .def_readwrite("rotation_mid_hold_time", &whiteout::models::wem::Sc2ParticleEmitterPayload::rotationMidHoldTime)
+        .def_readwrite("size_animation", &whiteout::models::wem::Sc2ParticleEmitterPayload::sizeAnimation, R"doc(Birth, middle, death.)doc")
+        .def_readwrite("rotation_animation", &whiteout::models::wem::Sc2ParticleEmitterPayload::rotationAnimation, R"doc(Birth, middle, death.)doc")
+        .def_readwrite("color_start", &whiteout::models::wem::Sc2ParticleEmitterPayload::colorStart)
+        .def_readwrite("color_mid", &whiteout::models::wem::Sc2ParticleEmitterPayload::colorMid)
+        .def_readwrite("color_end", &whiteout::models::wem::Sc2ParticleEmitterPayload::colorEnd)
+        .def_readwrite("drag", &whiteout::models::wem::Sc2ParticleEmitterPayload::drag)
+        .def_readwrite("mass", &whiteout::models::wem::Sc2ParticleEmitterPayload::mass)
+        .def_readwrite("mass_random", &whiteout::models::wem::Sc2ParticleEmitterPayload::massRandom)
+        .def_readwrite("mass_size_multiplier", &whiteout::models::wem::Sc2ParticleEmitterPayload::massSizeMultiplier)
+        .def_readwrite("local_forces", &whiteout::models::wem::Sc2ParticleEmitterPayload::localForces, R"doc(Force channel masks.)doc")
+        .def_readwrite("world_forces", &whiteout::models::wem::Sc2ParticleEmitterPayload::worldForces)
+        .def_readwrite("local_forces_fallback", &whiteout::models::wem::Sc2ParticleEmitterPayload::localForcesFallback)
+        .def_readwrite("world_forces_fallback", &whiteout::models::wem::Sc2ParticleEmitterPayload::worldForcesFallback)
+        .def_readwrite("world_forces_mass_multiplier", &whiteout::models::wem::Sc2ParticleEmitterPayload::worldForcesMassMultiplier)
+        .def_readwrite("noise_amplitude", &whiteout::models::wem::Sc2ParticleEmitterPayload::noiseAmplitude)
+        .def_readwrite("noise_frequency", &whiteout::models::wem::Sc2ParticleEmitterPayload::noiseFrequency)
+        .def_readwrite("noise_coherence", &whiteout::models::wem::Sc2ParticleEmitterPayload::noiseCoherence)
+        .def_readwrite("noise_edge", &whiteout::models::wem::Sc2ParticleEmitterPayload::noiseEdge)
+        .def_readwrite("index_plus_length", &whiteout::models::wem::Sc2ParticleEmitterPayload::indexPlusLength)
+        .def_readwrite("max_particles", &whiteout::models::wem::Sc2ParticleEmitterPayload::maxParticles)
+        .def_readwrite("emission_rate", &whiteout::models::wem::Sc2ParticleEmitterPayload::emissionRate)
+        .def_readwrite("emitter_shape", &whiteout::models::wem::Sc2ParticleEmitterPayload::emitterShape)
+        .def_readwrite("shape_outer", &whiteout::models::wem::Sc2ParticleEmitterPayload::shapeOuter)
+        .def_readwrite("shape_inner", &whiteout::models::wem::Sc2ParticleEmitterPayload::shapeInner)
+        .def_readwrite("outer_radius", &whiteout::models::wem::Sc2ParticleEmitterPayload::outerRadius)
+        .def_readwrite("inner_radius", &whiteout::models::wem::Sc2ParticleEmitterPayload::innerRadius)
+        .def_readwrite("shape_sections", &whiteout::models::wem::Sc2ParticleEmitterPayload::shapeSections, R"doc(The mesh sections a `Mesh` shape emits from, each a `Sc2ShapeSection`; the export writes the regions they became.)doc")
+        .def_readwrite("velocity_type", &whiteout::models::wem::Sc2ParticleEmitterPayload::velocityType)
+        .def_readwrite("size_random_enable", &whiteout::models::wem::Sc2ParticleEmitterPayload::sizeRandomEnable)
+        .def_readwrite("size_random_animation", &whiteout::models::wem::Sc2ParticleEmitterPayload::sizeRandomAnimation)
+        .def_readwrite("rotation_random_enable", &whiteout::models::wem::Sc2ParticleEmitterPayload::rotationRandomEnable)
+        .def_readwrite("rotation_random_animation", &whiteout::models::wem::Sc2ParticleEmitterPayload::rotationRandomAnimation)
+        .def_readwrite("color_random_enable", &whiteout::models::wem::Sc2ParticleEmitterPayload::colorRandomEnable)
+        .def_readwrite("color_start_random", &whiteout::models::wem::Sc2ParticleEmitterPayload::colorStartRandom)
+        .def_readwrite("color_mid_random", &whiteout::models::wem::Sc2ParticleEmitterPayload::colorMidRandom)
+        .def_readwrite("color_end_random", &whiteout::models::wem::Sc2ParticleEmitterPayload::colorEndRandom)
+        .def_readwrite("alpha_random_enable", &whiteout::models::wem::Sc2ParticleEmitterPayload::alphaRandomEnable)
+        .def_readwrite("squirt_amount", &whiteout::models::wem::Sc2ParticleEmitterPayload::squirtAmount, R"doc(A burst count, keyed as a step.)doc")
+        .def_readwrite("flipbook_start_init_index", &whiteout::models::wem::Sc2ParticleEmitterPayload::flipbookStartInitIndex)
+        .def_readwrite("flipbook_start_stop_index", &whiteout::models::wem::Sc2ParticleEmitterPayload::flipbookStartStopIndex)
+        .def_readwrite("flipbook_end_init_index", &whiteout::models::wem::Sc2ParticleEmitterPayload::flipbookEndInitIndex)
+        .def_readwrite("flipbook_end_stop_index", &whiteout::models::wem::Sc2ParticleEmitterPayload::flipbookEndStopIndex)
+        .def_readwrite("flipbook_mid_time", &whiteout::models::wem::Sc2ParticleEmitterPayload::flipbookMidTime)
+        .def_readwrite("flipbook_columns", &whiteout::models::wem::Sc2ParticleEmitterPayload::flipbookColumns)
+        .def_readwrite("flipbook_rows", &whiteout::models::wem::Sc2ParticleEmitterPayload::flipbookRows)
+        .def_readwrite("flipbook_column_fraction", &whiteout::models::wem::Sc2ParticleEmitterPayload::flipbookColumnFraction)
+        .def_readwrite("flipbook_row_fraction", &whiteout::models::wem::Sc2ParticleEmitterPayload::flipbookRowFraction)
+        .def_readwrite("bounce", &whiteout::models::wem::Sc2ParticleEmitterPayload::bounce)
+        .def_readwrite("friction", &whiteout::models::wem::Sc2ParticleEmitterPayload::friction)
+        .def_readwrite("collision_spawn", &whiteout::models::wem::Sc2ParticleEmitterPayload::collisionSpawn, R"doc(The emitter a collision spawns from.)doc")
+        .def_readwrite("collision_spawn_min", &whiteout::models::wem::Sc2ParticleEmitterPayload::collisionSpawnMin)
+        .def_readwrite("collision_spawn_max", &whiteout::models::wem::Sc2ParticleEmitterPayload::collisionSpawnMax)
+        .def_readwrite("collision_spawn_chance", &whiteout::models::wem::Sc2ParticleEmitterPayload::collisionSpawnChance)
+        .def_readwrite("collision_spawn_energy", &whiteout::models::wem::Sc2ParticleEmitterPayload::collisionSpawnEnergy)
+        .def_readwrite("collision_die_bounce", &whiteout::models::wem::Sc2ParticleEmitterPayload::collisionDieBounce)
+        .def_readwrite("instance_type", &whiteout::models::wem::Sc2ParticleEmitterPayload::instanceType)
+        .def_readwrite("tail_length", &whiteout::models::wem::Sc2ParticleEmitterPayload::tailLength)
+        .def_readwrite("instance_angle", &whiteout::models::wem::Sc2ParticleEmitterPayload::instanceAngle)
+        .def_readwrite("instance_distance", &whiteout::models::wem::Sc2ParticleEmitterPayload::instanceDistance)
+        .def_readwrite("pitch", &whiteout::models::wem::Sc2ParticleEmitterPayload::pitch)
+        .def_readwrite("yaw", &whiteout::models::wem::Sc2ParticleEmitterPayload::yaw)
+        .def_readwrite("speed", &whiteout::models::wem::Sc2ParticleEmitterPayload::speed)
+        .def_readwrite("size", &whiteout::models::wem::Sc2ParticleEmitterPayload::size)
+        .def_readwrite("alpha", &whiteout::models::wem::Sc2ParticleEmitterPayload::alpha)
+        .def_readwrite("color", &whiteout::models::wem::Sc2ParticleEmitterPayload::color)
+        .def_readwrite("rotation", &whiteout::models::wem::Sc2ParticleEmitterPayload::rotation)
+        .def_readwrite("horizontal", &whiteout::models::wem::Sc2ParticleEmitterPayload::horizontal)
+        .def_readwrite("vertical", &whiteout::models::wem::Sc2ParticleEmitterPayload::vertical)
+        .def_readwrite("particle_velocity", &whiteout::models::wem::Sc2ParticleEmitterPayload::particleVelocity)
+        .def_readwrite("phase_shift", &whiteout::models::wem::Sc2ParticleEmitterPayload::phaseShift)
+        .def_readwrite("flags", &whiteout::models::wem::Sc2ParticleEmitterPayload::flags)
+        .def_readwrite("rotation_flags", &whiteout::models::wem::Sc2ParticleEmitterPayload::rotationFlags)
+        .def_readwrite("color_smoothing", &whiteout::models::wem::Sc2ParticleEmitterPayload::colorSmoothing)
+        .def_readwrite("size_smoothing", &whiteout::models::wem::Sc2ParticleEmitterPayload::sizeSmoothing)
+        .def_readwrite("rotation_smoothing", &whiteout::models::wem::Sc2ParticleEmitterPayload::rotationSmoothing)
+        .def_readwrite("alpha_threshold", &whiteout::models::wem::Sc2ParticleEmitterPayload::alphaThreshold)
+        .def_readwrite("uv_offset", &whiteout::models::wem::Sc2ParticleEmitterPayload::uvOffset)
+        .def_readwrite("uv_angle", &whiteout::models::wem::Sc2ParticleEmitterPayload::uvAngle)
+        .def_readwrite("uv_tiling", &whiteout::models::wem::Sc2ParticleEmitterPayload::uvTiling)
+        .def_readwrite("spline_points", &whiteout::models::wem::Sc2ParticleEmitterPayload::splinePoints, R"doc(A `Spline` shape's path.)doc")
+        .def_readwrite("wind_multiplier", &whiteout::models::wem::Sc2ParticleEmitterPayload::windMultiplier)
+        .def_readwrite("lod_reduce", &whiteout::models::wem::Sc2ParticleEmitterPayload::lodReduce)
+        .def_readwrite("lod_cut", &whiteout::models::wem::Sc2ParticleEmitterPayload::lodCut)
+        .def_readwrite("lower_bound", &whiteout::models::wem::Sc2ParticleEmitterPayload::lowerBound)
+        .def_readwrite("upper_bound", &whiteout::models::wem::Sc2ParticleEmitterPayload::upperBound)
+        .def_readwrite("trail_link", &whiteout::models::wem::Sc2ParticleEmitterPayload::trailLink, R"doc(The emitter this one leaves trails with.)doc")
+        .def_readwrite("trail_chance", &whiteout::models::wem::Sc2ParticleEmitterPayload::trailChance)
+        .def_readwrite("trail_emission_rate", &whiteout::models::wem::Sc2ParticleEmitterPayload::trailEmissionRate)
+        .def_readwrite("splat_projection_index", &whiteout::models::wem::Sc2ParticleEmitterPayload::splatProjectionIndex, R"doc(Retired at `NODE` v26: the `PROJ` index as the file had it. Written as -1; an older chunk's becomes `splatProjector` on read.)doc")
+        .def_readwrite("splat_chance", &whiteout::models::wem::Sc2ParticleEmitterPayload::splatChance)
+        .def_readwrite("splat_projector", &whiteout::models::wem::Sc2ParticleEmitterPayload::splatProjector, R"doc(The `Projector` a collision casts its splat with; none on every shipped emitter measured. `NODE` v26.)doc")
+        .def_readwrite("models", &whiteout::models::wem::Sc2ParticleEmitterPayload::models, R"doc(Model particles, by path (`SCHR`).)doc")
+        .def_readwrite("model_orientation", &whiteout::models::wem::Sc2ParticleEmitterPayload::modelOrientation, R"doc(`PAR_+0x5D0` and `+0x5D4`, raw: the model particles' legacy orientation and its variant (SC2_PARTICLE_RE.md §16.15), which the community layout read as a ribbon a bounce spawns and nothing spawns. `NODE` v26.)doc")
+        .def_readwrite("model_orientation_variant", &whiteout::models::wem::Sc2ParticleEmitterPayload::modelOrientationVariant)
+        .def_readwrite("ribbon_link", &whiteout::models::wem::Sc2ParticleEmitterPayload::ribbonLink, R"doc(Retired at `NODE` v26: the variant word read as a link to the ribbon it indexed. Written as none; an older chunk's turns back into that ribbon's index on read, and one that indexed no ribbon into -1.)doc")
+        .def_readwrite("noise_smoothness", &whiteout::models::wem::Sc2ParticleEmitterPayload::noiseSmoothness, R"doc(Pre-v12 only; the upgrade has nowhere to put it.)doc")
     ;
 
 }

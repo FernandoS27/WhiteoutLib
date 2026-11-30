@@ -4,13 +4,21 @@
 
 namespace Whiteout.M3;
 
-/// <summary>Light source type (LITE)</summary>
+/// <summary>
+/// Light source type (LITE)
+/// </summary>
 public enum LightType : int
 {
-    /// <summary>Directional light (infinite distance)</summary>
+    /// <summary>
+    /// Directional light (infinite distance)
+    /// </summary>
     Directional = 0,
-    /// <summary>Point light (omnidirectional)</summary>
+    /// <summary>
+    /// Point light (omnidirectional)
+    /// </summary>
     Omni = 1,
-    /// <summary>Spot light (cone)</summary>
+    /// <summary>
+    /// Spot light (cone)
+    /// </summary>
     Spot = 2,
 }

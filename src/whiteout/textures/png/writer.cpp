@@ -264,14 +264,15 @@ Writer::Writer() : pImpl(std::make_unique<Impl>()) {}
 
 Writer::~Writer() = default;
 
-void Writer::write(const std::string& filePath, const Texture& texture) {
+bool Writer::write(const std::string& filePath, const Texture& texture) {
     auto data = pImpl->write(texture);
     if (data.empty()) {
-        return;
+        return false;
     }
     if (!write_file_bytes(filePath, data, *pImpl)) {
-        return;
+        return false;
     }
+    return true;
 }
 
 std::vector<u8> Writer::write(const Texture& texture) {

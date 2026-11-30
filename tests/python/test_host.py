@@ -41,7 +41,7 @@ def test_os_file_system_write(tmp_path: Path) -> None:
     # Construct one from the buffer-protocol-friendly bytes object.
     vec = w.VectorU8()
     vec.extend(payload)
-    assert fs.write_file("out.bin", vec)
+    fs.write_file("out.bin", vec)   # raises WriteError on failure
     assert (tmp_path / "out.bin").read_bytes() == payload
 
 

@@ -5,35 +5,82 @@ package whiteout.m3;
 /**
  * Ribbon emitter additional flags (RIB_.flags2, v8+)
  */
-public enum RibbonAdditionalFlag {
-    None(0),
+public final class RibbonAdditionalFlag {
+    public static final RibbonAdditionalFlag None = new RibbonAdditionalFlag(0);
     /** Randomize emission speed */
-    SpeedRandomize(1),
+    public static final RibbonAdditionalFlag SpeedRandomize = new RibbonAdditionalFlag(1);
     /** Randomize lifespan */
-    LifespanRandomize(2),
+    public static final RibbonAdditionalFlag LifespanRandomize = new RibbonAdditionalFlag(2);
     /** Randomize mass */
-    MassRandomize(4),
+    public static final RibbonAdditionalFlag MassRandomize = new RibbonAdditionalFlag(4);
     /** World-space coordinates */
-    WorldSpace(8);
+    public static final RibbonAdditionalFlag WorldSpace = new RibbonAdditionalFlag(8);
 
+    private static final RibbonAdditionalFlag[] NAMED = { None, SpeedRandomize, LifespanRandomize, MassRandomize, WorldSpace };
+    private static final String[] NAMES = { "None", "SpeedRandomize", "LifespanRandomize", "MassRandomize", "WorldSpace" };
+
+    /** The value as C++ stores it. A word of flags keeps any value. */
     public final int value;
-    RibbonAdditionalFlag(int v) { this.value = v; }
+
+    private RibbonAdditionalFlag(int v) { this.value = v; }
+
+    /** The named constant for {@code v}, or a value of its own when no constant names it. */
     public static RibbonAdditionalFlag fromInt(int v) {
-        for (var e : values()) if (e.value == v) return e;
+        for (RibbonAdditionalFlag c : NAMED) if (c.value == v) return c;
+        return new RibbonAdditionalFlag(v);
+    }
+
+    /** The named constants. */
+    public static java.util.List<RibbonAdditionalFlag> values() { return java.util.List.of(NAMED); }
+
+    /** The constant's name, or null for a value no constant names. */
+    public String name() {
+        for (int i = 0; i < NAMED.length; ++i) if (NAMED[i].value == value) return NAMES[i];
         return null;
     }
-    /** Decompose a packed int into its set of RibbonAdditionalFlag bits. */
-    public static java.util.EnumSet<RibbonAdditionalFlag> unpack(int packed) {
-        java.util.EnumSet<RibbonAdditionalFlag> out = java.util.EnumSet.noneOf(RibbonAdditionalFlag.class);
-        for (var e : values()) {
-            if (e.value != 0 && (packed & e.value) == e.value) out.add(e);
-        }
-        return out;
-    }
-    /** OR every flag in {@code flags} together into a packed int. */
-    public static int pack(java.util.Set<RibbonAdditionalFlag> flags) {
+
+    /** Every flag of both. */
+    public RibbonAdditionalFlag or(RibbonAdditionalFlag other) { return fromInt(value | other.value); }
+    /** The flags both have. */
+    public RibbonAdditionalFlag and(RibbonAdditionalFlag other) { return fromInt(value & other.value); }
+    /** These flags without the ones of {@code other}. */
+    public RibbonAdditionalFlag andNot(RibbonAdditionalFlag other) { return fromInt(value & ~other.value); }
+    /** Whether every flag of {@code other} is set. */
+    public boolean contains(RibbonAdditionalFlag other) { return (value & other.value) == other.value; }
+    /** Whether no flag is set. */
+    public boolean isEmpty() { return value == 0; }
+
+    /** The flags of {@code flags} together. */
+    public static RibbonAdditionalFlag of(RibbonAdditionalFlag... flags) {
         int v = 0;
         for (RibbonAdditionalFlag f : flags) v |= f.value;
-        return v;
+        return fromInt(v);
+    }
+
+    /** The named single-bit flags that are set. A bit no constant names stays in
+     *  {@link #value} but is not listed. */
+    public java.util.Set<RibbonAdditionalFlag> bits() {
+        java.util.Set<RibbonAdditionalFlag> out = new java.util.LinkedHashSet<>();
+        for (RibbonAdditionalFlag c : NAMED) {
+            if (c.value != 0 && (c.value & (c.value - 1)) == 0 && (value & c.value) == c.value) out.add(c);
+        }
+        return java.util.Collections.unmodifiableSet(out);
+    }
+
+    @Override
+    public boolean equals(Object o) { return o instanceof RibbonAdditionalFlag other && other.value == value; }
+
+    @Override
+    public int hashCode() { return Integer.hashCode(value); }
+
+    @Override
+    public String toString() {
+        String n = name();
+        if (n != null) return n;
+        StringBuilder sb = new StringBuilder();
+        int rest = value;
+        for (RibbonAdditionalFlag c : bits()) { if (sb.length() > 0) sb.append('|'); sb.append(c.name()); rest &= ~c.value; }
+        if (rest != 0) { if (sb.length() > 0) sb.append('|'); sb.append("0x").append(Integer.toHexString(rest)); }
+        return sb.toString();
     }
 }

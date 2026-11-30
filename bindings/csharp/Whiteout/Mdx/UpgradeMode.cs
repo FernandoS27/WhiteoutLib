@@ -4,11 +4,17 @@
 
 namespace Whiteout.Mdx;
 
-/// <summary>Version handling mode</summary>
+/// <summary>
+/// Version handling mode
+/// </summary>
 public enum UpgradeMode : int
 {
-    /// <summary>Automatically upgrade older versions to latest format</summary>
+    /// <summary>
+    /// Automatically upgrade older versions to latest format
+    /// </summary>
     UpgradeOldVersions = 0,
-    /// <summary>Keep original version and structure as-is</summary>
+    /// <summary>
+    /// Keep original version and structure as-is
+    /// </summary>
     PreserveOriginal = 1,
 }

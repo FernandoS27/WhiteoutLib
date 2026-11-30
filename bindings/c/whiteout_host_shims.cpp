@@ -300,6 +300,23 @@ void whiteout_hostimpl_test_HttpHandler_getRangeAsync(
     pack_response(captured, out_status, out_body, out_error);
 }
 
+// Fetch `url` through any handler (native or one a binding implements) and
+// report the reply to `complete`, on whichever thread the handler answers.
+// The buffers passed to `complete` live for the call only. What C#'s
+// `Task<HttpResponse> GetAsync` awaits.
+typedef void (*whiteout_HttpComplete)(void* userdata, std::int32_t status,
+                                      const std::uint8_t* body, std::size_t body_size,
+                                      const char* error, std::size_t error_size);
+
+void whiteout_host_HttpHandler_getAsync(void* handle, const char* url,
+                                        whiteout_HttpComplete complete, void* userdata) {
+    auto* h = reinterpret_cast<HttpHandler*>(handle);
+    h->getAsync(std::string(url ? url : ""), [complete, userdata](HttpResponse r) {
+        complete(userdata, r.statusCode, r.body.data(), r.body.size(), r.error.data(),
+                 r.error.size());
+    });
+}
+
 }  // extern "C"
 
 // ── WorkerPool ─────────────────────────────────────────────────────────────

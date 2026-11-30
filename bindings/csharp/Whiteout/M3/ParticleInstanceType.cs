@@ -4,29 +4,53 @@
 
 namespace Whiteout.M3;
 
-/// <summary>Particle visual / billboard type (maps to b_iInstanceType in Particle.fx)</summary>
+/// <summary>
+/// Particle visual / billboard type (maps to b_iInstanceType in Particle.fx)
+/// </summary>
 public enum ParticleInstanceType : int
 {
-    /// <summary>Camera-facing billboard quad</summary>
+    /// <summary>
+    /// Camera-facing billboard quad
+    /// </summary>
     Billboard = 0,
-    /// <summary>Velocity-stretched quad</summary>
+    /// <summary>
+    /// Velocity-stretched quad
+    /// </summary>
     Tail = 1,
-    /// <summary>Quad oriented along instantaneous velocity</summary>
+    /// <summary>
+    /// Quad oriented along instantaneous velocity
+    /// </summary>
     FaceTravelDir = 2,
-    /// <summary>Quad oriented along a fixed world direction</summary>
+    /// <summary>
+    /// Quad oriented along a fixed world direction
+    /// </summary>
     FaceWorldDir = 3,
-    /// <summary>Billboard locked to a single rotation axis</summary>
+    /// <summary>
+    /// Billboard locked to a single rotation axis
+    /// </summary>
     SingleAxis = 4,
-    /// <summary>Quad projected onto terrain normal</summary>
+    /// <summary>
+    /// Quad projected onto terrain normal
+    /// </summary>
     TerrainOriented = 5,
-    /// <summary>Terrain-oriented + velocity-stretched</summary>
+    /// <summary>
+    /// Terrain-oriented + velocity-stretched
+    /// </summary>
     TerrainDirOriented = 6,
-    /// <summary>Quad uses the emitter bone's orientation</summary>
+    /// <summary>
+    /// Quad uses the emitter bone's orientation
+    /// </summary>
     EmitterOriented = 7,
-    /// <summary>Quad oriented by physics simulation</summary>
+    /// <summary>
+    /// Quad oriented by physics simulation
+    /// </summary>
     PhysicsOriented = 8,
-    /// <summary>Stretch between spawn origin and current position</summary>
+    /// <summary>
+    /// Stretch between spawn origin and current position
+    /// </summary>
     Pinned = 9,
-    /// <summary>Like Tail but offset by one tail-length</summary>
+    /// <summary>
+    /// Like Tail but offset by one tail-length
+    /// </summary>
     Trail = 10,
 }

@@ -4,11 +4,17 @@
 
 namespace Whiteout.M3;
 
-/// <summary>Volume density falloff type (VOL_.falloffType, VON_.falloffType)</summary>
+/// <summary>
+/// Volume density falloff type (VOL_.falloffType, VON_.falloffType)
+/// </summary>
 public enum VolumeFalloffType : int
 {
-    /// <summary>Linear density falloff</summary>
+    /// <summary>
+    /// Linear density falloff
+    /// </summary>
     Linear = 0,
-    /// <summary>Exponential density falloff</summary>
+    /// <summary>
+    /// Exponential density falloff
+    /// </summary>
     Exponential = 1,
 }

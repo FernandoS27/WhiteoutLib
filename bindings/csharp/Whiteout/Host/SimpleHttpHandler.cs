@@ -8,7 +8,11 @@ using Whiteout.Host.Internal;
 
 namespace Whiteout.Host;
 
-/// <summary>Basic HTTP handler with two platform backends: * Windows  — WinHTTP * Other    — libcurl (linked at build time)</summary>
+/// <summary>
+/// Basic HTTP handler with two platform backends: * Windows  — WinHTTP * Other    — libcurl (linked at build time)
+///
+/// Requests are dispatched asynchronously onto an internal thread pool; each worker owns one backend handle and keeps its connection cache warm. Thread-safe: multiple threads may call getAsync / getRangeAsync concurrently.
+/// </summary>
 public sealed class SimpleHttpHandler : Whiteout.Host.HttpHandler
 {
     public SimpleHttpHandler() : base(NativeMethods.whiteout_host_SimpleHttpHandler_new(), owned: true) { }
@@ -23,7 +27,9 @@ public sealed class SimpleHttpHandler : Whiteout.Host.HttpHandler
         return true;
     }
 
-    /// <summary>Reported handler capability flags.</summary>
+    /// <summary>
+    /// Reported handler capability flags.
+    /// </summary>
     public override uint Capabilities
     {
         get => NativeMethods.whiteout_host_SimpleHttpHandler_capabilities(DangerousGet());

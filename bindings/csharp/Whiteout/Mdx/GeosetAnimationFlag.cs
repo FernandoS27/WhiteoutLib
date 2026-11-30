@@ -4,12 +4,19 @@
 
 namespace Whiteout.Mdx;
 
-/// <summary>Geoset animation flags</summary>
+/// <summary>
+/// Geoset animation flags
+/// </summary>
+[System.Flags]
 public enum GeosetAnimationFlag : int
 {
     None = 0,
-    /// <summary>Geoset casts a drop shadow</summary>
+    /// <summary>
+    /// Geoset casts a drop shadow
+    /// </summary>
     DropShadow = 1,
-    /// <summary>Use the per-geoset color/alpha values (else inherit)</summary>
+    /// <summary>
+    /// Use the per-geoset color/alpha values (else inherit)
+    /// </summary>
     Color = 2,
 }

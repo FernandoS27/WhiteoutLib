@@ -60,10 +60,10 @@ public:
     static std::optional<StorageWritable> open(const OpenOptions& opts);
 
     /// @overload Convenience: open by base path.
+    /// @bind fails=empty
     static std::optional<StorageWritable> open(const std::string& basePath);
 
     /// @overload Convenience: open with error string and optional pool.
-    /// @bind skip — out-param `std::string* errorString`.
     static std::optional<StorageWritable> open(const std::string& basePath,
                                                std::string* errorString,
                                                interfaces::WorkerPool* pool = nullptr);
@@ -77,6 +77,7 @@ public:
      * @param pool Optional WorkerPool for parallel I/O.
      * @return A valid empty StorageWritable ready for writeFile() calls.
      */
+    /// @bind retains=pool
     static StorageWritable create(CreateOptions opts = {}, interfaces::WorkerPool* pool = nullptr);
 
     // ── Write operations ─────────────────────────────────────────────
@@ -101,6 +102,7 @@ public:
      * if (id) storage.writeFile(*id, data);
      * @endcode
      */
+    /// @bind fails=empty
     std::optional<u32> reserveFileId(const std::string& name);
 
     /**
@@ -113,20 +115,25 @@ public:
      * @param opts Write options (locale, content flags, compression).
      * @return True on success.
      */
+    /// @bind fails=false
     bool writeFile(const std::string& path, const std::vector<u8>& data, WriteOptions opts = {});
 
     /// @overload Write a file by FileDataId.
+    /// @bind rust_name=write_file_by_id, fails=false
     bool writeFile(i32 fileId, const std::vector<u8>& data, WriteOptions opts = {},
                    FileIdHint hint = FileIdHint::None);
 
     /// Mark a file for deletion (effective on next save).
     bool deleteFile(const std::string& path);
     /// @overload
+    /// @bind rust_name=delete_file_by_id
     bool deleteFile(i32 fileId, FileIdHint hint = FileIdHint::None);
 
     /// Persist all pending changes to disk (writes to the original location).
+    /// @bind fails=false
     bool save();
     /// @overload Persist to a specific output path.
+    /// @bind rust_name=save_to, fails=false
     bool save(const std::string& path);
 };
 

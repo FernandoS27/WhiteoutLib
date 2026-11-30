@@ -42,6 +42,7 @@ class MpqFileSystem : public interfaces::VirtualPathFileSystem {
 public:
     /// Construct from an existing MPQ storage. The storage is not owned;
     /// it must remain valid for the lifetime of this object.
+    /// @bind retains=storage
     explicit MpqFileSystem(storages::mpq::Storage& storage);
     ~MpqFileSystem() override;
 
@@ -58,6 +59,7 @@ public:
 
     /// Write a file into the archive overlay. Changes are not persisted to disk
     /// until storage.save() is called on the underlying Storage.
+    /// @bind fails=false
     bool writeFile(const std::string& path, const std::vector<u8>& data) override;
 
     /// Check if a file exists in the archive (including the write overlay).

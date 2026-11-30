@@ -5,24 +5,52 @@ package whiteout.m3;
 /**
  * Color channel selection (LAYR.colorType)
  */
-public enum ColorChannelSelect {
+public final class ColorChannelSelect {
     /** Use RGB channels (alpha forced to 1) */
-    RGB(0),
+    public static final ColorChannelSelect RGB = new ColorChannelSelect(0);
     /** Use all RGBA channels */
-    RGBA(1),
+    public static final ColorChannelSelect RGBA = new ColorChannelSelect(1);
     /** Use alpha channel only (splat to all) */
-    Alpha(2),
+    public static final ColorChannelSelect Alpha = new ColorChannelSelect(2);
     /** Use red channel only (splat to all) */
-    Red(3),
+    public static final ColorChannelSelect Red = new ColorChannelSelect(3);
     /** Use green channel only (splat to all) */
-    Green(4),
+    public static final ColorChannelSelect Green = new ColorChannelSelect(4);
     /** Use blue channel only (splat to all) */
-    Blue(5);
+    public static final ColorChannelSelect Blue = new ColorChannelSelect(5);
 
+    private static final ColorChannelSelect[] NAMED = { RGB, RGBA, Alpha, Red, Green, Blue };
+    private static final String[] NAMES = { "RGB", "RGBA", "Alpha", "Red", "Green", "Blue" };
+
+    /** The value as C++ stores it. An open enum keeps any value. */
     public final int value;
-    ColorChannelSelect(int v) { this.value = v; }
+
+    private ColorChannelSelect(int v) { this.value = v; }
+
+    /** The named constant for {@code v}, or a value of its own when no constant names it. */
     public static ColorChannelSelect fromInt(int v) {
-        for (var e : values()) if (e.value == v) return e;
-        throw new IllegalArgumentException("unknown ColorChannelSelect: " + v);
+        for (ColorChannelSelect c : NAMED) if (c.value == v) return c;
+        return new ColorChannelSelect(v);
+    }
+
+    /** The named constants. */
+    public static java.util.List<ColorChannelSelect> values() { return java.util.List.of(NAMED); }
+
+    /** The constant's name, or null for a value no constant names. */
+    public String name() {
+        for (int i = 0; i < NAMED.length; ++i) if (NAMED[i].value == value) return NAMES[i];
+        return null;
+    }
+
+    @Override
+    public boolean equals(Object o) { return o instanceof ColorChannelSelect other && other.value == value; }
+
+    @Override
+    public int hashCode() { return Integer.hashCode(value); }
+
+    @Override
+    public String toString() {
+        String n = name();
+        return n != null ? n : "ColorChannelSelect(" + value + ")";
     }
 }

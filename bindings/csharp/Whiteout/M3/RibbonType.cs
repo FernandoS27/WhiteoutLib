@@ -4,15 +4,25 @@
 
 namespace Whiteout.M3;
 
-/// <summary>Ribbon cross-section type (maps to b_iRibbonType in Ribbon.fx)</summary>
+/// <summary>
+/// Ribbon cross-section type (maps to b_iRibbonType in Ribbon.fx)
+/// </summary>
 public enum RibbonType : int
 {
-    /// <summary>Camera-facing ribbon strip</summary>
+    /// <summary>
+    /// Camera-facing ribbon strip
+    /// </summary>
     Billboard = 0,
-    /// <summary>Flat/planar ribbon strip</summary>
+    /// <summary>
+    /// Flat/planar ribbon strip
+    /// </summary>
     Planar = 1,
-    /// <summary>Cylindrical cross-section</summary>
+    /// <summary>
+    /// Cylindrical cross-section
+    /// </summary>
     Cylinder = 2,
-    /// <summary>Star-shaped cross-section</summary>
+    /// <summary>
+    /// Star-shaped cross-section
+    /// </summary>
     Star = 3,
 }

@@ -5,81 +5,128 @@ package whiteout.m2;
 /**
  * The MD20 header's `globalFlags`, named for what WoW 12.1 does with each bit (`M2_FLAGS_RE.md`).
  */
-public enum GlobalFlag {
-    None(0),
-    /** Ground alignment, read as the 2-bit value `flags & 3`: 1 pitches the model onto the ground normal, 3 aligns it fully, and 2 alone does nothing. */
-    GroundTiltPitch(1),
+public final class GlobalFlag {
+    public static final GlobalFlag None = new GlobalFlag(0);
+    /** Ground alignment, read as the 2-bit value `flags &amp; 3`: 1 pitches the model onto the ground normal, 3 aligns it fully, and 2 alone does nothing. */
+    public static final GlobalFlag GroundTiltPitch = new GlobalFlag(1);
     /** The high half of the ground-alignment value; see GroundTiltPitch. */
-    GroundTiltFull(2),
+    public static final GlobalFlag GroundTiltFull = new GlobalFlag(2);
     /** The model does not inherit its attach parent's render state: alpha, diffuse, emissive and model effect. Fade is inherited regardless. */
-    NoParentRenderState(4),
+    public static final GlobalFlag NoParentRenderState = new GlobalFlag(4);
     /** Files of version 271 and below: the header carries `textureCombinerCombos` after its fixed part. The 12.1 client never tests it, so the parser ignores it from version 272 on. */
-    UseTextureCombinerCombos(8),
+    public static final GlobalFlag UseTextureCombinerCombos = new GlobalFlag(8);
     /** Transparent batches sort by the model's distance first, as one unit; clear, each batch sorts by its own animated centre. */
-    SortAsOneUnit(16),
+    public static final GlobalFlag SortAsOneUnit = new GlobalFlag(16);
     /** The only gate on creating the `.phys` ragdoll or phantom, whether the definition came from PFDC or PFID. */
-    CreatePhysics(32),
+    public static final GlobalFlag CreatePhysics = new GlobalFlag(32);
     /** Consecutive compatible batches merge, and the model casts dynamic shadows. */
-    MergeBatchesCastShadows(128),
+    public static final GlobalFlag MergeBatchesCastShadows = new GlobalFlag(128);
     /** Emitters of record type 4 are relinked when the model attaches to a parent. */
-    ParentLinkedParticles(256),
+    public static final GlobalFlag ParentLinkedParticles = new GlobalFlag(256);
     /** Files of version 271 and below: the particle record carries the 16-byte multi-texture scroll tail. From 272 on the tail is always there. */
-    NewParticleRecord(512),
+    public static final GlobalFlag NewParticleRecord = new GlobalFlag(512);
     /** 12.1's reading of 0x200, on a character body: its HelmetAnimScaled bones take a per-race scale from `HelmetAnimScaling`. */
-    HelmetAnimScaling(512),
+    public static final GlobalFlag HelmetAnimScaling = new GlobalFlag(512);
     /** No reader in 12.1. */
-    Unk_0x400(1024),
+    public static final GlobalFlag Unk_0x400 = new GlobalFlag(1024);
     /** Texture transforms are driven by bone sequences through textureTransformBoneMap. */
-    TextureTransformsUsesBoneSequences(2048),
+    public static final GlobalFlag TextureTransformsUsesBoneSequences = new GlobalFlag(2048);
     /** Particles fade where they meet scene depth, over their own size. */
-    SoftParticles(4096),
+    public static final GlobalFlag SoftParticles = new GlobalFlag(4096);
     /** Each skin profile owns a slice of the vertex array starting at its SkinProfile::lodVertexBase; clear, every profile indexes from 0. */
-    PerSkinVertexBlocks(8192),
+    public static final GlobalFlag PerSkinVertexBlocks = new GlobalFlag(8192);
     /** A skinned attachment posed by its parent model: the client rebinds its bones to the parent skeleton by Bone::boneNameCRC. */
-    ParentSkeletonBound(16384),
+    public static final GlobalFlag ParentSkeletonBound = new GlobalFlag(16384);
     /** Point lights take their attenuation start and end from their tracks; clear, the client uses 1.6666 and 5.2666 times the model scale. (WOW_M2_FLAGS.md reads this as a ribbon bit: the 156-byte record it describes is the light.) */
-    LightAttenuationTracks(32768),
+    public static final GlobalFlag LightAttenuationTracks = new GlobalFlag(32768);
     /** Ribbons resolve their textureTransformIndex through textureTransformCombos; clear, the index is ignored. (WOW_M2_FLAGS.md reads this as a particle bit: the 176-byte record is the ribbon.) */
-    RibbonTextureTransforms(131072),
+    public static final GlobalFlag RibbonTextureTransforms = new GlobalFlag(131072);
     /** In the bone-wind system: the palette entries of every bone but the root carry wind amplitude and phase for a wind vertex-shader permutation. */
-    BoneWind(262144),
+    public static final GlobalFlag BoneWind = new GlobalFlag(262144);
     /** Sequences and bones come from the SKID `.skel`, not the header. */
-    ExternalSkeleton(1048576),
+    public static final GlobalFlag ExternalSkeleton = new GlobalFlag(1048576);
     /** External `.anim` files are a chunk stream whose AFM2 chunk holds the sequence data; clear, the whole file is sequence data. */
-    ChunkedAnimAfm2(2097152),
+    public static final GlobalFlag ChunkedAnimAfm2 = new GlobalFlag(2097152);
     /** Sets a texture-creation flag nothing in the 12.1 client reads. */
-    NamedTextureRequestInert(8388608),
+    public static final GlobalFlag NamedTextureRequestInert = new GlobalFlag(8388608);
     /** Ignore the PFID physics file, whatever the model carries. */
-    SuppressPhysicsFile(16777216),
+    public static final GlobalFlag SuppressPhysicsFile = new GlobalFlag(16777216);
     /** Skip the HiZ occlusion test. */
-    SkipOcclusionQuery(33554432),
+    public static final GlobalFlag SkipOcclusionQuery = new GlobalFlag(33554432);
     /** Treat the model as visible without querying occlusion. */
-    ForceUnoccluded(67108864),
+    public static final GlobalFlag ForceUnoccluded = new GlobalFlag(67108864);
     /** ORs 0x10 into the stencil reference the model's opaque draws write. */
-    StencilMark0x10(134217728),
+    public static final GlobalFlag StencilMark0x10 = new GlobalFlag(134217728);
     /** At the last LDV1 LOD the model draws through the reduced `FlipbookImpostor` model effect. */
-    LastLodReducedEffect(268435456),
+    public static final GlobalFlag LastLodReducedEffect = new GlobalFlag(268435456);
     /** The model's projected decals paint on M2 models too, not only on terrain and WMOs. */
-    DecalsPaintModels(536870912);
+    public static final GlobalFlag DecalsPaintModels = new GlobalFlag(536870912);
 
+    private static final GlobalFlag[] NAMED = { None, GroundTiltPitch, GroundTiltFull, NoParentRenderState, UseTextureCombinerCombos, SortAsOneUnit, CreatePhysics, MergeBatchesCastShadows, ParentLinkedParticles, NewParticleRecord, HelmetAnimScaling, Unk_0x400, TextureTransformsUsesBoneSequences, SoftParticles, PerSkinVertexBlocks, ParentSkeletonBound, LightAttenuationTracks, RibbonTextureTransforms, BoneWind, ExternalSkeleton, ChunkedAnimAfm2, NamedTextureRequestInert, SuppressPhysicsFile, SkipOcclusionQuery, ForceUnoccluded, StencilMark0x10, LastLodReducedEffect, DecalsPaintModels };
+    private static final String[] NAMES = { "None", "GroundTiltPitch", "GroundTiltFull", "NoParentRenderState", "UseTextureCombinerCombos", "SortAsOneUnit", "CreatePhysics", "MergeBatchesCastShadows", "ParentLinkedParticles", "NewParticleRecord", "HelmetAnimScaling", "Unk_0x400", "TextureTransformsUsesBoneSequences", "SoftParticles", "PerSkinVertexBlocks", "ParentSkeletonBound", "LightAttenuationTracks", "RibbonTextureTransforms", "BoneWind", "ExternalSkeleton", "ChunkedAnimAfm2", "NamedTextureRequestInert", "SuppressPhysicsFile", "SkipOcclusionQuery", "ForceUnoccluded", "StencilMark0x10", "LastLodReducedEffect", "DecalsPaintModels" };
+
+    /** The value as C++ stores it. A word of flags keeps any value. */
     public final int value;
-    GlobalFlag(int v) { this.value = v; }
+
+    private GlobalFlag(int v) { this.value = v; }
+
+    /** The named constant for {@code v}, or a value of its own when no constant names it. */
     public static GlobalFlag fromInt(int v) {
-        for (var e : values()) if (e.value == v) return e;
+        for (GlobalFlag c : NAMED) if (c.value == v) return c;
+        return new GlobalFlag(v);
+    }
+
+    /** The named constants. */
+    public static java.util.List<GlobalFlag> values() { return java.util.List.of(NAMED); }
+
+    /** The constant's name, or null for a value no constant names. */
+    public String name() {
+        for (int i = 0; i < NAMED.length; ++i) if (NAMED[i].value == value) return NAMES[i];
         return null;
     }
-    /** Decompose a packed int into its set of GlobalFlag bits. */
-    public static java.util.EnumSet<GlobalFlag> unpack(int packed) {
-        java.util.EnumSet<GlobalFlag> out = java.util.EnumSet.noneOf(GlobalFlag.class);
-        for (var e : values()) {
-            if (e.value != 0 && (packed & e.value) == e.value) out.add(e);
-        }
-        return out;
-    }
-    /** OR every flag in {@code flags} together into a packed int. */
-    public static int pack(java.util.Set<GlobalFlag> flags) {
+
+    /** Every flag of both. */
+    public GlobalFlag or(GlobalFlag other) { return fromInt(value | other.value); }
+    /** The flags both have. */
+    public GlobalFlag and(GlobalFlag other) { return fromInt(value & other.value); }
+    /** These flags without the ones of {@code other}. */
+    public GlobalFlag andNot(GlobalFlag other) { return fromInt(value & ~other.value); }
+    /** Whether every flag of {@code other} is set. */
+    public boolean contains(GlobalFlag other) { return (value & other.value) == other.value; }
+    /** Whether no flag is set. */
+    public boolean isEmpty() { return value == 0; }
+
+    /** The flags of {@code flags} together. */
+    public static GlobalFlag of(GlobalFlag... flags) {
         int v = 0;
         for (GlobalFlag f : flags) v |= f.value;
-        return v;
+        return fromInt(v);
+    }
+
+    /** The named single-bit flags that are set. A bit no constant names stays in
+     *  {@link #value} but is not listed. */
+    public java.util.Set<GlobalFlag> bits() {
+        java.util.Set<GlobalFlag> out = new java.util.LinkedHashSet<>();
+        for (GlobalFlag c : NAMED) {
+            if (c.value != 0 && (c.value & (c.value - 1)) == 0 && (value & c.value) == c.value) out.add(c);
+        }
+        return java.util.Collections.unmodifiableSet(out);
+    }
+
+    @Override
+    public boolean equals(Object o) { return o instanceof GlobalFlag other && other.value == value; }
+
+    @Override
+    public int hashCode() { return Integer.hashCode(value); }
+
+    @Override
+    public String toString() {
+        String n = name();
+        if (n != null) return n;
+        StringBuilder sb = new StringBuilder();
+        int rest = value;
+        for (GlobalFlag c : bits()) { if (sb.length() > 0) sb.append('|'); sb.append(c.name()); rest &= ~c.value; }
+        if (rest != 0) { if (sb.length() > 0) sb.append('|'); sb.append("0x").append(Integer.toHexString(rest)); }
+        return sb.toString();
     }
 }

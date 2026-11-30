@@ -5,15 +5,76 @@ package whiteout.m3;
 /**
  * Volume noise material flags (VON_.flags)
  */
-public enum VolumeNoiseMaterialFlag {
-    None(0),
+public final class VolumeNoiseMaterialFlag {
+    public static final VolumeNoiseMaterialFlag None = new VolumeNoiseMaterialFlag(0);
     /** Draw in separate pass after transparency */
-    DrawAfterTransparency(1);
+    public static final VolumeNoiseMaterialFlag DrawAfterTransparency = new VolumeNoiseMaterialFlag(1);
 
+    private static final VolumeNoiseMaterialFlag[] NAMED = { None, DrawAfterTransparency };
+    private static final String[] NAMES = { "None", "DrawAfterTransparency" };
+
+    /** The value as C++ stores it. A word of flags keeps any value. */
     public final int value;
-    VolumeNoiseMaterialFlag(int v) { this.value = v; }
+
+    private VolumeNoiseMaterialFlag(int v) { this.value = v; }
+
+    /** The named constant for {@code v}, or a value of its own when no constant names it. */
     public static VolumeNoiseMaterialFlag fromInt(int v) {
-        for (var e : values()) if (e.value == v) return e;
-        throw new IllegalArgumentException("unknown VolumeNoiseMaterialFlag: " + v);
+        for (VolumeNoiseMaterialFlag c : NAMED) if (c.value == v) return c;
+        return new VolumeNoiseMaterialFlag(v);
+    }
+
+    /** The named constants. */
+    public static java.util.List<VolumeNoiseMaterialFlag> values() { return java.util.List.of(NAMED); }
+
+    /** The constant's name, or null for a value no constant names. */
+    public String name() {
+        for (int i = 0; i < NAMED.length; ++i) if (NAMED[i].value == value) return NAMES[i];
+        return null;
+    }
+
+    /** Every flag of both. */
+    public VolumeNoiseMaterialFlag or(VolumeNoiseMaterialFlag other) { return fromInt(value | other.value); }
+    /** The flags both have. */
+    public VolumeNoiseMaterialFlag and(VolumeNoiseMaterialFlag other) { return fromInt(value & other.value); }
+    /** These flags without the ones of {@code other}. */
+    public VolumeNoiseMaterialFlag andNot(VolumeNoiseMaterialFlag other) { return fromInt(value & ~other.value); }
+    /** Whether every flag of {@code other} is set. */
+    public boolean contains(VolumeNoiseMaterialFlag other) { return (value & other.value) == other.value; }
+    /** Whether no flag is set. */
+    public boolean isEmpty() { return value == 0; }
+
+    /** The flags of {@code flags} together. */
+    public static VolumeNoiseMaterialFlag of(VolumeNoiseMaterialFlag... flags) {
+        int v = 0;
+        for (VolumeNoiseMaterialFlag f : flags) v |= f.value;
+        return fromInt(v);
+    }
+
+    /** The named single-bit flags that are set. A bit no constant names stays in
+     *  {@link #value} but is not listed. */
+    public java.util.Set<VolumeNoiseMaterialFlag> bits() {
+        java.util.Set<VolumeNoiseMaterialFlag> out = new java.util.LinkedHashSet<>();
+        for (VolumeNoiseMaterialFlag c : NAMED) {
+            if (c.value != 0 && (c.value & (c.value - 1)) == 0 && (value & c.value) == c.value) out.add(c);
+        }
+        return java.util.Collections.unmodifiableSet(out);
+    }
+
+    @Override
+    public boolean equals(Object o) { return o instanceof VolumeNoiseMaterialFlag other && other.value == value; }
+
+    @Override
+    public int hashCode() { return Integer.hashCode(value); }
+
+    @Override
+    public String toString() {
+        String n = name();
+        if (n != null) return n;
+        StringBuilder sb = new StringBuilder();
+        int rest = value;
+        for (VolumeNoiseMaterialFlag c : bits()) { if (sb.length() > 0) sb.append('|'); sb.append(c.name()); rest &= ~c.value; }
+        if (rest != 0) { if (sb.length() > 0) sb.append('|'); sb.append("0x").append(Integer.toHexString(rest)); }
+        return sb.toString();
     }
 }

@@ -8,7 +8,11 @@ using Whiteout.Textures.Internal;
 
 namespace Whiteout.Textures;
 
-/// <summary>Reads a PNG file or byte buffer and decodes it into a Texture.</summary>
+/// <summary>
+/// Reads a PNG file or byte buffer and decodes it into a Texture.
+///
+/// Animated PNG (APNG) is supported: `parse()` still returns the single default image, while the animation frames are exposed via `isAnimated()`, `frameCount()`, `frame()`, `frameDelayMs()` and `frameInfo()`.
+/// </summary>
 public sealed class PngParser : WhiteoutHandle
 {
     public PngParser() : base(NativeMethods.whiteout_textures_PngParser_new()) { }
@@ -21,43 +25,57 @@ public sealed class PngParser : WhiteoutHandle
         return true;
     }
 
-    /// <summary>@return true if the last parse produced any issues.</summary>
+    /// <summary>
+    /// </summary>
     public bool HasIssues
     {
         get => NativeMethods.whiteout_textures_PngParser_hasIssues(DangerousGet()) != 0;
     }
 
 
-    /// <summary>@return true if the last parsed PNG carried APNG animation chunks.</summary>
+    /// <summary>
+    /// </summary>
     public bool IsAnimated
     {
         get => NativeMethods.whiteout_textures_PngParser_isAnimated(DangerousGet()) != 0;
     }
 
 
-    /// <summary>@return number of animation frames (0 when not animated).</summary>
+    /// <summary>
+    /// </summary>
     public uint FrameCount
     {
         get => NativeMethods.whiteout_textures_PngParser_frameCount(DangerousGet());
     }
 
 
-    /// <summary>@return APNG loop count from the `acTL` chunk; 0 means loop forever.</summary>
+    /// <summary>
+    /// </summary>
     public uint LoopCount
     {
         get => NativeMethods.whiteout_textures_PngParser_loopCount(DangerousGet());
     }
 
 
-    /// <summary>Parse a PNG byte buffer.</summary>
-    public Texture? Parse(ReadOnlySpan<byte> buffer)
+    /// <summary>
+    /// Parse a PNG byte buffer.
+    /// </summary>
+    /// <exception cref="global::Whiteout.WhiteoutException">When the call fails.</exception>
+    public Texture Parse(ReadOnlySpan<byte> buffer)
+    {
+        var __result = Parse__Raw(buffer);
+        return __result ?? throw global::Whiteout.WhiteoutException.Failure("parse", "PngParser.Parse", null, Issues);
+    }
+
+    private Texture? Parse__Raw(ReadOnlySpan<byte> buffer)
     {
         var __h = NativeMethods.whiteout_textures_PngParser_parse(DangerousGet(), buffer, (nuint)buffer.Length);
         return __h == IntPtr.Zero ? null : new Texture(__h);
     }
 
 
-    /// <summary>@return accumulated issues from the last parse call.</summary>
+    /// <summary>
+    /// </summary>
     public IReadOnlyList<string> Issues =>
         new NativeListView<string>(
             DangerousGet(),
@@ -65,7 +83,10 @@ public sealed class PngParser : WhiteoutHandle
             (h, i) => NativeMethods.whiteout_textures_PngParser_getIssues_at(h, i).ToManagedString());
 
 
-    /// <summary>@return animation frame @p index, fully composited to the canvas size as an RGBA8 texture. In lenient mode an out-of-range index yields an empty texture; in strict mode it throws. @param index Zero-based frame index.</summary>
+    /// <summary>
+    /// </summary>
+    /// <param name="index">Zero-based frame index.</param>
+    /// <returns>animation frame <c>index</c>, fully composited to the canvas size as an RGBA8 texture. In lenient mode an out-of-range index yields an empty texture; in strict mode it throws.</returns>
     public Texture Frame(uint index)
     {
         var __h = NativeMethods.whiteout_textures_PngParser_frame(DangerousGet(), index);
@@ -73,18 +94,24 @@ public sealed class PngParser : WhiteoutHandle
     }
 
 
-    /// <summary>@return display duration of frame @p index in milliseconds. @param index Zero-based frame index.</summary>
+    /// <summary>
+    /// </summary>
+    /// <param name="index">Zero-based frame index.</param>
+    /// <returns>display duration of frame <c>index</c> in milliseconds.</returns>
     public uint FrameDelayMs(uint index)
     {
         return NativeMethods.whiteout_textures_PngParser_frameDelayMs(DangerousGet(), index);
     }
 
 
-    /// <summary>@return raw per-frame metadata for frame @p index. @param index Zero-based frame index.</summary>
+    /// <summary>
+    /// </summary>
+    /// <param name="index">Zero-based frame index.</param>
+    /// <returns>raw per-frame metadata for frame <c>index</c>.</returns>
     public PngApngFrameInfo FrameInfo(uint index)
     {
-        var __h = NativeMethods.whiteout_textures_PngParser_frameInfo(DangerousGet(), index);
-        return new PngApngFrameInfo(__h);
+        return global::Whiteout.Textures.PngApngFrameInfo.FromRef(NativeMethods.whiteout_textures_PngParser_frameInfo(DangerousGet(), index))
+            ?? throw new InvalidOperationException("FrameInfo returned nothing");
     }
 
 }

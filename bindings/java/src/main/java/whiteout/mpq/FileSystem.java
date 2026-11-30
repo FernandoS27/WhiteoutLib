@@ -42,6 +42,8 @@ public final class FileSystem implements AutoCloseable, whiteout.interfaces.Virt
     final MemorySegment handle;
     final boolean owned;
 
+    final java.util.List<Object> retained = new java.util.ArrayList<>(1);
+
     FileSystem(MemorySegment seg, boolean owned) {
         this.handle = (seg == null || seg.equals(MemorySegment.NULL))
             ? seg : seg.reinterpret(BYTES);
@@ -49,15 +51,36 @@ public final class FileSystem implements AutoCloseable, whiteout.interfaces.Virt
     }
 
     public static FileSystem createStorage(Storage storage) {
-        MemorySegment __raw = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_mpq_MpqFileSystem_new_storage, storage == null ? MemorySegment.NULL : storage.handle);
+        MemorySegment __raw = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_mpq_MpqFileSystem_new_storage, java.util.Objects.requireNonNull(storage, "storage").handle);
         if (__raw == null || __raw.equals(MemorySegment.NULL))
             throw new RuntimeException("FileSystem allocation failed");
-        return new FileSystem(__raw, true);
+        FileSystem __r = new FileSystem(__raw, true);
+        if (storage != null) __r.retained.add(storage);
+        return __r;
+    }
+
+    /** The same as {@link #createStorage}. */
+    public FileSystem(Storage storage) {
+        this(createStorage(storage));
+    }
+
+    private FileSystem(FileSystem from) {
+        this(from.handle, true);
+        retained.addAll(from.retained);
+    }
+
+    private boolean closed;
+
+    /** The native object; {@link IllegalStateException} once closed. */
+    MemorySegment live() {
+        if (closed) throw new IllegalStateException(getClass().getSimpleName() + " is closed");
+        return handle;
     }
 
     @Override
-    public void close() {
-        if (!owned) return;
+    public synchronized void close() {
+        if (!owned || closed) return;
+        closed = true;
         if (handle != null && !handle.equals(MemorySegment.NULL)) {
             NativeCommon.invokeNative(Native.whiteout_mpq_MpqFileSystem_delete, handle);
         }
@@ -74,14 +97,19 @@ public final class FileSystem implements AutoCloseable, whiteout.interfaces.Virt
             MemorySegment path_seg = path == null
                 ? MemorySegment.NULL
                 : arena.allocateFrom(path, StandardCharsets.UTF_8);
-            MemorySegment __struct = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_mpq_MpqFileSystem_readFile, arena, handle, path_seg);
+            MemorySegment __struct = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_mpq_MpqFileSystem_readFile, arena, live(), path_seg);
             MemorySegment __data = __struct.get(ValueLayout.ADDRESS, 0);
             long __size = __struct.get(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS.byteSize());
-            if (__data == null || __data.equals(MemorySegment.NULL)) return new byte[0];
-            byte[] __out = __data.reinterpret(__size).toArray(ValueLayout.JAVA_BYTE);
+            byte[] __out = (__data == null || __data.equals(MemorySegment.NULL))
+                ? new byte[0] : __data.reinterpret(__size).toArray(ValueLayout.JAVA_BYTE);
             NativeCommon.invokeNative(Native.whiteout_Bytes_free, __struct);
             return __out;
         }
+    }
+
+    /** As {@link #readFile}, with a {@link java.nio.file.Path}. */
+    public byte[] readFile(java.nio.file.Path path) {
+        return readFile(path.toString());
     }
 
     /**
@@ -102,8 +130,13 @@ public final class FileSystem implements AutoCloseable, whiteout.interfaces.Virt
             if (data != null && data.length != 0) {
                 MemorySegment.copy(data, 0, data_seg, ValueLayout.JAVA_BYTE, 0, data.length);
             }
-            return ((int) NativeCommon.invokeNative(Native.whiteout_mpq_MpqFileSystem_writeFile, handle, path_seg, data_seg, (long) (data == null ? 0 : data.length))) != 0;
+            return ((int) NativeCommon.invokeNative(Native.whiteout_mpq_MpqFileSystem_writeFile, live(), path_seg, data_seg, (long) (data == null ? 0 : data.length))) != 0;
         }
+    }
+
+    /** As {@link #writeFile}, with a {@link java.nio.file.Path}. */
+    public boolean writeFile(java.nio.file.Path path, byte[] data) {
+        return writeFile(path.toString(), data);
     }
 
     /**
@@ -117,8 +150,13 @@ public final class FileSystem implements AutoCloseable, whiteout.interfaces.Virt
             MemorySegment path_seg = path == null
                 ? MemorySegment.NULL
                 : arena.allocateFrom(path, StandardCharsets.UTF_8);
-            return ((int) NativeCommon.invokeNative(Native.whiteout_mpq_MpqFileSystem_fileExists, handle, path_seg)) != 0;
+            return ((int) NativeCommon.invokeNative(Native.whiteout_mpq_MpqFileSystem_fileExists, live(), path_seg)) != 0;
         }
+    }
+
+    /** As {@link #fileExists}, with a {@link java.nio.file.Path}. */
+    public boolean fileExists(java.nio.file.Path path) {
+        return fileExists(path.toString());
     }
 
     /** {@inheritDoc} */

@@ -48,12 +48,30 @@ public final class D2rTextureParser implements AutoCloseable {
         this.owned = true;
     }
 
+    private boolean closed;
+
+    /** The native object; {@link IllegalStateException} once closed. */
+    MemorySegment live() {
+        if (closed) throw new IllegalStateException(getClass().getSimpleName() + " is closed");
+        return handle;
+    }
+
     @Override
-    public void close() {
-        if (!owned) return;
+    public synchronized void close() {
+        if (!owned || closed) return;
+        closed = true;
         if (handle != null && !handle.equals(MemorySegment.NULL)) {
             NativeCommon.invokeNative(Native.whiteout_textures_D2rTextureParser_delete, handle);
         }
+    }
+
+    /**
+     * {@code Parser::parse}; throws
+     * {@link whiteout.common.WhiteoutException} when it fails.
+     */
+    public Texture parse(byte[] buffer) {
+        var __result = parse__raw(buffer);
+        return __result.orElseThrow(() -> whiteout.common.WhiteoutException.failure(whiteout.common.WhiteoutException.Kind.PARSE, "D2rTextureParser.parse", null, getIssues()));
     }
 
     /**
@@ -62,18 +80,19 @@ public final class D2rTextureParser implements AutoCloseable {
      * @param buffer byte[] input.
      * @return a fresh java.util.Optional<Texture> owning a native allocation.
      */
-    public java.util.Optional<Texture> parse(byte[] buffer) {
+    private java.util.Optional<Texture> parse__raw(byte[] buffer) {
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment buffer_seg = arena.allocate(buffer.length * 1L);
             MemorySegment.copy(buffer, 0, buffer_seg, ValueLayout.JAVA_BYTE, 0, buffer.length);
-            MemorySegment __h = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_textures_D2rTextureParser_parse, handle, buffer_seg, (long) buffer.length);
+            MemorySegment __h = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_textures_D2rTextureParser_parse, live(), buffer_seg, (long) buffer.length);
             if (__h == null || __h.equals(MemorySegment.NULL)) return java.util.Optional.empty();
             return java.util.Optional.of(new Texture(__h, true));
         }
     }
 
     /**
-     * @return true if @p buffer has a valid `.texture` header and known format.
+     * 
+     * @return true if {@code buffer} has a valid `.texture` header and known format.
      *
      * @param buffer byte[] input.
      */
@@ -81,18 +100,20 @@ public final class D2rTextureParser implements AutoCloseable {
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment buffer_seg = arena.allocate(buffer.length * 1L);
             MemorySegment.copy(buffer, 0, buffer_seg, ValueLayout.JAVA_BYTE, 0, buffer.length);
-            return ((int) NativeCommon.invokeNative(Native.whiteout_textures_D2rTextureParser_detect, handle, buffer_seg, (long) buffer.length)) != 0;
+            return ((int) NativeCommon.invokeNative(Native.whiteout_textures_D2rTextureParser_detect, live(), buffer_seg, (long) buffer.length)) != 0;
         }
     }
 
     /**
+     * 
      * @return true if the last parse produced any issues.
      */
     public boolean hasIssues() {
-        return ((int) NativeCommon.invokeNative(Native.whiteout_textures_D2rTextureParser_hasIssues, handle)) != 0;
+        return ((int) NativeCommon.invokeNative(Native.whiteout_textures_D2rTextureParser_hasIssues, live())) != 0;
     }
 
     /**
+     * 
      * @return accumulated issues from the last parse call.
      * @return the strings, materialised in one native call.
      */

@@ -4,20 +4,37 @@
 
 namespace Whiteout.M3;
 
-/// <summary>Vertex format flags determining vertex buffer layout</summary>
+/// <summary>
+/// Vertex format flags determining vertex buffer layout
+///
+/// These bitmask flags control the per-vertex data layout in the U8__ vertex blob. The vertex stride is: 24 + (hasColor ? 4 : 0) + (numUVs * 4) + 4 bytes.
+/// </summary>
+[System.Flags]
 public enum VertexFormatFlag : int
 {
     None = 0,
-    /// <summary>Bit 10 (1-based): Has vertex color (adds 4 bytes)</summary>
+    /// <summary>
+    /// Bit 10 (1-based): Has vertex color (adds 4 bytes)
+    /// </summary>
     VertexColor = 512,
-    /// <summary>Bit 18 (1-based): Has UV layer 1 (adds 4 bytes)</summary>
+    /// <summary>
+    /// Bit 18 (1-based): Has UV layer 1 (adds 4 bytes)
+    /// </summary>
     UV1 = 131072,
-    /// <summary>Bit 19 (1-based): Has UV layer 2 (adds 4 bytes)</summary>
+    /// <summary>
+    /// Bit 19 (1-based): Has UV layer 2 (adds 4 bytes)
+    /// </summary>
     UV2 = 262144,
-    /// <summary>Bit 20 (1-based): Has UV layer 3 (adds 4 bytes)</summary>
+    /// <summary>
+    /// Bit 20 (1-based): Has UV layer 3 (adds 4 bytes)
+    /// </summary>
     UV3 = 524288,
-    /// <summary>Bit 21 (1-based): Has UV layer 4 (adds 4 bytes)</summary>
+    /// <summary>
+    /// Bit 21 (1-based): Has UV layer 4 (adds 4 bytes)
+    /// </summary>
     UV4 = 1048576,
-    /// <summary>Bit 30 (1-based): Has UV layer 5 (adds 4 bytes)</summary>
+    /// <summary>
+    /// Bit 30 (1-based): Has UV layer 5 (adds 4 bytes)
+    /// </summary>
     UV5 = 536870912,
 }

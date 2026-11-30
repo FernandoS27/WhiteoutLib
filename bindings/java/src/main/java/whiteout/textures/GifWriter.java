@@ -36,6 +36,8 @@ public final class GifWriter implements AutoCloseable {
     final MemorySegment handle;
     final boolean owned;
 
+    final java.util.List<Object> retained = new java.util.ArrayList<>(1);
+
     GifWriter(MemorySegment seg, boolean owned) {
         this.handle = (seg == null || seg.equals(MemorySegment.NULL))
             ? seg : seg.reinterpret(BYTES);
@@ -58,15 +60,45 @@ public final class GifWriter implements AutoCloseable {
         MemorySegment __raw = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_textures_GifWriter_new_pool, __pool_seg);
         if (__raw == null || __raw.equals(MemorySegment.NULL))
             throw new RuntimeException("GifWriter allocation failed");
-        return new GifWriter(__raw, true);
+        GifWriter __r = new GifWriter(__raw, true);
+        if (pool != null) __r.retained.add(pool);
+        return __r;
+    }
+
+    /** The same as {@link #createPool}. */
+    public GifWriter(whiteout.interfaces.WorkerPool pool) {
+        this(createPool(pool));
+    }
+
+    private GifWriter(GifWriter from) {
+        this(from.handle, true);
+        retained.addAll(from.retained);
+    }
+
+    private boolean closed;
+
+    /** The native object; {@link IllegalStateException} once closed. */
+    MemorySegment live() {
+        if (closed) throw new IllegalStateException(getClass().getSimpleName() + " is closed");
+        return handle;
     }
 
     @Override
-    public void close() {
-        if (!owned) return;
+    public synchronized void close() {
+        if (!owned || closed) return;
+        closed = true;
         if (handle != null && !handle.equals(MemorySegment.NULL)) {
             NativeCommon.invokeNative(Native.whiteout_textures_GifWriter_delete, handle);
         }
+    }
+
+    /**
+     * {@code Writer::write}; throws
+     * {@link whiteout.common.WhiteoutException} when it fails.
+     */
+    public void write(String filePath, Texture[] frames) {
+        var __result = write__raw(filePath, frames);
+        if (!__result) throw whiteout.common.WhiteoutException.failure(whiteout.common.WhiteoutException.Kind.WRITE, "GifWriter.write", null, getIssues());
     }
 
     /**
@@ -74,8 +106,9 @@ public final class GifWriter implements AutoCloseable {
      *
      * @param filePath String input.
      * @param frames Texture[] input.
+     * @return boolean result.
      */
-    public void write(String filePath, Texture[] frames) {
+    private boolean write__raw(String filePath, Texture[] frames) {
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment filePath_seg = filePath == null
                 ? MemorySegment.NULL
@@ -89,8 +122,13 @@ public final class GifWriter implements AutoCloseable {
                         frames[__i] == null ? MemorySegment.NULL : frames[__i].handle);
                 }
             }
-            NativeCommon.invokeNative(Native.whiteout_textures_GifWriter_write, handle, filePath_seg, frames_seg, (long) (frames == null ? 0 : frames.length));
+            return ((int) NativeCommon.invokeNative(Native.whiteout_textures_GifWriter_write, live(), filePath_seg, frames_seg, (long) (frames == null ? 0 : frames.length))) != 0;
         }
+    }
+
+    /** As {@link #write}, with a {@link java.nio.file.Path}. */
+    public void write(java.nio.file.Path filePath, Texture[] frames) {
+        write(filePath.toString(), frames);
     }
 
     /**
@@ -110,14 +148,23 @@ public final class GifWriter implements AutoCloseable {
                         frames[__i] == null ? MemorySegment.NULL : frames[__i].handle);
                 }
             }
-            MemorySegment __struct = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_textures_GifWriter_write_frames, arena, handle, frames_seg, (long) (frames == null ? 0 : frames.length));
+            MemorySegment __struct = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_textures_GifWriter_write_frames, arena, live(), frames_seg, (long) (frames == null ? 0 : frames.length));
             MemorySegment __data = __struct.get(ValueLayout.ADDRESS, 0);
             long __size = __struct.get(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS.byteSize());
-            if (__data == null || __data.equals(MemorySegment.NULL)) return new byte[0];
-            byte[] __out = __data.reinterpret(__size).toArray(ValueLayout.JAVA_BYTE);
+            byte[] __out = (__data == null || __data.equals(MemorySegment.NULL))
+                ? new byte[0] : __data.reinterpret(__size).toArray(ValueLayout.JAVA_BYTE);
             NativeCommon.invokeNative(Native.whiteout_Bytes_free, __struct);
             return __out;
         }
+    }
+
+    /**
+     * {@code Writer::write}; throws
+     * {@link whiteout.common.WhiteoutException} when it fails.
+     */
+    public void write(String filePath, Texture[] frames, GifSaveOptions opts) {
+        var __result = write__raw(filePath, frames, opts);
+        if (!__result) throw whiteout.common.WhiteoutException.failure(whiteout.common.WhiteoutException.Kind.WRITE, "GifWriter.write", null, getIssues());
     }
 
     /**
@@ -126,8 +173,9 @@ public final class GifWriter implements AutoCloseable {
      * @param filePath String input.
      * @param frames Texture[] input.
      * @param opts GifSaveOptions input.
+     * @return boolean result.
      */
-    public void write(String filePath, Texture[] frames, GifSaveOptions opts) {
+    private boolean write__raw(String filePath, Texture[] frames, GifSaveOptions opts) {
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment filePath_seg = filePath == null
                 ? MemorySegment.NULL
@@ -141,8 +189,18 @@ public final class GifWriter implements AutoCloseable {
                         frames[__i] == null ? MemorySegment.NULL : frames[__i].handle);
                 }
             }
-            NativeCommon.invokeNative(Native.whiteout_textures_GifWriter_write_filePath_frames_opts, handle, filePath_seg, frames_seg, (long) (frames == null ? 0 : frames.length), opts == null ? MemorySegment.NULL : opts.handle);
+            MemorySegment __opts_n = java.util.Objects.requireNonNull(opts, "opts").toNative();
+            try {
+                return ((int) NativeCommon.invokeNative(Native.whiteout_textures_GifWriter_write_filePath_frames_opts, live(), filePath_seg, frames_seg, (long) (frames == null ? 0 : frames.length), __opts_n)) != 0;
+            } finally {
+                GifSaveOptions.freeNative(__opts_n);
+            }
         }
+    }
+
+    /** As {@link #write}, with a {@link java.nio.file.Path}. */
+    public void write(java.nio.file.Path filePath, Texture[] frames, GifSaveOptions opts) {
+        write(filePath.toString(), frames, opts);
     }
 
     /**
@@ -163,24 +221,31 @@ public final class GifWriter implements AutoCloseable {
                         frames[__i] == null ? MemorySegment.NULL : frames[__i].handle);
                 }
             }
-            MemorySegment __struct = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_textures_GifWriter_write_frames_opts, arena, handle, frames_seg, (long) (frames == null ? 0 : frames.length), opts == null ? MemorySegment.NULL : opts.handle);
-            MemorySegment __data = __struct.get(ValueLayout.ADDRESS, 0);
-            long __size = __struct.get(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS.byteSize());
-            if (__data == null || __data.equals(MemorySegment.NULL)) return new byte[0];
-            byte[] __out = __data.reinterpret(__size).toArray(ValueLayout.JAVA_BYTE);
-            NativeCommon.invokeNative(Native.whiteout_Bytes_free, __struct);
-            return __out;
+            MemorySegment __opts_n = java.util.Objects.requireNonNull(opts, "opts").toNative();
+            try {
+                MemorySegment __struct = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_textures_GifWriter_write_frames_opts, arena, live(), frames_seg, (long) (frames == null ? 0 : frames.length), __opts_n);
+                MemorySegment __data = __struct.get(ValueLayout.ADDRESS, 0);
+                long __size = __struct.get(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS.byteSize());
+                byte[] __out = (__data == null || __data.equals(MemorySegment.NULL))
+                    ? new byte[0] : __data.reinterpret(__size).toArray(ValueLayout.JAVA_BYTE);
+                NativeCommon.invokeNative(Native.whiteout_Bytes_free, __struct);
+                return __out;
+            } finally {
+                GifSaveOptions.freeNative(__opts_n);
+            }
         }
     }
 
     /**
+     * 
      * @return true if the last write produced any issues.
      */
     public boolean hasIssues() {
-        return ((int) NativeCommon.invokeNative(Native.whiteout_textures_GifWriter_hasIssues, handle)) != 0;
+        return ((int) NativeCommon.invokeNative(Native.whiteout_textures_GifWriter_hasIssues, live())) != 0;
     }
 
     /**
+     * 
      * @return accumulated issues from the last write call.
      * @return the strings, materialised in one native call.
      */

@@ -39,6 +39,86 @@ inline whiteout_CString emptyCString() {
 }
 
 } // anonymous
+
+size_t whiteout_utils_Vector3fList_size(const whiteout_Vector3fList* self) {
+    return reinterpret_cast<const std::vector<whiteout::Vector3f>*>(self)->size();
+}
+
+struct whiteout_Vector3f* whiteout_utils_Vector3fList_at(whiteout_Vector3fList* self, size_t index) {
+    auto* v = reinterpret_cast<std::vector<whiteout::Vector3f>*>(self);
+    return reinterpret_cast<struct whiteout_Vector3f*>(&(*v)[index]);
+}
+
+void whiteout_utils_Vector3fList_delete(whiteout_Vector3fList* self) {
+    delete reinterpret_cast<std::vector<whiteout::Vector3f>*>(self);
+}
+
+const float* whiteout_utils_Vector3fList_data(const whiteout_Vector3fList* self) {
+    auto* v = reinterpret_cast<const std::vector<whiteout::Vector3f>*>(self);
+    return v->empty() ? nullptr : reinterpret_cast<const float*>(v->data());
+}
+
+size_t whiteout_utils_Vector4fList_size(const whiteout_Vector4fList* self) {
+    return reinterpret_cast<const std::vector<whiteout::Vector4f>*>(self)->size();
+}
+
+struct whiteout_Vector4f* whiteout_utils_Vector4fList_at(whiteout_Vector4fList* self, size_t index) {
+    auto* v = reinterpret_cast<std::vector<whiteout::Vector4f>*>(self);
+    return reinterpret_cast<struct whiteout_Vector4f*>(&(*v)[index]);
+}
+
+void whiteout_utils_Vector4fList_delete(whiteout_Vector4fList* self) {
+    delete reinterpret_cast<std::vector<whiteout::Vector4f>*>(self);
+}
+
+const float* whiteout_utils_Vector4fList_data(const whiteout_Vector4fList* self) {
+    auto* v = reinterpret_cast<const std::vector<whiteout::Vector4f>*>(self);
+    return v->empty() ? nullptr : reinterpret_cast<const float*>(v->data());
+}
+
+size_t whiteout_utils_Vector2fList_size(const whiteout_Vector2fList* self) {
+    return reinterpret_cast<const std::vector<whiteout::Vector2f>*>(self)->size();
+}
+
+struct whiteout_Vector2f* whiteout_utils_Vector2fList_at(whiteout_Vector2fList* self, size_t index) {
+    auto* v = reinterpret_cast<std::vector<whiteout::Vector2f>*>(self);
+    return reinterpret_cast<struct whiteout_Vector2f*>(&(*v)[index]);
+}
+
+void whiteout_utils_Vector2fList_delete(whiteout_Vector2fList* self) {
+    delete reinterpret_cast<std::vector<whiteout::Vector2f>*>(self);
+}
+
+const float* whiteout_utils_Vector2fList_data(const whiteout_Vector2fList* self) {
+    auto* v = reinterpret_cast<const std::vector<whiteout::Vector2f>*>(self);
+    return v->empty() ? nullptr : reinterpret_cast<const float*>(v->data());
+}
+
+size_t whiteout_utils_U32x4List_size(const whiteout_U32x4List* self) {
+    return reinterpret_cast<const std::vector<std::array<uint32_t, 4>>*>(self)->size();
+}
+
+void whiteout_utils_U32x4List_delete(whiteout_U32x4List* self) {
+    delete reinterpret_cast<std::vector<std::array<uint32_t, 4>>*>(self);
+}
+
+const uint32_t* whiteout_utils_U32x4List_data(const whiteout_U32x4List* self) {
+    auto* v = reinterpret_cast<const std::vector<std::array<uint32_t, 4>>*>(self);
+    return v->empty() ? nullptr : reinterpret_cast<const uint32_t*>(v->data());
+}
+
+size_t whiteout_utils_F32x4List_size(const whiteout_F32x4List* self) {
+    return reinterpret_cast<const std::vector<std::array<float, 4>>*>(self)->size();
+}
+
+void whiteout_utils_F32x4List_delete(whiteout_F32x4List* self) {
+    delete reinterpret_cast<std::vector<std::array<float, 4>>*>(self);
+}
+
+const float* whiteout_utils_F32x4List_data(const whiteout_F32x4List* self) {
+    auto* v = reinterpret_cast<const std::vector<std::array<float, 4>>*>(self);
+    return v->empty() ? nullptr : reinterpret_cast<const float*>(v->data());
+}
 // ── UtilsVertexBuffer ─────────────────────────────────────────────────
 
 extern "C" {
@@ -65,6 +145,56 @@ uint64_t whiteout_utils_UtilsVertexBuffer_UVsNum(const whiteout_UtilsVertexBuffe
 
 int32_t whiteout_utils_UtilsVertexBuffer_hasVertexColors(const whiteout_UtilsVertexBuffer* self) {
     return reinterpret_cast<const whiteout::utils::VertexBuffer*>(self)->hasVertexColors();
+}
+
+struct whiteout_Vector3fList* whiteout_utils_UtilsVertexBuffer_getPositions(const whiteout_UtilsVertexBuffer* self) {
+    return reinterpret_cast<struct whiteout_Vector3fList*>(
+        new std::vector<whiteout::Vector3f>(reinterpret_cast<const whiteout::utils::VertexBuffer*>(self)->getPositions()));
+}
+
+struct whiteout_Vector3fList* whiteout_utils_UtilsVertexBuffer_getNormals(const whiteout_UtilsVertexBuffer* self) {
+    return reinterpret_cast<struct whiteout_Vector3fList*>(
+        new std::vector<whiteout::Vector3f>(reinterpret_cast<const whiteout::utils::VertexBuffer*>(self)->getNormals()));
+}
+
+struct whiteout_Vector4fList* whiteout_utils_UtilsVertexBuffer_getTangents(const whiteout_UtilsVertexBuffer* self) {
+    return reinterpret_cast<struct whiteout_Vector4fList*>(
+        new std::vector<whiteout::Vector4f>(reinterpret_cast<const whiteout::utils::VertexBuffer*>(self)->getTangents()));
+}
+
+struct whiteout_Vector2fList* whiteout_utils_UtilsVertexBuffer_getUVs(const whiteout_UtilsVertexBuffer* self, uint64_t which) {
+    return reinterpret_cast<struct whiteout_Vector2fList*>(
+        new std::vector<whiteout::Vector2f>(reinterpret_cast<const whiteout::utils::VertexBuffer*>(self)->getUVs(which)));
+}
+
+struct whiteout_Vector2fList* whiteout_utils_UtilsVertexBuffer_getUVs_which_uvMultiply_uvOffset(const whiteout_UtilsVertexBuffer* self, uint64_t which, float uvMultiply, float uvOffset) {
+    return reinterpret_cast<struct whiteout_Vector2fList*>(
+        new std::vector<whiteout::Vector2f>(reinterpret_cast<const whiteout::utils::VertexBuffer*>(self)->getUVs(which, uvMultiply, uvOffset)));
+}
+
+struct whiteout_Vector4fList* whiteout_utils_UtilsVertexBuffer_getColors(const whiteout_UtilsVertexBuffer* self) {
+    return reinterpret_cast<struct whiteout_Vector4fList*>(
+        new std::vector<whiteout::Vector4f>(reinterpret_cast<const whiteout::utils::VertexBuffer*>(self)->getColors()));
+}
+
+struct whiteout_Vector4fList* whiteout_utils_UtilsVertexBuffer_getColors_which(const whiteout_UtilsVertexBuffer* self, uint64_t which) {
+    return reinterpret_cast<struct whiteout_Vector4fList*>(
+        new std::vector<whiteout::Vector4f>(reinterpret_cast<const whiteout::utils::VertexBuffer*>(self)->getColors(which)));
+}
+
+struct whiteout_Vector3fList* whiteout_utils_UtilsVertexBuffer_getBinormals(const whiteout_UtilsVertexBuffer* self) {
+    return reinterpret_cast<struct whiteout_Vector3fList*>(
+        new std::vector<whiteout::Vector3f>(reinterpret_cast<const whiteout::utils::VertexBuffer*>(self)->getBinormals()));
+}
+
+struct whiteout_U32x4List* whiteout_utils_UtilsVertexBuffer_getBoneIndices(const whiteout_UtilsVertexBuffer* self) {
+    return reinterpret_cast<struct whiteout_U32x4List*>(
+        new std::vector<std::array<uint32_t, 4>>(reinterpret_cast<const whiteout::utils::VertexBuffer*>(self)->getBoneIndices()));
+}
+
+struct whiteout_F32x4List* whiteout_utils_UtilsVertexBuffer_getBoneWeights(const whiteout_UtilsVertexBuffer* self) {
+    return reinterpret_cast<struct whiteout_F32x4List*>(
+        new std::vector<std::array<float, 4>>(reinterpret_cast<const whiteout::utils::VertexBuffer*>(self)->getBoneWeights()));
 }
 
 size_t whiteout_utils_UtilsVertexBuffer_get_data_count(const whiteout_UtilsVertexBuffer* self) {

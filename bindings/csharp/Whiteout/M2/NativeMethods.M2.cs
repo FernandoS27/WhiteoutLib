@@ -27,45 +27,10 @@ internal static partial class NativeMethods
     internal static partial void whiteout_m2_M2Extent_delete(IntPtr self);
 
     [LibraryImport(Runtime.LibraryName)]
-    internal static partial IntPtr whiteout_m2_M2Extent_get_minimum(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2Extent_set_minimum(IntPtr self, IntPtr value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial IntPtr whiteout_m2_M2Extent_get_maximum(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2Extent_set_maximum(IntPtr self, IntPtr value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial float whiteout_m2_M2Extent_get_sphereRadius(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2Extent_set_sphereRadius(IntPtr self, float value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
     internal static partial IntPtr whiteout_m2_M2KeySpanRef_new();
 
     [LibraryImport(Runtime.LibraryName)]
     internal static partial void whiteout_m2_M2KeySpanRef_delete(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial uint whiteout_m2_M2KeySpanRef_get_count(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2KeySpanRef_set_count(IntPtr self, uint value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial uint whiteout_m2_M2KeySpanRef_get_offset(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2KeySpanRef_set_offset(IntPtr self, uint value);
-
 
     [LibraryImport(Runtime.LibraryName)]
     internal static partial IntPtr whiteout_m2_M2AnimationTrackBase_new();
@@ -74,45 +39,10 @@ internal static partial class NativeMethods
     internal static partial void whiteout_m2_M2AnimationTrackBase_delete(IntPtr self);
 
     [LibraryImport(Runtime.LibraryName)]
-    internal static partial int whiteout_m2_M2AnimationTrackBase_get_interpolationType(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2AnimationTrackBase_set_interpolationType(IntPtr self, int value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial ushort whiteout_m2_M2AnimationTrackBase_get_globalSequenceId(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2AnimationTrackBase_set_globalSequenceId(IntPtr self, ushort value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
     internal static partial IntPtr whiteout_m2_M2ParticleEmitterExtension_new();
 
     [LibraryImport(Runtime.LibraryName)]
     internal static partial void whiteout_m2_M2ParticleEmitterExtension_delete(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial float whiteout_m2_M2ParticleEmitterExtension_get_zSource(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2ParticleEmitterExtension_set_zSource(IntPtr self, float value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial float whiteout_m2_M2ParticleEmitterExtension_get_colorMult(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2ParticleEmitterExtension_set_colorMult(IntPtr self, float value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial float whiteout_m2_M2ParticleEmitterExtension_get_alphaMult(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2ParticleEmitterExtension_set_alphaMult(IntPtr self, float value);
-
 
     [LibraryImport(Runtime.LibraryName)]
     internal static partial IntPtr whiteout_m2_M2LodProfile_new();
@@ -121,199 +51,10 @@ internal static partial class NativeMethods
     internal static partial void whiteout_m2_M2LodProfile_delete(IntPtr self);
 
     [LibraryImport(Runtime.LibraryName)]
-    internal static partial ushort whiteout_m2_M2LodProfile_get_flags(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2LodProfile_set_flags(IntPtr self, ushort value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial ushort whiteout_m2_M2LodProfile_get_numLodLevels(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2LodProfile_set_numLodLevels(IntPtr self, ushort value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial float whiteout_m2_M2LodProfile_get_lodDistance(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2LodProfile_set_lodDistance(IntPtr self, float value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial ushort whiteout_m2_M2LodProfile_get_lodScaleRaw(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2LodProfile_set_lodScaleRaw(IntPtr self, ushort value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial byte whiteout_m2_M2LodProfile_get_lodBatchCount(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2LodProfile_set_lodBatchCount(IntPtr self, byte value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial byte whiteout_m2_M2LodProfile_get_reserved1(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2LodProfile_set_reserved1(IntPtr self, byte value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
     internal static partial IntPtr whiteout_m2_M2WaterfallData_new();
 
     [LibraryImport(Runtime.LibraryName)]
     internal static partial void whiteout_m2_M2WaterfallData_delete(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial float whiteout_m2_M2WaterfallData_get_bumpScale(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2WaterfallData_set_bumpScale(IntPtr self, float value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial float whiteout_m2_M2WaterfallData_get_value0_x(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2WaterfallData_set_value0_x(IntPtr self, float value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial float whiteout_m2_M2WaterfallData_get_value0_y(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2WaterfallData_set_value0_y(IntPtr self, float value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial float whiteout_m2_M2WaterfallData_get_value0_z(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2WaterfallData_set_value0_z(IntPtr self, float value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial float whiteout_m2_M2WaterfallData_get_value1_w(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2WaterfallData_set_value1_w(IntPtr self, float value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial float whiteout_m2_M2WaterfallData_get_value0_w(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2WaterfallData_set_value0_w(IntPtr self, float value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial float whiteout_m2_M2WaterfallData_get_value1_x(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2WaterfallData_set_value1_x(IntPtr self, float value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial float whiteout_m2_M2WaterfallData_get_value1_y(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2WaterfallData_set_value1_y(IntPtr self, float value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial float whiteout_m2_M2WaterfallData_get_value2_w(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2WaterfallData_set_value2_w(IntPtr self, float value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial float whiteout_m2_M2WaterfallData_get_value3_y(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2WaterfallData_set_value3_y(IntPtr self, float value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial float whiteout_m2_M2WaterfallData_get_value3_x(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2WaterfallData_set_value3_x(IntPtr self, float value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial IntPtr whiteout_m2_M2WaterfallData_get_baseColor(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2WaterfallData_set_baseColor(IntPtr self, IntPtr value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial ushort whiteout_m2_M2WaterfallData_get_flags(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2WaterfallData_set_flags(IntPtr self, ushort value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial ushort whiteout_m2_M2WaterfallData_get_unknown0(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2WaterfallData_set_unknown0(IntPtr self, ushort value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial float whiteout_m2_M2WaterfallData_get_value3_w(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2WaterfallData_set_value3_w(IntPtr self, float value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial float whiteout_m2_M2WaterfallData_get_value3_z(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2WaterfallData_set_value3_z(IntPtr self, float value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial float whiteout_m2_M2WaterfallData_get_value4_y(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2WaterfallData_set_value4_y(IntPtr self, float value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial float whiteout_m2_M2WaterfallData_get_unknown1(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2WaterfallData_set_unknown1(IntPtr self, float value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial float whiteout_m2_M2WaterfallData_get_unknown2(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2WaterfallData_set_unknown2(IntPtr self, float value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial float whiteout_m2_M2WaterfallData_get_unknown3(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2WaterfallData_set_unknown3(IntPtr self, float value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial float whiteout_m2_M2WaterfallData_get_unknown4(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2WaterfallData_set_unknown4(IntPtr self, float value);
-
 
     [LibraryImport(Runtime.LibraryName)]
     internal static partial IntPtr whiteout_m2_M2ParticleGeosetData_new();
@@ -322,24 +63,10 @@ internal static partial class NativeMethods
     internal static partial void whiteout_m2_M2ParticleGeosetData_delete(IntPtr self);
 
     [LibraryImport(Runtime.LibraryName)]
-    internal static partial ushort whiteout_m2_M2ParticleGeosetData_get_geoset(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2ParticleGeosetData_set_geoset(IntPtr self, ushort value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
     internal static partial IntPtr whiteout_m2_M2EdgeFadeData_new();
 
     [LibraryImport(Runtime.LibraryName)]
     internal static partial void whiteout_m2_M2EdgeFadeData_delete(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial float whiteout_m2_M2EdgeFadeData_get_value8(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2EdgeFadeData_set_value8(IntPtr self, float value);
-
 
     [LibraryImport(Runtime.LibraryName)]
     internal static partial IntPtr whiteout_m2_M2DistanceFadeData_new();
@@ -348,45 +75,10 @@ internal static partial class NativeMethods
     internal static partial void whiteout_m2_M2DistanceFadeData_delete(IntPtr self);
 
     [LibraryImport(Runtime.LibraryName)]
-    internal static partial float whiteout_m2_M2DistanceFadeData_get_squaredFarDist(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2DistanceFadeData_set_squaredFarDist(IntPtr self, float value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial float whiteout_m2_M2DistanceFadeData_get_squaredNearDist(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2DistanceFadeData_set_squaredNearDist(IntPtr self, float value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
     internal static partial IntPtr whiteout_m2_M2DetailedLightData_new();
 
     [LibraryImport(Runtime.LibraryName)]
     internal static partial void whiteout_m2_M2DetailedLightData_delete(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial ushort whiteout_m2_M2DetailedLightData_get_flags(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2DetailedLightData_set_flags(IntPtr self, ushort value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial ushort whiteout_m2_M2DetailedLightData_get_unknown0(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2DetailedLightData_set_unknown0(IntPtr self, ushort value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial uint whiteout_m2_M2DetailedLightData_get_unknown1(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2DetailedLightData_set_unknown1(IntPtr self, uint value);
-
 
     [LibraryImport(Runtime.LibraryName)]
     internal static partial IntPtr whiteout_m2_M2DepthBasedOpacityData_new();
@@ -395,73 +87,10 @@ internal static partial class NativeMethods
     internal static partial void whiteout_m2_M2DepthBasedOpacityData_delete(IntPtr self);
 
     [LibraryImport(Runtime.LibraryName)]
-    internal static partial float whiteout_m2_M2DepthBasedOpacityData_get_scale(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2DepthBasedOpacityData_set_scale(IntPtr self, float value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial float whiteout_m2_M2DepthBasedOpacityData_get_exponent(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2DepthBasedOpacityData_set_exponent(IntPtr self, float value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial ushort whiteout_m2_M2DepthBasedOpacityData_get_materialIndex(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2DepthBasedOpacityData_set_materialIndex(IntPtr self, ushort value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial ushort whiteout_m2_M2DepthBasedOpacityData_get_pad0(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2DepthBasedOpacityData_set_pad0(IntPtr self, ushort value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial uint whiteout_m2_M2DepthBasedOpacityData_get_pad1(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2DepthBasedOpacityData_set_pad1(IntPtr self, uint value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
     internal static partial IntPtr whiteout_m2_M2TexturedLightData_new();
 
     [LibraryImport(Runtime.LibraryName)]
     internal static partial void whiteout_m2_M2TexturedLightData_delete(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial float whiteout_m2_M2TexturedLightData_get_unknown0(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2TexturedLightData_set_unknown0(IntPtr self, float value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial float whiteout_m2_M2TexturedLightData_get_unknown1(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2TexturedLightData_set_unknown1(IntPtr self, float value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial int whiteout_m2_M2TexturedLightData_get_textureLookup(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2TexturedLightData_set_textureLookup(IntPtr self, int value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial int whiteout_m2_M2TexturedLightData_get_unknown2(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2TexturedLightData_set_unknown2(IntPtr self, int value);
-
 
     [LibraryImport(Runtime.LibraryName)]
     internal static partial IntPtr whiteout_m2_M2PivotDisplacementData_new();
@@ -470,38 +99,10 @@ internal static partial class NativeMethods
     internal static partial void whiteout_m2_M2PivotDisplacementData_delete(IntPtr self);
 
     [LibraryImport(Runtime.LibraryName)]
-    internal static partial IntPtr whiteout_m2_M2PivotDisplacementData_get_offset(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2PivotDisplacementData_set_offset(IntPtr self, IntPtr value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial uint whiteout_m2_M2PivotDisplacementData_get_flags(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2PivotDisplacementData_set_flags(IntPtr self, uint value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
     internal static partial IntPtr whiteout_m2_M2PhysicsCollision_new();
 
     [LibraryImport(Runtime.LibraryName)]
     internal static partial void whiteout_m2_M2PhysicsCollision_delete(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial nuint whiteout_m2_M2PhysicsCollision_get_vertexPositions_count(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial IntPtr whiteout_m2_M2PhysicsCollision_get_vertexPositions_data(IntPtr self);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial nuint whiteout_m2_M2PhysicsCollision_get_faceNormals_count(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial IntPtr whiteout_m2_M2PhysicsCollision_get_faceNormals_data(IntPtr self);
-
 
     [LibraryImport(Runtime.LibraryName)]
     internal static partial IntPtr whiteout_m2_M2SkinSection_new();
@@ -510,192 +111,10 @@ internal static partial class NativeMethods
     internal static partial void whiteout_m2_M2SkinSection_delete(IntPtr self);
 
     [LibraryImport(Runtime.LibraryName)]
-    internal static partial ushort whiteout_m2_M2SkinSection_get_skinSectionId(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2SkinSection_set_skinSectionId(IntPtr self, ushort value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial ushort whiteout_m2_M2SkinSection_get_level(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2SkinSection_set_level(IntPtr self, ushort value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial ushort whiteout_m2_M2SkinSection_get_vertexStart(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2SkinSection_set_vertexStart(IntPtr self, ushort value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial ushort whiteout_m2_M2SkinSection_get_vertexCount(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2SkinSection_set_vertexCount(IntPtr self, ushort value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial ushort whiteout_m2_M2SkinSection_get_indexStart(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2SkinSection_set_indexStart(IntPtr self, ushort value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial ushort whiteout_m2_M2SkinSection_get_indexCount(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2SkinSection_set_indexCount(IntPtr self, ushort value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial ushort whiteout_m2_M2SkinSection_get_boneCount(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2SkinSection_set_boneCount(IntPtr self, ushort value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial ushort whiteout_m2_M2SkinSection_get_boneComboIndex(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2SkinSection_set_boneComboIndex(IntPtr self, ushort value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial ushort whiteout_m2_M2SkinSection_get_boneInfluences(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2SkinSection_set_boneInfluences(IntPtr self, ushort value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial ushort whiteout_m2_M2SkinSection_get_centerBoneIndex(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2SkinSection_set_centerBoneIndex(IntPtr self, ushort value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial IntPtr whiteout_m2_M2SkinSection_get_centerPosition(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2SkinSection_set_centerPosition(IntPtr self, IntPtr value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial IntPtr whiteout_m2_M2SkinSection_get_sortCenterPosition(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2SkinSection_set_sortCenterPosition(IntPtr self, IntPtr value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial float whiteout_m2_M2SkinSection_get_sortRadius(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2SkinSection_set_sortRadius(IntPtr self, float value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
     internal static partial IntPtr whiteout_m2_M2Batch_new();
 
     [LibraryImport(Runtime.LibraryName)]
     internal static partial void whiteout_m2_M2Batch_delete(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial byte whiteout_m2_M2Batch_get_flags(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2Batch_set_flags(IntPtr self, byte value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial sbyte whiteout_m2_M2Batch_get_priorityPlane(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2Batch_set_priorityPlane(IntPtr self, sbyte value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial ushort whiteout_m2_M2Batch_get_shaderId(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2Batch_set_shaderId(IntPtr self, ushort value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial ushort whiteout_m2_M2Batch_get_skinSectionIndex(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2Batch_set_skinSectionIndex(IntPtr self, ushort value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial ushort whiteout_m2_M2Batch_get_geosetIndex(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2Batch_set_geosetIndex(IntPtr self, ushort value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial short whiteout_m2_M2Batch_get_colorIndex(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2Batch_set_colorIndex(IntPtr self, short value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial ushort whiteout_m2_M2Batch_get_materialIndex(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2Batch_set_materialIndex(IntPtr self, ushort value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial ushort whiteout_m2_M2Batch_get_materialLayer(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2Batch_set_materialLayer(IntPtr self, ushort value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial ushort whiteout_m2_M2Batch_get_textureCount(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2Batch_set_textureCount(IntPtr self, ushort value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial ushort whiteout_m2_M2Batch_get_textureComboIndex(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2Batch_set_textureComboIndex(IntPtr self, ushort value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial ushort whiteout_m2_M2Batch_get_textureCoordComboIndex(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2Batch_set_textureCoordComboIndex(IntPtr self, ushort value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial ushort whiteout_m2_M2Batch_get_textureWeightComboIndex(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2Batch_set_textureWeightComboIndex(IntPtr self, ushort value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial ushort whiteout_m2_M2Batch_get_textureTransformComboIndex(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2Batch_set_textureTransformComboIndex(IntPtr self, ushort value);
-
 
     [LibraryImport(Runtime.LibraryName)]
     internal static partial IntPtr whiteout_m2_M2ShadowBatch_new();
@@ -704,87 +123,10 @@ internal static partial class NativeMethods
     internal static partial void whiteout_m2_M2ShadowBatch_delete(IntPtr self);
 
     [LibraryImport(Runtime.LibraryName)]
-    internal static partial byte whiteout_m2_M2ShadowBatch_get_flags(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2ShadowBatch_set_flags(IntPtr self, byte value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial byte whiteout_m2_M2ShadowBatch_get_flags2(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2ShadowBatch_set_flags2(IntPtr self, byte value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial ushort whiteout_m2_M2ShadowBatch_get_unknown0(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2ShadowBatch_set_unknown0(IntPtr self, ushort value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial ushort whiteout_m2_M2ShadowBatch_get_submeshId(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2ShadowBatch_set_submeshId(IntPtr self, ushort value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial ushort whiteout_m2_M2ShadowBatch_get_textureId(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2ShadowBatch_set_textureId(IntPtr self, ushort value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial ushort whiteout_m2_M2ShadowBatch_get_colorId(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2ShadowBatch_set_colorId(IntPtr self, ushort value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial ushort whiteout_m2_M2ShadowBatch_get_transparencyId(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2ShadowBatch_set_transparencyId(IntPtr self, ushort value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
     internal static partial IntPtr whiteout_m2_M2SkinProfile_new();
 
     [LibraryImport(Runtime.LibraryName)]
     internal static partial void whiteout_m2_M2SkinProfile_delete(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial nuint whiteout_m2_M2SkinProfile_get_submeshes_count(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial IntPtr whiteout_m2_M2SkinProfile_get_submeshes_at(IntPtr self, nuint index);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial nuint whiteout_m2_M2SkinProfile_get_batches_count(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial IntPtr whiteout_m2_M2SkinProfile_get_batches_at(IntPtr self, nuint index);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial uint whiteout_m2_M2SkinProfile_get_lodVertexBase(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2SkinProfile_set_lodVertexBase(IntPtr self, uint value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial nuint whiteout_m2_M2SkinProfile_get_shadowBatches_count(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial IntPtr whiteout_m2_M2SkinProfile_get_shadowBatches_at(IntPtr self, nuint index);
-
 
     [LibraryImport(Runtime.LibraryName)]
     internal static partial IntPtr whiteout_m2_M2GlobalFlags_new();
@@ -793,24 +135,10 @@ internal static partial class NativeMethods
     internal static partial void whiteout_m2_M2GlobalFlags_delete(IntPtr self);
 
     [LibraryImport(Runtime.LibraryName)]
-    internal static partial int whiteout_m2_M2GlobalFlags_get_value(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2GlobalFlags_set_value(IntPtr self, int value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
     internal static partial IntPtr whiteout_m2_M2GlobalSequence_new();
 
     [LibraryImport(Runtime.LibraryName)]
     internal static partial void whiteout_m2_M2GlobalSequence_delete(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial uint whiteout_m2_M2GlobalSequence_get_timestamp(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2GlobalSequence_set_timestamp(IntPtr self, uint value);
-
 
     [LibraryImport(Runtime.LibraryName)]
     internal static partial IntPtr whiteout_m2_M2Sequence_new();
@@ -819,115 +147,10 @@ internal static partial class NativeMethods
     internal static partial void whiteout_m2_M2Sequence_delete(IntPtr self);
 
     [LibraryImport(Runtime.LibraryName)]
-    internal static partial ushort whiteout_m2_M2Sequence_get_id(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2Sequence_set_id(IntPtr self, ushort value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial ushort whiteout_m2_M2Sequence_get_variationIndex(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2Sequence_set_variationIndex(IntPtr self, ushort value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial uint whiteout_m2_M2Sequence_get_duration(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2Sequence_set_duration(IntPtr self, uint value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial float whiteout_m2_M2Sequence_get_movespeed(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2Sequence_set_movespeed(IntPtr self, float value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial int whiteout_m2_M2Sequence_get_flags(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2Sequence_set_flags(IntPtr self, int value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial short whiteout_m2_M2Sequence_get_frequency(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2Sequence_set_frequency(IntPtr self, short value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial ushort whiteout_m2_M2Sequence_get_padding(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2Sequence_set_padding(IntPtr self, ushort value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial uint whiteout_m2_M2Sequence_get_replayMin(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2Sequence_set_replayMin(IntPtr self, uint value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial uint whiteout_m2_M2Sequence_get_replayMax(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2Sequence_set_replayMax(IntPtr self, uint value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial ushort whiteout_m2_M2Sequence_get_blendTimeIn(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2Sequence_set_blendTimeIn(IntPtr self, ushort value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial ushort whiteout_m2_M2Sequence_get_blendTimeOut(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2Sequence_set_blendTimeOut(IntPtr self, ushort value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial short whiteout_m2_M2Sequence_get_variationNext(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2Sequence_set_variationNext(IntPtr self, short value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial ushort whiteout_m2_M2Sequence_get_aliasNext(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2Sequence_set_aliasNext(IntPtr self, ushort value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
     internal static partial IntPtr whiteout_m2_M2Vertex_new();
 
     [LibraryImport(Runtime.LibraryName)]
     internal static partial void whiteout_m2_M2Vertex_delete(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial IntPtr whiteout_m2_M2Vertex_get_position(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2Vertex_set_position(IntPtr self, IntPtr value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial IntPtr whiteout_m2_M2Vertex_get_normal(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2Vertex_set_normal(IntPtr self, IntPtr value);
-
 
     [LibraryImport(Runtime.LibraryName)]
     internal static partial IntPtr whiteout_m2_M2Bone_new();
@@ -936,93 +159,16 @@ internal static partial class NativeMethods
     internal static partial void whiteout_m2_M2Bone_delete(IntPtr self);
 
     [LibraryImport(Runtime.LibraryName)]
-    internal static partial int whiteout_m2_M2Bone_get_keyBoneId(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2Bone_set_keyBoneId(IntPtr self, int value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial uint whiteout_m2_M2Bone_get_flags(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2Bone_set_flags(IntPtr self, uint value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial short whiteout_m2_M2Bone_get_parentBoneId(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2Bone_set_parentBoneId(IntPtr self, short value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial ushort whiteout_m2_M2Bone_get_submeshId(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2Bone_set_submeshId(IntPtr self, ushort value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial uint whiteout_m2_M2Bone_get_boneNameCRC(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2Bone_set_boneNameCRC(IntPtr self, uint value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial IntPtr whiteout_m2_M2Bone_get_pivot(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2Bone_set_pivot(IntPtr self, IntPtr value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
     internal static partial IntPtr whiteout_m2_M2Texture_new();
 
     [LibraryImport(Runtime.LibraryName)]
     internal static partial void whiteout_m2_M2Texture_delete(IntPtr self);
 
     [LibraryImport(Runtime.LibraryName)]
-    internal static partial uint whiteout_m2_M2Texture_get_type(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2Texture_set_type(IntPtr self, uint value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial uint whiteout_m2_M2Texture_get_flags(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2Texture_set_flags(IntPtr self, uint value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial Whiteout.Common.NativeCString whiteout_m2_M2Texture_get_filename(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2Texture_set_filename(IntPtr self, [MarshalAs(UnmanagedType.LPUTF8Str)] string value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
     internal static partial IntPtr whiteout_m2_M2Material_new();
 
     [LibraryImport(Runtime.LibraryName)]
     internal static partial void whiteout_m2_M2Material_delete(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial ushort whiteout_m2_M2Material_get_flags(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2Material_set_flags(IntPtr self, ushort value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial ushort whiteout_m2_M2Material_get_blendingMode(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2Material_set_blendingMode(IntPtr self, ushort value);
-
 
     [LibraryImport(Runtime.LibraryName)]
     internal static partial IntPtr whiteout_m2_M2TextureWeight_new();
@@ -1049,52 +195,10 @@ internal static partial class NativeMethods
     internal static partial void whiteout_m2_M2Light_delete(IntPtr self);
 
     [LibraryImport(Runtime.LibraryName)]
-    internal static partial ushort whiteout_m2_M2Light_get_type(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2Light_set_type(IntPtr self, ushort value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial short whiteout_m2_M2Light_get_boneId(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2Light_set_boneId(IntPtr self, short value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial IntPtr whiteout_m2_M2Light_get_position(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2Light_set_position(IntPtr self, IntPtr value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
     internal static partial IntPtr whiteout_m2_M2CameraSpline_new();
 
     [LibraryImport(Runtime.LibraryName)]
     internal static partial void whiteout_m2_M2CameraSpline_delete(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial IntPtr whiteout_m2_M2CameraSpline_get_value(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2CameraSpline_set_value(IntPtr self, IntPtr value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial IntPtr whiteout_m2_M2CameraSpline_get_inTangent(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2CameraSpline_set_inTangent(IntPtr self, IntPtr value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial IntPtr whiteout_m2_M2CameraSpline_get_outTangent(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2CameraSpline_set_outTangent(IntPtr self, IntPtr value);
-
 
     [LibraryImport(Runtime.LibraryName)]
     internal static partial IntPtr whiteout_m2_M2Camera_new();
@@ -1103,80 +207,10 @@ internal static partial class NativeMethods
     internal static partial void whiteout_m2_M2Camera_delete(IntPtr self);
 
     [LibraryImport(Runtime.LibraryName)]
-    internal static partial uint whiteout_m2_M2Camera_get_type(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2Camera_set_type(IntPtr self, uint value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial float whiteout_m2_M2Camera_get_fieldOfView(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2Camera_set_fieldOfView(IntPtr self, float value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial float whiteout_m2_M2Camera_get_farClip(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2Camera_set_farClip(IntPtr self, float value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial float whiteout_m2_M2Camera_get_nearClip(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2Camera_set_nearClip(IntPtr self, float value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial IntPtr whiteout_m2_M2Camera_get_positionBase(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2Camera_set_positionBase(IntPtr self, IntPtr value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial IntPtr whiteout_m2_M2Camera_get_targetPositionBase(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2Camera_set_targetPositionBase(IntPtr self, IntPtr value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
     internal static partial IntPtr whiteout_m2_M2Attachment_new();
 
     [LibraryImport(Runtime.LibraryName)]
     internal static partial void whiteout_m2_M2Attachment_delete(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial uint whiteout_m2_M2Attachment_get_id(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2Attachment_set_id(IntPtr self, uint value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial ushort whiteout_m2_M2Attachment_get_boneId(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2Attachment_set_boneId(IntPtr self, ushort value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial ushort whiteout_m2_M2Attachment_get_unknown(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2Attachment_set_unknown(IntPtr self, ushort value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial IntPtr whiteout_m2_M2Attachment_get_position(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2Attachment_set_position(IntPtr self, IntPtr value);
-
 
     [LibraryImport(Runtime.LibraryName)]
     internal static partial IntPtr whiteout_m2_M2RibbonEmitter_new();
@@ -1185,101 +219,10 @@ internal static partial class NativeMethods
     internal static partial void whiteout_m2_M2RibbonEmitter_delete(IntPtr self);
 
     [LibraryImport(Runtime.LibraryName)]
-    internal static partial uint whiteout_m2_M2RibbonEmitter_get_ribbonId(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2RibbonEmitter_set_ribbonId(IntPtr self, uint value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial uint whiteout_m2_M2RibbonEmitter_get_boneId(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2RibbonEmitter_set_boneId(IntPtr self, uint value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial IntPtr whiteout_m2_M2RibbonEmitter_get_position(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2RibbonEmitter_set_position(IntPtr self, IntPtr value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial float whiteout_m2_M2RibbonEmitter_get_edgesPerSecond(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2RibbonEmitter_set_edgesPerSecond(IntPtr self, float value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial float whiteout_m2_M2RibbonEmitter_get_edgeLifetime(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2RibbonEmitter_set_edgeLifetime(IntPtr self, float value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial float whiteout_m2_M2RibbonEmitter_get_gravity(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2RibbonEmitter_set_gravity(IntPtr self, float value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial ushort whiteout_m2_M2RibbonEmitter_get_textureRows(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2RibbonEmitter_set_textureRows(IntPtr self, ushort value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial ushort whiteout_m2_M2RibbonEmitter_get_textureCols(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2RibbonEmitter_set_textureCols(IntPtr self, ushort value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial short whiteout_m2_M2RibbonEmitter_get_priorityPlane(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2RibbonEmitter_set_priorityPlane(IntPtr self, short value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial sbyte whiteout_m2_M2RibbonEmitter_get_ribbonColorIndex(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2RibbonEmitter_set_ribbonColorIndex(IntPtr self, sbyte value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial sbyte whiteout_m2_M2RibbonEmitter_get_textureTransformIndex(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2RibbonEmitter_set_textureTransformIndex(IntPtr self, sbyte value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
     internal static partial IntPtr whiteout_m2_M2Box_new();
 
     [LibraryImport(Runtime.LibraryName)]
     internal static partial void whiteout_m2_M2Box_delete(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial IntPtr whiteout_m2_M2Box_get_minimum(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2Box_set_minimum(IntPtr self, IntPtr value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial IntPtr whiteout_m2_M2Box_get_maximum(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2Box_set_maximum(IntPtr self, IntPtr value);
-
 
     [LibraryImport(Runtime.LibraryName)]
     internal static partial IntPtr whiteout_m2_M2ParticleEmitter_new();
@@ -1288,276 +231,10 @@ internal static partial class NativeMethods
     internal static partial void whiteout_m2_M2ParticleEmitter_delete(IntPtr self);
 
     [LibraryImport(Runtime.LibraryName)]
-    internal static partial uint whiteout_m2_M2ParticleEmitter_get_particleId(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2ParticleEmitter_set_particleId(IntPtr self, uint value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial int whiteout_m2_M2ParticleEmitter_get_flags(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2ParticleEmitter_set_flags(IntPtr self, int value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial IntPtr whiteout_m2_M2ParticleEmitter_get_position(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2ParticleEmitter_set_position(IntPtr self, IntPtr value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial ushort whiteout_m2_M2ParticleEmitter_get_boneId(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2ParticleEmitter_set_boneId(IntPtr self, ushort value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial Whiteout.Common.NativeCString whiteout_m2_M2ParticleEmitter_get_particleModelFilename(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2ParticleEmitter_set_particleModelFilename(IntPtr self, [MarshalAs(UnmanagedType.LPUTF8Str)] string value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial Whiteout.Common.NativeCString whiteout_m2_M2ParticleEmitter_get_childEmittersModelFilename(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2ParticleEmitter_set_childEmittersModelFilename(IntPtr self, [MarshalAs(UnmanagedType.LPUTF8Str)] string value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial int whiteout_m2_M2ParticleEmitter_get_blendingType(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2ParticleEmitter_set_blendingType(IntPtr self, int value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial int whiteout_m2_M2ParticleEmitter_get_emitterType(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2ParticleEmitter_set_emitterType(IntPtr self, int value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial ushort whiteout_m2_M2ParticleEmitter_get_particleColorIndex(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2ParticleEmitter_set_particleColorIndex(IntPtr self, ushort value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial byte whiteout_m2_M2ParticleEmitter_get_particleType(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2ParticleEmitter_set_particleType(IntPtr self, byte value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial byte whiteout_m2_M2ParticleEmitter_get_headOrTail(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2ParticleEmitter_set_headOrTail(IntPtr self, byte value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial short whiteout_m2_M2ParticleEmitter_get_textureTilerotation(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2ParticleEmitter_set_textureTilerotation(IntPtr self, short value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial ushort whiteout_m2_M2ParticleEmitter_get_rows(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2ParticleEmitter_set_rows(IntPtr self, ushort value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial ushort whiteout_m2_M2ParticleEmitter_get_columns(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2ParticleEmitter_set_columns(IntPtr self, ushort value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial float whiteout_m2_M2ParticleEmitter_get_lifespanVariation(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2ParticleEmitter_set_lifespanVariation(IntPtr self, float value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial float whiteout_m2_M2ParticleEmitter_get_emissionRateVariation(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2ParticleEmitter_set_emissionRateVariation(IntPtr self, float value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial IntPtr whiteout_m2_M2ParticleEmitter_get_scaleVary(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2ParticleEmitter_set_scaleVary(IntPtr self, IntPtr value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial float whiteout_m2_M2ParticleEmitter_get_tailLength(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2ParticleEmitter_set_tailLength(IntPtr self, float value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial float whiteout_m2_M2ParticleEmitter_get_twinkleSpeed(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2ParticleEmitter_set_twinkleSpeed(IntPtr self, float value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial float whiteout_m2_M2ParticleEmitter_get_twinklePercent(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2ParticleEmitter_set_twinklePercent(IntPtr self, float value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial IntPtr whiteout_m2_M2ParticleEmitter_get_twinkleScale(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2ParticleEmitter_set_twinkleScale(IntPtr self, IntPtr value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial float whiteout_m2_M2ParticleEmitter_get_inheritVelocityScale(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2ParticleEmitter_set_inheritVelocityScale(IntPtr self, float value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial float whiteout_m2_M2ParticleEmitter_get_drag(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2ParticleEmitter_set_drag(IntPtr self, float value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial float whiteout_m2_M2ParticleEmitter_get_baseSpin(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2ParticleEmitter_set_baseSpin(IntPtr self, float value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial float whiteout_m2_M2ParticleEmitter_get_baseSpinVariation(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2ParticleEmitter_set_baseSpinVariation(IntPtr self, float value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial float whiteout_m2_M2ParticleEmitter_get_spinSpeed(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2ParticleEmitter_set_spinSpeed(IntPtr self, float value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial float whiteout_m2_M2ParticleEmitter_get_spinSpeedVariation(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2ParticleEmitter_set_spinSpeedVariation(IntPtr self, float value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial IntPtr whiteout_m2_M2ParticleEmitter_get_windVector(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2ParticleEmitter_set_windVector(IntPtr self, IntPtr value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial float whiteout_m2_M2ParticleEmitter_get_windTime(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2ParticleEmitter_set_windTime(IntPtr self, float value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial float whiteout_m2_M2ParticleEmitter_get_followSpeed1(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2ParticleEmitter_set_followSpeed1(IntPtr self, float value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial float whiteout_m2_M2ParticleEmitter_get_followScale1(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2ParticleEmitter_set_followScale1(IntPtr self, float value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial float whiteout_m2_M2ParticleEmitter_get_followSpeed2(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2ParticleEmitter_set_followSpeed2(IntPtr self, float value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial float whiteout_m2_M2ParticleEmitter_get_followScale2(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2ParticleEmitter_set_followScale2(IntPtr self, float value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial nuint whiteout_m2_M2ParticleEmitter_get_splinePoints_count(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial IntPtr whiteout_m2_M2ParticleEmitter_get_splinePoints_data(IntPtr self);
-
-
-    [LibraryImport(Runtime.LibraryName)]
     internal static partial IntPtr whiteout_m2_M2Event_new();
 
     [LibraryImport(Runtime.LibraryName)]
     internal static partial void whiteout_m2_M2Event_delete(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial uint whiteout_m2_M2Event_get_identifier(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2Event_set_identifier(IntPtr self, uint value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial uint whiteout_m2_M2Event_get_data(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2Event_set_data(IntPtr self, uint value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial uint whiteout_m2_M2Event_get_boneId(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2Event_set_boneId(IntPtr self, uint value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial IntPtr whiteout_m2_M2Event_get_position(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2Event_set_position(IntPtr self, IntPtr value);
-
 
     [LibraryImport(Runtime.LibraryName)]
     internal static partial IntPtr whiteout_m2_M2PhysicsFrame_new();
@@ -1566,122 +243,10 @@ internal static partial class NativeMethods
     internal static partial void whiteout_m2_M2PhysicsFrame_delete(IntPtr self);
 
     [LibraryImport(Runtime.LibraryName)]
-    internal static partial IntPtr whiteout_m2_M2PhysicsFrame_get_axisX(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2PhysicsFrame_set_axisX(IntPtr self, IntPtr value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial IntPtr whiteout_m2_M2PhysicsFrame_get_axisY(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2PhysicsFrame_set_axisY(IntPtr self, IntPtr value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial IntPtr whiteout_m2_M2PhysicsFrame_get_axisZ(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2PhysicsFrame_set_axisZ(IntPtr self, IntPtr value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial IntPtr whiteout_m2_M2PhysicsFrame_get_origin(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2PhysicsFrame_set_origin(IntPtr self, IntPtr value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
     internal static partial IntPtr whiteout_m2_M2PhysicsBody_new();
 
     [LibraryImport(Runtime.LibraryName)]
     internal static partial void whiteout_m2_M2PhysicsBody_delete(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial int whiteout_m2_M2PhysicsBody_get_type(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2PhysicsBody_set_type(IntPtr self, int value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial ushort whiteout_m2_M2PhysicsBody_get_boneIndex(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2PhysicsBody_set_boneIndex(IntPtr self, ushort value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial IntPtr whiteout_m2_M2PhysicsBody_get_position(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2PhysicsBody_set_position(IntPtr self, IntPtr value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial int whiteout_m2_M2PhysicsBody_get_shapeIndex(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2PhysicsBody_set_shapeIndex(IntPtr self, int value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial int whiteout_m2_M2PhysicsBody_get_shapeCount(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2PhysicsBody_set_shapeCount(IntPtr self, int value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial float whiteout_m2_M2PhysicsBody_get_gravityScale(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2PhysicsBody_set_gravityScale(IntPtr self, float value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial float whiteout_m2_M2PhysicsBody_get_inertiaScale(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2PhysicsBody_set_inertiaScale(IntPtr self, float value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial float whiteout_m2_M2PhysicsBody_get_linearDamping(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2PhysicsBody_set_linearDamping(IntPtr self, float value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial float whiteout_m2_M2PhysicsBody_get_angularDamping(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2PhysicsBody_set_angularDamping(IntPtr self, float value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial float whiteout_m2_M2PhysicsBody_get_followFactor(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2PhysicsBody_set_followFactor(IntPtr self, float value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial ushort whiteout_m2_M2PhysicsBody_get_attachment(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2PhysicsBody_set_attachment(IntPtr self, ushort value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial ushort whiteout_m2_M2PhysicsBody_get_padding(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2PhysicsBody_set_padding(IntPtr self, ushort value);
-
 
     [LibraryImport(Runtime.LibraryName)]
     internal static partial IntPtr whiteout_m2_M2PhysicsShape_new();
@@ -1690,94 +255,10 @@ internal static partial class NativeMethods
     internal static partial void whiteout_m2_M2PhysicsShape_delete(IntPtr self);
 
     [LibraryImport(Runtime.LibraryName)]
-    internal static partial int whiteout_m2_M2PhysicsShape_get_shapeType(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2PhysicsShape_set_shapeType(IntPtr self, int value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial short whiteout_m2_M2PhysicsShape_get_shapeIndex(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2PhysicsShape_set_shapeIndex(IntPtr self, short value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial ushort whiteout_m2_M2PhysicsShape_get_gameFlags(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2PhysicsShape_set_gameFlags(IntPtr self, ushort value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial ushort whiteout_m2_M2PhysicsShape_get_padding06(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2PhysicsShape_set_padding06(IntPtr self, ushort value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial float whiteout_m2_M2PhysicsShape_get_friction(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2PhysicsShape_set_friction(IntPtr self, float value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial float whiteout_m2_M2PhysicsShape_get_restitution(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2PhysicsShape_set_restitution(IntPtr self, float value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial float whiteout_m2_M2PhysicsShape_get_density(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2PhysicsShape_set_density(IntPtr self, float value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial float whiteout_m2_M2PhysicsShape_get_unused14(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2PhysicsShape_set_unused14(IntPtr self, float value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial float whiteout_m2_M2PhysicsShape_get_unused18(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2PhysicsShape_set_unused18(IntPtr self, float value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial ushort whiteout_m2_M2PhysicsShape_get_unused1c(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2PhysicsShape_set_unused1c(IntPtr self, ushort value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial ushort whiteout_m2_M2PhysicsShape_get_padding1e(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2PhysicsShape_set_padding1e(IntPtr self, ushort value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
     internal static partial IntPtr whiteout_m2_M2BoxShape_new();
 
     [LibraryImport(Runtime.LibraryName)]
     internal static partial void whiteout_m2_M2BoxShape_delete(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial IntPtr whiteout_m2_M2BoxShape_get_halfExtents(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2BoxShape_set_halfExtents(IntPtr self, IntPtr value);
-
 
     [LibraryImport(Runtime.LibraryName)]
     internal static partial IntPtr whiteout_m2_M2CapsuleShape_new();
@@ -1786,45 +267,10 @@ internal static partial class NativeMethods
     internal static partial void whiteout_m2_M2CapsuleShape_delete(IntPtr self);
 
     [LibraryImport(Runtime.LibraryName)]
-    internal static partial IntPtr whiteout_m2_M2CapsuleShape_get_localPosition1(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2CapsuleShape_set_localPosition1(IntPtr self, IntPtr value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial IntPtr whiteout_m2_M2CapsuleShape_get_localPosition2(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2CapsuleShape_set_localPosition2(IntPtr self, IntPtr value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial float whiteout_m2_M2CapsuleShape_get_radius(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2CapsuleShape_set_radius(IntPtr self, float value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
     internal static partial IntPtr whiteout_m2_M2SphereShape_new();
 
     [LibraryImport(Runtime.LibraryName)]
     internal static partial void whiteout_m2_M2SphereShape_delete(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial IntPtr whiteout_m2_M2SphereShape_get_localPosition(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2SphereShape_set_localPosition(IntPtr self, IntPtr value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial float whiteout_m2_M2SphereShape_get_radius(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2SphereShape_set_radius(IntPtr self, float value);
-
 
     [LibraryImport(Runtime.LibraryName)]
     internal static partial IntPtr whiteout_m2_M2PolytopeHalfEdge_new();
@@ -1833,108 +279,10 @@ internal static partial class NativeMethods
     internal static partial void whiteout_m2_M2PolytopeHalfEdge_delete(IntPtr self);
 
     [LibraryImport(Runtime.LibraryName)]
-    internal static partial sbyte whiteout_m2_M2PolytopeHalfEdge_get_twinOffset(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2PolytopeHalfEdge_set_twinOffset(IntPtr self, sbyte value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial byte whiteout_m2_M2PolytopeHalfEdge_get_originVertex(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2PolytopeHalfEdge_set_originVertex(IntPtr self, byte value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial byte whiteout_m2_M2PolytopeHalfEdge_get_faceIndex(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2PolytopeHalfEdge_set_faceIndex(IntPtr self, byte value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial byte whiteout_m2_M2PolytopeHalfEdge_get_nextEdge(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2PolytopeHalfEdge_set_nextEdge(IntPtr self, byte value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
     internal static partial IntPtr whiteout_m2_M2PolytopeShape_new();
 
     [LibraryImport(Runtime.LibraryName)]
     internal static partial void whiteout_m2_M2PolytopeShape_delete(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial nuint whiteout_m2_M2PolytopeShape_get_vertices_count(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial IntPtr whiteout_m2_M2PolytopeShape_get_vertices_data(IntPtr self);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial nuint whiteout_m2_M2PolytopeShape_get_facePlanes_count(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial IntPtr whiteout_m2_M2PolytopeShape_get_facePlanes_data(IntPtr self);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial nuint whiteout_m2_M2PolytopeShape_get_edges_count(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial IntPtr whiteout_m2_M2PolytopeShape_get_edges_at(IntPtr self, nuint index);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial IntPtr whiteout_m2_M2PolytopeShape_get_centroid(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2PolytopeShape_set_centroid(IntPtr self, IntPtr value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial float whiteout_m2_M2PolytopeShape_get_volume(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2PolytopeShape_set_volume(IntPtr self, float value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial float whiteout_m2_M2PolytopeShape_get_surfaceArea(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2PolytopeShape_set_surfaceArea(IntPtr self, float value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial uint whiteout_m2_M2PolytopeShape_get_padding04(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2PolytopeShape_set_padding04(IntPtr self, uint value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial uint whiteout_m2_M2PolytopeShape_get_padding14(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2PolytopeShape_set_padding14(IntPtr self, uint value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial uint whiteout_m2_M2PolytopeShape_get_padding2c(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2PolytopeShape_set_padding2c(IntPtr self, uint value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial uint whiteout_m2_M2PolytopeShape_get_padding4c(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2PolytopeShape_set_padding4c(IntPtr self, uint value);
-
 
     [LibraryImport(Runtime.LibraryName)]
     internal static partial IntPtr whiteout_m2_M2PhysicsJoint_new();
@@ -1943,80 +291,10 @@ internal static partial class NativeMethods
     internal static partial void whiteout_m2_M2PhysicsJoint_delete(IntPtr self);
 
     [LibraryImport(Runtime.LibraryName)]
-    internal static partial uint whiteout_m2_M2PhysicsJoint_get_bodyAIndex(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2PhysicsJoint_set_bodyAIndex(IntPtr self, uint value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial uint whiteout_m2_M2PhysicsJoint_get_bodyBIndex(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2PhysicsJoint_set_bodyBIndex(IntPtr self, uint value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial uint whiteout_m2_M2PhysicsJoint_get_padding08(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2PhysicsJoint_set_padding08(IntPtr self, uint value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial int whiteout_m2_M2PhysicsJoint_get_jointType(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2PhysicsJoint_set_jointType(IntPtr self, int value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial short whiteout_m2_M2PhysicsJoint_get_jointId(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2PhysicsJoint_set_jointId(IntPtr self, short value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
     internal static partial IntPtr whiteout_m2_M2WeldJoint_new();
 
     [LibraryImport(Runtime.LibraryName)]
     internal static partial void whiteout_m2_M2WeldJoint_delete(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial float whiteout_m2_M2WeldJoint_get_angularFrequencyHz(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2WeldJoint_set_angularFrequencyHz(IntPtr self, float value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial float whiteout_m2_M2WeldJoint_get_angularDampingRatio(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2WeldJoint_set_angularDampingRatio(IntPtr self, float value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial float whiteout_m2_M2WeldJoint_get_linearFrequencyHz(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2WeldJoint_set_linearFrequencyHz(IntPtr self, float value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial float whiteout_m2_M2WeldJoint_get_linearDampingRatio(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2WeldJoint_set_linearDampingRatio(IntPtr self, float value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial float whiteout_m2_M2WeldJoint_get_unused70(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2WeldJoint_set_unused70(IntPtr self, float value);
-
 
     [LibraryImport(Runtime.LibraryName)]
     internal static partial IntPtr whiteout_m2_M2SphericalJoint_new();
@@ -2025,80 +303,10 @@ internal static partial class NativeMethods
     internal static partial void whiteout_m2_M2SphericalJoint_delete(IntPtr self);
 
     [LibraryImport(Runtime.LibraryName)]
-    internal static partial IntPtr whiteout_m2_M2SphericalJoint_get_anchorA(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2SphericalJoint_set_anchorA(IntPtr self, IntPtr value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial IntPtr whiteout_m2_M2SphericalJoint_get_anchorB(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2SphericalJoint_set_anchorB(IntPtr self, IntPtr value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial float whiteout_m2_M2SphericalJoint_get_frictionTorque(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2SphericalJoint_set_frictionTorque(IntPtr self, float value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
     internal static partial IntPtr whiteout_m2_M2ShoulderJoint_new();
 
     [LibraryImport(Runtime.LibraryName)]
     internal static partial void whiteout_m2_M2ShoulderJoint_delete(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial float whiteout_m2_M2ShoulderJoint_get_lowerTwistAngle(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2ShoulderJoint_set_lowerTwistAngle(IntPtr self, float value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial float whiteout_m2_M2ShoulderJoint_get_upperTwistAngle(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2ShoulderJoint_set_upperTwistAngle(IntPtr self, float value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial float whiteout_m2_M2ShoulderJoint_get_coneAngle(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2ShoulderJoint_set_coneAngle(IntPtr self, float value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial float whiteout_m2_M2ShoulderJoint_get_maxMotorTorque(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2ShoulderJoint_set_maxMotorTorque(IntPtr self, float value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial uint whiteout_m2_M2ShoulderJoint_get_motorMode(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2ShoulderJoint_set_motorMode(IntPtr self, uint value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial float whiteout_m2_M2ShoulderJoint_get_motorFrequencyHz(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2ShoulderJoint_set_motorFrequencyHz(IntPtr self, float value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial float whiteout_m2_M2ShoulderJoint_get_motorDampingRatio(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2ShoulderJoint_set_motorDampingRatio(IntPtr self, float value);
-
 
     [LibraryImport(Runtime.LibraryName)]
     internal static partial IntPtr whiteout_m2_M2PrismaticJoint_new();
@@ -2107,108 +315,10 @@ internal static partial class NativeMethods
     internal static partial void whiteout_m2_M2PrismaticJoint_delete(IntPtr self);
 
     [LibraryImport(Runtime.LibraryName)]
-    internal static partial float whiteout_m2_M2PrismaticJoint_get_lowerLimit(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2PrismaticJoint_set_lowerLimit(IntPtr self, float value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial float whiteout_m2_M2PrismaticJoint_get_upperLimit(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2PrismaticJoint_set_upperLimit(IntPtr self, float value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial float whiteout_m2_M2PrismaticJoint_get_referenceTranslation(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2PrismaticJoint_set_referenceTranslation(IntPtr self, float value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial float whiteout_m2_M2PrismaticJoint_get_maxMotorForce(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2PrismaticJoint_set_maxMotorForce(IntPtr self, float value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial float whiteout_m2_M2PrismaticJoint_get_motorSpeed(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2PrismaticJoint_set_motorSpeed(IntPtr self, float value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial uint whiteout_m2_M2PrismaticJoint_get_motorMode(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2PrismaticJoint_set_motorMode(IntPtr self, uint value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial float whiteout_m2_M2PrismaticJoint_get_motorFrequencyHz(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2PrismaticJoint_set_motorFrequencyHz(IntPtr self, float value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial float whiteout_m2_M2PrismaticJoint_get_motorDampingRatio(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2PrismaticJoint_set_motorDampingRatio(IntPtr self, float value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
     internal static partial IntPtr whiteout_m2_M2RevoluteJoint_new();
 
     [LibraryImport(Runtime.LibraryName)]
     internal static partial void whiteout_m2_M2RevoluteJoint_delete(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial float whiteout_m2_M2RevoluteJoint_get_lowerAngle(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2RevoluteJoint_set_lowerAngle(IntPtr self, float value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial float whiteout_m2_M2RevoluteJoint_get_upperAngle(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2RevoluteJoint_set_upperAngle(IntPtr self, float value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial float whiteout_m2_M2RevoluteJoint_get_maxMotorTorque(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2RevoluteJoint_set_maxMotorTorque(IntPtr self, float value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial uint whiteout_m2_M2RevoluteJoint_get_motorMode(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2RevoluteJoint_set_motorMode(IntPtr self, uint value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial float whiteout_m2_M2RevoluteJoint_get_motorFrequencyHz(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2RevoluteJoint_set_motorFrequencyHz(IntPtr self, float value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial float whiteout_m2_M2RevoluteJoint_get_motorDampingRatio(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2RevoluteJoint_set_motorDampingRatio(IntPtr self, float value);
-
 
     [LibraryImport(Runtime.LibraryName)]
     internal static partial IntPtr whiteout_m2_M2DistanceJoint_new();
@@ -2217,86 +327,16 @@ internal static partial class NativeMethods
     internal static partial void whiteout_m2_M2DistanceJoint_delete(IntPtr self);
 
     [LibraryImport(Runtime.LibraryName)]
-    internal static partial IntPtr whiteout_m2_M2DistanceJoint_get_localAnchorA(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2DistanceJoint_set_localAnchorA(IntPtr self, IntPtr value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial IntPtr whiteout_m2_M2DistanceJoint_get_localAnchorB(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2DistanceJoint_set_localAnchorB(IntPtr self, IntPtr value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial float whiteout_m2_M2DistanceJoint_get_distance(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2DistanceJoint_set_distance(IntPtr self, float value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
     internal static partial IntPtr whiteout_m2_M2PhysicsTuning_new();
 
     [LibraryImport(Runtime.LibraryName)]
     internal static partial void whiteout_m2_M2PhysicsTuning_delete(IntPtr self);
 
     [LibraryImport(Runtime.LibraryName)]
-    internal static partial float whiteout_m2_M2PhysicsTuning_get_posMaxPush(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2PhysicsTuning_set_posMaxPush(IntPtr self, float value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial float whiteout_m2_M2PhysicsTuning_get_posPushAmt(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2PhysicsTuning_set_posPushAmt(IntPtr self, float value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial float whiteout_m2_M2PhysicsTuning_get_posRelaxSpeed(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2PhysicsTuning_set_posRelaxSpeed(IntPtr self, float value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial float whiteout_m2_M2PhysicsTuning_get_velMaxPush(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2PhysicsTuning_set_velMaxPush(IntPtr self, float value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial float whiteout_m2_M2PhysicsTuning_get_velSpeed(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2PhysicsTuning_set_velSpeed(IntPtr self, float value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial float whiteout_m2_M2PhysicsTuning_get_minPushDist(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2PhysicsTuning_set_minPushDist(IntPtr self, float value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
     internal static partial IntPtr whiteout_m2_M2PhysicsAllowList_new();
 
     [LibraryImport(Runtime.LibraryName)]
     internal static partial void whiteout_m2_M2PhysicsAllowList_delete(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial uint whiteout_m2_M2PhysicsAllowList_get_header(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2PhysicsAllowList_set_header(IntPtr self, uint value);
-
 
     [LibraryImport(Runtime.LibraryName)]
     internal static partial IntPtr whiteout_m2_M2PhysicsUnknownChunk_new();
@@ -2311,122 +351,10 @@ internal static partial class NativeMethods
     internal static partial void whiteout_m2_M2PhysicsData_delete(IntPtr self);
 
     [LibraryImport(Runtime.LibraryName)]
-    internal static partial ushort whiteout_m2_M2PhysicsData_get_version(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2PhysicsData_set_version(IntPtr self, ushort value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial nuint whiteout_m2_M2PhysicsData_get_bodies_count(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial IntPtr whiteout_m2_M2PhysicsData_get_bodies_at(IntPtr self, nuint index);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial nuint whiteout_m2_M2PhysicsData_get_shapes_count(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial IntPtr whiteout_m2_M2PhysicsData_get_shapes_at(IntPtr self, nuint index);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial nuint whiteout_m2_M2PhysicsData_get_boxShapes_count(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial IntPtr whiteout_m2_M2PhysicsData_get_boxShapes_at(IntPtr self, nuint index);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial nuint whiteout_m2_M2PhysicsData_get_capsuleShapes_count(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial IntPtr whiteout_m2_M2PhysicsData_get_capsuleShapes_at(IntPtr self, nuint index);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial nuint whiteout_m2_M2PhysicsData_get_sphereShapes_count(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial IntPtr whiteout_m2_M2PhysicsData_get_sphereShapes_at(IntPtr self, nuint index);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial nuint whiteout_m2_M2PhysicsData_get_polytopeShapes_count(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial IntPtr whiteout_m2_M2PhysicsData_get_polytopeShapes_at(IntPtr self, nuint index);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial nuint whiteout_m2_M2PhysicsData_get_joints_count(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial IntPtr whiteout_m2_M2PhysicsData_get_joints_at(IntPtr self, nuint index);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial nuint whiteout_m2_M2PhysicsData_get_weldJoints_count(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial IntPtr whiteout_m2_M2PhysicsData_get_weldJoints_at(IntPtr self, nuint index);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial nuint whiteout_m2_M2PhysicsData_get_sphericalJoints_count(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial IntPtr whiteout_m2_M2PhysicsData_get_sphericalJoints_at(IntPtr self, nuint index);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial nuint whiteout_m2_M2PhysicsData_get_shoulderJoints_count(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial IntPtr whiteout_m2_M2PhysicsData_get_shoulderJoints_at(IntPtr self, nuint index);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial nuint whiteout_m2_M2PhysicsData_get_prismaticJoints_count(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial IntPtr whiteout_m2_M2PhysicsData_get_prismaticJoints_at(IntPtr self, nuint index);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial nuint whiteout_m2_M2PhysicsData_get_revoluteJoints_count(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial IntPtr whiteout_m2_M2PhysicsData_get_revoluteJoints_at(IntPtr self, nuint index);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial nuint whiteout_m2_M2PhysicsData_get_distanceJoints_count(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial IntPtr whiteout_m2_M2PhysicsData_get_distanceJoints_at(IntPtr self, nuint index);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial nuint whiteout_m2_M2PhysicsData_get_tuning_count(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial IntPtr whiteout_m2_M2PhysicsData_get_tuning_at(IntPtr self, nuint index);
-
-
-    [LibraryImport(Runtime.LibraryName)]
     internal static partial IntPtr whiteout_m2_M2BoneOverride_new();
 
     [LibraryImport(Runtime.LibraryName)]
     internal static partial void whiteout_m2_M2BoneOverride_delete(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial ushort whiteout_m2_M2BoneOverride_get_boneIndex(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2BoneOverride_set_boneIndex(IntPtr self, ushort value);
-
 
     [LibraryImport(Runtime.LibraryName)]
     internal static partial IntPtr whiteout_m2_M2BoneOverrideSet_new();
@@ -2435,255 +363,10 @@ internal static partial class NativeMethods
     internal static partial void whiteout_m2_M2BoneOverrideSet_delete(IntPtr self);
 
     [LibraryImport(Runtime.LibraryName)]
-    internal static partial uint whiteout_m2_M2BoneOverrideSet_get_version(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2BoneOverrideSet_set_version(IntPtr self, uint value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial nuint whiteout_m2_M2BoneOverrideSet_get_overrides_count(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial IntPtr whiteout_m2_M2BoneOverrideSet_get_overrides_at(IntPtr self, nuint index);
-
-
-    [LibraryImport(Runtime.LibraryName)]
     internal static partial IntPtr whiteout_m2_M2Model_new();
 
     [LibraryImport(Runtime.LibraryName)]
     internal static partial void whiteout_m2_M2Model_delete(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial uint whiteout_m2_M2Model_get_fileVersion(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2Model_set_fileVersion(IntPtr self, uint value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial Whiteout.Common.NativeCString whiteout_m2_M2Model_get_modelName(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2Model_set_modelName(IntPtr self, [MarshalAs(UnmanagedType.LPUTF8Str)] string value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial nuint whiteout_m2_M2Model_get_globalLoops_count(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial IntPtr whiteout_m2_M2Model_get_globalLoops_at(IntPtr self, nuint index);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial nuint whiteout_m2_M2Model_get_sequences_count(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial IntPtr whiteout_m2_M2Model_get_sequences_at(IntPtr self, nuint index);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial nuint whiteout_m2_M2Model_get_bones_count(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial IntPtr whiteout_m2_M2Model_get_bones_at(IntPtr self, nuint index);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial nuint whiteout_m2_M2Model_get_vertices_count(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial IntPtr whiteout_m2_M2Model_get_vertices_at(IntPtr self, nuint index);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial nuint whiteout_m2_M2Model_get_skinProfiles_count(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial IntPtr whiteout_m2_M2Model_get_skinProfiles_at(IntPtr self, nuint index);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial nuint whiteout_m2_M2Model_get_lodProfiles_count(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial IntPtr whiteout_m2_M2Model_get_lodProfiles_at(IntPtr self, nuint index);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial uint whiteout_m2_M2Model_get_numSkinProfiles(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2Model_set_numSkinProfiles(IntPtr self, uint value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial nuint whiteout_m2_M2Model_get_colors_count(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial IntPtr whiteout_m2_M2Model_get_colors_at(IntPtr self, nuint index);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial nuint whiteout_m2_M2Model_get_textures_count(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial IntPtr whiteout_m2_M2Model_get_textures_at(IntPtr self, nuint index);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial nuint whiteout_m2_M2Model_get_textureWeights_count(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial IntPtr whiteout_m2_M2Model_get_textureWeights_at(IntPtr self, nuint index);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial nuint whiteout_m2_M2Model_get_textureTransforms_count(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial IntPtr whiteout_m2_M2Model_get_textureTransforms_at(IntPtr self, nuint index);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial nuint whiteout_m2_M2Model_get_materials_count(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial IntPtr whiteout_m2_M2Model_get_materials_at(IntPtr self, nuint index);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial nuint whiteout_m2_M2Model_get_collisionVertices_count(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial IntPtr whiteout_m2_M2Model_get_collisionVertices_data(IntPtr self);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial nuint whiteout_m2_M2Model_get_collisionFaceNormals_count(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial IntPtr whiteout_m2_M2Model_get_collisionFaceNormals_data(IntPtr self);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial nuint whiteout_m2_M2Model_get_attachments_count(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial IntPtr whiteout_m2_M2Model_get_attachments_at(IntPtr self, nuint index);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial nuint whiteout_m2_M2Model_get_events_count(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial IntPtr whiteout_m2_M2Model_get_events_at(IntPtr self, nuint index);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial nuint whiteout_m2_M2Model_get_lights_count(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial IntPtr whiteout_m2_M2Model_get_lights_at(IntPtr self, nuint index);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial nuint whiteout_m2_M2Model_get_cameras_count(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial IntPtr whiteout_m2_M2Model_get_cameras_at(IntPtr self, nuint index);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial nuint whiteout_m2_M2Model_get_ribbonEmitters_count(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial IntPtr whiteout_m2_M2Model_get_ribbonEmitters_at(IntPtr self, nuint index);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial nuint whiteout_m2_M2Model_get_particleEmitters_count(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial IntPtr whiteout_m2_M2Model_get_particleEmitters_at(IntPtr self, nuint index);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial nuint whiteout_m2_M2Model_get_parentTextureWeights_count(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial IntPtr whiteout_m2_M2Model_get_parentTextureWeights_at(IntPtr self, nuint index);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial nuint whiteout_m2_M2Model_get_parentSequenceBounds_count(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial IntPtr whiteout_m2_M2Model_get_parentSequenceBounds_at(IntPtr self, nuint index);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial nuint whiteout_m2_M2Model_get_parentEventData_count(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial IntPtr whiteout_m2_M2Model_get_parentEventData_at(IntPtr self, nuint index);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial nuint whiteout_m2_M2Model_get_particleGeosets_count(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial IntPtr whiteout_m2_M2Model_get_particleGeosets_at(IntPtr self, nuint index);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial nuint whiteout_m2_M2Model_get_boneOverrides_count(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial IntPtr whiteout_m2_M2Model_get_boneOverrides_at(IntPtr self, nuint index);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial nuint whiteout_m2_M2Model_get_edgeFadeEntries_count(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial IntPtr whiteout_m2_M2Model_get_edgeFadeEntries_at(IntPtr self, nuint index);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial nuint whiteout_m2_M2Model_get_nerfEntries_count(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial IntPtr whiteout_m2_M2Model_get_nerfEntries_at(IntPtr self, nuint index);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial nuint whiteout_m2_M2Model_get_detailedLightEntries_count(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial IntPtr whiteout_m2_M2Model_get_detailedLightEntries_at(IntPtr self, nuint index);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial nuint whiteout_m2_M2Model_get_depthBasedOpacityEntries_count(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial IntPtr whiteout_m2_M2Model_get_depthBasedOpacityEntries_at(IntPtr self, nuint index);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial nuint whiteout_m2_M2Model_get_dpivData_count(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial IntPtr whiteout_m2_M2Model_get_dpivData_at(IntPtr self, nuint index);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial nuint whiteout_m2_M2Model_get_texturedLightEntries_count(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial IntPtr whiteout_m2_M2Model_get_texturedLightEntries_at(IntPtr self, nuint index);
-
 
     [LibraryImport(Runtime.LibraryName)]
     internal static partial IntPtr whiteout_m2_M2Parser_new();
@@ -2705,6 +388,11 @@ internal static partial class NativeMethods
 
 
     [LibraryImport(Runtime.LibraryName)]
+    [return: MarshalAs(UnmanagedType.I4)]
+    internal static partial int whiteout_m2_M2Parser_lastParseFailed(IntPtr self);
+
+
+    [LibraryImport(Runtime.LibraryName)]
     internal static partial nuint whiteout_m2_M2Parser_getIssues_count(IntPtr self);
 
     [LibraryImport(Runtime.LibraryName)]
@@ -2718,31 +406,34 @@ internal static partial class NativeMethods
     internal static partial void whiteout_m2_M2WriteOptions_delete(IntPtr self);
 
     [LibraryImport(Runtime.LibraryName)]
-    internal static partial uint whiteout_m2_M2WriteOptions_get_m2Version(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2WriteOptions_set_m2Version(IntPtr self, uint value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial int whiteout_m2_M2WriteOptions_get_emitSkeleton(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2WriteOptions_set_emitSkeleton(IntPtr self, int value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial Whiteout.Common.NativeCString whiteout_m2_M2WriteOptions_get_baseStem(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2WriteOptions_set_baseStem(IntPtr self, [MarshalAs(UnmanagedType.LPUTF8Str)] string value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
     internal static partial IntPtr whiteout_m2_M2SerializeResult_new();
 
     [LibraryImport(Runtime.LibraryName)]
     internal static partial void whiteout_m2_M2SerializeResult_delete(IntPtr self);
+
+    [LibraryImport(Runtime.LibraryName)]
+    internal static partial IntPtr whiteout_m2_M2SerializeResultSkinFileEntry_new();
+
+    [LibraryImport(Runtime.LibraryName)]
+    internal static partial void whiteout_m2_M2SerializeResultSkinFileEntry_delete(IntPtr self);
+
+    [LibraryImport(Runtime.LibraryName)]
+    internal static partial IntPtr whiteout_m2_M2SerializeResultSkeletonFileEntry_new();
+
+    [LibraryImport(Runtime.LibraryName)]
+    internal static partial void whiteout_m2_M2SerializeResultSkeletonFileEntry_delete(IntPtr self);
+
+    [LibraryImport(Runtime.LibraryName)]
+    internal static partial IntPtr whiteout_m2_M2SerializeResultAnimDataEntry_new();
+
+    [LibraryImport(Runtime.LibraryName)]
+    internal static partial void whiteout_m2_M2SerializeResultAnimDataEntry_delete(IntPtr self);
+
+    [LibraryImport(Runtime.LibraryName)]
+    internal static partial IntPtr whiteout_m2_M2SerializeResultPhysicsFileEntry_new();
+
+    [LibraryImport(Runtime.LibraryName)]
+    internal static partial void whiteout_m2_M2SerializeResultPhysicsFileEntry_delete(IntPtr self);
 
     [LibraryImport(Runtime.LibraryName)]
     internal static partial IntPtr whiteout_m2_M2Writer_new();
@@ -2774,24 +465,16 @@ internal static partial class NativeMethods
 
 
     [LibraryImport(Runtime.LibraryName)]
+    internal static partial IntPtr whiteout_m2_M2ParticleAnimationTrackUnorm16_new();
+
+    [LibraryImport(Runtime.LibraryName)]
+    internal static partial void whiteout_m2_M2ParticleAnimationTrackUnorm16_delete(IntPtr self);
+
+    [LibraryImport(Runtime.LibraryName)]
     internal static partial IntPtr whiteout_m2_M2AnimationTrackVector3f_new();
 
     [LibraryImport(Runtime.LibraryName)]
     internal static partial void whiteout_m2_M2AnimationTrackVector3f_delete(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial int whiteout_m2_M2AnimationTrackVector3f_get_interpolationType(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2AnimationTrackVector3f_set_interpolationType(IntPtr self, int value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial ushort whiteout_m2_M2AnimationTrackVector3f_get_globalSequenceId(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2AnimationTrackVector3f_set_globalSequenceId(IntPtr self, ushort value);
-
 
     [LibraryImport(Runtime.LibraryName)]
     internal static partial IntPtr whiteout_m2_M2AnimationTrackM2CompatQuaternion_new();
@@ -2800,38 +483,10 @@ internal static partial class NativeMethods
     internal static partial void whiteout_m2_M2AnimationTrackM2CompatQuaternion_delete(IntPtr self);
 
     [LibraryImport(Runtime.LibraryName)]
-    internal static partial int whiteout_m2_M2AnimationTrackM2CompatQuaternion_get_interpolationType(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2AnimationTrackM2CompatQuaternion_set_interpolationType(IntPtr self, int value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial ushort whiteout_m2_M2AnimationTrackM2CompatQuaternion_get_globalSequenceId(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2AnimationTrackM2CompatQuaternion_set_globalSequenceId(IntPtr self, ushort value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
     internal static partial IntPtr whiteout_m2_M2AnimationTrackI16_new();
 
     [LibraryImport(Runtime.LibraryName)]
     internal static partial void whiteout_m2_M2AnimationTrackI16_delete(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial int whiteout_m2_M2AnimationTrackI16_get_interpolationType(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2AnimationTrackI16_set_interpolationType(IntPtr self, int value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial ushort whiteout_m2_M2AnimationTrackI16_get_globalSequenceId(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2AnimationTrackI16_set_globalSequenceId(IntPtr self, ushort value);
-
 
     [LibraryImport(Runtime.LibraryName)]
     internal static partial IntPtr whiteout_m2_M2AnimationTrackQuaternion_new();
@@ -2840,38 +495,10 @@ internal static partial class NativeMethods
     internal static partial void whiteout_m2_M2AnimationTrackQuaternion_delete(IntPtr self);
 
     [LibraryImport(Runtime.LibraryName)]
-    internal static partial int whiteout_m2_M2AnimationTrackQuaternion_get_interpolationType(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2AnimationTrackQuaternion_set_interpolationType(IntPtr self, int value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial ushort whiteout_m2_M2AnimationTrackQuaternion_get_globalSequenceId(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2AnimationTrackQuaternion_set_globalSequenceId(IntPtr self, ushort value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
     internal static partial IntPtr whiteout_m2_M2AnimationTrackF32_new();
 
     [LibraryImport(Runtime.LibraryName)]
     internal static partial void whiteout_m2_M2AnimationTrackF32_delete(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial int whiteout_m2_M2AnimationTrackF32_get_interpolationType(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2AnimationTrackF32_set_interpolationType(IntPtr self, int value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial ushort whiteout_m2_M2AnimationTrackF32_get_globalSequenceId(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2AnimationTrackF32_set_globalSequenceId(IntPtr self, ushort value);
-
 
     [LibraryImport(Runtime.LibraryName)]
     internal static partial IntPtr whiteout_m2_M2AnimationTrackU8_new();
@@ -2880,38 +507,10 @@ internal static partial class NativeMethods
     internal static partial void whiteout_m2_M2AnimationTrackU8_delete(IntPtr self);
 
     [LibraryImport(Runtime.LibraryName)]
-    internal static partial int whiteout_m2_M2AnimationTrackU8_get_interpolationType(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2AnimationTrackU8_set_interpolationType(IntPtr self, int value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial ushort whiteout_m2_M2AnimationTrackU8_get_globalSequenceId(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2AnimationTrackU8_set_globalSequenceId(IntPtr self, ushort value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
     internal static partial IntPtr whiteout_m2_M2AnimationTrackM2CameraSpline_new();
 
     [LibraryImport(Runtime.LibraryName)]
     internal static partial void whiteout_m2_M2AnimationTrackM2CameraSpline_delete(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial int whiteout_m2_M2AnimationTrackM2CameraSpline_get_interpolationType(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2AnimationTrackM2CameraSpline_set_interpolationType(IntPtr self, int value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial ushort whiteout_m2_M2AnimationTrackM2CameraSpline_get_globalSequenceId(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2AnimationTrackM2CameraSpline_set_globalSequenceId(IntPtr self, ushort value);
-
 
     [LibraryImport(Runtime.LibraryName)]
     internal static partial IntPtr whiteout_m2_M2AnimationTrackU16_new();
@@ -2920,42 +519,14 @@ internal static partial class NativeMethods
     internal static partial void whiteout_m2_M2AnimationTrackU16_delete(IntPtr self);
 
     [LibraryImport(Runtime.LibraryName)]
-    internal static partial int whiteout_m2_M2AnimationTrackU16_get_interpolationType(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2AnimationTrackU16_set_interpolationType(IntPtr self, int value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial ushort whiteout_m2_M2AnimationTrackU16_get_globalSequenceId(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial void whiteout_m2_M2AnimationTrackU16_set_globalSequenceId(IntPtr self, ushort value);
-
-
-    [LibraryImport(Runtime.LibraryName)]
     internal static partial IntPtr whiteout_m2_M2ParticleAnimationTrackVector3f_new();
 
     [LibraryImport(Runtime.LibraryName)]
     internal static partial void whiteout_m2_M2ParticleAnimationTrackVector3f_delete(IntPtr self);
 
     [LibraryImport(Runtime.LibraryName)]
-    internal static partial nuint whiteout_m2_M2ParticleAnimationTrackVector3f_get_values_count(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial IntPtr whiteout_m2_M2ParticleAnimationTrackVector3f_get_values_data(IntPtr self);
-
-
-    [LibraryImport(Runtime.LibraryName)]
     internal static partial IntPtr whiteout_m2_M2ParticleAnimationTrackVector2f_new();
 
     [LibraryImport(Runtime.LibraryName)]
     internal static partial void whiteout_m2_M2ParticleAnimationTrackVector2f_delete(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial nuint whiteout_m2_M2ParticleAnimationTrackVector2f_get_values_count(IntPtr self);
-
-    [LibraryImport(Runtime.LibraryName)]
-    internal static partial IntPtr whiteout_m2_M2ParticleAnimationTrackVector2f_get_values_data(IntPtr self);
-
 }

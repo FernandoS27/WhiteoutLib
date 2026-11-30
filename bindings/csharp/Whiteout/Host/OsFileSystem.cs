@@ -8,7 +8,13 @@ using Whiteout.Host.Internal;
 
 namespace Whiteout.Host;
 
-/// <summary>VirtualPathFileSystem implementation backed by the OS filesystem.</summary>
+/// <summary>
+/// VirtualPathFileSystem implementation backed by the OS filesystem.
+///
+/// All paths passed to readFile() / fileExists() are resolved relative to the root directory supplied at construction time.
+///
+/// Example: utils::OsFileSystem fs("C:/Games/Warcraft III/Data"); auto data = fs.readFile("units/human/arthas/arthas.mdx");
+/// </summary>
 public sealed class OsFileSystem : Whiteout.Host.VirtualPathFileSystem
 {
     public OsFileSystem(string rootPath) : base(NativeMethods.whiteout_host_OsFileSystem_new_rootPath(rootPath), owned: true) { }
@@ -21,7 +27,9 @@ public sealed class OsFileSystem : Whiteout.Host.VirtualPathFileSystem
         return true;
     }
 
-    /// <summary>Read a file at `rootPath / path`. Returns an empty vector if not found.</summary>
+    /// <summary>
+    /// Read a file at `rootPath / path`. Returns an empty vector if not found.
+    /// </summary>
     public override byte[] ReadFile(string path)
     {
         var __b = NativeMethods.whiteout_host_OsFileSystem_readFile(DangerousGet(), path);

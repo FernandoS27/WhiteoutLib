@@ -14,7 +14,7 @@ import java.util.function.Consumer;
  * 
  * Thread safety: methods may be called concurrently from multiple WorkerPool threads.  The implementation must be thread-safe.
  * 
- * java_package=whiteout.utils — abstract opaque base. Concrete impl: utils::SimpleHttpHandler.
+ * Abstract opaque base. Concrete impl: utils::SimpleHttpHandler.
  */
 public interface HttpHandler {
 

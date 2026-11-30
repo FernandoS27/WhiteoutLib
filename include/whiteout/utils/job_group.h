@@ -51,7 +51,7 @@ public:
     // take the name. `release_gil`: done() may come from the host language.
 
     /// Block until all pending jobs in the group are completed.
-    /// @bind rename=await, release_gil
+    /// @bind rename=await, release_gil, rust_name=wait
     void wait();
 
     /// Check whether the group has no pending jobs.

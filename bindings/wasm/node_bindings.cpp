@@ -103,7 +103,7 @@ void dispatchHttpCallback(std::uintptr_t handle, i32 statusCode,
     resp.statusCode = statusCode;
     resp.error = error;
     if (!bodyArray.isNull() && !bodyArray.isUndefined()) {
-        resp.body = convertJSArrayToNumberVector<u8>(bodyArray);
+        resp.body = whiteout::wasm::bytes_from_js(bodyArray);
     }
     (*cb)(std::move(resp));
 }
@@ -162,16 +162,18 @@ EMSCRIPTEN_BINDINGS(whiteout_node) {
         .function("readFile",
                   optional_override([](const utils::OsFileSystem& self,
                                        const std::string& path) {
-                      // Surface raw bytes as a Uint8Array copy. The view
-                      // would not survive subsequent allocations.
+                      // A Uint8Array copy: `new Uint8Array(view)` copies on
+                      // the JS side, before `bytes` is freed on return. The
+                      // view itself would point at freed memory.
                       auto bytes = self.readFile(path);
-                      return val(typed_memory_view(bytes.size(), bytes.data()));
+                      return val::global("Uint8Array").new_(
+                          typed_memory_view(bytes.size(), bytes.data()));
                   }))
         .function("writeFile",
                   optional_override([](utils::OsFileSystem& self,
                                        const std::string& path,
                                        const val& jsArray) {
-                      auto bytes = convertJSArrayToNumberVector<u8>(jsArray);
+                      auto bytes = whiteout::wasm::bytes_from_js(jsArray);
                       return self.writeFile(path, bytes);
                   }))
         .function("fileExists", &utils::OsFileSystem::fileExists);

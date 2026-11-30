@@ -38,18 +38,59 @@ public final class StorageWritable implements AutoCloseable {
     final MemorySegment handle;
     final boolean owned;
 
+    final java.util.List<Object> retained = new java.util.ArrayList<>(1);
+
     StorageWritable(MemorySegment seg, boolean owned) {
         this.handle = (seg == null || seg.equals(MemorySegment.NULL))
             ? seg : seg.reinterpret(BYTES);
         this.owned = owned;
     }
 
+    private boolean closed;
+
+    /** The native object; {@link IllegalStateException} once closed. */
+    MemorySegment live() {
+        if (closed) throw new IllegalStateException(getClass().getSimpleName() + " is closed");
+        return handle;
+    }
+
     @Override
-    public void close() {
-        if (!owned) return;
+    public synchronized void close() {
+        if (!owned || closed) return;
+        closed = true;
         if (handle != null && !handle.equals(MemorySegment.NULL)) {
             NativeCommon.invokeNative(Native.whiteout_casc_CascStorageWritable_delete, handle);
         }
+    }
+
+    /**
+     * {@code StorageWritable::open}; throws
+     * {@link whiteout.common.WhiteoutException} when it fails.
+     */
+    public static StorageWritable open(String basePath) {
+        var __result = open__raw(basePath);
+        return __result.orElseThrow(() -> whiteout.common.WhiteoutException.failure(whiteout.common.WhiteoutException.Kind.OPEN, "CascStorageWritable.open", whiteout.common.internal.NativeCommon.takeReason(), null));
+    }
+
+    /**
+     *
+     * @param basePath String input.
+     * @return a fresh java.util.Optional<StorageWritable> owning a native allocation.
+     */
+    private static java.util.Optional<StorageWritable> open__raw(String basePath) {
+        try (Arena arena = Arena.ofConfined()) {
+            MemorySegment basePath_seg = basePath == null
+                ? MemorySegment.NULL
+                : arena.allocateFrom(basePath, StandardCharsets.UTF_8);
+            MemorySegment __h = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_casc_CascStorageWritable_open, basePath_seg);
+            if (__h == null || __h.equals(MemorySegment.NULL)) return java.util.Optional.empty();
+            return java.util.Optional.of(new StorageWritable(__h, true));
+        }
+    }
+
+    /** As {@link #open}, with a {@link java.nio.file.Path}. */
+    public static StorageWritable open(java.nio.file.Path basePath) {
+        return open(basePath.toString());
     }
 
     /**
@@ -57,46 +98,70 @@ public final class StorageWritable implements AutoCloseable {
      * 
      * No file is written to disk until save() is called.
      * 
-     * @param opts Creation options (product name, version, root format). @param pool Optional WorkerPool for parallel I/O. @return A valid empty StorageWritable ready for writeFile() calls.
-     *
-     * @param pool WorkerPool input.
+     * @param opts Creation options (product name, version, root format).
+     * @param pool Optional WorkerPool for parallel I/O.
+     * @return A valid empty StorageWritable ready for writeFile() calls.
      */
     public static StorageWritable create(CreateOptions opts, whiteout.interfaces.WorkerPool pool) {
+        MemorySegment __opts_n = java.util.Objects.requireNonNull(opts, "opts").toNative();
         long __pool_h = pool == null ? 0L
         : whiteout.host.WorkerPools.resolveNative(pool, pool);
         MemorySegment __pool_seg = __pool_h == 0L
         ? MemorySegment.NULL : MemorySegment.ofAddress(__pool_h);
         try {
-        MemorySegment __h = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_casc_CascStorageWritable_create, opts == null ? MemorySegment.NULL : opts.handle, __pool_seg);
-        return new StorageWritable(__h, true);
+        MemorySegment __h = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_casc_CascStorageWritable_create, __opts_n, __pool_seg);
+        StorageWritable __r = new StorageWritable(__h, true);
+        if (pool != null) __r.retained.add(pool);
+        return __r;
         } finally {
         java.lang.ref.Reference.reachabilityFence(pool);
+        CreateOptions.freeNative(__opts_n);
         }
+    }
+
+    /**
+     * {@code StorageWritable::reserveFileId}; throws
+     * {@link whiteout.common.WhiteoutException} when it fails.
+     */
+    public Integer reserveFileId(String name) {
+        var __result = reserveFileId__raw(name);
+        if (__result == null) throw whiteout.common.WhiteoutException.failure(whiteout.common.WhiteoutException.Kind.OTHER, "CascStorageWritable.reserveFileId", null, null);
+        return __result;
     }
 
     /**
      * Reserve a file-data-ID for a named asset.
      * 
-     * Allocates the next available file-data-ID and associates it with @p name.  The interpretation of @p name depends on the root format:
+     * Allocates the next available file-data-ID and associates it with {@code name}.  The interpretation of {@code name} depends on the root format:
      * 
-     * - **WoW / WoWTvfs**: @p name is a full CASC path (e.g. `"Base\\creatures\\beast\\beast.m2"`). - **Diablo 3 / Diablo 4 / TVFS**: @p name is `"asset_name.ext"`, where the extension determines the SNO group.  A CoreTOC entry is created automatically.
+     * - **WoW / WoWTvfs**: {@code name} is a full CASC path (e.g. `"Base\\creatures\\beast\\beast.m2"`). - **Diablo 3 / Diablo 4 / TVFS**: {@code name} is `"asset_name.ext"`, where the extension determines the SNO group.  A CoreTOC entry is created automatically.
      * 
-     * Returns @c std::nullopt if the name already exists in the root or in a previous reservation.
+     * Returns {@code null} if the name already exists in the root or in a previous reservation.
      * 
-     * @code auto id = storage.reserveFileId("my_beast.app"); if (id) storage.writeFile(*id, data); @endcode
+     * Example:
+     * auto id = storage.reserveFileId("my_beast.app"); if (id) storage.writeFile(*id, data);
      *
      * @param name String input.
      * @return a fresh Integer owning a native allocation.
      */
-    public Integer reserveFileId(String name) {
+    private Integer reserveFileId__raw(String name) {
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment name_seg = name == null
                 ? MemorySegment.NULL
                 : arena.allocateFrom(name, StandardCharsets.UTF_8);
             MemorySegment __out_value = arena.allocate(ValueLayout.JAVA_INT);
-            if (((int) NativeCommon.invokeNative(Native.whiteout_casc_CascStorageWritable_reserveFileId, handle, name_seg, __out_value)) == 0) return null;
+            if (((int) NativeCommon.invokeNative(Native.whiteout_casc_CascStorageWritable_reserveFileId, live(), name_seg, __out_value)) == 0) return null;
             return __out_value.get(ValueLayout.JAVA_INT, 0L);
         }
+    }
+
+    /**
+     * {@code StorageWritable::writeFile}; throws
+     * {@link whiteout.common.WhiteoutException} when it fails.
+     */
+    public void writeFile(String path, byte[] data, WriteOptions opts) {
+        var __result = writeFile__raw(path, data, opts);
+        if (!__result) throw whiteout.common.WhiteoutException.failure(whiteout.common.WhiteoutException.Kind.WRITE, "CascStorageWritable.writeFile", null, null);
     }
 
     /**
@@ -104,12 +169,12 @@ public final class StorageWritable implements AutoCloseable {
      * 
      * Data is stored in an in-memory overlay until save() is called.
      * 
-     * @param path CASC path for the new or updated file. @param data File contents. @param opts Write options (locale, content flags, compression). @return True on success.
-     *
-     * @param data byte[] input.
-     * @param opts WriteOptions input.
+     * @param path CASC path for the new or updated file.
+     * @param data File contents.
+     * @param opts Write options (locale, content flags, compression).
+     * @return True on success.
      */
-    public boolean writeFile(String path, byte[] data, WriteOptions opts) {
+    private boolean writeFile__raw(String path, byte[] data, WriteOptions opts) {
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment path_seg = path == null
                 ? MemorySegment.NULL
@@ -120,12 +185,30 @@ public final class StorageWritable implements AutoCloseable {
             if (data != null && data.length != 0) {
                 MemorySegment.copy(data, 0, data_seg, ValueLayout.JAVA_BYTE, 0, data.length);
             }
-            return ((int) NativeCommon.invokeNative(Native.whiteout_casc_CascStorageWritable_writeFile, handle, path_seg, data_seg, (long) (data == null ? 0 : data.length), opts == null ? MemorySegment.NULL : opts.handle)) != 0;
+            MemorySegment __opts_n = java.util.Objects.requireNonNull(opts, "opts").toNative();
+            try {
+                return ((int) NativeCommon.invokeNative(Native.whiteout_casc_CascStorageWritable_writeFile, live(), path_seg, data_seg, (long) (data == null ? 0 : data.length), __opts_n)) != 0;
+            } finally {
+                WriteOptions.freeNative(__opts_n);
+            }
         }
     }
 
+    /** As {@link #writeFile}, with a {@link java.nio.file.Path}. */
+    public void writeFile(java.nio.file.Path path, byte[] data, WriteOptions opts) {
+        writeFile(path.toString(), data, opts);
+    }
+
     /**
-     * @overload Write a file by FileDataId.
+     * {@code StorageWritable::writeFile}; throws
+     * {@link whiteout.common.WhiteoutException} when it fails.
+     */
+    public void writeFile(int fileId, byte[] data, WriteOptions opts, FileIdHint hint) {
+        var __result = writeFile__raw(fileId, data, opts, hint);
+        if (!__result) throw whiteout.common.WhiteoutException.failure(whiteout.common.WhiteoutException.Kind.WRITE, "CascStorageWritable.writeFile", null, null);
+    }
+
+    /**
      *
      * @param fileId int input.
      * @param data byte[] input.
@@ -133,7 +216,7 @@ public final class StorageWritable implements AutoCloseable {
      * @param hint FileIdHint input.
      * @return boolean result.
      */
-    public boolean writeFile(int fileId, byte[] data, WriteOptions opts, FileIdHint hint) {
+    private boolean writeFile__raw(int fileId, byte[] data, WriteOptions opts, FileIdHint hint) {
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment data_seg = data == null || data.length == 0
                 ? MemorySegment.NULL
@@ -141,7 +224,12 @@ public final class StorageWritable implements AutoCloseable {
             if (data != null && data.length != 0) {
                 MemorySegment.copy(data, 0, data_seg, ValueLayout.JAVA_BYTE, 0, data.length);
             }
-            return ((int) NativeCommon.invokeNative(Native.whiteout_casc_CascStorageWritable_writeFile_fileId_data_opts_hint, handle, fileId, data_seg, (long) (data == null ? 0 : data.length), opts == null ? MemorySegment.NULL : opts.handle, hint.value)) != 0;
+            MemorySegment __opts_n = java.util.Objects.requireNonNull(opts, "opts").toNative();
+            try {
+                return ((int) NativeCommon.invokeNative(Native.whiteout_casc_CascStorageWritable_writeFile_fileId_data_opts_hint, live(), fileId, data_seg, (long) (data == null ? 0 : data.length), __opts_n, hint.value)) != 0;
+            } finally {
+                WriteOptions.freeNative(__opts_n);
+            }
         }
     }
 
@@ -156,42 +244,68 @@ public final class StorageWritable implements AutoCloseable {
             MemorySegment path_seg = path == null
                 ? MemorySegment.NULL
                 : arena.allocateFrom(path, StandardCharsets.UTF_8);
-            return ((int) NativeCommon.invokeNative(Native.whiteout_casc_CascStorageWritable_deleteFile, handle, path_seg)) != 0;
+            return ((int) NativeCommon.invokeNative(Native.whiteout_casc_CascStorageWritable_deleteFile, live(), path_seg)) != 0;
         }
     }
 
+    /** As {@link #deleteFile}, with a {@link java.nio.file.Path}. */
+    public boolean deleteFile(java.nio.file.Path path) {
+        return deleteFile(path.toString());
+    }
+
     /**
-     * @overload
      *
      * @param fileId int input.
      * @param hint FileIdHint input.
      * @return boolean result.
      */
     public boolean deleteFile(int fileId, FileIdHint hint) {
-        return ((int) NativeCommon.invokeNative(Native.whiteout_casc_CascStorageWritable_deleteFile_fileId_hint, handle, fileId, hint.value)) != 0;
+        return ((int) NativeCommon.invokeNative(Native.whiteout_casc_CascStorageWritable_deleteFile_fileId_hint, live(), fileId, hint.value)) != 0;
+    }
+
+    /**
+     * {@code StorageWritable::save}; throws
+     * {@link whiteout.common.WhiteoutException} when it fails.
+     */
+    public void save() {
+        var __result = save__raw();
+        if (!__result) throw whiteout.common.WhiteoutException.failure(whiteout.common.WhiteoutException.Kind.WRITE, "CascStorageWritable.save", null, null);
     }
 
     /**
      * Persist all pending changes to disk (writes to the original location).
      * @return boolean result.
      */
-    public boolean save() {
-        return ((int) NativeCommon.invokeNative(Native.whiteout_casc_CascStorageWritable_save, handle)) != 0;
+    private boolean save__raw() {
+        return ((int) NativeCommon.invokeNative(Native.whiteout_casc_CascStorageWritable_save, live())) != 0;
     }
 
     /**
-     * @overload Persist to a specific output path.
+     * {@code StorageWritable::save}; throws
+     * {@link whiteout.common.WhiteoutException} when it fails.
+     */
+    public void save(String path) {
+        var __result = save__raw(path);
+        if (!__result) throw whiteout.common.WhiteoutException.failure(whiteout.common.WhiteoutException.Kind.WRITE, "CascStorageWritable.save", null, null);
+    }
+
+    /**
      *
      * @param path String input.
      * @return boolean result.
      */
-    public boolean save(String path) {
+    private boolean save__raw(String path) {
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment path_seg = path == null
                 ? MemorySegment.NULL
                 : arena.allocateFrom(path, StandardCharsets.UTF_8);
-            return ((int) NativeCommon.invokeNative(Native.whiteout_casc_CascStorageWritable_save_path, handle, path_seg)) != 0;
+            return ((int) NativeCommon.invokeNative(Native.whiteout_casc_CascStorageWritable_save_path, live(), path_seg)) != 0;
         }
+    }
+
+    /** As {@link #save}, with a {@link java.nio.file.Path}. */
+    public void save(java.nio.file.Path path) {
+        save(path.toString());
     }
 
     @Override public String toString() {

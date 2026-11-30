@@ -5,26 +5,54 @@ package whiteout.m3;
 /**
  * Layer blend operation (MAT_.layerBlendMode, emissiveBlendMode)
  */
-public enum LayerBlendOp {
+public final class LayerBlendOp {
     /** Multiply: base * layer */
-    Mod(0),
+    public static final LayerBlendOp Mod = new LayerBlendOp(0);
     /** Double multiply: base * layer * 2 */
-    Mod2x(1),
+    public static final LayerBlendOp Mod2x = new LayerBlendOp(1);
     /** Add: base + layer */
-    Add(2),
+    public static final LayerBlendOp Add = new LayerBlendOp(2);
     /** Linear interpolate by layer alpha */
-    Lerp(3),
+    public static final LayerBlendOp Lerp = new LayerBlendOp(3);
     /** Team color emissive add */
-    TeamColorEmissiveAdd(4),
+    public static final LayerBlendOp TeamColorEmissiveAdd = new LayerBlendOp(4);
     /** Team color diffuse add */
-    TeamColorDiffuseAdd(5),
+    public static final LayerBlendOp TeamColorDiffuseAdd = new LayerBlendOp(5);
     /** Add ignoring alpha channel */
-    AddNoAlpha(6);
+    public static final LayerBlendOp AddNoAlpha = new LayerBlendOp(6);
 
+    private static final LayerBlendOp[] NAMED = { Mod, Mod2x, Add, Lerp, TeamColorEmissiveAdd, TeamColorDiffuseAdd, AddNoAlpha };
+    private static final String[] NAMES = { "Mod", "Mod2x", "Add", "Lerp", "TeamColorEmissiveAdd", "TeamColorDiffuseAdd", "AddNoAlpha" };
+
+    /** The value as C++ stores it. An open enum keeps any value. */
     public final int value;
-    LayerBlendOp(int v) { this.value = v; }
+
+    private LayerBlendOp(int v) { this.value = v; }
+
+    /** The named constant for {@code v}, or a value of its own when no constant names it. */
     public static LayerBlendOp fromInt(int v) {
-        for (var e : values()) if (e.value == v) return e;
-        throw new IllegalArgumentException("unknown LayerBlendOp: " + v);
+        for (LayerBlendOp c : NAMED) if (c.value == v) return c;
+        return new LayerBlendOp(v);
+    }
+
+    /** The named constants. */
+    public static java.util.List<LayerBlendOp> values() { return java.util.List.of(NAMED); }
+
+    /** The constant's name, or null for a value no constant names. */
+    public String name() {
+        for (int i = 0; i < NAMED.length; ++i) if (NAMED[i].value == value) return NAMES[i];
+        return null;
+    }
+
+    @Override
+    public boolean equals(Object o) { return o instanceof LayerBlendOp other && other.value == value; }
+
+    @Override
+    public int hashCode() { return Integer.hashCode(value); }
+
+    @Override
+    public String toString() {
+        String n = name();
+        return n != null ? n : "LayerBlendOp(" + value + ")";
     }
 }

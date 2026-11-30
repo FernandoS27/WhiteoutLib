@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: BSD-3-Clause
-"""Buffer-protocol / numpy zero-copy tests.
+"""NumPy fields of data classes.
 
-Verifies that primitive vectors and math-struct vectors (Vector2f,
-Vector3f, Vector4f, Quaternion, ColorBGRA) expose `__buffer__` so
-`np.asarray(vec)` returns a zero-copy ndarray that shares memory with
-the underlying C++ std::vector.
+A data class is a Python value (`bindings/python/py_wire.h`): a vector of
+numbers, enums, float types, math values or number arrays is a NumPy array
+the value owns, (N,) or (N, k); a vector of bytes is `bytes`. Changing the
+array changes the value, and the next call into the library takes it.
 
 Pre-requisite: build the extension with `scripts\\build-python.ps1`.
 """
@@ -21,138 +21,99 @@ import pytest
 import whiteout as w
 
 
-def _v3(x: float, y: float, z: float) -> 'w.Vector3f':
-    v = w.Vector3f()
-    v.x, v.y, v.z = x, y, z
-    return v
+# ── Scalar vectors ────────────────────────────────────────────────────────
 
-
-def _v4(x: float, y: float, z: float, ww: float) -> 'w.Vector4f':
-    v = w.Vector4f()
-    v.x, v.y, v.z, v.w = x, y, z, ww
-    return v
-
-
-def _quat(x: float, y: float, z: float, ww: float) -> 'w.Quaternion':
-    q = w.Quaternion()
-    q.x, q.y, q.z, q.w = x, y, z, ww
-    return q
-
-
-# ── Primitive vectors ─────────────────────────────────────────────────────
-
-def test_vector_u8_numpy_view():
+def test_byte_vector_is_bytes():
     geo = w.mdx.Geoset()
-    geo.vertex_groups.append(7)
-    geo.vertex_groups.append(11)
-    geo.vertex_groups.append(255)
+    assert geo.vertex_groups == b''
+    geo.vertex_groups = bytes([7, 11, 255])
+    assert w._echo(geo).vertex_groups == b'\x07\x0b\xff'
+    # Any buffer of bytes, or a list of ints, is accepted.
+    geo.vertex_groups = bytearray([1, 2])
+    assert w._echo(geo).vertex_groups == b'\x01\x02'
+    geo.vertex_groups = np.array([3, 4], dtype=np.uint8)
+    assert w._echo(geo).vertex_groups == b'\x03\x04'
+    geo.vertex_groups = [5, 6]
+    assert w._echo(geo).vertex_groups == b'\x05\x06'
 
-    arr = np.asarray(geo.vertex_groups)
-    assert arr.dtype == np.uint8
-    assert arr.shape == (3,)
-    np.testing.assert_array_equal(arr, [7, 11, 255])
 
-
-def test_vector_u32_numpy_view():
+def test_u32_vector_dtype():
     geo = w.mdx.Geoset()
-    geo.face_type_groups.append(4)   # 4 = triangle list
-    geo.face_type_groups.append(4)
-
-    arr = np.asarray(geo.face_type_groups)
-    assert arr.dtype in (np.uint32, np.uintc)
-    assert arr.shape == (2,)
-    np.testing.assert_array_equal(arr, [4, 4])
+    geo.face_type_groups = [4, 4]
+    back = w._echo(geo).face_type_groups
+    assert back.dtype == np.uint32
+    assert back.shape == (2,)
+    np.testing.assert_array_equal(back, [4, 4])
 
 
-def test_vector_f32_writable_zero_copy():
-    """Mutating the numpy view writes through to the C++ vector."""
+def test_array_changed_in_place_reaches_cpp():
     tr = w.mdx.TrackF32()
-    tr.keys.append(1.0)
-    tr.keys.append(2.0)
-    tr.keys.append(3.0)
-
-    arr = np.asarray(tr.keys)
-    assert arr.dtype == np.float32
-    assert arr.flags.writeable
-    arr[1] = 99.0   # mutate the view
-
-    # The mutation must be visible through standard Python indexing.
-    assert tr.keys[1] == 99.0
+    tr.keys = np.array([1.0, 2.0, 3.0], dtype=np.float32)
+    tr.keys[1] = 99.0   # the value owns the array
+    assert w._echo(tr).keys[1] == 99.0
 
 
-# ── Math-struct vectors (Vector3f / Vector4f / Quaternion) ────────────────
+def test_arrays_are_copies():
+    tr = w.mdx.TrackF32(keys=np.array([1.0], dtype=np.float32))
+    back = w._echo(tr)
+    back.keys[0] = 5.0
+    assert tr.keys[0] == 1.0
 
-def test_vector_vector3f_shape_and_dtype():
-    model = w.mdx.Model()
-    model.pivot_points.append(_v3(1, 2, 3))
-    model.pivot_points.append(_v3(4, 5, 6))
-    model.pivot_points.append(_v3(7, 8, 9))
 
-    arr = np.asarray(model.pivot_points)
+def test_other_dtypes_convert():
+    tr = w.mdx.TrackF32(keys=np.array([0.5, 1.5], dtype=np.float64))
+    back = w._echo(tr).keys
+    assert back.dtype == np.float32
+    np.testing.assert_array_equal(back, [0.5, 1.5])
+
+
+# ── Math-struct vectors ───────────────────────────────────────────────────
+
+def test_vector3f_vector_shape_and_dtype():
+    model = w.mdx.Model(pivot_points=[[1, 2, 3], [4, 5, 6], [7, 8, 9]])
+    arr = w._echo(model).pivot_points
     assert arr.dtype == np.float32
     assert arr.shape == (3, 3)
     np.testing.assert_array_equal(arr, [[1, 2, 3], [4, 5, 6], [7, 8, 9]])
 
 
-def test_vector_vector3f_zero_copy_writeback():
+def test_a_list_of_math_values_is_accepted():
+    model = w.mdx.Model(pivot_points=[w.Vector3f(x=1, y=2, z=3), w.Vector3f(x=4, y=5, z=6)])
+    np.testing.assert_array_equal(w._echo(model).pivot_points, [[1, 2, 3], [4, 5, 6]])
+
+
+def test_vector4f_and_quaternion_shapes():
+    geo = w.mdx.Geoset(tangents=np.array([[1, 0, 0, 1], [0, 1, 0, -1]], dtype=np.float32))
+    assert w._echo(geo).tangents.shape == (2, 4)
+    tr = w.mdx.TrackQuaternion(keys=[[0, 0, 0, 1], [1, 0, 0, 0]])
+    keys = w._echo(tr).keys
+    assert keys.shape == (2, 4)
+    np.testing.assert_array_almost_equal(keys[0], [0, 0, 0, 1])
+
+
+def test_growing_an_array_is_an_assignment():
     model = w.mdx.Model()
-    model.pivot_points.append(_v3(0, 0, 0))
-
-    arr = np.asarray(model.pivot_points)
-    arr[0] = [10, 20, 30]
-
-    p = model.pivot_points[0]
-    assert p.x == 10 and p.y == 20 and p.z == 30
+    model.pivot_points = np.vstack([model.pivot_points, [[1, 2, 3]]])
+    model.pivot_points = np.vstack([model.pivot_points, [[4, 5, 6]]])
+    np.testing.assert_array_equal(w._echo(model).pivot_points, [[1, 2, 3], [4, 5, 6]])
 
 
-def test_vector_vector4f_shape():
-    geo = w.mdx.Geoset()
-    geo.tangents.append(_v4(1, 0, 0, 1))
-    geo.tangents.append(_v4(0, 1, 0, -1))
+# ── Errors name the field ─────────────────────────────────────────────────
 
-    arr = np.asarray(geo.tangents)
-    assert arr.dtype == np.float32
-    assert arr.shape == (2, 4)
+def test_wrong_shape_names_the_field():
+    model = w.mdx.Model(pivot_points=np.zeros((2, 4), dtype=np.float32))
+    with pytest.raises(ValueError, match=r'Model\.pivot_points: expected an array of shape'):
+        w._echo(model)
 
 
-def test_vector_quaternion_shape():
-    tr = w.mdx.TrackQuaternion()
-    tr.keys.append(_quat(0, 0, 0, 1))
-    tr.keys.append(_quat(1, 0, 0, 0))
-
-    arr = np.asarray(tr.keys)
-    assert arr.dtype == np.float32
-    assert arr.shape == (2, 4)
-    np.testing.assert_array_almost_equal(arr[0], [0, 0, 0, 1])
+def test_wrong_type_names_the_path():
+    model = w.mdx.Model(bones=[w.mdx.Bone(), w.mdx.Bone()])
+    model.bones[1].node.name = 5
+    with pytest.raises(TypeError, match=r'Model\.bones\[1\]\.node\.name: expected str, got int'):
+        w._echo(model)
 
 
-# ── Bulk import: numpy -> C++ vector (round-trip) ─────────────────────────
-
-def test_bulk_numpy_to_vector():
-    """Common pattern: build a numpy array, copy into the C++ vector."""
-    coords = np.array([[1, 2, 3], [4, 5, 6], [7, 8, 9]], dtype=np.float32)
-
-    model = w.mdx.Model()
-    for row in coords:
-        model.pivot_points.append(_v3(float(row[0]), float(row[1]), float(row[2])))
-
-    out = np.asarray(model.pivot_points)
-    np.testing.assert_array_equal(out, coords)
-
-
-# ── Caveat: vector resize invalidates the view ────────────────────────────
-
-def test_resize_invalidates_view():
-    """Once you grab a numpy view, growing the vector reallocates the
-    underlying buffer and the view points at freed memory. This is the
-    standard numpy aliasing gotcha; the test documents the expected user
-    contract: re-acquire the view after any push_back."""
-    tr = w.mdx.TrackF32()
-    tr.keys.append(1.0)
-    arr = np.asarray(tr.keys)
-    assert len(arr) == 1
-
-    # Old view is now stale — but a fresh np.asarray() is fine.
-    tr.keys.append(2.0)
-    arr2 = np.asarray(tr.keys)
-    assert len(arr2) == 2
+def test_out_of_range_integer():
+    geo = w.mdx.Geoset(material_id=-1)
+    with pytest.raises(OverflowError, match=r'Geoset\.material_id'):
+        w._echo(geo)

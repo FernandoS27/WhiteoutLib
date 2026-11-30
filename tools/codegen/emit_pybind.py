@@ -36,6 +36,7 @@ from .ir import (
 )
 from .parser import _short_name, _is_span_const_u8
 from .emit_embind import _WHITEOUT_PRIMITIVES, _qualify_primitives
+from . import support, surface
 
 
 def _is_span_const_u8_type(t):
@@ -47,24 +48,19 @@ def _is_span_const_u8_type(t):
 # Fields and methods become snake_case; enum members and module-level
 # constants become UPPER_SNAKE_CASE (PEP 8). Class names stay PascalCase.
 
-_CAMEL_BOUNDARY_1 = re.compile(r'(.)([A-Z][a-z]+)')   # fooBar -> foo_Bar
-_CAMEL_BOUNDARY_2 = re.compile(r'([a-z0-9])([A-Z])')  # ABCdef -> AB_Cdef
-
-
 def to_snake_case(name: str) -> str:
-    """`fooBar` / `FooBar` / `_foo_Bar` -> `foo_bar`. Idempotent on
-    already-snake names. Acronyms collapse: `parseBLP` -> `parse_blp`."""
-    if not name:
-        return name
-    s = _CAMEL_BOUNDARY_1.sub(r'\1_\2', name)
-    s = _CAMEL_BOUNDARY_2.sub(r'\1_\2', s)
-    return s.lower().replace('__', '_').strip('_')
+    """`fooBar` / `FooBar` / `_foo_Bar` -> `foo_bar`, words as `naming.py`
+    splits them for every language: `create2D` -> `create_2d`,
+    `parseBLP` -> `parse_blp`. Idempotent on snake names."""
+    from .naming import snake
+    return snake(name) if name else name
 
 
 def to_upper_snake(name: str) -> str:
-    """`NoParent` -> `NO_PARENT`. `WrapWidth` -> `WRAP_WIDTH`. Already-
-    upper-snake names pass through."""
-    return to_snake_case(name).upper()
+    """`NoParent` -> `NO_PARENT`; `R16F` stays `R16F`, `PKWare` is
+    `PKWARE` (`naming.py`)."""
+    from .naming import upper_snake
+    return upper_snake(name)
 
 
 def py_identifier(name: str) -> str:
@@ -95,6 +91,8 @@ def _qualified(short: str, ns: str) -> str:
 
 def _cpp_type(t: TypeRef, ns: str) -> str:
     if t.kind == TypeKind.PRIMITIVE:
+        if t.wrapper:
+            return t.wrapper   # crosses as a float: scalar_casters.h
         short = _short_name(t.cpp_text)
         if short in _WHITEOUT_PRIMITIVES:
             return f'whiteout::{short}'
@@ -156,6 +154,9 @@ INCLUDES_AND_OPAQUE_TAIL = '''
 #include <pybind11/stl_bind.h>
 #include <pybind11/operators.h>
 #include <pybind11/numpy.h>
+#include <pybind11/native_enum.h>
+
+#include "scalar_casters.h"
 
 namespace py = pybind11;
 
@@ -272,9 +273,11 @@ def _param_default(p, ns: str) -> str:
 
 
 def _cpp_string_lit(s: str) -> str:
-    """Render `s` as a C++ raw string literal, suitable as a docstring arg."""
+    """Render doc text `s` as a Python docstring in a C++ raw string literal."""
     if not s:
         return '""'
+    from .docs import render
+    s = '\n'.join(render(s, 'python'))
     # R"doc(...)doc" can carry any byte except the literal sequence )doc"
     # (which our extracted comments will never contain).
     return f'R"doc({s})doc"'
@@ -290,6 +293,21 @@ def _py_enum_value_name(name: str) -> str:
 def _emit_enum(out: StringIO, e: BindEnum, ns: str, prefix: str):
     py_name = _py_name(e.js_name, prefix)
     use_ns = e.cpp_namespace or ns
+    if e.is_flags:
+        # A real `enum.IntFlag`: members combine with `|`, and bits no
+        # member names survive (IntFlag keeps them).
+        doc = f', {_cpp_string_lit(e.doc)}' if e.doc else ''
+        out.write(f'    py::native_enum<{_qualified(e.cpp_qualifier, use_ns)}>'
+                  f'(m, "{py_name}", "enum.IntFlag"{doc})\n')
+        seen = set()
+        for v in e.values:
+            py = _py_enum_value_name(v.js_name)
+            if py in seen:
+                continue
+            seen.add(py)
+            out.write(f'        .value("{py}", {_qualified(v.cpp_qualifier, use_ns)})\n')
+        out.write('        .finalize();\n\n')
+        return
     if e.doc:
         out.write(f'    py::enum_<{_qualified(e.cpp_qualifier, use_ns)}>'
                   f'(m, "{py_name}", {_cpp_string_lit(e.doc)})\n')
@@ -331,38 +349,65 @@ def _is_interface_pointer(p) -> bool:
 
 
 def _factory_keep_alive(c: BindClass, m) -> list[str]:
-    """A static factory that takes an `interfaces::*` pointer hands back an
-    object which keeps the pointer, so the result keeps its Python owner."""
-    if not m.is_static:
+    """`@bind retains=<param>`: the object the call hands back (a static
+    factory) or the receiver (a method) keeps that argument alive."""
+    if not m.retains:
         return []
-    ret = m.return_type
-    if ret.kind == TypeKind.OPTIONAL and ret.element is not None:
-        ret = ret.element
-    if _short_name(ret.cpp_text) != _short_name(c.cpp_qualifier):
-        return []
-    # Index 0 is the result, 1 the first argument.
-    return [f'py::keep_alive<0, {i + 1}>()'
-            for i, p in enumerate(m.params) if _is_interface_pointer(p)]
+    names = [p.name for p in m.params]
+    if m.retains not in names:
+        return []   # an overload without that parameter
+    i = names.index(m.retains)
+    # keep_alive<Nurse, Patient>: 0 is the result, 1 `self` (or the first
+    # argument of a static), then the arguments.
+    if m.is_static:
+        return [f'py::keep_alive<0, {i + 1}>()']
+    return [f'py::keep_alive<1, {i + 2}>()']
 
 
 def _ctor_keep_alive(ctor) -> list[str]:
-    """A constructor given a mutable reference or an interface pointer keeps
-    it (`MpqFileSystem(Storage&)`)."""
-    kept = []
-    for i, p in enumerate(ctor.params):
-        raw = (p.cpp_raw or '').strip()
-        mutable_ref = (raw.endswith('&') and not raw.endswith('&&')
-                       and not raw.startswith('const ')
-                       and p.type.kind in (TypeKind.NESTED, TypeKind.UNKNOWN))
-        if mutable_ref or _is_interface_pointer(p):
-            # Index 1 is the object being built, 2 the first argument.
-            kept.append(f'py::keep_alive<1, {i + 2}>()')
-    return kept
+    """`@bind retains=<param>` on a constructor: the object being built keeps
+    that argument (`MpqFileSystem(Storage&)`)."""
+    if not ctor.retains:
+        return []
+    i = [p.name for p in ctor.params].index(ctor.retains)
+    # Index 1 is the object being built, 2 the first argument.
+    return [f'py::keep_alive<1, {i + 2}>()']
+
+
+_SPAN_RETURN_RE = re.compile(r'^\s*(?:const\s+)?std::span<\s*(?:const\s+)?(.+?)\s*>\s*&?\s*$')
+_ARITHMETIC = {
+    'u16', 'u32', 'u64', 'i8', 'i16', 'i32', 'i64', 'f32', 'f64',
+    'signed char', 'short', 'unsigned short', 'int', 'unsigned int', 'long',
+    'unsigned long', 'long long', 'unsigned long long', 'float', 'double',
+}
+
+
+def _return_conversion(m, module: BindModule) -> str | None:
+    """How a method's return reaches Python: '' when pybind11 converts it
+    itself; 'bytes', 'array' or 'list' for a `std::span`, which pybind11
+    cannot convert and the wrapper copies out; None when nothing converts it.
+    A span is copied because it points into an object Python may free."""
+    ret = m.return_type
+    span = _SPAN_RETURN_RE.match(ret.cpp_text)
+    if span:
+        elem = span.group(1)
+        short = _short_name(elem)
+        if short in ('u8', 'unsigned char', 'uint8_t'):
+            return 'bytes'
+        if short in _ARITHMETIC:
+            return 'array'
+        if any(f'{c.cpp_namespace}::{c.cpp_qualifier}' == elem for c in module.classes):
+            return 'list'
+        return None
+    if ret.kind == TypeKind.UNKNOWN and ret.cpp_text != 'void':
+        return None
+    return ''
 
 
 def _emit_method(out: StringIO, m, cls_qual: str, ns: str,
                  policies: list[str] | None = None,
-                 release_gil: bool = False):
+                 release_gil: bool = False,
+                 span_ret: str = ''):
     """Emit one pybind11 .def(...) line for a class method.
 
     Handles four orthogonal cases for the return value:
@@ -384,7 +429,8 @@ def _emit_method(out: StringIO, m, cls_qual: str, ns: str,
     # A `call_guard` covers the whole callable, so it suits only a direct
     # binding. A wrapper lambda builds Python objects, and releases the
     # interpreter around the C++ call alone.
-    wraps = bool(m.bytes_in or m.bytes_out or m.needs_wrapper)
+    wraps = bool(m.bytes_in or m.bytes_out or m.needs_wrapper or span_ret
+                 or m.error_param >= 0)
     if release and not wraps:
         extras.append('py::call_guard<py::gil_scoped_release>()')
     doc_arg = ''.join(f', {e}' for e in extras) + doc_arg
@@ -393,7 +439,7 @@ def _emit_method(out: StringIO, m, cls_qual: str, ns: str,
     # natively (auto-converts to T|None), and primitives/strings round-trip
     # without help. Overloaded methods need py::overload_cast to pin which
     # overload we're binding.
-    if not (m.bytes_in or m.bytes_out or m.needs_wrapper):
+    if not wraps:
         target = f'&{cls_qual}::{m.cpp_name}'
         if m.is_overloaded:
             # pybind11 overload_cast: the param types go in the template
@@ -446,12 +492,12 @@ def _emit_method(out: StringIO, m, cls_qual: str, ns: str,
                 # AND fails for abstract bases (`WorkerPool* pool = nullptr`
                 # would try to default-construct the abstract type).
                 if '*' in raw:
-                    arg_clauses.append(f'py::arg("{p.name}") = nullptr')
+                    arg_clauses.append(f'py::arg("{py_identifier(p.name)}") = nullptr')
                 else:
                     arg_clauses.append(
-                        f'py::arg("{p.name}") = {_param_default(p, ns)}')
+                        f'py::arg("{py_identifier(p.name)}") = {_param_default(p, ns)}')
             else:
-                arg_clauses.append(f'py::arg("{p.name}")')
+                arg_clauses.append(f'py::arg("{py_identifier(p.name)}")')
         args_tail = ', ' + ', '.join(arg_clauses) if arg_clauses else ''
         out.write(f'        .{binder}("{py_name}", {target}{args_tail}{doc_arg})\n')
         return
@@ -522,14 +568,39 @@ def _emit_method(out: StringIO, m, cls_qual: str, ns: str,
     qualified_call = (
         f'{cls_qual}::{m.cpp_name}' if m.is_static else f'self.{m.cpp_name}'
     )
-    args = ', '.join(p.name for p in m.params)
-    call = f'{qualified_call}({args})'
+    names = [p.name for p in m.params]
+    if m.error_param >= 0:
+        # The overload that also says why (surface.reasons: 'error_param').
+        names.insert(m.error_param, '&__error')
+    call = f'{qualified_call}({", ".join(names)})'
     if release:
         keeps = ret.cpp_text != 'void' and not m.return_is_reference
         call = ('[&] { py::gil_scoped_release nogil; '
                 f'{"return " if keeps else ""}{call}; }}()')
 
-    if m.bytes_out and is_optional:
+    if m.error_param >= 0:
+        if span_ret or m.bytes_out:
+            raise support.Unsupported(f'{m.location}: an error overload returning bytes')
+        out.write('                std::string __error;\n')
+        out.write(f'                auto __r = {call};\n')
+        out.write('                wl_py::set_reason(__r ? std::string() : std::move(__error));\n')
+        out.write('                return __r;\n')
+    elif span_ret == 'bytes':
+        out.write(f'                auto __r = {call};\n')
+        out.write('                return py::bytes(\n')
+        out.write('                    reinterpret_cast<const char*>(__r.data()), __r.size());\n')
+    elif span_ret == 'array':
+        # Copied: a count and a pointer with no base handle make a new array.
+        out.write(f'                auto __r = {call};\n')
+        out.write('                using __T = std::remove_cv_t<typename decltype(__r)::element_type>;\n')
+        out.write('                return py::array_t<__T>(static_cast<py::ssize_t>(__r.size()), __r.data());\n')
+    elif span_ret == 'list':
+        out.write(f'                auto __r = {call};\n')
+        out.write('                py::list __l;\n')
+        out.write('                for (const auto& __e : __r)\n')
+        out.write('                    __l.append(py::cast(__e, py::return_value_policy::copy));\n')
+        out.write('                return __l;\n')
+    elif m.bytes_out and is_optional:
         # std::optional<std::vector<u8>> → py::bytes or py::none
         out.write(f'                auto __r = {call};\n')
         out.write('                if (!__r) return py::object(py::none());\n')
@@ -565,12 +636,12 @@ def _emit_method(out: StringIO, m, cls_qual: str, ns: str,
             raw = p.cpp_raw or ''
             # Pointer defaults → nullptr (see fast-path arm above).
             if '*' in raw:
-                arg_clauses.append(f'py::arg("{p.name}") = nullptr')
+                arg_clauses.append(f'py::arg("{py_identifier(p.name)}") = nullptr')
             else:
                 arg_clauses.append(
-                    f'py::arg("{p.name}") = {_param_default(p, ns)}')
+                    f'py::arg("{py_identifier(p.name)}") = {_param_default(p, ns)}')
         else:
-            arg_clauses.append(f'py::arg("{p.name}")')
+            arg_clauses.append(f'py::arg("{py_identifier(p.name)}")')
     if arg_clauses:
         out.write(f'            }}, {", ".join(arg_clauses)}{doc_arg})\n')
     else:
@@ -587,9 +658,68 @@ def _is_pod_value_object(c: BindClass) -> bool:
                for f in c.fields)
 
 
-def _emit_class(out: StringIO, c: BindClass, ns: str, prefix: str):
+_MATRIX44F = r'''    py::class_<whiteout::Matrix44f>(m, "Matrix44f", py::buffer_protocol(), {doc})
+        .def(py::init<>())
+        .def(py::init([](const py::sequence& rows) {{
+            whiteout::Matrix44f out{{}};
+            if (py::len(rows) != 4) throw py::value_error("Matrix44f takes 4 rows of 4 numbers");
+            for (size_t r = 0; r < 4; ++r) {{
+                auto row = rows[r].cast<py::sequence>();
+                if (py::len(row) != 4) throw py::value_error("Matrix44f takes 4 rows of 4 numbers");
+                for (size_t c = 0; c < 4; ++c) out.data[r][c] = row[c].cast<float>();
+            }}
+            return out;
+        }}), py::arg("rows"))
+        .def_static("identity", &whiteout::Matrix44f::identity)
+        .def("__getitem__", [](const whiteout::Matrix44f& self, std::pair<size_t, size_t> rc) {{
+            if (rc.first >= 4 || rc.second >= 4) throw py::index_error();
+            return self.data[rc.first][rc.second];
+        }}, py::arg("index"))
+        .def("__setitem__", [](whiteout::Matrix44f& self, std::pair<size_t, size_t> rc, float v) {{
+            if (rc.first >= 4 || rc.second >= 4) throw py::index_error();
+            self.data[rc.first][rc.second] = v;
+        }}, py::arg("index"), py::arg("value"))
+        .def("to_list", [](const whiteout::Matrix44f& self) {{
+            py::list rows;
+            for (const auto& row : self.data) {{
+                py::list r;
+                for (float v : row) r.append(v);
+                rows.append(r);
+            }}
+            return rows;
+        }})
+        .def("__eq__", [](const whiteout::Matrix44f& a, const whiteout::Matrix44f& b) {{ return a.data == b.data; }}, py::is_operator())
+        .def("__copy__", [](const whiteout::Matrix44f& self) {{ return self; }})
+        .def("__deepcopy__", [](const whiteout::Matrix44f& self, const py::dict&) {{ return self; }}, py::arg("memo"))
+        .def("__repr__", [](const whiteout::Matrix44f& self) {{
+            std::ostringstream oss;
+            oss << "Matrix44f([";
+            for (size_t r = 0; r < 4; ++r) {{
+                oss << (r ? ", [" : "[");
+                for (size_t c = 0; c < 4; ++c) oss << (c ? ", " : "") << self.data[r][c];
+                oss << "]";
+            }}
+            oss << "])";
+            return oss.str();
+        }})
+        .def_buffer([](whiteout::Matrix44f& self) {{
+            return py::buffer_info(&self.data[0][0], sizeof(float), py::format_descriptor<float>::format(),
+                                   2, {{4, 4}}, {{sizeof(float) * 4, sizeof(float)}});
+        }})
+    ;
+
+'''
+
+
+def _emit_class(out: StringIO, c: BindClass, ns: str, prefix: str, module: BindModule):
     short = c.cpp_qualifier
     use_ns = c.cpp_namespace or ns
+    if short == 'Matrix44f':
+        # Its floats live in a base-class array the IR does not see, so the
+        # class is written whole: 4x4 indexing, rows, and the buffer protocol
+        # (`numpy.asarray(m)` is a 4x4 float32 view).
+        out.write(_MATRIX44F.format(doc=_cpp_string_lit(c.doc or 'A 4x4 float matrix, row-major.')))
+        return
     if short in ('Vector2f', 'Vector3f', 'Vector4f', 'Quaternion'):
         cpp_qual = f'whiteout::{short}'
     else:
@@ -667,6 +797,14 @@ def _emit_class(out: StringIO, c: BindClass, ns: str, prefix: str):
                           f'<< self.{f.cpp_name} << {sep};\n')
         out.write(f'            return oss.str();\n')
         out.write(f'        }})\n')
+        # Values: equal by field, and copied whole (a data class holding one
+        # compares and deep-copies through these).
+        same = ' && '.join(f'a.{f.cpp_name} == b.{f.cpp_name}' for f in c.fields)
+        out.write(f'        .def("__eq__", [](const {cpp_qual}& a, const {cpp_qual}& b) '
+                  f'{{ return {same}; }}, py::is_operator())\n')
+        out.write(f'        .def("__copy__", [](const {cpp_qual}& self) {{ return self; }})\n')
+        out.write(f'        .def("__deepcopy__", [](const {cpp_qual}& self, const py::dict&) '
+                  f'{{ return self; }}, py::arg("memo"))\n')
 
     for ctor in c.constructors:
         sig = ', '.join(_ctor_param_type(p, ns) for p in ctor.params)
@@ -687,6 +825,11 @@ def _emit_class(out: StringIO, c: BindClass, ns: str, prefix: str):
             array_helpers.append(f)
             continue
         py_field = py_identifier(f.name)
+        if f.accessors:
+            getter, setter = f.accessors
+            out.write(f'        .def_property("{py_field}", &{cpp_qual}::{getter}, '
+                      f'&{cpp_qual}::{setter}, {_cpp_string_lit(f.doc)})\n')
+            continue
         if f.doc:
             out.write(f'        .def_readwrite("{py_field}", '
                       f'&{cpp_qual}::{f.cpp_name}, '
@@ -724,9 +867,50 @@ def _emit_class(out: StringIO, c: BindClass, ns: str, prefix: str):
 
     # Methods.
     for m in _buffer_overloads_first(c.methods):
-        _emit_method(out, m, cpp_qual, ns, _factory_keep_alive(c, m), c.release_gil)
+        conv = _return_conversion(m, module)
+        if conv is None:
+            support.skip(module, 'pybind11', 'method', f'{c.cpp_qualifier}.{m.name}',
+                         f'its return type {m.return_type.cpp_text} has no Python conversion')
+            continue
+        _emit_method(out, m, cpp_qual, ns, _factory_keep_alive(c, m), c.release_gil, conv)
 
-    out.write('    ;\n\n')
+    if surface.closes(c):
+        # `with Storage.open(path) as s:` closes it on the way out. `self` as
+        # the Python object, so a subclass gets back itself, not its base.
+        out.write('        .def("__enter__", [](py::object self) { return self; })\n')
+        out.write(f'        .def("__exit__", []({cpp_qual}& self, const py::args&) {{ self.close(); }})\n')
+    out.write('    ;\n')
+    _emit_surface(out, c, py_name, module)
+    out.write('\n')
+
+
+def _emit_surface(out: StringIO, c: BindClass, py_name: str, module: BindModule):
+    """`Class.__whiteout__`: what the package layer (whiteout/__init__.py)
+    wraps, one row per Python name: (name, failure kinds, reason sources,
+    error family, takes a path). Kinds and sources are space-separated."""
+    groups: dict[str, list] = {}
+    for m in c.methods:
+        if _return_conversion(m, module) is not None:
+            groups.setdefault(py_method_name(m), []).append(m)
+    rows = []
+    for name, ms in groups.items():
+        kinds = sorted({m.fails for m in ms if m.fails})
+        path = any(surface.is_path(p) for m in ms for p in m.params)
+        if not kinds and not path:
+            continue
+        surface.check_failure_overloads(c, name, ms)
+        reasons: list[str] = []
+        for m in ms:
+            if m.fails:
+                reasons += [r for r in surface.reasons(c, m) if r not in reasons]
+        families = {surface.error_kind(m) for m in ms if m.fails}
+        family = families.pop() if len(families) == 1 else ''
+        rows.append(f'py::make_tuple("{name}", "{" ".join(kinds)}", "{" ".join(reasons)}", '
+                    f'"{family}", {"true" if path else "false"})')
+    if rows:
+        body = ',\n        '.join(rows)
+        out.write(f'    m.attr("{py_name}").attr("__whiteout__") = py::make_tuple(\n'
+                  f'        {body});\n')
 
 
 def _vector_py_name(v: TypeRef, prefix: str) -> str:
@@ -783,19 +967,87 @@ def _partition(costs: list[float], parts: int) -> list[int]:
     return starts[::-1]
 
 
-def emit(module: BindModule) -> str:
-    return emit_parts(module)[0][0]
+def emit(module: BindModule, by_value: bool = False) -> str:
+    return emit_parts(module, 1, by_value)[0][0]
 
 
-def emit_parts(module: BindModule, parts: int = 1) -> list[tuple[str, float]]:
+def _holds_data(t: TypeRef | None, data) -> bool:
+    """Whether a value of `t` holds a data class (converted by py_wire.h, so
+    neither opaque nor bound as a container)."""
+    if t is None or data is None:
+        return False
+    if t.kind in (TypeKind.NESTED, TypeKind.UNKNOWN):
+        from .emit_c import _resolve_handle_short
+        return _resolve_handle_short(t.cpp_text, data.module) in data.by_handle
+    return _holds_data(t.element, data)
+
+
+def _param_type(p, ns: str) -> str:
+    """A parameter's C++ type, fully qualified, with the const/reference/
+    pointer decoration of its spelling."""
+    raw = p.cpp_raw or ''
+    base = _cpp_type(p.type, ns)
+    if '*' in raw:
+        base += '*'
+    elif '&' in raw:
+        base += '&'
+    if raw.lstrip().startswith('const '):
+        base = 'const ' + base
+    return base
+
+
+def _emit_data_methods(out: StringIO, c: BindClass, cpp_qual: str, ns: str,
+                       py_name: str, module: BindModule):
+    """A data class's methods on its Python class (py_wire.h `methods`).
+    Each call reads the value into C++; one that changes it writes it back."""
+    out.write(f'    wl_py::methods{{m.attr("{py_name}")}}\n')
+    for m in c.methods:
+        if m.fails:
+            raise support.Unsupported(f'{c.cpp_qualifier}.{m.name}: a failing method of a '
+                                      f'data class (the package layer wraps services only)')
+        if m.is_static or any(p.span_scalar is not None for p in m.params):
+            support.skip(module, 'pybind11', 'method', f'{c.cpp_qualifier}.{m.name}',
+                         'a static or span-taking method of a data class')
+            continue
+        params = ''.join(f', {_param_type(p, ns)} {p.name}' for p in m.params)
+        call = f'self.{m.cpp_name}({", ".join(p.name for p in m.params)})'
+        keeps = m.return_type.cpp_text != 'void' and not m.return_is_reference
+        if m.is_const:
+            head = f'const {cpp_qual}& self{params}'
+            body = f'return wl_py::to_py({call});' if keeps else f'{call};'
+        else:
+            head = f'py::handle __self{params}'
+            body = (f'auto self = wl_py::load<{cpp_qual}>(__self); '
+                    + (f'auto __r = {call}; ' if keeps else f'{call}; ')
+                    + 'wl_py::store(__self, self);'
+                    + (' return wl_py::to_py(__r);' if keeps else ''))
+        args = ''.join(
+            f', py::arg("{py_identifier(p.name)}")'
+            + (f' = {_param_default(p, ns)}' if p.has_default else '')
+            for p in m.params)
+        doc = f', {_cpp_string_lit(m.doc)}' if m.doc else ''
+        out.write(f'        .def("{py_method_name(m)}", []({head}) {{ {body} }}{args}{doc})\n')
+    out.write('    ;\n\n')
+
+
+def emit_parts(module: BindModule, parts: int = 1,
+               by_value: bool = False) -> list[tuple[str, float]]:
     """One (source, estimated peak GB) per translation unit. Part 0 defines
     `bind_<module>` and calls `bind_<module>_<k>` for the rest in order, so
     registration order — which base classes and default args rely on — is
-    unchanged by the split."""
+    unchanged by the split.
+
+    `by_value` (ModuleConfig.by_value): data classes are Python values made
+    by `<module>_data.cpp` (emit_py_data.py), not `py::class_` handles."""
     ns = module.cpp_namespace
     prefix = module.js_prefix
     skip = set(module.skip_class_js_names)
     skip_vec = set(module.skip_vector_js_names)
+    data = None
+    if by_value:
+        from .emit_py_data import PyData
+        data = PyData(module)
+    data_keys = {cp.key for cp, _ in data.data} if data else set()
 
     buf = StringIO()
     buf.write(HEADER.format(module=module.name))
@@ -814,14 +1066,16 @@ def emit_parts(module: BindModule, parts: int = 1) -> list[tuple[str, float]]:
         buf.write('#include <whiteout/interfaces.h>\n')
     buf.write('\n')
 
-    # MAKE_OPAQUE block — every vector we bind. Must come before stl.h.
+    # MAKE_OPAQUE block — every vector we bind. Must come before stl.h. A
+    # vector holding data classes is a list (stl.h), not a bound container.
+    vector_types = [v for v in module.vector_types if not _holds_data(v, data)]
     seen_opaque = set()
     def _opaque(cpp: str):
         if cpp in seen_opaque:
             return
         seen_opaque.add(cpp)
         buf.write(f'PYBIND11_MAKE_OPAQUE({cpp});\n')
-    for v in sorted(module.vector_types, key=lambda x: x.cpp_text):
+    for v in sorted(vector_types, key=lambda x: x.cpp_text):
         _opaque(f'std::vector<{_cpp_type(v.element, ns)}>')
     if 'VectorU8' in skip_vec:
         _opaque('std::vector<whiteout::u8>')
@@ -829,6 +1083,8 @@ def emit_parts(module: BindModule, parts: int = 1) -> list[tuple[str, float]]:
         _opaque('std::vector<std::string>')
 
     buf.write(INCLUDES_AND_OPAQUE_TAIL)
+    if data_keys:
+        buf.write(f'#include "{module.name}_data.h"\n\n')
 
     # Buffer-protocol vector helper if any vector element is one of the
     # known math structs. Primitive vectors use bind_vector's built-in
@@ -836,7 +1092,7 @@ def emit_parts(module: BindModule, parts: int = 1) -> list[tuple[str, float]]:
     needs_buffer_vector = any(
         _buffer_descriptor(v.element) is not None
         and v.element.kind != TypeKind.PRIMITIVE
-        for v in module.vector_types
+        for v in vector_types
     )
     if needs_buffer_vector:
         _emit_buffer_vector_helper(buf)
@@ -867,14 +1123,25 @@ def emit_parts(module: BindModule, parts: int = 1) -> list[tuple[str, float]]:
         _stmt(_emit_enum, e, ns, prefix)
 
     # Value-object math types first.
-    value_classes = [c for c in module.classes if c.is_value_object and c.js_name not in skip]
-    other_classes = [c for c in module.classes if not c.is_value_object and c.js_name not in skip]
+    value_classes = [c for c in module.classes if c.is_value_object and c.js_name not in skip
+                     and c.cpp_qualifier not in data_keys]
+    other_classes = [c for c in module.classes if not c.is_value_object and c.js_name not in skip
+                     and c.cpp_qualifier not in data_keys]
     for c in value_classes:
-        _stmt(_emit_class, c, ns, prefix)
+        _stmt(_emit_class, c, ns, prefix, module)
+
+    # Data classes: Python classes made by <module>_data.cpp, with their
+    # methods (if any) attached. Before the services, whose default
+    # arguments may be data values.
+    if data_keys:
+        stmts.append(f'    wl_py::define_{module.name}(m);\n\n')
+        for cp, c in data.data:
+            if c.methods:
+                _stmt(_emit_data_methods, c, data.cpp(c), ns, data.py_class(cp), module)
 
     # Class types.
     for c in other_classes:
-        _stmt(_emit_class, c, ns, prefix)
+        _stmt(_emit_class, c, ns, prefix, module)
 
     # Vector containers.
     #
@@ -884,7 +1151,7 @@ def emit_parts(module: BindModule, parts: int = 1) -> list[tuple[str, float]]:
     # Mutations to the numpy array propagate; resizing the vector
     # invalidates outstanding views (standard numpy aliasing caveat).
     seen = set(skip_vec)
-    for v in sorted(module.vector_types, key=lambda x: x.cpp_text):
+    for v in sorted(vector_types, key=lambda x: x.cpp_text):
         from .parser import js_name_for_type
         js = 'Vector' + js_name_for_type(v.element, prefix)
         if js in seen:
@@ -944,6 +1211,8 @@ def _buffer_descriptor(t: TypeRef) -> tuple[str, str, int] | None:
     """Returns (scalar_cpp_type, format_T, components) if `t` can be
     exposed via the numpy buffer protocol, otherwise None.
     """
+    if t.kind == TypeKind.PRIMITIVE and t.wrapper:
+        return None   # a float to Python, an integer in memory
     if t.kind == TypeKind.PRIMITIVE:
         short = _short_name(t.cpp_text)
         if short in ('u8', 'u16', 'u32', 'u64', 'i8', 'i16', 'i32', 'i64',

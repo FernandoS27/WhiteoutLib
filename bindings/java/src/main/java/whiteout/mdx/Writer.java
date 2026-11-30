@@ -56,12 +56,30 @@ public final class Writer implements AutoCloseable {
         this.owned = true;
     }
 
+    private boolean closed;
+
+    /** The native object; {@link IllegalStateException} once closed. */
+    MemorySegment live() {
+        if (closed) throw new IllegalStateException(getClass().getSimpleName() + " is closed");
+        return handle;
+    }
+
     @Override
-    public void close() {
-        if (!owned) return;
+    public synchronized void close() {
+        if (!owned || closed) return;
+        closed = true;
         if (handle != null && !handle.equals(MemorySegment.NULL)) {
             NativeCommon.invokeNative(Native.whiteout_mdx_MdxWriter_delete, handle);
         }
+    }
+
+    /**
+     * {@code Writer::write}; throws
+     * {@link whiteout.common.WhiteoutException} when it fails.
+     */
+    public void write(String filePath, Model mdlx, MdlFormat mdlFormat) {
+        var __result = write__raw(filePath, mdlx, mdlFormat);
+        if (!__result) throw whiteout.common.WhiteoutException.failure(whiteout.common.WhiteoutException.Kind.WRITE, "MdxWriter.write", null, null);
     }
 
     /**
@@ -69,36 +87,52 @@ public final class Writer implements AutoCloseable {
      * 
      * The format is detected from the file extension: `.mdl` for text MDL format, `.mdx` (or any other extension) for binary MDX format.
      * 
-     * @param filePath  Path where the file should be written @param mdlx      Model data to write @param mdlFormat MDL text dialect (only used when writing .mdl); defaults to WarcraftIII (engine-faithful). @throws std::runtime_error If file cannot be created or written
-     *
-     * @param mdlx Model input.
-     * @param mdlFormat MdlFormat input.
+     * @param filePath Path where the file should be written
+     * @param mdlx Model data to write
+     * @param mdlFormat MDL text dialect (only used when writing .mdl); defaults to WarcraftIII (engine-faithful).
+     * @return False when the file could not be opened or written
      */
-    public void write(String filePath, Model mdlx, MdlFormat mdlFormat) {
+    private boolean write__raw(String filePath, Model mdlx, MdlFormat mdlFormat) {
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment filePath_seg = filePath == null
                 ? MemorySegment.NULL
                 : arena.allocateFrom(filePath, StandardCharsets.UTF_8);
-            NativeCommon.invokeNative(Native.whiteout_mdx_MdxWriter_write, handle, filePath_seg, mdlx == null ? MemorySegment.NULL : mdlx.handle, mdlFormat.value);
+            MemorySegment __mdlx_n = java.util.Objects.requireNonNull(mdlx, "mdlx").toNative();
+            try {
+                return ((int) NativeCommon.invokeNative(Native.whiteout_mdx_MdxWriter_write, live(), filePath_seg, __mdlx_n, mdlFormat.value)) != 0;
+            } finally {
+                Model.freeNative(__mdlx_n);
+            }
         }
     }
 
+    /** As {@link #write}, with a {@link java.nio.file.Path}. */
+    public void write(java.nio.file.Path filePath, Model mdlx, MdlFormat mdlFormat) {
+        write(filePath.toString(), mdlx, mdlFormat);
+    }
+
     /**
-     * Write a model to a byte buffer @param mdx       Model data to write @param format    Output format (MDX binary or MDL text, defaults to MDX) @param mdlFormat MDL text dialect (only used when format == MDL); defaults to WarcraftIII (engine-faithful). @return Vector containing the binary MDX data or UTF-8 MDL text
-     *
-     * @param mdx Model input.
-     * @param format MDLXFormat input.
-     * @param mdlFormat MdlFormat input.
+     * Write a model to a byte buffer
+     * 
+     * @param mdx Model data to write
+     * @param format Output format (MDX binary or MDL text, defaults to MDX)
+     * @param mdlFormat MDL text dialect (only used when format == MDL); defaults to WarcraftIII (engine-faithful).
+     * @return Vector containing the binary MDX data or UTF-8 MDL text
      */
     public byte[] write(Model mdx, MDLXFormat format, MdlFormat mdlFormat) {
         try (Arena arena = Arena.ofConfined()) {
-            MemorySegment __struct = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_mdx_MdxWriter_write_mdx_format_mdlFormat, arena, handle, mdx == null ? MemorySegment.NULL : mdx.handle, format.value, mdlFormat.value);
-            MemorySegment __data = __struct.get(ValueLayout.ADDRESS, 0);
-            long __size = __struct.get(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS.byteSize());
-            if (__data == null || __data.equals(MemorySegment.NULL)) return new byte[0];
-            byte[] __out = __data.reinterpret(__size).toArray(ValueLayout.JAVA_BYTE);
-            NativeCommon.invokeNative(Native.whiteout_Bytes_free, __struct);
-            return __out;
+            MemorySegment __mdx_n = java.util.Objects.requireNonNull(mdx, "mdx").toNative();
+            try {
+                MemorySegment __struct = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_mdx_MdxWriter_write_mdx_format_mdlFormat, arena, live(), __mdx_n, format.value, mdlFormat.value);
+                MemorySegment __data = __struct.get(ValueLayout.ADDRESS, 0);
+                long __size = __struct.get(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS.byteSize());
+                byte[] __out = (__data == null || __data.equals(MemorySegment.NULL))
+                    ? new byte[0] : __data.reinterpret(__size).toArray(ValueLayout.JAVA_BYTE);
+                NativeCommon.invokeNative(Native.whiteout_Bytes_free, __struct);
+                return __out;
+            } finally {
+                Model.freeNative(__mdx_n);
+            }
         }
     }
 

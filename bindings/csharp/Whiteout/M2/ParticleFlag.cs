@@ -4,6 +4,7 @@
 
 namespace Whiteout.M2;
 
+[System.Flags]
 public enum ParticleFlag : int
 {
     None = 0,

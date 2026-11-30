@@ -36,16 +36,18 @@
 #include <whiteout/interfaces.h>
 
 PYBIND11_MAKE_OPAQUE(std::vector<whiteout::i16>);
+PYBIND11_MAKE_OPAQUE(std::vector<std::array<whiteout::u8, 2>>);
+PYBIND11_MAKE_OPAQUE(std::vector<std::array<whiteout::u8, 4>>);
+PYBIND11_MAKE_OPAQUE(std::vector<std::array<whiteout::fixed_point<whiteout::u16, 9>, 2>>);
 PYBIND11_MAKE_OPAQUE(std::vector<std::string>);
 PYBIND11_MAKE_OPAQUE(std::vector<std::vector<whiteout::u32>>);
 PYBIND11_MAKE_OPAQUE(std::vector<std::vector<whiteout::Quaternion>>);
 PYBIND11_MAKE_OPAQUE(std::vector<std::vector<whiteout::Vector3f>>);
 PYBIND11_MAKE_OPAQUE(std::vector<std::vector<whiteout::f32>>);
 PYBIND11_MAKE_OPAQUE(std::vector<std::vector<whiteout::i16>>);
-PYBIND11_MAKE_OPAQUE(std::vector<std::vector<whiteout::m2::CameraSpline>>);
-PYBIND11_MAKE_OPAQUE(std::vector<std::vector<whiteout::m2::CompatQuaternion>>);
 PYBIND11_MAKE_OPAQUE(std::vector<std::vector<whiteout::u16>>);
 PYBIND11_MAKE_OPAQUE(std::vector<std::vector<whiteout::u8>>);
+PYBIND11_MAKE_OPAQUE(std::vector<whiteout::unorm<whiteout::u16>>);
 PYBIND11_MAKE_OPAQUE(std::vector<whiteout::u8>);
 PYBIND11_MAKE_OPAQUE(std::vector<whiteout::u32>);
 PYBIND11_MAKE_OPAQUE(std::vector<whiteout::u16>);
@@ -54,60 +56,20 @@ PYBIND11_MAKE_OPAQUE(std::vector<whiteout::Vector2f>);
 PYBIND11_MAKE_OPAQUE(std::vector<whiteout::Vector3f>);
 PYBIND11_MAKE_OPAQUE(std::vector<whiteout::Vector4f>);
 PYBIND11_MAKE_OPAQUE(std::vector<whiteout::f32>);
-PYBIND11_MAKE_OPAQUE(std::vector<whiteout::m2::AnimationTrackBase>);
-PYBIND11_MAKE_OPAQUE(std::vector<whiteout::m2::Attachment>);
-PYBIND11_MAKE_OPAQUE(std::vector<whiteout::m2::Batch>);
-PYBIND11_MAKE_OPAQUE(std::vector<whiteout::m2::Bone>);
-PYBIND11_MAKE_OPAQUE(std::vector<whiteout::m2::BoneOverride>);
-PYBIND11_MAKE_OPAQUE(std::vector<whiteout::m2::BoneOverrideSet>);
-PYBIND11_MAKE_OPAQUE(std::vector<whiteout::m2::BoxShape>);
-PYBIND11_MAKE_OPAQUE(std::vector<whiteout::m2::Camera>);
-PYBIND11_MAKE_OPAQUE(std::vector<whiteout::m2::CameraSpline>);
-PYBIND11_MAKE_OPAQUE(std::vector<whiteout::m2::CapsuleShape>);
-PYBIND11_MAKE_OPAQUE(std::vector<whiteout::m2::ColorAnimation>);
-PYBIND11_MAKE_OPAQUE(std::vector<whiteout::m2::CompatQuaternion>);
-PYBIND11_MAKE_OPAQUE(std::vector<whiteout::m2::DepthBasedOpacityData>);
-PYBIND11_MAKE_OPAQUE(std::vector<whiteout::m2::DetailedLightData>);
-PYBIND11_MAKE_OPAQUE(std::vector<whiteout::m2::DistanceFadeData>);
-PYBIND11_MAKE_OPAQUE(std::vector<whiteout::m2::DistanceJoint>);
-PYBIND11_MAKE_OPAQUE(std::vector<whiteout::m2::EdgeFadeData>);
-PYBIND11_MAKE_OPAQUE(std::vector<whiteout::m2::Event>);
-PYBIND11_MAKE_OPAQUE(std::vector<whiteout::m2::Extent>);
-PYBIND11_MAKE_OPAQUE(std::vector<whiteout::m2::GlobalSequence>);
-PYBIND11_MAKE_OPAQUE(std::vector<whiteout::m2::Light>);
-PYBIND11_MAKE_OPAQUE(std::vector<whiteout::m2::Material>);
-PYBIND11_MAKE_OPAQUE(std::vector<whiteout::m2::ParticleEmitter>);
-PYBIND11_MAKE_OPAQUE(std::vector<whiteout::m2::ParticleGeosetData>);
-PYBIND11_MAKE_OPAQUE(std::vector<whiteout::m2::PhysicsBody>);
-PYBIND11_MAKE_OPAQUE(std::vector<whiteout::m2::PhysicsJoint>);
-PYBIND11_MAKE_OPAQUE(std::vector<whiteout::m2::PhysicsShape>);
-PYBIND11_MAKE_OPAQUE(std::vector<whiteout::m2::PhysicsTuning>);
-PYBIND11_MAKE_OPAQUE(std::vector<whiteout::m2::PivotDisplacementData>);
-PYBIND11_MAKE_OPAQUE(std::vector<whiteout::m2::PolytopeHalfEdge>);
-PYBIND11_MAKE_OPAQUE(std::vector<whiteout::m2::PolytopeShape>);
-PYBIND11_MAKE_OPAQUE(std::vector<whiteout::m2::PrismaticJoint>);
-PYBIND11_MAKE_OPAQUE(std::vector<whiteout::m2::RevoluteJoint>);
-PYBIND11_MAKE_OPAQUE(std::vector<whiteout::m2::RibbonEmitter>);
-PYBIND11_MAKE_OPAQUE(std::vector<whiteout::m2::Sequence>);
-PYBIND11_MAKE_OPAQUE(std::vector<whiteout::m2::ShadowBatch>);
-PYBIND11_MAKE_OPAQUE(std::vector<whiteout::m2::ShoulderJoint>);
-PYBIND11_MAKE_OPAQUE(std::vector<whiteout::m2::SkinProfile>);
-PYBIND11_MAKE_OPAQUE(std::vector<whiteout::m2::SkinSection>);
-PYBIND11_MAKE_OPAQUE(std::vector<whiteout::m2::SphereShape>);
-PYBIND11_MAKE_OPAQUE(std::vector<whiteout::m2::SphericalJoint>);
-PYBIND11_MAKE_OPAQUE(std::vector<whiteout::m2::Texture>);
-PYBIND11_MAKE_OPAQUE(std::vector<whiteout::m2::TextureTransform>);
-PYBIND11_MAKE_OPAQUE(std::vector<whiteout::m2::TextureWeight>);
-PYBIND11_MAKE_OPAQUE(std::vector<whiteout::m2::TexturedLightData>);
-PYBIND11_MAKE_OPAQUE(std::vector<whiteout::m2::Vertex>);
-PYBIND11_MAKE_OPAQUE(std::vector<whiteout::m2::WeldJoint>);
+PYBIND11_MAKE_OPAQUE(std::vector<whiteout::fixed_point<whiteout::i8, 5>>);
+PYBIND11_MAKE_OPAQUE(std::vector<whiteout::fixed_point<whiteout::u16, 9>>);
 
 #include <pybind11/stl.h>
 #include <pybind11/stl_bind.h>
 #include <pybind11/operators.h>
 #include <pybind11/numpy.h>
+#include <pybind11/native_enum.h>
+
+#include "scalar_casters.h"
 
 namespace py = pybind11;
+
+#include "m2_data.h"
 
 
 namespace {
@@ -167,10 +129,6 @@ auto bindBufferVector(py::module_& m, const char* name) {
 }
 
 } // namespace
-void bind_m2_1(py::module_& m);
-void bind_m2_2(py::module_& m);
-void bind_m2_3(py::module_& m);
-
 void bind_m2(py::module_& m) {
     py::enum_<whiteout::m2::InterpolationType>(m, "InterpolationType")
         .value("NONE", whiteout::m2::InterpolationType::None)
@@ -179,86 +137,86 @@ void bind_m2(py::module_& m) {
         .value("HERMITE", whiteout::m2::InterpolationType::Hermite)
     ;
 
-    py::enum_<whiteout::m2::BatchFlags2>(m, "BatchFlags2", R"doc(Bits of the batch's `flags2` word (see Batch::flags2).)doc")
-        .value("DECAL", whiteout::m2::BatchFlags2::Decal, R"doc(Drawn as a deferred box decal projected onto the scene, not as geometry.)doc")
-    ;
+    py::native_enum<whiteout::m2::BatchFlags2>(m, "BatchFlags2", "enum.IntFlag", R"doc(Bits of the batch's `flags2` word (see Batch::flags2).)doc")
+        .value("DECAL", whiteout::m2::BatchFlags2::Decal)
+        .finalize();
 
-    py::enum_<whiteout::m2::GlobalFlag>(m, "GlobalFlag", R"doc(The MD20 header's `globalFlags`, named for what WoW 12.1 does with each bit (`M2_FLAGS_RE.md`).)doc")
+    py::native_enum<whiteout::m2::GlobalFlag>(m, "GlobalFlag", "enum.IntFlag", R"doc(The MD20 header's `globalFlags`, named for what WoW 12.1 does with each bit (`M2_FLAGS_RE.md`).)doc")
         .value("NONE", whiteout::m2::GlobalFlag::None)
-        .value("GROUND_TILT_PITCH", whiteout::m2::GlobalFlag::GroundTiltPitch, R"doc(Ground alignment, read as the 2-bit value `flags & 3`: 1 pitches the model onto the ground normal, 3 aligns it fully, and 2 alone does nothing.)doc")
-        .value("GROUND_TILT_FULL", whiteout::m2::GlobalFlag::GroundTiltFull, R"doc(The high half of the ground-alignment value; see GroundTiltPitch.)doc")
-        .value("NO_PARENT_RENDER_STATE", whiteout::m2::GlobalFlag::NoParentRenderState, R"doc(The model does not inherit its attach parent's render state: alpha, diffuse, emissive and model effect. Fade is inherited regardless.)doc")
-        .value("USE_TEXTURE_COMBINER_COMBOS", whiteout::m2::GlobalFlag::UseTextureCombinerCombos, R"doc(Files of version 271 and below: the header carries `textureCombinerCombos` after its fixed part. The 12.1 client never tests it, so the parser ignores it from version 272 on.)doc")
-        .value("SORT_AS_ONE_UNIT", whiteout::m2::GlobalFlag::SortAsOneUnit, R"doc(Transparent batches sort by the model's distance first, as one unit; clear, each batch sorts by its own animated centre.)doc")
-        .value("CREATE_PHYSICS", whiteout::m2::GlobalFlag::CreatePhysics, R"doc(The only gate on creating the `.phys` ragdoll or phantom, whether the definition came from PFDC or PFID.)doc")
-        .value("MERGE_BATCHES_CAST_SHADOWS", whiteout::m2::GlobalFlag::MergeBatchesCastShadows, R"doc(Consecutive compatible batches merge, and the model casts dynamic shadows.)doc")
-        .value("PARENT_LINKED_PARTICLES", whiteout::m2::GlobalFlag::ParentLinkedParticles, R"doc(Emitters of record type 4 are relinked when the model attaches to a parent.)doc")
-        .value("NEW_PARTICLE_RECORD", whiteout::m2::GlobalFlag::NewParticleRecord, R"doc(Files of version 271 and below: the particle record carries the 16-byte multi-texture scroll tail. From 272 on the tail is always there.)doc")
-        .value("HELMET_ANIM_SCALING", whiteout::m2::GlobalFlag::HelmetAnimScaling, R"doc(12.1's reading of 0x200, on a character body: its HelmetAnimScaled bones take a per-race scale from `HelmetAnimScaling`.)doc")
-        .value("UNK_0X400", whiteout::m2::GlobalFlag::Unk_0x400, R"doc(No reader in 12.1.)doc")
-        .value("TEXTURE_TRANSFORMS_USES_BONE_SEQUENCES", whiteout::m2::GlobalFlag::TextureTransformsUsesBoneSequences, R"doc(Texture transforms are driven by bone sequences through textureTransformBoneMap.)doc")
-        .value("SOFT_PARTICLES", whiteout::m2::GlobalFlag::SoftParticles, R"doc(Particles fade where they meet scene depth, over their own size.)doc")
-        .value("PER_SKIN_VERTEX_BLOCKS", whiteout::m2::GlobalFlag::PerSkinVertexBlocks, R"doc(Each skin profile owns a slice of the vertex array starting at its SkinProfile::lodVertexBase; clear, every profile indexes from 0.)doc")
-        .value("PARENT_SKELETON_BOUND", whiteout::m2::GlobalFlag::ParentSkeletonBound, R"doc(A skinned attachment posed by its parent model: the client rebinds its bones to the parent skeleton by Bone::boneNameCRC.)doc")
-        .value("LIGHT_ATTENUATION_TRACKS", whiteout::m2::GlobalFlag::LightAttenuationTracks, R"doc(Point lights take their attenuation start and end from their tracks; clear, the client uses 1.6666 and 5.2666 times the model scale. (WOW_M2_FLAGS.md reads this as a ribbon bit: the 156-byte record it describes is the light.))doc")
-        .value("RIBBON_TEXTURE_TRANSFORMS", whiteout::m2::GlobalFlag::RibbonTextureTransforms, R"doc(Ribbons resolve their textureTransformIndex through textureTransformCombos; clear, the index is ignored. (WOW_M2_FLAGS.md reads this as a particle bit: the 176-byte record is the ribbon.))doc")
-        .value("BONE_WIND", whiteout::m2::GlobalFlag::BoneWind, R"doc(In the bone-wind system: the palette entries of every bone but the root carry wind amplitude and phase for a wind vertex-shader permutation.)doc")
-        .value("EXTERNAL_SKELETON", whiteout::m2::GlobalFlag::ExternalSkeleton, R"doc(Sequences and bones come from the SKID `.skel`, not the header.)doc")
-        .value("CHUNKED_ANIM_AFM2", whiteout::m2::GlobalFlag::ChunkedAnimAfm2, R"doc(External `.anim` files are a chunk stream whose AFM2 chunk holds the sequence data; clear, the whole file is sequence data.)doc")
-        .value("NAMED_TEXTURE_REQUEST_INERT", whiteout::m2::GlobalFlag::NamedTextureRequestInert, R"doc(Sets a texture-creation flag nothing in the 12.1 client reads.)doc")
-        .value("SUPPRESS_PHYSICS_FILE", whiteout::m2::GlobalFlag::SuppressPhysicsFile, R"doc(Ignore the PFID physics file, whatever the model carries.)doc")
-        .value("SKIP_OCCLUSION_QUERY", whiteout::m2::GlobalFlag::SkipOcclusionQuery, R"doc(Skip the HiZ occlusion test.)doc")
-        .value("FORCE_UNOCCLUDED", whiteout::m2::GlobalFlag::ForceUnoccluded, R"doc(Treat the model as visible without querying occlusion.)doc")
-        .value("STENCIL_MARK0X10", whiteout::m2::GlobalFlag::StencilMark0x10, R"doc(ORs 0x10 into the stencil reference the model's opaque draws write.)doc")
-        .value("LAST_LOD_REDUCED_EFFECT", whiteout::m2::GlobalFlag::LastLodReducedEffect, R"doc(At the last LDV1 LOD the model draws through the reduced `FlipbookImpostor` model effect.)doc")
-        .value("DECALS_PAINT_MODELS", whiteout::m2::GlobalFlag::DecalsPaintModels, R"doc(The model's projected decals paint on M2 models too, not only on terrain and WMOs.)doc")
-    ;
+        .value("GROUND_TILT_PITCH", whiteout::m2::GlobalFlag::GroundTiltPitch)
+        .value("GROUND_TILT_FULL", whiteout::m2::GlobalFlag::GroundTiltFull)
+        .value("NO_PARENT_RENDER_STATE", whiteout::m2::GlobalFlag::NoParentRenderState)
+        .value("USE_TEXTURE_COMBINER_COMBOS", whiteout::m2::GlobalFlag::UseTextureCombinerCombos)
+        .value("SORT_AS_ONE_UNIT", whiteout::m2::GlobalFlag::SortAsOneUnit)
+        .value("CREATE_PHYSICS", whiteout::m2::GlobalFlag::CreatePhysics)
+        .value("MERGE_BATCHES_CAST_SHADOWS", whiteout::m2::GlobalFlag::MergeBatchesCastShadows)
+        .value("PARENT_LINKED_PARTICLES", whiteout::m2::GlobalFlag::ParentLinkedParticles)
+        .value("NEW_PARTICLE_RECORD", whiteout::m2::GlobalFlag::NewParticleRecord)
+        .value("HELMET_ANIM_SCALING", whiteout::m2::GlobalFlag::HelmetAnimScaling)
+        .value("UNK_0X400", whiteout::m2::GlobalFlag::Unk_0x400)
+        .value("TEXTURE_TRANSFORMS_USES_BONE_SEQUENCES", whiteout::m2::GlobalFlag::TextureTransformsUsesBoneSequences)
+        .value("SOFT_PARTICLES", whiteout::m2::GlobalFlag::SoftParticles)
+        .value("PER_SKIN_VERTEX_BLOCKS", whiteout::m2::GlobalFlag::PerSkinVertexBlocks)
+        .value("PARENT_SKELETON_BOUND", whiteout::m2::GlobalFlag::ParentSkeletonBound)
+        .value("LIGHT_ATTENUATION_TRACKS", whiteout::m2::GlobalFlag::LightAttenuationTracks)
+        .value("RIBBON_TEXTURE_TRANSFORMS", whiteout::m2::GlobalFlag::RibbonTextureTransforms)
+        .value("BONE_WIND", whiteout::m2::GlobalFlag::BoneWind)
+        .value("EXTERNAL_SKELETON", whiteout::m2::GlobalFlag::ExternalSkeleton)
+        .value("CHUNKED_ANIM_AFM2", whiteout::m2::GlobalFlag::ChunkedAnimAfm2)
+        .value("NAMED_TEXTURE_REQUEST_INERT", whiteout::m2::GlobalFlag::NamedTextureRequestInert)
+        .value("SUPPRESS_PHYSICS_FILE", whiteout::m2::GlobalFlag::SuppressPhysicsFile)
+        .value("SKIP_OCCLUSION_QUERY", whiteout::m2::GlobalFlag::SkipOcclusionQuery)
+        .value("FORCE_UNOCCLUDED", whiteout::m2::GlobalFlag::ForceUnoccluded)
+        .value("STENCIL_MARK_0X10", whiteout::m2::GlobalFlag::StencilMark0x10)
+        .value("LAST_LOD_REDUCED_EFFECT", whiteout::m2::GlobalFlag::LastLodReducedEffect)
+        .value("DECALS_PAINT_MODELS", whiteout::m2::GlobalFlag::DecalsPaintModels)
+        .finalize();
 
-    py::enum_<whiteout::m2::SequenceFlag>(m, "SequenceFlag")
+    py::native_enum<whiteout::m2::SequenceFlag>(m, "SequenceFlag", "enum.IntFlag")
         .value("NONE", whiteout::m2::SequenceFlag::None)
         .value("UNK_0X1", whiteout::m2::SequenceFlag::Unk_0x1)
-        .value("GROUND_ALIGN_RAMP_IN", whiteout::m2::SequenceFlag::GroundAlignRampIn, R"doc(Ground alignment ramps to full over the first half of the play.)doc")
-        .value("GROUND_ALIGN_RAMP_OUT", whiteout::m2::SequenceFlag::GroundAlignRampOut, R"doc(Ground alignment ramps from full over the first half of the play.)doc")
-        .value("GROUND_ALIGN_FULL", whiteout::m2::SequenceFlag::GroundAlignFull, R"doc(Full ground alignment for the whole play.)doc")
-        .value("LOOPING", whiteout::m2::SequenceFlag::Looping, R"doc(Full ground alignment for the whole play.)doc")
-        .value("IS_ALIAS", whiteout::m2::SequenceFlag::IsAlias, R"doc(Full ground alignment for the whole play.)doc")
-        .value("ANIMATED_SETUP", whiteout::m2::SequenceFlag::AnimatedSetup, R"doc(Full ground alignment for the whole play.)doc")
-        .value("STORED_ANIMATED", whiteout::m2::SequenceFlag::StoredAnimated, R"doc(Full ground alignment for the whole play.)doc")
-        .value("ENABLE_COMPOSITE", whiteout::m2::SequenceFlag::EnableComposite, R"doc(Full ground alignment for the whole play.)doc")
-    ;
+        .value("GROUND_ALIGN_RAMP_IN", whiteout::m2::SequenceFlag::GroundAlignRampIn)
+        .value("GROUND_ALIGN_RAMP_OUT", whiteout::m2::SequenceFlag::GroundAlignRampOut)
+        .value("GROUND_ALIGN_FULL", whiteout::m2::SequenceFlag::GroundAlignFull)
+        .value("LOOPING", whiteout::m2::SequenceFlag::Looping)
+        .value("IS_ALIAS", whiteout::m2::SequenceFlag::IsAlias)
+        .value("ANIMATED_SETUP", whiteout::m2::SequenceFlag::AnimatedSetup)
+        .value("STORED_ANIMATED", whiteout::m2::SequenceFlag::StoredAnimated)
+        .value("ENABLE_COMPOSITE", whiteout::m2::SequenceFlag::EnableComposite)
+        .finalize();
 
-    py::enum_<whiteout::m2::BoneFlag>(m, "BoneFlag", R"doc(`M2CompBone.flags`, as WoW 12.1 reads it (`WOW_M2_FLAGS.md` §7).
+    py::native_enum<whiteout::m2::BoneFlag>(m, "BoneFlag", "enum.IntFlag", R"doc(`M2CompBone.flags`, as WoW 12.1 reads it (`WOW_M2_FLAGS.md` §7).
 
 The client ORs the file word with a runtime word, so the bits marked runtime below are never meant to come from a file.)doc")
         .value("NONE", whiteout::m2::BoneFlag::None)
         .value("IGNORE_PARENT_TRANSLATE", whiteout::m2::BoneFlag::IgnoreParentTranslate)
         .value("IGNORE_PARENT_SCALE", whiteout::m2::BoneFlag::IgnoreParentScale)
         .value("IGNORE_PARENT_ROTATION", whiteout::m2::BoneFlag::IgnoreParentRotation)
-        .value("SPHERICAL_BILLBOARD", whiteout::m2::BoneFlag::SphericalBillboard, R"doc(@name Billboards One switch over `flags & BillboardMask`: exactly one of these, or none. Two or more set give no billboard at all. @{)doc")
-        .value("CYLINDRICAL_BILLBOARD_X", whiteout::m2::BoneFlag::CylindricalBillboardX, R"doc(@name Billboards One switch over `flags & BillboardMask`: exactly one of these, or none. Two or more set give no billboard at all. @{)doc")
-        .value("CYLINDRICAL_BILLBOARD_Y", whiteout::m2::BoneFlag::CylindricalBillboardY, R"doc(@name Billboards One switch over `flags & BillboardMask`: exactly one of these, or none. Two or more set give no billboard at all. @{)doc")
-        .value("CYLINDRICAL_BILLBOARD_Z", whiteout::m2::BoneFlag::CylindricalBillboardZ, R"doc(@name Billboards One switch over `flags & BillboardMask`: exactly one of these, or none. Two or more set give no billboard at all. @{)doc")
-        .value("BILLBOARD_AIM_AT_CAMERA", whiteout::m2::BoneFlag::BillboardAimAtCamera, R"doc(Faces the camera position rather than lying flat against the view.)doc")
-        .value("PROCEDURAL_TRANSFORM", whiteout::m2::BoneFlag::ProceduralTransform, R"doc(@} A procedural matrix is multiplied into the local transform.)doc")
-        .value("TRANSFORMED", whiteout::m2::BoneFlag::Transformed, R"doc(Has animation; with ProceduralTransform clear too, the bone skips animation.)doc")
-        .value("KINEMATIC", whiteout::m2::BoneFlag::Kinematic, R"doc(Eligible for physics: a live dynamic body on the bone replaces its animation.)doc")
-        .value("NO_BODY_SPAWN", whiteout::m2::BoneFlag::NoBodySpawn, R"doc(Left out of the spawn table of type-4 "spawn on the body" emitters.)doc")
-        .value("HELMET_ANIM_SCALED", whiteout::m2::BoneFlag::HelmetAnimScaled, R"doc(The helmet-scaling pass writes its per-race scale into this bone.)doc")
-        .value("PRIMARY_SEQUENCE_ATTACHED", whiteout::m2::BoneFlag::PrimarySequenceAttached, R"doc(runtime)doc")
-        .value("SECONDARY_SEQUENCE_ATTACHED", whiteout::m2::BoneFlag::SecondarySequenceAttached, R"doc(runtime)doc")
-        .value("LOD_TIER0", whiteout::m2::BoneFlag::LodTier0, R"doc(@name Bone-LOD tiers Nested: a bone in tier 0 is in tiers 1 and 2 too. LDV1 names the tier each LOD culls, and a culled bone stops animating. @{)doc")
-        .value("LOD_TIER1", whiteout::m2::BoneFlag::LodTier1, R"doc(@name Bone-LOD tiers Nested: a bone in tier 0 is in tiers 1 and 2 too. LDV1 names the tier each LOD culls, and a culled bone stops animating. @{)doc")
-        .value("LOD_TIER2", whiteout::m2::BoneFlag::LodTier2, R"doc(@name Bone-LOD tiers Nested: a bone in tier 0 is in tiers 1 and 2 too. LDV1 names the tier each LOD culls, and a culled bone stops animating. @{)doc")
-        .value("GROUND_SNAP", whiteout::m2::BoneFlag::GroundSnap, R"doc(@} Dropped once onto the ground below its pivot, on the first frame.)doc")
-        .value("SKINNED_RUNTIME", whiteout::m2::BoneFlag::SkinnedRuntime, R"doc(runtime: a loaded skin references the bone or a descendant.)doc")
-        .value("VEGETATION_PUSH", whiteout::m2::BoneFlag::VegetationPush, R"doc(runtime: a PHYT-2 phantom offsets the bone)doc")
-        .value("PHYSICS_DRIVEN", whiteout::m2::BoneFlag::PhysicsDriven, R"doc(runtime: a dynamic body owns the bone)doc")
-        .value("ABSOLUTE_BLEND_WEIGHT", whiteout::m2::BoneFlag::AbsoluteBlendWeight, R"doc(runtime: the bone's blend weight is its own, not scaled by its parent's.)doc")
-        .value("PROCEDURAL_MODEL_SPACE", whiteout::m2::BoneFlag::ProceduralModelSpace, R"doc(With ProceduralTransform, rotate in model space about the bone's current pivot, discarding the procedural translation.)doc")
-        .value("ALWAYS_ANIMATE", whiteout::m2::BoneFlag::AlwaysAnimate, R"doc(Animated every frame even when no loaded skin references it.)doc")
-    ;
+        .value("SPHERICAL_BILLBOARD", whiteout::m2::BoneFlag::SphericalBillboard)
+        .value("CYLINDRICAL_BILLBOARD_X", whiteout::m2::BoneFlag::CylindricalBillboardX)
+        .value("CYLINDRICAL_BILLBOARD_Y", whiteout::m2::BoneFlag::CylindricalBillboardY)
+        .value("CYLINDRICAL_BILLBOARD_Z", whiteout::m2::BoneFlag::CylindricalBillboardZ)
+        .value("BILLBOARD_AIM_AT_CAMERA", whiteout::m2::BoneFlag::BillboardAimAtCamera)
+        .value("PROCEDURAL_TRANSFORM", whiteout::m2::BoneFlag::ProceduralTransform)
+        .value("TRANSFORMED", whiteout::m2::BoneFlag::Transformed)
+        .value("KINEMATIC", whiteout::m2::BoneFlag::Kinematic)
+        .value("NO_BODY_SPAWN", whiteout::m2::BoneFlag::NoBodySpawn)
+        .value("HELMET_ANIM_SCALED", whiteout::m2::BoneFlag::HelmetAnimScaled)
+        .value("PRIMARY_SEQUENCE_ATTACHED", whiteout::m2::BoneFlag::PrimarySequenceAttached)
+        .value("SECONDARY_SEQUENCE_ATTACHED", whiteout::m2::BoneFlag::SecondarySequenceAttached)
+        .value("LOD_TIER0", whiteout::m2::BoneFlag::LodTier0)
+        .value("LOD_TIER1", whiteout::m2::BoneFlag::LodTier1)
+        .value("LOD_TIER2", whiteout::m2::BoneFlag::LodTier2)
+        .value("GROUND_SNAP", whiteout::m2::BoneFlag::GroundSnap)
+        .value("SKINNED_RUNTIME", whiteout::m2::BoneFlag::SkinnedRuntime)
+        .value("VEGETATION_PUSH", whiteout::m2::BoneFlag::VegetationPush)
+        .value("PHYSICS_DRIVEN", whiteout::m2::BoneFlag::PhysicsDriven)
+        .value("ABSOLUTE_BLEND_WEIGHT", whiteout::m2::BoneFlag::AbsoluteBlendWeight)
+        .value("PROCEDURAL_MODEL_SPACE", whiteout::m2::BoneFlag::ProceduralModelSpace)
+        .value("ALWAYS_ANIMATE", whiteout::m2::BoneFlag::AlwaysAnimate)
+        .finalize();
 
-    py::enum_<whiteout::m2::MaterialFlag>(m, "MaterialFlag")
+    py::native_enum<whiteout::m2::MaterialFlag>(m, "MaterialFlag", "enum.IntFlag")
         .value("NONE", whiteout::m2::MaterialFlag::None)
         .value("UNLIT", whiteout::m2::MaterialFlag::Unlit)
         .value("UNFOGGED", whiteout::m2::MaterialFlag::Unfogged)
@@ -266,7 +224,7 @@ The client ORs the file word with a runtime word, so the bits marked runtime bel
         .value("DEPTH_TEST", whiteout::m2::MaterialFlag::DepthTest)
         .value("DEPTH_WRITE", whiteout::m2::MaterialFlag::DepthWrite)
         .value("NO_ALPHA_COMPOSITE", whiteout::m2::MaterialFlag::NoAlphaComposite)
-    ;
+        .finalize();
 
     py::enum_<whiteout::m2::ParticleEmitterType>(m, "ParticleEmitterType")
         .value("PLANE", whiteout::m2::ParticleEmitterType::Plane)
@@ -283,7 +241,7 @@ The client ORs the file word with a runtime word, so the bits marked runtime bel
         .value("ADDITIVE_ALPHA_TEST", whiteout::m2::ParticleBlending::AdditiveAlphaTest)
     ;
 
-    py::enum_<whiteout::m2::ParticleFlag>(m, "ParticleFlag")
+    py::native_enum<whiteout::m2::ParticleFlag>(m, "ParticleFlag", "enum.IntFlag")
         .value("NONE", whiteout::m2::ParticleFlag::None)
         .value("UNLIT", whiteout::m2::ParticleFlag::Unlit)
         .value("SORT_PARTICLES", whiteout::m2::ParticleFlag::SortParticles)
@@ -317,7 +275,7 @@ The client ORs the file word with a runtime word, so the bits marked runtime bel
         .value("MULTITEX_USE_MODX4", whiteout::m2::ParticleFlag::MultitexUseModx4)
         .value("MULTITEX_USE3_COLORS", whiteout::m2::ParticleFlag::MultitexUse3Colors)
         .value("DYNAMIC_WIND", whiteout::m2::ParticleFlag::DynamicWind)
-    ;
+        .finalize();
 
     py::enum_<whiteout::m2::PhysicsBodyType>(m, "PhysicsBodyType", R"doc(How the client drives a body — the value stored in BODY is inverted relative to Domino's own `dmBodyType`.)doc")
         .value("KINEMATIC", whiteout::m2::PhysicsBodyType::Kinematic, R"doc(Animation-driven collider. Becomes `dmBodyType` 1; the client keeps it glued to its bone and the simulation only reads it.)doc")
@@ -351,439 +309,60 @@ A file with no PHYT reads as 0.)doc")
         .value("PRIVATE_WORLD_RAGDOLL", whiteout::m2::PhysicsObjectKind::PrivateWorldRagdoll, R"doc(Ragdoll in a physics world of its own, solved with twelve position iterations rather than two.)doc")
     ;
 
-    py::class_<whiteout::m2::Extent>(m, "Extent")
-        .def(py::init<>())
-        .def_readwrite("minimum", &whiteout::m2::Extent::minimum)
-        .def_readwrite("maximum", &whiteout::m2::Extent::maximum)
-        .def_readwrite("sphere_radius", &whiteout::m2::Extent::sphereRadius)
+    py::enum_<whiteout::m2::Format>(m, "Format", R"doc(The container a writer produces: pre-Legion `MD20`, or chunked `MD21`.)doc")
+        .value("CLASSIC_MD20", whiteout::m2::Format::ClassicMD20)
+        .value("LEGION_MD21", whiteout::m2::Format::LegionMD21)
+        .value("INVALID", whiteout::m2::Format::Invalid)
     ;
 
-    py::class_<whiteout::m2::PhysicsFrame>(m, "PhysicsFrame", R"doc(The affine frame the Domino chunks store: three basis columns and an origin, twelve floats in all.
+    wl_py::define_m2(m);
 
-The client reassembles it as `dmMtx{axisX, axisY, axisZ}` -> `dmQuatFromMtx` plus `origin` as the translation, giving a `dmTransform`.)doc")
+    py::class_<whiteout::m2::Parser>(m, "Parser")
         .def(py::init<>())
-        .def_readwrite("axis_x", &whiteout::m2::PhysicsFrame::axisX)
-        .def_readwrite("axis_y", &whiteout::m2::PhysicsFrame::axisY)
-        .def_readwrite("axis_z", &whiteout::m2::PhysicsFrame::axisZ)
-        .def_readwrite("origin", &whiteout::m2::PhysicsFrame::origin)
-    ;
+        .def("parse",
+            [](whiteout::m2::Parser& self, whiteout::interfaces::CascFileSystem& cascFs, py::bytes __py_bytes_1) {
+                std::string __s_1 = __py_bytes_1;
+                std::span<const whiteout::u8> buffer(reinterpret_cast<const whiteout::u8*>(__s_1.data()), __s_1.size());
+                return self.parse(cascFs, buffer);
+            }, py::arg("casc_fs"), py::arg("buffer"))
+        .def("parse", py::overload_cast<whiteout::interfaces::VirtualPathFileSystem&, const std::string&>(&whiteout::m2::Parser::parse), py::arg("fs"), py::arg("file_path"))
+        .def("set_lazy_animations", &whiteout::m2::Parser::setLazyAnimations, py::arg("enable"), R"doc(Leave the keys of sequences stored in `.anim` siblings unread until m2::loadSequence() asks for them. Off by default.
 
-    py::class_<whiteout::m2::CompatQuaternion>(m, "CompatQuaternion")
+This is what the client does — nothing reads a `.anim` until something plays that sequence — and on a character model with a hundred of them it is the difference between a load that reads one file and one that reads a hundred. See sequence_loader.h.
+
+The ``fs`` passed to parse() has to outlive the returned Model, because the deferred reads go back through it.)doc")
+        .def("has_issues", &whiteout::m2::Parser::hasIssues)
+        .def("last_parse_failed", &whiteout::m2::Parser::lastParseFailed, R"doc(Whether the last parse produced no usable model: the data could not be read or is not an `.m2`. Issues alone are warnings; this is the failure.)doc")
+        .def("get_issues", &whiteout::m2::Parser::getIssues)
+    ;
+    m.attr("Parser").attr("__whiteout__") = py::make_tuple(
+        py::make_tuple("parse", "parse_failed", "issues", "parse", true));
+
+    py::class_<whiteout::m2::Writer>(m, "Writer")
         .def(py::init<>())
+        .def(py::init<whiteout::m2::WriteOptions>(), py::arg("options"))
+        .def("write", py::overload_cast<whiteout::interfaces::VirtualPathFileSystem&, const std::string&, const whiteout::m2::Model&>(&whiteout::m2::Writer::write), py::arg("fs"), py::arg("file_path"), py::arg("model"))
+        .def("write", py::overload_cast<whiteout::interfaces::CascFileSystem&, const whiteout::m2::Model&>(&whiteout::m2::Writer::write), py::arg("casc_fs"), py::arg("model"))
+        .def("write", py::overload_cast<const whiteout::m2::Model&>(&whiteout::m2::Writer::write), py::arg("model"))
+        .def("has_issues", &whiteout::m2::Writer::hasIssues)
+        .def("get_issues", &whiteout::m2::Writer::getIssues)
     ;
+    m.attr("Writer").attr("__whiteout__") = py::make_tuple(
+        py::make_tuple("write", "", "", "", true));
 
-    py::class_<whiteout::m2::ColorBGRA>(m, "ColorBGRA")
-        .def(py::init<>())
-    ;
+    py::bind_vector<std::vector<whiteout::i16>>(m, "VectorI16", py::buffer_protocol());
+    py::bind_vector<std::vector<std::array<whiteout::u8, 2>>>(m, "VectorArrayU8x2");
+    py::bind_vector<std::vector<std::array<whiteout::u8, 4>>>(m, "VectorArrayU8x4");
+    py::bind_vector<std::vector<std::array<whiteout::fixed_point<whiteout::u16, 9>, 2>>>(m, "VectorArrayFixedU16x9x2");
+    py::bind_vector<std::vector<std::vector<whiteout::u32>>>(m, "VectorVectorU32");
+    py::bind_vector<std::vector<std::vector<whiteout::Quaternion>>>(m, "VectorVectorQuaternion");
+    py::bind_vector<std::vector<std::vector<whiteout::Vector3f>>>(m, "VectorVectorVector3f");
+    py::bind_vector<std::vector<std::vector<whiteout::f32>>>(m, "VectorVectorF32");
+    py::bind_vector<std::vector<std::vector<whiteout::i16>>>(m, "VectorVectorI16");
+    py::bind_vector<std::vector<std::vector<whiteout::u16>>>(m, "VectorVectorU16");
+    py::bind_vector<std::vector<std::vector<whiteout::u8>>>(m, "VectorVectorU8");
+    py::bind_vector<std::vector<whiteout::unorm<whiteout::u16>>>(m, "VectorUnorm16");
+    py::bind_vector<std::vector<whiteout::fixed_point<whiteout::i8, 5>>>(m, "VectorFixedI8x5");
+    py::bind_vector<std::vector<whiteout::fixed_point<whiteout::u16, 9>>>(m, "VectorFixedU16x9");
 
-    py::class_<whiteout::m2::KeySpanRef>(m, "KeySpanRef", R"doc(One sequence's slice of a key array, as the file writes it: a count and an offset into whichever file holds that sequence's keys.
-
-Kept only by a lazily parsed model (Parser::setLazyAnimations), which leaves the sub-arrays of externally-stored sequences empty until loadSequence() reads their `.anim` sibling. Nothing else needs it: an eager parse consumes the reference on the spot.)doc")
-        .def(py::init<>())
-        .def_readwrite("count", &whiteout::m2::KeySpanRef::count)
-        .def_readwrite("offset", &whiteout::m2::KeySpanRef::offset)
-    ;
-
-    py::class_<whiteout::m2::AnimationTrackBase>(m, "AnimationTrackBase")
-        .def(py::init<>())
-        .def_readwrite("interpolation_type", &whiteout::m2::AnimationTrackBase::interpolationType)
-        .def_readwrite("global_sequence_id", &whiteout::m2::AnimationTrackBase::globalSequenceId)
-        .def_readwrite("timestamps", &whiteout::m2::AnimationTrackBase::timestamps)
-    ;
-
-    py::class_<whiteout::m2::ParticleEmitterExtension>(m, "ParticleEmitterExtension")
-        .def(py::init<>())
-        .def_readwrite("z_source", &whiteout::m2::ParticleEmitterExtension::zSource)
-        .def_readwrite("color_mult", &whiteout::m2::ParticleEmitterExtension::colorMult)
-        .def_readwrite("alpha_mult", &whiteout::m2::ParticleEmitterExtension::alphaMult)
-    ;
-
-    py::class_<whiteout::m2::LodProfile>(m, "LodProfile")
-        .def(py::init<>())
-        .def_readwrite("flags", &whiteout::m2::LodProfile::flags)
-        .def_readwrite("num_lod_levels", &whiteout::m2::LodProfile::numLodLevels)
-        .def_readwrite("lod_distance", &whiteout::m2::LodProfile::lodDistance)
-        .def_readwrite("lod_scale_raw", &whiteout::m2::LodProfile::lodScaleRaw, R"doc(Fixed-point LOD scale, applied as `lodScaleRaw / 2048.0` and only when `flags & 0x08` is set (otherwise the client uses 1.0). This is the pair of bytes previously read as `reserved0` + `lodFlags`; reading it as a u16 explains why the high byte looked like a mirror of flags bit 3, since 0x0800 / 2048 == 1.0.)doc")
-        .def_readwrite("lod_batch_count", &whiteout::m2::LodProfile::lodBatchCount)
-        .def_readwrite("reserved1", &whiteout::m2::LodProfile::reserved1)
-        .def("get_particle_bone_lod",
-            [](const whiteout::m2::LodProfile& self) {
-                return std::vector<whiteout::u8>(self.particleBoneLod.begin(), self.particleBoneLod.end());
-            })
-        .def("set_particle_bone_lod",
-            [](whiteout::m2::LodProfile& self, const std::vector<whiteout::u8>& v) {
-                if (v.size() != self.particleBoneLod.size())
-                    throw std::runtime_error("setter expected exactly "
-                        + std::to_string(self.particleBoneLod.size()) + " elements");
-                for (std::size_t i = 0; i < v.size(); ++i) self.particleBoneLod[i] = v[i];
-            })
-    ;
-
-    py::class_<whiteout::m2::WaterfallData>(m, "WaterfallData")
-        .def(py::init<>())
-        .def_readwrite("bump_scale", &whiteout::m2::WaterfallData::bumpScale)
-        .def_readwrite("value0_x", &whiteout::m2::WaterfallData::value0_x)
-        .def_readwrite("value0_y", &whiteout::m2::WaterfallData::value0_y)
-        .def_readwrite("value0_z", &whiteout::m2::WaterfallData::value0_z)
-        .def_readwrite("value1_w", &whiteout::m2::WaterfallData::value1_w)
-        .def_readwrite("value0_w", &whiteout::m2::WaterfallData::value0_w)
-        .def_readwrite("value1_x", &whiteout::m2::WaterfallData::value1_x)
-        .def_readwrite("value1_y", &whiteout::m2::WaterfallData::value1_y)
-        .def_readwrite("value2_w", &whiteout::m2::WaterfallData::value2_w)
-        .def_readwrite("value3_y", &whiteout::m2::WaterfallData::value3_y)
-        .def_readwrite("value3_x", &whiteout::m2::WaterfallData::value3_x)
-        .def_readwrite("base_color", &whiteout::m2::WaterfallData::baseColor)
-        .def_readwrite("flags", &whiteout::m2::WaterfallData::flags)
-        .def_readwrite("unknown0", &whiteout::m2::WaterfallData::unknown0)
-        .def_readwrite("value3_w", &whiteout::m2::WaterfallData::value3_w)
-        .def_readwrite("value3_z", &whiteout::m2::WaterfallData::value3_z)
-        .def_readwrite("value4_y", &whiteout::m2::WaterfallData::value4_y)
-        .def_readwrite("unknown1", &whiteout::m2::WaterfallData::unknown1)
-        .def_readwrite("unknown2", &whiteout::m2::WaterfallData::unknown2)
-        .def_readwrite("unknown3", &whiteout::m2::WaterfallData::unknown3)
-        .def_readwrite("unknown4", &whiteout::m2::WaterfallData::unknown4)
-    ;
-
-    py::class_<whiteout::m2::ParticleGeosetData>(m, "ParticleGeosetData")
-        .def(py::init<>())
-        .def_readwrite("geoset", &whiteout::m2::ParticleGeosetData::geoset)
-    ;
-
-    py::class_<whiteout::m2::EdgeFadeData>(m, "EdgeFadeData")
-        .def(py::init<>())
-        .def_readwrite("value8", &whiteout::m2::EdgeFadeData::value8)
-        .def("get_value0",
-            [](const whiteout::m2::EdgeFadeData& self) {
-                return std::vector<whiteout::f32>(self.value0.begin(), self.value0.end());
-            })
-        .def("set_value0",
-            [](whiteout::m2::EdgeFadeData& self, const std::vector<whiteout::f32>& v) {
-                if (v.size() != self.value0.size())
-                    throw std::runtime_error("setter expected exactly "
-                        + std::to_string(self.value0.size()) + " elements");
-                for (std::size_t i = 0; i < v.size(); ++i) self.value0[i] = v[i];
-            })
-        .def("get_value_c",
-            [](const whiteout::m2::EdgeFadeData& self) {
-                return std::vector<whiteout::u8>(self.valueC.begin(), self.valueC.end());
-            })
-        .def("set_value_c",
-            [](whiteout::m2::EdgeFadeData& self, const std::vector<whiteout::u8>& v) {
-                if (v.size() != self.valueC.size())
-                    throw std::runtime_error("setter expected exactly "
-                        + std::to_string(self.valueC.size()) + " elements");
-                for (std::size_t i = 0; i < v.size(); ++i) self.valueC[i] = v[i];
-            })
-    ;
-
-    py::class_<whiteout::m2::DistanceFadeData>(m, "DistanceFadeData")
-        .def(py::init<>())
-        .def_readwrite("squared_far_dist", &whiteout::m2::DistanceFadeData::squaredFarDist)
-        .def_readwrite("squared_near_dist", &whiteout::m2::DistanceFadeData::squaredNearDist)
-        .def("get_reserved",
-            [](const whiteout::m2::DistanceFadeData& self) {
-                return std::vector<whiteout::u32>(self.reserved.begin(), self.reserved.end());
-            })
-        .def("set_reserved",
-            [](whiteout::m2::DistanceFadeData& self, const std::vector<whiteout::u32>& v) {
-                if (v.size() != self.reserved.size())
-                    throw std::runtime_error("setter expected exactly "
-                        + std::to_string(self.reserved.size()) + " elements");
-                for (std::size_t i = 0; i < v.size(); ++i) self.reserved[i] = v[i];
-            })
-    ;
-
-    py::class_<whiteout::m2::DetailedLightData>(m, "DetailedLightData")
-        .def(py::init<>())
-        .def_readwrite("flags", &whiteout::m2::DetailedLightData::flags)
-        .def_readwrite("unknown0", &whiteout::m2::DetailedLightData::unknown0)
-        .def_readwrite("unknown1", &whiteout::m2::DetailedLightData::unknown1)
-    ;
-
-    py::class_<whiteout::m2::DepthBasedOpacityData>(m, "DepthBasedOpacityData", R"doc(One DBOC entry: the soft edge a material with flag 0x1000 fades by against the scene depth copy, `alpha *= saturate((sceneDepth - depth) * scale)^exponent`. The 12.1 client takes the first entry naming the batch's material, else (2/3, 1.5) (`sub_141900320`).)doc")
-        .def(py::init<>())
-        .def_readwrite("scale", &whiteout::m2::DepthBasedOpacityData::scale)
-        .def_readwrite("exponent", &whiteout::m2::DepthBasedOpacityData::exponent)
-        .def_readwrite("material_index", &whiteout::m2::DepthBasedOpacityData::materialIndex)
-        .def_readwrite("pad0", &whiteout::m2::DepthBasedOpacityData::pad0)
-        .def_readwrite("pad1", &whiteout::m2::DepthBasedOpacityData::pad1)
-    ;
-
-    py::class_<whiteout::m2::TexturedLightData>(m, "TexturedLightData")
-        .def(py::init<>())
-        .def_readwrite("unknown0", &whiteout::m2::TexturedLightData::unknown0)
-        .def_readwrite("unknown1", &whiteout::m2::TexturedLightData::unknown1)
-        .def_readwrite("texture_lookup", &whiteout::m2::TexturedLightData::textureLookup)
-        .def_readwrite("unknown2", &whiteout::m2::TexturedLightData::unknown2)
-    ;
-
-    py::class_<whiteout::m2::PivotDisplacementData>(m, "PivotDisplacementData", R"doc(One DPIV (pivot displacement) record, 32 bytes.
-
-The client keeps the payload pointer and a record count of `chunkSize / 32`, so a chunk holds N of these — the corpus has both 1- and 2-record chunks.)doc")
-        .def(py::init<>())
-        .def_readwrite("offset", &whiteout::m2::PivotDisplacementData::offset, R"doc(small displacement; Z varies most)doc")
-        .def_readwrite("flags", &whiteout::m2::PivotDisplacementData::flags, R"doc(0 or 1)doc")
-        .def("get_reserved",
-            [](const whiteout::m2::PivotDisplacementData& self) {
-                return std::vector<whiteout::u32>(self.reserved.begin(), self.reserved.end());
-            })
-        .def("set_reserved",
-            [](whiteout::m2::PivotDisplacementData& self, const std::vector<whiteout::u32>& v) {
-                if (v.size() != self.reserved.size())
-                    throw std::runtime_error("setter expected exactly "
-                        + std::to_string(self.reserved.size()) + " elements");
-                for (std::size_t i = 0; i < v.size(); ++i) self.reserved[i] = v[i];
-            })
-    ;
-
-    py::class_<whiteout::m2::PhysicsCollision>(m, "PhysicsCollision")
-        .def(py::init<>())
-        .def_readwrite("vertex_positions", &whiteout::m2::PhysicsCollision::vertexPositions)
-        .def_readwrite("face_normals", &whiteout::m2::PhysicsCollision::faceNormals)
-        .def_readwrite("indices", &whiteout::m2::PhysicsCollision::indices)
-        .def_readwrite("flags", &whiteout::m2::PhysicsCollision::flags)
-    ;
-
-    py::class_<whiteout::m2::SkinSection>(m, "SkinSection")
-        .def(py::init<>())
-        .def_readwrite("skin_section_id", &whiteout::m2::SkinSection::skinSectionId)
-        .def_readwrite("level", &whiteout::m2::SkinSection::level)
-        .def_readwrite("vertex_start", &whiteout::m2::SkinSection::vertexStart)
-        .def_readwrite("vertex_count", &whiteout::m2::SkinSection::vertexCount)
-        .def_readwrite("index_start", &whiteout::m2::SkinSection::indexStart)
-        .def_readwrite("index_count", &whiteout::m2::SkinSection::indexCount)
-        .def_readwrite("bone_count", &whiteout::m2::SkinSection::boneCount)
-        .def_readwrite("bone_combo_index", &whiteout::m2::SkinSection::boneComboIndex)
-        .def_readwrite("bone_influences", &whiteout::m2::SkinSection::boneInfluences)
-        .def_readwrite("center_bone_index", &whiteout::m2::SkinSection::centerBoneIndex)
-        .def_readwrite("center_position", &whiteout::m2::SkinSection::centerPosition)
-        .def_readwrite("sort_center_position", &whiteout::m2::SkinSection::sortCenterPosition)
-        .def_readwrite("sort_radius", &whiteout::m2::SkinSection::sortRadius)
-    ;
-
-    py::class_<whiteout::m2::Batch>(m, "Batch")
-        .def(py::init<>())
-        .def_readwrite("flags", &whiteout::m2::Batch::flags)
-        .def_readwrite("priority_plane", &whiteout::m2::Batch::priorityPlane)
-        .def_readwrite("shader_id", &whiteout::m2::Batch::shaderId)
-        .def_readwrite("skin_section_index", &whiteout::m2::Batch::skinSectionIndex)
-        .def_readwrite("geoset_index", &whiteout::m2::Batch::geosetIndex, R"doc(The u16 at +6: a geoset index before version 0x112, which the 12.1 client zeroes on load, and `flags2` from 0x112 on (Batch::flags2).)doc")
-        .def_readwrite("color_index", &whiteout::m2::Batch::colorIndex)
-        .def_readwrite("material_index", &whiteout::m2::Batch::materialIndex)
-        .def_readwrite("material_layer", &whiteout::m2::Batch::materialLayer)
-        .def_readwrite("texture_count", &whiteout::m2::Batch::textureCount)
-        .def_readwrite("texture_combo_index", &whiteout::m2::Batch::textureComboIndex)
-        .def_readwrite("texture_coord_combo_index", &whiteout::m2::Batch::textureCoordComboIndex)
-        .def_readwrite("texture_weight_combo_index", &whiteout::m2::Batch::textureWeightComboIndex)
-        .def_readwrite("texture_transform_combo_index", &whiteout::m2::Batch::textureTransformComboIndex)
-    ;
-
-    py::class_<whiteout::m2::ShadowBatch>(m, "ShadowBatch")
-        .def(py::init<>())
-        .def_readwrite("flags", &whiteout::m2::ShadowBatch::flags)
-        .def_readwrite("flags2", &whiteout::m2::ShadowBatch::flags2)
-        .def_readwrite("unknown0", &whiteout::m2::ShadowBatch::unknown0)
-        .def_readwrite("submesh_id", &whiteout::m2::ShadowBatch::submeshId)
-        .def_readwrite("texture_id", &whiteout::m2::ShadowBatch::textureId)
-        .def_readwrite("color_id", &whiteout::m2::ShadowBatch::colorId)
-        .def_readwrite("transparency_id", &whiteout::m2::ShadowBatch::transparencyId)
-    ;
-
-    py::class_<whiteout::m2::SkinProfile>(m, "SkinProfile")
-        .def(py::init<>())
-        .def_readwrite("vertices", &whiteout::m2::SkinProfile::vertices)
-        .def_readwrite("indices", &whiteout::m2::SkinProfile::indices)
-        .def_readwrite("submeshes", &whiteout::m2::SkinProfile::submeshes)
-        .def_readwrite("batches", &whiteout::m2::SkinProfile::batches)
-        .def_readwrite("lod_vertex_base", &whiteout::m2::SkinProfile::lodVertexBase, R"doc(Where this profile's vertex indices start in the model's vertex array. The client applies it only when GlobalFlag::PerSkinVertexBlocks is set.)doc")
-        .def_readwrite("shadow_batches", &whiteout::m2::SkinProfile::shadowBatches)
-    ;
-
-    py::class_<whiteout::m2::GlobalFlags>(m, "GlobalFlags")
-        .def(py::init<>())
-        .def_readwrite("value", &whiteout::m2::GlobalFlags::value)
-    ;
-
-    py::class_<whiteout::m2::GlobalSequence>(m, "GlobalSequence")
-        .def(py::init<>())
-        .def_readwrite("timestamp", &whiteout::m2::GlobalSequence::timestamp)
-    ;
-
-    py::class_<whiteout::m2::Sequence>(m, "Sequence")
-        .def(py::init<>())
-        .def_readwrite("id", &whiteout::m2::Sequence::id)
-        .def_readwrite("variation_index", &whiteout::m2::Sequence::variationIndex)
-        .def_readwrite("duration", &whiteout::m2::Sequence::duration)
-        .def_readwrite("movespeed", &whiteout::m2::Sequence::movespeed)
-        .def_readwrite("flags", &whiteout::m2::Sequence::flags)
-        .def_readwrite("frequency", &whiteout::m2::Sequence::frequency)
-        .def_readwrite("padding", &whiteout::m2::Sequence::padding)
-        .def_readwrite("replay_min", &whiteout::m2::Sequence::replayMin)
-        .def_readwrite("replay_max", &whiteout::m2::Sequence::replayMax)
-        .def_readwrite("blend_time_in", &whiteout::m2::Sequence::blendTimeIn)
-        .def_readwrite("blend_time_out", &whiteout::m2::Sequence::blendTimeOut)
-        .def_readwrite("bounding", &whiteout::m2::Sequence::bounding)
-        .def_readwrite("variation_next", &whiteout::m2::Sequence::variationNext)
-        .def_readwrite("alias_next", &whiteout::m2::Sequence::aliasNext)
-    ;
-
-    py::class_<whiteout::m2::Vertex>(m, "Vertex")
-        .def(py::init<>())
-        .def_readwrite("position", &whiteout::m2::Vertex::position)
-        .def_readwrite("normal", &whiteout::m2::Vertex::normal)
-        .def("get_bone_weights",
-            [](const whiteout::m2::Vertex& self) {
-                return std::vector<whiteout::u8>(self.boneWeights.begin(), self.boneWeights.end());
-            })
-        .def("set_bone_weights",
-            [](whiteout::m2::Vertex& self, const std::vector<whiteout::u8>& v) {
-                if (v.size() != self.boneWeights.size())
-                    throw std::runtime_error("setter expected exactly "
-                        + std::to_string(self.boneWeights.size()) + " elements");
-                for (std::size_t i = 0; i < v.size(); ++i) self.boneWeights[i] = v[i];
-            })
-        .def("get_bone_indices",
-            [](const whiteout::m2::Vertex& self) {
-                return std::vector<whiteout::u8>(self.boneIndices.begin(), self.boneIndices.end());
-            })
-        .def("set_bone_indices",
-            [](whiteout::m2::Vertex& self, const std::vector<whiteout::u8>& v) {
-                if (v.size() != self.boneIndices.size())
-                    throw std::runtime_error("setter expected exactly "
-                        + std::to_string(self.boneIndices.size()) + " elements");
-                for (std::size_t i = 0; i < v.size(); ++i) self.boneIndices[i] = v[i];
-            })
-        .def("get_tex_coords",
-            [](const whiteout::m2::Vertex& self) {
-                return std::vector<whiteout::Vector2f>(self.texCoords.begin(), self.texCoords.end());
-            })
-        .def("set_tex_coords",
-            [](whiteout::m2::Vertex& self, const std::vector<whiteout::Vector2f>& v) {
-                if (v.size() != self.texCoords.size())
-                    throw std::runtime_error("setter expected exactly "
-                        + std::to_string(self.texCoords.size()) + " elements");
-                for (std::size_t i = 0; i < v.size(); ++i) self.texCoords[i] = v[i];
-            })
-    ;
-
-    py::class_<whiteout::m2::Bone>(m, "Bone")
-        .def(py::init<>())
-        .def_readwrite("key_bone_id", &whiteout::m2::Bone::keyBoneId)
-        .def_readwrite("flags", &whiteout::m2::Bone::flags)
-        .def_readwrite("parent_bone_id", &whiteout::m2::Bone::parentBoneId)
-        .def_readwrite("submesh_id", &whiteout::m2::Bone::submeshId)
-        .def_readwrite("bone_name_crc", &whiteout::m2::Bone::boneNameCRC)
-        .def_readwrite("translation", &whiteout::m2::Bone::translation)
-        .def_readwrite("rotation", &whiteout::m2::Bone::rotation)
-        .def_readwrite("scale", &whiteout::m2::Bone::scale)
-        .def_readwrite("pivot", &whiteout::m2::Bone::pivot)
-    ;
-
-    py::class_<whiteout::m2::Texture>(m, "Texture")
-        .def(py::init<>())
-        .def_readwrite("type", &whiteout::m2::Texture::type)
-        .def_readwrite("flags", &whiteout::m2::Texture::flags)
-        .def_readwrite("filename", &whiteout::m2::Texture::filename)
-    ;
-
-    py::class_<whiteout::m2::Material>(m, "Material")
-        .def(py::init<>())
-        .def_readwrite("flags", &whiteout::m2::Material::flags)
-        .def_readwrite("blending_mode", &whiteout::m2::Material::blendingMode)
-    ;
-
-    py::class_<whiteout::m2::TextureWeight>(m, "TextureWeight")
-        .def(py::init<>())
-        .def_readwrite("weight", &whiteout::m2::TextureWeight::weight)
-    ;
-
-    py::class_<whiteout::m2::TextureTransform>(m, "TextureTransform")
-        .def(py::init<>())
-        .def_readwrite("translation", &whiteout::m2::TextureTransform::translation)
-        .def_readwrite("rotation", &whiteout::m2::TextureTransform::rotation)
-        .def_readwrite("scaling", &whiteout::m2::TextureTransform::scaling)
-    ;
-
-    py::class_<whiteout::m2::ColorAnimation>(m, "ColorAnimation")
-        .def(py::init<>())
-        .def_readwrite("color", &whiteout::m2::ColorAnimation::color)
-        .def_readwrite("alpha", &whiteout::m2::ColorAnimation::alpha)
-    ;
-
-    py::class_<whiteout::m2::Light>(m, "Light")
-        .def(py::init<>())
-        .def_readwrite("type", &whiteout::m2::Light::type)
-        .def_readwrite("bone_id", &whiteout::m2::Light::boneId)
-        .def_readwrite("position", &whiteout::m2::Light::position)
-        .def_readwrite("ambient_color", &whiteout::m2::Light::ambientColor)
-        .def_readwrite("ambient_intensity", &whiteout::m2::Light::ambientIntensity)
-        .def_readwrite("diffuse_color", &whiteout::m2::Light::diffuseColor)
-        .def_readwrite("diffuse_intensity", &whiteout::m2::Light::diffuseIntensity)
-        .def_readwrite("attenuation_start", &whiteout::m2::Light::attenuationStart)
-        .def_readwrite("attenuation_end", &whiteout::m2::Light::attenuationEnd)
-        .def_readwrite("visibility", &whiteout::m2::Light::visibility)
-    ;
-
-    py::class_<whiteout::m2::CameraSpline>(m, "CameraSpline")
-        .def(py::init<>())
-        .def_readwrite("value", &whiteout::m2::CameraSpline::value)
-        .def_readwrite("in_tangent", &whiteout::m2::CameraSpline::inTangent)
-        .def_readwrite("out_tangent", &whiteout::m2::CameraSpline::outTangent)
-    ;
-
-    py::class_<whiteout::m2::Camera>(m, "Camera")
-        .def(py::init<>())
-        .def_readwrite("type", &whiteout::m2::Camera::type)
-        .def_readwrite("field_of_view", &whiteout::m2::Camera::fieldOfView)
-        .def_readwrite("far_clip", &whiteout::m2::Camera::farClip)
-        .def_readwrite("near_clip", &whiteout::m2::Camera::nearClip)
-        .def_readwrite("positions", &whiteout::m2::Camera::positions)
-        .def_readwrite("position_base", &whiteout::m2::Camera::positionBase)
-        .def_readwrite("target_positions", &whiteout::m2::Camera::targetPositions)
-        .def_readwrite("target_position_base", &whiteout::m2::Camera::targetPositionBase)
-        .def_readwrite("roll", &whiteout::m2::Camera::roll)
-        .def_readwrite("field_of_view_track", &whiteout::m2::Camera::fieldOfViewTrack)
-    ;
-
-    py::class_<whiteout::m2::Attachment>(m, "Attachment")
-        .def(py::init<>())
-        .def_readwrite("id", &whiteout::m2::Attachment::id)
-        .def_readwrite("bone_id", &whiteout::m2::Attachment::boneId)
-        .def_readwrite("unknown", &whiteout::m2::Attachment::unknown)
-        .def_readwrite("position", &whiteout::m2::Attachment::position)
-        .def_readwrite("animate", &whiteout::m2::Attachment::animate)
-    ;
-
-    py::class_<whiteout::m2::RibbonEmitter>(m, "RibbonEmitter")
-        .def(py::init<>())
-        .def_readwrite("ribbon_id", &whiteout::m2::RibbonEmitter::ribbonId)
-        .def_readwrite("bone_id", &whiteout::m2::RibbonEmitter::boneId)
-        .def_readwrite("position", &whiteout::m2::RibbonEmitter::position)
-        .def_readwrite("texture_indices", &whiteout::m2::RibbonEmitter::textureIndices)
-        .def_readwrite("material_indices", &whiteout::m2::RibbonEmitter::materialIndices)
-        .def_readwrite("color_track", &whiteout::m2::RibbonEmitter::colorTrack)
-        .def_readwrite("alpha_track", &whiteout::m2::RibbonEmitter::alphaTrack)
-        .def_readwrite("height_above", &whiteout::m2::RibbonEmitter::heightAbove)
-        .def_readwrite("height_below", &whiteout::m2::RibbonEmitter::heightBelow)
-        .def_readwrite("edges_per_second", &whiteout::m2::RibbonEmitter::edgesPerSecond)
-        .def_readwrite("edge_lifetime", &whiteout::m2::RibbonEmitter::edgeLifetime)
-        .def_readwrite("gravity", &whiteout::m2::RibbonEmitter::gravity)
-        .def_readwrite("texture_rows", &whiteout::m2::RibbonEmitter::textureRows)
-        .def_readwrite("texture_cols", &whiteout::m2::RibbonEmitter::textureCols)
-        .def_readwrite("tex_slot", &whiteout::m2::RibbonEmitter::texSlot)
-        .def_readwrite("visibility", &whiteout::m2::RibbonEmitter::visibility)
-        .def_readwrite("priority_plane", &whiteout::m2::RibbonEmitter::priorityPlane)
-        .def_readwrite("ribbon_color_index", &whiteout::m2::RibbonEmitter::ribbonColorIndex)
-        .def_readwrite("texture_transform_index", &whiteout::m2::RibbonEmitter::textureTransformIndex)
-    ;
-
-    py::class_<whiteout::m2::M2Box>(m, "Box")
-        .def(py::init<>())
-        .def_readwrite("minimum", &whiteout::m2::M2Box::minimum)
-        .def_readwrite("maximum", &whiteout::m2::M2Box::maximum)
-    ;
-
-    bind_m2_1(m);
-    bind_m2_2(m);
-    bind_m2_3(m);
 }

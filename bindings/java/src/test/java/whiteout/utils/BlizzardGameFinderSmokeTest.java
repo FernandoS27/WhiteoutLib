@@ -38,10 +38,11 @@ public class BlizzardGameFinderSmokeTest {
             require(n >= 0, "size() non-negative");
             System.out.println("  findAll() returned " + n + " game(s)");
             for (long i = 0; i < n; ++i) {
-                try (BlizzardGameInfo info = list.at(i)) {
-                    BlizzardGame g = info.getGame();
-                    String name = info.getName();
-                    String path = info.getPath();
+                {
+                    BlizzardGameInfo info = list.at(i);
+                    BlizzardGame g = info.game();
+                    String name = info.name();
+                    String path = info.path();
                     require(name != null, "entry[" + i + "].name non-null");
                     require(path != null, "entry[" + i + "].path non-null");
                     System.out.println("    [" + i + "] game=" + g

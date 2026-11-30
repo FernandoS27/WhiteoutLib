@@ -16,8 +16,6 @@ import whiteout.host.internal.Native;
  * All paths passed to readFile() / fileExists() are resolved relative to the root directory supplied at construction time.
  * 
  * Example: utils::OsFileSystem fs("C:/Games/Warcraft III/Data"); auto data = fs.readFile("units/human/arthas/arthas.mdx");
- * 
- * java_package=whiteout.utils
  *
  * <p><b>Lifecycle.</b> Instances hold a handle to a native
  * OsFileSystem allocation. Always release them with
@@ -56,9 +54,27 @@ public final class OsFileSystem implements AutoCloseable, whiteout.interfaces.Vi
         }
     }
 
+    /** The same as {@link #createRootPath}. */
+    public OsFileSystem(String rootPath) {
+        this(createRootPath(rootPath));
+    }
+
+    private OsFileSystem(OsFileSystem from) {
+        this(from.handle, true);
+    }
+
+    private boolean closed;
+
+    /** The native object; {@link IllegalStateException} once closed. */
+    MemorySegment live() {
+        if (closed) throw new IllegalStateException(getClass().getSimpleName() + " is closed");
+        return handle;
+    }
+
     @Override
-    public void close() {
-        if (!owned) return;
+    public synchronized void close() {
+        if (!owned || closed) return;
+        closed = true;
         if (handle != null && !handle.equals(MemorySegment.NULL)) {
             NativeCommon.invokeNative(Native.whiteout_host_OsFileSystem_delete, handle);
         }
@@ -75,14 +91,19 @@ public final class OsFileSystem implements AutoCloseable, whiteout.interfaces.Vi
             MemorySegment path_seg = path == null
                 ? MemorySegment.NULL
                 : arena.allocateFrom(path, StandardCharsets.UTF_8);
-            MemorySegment __struct = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_host_OsFileSystem_readFile, arena, handle, path_seg);
+            MemorySegment __struct = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_host_OsFileSystem_readFile, arena, live(), path_seg);
             MemorySegment __data = __struct.get(ValueLayout.ADDRESS, 0);
             long __size = __struct.get(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS.byteSize());
-            if (__data == null || __data.equals(MemorySegment.NULL)) return new byte[0];
-            byte[] __out = __data.reinterpret(__size).toArray(ValueLayout.JAVA_BYTE);
+            byte[] __out = (__data == null || __data.equals(MemorySegment.NULL))
+                ? new byte[0] : __data.reinterpret(__size).toArray(ValueLayout.JAVA_BYTE);
             NativeCommon.invokeNative(Native.whiteout_Bytes_free, __struct);
             return __out;
         }
+    }
+
+    /** As {@link #readFile}, with a {@link java.nio.file.Path}. */
+    public byte[] readFile(java.nio.file.Path path) {
+        return readFile(path.toString());
     }
 
     /**
@@ -102,8 +123,13 @@ public final class OsFileSystem implements AutoCloseable, whiteout.interfaces.Vi
             if (data != null && data.length != 0) {
                 MemorySegment.copy(data, 0, data_seg, ValueLayout.JAVA_BYTE, 0, data.length);
             }
-            return ((int) NativeCommon.invokeNative(Native.whiteout_host_OsFileSystem_writeFile, handle, path_seg, data_seg, (long) (data == null ? 0 : data.length))) != 0;
+            return ((int) NativeCommon.invokeNative(Native.whiteout_host_OsFileSystem_writeFile, live(), path_seg, data_seg, (long) (data == null ? 0 : data.length))) != 0;
         }
+    }
+
+    /** As {@link #writeFile}, with a {@link java.nio.file.Path}. */
+    public boolean writeFile(java.nio.file.Path path, byte[] data) {
+        return writeFile(path.toString(), data);
     }
 
     /**
@@ -116,8 +142,13 @@ public final class OsFileSystem implements AutoCloseable, whiteout.interfaces.Vi
             MemorySegment path_seg = path == null
                 ? MemorySegment.NULL
                 : arena.allocateFrom(path, StandardCharsets.UTF_8);
-            return ((int) NativeCommon.invokeNative(Native.whiteout_host_OsFileSystem_fileExists, handle, path_seg)) != 0;
+            return ((int) NativeCommon.invokeNative(Native.whiteout_host_OsFileSystem_fileExists, live(), path_seg)) != 0;
         }
+    }
+
+    /** As {@link #fileExists}, with a {@link java.nio.file.Path}. */
+    public boolean fileExists(java.nio.file.Path path) {
+        return fileExists(path.toString());
     }
 
     /** {@inheritDoc} */

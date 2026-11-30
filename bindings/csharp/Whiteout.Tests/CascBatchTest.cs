@@ -38,13 +38,13 @@ public sealed class CascBatchTest : IDisposable
             ["tiny.dat"] = MakeData(1, 0x33),
         };
 
-        using (var opts = new CreateOptions { Product = "test", Version = "1.0.0" })
-        using (var writeOpts = new WriteOptions())
+        var opts = new CreateOptions { Product = "test", Version = "1.0.0" };
+        var writeOpts = new WriteOptions();
         using (var writable = StorageWritable.Create(opts, pool))
         {
             foreach (var (path, data) in written)
-                Assert.True(writable.WriteFile(path, data, writeOpts), $"writeFile failed: {path}");
-            Assert.True(writable.SavePath(_dir), "save failed");
+                writable.WriteFile(path, data, writeOpts);   // throws WriteException on failure
+            writable.Save(_dir);
         }
 
         return CascStorage.Open(_dir, pool)

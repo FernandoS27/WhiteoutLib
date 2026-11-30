@@ -4,23 +4,42 @@
 
 namespace Whiteout.Mpq;
 
-/// <summary>Compression algorithm for writing files.</summary>
+/// <summary>
+/// Compression algorithm for writing files.
+/// </summary>
+[System.Flags]
 public enum Compression : int
 {
-    /// <summary>No compression; data stored verbatim.</summary>
+    /// <summary>
+    /// No compression; data stored verbatim.
+    /// </summary>
     None = 0,
-    /// <summary>Huffman coding (used for audio in older Blizzard games).</summary>
+    /// <summary>
+    /// Huffman coding (used for audio in older Blizzard games).
+    /// </summary>
     Huffman = 1,
-    /// <summary>zlib / DEFLATE compression (most common MPQ codec).</summary>
+    /// <summary>
+    /// zlib / DEFLATE compression (most common MPQ codec).
+    /// </summary>
     Zlib = 2,
-    /// <summary>PKware DCL (implode) compression.</summary>
-    PKware = 8,
-    /// <summary>bzip2 compression.</summary>
+    /// <summary>
+    /// PKware DCL (implode) compression.
+    /// </summary>
+    PKWare = 8,
+    /// <summary>
+    /// bzip2 compression.
+    /// </summary>
     BZip2 = 16,
-    /// <summary>Sparse / RLE compression.</summary>
+    /// <summary>
+    /// Sparse / RLE compression.
+    /// </summary>
     Sparse = 32,
-    /// <summary>IMA ADPCM mono, lossy (a wave's first sector is stored with PKware).</summary>
+    /// <summary>
+    /// IMA ADPCM mono, lossy (a wave's first sector is stored with PKware).
+    /// </summary>
     AdpcmMono = 64,
-    /// <summary>IMA ADPCM stereo, lossy (a wave's first sector is stored with PKware).</summary>
+    /// <summary>
+    /// IMA ADPCM stereo, lossy (a wave's first sector is stored with PKware).
+    /// </summary>
     AdpcmStereo = -128,
 }

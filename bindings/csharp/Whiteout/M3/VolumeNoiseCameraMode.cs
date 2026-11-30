@@ -4,11 +4,17 @@
 
 namespace Whiteout.M3;
 
-/// <summary>Volume noise camera position mode (VON_.drawTransparency)</summary>
+/// <summary>
+/// Volume noise camera position mode (VON_.drawTransparency)
+/// </summary>
 public enum VolumeNoiseCameraMode : int
 {
-    /// <summary>Camera is outside the volume</summary>
+    /// <summary>
+    /// Camera is outside the volume
+    /// </summary>
     Outside = 0,
-    /// <summary>Camera is inside the volume</summary>
+    /// <summary>
+    /// Camera is inside the volume
+    /// </summary>
     Inside = 1,
 }

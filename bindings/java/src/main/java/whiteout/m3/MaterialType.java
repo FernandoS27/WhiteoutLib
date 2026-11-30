@@ -5,36 +5,64 @@ package whiteout.m3;
 /**
  * Identifies which material array a MATM entry references
  */
-public enum MaterialType {
+public final class MaterialType {
     /** MAT_ — Standard material */
-    Standard(1),
+    public static final MaterialType Standard = new MaterialType(1);
     /** DIS_ — Displacement material */
-    Displacement(2),
+    public static final MaterialType Displacement = new MaterialType(2);
     /** CMP_ — Composite material */
-    Composite(3),
+    public static final MaterialType Composite = new MaterialType(3);
     /** TER_ — Terrain material */
-    Terrain(4),
+    public static final MaterialType Terrain = new MaterialType(4);
     /** VOL_ — Volume material */
-    Volume(5),
+    public static final MaterialType Volume = new MaterialType(5);
     /** VON_ — Volume noise material */
-    VolumeNoise(6),
+    public static final MaterialType VolumeNoise = new MaterialType(6);
     /** CREP — Creep material */
-    Creep(7),
+    public static final MaterialType Creep = new MaterialType(7);
     /** HAI_ — Hair material (defunct) */
-    Hair(8),
+    public static final MaterialType Hair = new MaterialType(8);
     /** STBM — Splat terrain bake material */
-    SplatTerrainBake(9),
+    public static final MaterialType SplatTerrainBake = new MaterialType(9);
     /** REF_ — Reflection material */
-    Reflection(10),
+    public static final MaterialType Reflection = new MaterialType(10);
     /** LFLR — Lens flare material */
-    LensFlare(11),
+    public static final MaterialType LensFlare = new MaterialType(11);
     /** MADD — Data-driven material; what every other type is converted into at load */
-    DataDriven(12);
+    public static final MaterialType DataDriven = new MaterialType(12);
 
+    private static final MaterialType[] NAMED = { Standard, Displacement, Composite, Terrain, Volume, VolumeNoise, Creep, Hair, SplatTerrainBake, Reflection, LensFlare, DataDriven };
+    private static final String[] NAMES = { "Standard", "Displacement", "Composite", "Terrain", "Volume", "VolumeNoise", "Creep", "Hair", "SplatTerrainBake", "Reflection", "LensFlare", "DataDriven" };
+
+    /** The value as C++ stores it. An open enum keeps any value. */
     public final int value;
-    MaterialType(int v) { this.value = v; }
+
+    private MaterialType(int v) { this.value = v; }
+
+    /** The named constant for {@code v}, or a value of its own when no constant names it. */
     public static MaterialType fromInt(int v) {
-        for (var e : values()) if (e.value == v) return e;
-        throw new IllegalArgumentException("unknown MaterialType: " + v);
+        for (MaterialType c : NAMED) if (c.value == v) return c;
+        return new MaterialType(v);
+    }
+
+    /** The named constants. */
+    public static java.util.List<MaterialType> values() { return java.util.List.of(NAMED); }
+
+    /** The constant's name, or null for a value no constant names. */
+    public String name() {
+        for (int i = 0; i < NAMED.length; ++i) if (NAMED[i].value == value) return NAMES[i];
+        return null;
+    }
+
+    @Override
+    public boolean equals(Object o) { return o instanceof MaterialType other && other.value == value; }
+
+    @Override
+    public int hashCode() { return Integer.hashCode(value); }
+
+    @Override
+    public String toString() {
+        String n = name();
+        return n != null ? n : "MaterialType(" + value + ")";
     }
 }

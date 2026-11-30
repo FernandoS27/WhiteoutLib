@@ -23,6 +23,7 @@ using common::BinaryReader;
 class Parser::Impl {
 public:
     std::vector<std::string> issues;
+    bool failed = false; ///< The last parse produced no usable model.
     ChunkParser chunkParser;
     bool lazyAnimations = false;
 
@@ -44,6 +45,7 @@ Parser::~Parser() = default;
 
 Model Parser::parse(interfaces::VirtualPathFileSystem& fs, const std::string& filePath) {
     pImpl->issues.clear();
+    pImpl->failed = false;
 
     auto wfs = std::make_shared<WoWFileSystem>(fs, filePath);
     wfs->setLazyAnimations(pImpl->lazyAnimations);
@@ -58,6 +60,7 @@ Model Parser::parse(interfaces::VirtualPathFileSystem& fs, const std::string& fi
 
 Model Parser::parse(interfaces::CascFileSystem& cascFs, std::span<const uint8_t> buffer) {
     pImpl->issues.clear();
+    pImpl->failed = false;
 
     auto wfs = std::make_shared<WoWFileSystem>(cascFs, buffer);
     wfs->setLazyAnimations(pImpl->lazyAnimations);
@@ -103,6 +106,10 @@ bool Parser::hasIssues() const {
     return !pImpl->issues.empty();
 }
 
+bool Parser::lastParseFailed() const {
+    return pImpl->failed;
+}
+
 void Parser::Impl::reportIssue(const std::string& message) {
     issues.push_back(message);
 }
@@ -116,8 +123,10 @@ void Parser::Impl::parse(WoWFileSystem& wfs, Model& result) {
         std::istream in(&sbuf);
         BinaryReader reader(in);
         // Nothing about a file that is not a model says it has siblings.
-        if (!parseBase(reader, m2, &wfs))
+        if (!parseBase(reader, m2, &wfs)) {
+            failed = true;
             return;
+        }
     }
     result = std::move(m2.header.model);
     result.fileVersion = m2.header.version;

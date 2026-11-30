@@ -4,21 +4,37 @@
 
 namespace Whiteout.M3;
 
-/// <summary>Layer blend operation (MAT_.layerBlendMode, emissiveBlendMode)</summary>
+/// <summary>
+/// Layer blend operation (MAT_.layerBlendMode, emissiveBlendMode)
+/// </summary>
 public enum LayerBlendOp : int
 {
-    /// <summary>Multiply: base * layer</summary>
+    /// <summary>
+    /// Multiply: base * layer
+    /// </summary>
     Mod = 0,
-    /// <summary>Double multiply: base * layer * 2</summary>
+    /// <summary>
+    /// Double multiply: base * layer * 2
+    /// </summary>
     Mod2x = 1,
-    /// <summary>Add: base + layer</summary>
+    /// <summary>
+    /// Add: base + layer
+    /// </summary>
     Add = 2,
-    /// <summary>Linear interpolate by layer alpha</summary>
+    /// <summary>
+    /// Linear interpolate by layer alpha
+    /// </summary>
     Lerp = 3,
-    /// <summary>Team color emissive add</summary>
+    /// <summary>
+    /// Team color emissive add
+    /// </summary>
     TeamColorEmissiveAdd = 4,
-    /// <summary>Team color diffuse add</summary>
+    /// <summary>
+    /// Team color diffuse add
+    /// </summary>
     TeamColorDiffuseAdd = 5,
-    /// <summary>Add ignoring alpha channel</summary>
+    /// <summary>
+    /// Add ignoring alpha channel
+    /// </summary>
     AddNoAlpha = 6,
 }

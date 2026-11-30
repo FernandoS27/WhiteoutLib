@@ -5,75 +5,136 @@ package whiteout.m3;
 /**
  * Particle emitter main flags (PAR_.flags)
  */
-public enum ParticleFlag {
-    None(0),
+public final class ParticleFlag {
+    public static final ParticleFlag None = new ParticleFlag(0);
     /** Sort by distance */
-    Sort(1),
+    public static final ParticleFlag Sort = new ParticleFlag(1);
     /** Collide with terrain */
-    CollideTerrain(2),
+    public static final ParticleFlag CollideTerrain = new ParticleFlag(2);
     /** Collide with objects */
-    CollideObjects(4),
+    public static final ParticleFlag CollideObjects = new ParticleFlag(4);
     /** Emit on collision */
-    CollideEmit(8),
+    public static final ParticleFlag CollideEmit = new ParticleFlag(8);
     /** Emit from shape cutout */
-    EmitShapeCutout(16),
+    public static final ParticleFlag EmitShapeCutout = new ParticleFlag(16);
     /** Inherit emission parameters */
-    InheritEmitParams(32),
+    public static final ParticleFlag InheritEmitParams = new ParticleFlag(32);
     /** Inherit parent velocity */
-    InheritParentVelocity(64),
+    public static final ParticleFlag InheritParentVelocity = new ParticleFlag(64);
     /** Sort by height */
-    SortHeight(128),
+    public static final ParticleFlag SortHeight = new ParticleFlag(128);
     /** Reverse sort order */
-    SortReverse(256),
+    public static final ParticleFlag SortReverse = new ParticleFlag(256);
     /** Legacy rotation smoothing */
-    OldRotationSmooth(512),
+    public static final ParticleFlag OldRotationSmooth = new ParticleFlag(512);
     /** Legacy rotation bezier */
-    OldRotationBezier(1024),
+    public static final ParticleFlag OldRotationBezier = new ParticleFlag(1024);
     /** Legacy size smoothing */
-    OldSizeSmooth(2048),
+    public static final ParticleFlag OldSizeSmooth = new ParticleFlag(2048);
     /** Legacy size bezier */
-    OldSizeBezier(4096),
+    public static final ParticleFlag OldSizeBezier = new ParticleFlag(4096);
     /** Legacy color smoothing */
-    OldColorSmooth(8192),
+    public static final ParticleFlag OldColorSmooth = new ParticleFlag(8192);
     /** Legacy color bezier */
-    OldColorBezier(16384),
+    public static final ParticleFlag OldColorBezier = new ParticleFlag(16384);
     /** Lit particles → lit pixel-shader variant */
-    LitParts(32768),
+    public static final ParticleFlag LitParts = new ParticleFlag(32768);
     /** Random flipbook start → shader b_randomFlipBookStart */
-    RandomFlipbookStart(65536),
+    public static final ParticleFlag RandomFlipbookStart = new ParticleFlag(65536);
     /** Multiply gravity by mass */
-    MultiplyGravityByMass(131072),
+    public static final ParticleFlag MultiplyGravityByMass = new ParticleFlag(131072);
     /** Clamp tail length → shader b_clampedTailLength (Tail/Trail, not Pinned) */
-    ClampTailLength(262144),
+    public static final ParticleFlag ClampTailLength = new ParticleFlag(262144);
     /** Spawn trailing particles (also forces b_useProceduralPosition) */
-    SpawnTrailingParticles(524288),
+    public static final ParticleFlag SpawnTrailingParticles = new ParticleFlag(524288);
     /** Fix tail length on creation → shader b_fixedTailLength */
-    FixTailLengthOnCreation(1048576),
+    public static final ParticleFlag FixTailLengthOnCreation = new ParticleFlag(1048576);
     /** Use vertex alpha */
-    UseVertexAlpha(2097152),
+    public static final ParticleFlag UseVertexAlpha = new ParticleFlag(2097152);
     /** Use model particles (also forces b_useProceduralPosition) */
-    ModelParticles(4194304),
+    public static final ParticleFlag ModelParticles = new ParticleFlag(4194304);
     /** Swap Y/Z on model particles */
-    SwapYZOnModelParticles(8388608),
+    public static final ParticleFlag SwapYZOnModelParticles = new ParticleFlag(8388608);
     /** Scale time by parent */
-    ScaleTimeByParent(16777216),
+    public static final ParticleFlag ScaleTimeByParent = new ParticleFlag(16777216);
     /** Use local time */
-    UseLocalTime(33554432),
+    public static final ParticleFlag UseLocalTime = new ParticleFlag(33554432);
     /** Simulate on initialization */
-    SimulateInit(67108864),
+    public static final ParticleFlag SimulateInit = new ParticleFlag(67108864);
     /** Copy emitter */
-    Copy(134217728),
+    public static final ParticleFlag Copy = new ParticleFlag(134217728);
     /** Part of the b_useProceduralPosition trigger mask (0x10480003) */
-    RequiresGpuSim(268435456),
+    public static final ParticleFlag RequiresGpuSim = new ParticleFlag(268435456);
     /** Toggles a particle shader permutation (role TBD) */
-    ShaderPerm30(1073741824),
+    public static final ParticleFlag ShaderPerm30 = new ParticleFlag(1073741824);
     /** Forces GPU procedural-position path (b_useProceduralPosition) */
-    ForceProceduralPosition(-2147483648);
+    public static final ParticleFlag ForceProceduralPosition = new ParticleFlag(-2147483648);
 
+    private static final ParticleFlag[] NAMED = { None, Sort, CollideTerrain, CollideObjects, CollideEmit, EmitShapeCutout, InheritEmitParams, InheritParentVelocity, SortHeight, SortReverse, OldRotationSmooth, OldRotationBezier, OldSizeSmooth, OldSizeBezier, OldColorSmooth, OldColorBezier, LitParts, RandomFlipbookStart, MultiplyGravityByMass, ClampTailLength, SpawnTrailingParticles, FixTailLengthOnCreation, UseVertexAlpha, ModelParticles, SwapYZOnModelParticles, ScaleTimeByParent, UseLocalTime, SimulateInit, Copy, RequiresGpuSim, ShaderPerm30, ForceProceduralPosition };
+    private static final String[] NAMES = { "None", "Sort", "CollideTerrain", "CollideObjects", "CollideEmit", "EmitShapeCutout", "InheritEmitParams", "InheritParentVelocity", "SortHeight", "SortReverse", "OldRotationSmooth", "OldRotationBezier", "OldSizeSmooth", "OldSizeBezier", "OldColorSmooth", "OldColorBezier", "LitParts", "RandomFlipbookStart", "MultiplyGravityByMass", "ClampTailLength", "SpawnTrailingParticles", "FixTailLengthOnCreation", "UseVertexAlpha", "ModelParticles", "SwapYZOnModelParticles", "ScaleTimeByParent", "UseLocalTime", "SimulateInit", "Copy", "RequiresGpuSim", "ShaderPerm30", "ForceProceduralPosition" };
+
+    /** The value as C++ stores it. A word of flags keeps any value. */
     public final int value;
-    ParticleFlag(int v) { this.value = v; }
+
+    private ParticleFlag(int v) { this.value = v; }
+
+    /** The named constant for {@code v}, or a value of its own when no constant names it. */
     public static ParticleFlag fromInt(int v) {
-        for (var e : values()) if (e.value == v) return e;
-        throw new IllegalArgumentException("unknown ParticleFlag: " + v);
+        for (ParticleFlag c : NAMED) if (c.value == v) return c;
+        return new ParticleFlag(v);
+    }
+
+    /** The named constants. */
+    public static java.util.List<ParticleFlag> values() { return java.util.List.of(NAMED); }
+
+    /** The constant's name, or null for a value no constant names. */
+    public String name() {
+        for (int i = 0; i < NAMED.length; ++i) if (NAMED[i].value == value) return NAMES[i];
+        return null;
+    }
+
+    /** Every flag of both. */
+    public ParticleFlag or(ParticleFlag other) { return fromInt(value | other.value); }
+    /** The flags both have. */
+    public ParticleFlag and(ParticleFlag other) { return fromInt(value & other.value); }
+    /** These flags without the ones of {@code other}. */
+    public ParticleFlag andNot(ParticleFlag other) { return fromInt(value & ~other.value); }
+    /** Whether every flag of {@code other} is set. */
+    public boolean contains(ParticleFlag other) { return (value & other.value) == other.value; }
+    /** Whether no flag is set. */
+    public boolean isEmpty() { return value == 0; }
+
+    /** The flags of {@code flags} together. */
+    public static ParticleFlag of(ParticleFlag... flags) {
+        int v = 0;
+        for (ParticleFlag f : flags) v |= f.value;
+        return fromInt(v);
+    }
+
+    /** The named single-bit flags that are set. A bit no constant names stays in
+     *  {@link #value} but is not listed. */
+    public java.util.Set<ParticleFlag> bits() {
+        java.util.Set<ParticleFlag> out = new java.util.LinkedHashSet<>();
+        for (ParticleFlag c : NAMED) {
+            if (c.value != 0 && (c.value & (c.value - 1)) == 0 && (value & c.value) == c.value) out.add(c);
+        }
+        return java.util.Collections.unmodifiableSet(out);
+    }
+
+    @Override
+    public boolean equals(Object o) { return o instanceof ParticleFlag other && other.value == value; }
+
+    @Override
+    public int hashCode() { return Integer.hashCode(value); }
+
+    @Override
+    public String toString() {
+        String n = name();
+        if (n != null) return n;
+        StringBuilder sb = new StringBuilder();
+        int rest = value;
+        for (ParticleFlag c : bits()) { if (sb.length() > 0) sb.append('|'); sb.append(c.name()); rest &= ~c.value; }
+        if (rest != 0) { if (sb.length() > 0) sb.append('|'); sb.append("0x").append(Integer.toHexString(rest)); }
+        return sb.toString();
     }
 }

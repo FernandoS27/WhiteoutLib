@@ -43,8 +43,8 @@ struct WorkerTask {
     TimelineSemaphore::Value signalValue = 0;
 };
 
-/// @bind methods, subclassable, no_default_ctor, jni_package=whiteout.interfaces,
-/// java_package=whiteout.utils — abstract opaque base. Concrete impl: utils::SimpleThreadPool.
+/// Abstract opaque base. Concrete impl: utils::SimpleThreadPool.
+/// @bind methods, subclassable, no_default_ctor, jni_package=whiteout.interfaces
 class WorkerPool {
 public:
     virtual ~WorkerPool() = default;
@@ -70,9 +70,8 @@ public:
     }
 };
 
-/// @bind methods, subclassable, no_default_ctor, jni_package=whiteout.interfaces,
-/// java_package=whiteout.utils — abstract file system that resolves files by numeric data ID (e.g.
-/// CASC).
+/// Abstract file system that resolves files by numeric data ID (e.g. CASC).
+/// @bind methods, subclassable, no_default_ctor, jni_package=whiteout.interfaces
 class CascFileSystem {
 public:
     virtual ~CascFileSystem() = default;
@@ -80,10 +79,10 @@ public:
     /// @bind — Read the entire contents of a file by its numeric data ID.
     virtual std::vector<u8> readFile(u32 fileId) const = 0;
 
-    /// @bind — Resolve a path to a numeric file ID (nullable).
+    /// @bind fails=empty — Resolve a path to a numeric file ID (nullable).
     virtual std::optional<u32> reserveFileId(const std::string& path) = 0;
 
-    /// @bind — Write a file by its numeric data ID. Returns true on success.
+    /// @bind fails=false — Write a file by its numeric data ID. Returns true on success.
     virtual bool writeFile(u32 fileId, const std::vector<u8>& data) = 0;
 
     /// @bind — Check if a file with the given data ID exists.
@@ -96,8 +95,8 @@ struct DirectoryEntry {
     bool isDirectory;
 };
 
-/// @bind methods, subclassable, no_default_ctor, jni_package=whiteout.interfaces,
-/// java_package=whiteout.utils — abstract base. Concrete impl: utils::OsFileSystem.
+/// Abstract base. Concrete impl: utils::OsFileSystem.
+/// @bind methods, subclassable, no_default_ctor, jni_package=whiteout.interfaces
 class VirtualPathFileSystem {
 public:
     virtual ~VirtualPathFileSystem() = default;
@@ -105,7 +104,7 @@ public:
     /// @bind — Read the entire contents of a file into a byte vector.
     virtual std::vector<u8> readFile(const std::string& path) const = 0;
 
-    /// @bind — Write a file. Returns true on success.
+    /// @bind fails=false — Write a file. Returns true on success.
     virtual bool writeFile(const std::string& path, const std::vector<u8>& data) = 0;
 
     /// @bind — Check if a file exists at the given path.
@@ -144,8 +143,9 @@ static constexpr u32 Http2Multiplexing = 0x1; ///< Connection multiplexing (HTTP
 ///
 /// Thread safety: methods may be called concurrently from multiple
 /// WorkerPool threads.  The implementation must be thread-safe.
-/// @bind methods, subclassable, no_default_ctor, jni_package=whiteout.interfaces,
-/// java_package=whiteout.utils — abstract opaque base. Concrete impl: utils::SimpleHttpHandler.
+///
+/// Abstract opaque base. Concrete impl: utils::SimpleHttpHandler.
+/// @bind methods, subclassable, no_default_ctor, jni_package=whiteout.interfaces
 class HttpHandler {
 public:
     virtual ~HttpHandler() = default;

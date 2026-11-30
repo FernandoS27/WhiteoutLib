@@ -43,7 +43,7 @@ fn create_2d_reports_its_shape() {
     assert_eq!(tex.depth(), 1);
     assert_eq!(tex.mip_count(), 1);
     assert_eq!(tex.format(), PixelFormat::RGBA8);
-    assert_eq!(tex.texture_type(), TextureType::Texture2D);
+    assert_eq!(tex.texture_type(), TextureType::TEXTURE_2D);
     assert_eq!(tex.data_size(), 16 * 8 * 4);
 }
 
@@ -51,7 +51,7 @@ fn create_2d_reports_its_shape() {
 fn cube_and_array_layouts() {
     let cube = Texture::create_cube(PixelFormat::RGBA8, 8, 1).expect("createCube failed");
     assert_eq!(cube.layer_count(), 6);
-    assert_eq!(cube.texture_type(), TextureType::TextureCube);
+    assert_eq!(cube.texture_type(), TextureType::TEXTURE_CUBE);
 
     let arr = Texture::create_2d_array(PixelFormat::RGBA8, 8, 8, 3, 1).expect("array failed");
     assert_eq!(arr.array_size(), 3);
@@ -93,9 +93,14 @@ fn mip_data_covers_each_level() {
 
 // ── Round-trips ───────────────────────────────────────────────────────────
 
-fn assert_round_trip(name: &str, encoded: &[u8], src: &Texture, decoded: Option<Texture>) {
+fn assert_round_trip(
+    name: &str,
+    encoded: &[u8],
+    src: &Texture,
+    decoded: Result<Texture, whiteout::Error>,
+) {
     assert!(!encoded.is_empty(), "{name}: encoder produced no bytes");
-    let decoded = decoded.unwrap_or_else(|| panic!("{name}: parser returned None"));
+    let decoded = decoded.unwrap_or_else(|e| panic!("{name}: {e}"));
     assert_eq!(decoded.width(), src.width(), "{name}: width");
     assert_eq!(decoded.height(), src.height(), "{name}: height");
 }
@@ -181,14 +186,21 @@ fn dds_and_tga_round_trip() {
 // ── Error and absence handling ────────────────────────────────────────────
 
 #[test]
-fn parsing_garbage_returns_none_rather_than_panicking() {
-    // The library signals failure with std::optional, which is `None` here
-    // — not an error, and certainly not an exception.
+fn parsing_garbage_is_a_parse_error_with_the_issues() {
     let mut parser = BlpParser::new();
-    assert!(parser.parse(b"definitely not a BLP file").is_none());
+    match parser.parse(b"definitely not a BLP file") {
+        Err(whiteout::Error::Parse { message, issues }) => {
+            assert!(!issues.is_empty());
+            assert!(message.contains(issues.last().unwrap()), "{message}");
+        }
+        other => panic!("expected a parse error, got {other:?}"),
+    }
 
     let mut parser = PngParser::new();
-    assert!(parser.parse(&[0u8; 32]).is_none());
+    assert!(matches!(
+        parser.parse(&[0u8; 32]),
+        Err(whiteout::Error::Parse { .. })
+    ));
 }
 
 #[test]
@@ -229,9 +241,12 @@ fn generate_mipmaps_builds_the_chain() {
         let px = tex.data_mut();
         px.fill(0x80);
     }
-    // Returns Some(message) on failure, None on success — the library's own
-    // optional-as-error convention, surfaced honestly.
-    assert_eq!(tex.generate_mipmaps(6, None), None);
+    // The C++ returns a message only on failure: here `Err` carries it.
+    assert_eq!(tex.generate_mipmaps(6, None), Ok(()));
+    assert!(matches!(
+        tex.generate_mipmaps(99, None),
+        Err(whiteout::Error::Native(_))
+    ));
     assert_eq!(tex.mip_count(), 6);
     assert_eq!(tex.mip_data(5, 0).len(), 4);
 }
@@ -239,10 +254,17 @@ fn generate_mipmaps_builds_the_chain() {
 // ── Enum round-tripping ───────────────────────────────────────────────────
 
 #[test]
-fn enums_reject_unknown_discriminants() {
-    assert_eq!(PixelFormat::try_from(0).unwrap(), PixelFormat::R8);
-    assert!(PixelFormat::try_from(9999).is_err());
-    assert!(TextureType::try_from(-1).is_err());
+fn enums_keep_unknown_values() {
+    assert_eq!(PixelFormat::from(0), PixelFormat::R8);
+    assert_eq!(PixelFormat::R8.name(), Some("R8"));
+    // A value this version does not name round-trips instead of panicking.
+    assert_eq!(PixelFormat::from(9999).name(), None);
+    assert_eq!(i32::from(TextureType::from(-1)), -1);
+    assert_eq!(
+        format!("{:?}", PixelFormat::from(9999)),
+        "PixelFormat(9999)"
+    );
+    assert_eq!(format!("{:?}", PixelFormat::R8), "PixelFormat::R8");
 }
 
 // ── Shapes bound in the final pass ────────────────────────────────────────
@@ -252,14 +274,14 @@ fn texture_kind_and_channels_are_typed() {
     use whiteout::textures::{Channel, TextureKind};
 
     let mut tex = checkerboard(8, 8);
-    tex.set_kind(TextureKind::Normal);
-    assert_eq!(tex.kind(), TextureKind::Normal);
+    tex.set_kind(TextureKind::NORMAL);
+    assert_eq!(tex.kind(), TextureKind::NORMAL);
     // Per-channel kinds are only meaningful for Multikind, but the
     // accessor must still be typed rather than a bare integer.
     let _ = tex.channel_kind(Channel::R);
 
     let before = tex.data()[0..4].to_vec();
-    assert!(tex.swap_channels(Channel::R, Channel::G));
+    tex.swap_channels(Channel::R, Channel::G).unwrap();
     let after = tex.data()[0..4].to_vec();
     assert_eq!(after[0], before[1], "R should now hold the old G");
     assert_eq!(after[1], before[0]);
@@ -271,7 +293,7 @@ fn invert_channel_flips_it() {
 
     let mut tex = checkerboard(4, 4);
     let before = tex.data()[3];
-    assert!(tex.invert_channel(Channel::A));
+    tex.invert_channel(Channel::A).unwrap();
     assert_eq!(tex.data()[3], 255 - before);
 }
 
@@ -285,7 +307,7 @@ fn gif_writer_takes_a_slice_of_frames() {
     let b = checkerboard(16, 16);
 
     let mut writer = GifWriter::new();
-    let bytes = writer.write_frames(&[&a, &b]);
+    let bytes = writer.write(&[&a, &b]);
     assert!(!bytes.is_empty(), "GIF encoder produced nothing");
     assert_eq!(&bytes[..3], b"GIF");
 }
@@ -297,14 +319,12 @@ fn gif_options_are_passed_by_value() {
     // An all-primitive options struct crosses as a plain Rust value; the
     // binding builds and frees the native handle around the call.
     let frame = checkerboard(16, 16);
-    let opts = GifSaveOptions {
-        loop_count: 3,
-        dither: true,
-        ..Default::default()
-    };
+    let mut opts = GifSaveOptions::default();
+    opts.loop_count = 3;
+    opts.dither = true;
 
     let mut writer = GifWriter::new();
-    let bytes = writer.write_frames_opts(&[&frame], &opts);
+    let bytes = writer.write_with_options(&[&frame], &opts);
     assert!(!bytes.is_empty());
     assert_eq!(&bytes[..3], b"GIF");
     // The options value is untouched — it is borrowed, not consumed.
@@ -365,32 +385,28 @@ fn splitting_into_no_channels_yields_an_empty_or_absent_list() {
 // corruption into a reliable abort.
 
 #[test]
-fn mip_level_borrows_and_does_not_free() {
+fn mip_levels_are_values() {
     let tex = Texture::create_2d(PixelFormat::RGBA8, 32, 32, 4).expect("create failed");
     assert_eq!(tex.mip_count(), 4);
 
     for _ in 0..512 {
         for mip in 0..tex.mip_count() {
+            // A copy of the level: dropping it frees nothing of `tex`.
             let level = tex.mip_level(mip, 0).expect("mip level");
-            // Read through the borrow so it is not optimised away.
-            assert!(level.width() > 0);
-            // `level` drops here. If it owned the pointer this would free
-            // memory belonging to `tex`.
+            assert!(level.width > 0);
         }
     }
 
-    // The texture must still be intact after all those borrows.
-    assert_eq!(tex.mip_level(0, 0).expect("mip 0").width(), 32);
+    // The texture is intact after all those copies.
+    assert_eq!(tex.mip_level(0, 0).expect("mip 0").width, 32);
     assert_eq!(tex.width(), 32);
 }
 
 #[test]
-fn a_borrowed_mip_level_survives_its_siblings() {
+fn mip_levels_hold_their_own_sizes() {
     let tex = Texture::create_2d(PixelFormat::RGBA8, 16, 16, 3).expect("create failed");
     let first = tex.mip_level(0, 0).expect("mip 0");
     let second = tex.mip_level(1, 0).expect("mip 1");
-    // Two live borrows of the same owner at once — fine for shared refs,
-    // and impossible if either had taken ownership.
-    assert_eq!(first.width(), 16);
-    assert_eq!(second.width(), 8);
+    assert_eq!(first.width, 16);
+    assert_eq!(second.width, 8);
 }

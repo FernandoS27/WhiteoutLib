@@ -5,16 +5,44 @@ package whiteout.mpq;
 /**
  * MPQ format version.
  */
-public enum FormatVersion {
+public final class FormatVersion {
     /** Original format (up to 4 GB archives). */
-    V1(0),
-    /** Extended format (>4 GB archives, hi-block table). */
-    V2(1);
+    public static final FormatVersion V1 = new FormatVersion(0);
+    /** Extended format (&gt;4 GB archives, hi-block table). */
+    public static final FormatVersion V2 = new FormatVersion(1);
 
+    private static final FormatVersion[] NAMED = { V1, V2 };
+    private static final String[] NAMES = { "V1", "V2" };
+
+    /** The value as C++ stores it. An open enum keeps any value. */
     public final int value;
-    FormatVersion(int v) { this.value = v; }
+
+    private FormatVersion(int v) { this.value = v; }
+
+    /** The named constant for {@code v}, or a value of its own when no constant names it. */
     public static FormatVersion fromInt(int v) {
-        for (var e : values()) if (e.value == v) return e;
-        throw new IllegalArgumentException("unknown FormatVersion: " + v);
+        for (FormatVersion c : NAMED) if (c.value == v) return c;
+        return new FormatVersion(v);
+    }
+
+    /** The named constants. */
+    public static java.util.List<FormatVersion> values() { return java.util.List.of(NAMED); }
+
+    /** The constant's name, or null for a value no constant names. */
+    public String name() {
+        for (int i = 0; i < NAMED.length; ++i) if (NAMED[i].value == value) return NAMES[i];
+        return null;
+    }
+
+    @Override
+    public boolean equals(Object o) { return o instanceof FormatVersion other && other.value == value; }
+
+    @Override
+    public int hashCode() { return Integer.hashCode(value); }
+
+    @Override
+    public String toString() {
+        String n = name();
+        return n != null ? n : "FormatVersion(" + value + ")";
     }
 }

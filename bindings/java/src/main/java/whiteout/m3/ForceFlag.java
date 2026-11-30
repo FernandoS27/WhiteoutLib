@@ -5,37 +5,84 @@ package whiteout.m3;
 /**
  * Force flags (FOR_.flags)
  */
-public enum ForceFlag {
-    None(0),
+public final class ForceFlag {
+    public static final ForceFlag None = new ForceFlag(0);
     /** Distance falloff */
-    Falloff(1),
+    public static final ForceFlag Falloff = new ForceFlag(1);
     /** Height gradient */
-    HeightGradient(2),
+    public static final ForceFlag HeightGradient = new ForceFlag(2);
     /** Unbounded range */
-    Unbounded(4),
+    public static final ForceFlag Unbounded = new ForceFlag(4);
     /** Acts on particles and ribbons; v0/v1 fields get it on upgrade */
-    AffectsParticles(8),
+    public static final ForceFlag AffectsParticles = new ForceFlag(8);
     /** Acts on rigid bodies whose force mask it matches; likewise */
-    AffectsBodies(16);
+    public static final ForceFlag AffectsBodies = new ForceFlag(16);
 
+    private static final ForceFlag[] NAMED = { None, Falloff, HeightGradient, Unbounded, AffectsParticles, AffectsBodies };
+    private static final String[] NAMES = { "None", "Falloff", "HeightGradient", "Unbounded", "AffectsParticles", "AffectsBodies" };
+
+    /** The value as C++ stores it. A word of flags keeps any value. */
     public final int value;
-    ForceFlag(int v) { this.value = v; }
+
+    private ForceFlag(int v) { this.value = v; }
+
+    /** The named constant for {@code v}, or a value of its own when no constant names it. */
     public static ForceFlag fromInt(int v) {
-        for (var e : values()) if (e.value == v) return e;
+        for (ForceFlag c : NAMED) if (c.value == v) return c;
+        return new ForceFlag(v);
+    }
+
+    /** The named constants. */
+    public static java.util.List<ForceFlag> values() { return java.util.List.of(NAMED); }
+
+    /** The constant's name, or null for a value no constant names. */
+    public String name() {
+        for (int i = 0; i < NAMED.length; ++i) if (NAMED[i].value == value) return NAMES[i];
         return null;
     }
-    /** Decompose a packed int into its set of ForceFlag bits. */
-    public static java.util.EnumSet<ForceFlag> unpack(int packed) {
-        java.util.EnumSet<ForceFlag> out = java.util.EnumSet.noneOf(ForceFlag.class);
-        for (var e : values()) {
-            if (e.value != 0 && (packed & e.value) == e.value) out.add(e);
-        }
-        return out;
-    }
-    /** OR every flag in {@code flags} together into a packed int. */
-    public static int pack(java.util.Set<ForceFlag> flags) {
+
+    /** Every flag of both. */
+    public ForceFlag or(ForceFlag other) { return fromInt(value | other.value); }
+    /** The flags both have. */
+    public ForceFlag and(ForceFlag other) { return fromInt(value & other.value); }
+    /** These flags without the ones of {@code other}. */
+    public ForceFlag andNot(ForceFlag other) { return fromInt(value & ~other.value); }
+    /** Whether every flag of {@code other} is set. */
+    public boolean contains(ForceFlag other) { return (value & other.value) == other.value; }
+    /** Whether no flag is set. */
+    public boolean isEmpty() { return value == 0; }
+
+    /** The flags of {@code flags} together. */
+    public static ForceFlag of(ForceFlag... flags) {
         int v = 0;
         for (ForceFlag f : flags) v |= f.value;
-        return v;
+        return fromInt(v);
+    }
+
+    /** The named single-bit flags that are set. A bit no constant names stays in
+     *  {@link #value} but is not listed. */
+    public java.util.Set<ForceFlag> bits() {
+        java.util.Set<ForceFlag> out = new java.util.LinkedHashSet<>();
+        for (ForceFlag c : NAMED) {
+            if (c.value != 0 && (c.value & (c.value - 1)) == 0 && (value & c.value) == c.value) out.add(c);
+        }
+        return java.util.Collections.unmodifiableSet(out);
+    }
+
+    @Override
+    public boolean equals(Object o) { return o instanceof ForceFlag other && other.value == value; }
+
+    @Override
+    public int hashCode() { return Integer.hashCode(value); }
+
+    @Override
+    public String toString() {
+        String n = name();
+        if (n != null) return n;
+        StringBuilder sb = new StringBuilder();
+        int rest = value;
+        for (ForceFlag c : bits()) { if (sb.length() > 0) sb.append('|'); sb.append(c.name()); rest &= ~c.value; }
+        if (rest != 0) { if (sb.length() > 0) sb.append('|'); sb.append("0x").append(Integer.toHexString(rest)); }
+        return sb.toString();
     }
 }

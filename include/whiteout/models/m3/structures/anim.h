@@ -65,7 +65,9 @@ struct Sequence {
     Extent bounds{};                         ///< Animated bounding volume
     std::vector<u8> animationSets;           ///< Animation set indices (U8__)
 
-    struct {
+    /// Fields a later version dropped.
+    /// @bind
+    struct Deprecated {
         u32 unknown = 0; ///< v2: 4 bytes; v1: 8 bytes
     } deprecated;    ///< v1 only — removed in v2
     M3_DEFINE_VERSION_ACCESSORS()

@@ -27,8 +27,11 @@ from __future__ import annotations
 import re
 import subprocess
 from io import StringIO
+from types import SimpleNamespace
 
+from . import docs, naming, support, surface
 from .emit_c import (
+    _is_method_supported,
     _MATRIX_DIMS,
     _PRIMITIVES_PASSTHRU,
     _SHARED_MATH_BYTE_SIZES,
@@ -83,16 +86,9 @@ def _rustfmt(text: str) -> str:
 
 
 def _snake(name: str) -> str:
-    """`fovY` -> `fov_y`, `nearZ` -> `near_z`. The C++ tables use camelCase
-    for parameters; leaving that in the Rust signature is both a lint and a
-    readability failure."""
-    s = re.sub(r'(.)([A-Z][a-z]+)', r'\1_\2', name)
-    s = re.sub(r'([a-z0-9])([A-Z])', r'\1_\2', s)
-    s = s.lower()
-    # `create2D` lands here as `create2_d`. Rejoin the dimension token and
-    # split before the digit instead, giving `create_2d`.
-    s = re.sub(r'(\d)_([a-z])(?=_|$)', r'\1\2', s)
-    return re.sub(r'([a-z])(\d)', r'\1_\2', s)
+    """`fovY` -> `fov_y`, `create2D` -> `create_2d`, `flags2` -> `flags2`:
+    words as `naming.py` splits them for every language."""
+    return naming.snake(name)
 
 
 def _rust_ty(t: str) -> str:
@@ -485,6 +481,9 @@ from .emit_c import (  # noqa: E402
     _is_owned_string_list_return,
     _handle_list_return,
     _handle_list_types,
+    _list_name,
+    _list_flat,
+    _flat_array_parts,
     _find_record_class,
     _is_vector_record_return,
     _record_fields,
@@ -567,25 +566,19 @@ def _screaming(name: str) -> str:
     return out if out[:1].isalpha() or out[:1] == '_' else f'V{out}'
 
 
-def _is_flags_enum(e) -> bool:
-    """True when the enumerators describe a bitmask rather than a choice.
+def _const_name(name: str) -> str:
+    """An enum or flags constant: upper snake, words split by naming.py."""
+    out = naming.upper_snake(name)
+    return out if out[:1].isalpha() or out[:1] == '_' else f'V{out}'
 
-    Two signals: repeated discriminants (aliases like `Unshaded = 0x8000`
-    sharing a bit with another name), which a Rust `enum` cannot represent
-    at all; or every non-zero value being a distinct power of two, which is
-    what a flag set looks like.
-    """
+
+def _is_newtype_enum(e) -> bool:
+    """A flags enum (`@bind flags`) or an open one: a type over the i32
+    with named constants, so a value the enum does not name survives. A
+    `@bind closed` enum, or one whose names repeat a value, is a Rust enum
+    only when closed; repeated values need the newtype either way."""
     values = [v.value for v in e.values]
-    if len(values) != len(set(values)):
-        return True
-    nonzero = [v for v in values if v != 0]
-    if len(nonzero) >= 3 and all(v > 0 and (v & (v - 1)) == 0 for v in nonzero):
-        return True
-    # The C++ convention here is to name bitmask enums `...Flag`/`...Flags`.
-    # Trust it: those carry composite values that break the bit test but are
-    # still meant to be OR'd, not matched.
-    short = _c_handle_name(e.js_name)
-    return len(nonzero) >= 3 and (short.endswith('Flag') or short.endswith('Flags'))
+    return e.is_flags or e.is_open or len(values) != len(set(values))
 
 
 def _enum_rust_name(e, module: BindModule | None = None) -> str:
@@ -657,8 +650,14 @@ def _is_host_implemented(m) -> bool:
 
 
 def _method_name(rust_cls: str, m) -> str:
-    """Rust method name: explicit rename, else `getFoo` -> `foo`, else
-    plain snake_case."""
+    """Rust method name: `@bind rust_name=`, else the automatic one."""
+    override = (getattr(m, 'annotations', None) or {}).get('rust_name')
+    return override or _auto_method_name(rust_cls, m)
+
+
+def _auto_method_name(rust_cls: str, m) -> str:
+    """The name without `@bind rust_name=` (0.3's): explicit rename, else
+    `getFoo` -> `foo`, else plain snake_case."""
     override = _RENAMES.get((rust_cls, m.name))
     if override:
         return override
@@ -767,6 +766,27 @@ class _Ctx:
             self.classes[_c_handle_name(c.js_name)] = c
             self.classes[_c_handle_name(c.cpp_qualifier)] = c
         self.skipped: list[str] = []
+        # Data classes as plain structs (emit_rust_data.RustData), when the
+        # module takes them by value; None keeps every class a handle.
+        self.data = None
+        # Handles that own what their native object holds a pointer to
+        # (`@bind retains=`): a constructor's, or a static factory's result.
+        self.lib_surface = False   # emit_module(lib_surface=)
+        self.retainers: set[str] = set()
+        for c in _module_classes(module):
+            if any(ctor.retains for ctor in c.constructors) or \
+                    any(m.retains and not m.is_static for m in c.methods):
+                self.retainers.add(_full_name(c))
+            for m in c.methods:
+                if m.retains and m.is_static:
+                    t = m.return_type
+                    t = t.element if t.kind == TypeKind.OPTIONAL else t
+                    rc = self.class_for(t.cpp_text.replace('const ', '').strip())
+                    if rc is not None:
+                        self.retainers.add(_full_name(rc))
+
+    def is_data(self, c: BindClass) -> bool:
+        return self.data is not None and self.data.is_data(c)
 
     def sym(self, c: BindClass, method: str) -> str:
         return f'{self.prefix}_{_c_handle_name(c.js_name)}_{method}'
@@ -818,7 +838,8 @@ def _return_shape(m, ctx: _Ctx):
         e = ctx.enum_for(raw)
         if e is None:
             return None
-        return ('enum', _enum_rust_name(e, ctx.module), 'i32')
+        kind = 'enum_nt' if _is_newtype_enum(e) else 'enum'
+        return (kind, _enum_rust_name(e, ctx.module), 'i32')
 
     if t.kind == TypeKind.STRING:
         return ('string', 'String', 'RawCString')
@@ -828,8 +849,17 @@ def _return_shape(m, ctx: _Ctx):
         return ('record_list', f'Vec<{_record_rust_name(rec, ctx)}>', None)
 
     list_elem = _handle_list_return(m, ctx.module)
+    if list_elem is not None and _list_flat(list_elem) is not None:
+        lh = _list_name(list_elem)
+        arr = _flat_array_parts(list_elem)
+        elem_rs = (f'[{_C_COMP_TO_RUST[_list_flat(list_elem)[0]]}; {arr[1]}]' if arr
+                   else f'crate::math::{lh}')
+        return ('flat_list', f'Vec<{elem_rs}>', f'*mut whiteout_{lh}List')
     if list_elem is not None:
         ec = ctx.class_for(list_elem)
+        if ec is not None and ctx.is_data(ec):
+            return ('value_list', f'Vec<{ctx.rust_class(ec)}>',
+                    f'*mut whiteout_{_c_handle_name(list_elem)}List')
         if ec is None or _is_field_only(ec, ctx.module):
             return None
         lname = f'{ctx.rust_class(ec)}List'
@@ -853,7 +883,8 @@ def _return_shape(m, ctx: _Ctx):
             e = ctx.enum_for(t.element.cpp_text)
             if e is None:
                 return None
-            return ('opt_enum', f'Option<{_enum_rust_name(e, ctx.module)}>', 'i32')
+            kind = 'opt_enum_nt' if _is_newtype_enum(e) else 'opt_enum'
+            return (kind, f'Option<{_enum_rust_name(e, ctx.module)}>', 'i32')
         prim = _rust_prim(t.element.cpp_text) if t.element else None
         if prim is None or prim == '()':
             return None
@@ -866,6 +897,8 @@ def _return_shape(m, ctx: _Ctx):
         if inner in ('std::string', 'std::basic_string<char>'):
             return ('string_opt', 'Option<String>', 'RawCString')
         c = ctx.class_for(inner)
+        if c is not None and ctx.is_data(c):
+            return ('value_opt', f'Option<{ctx.rust_class(c)}>', f'*mut {ctx.handle(c)}')
         if c is not None and not _is_field_only(c, ctx.module):
             return ('handle_opt', f'Option<{ctx.rust_class(c)}>', f'*mut {ctx.handle(c)}')
         return None
@@ -885,6 +918,13 @@ def _return_shape(m, ctx: _Ctx):
 
     if t.kind == TypeKind.NESTED:
         c = ctx.class_for(raw)
+        if c is not None and ctx.is_data(c):
+            # A value: read out of the native one, which is freed when the
+            # call handed it over and left alone when it is an interior
+            # reference (emit_c returns `&__r` for those).
+            owned = not (m.return_is_reference and not m.is_static)
+            return ('value_opt' if owned else 'value_ref',
+                    f'Option<{ctx.rust_class(c)}>', f'*mut {ctx.handle(c)}')
         if c is not None and not _is_field_only(c, ctx.module):
             if m.return_is_reference and not m.is_static:
                 # A C++ reference return is an interior pointer into
@@ -916,20 +956,14 @@ def _params(m, ctx: _Ctx):
     out = []
     params = list(m.params)
 
-    if m.bytes_in and params:
-        p0 = params.pop(0)
-        out.append(('bytes_in', f'{_param_name(p0.name)}: &[u8]',
-                    [f'{_param_name(p0.name)}: *const u8', f'{_param_name(p0.name)}_size: usize'],
-                    [f'{_param_name(p0.name)}.as_ptr()', f'{_param_name(p0.name)}.len()']))
-
     for p in params:
         name = _param_name(p.name)
         raw = p.type.cpp_text.replace('const ', '').strip()
 
-        # A `std::span<const u8>` anywhere but first. `m.bytes_in` only
-        # covers the leading-parameter case, but e.g.
-        # `m2::Parser::parse(CascFileSystem&, span<const u8>)` puts it
-        # second, and the C ABI expands it to the same (ptr, len) pair.
+        # A `std::span<const u8>`, wherever it stands: the C ABI expands it
+        # to a (ptr, len) pair in its own position. (`m.bytes_in` says only
+        # that some parameter is a span; taking parameter 0 for it gave
+        # `mpq::Storage::write_file` one argument too many.)
         if _is_span_const_u8(p.type) or (p.span_scalar and p.span_scalar[0] == 'u8'):
             out.append(('bytes_in', f'{name}: &[u8]',
                         [f'{name}: *const u8', f'{name}_size: usize'],
@@ -945,6 +979,15 @@ def _params(m, ctx: _Ctx):
                 out.append(('dropped_iface', None, [f'{name}: *mut core::ffi::c_void'],
                             ['core::ptr::null_mut()']))
                 continue
+            if getattr(m, 'retains', '') == p.name:
+                # The native object keeps it: the Rust one shares ownership.
+                out.append((
+                    'iface_kept',
+                    f'{name}: Option<std::sync::Arc<crate::interfaces::{wrapper}>>',
+                    [f'{name}: *mut core::ffi::c_void'],
+                    [f'{name}.as_ref().map_or(core::ptr::null_mut(), |v| v.as_ptr())'],
+                ))
+                continue
             out.append((
                 'iface',
                 f'{name}: Option<&crate::interfaces::{wrapper}>',
@@ -958,7 +1001,7 @@ def _params(m, ctx: _Ctx):
             if e is None:
                 return None
             out.append(('enum', f'{name}: {_enum_rust_name(e, ctx.module)}', [f'{name}: i32'],
-                        [f'{name} as i32']))
+                        [f'{name}.0' if _is_newtype_enum(e) else f'{name} as i32']))
             continue
 
         prim = _rust_prim(raw)
@@ -973,7 +1016,11 @@ def _params(m, ctx: _Ctx):
             continue
 
         if p.type.kind == TypeKind.STRING:
-            out.append(('string', f'{name}: &str',
+            # A file's path takes any `AsRef<Path>` (surface.is_path).
+            kind, decl = (('path', f'{name}: impl AsRef<std::path::Path>')
+                          if ctx.lib_surface and surface.is_path(p)
+                          else ('string', f'{name}: &str'))
+            out.append((kind, decl,
                         [f'{name}: *const core::ffi::c_char'],
                         [f'{name}_cstr.as_ptr()']))
             continue
@@ -1007,6 +1054,15 @@ def _params(m, ctx: _Ctx):
 
         if _is_class_vector_param(p, ctx.module):
             ec = ctx.class_for(p.type.element.cpp_text)
+            if ec is not None and ctx.is_data(ec):
+                # Values: each one a native temporary for the call.
+                out.append((
+                    'value_slice',
+                    f'{name}: &[{ctx.rust_class(ec)}]',
+                    [f'{name}: *const *mut {ctx.handle(ec)}', f'{name}_size: usize'],
+                    [f'{name}_natives.as_ptr()', f'{name}.len()'],
+                ))
+                continue
             if ec is None or _is_field_only(ec, ctx.module):
                 return None
             out.append((
@@ -1018,7 +1074,7 @@ def _params(m, ctx: _Ctx):
             continue
 
         c = ctx.class_for(raw)
-        if c is not None and _is_field_only(c, ctx.module):
+        if c is not None and (_is_field_only(c, ctx.module) or ctx.is_data(c)):
             out.append((
                 'value_struct',
                 f'{name}: &{ctx.rust_class(c)}',
@@ -1028,6 +1084,11 @@ def _params(m, ctx: _Ctx):
             continue
 
         if c is not None:
+            if getattr(m, 'retains', '') == p.name:
+                # The native object keeps a pointer to it: it moves in.
+                out.append(('handle_kept', f'{name}: {ctx.rust_class(c)}',
+                            [f'{name}: *mut {ctx.handle(c)}'], [f'{name}.raw.as_ptr()']))
+                continue
             out.append(('handle', f'{name}: &{ctx.rust_class(c)}',
                         [f'{name}: *mut {ctx.handle(c)}'], [f'{name}.raw.as_ptr()']))
             continue
@@ -1056,7 +1117,7 @@ def _doc(buf: StringIO, text: str, indent: str = '') -> None:
     """
     if not text:
         return
-    for line in text.splitlines():
+    for line in docs.render(text, 'rust'):
         line = line.rstrip()
         line = _DOC_ANGLE_RE.sub(r'`\g<0>`', line)
         line = _DOC_LINK_RE.sub(lambda m: f'`{m.group(0)}`', line)
@@ -1066,10 +1127,68 @@ def _doc(buf: StringIO, text: str, indent: str = '') -> None:
             buf.write(f'{indent}///\n')
 
 
+def _emit_open_enum(buf: StringIO, e, ctx: _Ctx) -> None:
+    """An enum read from files: any i32 is a valid value, the named ones are
+    constants, and an unnamed one round-trips unchanged."""
+    name = _enum_rust_name(e, ctx.module)
+    _doc(buf, e.doc)
+    buf.write(f"""/// Open: a value this version does not name is kept as it is, not an error.
+#[repr(transparent)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub struct {name}(pub i32);
+
+impl {name} {{
+""")
+    seen: dict[str, int] = {}
+    for v in e.values:
+        vn = _const_name(v.js_name)
+        if vn in seen:
+            continue
+        seen[vn] = v.value
+        _doc(buf, v.doc, '    ')
+        buf.write(f'    pub const {vn}: Self = Self({v.value});\n')
+    buf.write('\n    /// The constant\'s name, or `None` for a value this version does not name.\n')
+    buf.write('    pub const fn name(self) -> Option<&\'static str> {\n        match self.0 {\n')
+    named: set[int] = set()
+    for vn, val in seen.items():
+        if val in named:
+            continue
+        named.add(val)
+        buf.write(f'            {val} => Some("{vn}"),\n')
+    buf.write(f"""            _ => None,
+        }}
+    }}
+}}
+
+impl core::fmt::Debug for {name} {{
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {{
+        match self.name() {{
+            Some(n) => write!(f, "{name}::{{n}}"),
+            None => write!(f, "{name}({{}})", self.0),
+        }}
+    }}
+}}
+
+impl From<i32> for {name} {{
+    fn from(v: i32) -> Self {{
+        Self(v)
+    }}
+}}
+
+impl From<{name}> for i32 {{
+    fn from(v: {name}) -> i32 {{
+        v.0
+    }}
+}}
+
+""")
+
+
 def _emit_flags(buf: StringIO, e, ctx: _Ctx) -> None:
     name = _enum_rust_name(e, ctx.module)
     _doc(buf, e.doc)
     buf.write(f"""/// Bit flags. Combine with `|`, test with [`{name}::contains`].
+#[repr(transparent)]
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub struct {name}(pub i32);
 
@@ -1077,7 +1196,7 @@ impl {name} {{
 """)
     seen = set()
     for v in e.values:
-        vn = _screaming(v.js_name)
+        vn = _const_name(v.js_name)
         if vn in seen:
             continue
         seen.add(vn)
@@ -1129,13 +1248,18 @@ impl core::fmt::Debug for {name} {{
 
 
 def _emit_enum(buf: StringIO, e, ctx: _Ctx) -> None:
-    if _is_flags_enum(e):
+    if e.is_flags:
         _emit_flags(buf, e, ctx)
+        return
+    if _is_newtype_enum(e):
+        _emit_open_enum(buf, e, ctx)
         return
     name = _enum_rust_name(e, ctx.module)
     _doc(buf, e.doc)
     buf.write('#[repr(i32)]\n')
     buf.write('#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]\n')
+    if ctx.lib_surface:
+        buf.write('#[non_exhaustive]   // a later version may add a value\n')
     buf.write(f'pub enum {name} {{\n')
     seen = set()
     for v in e.values:
@@ -1247,13 +1371,35 @@ unsafe impl Send for {name} {{}}
 """)
 
 
+def _path_cstring(name: str) -> str:
+    """A path argument as a `const char*`: UTF-8, as the library reads paths
+    (lossy for a name that is not Unicode). Inline, so any crate the
+    emitter serves (WhiteoutFlakes' too) builds without a helper."""
+    return (f'std::ffi::CString::new({name}.as_ref().to_string_lossy().as_bytes())'
+            '.unwrap_or_default()')
+
+
+def _full_name(c: BindClass) -> str:
+    return f'{c.cpp_namespace}::{c.cpp_qualifier}'
+
+
+def _keep_field(c: BindClass, ctx: _Ctx) -> str:
+    """`, keep: ...` in a struct literal of a retaining handle."""
+    return ', keep: Vec::new()' if _full_name(c) in ctx.retainers else ''
+
+
 def _emit_handle_struct(buf: StringIO, c: BindClass, ctx: _Ctx) -> None:
     rust = ctx.rust_class(c)
     handle = ctx.handle(c)
     _doc(buf, c.doc)
+    keep = ('    /// What the native object holds a pointer to (`@bind retains=`),\n'
+            '    /// dropped after it.\n'
+            '    #[allow(dead_code)] // held for its drop\n'
+            '    pub(crate) keep: Vec<Box<dyn core::any::Any + Send>>,\n'
+            if _full_name(c) in ctx.retainers else '')
     buf.write(f'''pub struct {rust} {{
     pub(crate) raw: core::ptr::NonNull<ffi::{handle}>,
-}}
+{keep}}}
 
 impl Drop for {rust} {{
     fn drop(&mut self) {{
@@ -1267,7 +1413,7 @@ impl {rust} {{
     /// `raw` must be a live handle this value takes ownership of.
     #[allow(dead_code)] // used by whichever methods return this type
     pub(crate) unsafe fn from_raw(raw: *mut ffi::{handle}) -> Option<Self> {{
-        core::ptr::NonNull::new(raw).map(|raw| {rust} {{ raw }})
+        core::ptr::NonNull::new(raw).map(|raw| {rust} {{ raw{_keep_field(c, ctx)} }})
     }}
 }}
 
@@ -1332,10 +1478,14 @@ def _emit_value_struct(buf: StringIO, c: BindClass, ctx: _Ctx) -> None:
     rust = ctx.rust_class(c)
     handle = ctx.handle(c)
     fields = []
+    known = _known_class_short_names(ctx.module)
     for f in c.fields:
         prim = _rust_prim(f.type.cpp_text)
         if f.type.kind == TypeKind.PRIMITIVE and prim and prim != '()':
             fields.append((f, _snake(f.name), prim))
+        elif _is_field_supported(f, ctx.module, known):
+            support.skip(ctx.module, 'rust', 'field', f'{c.cpp_qualifier}.{f.name}',
+                         f'a Rust value struct carries primitive fields only, not {f.type.cpp_text}')
     if not fields:
         ctx.skipped.append(f'{rust} (no supported fields)')
         return
@@ -1401,6 +1551,8 @@ def _wrap_return(kind: str, call: str, rust_ret: str) -> str:
     """The expression that turns a raw C return into its Rust shape."""
     if kind == 'bool':
         return f'{call} != 0'
+    if kind == 'enum_nt':
+        return f'{rust_ret}({call})'
     if kind == 'enum':
         return (f'{rust_ret}::try_from({call})'
                 '.expect("unknown enum discriminant from the native library")')
@@ -1415,23 +1567,256 @@ def _wrap_return(kind: str, call: str, rust_ret: str) -> str:
     if kind == 'handle_opt':
         inner = rust_ret[len('Option<'):-1]
         return f'{inner}::from_raw({call})'
+    if kind == 'value_opt':
+        return f'{rust_ret[len("Option<"):-1]}::from_owned({call})'
+    if kind == 'value_ref':
+        return f'{rust_ret[len("Option<"):-1]}::from_ref({call})'
     return call
+
+
+# Return shapes the generic tail of `_emit_method_body` writes.
+_TAIL_KINDS = frozenset({
+    'void', 'bool', 'prim', 'enum_nt', 'enum', 'string', 'string_opt', 'bytes',
+    'bytes_opt', 'handle_opt', 'value_opt', 'value_ref',
+})
+
+
+_WRAP = '        // @wrap\n'
+
+
+# `crate::Error` variant per `surface.error_kind`.
+_ERROR_VARIANTS = {'parse': 'Parse', 'write': 'Write', 'open': 'Open', '': 'Native'}
+
+
+def _fallible(text: str, c: BindClass, m, ctx: _Ctx) -> str:
+    """A failing method (`@bind fails=`) as `Result<T, crate::Error>`: the
+    generated body runs as is, and its raw result (`false`, `None`, a
+    message, the parser's failed query) becomes the error, with the reason
+    `surface.reasons` names."""
+    lines = text.split('\n')
+    at = next(i for i, ln in enumerate(lines) if ln.startswith('    pub fn '))
+    head, sig, body = lines[:at], lines[at], '\n'.join(lines[at + 1:])
+    assert sig.endswith(' {') and body.endswith('    }\n\n'), sig
+    raw_ret = sig[sig.index(') -> ') + 5:-2] if ') -> ' in sig else '()'
+    fails = m.fails
+    ok = {'false': '()', 'message': '()'}.get(fails)
+    if ok is None:
+        assert raw_ret.startswith('Option<'), (m.name, raw_ret)
+        ok = raw_ret[len('Option<'):-1]
+    variant = _ERROR_VARIANTS[surface.error_kind(m)]
+    rust_cls = ctx.rust_class(c)
+    what = f'{rust_cls}::{_method_name(rust_cls, m)}'
+    reasons = surface.reasons(c, m)
+    by_name = {x.cpp_name: x for x in c.methods}
+    issues = (f'self.{_method_name(rust_cls, by_name["getIssues"])}()'
+              if 'issues' in reasons else 'Vec::new()')
+    if 'message' in reasons:
+        reason = '__message'
+    elif 'error_param' in reasons:
+        reason = 'crate::support::take_reason()'
+    elif 'last_error' in reasons:
+        reason = f'self.{_method_name(rust_cls, by_name["lastError"])}()'
+    else:
+        reason = 'String::new()'
+    message = f'crate::support::failure_message("{what}", {reason}, &__issues)'
+    if variant == 'Parse':
+        err = f'crate::Error::Parse {{ message: {message}, issues: __issues }}'
+    else:
+        err = f'crate::Error::{variant}({message})'
+    make = f'{{ let __issues: Vec<String> = {issues}; {err} }}'
+    if fails == 'false':
+        tail = f'if __raw {{ Ok(()) }} else {{ Err({make}) }}'
+    elif fails == 'empty':
+        tail = f'match __raw {{ Some(v) => Ok(v), None => Err({make}) }}'
+    elif fails == 'message':
+        tail = f'match __raw {{ None => Ok(()), Some(__message) => Err({make}) }}'
+    else:   # parse_failed
+        tail = (f'match __raw {{ Some(v) if !self.last_parse_failed() => Ok(v), '
+                f'_ => Err({make}) }}')
+    doc = ['    ///', '    /// # Errors', '    ///',
+           f'    /// [`crate::Error::{variant}`] when it fails.']
+    new_sig = (sig[:sig.index(') -> ') + 1] if ') -> ' in sig else sig[:-2]) \
+        + f' -> Result<{ok}, crate::Error> {{'
+    inner = body[:-len('    }\n\n')]
+    return '\n'.join(head + doc + [new_sig]) + '\n' + (
+        '        #[allow(clippy::redundant_closure_call)]\n'
+        f'        let __raw = (|| -> {raw_ret} {{\n{inner}        }})();\n'
+        f'        {tail}\n'
+        '    }\n\n')
+
+
+def _retaining(text: str, c: BindClass, m, ctx: _Ctx) -> str:
+    """A static factory that keeps an argument (`@bind retains=`): the
+    handle it returns shares ownership of it."""
+    kept = [(k, d.split(':')[0].strip()) for k, d, _f, _c in _params(m, ctx)
+            if k in ('iface_kept', 'handle_kept')]
+    if not kept:
+        return text
+    if kept[0][0] != 'iface_kept' or (not m.is_static and m.is_const):
+        raise support.Unsupported(f'{m.location}: @bind retains= on this method shape')
+    name = kept[0][1]
+    lines = text.split('\n')
+    at = next(i for i, ln in enumerate(lines) if ln.startswith('    pub fn '))
+    head, sig, body = lines[:at], lines[at], '\n'.join(lines[at + 1:])
+    raw_ret = sig[sig.index(') -> ') + 5:-2] if ') -> ' in sig else '()'
+    inner = body[:-len('    }\n\n')]
+    if not m.is_static:
+        # The receiver keeps it.
+        ret = '' if raw_ret == '()' else f' -> {raw_ret}'
+        return '\n'.join(head + [sig]) + '\n' + (
+            f'        let __keep = {name}.clone();\n'
+            '        #[allow(clippy::redundant_closure_call)]\n'
+            f'        let __kept = (||{ret} {{\n{inner}        }})();\n'
+            '        if let Some(v) = __keep {\n'
+            '            self.keep.push(Box::new(v));\n'
+            '        }\n'
+            '        __kept\n'
+            '    }\n\n')
+    assert raw_ret.startswith('Option<'), (m.name, raw_ret)
+    return '\n'.join(head + [sig]) + '\n' + (
+        f'        let __keep = {name}.clone();\n'
+        '        #[allow(clippy::redundant_closure_call)]\n'
+        f'        let __kept = (|| -> {raw_ret} {{\n{inner}        }})();\n'
+        '        __kept.map(|mut __h| {\n'
+        '            if let Some(v) = __keep {\n'
+        '                __h.keep.push(Box::new(v));\n'
+        '            }\n'
+        '            __h\n'
+        '        })\n'
+        '    }\n\n')
 
 
 def _emit_method(buf: StringIO, c: BindClass, m, ctx: _Ctx) -> bool:
     """Emit one safe method. Returns False when the shape isn't supported
-    yet (recorded in ctx.skipped so the gap is visible, not silent)."""
+    yet (recorded in ctx.skipped so the gap is visible, not silent).
+
+    A data-class receiver or value parameter is a native temporary made
+    before the call: the body runs in a closure, so whichever way it
+    returns, the temporaries are freed after it (and a `&mut self` value is
+    read back first)."""
+    tmp = StringIO()
+    if not _emit_method_body(tmp, c, m, ctx):
+        return False
+    text = tmp.getvalue()
+    if m.retains:
+        text = _retaining(text, c, m, ctx)
+    out = StringIO()
+    _emit_wrapped(out, text, c, m, ctx)
+    text = _fallible(out.getvalue(), c, m, ctx) if m.fails else out.getvalue()
+    buf.write(text)
+    rust_cls = ctx.rust_class(c)
+    old = _auto_method_name(rust_cls, m)
+    # An old name another method now has stays that method's.
+    taken = {_method_name(rust_cls, x) for x in c.methods}
+    if old != _method_name(rust_cls, m) and old not in taken:
+        buf.write(_alias(text, old, _method_name(rust_cls, m)))
+    return True
+
+
+def _split_top(text: str) -> list[str]:
+    """`text` split at the commas outside any brackets."""
+    out, depth, cur = [], 0, ''
+    for ch in text:
+        depth += ch in '(<[' and 1 or 0
+        depth -= ch in ')>]' and 1 or 0
+        if ch == ',' and depth == 0:
+            out.append(cur.strip())
+            cur = ''
+        else:
+            cur += ch
+    if cur.strip():
+        out.append(cur.strip())
+    return out
+
+
+def _alias(text: str, old: str, new: str) -> str:
+    """The 0.3 name of a renamed method (`@bind rust_name=`), forwarding."""
+    sig = next(ln for ln in text.split('\n') if ln.startswith(f'    pub fn {new}('))
+    start = sig.index('(') + 1
+    depth, end = 1, start
+    while depth:
+        depth += {'(': 1, ')': -1}.get(sig[end], 0)
+        end += 1
+    params, rest = sig[start:end - 1], sig[end:]
+    parts = _split_top(params)
+    receiver = parts and parts[0] in ('&self', '&mut self', 'self')
+    args = ', '.join(p.split(':')[0].strip() for p in (parts[1:] if receiver else parts))
+    call = f'self.{new}({args})' if receiver else f'Self::{new}({args})'
+    return (f'    #[deprecated(since = "0.4.0", note = "renamed to `{new}`")]\n'
+            f'    pub fn {old}({params}){rest}\n'
+            f'        {call}\n'
+            '    }\n\n')
+
+
+def _emit_wrapped(buf: StringIO, text: str, c: BindClass, m, ctx: _Ctx) -> None:
+    """`text` as is, or with its value temporaries freed around it."""
+    if _WRAP not in text:
+        buf.write(text)
+        return
+    head, rest = text.split(_WRAP, 1)
+    end = '    }\n\n'
+    assert rest.endswith(end), rest[-40:]
+    void = _return_shape(m, ctx)[0] == 'void'
+    buf.write(head)
+    buf.write('        #[allow(clippy::redundant_closure_call)]\n')
+    buf.write(f'        {"" if void else "let __r = "}(|| {{\n{rest[:-len(end)]}        }})();\n')
+    buf.write('        // SAFETY: each temporary was made for this call and is freed once.\n')
+    buf.write('        unsafe {\n')
+    if ctx.is_data(c) and not m.is_static:
+        if not m.is_const:
+            buf.write('            *self = Self::read(__self);\n')
+        buf.write('            Self::free_native(__self);\n')
+    for k, d, _f, _c in _params(m, ctx):
+        if not d:
+            continue
+        pname = d.split(':')[0].strip()
+        if k == 'value_struct':
+            buf.write(f'            {d.split("&")[-1].strip()}::free_native({pname}_native);\n')
+        elif k == 'value_slice':
+            ty = d.split('&[', 1)[1].rstrip(']').strip()
+            buf.write(f'            for h in {pname}_natives {{\n'
+                      f'                {ty}::free_native(h);\n            }}\n')
+    buf.write('        }\n')
+    if not void:
+        buf.write('        __r\n')
+    buf.write(end)
+
+
+def _emit_method_body(buf: StringIO, c: BindClass, m, ctx: _Ctx) -> bool:
+    """`_emit_method`, before the value temporaries are wrapped around it."""
     rust_cls = ctx.rust_class(c)
     shape = _return_shape(m, ctx)
+    # A method the C ABI lacks is counted at `c`; the rest are Rust's own.
+    own = _is_method_supported(m, ctx.module)
     if shape is None:
         ctx.skipped.append(f'{rust_cls}::{m.name} (return {m.return_type.cpp_text})')
+        if own:
+            support.skip(ctx.module, 'rust', 'method', f'{c.cpp_qualifier}.{m.name}',
+                         f'no Rust lowering for the return type {m.return_type.cpp_text}')
         return False
     kind, rust_ret, _ffi_ret = shape
 
     ps = _params(m, ctx)
     if ps is None:
         ctx.skipped.append(f'{rust_cls}::{m.name} (parameter shape)')
+        if own:
+            support.skip(ctx.module, 'rust', 'method', f'{c.cpp_qualifier}.{m.name}',
+                         'no Rust lowering for a parameter shape')
         return False
+
+    value_recv = ctx.is_data(c) and not m.is_static
+    if value_recv and kind in ('borrowed_slice', 'handle_ref', 'string_vec'):
+        # It would borrow from the temporary the value was copied into.
+        ctx.skipped.append(f'{rust_cls}::{m.name} (borrows from a value)')
+        if own:
+            support.skip(ctx.module, 'rust', 'method', f'{c.cpp_qualifier}.{m.name}',
+                         'returns a borrow into a data class, which Rust holds by value')
+        return False
+    # The generic tail below frees value-struct temporaries itself; anything
+    # else holding a temporary (a data receiver, a slice of values, a shape
+    # that can return early) runs inside `_emit_method`'s wrapper.
+    staged = [k for k, d, _f, _c in ps if d and k in ('value_struct', 'value_slice')]
+    wrap = value_recv or 'value_slice' in staged or (bool(staged) and kind not in _TAIL_KINDS)
 
     name = _method_name(rust_cls, m)
     decls = [d for _k, d, _f, _c in ps if d is not None]
@@ -1460,14 +1845,25 @@ def _emit_method(buf: StringIO, c: BindClass, m, ctx: _Ctx) -> bool:
             pname = d.split(':')[0].strip()
             buf.write(f'        let {pname}_ptrs: Vec<_> = '
                       f'{pname}.iter().map(|v| v.raw.as_ptr()).collect();\n')
+        if k == 'value_slice' and d:
+            pname = d.split(':')[0].strip()
+            buf.write(f'        let {pname}_natives: Vec<_> = {pname}.iter()'
+                      f'.map(|v| unsafe {{ v.to_native() }}).collect();\n')
         if k == 'string' and d:
             pname = d.split(':')[0].strip()
             buf.write(f'        let {pname}_cstr = std::ffi::CString::new({pname})\n')
             buf.write('            .unwrap_or_default();\n')
+        if k == 'path' and d:
+            pname = d.split(':')[0].strip()
+            buf.write(f'        let {pname}_cstr = {_path_cstring(pname)};\n')
+    if value_recv:
+        buf.write('        let __self = unsafe { self.to_native() };\n')
+    if wrap:
+        buf.write(_WRAP)
 
     call_args = []
     if not m.is_static:
-        call_args.append('self.raw.as_ptr()')
+        call_args.append('__self' if value_recv else 'self.raw.as_ptr()')
     for _k, _d, _f, cargs in ps:
         call_args.extend(cargs)
 
@@ -1508,6 +1904,32 @@ def _emit_method(buf: StringIO, c: BindClass, m, ctx: _Ctx) -> bool:
         buf.write('            out' + NL)
         buf.write('        }' + NL)
         buf.write('    }' + NL + NL)
+        return True
+
+    if kind == 'flat_list':
+        call = f'ffi::{ctx.sym(c, m.name)}({", ".join(call_args)})'
+        lh = _list_name(_handle_list_return(m, ctx.module))
+        elem_rs = rust_ret[len('Vec<'):-1]
+        buf.write(f'''        // SAFETY: one call materialises the list; its packed values
+        // are copied out and it is freed before returning.
+        unsafe {{
+            let list = {call};
+            if list.is_null() {{
+                return Vec::new();
+            }}
+            let n = ffi::{ctx.prefix}_{lh}List_size(list);
+            let p = ffi::{ctx.prefix}_{lh}List_data(list) as *const {elem_rs};
+            let out = if p.is_null() || n == 0 {{
+                Vec::new()
+            }} else {{
+                core::slice::from_raw_parts(p, n).to_vec()
+            }};
+            ffi::{ctx.prefix}_{lh}List_delete(list);
+            out
+        }}
+    }}
+
+''')
         return True
 
     if kind == 'string_list':
@@ -1571,6 +1993,29 @@ def _emit_method(buf: StringIO, c: BindClass, m, ctx: _Ctx) -> bool:
         buf.write('    }' + NL + NL)
         return True
 
+    if kind == 'value_list':
+        call = f'ffi::{ctx.sym(c, m.name)}({", ".join(call_args)})'
+        lh = _list_name(_handle_list_return(m, ctx.module))
+        elem = rust_ret[len('Vec<'):-1]
+        buf.write(f'''        // SAFETY: one call materialises the list; each element is read
+        // out of it and it is freed before returning.
+        unsafe {{
+            let list = {call};
+            if list.is_null() {{
+                return Vec::new();
+            }}
+            let n = ffi::{ctx.prefix}_{lh}List_size(list);
+            let out = (0..n)
+                .map(|i| {elem}::read(ffi::{ctx.prefix}_{lh}List_at(list, i)))
+                .collect();
+            ffi::{ctx.prefix}_{lh}List_delete(list);
+            out
+        }}
+    }}
+
+''')
+        return True
+
     if kind == 'handle_list':
         call = f'ffi::{ctx.sym(c, m.name)}({", ".join(call_args)})'
         inner = rust_ret[len('Option<'):-1]
@@ -1591,9 +2036,9 @@ def _emit_method(buf: StringIO, c: BindClass, m, ctx: _Ctx) -> bool:
         buf.write('    }' + NL + NL)
         return True
 
-    if kind in ('opt_prim', 'opt_enum'):
+    if kind in ('opt_prim', 'opt_enum', 'opt_enum_nt'):
         inner = rust_ret[len('Option<'):-1]
-        tmp_ty = 'i32' if kind == 'opt_enum' else inner
+        tmp_ty = 'i32' if kind in ('opt_enum', 'opt_enum_nt') else inner
         args = ', '.join(call_args + ['&mut __v'])
         buf.write(f'        let mut __v: {tmp_ty} = 0;\n')
         buf.write('        // SAFETY: `__v` is a live local, written by the\n')
@@ -1607,6 +2052,8 @@ def _emit_method(buf: StringIO, c: BindClass, m, ctx: _Ctx) -> bool:
             buf.write('                "unknown enum discriminant from the native library",\n')
             buf.write('            ))\n')
             buf.write('        }\n')
+        elif kind == 'opt_enum_nt':
+            buf.write(f'        (__has != 0).then_some({inner}(__v))\n')
         else:
             buf.write('        (__has != 0).then_some(__v)\n')
         buf.write('    }\n\n')
@@ -1615,13 +2062,14 @@ def _emit_method(buf: StringIO, c: BindClass, m, ctx: _Ctx) -> bool:
     call = f'ffi::{ctx.sym(c, m.name)}({", ".join(call_args)})'
 
     # Temporary option handles built during staging have to be released
-    # once the call returns, whatever the return shape.
+    # once the call returns, whatever the return shape (unless the wrapper
+    # in `_emit_method` frees them).
     owned_opts = [
         (d.split(':')[0].strip(), d.split('&')[-1].strip())
         for k, d, _f, _c in ps
         if k == 'value_struct' and d
     ]
-    if owned_opts:
+    if owned_opts and not wrap:
         buf.write('        // SAFETY: handle is live for the call; the staged\n')
         buf.write('        // option handles are freed immediately after.\n')
         buf.write('        unsafe {\n')
@@ -1644,6 +2092,8 @@ def _emit_method(buf: StringIO, c: BindClass, m, ctx: _Ctx) -> bool:
         buf.write(f'            {call} != 0\n')
     elif kind == 'prim':
         buf.write(f'            {call}\n')
+    elif kind == 'enum_nt':
+        buf.write(f'            {rust_ret}({call})\n')
     elif kind == 'enum':
         # Never fall back to an arbitrary variant: an unrecognised
         # discriminant means the linked library is newer than this crate,
@@ -1664,6 +2114,12 @@ def _emit_method(buf: StringIO, c: BindClass, m, ctx: _Ctx) -> bool:
     elif kind == 'handle_opt':
         inner = rust_ret[len('Option<'):-1]
         buf.write(f'            {inner}::from_raw({call})\n')
+    elif kind == 'value_opt':
+        inner = rust_ret[len('Option<'):-1]
+        buf.write(f'            {inner}::from_owned({call})\n')
+    elif kind == 'value_ref':
+        inner = rust_ret[len('Option<'):-1]
+        buf.write(f'            {inner}::from_ref({call})\n')
     buf.write('        }\n    }\n\n')
     return True
 
@@ -1681,23 +2137,63 @@ def _ctor_names(c: BindClass, module: BindModule):
 
 
 def _emit_ctors(buf: StringIO, c: BindClass, ctx: _Ctx) -> None:
-    """Only the argument-less constructor for now. The overloads all take a
-    WorkerPool, which lands with the `host` module."""
-    if c.no_default_ctor:
-        return
+    """`new()`, and one `new_<params>` per constructor overload whose
+    parameters Rust can pass."""
     rust = ctx.rust_class(c)
-    buf.write(f"""    /// # Panics
-    /// Panics if the native allocation fails.
-    pub fn new() -> Self {{
-        // SAFETY: the native constructor returns a live handle; a null here
-        // means the library is unusable.
-        unsafe {{
-            let raw = ffi::{ctx.sym(c, 'new')}();
-            Self::from_raw(raw).expect("native {rust} allocation failed")
-        }}
-    }}
-
-""")
+    for cname, ctor in _ctor_names(c, ctx.module):
+        decls, staging, call_args, frees = [], [], [], []
+        kept = []
+        if ctor is not None:
+            ps = _params(SimpleNamespace(params=ctor.params, retains=ctor.retains), ctx)
+            if ps is None or any(k == 'handle_slice' or (k == 'value_struct' and not ctx.data)
+                                 for k, *_ in ps):
+                support.skip(ctx.module, 'rust', 'method', f'{c.cpp_qualifier}.{cname}',
+                             'no Rust lowering for a constructor parameter')
+                continue
+            for k, d, _f, cargs in ps:
+                if d is not None:
+                    decls.append(d)
+                pname = d.split(':')[0].strip() if d else ''
+                if k == 'string':
+                    staging.append(f'        let {pname}_cstr = std::ffi::CString::new({pname})'
+                                   '.unwrap_or_default();\n')
+                if k == 'path':
+                    staging.append(f'        let {pname}_cstr = {_path_cstring(pname)};\n')
+                if k == 'value_struct':
+                    # A value: a native temporary the constructor copies from.
+                    ty = d.split('&')[-1].strip()
+                    staging.append(f'        let {pname}_native = unsafe {{ {pname}.to_native() }};\n')
+                    frees.append(f'            {ty}::free_native({pname}_native);\n')
+                if k == 'value_slice':
+                    ty = d.split('&[', 1)[1].rstrip(']').strip()
+                    staging.append(f'        let {pname}_natives: Vec<_> = {pname}.iter()'
+                                   f'.map(|v| unsafe {{ v.to_native() }}).collect();\n')
+                    frees.append(f'            for h in {pname}_natives {{\n'
+                                 f'                {ty}::free_native(h);\n            }}\n')
+                if k == 'iface_kept':
+                    kept.append(f'            if let Some(v) = {pname} {{\n'
+                                f'                __h.keep.push(Box::new(v));\n            }}\n')
+                if k == 'handle_kept':
+                    kept.append(f'            __h.keep.push(Box::new({pname}));\n')
+                call_args.extend(cargs)
+        buf.write('    /// # Panics\n')
+        buf.write('    /// Panics if the native allocation fails.\n')
+        buf.write(f'    pub fn {_snake(cname)}({", ".join(decls)}) -> Self {{\n')
+        buf.write(''.join(staging))
+        buf.write('        // SAFETY: the native constructor returns a live handle; a null here\n')
+        buf.write('        // means the library is unusable.\n')
+        buf.write('        unsafe {\n')
+        buf.write(f'            let raw = ffi::{ctx.sym(c, cname)}({", ".join(call_args)});\n')
+        buf.write(''.join(frees))
+        if kept:
+            buf.write(f'            let mut __h = Self::from_raw(raw).expect("native {rust} '
+                      f'allocation failed");\n')
+            buf.write(''.join(kept))
+            buf.write('            __h\n')
+        else:
+            buf.write(f'            Self::from_raw(raw).expect("native {rust} allocation failed")\n')
+        buf.write('        }\n')
+        buf.write('    }\n\n')
 
 
 def _emit_module_ffi(buf: StringIO, ctx: _Ctx) -> None:
@@ -1711,7 +2207,7 @@ def _emit_module_ffi(buf: StringIO, ctx: _Ctx) -> None:
     buf.write('#[allow(unused_imports)]\n')
     buf.write('use crate::support::{RawBytes, RawCString};\n\n')
     for elem in _handle_list_types(module):
-        lh = _c_handle_name(elem)
+        lh = _list_name(elem)
         buf.write(f'#[repr(C)]\npub struct whiteout_{lh}List {{\n')
         buf.write('    _private: [u8; 0],\n}\n')
     for c in _module_classes(module):
@@ -1730,7 +2226,16 @@ def _emit_module_ffi(buf: StringIO, ctx: _Ctx) -> None:
         buf.write(f'    pub fn {ctx.prefix}_StringList_delete'
                   f'(self_: *mut whiteout_StringList);' + NL)
     for elem in _handle_list_types(module):
-        lh = _c_handle_name(elem)
+        lh = _list_name(elem)
+        flat = _list_flat(elem)
+        if flat is not None:
+            buf.write(f'    pub fn {ctx.prefix}_{lh}List_size'
+                      f'(self_: *mut whiteout_{lh}List) -> usize;' + NL)
+            buf.write(f'    pub fn {ctx.prefix}_{lh}List_data'
+                      f'(self_: *mut whiteout_{lh}List) -> *const {_C_COMP_TO_RUST[flat[0]]};' + NL)
+            buf.write(f'    pub fn {ctx.prefix}_{lh}List_delete'
+                      f'(self_: *mut whiteout_{lh}List);' + NL)
+            continue
         ec = ctx.class_for(elem)
         if ec is None:
             continue
@@ -1746,13 +2251,21 @@ def _emit_module_ffi(buf: StringIO, ctx: _Ctx) -> None:
         handle = ctx.handle(c)
         buf.write(f'    // {ctx.rust_class(c)}\n')
         for cname, ctor in _ctor_names(c, module):
-            n = len(ctor.params) if ctor is not None else 0
-            params = ', '.join(f'_{i}: *mut core::ffi::c_void' for i in range(n))
+            params = ''
+            if ctor is not None:
+                # Declared with the C types, though no wrapper calls these
+                # yet; one the parameter rules cannot express is left out.
+                conv = _params(SimpleNamespace(params=ctor.params), ctx)
+                if conv is None:
+                    continue
+                params = ', '.join(d for _, _, ffi, _ in conv for d in ffi)
             buf.write(f'    pub fn {ctx.sym(c, cname)}({params}) -> *mut {handle};\n')
         buf.write(f'    pub fn {ctx.sym(c, "delete")}(self_: *mut {handle});\n')
 
         known = _known_class_short_names(module)
-        if _is_field_only(c, ctx.module):
+        if ctx.is_data(c):
+            pass   # emit_rust_data declares the field functions its structs call
+        elif _is_field_only(c, ctx.module):
             # Value structs round-trip through the handle, so they need the
             # plain scalar accessors only.
             for f in c.fields:
@@ -1765,6 +2278,8 @@ def _emit_module_ffi(buf: StringIO, ctx: _Ctx) -> None:
                               f'(self_: *mut {handle}, value: {cprim});\n')
         else:
             for f in c.fields:
+                if ctx.data is not None and ctx.data.holds(f.type):
+                    continue   # a value field: emit_rust_data declares what it calls
                 if _is_field_supported(f, module, known):
                     _emit_field_ffi(buf, c, f, ctx)
 
@@ -1820,7 +2335,7 @@ def _emit_module_ffi(buf: StringIO, ctx: _Ctx) -> None:
                 decls.append(f'out_value: *mut {ffi_ret}')
                 buf.write(f'    pub fn {ctx.sym(c, m.name)}({", ".join(decls)}) -> i32;' + NL)
                 continue
-            if kind in ('opt_prim', 'opt_enum'):
+            if kind in ('opt_prim', 'opt_enum', 'opt_enum_nt'):
                 # Lowered by emit_c to a has-value flag plus an out-param.
                 decls.append(f'out_value: *mut {ffi_ret}')
                 buf.write(f'    pub fn {ctx.sym(c, m.name)}({", ".join(decls)}) -> i32;\n')
@@ -1830,8 +2345,23 @@ def _emit_module_ffi(buf: StringIO, ctx: _Ctx) -> None:
     buf.write('}\n')
 
 
-def emit_module(module: BindModule) -> str:
+def emit_data_test(module: BindModule) -> str:
+    """tests/data_<module>.rs (emit_rust_data.emit_test), formatted."""
+    from .emit_rust_data import RustData, emit_test
+    return _rustfmt(emit_test(RustData(_Ctx(module))))
+
+
+def emit_module(module: BindModule, by_value: bool = False, hooks: dict | None = None,
+                *, lib_surface: bool = False) -> str:
+    """`by_value` (ModuleConfig.by_value): data classes are plain structs
+    (emit_rust_data.py); `hooks`: ModuleConfig.unpack_hooks; `lib_surface`:
+    the whiteoutlib crate's 0.4 surface (paths as `AsRef<Path>`, closed enums
+    `#[non_exhaustive]`), which WhiteoutFlakes' crate does not take."""
     ctx = _Ctx(module)
+    ctx.lib_surface = lib_surface
+    if by_value:
+        from .emit_rust_data import RustData
+        ctx.data = RustData(ctx, hooks)
     buf = StringIO()
     buf.write(f'''// SPDX-License-Identifier: BSD-3-Clause
 // Copyright (c) 2026 Fernando Sahmkow
@@ -1851,6 +2381,9 @@ use crate::support::{{BorrowedSlice, Bytes}};
         _emit_enum(buf, e, ctx)
 
     for elem in _handle_list_types(module):
+        ec = ctx.class_for(elem)
+        if ec is not None and ctx.is_data(ec):
+            continue   # read into a `Vec` of values; no public list type
         _emit_handle_list(buf, elem, ctx)
 
     # `@bind record` types are excluded from `_module_classes` (no handle),
@@ -1860,6 +2393,15 @@ use crate::support::{{BorrowedSlice, Bytes}};
             _emit_record_struct(buf, c, ctx)
 
     for c in _module_classes(module):
+        if ctx.is_data(c):
+            ctx.data.emit_struct(buf, ctx.data.plan.classes[c.cpp_qualifier], c, _doc)
+            body = StringIO()
+            for m in c.methods:
+                if not m.is_skipped:
+                    _emit_method(body, c, m, ctx)
+            if body.getvalue().strip():
+                buf.write(f'impl {ctx.rust_class(c)} {{\n{body.getvalue()}}}\n\n')
+            continue
         if _is_field_only(c, ctx.module):
             _emit_value_struct(buf, c, ctx)
             continue
@@ -1868,8 +2410,14 @@ use crate::support::{{BorrowedSlice, Bytes}};
         _emit_ctors(body, c, ctx)
         known = _known_class_short_names(module)
         for f in c.fields:
+            if ctx.data is not None and ctx.data.holds(f.type):
+                ctx.data.emit_service_field(body, c, f, _field_name(f))
+                continue
             if _is_field_supported(f, module, known):
-                _emit_field(body, c, f, ctx)
+                if not _emit_field(body, c, f, ctx):
+                    why = ctx.skipped[-1].rsplit(' (', 1)[-1].rstrip(')')
+                    support.skip(module, 'rust', 'field', f'{c.cpp_qualifier}.{f.name}',
+                                 f'no Rust accessor ({why})')
         for m in c.methods:
             if m.is_skipped:
                 continue   # `@bind skip` — deliberate, not an emitter gap
@@ -1903,6 +2451,14 @@ use crate::support::{{BorrowedSlice, Bytes}};
     buf.write('#[doc(hidden)]\npub mod ffi {\n')
     inner = StringIO()
     _emit_module_ffi(inner, ctx)
+    if ctx.data is not None and ctx.data.used:
+        # The data structs' field functions, inside the same extern block.
+        text = inner.getvalue()
+        assert text.endswith('}\n')
+        declared = set(re.findall(r'pub fn (\w+)\(', text))
+        extra = StringIO()
+        ctx.data.emit_ffi(extra, declared)
+        inner = StringIO(text[:-2] + extra.getvalue() + '}\n')
     for line in inner.getvalue().splitlines():
         buf.write(f'    {line}\n' if line else '\n')
     buf.write('}\n')
@@ -2061,6 +2617,10 @@ def _elem_rust(t: TypeRef, ctx: _Ctx) -> str | None:
 
 def _bulk_slice_rust(inner: TypeRef, ctx: _Ctx) -> str | None:
     """Rust element type for a Tier A (`_data`/`_assign`) vector."""
+    if inner.kind == TypeKind.ARRAY:
+        # `[T; N]` keeps the slice's length the element count `_count` gives.
+        comp = _C_COMP_TO_RUST.get(_bulk_component_c_type(inner))
+        return f'[{comp}; {inner.array_size}]' if comp else None
     short = _resolve_handle_short(inner.cpp_text, ctx.module)
     if short in _MATH_BY_VALUE:
         return f'crate::math::{short}'
@@ -2113,10 +2673,10 @@ def _emit_field(buf: StringIO, c: BindClass, f, ctx: _Ctx) -> bool:
             ctx.skipped.append(f'{rust_cls}.{name} (unbound enum {t.cpp_text})')
             return flush(False)
         en = _enum_rust_name(e, ctx.module)
-        if _is_flags_enum(e):
+        if _is_newtype_enum(e):
             buf.write(
                 f'    pub fn {name}(&self) -> {en} {{\n'
-                f'        // SAFETY: scalar read; a flag set accepts any bits.\n'
+                f'        // SAFETY: scalar read; an open enum or flag set accepts any value.\n'
                 f'        {en}(unsafe {{ {sym("get_" + f.name)}(self.raw.as_ptr()) }})\n'
                 f'    }}\n\n'
                 f'    pub fn set_{name}(&mut self, value: {en}) {{\n'
@@ -2200,7 +2760,8 @@ def _emit_field(buf: StringIO, c: BindClass, f, ctx: _Ctx) -> bool:
         )
         return flush(True)
 
-    if t.kind == TypeKind.VECTOR:
+    if t.kind == TypeKind.VECTOR and t.element.kind != TypeKind.STRING \
+            and not t.element.wrapper:
         inner = t.element
         if _is_bulk_flat_inner(inner):
             el = _bulk_slice_rust(inner, ctx)
@@ -2473,9 +3034,14 @@ def _emit_field(buf: StringIO, c: BindClass, f, ctx: _Ctx) -> bool:
         if el is None or inner.kind not in (TypeKind.PRIMITIVE, TypeKind.ENUM):
             ctx.skipped.append(f'{rust_cls}.{name} (array of {inner.cpp_text})')
             return flush(False)
+        pre, post = '', ''
         if inner.kind == TypeKind.ENUM:
-            conv = '\n            .try_into()\n            .expect("unknown enum discriminant")'
-            set_val = 'value as i32'
+            ie = ctx.enum_for(inner.cpp_text)
+            if ie is not None and _is_newtype_enum(ie):
+                conv, set_val, pre, post = '', 'value.0', f'{el}(', ')'
+            else:
+                conv = '\n            .try_into()\n            .expect("unknown enum discriminant")'
+                set_val = 'value as i32'
         else:
             conv, set_val = '', 'value'
         n = t.array_size
@@ -2489,7 +3055,7 @@ def _emit_field(buf: StringIO, c: BindClass, f, ctx: _Ctx) -> bool:
             f'    pub fn {name}(&self, index: usize) -> {el} {{\n'
             f'        assert!(index < {n}, "{name} index {{index}} out of range (len {n})");\n'
             f'        // SAFETY: index checked above; plain scalar read.\n'
-            f'        unsafe {{ {sym("get_" + f.name + "_at")}(self.raw.as_ptr(), index) }}{conv}\n'
+            f'        {pre}unsafe {{ {sym("get_" + f.name + "_at")}(self.raw.as_ptr(), index) }}{post}{conv}\n'
             f'    }}\n\n'
             f'    /// # Panics\n'
             f'    /// If `index >= {n}`.\n'
@@ -2499,6 +3065,125 @@ def _emit_field(buf: StringIO, c: BindClass, f, ctx: _Ctx) -> bool:
             f'        unsafe {{ {sym("set_" + f.name + "_at")}(self.raw.as_ptr(), index, {set_val}) }}\n'
             f'    }}\n\n'
         )
+        return flush(True)
+
+    if t.kind == TypeKind.OPTIONAL:
+        has = f'{sym("has_" + f.name)}(self.raw.as_ptr()) != 0'
+        reset = (f'    pub fn reset_{name}(&mut self) {{\n'
+                 f'        // SAFETY: plain write through a live handle.\n'
+                 f'        unsafe {{ {sym("reset_" + f.name)}(self.raw.as_ptr()) }}\n'
+                 f'    }}\n\n')
+        e = t.element
+        if e.kind == TypeKind.NESTED:
+            short = _resolve_handle_short(e.cpp_text, ctx.module)
+            inner = ctx.classes.get(short)
+            if short in _MATH_BY_VALUE or inner is None or _is_field_only(inner, ctx.module):
+                ctx.skipped.append(f'{rust_cls}.{name} (optional {short})')
+                return flush(False)
+            ir = ctx.rust_class(inner)
+            buf.write(
+                f'    /// Borrows the field in place; `None` when it is empty.\n'
+                f'    pub fn {name}(&self) -> Option<crate::support::Ref<\'_, {ir}>> {{\n'
+                f'        // SAFETY: an interior pointer into `self` (or null), valid\n'
+                f'        // for this borrow and never freed by the `Ref`.\n'
+                f'        unsafe {{\n'
+                f'            core::ptr::NonNull::new({sym("get_" + f.name)}(self.raw.as_ptr()))\n'
+                f'                .map(|raw| crate::support::Ref::new({ir} {{ raw }}))\n'
+                f'        }}\n'
+                f'    }}\n\n'
+                f'    pub fn {name}_mut(&mut self) -> Option<crate::support::RefMut<\'_, {ir}>> {{\n'
+                f'        // SAFETY: as above; `&mut self` guarantees exclusivity.\n'
+                f'        unsafe {{\n'
+                f'            core::ptr::NonNull::new({sym("get_" + f.name)}(self.raw.as_ptr()))\n'
+                f'                .map(|raw| crate::support::RefMut::new({ir} {{ raw }}))\n'
+                f'        }}\n'
+                f'    }}\n\n'
+                f'    /// Copies `value` in; `None` empties the field.\n'
+                f'    pub fn set_{name}(&mut self, value: Option<&{ir}>) {{\n'
+                f'        let p = value.map_or(core::ptr::null(), |v| v.raw.as_ptr() as *const _);\n'
+                f'        // SAFETY: the native side copies from `p` before returning.\n'
+                f'        unsafe {{ {sym("set_" + f.name)}(self.raw.as_ptr(), p) }}\n'
+                f'    }}\n\n' + reset)
+            return flush(True)
+        if e.kind == TypeKind.ENUM:
+            en_ir = ctx.enum_for(e.cpp_text)
+            if en_ir is None or not _is_newtype_enum(en_ir):
+                ctx.skipped.append(f'{rust_cls}.{name} (optional closed enum)')
+                return flush(False)
+            el = _enum_rust_name(en_ir, ctx.module)
+            get_expr, set_expr = f'{el}(v)', 'value.0'
+        else:
+            el = _rust_prim(e.cpp_text)
+            if not el or el == '()':
+                ctx.skipped.append(f'{rust_cls}.{name} (optional {e.cpp_text})')
+                return flush(False)
+            get_expr = 'v != 0' if el == 'bool' else 'v'
+            set_expr = 'if value { 1 } else { 0 }' if el == 'bool' else 'value'
+        buf.write(
+            f'    pub fn {name}(&self) -> Option<{el}> {{\n'
+            f'        // SAFETY: scalar reads through a live handle.\n'
+            f'        unsafe {{\n'
+            f'            if {has} {{\n'
+            f'                let v = {sym("get_" + f.name)}(self.raw.as_ptr());\n'
+            f'                Some({get_expr})\n'
+            f'            }} else {{\n'
+            f'                None\n'
+            f'            }}\n'
+            f'        }}\n'
+            f'    }}\n\n'
+            f'    pub fn set_{name}(&mut self, value: {el}) {{\n'
+            f'        // SAFETY: scalar write through a live handle.\n'
+            f'        unsafe {{ {sym("set_" + f.name)}(self.raw.as_ptr(), {set_expr}) }}\n'
+            f'    }}\n\n' + reset)
+        return flush(True)
+
+    if t.kind == TypeKind.VECTOR and t.element.kind == TypeKind.PRIMITIVE and t.element.wrapper:
+        buf.write(
+            f'    /// A copy of every value, as floats.\n'
+            f'    pub fn {name}(&self) -> Vec<f32> {{\n'
+            f'        // SAFETY: index stays below the count.\n'
+            f'        unsafe {{\n'
+            f'            let n = {sym("get_" + f.name + "_count")}(self.raw.as_ptr());\n'
+            f'            (0..n)\n'
+            f'                .map(|i| {sym("get_" + f.name + "_at")}(self.raw.as_ptr(), i))\n'
+            f'                .collect()\n'
+            f'        }}\n'
+            f'    }}\n\n'
+            f'    pub fn set_{name}(&mut self, values: &[f32]) {{\n'
+            f'        // SAFETY: resized first, so every index is in range.\n'
+            f'        unsafe {{\n'
+            f'            {sym("resize_" + f.name)}(self.raw.as_ptr(), values.len());\n'
+            f'            for (i, v) in values.iter().enumerate() {{\n'
+            f'                {sym("set_" + f.name + "_at")}(self.raw.as_ptr(), i, *v);\n'
+            f'            }}\n'
+            f'        }}\n'
+            f'    }}\n\n')
+        return flush(True)
+
+    if t.kind == TypeKind.VECTOR and t.element.kind == TypeKind.STRING:
+        buf.write(
+            f'    /// A copy of every string.\n'
+            f'    pub fn {name}(&self) -> Vec<String> {{\n'
+            f'        // SAFETY: index stays below the count; each string is owned.\n'
+            f'        unsafe {{\n'
+            f'            let n = {sym("get_" + f.name + "_count")}(self.raw.as_ptr());\n'
+            f'            (0..n)\n'
+            f'                .map(|i| crate::support::take_string('
+            f'{sym("get_" + f.name + "_at")}(self.raw.as_ptr(), i)))\n'
+            f'                .collect()\n'
+            f'        }}\n'
+            f'    }}\n\n'
+            f'    pub fn set_{name}<S: AsRef<str>>(&mut self, values: &[S]) {{\n'
+            f'        // SAFETY: resized first, so every index is in range; each\n'
+            f'        // CString outlives its call.\n'
+            f'        unsafe {{\n'
+            f'            {sym("resize_" + f.name)}(self.raw.as_ptr(), values.len());\n'
+            f'            for (i, v) in values.iter().enumerate() {{\n'
+            f'                let v = std::ffi::CString::new(v.as_ref()).unwrap_or_default();\n'
+            f'                {sym("set_" + f.name + "_at")}(self.raw.as_ptr(), i, v.as_ptr());\n'
+            f'            }}\n'
+            f'        }}\n'
+            f'    }}\n\n')
         return flush(True)
 
     ctx.skipped.append(f'{rust_cls}.{name} ({t.kind.value})')
@@ -2539,6 +3224,38 @@ def _emit_field_ffi(buf: StringIO, c: BindClass, f, ctx: _Ctx) -> None:
         buf.write(f'    pub fn {s("get_" + f.name)}(self_: *mut {handle}) -> *mut {ptr};\n')
         buf.write(f'    pub fn {s("set_" + f.name)}'
                   f'(self_: *mut {handle}, value: *const {ptr});\n')
+    elif t.kind == TypeKind.OPTIONAL:
+        e = t.element
+        if e.kind == TypeKind.NESTED:
+            short = _resolve_handle_short(e.cpp_text, ctx.module)
+            inner = ctx.classes.get(short)
+            if short in _MATH_BY_VALUE or inner is None or _is_field_only(inner, ctx.module):
+                return
+            val_t, val_set = f'*mut {ctx.handle(inner)}', f'*const {ctx.handle(inner)}'
+        elif e.kind == TypeKind.ENUM:
+            val_t = val_set = 'i32'
+        else:
+            prim = _rust_prim(e.cpp_text)
+            if not prim or prim == '()':
+                return
+            val_t = val_set = 'i32' if prim == 'bool' else prim
+        buf.write(f'    pub fn {s("has_" + f.name)}(self_: *mut {handle}) -> i32;\n')
+        buf.write(f'    pub fn {s("get_" + f.name)}(self_: *mut {handle}) -> {val_t};\n')
+        buf.write(f'    pub fn {s("set_" + f.name)}(self_: *mut {handle}, value: {val_set});\n')
+        buf.write(f'    pub fn {s("reset_" + f.name)}(self_: *mut {handle});\n')
+    elif t.kind == TypeKind.VECTOR and t.element.kind == TypeKind.PRIMITIVE and t.element.wrapper:
+        buf.write(f'    pub fn {s("get_" + f.name + "_count")}(self_: *mut {handle}) -> usize;\n')
+        buf.write(f'    pub fn {s("resize_" + f.name)}(self_: *mut {handle}, count: usize);\n')
+        buf.write(f'    pub fn {s("get_" + f.name + "_at")}(self_: *mut {handle}, index: usize) -> f32;\n')
+        buf.write(f'    pub fn {s("set_" + f.name + "_at")}'
+                  f'(self_: *mut {handle}, index: usize, value: f32);\n')
+    elif t.kind == TypeKind.VECTOR and t.element.kind == TypeKind.STRING:
+        buf.write(f'    pub fn {s("get_" + f.name + "_count")}(self_: *mut {handle}) -> usize;\n')
+        buf.write(f'    pub fn {s("resize_" + f.name)}(self_: *mut {handle}, count: usize);\n')
+        buf.write(f'    pub fn {s("get_" + f.name + "_at")}'
+                  f'(self_: *mut {handle}, index: usize) -> RawCString;\n')
+        buf.write(f'    pub fn {s("set_" + f.name + "_at")}'
+                  f'(self_: *mut {handle}, index: usize, value: *const core::ffi::c_char);\n')
     elif t.kind == TypeKind.VECTOR:
         inner = t.element
         if _is_bulk_flat_inner(inner):

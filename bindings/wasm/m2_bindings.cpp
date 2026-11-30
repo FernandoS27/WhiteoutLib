@@ -22,6 +22,8 @@
 // Must be included before the EMSCRIPTEN_BINDINGS block so the BindingType
 // specialisation is in scope when the binding macros instantiate.
 #include "optional_marshal.h"
+// f16 / unorm / snorm / fixed_point cross as numbers.
+#include "scalar_marshal.h"
 
 #include <whiteout/vector_types.h>
 #include <whiteout/models/m2/types.h>
@@ -36,6 +38,10 @@
 #include <whiteout/models/m2/bone_file.h>
 #include <whiteout/models/m2/writer.h>
 #include <whiteout/interfaces.h>
+
+#include "enum_marshal.h"
+// Data classes cross by value: wire.h.
+#include "m2_data.h"
 
 
 namespace {
@@ -57,997 +63,226 @@ void vecToArray(std::array<T, N>& a, const std::vector<T>& v) {
 
 } // namespace
 
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::m2::InterpolationType)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::m2::BatchFlags2)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::m2::GlobalFlag)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::m2::SequenceFlag)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::m2::BoneFlag)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::m2::MaterialFlag)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::m2::ParticleEmitterType)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::m2::ParticleBlending)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::m2::ParticleFlag)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::m2::PhysicsBodyType)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::m2::PhysicsShapeType)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::m2::PhysicsJointType)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::m2::PhysicsObjectKind)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::m2::Format)
+
 EMSCRIPTEN_BINDINGS(m2) {
     using namespace emscripten;
 
     // ── Enums ────────────────────────────────────────────────────────────
-    enum_<whiteout::m2::InterpolationType>("M2InterpolationType")
-        .value("None", whiteout::m2::InterpolationType::None)
-        .value("Linear", whiteout::m2::InterpolationType::Linear)
-        .value("Bezier", whiteout::m2::InterpolationType::Bezier)
-        .value("Hermite", whiteout::m2::InterpolationType::Hermite);
-
-    enum_<whiteout::m2::BatchFlags2>("M2BatchFlags2")
-        .value("Decal", whiteout::m2::BatchFlags2::Decal);
-
-    enum_<whiteout::m2::GlobalFlag>("M2GlobalFlag")
-        .value("None", whiteout::m2::GlobalFlag::None)
-        .value("GroundTiltPitch", whiteout::m2::GlobalFlag::GroundTiltPitch)
-        .value("GroundTiltFull", whiteout::m2::GlobalFlag::GroundTiltFull)
-        .value("NoParentRenderState", whiteout::m2::GlobalFlag::NoParentRenderState)
-        .value("UseTextureCombinerCombos", whiteout::m2::GlobalFlag::UseTextureCombinerCombos)
-        .value("SortAsOneUnit", whiteout::m2::GlobalFlag::SortAsOneUnit)
-        .value("CreatePhysics", whiteout::m2::GlobalFlag::CreatePhysics)
-        .value("MergeBatchesCastShadows", whiteout::m2::GlobalFlag::MergeBatchesCastShadows)
-        .value("ParentLinkedParticles", whiteout::m2::GlobalFlag::ParentLinkedParticles)
-        .value("NewParticleRecord", whiteout::m2::GlobalFlag::NewParticleRecord)
-        .value("HelmetAnimScaling", whiteout::m2::GlobalFlag::HelmetAnimScaling)
-        .value("Unk_0x400", whiteout::m2::GlobalFlag::Unk_0x400)
-        .value("TextureTransformsUsesBoneSequences", whiteout::m2::GlobalFlag::TextureTransformsUsesBoneSequences)
-        .value("SoftParticles", whiteout::m2::GlobalFlag::SoftParticles)
-        .value("PerSkinVertexBlocks", whiteout::m2::GlobalFlag::PerSkinVertexBlocks)
-        .value("ParentSkeletonBound", whiteout::m2::GlobalFlag::ParentSkeletonBound)
-        .value("LightAttenuationTracks", whiteout::m2::GlobalFlag::LightAttenuationTracks)
-        .value("RibbonTextureTransforms", whiteout::m2::GlobalFlag::RibbonTextureTransforms)
-        .value("BoneWind", whiteout::m2::GlobalFlag::BoneWind)
-        .value("ExternalSkeleton", whiteout::m2::GlobalFlag::ExternalSkeleton)
-        .value("ChunkedAnimAfm2", whiteout::m2::GlobalFlag::ChunkedAnimAfm2)
-        .value("NamedTextureRequestInert", whiteout::m2::GlobalFlag::NamedTextureRequestInert)
-        .value("SuppressPhysicsFile", whiteout::m2::GlobalFlag::SuppressPhysicsFile)
-        .value("SkipOcclusionQuery", whiteout::m2::GlobalFlag::SkipOcclusionQuery)
-        .value("ForceUnoccluded", whiteout::m2::GlobalFlag::ForceUnoccluded)
-        .value("StencilMark0x10", whiteout::m2::GlobalFlag::StencilMark0x10)
-        .value("LastLodReducedEffect", whiteout::m2::GlobalFlag::LastLodReducedEffect)
-        .value("DecalsPaintModels", whiteout::m2::GlobalFlag::DecalsPaintModels);
-
-    enum_<whiteout::m2::SequenceFlag>("M2SequenceFlag")
-        .value("None", whiteout::m2::SequenceFlag::None)
-        .value("Unk_0x1", whiteout::m2::SequenceFlag::Unk_0x1)
-        .value("GroundAlignRampIn", whiteout::m2::SequenceFlag::GroundAlignRampIn)
-        .value("GroundAlignRampOut", whiteout::m2::SequenceFlag::GroundAlignRampOut)
-        .value("GroundAlignFull", whiteout::m2::SequenceFlag::GroundAlignFull)
-        .value("Looping", whiteout::m2::SequenceFlag::Looping)
-        .value("IsAlias", whiteout::m2::SequenceFlag::IsAlias)
-        .value("AnimatedSetup", whiteout::m2::SequenceFlag::AnimatedSetup)
-        .value("StoredAnimated", whiteout::m2::SequenceFlag::StoredAnimated)
-        .value("EnableComposite", whiteout::m2::SequenceFlag::EnableComposite);
-
-    enum_<whiteout::m2::BoneFlag>("M2BoneFlag")
-        .value("None", whiteout::m2::BoneFlag::None)
-        .value("IgnoreParentTranslate", whiteout::m2::BoneFlag::IgnoreParentTranslate)
-        .value("IgnoreParentScale", whiteout::m2::BoneFlag::IgnoreParentScale)
-        .value("IgnoreParentRotation", whiteout::m2::BoneFlag::IgnoreParentRotation)
-        .value("SphericalBillboard", whiteout::m2::BoneFlag::SphericalBillboard)
-        .value("CylindricalBillboardX", whiteout::m2::BoneFlag::CylindricalBillboardX)
-        .value("CylindricalBillboardY", whiteout::m2::BoneFlag::CylindricalBillboardY)
-        .value("CylindricalBillboardZ", whiteout::m2::BoneFlag::CylindricalBillboardZ)
-        .value("BillboardAimAtCamera", whiteout::m2::BoneFlag::BillboardAimAtCamera)
-        .value("ProceduralTransform", whiteout::m2::BoneFlag::ProceduralTransform)
-        .value("Transformed", whiteout::m2::BoneFlag::Transformed)
-        .value("Kinematic", whiteout::m2::BoneFlag::Kinematic)
-        .value("NoBodySpawn", whiteout::m2::BoneFlag::NoBodySpawn)
-        .value("HelmetAnimScaled", whiteout::m2::BoneFlag::HelmetAnimScaled)
-        .value("PrimarySequenceAttached", whiteout::m2::BoneFlag::PrimarySequenceAttached)
-        .value("SecondarySequenceAttached", whiteout::m2::BoneFlag::SecondarySequenceAttached)
-        .value("LodTier0", whiteout::m2::BoneFlag::LodTier0)
-        .value("LodTier1", whiteout::m2::BoneFlag::LodTier1)
-        .value("LodTier2", whiteout::m2::BoneFlag::LodTier2)
-        .value("GroundSnap", whiteout::m2::BoneFlag::GroundSnap)
-        .value("SkinnedRuntime", whiteout::m2::BoneFlag::SkinnedRuntime)
-        .value("VegetationPush", whiteout::m2::BoneFlag::VegetationPush)
-        .value("PhysicsDriven", whiteout::m2::BoneFlag::PhysicsDriven)
-        .value("AbsoluteBlendWeight", whiteout::m2::BoneFlag::AbsoluteBlendWeight)
-        .value("ProceduralModelSpace", whiteout::m2::BoneFlag::ProceduralModelSpace)
-        .value("AlwaysAnimate", whiteout::m2::BoneFlag::AlwaysAnimate);
-
-    enum_<whiteout::m2::MaterialFlag>("M2MaterialFlag")
-        .value("None", whiteout::m2::MaterialFlag::None)
-        .value("Unlit", whiteout::m2::MaterialFlag::Unlit)
-        .value("Unfogged", whiteout::m2::MaterialFlag::Unfogged)
-        .value("TwoSided", whiteout::m2::MaterialFlag::TwoSided)
-        .value("DepthTest", whiteout::m2::MaterialFlag::DepthTest)
-        .value("DepthWrite", whiteout::m2::MaterialFlag::DepthWrite)
-        .value("NoAlphaComposite", whiteout::m2::MaterialFlag::NoAlphaComposite);
-
-    enum_<whiteout::m2::ParticleEmitterType>("M2ParticleEmitterType")
-        .value("Plane", whiteout::m2::ParticleEmitterType::Plane)
-        .value("Sphere", whiteout::m2::ParticleEmitterType::Sphere)
-        .value("Spline", whiteout::m2::ParticleEmitterType::Spline)
-        .value("Bone", whiteout::m2::ParticleEmitterType::Bone);
-
-    enum_<whiteout::m2::ParticleBlending>("M2ParticleBlending")
-        .value("Opaque", whiteout::m2::ParticleBlending::Opaque)
-        .value("AlphaBlend", whiteout::m2::ParticleBlending::AlphaBlend)
-        .value("Additive", whiteout::m2::ParticleBlending::Additive)
-        .value("AlphaTest", whiteout::m2::ParticleBlending::AlphaTest)
-        .value("AdditiveAlphaTest", whiteout::m2::ParticleBlending::AdditiveAlphaTest);
-
-    enum_<whiteout::m2::ParticleFlag>("M2ParticleFlag")
-        .value("None", whiteout::m2::ParticleFlag::None)
-        .value("Unlit", whiteout::m2::ParticleFlag::Unlit)
-        .value("SortParticles", whiteout::m2::ParticleFlag::SortParticles)
-        .value("VelocityOrient", whiteout::m2::ParticleFlag::VelocityOrient)
-        .value("Unfogged", whiteout::m2::ParticleFlag::Unfogged)
-        .value("WorldSpace", whiteout::m2::ParticleFlag::WorldSpace)
-        .value("InheritBoneScale", whiteout::m2::ParticleFlag::InheritBoneScale)
-        .value("InheritVelocity", whiteout::m2::ParticleFlag::InheritVelocity)
-        .value("ImplosionFilter", whiteout::m2::ParticleFlag::ImplosionFilter)
-        .value("HemisphereUpDirection", whiteout::m2::ParticleFlag::HemisphereUpDirection)
-        .value("NegateSpinRandom", whiteout::m2::ParticleFlag::NegateSpinRandom)
-        .value("ClampTailToAge", whiteout::m2::ParticleFlag::ClampTailToAge)
-        .value("InheritPosition", whiteout::m2::ParticleFlag::InheritPosition)
-        .value("XYQuad", whiteout::m2::ParticleFlag::XYQuad)
-        .value("ProjectParticle", whiteout::m2::ParticleFlag::ProjectParticle)
-        .value("FollowPosition", whiteout::m2::ParticleFlag::FollowPosition)
-        .value("Squirt", whiteout::m2::ParticleFlag::Squirt)
-        .value("ChooseRandomTexture", whiteout::m2::ParticleFlag::ChooseRandomTexture)
-        .value("HeadStyle", whiteout::m2::ParticleFlag::HeadStyle)
-        .value("TailStyle", whiteout::m2::ParticleFlag::TailStyle)
-        .value("UnscaledSizeVariation", whiteout::m2::ParticleFlag::UnscaledSizeVariation)
-        .value("Refraction", whiteout::m2::ParticleFlag::Refraction)
-        .value("RandFlipbookStart", whiteout::m2::ParticleFlag::RandFlipbookStart)
-        .value("Unk_0x400000", whiteout::m2::ParticleFlag::Unk_0x400000)
-        .value("CompressedGravity", whiteout::m2::ParticleFlag::CompressedGravity)
-        .value("BoneGeneratorBone", whiteout::m2::ParticleFlag::BoneGeneratorBone)
-        .value("NoGlobalViewScale", whiteout::m2::ParticleFlag::NoGlobalViewScale)
-        .value("LodIgnoreDistance", whiteout::m2::ParticleFlag::LodIgnoreDistance)
-        .value("OffsetHeadBySpin", whiteout::m2::ParticleFlag::OffsetHeadBySpin)
-        .value("MultiTexture", whiteout::m2::ParticleFlag::MultiTexture)
-        .value("MultitexUseModx4", whiteout::m2::ParticleFlag::MultitexUseModx4)
-        .value("MultitexUse3Colors", whiteout::m2::ParticleFlag::MultitexUse3Colors)
-        .value("DynamicWind", whiteout::m2::ParticleFlag::DynamicWind);
-
-    enum_<whiteout::m2::PhysicsBodyType>("M2PhysicsBodyType")
-        .value("Kinematic", whiteout::m2::PhysicsBodyType::Kinematic)
-        .value("Dynamic", whiteout::m2::PhysicsBodyType::Dynamic)
-        .value("Static", whiteout::m2::PhysicsBodyType::Static);
-
-    enum_<whiteout::m2::PhysicsShapeType>("M2PhysicsShapeType")
-        .value("Box", whiteout::m2::PhysicsShapeType::Box)
-        .value("Capsule", whiteout::m2::PhysicsShapeType::Capsule)
-        .value("Sphere", whiteout::m2::PhysicsShapeType::Sphere)
-        .value("Polytope", whiteout::m2::PhysicsShapeType::Polytope);
-
-    enum_<whiteout::m2::PhysicsJointType>("M2PhysicsJointType")
-        .value("Spherical", whiteout::m2::PhysicsJointType::Spherical)
-        .value("Shoulder", whiteout::m2::PhysicsJointType::Shoulder)
-        .value("Weld", whiteout::m2::PhysicsJointType::Weld)
-        .value("Revolute", whiteout::m2::PhysicsJointType::Revolute)
-        .value("Prismatic", whiteout::m2::PhysicsJointType::Prismatic)
-        .value("Distance", whiteout::m2::PhysicsJointType::Distance);
-
-    enum_<whiteout::m2::PhysicsObjectKind>("M2PhysicsObjectKind")
-        .value("AttachedRagdoll", whiteout::m2::PhysicsObjectKind::AttachedRagdoll)
-        .value("AttachedRagdollAlt", whiteout::m2::PhysicsObjectKind::AttachedRagdollAlt)
-        .value("VegetationPhantom", whiteout::m2::PhysicsObjectKind::VegetationPhantom)
-        .value("Ragdoll", whiteout::m2::PhysicsObjectKind::Ragdoll)
-        .value("PrivateWorldRagdoll", whiteout::m2::PhysicsObjectKind::PrivateWorldRagdoll);
-
-    // ── Value-object types (plain JS objects) ────────────────────────────
-    value_object<whiteout::m2::Extent>("M2Extent")
-        .field("minimum", &whiteout::m2::Extent::minimum)
-        .field("maximum", &whiteout::m2::Extent::maximum)
-        .field("sphereRadius", &whiteout::m2::Extent::sphereRadius)
-    ;
-
-    value_object<whiteout::m2::PhysicsFrame>("M2PhysicsFrame")
-        .field("axisX", &whiteout::m2::PhysicsFrame::axisX)
-        .field("axisY", &whiteout::m2::PhysicsFrame::axisY)
-        .field("axisZ", &whiteout::m2::PhysicsFrame::axisZ)
-        .field("origin", &whiteout::m2::PhysicsFrame::origin)
-    ;
-
+    constant("M2InterpolationType$None", static_cast<std::underlying_type_t<whiteout::m2::InterpolationType>>(whiteout::m2::InterpolationType::None));
+    constant("M2InterpolationType$Linear", static_cast<std::underlying_type_t<whiteout::m2::InterpolationType>>(whiteout::m2::InterpolationType::Linear));
+    constant("M2InterpolationType$Bezier", static_cast<std::underlying_type_t<whiteout::m2::InterpolationType>>(whiteout::m2::InterpolationType::Bezier));
+    constant("M2InterpolationType$Hermite", static_cast<std::underlying_type_t<whiteout::m2::InterpolationType>>(whiteout::m2::InterpolationType::Hermite));
+    constant("M2BatchFlags2$Decal", static_cast<std::underlying_type_t<whiteout::m2::BatchFlags2>>(whiteout::m2::BatchFlags2::Decal));
+    constant("M2GlobalFlag$None", static_cast<std::underlying_type_t<whiteout::m2::GlobalFlag>>(whiteout::m2::GlobalFlag::None));
+    constant("M2GlobalFlag$GroundTiltPitch", static_cast<std::underlying_type_t<whiteout::m2::GlobalFlag>>(whiteout::m2::GlobalFlag::GroundTiltPitch));
+    constant("M2GlobalFlag$GroundTiltFull", static_cast<std::underlying_type_t<whiteout::m2::GlobalFlag>>(whiteout::m2::GlobalFlag::GroundTiltFull));
+    constant("M2GlobalFlag$NoParentRenderState", static_cast<std::underlying_type_t<whiteout::m2::GlobalFlag>>(whiteout::m2::GlobalFlag::NoParentRenderState));
+    constant("M2GlobalFlag$UseTextureCombinerCombos", static_cast<std::underlying_type_t<whiteout::m2::GlobalFlag>>(whiteout::m2::GlobalFlag::UseTextureCombinerCombos));
+    constant("M2GlobalFlag$SortAsOneUnit", static_cast<std::underlying_type_t<whiteout::m2::GlobalFlag>>(whiteout::m2::GlobalFlag::SortAsOneUnit));
+    constant("M2GlobalFlag$CreatePhysics", static_cast<std::underlying_type_t<whiteout::m2::GlobalFlag>>(whiteout::m2::GlobalFlag::CreatePhysics));
+    constant("M2GlobalFlag$MergeBatchesCastShadows", static_cast<std::underlying_type_t<whiteout::m2::GlobalFlag>>(whiteout::m2::GlobalFlag::MergeBatchesCastShadows));
+    constant("M2GlobalFlag$ParentLinkedParticles", static_cast<std::underlying_type_t<whiteout::m2::GlobalFlag>>(whiteout::m2::GlobalFlag::ParentLinkedParticles));
+    constant("M2GlobalFlag$NewParticleRecord", static_cast<std::underlying_type_t<whiteout::m2::GlobalFlag>>(whiteout::m2::GlobalFlag::NewParticleRecord));
+    constant("M2GlobalFlag$HelmetAnimScaling", static_cast<std::underlying_type_t<whiteout::m2::GlobalFlag>>(whiteout::m2::GlobalFlag::HelmetAnimScaling));
+    constant("M2GlobalFlag$Unk_0x400", static_cast<std::underlying_type_t<whiteout::m2::GlobalFlag>>(whiteout::m2::GlobalFlag::Unk_0x400));
+    constant("M2GlobalFlag$TextureTransformsUsesBoneSequences", static_cast<std::underlying_type_t<whiteout::m2::GlobalFlag>>(whiteout::m2::GlobalFlag::TextureTransformsUsesBoneSequences));
+    constant("M2GlobalFlag$SoftParticles", static_cast<std::underlying_type_t<whiteout::m2::GlobalFlag>>(whiteout::m2::GlobalFlag::SoftParticles));
+    constant("M2GlobalFlag$PerSkinVertexBlocks", static_cast<std::underlying_type_t<whiteout::m2::GlobalFlag>>(whiteout::m2::GlobalFlag::PerSkinVertexBlocks));
+    constant("M2GlobalFlag$ParentSkeletonBound", static_cast<std::underlying_type_t<whiteout::m2::GlobalFlag>>(whiteout::m2::GlobalFlag::ParentSkeletonBound));
+    constant("M2GlobalFlag$LightAttenuationTracks", static_cast<std::underlying_type_t<whiteout::m2::GlobalFlag>>(whiteout::m2::GlobalFlag::LightAttenuationTracks));
+    constant("M2GlobalFlag$RibbonTextureTransforms", static_cast<std::underlying_type_t<whiteout::m2::GlobalFlag>>(whiteout::m2::GlobalFlag::RibbonTextureTransforms));
+    constant("M2GlobalFlag$BoneWind", static_cast<std::underlying_type_t<whiteout::m2::GlobalFlag>>(whiteout::m2::GlobalFlag::BoneWind));
+    constant("M2GlobalFlag$ExternalSkeleton", static_cast<std::underlying_type_t<whiteout::m2::GlobalFlag>>(whiteout::m2::GlobalFlag::ExternalSkeleton));
+    constant("M2GlobalFlag$ChunkedAnimAfm2", static_cast<std::underlying_type_t<whiteout::m2::GlobalFlag>>(whiteout::m2::GlobalFlag::ChunkedAnimAfm2));
+    constant("M2GlobalFlag$NamedTextureRequestInert", static_cast<std::underlying_type_t<whiteout::m2::GlobalFlag>>(whiteout::m2::GlobalFlag::NamedTextureRequestInert));
+    constant("M2GlobalFlag$SuppressPhysicsFile", static_cast<std::underlying_type_t<whiteout::m2::GlobalFlag>>(whiteout::m2::GlobalFlag::SuppressPhysicsFile));
+    constant("M2GlobalFlag$SkipOcclusionQuery", static_cast<std::underlying_type_t<whiteout::m2::GlobalFlag>>(whiteout::m2::GlobalFlag::SkipOcclusionQuery));
+    constant("M2GlobalFlag$ForceUnoccluded", static_cast<std::underlying_type_t<whiteout::m2::GlobalFlag>>(whiteout::m2::GlobalFlag::ForceUnoccluded));
+    constant("M2GlobalFlag$StencilMark0x10", static_cast<std::underlying_type_t<whiteout::m2::GlobalFlag>>(whiteout::m2::GlobalFlag::StencilMark0x10));
+    constant("M2GlobalFlag$LastLodReducedEffect", static_cast<std::underlying_type_t<whiteout::m2::GlobalFlag>>(whiteout::m2::GlobalFlag::LastLodReducedEffect));
+    constant("M2GlobalFlag$DecalsPaintModels", static_cast<std::underlying_type_t<whiteout::m2::GlobalFlag>>(whiteout::m2::GlobalFlag::DecalsPaintModels));
+    constant("M2SequenceFlag$None", static_cast<std::underlying_type_t<whiteout::m2::SequenceFlag>>(whiteout::m2::SequenceFlag::None));
+    constant("M2SequenceFlag$Unk_0x1", static_cast<std::underlying_type_t<whiteout::m2::SequenceFlag>>(whiteout::m2::SequenceFlag::Unk_0x1));
+    constant("M2SequenceFlag$GroundAlignRampIn", static_cast<std::underlying_type_t<whiteout::m2::SequenceFlag>>(whiteout::m2::SequenceFlag::GroundAlignRampIn));
+    constant("M2SequenceFlag$GroundAlignRampOut", static_cast<std::underlying_type_t<whiteout::m2::SequenceFlag>>(whiteout::m2::SequenceFlag::GroundAlignRampOut));
+    constant("M2SequenceFlag$GroundAlignFull", static_cast<std::underlying_type_t<whiteout::m2::SequenceFlag>>(whiteout::m2::SequenceFlag::GroundAlignFull));
+    constant("M2SequenceFlag$Looping", static_cast<std::underlying_type_t<whiteout::m2::SequenceFlag>>(whiteout::m2::SequenceFlag::Looping));
+    constant("M2SequenceFlag$IsAlias", static_cast<std::underlying_type_t<whiteout::m2::SequenceFlag>>(whiteout::m2::SequenceFlag::IsAlias));
+    constant("M2SequenceFlag$AnimatedSetup", static_cast<std::underlying_type_t<whiteout::m2::SequenceFlag>>(whiteout::m2::SequenceFlag::AnimatedSetup));
+    constant("M2SequenceFlag$StoredAnimated", static_cast<std::underlying_type_t<whiteout::m2::SequenceFlag>>(whiteout::m2::SequenceFlag::StoredAnimated));
+    constant("M2SequenceFlag$EnableComposite", static_cast<std::underlying_type_t<whiteout::m2::SequenceFlag>>(whiteout::m2::SequenceFlag::EnableComposite));
+    constant("M2BoneFlag$None", static_cast<std::underlying_type_t<whiteout::m2::BoneFlag>>(whiteout::m2::BoneFlag::None));
+    constant("M2BoneFlag$IgnoreParentTranslate", static_cast<std::underlying_type_t<whiteout::m2::BoneFlag>>(whiteout::m2::BoneFlag::IgnoreParentTranslate));
+    constant("M2BoneFlag$IgnoreParentScale", static_cast<std::underlying_type_t<whiteout::m2::BoneFlag>>(whiteout::m2::BoneFlag::IgnoreParentScale));
+    constant("M2BoneFlag$IgnoreParentRotation", static_cast<std::underlying_type_t<whiteout::m2::BoneFlag>>(whiteout::m2::BoneFlag::IgnoreParentRotation));
+    constant("M2BoneFlag$SphericalBillboard", static_cast<std::underlying_type_t<whiteout::m2::BoneFlag>>(whiteout::m2::BoneFlag::SphericalBillboard));
+    constant("M2BoneFlag$CylindricalBillboardX", static_cast<std::underlying_type_t<whiteout::m2::BoneFlag>>(whiteout::m2::BoneFlag::CylindricalBillboardX));
+    constant("M2BoneFlag$CylindricalBillboardY", static_cast<std::underlying_type_t<whiteout::m2::BoneFlag>>(whiteout::m2::BoneFlag::CylindricalBillboardY));
+    constant("M2BoneFlag$CylindricalBillboardZ", static_cast<std::underlying_type_t<whiteout::m2::BoneFlag>>(whiteout::m2::BoneFlag::CylindricalBillboardZ));
+    constant("M2BoneFlag$BillboardAimAtCamera", static_cast<std::underlying_type_t<whiteout::m2::BoneFlag>>(whiteout::m2::BoneFlag::BillboardAimAtCamera));
+    constant("M2BoneFlag$ProceduralTransform", static_cast<std::underlying_type_t<whiteout::m2::BoneFlag>>(whiteout::m2::BoneFlag::ProceduralTransform));
+    constant("M2BoneFlag$Transformed", static_cast<std::underlying_type_t<whiteout::m2::BoneFlag>>(whiteout::m2::BoneFlag::Transformed));
+    constant("M2BoneFlag$Kinematic", static_cast<std::underlying_type_t<whiteout::m2::BoneFlag>>(whiteout::m2::BoneFlag::Kinematic));
+    constant("M2BoneFlag$NoBodySpawn", static_cast<std::underlying_type_t<whiteout::m2::BoneFlag>>(whiteout::m2::BoneFlag::NoBodySpawn));
+    constant("M2BoneFlag$HelmetAnimScaled", static_cast<std::underlying_type_t<whiteout::m2::BoneFlag>>(whiteout::m2::BoneFlag::HelmetAnimScaled));
+    constant("M2BoneFlag$PrimarySequenceAttached", static_cast<std::underlying_type_t<whiteout::m2::BoneFlag>>(whiteout::m2::BoneFlag::PrimarySequenceAttached));
+    constant("M2BoneFlag$SecondarySequenceAttached", static_cast<std::underlying_type_t<whiteout::m2::BoneFlag>>(whiteout::m2::BoneFlag::SecondarySequenceAttached));
+    constant("M2BoneFlag$LodTier0", static_cast<std::underlying_type_t<whiteout::m2::BoneFlag>>(whiteout::m2::BoneFlag::LodTier0));
+    constant("M2BoneFlag$LodTier1", static_cast<std::underlying_type_t<whiteout::m2::BoneFlag>>(whiteout::m2::BoneFlag::LodTier1));
+    constant("M2BoneFlag$LodTier2", static_cast<std::underlying_type_t<whiteout::m2::BoneFlag>>(whiteout::m2::BoneFlag::LodTier2));
+    constant("M2BoneFlag$GroundSnap", static_cast<std::underlying_type_t<whiteout::m2::BoneFlag>>(whiteout::m2::BoneFlag::GroundSnap));
+    constant("M2BoneFlag$SkinnedRuntime", static_cast<std::underlying_type_t<whiteout::m2::BoneFlag>>(whiteout::m2::BoneFlag::SkinnedRuntime));
+    constant("M2BoneFlag$VegetationPush", static_cast<std::underlying_type_t<whiteout::m2::BoneFlag>>(whiteout::m2::BoneFlag::VegetationPush));
+    constant("M2BoneFlag$PhysicsDriven", static_cast<std::underlying_type_t<whiteout::m2::BoneFlag>>(whiteout::m2::BoneFlag::PhysicsDriven));
+    constant("M2BoneFlag$AbsoluteBlendWeight", static_cast<std::underlying_type_t<whiteout::m2::BoneFlag>>(whiteout::m2::BoneFlag::AbsoluteBlendWeight));
+    constant("M2BoneFlag$ProceduralModelSpace", static_cast<std::underlying_type_t<whiteout::m2::BoneFlag>>(whiteout::m2::BoneFlag::ProceduralModelSpace));
+    constant("M2BoneFlag$AlwaysAnimate", static_cast<std::underlying_type_t<whiteout::m2::BoneFlag>>(whiteout::m2::BoneFlag::AlwaysAnimate));
+    constant("M2MaterialFlag$None", static_cast<std::underlying_type_t<whiteout::m2::MaterialFlag>>(whiteout::m2::MaterialFlag::None));
+    constant("M2MaterialFlag$Unlit", static_cast<std::underlying_type_t<whiteout::m2::MaterialFlag>>(whiteout::m2::MaterialFlag::Unlit));
+    constant("M2MaterialFlag$Unfogged", static_cast<std::underlying_type_t<whiteout::m2::MaterialFlag>>(whiteout::m2::MaterialFlag::Unfogged));
+    constant("M2MaterialFlag$TwoSided", static_cast<std::underlying_type_t<whiteout::m2::MaterialFlag>>(whiteout::m2::MaterialFlag::TwoSided));
+    constant("M2MaterialFlag$DepthTest", static_cast<std::underlying_type_t<whiteout::m2::MaterialFlag>>(whiteout::m2::MaterialFlag::DepthTest));
+    constant("M2MaterialFlag$DepthWrite", static_cast<std::underlying_type_t<whiteout::m2::MaterialFlag>>(whiteout::m2::MaterialFlag::DepthWrite));
+    constant("M2MaterialFlag$NoAlphaComposite", static_cast<std::underlying_type_t<whiteout::m2::MaterialFlag>>(whiteout::m2::MaterialFlag::NoAlphaComposite));
+    constant("M2ParticleEmitterType$Plane", static_cast<std::underlying_type_t<whiteout::m2::ParticleEmitterType>>(whiteout::m2::ParticleEmitterType::Plane));
+    constant("M2ParticleEmitterType$Sphere", static_cast<std::underlying_type_t<whiteout::m2::ParticleEmitterType>>(whiteout::m2::ParticleEmitterType::Sphere));
+    constant("M2ParticleEmitterType$Spline", static_cast<std::underlying_type_t<whiteout::m2::ParticleEmitterType>>(whiteout::m2::ParticleEmitterType::Spline));
+    constant("M2ParticleEmitterType$Bone", static_cast<std::underlying_type_t<whiteout::m2::ParticleEmitterType>>(whiteout::m2::ParticleEmitterType::Bone));
+    constant("M2ParticleBlending$Opaque", static_cast<std::underlying_type_t<whiteout::m2::ParticleBlending>>(whiteout::m2::ParticleBlending::Opaque));
+    constant("M2ParticleBlending$AlphaBlend", static_cast<std::underlying_type_t<whiteout::m2::ParticleBlending>>(whiteout::m2::ParticleBlending::AlphaBlend));
+    constant("M2ParticleBlending$Additive", static_cast<std::underlying_type_t<whiteout::m2::ParticleBlending>>(whiteout::m2::ParticleBlending::Additive));
+    constant("M2ParticleBlending$AlphaTest", static_cast<std::underlying_type_t<whiteout::m2::ParticleBlending>>(whiteout::m2::ParticleBlending::AlphaTest));
+    constant("M2ParticleBlending$AdditiveAlphaTest", static_cast<std::underlying_type_t<whiteout::m2::ParticleBlending>>(whiteout::m2::ParticleBlending::AdditiveAlphaTest));
+    constant("M2ParticleFlag$None", static_cast<std::underlying_type_t<whiteout::m2::ParticleFlag>>(whiteout::m2::ParticleFlag::None));
+    constant("M2ParticleFlag$Unlit", static_cast<std::underlying_type_t<whiteout::m2::ParticleFlag>>(whiteout::m2::ParticleFlag::Unlit));
+    constant("M2ParticleFlag$SortParticles", static_cast<std::underlying_type_t<whiteout::m2::ParticleFlag>>(whiteout::m2::ParticleFlag::SortParticles));
+    constant("M2ParticleFlag$VelocityOrient", static_cast<std::underlying_type_t<whiteout::m2::ParticleFlag>>(whiteout::m2::ParticleFlag::VelocityOrient));
+    constant("M2ParticleFlag$Unfogged", static_cast<std::underlying_type_t<whiteout::m2::ParticleFlag>>(whiteout::m2::ParticleFlag::Unfogged));
+    constant("M2ParticleFlag$WorldSpace", static_cast<std::underlying_type_t<whiteout::m2::ParticleFlag>>(whiteout::m2::ParticleFlag::WorldSpace));
+    constant("M2ParticleFlag$InheritBoneScale", static_cast<std::underlying_type_t<whiteout::m2::ParticleFlag>>(whiteout::m2::ParticleFlag::InheritBoneScale));
+    constant("M2ParticleFlag$InheritVelocity", static_cast<std::underlying_type_t<whiteout::m2::ParticleFlag>>(whiteout::m2::ParticleFlag::InheritVelocity));
+    constant("M2ParticleFlag$ImplosionFilter", static_cast<std::underlying_type_t<whiteout::m2::ParticleFlag>>(whiteout::m2::ParticleFlag::ImplosionFilter));
+    constant("M2ParticleFlag$HemisphereUpDirection", static_cast<std::underlying_type_t<whiteout::m2::ParticleFlag>>(whiteout::m2::ParticleFlag::HemisphereUpDirection));
+    constant("M2ParticleFlag$NegateSpinRandom", static_cast<std::underlying_type_t<whiteout::m2::ParticleFlag>>(whiteout::m2::ParticleFlag::NegateSpinRandom));
+    constant("M2ParticleFlag$ClampTailToAge", static_cast<std::underlying_type_t<whiteout::m2::ParticleFlag>>(whiteout::m2::ParticleFlag::ClampTailToAge));
+    constant("M2ParticleFlag$InheritPosition", static_cast<std::underlying_type_t<whiteout::m2::ParticleFlag>>(whiteout::m2::ParticleFlag::InheritPosition));
+    constant("M2ParticleFlag$XYQuad", static_cast<std::underlying_type_t<whiteout::m2::ParticleFlag>>(whiteout::m2::ParticleFlag::XYQuad));
+    constant("M2ParticleFlag$ProjectParticle", static_cast<std::underlying_type_t<whiteout::m2::ParticleFlag>>(whiteout::m2::ParticleFlag::ProjectParticle));
+    constant("M2ParticleFlag$FollowPosition", static_cast<std::underlying_type_t<whiteout::m2::ParticleFlag>>(whiteout::m2::ParticleFlag::FollowPosition));
+    constant("M2ParticleFlag$Squirt", static_cast<std::underlying_type_t<whiteout::m2::ParticleFlag>>(whiteout::m2::ParticleFlag::Squirt));
+    constant("M2ParticleFlag$ChooseRandomTexture", static_cast<std::underlying_type_t<whiteout::m2::ParticleFlag>>(whiteout::m2::ParticleFlag::ChooseRandomTexture));
+    constant("M2ParticleFlag$HeadStyle", static_cast<std::underlying_type_t<whiteout::m2::ParticleFlag>>(whiteout::m2::ParticleFlag::HeadStyle));
+    constant("M2ParticleFlag$TailStyle", static_cast<std::underlying_type_t<whiteout::m2::ParticleFlag>>(whiteout::m2::ParticleFlag::TailStyle));
+    constant("M2ParticleFlag$UnscaledSizeVariation", static_cast<std::underlying_type_t<whiteout::m2::ParticleFlag>>(whiteout::m2::ParticleFlag::UnscaledSizeVariation));
+    constant("M2ParticleFlag$Refraction", static_cast<std::underlying_type_t<whiteout::m2::ParticleFlag>>(whiteout::m2::ParticleFlag::Refraction));
+    constant("M2ParticleFlag$RandFlipbookStart", static_cast<std::underlying_type_t<whiteout::m2::ParticleFlag>>(whiteout::m2::ParticleFlag::RandFlipbookStart));
+    constant("M2ParticleFlag$Unk_0x400000", static_cast<std::underlying_type_t<whiteout::m2::ParticleFlag>>(whiteout::m2::ParticleFlag::Unk_0x400000));
+    constant("M2ParticleFlag$CompressedGravity", static_cast<std::underlying_type_t<whiteout::m2::ParticleFlag>>(whiteout::m2::ParticleFlag::CompressedGravity));
+    constant("M2ParticleFlag$BoneGeneratorBone", static_cast<std::underlying_type_t<whiteout::m2::ParticleFlag>>(whiteout::m2::ParticleFlag::BoneGeneratorBone));
+    constant("M2ParticleFlag$NoGlobalViewScale", static_cast<std::underlying_type_t<whiteout::m2::ParticleFlag>>(whiteout::m2::ParticleFlag::NoGlobalViewScale));
+    constant("M2ParticleFlag$LodIgnoreDistance", static_cast<std::underlying_type_t<whiteout::m2::ParticleFlag>>(whiteout::m2::ParticleFlag::LodIgnoreDistance));
+    constant("M2ParticleFlag$OffsetHeadBySpin", static_cast<std::underlying_type_t<whiteout::m2::ParticleFlag>>(whiteout::m2::ParticleFlag::OffsetHeadBySpin));
+    constant("M2ParticleFlag$MultiTexture", static_cast<std::underlying_type_t<whiteout::m2::ParticleFlag>>(whiteout::m2::ParticleFlag::MultiTexture));
+    constant("M2ParticleFlag$MultitexUseModx4", static_cast<std::underlying_type_t<whiteout::m2::ParticleFlag>>(whiteout::m2::ParticleFlag::MultitexUseModx4));
+    constant("M2ParticleFlag$MultitexUse3Colors", static_cast<std::underlying_type_t<whiteout::m2::ParticleFlag>>(whiteout::m2::ParticleFlag::MultitexUse3Colors));
+    constant("M2ParticleFlag$DynamicWind", static_cast<std::underlying_type_t<whiteout::m2::ParticleFlag>>(whiteout::m2::ParticleFlag::DynamicWind));
+    constant("M2PhysicsBodyType$Kinematic", static_cast<std::underlying_type_t<whiteout::m2::PhysicsBodyType>>(whiteout::m2::PhysicsBodyType::Kinematic));
+    constant("M2PhysicsBodyType$Dynamic", static_cast<std::underlying_type_t<whiteout::m2::PhysicsBodyType>>(whiteout::m2::PhysicsBodyType::Dynamic));
+    constant("M2PhysicsBodyType$Static", static_cast<std::underlying_type_t<whiteout::m2::PhysicsBodyType>>(whiteout::m2::PhysicsBodyType::Static));
+    constant("M2PhysicsShapeType$Box", static_cast<std::underlying_type_t<whiteout::m2::PhysicsShapeType>>(whiteout::m2::PhysicsShapeType::Box));
+    constant("M2PhysicsShapeType$Capsule", static_cast<std::underlying_type_t<whiteout::m2::PhysicsShapeType>>(whiteout::m2::PhysicsShapeType::Capsule));
+    constant("M2PhysicsShapeType$Sphere", static_cast<std::underlying_type_t<whiteout::m2::PhysicsShapeType>>(whiteout::m2::PhysicsShapeType::Sphere));
+    constant("M2PhysicsShapeType$Polytope", static_cast<std::underlying_type_t<whiteout::m2::PhysicsShapeType>>(whiteout::m2::PhysicsShapeType::Polytope));
+    constant("M2PhysicsJointType$Spherical", static_cast<std::underlying_type_t<whiteout::m2::PhysicsJointType>>(whiteout::m2::PhysicsJointType::Spherical));
+    constant("M2PhysicsJointType$Shoulder", static_cast<std::underlying_type_t<whiteout::m2::PhysicsJointType>>(whiteout::m2::PhysicsJointType::Shoulder));
+    constant("M2PhysicsJointType$Weld", static_cast<std::underlying_type_t<whiteout::m2::PhysicsJointType>>(whiteout::m2::PhysicsJointType::Weld));
+    constant("M2PhysicsJointType$Revolute", static_cast<std::underlying_type_t<whiteout::m2::PhysicsJointType>>(whiteout::m2::PhysicsJointType::Revolute));
+    constant("M2PhysicsJointType$Prismatic", static_cast<std::underlying_type_t<whiteout::m2::PhysicsJointType>>(whiteout::m2::PhysicsJointType::Prismatic));
+    constant("M2PhysicsJointType$Distance", static_cast<std::underlying_type_t<whiteout::m2::PhysicsJointType>>(whiteout::m2::PhysicsJointType::Distance));
+    constant("M2PhysicsObjectKind$AttachedRagdoll", static_cast<std::underlying_type_t<whiteout::m2::PhysicsObjectKind>>(whiteout::m2::PhysicsObjectKind::AttachedRagdoll));
+    constant("M2PhysicsObjectKind$AttachedRagdollAlt", static_cast<std::underlying_type_t<whiteout::m2::PhysicsObjectKind>>(whiteout::m2::PhysicsObjectKind::AttachedRagdollAlt));
+    constant("M2PhysicsObjectKind$VegetationPhantom", static_cast<std::underlying_type_t<whiteout::m2::PhysicsObjectKind>>(whiteout::m2::PhysicsObjectKind::VegetationPhantom));
+    constant("M2PhysicsObjectKind$Ragdoll", static_cast<std::underlying_type_t<whiteout::m2::PhysicsObjectKind>>(whiteout::m2::PhysicsObjectKind::Ragdoll));
+    constant("M2PhysicsObjectKind$PrivateWorldRagdoll", static_cast<std::underlying_type_t<whiteout::m2::PhysicsObjectKind>>(whiteout::m2::PhysicsObjectKind::PrivateWorldRagdoll));
+    constant("M2Format$ClassicMD20", static_cast<std::underlying_type_t<whiteout::m2::Format>>(whiteout::m2::Format::ClassicMD20));
+    constant("M2Format$LegionMD21", static_cast<std::underlying_type_t<whiteout::m2::Format>>(whiteout::m2::Format::LegionMD21));
+    constant("M2Format$Invalid", static_cast<std::underlying_type_t<whiteout::m2::Format>>(whiteout::m2::Format::Invalid));
     // ── Classes ──────────────────────────────────────────────────────────
-    class_<whiteout::m2::CompatQuaternion>("M2CompatQuaternion")
-        .constructor<>()
-    ;
-
-    class_<whiteout::m2::ColorBGRA>("M2ColorBGRA")
-        .constructor<>()
-    ;
-
-    class_<whiteout::m2::KeySpanRef>("M2KeySpanRef")
-        .constructor<>()
-        .property("count", &whiteout::m2::KeySpanRef::count)
-        .property("offset", &whiteout::m2::KeySpanRef::offset)
-    ;
-
-    class_<whiteout::m2::AnimationTrackBase>("M2AnimationTrackBase")
-        .constructor<>()
-        .property("interpolationType", &whiteout::m2::AnimationTrackBase::interpolationType)
-        .property("globalSequenceId", &whiteout::m2::AnimationTrackBase::globalSequenceId)
-        .property("timestamps", &whiteout::m2::AnimationTrackBase::timestamps)
-    ;
-
-    class_<whiteout::m2::ParticleEmitterExtension>("M2ParticleEmitterExtension")
-        .constructor<>()
-        .property("zSource", &whiteout::m2::ParticleEmitterExtension::zSource)
-        .property("colorMult", &whiteout::m2::ParticleEmitterExtension::colorMult)
-        .property("alphaMult", &whiteout::m2::ParticleEmitterExtension::alphaMult)
-    ;
-
-    class_<whiteout::m2::LodProfile>("M2LodProfile")
-        .constructor<>()
-        .property("flags", &whiteout::m2::LodProfile::flags)
-        .property("numLodLevels", &whiteout::m2::LodProfile::numLodLevels)
-        .property("lodDistance", &whiteout::m2::LodProfile::lodDistance)
-        .property("lodScaleRaw", &whiteout::m2::LodProfile::lodScaleRaw)
-        .property("lodBatchCount", &whiteout::m2::LodProfile::lodBatchCount)
-        .property("reserved1", &whiteout::m2::LodProfile::reserved1)
-        .function("getParticleBoneLod",
-                  optional_override([](const whiteout::m2::LodProfile& self) { return arrayToVec(self.particleBoneLod); }))
-        .function("setParticleBoneLod",
-                  optional_override([](    whiteout::m2::LodProfile& self, const std::vector<whiteout::u8>& v) { vecToArray(self.particleBoneLod, v); }));
-    ;
-
-    class_<whiteout::m2::WaterfallData>("M2WaterfallData")
-        .constructor<>()
-        .property("bumpScale", &whiteout::m2::WaterfallData::bumpScale)
-        .property("value0_x", &whiteout::m2::WaterfallData::value0_x)
-        .property("value0_y", &whiteout::m2::WaterfallData::value0_y)
-        .property("value0_z", &whiteout::m2::WaterfallData::value0_z)
-        .property("value1_w", &whiteout::m2::WaterfallData::value1_w)
-        .property("value0_w", &whiteout::m2::WaterfallData::value0_w)
-        .property("value1_x", &whiteout::m2::WaterfallData::value1_x)
-        .property("value1_y", &whiteout::m2::WaterfallData::value1_y)
-        .property("value2_w", &whiteout::m2::WaterfallData::value2_w)
-        .property("value3_y", &whiteout::m2::WaterfallData::value3_y)
-        .property("value3_x", &whiteout::m2::WaterfallData::value3_x)
-        .property("baseColor", &whiteout::m2::WaterfallData::baseColor)
-        .property("flags", &whiteout::m2::WaterfallData::flags)
-        .property("unknown0", &whiteout::m2::WaterfallData::unknown0)
-        .property("value3_w", &whiteout::m2::WaterfallData::value3_w)
-        .property("value3_z", &whiteout::m2::WaterfallData::value3_z)
-        .property("value4_y", &whiteout::m2::WaterfallData::value4_y)
-        .property("unknown1", &whiteout::m2::WaterfallData::unknown1)
-        .property("unknown2", &whiteout::m2::WaterfallData::unknown2)
-        .property("unknown3", &whiteout::m2::WaterfallData::unknown3)
-        .property("unknown4", &whiteout::m2::WaterfallData::unknown4)
-    ;
-
-    class_<whiteout::m2::ParticleGeosetData>("M2ParticleGeosetData")
-        .constructor<>()
-        .property("geoset", &whiteout::m2::ParticleGeosetData::geoset)
-    ;
-
-    class_<whiteout::m2::EdgeFadeData>("M2EdgeFadeData")
-        .constructor<>()
-        .property("value8", &whiteout::m2::EdgeFadeData::value8)
-        .function("getValue0",
-                  optional_override([](const whiteout::m2::EdgeFadeData& self) { return arrayToVec(self.value0); }))
-        .function("setValue0",
-                  optional_override([](    whiteout::m2::EdgeFadeData& self, const std::vector<whiteout::f32>& v) { vecToArray(self.value0, v); }))
-        .function("getValueC",
-                  optional_override([](const whiteout::m2::EdgeFadeData& self) { return arrayToVec(self.valueC); }))
-        .function("setValueC",
-                  optional_override([](    whiteout::m2::EdgeFadeData& self, const std::vector<whiteout::u8>& v) { vecToArray(self.valueC, v); }));
-    ;
-
-    class_<whiteout::m2::DistanceFadeData>("M2DistanceFadeData")
-        .constructor<>()
-        .property("squaredFarDist", &whiteout::m2::DistanceFadeData::squaredFarDist)
-        .property("squaredNearDist", &whiteout::m2::DistanceFadeData::squaredNearDist)
-        .function("getReserved",
-                  optional_override([](const whiteout::m2::DistanceFadeData& self) { return arrayToVec(self.reserved); }))
-        .function("setReserved",
-                  optional_override([](    whiteout::m2::DistanceFadeData& self, const std::vector<whiteout::u32>& v) { vecToArray(self.reserved, v); }));
-    ;
-
-    class_<whiteout::m2::DetailedLightData>("M2DetailedLightData")
-        .constructor<>()
-        .property("flags", &whiteout::m2::DetailedLightData::flags)
-        .property("unknown0", &whiteout::m2::DetailedLightData::unknown0)
-        .property("unknown1", &whiteout::m2::DetailedLightData::unknown1)
-    ;
-
-    class_<whiteout::m2::DepthBasedOpacityData>("M2DepthBasedOpacityData")
-        .constructor<>()
-        .property("scale", &whiteout::m2::DepthBasedOpacityData::scale)
-        .property("exponent", &whiteout::m2::DepthBasedOpacityData::exponent)
-        .property("materialIndex", &whiteout::m2::DepthBasedOpacityData::materialIndex)
-        .property("pad0", &whiteout::m2::DepthBasedOpacityData::pad0)
-        .property("pad1", &whiteout::m2::DepthBasedOpacityData::pad1)
-    ;
-
-    class_<whiteout::m2::TexturedLightData>("M2TexturedLightData")
-        .constructor<>()
-        .property("unknown0", &whiteout::m2::TexturedLightData::unknown0)
-        .property("unknown1", &whiteout::m2::TexturedLightData::unknown1)
-        .property("textureLookup", &whiteout::m2::TexturedLightData::textureLookup)
-        .property("unknown2", &whiteout::m2::TexturedLightData::unknown2)
-    ;
-
-    class_<whiteout::m2::PivotDisplacementData>("M2PivotDisplacementData")
-        .constructor<>()
-        .property("offset", &whiteout::m2::PivotDisplacementData::offset)
-        .property("flags", &whiteout::m2::PivotDisplacementData::flags)
-        .function("getReserved",
-                  optional_override([](const whiteout::m2::PivotDisplacementData& self) { return arrayToVec(self.reserved); }))
-        .function("setReserved",
-                  optional_override([](    whiteout::m2::PivotDisplacementData& self, const std::vector<whiteout::u32>& v) { vecToArray(self.reserved, v); }));
-    ;
-
-    class_<whiteout::m2::PhysicsCollision>("M2PhysicsCollision")
-        .constructor<>()
-        .property("vertexPositions", &whiteout::m2::PhysicsCollision::vertexPositions)
-        .property("faceNormals", &whiteout::m2::PhysicsCollision::faceNormals)
-        .property("indices", &whiteout::m2::PhysicsCollision::indices)
-        .property("flags", &whiteout::m2::PhysicsCollision::flags)
-    ;
-
-    class_<whiteout::m2::SkinSection>("M2SkinSection")
-        .constructor<>()
-        .property("skinSectionId", &whiteout::m2::SkinSection::skinSectionId)
-        .property("level", &whiteout::m2::SkinSection::level)
-        .property("vertexStart", &whiteout::m2::SkinSection::vertexStart)
-        .property("vertexCount", &whiteout::m2::SkinSection::vertexCount)
-        .property("indexStart", &whiteout::m2::SkinSection::indexStart)
-        .property("indexCount", &whiteout::m2::SkinSection::indexCount)
-        .property("boneCount", &whiteout::m2::SkinSection::boneCount)
-        .property("boneComboIndex", &whiteout::m2::SkinSection::boneComboIndex)
-        .property("boneInfluences", &whiteout::m2::SkinSection::boneInfluences)
-        .property("centerBoneIndex", &whiteout::m2::SkinSection::centerBoneIndex)
-        .property("centerPosition", &whiteout::m2::SkinSection::centerPosition)
-        .property("sortCenterPosition", &whiteout::m2::SkinSection::sortCenterPosition)
-        .property("sortRadius", &whiteout::m2::SkinSection::sortRadius)
-    ;
-
-    class_<whiteout::m2::Batch>("M2Batch")
-        .constructor<>()
-        .property("flags", &whiteout::m2::Batch::flags)
-        .property("priorityPlane", &whiteout::m2::Batch::priorityPlane)
-        .property("shaderId", &whiteout::m2::Batch::shaderId)
-        .property("skinSectionIndex", &whiteout::m2::Batch::skinSectionIndex)
-        .property("geosetIndex", &whiteout::m2::Batch::geosetIndex)
-        .property("colorIndex", &whiteout::m2::Batch::colorIndex)
-        .property("materialIndex", &whiteout::m2::Batch::materialIndex)
-        .property("materialLayer", &whiteout::m2::Batch::materialLayer)
-        .property("textureCount", &whiteout::m2::Batch::textureCount)
-        .property("textureComboIndex", &whiteout::m2::Batch::textureComboIndex)
-        .property("textureCoordComboIndex", &whiteout::m2::Batch::textureCoordComboIndex)
-        .property("textureWeightComboIndex", &whiteout::m2::Batch::textureWeightComboIndex)
-        .property("textureTransformComboIndex", &whiteout::m2::Batch::textureTransformComboIndex)
-    ;
-
-    class_<whiteout::m2::ShadowBatch>("M2ShadowBatch")
-        .constructor<>()
-        .property("flags", &whiteout::m2::ShadowBatch::flags)
-        .property("flags2", &whiteout::m2::ShadowBatch::flags2)
-        .property("unknown0", &whiteout::m2::ShadowBatch::unknown0)
-        .property("submeshId", &whiteout::m2::ShadowBatch::submeshId)
-        .property("textureId", &whiteout::m2::ShadowBatch::textureId)
-        .property("colorId", &whiteout::m2::ShadowBatch::colorId)
-        .property("transparencyId", &whiteout::m2::ShadowBatch::transparencyId)
-    ;
-
-    class_<whiteout::m2::SkinProfile>("M2SkinProfile")
-        .constructor<>()
-        .property("vertices", &whiteout::m2::SkinProfile::vertices)
-        .property("indices", &whiteout::m2::SkinProfile::indices)
-        .property("submeshes", &whiteout::m2::SkinProfile::submeshes)
-        .property("batches", &whiteout::m2::SkinProfile::batches)
-        .property("lodVertexBase", &whiteout::m2::SkinProfile::lodVertexBase)
-        .property("shadowBatches", &whiteout::m2::SkinProfile::shadowBatches)
-    ;
-
-    class_<whiteout::m2::GlobalFlags>("M2GlobalFlags")
-        .constructor<>()
-        .property("value", &whiteout::m2::GlobalFlags::value)
-    ;
-
-    class_<whiteout::m2::GlobalSequence>("M2GlobalSequence")
-        .constructor<>()
-        .property("timestamp", &whiteout::m2::GlobalSequence::timestamp)
-    ;
-
-    class_<whiteout::m2::Sequence>("M2Sequence")
-        .constructor<>()
-        .property("id", &whiteout::m2::Sequence::id)
-        .property("variationIndex", &whiteout::m2::Sequence::variationIndex)
-        .property("duration", &whiteout::m2::Sequence::duration)
-        .property("movespeed", &whiteout::m2::Sequence::movespeed)
-        .property("flags", &whiteout::m2::Sequence::flags)
-        .property("frequency", &whiteout::m2::Sequence::frequency)
-        .property("padding", &whiteout::m2::Sequence::padding)
-        .property("replayMin", &whiteout::m2::Sequence::replayMin)
-        .property("replayMax", &whiteout::m2::Sequence::replayMax)
-        .property("blendTimeIn", &whiteout::m2::Sequence::blendTimeIn)
-        .property("blendTimeOut", &whiteout::m2::Sequence::blendTimeOut)
-        .property("bounding", &whiteout::m2::Sequence::bounding)
-        .property("variationNext", &whiteout::m2::Sequence::variationNext)
-        .property("aliasNext", &whiteout::m2::Sequence::aliasNext)
-    ;
-
-    class_<whiteout::m2::Vertex>("M2Vertex")
-        .constructor<>()
-        .property("position", &whiteout::m2::Vertex::position)
-        .property("normal", &whiteout::m2::Vertex::normal)
-        .function("getBoneWeights",
-                  optional_override([](const whiteout::m2::Vertex& self) { return arrayToVec(self.boneWeights); }))
-        .function("setBoneWeights",
-                  optional_override([](    whiteout::m2::Vertex& self, const std::vector<whiteout::u8>& v) { vecToArray(self.boneWeights, v); }))
-        .function("getBoneIndices",
-                  optional_override([](const whiteout::m2::Vertex& self) { return arrayToVec(self.boneIndices); }))
-        .function("setBoneIndices",
-                  optional_override([](    whiteout::m2::Vertex& self, const std::vector<whiteout::u8>& v) { vecToArray(self.boneIndices, v); }))
-        .function("getTexCoords",
-                  optional_override([](const whiteout::m2::Vertex& self) { return arrayToVec(self.texCoords); }))
-        .function("setTexCoords",
-                  optional_override([](    whiteout::m2::Vertex& self, const std::vector<whiteout::Vector2f>& v) { vecToArray(self.texCoords, v); }));
-    ;
-
-    class_<whiteout::m2::Bone>("M2Bone")
-        .constructor<>()
-        .property("keyBoneId", &whiteout::m2::Bone::keyBoneId)
-        .property("flags", &whiteout::m2::Bone::flags)
-        .property("parentBoneId", &whiteout::m2::Bone::parentBoneId)
-        .property("submeshId", &whiteout::m2::Bone::submeshId)
-        .property("boneNameCRC", &whiteout::m2::Bone::boneNameCRC)
-        .property("translation", &whiteout::m2::Bone::translation)
-        .property("rotation", &whiteout::m2::Bone::rotation)
-        .property("scale", &whiteout::m2::Bone::scale)
-        .property("pivot", &whiteout::m2::Bone::pivot)
-    ;
-
-    class_<whiteout::m2::Texture>("M2Texture")
-        .constructor<>()
-        .property("type", &whiteout::m2::Texture::type)
-        .property("flags", &whiteout::m2::Texture::flags)
-        .property("filename", &whiteout::m2::Texture::filename)
-    ;
-
-    class_<whiteout::m2::Material>("M2Material")
-        .constructor<>()
-        .property("flags", &whiteout::m2::Material::flags)
-        .property("blendingMode", &whiteout::m2::Material::blendingMode)
-    ;
-
-    class_<whiteout::m2::TextureWeight>("M2TextureWeight")
-        .constructor<>()
-        .property("weight", &whiteout::m2::TextureWeight::weight)
-    ;
-
-    class_<whiteout::m2::TextureTransform>("M2TextureTransform")
-        .constructor<>()
-        .property("translation", &whiteout::m2::TextureTransform::translation)
-        .property("rotation", &whiteout::m2::TextureTransform::rotation)
-        .property("scaling", &whiteout::m2::TextureTransform::scaling)
-    ;
-
-    class_<whiteout::m2::ColorAnimation>("M2ColorAnimation")
-        .constructor<>()
-        .property("color", &whiteout::m2::ColorAnimation::color)
-        .property("alpha", &whiteout::m2::ColorAnimation::alpha)
-    ;
-
-    class_<whiteout::m2::Light>("M2Light")
-        .constructor<>()
-        .property("type", &whiteout::m2::Light::type)
-        .property("boneId", &whiteout::m2::Light::boneId)
-        .property("position", &whiteout::m2::Light::position)
-        .property("ambientColor", &whiteout::m2::Light::ambientColor)
-        .property("ambientIntensity", &whiteout::m2::Light::ambientIntensity)
-        .property("diffuseColor", &whiteout::m2::Light::diffuseColor)
-        .property("diffuseIntensity", &whiteout::m2::Light::diffuseIntensity)
-        .property("attenuationStart", &whiteout::m2::Light::attenuationStart)
-        .property("attenuationEnd", &whiteout::m2::Light::attenuationEnd)
-        .property("visibility", &whiteout::m2::Light::visibility)
-    ;
-
-    class_<whiteout::m2::CameraSpline>("M2CameraSpline")
-        .constructor<>()
-        .property("value", &whiteout::m2::CameraSpline::value)
-        .property("inTangent", &whiteout::m2::CameraSpline::inTangent)
-        .property("outTangent", &whiteout::m2::CameraSpline::outTangent)
-    ;
-
-    class_<whiteout::m2::Camera>("M2Camera")
-        .constructor<>()
-        .property("type", &whiteout::m2::Camera::type)
-        .property("fieldOfView", &whiteout::m2::Camera::fieldOfView)
-        .property("farClip", &whiteout::m2::Camera::farClip)
-        .property("nearClip", &whiteout::m2::Camera::nearClip)
-        .property("positions", &whiteout::m2::Camera::positions)
-        .property("positionBase", &whiteout::m2::Camera::positionBase)
-        .property("targetPositions", &whiteout::m2::Camera::targetPositions)
-        .property("targetPositionBase", &whiteout::m2::Camera::targetPositionBase)
-        .property("roll", &whiteout::m2::Camera::roll)
-        .property("fieldOfViewTrack", &whiteout::m2::Camera::fieldOfViewTrack)
-    ;
-
-    class_<whiteout::m2::Attachment>("M2Attachment")
-        .constructor<>()
-        .property("id", &whiteout::m2::Attachment::id)
-        .property("boneId", &whiteout::m2::Attachment::boneId)
-        .property("unknown", &whiteout::m2::Attachment::unknown)
-        .property("position", &whiteout::m2::Attachment::position)
-        .property("animate", &whiteout::m2::Attachment::animate)
-    ;
-
-    class_<whiteout::m2::RibbonEmitter>("M2RibbonEmitter")
-        .constructor<>()
-        .property("ribbonId", &whiteout::m2::RibbonEmitter::ribbonId)
-        .property("boneId", &whiteout::m2::RibbonEmitter::boneId)
-        .property("position", &whiteout::m2::RibbonEmitter::position)
-        .property("textureIndices", &whiteout::m2::RibbonEmitter::textureIndices)
-        .property("materialIndices", &whiteout::m2::RibbonEmitter::materialIndices)
-        .property("colorTrack", &whiteout::m2::RibbonEmitter::colorTrack)
-        .property("alphaTrack", &whiteout::m2::RibbonEmitter::alphaTrack)
-        .property("heightAbove", &whiteout::m2::RibbonEmitter::heightAbove)
-        .property("heightBelow", &whiteout::m2::RibbonEmitter::heightBelow)
-        .property("edgesPerSecond", &whiteout::m2::RibbonEmitter::edgesPerSecond)
-        .property("edgeLifetime", &whiteout::m2::RibbonEmitter::edgeLifetime)
-        .property("gravity", &whiteout::m2::RibbonEmitter::gravity)
-        .property("textureRows", &whiteout::m2::RibbonEmitter::textureRows)
-        .property("textureCols", &whiteout::m2::RibbonEmitter::textureCols)
-        .property("texSlot", &whiteout::m2::RibbonEmitter::texSlot)
-        .property("visibility", &whiteout::m2::RibbonEmitter::visibility)
-        .property("priorityPlane", &whiteout::m2::RibbonEmitter::priorityPlane)
-        .property("ribbonColorIndex", &whiteout::m2::RibbonEmitter::ribbonColorIndex)
-        .property("textureTransformIndex", &whiteout::m2::RibbonEmitter::textureTransformIndex)
-    ;
-
-    class_<whiteout::m2::M2Box>("M2Box")
-        .constructor<>()
-        .property("minimum", &whiteout::m2::M2Box::minimum)
-        .property("maximum", &whiteout::m2::M2Box::maximum)
-    ;
-
-    class_<whiteout::m2::ParticleEmitter>("M2ParticleEmitter")
-        .constructor<>()
-        .property("particleId", &whiteout::m2::ParticleEmitter::particleId)
-        .property("flags", &whiteout::m2::ParticleEmitter::flags)
-        .property("position", &whiteout::m2::ParticleEmitter::position)
-        .property("boneId", &whiteout::m2::ParticleEmitter::boneId)
-        .property("particleModelFilename", &whiteout::m2::ParticleEmitter::particleModelFilename)
-        .property("childEmittersModelFilename", &whiteout::m2::ParticleEmitter::childEmittersModelFilename)
-        .property("blendingType", &whiteout::m2::ParticleEmitter::blendingType)
-        .property("emitterType", &whiteout::m2::ParticleEmitter::emitterType)
-        .property("particleColorIndex", &whiteout::m2::ParticleEmitter::particleColorIndex)
-        .property("particleType", &whiteout::m2::ParticleEmitter::particleType)
-        .property("headOrTail", &whiteout::m2::ParticleEmitter::headOrTail)
-        .property("textureTilerotation", &whiteout::m2::ParticleEmitter::textureTilerotation)
-        .property("rows", &whiteout::m2::ParticleEmitter::rows)
-        .property("columns", &whiteout::m2::ParticleEmitter::columns)
-        .property("emissionSpeed", &whiteout::m2::ParticleEmitter::emissionSpeed)
-        .property("speedVariation", &whiteout::m2::ParticleEmitter::speedVariation)
-        .property("verticalRange", &whiteout::m2::ParticleEmitter::verticalRange)
-        .property("horizontalRange", &whiteout::m2::ParticleEmitter::horizontalRange)
-        .property("gravity", &whiteout::m2::ParticleEmitter::gravity)
-        .property("lifespan", &whiteout::m2::ParticleEmitter::lifespan)
-        .property("lifespanVariation", &whiteout::m2::ParticleEmitter::lifespanVariation)
-        .property("emissionRate", &whiteout::m2::ParticleEmitter::emissionRate)
-        .property("emissionRateVariation", &whiteout::m2::ParticleEmitter::emissionRateVariation)
-        .property("emissionAreaWidth", &whiteout::m2::ParticleEmitter::emissionAreaWidth)
-        .property("emissionAreaLength", &whiteout::m2::ParticleEmitter::emissionAreaLength)
-        .property("zSource", &whiteout::m2::ParticleEmitter::zSource)
-        .property("colorTrack", &whiteout::m2::ParticleEmitter::colorTrack)
-        .property("scaleTrack", &whiteout::m2::ParticleEmitter::scaleTrack)
-        .property("scaleVary", &whiteout::m2::ParticleEmitter::scaleVary)
-        .property("tailLength", &whiteout::m2::ParticleEmitter::tailLength)
-        .property("twinkleSpeed", &whiteout::m2::ParticleEmitter::twinkleSpeed)
-        .property("twinklePercent", &whiteout::m2::ParticleEmitter::twinklePercent)
-        .property("twinkleScale", &whiteout::m2::ParticleEmitter::twinkleScale)
-        .property("inheritVelocityScale", &whiteout::m2::ParticleEmitter::inheritVelocityScale)
-        .property("drag", &whiteout::m2::ParticleEmitter::drag)
-        .property("baseSpin", &whiteout::m2::ParticleEmitter::baseSpin)
-        .property("baseSpinVariation", &whiteout::m2::ParticleEmitter::baseSpinVariation)
-        .property("spinSpeed", &whiteout::m2::ParticleEmitter::spinSpeed)
-        .property("spinSpeedVariation", &whiteout::m2::ParticleEmitter::spinSpeedVariation)
-        .property("tumble", &whiteout::m2::ParticleEmitter::tumble)
-        .property("windVector", &whiteout::m2::ParticleEmitter::windVector)
-        .property("windTime", &whiteout::m2::ParticleEmitter::windTime)
-        .property("followSpeed1", &whiteout::m2::ParticleEmitter::followSpeed1)
-        .property("followScale1", &whiteout::m2::ParticleEmitter::followScale1)
-        .property("followSpeed2", &whiteout::m2::ParticleEmitter::followSpeed2)
-        .property("followScale2", &whiteout::m2::ParticleEmitter::followScale2)
-        .property("splinePoints", &whiteout::m2::ParticleEmitter::splinePoints)
-        .property("enabledIn", &whiteout::m2::ParticleEmitter::enabledIn)
-        .property("extension", &whiteout::m2::ParticleEmitter::extension)
-        .function("getMultiTexScale",
-                  optional_override([](const whiteout::m2::ParticleEmitter& self) { return arrayToVec(self.multiTexScale); }))
-        .function("setMultiTexScale",
-                  optional_override([](    whiteout::m2::ParticleEmitter& self, const std::vector<whiteout::fixed_point<signed char, 5>>& v) { vecToArray(self.multiTexScale, v); }))
-        .function("getMultiTexScrollMid",
-                  optional_override([](const whiteout::m2::ParticleEmitter& self) { return arrayToVec(self.multiTexScrollMid); }))
-        .function("setMultiTexScrollMid",
-                  optional_override([](    whiteout::m2::ParticleEmitter& self, const std::vector<std::array<whiteout::fixed_point<unsigned short, 9>, 2>>& v) { vecToArray(self.multiTexScrollMid, v); }))
-        .function("getMultiTexScrollRange",
-                  optional_override([](const whiteout::m2::ParticleEmitter& self) { return arrayToVec(self.multiTexScrollRange); }))
-        .function("setMultiTexScrollRange",
-                  optional_override([](    whiteout::m2::ParticleEmitter& self, const std::vector<std::array<whiteout::fixed_point<unsigned short, 9>, 2>>& v) { vecToArray(self.multiTexScrollRange, v); }));
-    ;
-
-    class_<whiteout::m2::Event>("M2Event")
-        .constructor<>()
-        .property("identifier", &whiteout::m2::Event::identifier)
-        .property("data", &whiteout::m2::Event::data)
-        .property("boneId", &whiteout::m2::Event::boneId)
-        .property("position", &whiteout::m2::Event::position)
-        .property("enabled", &whiteout::m2::Event::enabled)
-    ;
-
-    class_<whiteout::m2::PhysicsBody>("M2PhysicsBody")
-        .constructor<>()
-        .property("type", &whiteout::m2::PhysicsBody::type)
-        .property("boneIndex", &whiteout::m2::PhysicsBody::boneIndex)
-        .property("position", &whiteout::m2::PhysicsBody::position)
-        .property("shapeIndex", &whiteout::m2::PhysicsBody::shapeIndex)
-        .property("shapeCount", &whiteout::m2::PhysicsBody::shapeCount)
-        .property("gravityScale", &whiteout::m2::PhysicsBody::gravityScale)
-        .property("inertiaScale", &whiteout::m2::PhysicsBody::inertiaScale)
-        .property("linearDamping", &whiteout::m2::PhysicsBody::linearDamping)
-        .property("angularDamping", &whiteout::m2::PhysicsBody::angularDamping)
-        .property("followFactor", &whiteout::m2::PhysicsBody::followFactor)
-        .property("attachment", &whiteout::m2::PhysicsBody::attachment)
-        .property("padding", &whiteout::m2::PhysicsBody::padding)
-    ;
-
-    class_<whiteout::m2::PhysicsShape>("M2PhysicsShape")
-        .constructor<>()
-        .property("shapeType", &whiteout::m2::PhysicsShape::shapeType)
-        .property("shapeIndex", &whiteout::m2::PhysicsShape::shapeIndex)
-        .property("gameFlags", &whiteout::m2::PhysicsShape::gameFlags)
-        .property("padding06", &whiteout::m2::PhysicsShape::padding06)
-        .property("friction", &whiteout::m2::PhysicsShape::friction)
-        .property("restitution", &whiteout::m2::PhysicsShape::restitution)
-        .property("density", &whiteout::m2::PhysicsShape::density)
-        .property("unused14", &whiteout::m2::PhysicsShape::unused14)
-        .property("unused18", &whiteout::m2::PhysicsShape::unused18)
-        .property("unused1c", &whiteout::m2::PhysicsShape::unused1c)
-        .property("padding1e", &whiteout::m2::PhysicsShape::padding1e)
-    ;
-
-    class_<whiteout::m2::BoxShape>("M2BoxShape")
-        .constructor<>()
-        .property("frame", &whiteout::m2::BoxShape::frame)
-        .property("halfExtents", &whiteout::m2::BoxShape::halfExtents)
-    ;
-
-    class_<whiteout::m2::CapsuleShape>("M2CapsuleShape")
-        .constructor<>()
-        .property("localPosition1", &whiteout::m2::CapsuleShape::localPosition1)
-        .property("localPosition2", &whiteout::m2::CapsuleShape::localPosition2)
-        .property("radius", &whiteout::m2::CapsuleShape::radius)
-    ;
-
-    class_<whiteout::m2::SphereShape>("M2SphereShape")
-        .constructor<>()
-        .property("localPosition", &whiteout::m2::SphereShape::localPosition)
-        .property("radius", &whiteout::m2::SphereShape::radius)
-    ;
-
-    class_<whiteout::m2::PolytopeHalfEdge>("M2PolytopeHalfEdge")
-        .constructor<>()
-        .property("twinOffset", &whiteout::m2::PolytopeHalfEdge::twinOffset)
-        .property("originVertex", &whiteout::m2::PolytopeHalfEdge::originVertex)
-        .property("faceIndex", &whiteout::m2::PolytopeHalfEdge::faceIndex)
-        .property("nextEdge", &whiteout::m2::PolytopeHalfEdge::nextEdge)
-    ;
-
-    class_<whiteout::m2::PolytopeShape>("M2PolytopeShape")
-        .constructor<>()
-        .property("vertices", &whiteout::m2::PolytopeShape::vertices)
-        .property("facePlanes", &whiteout::m2::PolytopeShape::facePlanes)
-        .property("faceFirstEdges", &whiteout::m2::PolytopeShape::faceFirstEdges)
-        .property("edges", &whiteout::m2::PolytopeShape::edges)
-        .property("centroid", &whiteout::m2::PolytopeShape::centroid)
-        .property("volume", &whiteout::m2::PolytopeShape::volume)
-        .property("surfaceArea", &whiteout::m2::PolytopeShape::surfaceArea)
-        .property("padding04", &whiteout::m2::PolytopeShape::padding04)
-        .property("padding14", &whiteout::m2::PolytopeShape::padding14)
-        .property("padding2c", &whiteout::m2::PolytopeShape::padding2c)
-        .property("padding4c", &whiteout::m2::PolytopeShape::padding4c)
-    ;
-
-    class_<whiteout::m2::PhysicsJoint>("M2PhysicsJoint")
-        .constructor<>()
-        .property("bodyAIndex", &whiteout::m2::PhysicsJoint::bodyAIndex)
-        .property("bodyBIndex", &whiteout::m2::PhysicsJoint::bodyBIndex)
-        .property("padding08", &whiteout::m2::PhysicsJoint::padding08)
-        .property("jointType", &whiteout::m2::PhysicsJoint::jointType)
-        .property("jointId", &whiteout::m2::PhysicsJoint::jointId)
-    ;
-
-    class_<whiteout::m2::WeldJoint>("M2WeldJoint")
-        .constructor<>()
-        .property("frameA", &whiteout::m2::WeldJoint::frameA)
-        .property("frameB", &whiteout::m2::WeldJoint::frameB)
-        .property("angularFrequencyHz", &whiteout::m2::WeldJoint::angularFrequencyHz)
-        .property("angularDampingRatio", &whiteout::m2::WeldJoint::angularDampingRatio)
-        .property("linearFrequencyHz", &whiteout::m2::WeldJoint::linearFrequencyHz)
-        .property("linearDampingRatio", &whiteout::m2::WeldJoint::linearDampingRatio)
-        .property("unused70", &whiteout::m2::WeldJoint::unused70)
-    ;
-
-    class_<whiteout::m2::SphericalJoint>("M2SphericalJoint")
-        .constructor<>()
-        .property("anchorA", &whiteout::m2::SphericalJoint::anchorA)
-        .property("anchorB", &whiteout::m2::SphericalJoint::anchorB)
-        .property("frictionTorque", &whiteout::m2::SphericalJoint::frictionTorque)
-    ;
-
-    class_<whiteout::m2::ShoulderJoint>("M2ShoulderJoint")
-        .constructor<>()
-        .property("frameA", &whiteout::m2::ShoulderJoint::frameA)
-        .property("frameB", &whiteout::m2::ShoulderJoint::frameB)
-        .property("lowerTwistAngle", &whiteout::m2::ShoulderJoint::lowerTwistAngle)
-        .property("upperTwistAngle", &whiteout::m2::ShoulderJoint::upperTwistAngle)
-        .property("coneAngle", &whiteout::m2::ShoulderJoint::coneAngle)
-        .property("maxMotorTorque", &whiteout::m2::ShoulderJoint::maxMotorTorque)
-        .property("motorMode", &whiteout::m2::ShoulderJoint::motorMode)
-        .property("motorFrequencyHz", &whiteout::m2::ShoulderJoint::motorFrequencyHz)
-        .property("motorDampingRatio", &whiteout::m2::ShoulderJoint::motorDampingRatio)
-    ;
-
-    class_<whiteout::m2::PrismaticJoint>("M2PrismaticJoint")
-        .constructor<>()
-        .property("frameA", &whiteout::m2::PrismaticJoint::frameA)
-        .property("frameB", &whiteout::m2::PrismaticJoint::frameB)
-        .property("lowerLimit", &whiteout::m2::PrismaticJoint::lowerLimit)
-        .property("upperLimit", &whiteout::m2::PrismaticJoint::upperLimit)
-        .property("referenceTranslation", &whiteout::m2::PrismaticJoint::referenceTranslation)
-        .property("maxMotorForce", &whiteout::m2::PrismaticJoint::maxMotorForce)
-        .property("motorSpeed", &whiteout::m2::PrismaticJoint::motorSpeed)
-        .property("motorMode", &whiteout::m2::PrismaticJoint::motorMode)
-        .property("motorFrequencyHz", &whiteout::m2::PrismaticJoint::motorFrequencyHz)
-        .property("motorDampingRatio", &whiteout::m2::PrismaticJoint::motorDampingRatio)
-    ;
-
-    class_<whiteout::m2::RevoluteJoint>("M2RevoluteJoint")
-        .constructor<>()
-        .property("frameA", &whiteout::m2::RevoluteJoint::frameA)
-        .property("frameB", &whiteout::m2::RevoluteJoint::frameB)
-        .property("lowerAngle", &whiteout::m2::RevoluteJoint::lowerAngle)
-        .property("upperAngle", &whiteout::m2::RevoluteJoint::upperAngle)
-        .property("maxMotorTorque", &whiteout::m2::RevoluteJoint::maxMotorTorque)
-        .property("motorMode", &whiteout::m2::RevoluteJoint::motorMode)
-        .property("motorFrequencyHz", &whiteout::m2::RevoluteJoint::motorFrequencyHz)
-        .property("motorDampingRatio", &whiteout::m2::RevoluteJoint::motorDampingRatio)
-    ;
-
-    class_<whiteout::m2::DistanceJoint>("M2DistanceJoint")
-        .constructor<>()
-        .property("localAnchorA", &whiteout::m2::DistanceJoint::localAnchorA)
-        .property("localAnchorB", &whiteout::m2::DistanceJoint::localAnchorB)
-        .property("distance", &whiteout::m2::DistanceJoint::distance)
-    ;
-
-    class_<whiteout::m2::PhysicsTuning>("M2PhysicsTuning")
-        .constructor<>()
-        .property("posMaxPush", &whiteout::m2::PhysicsTuning::posMaxPush)
-        .property("posPushAmt", &whiteout::m2::PhysicsTuning::posPushAmt)
-        .property("posRelaxSpeed", &whiteout::m2::PhysicsTuning::posRelaxSpeed)
-        .property("velMaxPush", &whiteout::m2::PhysicsTuning::velMaxPush)
-        .property("velSpeed", &whiteout::m2::PhysicsTuning::velSpeed)
-        .property("minPushDist", &whiteout::m2::PhysicsTuning::minPushDist)
-    ;
-
-    class_<whiteout::m2::PhysicsAllowList>("M2PhysicsAllowList")
-        .constructor<>()
-        .property("header", &whiteout::m2::PhysicsAllowList::header)
-        .property("keys", &whiteout::m2::PhysicsAllowList::keys)
-    ;
-
-    class_<whiteout::m2::PhysicsUnknownChunk>("M2PhysicsUnknownChunk")
-        .constructor<>()
-        .property("data", &whiteout::m2::PhysicsUnknownChunk::data)
-        .function("getTag",
-                  optional_override([](const whiteout::m2::PhysicsUnknownChunk& self) { return arrayToVec(self.tag); }))
-        .function("setTag",
-                  optional_override([](    whiteout::m2::PhysicsUnknownChunk& self, const std::vector<char>& v) { vecToArray(self.tag, v); }));
-    ;
-
-    class_<whiteout::m2::PhysicsData>("M2PhysicsData")
-        .constructor<>()
-        .property("version", &whiteout::m2::PhysicsData::version)
-        .property("phyt", &whiteout::m2::PhysicsData::phyt)
-        .property("allowList", &whiteout::m2::PhysicsData::allowList)
-        .property("bodies", &whiteout::m2::PhysicsData::bodies)
-        .property("shapes", &whiteout::m2::PhysicsData::shapes)
-        .property("boxShapes", &whiteout::m2::PhysicsData::boxShapes)
-        .property("capsuleShapes", &whiteout::m2::PhysicsData::capsuleShapes)
-        .property("sphereShapes", &whiteout::m2::PhysicsData::sphereShapes)
-        .property("polytopeShapes", &whiteout::m2::PhysicsData::polytopeShapes)
-        .property("joints", &whiteout::m2::PhysicsData::joints)
-        .property("weldJoints", &whiteout::m2::PhysicsData::weldJoints)
-        .property("sphericalJoints", &whiteout::m2::PhysicsData::sphericalJoints)
-        .property("shoulderJoints", &whiteout::m2::PhysicsData::shoulderJoints)
-        .property("prismaticJoints", &whiteout::m2::PhysicsData::prismaticJoints)
-        .property("revoluteJoints", &whiteout::m2::PhysicsData::revoluteJoints)
-        .property("distanceJoints", &whiteout::m2::PhysicsData::distanceJoints)
-        .property("tuning", &whiteout::m2::PhysicsData::tuning)
-    ;
-
-    class_<whiteout::m2::BoneOverride>("M2BoneOverride")
-        .constructor<>()
-        .property("boneIndex", &whiteout::m2::BoneOverride::boneIndex)
-    ;
-
-    class_<whiteout::m2::BoneOverrideSet>("M2BoneOverrideSet")
-        .constructor<>()
-        .property("version", &whiteout::m2::BoneOverrideSet::version)
-        .property("overrides", &whiteout::m2::BoneOverrideSet::overrides)
-    ;
-
-    class_<whiteout::m2::Model>("M2Model")
-        .constructor<>()
-        .property("fileVersion", &whiteout::m2::Model::fileVersion)
-        .property("modelName", &whiteout::m2::Model::modelName)
-        .property("globalFlags", &whiteout::m2::Model::globalFlags)
-        .property("globalLoops", &whiteout::m2::Model::globalLoops)
-        .property("sequences", &whiteout::m2::Model::sequences)
-        .property("sequenceIdxHashById", &whiteout::m2::Model::sequenceIdxHashById)
-        .property("bones", &whiteout::m2::Model::bones)
-        .property("keyBoneIds", &whiteout::m2::Model::keyBoneIds)
-        .property("vertices", &whiteout::m2::Model::vertices)
-        .property("skinProfiles", &whiteout::m2::Model::skinProfiles)
-        .property("lodProfiles", &whiteout::m2::Model::lodProfiles)
-        .property("numSkinProfiles", &whiteout::m2::Model::numSkinProfiles)
-        .property("colors", &whiteout::m2::Model::colors)
-        .property("textures", &whiteout::m2::Model::textures)
-        .property("textureWeights", &whiteout::m2::Model::textureWeights)
-        .property("textureTransforms", &whiteout::m2::Model::textureTransforms)
-        .property("textureIndicesById", &whiteout::m2::Model::textureIndicesById)
-        .property("materials", &whiteout::m2::Model::materials)
-        .property("boneCombos", &whiteout::m2::Model::boneCombos)
-        .property("textureCombos", &whiteout::m2::Model::textureCombos)
-        .property("textureTransformBoneMap", &whiteout::m2::Model::textureTransformBoneMap)
-        .property("textureWeightCombos", &whiteout::m2::Model::textureWeightCombos)
-        .property("textureTransformCombos", &whiteout::m2::Model::textureTransformCombos)
-        .property("bounding", &whiteout::m2::Model::bounding)
-        .property("collision", &whiteout::m2::Model::collision)
-        .property("collisionTriangleIndices", &whiteout::m2::Model::collisionTriangleIndices)
-        .property("collisionVertices", &whiteout::m2::Model::collisionVertices)
-        .property("collisionFaceNormals", &whiteout::m2::Model::collisionFaceNormals)
-        .property("attachments", &whiteout::m2::Model::attachments)
-        .property("attachmentIndicesById", &whiteout::m2::Model::attachmentIndicesById)
-        .property("events", &whiteout::m2::Model::events)
-        .property("lights", &whiteout::m2::Model::lights)
-        .property("cameras", &whiteout::m2::Model::cameras)
-        .property("cameraIndicesById", &whiteout::m2::Model::cameraIndicesById)
-        .property("ribbonEmitters", &whiteout::m2::Model::ribbonEmitters)
-        .property("particleEmitters", &whiteout::m2::Model::particleEmitters)
-        .property("textureCombinerCombos", &whiteout::m2::Model::textureCombinerCombos)
-        .property("playableAnimationLookup", &whiteout::m2::Model::playableAnimationLookup)
-        .property("textureFlipbooks", &whiteout::m2::Model::textureFlipbooks)
-        .property("texture_ids", &whiteout::m2::Model::texture_ids)
-        .property("lodProfile", &whiteout::m2::Model::lodProfile)
-        .property("parentSequenceReplacements", &whiteout::m2::Model::parentSequenceReplacements)
-        .property("parentTextureWeights", &whiteout::m2::Model::parentTextureWeights)
-        .property("parentSequenceBounds", &whiteout::m2::Model::parentSequenceBounds)
-        .property("parentEventData", &whiteout::m2::Model::parentEventData)
-        .property("recursiveParticleModelIds", &whiteout::m2::Model::recursiveParticleModelIds)
-        .property("geometryParticleModelIds", &whiteout::m2::Model::geometryParticleModelIds)
-        .property("waterData", &whiteout::m2::Model::waterData)
-        .property("particleGeosets", &whiteout::m2::Model::particleGeosets)
-        .property("physics", &whiteout::m2::Model::physics)
-        .property("physicsFileId", &whiteout::m2::Model::physicsFileId)
-        .property("boneOverrides", &whiteout::m2::Model::boneOverrides)
-        .property("boneFileIds", &whiteout::m2::Model::boneFileIds)
-        .property("edgeFadeEntries", &whiteout::m2::Model::edgeFadeEntries)
-        .property("nerfEntries", &whiteout::m2::Model::nerfEntries)
-        .property("detailedLightEntries", &whiteout::m2::Model::detailedLightEntries)
-        .property("depthBasedOpacityEntries", &whiteout::m2::Model::depthBasedOpacityEntries)
-        .property("animFrameData", &whiteout::m2::Model::animFrameData)
-        .property("physicsCollision", &whiteout::m2::Model::physicsCollision)
-        .property("dpivData", &whiteout::m2::Model::dpivData)
-        .property("texturedLightEntries", &whiteout::m2::Model::texturedLightEntries)
-    ;
-
     class_<whiteout::m2::Parser>("M2Parser")
         .constructor<>()
-        .function("parse", select_overload<whiteout::m2::Model(whiteout::interfaces::VirtualPathFileSystem &, const std::string &)>(&whiteout::m2::Parser::parse))
-        .function("parse_cascFs_buffer",
+        .function("__parse",
+                  optional_override([](
+                      whiteout::m2::Parser& self,
+                      whiteout::interfaces::VirtualPathFileSystem& fs,
+                      const std::string& filePath) {
+                      return wl::to_js("m2.Model", self.parse(fs, filePath));
+                  }))
+        .function("__parse_cascFs_buffer",
                   optional_override([](
                       whiteout::m2::Parser& self,
                       whiteout::interfaces::CascFileSystem& cascFs,
                       const emscripten::val& __js_arr_1) {
-                      auto __vec_1 = emscripten::convertJSArrayToNumberVector<whiteout::u8>(__js_arr_1);
+                      auto __vec_1 = whiteout::wasm::bytes_from_js(__js_arr_1);
                       std::span<const whiteout::u8> buffer(__vec_1.data(), __vec_1.size());
-                      return self.parse(cascFs, buffer);
+                      return wl::to_js("m2.Model", self.parse(cascFs, buffer));
                   }))
         .function("setLazyAnimations", &whiteout::m2::Parser::setLazyAnimations)
         .function("hasIssues", &whiteout::m2::Parser::hasIssues)
+        .function("lastParseFailed", &whiteout::m2::Parser::lastParseFailed)
         .function("getIssues", &whiteout::m2::Parser::getIssues)
-    ;
-
-    class_<whiteout::m2::WriteOptions>("M2WriteOptions")
-        .constructor<>()
-        .property("m2Version", &whiteout::m2::WriteOptions::m2Version)
-        .property("emitSkeleton", &whiteout::m2::WriteOptions::emitSkeleton)
-        .property("baseStem", &whiteout::m2::WriteOptions::baseStem)
-    ;
-
-    class_<whiteout::m2::M2SerializeResult>("M2SerializeResult")
-        .constructor<>()
-        .property("m2Data", &whiteout::m2::M2SerializeResult::m2Data)
-        .property("skeletonData", &whiteout::m2::M2SerializeResult::skeletonData)
-        .property("physicsData", &whiteout::m2::M2SerializeResult::physicsData)
     ;
 
     class_<whiteout::m2::Writer>("M2Writer")
         .constructor<>()
-        .constructor<whiteout::m2::WriteOptions>()
-        .function("write", select_overload<void(whiteout::interfaces::VirtualPathFileSystem &, const std::string &, const whiteout::m2::Model &)>(&whiteout::m2::Writer::write))
-        .function("write_cascFs_model", select_overload<void(whiteout::interfaces::CascFileSystem &, const whiteout::m2::Model &)>(&whiteout::m2::Writer::write))
-        .function("write_model", select_overload<whiteout::m2::M2SerializeResult(const whiteout::m2::Model &)>(&whiteout::m2::Writer::write))
+        .constructor(optional_override([](const emscripten::val& __wl_0) {
+            whiteout::m2::WriteOptions __a0{}; wl::from_js("m2.WriteOptions", __wl_0, __a0);
+            return new whiteout::m2::Writer(__a0);
+        }), allow_raw_pointers())
+        .function("__write",
+                  optional_override([](
+                      whiteout::m2::Writer& self,
+                      whiteout::interfaces::VirtualPathFileSystem& fs,
+                      const std::string& filePath,
+                      const emscripten::val& __wl_2) {
+                      whiteout::m2::Model model{};
+                      wl::from_js("m2.Model", __wl_2, model);
+                      self.write(fs, filePath, model);
+                      return;
+                  }))
+        .function("__write_cascFs_model",
+                  optional_override([](
+                      whiteout::m2::Writer& self,
+                      whiteout::interfaces::CascFileSystem& cascFs,
+                      const emscripten::val& __wl_1) {
+                      whiteout::m2::Model model{};
+                      wl::from_js("m2.Model", __wl_1, model);
+                      self.write(cascFs, model);
+                      return;
+                  }))
+        .function("__write_model",
+                  optional_override([](
+                      whiteout::m2::Writer& self,
+                      const emscripten::val& __wl_0) {
+                      whiteout::m2::Model model{};
+                      wl::from_js("m2.Model", __wl_0, model);
+                      return wl::to_js("m2.SerializeResult", self.write(model));
+                  }))
         .function("hasIssues", &whiteout::m2::Writer::hasIssues)
         .function("getIssues", &whiteout::m2::Writer::getIssues)
-    ;
-
-    class_<whiteout::m2::AnimationTrack<whiteout::Vector3f>>("M2AnimationTrackVector3f")
-        .constructor<>()
-        .property("interpolationType", static_cast<whiteout::m2::InterpolationType whiteout::m2::AnimationTrack<whiteout::Vector3f>::*>(&whiteout::m2::AnimationTrack<whiteout::Vector3f>::interpolationType))
-        .property("globalSequenceId", static_cast<whiteout::u16 whiteout::m2::AnimationTrack<whiteout::Vector3f>::*>(&whiteout::m2::AnimationTrack<whiteout::Vector3f>::globalSequenceId))
-        .property("timestamps", static_cast<std::vector<std::vector<whiteout::u32>> whiteout::m2::AnimationTrack<whiteout::Vector3f>::*>(&whiteout::m2::AnimationTrack<whiteout::Vector3f>::timestamps))
-        .property("values", static_cast<std::vector<std::vector<whiteout::Vector3f>> whiteout::m2::AnimationTrack<whiteout::Vector3f>::*>(&whiteout::m2::AnimationTrack<whiteout::Vector3f>::values))
-    ;
-
-    class_<whiteout::m2::AnimationTrack<whiteout::m2::CompatQuaternion>>("M2AnimationTrackM2CompatQuaternion")
-        .constructor<>()
-        .property("interpolationType", static_cast<whiteout::m2::InterpolationType whiteout::m2::AnimationTrack<whiteout::m2::CompatQuaternion>::*>(&whiteout::m2::AnimationTrack<whiteout::m2::CompatQuaternion>::interpolationType))
-        .property("globalSequenceId", static_cast<whiteout::u16 whiteout::m2::AnimationTrack<whiteout::m2::CompatQuaternion>::*>(&whiteout::m2::AnimationTrack<whiteout::m2::CompatQuaternion>::globalSequenceId))
-        .property("timestamps", static_cast<std::vector<std::vector<whiteout::u32>> whiteout::m2::AnimationTrack<whiteout::m2::CompatQuaternion>::*>(&whiteout::m2::AnimationTrack<whiteout::m2::CompatQuaternion>::timestamps))
-        .property("values", static_cast<std::vector<std::vector<whiteout::m2::CompatQuaternion>> whiteout::m2::AnimationTrack<whiteout::m2::CompatQuaternion>::*>(&whiteout::m2::AnimationTrack<whiteout::m2::CompatQuaternion>::values))
-    ;
-
-    class_<whiteout::m2::AnimationTrack<whiteout::i16>>("M2AnimationTrackI16")
-        .constructor<>()
-        .property("interpolationType", static_cast<whiteout::m2::InterpolationType whiteout::m2::AnimationTrack<whiteout::i16>::*>(&whiteout::m2::AnimationTrack<whiteout::i16>::interpolationType))
-        .property("globalSequenceId", static_cast<whiteout::u16 whiteout::m2::AnimationTrack<whiteout::i16>::*>(&whiteout::m2::AnimationTrack<whiteout::i16>::globalSequenceId))
-        .property("timestamps", static_cast<std::vector<std::vector<whiteout::u32>> whiteout::m2::AnimationTrack<whiteout::i16>::*>(&whiteout::m2::AnimationTrack<whiteout::i16>::timestamps))
-        .property("values", static_cast<std::vector<std::vector<whiteout::i16>> whiteout::m2::AnimationTrack<whiteout::i16>::*>(&whiteout::m2::AnimationTrack<whiteout::i16>::values))
-    ;
-
-    class_<whiteout::m2::AnimationTrack<whiteout::Quaternion>>("M2AnimationTrackQuaternion")
-        .constructor<>()
-        .property("interpolationType", static_cast<whiteout::m2::InterpolationType whiteout::m2::AnimationTrack<whiteout::Quaternion>::*>(&whiteout::m2::AnimationTrack<whiteout::Quaternion>::interpolationType))
-        .property("globalSequenceId", static_cast<whiteout::u16 whiteout::m2::AnimationTrack<whiteout::Quaternion>::*>(&whiteout::m2::AnimationTrack<whiteout::Quaternion>::globalSequenceId))
-        .property("timestamps", static_cast<std::vector<std::vector<whiteout::u32>> whiteout::m2::AnimationTrack<whiteout::Quaternion>::*>(&whiteout::m2::AnimationTrack<whiteout::Quaternion>::timestamps))
-        .property("values", static_cast<std::vector<std::vector<whiteout::Quaternion>> whiteout::m2::AnimationTrack<whiteout::Quaternion>::*>(&whiteout::m2::AnimationTrack<whiteout::Quaternion>::values))
-    ;
-
-    class_<whiteout::m2::AnimationTrack<whiteout::f32>>("M2AnimationTrackF32")
-        .constructor<>()
-        .property("interpolationType", static_cast<whiteout::m2::InterpolationType whiteout::m2::AnimationTrack<whiteout::f32>::*>(&whiteout::m2::AnimationTrack<whiteout::f32>::interpolationType))
-        .property("globalSequenceId", static_cast<whiteout::u16 whiteout::m2::AnimationTrack<whiteout::f32>::*>(&whiteout::m2::AnimationTrack<whiteout::f32>::globalSequenceId))
-        .property("timestamps", static_cast<std::vector<std::vector<whiteout::u32>> whiteout::m2::AnimationTrack<whiteout::f32>::*>(&whiteout::m2::AnimationTrack<whiteout::f32>::timestamps))
-        .property("values", static_cast<std::vector<std::vector<whiteout::f32>> whiteout::m2::AnimationTrack<whiteout::f32>::*>(&whiteout::m2::AnimationTrack<whiteout::f32>::values))
-    ;
-
-    class_<whiteout::m2::AnimationTrack<whiteout::u8>>("M2AnimationTrackU8")
-        .constructor<>()
-        .property("interpolationType", static_cast<whiteout::m2::InterpolationType whiteout::m2::AnimationTrack<whiteout::u8>::*>(&whiteout::m2::AnimationTrack<whiteout::u8>::interpolationType))
-        .property("globalSequenceId", static_cast<whiteout::u16 whiteout::m2::AnimationTrack<whiteout::u8>::*>(&whiteout::m2::AnimationTrack<whiteout::u8>::globalSequenceId))
-        .property("timestamps", static_cast<std::vector<std::vector<whiteout::u32>> whiteout::m2::AnimationTrack<whiteout::u8>::*>(&whiteout::m2::AnimationTrack<whiteout::u8>::timestamps))
-        .property("values", static_cast<std::vector<std::vector<whiteout::u8>> whiteout::m2::AnimationTrack<whiteout::u8>::*>(&whiteout::m2::AnimationTrack<whiteout::u8>::values))
-    ;
-
-    class_<whiteout::m2::AnimationTrack<whiteout::m2::CameraSpline>>("M2AnimationTrackM2CameraSpline")
-        .constructor<>()
-        .property("interpolationType", static_cast<whiteout::m2::InterpolationType whiteout::m2::AnimationTrack<whiteout::m2::CameraSpline>::*>(&whiteout::m2::AnimationTrack<whiteout::m2::CameraSpline>::interpolationType))
-        .property("globalSequenceId", static_cast<whiteout::u16 whiteout::m2::AnimationTrack<whiteout::m2::CameraSpline>::*>(&whiteout::m2::AnimationTrack<whiteout::m2::CameraSpline>::globalSequenceId))
-        .property("timestamps", static_cast<std::vector<std::vector<whiteout::u32>> whiteout::m2::AnimationTrack<whiteout::m2::CameraSpline>::*>(&whiteout::m2::AnimationTrack<whiteout::m2::CameraSpline>::timestamps))
-        .property("values", static_cast<std::vector<std::vector<whiteout::m2::CameraSpline>> whiteout::m2::AnimationTrack<whiteout::m2::CameraSpline>::*>(&whiteout::m2::AnimationTrack<whiteout::m2::CameraSpline>::values))
-    ;
-
-    class_<whiteout::m2::AnimationTrack<whiteout::u16>>("M2AnimationTrackU16")
-        .constructor<>()
-        .property("interpolationType", static_cast<whiteout::m2::InterpolationType whiteout::m2::AnimationTrack<whiteout::u16>::*>(&whiteout::m2::AnimationTrack<whiteout::u16>::interpolationType))
-        .property("globalSequenceId", static_cast<whiteout::u16 whiteout::m2::AnimationTrack<whiteout::u16>::*>(&whiteout::m2::AnimationTrack<whiteout::u16>::globalSequenceId))
-        .property("timestamps", static_cast<std::vector<std::vector<whiteout::u32>> whiteout::m2::AnimationTrack<whiteout::u16>::*>(&whiteout::m2::AnimationTrack<whiteout::u16>::timestamps))
-        .property("values", static_cast<std::vector<std::vector<whiteout::u16>> whiteout::m2::AnimationTrack<whiteout::u16>::*>(&whiteout::m2::AnimationTrack<whiteout::u16>::values))
-    ;
-
-    class_<whiteout::m2::ParticleAnimationTrack<whiteout::Vector3f>>("M2ParticleAnimationTrackVector3f")
-        .constructor<>()
-        .property("values", static_cast<std::vector<whiteout::Vector3f> whiteout::m2::ParticleAnimationTrack<whiteout::Vector3f>::*>(&whiteout::m2::ParticleAnimationTrack<whiteout::Vector3f>::values))
-    ;
-
-    class_<whiteout::m2::ParticleAnimationTrack<whiteout::Vector2f>>("M2ParticleAnimationTrackVector2f")
-        .constructor<>()
-        .property("values", static_cast<std::vector<whiteout::Vector2f> whiteout::m2::ParticleAnimationTrack<whiteout::Vector2f>::*>(&whiteout::m2::ParticleAnimationTrack<whiteout::Vector2f>::values))
     ;
 
     // ── Vector containers ────────────────────────────────────────────────
@@ -1056,61 +291,41 @@ EMSCRIPTEN_BINDINGS(m2) {
                   optional_override([](std::vector<whiteout::i16>& self) {
                       return val(typed_memory_view(self.size(), self.data()));
                   }));
+    value_array<std::array<whiteout::u8, 2>>("ArrayU8x2")
+        .element(emscripten::index<0>())
+        .element(emscripten::index<1>());
+    register_vector<std::array<whiteout::u8, 2>>("VectorArrayU8x2")
+        .function("view",
+                  optional_override([](std::vector<std::array<whiteout::u8, 2>>& self) {
+                      return val(typed_memory_view(
+                          self.size() * 2,
+                          reinterpret_cast<whiteout::u8*>(self.data())));
+                  }));
+    value_array<std::array<whiteout::u8, 4>>("ArrayU8x4")
+        .element(emscripten::index<0>())
+        .element(emscripten::index<1>())
+        .element(emscripten::index<2>())
+        .element(emscripten::index<3>());
+    register_vector<std::array<whiteout::u8, 4>>("VectorArrayU8x4")
+        .function("view",
+                  optional_override([](std::vector<std::array<whiteout::u8, 4>>& self) {
+                      return val(typed_memory_view(
+                          self.size() * 4,
+                          reinterpret_cast<whiteout::u8*>(self.data())));
+                  }));
+    value_array<std::array<whiteout::fixed_point<whiteout::u16, 9>, 2>>("ArrayFixedU16x9x2")
+        .element(emscripten::index<0>())
+        .element(emscripten::index<1>());
+    register_vector<std::array<whiteout::fixed_point<whiteout::u16, 9>, 2>>("VectorArrayFixedU16x9x2");
     register_vector<std::vector<whiteout::u32>>("VectorVectorU32");
     register_vector<std::vector<whiteout::Quaternion>>("VectorVectorQuaternion");
     register_vector<std::vector<whiteout::Vector3f>>("VectorVectorVector3f");
     register_vector<std::vector<whiteout::f32>>("VectorVectorF32");
     register_vector<std::vector<whiteout::i16>>("VectorVectorI16");
-    register_vector<std::vector<whiteout::m2::CameraSpline>>("VectorVectorM2CameraSpline");
-    register_vector<std::vector<whiteout::m2::CompatQuaternion>>("VectorVectorM2CompatQuaternion");
     register_vector<std::vector<whiteout::u16>>("VectorVectorU16");
     register_vector<std::vector<whiteout::u8>>("VectorVectorU8");
-    register_vector<whiteout::m2::AnimationTrackBase>("VectorM2AnimationTrackBase");
-    register_vector<whiteout::m2::Attachment>("VectorM2Attachment");
-    register_vector<whiteout::m2::Batch>("VectorM2Batch");
-    register_vector<whiteout::m2::Bone>("VectorM2Bone");
-    register_vector<whiteout::m2::BoneOverride>("VectorM2BoneOverride");
-    register_vector<whiteout::m2::BoneOverrideSet>("VectorM2BoneOverrideSet");
-    register_vector<whiteout::m2::BoxShape>("VectorM2BoxShape");
-    register_vector<whiteout::m2::Camera>("VectorM2Camera");
-    register_vector<whiteout::m2::CameraSpline>("VectorM2CameraSpline");
-    register_vector<whiteout::m2::CapsuleShape>("VectorM2CapsuleShape");
-    register_vector<whiteout::m2::ColorAnimation>("VectorM2ColorAnimation");
-    register_vector<whiteout::m2::CompatQuaternion>("VectorM2CompatQuaternion");
-    register_vector<whiteout::m2::DepthBasedOpacityData>("VectorM2DepthBasedOpacityData");
-    register_vector<whiteout::m2::DetailedLightData>("VectorM2DetailedLightData");
-    register_vector<whiteout::m2::DistanceFadeData>("VectorM2DistanceFadeData");
-    register_vector<whiteout::m2::DistanceJoint>("VectorM2DistanceJoint");
-    register_vector<whiteout::m2::EdgeFadeData>("VectorM2EdgeFadeData");
-    register_vector<whiteout::m2::Event>("VectorM2Event");
-    register_vector<whiteout::m2::Extent>("VectorM2Extent");
-    register_vector<whiteout::m2::GlobalSequence>("VectorM2GlobalSequence");
-    register_vector<whiteout::m2::Light>("VectorM2Light");
-    register_vector<whiteout::m2::Material>("VectorM2Material");
-    register_vector<whiteout::m2::ParticleEmitter>("VectorM2ParticleEmitter");
-    register_vector<whiteout::m2::ParticleGeosetData>("VectorM2ParticleGeosetData");
-    register_vector<whiteout::m2::PhysicsBody>("VectorM2PhysicsBody");
-    register_vector<whiteout::m2::PhysicsJoint>("VectorM2PhysicsJoint");
-    register_vector<whiteout::m2::PhysicsShape>("VectorM2PhysicsShape");
-    register_vector<whiteout::m2::PhysicsTuning>("VectorM2PhysicsTuning");
-    register_vector<whiteout::m2::PivotDisplacementData>("VectorM2PivotDisplacementData");
-    register_vector<whiteout::m2::PolytopeHalfEdge>("VectorM2PolytopeHalfEdge");
-    register_vector<whiteout::m2::PolytopeShape>("VectorM2PolytopeShape");
-    register_vector<whiteout::m2::PrismaticJoint>("VectorM2PrismaticJoint");
-    register_vector<whiteout::m2::RevoluteJoint>("VectorM2RevoluteJoint");
-    register_vector<whiteout::m2::RibbonEmitter>("VectorM2RibbonEmitter");
-    register_vector<whiteout::m2::Sequence>("VectorM2Sequence");
-    register_vector<whiteout::m2::ShadowBatch>("VectorM2ShadowBatch");
-    register_vector<whiteout::m2::ShoulderJoint>("VectorM2ShoulderJoint");
-    register_vector<whiteout::m2::SkinProfile>("VectorM2SkinProfile");
-    register_vector<whiteout::m2::SkinSection>("VectorM2SkinSection");
-    register_vector<whiteout::m2::SphereShape>("VectorM2SphereShape");
-    register_vector<whiteout::m2::SphericalJoint>("VectorM2SphericalJoint");
-    register_vector<whiteout::m2::Texture>("VectorM2Texture");
-    register_vector<whiteout::m2::TextureTransform>("VectorM2TextureTransform");
-    register_vector<whiteout::m2::TextureWeight>("VectorM2TextureWeight");
-    register_vector<whiteout::m2::TexturedLightData>("VectorM2TexturedLightData");
-    register_vector<whiteout::m2::Vertex>("VectorM2Vertex");
-    register_vector<whiteout::m2::WeldJoint>("VectorM2WeldJoint");
+    register_vector<whiteout::unorm<whiteout::u16>>("VectorUnorm16");
+    register_vector<whiteout::fixed_point<whiteout::i8, 5>>("VectorFixedI8x5");
+    register_vector<whiteout::fixed_point<whiteout::u16, 9>>("VectorFixedU16x9");
 
 }

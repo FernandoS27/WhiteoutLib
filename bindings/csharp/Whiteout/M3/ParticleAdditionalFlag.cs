@@ -4,16 +4,27 @@
 
 namespace Whiteout.M3;
 
-/// <summary>Particle emitter additional flags (PAR_.additionalFlags, v17+)</summary>
+/// <summary>
+/// Particle emitter additional flags (PAR_.additionalFlags, v17+)
+/// </summary>
+[System.Flags]
 public enum ParticleAdditionalFlag : int
 {
     None = 0,
-    /// <summary>Randomize emission speed</summary>
+    /// <summary>
+    /// Randomize emission speed
+    /// </summary>
     EmitSpeedRandomize = 1,
-    /// <summary>Randomize lifespan</summary>
+    /// <summary>
+    /// Randomize lifespan
+    /// </summary>
     LifespanRandomize = 2,
-    /// <summary>Randomize mass</summary>
+    /// <summary>
+    /// Randomize mass
+    /// </summary>
     MassRandomize = 4,
-    /// <summary>World-space coordinates</summary>
+    /// <summary>
+    /// World-space coordinates
+    /// </summary>
     WorldSpace = 8,
 }

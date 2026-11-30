@@ -405,22 +405,23 @@ Writer::Writer(interfaces::WorkerPool* pool) : pImpl(std::make_unique<Impl>()) {
 
 Writer::~Writer() = default;
 
-void Writer::write(const std::string& filePath, const Texture& texture) {
-    write(filePath, texture, SaveOptions{});
+bool Writer::write(const std::string& filePath, const Texture& texture) {
+    return write(filePath, texture, SaveOptions{});
 }
 
 std::vector<u8> Writer::write(const Texture& texture) {
     return write(texture, SaveOptions{});
 }
 
-void Writer::write(const std::string& filePath, const Texture& texture, const SaveOptions& opts) {
+bool Writer::write(const std::string& filePath, const Texture& texture, const SaveOptions& opts) {
     auto data = pImpl->write(texture, opts);
     if (data.empty()) {
-        return; // issues already logged in Lenient mode, or threw in Strict mode
+        return false; // issues already logged in Lenient mode, or threw in Strict mode
     }
     if (!write_file_bytes(filePath, data, *pImpl)) {
-        return;
+        return false;
     }
+    return true;
 }
 
 std::vector<u8> Writer::write(const Texture& texture, const SaveOptions& opts) {

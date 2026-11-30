@@ -5,24 +5,52 @@ package whiteout.m3;
 /**
  * Physics collision shape type (PHSH)
  */
-public enum PhysicsShapeType {
+public final class PhysicsShapeType {
     /** Box (half-extents in shapeDimensions) */
-    Box(0),
+    public static final PhysicsShapeType Box = new PhysicsShapeType(0);
     /** Sphere (radius in shapeDimensions.x) */
-    Sphere(1),
+    public static final PhysicsShapeType Sphere = new PhysicsShapeType(1);
     /** Capsule (radius + height) */
-    Capsule(2),
+    public static final PhysicsShapeType Capsule = new PhysicsShapeType(2);
     /** Cylinder (radius + height) */
-    Cylinder(3),
+    public static final PhysicsShapeType Cylinder = new PhysicsShapeType(3);
     /** Convex hull (vertex/half-edge data) */
-    ConvexHull(4),
+    public static final PhysicsShapeType ConvexHull = new PhysicsShapeType(4);
     /** Triangle mesh (face/edge/normal data) */
-    Mesh(5);
+    public static final PhysicsShapeType Mesh = new PhysicsShapeType(5);
 
+    private static final PhysicsShapeType[] NAMED = { Box, Sphere, Capsule, Cylinder, ConvexHull, Mesh };
+    private static final String[] NAMES = { "Box", "Sphere", "Capsule", "Cylinder", "ConvexHull", "Mesh" };
+
+    /** The value as C++ stores it. An open enum keeps any value. */
     public final int value;
-    PhysicsShapeType(int v) { this.value = v; }
+
+    private PhysicsShapeType(int v) { this.value = v; }
+
+    /** The named constant for {@code v}, or a value of its own when no constant names it. */
     public static PhysicsShapeType fromInt(int v) {
-        for (var e : values()) if (e.value == v) return e;
-        throw new IllegalArgumentException("unknown PhysicsShapeType: " + v);
+        for (PhysicsShapeType c : NAMED) if (c.value == v) return c;
+        return new PhysicsShapeType(v);
+    }
+
+    /** The named constants. */
+    public static java.util.List<PhysicsShapeType> values() { return java.util.List.of(NAMED); }
+
+    /** The constant's name, or null for a value no constant names. */
+    public String name() {
+        for (int i = 0; i < NAMED.length; ++i) if (NAMED[i].value == value) return NAMES[i];
+        return null;
+    }
+
+    @Override
+    public boolean equals(Object o) { return o instanceof PhysicsShapeType other && other.value == value; }
+
+    @Override
+    public int hashCode() { return Integer.hashCode(value); }
+
+    @Override
+    public String toString() {
+        String n = name();
+        return n != null ? n : "PhysicsShapeType(" + value + ")";
     }
 }

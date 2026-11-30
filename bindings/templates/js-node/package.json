@@ -18,6 +18,10 @@
   "files": [
     "index.js",
     "index.d.ts",
+    "wire.js",
+    "data/",
+    "surface/",
+    "surface.js",
     "whiteout-node.js",
     "whiteout-node.wasm",
     "whiteout-node.worker.js",

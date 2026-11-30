@@ -5,79 +5,126 @@ package whiteout.mdx;
 /**
  * Flags controlling node behavior and rendering
  */
-public enum NodeFlag {
-    None(0),
+public final class NodeFlag {
+    public static final NodeFlag None = new NodeFlag(0);
     /** Don't inherit parent translation */
-    DontInheritTranslation(1),
+    public static final NodeFlag DontInheritTranslation = new NodeFlag(1);
     /** Don't inherit parent scaling */
-    DontInheritScaling(2),
+    public static final NodeFlag DontInheritScaling = new NodeFlag(2);
     /** Don't inherit parent rotation */
-    DontInheritRotation(4),
+    public static final NodeFlag DontInheritRotation = new NodeFlag(4);
     /** Always face camera */
-    Billboarded(8),
+    public static final NodeFlag Billboarded = new NodeFlag(8);
     /** Billboard but lock X axis */
-    BillboardedLockX(16),
+    public static final NodeFlag BillboardedLockX = new NodeFlag(16);
     /** Billboard but lock Y axis */
-    BillboardedLockY(32),
+    public static final NodeFlag BillboardedLockY = new NodeFlag(32);
     /** Billboard but lock Z axis */
-    BillboardedLockZ(64),
+    public static final NodeFlag BillboardedLockZ = new NodeFlag(64);
     /** Anchored to camera */
-    CameraAnchored(128),
+    public static final NodeFlag CameraAnchored = new NodeFlag(128);
     /** This is a bone */
-    Bone(256),
+    public static final NodeFlag Bone = new NodeFlag(256);
     /** This is a light */
-    Light(512),
+    public static final NodeFlag Light = new NodeFlag(512);
     /** This is an event object */
-    EventObject(1024),
+    public static final NodeFlag EventObject = new NodeFlag(1024);
     /** This is an attachment */
-    Attachment(2048),
+    public static final NodeFlag Attachment = new NodeFlag(2048);
     /** This is a particle emitter */
-    ParticleEmitter(4096),
+    public static final NodeFlag ParticleEmitter = new NodeFlag(4096);
     /** This is a collision shape */
-    CollisionShape(8192),
+    public static final NodeFlag CollisionShape = new NodeFlag(8192);
     /** This is a ribbon emitter */
-    RibbonEmitter(16384),
+    public static final NodeFlag RibbonEmitter = new NodeFlag(16384);
     /** Unshaded (PE2/Popcorn) / EmitterUsesMdl (PE) */
-    Unshaded(32768),
+    public static final NodeFlag Unshaded = new NodeFlag(32768);
     /** Particle emitter uses MDL model */
-    EmitterUsesMdl(32768),
+    public static final NodeFlag EmitterUsesMdl = new NodeFlag(32768);
     /** Sort primitives (PE2/Popcorn) */
-    SortPrimitives(65536),
+    public static final NodeFlag SortPrimitives = new NodeFlag(65536);
     /** Alias of SortPrimitives */
-    SortPrimsFarZ(65536),
+    public static final NodeFlag SortPrimsFarZ = new NodeFlag(65536);
     /** Particle emitter uses TGA (PE only) */
-    EmitterUsesTga(65536),
+    public static final NodeFlag EmitterUsesTga = new NodeFlag(65536);
     /** Line-shaped emitter (PE2) */
-    LineEmitter(131072),
+    public static final NodeFlag LineEmitter = new NodeFlag(131072);
     /** Unfogged (Popcorn emitter) */
-    PopcornUnfogged(131072),
+    public static final NodeFlag PopcornUnfogged = new NodeFlag(131072);
     /** Not affected by fog (PE2) */
-    Unfogged(262144),
+    public static final NodeFlag Unfogged = new NodeFlag(262144);
     /** Particle scaling (Popcorn emitter) */
-    PopcornScaling(262144),
+    public static final NodeFlag PopcornScaling = new NodeFlag(262144);
     /** Use model space coordinates */
-    ModelSpace(524288),
+    public static final NodeFlag ModelSpace = new NodeFlag(524288);
     /** XY quad billboarding */
-    XYQuad(1048576);
+    public static final NodeFlag XYQuad = new NodeFlag(1048576);
 
+    private static final NodeFlag[] NAMED = { None, DontInheritTranslation, DontInheritScaling, DontInheritRotation, Billboarded, BillboardedLockX, BillboardedLockY, BillboardedLockZ, CameraAnchored, Bone, Light, EventObject, Attachment, ParticleEmitter, CollisionShape, RibbonEmitter, Unshaded, EmitterUsesMdl, SortPrimitives, SortPrimsFarZ, EmitterUsesTga, LineEmitter, PopcornUnfogged, Unfogged, PopcornScaling, ModelSpace, XYQuad };
+    private static final String[] NAMES = { "None", "DontInheritTranslation", "DontInheritScaling", "DontInheritRotation", "Billboarded", "BillboardedLockX", "BillboardedLockY", "BillboardedLockZ", "CameraAnchored", "Bone", "Light", "EventObject", "Attachment", "ParticleEmitter", "CollisionShape", "RibbonEmitter", "Unshaded", "EmitterUsesMdl", "SortPrimitives", "SortPrimsFarZ", "EmitterUsesTga", "LineEmitter", "PopcornUnfogged", "Unfogged", "PopcornScaling", "ModelSpace", "XYQuad" };
+
+    /** The value as C++ stores it. A word of flags keeps any value. */
     public final int value;
-    NodeFlag(int v) { this.value = v; }
+
+    private NodeFlag(int v) { this.value = v; }
+
+    /** The named constant for {@code v}, or a value of its own when no constant names it. */
     public static NodeFlag fromInt(int v) {
-        for (var e : values()) if (e.value == v) return e;
+        for (NodeFlag c : NAMED) if (c.value == v) return c;
+        return new NodeFlag(v);
+    }
+
+    /** The named constants. */
+    public static java.util.List<NodeFlag> values() { return java.util.List.of(NAMED); }
+
+    /** The constant's name, or null for a value no constant names. */
+    public String name() {
+        for (int i = 0; i < NAMED.length; ++i) if (NAMED[i].value == value) return NAMES[i];
         return null;
     }
-    /** Decompose a packed int into its set of NodeFlag bits. */
-    public static java.util.EnumSet<NodeFlag> unpack(int packed) {
-        java.util.EnumSet<NodeFlag> out = java.util.EnumSet.noneOf(NodeFlag.class);
-        for (var e : values()) {
-            if (e.value != 0 && (packed & e.value) == e.value) out.add(e);
-        }
-        return out;
-    }
-    /** OR every flag in {@code flags} together into a packed int. */
-    public static int pack(java.util.Set<NodeFlag> flags) {
+
+    /** Every flag of both. */
+    public NodeFlag or(NodeFlag other) { return fromInt(value | other.value); }
+    /** The flags both have. */
+    public NodeFlag and(NodeFlag other) { return fromInt(value & other.value); }
+    /** These flags without the ones of {@code other}. */
+    public NodeFlag andNot(NodeFlag other) { return fromInt(value & ~other.value); }
+    /** Whether every flag of {@code other} is set. */
+    public boolean contains(NodeFlag other) { return (value & other.value) == other.value; }
+    /** Whether no flag is set. */
+    public boolean isEmpty() { return value == 0; }
+
+    /** The flags of {@code flags} together. */
+    public static NodeFlag of(NodeFlag... flags) {
         int v = 0;
         for (NodeFlag f : flags) v |= f.value;
-        return v;
+        return fromInt(v);
+    }
+
+    /** The named single-bit flags that are set. A bit no constant names stays in
+     *  {@link #value} but is not listed. */
+    public java.util.Set<NodeFlag> bits() {
+        java.util.Set<NodeFlag> out = new java.util.LinkedHashSet<>();
+        for (NodeFlag c : NAMED) {
+            if (c.value != 0 && (c.value & (c.value - 1)) == 0 && (value & c.value) == c.value) out.add(c);
+        }
+        return java.util.Collections.unmodifiableSet(out);
+    }
+
+    @Override
+    public boolean equals(Object o) { return o instanceof NodeFlag other && other.value == value; }
+
+    @Override
+    public int hashCode() { return Integer.hashCode(value); }
+
+    @Override
+    public String toString() {
+        String n = name();
+        if (n != null) return n;
+        StringBuilder sb = new StringBuilder();
+        int rest = value;
+        for (NodeFlag c : bits()) { if (sb.length() > 0) sb.append('|'); sb.append(c.name()); rest &= ~c.value; }
+        if (rest != 0) { if (sb.length() > 0) sb.append('|'); sb.append("0x").append(Integer.toHexString(rest)); }
+        return sb.toString();
     }
 }

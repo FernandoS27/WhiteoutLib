@@ -367,22 +367,23 @@ Writer::Writer(interfaces::WorkerPool* pool) : pImpl(std::make_unique<Impl>()) {
 
 Writer::~Writer() = default;
 
-void Writer::write(const std::string& filePath, const std::vector<Texture>& frames) {
-    write(filePath, frames, SaveOptions{});
+bool Writer::write(const std::string& filePath, const std::vector<Texture>& frames) {
+    return write(filePath, frames, SaveOptions{});
 }
 
 std::vector<u8> Writer::write(const std::vector<Texture>& frames) {
     return write(frames, SaveOptions{});
 }
 
-void Writer::write(const std::string& filePath, const std::vector<Texture>& frames,
+bool Writer::write(const std::string& filePath, const std::vector<Texture>& frames,
                    const SaveOptions& opts) {
     auto data = pImpl->write(frames, opts);
     if (data.empty())
-        return;
+        return false;
     if (!write_file_bytes(filePath, data, *pImpl)) {
-        return;
+        return false;
     }
+    return true;
 }
 
 std::vector<u8> Writer::write(const std::vector<Texture>& frames, const SaveOptions& opts) {

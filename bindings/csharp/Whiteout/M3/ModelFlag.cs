@@ -4,44 +4,83 @@
 
 namespace Whiteout.M3;
 
-/// <summary>Model-wide flags (MODL.flags) — tangents, FOW, instancing, etc.</summary>
+/// <summary>
+/// Model-wide flags (MODL.flags) — tangents, FOW, instancing, etc.
+/// </summary>
+[System.Flags]
 public enum ModelFlag : int
 {
     None = 0,
-    /// <summary>Tangents computed</summary>
+    /// <summary>
+    /// Tangents computed
+    /// </summary>
     Tangents = 1,
-    /// <summary>Bone transforms fixed</summary>
+    /// <summary>
+    /// Bone transforms fixed
+    /// </summary>
     BonesFixed = 2,
-    /// <summary>UV densities computed</summary>
+    /// <summary>
+    /// UV densities computed
+    /// </summary>
     UVDensitiesComputed = 4,
-    /// <summary>Uses relative bounds</summary>
+    /// <summary>
+    /// Uses relative bounds
+    /// </summary>
     RelativeBounds = 8,
-    /// <summary>Section bounds fixed</summary>
+    /// <summary>
+    /// Section bounds fixed
+    /// </summary>
     SectionBoundsFixed = 16,
-    /// <summary>Track sets computed</summary>
+    /// <summary>
+    /// Track sets computed
+    /// </summary>
     TrackSetsComputed = 32,
-    /// <summary>Track collection sorted</summary>
+    /// <summary>
+    /// Track collection sorted
+    /// </summary>
     TrackCollectionSorted = 64,
-    /// <summary>Model accepts splats</summary>
+    /// <summary>
+    /// Model accepts splats
+    /// </summary>
     AcceptsSplats = 128,
-    /// <summary>Animated base flag valid</summary>
+    /// <summary>
+    /// Animated base flag valid
+    /// </summary>
     TrackAnimatedBaseFlagValid = 2048,
-    /// <summary>File marked dirty</summary>
+    /// <summary>
+    /// File marked dirty
+    /// </summary>
     FileDirty = 4096,
-    /// <summary>FOW: do not tint</summary>
+    /// <summary>
+    /// FOW: do not tint
+    /// </summary>
     FowDoNotUseTint = 16384,
-    /// <summary>Uses instanced vertex buffer</summary>
+    /// <summary>
+    /// Uses instanced vertex buffer
+    /// </summary>
     InstancedVB = 32768,
-    /// <summary>Force sampled FOW</summary>
+    /// <summary>
+    /// Force sampled FOW
+    /// </summary>
     ForceSampledFOW = 65536,
-    /// <summary>Instanced model</summary>
+    /// <summary>
+    /// Instanced model
+    /// </summary>
     InstancedModel = 131072,
-    /// <summary>Never use FOW</summary>
+    /// <summary>
+    /// Never use FOW
+    /// </summary>
     NeverUseFOW = 262144,
-    /// <summary>Bone animated flags solved</summary>
+    /// <summary>
+    /// Bone animated flags solved
+    /// </summary>
     BoneAnimatedFlagSolved = 524288,
-    /// <summary>Allow local light shadows</summary>
+    /// <summary>
+    /// Allow local light shadows
+    /// </summary>
     AllowLocalLightShadows = 1048576,
-    /// <summary>Avoid sampled FOW</summary>
+    /// <summary>
+    /// Avoid sampled FOW
+    /// </summary>
     AvoidSampledFOW = 2097152,
 }

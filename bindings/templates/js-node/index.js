@@ -16,23 +16,61 @@
 //
 // The facade is intentionally close to whiteout-wasm so user code that
 // only needs models / textures works against either build with at most
-// an import-path swap.
+// an import-path swap. Models and the other data types are plain values
+// there as here (wire.js, data/<module>.js).
 
 import WhiteoutNodeModule from "./whiteout-node.js";
+import { install } from "./wire.js";
+import {
+    installSurface, dataFunctions, WhiteoutError, ParseError, WriteError, OpenError,
+} from "./surface.js";
+import { surface as mdxSurface } from "./surface/mdx.js";
+import { surface as m2Surface } from "./surface/m2.js";
+import { surface as m3Surface } from "./surface/m3.js";
+import { surface as texturesSurface } from "./surface/textures.js";
+import { surface as mpqSurface } from "./surface/mpq.js";
+import { surface as utilsSurface } from "./surface/utils.js";
+import { surface as wemSurface } from "./surface/wem.js";
+import { dataClasses as mdxData } from "./data/mdx.js";
+import { dataClasses as m2Data } from "./data/m2.js";
+import { dataClasses as m3Data } from "./data/m3.js";
+import { dataClasses as texturesData } from "./data/textures.js";
+import { dataClasses as mpqData } from "./data/mpq.js";
+// Only their codecs: these modules' values cross through other calls.
+import "./data/utils.js";
+import "./data/host.js";
+import "./data/casc.js";
+
+export { WhiteoutError, ParseError, WriteError, OpenError };
+
+const SURFACES = [mdxSurface, m2Surface, m3Surface, texturesSurface, mpqSurface,
+                  utilsSurface, wemSurface];
+
+// Each data class as a factory of its default value (`whiteout.mdx.Bone()`,
+// `new` works too), carrying the class's methods as functions of a value.
+function addDataClasses(M, module, prefix, names, target) {
+    const make = M[`_wlDefault_${module}`];
+    if (typeof make !== "function") return target;
+    for (const name of names) {
+        const tag = `${module}.${name}`;
+        const factory = function () { return make(tag); };
+        const methods = `${prefix}${name}_`;
+        for (const key of Object.keys(M)) {
+            // `__name`: an overload the public function below picks.
+            if (key.startsWith(methods) && !key.startsWith(`${methods}__`)) {
+                factory[key.slice(methods.length)] = M[key];
+            }
+        }
+        Object.assign(factory, dataFunctions(M, SURFACES, `${prefix}${name}`));
+        target[name] = factory;
+    }
+    return target;
+}
 
 let _modulePromise = null;
 function instantiate() {
     if (_modulePromise === null) _modulePromise = WhiteoutNodeModule();
     return _modulePromise;
-}
-
-// std::vector<u8> -> Uint8Array (with copy).
-function vecToBytes(vec) {
-    const len = vec.size();
-    const out = new Uint8Array(len);
-    for (let i = 0; i < len; i++) out[i] = vec.get(i);
-    vec.delete();
-    return out;
 }
 
 function rethrow(M, e) {
@@ -48,6 +86,32 @@ function rethrow(M, e) {
 
 function call(M, fn) {
     try { return fn(); } catch (e) { rethrow(M, e); }
+}
+
+// `{ strict: true }`: warnings fail a parse too.
+function checked(parser, value, strict) {
+    if (strict && parser.hasIssues()) {
+        const vector = parser.getIssues();
+        const issues = [];
+        for (let i = 0, n = vector.size(); i < n; i++) issues.push(vector.get(i));
+        vector.delete();
+        throw new ParseError(`parse found issues: ${issues[issues.length - 1]}`, issues);
+    }
+    return value;
+}
+
+// Enums cross as numbers (bindings/wasm/enum_marshal.h). The bindings
+// register each named value as a constant `Enum$Value`; gather them into one
+// object per enum, so `whiteout.mdx.LayerFilterMode.Blend` is a number.
+function groupEnumConstants(M) {
+    for (const key of Object.keys(M)) {
+        const cut = key.indexOf("$");
+        if (cut <= 0) continue;
+        const name = key.slice(0, cut);
+        if (typeof M[name] !== "object" || M[name] === null) M[name] = {};
+        M[name][key.slice(cut + 1)] = M[key];
+        delete M[key];
+    }
 }
 
 function patchVectorIteration(M) {
@@ -82,16 +146,18 @@ function makeTextureFormat(M, prefix) {
         Writer: WriterCtor,
         ParseMode: M[prefix + "ParseMode"],
         WriteMode: M[prefix + "WriteMode"],
-        parse(bytes, mode = M[prefix + "ParseMode"]?.Lenient) {
+        /** Decode a texture; throws ParseError. `options`: `mode` (a
+         *  ParseMode), `strict` (warnings fail it too). */
+        parse(bytes, { mode = M[prefix + "ParseMode"]?.Lenient, strict = false } = {}) {
             return call(M, () => {
                 const p = mode != null ? new ParserCtor(mode) : new ParserCtor();
-                try { return p.parse(bytes); } finally { p.delete(); }
+                try { return checked(p, p.parse(bytes), strict); } finally { p.delete(); }
             });
         },
         write(texture) {
             return call(M, () => {
                 const w = new WriterCtor();
-                try { return vecToBytes(w.write(texture)); } finally { w.delete(); }
+                try { return w.write(texture); } finally { w.delete(); }
             });
         },
     };
@@ -102,7 +168,6 @@ function makeTextureFormat(M, prefix) {
 // downstream code that doesn't care about threading is portable.
 function makeTextureNamespace(M) {
     const T = M.Texture;
-    const supportsPool = typeof M.textureGenerateMipmapsWithPool === "function";
 
     return {
         Texture: T,
@@ -134,21 +199,11 @@ function makeTextureNamespace(M) {
          *  Pass `{ pool }` for multi-threaded BC7 / Kaiser. */
         generateMipmaps(tex, opts = {}) {
             const { newMipCount = 0, pool = null } = opts;
-            const err = call(M, () => {
-                if (pool && supportsPool) {
-                    return newMipCount > 0
-                        ? M.textureGenerateMipmapsWithCountAndPool(
-                            tex, newMipCount >>> 0, pool)
-                        : M.textureGenerateMipmapsWithPool(tex, pool);
-                }
-                return tex.generateMipmaps(newMipCount >>> 0);
-            });
-            if (err) throw new Error(`generateMipmaps failed: ${err}`);
+            call(M, () => tex.generateMipmaps(newMipCount >>> 0, pool));
         },
 
         downscale(tex, levels = 1) {
-            const err = call(M, () => tex.downscale(levels >>> 0));
-            if (err) throw new Error(`downscale failed: ${err}`);
+            call(M, () => tex.downscale(levels >>> 0));
         },
 
         mergeChannels(sources, channels) {
@@ -216,23 +271,28 @@ function makeHttpHandler(M, impl) {
 
 export async function Whiteout() {
     const M = await instantiate();
+    install(M);
+    groupEnumConstants(M);
     patchVectorIteration(M);
+    installSurface(M, SURFACES);
 
     // ── Per-format model namespaces ───────────────────────────────────────
     const mdx = {
-        /** Parse binary MDX bytes into a Model. */
-        parse(bytes, upgrade = M.MdxUpgradeMode.UpgradeOldVersions) {
+        /** Parse binary MDX bytes into a Model; throws ParseError.
+         *  `options`: `upgrade` (an UpgradeMode, default UpgradeOldVersions),
+         *  `strict` (warnings fail it too). */
+        parse(bytes, { upgrade = M.MdxUpgradeMode.UpgradeOldVersions, strict = false } = {}) {
             return call(M, () => {
                 const p = new M.MdxParser(upgrade);
-                try { return p.parse_buffer_format(bytes, M.MdxMDLXFormat.MDX); }
+                try { return checked(p, p.parse(bytes, M.MdxMDLXFormat.MDX), strict); }
                 finally { p.delete(); }
             });
         },
-        /** Parse text MDL bytes (UTF-8) into a Model. */
-        parseMdl(bytes, upgrade = M.MdxUpgradeMode.UpgradeOldVersions) {
+        /** Parse text MDL bytes (UTF-8) into a Model; options as `parse`. */
+        parseMdl(bytes, { upgrade = M.MdxUpgradeMode.UpgradeOldVersions, strict = false } = {}) {
             return call(M, () => {
                 const p = new M.MdxParser(upgrade);
-                try { return p.parse_buffer_format(bytes, M.MdxMDLXFormat.MDL); }
+                try { return checked(p, p.parse(bytes, M.MdxMDLXFormat.MDL), strict); }
                 finally { p.delete(); }
             });
         },
@@ -241,8 +301,7 @@ export async function Whiteout() {
             return call(M, () => {
                 const w = new M.MdxWriter();
                 try {
-                    return vecToBytes(w.write_mdx_format_mdlFormat(
-                        model, M.MdxMDLXFormat.MDX, M.MdxMdlFormat.WarcraftIII));
+                    return w.write(model, M.MdxMDLXFormat.MDX, M.MdxMdlFormat.WarcraftIII);
                 } finally { w.delete(); }
             });
         },
@@ -252,13 +311,12 @@ export async function Whiteout() {
         writeMdl(model, dialect = M.MdxMdlFormat.WarcraftIII) {
             return call(M, () => {
                 const w = new M.MdxWriter();
-                try {
-                    return vecToBytes(w.write_mdx_format_mdlFormat(
-                        model, M.MdxMDLXFormat.MDL, dialect));
-                } finally { w.delete(); }
+                try { return w.write(model, M.MdxMDLXFormat.MDL, dialect); }
+                finally { w.delete(); }
             });
         },
     };
+    addDataClasses(M, "mdx", "Mdx", mdxData, mdx);
     populateFromPrefix(M, "Mdx", mdx);
 
     const m2 = {
@@ -266,51 +324,55 @@ export async function Whiteout() {
         // `rootPath` is the directory containing the .m2 and its siblings;
         // `mainPath` is the .m2 file path relative to that root. The M2
         // parser pulls .skin / .skel / .anim / .bone via OsFileSystem.
-        parse(rootPath, mainPath, mode = M.M2ParseMode.Lenient) {
+        // `options`: `strict` (warnings fail it too).
+        parse(rootPath, mainPath, { strict = false } = {}) {
             return call(M, () => {
                 const fs = new M.OsFileSystem(rootPath);
-                const p = new M.M2Parser(mode);
+                const p = new M.M2Parser();
                 try {
-                    return p.parse(fs, mainPath);
+                    return checked(p, p.parse(fs, mainPath), strict);
                 } finally { p.delete(); fs.delete(); }
             });
         },
         // Same as `parse` — kept under the more explicit name for users
         // who want to disambiguate from the web build's bytes-map form.
-        parseFromDisk(rootPath, mainPath, mode = M.M2ParseMode.Lenient) {
-            return this.parse(rootPath, mainPath, mode);
+        parseFromDisk(rootPath, mainPath, options = {}) {
+            return this.parse(rootPath, mainPath, options);
         },
     };
+    addDataClasses(M, "m2", "M2", m2Data, m2);
     populateFromPrefix(M, "M2", m2);
 
     const m3 = {
-        parse(bytes, mode = M.M3ParseMode.Lenient) {
+        /** Parse M3 bytes; throws ParseError. `options.strict`: warnings fail it. */
+        parse(bytes, { strict = false } = {}) {
             return call(M, () => {
-                const p = new M.M3Parser(mode);
-                try { return p.parse(bytes); } finally { p.delete(); }
+                const p = new M.M3Parser();
+                try { return checked(p, p.parse(bytes), strict); } finally { p.delete(); }
             });
         },
         write(model) {
             return call(M, () => {
                 const w = new M.M3Writer();
-                try { return vecToBytes(w.write(model)); } finally { w.delete(); }
+                try { return w.write(model); } finally { w.delete(); }
             });
         },
     };
+    addDataClasses(M, "m3", "M3", m3Data, m3);
     populateFromPrefix(M, "M3", m3);
 
     const mpq = {
         // Node-only convenience: open a .mpq on disk, optionally with a
-        // pool for parallel decompression.
+        // pool for parallel decompression. Throws OpenError, with the reason.
         open(path, pool = null) {
-            return call(M, () => M.mpqOpenWithPool(path, pool));
+            return call(M, () => M.MpqStorage.open(path, pool));
         },
-        // Codegen only binds the no-arg Storage::save(); this surfaces
-        // the save-to-path overload via a free function.
+        // `storage.save(path)`, under the name it had. Throws WriteError.
         saveTo(storage, path) {
-            return call(M, () => M.mpqSaveStorageToPath(storage, path));
+            call(M, () => storage.save(path));
         },
     };
+    addDataClasses(M, "mpq", "Mpq", mpqData, mpq);
     populateFromPrefix(M, "Mpq", mpq);
 
     const wem = {
@@ -323,7 +385,7 @@ export async function Whiteout() {
         write(model) {
             return call(M, () => {
                 const w = new M.WemWriter();
-                try { return vecToBytes(w.write(model)); } finally { w.delete(); }
+                try { return w.write(model); } finally { w.delete(); }
             });
         },
     };
@@ -333,12 +395,21 @@ export async function Whiteout() {
     const casc = M.CascStorage ? {
         Storage: M.CascStorage,
         open(path, pool = null) {
-            return call(M, () => M.CascStorage.open(path, pool));
+            const storage = call(M, () => M.CascStorage.open(path, pool));
+            if (!storage) throw new OpenError(`CascStorage.open failed: ${path}`);
+            return storage;
         },
     } : null;
 
+    // Texture data types (MipLevel, ApngFrameInfo, ...) sit at the root, beside Texture.
+    const root = addDataClasses(M, "textures", "", texturesData, {});
+
     return {
+        ...root,
         module: M,
+
+        // ── Errors: every failure throws one of these ─────────────────────
+        WhiteoutError, ParseError, WriteError, OpenError,
 
         flags(...vals) {
             let n = 0;

@@ -81,6 +81,8 @@ CONFIG = ModuleConfig(
     ],
     skip_class_js_names=['Vector2f', 'Vector3f', 'Vector4f', 'Quaternion', 'Matrix44f'],
     auto_bind=True,
+    # WEM's classes stay handles in JS (redesign plan Q2).
+    by_value=False,
     auto_bind_skip=[
         # The half-edge kernel's own vocabulary. `Topology` is a set of parallel
         # index arrays whose invariants only hold as a whole, and its handles are

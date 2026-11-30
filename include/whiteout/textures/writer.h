@@ -13,7 +13,8 @@ class Writer {
 public:
     virtual ~Writer() = default;
 
-    virtual void write(const std::string& filePath, const Texture& texture) = 0;
+    /// Writes `texture` to `filePath`. False when it could not be encoded or written.
+    virtual bool write(const std::string& filePath, const Texture& texture) = 0;
     virtual std::vector<u8> write(const Texture& texture) = 0;
 };
 

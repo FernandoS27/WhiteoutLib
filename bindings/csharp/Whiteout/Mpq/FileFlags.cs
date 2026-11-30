@@ -4,15 +4,24 @@
 
 namespace Whiteout.Mpq;
 
+[System.Flags]
 public enum FileFlags : int
 {
     None = 0,
-    /// <summary>File uses sector compression.</summary>
+    /// <summary>
+    /// File uses sector compression.
+    /// </summary>
     Compressed = 512,
-    /// <summary>File data is encrypted.</summary>
+    /// <summary>
+    /// File data is encrypted.
+    /// </summary>
     Encrypted = 65536,
-    /// <summary>File stored as a single unit (no sector splitting).</summary>
+    /// <summary>
+    /// File stored as a single unit (no sector splitting).
+    /// </summary>
     SingleUnit = 16777216,
-    /// <summary>Slot is occupied by a real file.</summary>
+    /// <summary>
+    /// Slot is occupied by a real file.
+    /// </summary>
     Exists = -2147483648,
 }

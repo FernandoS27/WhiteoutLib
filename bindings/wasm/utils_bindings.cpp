@@ -22,9 +22,15 @@
 // Must be included before the EMSCRIPTEN_BINDINGS block so the BindingType
 // specialisation is in scope when the binding macros instantiate.
 #include "optional_marshal.h"
+// f16 / unorm / snorm / fixed_point cross as numbers.
+#include "scalar_marshal.h"
 
 #include <whiteout/utils/vertex_buffer.h>
 #include <whiteout/interfaces.h>
+
+#include "enum_marshal.h"
+// Data classes cross by value: wire.h.
+#include "utils_data.h"
 
 
 namespace {
@@ -46,48 +52,39 @@ void vecToArray(std::array<T, N>& a, const std::vector<T>& v) {
 
 } // namespace
 
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::utils::AttributeClass)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::utils::AttributeEncoding)
+
 EMSCRIPTEN_BINDINGS(utils) {
     using namespace emscripten;
 
     // ── Enums ────────────────────────────────────────────────────────────
-    enum_<whiteout::utils::AttributeClass>("UtilsAttributeClass")
-        .value("Position", whiteout::utils::AttributeClass::Position)
-        .value("Normal", whiteout::utils::AttributeClass::Normal)
-        .value("Tangent", whiteout::utils::AttributeClass::Tangent)
-        .value("UV", whiteout::utils::AttributeClass::UV)
-        .value("Color", whiteout::utils::AttributeClass::Color)
-        .value("BlendIndices", whiteout::utils::AttributeClass::BlendIndices)
-        .value("BlendWeights", whiteout::utils::AttributeClass::BlendWeights)
-        .value("Binormal", whiteout::utils::AttributeClass::Binormal)
-        .value("Count", whiteout::utils::AttributeClass::Count);
-
-    enum_<whiteout::utils::AttributeEncoding>("UtilsAttributeEncoding")
-        .value("Float32", whiteout::utils::AttributeEncoding::Float32)
-        .value("Float16", whiteout::utils::AttributeEncoding::Float16)
-        .value("SNorm8", whiteout::utils::AttributeEncoding::SNorm8)
-        .value("SNorm16", whiteout::utils::AttributeEncoding::SNorm16)
-        .value("UNorm8", whiteout::utils::AttributeEncoding::UNorm8)
-        .value("UNorm16", whiteout::utils::AttributeEncoding::UNorm16)
-        .value("UInt8", whiteout::utils::AttributeEncoding::UInt8)
-        .value("UInt16", whiteout::utils::AttributeEncoding::UInt16)
-        .value("UInt32", whiteout::utils::AttributeEncoding::UInt32)
-        .value("Int8", whiteout::utils::AttributeEncoding::Int8)
-        .value("Int16", whiteout::utils::AttributeEncoding::Int16)
-        .value("Int32", whiteout::utils::AttributeEncoding::Int32);
-
-    // ── Value-object types (plain JS objects) ────────────────────────────
-    value_object<whiteout::utils::VertexBuffer::Attribute>("UtilsVertexBufferAttribute")
-        .field("attr_class", &whiteout::utils::VertexBuffer::Attribute::attr_class)
-        .field("encoding", &whiteout::utils::VertexBuffer::Attribute::encoding)
-        .field("component_count", &whiteout::utils::VertexBuffer::Attribute::component_count)
-        .field("offset", &whiteout::utils::VertexBuffer::Attribute::offset)
-    ;
-
+    constant("UtilsAttributeClass$Position", static_cast<std::underlying_type_t<whiteout::utils::AttributeClass>>(whiteout::utils::AttributeClass::Position));
+    constant("UtilsAttributeClass$Normal", static_cast<std::underlying_type_t<whiteout::utils::AttributeClass>>(whiteout::utils::AttributeClass::Normal));
+    constant("UtilsAttributeClass$Tangent", static_cast<std::underlying_type_t<whiteout::utils::AttributeClass>>(whiteout::utils::AttributeClass::Tangent));
+    constant("UtilsAttributeClass$UV", static_cast<std::underlying_type_t<whiteout::utils::AttributeClass>>(whiteout::utils::AttributeClass::UV));
+    constant("UtilsAttributeClass$Color", static_cast<std::underlying_type_t<whiteout::utils::AttributeClass>>(whiteout::utils::AttributeClass::Color));
+    constant("UtilsAttributeClass$BlendIndices", static_cast<std::underlying_type_t<whiteout::utils::AttributeClass>>(whiteout::utils::AttributeClass::BlendIndices));
+    constant("UtilsAttributeClass$BlendWeights", static_cast<std::underlying_type_t<whiteout::utils::AttributeClass>>(whiteout::utils::AttributeClass::BlendWeights));
+    constant("UtilsAttributeClass$Binormal", static_cast<std::underlying_type_t<whiteout::utils::AttributeClass>>(whiteout::utils::AttributeClass::Binormal));
+    constant("UtilsAttributeClass$Count", static_cast<std::underlying_type_t<whiteout::utils::AttributeClass>>(whiteout::utils::AttributeClass::Count));
+    constant("UtilsAttributeEncoding$Float32", static_cast<std::underlying_type_t<whiteout::utils::AttributeEncoding>>(whiteout::utils::AttributeEncoding::Float32));
+    constant("UtilsAttributeEncoding$Float16", static_cast<std::underlying_type_t<whiteout::utils::AttributeEncoding>>(whiteout::utils::AttributeEncoding::Float16));
+    constant("UtilsAttributeEncoding$SNorm8", static_cast<std::underlying_type_t<whiteout::utils::AttributeEncoding>>(whiteout::utils::AttributeEncoding::SNorm8));
+    constant("UtilsAttributeEncoding$SNorm16", static_cast<std::underlying_type_t<whiteout::utils::AttributeEncoding>>(whiteout::utils::AttributeEncoding::SNorm16));
+    constant("UtilsAttributeEncoding$UNorm8", static_cast<std::underlying_type_t<whiteout::utils::AttributeEncoding>>(whiteout::utils::AttributeEncoding::UNorm8));
+    constant("UtilsAttributeEncoding$UNorm16", static_cast<std::underlying_type_t<whiteout::utils::AttributeEncoding>>(whiteout::utils::AttributeEncoding::UNorm16));
+    constant("UtilsAttributeEncoding$UInt8", static_cast<std::underlying_type_t<whiteout::utils::AttributeEncoding>>(whiteout::utils::AttributeEncoding::UInt8));
+    constant("UtilsAttributeEncoding$UInt16", static_cast<std::underlying_type_t<whiteout::utils::AttributeEncoding>>(whiteout::utils::AttributeEncoding::UInt16));
+    constant("UtilsAttributeEncoding$UInt32", static_cast<std::underlying_type_t<whiteout::utils::AttributeEncoding>>(whiteout::utils::AttributeEncoding::UInt32));
+    constant("UtilsAttributeEncoding$Int8", static_cast<std::underlying_type_t<whiteout::utils::AttributeEncoding>>(whiteout::utils::AttributeEncoding::Int8));
+    constant("UtilsAttributeEncoding$Int16", static_cast<std::underlying_type_t<whiteout::utils::AttributeEncoding>>(whiteout::utils::AttributeEncoding::Int16));
+    constant("UtilsAttributeEncoding$Int32", static_cast<std::underlying_type_t<whiteout::utils::AttributeEncoding>>(whiteout::utils::AttributeEncoding::Int32));
     // ── Classes ──────────────────────────────────────────────────────────
     class_<whiteout::utils::VertexBuffer>("UtilsVertexBuffer")
         .constructor<>()
         .property("data", &whiteout::utils::VertexBuffer::data)
-        .property("layout", &whiteout::utils::VertexBuffer::layout)
+        .property("layout", optional_override([](const whiteout::utils::VertexBuffer& self) { return wl::to_js("utils.VertexBufferAttribute[]", self.layout); }), optional_override([](whiteout::utils::VertexBuffer& self, const emscripten::val& v) { wl::from_js("utils.VertexBufferAttribute[]", v, self.layout); }))
         .property("vertex_stride", &whiteout::utils::VertexBuffer::vertex_stride)
         .function("vertexCount", &whiteout::utils::VertexBuffer::vertexCount)
         .function("vertexSize", &whiteout::utils::VertexBuffer::vertexSize)
@@ -96,43 +93,85 @@ EMSCRIPTEN_BINDINGS(utils) {
         .function("getPositions", &whiteout::utils::VertexBuffer::getPositions)
         .function("getNormals", &whiteout::utils::VertexBuffer::getNormals)
         .function("getTangents", &whiteout::utils::VertexBuffer::getTangents)
-        .function("getUVs", select_overload<std::vector<whiteout::Vector2f>(size_t) const>(&whiteout::utils::VertexBuffer::getUVs))
-        .function("getUVs_which_uvMultiply_uvOffset", select_overload<std::vector<whiteout::Vector2f>(size_t, whiteout::f32, whiteout::f32) const>(&whiteout::utils::VertexBuffer::getUVs))
-        .function("getColors", select_overload<std::vector<whiteout::Vector4f>() const>(&whiteout::utils::VertexBuffer::getColors))
-        .function("getColors_which", select_overload<std::vector<whiteout::Vector4f>(size_t) const>(&whiteout::utils::VertexBuffer::getColors))
+        .function("__getUVs", select_overload<std::vector<whiteout::Vector2f>(size_t) const>(&whiteout::utils::VertexBuffer::getUVs))
+        .function("__getUVs_which_uvMultiply_uvOffset", select_overload<std::vector<whiteout::Vector2f>(size_t, whiteout::f32, whiteout::f32) const>(&whiteout::utils::VertexBuffer::getUVs))
+        .function("__getColors", select_overload<std::vector<whiteout::Vector4f>() const>(&whiteout::utils::VertexBuffer::getColors))
+        .function("__getColors_which", select_overload<std::vector<whiteout::Vector4f>(size_t) const>(&whiteout::utils::VertexBuffer::getColors))
         .function("getBinormals", &whiteout::utils::VertexBuffer::getBinormals)
+        .function("getBoneIndices", &whiteout::utils::VertexBuffer::getBoneIndices)
+        .function("getBoneWeights", &whiteout::utils::VertexBuffer::getBoneWeights)
     ;
 
     class_<whiteout::utils::VertexBufferBuilder>("UtilsVertexBufferBuilder")
         .constructor<>()
-        .function("declareFloatAttribute",
+        .function("__declareFloatAttribute",
                   optional_override([](
                       whiteout::utils::VertexBufferBuilder& self,
                       const emscripten::val& __js_arr_0,
                       size_t components,
                       whiteout::utils::AttributeClass attr_class,
                       whiteout::utils::AttributeEncoding encoding,
-                      size_t align) {
+                      const emscripten::val& __d_4) {
                       auto __vec_0 = emscripten::convertJSArrayToNumberVector<whiteout::f32>(__js_arr_0);
                       std::span<const whiteout::f32> data(__vec_0.data(), __vec_0.size());
+                      if (__d_4.isUndefined()) {
+                          return &(self.declareFloatAttribute(data, components, attr_class, encoding));
+                      }
+                      auto align = __d_4.as<size_t>();
                       return &(self.declareFloatAttribute(data, components, attr_class, encoding, align));
                   }), allow_raw_pointers())
-        .function("declareIntAttribute",
+        .function("__declareIntAttribute",
                   optional_override([](
                       whiteout::utils::VertexBufferBuilder& self,
                       const emscripten::val& __js_arr_0,
                       size_t components,
                       whiteout::utils::AttributeClass attr_class,
                       whiteout::utils::AttributeEncoding encoding,
-                      size_t align) {
+                      const emscripten::val& __d_4) {
                       auto __vec_0 = emscripten::convertJSArrayToNumberVector<whiteout::u32>(__js_arr_0);
                       std::span<const whiteout::u32> data(__vec_0.data(), __vec_0.size());
+                      if (__d_4.isUndefined()) {
+                          return &(self.declareIntAttribute(data, components, attr_class, encoding));
+                      }
+                      auto align = __d_4.as<size_t>();
                       return &(self.declareIntAttribute(data, components, attr_class, encoding, align));
                   }), allow_raw_pointers())
-        .function("build", &whiteout::utils::VertexBufferBuilder::build, allow_raw_pointers())
+        .function("__build",
+                  optional_override([](
+                      whiteout::utils::VertexBufferBuilder& self,
+                      const emscripten::val& __d_0) {
+                      if (__d_0.isUndefined()) {
+                          return self.build();
+                      }
+                      whiteout::interfaces::WorkerPool* pool = __d_0.isNull() ? nullptr : __d_0.as<whiteout::interfaces::WorkerPool*>(allow_raw_pointers());
+                      return self.build(pool);
+                  }), allow_raw_pointers())
     ;
 
     // ── Vector containers ────────────────────────────────────────────────
-    register_vector<whiteout::utils::VertexBuffer::Attribute>("VectorUtilsVertexBufferAttribute");
+    value_array<std::array<whiteout::f32, 4>>("ArrayF32x4")
+        .element(emscripten::index<0>())
+        .element(emscripten::index<1>())
+        .element(emscripten::index<2>())
+        .element(emscripten::index<3>());
+    register_vector<std::array<whiteout::f32, 4>>("VectorArrayF32x4")
+        .function("view",
+                  optional_override([](std::vector<std::array<whiteout::f32, 4>>& self) {
+                      return val(typed_memory_view(
+                          self.size() * 4,
+                          reinterpret_cast<whiteout::f32*>(self.data())));
+                  }));
+    value_array<std::array<whiteout::u32, 4>>("ArrayU32x4")
+        .element(emscripten::index<0>())
+        .element(emscripten::index<1>())
+        .element(emscripten::index<2>())
+        .element(emscripten::index<3>());
+    register_vector<std::array<whiteout::u32, 4>>("VectorArrayU32x4")
+        .function("view",
+                  optional_override([](std::vector<std::array<whiteout::u32, 4>>& self) {
+                      return val(typed_memory_view(
+                          self.size() * 4,
+                          reinterpret_cast<whiteout::u32*>(self.data())));
+                  }));
 
 }

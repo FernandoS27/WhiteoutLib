@@ -4,23 +4,41 @@
 
 namespace Whiteout.M3;
 
-/// <summary>Particle / ribbon emitter shape (PAR_ / RIB_)</summary>
+/// <summary>
+/// Particle / ribbon emitter shape (PAR_ / RIB_)
+/// </summary>
 public enum EmitterShape : int
 {
-    /// <summary>Emit from a single point</summary>
+    /// <summary>
+    /// Emit from a single point
+    /// </summary>
     Point = 0,
-    /// <summary>Emit from a rectangular plane</summary>
+    /// <summary>
+    /// Emit from a rectangular plane
+    /// </summary>
     Plane = 1,
-    /// <summary>Emit from a sphere surface/volume</summary>
+    /// <summary>
+    /// Emit from a sphere surface/volume
+    /// </summary>
     Sphere = 2,
-    /// <summary>Emit from a box volume</summary>
+    /// <summary>
+    /// Emit from a box volume
+    /// </summary>
     Box = 3,
-    /// <summary>Emit from a cylinder</summary>
+    /// <summary>
+    /// Emit from a cylinder
+    /// </summary>
     Cylinder = 4,
-    /// <summary>Emit from a disc</summary>
+    /// <summary>
+    /// Emit from a disc
+    /// </summary>
     Disc = 5,
-    /// <summary>Emit from a spline path, splineLineData</summary>
+    /// <summary>
+    /// Emit from a spline path, splineLineData
+    /// </summary>
     Spline = 6,
-    /// <summary>Emit from mesh surface, mesh region indices in shapeRegions</summary>
+    /// <summary>
+    /// Emit from mesh surface, mesh region indices in shapeRegions
+    /// </summary>
     Mesh = 7,
 }

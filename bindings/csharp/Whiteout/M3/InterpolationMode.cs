@@ -4,17 +4,31 @@
 
 namespace Whiteout.M3;
 
-/// <summary>Interpolation mode for particle/ribbon smoothing curves</summary>
+/// <summary>
+/// Interpolation mode for particle/ribbon smoothing curves
+///
+/// Maps to RibbonParticleCommon.fx constants. Used by PAR_ colorSmoothing / sizeSmoothing / rotationSmoothing and RIB_ sizeSmoothing / colorSmoothing.
+/// </summary>
 public enum InterpolationMode : int
 {
-    /// <summary>ITERPOLATION_LINEAR</summary>
+    /// <summary>
+    /// ITERPOLATION_LINEAR
+    /// </summary>
     Linear = 0,
-    /// <summary>ITERPOLATION_LINEAR_SMOOTH</summary>
+    /// <summary>
+    /// ITERPOLATION_LINEAR_SMOOTH
+    /// </summary>
     LinearSmooth = 1,
-    /// <summary>ITERPOLATION_BEZIER</summary>
+    /// <summary>
+    /// ITERPOLATION_BEZIER
+    /// </summary>
     Bezier = 2,
-    /// <summary>ITERPOLATION_LINEAR_WITH_HOLD</summary>
+    /// <summary>
+    /// ITERPOLATION_LINEAR_WITH_HOLD
+    /// </summary>
     LinearWithHold = 3,
-    /// <summary>ITERPOLATION_BEZIER_WITH_HOLD</summary>
+    /// <summary>
+    /// ITERPOLATION_BEZIER_WITH_HOLD
+    /// </summary>
     BezierWithHold = 4,
 }

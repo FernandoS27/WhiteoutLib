@@ -12,6 +12,40 @@
 extern "C" {
 #endif
 
+/* ── Owned handle lists ───────── */
+
+typedef struct whiteout_Vector3fList whiteout_Vector3fList;
+size_t whiteout_utils_Vector3fList_size(const whiteout_Vector3fList* self);
+/* Borrowed element; valid until the list is destroyed. */
+struct whiteout_Vector3f* whiteout_utils_Vector3fList_at(whiteout_Vector3fList* self, size_t index);
+/* All 3 scalars of every element, packed; valid until the list is destroyed. */
+const float* whiteout_utils_Vector3fList_data(const whiteout_Vector3fList* self);
+void whiteout_utils_Vector3fList_delete(whiteout_Vector3fList* self);
+typedef struct whiteout_Vector4fList whiteout_Vector4fList;
+size_t whiteout_utils_Vector4fList_size(const whiteout_Vector4fList* self);
+/* Borrowed element; valid until the list is destroyed. */
+struct whiteout_Vector4f* whiteout_utils_Vector4fList_at(whiteout_Vector4fList* self, size_t index);
+/* All 4 scalars of every element, packed; valid until the list is destroyed. */
+const float* whiteout_utils_Vector4fList_data(const whiteout_Vector4fList* self);
+void whiteout_utils_Vector4fList_delete(whiteout_Vector4fList* self);
+typedef struct whiteout_Vector2fList whiteout_Vector2fList;
+size_t whiteout_utils_Vector2fList_size(const whiteout_Vector2fList* self);
+/* Borrowed element; valid until the list is destroyed. */
+struct whiteout_Vector2f* whiteout_utils_Vector2fList_at(whiteout_Vector2fList* self, size_t index);
+/* All 2 scalars of every element, packed; valid until the list is destroyed. */
+const float* whiteout_utils_Vector2fList_data(const whiteout_Vector2fList* self);
+void whiteout_utils_Vector2fList_delete(whiteout_Vector2fList* self);
+typedef struct whiteout_U32x4List whiteout_U32x4List;
+size_t whiteout_utils_U32x4List_size(const whiteout_U32x4List* self);
+/* All 4 scalars of every element, packed; valid until the list is destroyed. */
+const uint32_t* whiteout_utils_U32x4List_data(const whiteout_U32x4List* self);
+void whiteout_utils_U32x4List_delete(whiteout_U32x4List* self);
+typedef struct whiteout_F32x4List whiteout_F32x4List;
+size_t whiteout_utils_F32x4List_size(const whiteout_F32x4List* self);
+/* All 4 scalars of every element, packed; valid until the list is destroyed. */
+const float* whiteout_utils_F32x4List_data(const whiteout_F32x4List* self);
+void whiteout_utils_F32x4List_delete(whiteout_F32x4List* self);
+
 /* ── Enums ─────────────────────────────────────────────────── */
 
 typedef enum {
@@ -60,6 +94,25 @@ uint64_t whiteout_utils_UtilsVertexBuffer_vertexSize(const whiteout_UtilsVertexB
 uint64_t whiteout_utils_UtilsVertexBuffer_UVsNum(const whiteout_UtilsVertexBuffer* self);
 /* Check if vertex color data is present */
 int32_t whiteout_utils_UtilsVertexBuffer_hasVertexColors(const whiteout_UtilsVertexBuffer* self);
+/* Extract vertex positions (Vector3f, 12 bytes at offset 0) */
+struct whiteout_Vector3fList* whiteout_utils_UtilsVertexBuffer_getPositions(const whiteout_UtilsVertexBuffer* self);
+/* Extract vertex normals (3 x i8 at offset 20, divided by 127.0) */
+struct whiteout_Vector3fList* whiteout_utils_UtilsVertexBuffer_getNormals(const whiteout_UtilsVertexBuffer* self);
+/* Extract tangent vectors (3 x i8 + sign byte at end of vertex) */
+struct whiteout_Vector4fList* whiteout_utils_UtilsVertexBuffer_getTangents(const whiteout_UtilsVertexBuffer* self);
+/* Extract UV coordinates for a layer, decoded by the attribute's encoding: float and normalized encodings give the coordinate itself, and a raw integer one is StarCraft II's i16 fixed point (divided by 2048.0), which is the buffer this reader was first written for. */
+struct whiteout_Vector2fList* whiteout_utils_UtilsVertexBuffer_getUVs(const whiteout_UtilsVertexBuffer* self, uint64_t which);
+/* Extract UV coordinates using region-level scale/offset (REGN v5+) @param which UV layer index (0-based) @param uvMultiply UV scale factor (default 16.0 in REGN v5+) @param uvOffset UV offset (default 0.0 in REGN v5+) @return Vector of UV coordinates: float_uv = i16_uv * uvMultiply + uvOffset */
+struct whiteout_Vector2fList* whiteout_utils_UtilsVertexBuffer_getUVs_which_uvMultiply_uvOffset(const whiteout_UtilsVertexBuffer* self, uint64_t which, float uvMultiply, float uvOffset);
+struct whiteout_Vector4fList* whiteout_utils_UtilsVertexBuffer_getColors(const whiteout_UtilsVertexBuffer* self);
+/* The @p which'th colour layer. Diablo III authors two — a tint and a baked occlusion mask — and reading only the first drops the second. */
+struct whiteout_Vector4fList* whiteout_utils_UtilsVertexBuffer_getColors_which(const whiteout_UtilsVertexBuffer* self, uint64_t which);
+/* The binormal layer, when the buffer declares one. Its own attribute rather than a sign bit on the tangent: D3 authors both vectors, and reconstructing one from the other assumes an orthonormal frame that content does not promise. */
+struct whiteout_Vector3fList* whiteout_utils_UtilsVertexBuffer_getBinormals(const whiteout_UtilsVertexBuffer* self);
+/* Extract bone indices (4 x u8 at offset 16, region-local) */
+struct whiteout_U32x4List* whiteout_utils_UtilsVertexBuffer_getBoneIndices(const whiteout_UtilsVertexBuffer* self);
+/* Extract bone weights (4 x u8 at offset 12, divide by 255.0) */
+struct whiteout_F32x4List* whiteout_utils_UtilsVertexBuffer_getBoneWeights(const whiteout_UtilsVertexBuffer* self);
 size_t whiteout_utils_UtilsVertexBuffer_get_data_count(const whiteout_UtilsVertexBuffer* self);
 void whiteout_utils_UtilsVertexBuffer_resize_data(whiteout_UtilsVertexBuffer* self, size_t count);
 const uint8_t* whiteout_utils_UtilsVertexBuffer_get_data_data(const whiteout_UtilsVertexBuffer* self);

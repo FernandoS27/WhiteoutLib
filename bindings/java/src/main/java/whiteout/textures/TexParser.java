@@ -48,12 +48,30 @@ public final class TexParser implements AutoCloseable {
         this.owned = true;
     }
 
+    private boolean closed;
+
+    /** The native object; {@link IllegalStateException} once closed. */
+    MemorySegment live() {
+        if (closed) throw new IllegalStateException(getClass().getSimpleName() + " is closed");
+        return handle;
+    }
+
     @Override
-    public void close() {
-        if (!owned) return;
+    public synchronized void close() {
+        if (!owned || closed) return;
+        closed = true;
         if (handle != null && !handle.equals(MemorySegment.NULL)) {
             NativeCommon.invokeNative(Native.whiteout_textures_TexParser_delete, handle);
         }
+    }
+
+    /**
+     * {@code Parser::parse}; throws
+     * {@link whiteout.common.WhiteoutException} when it fails.
+     */
+    public Texture parse(String filePath) {
+        var __result = parse__raw(filePath);
+        return __result.orElseThrow(() -> whiteout.common.WhiteoutException.failure(whiteout.common.WhiteoutException.Kind.PARSE, "TexParser.parse", null, getIssues()));
     }
 
     /**
@@ -62,15 +80,29 @@ public final class TexParser implements AutoCloseable {
      * @param filePath String input.
      * @return a fresh java.util.Optional<Texture> owning a native allocation.
      */
-    public java.util.Optional<Texture> parse(String filePath) {
+    private java.util.Optional<Texture> parse__raw(String filePath) {
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment filePath_seg = filePath == null
                 ? MemorySegment.NULL
                 : arena.allocateFrom(filePath, StandardCharsets.UTF_8);
-            MemorySegment __h = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_textures_TexParser_parse, handle, filePath_seg);
+            MemorySegment __h = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_textures_TexParser_parse, live(), filePath_seg);
             if (__h == null || __h.equals(MemorySegment.NULL)) return java.util.Optional.empty();
             return java.util.Optional.of(new Texture(__h, true));
         }
+    }
+
+    /** As {@link #parse}, with a {@link java.nio.file.Path}. */
+    public Texture parse(java.nio.file.Path filePath) {
+        return parse(filePath.toString());
+    }
+
+    /**
+     * {@code Parser::parse}; throws
+     * {@link whiteout.common.WhiteoutException} when it fails.
+     */
+    public Texture parse(byte[] buffer) {
+        var __result = parse__raw(buffer);
+        return __result.orElseThrow(() -> whiteout.common.WhiteoutException.failure(whiteout.common.WhiteoutException.Kind.PARSE, "TexParser.parse", null, getIssues()));
     }
 
     /**
@@ -79,14 +111,23 @@ public final class TexParser implements AutoCloseable {
      * @param buffer byte[] input.
      * @return a fresh java.util.Optional<Texture> owning a native allocation.
      */
-    public java.util.Optional<Texture> parse(byte[] buffer) {
+    private java.util.Optional<Texture> parse__raw(byte[] buffer) {
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment buffer_seg = arena.allocate(buffer.length * 1L);
             MemorySegment.copy(buffer, 0, buffer_seg, ValueLayout.JAVA_BYTE, 0, buffer.length);
-            MemorySegment __h = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_textures_TexParser_parse_buffer, handle, buffer_seg, (long) buffer.length);
+            MemorySegment __h = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_textures_TexParser_parse_buffer, live(), buffer_seg, (long) buffer.length);
             if (__h == null || __h.equals(MemorySegment.NULL)) return java.util.Optional.empty();
             return java.util.Optional.of(new Texture(__h, true));
         }
+    }
+
+    /**
+     * {@code Parser::parse}; throws
+     * {@link whiteout.common.WhiteoutException} when it fails.
+     */
+    public Texture parse(String texFilePath, String payloadFilePath) {
+        var __result = parse__raw(texFilePath, payloadFilePath);
+        return __result.orElseThrow(() -> whiteout.common.WhiteoutException.failure(whiteout.common.WhiteoutException.Kind.PARSE, "TexParser.parse", null, getIssues()));
     }
 
     /**
@@ -96,7 +137,7 @@ public final class TexParser implements AutoCloseable {
      * @param payloadFilePath String input.
      * @return a fresh java.util.Optional<Texture> owning a native allocation.
      */
-    public java.util.Optional<Texture> parse(String texFilePath, String payloadFilePath) {
+    private java.util.Optional<Texture> parse__raw(String texFilePath, String payloadFilePath) {
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment texFilePath_seg = texFilePath == null
                 ? MemorySegment.NULL
@@ -104,10 +145,24 @@ public final class TexParser implements AutoCloseable {
             MemorySegment payloadFilePath_seg = payloadFilePath == null
                 ? MemorySegment.NULL
                 : arena.allocateFrom(payloadFilePath, StandardCharsets.UTF_8);
-            MemorySegment __h = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_textures_TexParser_parse_texFilePath_payloadFilePath, handle, texFilePath_seg, payloadFilePath_seg);
+            MemorySegment __h = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_textures_TexParser_parse_texFilePath_payloadFilePath, live(), texFilePath_seg, payloadFilePath_seg);
             if (__h == null || __h.equals(MemorySegment.NULL)) return java.util.Optional.empty();
             return java.util.Optional.of(new Texture(__h, true));
         }
+    }
+
+    /** As {@link #parse}, with a {@link java.nio.file.Path}. */
+    public Texture parse(java.nio.file.Path texFilePath, java.nio.file.Path payloadFilePath) {
+        return parse(texFilePath.toString(), payloadFilePath.toString());
+    }
+
+    /**
+     * {@code Parser::parse}; throws
+     * {@link whiteout.common.WhiteoutException} when it fails.
+     */
+    public Texture parse(byte[] texData, byte[] payloadData) {
+        var __result = parse__raw(texData, payloadData);
+        return __result.orElseThrow(() -> whiteout.common.WhiteoutException.failure(whiteout.common.WhiteoutException.Kind.PARSE, "TexParser.parse", null, getIssues()));
     }
 
     /**
@@ -117,16 +172,25 @@ public final class TexParser implements AutoCloseable {
      * @param payloadData byte[] input.
      * @return a fresh java.util.Optional<Texture> owning a native allocation.
      */
-    public java.util.Optional<Texture> parse(byte[] texData, byte[] payloadData) {
+    private java.util.Optional<Texture> parse__raw(byte[] texData, byte[] payloadData) {
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment texData_seg = arena.allocate(texData.length * 1L);
             MemorySegment.copy(texData, 0, texData_seg, ValueLayout.JAVA_BYTE, 0, texData.length);
             MemorySegment payloadData_seg = arena.allocate(payloadData.length * 1L);
             MemorySegment.copy(payloadData, 0, payloadData_seg, ValueLayout.JAVA_BYTE, 0, payloadData.length);
-            MemorySegment __h = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_textures_TexParser_parse_texData_payloadData, handle, texData_seg, (long) texData.length, payloadData_seg, (long) payloadData.length);
+            MemorySegment __h = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_textures_TexParser_parse_texData_payloadData, live(), texData_seg, (long) texData.length, payloadData_seg, (long) payloadData.length);
             if (__h == null || __h.equals(MemorySegment.NULL)) return java.util.Optional.empty();
             return java.util.Optional.of(new Texture(__h, true));
         }
+    }
+
+    /**
+     * {@code Parser::parse}; throws
+     * {@link whiteout.common.WhiteoutException} when it fails.
+     */
+    public Texture parse(String texFilePath, String hiResPayloadFilePath, String lowResPayloadFilePath) {
+        var __result = parse__raw(texFilePath, hiResPayloadFilePath, lowResPayloadFilePath);
+        return __result.orElseThrow(() -> whiteout.common.WhiteoutException.failure(whiteout.common.WhiteoutException.Kind.PARSE, "TexParser.parse", null, getIssues()));
     }
 
     /**
@@ -137,7 +201,7 @@ public final class TexParser implements AutoCloseable {
      * @param lowResPayloadFilePath String input.
      * @return a fresh java.util.Optional<Texture> owning a native allocation.
      */
-    public java.util.Optional<Texture> parse(String texFilePath, String hiResPayloadFilePath, String lowResPayloadFilePath) {
+    private java.util.Optional<Texture> parse__raw(String texFilePath, String hiResPayloadFilePath, String lowResPayloadFilePath) {
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment texFilePath_seg = texFilePath == null
                 ? MemorySegment.NULL
@@ -148,20 +212,27 @@ public final class TexParser implements AutoCloseable {
             MemorySegment lowResPayloadFilePath_seg = lowResPayloadFilePath == null
                 ? MemorySegment.NULL
                 : arena.allocateFrom(lowResPayloadFilePath, StandardCharsets.UTF_8);
-            MemorySegment __h = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_textures_TexParser_parse_texFilePath_hiResPayloadFilePath_lowResPayloadFilePath, handle, texFilePath_seg, hiResPayloadFilePath_seg, lowResPayloadFilePath_seg);
+            MemorySegment __h = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_textures_TexParser_parse_texFilePath_hiResPayloadFilePath_lowResPayloadFilePath, live(), texFilePath_seg, hiResPayloadFilePath_seg, lowResPayloadFilePath_seg);
             if (__h == null || __h.equals(MemorySegment.NULL)) return java.util.Optional.empty();
             return java.util.Optional.of(new Texture(__h, true));
         }
     }
 
-    /**
-     * @return true if the last parse produced any issues.
-     */
-    public boolean hasIssues() {
-        return ((int) NativeCommon.invokeNative(Native.whiteout_textures_TexParser_hasIssues, handle)) != 0;
+    /** As {@link #parse}, with a {@link java.nio.file.Path}. */
+    public Texture parse(java.nio.file.Path texFilePath, java.nio.file.Path hiResPayloadFilePath, java.nio.file.Path lowResPayloadFilePath) {
+        return parse(texFilePath.toString(), hiResPayloadFilePath.toString(), lowResPayloadFilePath.toString());
     }
 
     /**
+     * 
+     * @return true if the last parse produced any issues.
+     */
+    public boolean hasIssues() {
+        return ((int) NativeCommon.invokeNative(Native.whiteout_textures_TexParser_hasIssues, live())) != 0;
+    }
+
+    /**
+     * 
      * @return accumulated issues from the last parse call.
      * @return the strings, materialised in one native call.
      */

@@ -61,7 +61,7 @@ public:
     Writer& operator=(const Writer&) = delete;
 
     /// Serialize the texture to a PNG file on disk.
-    void write(const std::string& filePath, const Texture& texture) override;
+    bool write(const std::string& filePath, const Texture& texture) override;
 
     /// Serialize the texture to a PNG byte buffer.
     std::vector<u8> write(const Texture& texture) override;

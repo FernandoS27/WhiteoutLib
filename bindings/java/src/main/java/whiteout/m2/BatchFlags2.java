@@ -5,14 +5,75 @@ package whiteout.m2;
 /**
  * Bits of the batch's `flags2` word (see Batch::flags2).
  */
-public enum BatchFlags2 {
+public final class BatchFlags2 {
     /** Drawn as a deferred box decal projected onto the scene, not as geometry. */
-    Decal(2);
+    public static final BatchFlags2 Decal = new BatchFlags2(2);
 
+    private static final BatchFlags2[] NAMED = { Decal };
+    private static final String[] NAMES = { "Decal" };
+
+    /** The value as C++ stores it. A word of flags keeps any value. */
     public final int value;
-    BatchFlags2(int v) { this.value = v; }
+
+    private BatchFlags2(int v) { this.value = v; }
+
+    /** The named constant for {@code v}, or a value of its own when no constant names it. */
     public static BatchFlags2 fromInt(int v) {
-        for (var e : values()) if (e.value == v) return e;
-        throw new IllegalArgumentException("unknown BatchFlags2: " + v);
+        for (BatchFlags2 c : NAMED) if (c.value == v) return c;
+        return new BatchFlags2(v);
+    }
+
+    /** The named constants. */
+    public static java.util.List<BatchFlags2> values() { return java.util.List.of(NAMED); }
+
+    /** The constant's name, or null for a value no constant names. */
+    public String name() {
+        for (int i = 0; i < NAMED.length; ++i) if (NAMED[i].value == value) return NAMES[i];
+        return null;
+    }
+
+    /** Every flag of both. */
+    public BatchFlags2 or(BatchFlags2 other) { return fromInt(value | other.value); }
+    /** The flags both have. */
+    public BatchFlags2 and(BatchFlags2 other) { return fromInt(value & other.value); }
+    /** These flags without the ones of {@code other}. */
+    public BatchFlags2 andNot(BatchFlags2 other) { return fromInt(value & ~other.value); }
+    /** Whether every flag of {@code other} is set. */
+    public boolean contains(BatchFlags2 other) { return (value & other.value) == other.value; }
+    /** Whether no flag is set. */
+    public boolean isEmpty() { return value == 0; }
+
+    /** The flags of {@code flags} together. */
+    public static BatchFlags2 of(BatchFlags2... flags) {
+        int v = 0;
+        for (BatchFlags2 f : flags) v |= f.value;
+        return fromInt(v);
+    }
+
+    /** The named single-bit flags that are set. A bit no constant names stays in
+     *  {@link #value} but is not listed. */
+    public java.util.Set<BatchFlags2> bits() {
+        java.util.Set<BatchFlags2> out = new java.util.LinkedHashSet<>();
+        for (BatchFlags2 c : NAMED) {
+            if (c.value != 0 && (c.value & (c.value - 1)) == 0 && (value & c.value) == c.value) out.add(c);
+        }
+        return java.util.Collections.unmodifiableSet(out);
+    }
+
+    @Override
+    public boolean equals(Object o) { return o instanceof BatchFlags2 other && other.value == value; }
+
+    @Override
+    public int hashCode() { return Integer.hashCode(value); }
+
+    @Override
+    public String toString() {
+        String n = name();
+        if (n != null) return n;
+        StringBuilder sb = new StringBuilder();
+        int rest = value;
+        for (BatchFlags2 c : bits()) { if (sb.length() > 0) sb.append('|'); sb.append(c.name()); rest &= ~c.value; }
+        if (rest != 0) { if (sb.length() > 0) sb.append('|'); sb.append("0x").append(Integer.toHexString(rest)); }
+        return sb.toString();
     }
 }

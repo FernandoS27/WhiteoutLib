@@ -26,14 +26,37 @@ public sealed class Parser : WhiteoutHandle
     }
 
 
-    public Model Parse(Whiteout.Host.VirtualPathFileSystem fs, string filePath)
+    /// <summary>
+    /// Whether the last parse produced no usable model: the data could not be read or is not an `.m2`. Issues alone are warnings; this is the failure.
+    /// </summary>
+    public bool LastParseFailed
     {
-        var __h = NativeMethods.whiteout_m2_M2Parser_parse(DangerousGet(), fs.DangerousGet(), filePath);
-        return new Model(__h);
+        get => NativeMethods.whiteout_m2_M2Parser_lastParseFailed(DangerousGet()) != 0;
     }
 
 
-    /// <summary>Leave the keys of sequences stored in `.anim` siblings unread until m2::loadSequence() asks for them. Off by default.</summary>
+    /// <exception cref="global::Whiteout.WhiteoutException">When the call fails.</exception>
+    public Model Parse(Whiteout.Host.VirtualPathFileSystem fs, string filePath)
+    {
+        var __result = Parse__Raw(fs, filePath);
+        if (LastParseFailed) throw global::Whiteout.WhiteoutException.Failure("parse", "Parser.Parse", null, Issues);
+        return __result;
+    }
+
+    private Model Parse__Raw(Whiteout.Host.VirtualPathFileSystem fs, string filePath)
+    {
+        return global::Whiteout.M2.Model.FromOwned(NativeMethods.whiteout_m2_M2Parser_parse(DangerousGet(), fs.DangerousGet(), filePath))
+            ?? throw new InvalidOperationException("Parse returned nothing");
+    }
+
+
+    /// <summary>
+    /// Leave the keys of sequences stored in `.anim` siblings unread until m2::loadSequence() asks for them. Off by default.
+    ///
+    /// This is what the client does — nothing reads a `.anim` until something plays that sequence — and on a character model with a hundred of them it is the difference between a load that reads one file and one that reads a hundred. See sequence_loader.h.
+    ///
+    /// The <c>fs</c> passed to parse() has to outlive the returned Model, because the deferred reads go back through it.
+    /// </summary>
     public void SetLazyAnimations(bool enable)
     {
         NativeMethods.whiteout_m2_M2Parser_setLazyAnimations(DangerousGet(), enable ? 1 : 0);

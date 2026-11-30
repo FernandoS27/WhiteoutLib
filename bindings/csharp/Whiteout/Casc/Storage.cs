@@ -8,9 +8,20 @@ using Whiteout.Casc.Internal;
 
 namespace Whiteout.Casc;
 
-/// <summary>Unified read-only CASC storage (local disk or CDN)</summary>
+/// <summary>
+/// Unified read-only CASC storage (local disk or CDN)
+///
+/// Storage is the primary entry point for reading CASC archives. Use `open()` for local disk, `openOnline()` for CDN-backed access. The same public read API works identically regardless of backing store.
+///
+/// All public methods are thread-safe: read operations acquire a shared lock.
+///
+/// Uses the PImpl (Pointer to Implementation) idiom to hide internals.
+/// </summary>
+/// <remarks>See StorageWritable for write + persist operations.</remarks>
 public sealed class Storage : WhiteoutHandle
 {
+    internal readonly System.Collections.Generic.List<object> Retained = new();
+
     internal Storage(IntPtr handle, bool owned = true) : base(handle, owned) { }
 
     protected override bool ReleaseHandle()
@@ -19,133 +30,223 @@ public sealed class Storage : WhiteoutHandle
         return true;
     }
 
-    /// <summary>@return True if this storage reads from local disk.</summary>
+    /// <summary>
+    /// </summary>
     public bool IsLocal
     {
         get => NativeMethods.whiteout_casc_CascStorage_isLocal(DangerousGet()) != 0;
     }
 
 
-    /// <summary>@return True if this storage reads from CDN.</summary>
+    /// <summary>
+    /// </summary>
     public bool IsOnline
     {
         get => NativeMethods.whiteout_casc_CascStorage_isOnline(DangerousGet()) != 0;
     }
 
 
-    /// <summary>@return True if this storage has a write overlay (StorageWritable).</summary>
+    /// <summary>
+    /// </summary>
     public bool IsWritable
     {
         get => NativeMethods.whiteout_casc_CascStorage_isWritable(DangerousGet()) != 0;
     }
 
 
-    /// <summary>@return The root manifest format, or RootFormat::Unknown.</summary>
+    /// <summary>
+    /// </summary>
     public RootFormat RootFormat
     {
         get => (RootFormat)NativeMethods.whiteout_casc_CascStorage_rootFormat(DangerousGet());
     }
 
 
-    /// <summary>How many entries enumerate() will visit.</summary>
+    /// <summary>
+    /// How many entries enumerate() will visit.
+    ///
+    /// The denominator a caller needs to report progress across a walk: on a StarCraft II install that is three quarters of a million entries, and without a total the only honest thing a UI can draw is a marquee.
+    ///
+    /// Cheap — the root manifest already knows — but it forces the deferred load on a LoadOnDemand storage, exactly as enumerate() would.
+    /// </summary>
     public ulong EntryCount
     {
         get => NativeMethods.whiteout_casc_CascStorage_entryCount(DangerousGet());
     }
 
 
-    /// <summary>Open an existing local CASC storage. @param path Path to the game's top-level directory (containing .build.info) or its Data subdirectory. @param pool Optional WorkerPool for parallel I/O (non-owning). @return A valid Storage, or std::nullopt on failure.</summary>
-    public static Storage? Open(string path, Whiteout.Host.WorkerPool pool)
+    /// <summary>
+    /// Open an existing local CASC storage.
+    /// </summary>
+    /// <param name="path">Path to the game's top-level directory (containing .build.info) or its Data subdirectory.</param>
+    /// <param name="pool">Optional WorkerPool for parallel I/O (non-owning).</param>
+    /// <returns>A valid Storage, or null on failure.</returns>
+    /// <exception cref="global::Whiteout.WhiteoutException">When the call fails.</exception>
+    public static Storage Open(string path, Whiteout.Host.WorkerPool? pool = null)
     {
-        var __h = NativeMethods.whiteout_casc_CascStorage_open(path, pool.DangerousGet());
-        return __h == IntPtr.Zero ? null : new Storage(__h);
+        var __result = Open__Raw(path, pool);
+        return __result ?? throw global::Whiteout.WhiteoutException.Failure("open", "Storage.Open", global::Whiteout.Common.NativeCommon.TakeReason(), null);
+    }
+
+    private static Storage? Open__Raw(string path, Whiteout.Host.WorkerPool? pool = null)
+    {
+        var __h = NativeMethods.whiteout_casc_CascStorage_open(path, pool?.DangerousGet() ?? IntPtr.Zero);
+        if (__h == IntPtr.Zero) return null;
+        var __r = new Storage(__h);
+        if (pool is not null) __r.Retained.Add(pool);
+        return __r;
     }
 
 
-    /// <summary>@overload Open with locale mask.</summary>
-    public static Storage? OpenPathLocaleMaskPool(string path, uint localeMask, Whiteout.Host.WorkerPool pool)
+    /// <summary>
+    /// </summary>
+    /// <exception cref="global::Whiteout.WhiteoutException">When the call fails.</exception>
+    public static Storage Open(string path, uint localeMask, Whiteout.Host.WorkerPool? pool = null)
     {
-        var __h = NativeMethods.whiteout_casc_CascStorage_open_path_localeMask_pool(path, localeMask, pool.DangerousGet());
-        return __h == IntPtr.Zero ? null : new Storage(__h);
+        var __result = Open__Raw(path, localeMask, pool);
+        return __result ?? throw global::Whiteout.WhiteoutException.Failure("open", "Storage.Open", null, null);
+    }
+
+    private static Storage? Open__Raw(string path, uint localeMask, Whiteout.Host.WorkerPool? pool = null)
+    {
+        var __h = NativeMethods.whiteout_casc_CascStorage_open_path_localeMask_pool(path, localeMask, pool?.DangerousGet() ?? IntPtr.Zero);
+        if (__h == IntPtr.Zero) return null;
+        var __r = new Storage(__h);
+        if (pool is not null) __r.Retained.Add(pool);
+        return __r;
     }
 
 
-    /// <summary>@overload Open a specific product from a multi-product `.build.info`. @param product Product code selecting the build, e.g. "w3" (Warcraft III retail) vs "w3t" (its PTR). Matched case-insensitively against the active builds; empty selects the first active build. See OpenOptions::product. Open fails if the product has no active build.</summary>
-    public static Storage? OpenPathProductPool(string path, string product, Whiteout.Host.WorkerPool pool)
+    /// <summary>
+    /// </summary>
+    /// <param name="product">Product code selecting the build, e.g. "w3" (Warcraft III retail) vs "w3t" (its PTR). Matched case-insensitively against the active builds; empty selects the first active build. See OpenOptions::product. Open fails if the product has no active build.</param>
+    /// <exception cref="global::Whiteout.WhiteoutException">When the call fails.</exception>
+    public static Storage Open(string path, string product, Whiteout.Host.WorkerPool? pool = null)
     {
-        var __h = NativeMethods.whiteout_casc_CascStorage_open_path_product_pool(path, product, pool.DangerousGet());
-        return __h == IntPtr.Zero ? null : new Storage(__h);
+        var __result = Open__Raw(path, product, pool);
+        return __result ?? throw global::Whiteout.WhiteoutException.Failure("open", "Storage.Open", null, null);
+    }
+
+    private static Storage? Open__Raw(string path, string product, Whiteout.Host.WorkerPool? pool = null)
+    {
+        var __h = NativeMethods.whiteout_casc_CascStorage_open_path_product_pool(path, product, pool?.DangerousGet() ?? IntPtr.Zero);
+        if (__h == IntPtr.Zero) return null;
+        var __r = new Storage(__h);
+        if (pool is not null) __r.Retained.Add(pool);
+        return __r;
     }
 
 
-    /// <summary>Release all resources and invalidate the storage.</summary>
+    /// <summary>
+    /// Release all resources and invalidate the storage.
+    /// </summary>
     public new void Close()
     {
         NativeMethods.whiteout_casc_CascStorage_close(DangerousGet());
     }
 
 
-    /// <summary>@return File contents, or std::nullopt if the path is not found.</summary>
+    /// <summary>
+    /// </summary>
+    /// <returns>File contents, or null if the path is not found.</returns>
     public byte[]? ReadFile(string cascPath)
     {
         var __b = NativeMethods.whiteout_casc_CascStorage_readFile(DangerousGet(), cascPath);
-        return __b.IsEmpty ? null : __b.ToManagedArray();
+        return __b.IsMissing ? null : __b.ToManagedArray();
+    }
+
+    /// <summary>The file, or false when it is missing.</summary>
+    public bool TryReadFile(string cascPath, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out byte[]? data)
+    {
+        data = ReadFile(cascPath);
+        return data is not null;
     }
 
 
-    /// <summary>@overload Read a file by path with locale and open flags.</summary>
-    public byte[]? ReadFileCascPathLocaleFlagsOpenFlags(string cascPath, uint localeFlags, uint openFlags)
+    /// <summary>
+    /// </summary>
+    public byte[]? ReadFile(string cascPath, uint localeFlags, uint openFlags = 0)
     {
         var __b = NativeMethods.whiteout_casc_CascStorage_readFile_cascPath_localeFlags_openFlags(DangerousGet(), cascPath, localeFlags, openFlags);
-        return __b.IsEmpty ? null : __b.ToManagedArray();
+        return __b.IsMissing ? null : __b.ToManagedArray();
+    }
+
+    /// <summary>The file, or false when it is missing.</summary>
+    public bool TryReadFile(string cascPath, uint localeFlags, uint openFlags, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out byte[]? data)
+    {
+        data = ReadFile(cascPath, localeFlags, openFlags);
+        return data is not null;
     }
 
 
-    /// <summary>@overload Read a file by WoW-style FileDataId.</summary>
-    public byte[]? ReadFileFileIdHint(int fileId, FileIdHint hint)
+    /// <summary>
+    /// </summary>
+    public byte[]? ReadFile(int fileId, FileIdHint hint = FileIdHint.None)
     {
         var __b = NativeMethods.whiteout_casc_CascStorage_readFile_fileId_hint(DangerousGet(), fileId, (int)hint);
-        return __b.IsEmpty ? null : __b.ToManagedArray();
+        return __b.IsMissing ? null : __b.ToManagedArray();
+    }
+
+    /// <summary>The file, or false when it is missing.</summary>
+    public bool TryReadFile(int fileId, FileIdHint hint, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out byte[]? data)
+    {
+        data = ReadFile(fileId, hint);
+        return data is not null;
     }
 
 
-    /// <summary>@overload Read a file by FileDataId with locale and open flags.</summary>
-    public byte[]? ReadFileFileIdLocaleFlagsOpenFlagsHint(int fileId, uint localeFlags, uint openFlags, FileIdHint hint)
+    /// <summary>
+    /// </summary>
+    public byte[]? ReadFile(int fileId, uint localeFlags, uint openFlags = 0, FileIdHint hint = FileIdHint.None)
     {
         var __b = NativeMethods.whiteout_casc_CascStorage_readFile_fileId_localeFlags_openFlags_hint(DangerousGet(), fileId, localeFlags, openFlags, (int)hint);
-        return __b.IsEmpty ? null : __b.ToManagedArray();
+        return __b.IsMissing ? null : __b.ToManagedArray();
+    }
+
+    /// <summary>The file, or false when it is missing.</summary>
+    public bool TryReadFile(int fileId, uint localeFlags, uint openFlags, FileIdHint hint, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out byte[]? data)
+    {
+        data = ReadFile(fileId, localeFlags, openFlags, hint);
+        return data is not null;
     }
 
 
-    /// <summary>@return True if the path resolves to a known file.</summary>
+    /// <summary>
+    /// </summary>
+    /// <returns>True if the path resolves to a known file.</returns>
     public bool FileExists(string cascPath)
     {
         return NativeMethods.whiteout_casc_CascStorage_fileExists(DangerousGet(), cascPath) != 0;
     }
 
 
-    /// <summary>@overload Check existence by FileDataId.</summary>
-    public bool FileExistsFileIdHint(int fileId, FileIdHint hint)
+    /// <summary>
+    /// </summary>
+    public bool FileExists(int fileId, FileIdHint hint = FileIdHint.None)
     {
         return NativeMethods.whiteout_casc_CascStorage_fileExists_fileId_hint(DangerousGet(), fileId, (int)hint) != 0;
     }
 
 
-    /// <summary>@return Uncompressed file size, or std::nullopt if not found.</summary>
+    /// <summary>
+    /// </summary>
+    /// <returns>Uncompressed file size, or null if not found.</returns>
     public ulong? FileSize(string cascPath)
     {
         return NativeMethods.whiteout_casc_CascStorage_fileSize(DangerousGet(), cascPath, out var __v) != 0 ? __v : null;
     }
 
 
-    /// <summary>@overload</summary>
-    public ulong? FileSizeFileIdHint(int fileId, FileIdHint hint)
+    /// <summary>
+    /// </summary>
+    public ulong? FileSize(int fileId, FileIdHint hint = FileIdHint.None)
     {
         return NativeMethods.whiteout_casc_CascStorage_fileSize_fileId_hint(DangerousGet(), fileId, (int)hint, out var __v) != 0 ? __v : null;
     }
 
 
-    /// <summary>@return All known file paths.</summary>
+    /// <summary>
+    /// </summary>
     public IReadOnlyList<string> ListFiles
     {
         get
@@ -169,7 +270,8 @@ public sealed class Storage : WhiteoutHandle
     }
 
 
-    /// <summary>@return All entries with metadata.</summary>
+    /// <summary>
+    /// </summary>
     public IReadOnlyList<FindEntry> ListEntries()
     {
         IntPtr __snap = NativeMethods.whiteout_casc_CascStorage_listEntries_snapshot(DangerousGet());
@@ -194,49 +296,101 @@ public sealed class Storage : WhiteoutHandle
         }
     }
 
-    /// <summary>@return Total number of files in the root manifest.</summary>
+    /// <summary>
+    /// </summary>
+    /// <returns>Total number of files in the root manifest.</returns>
     public uint? TotalFileCount()
     {
         return NativeMethods.whiteout_casc_CascStorage_totalFileCount(DangerousGet(), out var __v) != 0 ? __v : null;
     }
 
 
-    /// <summary>Import encryption keys from a formatted string (one per line).</summary>
-    public bool ImportKeysFromString(string keyList)
+    /// <summary>
+    /// </summary>
+    /// <exception cref="global::Whiteout.WhiteoutException">When the call fails.</exception>
+    public void AddEncryptionKey(ulong keyName, string keyHex)
+    {
+        var __result = AddEncryptionKey__Raw(keyName, keyHex);
+        if (!__result) throw global::Whiteout.WhiteoutException.Failure("", "Storage.AddEncryptionKey", null, null);
+    }
+
+    private bool AddEncryptionKey__Raw(ulong keyName, string keyHex)
+    {
+        return NativeMethods.whiteout_casc_CascStorage_addEncryptionKey(DangerousGet(), keyName, keyHex) != 0;
+    }
+
+
+    /// <summary>
+    /// Import encryption keys from a formatted string (one per line).
+    /// </summary>
+    /// <exception cref="global::Whiteout.WhiteoutException">When the call fails.</exception>
+    public void ImportKeysFromString(string keyList)
+    {
+        var __result = ImportKeysFromString__Raw(keyList);
+        if (!__result) throw global::Whiteout.WhiteoutException.Failure("", "Storage.ImportKeysFromString", null, null);
+    }
+
+    private bool ImportKeysFromString__Raw(string keyList)
     {
         return NativeMethods.whiteout_casc_CascStorage_importKeysFromString(DangerousGet(), keyList) != 0;
     }
 
 
-    /// <summary>Import encryption keys from a file.</summary>
-    public bool ImportKeysFromFile(string keyFilePath)
+    /// <summary>
+    /// Import encryption keys from a file.
+    /// </summary>
+    /// <exception cref="global::Whiteout.WhiteoutException">When the call fails.</exception>
+    public void ImportKeysFromFile(string keyFilePath)
+    {
+        var __result = ImportKeysFromFile__Raw(keyFilePath);
+        if (!__result) throw global::Whiteout.WhiteoutException.Failure("", "Storage.ImportKeysFromFile", null, null);
+    }
+
+    private bool ImportKeysFromFile__Raw(string keyFilePath)
     {
         return NativeMethods.whiteout_casc_CascStorage_importKeysFromFile(DangerousGet(), keyFilePath) != 0;
     }
 
 
-    /// <summary>Substitute zeros for any frame whose encryption key is unavailable, instead of failing the read. Off by default.</summary>
+    /// <summary>
+    /// Substitute zeros for any frame whose encryption key is unavailable, instead of failing the read. Off by default.
+    ///
+    /// Unreleased content ships encrypted with keys that are not published, and a single such frame otherwise takes a whole file with it — a client database that is 99% readable is worth more than none of it. CascLib spells this CASC_OVERCOME_ENCRYPTED. Turn it on only where a partly blank file is more useful than no file.
+    /// </summary>
     public void SetZeroFillEncrypted(bool on)
     {
         NativeMethods.whiteout_casc_CascStorage_setZeroFillEncrypted(DangerousGet(), on ? 1 : 0);
     }
 
 
-    /// <summary>Clear the in-memory decoded-data cache (container cache).</summary>
+    /// <summary>
+    /// Clear the in-memory decoded-data cache (container cache).
+    /// </summary>
     public void FlushCache()
     {
         NativeMethods.whiteout_casc_CascStorage_flushCache(DangerousGet());
     }
 
 
-    /// <summary>Force every deferred load (encoding, root, VFS, index files, orphan bitvector) to resolve. Idempotent.</summary>
-    public bool Prefetch()
+    /// <summary>
+    /// Force every deferred load (encoding, root, VFS, index files, orphan bitvector) to resolve. Idempotent.
+    /// </summary>
+    /// <exception cref="global::Whiteout.WhiteoutException">When the call fails.</exception>
+    public void Prefetch()
+    {
+        var __result = Prefetch__Raw();
+        if (!__result) throw global::Whiteout.WhiteoutException.Failure("", "Storage.Prefetch", null, null);
+    }
+
+    private bool Prefetch__Raw()
     {
         return NativeMethods.whiteout_casc_CascStorage_prefetch(DangerousGet()) != 0;
     }
 
 
-    /// <summary>@return Last error code (thread-local).</summary>
+    /// <summary>
+    /// </summary>
+    /// <returns>Last error code (thread-local).</returns>
     public static uint LastError()
     {
         return NativeMethods.whiteout_casc_CascStorage_lastError();

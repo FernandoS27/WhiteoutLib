@@ -5,36 +5,64 @@ package whiteout.mdx;
 /**
  * Type of node in the hierarchy
  */
-public enum NodeType {
+public final class NodeType {
     /** Skeleton bone */
-    Bone(0),
+    public static final NodeType Bone = new NodeType(0);
     /** Light source */
-    Light(1),
+    public static final NodeType Light = new NodeType(1);
     /** Helper/attachment point */
-    Helper(2),
+    public static final NodeType Helper = new NodeType(2);
     /** Equipment attachment */
-    Attachment(3),
+    public static final NodeType Attachment = new NodeType(3);
     /** Particle emitter v1 */
-    ParticleEmitter(4),
+    public static final NodeType ParticleEmitter = new NodeType(4);
     /** Particle emitter v2 */
-    ParticleEmitter2(5),
+    public static final NodeType ParticleEmitter2 = new NodeType(5);
     /** Ribbon trail emitter */
-    RibbonEmitter(6),
+    public static final NodeType RibbonEmitter = new NodeType(6);
     /** Event trigger */
-    EventObject(7),
+    public static final NodeType EventObject = new NodeType(7);
     /** Camera */
-    Camera(8),
+    public static final NodeType Camera = new NodeType(8);
     /** Collision volume */
-    CollisionShape(9),
+    public static final NodeType CollisionShape = new NodeType(9);
     /** Face effect (Reforged) */
-    FaceEffect(10),
+    public static final NodeType FaceEffect = new NodeType(10);
     /** PopcornFX emitter (Reforged) */
-    CornEmitter(11);
+    public static final NodeType CornEmitter = new NodeType(11);
 
+    private static final NodeType[] NAMED = { Bone, Light, Helper, Attachment, ParticleEmitter, ParticleEmitter2, RibbonEmitter, EventObject, Camera, CollisionShape, FaceEffect, CornEmitter };
+    private static final String[] NAMES = { "Bone", "Light", "Helper", "Attachment", "ParticleEmitter", "ParticleEmitter2", "RibbonEmitter", "EventObject", "Camera", "CollisionShape", "FaceEffect", "CornEmitter" };
+
+    /** The value as C++ stores it. An open enum keeps any value. */
     public final int value;
-    NodeType(int v) { this.value = v; }
+
+    private NodeType(int v) { this.value = v; }
+
+    /** The named constant for {@code v}, or a value of its own when no constant names it. */
     public static NodeType fromInt(int v) {
-        for (var e : values()) if (e.value == v) return e;
-        throw new IllegalArgumentException("unknown NodeType: " + v);
+        for (NodeType c : NAMED) if (c.value == v) return c;
+        return new NodeType(v);
+    }
+
+    /** The named constants. */
+    public static java.util.List<NodeType> values() { return java.util.List.of(NAMED); }
+
+    /** The constant's name, or null for a value no constant names. */
+    public String name() {
+        for (int i = 0; i < NAMED.length; ++i) if (NAMED[i].value == value) return NAMES[i];
+        return null;
+    }
+
+    @Override
+    public boolean equals(Object o) { return o instanceof NodeType other && other.value == value; }
+
+    @Override
+    public int hashCode() { return Integer.hashCode(value); }
+
+    @Override
+    public String toString() {
+        String n = name();
+        return n != null ? n : "NodeType(" + value + ")";
     }
 }

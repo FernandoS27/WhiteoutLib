@@ -132,6 +132,10 @@ struct snorm {
         return static_cast<f32>(value) / max_value();
     }
 
+    constexpr f32 to_float() const {
+        return static_cast<f32>(*this);
+    }
+
     constexpr operator unorm<UInt>() const {
         return unorm<UInt>((static_cast<f32>(*this) + 1.0f) * 0.5f);
     }
@@ -222,6 +226,10 @@ struct unorm {
 
     constexpr operator f32() const {
         return static_cast<f32>(value) / max_value();
+    }
+
+    constexpr f32 to_float() const {
+        return static_cast<f32>(*this);
     }
 
     constexpr operator snorm<SInt>() const {

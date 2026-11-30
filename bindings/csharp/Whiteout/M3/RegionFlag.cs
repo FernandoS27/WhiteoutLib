@@ -4,16 +4,27 @@
 
 namespace Whiteout.M3;
 
-/// <summary>Region flags (REGN.flags, v4+)</summary>
+/// <summary>
+/// Region flags (REGN.flags, v4+)
+/// </summary>
+[System.Flags]
 public enum RegionFlag : int
 {
     None = 0,
-    /// <summary>Region is hidden</summary>
+    /// <summary>
+    /// Region is hidden
+    /// </summary>
     Hidden = 1,
-    /// <summary>Placeholder region</summary>
+    /// <summary>
+    /// Placeholder region
+    /// </summary>
     Placeholder = 2,
-    /// <summary>Cloth-simulated</summary>
+    /// <summary>
+    /// Cloth-simulated
+    /// </summary>
     ClothSimulated = 4,
-    /// <summary>Cloth-influenced</summary>
+    /// <summary>
+    /// Cloth-influenced
+    /// </summary>
     ClothInfluenced = 8,
 }

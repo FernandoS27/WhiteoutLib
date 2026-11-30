@@ -46,9 +46,9 @@ public final class NativeBinaryResolver {
     }
 
     private static boolean loadFromClasspath() {
-        String rid = detectRid();
+        String platform = detectPlatform();
         String libName = libraryFileName();
-        String resource = "/native/" + rid + "/" + libName;
+        String resource = "/META-INF/native/" + platform + "/" + libName;
         InputStream in = NativeBinaryResolver.class.getResourceAsStream(resource);
         if (in == null) return false;
         try (InputStream src = in) {
@@ -63,18 +63,19 @@ public final class NativeBinaryResolver {
         }
     }
 
-    private static String detectRid() {
+    /** `<os>-<arch>` as the natives jars name it: `nativeClassifier` in
+     *  build.gradle.kts and `whiteout.native.platform` in pom.xml. */
+    static String detectPlatform() {
         String os = System.getProperty("os.name", "").toLowerCase();
         String arch = System.getProperty("os.arch", "").toLowerCase();
-        // Normalise to the same rid scheme used by the C# NuGet's
-        // runtimes/ directory and AppVeyor's per-platform tags.
         String osTag;
-        if (os.contains("win"))      osTag = "win";
-        else if (os.contains("mac")) osTag = "osx";
-        else                         osTag = "linux";
+        if (os.contains("win"))                             osTag = "windows";
+        else if (os.contains("mac") || os.contains("darwin")) osTag = "macos";
+        else if (os.contains("linux"))                      osTag = "linux";
+        else                                                osTag = os.replaceAll("[^a-z0-9]+", "");
         String archTag;
-        if (arch.equals("amd64") || arch.equals("x86_64")) archTag = "x64";
-        else if (arch.equals("aarch64") || arch.equals("arm64")) archTag = "arm64";
+        if (arch.equals("amd64") || arch.equals("x86_64"))       archTag = "x86_64";
+        else if (arch.equals("aarch64") || arch.equals("arm64")) archTag = "aarch64";
         else                                                     archTag = arch;
         return osTag + "-" + archTag;
     }

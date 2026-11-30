@@ -49,15 +49,35 @@ public final class Writer implements AutoCloseable {
     }
 
     public static Writer createOptions(WriteOptions options) {
-        MemorySegment __raw = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_m2_M2Writer_new_options, options == null ? MemorySegment.NULL : options.handle);
+        MemorySegment __options_n = java.util.Objects.requireNonNull(options, "options").toNative();
+        MemorySegment __raw = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_m2_M2Writer_new_options, __options_n);
+        WriteOptions.freeNative(__options_n);
         if (__raw == null || __raw.equals(MemorySegment.NULL))
             throw new RuntimeException("Writer allocation failed");
         return new Writer(__raw, true);
     }
 
+    /** The same as {@link #createOptions}. */
+    public Writer(WriteOptions options) {
+        this(createOptions(options));
+    }
+
+    private Writer(Writer from) {
+        this(from.handle, true);
+    }
+
+    private boolean closed;
+
+    /** The native object; {@link IllegalStateException} once closed. */
+    MemorySegment live() {
+        if (closed) throw new IllegalStateException(getClass().getSimpleName() + " is closed");
+        return handle;
+    }
+
     @Override
-    public void close() {
-        if (!owned) return;
+    public synchronized void close() {
+        if (!owned || closed) return;
+        closed = true;
         if (handle != null && !handle.equals(MemorySegment.NULL)) {
             NativeCommon.invokeNative(Native.whiteout_m2_M2Writer_delete, handle);
         }
@@ -78,12 +98,19 @@ public final class Writer implements AutoCloseable {
             MemorySegment filePath_seg = filePath == null
                 ? MemorySegment.NULL
                 : arena.allocateFrom(filePath, StandardCharsets.UTF_8);
+            MemorySegment __model_n = java.util.Objects.requireNonNull(model, "model").toNative();
             try {
-                NativeCommon.invokeNative(Native.whiteout_m2_M2Writer_write, handle, __fs_seg, filePath_seg, model == null ? MemorySegment.NULL : model.handle);
+                NativeCommon.invokeNative(Native.whiteout_m2_M2Writer_write, live(), __fs_seg, filePath_seg, __model_n);
             } finally {
                 java.lang.ref.Reference.reachabilityFence(fs);
+                Model.freeNative(__model_n);
             }
         }
+    }
+
+    /** As {@link #write}, with a {@link java.nio.file.Path}. */
+    public void write(whiteout.interfaces.VirtualPathFileSystem fs, java.nio.file.Path filePath, Model model) {
+        write(fs, filePath.toString(), model);
     }
 
     /**
@@ -96,10 +123,12 @@ public final class Writer implements AutoCloseable {
         : whiteout.host.CascFileSystems.resolveNative(cascFs, cascFs);
         MemorySegment __cascFs_seg = __cascFs_h == 0L
         ? MemorySegment.NULL : MemorySegment.ofAddress(__cascFs_h);
+        MemorySegment __model_n = java.util.Objects.requireNonNull(model, "model").toNative();
         try {
-        NativeCommon.invokeNative(Native.whiteout_m2_M2Writer_write_cascFs_model, handle, __cascFs_seg, model == null ? MemorySegment.NULL : model.handle);
+        NativeCommon.invokeNative(Native.whiteout_m2_M2Writer_write_cascFs_model, live(), __cascFs_seg, __model_n);
         } finally {
         java.lang.ref.Reference.reachabilityFence(cascFs);
+        Model.freeNative(__model_n);
         }
     }
 
@@ -109,8 +138,12 @@ public final class Writer implements AutoCloseable {
      * @return a fresh SerializeResult owning a native allocation.
      */
     public SerializeResult write(Model model) {
-        MemorySegment __h = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_m2_M2Writer_write_model, handle, model == null ? MemorySegment.NULL : model.handle);
-        return new SerializeResult(__h, true);
+        MemorySegment __model_n = java.util.Objects.requireNonNull(model, "model").toNative();
+        try {
+        return SerializeResult.fromOwned((MemorySegment) NativeCommon.invokeNative(Native.whiteout_m2_M2Writer_write_model, live(), __model_n));
+        } finally {
+        Model.freeNative(__model_n);
+        }
     }
 
     /**
@@ -118,7 +151,7 @@ public final class Writer implements AutoCloseable {
      * @return boolean result.
      */
     public boolean hasIssues() {
-        return ((int) NativeCommon.invokeNative(Native.whiteout_m2_M2Writer_hasIssues, handle)) != 0;
+        return ((int) NativeCommon.invokeNative(Native.whiteout_m2_M2Writer_hasIssues, live())) != 0;
     }
 
     /**

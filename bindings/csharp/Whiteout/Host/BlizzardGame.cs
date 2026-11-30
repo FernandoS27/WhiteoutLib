@@ -4,7 +4,11 @@
 
 namespace Whiteout.Host;
 
-/// <summary>Known Blizzard game identifiers.</summary>
+/// <summary>
+/// Known Blizzard game identifiers.
+///
+/// The `Unknown` value is used for games discovered via generic heuristics (e.g. the Windows Uninstall registry scan) that don't match a known title. In that case, inspect the `name` field of the result for the display name.
+/// </summary>
 public enum BlizzardGame : int
 {
     Unknown = 0,

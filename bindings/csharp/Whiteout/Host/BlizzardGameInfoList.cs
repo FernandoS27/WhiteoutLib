@@ -8,7 +8,9 @@ using Whiteout.Host.Internal;
 
 namespace Whiteout.Host;
 
-/// <summary>Opaque handle around `std::vector&lt;BlizzardGameInfo&gt;` returned by `BlizzardGameFinder::findAll()`. Iterate via size() + at(index).</summary>
+/// <summary>
+/// Opaque handle around `std::vector&lt;BlizzardGameInfo&gt;` returned by `BlizzardGameFinder::findAll()`. Iterate via size() + at(index).
+/// </summary>
 public sealed class BlizzardGameInfoList : WhiteoutHandle
 {
     internal BlizzardGameInfoList(IntPtr handle, bool owned = true) : base(handle, owned) { }
@@ -19,18 +21,22 @@ public sealed class BlizzardGameInfoList : WhiteoutHandle
         return true;
     }
 
-    /// <summary>Number of game entries in the list.</summary>
+    /// <summary>
+    /// Number of game entries in the list.
+    /// </summary>
     public ulong Size
     {
         get => NativeMethods.whiteout_host_BlizzardGameInfoList_size(DangerousGet());
     }
 
 
-    /// <summary>Borrowed reference to entry at @p index. Valid until this list is destroyed.</summary>
+    /// <summary>
+    /// Borrowed reference to entry at <c>index</c>. Valid until this list is destroyed.
+    /// </summary>
     public BlizzardGameInfo At(ulong index)
     {
-        var __h = NativeMethods.whiteout_host_BlizzardGameInfoList_at(DangerousGet(), index);
-        return new BlizzardGameInfo(__h);
+        return global::Whiteout.Host.BlizzardGameInfo.FromRef(NativeMethods.whiteout_host_BlizzardGameInfoList_at(DangerousGet(), index))
+            ?? throw new InvalidOperationException("At returned nothing");
     }
 
 }

@@ -8,9 +8,17 @@ using Whiteout.Mpq.Internal;
 
 namespace Whiteout.Mpq;
 
-/// <summary>RAII wrapper for MPQ archive access</summary>
+/// <summary>
+/// RAII wrapper for MPQ archive access
+///
+/// Provides full CRUD operations on MPQ archives.  Modifications are held in a virtual overlay until save() is called, which writes a complete new archive atomically (write to temp file, then rename).
+///
+/// All public methods are thread-safe: read operations acquire a shared lock; write and persist operations acquire an exclusive lock.
+/// </summary>
 public sealed class Storage : WhiteoutHandle
 {
+    internal readonly System.Collections.Generic.List<object> Retained = new();
+
     internal Storage(IntPtr handle, bool owned = true) : base(handle, owned) { }
 
     protected override bool ReleaseHandle()
@@ -19,69 +27,124 @@ public sealed class Storage : WhiteoutHandle
         return true;
     }
 
-    /// <summary>Open an existing MPQ archive. Memory-maps the file and parses tables. A Warcraft III map (an HM3W block, or a .w3x or .w3m name) is read as the game reads one, so a protected map opens. @param path  Path to the .mpq file. @param pool  Optional WorkerPool for parallel compress/decompress (non-owning). @return A valid Storage, or std::nullopt on failure.</summary>
-    public static Storage? Open(string path, Whiteout.Host.WorkerPool pool)
+    /// <summary>
+    /// Open an existing MPQ archive. Memory-maps the file and parses tables. A Warcraft III map (an HM3W block, or a .w3x or .w3m name) is read as the game reads one, so a protected map opens.
+    /// </summary>
+    /// <param name="path">Path to the .mpq file.</param>
+    /// <param name="pool">Optional WorkerPool for parallel compress/decompress (non-owning).</param>
+    /// <returns>A valid Storage, or null on failure.</returns>
+    /// <exception cref="global::Whiteout.WhiteoutException">When the call fails.</exception>
+    public static Storage Open(string path, Whiteout.Host.WorkerPool? pool = null)
     {
-        var __h = NativeMethods.whiteout_mpq_MpqStorage_open(path, pool.DangerousGet());
-        return __h == IntPtr.Zero ? null : new Storage(__h);
+        var __result = Open__Raw(path, pool);
+        return __result ?? throw global::Whiteout.WhiteoutException.Failure("open", "Storage.Open", global::Whiteout.Common.NativeCommon.TakeReason(), null);
+    }
+
+    private static Storage? Open__Raw(string path, Whiteout.Host.WorkerPool? pool = null)
+    {
+        var __h = NativeMethods.whiteout_mpq_MpqStorage_open(path, pool?.DangerousGet() ?? IntPtr.Zero);
+        if (__h == IntPtr.Zero) return null;
+        var __r = new Storage(__h);
+        if (pool is not null) __r.Retained.Add(pool);
+        return __r;
     }
 
 
-    /// <summary>Create a new empty archive in memory. No file on disk until save(path).</summary>
-    public static Storage Create(CreateOptions opts, Whiteout.Host.WorkerPool pool)
+    /// <summary>
+    /// Create a new empty archive in memory. No file on disk until save(path).
+    /// </summary>
+    public static Storage Create(CreateOptions? opts = null, Whiteout.Host.WorkerPool? pool = null)
     {
-        var __h = NativeMethods.whiteout_mpq_MpqStorage_create(opts.DangerousGet(), pool.DangerousGet());
-        return new Storage(__h);
+        var __opts = (opts ?? new CreateOptions()).ToNative();
+        try
+        {
+            var __h = NativeMethods.whiteout_mpq_MpqStorage_create(__opts, pool?.DangerousGet() ?? IntPtr.Zero);
+            var __r = new Storage(__h);
+            if (pool is not null) __r.Retained.Add(pool);
+            return __r;
+        }
+        finally
+        {
+            global::Whiteout.Mpq.CreateOptions.FreeNative(__opts);
+        }
     }
 
 
-    /// <summary>Release all resources. Same effect as letting the Storage go out of scope.</summary>
+    /// <summary>
+    /// Release all resources. Same effect as letting the Storage go out of scope.
+    /// </summary>
     public new void Close()
     {
         NativeMethods.whiteout_mpq_MpqStorage_close(DangerousGet());
     }
 
 
-    /// <summary>Read a file from the archive: its neutral-locale copy, as Storm and StormLib read a name (the last one, when a protected map lists the name twice). A name with '/' is looked for as Storm hashes it, slash kept, then with '\\'. A patch file reads as its patch data. Pending writes and deletes count as already saved. @return File contents, or std::nullopt if not found, deleted, or not decodable to its full size.</summary>
+    /// <summary>
+    /// Read a file from the archive: its neutral-locale copy, as Storm and StormLib read a name (the last one, when a protected map lists the name twice). A name with '/' is looked for as Storm hashes it, slash kept, then with '\\'. A patch file reads as its patch data. Pending writes and deletes count as already saved.
+    /// </summary>
+    /// <returns>File contents, or null if not found, deleted, or not decodable to its full size.</returns>
     public byte[]? ReadFile(string name)
     {
         var __b = NativeMethods.whiteout_mpq_MpqStorage_readFile(DangerousGet(), name);
-        return __b.IsEmpty ? null : __b.ToManagedArray();
+        return __b.IsMissing ? null : __b.ToManagedArray();
+    }
+
+    /// <summary>The file, or false when it is missing.</summary>
+    public bool TryReadFile(string name, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out byte[]? data)
+    {
+        data = ReadFile(name);
+        return data is not null;
     }
 
 
-    /// <summary>Read a file's copy in @p locale, else its neutral copy.</summary>
-    public byte[]? ReadFileNameLocale(string name, ushort locale)
+    /// <summary>
+    /// Read a file's copy in <c>locale</c>, else its neutral copy.
+    /// </summary>
+    public byte[]? ReadFile(string name, ushort locale)
     {
         var __b = NativeMethods.whiteout_mpq_MpqStorage_readFile_name_locale(DangerousGet(), name, locale);
-        return __b.IsEmpty ? null : __b.ToManagedArray();
+        return __b.IsMissing ? null : __b.ToManagedArray();
+    }
+
+    /// <summary>The file, or false when it is missing.</summary>
+    public bool TryReadFile(string name, ushort locale, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out byte[]? data)
+    {
+        data = ReadFile(name, locale);
+        return data is not null;
     }
 
 
-    /// <summary>Check if readFile(name) finds a file (including overlay).</summary>
+    /// <summary>
+    /// Check if readFile(name) finds a file (including overlay).
+    /// </summary>
     public bool FileExists(string name)
     {
         return NativeMethods.whiteout_mpq_MpqStorage_fileExists(DangerousGet(), name) != 0;
     }
 
 
-    /// <summary>Get information about the file readFile(name) reads.</summary>
+    /// <summary>
+    /// Get information about the file readFile(name) reads.
+    /// </summary>
     public FileInfo? FileInfo(string name)
     {
-        var __h = NativeMethods.whiteout_mpq_MpqStorage_fileInfo(DangerousGet(), name);
-        return __h == IntPtr.Zero ? null : new FileInfo(__h);
+        return global::Whiteout.Mpq.FileInfo.FromOwned(NativeMethods.whiteout_mpq_MpqStorage_fileInfo(DangerousGet(), name));
     }
 
 
-    /// <summary>Get summary information about the archive.</summary>
+    /// <summary>
+    /// Get summary information about the archive.
+    /// </summary>
     public ArchiveInfo ArchiveInfo()
     {
-        var __h = NativeMethods.whiteout_mpq_MpqStorage_archiveInfo(DangerousGet());
-        return new ArchiveInfo(__h);
+        return global::Whiteout.Mpq.ArchiveInfo.FromOwned(NativeMethods.whiteout_mpq_MpqStorage_archiveInfo(DangerousGet()))
+            ?? throw new InvalidOperationException("ArchiveInfo returned nothing");
     }
 
 
-    /// <summary>List the files (listfile) names that the archive holds, plus overlay additions, minus deletions. A file no (listfile) names is not listed.</summary>
+    /// <summary>
+    /// List the files (listfile) names that the archive holds, plus overlay additions, minus deletions. A file no (listfile) names is not listed.
+    /// </summary>
     public IReadOnlyList<string> ListFiles
     {
         get
@@ -105,35 +168,79 @@ public sealed class Storage : WhiteoutHandle
     }
 
 
-    /// <summary>Write or overwrite a file. Data is held in overlay until save(), which replaces every locale of the name with the ones written. @return true on success, false if the storage is not open or the data is over 4 GiB (an MPQ file size is 32-bit).</summary>
-    public bool WriteFile(string name, ReadOnlySpan<byte> data, WriteOptions opts)
+    /// <summary>
+    /// Write or overwrite a file. Data is held in overlay until save(), which replaces every locale of the name with the ones written.
+    /// </summary>
+    /// <returns>true on success, false if the storage is not open or the data is over 4 GiB (an MPQ file size is 32-bit).</returns>
+    /// <exception cref="global::Whiteout.WhiteoutException">When the call fails.</exception>
+    public void WriteFile(string name, ReadOnlySpan<byte> data, WriteOptions? opts = null)
     {
-        return NativeMethods.whiteout_mpq_MpqStorage_writeFile(DangerousGet(), name, data, (nuint)data.Length, opts.DangerousGet()) != 0;
+        var __result = WriteFile__Raw(name, data, opts);
+        if (!__result) throw global::Whiteout.WhiteoutException.Failure("write", "Storage.WriteFile", LastError(), null);
+    }
+
+    private bool WriteFile__Raw(string name, ReadOnlySpan<byte> data, WriteOptions? opts = null)
+    {
+        var __opts = (opts ?? new WriteOptions()).ToNative();
+        try
+        {
+            return NativeMethods.whiteout_mpq_MpqStorage_writeFile(DangerousGet(), name, data, (nuint)data.Length, __opts) != 0;
+        }
+        finally
+        {
+            global::Whiteout.Mpq.WriteOptions.FreeNative(__opts);
+        }
     }
 
 
-    /// <summary>Delete a file from the archive, every locale of it. @return true if the file was found (in source or overlay), false otherwise.</summary>
+    /// <summary>
+    /// Delete a file from the archive, every locale of it.
+    /// </summary>
+    /// <returns>true if the file was found (in source or overlay), false otherwise.</returns>
     public bool DeleteFile(string name)
     {
         return NativeMethods.whiteout_mpq_MpqStorage_deleteFile(DangerousGet(), name) != 0;
     }
 
 
-    /// <summary>Save the archive to its original path. @return false if this Storage was created via create() with no prior save(path).</summary>
-    public bool Save()
+    /// <summary>
+    /// Save the archive to its original path.
+    /// </summary>
+    /// <returns>false if this Storage was created via create() with no prior save(path).</returns>
+    /// <exception cref="global::Whiteout.WhiteoutException">When the call fails.</exception>
+    public void Save()
+    {
+        var __result = Save__Raw();
+        if (!__result) throw global::Whiteout.WhiteoutException.Failure("write", "Storage.Save", LastError(), null);
+    }
+
+    private bool Save__Raw()
     {
         return NativeMethods.whiteout_mpq_MpqStorage_save(DangerousGet()) != 0;
     }
 
 
-    /// <summary>Save the archive to a specific path. After saving, the new file becomes the source archive and the overlay is cleared.</summary>
-    public bool SavePath(string path)
+    /// <summary>
+    /// Save the archive to a specific path. After saving, the new file becomes the source archive and the overlay is cleared.
+    ///
+    /// The archive is written to an unused name beside <c>path</c>, then renamed over it, so a failed save leaves <c>path</c> as it was; it is streamed to that file, never held whole in memory. Bytes before the MPQ header (a Warcraft III map's HM3W block) are kept, as are files no (listfile) names, and a v4 archive keeps its HET/BET tables and MD5s. A copy no lookup can reach (a protected map's decoy) is dropped. When every file has a name, the hash table is built anew, at most three quarters full. A save that cannot keep every file refuses instead: see lastError().
+    /// </summary>
+    /// <exception cref="global::Whiteout.WhiteoutException">When the call fails.</exception>
+    public void Save(string path)
+    {
+        var __result = Save__Raw(path);
+        if (!__result) throw global::Whiteout.WhiteoutException.Failure("write", "Storage.Save", LastError(), null);
+    }
+
+    private bool Save__Raw(string path)
     {
         return NativeMethods.whiteout_mpq_MpqStorage_save_path(DangerousGet(), path) != 0;
     }
 
 
-    /// <summary>Why the last save() failed; empty after one that succeeded.</summary>
+    /// <summary>
+    /// Why the last save() failed; empty after one that succeeded.
+    /// </summary>
     public string LastError()
     {
         var __s = NativeMethods.whiteout_mpq_MpqStorage_lastError(DangerousGet());

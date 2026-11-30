@@ -46,6 +46,16 @@ find_package(Python3 COMPONENTS Interpreter)
 if(Python3_Interpreter_FOUND)
     add_test(NAME module_graph
              COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/module_graph.py check)
+
+    # The binding generator's tests (tools/codegen/tests): every backend's output
+    # for a fixture header, and every native declaration against the C headers.
+    execute_process(COMMAND ${Python3_EXECUTABLE} -c "import clang.cindex"
+                    RESULT_VARIABLE _whiteout_no_libclang OUTPUT_QUIET ERROR_QUIET)
+    if(_whiteout_no_libclang EQUAL 0)
+        add_test(NAME codegen_tests
+                 COMMAND ${Python3_EXECUTABLE} -m unittest discover -s tools/codegen/tests -t .
+                 WORKING_DIRECTORY ${PROJECT_SOURCE_DIR})
+    endif()
 endif()
 
 # =============================================================================
@@ -115,6 +125,7 @@ whiteout_add_test(m2_legacy_version_test m2_legacy_version_test.cpp)
 whiteout_add_test(m2_phys_test m2_phys_test.cpp)
 whiteout_add_test(m2_bone_test m2_bone_test.cpp)
 whiteout_add_test(m2_load_flags_test m2_load_flags_test.cpp)
+whiteout_add_test(failure_report_test failure_report_test.cpp)
 whiteout_add_test(wmo_parser_test wmo_parser_test.cpp)
 whiteout_add_test(wmo_runtime_test wmo_runtime_test.cpp)
 whiteout_add_test(wmo_cull_test wmo_cull_test.cpp)

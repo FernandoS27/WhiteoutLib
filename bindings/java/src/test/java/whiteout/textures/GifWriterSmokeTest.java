@@ -59,14 +59,14 @@ public class GifWriterSmokeTest {
         // Exercises the parser overload-disambiguation work — the
         // 4-arg `write(frames, opts)` overload now coexists with the
         // 2-arg `write(frames)` overload that used to shadow it.
+        GifSaveOptions opts = GifSaveOptions.defaults()
+            .withDelayCs((short) 20)     // 200 ms/frame
+            .withLoopCount((short) 3)
+            .withDither(true)
+            .withDitherStrength(0.5f);
         try (GifWriter writer = new GifWriter();
-             GifSaveOptions opts = new GifSaveOptions();
              Texture a = Texture.create2D(PixelFormat.RGBA8, 32, 32, 1);
              Texture b = Texture.create2D(PixelFormat.RGBA8, 32, 32, 1)) {
-            opts.setDelayCs((short) 20);     // 200 ms/frame
-            opts.setLoopCount((short) 3);
-            opts.setDither(true);
-            opts.setDitherStrength(0.5f);
             byte[] gif = writer.write(new Texture[]{a, b}, opts);
             require(gif != null && gif.length > 0,
                 "write(frames, opts) produces non-empty GIF bytes");
