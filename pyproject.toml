@@ -50,7 +50,9 @@ classifiers = [
     "Programming Language :: C++",
     "Topic :: Multimedia :: Graphics",
     "Topic :: Games/Entertainment",
-    "Operating System :: OS Independent",
+    "Operating System :: Microsoft :: Windows",
+    "Operating System :: POSIX :: Linux",
+    "Operating System :: MacOS",
     "Typing :: Typed",
 ]
 dependencies = [
@@ -80,6 +82,8 @@ cmake.args = [
     "-DWHITEOUT_INSTALL=OFF",
     # A newer compiler's warnings must not fail a source install.
     "-DWHITEOUT_WARNINGS_AS_ERRORS=OFF",
+    # Windows: no msvcp140.dll dependency (Python does not ship one).
+    "-DWHITEOUT_STATIC_MSVC_RUNTIME=ON",
 ]
 build.verbose = false
 logging.level = "INFO"

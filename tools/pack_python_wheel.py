@@ -283,7 +283,8 @@ def write_dist_info(
     readme_path = repo_root / readme_rel if isinstance(readme_rel, str) else None
     metadata_text = "\n".join(
         metadata_lines(project, readme_path, license_files)) + "\n"
-    (di / "METADATA").write_text(metadata_text, encoding="utf-8")
+    # newline="\n": on Windows, text mode would write CRLF into the metadata.
+    (di / "METADATA").write_text(metadata_text, encoding="utf-8", newline="\n")
 
     # WHEEL — PEP 427.
     (di / "WHEEL").write_text(
@@ -292,6 +293,7 @@ def write_dist_info(
         f"Root-Is-Purelib: false\n"
         f"Tag: {tag}\n",
         encoding="utf-8",
+        newline="\n",
     )
 
     return di

@@ -163,6 +163,8 @@ $cmakeArgs = @(
     "-DWHITEOUT_ENABLE_MPQ=ON",
     "-DWHITEOUT_ENABLE_CASC=ON",
     "-DWHITEOUT_WARNINGS_AS_ERRORS=ON",
+    # The shipped DLLs must not depend on the user's msvcp140.dll.
+    "-DWHITEOUT_STATIC_MSVC_RUNTIME=ON",
     # Defined, so pybind11 adds no /GL + /LTCG of its own: the LTCG of the
     # Python module alone took 20 of AppVeyor's 60 minutes.
     "-DCMAKE_INTERPROCEDURAL_OPTIMIZATION=OFF",

@@ -11,13 +11,16 @@
 #include <whiteout/models/mdx/types.h>
 #include <whiteout/models/mdx/writer.h>
 
+#include "whiteout/common/text.h"
 #include "whiteout/models/mdx/mdl_converter.h"
 #include "whiteout/models/mdx/mdl_writer.h"
 
 #include <cmath>
+#include <cstring>
 #include <fstream>
 #include <sstream>
 #include <string>
+#include <utility>
 
 using namespace whiteout;
 using namespace whiteout::mdx;
@@ -909,4 +912,49 @@ TEST_CASE("mdx_skin_bone_index_past_255_roundtrips", "[mdl_writer][mdx]") {
         REQUIRE(rt.geosets.size() == 1);
         CHECK(rt.geosets[0].skinData == geo.skinData);
     }
+}
+
+// macOS before 13.3 writes MDL floats through snprintf/strtof, its libc++ having
+// no floating-point std::to_chars; both must write the same text.
+TEST_CASE("mdl_float_text_without_to_chars", "[mdl_writer]") {
+    const auto viaPrintf = [](f32 value) {
+        std::string out;
+        text::AppendShortestF32Printf(out, value);
+        return out;
+    };
+    const auto shortest = [](f32 value) {
+        std::string out;
+        text::AppendShortestF32(out, value);
+        return out;
+    };
+    // Both notations, the ties between them, a whole number past 2^24 whose
+    // exact digits beat the shortest's padding zeros, and a power of two whose
+    // nearest eight digits miss while the next eight up read back.
+    const std::pair<f32, const char*> known[] = {
+        {50.0f, "50"},       {0.8f, "0.8"},      {1.5e-8f, "1.5e-08"}, {0.001f, "0.001"},
+        {1e-4f, "1e-04"},    {10000.0f, "10000"}, {1e5f, "1e+05"},     {-0.0f, "-0"},
+        {545259520.0f, "545259520"}, {std::ldexp(1.0f, -96), "1.2621775e-29"},
+    };
+    for (const auto& [value, expected] : known) {
+        CHECK(viaPrintf(value) == expected);
+        CHECK(shortest(value) == expected);
+    }
+
+    // A spread of bit patterns of both signs, subnormals included. The
+    // whole positive range was checked once (2026-11-30); this keeps it so.
+    std::size_t checked = 0;
+    for (u64 bits = 0; bits <= 0xFFFFFFFFull; bits += 32771) {
+        const u32 pattern = static_cast<u32>(bits);
+        f32 value;
+        std::memcpy(&value, &pattern, sizeof(value));
+        if (!std::isfinite(value)) {
+            continue;
+        }
+        const std::string printed = viaPrintf(value);
+        if (printed != shortest(value)) {
+            FAIL("bits " << pattern << ": " << printed << " vs " << shortest(value));
+        }
+        ++checked;
+    }
+    CHECK(checked > 100000);
 }

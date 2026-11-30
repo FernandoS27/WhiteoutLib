@@ -30,6 +30,11 @@ option(WHITEOUT_BUILD_JNI_BINDINGS
 # 2.35 (_dl_find_object).
 option(WHITEOUT_STATIC_STDCXX
     "Link libstdc++ statically into the shared binding libraries" OFF)
+# For distributed Windows binaries: Python ships no msvcp140.dll, and an older
+# one already in the process crashes code built against a newer STL. The UCRT is
+# part of Windows, so it stays shared (Microsoft's "hybrid CRT").
+option(WHITEOUT_STATIC_MSVC_RUNTIME
+    "Link the MSVC C++ runtime statically into every binary; the UCRT stays shared" OFF)
 option(WHITEOUT_ENABLE_CLANG_TIDY "Run clang-tidy on whiteout sources during build" OFF)
 option(WHITEOUT_USE_ZLIBNG
     "Use zlib-ng for the DEFLATE codec instead of the built-in implementation" OFF)
@@ -144,6 +149,12 @@ endif()
 
 if(MSVC)
     add_compile_options(/FS)
+endif()
+
+if(MSVC AND WHITEOUT_STATIC_MSVC_RUNTIME)
+    set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+    add_link_options("/NODEFAULTLIB:libucrt$<$<CONFIG:Debug>:d>.lib"
+                     "/DEFAULTLIB:ucrt$<$<CONFIG:Debug>:d>.lib")
 endif()
 
 # =============================================================================

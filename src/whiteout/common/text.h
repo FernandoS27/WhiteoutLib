@@ -90,5 +90,12 @@ void AppendF32(std::string& out, f32 value);
 /// Seventeen significant digits, for f64.
 void AppendF64(std::string& out, f64 value);
 
+/// The shortest decimal that reads back as the finite @p value, written as the
+/// shortest `std::to_chars` overload writes it: "50", "0.8", "1.5e-08".
+void AppendShortestF32(std::string& out, f32 value);
+/// The same through snprintf and strtof: what macOS before 13.3 runs, whose
+/// libc++ lacks the floating-point `std::to_chars`. Exposed for the tests.
+void AppendShortestF32Printf(std::string& out, f32 value);
+
 } // namespace text
 } // namespace whiteout

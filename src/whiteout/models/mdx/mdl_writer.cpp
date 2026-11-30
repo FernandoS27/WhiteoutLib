@@ -6,7 +6,8 @@
 #include <whiteout/models/mdx/structures.h>
 #include <whiteout/vector_types.h>
 
-#include <charconv>
+#include "../../common/text.h"
+
 #include <cmath>
 #include <cstring>
 #include <optional>
@@ -99,17 +100,16 @@ private:
         // Emit the shortest decimal string that round-trips back to the exact
         // same f32. A fixed "%.6f" silently truncates the mantissa, so an MDX
         // model serialized to MDL and re-parsed would no longer be byte-equal;
-        // std::to_chars guarantees lossless round-tripping. NaN/infinity (which
+        // the shortest form guarantees lossless round-tripping. NaN/infinity (which
         // do occur in shipped models) round-trip via the `nan`/`inf` literals
         // the MDL tokenizer now accepts.
         if (std::isnan(v))
             return "nan";
         if (std::isinf(v))
             return v < 0.0f ? "-inf" : "inf";
-        char buf[64];
-        auto res = std::to_chars(buf, buf + sizeof(buf), v);
-        std::string s(buf, res.ptr);
-        // to_chars yields "50", "0.8", "1.5e-08"; MDL convention keeps a
+        std::string s;
+        text::AppendShortestF32(s, v);
+        // That yields "50", "0.8", "1.5e-08"; MDL convention keeps a
         // decimal point on integral values ("50" -> "50.0").
         if (s.find('.') == std::string::npos && s.find('e') == std::string::npos &&
             s.find('E') == std::string::npos)
