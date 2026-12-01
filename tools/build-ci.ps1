@@ -4,7 +4,7 @@
 # Unified CI build — one cmake configure + one cmake build that produces:
 #
 #   build-ci/c-dist/whiteout_native.dll               Java FFM native
-#   build-ci/python-dist/whiteout.cp<ver>-<plat>.pyd  pybind11 module
+#   build-ci/python-dist/whiteout/_native.<abi>.pyd   pybind11 module
 #   build-ci/<lib + examples>                         C++ static lib + examples
 #
 # Counterpart to tools/build-ci.sh (Linux/macOS). Both use Ninja; this one

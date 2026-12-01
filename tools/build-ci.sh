@@ -5,7 +5,7 @@
 # Unified CI build — one cmake configure + one cmake build that produces:
 #
 #   build-ci/c-dist/libwhiteout_native.{so,dylib}      Java FFM native
-#   build-ci/python-dist/whiteout.cp<ver>-<plat>.so    pybind11 module
+#   build-ci/python-dist/whiteout/_native.<abi>.so     pybind11 module
 #   build-ci/<lib + examples>                          C++ static lib + examples
 #
 # Counterpart to tools/build-ci.ps1 (Windows). Identical configure flags;
@@ -202,7 +202,7 @@ case "$(uname -s)" in
     *)      native_lib_pat="libwhiteout_native.so"    ;;
 esac
 native_lib="$(find "${build_dir}/c-dist" -name "${native_lib_pat}" 2>/dev/null | head -n1 || true)"
-py_ext="$(find "${build_dir}/python-dist" -name 'whiteout*.so' 2>/dev/null | head -n1 || true)"
+py_ext="$(find "${build_dir}/python-dist" -name '_native*.so' 2>/dev/null | head -n1 || true)"
 
 echo "── build-ci summary ──"
 echo "build dir       : ${build_dir}"
