@@ -1241,7 +1241,8 @@ static_assert(sizeof(MndxCKeyEntry) == 24, "MndxCKeyEntry must be 24 bytes");
 // MndxRoot implementation
 // ============================================================================
 
-std::unique_ptr<MndxRoot> MndxRoot::parse(std::span<const u8> data, interfaces::WorkerPool* pool) {
+std::unique_ptr<MndxRoot> MndxRoot::parse(std::span<const u8> data,
+                                          interfaces::WorkerPool* pool) {
     ensureBitPosTable();
 
     if (data.size() < sizeof(MndxHeader))

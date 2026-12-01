@@ -396,7 +396,9 @@ if(WHITEOUT_ENABLE_CASC)
     whiteout_add_test(casc_d3_root_test casc_d3_root_test.cpp LINK whiteout_casc)
     whiteout_add_test(casc_tvfs_root_test casc_tvfs_root_test.cpp LINK whiteout_casc)
     # White-box: includes mndx_root.cpp for the internal MAR reader (src/ on the include path);
-    # the synthetic fixtures live in tests/data/mndx.
+    # the synthetic fixtures live in tests/data/mndx. The test defines every external symbol of
+    # that file itself, so the linker never pulls mndx_root.o out of the static whiteout_casc;
+    # this would need revisiting if whiteout_casc became shared, an OBJECT library or LTO-merged.
     whiteout_add_test(casc_mndx_fixture_test casc_mndx_fixture_test.cpp LINK whiteout_casc)
     whiteout_test_src(casc_mndx_fixture_test)
     if(TARGET casc_mndx_fixture_test)
