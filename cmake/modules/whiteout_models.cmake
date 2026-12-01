@@ -2,13 +2,23 @@
 # Copyright (c) 2026 Fernando Sahmkow
 #
 # whiteout_models: every raw model format (MDX/MDL, M2, WMO, M3, glTF, FBX, OBJ)
-# and the Diablo III model reader. WHITEOUT_ENABLE_MODELS.
+# and the Diablo III and Diablo II Resurrected model readers. WHITEOUT_ENABLE_MODELS.
 
 if(NOT WHITEOUT_ENABLE_MODELS)
     return()
 endif()
 
 set(_whiteout_models_sources
+    src/whiteout/models/d2r/animation.cpp
+    src/whiteout/models/d2r/bitknit.cpp
+    src/whiteout/models/d2r/curves.cpp
+    src/whiteout/models/d2r/granny_file.cpp
+    src/whiteout/models/d2r/granny_views.cpp
+    src/whiteout/models/d2r/parser.cpp
+    src/whiteout/models/d2r/state_machine_json.cpp
+    src/whiteout/models/d2r/unit_json.cpp
+    src/whiteout/models/d2r/variant_data.cpp
+
     src/whiteout/models/fbx/ascii.cpp
     src/whiteout/models/fbx/binary.cpp
     src/whiteout/models/fbx/eval.cpp
@@ -90,3 +100,15 @@ whiteout_add_module(whiteout_models
     SOURCES ${_whiteout_models_sources}
     PUBLIC_LINK whiteout_core
     DEFINE WHITEOUT_HAS_MODELS=1)
+
+# The D2R curves match D2R.exe bit for bit: a fused multiply-add would round once
+# where the game rounds twice.
+# Picked out of the list rather than named again, so the list stays the one place
+# a source is named (tools/module_graph.py counts every mention).
+if(CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU" AND NOT MSVC)
+    foreach(_source IN LISTS _whiteout_models_sources)
+        if(_source MATCHES "/d2r/curves\\.cpp$")
+            set_source_files_properties(${_source} PROPERTIES COMPILE_OPTIONS -ffp-contract=off)
+        endif()
+    endforeach()
+endif()

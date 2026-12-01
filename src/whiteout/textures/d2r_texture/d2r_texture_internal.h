@@ -42,6 +42,7 @@ static constexpr u32 D2R_MIP_ENTRY_SIZE = 8;
 // The D2R header carries no explicit BCn id; the `format` word both selects
 // the surface encoding and implies its colour space (see the spec).
 static constexpr u16 D2R_FMT_RGBA8 = 31;      ///< Uncompressed B8G8R8A8 (BGRA byte order).
+static constexpr u16 D2R_FMT_BC1_LINEAR = 57; ///< BC1 / DXT1, linear (the 294 hair flow maps).
 static constexpr u16 D2R_FMT_BC1 = 58;        ///< BC1 / DXT1, sRGB albedo.
 static constexpr u16 D2R_FMT_BC3_LINEAR = 61; ///< BC3 / DXT5, linear (normals, ORM, masks).
 static constexpr u16 D2R_FMT_BC3_SRGB = 62;   ///< BC3 / DXT5, sRGB albedo.
@@ -93,6 +94,8 @@ inline std::optional<FormatMapping> d2r_format_to_pixel_format(u16 code) {
     switch (code) {
     case D2R_FMT_RGBA8:
         return FormatMapping{PixelFormat::RGBA8, false, true};
+    case D2R_FMT_BC1_LINEAR:
+        return FormatMapping{PixelFormat::BC1, false, false};
     case D2R_FMT_BC1:
         return FormatMapping{PixelFormat::BC1, true, false};
     case D2R_FMT_BC3_LINEAR:
@@ -116,7 +119,7 @@ inline std::optional<u16> pixel_format_to_d2r_format(PixelFormat fmt, bool is_sr
     case PixelFormat::RGBA8:
         return D2R_FMT_RGBA8;
     case PixelFormat::BC1:
-        return D2R_FMT_BC1;
+        return D2R_FMT_BC1; // never 57: a linear BC1 is written as 58 unless SaveOptions names 57
     case PixelFormat::BC3:
         return is_srgb ? D2R_FMT_BC3_SRGB : D2R_FMT_BC3_LINEAR;
     case PixelFormat::BC4:

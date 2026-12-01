@@ -352,6 +352,20 @@ whiteout_add_test(d3_effect_test d3_effect_test.cpp LINK whiteout_models)
 # the packed layout::EffectGroup image to check the parsed values against the
 # bytes they came from.
 whiteout_test_src(d3_effect_test)
+# Diablo II Resurrected: the reader's [install] arms read the game through CASC
+# (d2r_install.h), and the goldens under data/d2r name CASC paths.
+function(whiteout_add_d2r_test TARGET)
+    whiteout_add_test(${TARGET} ${TARGET}.cpp LINK whiteout_models whiteout_casc)
+    whiteout_test_src(${TARGET})
+    if(TARGET ${TARGET})
+        target_compile_definitions(${TARGET} PRIVATE WHITEOUT_TEST_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+    endif()
+endfunction()
+whiteout_add_d2r_test(d2r_bitknit_test)
+whiteout_add_d2r_test(d2r_curve_test)
+whiteout_add_d2r_test(d2r_install_sweep_test)
+whiteout_add_d2r_test(d2r_model_test)
+whiteout_add_d2r_test(d2r_unit_test)
 whiteout_add_test(d4_sno_diag_test d4_sno_diag_test.cpp)
 whiteout_add_test(d4_binary_types_test d4_binary_types_test.cpp)
 whiteout_test_src(d4_binary_types_test)

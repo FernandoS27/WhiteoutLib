@@ -76,6 +76,25 @@ TEST_CASE("D2R texture sRGB selects BC3 code 62", "[d2r][texture]") {
     CHECK(parsed->isSrgb());
 }
 
+TEST_CASE("D2R texture code 57 reads as linear BC1", "[d2r][texture]") {
+    // The game's hair flow maps use 57; a plain BC1 export still writes 58.
+    auto tex = Texture::create2D(PixelFormat::BC1, 8, 8, 1);
+    d2r_texture::Writer writer;
+    d2r_texture::SaveOptions options;
+    options.formatCode = 57;
+    auto bytes = writer.write(tex, options);
+    REQUIRE_FALSE(bytes.empty());
+
+    d2r_texture::Parser parser;
+    d2r_texture::D2rTextureInfo info{};
+    auto parsed = parser.parse(std::span<const u8>{bytes}, &info);
+    REQUIRE(parsed.has_value());
+    CHECK(info.formatCode == 57);
+    CHECK(info.pixelFormat == PixelFormat::BC1);
+    CHECK_FALSE(parsed->isSrgb());
+    CHECK(writer.write(tex).at(4) == 58);
+}
+
 TEST_CASE("D2R texture rejects unsupported pixel format", "[d2r][texture]") {
     auto tex = Texture::create2D(PixelFormat::BC7, 8, 8, 1);
     d2r_texture::Writer writer;
