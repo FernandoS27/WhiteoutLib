@@ -1,0 +1,26 @@
+[
+ {
+  "name": "synthetic_t1",
+  "num_tries": 1,
+  "keys": 1500,
+  "mar_bytes": 78180,
+  "sha256": "5f79d9abd8b0d0c54dc69a47d26a2a06ef2d203bcfc749d421c638a84a36d823",
+  "marisa_trie": "1.4.2"
+ },
+ {
+  "name": "synthetic_t3",
+  "num_tries": 3,
+  "keys": 1500,
+  "mar_bytes": 70420,
+  "sha256": "98235aa88bc00ce0f15130be0fde2195992ee6cf8e8319947e03e3cdb560d2ff",
+  "marisa_trie": "1.4.2"
+ },
+ {
+  "name": "synthetic_t5",
+  "num_tries": 5,
+  "keys": 1500,
+  "mar_bytes": 53148,
+  "sha256": "93cd78e07d069845b5f78783289ced42e0d1857a6ba720c53f7007bbd19f270d",
+  "marisa_trie": "1.4.2"
+ }
+]

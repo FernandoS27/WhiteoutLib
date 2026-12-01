@@ -395,6 +395,14 @@ if(WHITEOUT_ENABLE_CASC)
     whiteout_add_test(casc_wow_root_test casc_wow_root_test.cpp LINK whiteout_casc)
     whiteout_add_test(casc_d3_root_test casc_d3_root_test.cpp LINK whiteout_casc)
     whiteout_add_test(casc_tvfs_root_test casc_tvfs_root_test.cpp LINK whiteout_casc)
+    # White-box: includes mndx_root.cpp for the internal MAR reader (src/ on the include path);
+    # the synthetic fixtures live in tests/data/mndx.
+    whiteout_add_test(casc_mndx_fixture_test casc_mndx_fixture_test.cpp LINK whiteout_casc)
+    whiteout_test_src(casc_mndx_fixture_test)
+    if(TARGET casc_mndx_fixture_test)
+        target_compile_definitions(casc_mndx_fixture_test PRIVATE
+            WHITEOUT_MNDX_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data/mndx")
+    endif()
     whiteout_add_test(wmo_casc_test wmo_casc_test.cpp LINK whiteout_models whiteout_casc)
     whiteout_add_test(casc_wow_tvfs_root_test casc_wow_tvfs_root_test.cpp LINK whiteout_casc)
     whiteout_add_test(casc_ow_root_test casc_ow_root_test.cpp LINK whiteout_casc)
