@@ -920,6 +920,121 @@ u64 Storage::entryCount() const {
 }
 
 // ============================================================================
+// MNDX root accessors
+// ============================================================================
+
+namespace {
+
+/// The MNDX root of a loaded storage, or nullptr. The caller holds the shared lock.
+const MndxRoot* mndxRootOf(const Storage::Impl& impl) {
+    if (!impl.root || impl.root->format() != RootFormat::Mndx)
+        return nullptr;
+    return static_cast<const MndxRoot*>(impl.root.get());
+}
+
+} // namespace
+
+MndxInfo Storage::mndxInfo() const {
+    MndxInfo out;
+    if (!m_impl || !m_impl->isValid || !m_impl->ensureLoaded())
+        return out;
+    std::shared_lock const lock(m_impl->mutex);
+    const MndxRoot* r = mndxRootOf(*m_impl);
+    if (!r)
+        return out;
+    const auto& h = r->headerInfo();
+    out.headerVersion = h.headerVersion;
+    out.formatVersion = h.formatVersion;
+    out.buildId = h.buildId;
+    out.buildId2 = h.buildId2;
+    out.packageCount = static_cast<u32>(r->packages().size());
+    out.recordCount = static_cast<u32>(r->recordCount());
+    return out;
+}
+
+std::vector<std::string> Storage::mndxPackages() const {
+    if (!m_impl || !m_impl->isValid || !m_impl->ensureLoaded())
+        return {};
+    std::shared_lock const lock(m_impl->mutex);
+    const MndxRoot* r = mndxRootOf(*m_impl);
+    return r ? r->packages() : std::vector<std::string>{};
+}
+
+std::vector<MndxRecord> Storage::mndxRecords() const {
+    std::vector<MndxRecord> out;
+    if (!m_impl || !m_impl->isValid || !m_impl->ensureLoaded())
+        return out;
+    std::shared_lock const lock(m_impl->mutex);
+    const MndxRoot* r = mndxRootOf(*m_impl);
+    if (!r)
+        return out;
+    out.reserve(r->recordCount());
+    for (size_t i = 0; i < r->recordCount(); ++i) {
+        const RootEntry& e = r->entryAt(i);
+        const MndxRecordInfo& info = r->recordInfo(i);
+        MndxRecord rec;
+        rec.cKey = e.cKey;
+        rec.path = e.path;
+        rec.packageIndex = info.packageIndex;
+        rec.nameOffset = info.relPathOffset;
+        rec.size = info.contentSize;
+        rec.tier = info.tier;
+        rec.group = info.groupIndex;
+        out.push_back(std::move(rec));
+    }
+    return out;
+}
+
+std::vector<std::string> Storage::mndxOriginalNames() const {
+    std::vector<std::string> out;
+    if (!m_impl || !m_impl->isValid || !m_impl->ensureLoaded())
+        return out;
+    std::shared_lock const lock(m_impl->mutex);
+    const MndxRoot* r = mndxRootOf(*m_impl);
+    if (!r)
+        return out;
+    out.reserve(r->recordCount());
+    for (size_t i = 0; i < r->recordCount(); ++i)
+        out.push_back(r->originalName(i));
+    return out;
+}
+
+std::optional<u32> Storage::mndxFindPackage(const std::string& packagePath) const {
+    if (!m_impl || !m_impl->isValid || !m_impl->ensureLoaded())
+        return std::nullopt;
+    std::shared_lock const lock(m_impl->mutex);
+    const MndxRoot* r = mndxRootOf(*m_impl);
+    return r ? r->findPackage(packagePath) : std::nullopt;
+}
+
+std::optional<u32> Storage::mndxFindInPackage(u32 packageIndex, const std::string& file) const {
+    if (!m_impl || !m_impl->isValid || !m_impl->ensureLoaded())
+        return std::nullopt;
+    std::shared_lock const lock(m_impl->mutex);
+    const MndxRoot* r = mndxRootOf(*m_impl);
+    if (!r)
+        return std::nullopt;
+    const RootEntry* e = r->findInPackage(packageIndex, file);
+    if (!e)
+        return std::nullopt;
+    return static_cast<u32>(e - &r->entryAt(0));
+}
+
+std::optional<u32> Storage::mndxFindByPackageList(std::span<const u32> packages,
+                                                  const std::string& file) const {
+    if (!m_impl || !m_impl->isValid || !m_impl->ensureLoaded())
+        return std::nullopt;
+    std::shared_lock const lock(m_impl->mutex);
+    const MndxRoot* r = mndxRootOf(*m_impl);
+    if (!r)
+        return std::nullopt;
+    const RootEntry* e = r->findByPackageList(packages, file);
+    if (!e)
+        return std::nullopt;
+    return static_cast<u32>(e - &r->entryAt(0));
+}
+
+// ============================================================================
 // Read operations
 // ============================================================================
 

@@ -310,6 +310,31 @@ struct FindEntry {
     std::string path;
 };
 
+/// One record of an MNDX root (StarCraft II / Heroes of the Storm): a file as it exists in one
+/// package. A file present in several packages has one record per package.
+/// @bind record, js_name=MndxRecord
+struct MndxRecord {
+    std::array<u8, 16> cKey{};
+    /// Full lowercase path: "<package path>/<file path inside the package>".
+    std::string path;
+    u32 packageIndex = 0; ///< Package index (MAR0 item) into Storage::mndxPackages().
+    u32 nameOffset = 0;   ///< Offset of the package-relative file path inside `path`.
+    u32 size = 0;         ///< Decoded size in bytes.
+    u32 tier = 0;         ///< Raw 6-bit tier (0..63); the client compares it with a threshold.
+    u32 group = 0;        ///< File index (records of one file share it).
+};
+
+/// Header words and counts of an MNDX root.
+/// @bind value_object
+struct MndxInfo {
+    u32 headerVersion = 0;
+    u32 formatVersion = 0;
+    u32 buildId = 0;  ///< Header version 2 only, else 0.
+    u32 buildId2 = 0; ///< Header version 2 only, else 0.
+    u32 packageCount = 0;
+    u32 recordCount = 0;
+};
+
 /// Lightweight view entry for enumerate callbacks.
 /// All fields are valid only within the callback scope — the path is a view
 /// into internal storage and must not be retained beyond the callback return.

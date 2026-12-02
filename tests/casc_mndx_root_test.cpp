@@ -9,6 +9,9 @@
 
 #include "../src/whiteout/storages/casc/roots/mndx_root.h"
 
+#include <whiteout/storages/casc/storage.h>
+#include <whiteout/storages/casc/storage_writable.h>
+
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
@@ -558,4 +561,23 @@ TEST_CASE("MNDX MAR2: exact lookup and masked search work through the child trie
         INFO("mask " << mask);
         CHECK(root->searchFullNames(mask) == expected);
     }
+}
+
+TEST_CASE("MNDX Storage accessors are empty for a non-MNDX root", "[casc][mndx]") {
+    CreateOptions opts;
+    opts.product = "test";
+    auto storage = StorageWritable::create(opts);
+    REQUIRE(storage);
+
+    const MndxInfo info = storage.mndxInfo();
+    CHECK(info.headerVersion == 0);
+    CHECK(info.recordCount == 0);
+    CHECK(info.packageCount == 0);
+    CHECK(storage.mndxPackages().empty());
+    CHECK(storage.mndxRecords().empty());
+    CHECK(storage.mndxOriginalNames().empty());
+    CHECK_FALSE(storage.mndxFindPackage("pkg/sub.mod").has_value());
+    CHECK_FALSE(storage.mndxFindInPackage(0, "a.txt").has_value());
+    const std::vector<u32> list = {0, 1};
+    CHECK_FALSE(storage.mndxFindByPackageList(list, "a.txt").has_value());
 }
