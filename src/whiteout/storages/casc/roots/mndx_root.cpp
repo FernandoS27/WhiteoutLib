@@ -13,6 +13,7 @@
 #include <cstring>
 #include <memory>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 namespace whiteout::storages::casc {
@@ -1247,6 +1248,7 @@ static_assert(sizeof(MndxCKeyEntry) == 24, "MndxCKeyEntry must be 24 bytes");
 struct MndxRoot::MarSet {
     std::unique_ptr<MarFile> packages;
     std::unique_ptr<MarFile> files;
+    std::unique_ptr<MarFile> fullNames;
 };
 
 MndxRoot::MndxRoot() = default;
@@ -1330,6 +1332,102 @@ const RootEntry* MndxRoot::findByPackageList(std::span<const u32> packageIndexes
         }
     }
     return nullptr;
+}
+
+void MndxRoot::buildFullNames() const {
+    // Enumerate MAR2 once (empty mask, trie order) into item-index order.
+    m_fullNames.assign(m_mars->fullNames->fileNameCount(), std::string());
+    SearchState search;
+    search.searchMask = "";
+    search.cchSearchMask = 0;
+    bool found = false;
+    while (m_mars->fullNames->doSearch(search, found) && found) {
+        if (search.nIndex < m_fullNames.size())
+            m_fullNames[search.nIndex].assign(search.foundPath, search.cchFoundPath);
+    }
+
+    // Records of nested packages collapse onto one MAR2 item: key by the lowercase full name.
+    auto lowered = [](std::string_view s) {
+        std::string out(s);
+        for (char& c : out) {
+            if (c >= 'A' && c <= 'Z')
+                c = static_cast<char>(c - 'A' + 'a');
+        }
+        return out;
+    };
+    std::unordered_map<std::string, u32> byLower;
+    byLower.reserve(m_fullNames.size());
+    for (u32 i = 0; i < m_fullNames.size(); ++i)
+        byLower.emplace(lowered(m_fullNames[i]), i);
+
+    m_entryFullName.assign(m_entries.size(), kInvalidIndex);
+    for (size_t i = 0; i < m_entries.size(); ++i) {
+        auto it = byLower.find(lowered(m_entries[i].path));
+        if (it != byLower.end())
+            m_entryFullName[i] = it->second;
+    }
+}
+
+const std::string& MndxRoot::originalName(size_t i) const {
+    static const std::string kEmpty;
+    if (!m_mars || !m_mars->fullNames || i >= m_entries.size())
+        return kEmpty;
+    std::call_once(m_fullNamesOnce, [this]() { buildFullNames(); });
+    u32 const idx = m_entryFullName[i];
+    return idx == kInvalidIndex ? kEmpty : m_fullNames[idx];
+}
+
+std::vector<std::string> MndxRoot::searchFullNames(std::string_view mask) const {
+    std::vector<std::string> out;
+    if (!m_mars || !m_mars->fullNames)
+        return out;
+    // MAR2 DoSearch with a mask: every name starting with the raw mask bytes, in trie order.
+    std::string const maskCopy(mask);
+    SearchState search;
+    search.searchMask = maskCopy.c_str();
+    search.cchSearchMask = static_cast<u32>(maskCopy.size());
+    bool found = false;
+    while (m_mars->fullNames->doSearch(search, found) && found)
+        out.emplace_back(search.foundPath, search.cchFoundPath);
+    return out;
+}
+
+std::optional<u32> MndxRoot::findFullName(std::string_view exactName) const {
+    if (!m_mars || !m_mars->fullNames)
+        return std::nullopt;
+    // MAR2 stores original-case names and matches bytes exactly: no normalization here.
+    std::string const nameCopy(exactName);
+    SearchState search;
+    search.searchMask = nameCopy.c_str();
+    search.cchSearchMask = static_cast<u32>(nameCopy.size());
+    if (nameCopy.empty() || !m_mars->fullNames->searchFile(search) ||
+        search.nIndex >= m_mars->fullNames->fileNameCount())
+        return std::nullopt;
+    return search.nIndex;
+}
+
+const std::string& MndxRoot::fullNameAt(u32 item) const {
+    static const std::string kEmpty;
+    if (!m_mars || !m_mars->fullNames)
+        return kEmpty;
+    std::call_once(m_fullNamesOnce, [this]() { buildFullNames(); });
+    return item < m_fullNames.size() ? m_fullNames[item] : kEmpty;
+}
+
+std::vector<std::string> MndxRoot::listFolder(u32 packageIndex, bool fullNames) const {
+    std::vector<std::string> out;
+    if (packageIndex >= m_packages.size())
+        return out;
+    // The client sets the bare package path as the MAR2 search mask and walks DoSearch: a raw
+    // prefix match over the names in trie order.
+    const std::string& prefix = m_packages[packageIndex];
+    for (std::string& name : searchFullNames(prefix)) {
+        if (fullNames)
+            out.push_back(std::move(name));
+        else if (name.size() > prefix.size() + 1)
+            out.push_back(name.substr(prefix.size() + 1));
+    }
+    return out;
 }
 
 std::unique_ptr<MndxRoot> MndxRoot::parse(std::span<const u8> data,
@@ -1540,6 +1638,7 @@ std::unique_ptr<MndxRoot> MndxRoot::parse(std::span<const u8> data,
     root->m_mars = std::make_unique<MarSet>();
     root->m_mars->packages = std::move(marFiles[kMarPackageNames]);
     root->m_mars->files = std::move(marFiles[kMarStrippedNames]);
+    root->m_mars->fullNames = std::move(marFiles[kMarFullNames]);
 
     // With a pool the path index is built now, hashing in parallel; without
     // one it is deferred to the first path lookup (see ensurePathIndex).

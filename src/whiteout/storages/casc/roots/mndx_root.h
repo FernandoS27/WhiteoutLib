@@ -93,6 +93,31 @@ public:
     const RootEntry* findByPackageList(std::span<const u32> packageIndexes,
                                        std::string_view file) const;
 
+    // --- MAR2 (full names): original case and folder enumeration ---
+
+    /// Original-case full name of entry @p i ("<package path>/<file path>", the package part
+    /// lowercase as stored, the file part in its original case); empty if MAR2 has no such
+    /// name. Records of nested packages that share a full name share this one MAR2 name. The
+    /// first call enumerates MAR2 once (about 70 MB for SC2); thread-safe.
+    const std::string& originalName(size_t i) const;
+
+    /// Folder listing modeled on the client's FolderIterator: files whose MAR2 name starts with
+    /// the raw bytes of package @p packageIndex's path, recursively, in MAR2 trie order. Names
+    /// are the MAR2 name from offset len(package path) + 1, original case, or the full name
+    /// when @p fullNames. The match is a raw prefix, so a sibling package whose path merely
+    /// extends this one's ("foo.sc2modx" vs "foo.sc2mod") also matches, as in that code.
+    /// Files of nested packages appear under their enclosing package too.
+    std::vector<std::string> listFolder(u32 packageIndex, bool fullNames = false) const;
+
+    /// MAR2 masked search: every full name starting with the raw bytes of @p mask, in trie order.
+    std::vector<std::string> searchFullNames(std::string_view mask) const;
+
+    /// MAR2 exact lookup: item id of @p exactName (original case, byte-exact), if present.
+    std::optional<u32> findFullName(std::string_view exactName) const;
+
+    /// MAR2 item id -> original-case name (enumerates MAR2 on first use); empty if out of range.
+    const std::string& fullNameAt(u32 item) const;
+
     // --- MNDX-specific accessors ---
     const MndxHeaderInfo& headerInfo() const {
         return m_header;
@@ -136,6 +161,13 @@ private:
     /// The MAR0 / MAR1 tries kept for exact lookups (defined in the .cpp).
     struct MarSet;
     std::unique_ptr<MarSet> m_mars;
+    /// MAR2 item index -> original-case full name, and entry -> MAR2 item (lazy, see
+    /// originalName()).
+    mutable std::once_flag m_fullNamesOnce;
+    mutable std::vector<std::string> m_fullNames;
+    mutable std::vector<u32> m_entryFullName;
+    void buildFullNames() const;
+
     /// recordIndex -> index into m_entries / m_info.
     std::vector<u32> m_recToEntry;
     /// Group g owns records [m_groupFirstRecord[g], m_groupFirstRecord[g + 1]).

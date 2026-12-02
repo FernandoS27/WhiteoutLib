@@ -293,6 +293,28 @@ struct OracleLine {
         }
         return out;
     }
+
+    /// Elements of a flat string array `"key": ["a", "b"]`, decoded like str().
+    std::vector<std::string> strArray(const std::string& key) const {
+        std::vector<std::string> out;
+        auto p = text.find("\"" + key + "\": [");
+        if (p == std::string::npos)
+            return out;
+        p += key.size() + 5;
+        while (p < text.size() && text[p] != ']') {
+            if (text[p] != '"') {
+                ++p;
+                continue;
+            }
+            size_t e = p + 1;
+            while (text[e] != '"')
+                e += text[e] == '\\' ? 2 : 1;
+            OracleLine one{"\"v\": " + text.substr(p, e - p + 1)};
+            out.push_back(*one.str("v"));
+            p = e + 1;
+        }
+        return out;
+    }
 };
 
 } // namespace
@@ -387,4 +409,153 @@ TEST_CASE("MNDX package list: first package in list order wins", "[casc][mndx]")
         return;
     }
     FAIL("no multi-package file found");
+}
+
+TEST_CASE("MNDX MAR2: original-case names", "[casc][mndx]") {
+    auto data = loadRoot();
+    if (data.empty())
+        SKIP("WHITEOUT_MNDX_ROOT not set");
+    auto root = MndxRoot::parse(data);
+    REQUIRE(root);
+
+    std::unordered_set<std::string> distinct;
+    size_t withUpper = 0;
+    for (size_t i = 0; i < root->recordCount(); ++i) {
+        const std::string& name = root->originalName(i);
+        REQUIRE_FALSE(name.empty());
+        // The original-case name is the lowercase entry path with case restored.
+        REQUIRE(lower(name) == root->entryAt(i).path);
+        if (distinct.insert(name).second && name != lower(name))
+            ++withUpper;
+    }
+    // One MAR2 name per distinct full name: nested packages share it.
+    CHECK(distinct.size() <= root->recordCount());
+    CHECK(withUpper > distinct.size() / 2); // most names carry upper case
+}
+
+TEST_CASE("MNDX MAR2: folder iteration is a raw prefix scan in names relative to the package",
+          "[casc][mndx]") {
+    auto data = loadRoot();
+    if (data.empty())
+        SKIP("WHITEOUT_MNDX_ROOT not set");
+    auto root = MndxRoot::parse(data);
+    REQUIRE(root);
+
+    // Independent reference: every distinct MAR2 name, filtered by raw prefix.
+    std::unordered_set<std::string> allNames;
+    for (size_t i = 0; i < root->recordCount(); ++i)
+        allNames.insert(root->originalName(i));
+
+    for (const char* pkgPath :
+         {"campaigns/swarm.sc2campaign/base.sc2maps/maps/campaign/swarm/zlab01.sc2map",
+          "mods/core.sc2mod", "mods/core.sc2mod/base.sc2data"}) {
+        INFO(pkgPath);
+        auto pkg = root->findPackage(pkgPath);
+        REQUIRE(pkg);
+        const std::string& prefix = root->packages()[*pkg];
+
+        std::vector<std::string> expectedRel, expectedFull;
+        for (const std::string& n : allNames) {
+            if (n.size() >= prefix.size() && n.compare(0, prefix.size(), prefix) == 0) {
+                expectedFull.push_back(n);
+                if (n.size() > prefix.size() + 1)
+                    expectedRel.push_back(n.substr(prefix.size() + 1));
+            }
+        }
+        auto rel = root->listFolder(*pkg);
+        auto full = root->listFolder(*pkg, true);
+        std::sort(expectedRel.begin(), expectedRel.end());
+        std::sort(expectedFull.begin(), expectedFull.end());
+        std::sort(rel.begin(), rel.end());
+        std::sort(full.begin(), full.end());
+        CHECK(rel == expectedRel);
+        CHECK(full == expectedFull);
+        CHECK_FALSE(rel.empty());
+    }
+
+    // A nested package's files also appear under the enclosing package (relative names).
+    auto outer = root->findPackage(
+        "campaigns/swarm.sc2campaign/base.sc2maps/maps/campaign/swarm/zlab01.sc2map");
+    REQUIRE(outer);
+    bool found = false;
+    for (const std::string& n : root->listFolder(*outer))
+        found = found || lower(n) == "frfr.sc2data/localizeddata/conversationstrings.txt";
+    CHECK(found);
+}
+
+TEST_CASE("MNDX folder iteration matches an oracle file", "[casc][mndx]") {
+    auto data = loadRoot();
+    const char* oraclePath = std::getenv("WHITEOUT_MNDX_FOLDER_ORACLE");
+    if (data.empty() || !oraclePath)
+        SKIP("WHITEOUT_MNDX_ROOT / WHITEOUT_MNDX_FOLDER_ORACLE not set");
+    auto root = MndxRoot::parse(data);
+    REQUIRE(root);
+
+    std::ifstream in(oraclePath);
+    REQUIRE(in.good());
+    OracleLine l;
+    size_t packages = 0;
+    while (std::getline(in, l.text)) {
+        ++packages;
+        auto package = l.str("package");
+        REQUIRE(package);
+        INFO("package " << *package);
+        auto idx = root->findPackage(*package);
+        REQUIRE(idx);
+        CHECK(*idx == std::stoul(*l.str("package_index")));
+        // Ordered compare: our trie order against the oracle file's order (oracle not shipped).
+        CHECK(root->listFolder(*idx) == l.strArray("names"));
+    }
+    CHECK(packages == 3);
+}
+
+TEST_CASE("MNDX MAR2: exact lookup and masked search work through the child tries",
+          "[casc][mndx]") {
+    auto data = loadRoot();
+    if (data.empty())
+        SKIP("WHITEOUT_MNDX_ROOT not set");
+    auto root = MndxRoot::parse(data);
+    REQUIRE(root);
+
+    // Every MAR2 name (lowercase package part + original-case rest, as stored): exact lookup
+    // returns its own item, and the item maps back to the same name.
+    std::unordered_set<std::string> names;
+    for (size_t i = 0; i < root->recordCount(); ++i)
+        names.insert(root->originalName(i));
+    REQUIRE(names.size() <= root->recordCount());
+    size_t wrong = 0;
+    std::vector<bool> seenItem(names.size(), false);
+    for (const std::string& n : names) {
+        auto item = root->findFullName(n);
+        if (!item || *item >= seenItem.size() || seenItem[*item] || root->fullNameAt(*item) != n) {
+            ++wrong;
+            continue;
+        }
+        seenItem[*item] = true;
+    }
+    CHECK(wrong == 0);
+    // Distinct items below names.size() and nothing past it: MAR2 holds exactly these names.
+    CHECK(root->fullNameAt(static_cast<u32>(names.size())).empty());
+
+    // Lowercased names are not MAR2 keys (case is stored); a missing name stays missing.
+    CHECK_FALSE(root->findFullName("mods/core.sc2mod/base.sc2data/does-not-exist.xml"));
+    CHECK_FALSE(root->findFullName(""));
+
+    // Masked search equals a prefix filter of the enumeration, including masks that end in the
+    // middle of a path fragment of a child trie.
+    std::vector<std::string> all = root->searchFullNames("");
+    CHECK(all.size() == names.size());
+    std::vector<std::string> masks = {"m", "mods/", "campaigns/swarm.sc2campaign/", "zzz"};
+    for (size_t i = 0; i < all.size(); i += 4999)
+        for (size_t cut : {size_t(1), all[i].size() / 3, all[i].size() / 2, all[i].size() - 1})
+            if (cut > 0)
+                masks.push_back(all[i].substr(0, cut));
+    for (const std::string& mask : masks) {
+        std::vector<std::string> expected;
+        for (const std::string& n : all)
+            if (n.compare(0, mask.size(), mask) == 0)
+                expected.push_back(n);
+        INFO("mask " << mask);
+        CHECK(root->searchFullNames(mask) == expected);
+    }
 }
