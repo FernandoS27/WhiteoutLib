@@ -142,6 +142,8 @@ export class Store extends EmbindObject {
     count(mask?: Flags, deep?: boolean): number;
     /** Its name. */
     name(): string;
+    /** Finds the first of several ids: a u32 span, an optional return. */
+    findFirst(ids: Uint32Array | number[], name: string): number | undefined;
     /** Sets weights from a float span. */
     setWeights(slot: number, weights: Float32Array | number[]): void;
     /** Keeps a file system for later calls. */

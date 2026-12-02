@@ -618,6 +618,10 @@ internal static partial class NativeMethods
 
 
     [LibraryImport(Runtime.LibraryName)]
+    internal static partial int whiteout_fixture_FxStore_findFirst(IntPtr self, ReadOnlySpan<uint> ids, nuint ids_size, [MarshalAs(UnmanagedType.LPUTF8Str)] string name, out uint out_value);
+
+
+    [LibraryImport(Runtime.LibraryName)]
     internal static partial void whiteout_fixture_FxStore_attach(IntPtr self, IntPtr fs);
 
 
@@ -922,6 +926,15 @@ public sealed class Store : WhiteoutHandle
     {
         var __s = NativeMethods.whiteout_fixture_FxStore_name(DangerousGet());
         return __s.ToManagedString();
+    }
+
+
+    /// <summary>
+    /// Finds the first of several ids: a u32 span, an optional return.
+    /// </summary>
+    public uint? FindFirst(ReadOnlySpan<uint> ids, string name)
+    {
+        return NativeMethods.whiteout_fixture_FxStore_findFirst(DangerousGet(), ids, (nuint)ids.Length, name, out var __v) != 0 ? __v : null;
     }
 
 
