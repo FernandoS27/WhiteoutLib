@@ -62,9 +62,13 @@ struct Material {
     u32 techniqueHash = 0; ///< FNV-1a of `techniqueName`, as D2R keys techniques.
     std::vector<TextureBinding> textures;
     std::vector<std::pair<std::string, f32>> scalars; ///< Numeric parameters by name.
+    /// Text parameters by name: a hair material's `ReflectanceTexture`, its
+    /// baked table under `data/hd/global/textures/hair/`.
+    std::vector<std::pair<std::string, std::string>> strings;
 
     const std::string* texture(std::string_view role) const;
     std::optional<f32> scalar(std::string_view name) const;
+    const std::string* string(std::string_view name) const;
 };
 
 /// Triangles [firstTriangle, firstTriangle + triangleCount) use `material`, an

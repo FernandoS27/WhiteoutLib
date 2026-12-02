@@ -82,6 +82,15 @@ std::optional<f32> Material::scalar(std::string_view scalarName) const {
     return std::nullopt;
 }
 
+const std::string* Material::string(std::string_view stringName) const {
+    for (const auto& [n, v] : strings) {
+        if (n == stringName) {
+            return &v;
+        }
+    }
+    return nullptr;
+}
+
 const char* techniqueName(Technique technique) {
     for (const TechniqueName& t : kTechniques) {
         if (t.technique == technique) {
@@ -178,6 +187,11 @@ Material readMaterial(const GrannyFile& file, u64 at) {
     for (const Member& member : extended.members()) {
         if (auto v = extended.scalar(member)) {
             m.scalars.emplace_back(std::string(member.name), *v);
+        } else if (member.kind == MemberKind::String && member.width == 0) {
+            const std::string_view text = extended.string(member.name);
+            if (!text.empty()) {
+                m.strings.emplace_back(std::string(member.name), std::string(text));
+            }
         }
     }
     return m;
