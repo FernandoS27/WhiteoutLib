@@ -1,0 +1,390 @@
+// SPDX-License-Identifier: BSD-3-Clause
+// Copyright (c) 2026 Fernando Sahmkow
+
+/// casc_mndx_root_test: MNDX root reader checks against a real StarCraft II root.
+///
+/// Gated: set WHITEOUT_MNDX_ROOT to a BLTE-decoded MNDX root (e.g. SC2 build 98745). Optionally
+/// set WHITEOUT_MNDX_LISTING to a CascLib JSON-lines listing (CKey / Fullname / ContentSize) for
+/// cross-validation. Without the variable the tests skip; no Blizzard data is committed.
+
+#include "../src/whiteout/storages/casc/roots/mndx_root.h"
+
+#include <catch2/catch_test_macros.hpp>
+
+#include <algorithm>
+#include <array>
+#include <cctype>
+#include <cstdlib>
+#include <cstring>
+#include <fstream>
+#include <iterator>
+#include <string>
+#include <unordered_map>
+#include <unordered_set>
+#include <vector>
+
+using namespace whiteout;
+using namespace whiteout::storages::casc;
+
+namespace {
+
+std::vector<u8> loadRoot() {
+    const char* env = std::getenv("WHITEOUT_MNDX_ROOT");
+    if (!env)
+        return {};
+    std::ifstream f(env, std::ios::binary);
+    return std::vector<u8>((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+}
+
+std::string lower(std::string s) {
+    for (char& c : s)
+        c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    return s;
+}
+
+// MNDX header v2: MAR table at +0x14 (offset, count, entry size), 20-byte entries
+// {kind, size lo/hi, offset lo/hi}.
+constexpr size_t kMarTableOffsetPos = 0x14;
+
+u32 rd32(const std::vector<u8>& d, size_t pos) {
+    u32 v;
+    std::memcpy(&v, d.data() + pos, 4);
+    return v;
+}
+
+} // namespace
+
+TEST_CASE("MNDX root: header, counts and side table", "[casc][mndx]") {
+    auto data = loadRoot();
+    if (data.empty())
+        SKIP("WHITEOUT_MNDX_ROOT not set");
+
+    auto root = MndxRoot::parse(data);
+    REQUIRE(root);
+
+    const auto& h = root->headerInfo();
+    CHECK(h.headerVersion == 2);
+    CHECK(h.formatVersion == 2);
+    CHECK(h.buildId == h.buildId2);
+    CHECK(h.buildId != 0);
+
+    // Every record keeps its package, size and tier; none is dropped.
+    const size_t n = root->recordCount();
+    REQUIRE(n > 0);
+    std::vector<bool> seen(n, false);
+    u32 maxTier = 0;
+    for (size_t i = 0; i < n; ++i) {
+        const auto& info = root->recordInfo(i);
+        REQUIRE(info.recordIndex < n);
+        CHECK_FALSE(seen[info.recordIndex]);
+        seen[info.recordIndex] = true;
+        REQUIRE(info.packageIndex < root->packages().size());
+        CHECK(info.contentSize != 0);
+        CHECK(info.tier <= 63);
+        maxTier = std::max<u32>(maxTier, info.tier);
+        // Entry path is "<package>/<relative path>".
+        const auto& e = root->entryAt(i);
+        CHECK(e.path == root->packages()[info.packageIndex] + "/" + root->relativePath(i));
+    }
+    INFO("max tier " << maxTier);
+}
+
+TEST_CASE("MNDX root: MARs are placed by kind, not position", "[casc][mndx]") {
+    auto data = loadRoot();
+    if (data.empty())
+        SKIP("WHITEOUT_MNDX_ROOT not set");
+
+    auto baseline = MndxRoot::parse(data);
+    REQUIRE(baseline);
+
+    const u32 tableOff = rd32(data, kMarTableOffsetPos);
+    REQUIRE(rd32(data, kMarTableOffsetPos + 4) == 3);
+    REQUIRE(rd32(data, kMarTableOffsetPos + 8) == 20);
+
+    SECTION("reversed table order parses identically") {
+        auto perturbed = data;
+        for (int k = 0; k < 20; ++k)
+            std::swap(perturbed[tableOff + k], perturbed[tableOff + 40 + k]);
+        auto root = MndxRoot::parse(perturbed);
+        REQUIRE(root);
+        REQUIRE(root->recordCount() == baseline->recordCount());
+        CHECK(root->packages() == baseline->packages());
+        for (size_t i = 0; i < root->recordCount(); i += 997)
+            CHECK(root->entryAt(i).path == baseline->entryAt(i).path);
+    }
+
+    SECTION("unknown kind fails") {
+        auto perturbed = data;
+        perturbed[tableOff + 20] = 3; // kind of entry 1
+        CHECK_FALSE(MndxRoot::parse(perturbed));
+    }
+
+    SECTION("missing kind fails") {
+        auto perturbed = data;
+        perturbed[tableOff] = 1; // entry 0 becomes kind 1 -> slot 0 never filled
+        CHECK_FALSE(MndxRoot::parse(perturbed));
+    }
+}
+
+TEST_CASE("MNDX root: nested packages collapse onto the full-name set", "[casc][mndx]") {
+    auto data = loadRoot();
+    if (data.empty())
+        SKIP("WHITEOUT_MNDX_ROOT not set");
+
+    auto root = MndxRoot::parse(data);
+    REQUIRE(root);
+
+    // Distinct case-insensitive full names (package + "/" + MAR1 path). Records of nested
+    // packages (outer "a/b" + "c/d" vs inner "a/b/c" + "d") share one name, and so one MAR2 item.
+    std::unordered_map<std::string, std::vector<u32>> byName;
+    for (size_t i = 0; i < root->recordCount(); ++i)
+        byName[lower(root->entryAt(i).path)].push_back(static_cast<u32>(i));
+    INFO(root->recordCount() << " records, " << byName.size() << " distinct names");
+    CHECK(byName.size() <= root->recordCount());
+
+    // Records that share a name must carry the same content: same CKey and same size.
+    for (const auto& [name, idx] : byName) {
+        for (u32 j : idx) {
+            REQUIRE(root->entryAt(j).cKey == root->entryAt(idx[0]).cKey);
+            REQUIRE(root->recordInfo(j).contentSize == root->recordInfo(idx[0]).contentSize);
+        }
+    }
+
+    if (const char* listingPath = std::getenv("WHITEOUT_MNDX_LISTING")) {
+        std::ifstream list(listingPath);
+        REQUIRE(list.good());
+        size_t lines = 0, missing = 0, ckeyMismatch = 0, sizeMismatch = 0;
+        std::string line;
+        auto field = [&](const std::string& key) {
+            // Minimal extraction of "<key>":"<value>" or "<key>":<number> from a JSON line.
+            auto p = line.find("\"" + key + "\"");
+            if (p == std::string::npos)
+                return std::string();
+            p = line.find(':', p) + 1;
+            while (line[p] == ' ')
+                ++p;
+            if (line[p] == '"') {
+                std::string out;
+                for (++p; line[p] != '"'; ++p) {
+                    if (line[p] == '\\')
+                        ++p;
+                    out.push_back(line[p]);
+                }
+                return out;
+            }
+            auto e = line.find_first_of(",}", p);
+            return line.substr(p, e - p);
+        };
+        auto hex = [](const std::array<u8, 16>& k) {
+            static const char* d = "0123456789abcdef";
+            std::string s;
+            for (u8 b : k) {
+                s.push_back(d[b >> 4]);
+                s.push_back(d[b & 15]);
+            }
+            return s;
+        };
+        std::unordered_set<std::string> listed;
+        while (std::getline(list, line)) {
+            ++lines;
+            std::string name = lower(field("Fullname"));
+            std::replace(name.begin(), name.end(), '\\', '/');
+            listed.insert(name);
+            auto it = byName.find(name);
+            if (it == byName.end()) {
+                ++missing;
+                continue;
+            }
+            const auto& e = root->entryAt(it->second[0]);
+            if (lower(field("CKey")) != hex(e.cKey))
+                ++ckeyMismatch;
+            if (std::stoull(field("ContentSize")) != root->recordInfo(it->second[0]).contentSize)
+                ++sizeMismatch;
+        }
+        CHECK(missing == 0);
+        CHECK(ckeyMismatch == 0);
+        CHECK(sizeMismatch == 0);
+        // The listing enumerates MAR2: exactly the distinct-name set, nothing more.
+        CHECK(listed.size() == byName.size());
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Game-parity normalization and package-scoped lookups
+// ---------------------------------------------------------------------------
+
+TEST_CASE("MNDX path normalization follows the client rules", "[casc][mndx]") {
+    // Rules measured against the game client, see
+    // https://github.com/sc2-arcade-watcher/sc2-file-format-docs/blob/7a825a66a9f09170971242a7b0f2066a91146d23/mndx-root.md#path-normalization-client.
+    CHECK(MndxRoot::normalizeGamePath("Pkg\\Sub.Mod/Base.Data") == "pkg/sub.mod/base.data");
+    // Exactly one trailing separator is dropped, either kind.
+    CHECK(MndxRoot::normalizeGamePath("a/b/") == "a/b");
+    CHECK(MndxRoot::normalizeGamePath("a/b\\") == "a/b");
+    CHECK(MndxRoot::normalizeGamePath("a/b//") == "a/b/");
+    CHECK(MndxRoot::normalizeGamePath("a/b///") == "a/b//");
+    // Leading separators and "./" are kept.
+    CHECK(MndxRoot::normalizeGamePath("/a") == "/a");
+    CHECK(MndxRoot::normalizeGamePath("./a") == "./a");
+    CHECK(MndxRoot::normalizeGamePath("").empty());
+    CHECK(MndxRoot::normalizeGamePath("/").empty());
+    // Non-ASCII bytes are untouched (no locale lowercasing).
+    CHECK(MndxRoot::normalizeGamePath("\xC3\x89x") == "\xC3\x89x");
+    // Input longer than 260 bytes is silently truncated to 260 bytes.
+    CHECK(MndxRoot::normalizeGamePath(std::string(300, 'A')) == std::string(260, 'a'));
+    CHECK(MndxRoot::normalizeGamePath(std::string(259, 'a') + "/xyz") == std::string(259, 'a'));
+    CHECK(MndxRoot::normalizeGamePath(std::string(260, 'a')) == std::string(260, 'a'));
+}
+
+namespace {
+
+// Minimal JSON-lines field access for the oracle file (flat objects, strings/numbers/null).
+struct OracleLine {
+    std::string text;
+
+    std::optional<std::string> str(const std::string& key) const {
+        auto p = text.find("\"" + key + "\": ");
+        if (p == std::string::npos)
+            return std::nullopt;
+        p += key.size() + 4;
+        if (text.compare(p, 4, "null") == 0)
+            return std::nullopt;
+        if (text[p] != '"') {
+            auto e = text.find_first_of(",}", p);
+            return text.substr(p, e - p);
+        }
+        std::string out;
+        for (++p; text[p] != '"'; ++p) {
+            if (text[p] != '\\') {
+                out.push_back(text[p]);
+                continue;
+            }
+            char c = text[++p];
+            if (c == 'u') {
+                unsigned cp = static_cast<unsigned>(std::stoul(text.substr(p + 1, 4), nullptr, 16));
+                p += 4;
+                if (cp >= 0xD800 && cp < 0xDC00 && text.compare(p + 1, 2, "\\u") == 0) {
+                    unsigned lo =
+                        static_cast<unsigned>(std::stoul(text.substr(p + 3, 4), nullptr, 16));
+                    cp = 0x10000 + ((cp - 0xD800) << 10) + (lo - 0xDC00);
+                    p += 6;
+                }
+                if (cp < 0x80) {
+                    out.push_back(static_cast<char>(cp));
+                } else if (cp < 0x800) {
+                    out.push_back(static_cast<char>(0xC0 | (cp >> 6)));
+                    out.push_back(static_cast<char>(0x80 | (cp & 0x3F)));
+                } else if (cp < 0x10000) {
+                    out.push_back(static_cast<char>(0xE0 | (cp >> 12)));
+                    out.push_back(static_cast<char>(0x80 | ((cp >> 6) & 0x3F)));
+                    out.push_back(static_cast<char>(0x80 | (cp & 0x3F)));
+                } else {
+                    out.push_back(static_cast<char>(0xF0 | (cp >> 18)));
+                    out.push_back(static_cast<char>(0x80 | ((cp >> 12) & 0x3F)));
+                    out.push_back(static_cast<char>(0x80 | ((cp >> 6) & 0x3F)));
+                    out.push_back(static_cast<char>(0x80 | (cp & 0x3F)));
+                }
+            } else if (c == 'n') {
+                out.push_back('\n');
+            } else if (c == 't') {
+                out.push_back('\t');
+            } else {
+                out.push_back(c); // \" \\ \/
+            }
+        }
+        return out;
+    }
+};
+
+} // namespace
+
+TEST_CASE("MNDX lookups match a client oracle file", "[casc][mndx]") {
+    auto data = loadRoot();
+    const char* oraclePath = std::getenv("WHITEOUT_MNDX_ORACLE");
+    if (data.empty() || !oraclePath)
+        SKIP("WHITEOUT_MNDX_ROOT / WHITEOUT_MNDX_ORACLE not set");
+
+    auto root = MndxRoot::parse(data);
+    REQUIRE(root);
+
+    std::ifstream in(oraclePath);
+    REQUIRE(in.good());
+    OracleLine l;
+    size_t n = 0;
+    while (std::getline(in, l.text)) {
+        ++n;
+        auto op = l.str("op");
+        auto path = l.str("path");
+        auto package = l.str("package");
+        bool const ok = l.str("game_ok") == std::string("true");
+        REQUIRE(op);
+        REQUIRE(path);
+        INFO("line " << n << " op=" << *op << " path=" << *path);
+
+        if (*op == "lookup_package") {
+            auto got = root->findPackage(*path);
+            CHECK(got.has_value() == ok);
+            if (ok && got)
+                CHECK(*got == std::stoul(*l.str("package_index")));
+        } else if (*op == "find_file") {
+            auto got = root->findGroup(*path);
+            CHECK(got.has_value() == ok);
+            if (ok && got)
+                CHECK(*got == std::stoul(*l.str("file_index")));
+        } else if (*op == "content_by_package") {
+            REQUIRE(package);
+            const RootEntry* e = root->findInPackage(*package, *path);
+            CHECK((e != nullptr) == ok);
+            if (ok && e) {
+                size_t idx = static_cast<size_t>(e - &root->entryAt(0));
+                CHECK(root->recordInfo(idx).packageIndex == std::stoul(*l.str("package_index")));
+                CHECK(root->recordInfo(idx).contentSize == std::stoul(*l.str("size")));
+                CHECK(root->recordInfo(idx).tier == std::stoul(*l.str("tier")));
+                static const char* d = "0123456789abcdef";
+                std::string hex;
+                for (u8 b : e->cKey) {
+                    hex.push_back(d[b >> 4]);
+                    hex.push_back(d[b & 15]);
+                }
+                CHECK(hex == *l.str("ckey"));
+            }
+        } else {
+            FAIL("unknown op " << *op);
+        }
+    }
+    CHECK(n == 84);
+}
+
+TEST_CASE("MNDX package list: first package in list order wins", "[casc][mndx]") {
+    auto data = loadRoot();
+    if (data.empty())
+        SKIP("WHITEOUT_MNDX_ROOT not set");
+    auto root = MndxRoot::parse(data);
+    REQUIRE(root);
+
+    // Find a file held by at least two packages.
+    for (size_t i = 0; i < root->recordCount(); ++i) {
+        auto const g = root->recordInfo(i).groupIndex;
+        std::vector<u32> holders;
+        for (size_t j = i; j < root->recordCount() && holders.size() < 2; ++j)
+            if (root->recordInfo(j).groupIndex == g)
+                holders.push_back(root->recordInfo(j).packageIndex);
+        if (holders.size() < 2)
+            continue;
+        const std::string file = root->relativePath(i);
+        std::vector<u32> ab = {holders[0], holders[1]};
+        std::vector<u32> ba = {holders[1], holders[0]};
+        const RootEntry* first = root->findByPackageList(ab, file);
+        const RootEntry* second = root->findByPackageList(ba, file);
+        REQUIRE(first);
+        REQUIRE(second);
+        CHECK(root->recordInfo(static_cast<size_t>(first - &root->entryAt(0))).packageIndex ==
+              holders[0]);
+        CHECK(root->recordInfo(static_cast<size_t>(second - &root->entryAt(0))).packageIndex ==
+              holders[1]);
+        // No fallback: a list of only packages that lack the file finds nothing.
+        std::vector<u32> none;
+        CHECK_FALSE(root->findByPackageList(none, file));
+        return;
+    }
+    FAIL("no multi-package file found");
+}
