@@ -225,7 +225,7 @@ TEST_CASE("Storage Cross Validate", "[casc][cross_validate][corpus]") {
 
     // TVFS storages (WC3R) should have exact path matches with CascLib.
     // Non-TVFS storages (D3) use different path generation and won't match.
-    // SC2 and HotS use MFST (WoW-style) root — not TVFS.
+    // SC2 and HotS use an MNDX root (MAR tries) — not TVFS.
     // D4 uses TVFS but D4Root enriches paths with human-readable group/name/ext
     // from CoreTOC, so exact path matching with CascLib is not expected.
     bool isTvfsStorage = (label.find("Warcraft") != std::string::npos);
