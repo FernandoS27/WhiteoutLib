@@ -26,6 +26,12 @@ public final class Native {
     public static final MethodHandle whiteout_casc_StringList_delete = find(
         "whiteout_casc_StringList_delete", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS));
 
+    // -- CascMndxInfo --
+    public static final MethodHandle whiteout_casc_CascMndxInfo_new = find(
+        "whiteout_casc_CascMndxInfo_new", FunctionDescriptor.of(ValueLayout.ADDRESS));
+    public static final MethodHandle whiteout_casc_CascMndxInfo_delete = find(
+        "whiteout_casc_CascMndxInfo_delete", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS));
+
     // -- CascCreateOptions --
     public static final MethodHandle whiteout_casc_CascCreateOptions_new = find(
         "whiteout_casc_CascCreateOptions_new", FunctionDescriptor.of(ValueLayout.ADDRESS));
@@ -57,6 +63,46 @@ public final class Native {
         "whiteout_casc_CascStorage_rootFormat", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
     public static final MethodHandle whiteout_casc_CascStorage_entryCount = find(
         "whiteout_casc_CascStorage_entryCount", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
+    public static final MethodHandle whiteout_casc_CascStorage_mndxInfo = find(
+        "whiteout_casc_CascStorage_mndxInfo", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
+    public static final MethodHandle whiteout_casc_CascStorage_mndxPackages_count = find(
+        "whiteout_casc_CascStorage_mndxPackages_count", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
+    public static final MethodHandle whiteout_casc_CascStorage_mndxPackages_at = find(
+        "whiteout_casc_CascStorage_mndxPackages_at", FunctionDescriptor.of(CSTRING_LAYOUT, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
+    public static final MethodHandle whiteout_casc_CascStorage_mndxPackages = find(
+        "whiteout_casc_CascStorage_mndxPackages", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
+    public static final MethodHandle whiteout_casc_CascStorage_mndxRecords_snapshot = find(
+        "whiteout_casc_CascStorage_mndxRecords_snapshot", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
+    public static final MethodHandle whiteout_casc_CascStorage_mndxRecords_count = find(
+        "whiteout_casc_CascStorage_mndxRecords_count", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
+    public static final MethodHandle whiteout_casc_CascStorage_mndxRecords_cKey_at = find(
+        "whiteout_casc_CascStorage_mndxRecords_cKey_at", FunctionDescriptor.of(BYTES_LAYOUT, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
+    public static final MethodHandle whiteout_casc_CascStorage_mndxRecords_path_at = find(
+        "whiteout_casc_CascStorage_mndxRecords_path_at", FunctionDescriptor.of(CSTRING_LAYOUT, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
+    public static final MethodHandle whiteout_casc_CascStorage_mndxRecords_packageIndex_at = find(
+        "whiteout_casc_CascStorage_mndxRecords_packageIndex_at", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
+    public static final MethodHandle whiteout_casc_CascStorage_mndxRecords_nameOffset_at = find(
+        "whiteout_casc_CascStorage_mndxRecords_nameOffset_at", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
+    public static final MethodHandle whiteout_casc_CascStorage_mndxRecords_size_at = find(
+        "whiteout_casc_CascStorage_mndxRecords_size_at", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
+    public static final MethodHandle whiteout_casc_CascStorage_mndxRecords_tier_at = find(
+        "whiteout_casc_CascStorage_mndxRecords_tier_at", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
+    public static final MethodHandle whiteout_casc_CascStorage_mndxRecords_group_at = find(
+        "whiteout_casc_CascStorage_mndxRecords_group_at", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
+    public static final MethodHandle whiteout_casc_CascStorage_mndxRecords_free = find(
+        "whiteout_casc_CascStorage_mndxRecords_free", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS));
+    public static final MethodHandle whiteout_casc_CascStorage_mndxOriginalNames_count = find(
+        "whiteout_casc_CascStorage_mndxOriginalNames_count", FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
+    public static final MethodHandle whiteout_casc_CascStorage_mndxOriginalNames_at = find(
+        "whiteout_casc_CascStorage_mndxOriginalNames_at", FunctionDescriptor.of(CSTRING_LAYOUT, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
+    public static final MethodHandle whiteout_casc_CascStorage_mndxOriginalNames = find(
+        "whiteout_casc_CascStorage_mndxOriginalNames", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
+    public static final MethodHandle whiteout_casc_CascStorage_mndxFindPackage = find(
+        "whiteout_casc_CascStorage_mndxFindPackage", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.ADDRESS));
+    public static final MethodHandle whiteout_casc_CascStorage_mndxFindInPackage = find(
+        "whiteout_casc_CascStorage_mndxFindInPackage", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS, ValueLayout.JAVA_INT, ValueLayout.ADDRESS, ValueLayout.ADDRESS));
+    public static final MethodHandle whiteout_casc_CascStorage_mndxFindByPackageList = find(
+        "whiteout_casc_CascStorage_mndxFindByPackageList", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG, ValueLayout.ADDRESS, ValueLayout.ADDRESS));
     public static final MethodHandle whiteout_casc_CascStorage_readFile = find(
         "whiteout_casc_CascStorage_readFile", FunctionDescriptor.of(BYTES_LAYOUT, ValueLayout.ADDRESS, ValueLayout.ADDRESS));
     public static final MethodHandle whiteout_casc_CascStorage_readFile_cascPath_localeFlags_openFlags = find(
@@ -148,6 +194,18 @@ public final class Native {
     public static final MethodHandle whiteout_casc_CascCreateOptions_set_product = find("whiteout_casc_CascCreateOptions_set_product", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
     public static final MethodHandle whiteout_casc_CascCreateOptions_set_rootFormat = find("whiteout_casc_CascCreateOptions_set_rootFormat", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_INT));
     public static final MethodHandle whiteout_casc_CascCreateOptions_set_version = find("whiteout_casc_CascCreateOptions_set_version", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
+    public static final MethodHandle whiteout_casc_CascMndxInfo_get_buildId = find("whiteout_casc_CascMndxInfo_get_buildId", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
+    public static final MethodHandle whiteout_casc_CascMndxInfo_get_buildId2 = find("whiteout_casc_CascMndxInfo_get_buildId2", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
+    public static final MethodHandle whiteout_casc_CascMndxInfo_get_formatVersion = find("whiteout_casc_CascMndxInfo_get_formatVersion", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
+    public static final MethodHandle whiteout_casc_CascMndxInfo_get_headerVersion = find("whiteout_casc_CascMndxInfo_get_headerVersion", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
+    public static final MethodHandle whiteout_casc_CascMndxInfo_get_packageCount = find("whiteout_casc_CascMndxInfo_get_packageCount", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
+    public static final MethodHandle whiteout_casc_CascMndxInfo_get_recordCount = find("whiteout_casc_CascMndxInfo_get_recordCount", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
+    public static final MethodHandle whiteout_casc_CascMndxInfo_set_buildId = find("whiteout_casc_CascMndxInfo_set_buildId", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_INT));
+    public static final MethodHandle whiteout_casc_CascMndxInfo_set_buildId2 = find("whiteout_casc_CascMndxInfo_set_buildId2", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_INT));
+    public static final MethodHandle whiteout_casc_CascMndxInfo_set_formatVersion = find("whiteout_casc_CascMndxInfo_set_formatVersion", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_INT));
+    public static final MethodHandle whiteout_casc_CascMndxInfo_set_headerVersion = find("whiteout_casc_CascMndxInfo_set_headerVersion", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_INT));
+    public static final MethodHandle whiteout_casc_CascMndxInfo_set_packageCount = find("whiteout_casc_CascMndxInfo_set_packageCount", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_INT));
+    public static final MethodHandle whiteout_casc_CascMndxInfo_set_recordCount = find("whiteout_casc_CascMndxInfo_set_recordCount", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_INT));
     public static final MethodHandle whiteout_casc_CascWriteOptions_get_compress = find("whiteout_casc_CascWriteOptions_get_compress", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
     public static final MethodHandle whiteout_casc_CascWriteOptions_get_contentFlags = find("whiteout_casc_CascWriteOptions_get_contentFlags", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
     public static final MethodHandle whiteout_casc_CascWriteOptions_get_localeFlags = find("whiteout_casc_CascWriteOptions_get_localeFlags", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS));

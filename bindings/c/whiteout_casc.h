@@ -44,10 +44,32 @@ typedef enum {
 
 /* ── Opaque handles ───────────────────────────────────────── */
 
+typedef struct whiteout_CascMndxInfo whiteout_CascMndxInfo;
 typedef struct whiteout_CascCreateOptions whiteout_CascCreateOptions;
 typedef struct whiteout_CascWriteOptions whiteout_CascWriteOptions;
 typedef struct whiteout_CascStorage whiteout_CascStorage;
 typedef struct whiteout_CascStorageWritable whiteout_CascStorageWritable;
+
+/* ── CascMndxInfo ─────────────────────────────────────────────── */
+
+/* Header words and counts of an MNDX root. */
+whiteout_CascMndxInfo* whiteout_casc_CascMndxInfo_new(void);
+void whiteout_casc_CascMndxInfo_delete(whiteout_CascMndxInfo* self);
+
+uint32_t whiteout_casc_CascMndxInfo_get_headerVersion(const whiteout_CascMndxInfo* self);
+void whiteout_casc_CascMndxInfo_set_headerVersion(whiteout_CascMndxInfo* self, uint32_t value);
+uint32_t whiteout_casc_CascMndxInfo_get_formatVersion(const whiteout_CascMndxInfo* self);
+void whiteout_casc_CascMndxInfo_set_formatVersion(whiteout_CascMndxInfo* self, uint32_t value);
+/* Header version 2 only, else 0. */
+uint32_t whiteout_casc_CascMndxInfo_get_buildId(const whiteout_CascMndxInfo* self);
+void whiteout_casc_CascMndxInfo_set_buildId(whiteout_CascMndxInfo* self, uint32_t value);
+/* Header version 2 only, else 0. */
+uint32_t whiteout_casc_CascMndxInfo_get_buildId2(const whiteout_CascMndxInfo* self);
+void whiteout_casc_CascMndxInfo_set_buildId2(whiteout_CascMndxInfo* self, uint32_t value);
+uint32_t whiteout_casc_CascMndxInfo_get_packageCount(const whiteout_CascMndxInfo* self);
+void whiteout_casc_CascMndxInfo_set_packageCount(whiteout_CascMndxInfo* self, uint32_t value);
+uint32_t whiteout_casc_CascMndxInfo_get_recordCount(const whiteout_CascMndxInfo* self);
+void whiteout_casc_CascMndxInfo_set_recordCount(whiteout_CascMndxInfo* self, uint32_t value);
 
 /* ── CascCreateOptions ─────────────────────────────────────────────── */
 
@@ -118,6 +140,39 @@ int32_t whiteout_casc_CascStorage_rootFormat(const whiteout_CascStorage* self);
 /*  */
 /* @return 0 when the storage has no root, or the root cannot say. */
 uint64_t whiteout_casc_CascStorage_entryCount(const whiteout_CascStorage* self);
+/* @return Header words and counts; zeroed when the root is not MNDX. */
+struct whiteout_CascMndxInfo* whiteout_casc_CascStorage_mndxInfo(const whiteout_CascStorage* self);
+/* @return MAR0 package paths; MndxRecord::packageIndex indexes into this list. */
+size_t whiteout_casc_CascStorage_mndxPackages_count(const whiteout_CascStorage* self);
+whiteout_CString whiteout_casc_CascStorage_mndxPackages_at(const whiteout_CascStorage* self, size_t index);
+/* Materialises the whole list in one call. Prefer this over the
+ * _count/_at pair above, which re-runs the query per index. */
+struct whiteout_StringList* whiteout_casc_CascStorage_mndxPackages(const whiteout_CascStorage* self);
+/* @return Every record, unfiltered (also files that are not downloaded). */
+/* Materialises the whole list once; the snapshot is queried by
+ * index and must be released with _free. */
+void* whiteout_casc_CascStorage_mndxRecords_snapshot(const whiteout_CascStorage* self);
+size_t whiteout_casc_CascStorage_mndxRecords_count(void* snapshot);
+whiteout_Bytes whiteout_casc_CascStorage_mndxRecords_cKey_at(void* snapshot, size_t index);
+whiteout_CString whiteout_casc_CascStorage_mndxRecords_path_at(void* snapshot, size_t index);
+uint32_t whiteout_casc_CascStorage_mndxRecords_packageIndex_at(void* snapshot, size_t index);
+uint32_t whiteout_casc_CascStorage_mndxRecords_nameOffset_at(void* snapshot, size_t index);
+uint32_t whiteout_casc_CascStorage_mndxRecords_size_at(void* snapshot, size_t index);
+uint32_t whiteout_casc_CascStorage_mndxRecords_tier_at(void* snapshot, size_t index);
+uint32_t whiteout_casc_CascStorage_mndxRecords_group_at(void* snapshot, size_t index);
+void whiteout_casc_CascStorage_mndxRecords_free(void* snapshot);
+/* @return Original-case full name of every record, index-aligned with mndxRecords() ("<package path>/<file path>"; nested packages share one name). Empty list when the root is not MNDX. Builds a ~70 MB table on first use. */
+size_t whiteout_casc_CascStorage_mndxOriginalNames_count(const whiteout_CascStorage* self);
+whiteout_CString whiteout_casc_CascStorage_mndxOriginalNames_at(const whiteout_CascStorage* self, size_t index);
+/* Materialises the whole list in one call. Prefer this over the
+ * _count/_at pair above, which re-runs the query per index. */
+struct whiteout_StringList* whiteout_casc_CascStorage_mndxOriginalNames(const whiteout_CascStorage* self);
+/* @return Package index of a package path (case-insensitive, '\\' == '/'), if known. */
+int32_t whiteout_casc_CascStorage_mndxFindPackage(const whiteout_CascStorage* self, const char* packagePath, uint32_t* out_value);
+/* @return Index into mndxRecords() of @p file inside exactly @p packageIndex (the client's package-scoped lookup: no fallback to other or enclosing packages). */
+int32_t whiteout_casc_CascStorage_mndxFindInPackage(const whiteout_CascStorage* self, uint32_t packageIndex, const char* file, uint32_t* out_value);
+/* @return Index into mndxRecords() of @p file in the first package of @p packages that holds it (list order wins, no fallback). */
+int32_t whiteout_casc_CascStorage_mndxFindByPackageList(const whiteout_CascStorage* self, const uint32_t* packages, size_t packages_size, const char* file, uint32_t* out_value);
 /* @return File contents, or std::nullopt if the path is not found. */
 whiteout_Bytes whiteout_casc_CascStorage_readFile(const whiteout_CascStorage* self, const char* cascPath);
 /* @overload Read a file by path with locale and open flags. */

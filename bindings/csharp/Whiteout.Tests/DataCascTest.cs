@@ -17,6 +17,17 @@ namespace Whiteout.Tests;
 
 public class DataCascTest
 {
+    private static global::Whiteout.Casc.MndxInfo FillMndxInfo(uint s, int depth) =>
+        new global::Whiteout.Casc.MndxInfo
+        {
+            HeaderVersion = (uint)((s + 0) % 100 + 1),
+            FormatVersion = (uint)((s + 1) % 100 + 1),
+            BuildId = (uint)((s + 2) % 100 + 1),
+            BuildId2 = (uint)((s + 3) % 100 + 1),
+            PackageCount = (uint)((s + 4) % 100 + 1),
+            RecordCount = (uint)((s + 5) % 100 + 1),
+        };
+
     private static global::Whiteout.Casc.CreateOptions FillCreateOptions(uint s, int depth) =>
         new global::Whiteout.Casc.CreateOptions
         {
@@ -34,6 +45,18 @@ public class DataCascTest
             ContentFlags = (uint)((s + 1) % 100 + 1),
             Compress = (s + 2) % 2 == 1,
         };
+
+    [Fact]
+    public void MndxInfo_RoundTrips()
+    {
+        foreach (var seed in new uint[] { 1, 2 })
+        {
+            var v = FillMndxInfo(seed, 0);
+            Assert.Equal(v, v.RoundTrip());
+        }
+        var d = new global::Whiteout.Casc.MndxInfo();
+        Assert.Equal(d, d.RoundTrip());
+    }
 
     [Fact]
     public void CreateOptions_RoundTrips()

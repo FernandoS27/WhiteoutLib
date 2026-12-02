@@ -63,3 +63,5 @@ parser wem Model.poseStages -- its type is not bound (std::vector<whiteout::mode
 parser wem Model.poses -- its type is not bound (std::vector<whiteout::models::wem::SavedPose>)
 parser wem Model.setFor_profile -- returns a pointer (const ProfileMaterialSet *)
 java m3 VertexBuffer.getColors -- returns a vector of classes, which Java has no wrapper for
+csharp casc Storage.mndxFindByPackageList -- no C# lowering for its parameter or return shape
+rust casc Storage.mndxFindByPackageList -- no Rust lowering for a parameter shape

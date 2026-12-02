@@ -148,6 +148,111 @@ public sealed class Storage : WhiteoutHandle
 
     /// <summary>
     /// </summary>
+    /// <returns>Header words and counts; zeroed when the root is not MNDX.</returns>
+    public MndxInfo MndxInfo()
+    {
+        return global::Whiteout.Casc.MndxInfo.FromOwned(NativeMethods.whiteout_casc_CascStorage_mndxInfo(DangerousGet()))
+            ?? throw new InvalidOperationException("MndxInfo returned nothing");
+    }
+
+
+    /// <summary>
+    /// </summary>
+    public IReadOnlyList<string> MndxPackages
+    {
+        get
+        {
+            IntPtr __list = NativeMethods.whiteout_casc_CascStorage_mndxPackages(DangerousGet());
+            if (__list == IntPtr.Zero) return System.Array.Empty<string>();
+            try
+            {
+                int __n = checked((int)NativeMethods.whiteout_casc_StringList_size(__list));
+                var __out = new string[__n];
+                for (int __i = 0; __i < __n; __i++)
+                    __out[__i] = NativeMethods.whiteout_casc_StringList_at(__list, (nuint)__i)
+                        .ToManagedString(freeAfter: false);
+                return __out;
+            }
+            finally
+            {
+                NativeMethods.whiteout_casc_StringList_delete(__list);
+            }
+        }
+    }
+
+
+    /// <summary>
+    /// </summary>
+    public IReadOnlyList<MndxRecord> MndxRecords()
+    {
+        IntPtr __snap = NativeMethods.whiteout_casc_CascStorage_mndxRecords_snapshot(DangerousGet());
+        if (__snap == IntPtr.Zero) return System.Array.Empty<MndxRecord>();
+        try
+        {
+            int __n = checked((int)NativeMethods.whiteout_casc_CascStorage_mndxRecords_count(__snap));
+            var __list = new List<MndxRecord>(__n);
+            for (nuint __i = 0; __i < (nuint)__n; __i++)
+                __list.Add(new MndxRecord(
+                    NativeMethods.whiteout_casc_CascStorage_mndxRecords_cKey_at(__snap, __i).ToManagedArray(),
+                    NativeMethods.whiteout_casc_CascStorage_mndxRecords_path_at(__snap, __i).ToManagedString(),
+                    NativeMethods.whiteout_casc_CascStorage_mndxRecords_packageIndex_at(__snap, __i),
+                    NativeMethods.whiteout_casc_CascStorage_mndxRecords_nameOffset_at(__snap, __i),
+                    NativeMethods.whiteout_casc_CascStorage_mndxRecords_size_at(__snap, __i),
+                    NativeMethods.whiteout_casc_CascStorage_mndxRecords_tier_at(__snap, __i),
+                    NativeMethods.whiteout_casc_CascStorage_mndxRecords_group_at(__snap, __i)));
+            return __list;
+        }
+        finally
+        {
+            NativeMethods.whiteout_casc_CascStorage_mndxRecords_free(__snap);
+        }
+    }
+
+    /// <summary>
+    /// </summary>
+    public IReadOnlyList<string> MndxOriginalNames
+    {
+        get
+        {
+            IntPtr __list = NativeMethods.whiteout_casc_CascStorage_mndxOriginalNames(DangerousGet());
+            if (__list == IntPtr.Zero) return System.Array.Empty<string>();
+            try
+            {
+                int __n = checked((int)NativeMethods.whiteout_casc_StringList_size(__list));
+                var __out = new string[__n];
+                for (int __i = 0; __i < __n; __i++)
+                    __out[__i] = NativeMethods.whiteout_casc_StringList_at(__list, (nuint)__i)
+                        .ToManagedString(freeAfter: false);
+                return __out;
+            }
+            finally
+            {
+                NativeMethods.whiteout_casc_StringList_delete(__list);
+            }
+        }
+    }
+
+
+    /// <summary>
+    /// </summary>
+    /// <returns>Package index of a package path (case-insensitive, '\\' == '/'), if known.</returns>
+    public uint? MndxFindPackage(string packagePath)
+    {
+        return NativeMethods.whiteout_casc_CascStorage_mndxFindPackage(DangerousGet(), packagePath, out var __v) != 0 ? __v : null;
+    }
+
+
+    /// <summary>
+    /// </summary>
+    /// <returns>Index into mndxRecords() of <c>file</c> inside exactly <c>packageIndex</c> (the client's package-scoped lookup: no fallback to other or enclosing packages).</returns>
+    public uint? MndxFindInPackage(uint packageIndex, string file)
+    {
+        return NativeMethods.whiteout_casc_CascStorage_mndxFindInPackage(DangerousGet(), packageIndex, file, out var __v) != 0 ? __v : null;
+    }
+
+
+    /// <summary>
+    /// </summary>
     /// <returns>File contents, or null if the path is not found.</returns>
     public byte[]? ReadFile(string cascPath)
     {

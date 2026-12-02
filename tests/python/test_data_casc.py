@@ -20,6 +20,17 @@ if not hasattr(w, 'casc'):
 M = w.casc
 
 
+def fill_CascMndxInfo(s, depth):
+    return M.MndxInfo(
+        header_version=((s + 0) % 100 + 1),
+        format_version=((s + 1) % 100 + 1),
+        build_id=((s + 2) % 100 + 1),
+        build_id2=((s + 3) % 100 + 1),
+        package_count=((s + 4) % 100 + 1),
+        record_count=((s + 5) % 100 + 1),
+    )
+
+
 def fill_CascCreateOptions(s, depth):
     return M.CreateOptions(
         product=f's{s + 0}',
@@ -39,6 +50,7 @@ def fill_CascWriteOptions(s, depth):
 
 
 CLASSES = [
+    (M.MndxInfo, fill_CascMndxInfo),
     (M.CreateOptions, fill_CascCreateOptions),
     (M.WriteOptions, fill_CascWriteOptions),
 ]

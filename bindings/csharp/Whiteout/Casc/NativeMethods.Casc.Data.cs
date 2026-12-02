@@ -39,6 +39,42 @@ internal static partial class NativeMethods
     internal static partial void whiteout_casc_CascCreateOptions_set_version(IntPtr a0, [MarshalAs(UnmanagedType.LPUTF8Str)] string a1);
 
     [LibraryImport(Runtime.LibraryName)]
+    internal static partial uint whiteout_casc_CascMndxInfo_get_buildId(IntPtr a0);
+
+    [LibraryImport(Runtime.LibraryName)]
+    internal static partial uint whiteout_casc_CascMndxInfo_get_buildId2(IntPtr a0);
+
+    [LibraryImport(Runtime.LibraryName)]
+    internal static partial uint whiteout_casc_CascMndxInfo_get_formatVersion(IntPtr a0);
+
+    [LibraryImport(Runtime.LibraryName)]
+    internal static partial uint whiteout_casc_CascMndxInfo_get_headerVersion(IntPtr a0);
+
+    [LibraryImport(Runtime.LibraryName)]
+    internal static partial uint whiteout_casc_CascMndxInfo_get_packageCount(IntPtr a0);
+
+    [LibraryImport(Runtime.LibraryName)]
+    internal static partial uint whiteout_casc_CascMndxInfo_get_recordCount(IntPtr a0);
+
+    [LibraryImport(Runtime.LibraryName)]
+    internal static partial void whiteout_casc_CascMndxInfo_set_buildId(IntPtr a0, uint a1);
+
+    [LibraryImport(Runtime.LibraryName)]
+    internal static partial void whiteout_casc_CascMndxInfo_set_buildId2(IntPtr a0, uint a1);
+
+    [LibraryImport(Runtime.LibraryName)]
+    internal static partial void whiteout_casc_CascMndxInfo_set_formatVersion(IntPtr a0, uint a1);
+
+    [LibraryImport(Runtime.LibraryName)]
+    internal static partial void whiteout_casc_CascMndxInfo_set_headerVersion(IntPtr a0, uint a1);
+
+    [LibraryImport(Runtime.LibraryName)]
+    internal static partial void whiteout_casc_CascMndxInfo_set_packageCount(IntPtr a0, uint a1);
+
+    [LibraryImport(Runtime.LibraryName)]
+    internal static partial void whiteout_casc_CascMndxInfo_set_recordCount(IntPtr a0, uint a1);
+
+    [LibraryImport(Runtime.LibraryName)]
     internal static partial int whiteout_casc_CascWriteOptions_get_compress(IntPtr a0);
 
     [LibraryImport(Runtime.LibraryName)]
