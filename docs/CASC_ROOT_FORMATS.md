@@ -35,7 +35,8 @@ World of Warcraft, Diablo 3, and Diablo 4 (TVFS).
    - [Container File Table (CFT)](#tvfs-cft)
    - [Multi-Span Files](#tvfs-multi-span)
    - [Parsing Flow](#tvfs-parsing-flow)
-5. [Format Comparison](#format-comparison)
+5. [MNDX (StarCraft II, Heroes of the Storm)](#mndx-starcraft-ii-heroes-of-the-storm)
+6. [Format Comparison](#format-comparison)
 
 ---
 
@@ -510,22 +511,45 @@ sub-directory's entries are prefixed with the parent path plus `:` (colon).
 
 ---
 
+## MNDX (StarCraft II, Heroes of the Storm)
+
+The root starts with `MNDX` and maps (package, file path) to a content key.
+It has a header (version 1: 40 B; version 2: 48 B), a table of three MAR
+name tries, and 24-byte records.
+
+- MAR0 holds package paths, MAR1 file paths relative to a package, and MAR2
+  full names in original case.
+- Records for MAR1 item i form group i, ending at the record with bit 31 set.
+- Each record has a 24-bit package index (bits 0-23), a 6-bit download tier
+  (bits 24-29), the CKey and the decoded size.
+- A MAR is a marisa-trie 0.2 LoudsTrie with the header "We love Marisa."
+  replaced by `MAR\0`. Stock marisa-trie loads every MAR seen.
+- Lookups normalise like the client: copy at most 260 bytes, ASCII
+  lowercase, `\` -> `/`, drop exactly one trailing `/`.
+
+Specs: [MNDX root](https://github.com/sc2-arcade-watcher/sc2-file-format-docs/blob/7a825a66a9f09170971242a7b0f2066a91146d23/mndx-root.md),
+[MAR database](https://github.com/sc2-arcade-watcher/sc2-file-format-docs/blob/7a825a66a9f09170971242a7b0f2066a91146d23/mar-database.md),
+[historic test matrix](https://github.com/sc2-arcade-watcher/sc2-file-format-docs/blob/7a825a66a9f09170971242a7b0f2066a91146d23/mndx-evidence.md).
+
+---
+
 ## Format Comparison
 
-| Feature | WoW Root | Diablo 3 Root | TVFS (Diablo 4) |
-|---------|----------|---------------|-----------------|
-| **File identification** | FileDataId + optional Jenkins hash | AssetIndex + FileIndex (+ SubIndex) | Full path in prefix tree |
-| **Key type stored** | CKey (16 bytes) | CKey (16 bytes) | EKey (9 bytes) |
-| **Locale support** | Per-group locale flags bitmask | None (single locale) | None (path-based) |
-| **Content flags** | Per-group content flags bitmask | None | None (except WoW-via-TVFS) |
-| **Hierarchical** | Flat (groups only) | Two-level (root → sub-dirs) | Full tree (prefix trie) |
-| **Max file size** | 4 GB (DWORD ContentSize) | 4 GB | >4 GB via multi-span |
-| **External metadata** | Listfile (optional) | CoreTOC.dat + Packages.dat | None (self-contained) |
-| **Header signature** | `CASC_WOW_ROOT_SIGNATURE` | `CASC_DIABLO3_ROOT_SIGNATURE` / `0xEAF1FE87` | `CASC_TVFS_ROOT_SIGNATURE` |
-| **Endianness** | Little-endian | Little-endian | Mixed (header LE flags, offsets BE) |
-| **Sub-directory support** | No | Yes (named entries point to sub-folders) | Yes (EKey in VFS root list) |
+| Feature | WoW Root | Diablo 3 Root | TVFS (Diablo 4) | MNDX (SC2, HotS) |
+|---------|----------|---------------|-----------------|------------------|
+| **File identification** | FileDataId + optional Jenkins hash | AssetIndex + FileIndex (+ SubIndex) | Full path in prefix tree | (package, path) in MAR tries |
+| **Key type stored** | CKey (16 bytes) | CKey (16 bytes) | EKey (9 bytes) | CKey (16 bytes) |
+| **Locale support** | Per-group locale flags bitmask | None (single locale) | None (path-based) | Locale packages |
+| **Content flags** | Per-group content flags bitmask | None | None (except WoW-via-TVFS) | 6-bit download tier |
+| **Hierarchical** | Flat (groups only) | Two-level (root → sub-dirs) | Full tree (prefix trie) | Nested packages |
+| **Max file size** | 4 GB (DWORD ContentSize) | 4 GB | >4 GB via multi-span | 4 GB (32-bit size) |
+| **External metadata** | Listfile (optional) | CoreTOC.dat + Packages.dat | None (self-contained) | None (self-contained) |
+| **Header signature** | `CASC_WOW_ROOT_SIGNATURE` | `CASC_DIABLO3_ROOT_SIGNATURE` / `0xEAF1FE87` | `CASC_TVFS_ROOT_SIGNATURE` | `MNDX` |
+| **Endianness** | Little-endian | Little-endian | Mixed (header LE flags, offsets BE) | Little-endian |
+| **Sub-directory support** | No | Yes (named entries point to sub-folders) | Yes (EKey in VFS root list) | Folder listing by package prefix |
 
 ---
 
 *Document generated from CascLib source analysis. Struct layouts and field
-names match CascLib's C headers and may differ from Blizzard's internal naming.*
+names match CascLib's C headers and may differ from Blizzard's internal naming.
+The MNDX section follows the public specification it links.*
