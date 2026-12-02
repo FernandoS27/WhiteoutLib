@@ -407,6 +407,12 @@ if(WHITEOUT_ENABLE_CASC)
     endif()
     whiteout_add_test(casc_mndx_root_test casc_mndx_root_test.cpp LINK whiteout_casc)
     whiteout_add_test(casc_mndx_catalog_test casc_mndx_catalog_test.cpp LINK whiteout_casc)
+    # Always-on checks against the committed synthetic root (tests/data/mndx/synthetic_mndx.mndx).
+    whiteout_add_test(casc_mndx_synthetic_test casc_mndx_synthetic_test.cpp LINK whiteout_casc)
+    if(TARGET casc_mndx_synthetic_test)
+        target_compile_definitions(casc_mndx_synthetic_test PRIVATE
+            WHITEOUT_MNDX_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data/mndx")
+    endif()
     whiteout_add_test(wmo_casc_test wmo_casc_test.cpp LINK whiteout_models whiteout_casc)
     whiteout_add_test(casc_wow_tvfs_root_test casc_wow_tvfs_root_test.cpp LINK whiteout_casc)
     whiteout_add_test(casc_ow_root_test casc_ow_root_test.cpp LINK whiteout_casc)
