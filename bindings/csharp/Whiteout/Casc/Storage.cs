@@ -194,6 +194,7 @@ public sealed class Storage : WhiteoutHandle
             for (nuint __i = 0; __i < (nuint)__n; __i++)
                 __list.Add(new MndxRecord(
                     NativeMethods.whiteout_casc_CascStorage_mndxRecords_cKey_at(__snap, __i).ToManagedArray(),
+                    NativeMethods.whiteout_casc_CascStorage_mndxRecords_eKey_at(__snap, __i).ToManagedArray(),
                     NativeMethods.whiteout_casc_CascStorage_mndxRecords_path_at(__snap, __i).ToManagedString(),
                     NativeMethods.whiteout_casc_CascStorage_mndxRecords_packageIndex_at(__snap, __i),
                     NativeMethods.whiteout_casc_CascStorage_mndxRecords_nameOffset_at(__snap, __i),

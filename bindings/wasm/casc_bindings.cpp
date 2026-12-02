@@ -28,6 +28,7 @@
 #include <whiteout/storages/casc/types.h>
 #include <whiteout/storages/casc/storage.h>
 #include <whiteout/storages/casc/storage_writable.h>
+#include <whiteout/storages/casc/mndx_catalog.h>
 #include <whiteout/interfaces.h>
 
 #include "enum_marshal.h"
@@ -87,6 +88,7 @@ EMSCRIPTEN_BINDINGS(casc) {
 
     value_object<whiteout::storages::casc::MndxRecord>("MndxRecord")
         .field("cKey", &whiteout::storages::casc::MndxRecord::cKey)
+        .field("eKey", &whiteout::storages::casc::MndxRecord::eKey)
         .field("path", &whiteout::storages::casc::MndxRecord::path)
         .field("packageIndex", &whiteout::storages::casc::MndxRecord::packageIndex)
         .field("nameOffset", &whiteout::storages::casc::MndxRecord::nameOffset)
@@ -315,6 +317,39 @@ EMSCRIPTEN_BINDINGS(casc) {
         .function("__save_path", select_overload<bool(const std::string &)>(&whiteout::storages::casc::StorageWritable::save))
     ;
 
+    class_<whiteout::storages::casc::MndxCatalog>("MndxCatalog")
+        .class_function("open",
+                  optional_override([](
+                      const emscripten::val& __js_arr_0,
+                      const emscripten::val& __js_arr_1) {
+                      auto __vec_0 = whiteout::wasm::bytes_from_js(__js_arr_0);
+                      std::span<const whiteout::u8> root(__vec_0.data(), __vec_0.size());
+                      auto __vec_1 = whiteout::wasm::bytes_from_js(__js_arr_1);
+                      std::span<const whiteout::u8> encodingBlte(__vec_1.data(), __vec_1.size());
+                      return whiteout::wasm::to_optional_ptr<whiteout::storages::casc::MndxCatalog>(whiteout::storages::casc::MndxCatalog::open(root, encodingBlte));
+                  }), allow_raw_pointers())
+        .function("hasEncoding", &whiteout::storages::casc::MndxCatalog::hasEncoding)
+        .function("info",
+                  optional_override([](
+                      whiteout::storages::casc::MndxCatalog& self) {
+                      return wl::to_js("casc.MndxInfo", self.info());
+                  }))
+        .function("packages", &whiteout::storages::casc::MndxCatalog::packages)
+        .function("records", &whiteout::storages::casc::MndxCatalog::records)
+        .function("originalNames", &whiteout::storages::casc::MndxCatalog::originalNames)
+        .function("findPackage", &whiteout::storages::casc::MndxCatalog::findPackage)
+        .function("findInPackage", &whiteout::storages::casc::MndxCatalog::findInPackage)
+        .function("findByPackageList",
+                  optional_override([](
+                      whiteout::storages::casc::MndxCatalog& self,
+                      const emscripten::val& __js_arr_0,
+                      const std::string& file) {
+                      auto __vec_0 = emscripten::convertJSArrayToNumberVector<whiteout::u32>(__js_arr_0);
+                      std::span<const whiteout::u32> packages(__vec_0.data(), __vec_0.size());
+                      return self.findByPackageList(packages, file);
+                  }))
+    ;
+
     // ── Runtime registration for std::optional<T> returns ────────────────
     register_optional<whiteout::storages::casc::Storage>();
     register_optional<whiteout::u32>();
@@ -322,6 +357,7 @@ EMSCRIPTEN_BINDINGS(casc) {
     register_optional<whiteout::u64>();
     register_optional<std::array<whiteout::u8, 16>>();
     register_optional<whiteout::storages::casc::StorageWritable>();
+    register_optional<whiteout::storages::casc::MndxCatalog>();
 
     // ── Vector containers ────────────────────────────────────────────────
     register_vector<whiteout::storages::casc::FindEntry>("VectorCascFindEntry");

@@ -37,6 +37,7 @@ CONFIG = ModuleConfig(
         'include/whiteout/storages/casc/types.h',
         'include/whiteout/storages/casc/storage.h',
         'include/whiteout/storages/casc/storage_writable.h',
+        'include/whiteout/storages/casc/mndx_catalog.h',
     ],
     output_path='bindings/wasm/casc_bindings.cpp',
     include_dirs=['include'],

@@ -1334,6 +1334,24 @@ const RootEntry* MndxRoot::findByPackageList(std::span<const u32> packageIndexes
     return nullptr;
 }
 
+std::vector<MndxRecord> MndxRoot::records() const {
+    std::vector<MndxRecord> out;
+    out.reserve(m_entries.size());
+    for (size_t i = 0; i < m_entries.size(); ++i) {
+        const MndxRecordInfo& info = m_info[i];
+        MndxRecord rec;
+        rec.cKey = m_entries[i].cKey;
+        rec.path = m_entries[i].path;
+        rec.packageIndex = info.packageIndex;
+        rec.nameOffset = info.relPathOffset;
+        rec.size = info.contentSize;
+        rec.tier = info.tier;
+        rec.group = info.groupIndex;
+        out.push_back(std::move(rec));
+    }
+    return out;
+}
+
 void MndxRoot::buildFullNames() const {
     // Enumerate MAR2 once (empty mask, trie order) into item-index order.
     m_fullNames.assign(m_mars->fullNames->fileNameCount(), std::string());

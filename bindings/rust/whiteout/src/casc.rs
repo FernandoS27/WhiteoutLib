@@ -123,6 +123,8 @@ pub struct FindEntry {
 #[derive(Clone, Debug, PartialEq)]
 pub struct MndxRecord {
     pub c_key: Vec<u8>,
+    /// Encoding key. Zero unless resolved through an encoding table (MndxCatalog does; the Storage accessors leave it zero).
+    pub e_key: Vec<u8>,
     /// Full lowercase path: "<package path>/<file path inside the package>".
     pub path: String,
     /// Package index (MAR0 item) into Storage::mndxPackages().
@@ -810,6 +812,11 @@ impl Storage {
                 out.push(MndxRecord {
                     c_key: crate::support::Bytes::from_raw(
                         ffi::whiteout_casc_CascStorage_mndxRecords_cKey_at(snap, i),
+                    )
+                    .map(|b| b.to_vec())
+                    .unwrap_or_default(),
+                    e_key: crate::support::Bytes::from_raw(
+                        ffi::whiteout_casc_CascStorage_mndxRecords_eKey_at(snap, i),
                     )
                     .map(|b| b.to_vec())
                     .unwrap_or_default(),
@@ -1658,6 +1665,211 @@ impl StorageWritable {
     }
 }
 
+/// Offline MNDX root reader.
+pub struct MndxCatalog {
+    pub(crate) raw: core::ptr::NonNull<ffi::whiteout_MndxCatalog>,
+}
+
+impl Drop for MndxCatalog {
+    fn drop(&mut self) {
+        // SAFETY: `raw` came from a native constructor and Drop runs once.
+        unsafe { ffi::whiteout_casc_MndxCatalog_delete(self.raw.as_ptr()) }
+    }
+}
+
+impl MndxCatalog {
+    /// # Safety
+    /// `raw` must be a live handle this value takes ownership of.
+    #[allow(dead_code)] // used by whichever methods return this type
+    pub(crate) unsafe fn from_raw(raw: *mut ffi::whiteout_MndxCatalog) -> Option<Self> {
+        core::ptr::NonNull::new(raw).map(|raw| MndxCatalog { raw })
+    }
+}
+
+// SAFETY: handles are plain heap pointers with no thread affinity. `Sync`
+// is deliberately NOT implemented — the C++ types make no documented
+// guarantee about concurrent use, and claiming one we haven't verified
+// would be unsound. See `@bind thread_safe` in the plan.
+unsafe impl Send for MndxCatalog {}
+
+impl core::fmt::Debug for MndxCatalog {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("MndxCatalog").finish_non_exhaustive()
+    }
+}
+
+impl MndxCatalog {
+    /// Parse an MNDX root.
+    ///
+    /// # Arguments
+    ///
+    /// * `root` - The decoded (BLTE-decoded) MNDX root bytes.
+    /// * `encodingBlte` - The BLTE-encoded ENCODING table, or empty to skip EKey resolution (every MndxRecord::eKey is then zero).
+    ///
+    /// Returns the catalog, or `None` if the root or the encoding table is malformed.
+    pub fn open(root: &[u8], encoding_blte: &[u8]) -> Option<MndxCatalog> {
+        // SAFETY: handle is live for the duration of the call.
+        unsafe {
+            MndxCatalog::from_raw(ffi::whiteout_casc_MndxCatalog_open(
+                root.as_ptr(),
+                root.len(),
+                encoding_blte.as_ptr(),
+                encoding_blte.len(),
+            ))
+        }
+    }
+
+    ///
+    /// Returns true if an encoding table was supplied, so records carry EKeys.
+    pub fn has_encoding(&self) -> bool {
+        // SAFETY: handle is live for the duration of the call.
+        unsafe { ffi::whiteout_casc_MndxCatalog_hasEncoding(self.raw.as_ptr()) != 0 }
+    }
+
+    ///
+    /// Returns header words and counts.
+    pub fn info(&self) -> Option<MndxInfo> {
+        // SAFETY: handle is live for the duration of the call.
+        unsafe { MndxInfo::from_owned(ffi::whiteout_casc_MndxCatalog_info(self.raw.as_ptr())) }
+    }
+
+    ///
+    /// Returns mAR0 package paths; MndxRecord::packageIndex indexes into this list.
+    pub fn packages(&self) -> Vec<String> {
+        // SAFETY: one call materialises the list; the
+        // elements are borrowed out of it and it is freed
+        // before returning. Reading is O(1) per element.
+        unsafe {
+            let list = ffi::whiteout_casc_MndxCatalog_packages(self.raw.as_ptr());
+            if list.is_null() {
+                return Vec::new();
+            }
+            let n = ffi::whiteout_casc_StringList_size(list);
+            let out = (0..n)
+                .map(|i| crate::support::take_string(ffi::whiteout_casc_StringList_at(list, i)))
+                .collect();
+            ffi::whiteout_casc_StringList_delete(list);
+            out
+        }
+    }
+
+    ///
+    /// Returns every record: one per (file, package) pair.
+    pub fn records(&self) -> Vec<MndxRecord> {
+        // SAFETY: one call materialises the snapshot; each
+        // field is read by index and the snapshot is freed
+        // before returning. Reading is O(1) per element.
+        unsafe {
+            let snap = ffi::whiteout_casc_MndxCatalog_records_snapshot(self.raw.as_ptr());
+            if snap.is_null() {
+                return Vec::new();
+            }
+            let n = ffi::whiteout_casc_MndxCatalog_records_count(snap);
+            let mut out = Vec::with_capacity(n);
+            for i in 0..n {
+                out.push(MndxRecord {
+                    c_key: crate::support::Bytes::from_raw(
+                        ffi::whiteout_casc_MndxCatalog_records_cKey_at(snap, i),
+                    )
+                    .map(|b| b.to_vec())
+                    .unwrap_or_default(),
+                    e_key: crate::support::Bytes::from_raw(
+                        ffi::whiteout_casc_MndxCatalog_records_eKey_at(snap, i),
+                    )
+                    .map(|b| b.to_vec())
+                    .unwrap_or_default(),
+                    path: crate::support::take_string(
+                        ffi::whiteout_casc_MndxCatalog_records_path_at(snap, i),
+                    ),
+                    package_index: ffi::whiteout_casc_MndxCatalog_records_packageIndex_at(snap, i),
+                    name_offset: ffi::whiteout_casc_MndxCatalog_records_nameOffset_at(snap, i),
+                    size: ffi::whiteout_casc_MndxCatalog_records_size_at(snap, i),
+                    tier: ffi::whiteout_casc_MndxCatalog_records_tier_at(snap, i),
+                    group: ffi::whiteout_casc_MndxCatalog_records_group_at(snap, i),
+                });
+            }
+            ffi::whiteout_casc_MndxCatalog_records_free(snap);
+            out
+        }
+    }
+
+    ///
+    /// Returns original-case full name of every record, index-aligned with records(); nested packages that hold the same file share one name, so there are fewer distinct names than records.
+    pub fn original_names(&self) -> Vec<String> {
+        // SAFETY: one call materialises the list; the
+        // elements are borrowed out of it and it is freed
+        // before returning. Reading is O(1) per element.
+        unsafe {
+            let list = ffi::whiteout_casc_MndxCatalog_originalNames(self.raw.as_ptr());
+            if list.is_null() {
+                return Vec::new();
+            }
+            let n = ffi::whiteout_casc_StringList_size(list);
+            let out = (0..n)
+                .map(|i| crate::support::take_string(ffi::whiteout_casc_StringList_at(list, i)))
+                .collect();
+            ffi::whiteout_casc_StringList_delete(list);
+            out
+        }
+    }
+
+    ///
+    /// Returns package index of a package path (case-insensitive, '\\' == '/'), if known.
+    pub fn find_package(&self, package_path: impl AsRef<std::path::Path>) -> Option<u32> {
+        let package_path_cstr =
+            std::ffi::CString::new(package_path.as_ref().to_string_lossy().as_bytes())
+                .unwrap_or_default();
+        let mut __v: u32 = 0;
+        // SAFETY: `__v` is a live local, written by the
+        // native side only when it returns 1.
+        let __has = unsafe {
+            ffi::whiteout_casc_MndxCatalog_findPackage(
+                self.raw.as_ptr(),
+                package_path_cstr.as_ptr(),
+                &mut __v,
+            )
+        };
+        (__has != 0).then_some(__v)
+    }
+
+    ///
+    /// Returns index into records() of `file` inside exactly `packageIndex` (no fallback to other or enclosing packages).
+    pub fn find_in_package(&self, package_index: u32, file: &str) -> Option<u32> {
+        let file_cstr = std::ffi::CString::new(file).unwrap_or_default();
+        let mut __v: u32 = 0;
+        // SAFETY: `__v` is a live local, written by the
+        // native side only when it returns 1.
+        let __has = unsafe {
+            ffi::whiteout_casc_MndxCatalog_findInPackage(
+                self.raw.as_ptr(),
+                package_index,
+                file_cstr.as_ptr(),
+                &mut __v,
+            )
+        };
+        (__has != 0).then_some(__v)
+    }
+
+    ///
+    /// Returns index into records() of `file` in the first package of `packages` that holds it (list order wins, no fallback).
+    pub fn find_by_package_list(&self, packages: &[u32], file: &str) -> Option<u32> {
+        let file_cstr = std::ffi::CString::new(file).unwrap_or_default();
+        let mut __v: u32 = 0;
+        // SAFETY: `__v` is a live local, written by the
+        // native side only when it returns 1.
+        let __has = unsafe {
+            ffi::whiteout_casc_MndxCatalog_findByPackageList(
+                self.raw.as_ptr(),
+                packages.as_ptr(),
+                packages.len(),
+                file_cstr.as_ptr(),
+                &mut __v,
+            )
+        };
+        (__has != 0).then_some(__v)
+    }
+}
+
 #[doc(hidden)]
 pub mod ffi {
     #![allow(missing_debug_implementations)]
@@ -1683,6 +1895,10 @@ pub mod ffi {
     }
     #[repr(C)]
     pub struct whiteout_CascStorageWritable {
+        _private: [u8; 0],
+    }
+    #[repr(C)]
+    pub struct whiteout_MndxCatalog {
         _private: [u8; 0],
     }
     #[repr(C)]
@@ -1741,6 +1957,10 @@ pub mod ffi {
             snapshot: *mut core::ffi::c_void,
         ) -> usize;
         pub fn whiteout_casc_CascStorage_mndxRecords_cKey_at(
+            snapshot: *mut core::ffi::c_void,
+            index: usize,
+        ) -> RawBytes;
+        pub fn whiteout_casc_CascStorage_mndxRecords_eKey_at(
             snapshot: *mut core::ffi::c_void,
             index: usize,
         ) -> RawBytes;
@@ -1939,6 +2159,79 @@ pub mod ffi {
         pub fn whiteout_casc_CascStorageWritable_save_path(
             self_: *mut whiteout_CascStorageWritable,
             path: *const core::ffi::c_char,
+        ) -> i32;
+        // MndxCatalog
+        pub fn whiteout_casc_MndxCatalog_delete(self_: *mut whiteout_MndxCatalog);
+        pub fn whiteout_casc_MndxCatalog_open(
+            root: *const u8,
+            root_size: usize,
+            encoding_blte: *const u8,
+            encoding_blte_size: usize,
+        ) -> *mut whiteout_MndxCatalog;
+        pub fn whiteout_casc_MndxCatalog_hasEncoding(self_: *mut whiteout_MndxCatalog) -> i32;
+        pub fn whiteout_casc_MndxCatalog_info(
+            self_: *mut whiteout_MndxCatalog,
+        ) -> *mut whiteout_CascMndxInfo;
+        pub fn whiteout_casc_MndxCatalog_packages(
+            self_: *mut whiteout_MndxCatalog,
+        ) -> *mut whiteout_StringList;
+        pub fn whiteout_casc_MndxCatalog_records_snapshot(
+            self_: *mut whiteout_MndxCatalog,
+        ) -> *mut core::ffi::c_void;
+        pub fn whiteout_casc_MndxCatalog_records_count(snapshot: *mut core::ffi::c_void) -> usize;
+        pub fn whiteout_casc_MndxCatalog_records_cKey_at(
+            snapshot: *mut core::ffi::c_void,
+            index: usize,
+        ) -> RawBytes;
+        pub fn whiteout_casc_MndxCatalog_records_eKey_at(
+            snapshot: *mut core::ffi::c_void,
+            index: usize,
+        ) -> RawBytes;
+        pub fn whiteout_casc_MndxCatalog_records_path_at(
+            snapshot: *mut core::ffi::c_void,
+            index: usize,
+        ) -> RawCString;
+        pub fn whiteout_casc_MndxCatalog_records_packageIndex_at(
+            snapshot: *mut core::ffi::c_void,
+            index: usize,
+        ) -> u32;
+        pub fn whiteout_casc_MndxCatalog_records_nameOffset_at(
+            snapshot: *mut core::ffi::c_void,
+            index: usize,
+        ) -> u32;
+        pub fn whiteout_casc_MndxCatalog_records_size_at(
+            snapshot: *mut core::ffi::c_void,
+            index: usize,
+        ) -> u32;
+        pub fn whiteout_casc_MndxCatalog_records_tier_at(
+            snapshot: *mut core::ffi::c_void,
+            index: usize,
+        ) -> u32;
+        pub fn whiteout_casc_MndxCatalog_records_group_at(
+            snapshot: *mut core::ffi::c_void,
+            index: usize,
+        ) -> u32;
+        pub fn whiteout_casc_MndxCatalog_records_free(snapshot: *mut core::ffi::c_void);
+        pub fn whiteout_casc_MndxCatalog_originalNames(
+            self_: *mut whiteout_MndxCatalog,
+        ) -> *mut whiteout_StringList;
+        pub fn whiteout_casc_MndxCatalog_findPackage(
+            self_: *mut whiteout_MndxCatalog,
+            package_path: *const core::ffi::c_char,
+            out_value: *mut u32,
+        ) -> i32;
+        pub fn whiteout_casc_MndxCatalog_findInPackage(
+            self_: *mut whiteout_MndxCatalog,
+            package_index: u32,
+            file: *const core::ffi::c_char,
+            out_value: *mut u32,
+        ) -> i32;
+        pub fn whiteout_casc_MndxCatalog_findByPackageList(
+            self_: *mut whiteout_MndxCatalog,
+            packages: *const u32,
+            packages_size: usize,
+            file: *const core::ffi::c_char,
+            out_value: *mut u32,
         ) -> i32;
         pub fn whiteout_casc_CascCreateOptions_get_archiveMaxSize(
             a0: *mut whiteout_CascCreateOptions,

@@ -9,6 +9,8 @@
 #include "../tables/flat_hash_map.h"
 #include "root.h"
 
+#include <whiteout/storages/casc/types.h>
+
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -117,6 +119,9 @@ public:
 
     /// MAR2 item id -> original-case name (enumerates MAR2 on first use); empty if out of range.
     const std::string& fullNameAt(u32 item) const;
+
+    /// All records as public value records (internal entry order). eKey stays zero.
+    std::vector<MndxRecord> records() const;
 
     // --- MNDX-specific accessors ---
     const MndxHeaderInfo& headerInfo() const {
