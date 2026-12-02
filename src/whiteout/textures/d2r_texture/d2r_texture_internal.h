@@ -41,7 +41,11 @@ static constexpr u32 D2R_MIP_ENTRY_SIZE = 8;
 //
 // The D2R header carries no explicit BCn id; the `format` word both selects
 // the surface encoding and implies its colour space (see the spec).
-static constexpr u16 D2R_FMT_RGBA8 = 31;      ///< Uncompressed B8G8R8A8 (BGRA byte order).
+/// Uncompressed R8G8B8A8, in RGBA byte order: the effects' gradients
+/// (`T_FX_flame_gradient_07` orange, `T_FX_bluegreen_white_gradientbox_01`
+/// blue) only read as named that way, and the game's effect program samples
+/// them with no swizzle.
+static constexpr u16 D2R_FMT_RGBA8 = 31;
 static constexpr u16 D2R_FMT_BC1_LINEAR = 57; ///< BC1 / DXT1, linear (the 294 hair flow maps).
 static constexpr u16 D2R_FMT_BC1 = 58;        ///< BC1 / DXT1, sRGB albedo.
 static constexpr u16 D2R_FMT_BC3_LINEAR = 61; ///< BC3 / DXT5, linear (normals, ORM, masks).
@@ -85,7 +89,7 @@ static_assert(sizeof(MipEntry) == D2R_MIP_ENTRY_SIZE, "D2R MipEntry must be 8 by
 struct FormatMapping {
     PixelFormat format;
     bool is_srgb; ///< Intended colour space (albedo codes are sRGB).
-    bool is_bgra; ///< True only for the uncompressed code (needs R/B swizzle).
+    bool is_bgra; ///< Stored BGRA (needs an R/B swizzle); no shipped code is.
 };
 
 /// Map a D2R `format` code to a library PixelFormat. Returns nullopt for
@@ -93,7 +97,7 @@ struct FormatMapping {
 inline std::optional<FormatMapping> d2r_format_to_pixel_format(u16 code) {
     switch (code) {
     case D2R_FMT_RGBA8:
-        return FormatMapping{PixelFormat::RGBA8, false, true};
+        return FormatMapping{PixelFormat::RGBA8, false, false};
     case D2R_FMT_BC1_LINEAR:
         return FormatMapping{PixelFormat::BC1, false, false};
     case D2R_FMT_BC1:

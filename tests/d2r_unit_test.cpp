@@ -51,7 +51,16 @@ TEST_CASE("D2R unit: entities, slots, attachments and layers", "[d2r]") {
           {"type":"UnitPartComponent","part":"rhand","variant":"ssd"},
           {"type":"UnitAttachmentComponent","filename":"data/hd/items/sword.json","overrideBoneName":"R_weapon_attach",
            "orientTowardBoneName":"","attachmentTransform":{},"attachmentStateMachineFilename":"","part":"rhand",
-           "variant":"ssd"}]}]})");
+           "variant":"ssd"}]},
+        {"type":"Entity","name":"wings","id":6,"components":[
+          {"type":"UnitPartComponent","part":"torso","variant":"lit"},
+          {"type":"ModelDefinitionComponent","filename":"data/hd/x/wings.model","visibleLayers":1073741824},
+          {"type":"ObjectEffectDefinitionComponent","filename":"data/hd/vfx/x/wings.particles","isWarlockWeaponVfx":false}]},
+        {"type":"Entity","name":"lights","id":7,"components":[
+          {"type":"VfxDefinitionComponent","filename":"data/hd/vfx/x/lights.particles","hardKillOnDestroy":true},
+          {"type":"EntityAttachmentDefinitionComponent","targetbone":"root"}]},
+        {"type":"Entity","name":"nothing","id":8,"components":[
+          {"type":"VfxDefinitionComponent","filename":"","hardKillOnDestroy":false}]}]})");
     Parser parser;
     REQUIRE(Parser::detect(unitJson) == FileKind::Unit);
     auto unit = parser.parseUnit(unitJson);
@@ -68,11 +77,19 @@ TEST_CASE("D2R unit: entities, slots, attachments and layers", "[d2r]") {
     REQUIRE(unit->baseModels().size() == 1);
     CHECK(unit->baseModels()[0]->model->visibleLayers == 33);
     CHECK(unit->slots() == std::vector<std::string>{"torso", "rhand"});
-    CHECK(unit->slotEntities("torso").size() == 2);
+    CHECK(unit->slotEntities("torso").size() == 3);
     const Entity* rhand = unit->slotEntities("rhand").front();
     REQUIRE(rhand->attachment);
     CHECK(rhand->attachment->bone == "R_weapon_attach");
     CHECK_FALSE(rhand->attachment->transform); // `{}`
+    REQUIRE(unit->entities.size() == 8);
+    REQUIRE(unit->entities[5].objectEffect);
+    CHECK(unit->entities[5].objectEffect->path == "data/hd/vfx/x/wings.particles");
+    CHECK(unit->entities[5].model->visibleLayers == 1u << 30);
+    REQUIRE(unit->entities[6].vfx);
+    CHECK(unit->entities[6].vfx->hardKillOnDestroy);
+    CHECK(unit->entities[6].targetBone == "root");
+    CHECK_FALSE(unit->entities[7].vfx);
 
     const auto itemJson = bytes(R"({"type":"UnitDefinition","name":"circlet","entities":[{"name":"root","components":[
         {"type":"ChangeMeshLayersOnAttachComponent","defaultLayerChange":{"layersToHide":32,"layersToShow":64},
@@ -111,6 +128,42 @@ TEST_CASE("D2R state machine: clips, states and crossfades", "[d2r]") {
     CHECK_FALSE(attack->clipsFor("1hs")); // bound to nothing
     CHECK(machine->crossfade(1, 4) == Catch::Approx(0.2f));
     CHECK_FALSE(machine->crossfade(4, 1));
+}
+
+TEST_CASE("D2R timelines: the effects a clip spawns, and which clip's they are", "[d2r]") {
+    const auto timelinesJson = bytes(R"({"type":"AnimationTimelines","name":"AnimationTimelines","timelines":{
+        "death":{"type":"AnimationTimeline","name":"death","duration":0.93,"animationEvents":[
+            {"type":"PlaySoundById","eventTimestamp":0.2,"eventParams":[]},
+            {"type":"SpawnVFX","eventTimestamp":0.105,"eventParams":[
+                {"type":"VFXSourceAnimationEventParameter","value":"data/hd/vfx/a.particles","parameterName":"filename"},
+                {"type":"AttachToEntityAnimationEventParameter","value":true,"parameterName":"attachToEntity"},
+                {"type":"BoneNameAnimationEventParameter","value":"neck_bind_jnt","parameterName":"boneName"},
+                {"type":"TranslationOffsetAnimationEventParameter","value":{"x":1.0,"y":2.0,"z":3.0},"parameterName":"translationOffset"}]}]},
+        "Walk":{"type":"AnimationTimeline","name":"walk","duration":1.0,"animationEvents":[]}}})");
+    Parser parser;
+    auto timelines = parser.parseTimelines(timelinesJson);
+    REQUIRE(timelines);
+    const AnimationTimeline* death = timelines->find("DEATH");
+    REQUIRE(death);
+    CHECK(death->duration == Catch::Approx(0.93f));
+    REQUIRE(death->vfx.size() == 1); // the sound is not an effect
+    CHECK(death->vfx[0].time == Catch::Approx(0.105f));
+    CHECK(death->vfx[0].file == "data/hd/vfx/a.particles");
+    CHECK(death->vfx[0].bone == "neck_bind_jnt");
+    CHECK(death->vfx[0].attachToEntity);
+    CHECK(death->vfx[0].translation.z == Catch::Approx(3.0f));
+    CHECK(timelines->find("walk"));
+
+    // A clip's timeline is its own file's, unless its item names one.
+    const auto machineJson = bytes(R"({"type":"AnimationStateMachine","name":"g","unitType":"UNIT_MONSTER",
+        "animations":[{"name":"death","filename":"data/hd/a/animation/death.animation"},
+                      {"name":"walk2","filename":"data/hd/a/animation/walk2.animation","timeline":"data/hd/a/animation/walk.json"}],
+        "states":[],"transitions":[]})");
+    auto machine = parser.parseStateMachine(machineJson);
+    REQUIRE(machine);
+    CHECK(machine->clip("death")->timelineName() == "death");
+    CHECK(machine->clip("walk2")->timelineName() == "walk");
+    CHECK(machine->clip("walk2")->timelinesPath() == "data/hd/a/animation/combined.timelines");
 }
 
 TEST_CASE("D2R tables: monster aliases and LODs", "[d2r]") {

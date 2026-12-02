@@ -56,7 +56,6 @@ std::vector<u8> Writer::Impl::write(const Texture& texture, const SaveOptions& o
             return {};
         }
         format_code = *code;
-        is_bgra = (format_code == D2R_FMT_RGBA8);
     }
 
     const u32 mipCount = texture.mipCount();

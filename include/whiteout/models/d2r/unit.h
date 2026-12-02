@@ -60,6 +60,15 @@ struct Attachment {
     std::string stateMachinePath;
 };
 
+/// An effect (`.particles`) an entity plays: `VfxDefinitionComponent`, on the
+/// entity's target bone, or `ObjectEffectDefinitionComponent`, drawn over the
+/// entity's own model.
+struct EffectReference {
+    std::string path;
+    bool hardKillOnDestroy = false; ///< Vfx: whether what it emitted dies with it.
+    bool warlockWeapon = false;     ///< Object effect: `isWarlockWeaponVfx`.
+};
+
 /// `MeshLayerChange`: the layers an attached item hides and shows.
 struct LayerChange {
     u32 hide = 0;
@@ -75,6 +84,8 @@ struct Entity {
     std::optional<Attachment> attachment;
     std::optional<EntityTransform> transform;
     std::string targetBone; ///< `EntityAttachmentDefinitionComponent.targetbone`.
+    std::optional<EffectReference> vfx;
+    std::optional<EffectReference> objectEffect;
     std::vector<std::string> otherComponents;
 };
 

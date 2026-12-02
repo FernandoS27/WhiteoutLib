@@ -16,6 +16,7 @@ set(_whiteout_models_sources
     src/whiteout/models/d2r/granny_views.cpp
     src/whiteout/models/d2r/parser.cpp
     src/whiteout/models/d2r/state_machine_json.cpp
+    src/whiteout/models/d2r/timeline_json.cpp
     src/whiteout/models/d2r/unit_json.cpp
     src/whiteout/models/d2r/variant_data.cpp
 

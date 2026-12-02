@@ -24,6 +24,7 @@
 #include <whiteout/models/d2r/model.h>
 #include <whiteout/models/d2r/skeleton.h>
 #include <whiteout/models/d2r/state_machine.h>
+#include <whiteout/models/d2r/timeline.h>
 #include <whiteout/models/d2r/unit.h>
 
 namespace whiteout::models::d2r {
@@ -50,6 +51,8 @@ public:
     std::optional<StateMachine> parseStateMachine(std::span<const u8> bytes);
     std::optional<MonsterAliases> parseMonsterAliases(std::span<const u8> bytes);
     std::optional<LodTable> parseLodTable(std::span<const u8> bytes);
+    /// A folder's `combined.timelines`.
+    std::optional<AnimationTimelines> parseTimelines(std::span<const u8> bytes);
 
     /// Checks a Granny file's type tree against the layout the reader assumes;
     /// each difference is an issue.

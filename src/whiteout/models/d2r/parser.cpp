@@ -135,6 +135,21 @@ std::optional<MonsterAliases> Parser::parseMonsterAliases(std::span<const u8> by
     return aliases;
 }
 
+std::optional<AnimationTimelines> Parser::parseTimelines(std::span<const u8> bytes) {
+    impl_->issues.clear();
+    auto doc = impl_->readJson(bytes);
+    if (!doc) {
+        return std::nullopt;
+    }
+    AnimationTimelines timelines;
+    std::string why;
+    if (!detail::readTimelines(*doc, timelines, &why)) {
+        impl_->fail(why);
+        return std::nullopt;
+    }
+    return timelines;
+}
+
 std::optional<LodTable> Parser::parseLodTable(std::span<const u8> bytes) {
     impl_->issues.clear();
     auto doc = impl_->readJson(bytes);

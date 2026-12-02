@@ -38,6 +38,7 @@ bool readStateMachine(const json::Value& doc, StateMachine& out, std::string* er
             file.resize(dot);
         }
         clip.animation = file.empty() ? clip.name : file;
+        clip.timeline = a.stringOf("timeline");
         out.clips.push_back(std::move(clip));
     }
 
@@ -80,6 +81,22 @@ bool readStateMachine(const json::Value& doc, StateMachine& out, std::string* er
 
 std::string StateMachineClip::animationsPath() const {
     return folder.empty() ? std::string("combined.animations") : folder + "/combined.animations";
+}
+
+std::string StateMachineClip::timelinesPath() const {
+    return folder.empty() ? std::string("combined.timelines") : folder + "/combined.timelines";
+}
+
+std::string StateMachineClip::timelineName() const {
+    if (timeline.empty()) {
+        return animation;
+    }
+    const std::size_t slash = timeline.find_last_of("/\\");
+    std::string stem = slash == std::string::npos ? timeline : timeline.substr(slash + 1);
+    if (const std::size_t dot = stem.rfind('.'); dot != std::string::npos) {
+        stem.resize(dot);
+    }
+    return stem;
 }
 
 const std::vector<std::string>* AnimationState::clipsFor(std::string_view weaponClass) const {

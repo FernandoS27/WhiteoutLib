@@ -9,6 +9,7 @@
 #include <string>
 
 #include <whiteout/models/d2r/state_machine.h>
+#include <whiteout/models/d2r/timeline.h>
 #include <whiteout/models/d2r/unit.h>
 #include <whiteout/models/gltf/json.h>
 
@@ -20,6 +21,7 @@ bool readUnit(const json::Value& doc, UnitDefinition& out, std::string* error);
 bool readStateMachine(const json::Value& doc, StateMachine& out, std::string* error);
 bool readMonsterAliases(const json::Value& doc, MonsterAliases& out, std::string* error);
 bool readLodTable(const json::Value& doc, LodTable& out, std::string* error);
+bool readTimelines(const json::Value& doc, AnimationTimelines& out, std::string* error);
 
 std::string lowerPath(std::string_view path);
 

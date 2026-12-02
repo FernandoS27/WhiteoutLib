@@ -28,9 +28,14 @@ struct StateMachineClip {
     std::string path;      ///< As written: `<folder>/<clip>.animation`.
     std::string folder;    ///< `<folder>`, without the trailing slash.
     std::string animation; ///< The clip's name in the folder's `combined.animations`.
+    std::string timeline;  ///< `timeline` as written (`<folder>/<name>.json`); usually absent.
 
     /// `<folder>/combined.animations`.
     std::string animationsPath() const;
+    /// `<folder>/combined.timelines`.
+    std::string timelinesPath() const;
+    /// Its timeline's name there: @ref timeline's stem, else @ref animation.
+    std::string timelineName() const;
 };
 
 struct AnimationState {

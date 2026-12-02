@@ -25,6 +25,7 @@
 #include <whiteout/models/d2r/parser.h>
 #include <whiteout/models/d2r/skeleton.h>
 #include <whiteout/models/d2r/state_machine.h>
+#include <whiteout/models/d2r/timeline.h>
 #include <whiteout/models/d2r/unit.h>
 
 namespace whiteout {

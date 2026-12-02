@@ -133,6 +133,13 @@ bool readUnit(const json::Value& doc, UnitDefinition& out, std::string* error) {
                 entity.transform = t;
             } else if (type == "EntityAttachmentDefinitionComponent") {
                 entity.targetBone = c.stringOf("targetbone");
+            } else if (type == "VfxDefinitionComponent") {
+                // Two shipped ones name no file: nothing to play.
+                if (!c.stringOf("filename").empty())
+                    entity.vfx = EffectReference{c.stringOf("filename"), c.boolOf("hardKillOnDestroy"), false};
+            } else if (type == "ObjectEffectDefinitionComponent") {
+                if (!c.stringOf("filename").empty())
+                    entity.objectEffect = EffectReference{c.stringOf("filename"), false, c.boolOf("isWarlockWeaponVfx")};
             } else if (type == "DefaultAttachmentTransformComponent") {
                 forEachNumbered(c.find("defaultTransforms"), [&](i32 location, const json::Value& v) {
                     if (auto t = attachTransform(&v)) {
