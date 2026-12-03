@@ -59,7 +59,8 @@ f32 UnitsPerMetre(Game game);
 /// first driven node, `sub` its id.
 const AnimChannel* StageWeightChannel(const Model& model, const PoseStage& stage);
 
-/// @p stage's weight in @p pose: its channel's value, 1 where it has none.
+/// @p stage's weight in @p pose: its channel's value, its `restWeight` where
+/// it has none.
 f32 StageWeight(const Model& model, const PoseStage& stage, const Pose& pose);
 
 /// @p source's share of @p stage in @p pose: its channel's value, its own
@@ -191,6 +192,9 @@ private:
                      const StageTimeline* timeline) const;
     void constrainOne(const Animator& animator, const Mix& mix, Pose& pose, const PoseStage& stage,
                       LinkPass& pass) const;
+    /// An IK stage whose weight is 0: its authoring goal and pole stood on
+    /// its chain (EDIT_MODE_LIMB_IK_DESIGN.md §4.1).
+    void followIk(const Animator& animator, Pose& pose, const PoseStage& stage) const;
     /// `constrainOne` on a pose where @p held's nodes, parents first, are held.
     void constrainHeld(const Animator& animator, const Mix& mix, Pose& pose, const PoseStage& stage, LinkPass& pass,
                        std::span<const StageHold> held) const;

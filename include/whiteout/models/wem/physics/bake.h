@@ -120,6 +120,16 @@ struct BakeRun {
         bool held = false; ///< The clip's first frame, held.
     };
     std::vector<Piece> pieces;
+    /// The steps inside a switch's blend (§7.2), ascending: the clip switched
+    /// from, its time, and the incoming clip's weight. The simulation felt the
+    /// blend, so whatever draws a step plays it too.
+    struct Blend {
+        u32 step = 0;
+        u32 clip = kInvalidIndex;
+        f32 time = 0.0f;
+        f32 weight = 1.0f;
+    };
+    std::vector<Blend> blends;
     /// After each preheat loop, the largest turn any recorded node made from
     /// the loop before at the same time, degrees (§7.5).
     std::vector<f32> settling;
@@ -173,6 +183,8 @@ struct BakeRun {
         }
         return at;
     }
+    /// The blend @p step played under, or none outside a switch.
+    const Blend* blendAt(u32 step) const;
     /// The recorded step nearest @p seconds of the clip.
     u32 stepAt(f32 seconds) const;
 };

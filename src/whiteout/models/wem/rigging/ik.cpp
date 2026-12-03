@@ -376,6 +376,199 @@ ChainSolve SolveChain(std::span<const Vector3f> press, const Quaternion& endWorl
     return solve;
 }
 
+ChainSolve SolveBend(std::span<const Vector3f> press, const BendSetup& setup, const Quaternion& endWorld,
+                     const IkGoal& goal) {
+    ChainSolve solve;
+    const std::size_t count = press.size();
+    if (count < 3 || setup.profile.size() != count - 2)
+        return solve;
+    std::vector<D3> was(count);
+    for (std::size_t i = 0; i < count; ++i)
+        was[i] = ToD(press[i]);
+    std::vector<f64> lengths(count - 1);
+    f64 total = 0.0;
+    for (std::size_t i = 0; i + 1 < count; ++i) {
+        lengths[i] = Len(was[i + 1] - was[i]);
+        total += lengths[i];
+    }
+    if (total < kTiny)
+        return solve;
+
+    // Each inner joint's turn at s is a + b·s.
+    const std::size_t inner = count - 2;
+    std::vector<f64> a(inner), b(inner);
+    for (std::size_t j = 0; j < inner; ++j) {
+        const f64 k = j < setup.stiffness.size() ? std::clamp<f64>(setup.stiffness[j], 0.0, 1.0) : 0.0;
+        a[j] = setup.profile[j] * k;
+        b[j] = setup.profile[j] * (1.0 - k);
+    }
+    // The planar chain at s, the top at the origin heading along +x.
+    std::vector<f64> xs(count), ys(count);
+    const auto lay = [&](f64 s) {
+        f64 heading = 0.0;
+        xs[0] = ys[0] = 0.0;
+        for (std::size_t i = 0; i + 1 < count; ++i) {
+            if (i > 0)
+                heading += a[i - 1] + b[i - 1] * s;
+            xs[i + 1] = xs[i] + lengths[i] * std::cos(heading);
+            ys[i + 1] = ys[i] + lengths[i] * std::sin(heading);
+        }
+        return std::hypot(xs[count - 1], ys[count - 1]);
+    };
+
+    // The range of s: from 0 until the chain's heading has turned half a
+    // circle, a joint half a circle, or a joint meets its limit; then cut where
+    // the tip stops nearing the top.
+    constexpr f64 kHalfTurn = 3.14159265358979323846;
+    f64 low = 0.0;
+    f64 high = 1e9;
+    // Keeps s where `from <= fixed + free·s <= to`.
+    const auto bound = [&](f64 fixed, f64 free, f64 from, f64 to) {
+        if (std::abs(free) < 1e-12)
+            return;
+        const f64 s0 = (from - fixed) / free;
+        const f64 s1 = (to - fixed) / free;
+        low = std::max(low, std::min(s0, s1));
+        high = std::min(high, std::max(s0, s1));
+    };
+    f64 heading = 0.0, headingFree = 0.0;
+    for (std::size_t j = 0; j < inner; ++j) {
+        heading += a[j];
+        headingFree += b[j];
+        bound(a[j], b[j], -kHalfTurn, kHalfTurn);
+        if (j < setup.limits.size() && setup.limits[j])
+            bound(a[j], b[j], setup.limits[j]->first, setup.limits[j]->second);
+    }
+    bound(heading, headingFree, -kHalfTurn, kHalfTurn);
+    if (high >= 1e9)
+        high = low;
+    high = std::max(high, low);
+    // It starts where the tip stands farthest from the top: s = 0 unless a
+    // stiff joint is bent, and the free ones leaning against it first
+    // lengthen the chain (a Hock's leg, whose knee lines up with the hock's
+    // chord before it folds).
+    {
+        constexpr int kScan = 64;
+        const f64 span = high - low;
+        int peak = 0;
+        f64 best = lay(low);
+        for (int step = 1; step <= kScan; ++step) {
+            const f64 d = lay(low + span * step / kScan);
+            if (d <= best)
+                break;
+            best = d;
+            peak = step;
+        }
+        if (peak > 0) {
+            f64 lo = low + span * (peak - 1) / kScan;
+            f64 hi = std::min(high, low + span * (peak + 1) / kScan);
+            for (int pass = 0; pass < 60; ++pass) {
+                const f64 m1 = lo + (hi - lo) / 3.0;
+                const f64 m2 = hi - (hi - lo) / 3.0;
+                if (lay(m1) < lay(m2))
+                    lo = m1;
+                else
+                    hi = m2;
+            }
+            low = 0.5 * (lo + hi);
+        }
+        const f64 from = low;
+        f64 last = lay(from);
+        for (int step = 1; step <= kScan; ++step) {
+            const f64 d = lay(from + (high - from) * step / kScan);
+            if (d >= last) {
+                high = from + (high - from) * (step - 1) / kScan;
+                break;
+            }
+            last = d;
+        }
+    }
+
+    // The s that lands the tip the soft goal distance from the top: one root,
+    // the tip's distance falling as s rises over the range.
+    const D3 root = was[0];
+    const D3 target = ToD(goal.position);
+    const f64 dist = Len(target - root);
+    const f64 longest = lay(low);
+    const f64 reach = SoftReach(dist, Len(was[count - 1] - root), longest);
+    f64 s = low;
+    if (reach < longest) {
+        if (reach <= lay(high)) {
+            s = high;
+        } else {
+            f64 lo = low, hi = high;
+            for (int pass = 0; pass < 60; ++pass) {
+                const f64 mid = 0.5 * (lo + hi);
+                (lay(mid) > reach ? lo : hi) = mid;
+            }
+            s = 0.5 * (lo + hi);
+        }
+    }
+    // The tip laid along +x.
+    const auto level = [&] {
+        const f64 along = std::atan2(ys[count - 1], xs[count - 1]);
+        const f64 c = std::cos(-along), sn = std::sin(-along);
+        for (std::size_t i = 0; i < count; ++i) {
+            const f64 x = xs[i] * c - ys[i] * sn;
+            ys[i] = xs[i] * sn + ys[i] * c;
+            xs[i] = x;
+        }
+    };
+    // Which side of the plane faces `side`: the profile's farthest joint off
+    // its line. Taken from the profile, not the solved shape, so a zigzag whose
+    // farthest joint changes as s moves does not flip over.
+    lay(1.0);
+    level();
+    std::size_t knee = 1;
+    for (std::size_t i = 2; i + 1 < count; ++i)
+        if (std::abs(ys[i]) > std::abs(ys[knee]))
+            knee = i;
+    const f64 flip = ys[knee] < 0.0 ? -1.0 : 1.0;
+    const f64 tip = lay(s);
+    level();
+
+    // Into the world: the tip along the top-to-goal line.
+    const D3 axis = dist > total * 1e-9 ? (target - root) * (1.0 / dist) : Unit(was[count - 1] - root);
+    D3 across = ToD(setup.side);
+    across = across - axis * Dot(across, axis);
+    if (Len(across) < 1e-9) {
+        const D3 seed = std::abs(axis.x) < 0.9 ? D3{1, 0, 0} : D3{0, 1, 0};
+        across = Cross(axis, seed);
+    }
+    across = Unit(across);
+    std::vector<D3> points(count);
+    for (std::size_t i = 0; i < count; ++i)
+        points[i] = root + axis * xs[i] + across * (ys[i] * flip);
+
+    // The plane the solved turns are taken about: the press's `normal` must
+    // land on it, or a bend that faces the other way is every joint bent
+    // backward against its hinge.
+    const D3 solvedNormal = Cross(axis, across * flip);
+    Qd carried{};
+    for (std::size_t i = 0; i + 1 < count; ++i) {
+        const D3 from = Turn(carried, was[i + 1] - was[i]);
+        const D3 to = points[i + 1] - points[i];
+        Qd turn = Len(from) > 1e-12 && Len(to) > 1e-12 ? BetweenD(from, to) : Qd{};
+        if (i == 0 && Len(to) > 1e-12) {
+            const D3 along = Unit(to);
+            D3 had = Turn(turn, ToD(setup.normal));
+            had = had - along * Dot(had, along);
+            const D3 wants = solvedNormal - along * Dot(solvedNormal, along);
+            if (Len(had) > 1e-9 && Len(wants) > 1e-9)
+                turn = AxisAngle(along, std::atan2(Dot(Cross(had, wants), along), Dot(had, wants))) * turn;
+        }
+        solve.deltas.push_back(ToF(turn));
+        carried = turn * carried;
+    }
+    for (const D3& point : points)
+        solve.points.push_back(ToF(point));
+    if (goal.holdOrientation)
+        solve.endDelta = ToF(ToD(goal.orientation) * Conj(carried * ToD(endWorld)));
+    solve.reached = std::abs(tip - dist) <= total * kChainTolerance;
+    solve.ok = true;
+    return solve;
+}
+
 } // namespace wem
 } // namespace models
 } // namespace whiteout

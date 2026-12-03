@@ -15,6 +15,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <whiteout/models/wem/anim/animator.h>
+#include <whiteout/models/wem/anim/ik_kinds.h>
 #include <whiteout/models/wem/anim/stage_bake.h>
 #include <whiteout/models/wem/anim/stages.h>
 #include <whiteout/models/wem/document.h>
@@ -399,21 +400,16 @@ TEST_CASE("wem a limb stage with orient turns the End with its goal; without, ke
     CHECK(Distance(OriginOf(leg.frames(0.3f, true)[leg.ankle]), Vector3f{0, 0, 6}) < 1e-2f);
 }
 
-TEST_CASE("wem a limb stage written as PSTG v3 reads with orient off", "[wem][anim][stages][ik]") {
-    Leg leg(false);
-    leg.stage().orient = true;
-    const std::vector<u8> bytes = Writer().write(leg.document);
-    const std::optional<Document> read = Parser().parse(std::span<const u8>(bytes.data(), bytes.size()));
-    REQUIRE(read.has_value());
-    REQUIRE(read->models[0].poseStages.size() == 1u);
-    CHECK(read->models[0].poseStages[0].orient);
+namespace {
 
-    // The chunk an older writer made: its last field cut, the fill slid in
-    // behind it, and the chunk stamped v3.
+/// @p bytes with their one pose stage's chunk as an older writer made it: its
+/// last @p cut bytes taken off, the fill slid in behind them, the chunk
+/// stamped @p version. The bytes cut start with @p first.
+std::vector<u8> OlderStageChunk(const std::vector<u8>& bytes, u32 version, u32 cut, std::span<const u8> first) {
     std::vector<u8> old = bytes;
     WEMHeader header{};
     std::memcpy(&header, old.data(), sizeof(header));
-    bool cut = false;
+    bool done = false;
     for (u32 i = 0; i < header.indexCount; ++i) {
         IndexEntry entry{};
         const std::size_t at = header.indexOffset + i * sizeof(IndexEntry);
@@ -422,7 +418,7 @@ TEST_CASE("wem a limb stage written as PSTG v3 reads with orient off", "[wem][an
             continue;
         }
         REQUIRE(entry.count == 1u);
-        REQUIRE(entry.version == 4u);
+        REQUIRE(entry.version == 5u);
         u32 end = header.indexOffset > entry.offset ? header.indexOffset : static_cast<u32>(old.size());
         for (u32 j = 0; j < header.indexCount; ++j) {
             IndexEntry other{};
@@ -435,20 +431,265 @@ TEST_CASE("wem a limb stage written as PSTG v3 reads with orient off", "[wem][an
         while (last > entry.offset && old[last - 1] == 0xAA) {
             --last;
         }
-        REQUIRE(last > entry.offset);
-        REQUIRE(old[last - 1] == 1u);
-        std::memmove(old.data() + last - 1, old.data() + last, end - last);
-        old[end - 1] = 0xAA;
-        entry.version = 3;
+        REQUIRE(last >= entry.offset + cut);
+        for (std::size_t k = 0; k < first.size(); ++k) {
+            REQUIRE(old[last - cut + k] == first[k]);
+        }
+        std::memmove(old.data() + last - cut, old.data() + last, end - last);
+        std::fill(old.begin() + (end - cut), old.begin() + end, u8{0xAA});
+        entry.version = version;
         std::memcpy(old.data() + at, &entry, sizeof(entry));
-        cut = true;
+        done = true;
     }
-    REQUIRE(cut);
+    REQUIRE(done);
+    return old;
+}
+
+/// The tail a v5 stage writes after `orient`: `restWeight`, then an empty
+/// `jointStiffness` as a null reference.
+constexpr u32 kV5Tail = sizeof(f32) + sizeof(Reference);
+
+} // namespace
+
+TEST_CASE("wem a limb stage written as PSTG v3 reads with orient off", "[wem][anim][stages][ik]") {
+    Leg leg(false);
+    leg.stage().orient = true;
+    const std::vector<u8> bytes = Writer().write(leg.document);
+    const std::optional<Document> read = Parser().parse(std::span<const u8>(bytes.data(), bytes.size()));
+    REQUIRE(read.has_value());
+    REQUIRE(read->models[0].poseStages.size() == 1u);
+    CHECK(read->models[0].poseStages[0].orient);
+
+    const u8 on[] = {1};
+    const std::vector<u8> old = OlderStageChunk(bytes, 3, 1 + kV5Tail, on);
     const std::optional<Document> older = Parser().parse(std::span<const u8>(old.data(), old.size()));
     REQUIRE(older.has_value());
     REQUIRE(older->models[0].poseStages.size() == 1u);
     CHECK_FALSE(older->models[0].poseStages[0].orient);
+    CHECK(older->models[0].poseStages[0].restWeight == 1.0f);
     CHECK(older->models[0].poseStages[0].driven == leg.stage().driven);
+}
+
+TEST_CASE("wem a limb stage written as PSTG v4 reads restWeight 1 and plays as before",
+          "[wem][anim][stages][ik][limb-ik]") {
+    // EDIT_MODE_LIMB_IK_DESIGN.md L1: a stage a file already holds keeps IK on
+    // where nothing keys its weight.
+    Leg leg(false);
+    leg.hold(leg.goal, Channel::Translation, Vector3f{0, 1, 6});
+    leg.stage().restWeight = 0.25f;
+    leg.stage().jointStiffness = {0.0f, 0.5f, 1.0f};
+    const std::vector<u8> bytes = Writer().write(leg.document);
+    const std::optional<Document> read = Parser().parse(std::span<const u8>(bytes.data(), bytes.size()));
+    REQUIRE(read.has_value());
+    CHECK(read->models[0].poseStages[0].restWeight == 0.25f);
+    CHECK(read->models[0].poseStages[0].jointStiffness == std::vector<f32>{0.0f, 0.5f, 1.0f});
+
+    leg.stage().jointStiffness.clear();
+    const std::vector<u8> plain = Writer().write(leg.document);
+    u8 quarter[sizeof(f32)];
+    const f32 value = 0.25f;
+    std::memcpy(quarter, &value, sizeof(f32));
+    const std::vector<u8> old = OlderStageChunk(plain, 4, kV5Tail, quarter);
+    std::optional<Document> older = Parser().parse(std::span<const u8>(old.data(), old.size()));
+    REQUIRE(older.has_value());
+    REQUIRE(older->models[0].poseStages.size() == 1u);
+    CHECK(older->models[0].poseStages[0].restWeight == 1.0f);
+    CHECK(older->models[0].poseStages[0].jointStiffness.empty());
+    // Frame for frame what a stage on everywhere plays.
+    leg.stage().restWeight = 1.0f;
+    Leg replay(false);
+    replay.document = std::move(*older);
+    for (const f32 at : {0.0f, 0.3f, 0.7f}) {
+        const std::vector<Matrix44f> want = leg.frames(at, true);
+        const std::vector<Matrix44f> have = replay.frames(at, true);
+        for (const u32 joint : {leg.hip, leg.knee, leg.ankle})
+            CHECK(Distance(OriginOf(want[joint]), OriginOf(have[joint])) < 1e-6f);
+    }
+    CHECK(Distance(OriginOf(replay.frames(0.3f, true)[leg.ankle]), Vector3f{0, 1, 6}) < 1e-2f);
+}
+
+namespace {
+
+/// @p leg's stage weight declared on its Upper, keyed to @p keys in its clip
+/// (none: declared, never keyed).
+void DeclareWeight(Leg& leg, std::span<const std::pair<f32, f32>> keys) {
+    Model& model = leg.document.models[0];
+    AnimChannel channel;
+    channel.id = model.animChannels.nextFreeId();
+    channel.target.kind = TrackTarget::Kind::Node;
+    channel.target.node = leg.hip;
+    channel.target.channel = Channel::StageWeight;
+    channel.target.sub = leg.stage().id;
+    channel.valueType = geom::AttrType::F32;
+    model.animChannels.add(channel);
+    if (keys.empty())
+        return;
+    SubTrack track;
+    track.channel = channel.id;
+    for (const auto& [at, value] : keys) {
+        track.times.push_back(at);
+        Append(track.values, value);
+    }
+    leg.document.clips[0].containers[0].subTracks.push_back(track);
+}
+
+/// The leg's goal and pole as the editor makes them: authoring controls.
+void Authored(Leg& leg) {
+    NodeTree& tree = leg.document.models[0].nodes;
+    tree.nodes[leg.goal].rig.role = RigRole::Goal;
+    tree.nodes[leg.pole].rig.role = RigRole::Pole;
+    leg.stage().targets = {leg.goal, leg.pole};
+}
+
+} // namespace
+
+TEST_CASE("wem an IK stage at restWeight 0 plays nothing where unkeyed, its goal and pole on the limb",
+          "[wem][anim][stages][ik][limb-ik]") {
+    for (const bool declared : {false, true}) {
+        INFO((declared ? "a weight channel declared, never keyed" : "no weight channel"));
+        Leg leg(false);
+        Authored(leg);
+        leg.hold(leg.goal, Channel::Translation, Vector3f{0, 6, 4});
+        leg.hold(leg.pole, Channel::Translation, Vector3f{0, -9, 10});
+        leg.hold(leg.hip, Channel::Rotation, AboutZ(10.0f));
+        leg.stage().restWeight = 0.0f;
+        if (declared)
+            DeclareWeight(leg, {});
+        const std::vector<Matrix44f> own = leg.frames(0.3f, false);
+        const std::vector<Matrix44f> posed = leg.frames(0.3f, true);
+        for (const u32 joint : {leg.hip, leg.knee, leg.ankle})
+            CHECK(Distance(OriginOf(posed[joint]), OriginOf(own[joint])) < 1e-6f);
+        CHECK(Distance(OriginOf(posed[leg.goal]), OriginOf(posed[leg.ankle])) < 1e-5f);
+        const IkControls controls = IkControlsFor(leg.document.models[0].nodes, own, leg.stage());
+        REQUIRE(controls.pole.has_value());
+        CHECK(Distance(OriginOf(posed[leg.pole]), *controls.pole) < 1e-5f);
+        // Off the knee by half the leg's length, on the side it bends.
+        const Vector3f top = OriginOf(own[leg.hip]);
+        const Vector3f line = (OriginOf(own[leg.ankle]) - top).normalized();
+        const auto across = [&](const Vector3f& p) { return (p - top) - line * (p - top).dot(line); };
+        CHECK(across(OriginOf(posed[leg.pole])).dot(across(OriginOf(own[leg.knee]))) > 0.0f);
+        const f32 reach = Distance(OriginOf(own[leg.hip]), OriginOf(own[leg.knee])) +
+                          Distance(OriginOf(own[leg.knee]), OriginOf(own[leg.ankle]));
+        CHECK(std::fabs(Distance(OriginOf(posed[leg.pole]), OriginOf(own[leg.knee])) - 0.5f * reach) < 1e-4f);
+    }
+}
+
+TEST_CASE("wem an IK stage at restWeight 0 turns on where its clip keys the weight",
+          "[wem][anim][stages][ik][limb-ik]") {
+    Leg leg(false);
+    Authored(leg);
+    leg.hold(leg.goal, Channel::Translation, Vector3f{0, 1, 6});
+    leg.hold(leg.pole, Channel::Translation, Vector3f{0, 9, 10});
+    leg.stage().restWeight = 0.0f;
+    const std::pair<f32, f32> on[] = {{0.0f, 1.0f}};
+    DeclareWeight(leg, on);
+    const std::vector<Matrix44f> posed = leg.frames(0.3f, true);
+    CHECK(Distance(OriginOf(posed[leg.ankle]), Vector3f{0, 1, 6}) < 1e-2f);
+    CHECK(Distance(OriginOf(posed[leg.goal]), Vector3f{0, 1, 6}) < 1e-5f);
+}
+
+TEST_CASE("wem a goal that is a plain helper is never moved where IK is off", "[wem][anim][stages][ik][limb-ik]") {
+    Leg leg(false);
+    leg.stage().targets = {leg.goal, leg.pole};
+    leg.hold(leg.goal, Channel::Translation, Vector3f{0, 6, 4});
+    leg.hold(leg.pole, Channel::Translation, Vector3f{0, -9, 10});
+    leg.stage().restWeight = 0.0f;
+    const std::vector<Matrix44f> own = leg.frames(0.3f, false);
+    const std::vector<Matrix44f> posed = leg.frames(0.3f, true);
+    for (const u32 node : {leg.goal, leg.pole, leg.hip, leg.knee, leg.ankle})
+        CHECK(Distance(OriginOf(posed[node]), OriginOf(own[node])) < 1e-6f);
+}
+
+TEST_CASE("wem a straight limb's pole stands on the side its knee bends", "[wem][anim][stages][ik][limb-ik]") {
+    for (const bool bentForward : {true, false}) {
+        INFO((bentForward ? "a leg" : "an arm"));
+        Leg leg(false);
+        Authored(leg);
+        NodeTree& tree = leg.document.models[0].nodes;
+        // Straight down, along -z.
+        tree.nodes[leg.knee].pivot = Vector3f{0, 0, 10};
+        if (!bentForward)
+            for (const u32 n : {leg.hip, leg.knee, leg.ankle})
+                tree.nodes[n].rig.limb = RigLimb::Arm;
+        leg.stage().restWeight = 0.0f;
+        const std::vector<Matrix44f> off = leg.frames(0.3f, true);
+        // Then IK on with the goal pulled in: the knee goes where the pole stood.
+        leg.stage().restWeight = 1.0f;
+        leg.stage().targets = {leg.goal};
+        leg.hold(leg.goal, Channel::Translation, Vector3f{0, 0, 8});
+        const std::vector<Matrix44f> bent = leg.frames(0.3f, true);
+        const Vector3f kneeSide = OriginOf(bent[leg.knee]) - Vector3f{0, 0, OriginOf(bent[leg.knee]).z};
+        const Vector3f poleSide = OriginOf(off[leg.pole]) - Vector3f{0, 0, OriginOf(off[leg.pole]).z};
+        REQUIRE(kneeSide.length() > 1.0f);
+        REQUIRE(poleSide.length() > 1.0f);
+        CHECK(kneeSide.normalized().dot(poleSide.normalized()) > 0.99f);
+    }
+}
+
+TEST_CASE("wem the export's bake leaves a clip alone where IK is off from end to end",
+          "[wem][anim][stages][ik][limb-ik]") {
+    // EDIT_MODE_LIMB_IK_DESIGN.md F10: three clips, IK on in the first alone.
+    for (const ProfileId target : {ProfileId::Wc3Reforged, ProfileId::Sc2}) {
+        INFO("target " << static_cast<int>(target));
+        Leg leg(false);
+        Authored(leg);
+        leg.document.profiles = {ProfileId::Wc3Reforged, ProfileId::Sc2};
+        leg.hold(leg.goal, Channel::Translation, Vector3f{0, 1, 6});
+        leg.hold(leg.hip, Channel::Rotation, AboutZ(10.0f));
+        leg.stage().restWeight = 0.0f;
+        const std::pair<f32, f32> on[] = {{0.0f, 1.0f}};
+        DeclareWeight(leg, on);
+        for (const char* name : {"Stand", "Death"}) {
+            Clip more = leg.document.clips[0];
+            more.name = name;
+            // Its own keys: the hip turned another way, no weight key.
+            for (SubTrack& track : more.containers[0].subTracks) {
+                const AnimChannel* channel = leg.document.models[0].animChannels.find(track.channel);
+                if (channel->target.channel == Channel::StageWeight) {
+                    track.values.clear();
+                    Append(track.values, 0.0f);
+                } else if (channel->target.node == leg.hip) {
+                    track.values.clear();
+                    Append(track.values, AboutZ(-25.0f));
+                }
+            }
+            leg.document.clips.push_back(more);
+        }
+        // The third with no weight track at all.
+        std::erase_if(leg.document.clips[2].containers[0].subTracks, [&](const SubTrack& track) {
+            return leg.document.models[0].animChannels.find(track.channel)->target.channel == Channel::StageWeight;
+        });
+        const Document before = leg.document;
+        Document baked = leg.document;
+        Diagnostics report;
+        BakeStages(baked, target, nullptr, report);
+        REQUIRE(baked.models[0].poseStages.empty());
+        for (const u32 c : {1u, 2u}) {
+            INFO("clip " << before.clips[c].name);
+            const auto sorted = [](std::vector<SubTrack> tracks) {
+                std::sort(tracks.begin(), tracks.end(),
+                          [](const SubTrack& a, const SubTrack& b) { return a.channel < b.channel; });
+                return tracks;
+            };
+            // The stage's own weight goes with the stage, as every stage's does.
+            std::vector<SubTrack> own = before.clips[c].containers[0].subTracks;
+            std::erase_if(own, [&](const SubTrack& track) {
+                return before.models[0].animChannels.find(track.channel)->target.channel == Channel::StageWeight;
+            });
+            const std::vector<SubTrack> was = sorted(own);
+            const std::vector<SubTrack> now = sorted(baked.clips[c].containers[0].subTracks);
+            REQUIRE(was.size() == now.size());
+            for (std::size_t k = 0; k < was.size(); ++k) {
+                CHECK(was[k].channel == now[k].channel);
+                CHECK(was[k].times == now[k].times);
+                CHECK(was[k].values == now[k].values);
+            }
+        }
+        // The first is baked: the leg reaches the goal with no stage left.
+        Leg played(false);
+        played.document = baked;
+        CHECK(Distance(OriginOf(played.frames(0.3f, false)[leg.ankle]), Vector3f{0, 1, 6}) < 0.05f);
+    }
 }
 
 TEST_CASE("wem a hand's twist is shared by its twist bones, and a share is measured from poses",
@@ -564,4 +805,413 @@ TEST_CASE("wem a hand's twist is shared by its twist bones, and a share is measu
     // A hand that never turns gives nothing to measure against.
     const std::vector<std::vector<Matrix44f>> still(3, rest);
     CHECK_FALSE(MeasureTwistShares(tree, *limb, still, rest, 0.05f)[0].measured);
+}
+
+// ---- Chains past two bones (EDIT_MODE_LIMB_IK_DESIGN.md §6.2, L2) ----------------
+
+namespace {
+
+constexpr f32 kRad = 3.14159265f / 180.0f;
+
+/// A chain from the origin down -z, each inner joint turning it about +x by
+/// its entry of @p turnsDeg.
+std::vector<Vector3f> PlanarChain(std::span<const f32> lengths, std::span<const f32> turnsDeg) {
+    std::vector<Vector3f> points{Vector3f{0, 0, 0}};
+    f32 heading = 0.0f;
+    for (std::size_t i = 0; i < lengths.size(); ++i) {
+        if (i > 0)
+            heading += turnsDeg[i - 1] * kRad;
+        points.push_back(points.back() + Vector3f{0, std::sin(heading), -std::cos(heading)} * lengths[i]);
+    }
+    return points;
+}
+
+/// @p press turned by @p solve's deltas, each about where the turns before it
+/// left its joint.
+std::vector<Vector3f> Applied(std::span<const Vector3f> press, const ChainSolve& solve) {
+    std::vector<Vector3f> points(press.begin(), press.end());
+    for (std::size_t i = 0; i < solve.deltas.size() && i < points.size(); ++i)
+        for (std::size_t k = i + 1; k < points.size(); ++k)
+            points[k] = points[i] + Rotate(solve.deltas[i], points[k] - points[i]);
+    return points;
+}
+
+/// The turn at inner joint @p i of @p points, degrees.
+f32 TurnAt(std::span<const Vector3f> points, std::size_t i) {
+    const Vector3f u = points[i] - points[i - 1];
+    const Vector3f v = points[i + 1] - points[i];
+    return std::atan2(cross(u, v).length(), u.dot(v)) / kRad;
+}
+
+f32 LengthOf(std::span<const Vector3f> points) {
+    f32 sum = 0.0f;
+    for (std::size_t i = 0; i + 1 < points.size(); ++i)
+        sum += Distance(points[i + 1], points[i]);
+    return sum;
+}
+
+/// @p turnsDeg about +x, as PlanarChain lays them.
+BendSetup Profile(std::span<const f32> turnsDeg, const Vector3f& side) {
+    BendSetup setup;
+    for (const f32 turn : turnsDeg)
+        setup.profile.push_back(turn * kRad);
+    setup.normal = Vector3f{1, 0, 0};
+    setup.side = side;
+    return setup;
+}
+
+struct BendCase {
+    std::vector<f32> lengths;
+    std::vector<f32> turns;
+};
+
+/// Three, four and five bones; the four a zigzag.
+const std::vector<BendCase>& BendCases() {
+    static const std::vector<BendCase> cases = {
+        {{6, 5, 4}, {20, 25}},
+        {{5, 5, 4, 3}, {15, 30, -20}},
+        {{4, 4, 4, 3, 2}, {10, 20, 20, 15}},
+    };
+    return cases;
+}
+
+/// A pivot-rig tail of five bones bent at rest, its six joints top first, a
+/// goal and a pole helper, one clip, and a Limb stage over the whole tail.
+struct Tail {
+    Document document;
+    std::vector<u32> joints;
+    u32 goal = 0, pole = 0;
+    static constexpr f32 kRestTurns[] = {8, 10, 12, 6};
+
+    Tail() {
+        document.profiles = {ProfileId::Wc3Reforged};
+        document.defaultProfile = ProfileId::Wc3Reforged;
+        Model& model = document.models.emplace_back();
+        const f32 lengths[] = {4, 4, 4, 3, 2};
+        u32 parent = kInvalidNode;
+        for (const Vector3f& point : PlanarChain(lengths, kRestTurns)) {
+            Node made;
+            made.name = "tail" + std::to_string(joints.size());
+            made.parent = parent;
+            made.pivot = point + Vector3f{0, 0, 20};
+            made.kind = NodeKind::Bone;
+            parent = model.nodes.add(made);
+            joints.push_back(parent);
+        }
+        for (u32* helper : {&goal, &pole}) {
+            Node made;
+            made.name = helper == &goal ? "goal" : "pole";
+            made.parent = kInvalidNode;
+            made.kind = NodeKind::Helper;
+            *helper = model.nodes.add(made);
+        }
+        Clip clip;
+        clip.name = "Wag";
+        clip.model = 0;
+        clip.duration = 1.0f;
+        clip.containers.emplace_back();
+        document.clips.push_back(clip);
+        PoseStage stage;
+        stage.id = 1;
+        stage.name = "tail";
+        stage.kind = StageKind::LimbIk;
+        stage.driven = joints;
+        stage.targets = {goal, pole};
+        model.poseStages.push_back(stage);
+    }
+
+    template <class T>
+    void hold(u32 node, Channel kind, const T& value) {
+        Model& model = document.models[0];
+        AnimChannel channel;
+        channel.id = model.animChannels.nextFreeId();
+        channel.target.kind = TrackTarget::Kind::Node;
+        channel.target.node = node;
+        channel.target.channel = kind;
+        channel.valueType = kind == Channel::Rotation ? geom::AttrType::Quat : geom::AttrType::F32x3;
+        model.animChannels.add(channel);
+        SubTrack track;
+        track.channel = channel.id;
+        track.times = {0.0f};
+        Append(track.values, value);
+        document.clips[0].containers[0].subTracks.push_back(track);
+    }
+
+    std::vector<Vector3f> points(bool staged) const {
+        const Animator animator(document, 0);
+        Mix mix;
+        mix.plays.push_back(Play{0, 0.3f, 1.0f, true});
+        Pose pose;
+        animator.evaluate(mix, pose);
+        if (staged)
+            StageRunner(document, 0).constrain(animator, mix, pose);
+        std::vector<Vector3f> out;
+        for (const u32 joint : joints)
+            out.push_back(OriginOf(pose.frame[joint]));
+        return out;
+    }
+};
+
+} // namespace
+
+TEST_CASE("wem SolveBend reaches a goal with three, four and five bones and keeps every length",
+          "[wem][rigging][ik][bend]") {
+    f32 worstLength = 0.0f;
+    for (const BendCase& chain : BendCases()) {
+        const std::vector<Vector3f> press = PlanarChain(chain.lengths, chain.turns);
+        const f32 total = LengthOf(press);
+        for (const Vector3f& toward : {Vector3f{0, 0.3f, -1}, Vector3f{0.5f, 0.4f, -0.8f}, Vector3f{-0.6f, 0.2f, -0.5f}}) {
+            for (const f32 share : {0.7f, 0.85f}) {
+                IkGoal goal;
+                goal.position = toward.normalized() * (share * total);
+                const ChainSolve solve =
+                    SolveBend(press, Profile(chain.turns, Vector3f{0, 1, 0}), Quaternion{0, 0, 0, 1}, goal);
+                INFO(chain.lengths.size() << " bones, " << share << " of the reach toward " << toward.x << ", "
+                                          << toward.y << ", " << toward.z);
+                REQUIRE(solve.ok);
+                REQUIRE(solve.points.size() == press.size());
+                REQUIRE(solve.deltas.size() == press.size() - 1);
+                CHECK(solve.reached);
+                CHECK(Distance(solve.points.back(), goal.position) < 1e-4f);
+                CHECK(Distance(solve.points.front(), press.front()) < 1e-6f);
+                for (std::size_t k = 0; k + 1 < press.size(); ++k) {
+                    const f32 was = Distance(press[k + 1], press[k]);
+                    worstLength = std::max(worstLength, std::fabs(Distance(solve.points[k + 1], solve.points[k]) - was) / was);
+                }
+                // The turns do what the points say.
+                const std::vector<Vector3f> applied = Applied(press, solve);
+                for (std::size_t k = 0; k < press.size(); ++k)
+                    CHECK(Distance(applied[k], solve.points[k]) < 1e-4f);
+            }
+        }
+    }
+    WARN("Lengths within " << worstLength << " of each bone");
+    CHECK(worstLength < 1e-6f);
+}
+
+TEST_CASE("wem SolveBend keeps a stiff joint's turn and bends the free ones", "[wem][rigging][ik][bend]") {
+    const f32 lengths[] = {5, 5, 4, 3};
+    const f32 turns[] = {20, 30, 25};
+    const std::vector<Vector3f> press = PlanarChain(lengths, turns);
+    BendSetup setup = Profile(turns, Vector3f{0, 1, 0});
+    setup.stiffness = {0.0f, 1.0f, 0.0f};
+    for (const f32 share : {0.6f, 0.75f, 0.9f}) {
+        IkGoal goal;
+        goal.position = Vector3f{0, 0.4f, -1}.normalized() * (share * LengthOf(press));
+        const ChainSolve solve = SolveBend(press, setup, Quaternion{0, 0, 0, 1}, goal);
+        INFO(share << " of the reach");
+        REQUIRE(solve.ok);
+        CHECK(solve.reached);
+        CHECK(std::fabs(TurnAt(solve.points, 2) - 30.0f) < 1e-2f);
+        // The free joints share the rest of the bend as the profile has them.
+        CHECK(std::fabs(TurnAt(solve.points, 1) / TurnAt(solve.points, 3) - 20.0f / 25.0f) < 1e-3f);
+    }
+}
+
+TEST_CASE("wem SolveBend faces its bend to the side asked, and straightens toward a goal out of reach",
+          "[wem][rigging][ik][bend]") {
+    const f32 lengths[] = {4, 4, 4, 4};
+    const f32 turns[] = {20, 20, 20};
+    const std::vector<Vector3f> press = PlanarChain(lengths, turns);
+    IkGoal goal;
+    goal.position = Vector3f{0, 3, -11};
+    const Vector3f line = goal.position.normalized();
+    const auto across = [&](const Vector3f& p) { return p - line * p.dot(line); };
+    for (const Vector3f& side : {Vector3f{1, 0, 0}, Vector3f{-1, 0, 0}, Vector3f{0, 1, 0}, Vector3f{0, -1, 0}}) {
+        const ChainSolve solve = SolveBend(press, Profile(turns, side), Quaternion{0, 0, 0, 1}, goal);
+        INFO("side " << side.x << ", " << side.y);
+        REQUIRE(solve.ok);
+        CHECK(solve.reached);
+        // Swivelled, not bent backward: each joint turns about the press's
+        // normal as the top carried it, the way it turned at the press.
+        const std::vector<Vector3f> applied = Applied(press, solve);
+        const Vector3f normal = Rotate(solve.deltas[0], Vector3f{1, 0, 0});
+        for (std::size_t i = 1; i + 1 < press.size(); ++i) {
+            CHECK(across(solve.points[i]).dot(side) > 0.1f);
+            CHECK(Distance(applied[i], solve.points[i]) < 1e-4f);
+            CHECK(cross(solve.points[i] - solve.points[i - 1], solve.points[i + 1] - solve.points[i]).dot(normal) > 0.0f);
+        }
+    }
+
+    // Out of reach: straight, toward the goal, short of it.
+    goal.position = Vector3f{10, 10, -40};
+    const Vector3f far = goal.position.normalized();
+    const ChainSolve straight = SolveBend(press, Profile(turns, Vector3f{1, 0, 0}), Quaternion{0, 0, 0, 1}, goal);
+    REQUIRE(straight.ok);
+    CHECK_FALSE(straight.reached);
+    for (const Vector3f& p : straight.points) {
+        CHECK((p - far * p.dot(far)).length() < 1e-3f);
+        CHECK(p.dot(far) > -1e-5f);
+    }
+    CHECK(std::fabs(straight.points.back().length() - 16.0f) < 1e-3f);
+}
+
+TEST_CASE("wem SolveBend over two bones lands where SolveLimb does", "[wem][rigging][ik][bend]") {
+    LimbPress press;
+    press.upper = Vector3f{0, 0, 20};
+    press.lower = Vector3f{0, 2, 10};
+    press.end = Vector3f{0, 0, 0};
+    LimbSetup limb;
+    limb.hinge = cross(press.lower - press.upper, press.end - press.lower).normalized();
+    IkGoal goal;
+    goal.position = Vector3f{3, 4, 6};
+    const LimbSolve two = SolveLimb(press, limb, goal);
+    REQUIRE(two.ok);
+    const std::vector<Vector3f> points = {press.upper, press.lower, press.end};
+    const f32 knee = std::atan2(cross(press.lower - press.upper, press.end - press.lower).dot(limb.hinge),
+                                (press.lower - press.upper).dot(press.end - press.lower));
+    BendSetup setup;
+    setup.profile = {knee};
+    setup.normal = limb.hinge;
+    const Vector3f line = (goal.position - press.upper).normalized();
+    setup.side = (two.lower - press.upper) - line * (two.lower - press.upper).dot(line);
+    const ChainSolve bend = SolveBend(points, setup, Quaternion{0, 0, 0, 1}, goal);
+    REQUIRE(bend.ok);
+    CHECK(Distance(bend.points[1], two.lower) < 1e-3f);
+    CHECK(Distance(bend.points[2], two.end) < 1e-3f);
+}
+
+TEST_CASE("wem a limb stage of two bones, or a named leg at its default length, solves as it did",
+          "[wem][anim][stages][ik][bend]") {
+    for (const bool threeJoint : {false, true}) {
+        Leg leg(threeJoint);
+        leg.hold(leg.goal, Channel::Translation, Vector3f{0, 1, 5});
+        const NodeTree& tree = leg.document.models[0].nodes;
+        const std::vector<Matrix44f> frames = leg.frames(0.3f, false);
+        const IkGoal goal = IkGoalAt(tree, frames, leg.stage());
+        const IkTurns turns = SolveIk(tree, frames, leg.stage(), goal, std::nullopt);
+        const Limb limb = IkLimbOf(tree, leg.stage());
+        const LimbPress press = LimbPressOf(frames, limb);
+        const LimbSolve today = SolveLimb(press, LimbSetupOf(tree, frames, limb, press), goal);
+        INFO((threeJoint ? "three-joint leg" : "two bones"));
+        REQUIRE(turns.ok);
+        REQUIRE(turns.deltas.size() == 3u);
+        CHECK(std::memcmp(&turns.deltas[0], &today.upperDelta, sizeof(Quaternion)) == 0);
+        CHECK(std::memcmp(&turns.deltas[1], &today.lowerDelta, sizeof(Quaternion)) == 0);
+        CHECK(std::memcmp(&turns.deltas[2], &today.endDelta, sizeof(Quaternion)) == 0);
+    }
+}
+
+TEST_CASE("wem a limb stage over a whole leg keeps its Hock's bend and lands the foot",
+          "[wem][anim][stages][ik][bend]") {
+    Leg leg(true);
+    leg.stage().driven = {leg.hip, leg.knee, leg.hock, leg.ankle};
+    leg.hold(leg.goal, Channel::Translation, Vector3f{0, 1, 5});
+    const std::vector<Matrix44f> rest = leg.frames(0.3f, false);
+    const std::vector<Matrix44f> posed = leg.frames(0.3f, true);
+    const auto chain = [&](const std::vector<Matrix44f>& f) {
+        return std::vector<Vector3f>{OriginOf(f[leg.hip]), OriginOf(f[leg.knee]), OriginOf(f[leg.hock]),
+                                     OriginOf(f[leg.ankle])};
+    };
+    CHECK(Distance(OriginOf(posed[leg.ankle]), Vector3f{0, 1, 5}) < 1e-3f);
+    CHECK(std::fabs(TurnAt(chain(posed), 2) - TurnAt(chain(rest), 2)) < 1e-2f);
+    CHECK(Distance(OriginOf(rest[leg.hip]), OriginOf(posed[leg.hip])) < 1e-5f);
+    for (std::size_t k = 0; k < 3; ++k)
+        CHECK(std::fabs(Distance(chain(posed)[k + 1], chain(posed)[k]) - Distance(chain(rest)[k + 1], chain(rest)[k])) < 1e-4f);
+    // Where the named leg's own solve, its Hock riding, puts it.
+    leg.stage().driven = {leg.hip, leg.knee, leg.ankle};
+    const std::vector<Matrix44f> named = leg.frames(0.3f, true);
+    for (std::size_t k = 0; k < 4; ++k)
+        CHECK(Distance(chain(posed)[k], chain(named)[k]) < 1e-3f);
+}
+
+TEST_CASE("wem SolveBend moves a little for a goal that moves a little", "[wem][rigging][ik][bend]") {
+    const f32 lengths[] = {4, 4, 4, 3, 2};
+    struct Shape {
+        std::vector<f32> turns;
+        std::vector<f32> stiffness;
+    };
+    const Shape shapes[] = {
+        {{10, 20, 20, 15}, {}},
+        {{25, -40, 30, -10}, {}},
+        {{10, 20, 20, 15}, {0, 1, 0, 0}},
+    };
+    for (const Shape& shape : shapes) {
+        const std::vector<Vector3f> press = PlanarChain(lengths, shape.turns);
+        BendSetup setup = Profile(shape.turns, Vector3f{1, 0, 0});
+        setup.stiffness = shape.stiffness;
+        const f32 total = LengthOf(press);
+        const Vector3f toward = press.back().normalized();
+        std::vector<Vector3f> last;
+        f32 worst = 0.0f;
+        for (int step = 100; step >= 10; --step) {
+            IkGoal goal;
+            goal.position = toward * (total * static_cast<f32>(step) / 100.0f);
+            const ChainSolve solve = SolveBend(press, setup, Quaternion{0, 0, 0, 1}, goal);
+            REQUIRE(solve.ok);
+            if (!last.empty())
+                for (std::size_t k = 0; k + 1 < press.size(); ++k) {
+                    const Vector3f a = (solve.points[k + 1] - solve.points[k]).normalized();
+                    const Vector3f b = (last[k + 1] - last[k]).normalized();
+                    worst = std::max(worst, std::atan2(cross(a, b).length(), a.dot(b)) / kRad);
+                }
+            last = solve.points;
+        }
+        INFO("turns " << shape.turns[0] << ", " << shape.turns[1] << ", " << shape.turns[2] << ", " << shape.turns[3]);
+        WARN("Swept from full reach to a tenth: at most " << worst << " deg in a step");
+        CHECK(worst < 5.0f);
+    }
+}
+
+TEST_CASE("wem a limb stage over a chain within a degree of straight solves to one shape, however its angles fall",
+          "[wem][anim][stages][ik][bend]") {
+    // The clip straightens the rest's bend and leaves a few tenths of a degree
+    // at each joint, shuffled from run to run.
+    const f32 noises[][4] = {
+        {0.0f, 0.0f, 0.0f, 0.0f},
+        {0.3f, -0.2f, 0.25f, 0.1f},
+        {-0.2f, 0.1f, 0.3f, 0.25f},
+        {0.25f, 0.3f, 0.1f, -0.2f},
+    };
+    std::vector<Vector3f> first;
+    f32 worst = 0.0f;
+    for (const auto& noise : noises) {
+        Tail tail;
+        for (std::size_t i = 0; i < 4; ++i)
+            tail.hold(tail.joints[i + 1], Channel::Rotation,
+                      Quaternion::from_axis_angle(Vector3f{1, 0, 0}, (noise[i] - Tail::kRestTurns[i]) * kRad));
+        tail.hold(tail.goal, Channel::Translation, Vector3f{0, 5, 8});
+        tail.hold(tail.pole, Channel::Translation, Vector3f{0, 20, 14});
+        const std::vector<Vector3f> fk = tail.points(false);
+        f32 bend = 0.0f;
+        for (std::size_t i = 1; i + 1 < fk.size(); ++i)
+            bend += TurnAt(fk, i);
+        REQUIRE(bend < 1.0f);
+        const std::vector<Vector3f> solved = tail.points(true);
+        CHECK(Distance(solved.back(), Vector3f{0, 5, 8}) < 1e-3f);
+        if (first.empty())
+            first = solved;
+        for (std::size_t k = 0; k < solved.size(); ++k)
+            worst = std::max(worst, Distance(solved[k], first[k]));
+    }
+    WARN("One shape: within " << worst);
+    CHECK(worst < 1e-3f);
+}
+
+TEST_CASE("wem a limb stage past two bones bends no joint past its record's limits", "[wem][anim][stages][ik][bend]") {
+    // The middle joint turns 10° at rest and may bend 5° less or 15° more.
+    for (const bool near : {true, false}) {
+        Tail tail;
+        NodeTree& tree = tail.document.models[0].nodes;
+        Joint middle;
+        middle.motion = JointMotion::Bend;
+        middle.axis = JointAxis::X;
+        middle.low = -5.0f;
+        middle.high = 15.0f;
+        tree.nodes[tail.joints[2]].skin.joint = middle;
+        const Vector3f goal = near ? Vector3f{0, 5, 8} : Vector3f{0, 0, -30};
+        tail.hold(tail.goal, Channel::Translation, goal);
+        tail.hold(tail.pole, Channel::Translation, Vector3f{0, 20, 14});
+        const Animator animator(tail.document, 0);
+        Mix mix;
+        mix.plays.push_back(Play{0, 0.3f, 1.0f, true});
+        Pose pose;
+        animator.evaluate(mix, pose);
+        StageRunner(tail.document, 0).constrain(animator, mix, pose);
+        const f32 bend = JointBendDeg(tree, pose.frame, tail.joints[2]);
+        INFO((near ? "a goal past the bend's reach" : "a goal past the chain's length") << ": bent " << bend);
+        // Held at the limit, the tip short.
+        CHECK(std::fabs(bend - (near ? 15.0f : -5.0f)) < 1e-2f);
+        CHECK(Distance(OriginOf(pose.frame[tail.joints.back()]), goal) > 0.1f);
+    }
 }

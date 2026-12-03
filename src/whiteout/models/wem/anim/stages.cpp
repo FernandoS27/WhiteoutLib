@@ -10,6 +10,7 @@
 #include <set>
 
 #include "whiteout/models/wem/anim/crossing.h"
+#include "whiteout/models/wem/anim/ik_kinds.h"
 #include "whiteout/models/wem/anim/key_exact.h"
 #include "whiteout/models/wem/anim/track_read.h"
 #include "whiteout/models/wem/physics/switch_rule.h"
@@ -255,20 +256,6 @@ bool ValidNode(const NodeTree& tree, u32 node) {
     return node < tree.size();
 }
 
-/// @p limb's forearm twist bones whose record gives them a share of the
-/// hand's turn, elbow first. Most rigs have none, and pay one scan for it.
-std::vector<u32> SharedTwists(const NodeTree& tree, const Limb& limb) {
-    const bool any = std::any_of(tree.nodes.begin(), tree.nodes.end(), [](const Node& node) {
-        return !node.removed && node.rig.role == RigRole::Twist && node.rig.twistShare > 0.0f;
-    });
-    if (!any) {
-        return {};
-    }
-    std::vector<u32> out = ForearmTwists(tree, limb, RestFrames(tree));
-    std::erase_if(out, [&](u32 n) { return tree.nodes[n].rig.twistShare <= 0.0f; });
-    return out;
-}
-
 /// @p rotation as a matrix.
 Matrix44f Turn(const Quaternion& rotation) {
     return ToMatrix(Transform{Vector3f{0, 0, 0}, rotation, Vector3f{1, 1, 1}});
@@ -341,25 +328,6 @@ SourceBlend BlendSources(const Model& model, const PoseStage& stage, const Pose&
 
 /// A share this small carries nothing.
 constexpr f32 kShareEpsilon = 1e-6f;
-
-/// How far a limb stands off its Upper-to-End line, as a share of the line,
-/// below which its knee's side is too short to read (the swing toward a pole
-/// fades to nothing there), and from which it is read whole.
-constexpr f32 kPoleStraight = 1e-3f;
-constexpr f32 kPoleBent = 1e-2f;
-
-/// How much of a pole's swing @p solved takes: none where the limb is all but
-/// straight, whose knee's side of the line is float noise, so it keeps the turn
-/// it came with rather than spinning about its own line; all of it once bent.
-f32 PoleSwingWeight(const LimbPress& solved) {
-    const Vector3f line = solved.end - solved.upper;
-    if (line.length() < 1e-6f)
-        return 0.0f;
-    const Vector3f axis = line.normalized();
-    const Vector3f d = solved.lower - solved.upper;
-    const f32 off = (d - axis * d.dot(axis)).length() / line.length();
-    return std::clamp((off - kPoleStraight) / (kPoleBent - kPoleStraight), 0.0f, 1.0f);
-}
 
 /// The frames that can carry a Link's @p node in @p pose: its own parent's,
 /// then each source's in order — the identity for the world, the parent's for
@@ -620,15 +588,16 @@ const AnimChannel* StageWeightChannel(const Model& model, const PoseStage& stage
 }
 
 f32 StageWeight(const Model& model, const PoseStage& stage, const Pose& pose) {
+    const f32 rest = std::clamp(stage.restWeight, 0.0f, 1.0f);
     const AnimChannel* channel = StageWeightChannel(model, stage);
     if (channel == nullptr) {
-        return 1.0f;
+        return rest;
     }
     const u32 index = model.animChannels.indexOf(channel->id);
     if (index >= pose.channelValues.size() || pose.channelValues[index].size() != sizeof(f32)) {
-        return 1.0f;
+        return rest;
     }
-    f32 weight = 1.0f;
+    f32 weight = rest;
     std::memcpy(&weight, pose.channelValues[index].data(), sizeof(f32));
     return std::clamp(weight, 0.0f, 1.0f);
 }
@@ -735,6 +704,10 @@ void StageRunner::constrainOne(const Animator& animator, const Mix& mix, Pose& p
                                LinkPass& pass) const {
     const NodeTree& tree = model_->nodes;
     const f32 weight = StageWeight(*model_, stage, pose);
+    if (weight <= 0.0f && IsIkStage(stage.kind)) {
+        followIk(animator, pose, stage);
+        return;
+    }
     if (weight <= 0.0f || stage.driven.empty() || !ValidNode(tree, stage.driven.front())) {
         return;
     }
@@ -808,59 +781,37 @@ void StageRunner::constrainOne(const Animator& animator, const Mix& mix, Pose& p
         Place(animator, tree, pose, node, local * carrier, weight);
         return;
     }
-    case StageKind::LimbIk: {
-        if (stage.driven.size() < 3 || !targeted || !ValidNode(tree, stage.driven[1]) ||
-            !ValidNode(tree, stage.driven[2])) {
+    case StageKind::LimbIk:
+    case StageKind::ChainIk: {
+        if (!targeted || !IkReady(tree, stage)) {
             return;
         }
-        const u32 upper = stage.driven[0], lower = stage.driven[1], end = stage.driven[2];
-        // The setup the drag solves with (EDIT_MODE_ANIMATION_NEXT_PLAN.md K1):
-        // the joint's hinge and limits, and a three-joint leg's Hock when the
-        // record names this limb whole.
-        Limb limb;
-        limb.upper = upper;
-        limb.lower = lower;
-        limb.end = end;
-        if (const std::optional<Limb> named = LimbOf(tree, end);
-            named.has_value() && named->upper == upper && named->lower == lower) {
-            limb.hock = named->hock;
-        }
-        const LimbPress press = LimbPressOf(pose.frame, limb);
-        const LimbSetup setup = LimbSetupOf(tree, pose.frame, limb, press);
-        if (setup.hinge.length() < 0.5f) {
-            return;
-        }
-        const u32 target = stage.targets.front();
-        IkGoal goal;
-        goal.position = Origin(pose.frame[target]);
-        goal.orientation = stage.orient
-                               ? EndRotationFromGoal(tree, target, end, FromMatrix(Orientation(pose.frame[target])).rotation)
-                               : press.endWorld;
-        goal.holdOrientation = true;
-        LimbSolve solve = SolveLimb(press, setup, goal);
+        const IkGoal goal = IkGoalAt(tree, pose.frame, stage);
+        const u32 poleNode = IkPoleOf(tree, stage);
+        const std::optional<Vector3f> pole =
+            poleNode != kInvalidNode ? std::optional<Vector3f>(Origin(pose.frame[poleNode])) : std::nullopt;
+        const IkTurns solve = SolveIk(tree, pose.frame, stage, goal, pole);
         if (!solve.ok) {
             return;
         }
-        if (stage.targets.size() > 1 && ValidNode(tree, stage.targets[1])) {
-            // The pole names the side the knee points to. All but straight,
-            // that side is noise, and the swing fades out as the solve's own
-            // swivel does.
-            LimbPress solved = press;
-            solved.lower = solve.lower;
-            solved.end = solve.end;
-            solve = SwungSolve(press, solve,
-                               PoleSwivel(solved, Origin(pose.frame[stage.targets[1]])).value_or(0.0f) *
-                                   PoleSwingWeight(solved));
+        // Each turn about where the turns before it left the joint: a limb's
+        // through its local rotation alone, a chain's placed whole.
+        for (std::size_t j = 0; j < solve.deltas.size() && j < stage.driven.size(); ++j) {
+            const u32 joint = stage.driven[j];
+            const Matrix44f turn = TurnAbout(solve.deltas[j], Origin(pose.frame[joint]));
+            if (stage.kind == StageKind::LimbIk) {
+                Turn(animator, tree, pose, joint, turn, weight);
+            } else {
+                Place(animator, tree, pose, joint, pose.frame[joint] * turn, weight);
+            }
         }
-        // Each turn about where the turns before it left the joint.
-        Turn(animator, tree, pose, upper, TurnAbout(solve.upperDelta, Origin(pose.frame[upper])), weight);
-        Turn(animator, tree, pose, lower, TurnAbout(solve.lowerDelta, Origin(pose.frame[lower])), weight);
-        Turn(animator, tree, pose, end, TurnAbout(solve.endDelta, Origin(pose.frame[end])), weight);
         // The forearm's twist bones take the shares their record gives them
         // (EDIT_MODE_ANIMATION_NEXT_PLAN.md K5); a share the clips show is the
         // editor's to key. A bone the hand rides turns it too, so the hand
         // goes back to its goal after them.
-        if (const std::vector<u32> twists = SharedTwists(tree, limb); !twists.empty()) {
+        if (const std::vector<u32> twists = IkRiders(tree, stage); !twists.empty()) {
+            const Limb limb = IkLimbOf(tree, stage);
+            const u32 end = limb.end;
             const std::vector<Matrix44f> rest = RestFrames(tree);
             const f32 endTwist = ForearmTwist(pose.frame, rest, limb, end);
             for (const u32 twist : twists) {
@@ -874,36 +825,43 @@ void StageRunner::constrainOne(const Animator& animator, const Mix& mix, Pose& p
         }
         return;
     }
-    case StageKind::ChainIk: {
-        if (stage.driven.size() < 2 || !targeted) {
-            return;
-        }
-        std::vector<Vector3f> points;
-        for (const u32 joint : stage.driven) {
-            if (!ValidNode(tree, joint)) {
-                return;
-            }
-            points.push_back(Origin(pose.frame[joint]));
-        }
-        IkGoal goal;
-        goal.position = Origin(pose.frame[stage.targets.front()]);
-        goal.orientation = FromMatrix(Orientation(pose.frame[stage.driven.back()])).rotation;
-        goal.holdOrientation = true;
-        const ChainSolve solve = SolveChain(points, goal.orientation, goal);
-        if (!solve.ok) {
-            return;
-        }
-        for (std::size_t j = 0; j < solve.deltas.size() && j < stage.driven.size(); ++j) {
-            const u32 joint = stage.driven[j];
-            Place(animator, tree, pose, joint, pose.frame[joint] * TurnAbout(solve.deltas[j], Origin(pose.frame[joint])),
-                  weight);
-        }
-        const u32 tip = stage.driven.back();
-        Place(animator, tree, pose, tip, pose.frame[tip] * TurnAbout(solve.endDelta, Origin(pose.frame[tip])), weight);
-        return;
-    }
     default:
         return;
+    }
+}
+
+void StageRunner::followIk(const Animator& animator, Pose& pose, const PoseStage& stage) const {
+    // Where IK is off, an authoring goal and pole stand on the limb
+    // (EDIT_MODE_LIMB_IK_DESIGN.md §4.1), so every view shows them where
+    // turning IK on would leave them. A goal that is a prop or a bone of
+    // the figure is never moved.
+    const NodeTree& tree = model_->nodes;
+    if (!IkReady(tree, stage)) {
+        return;
+    }
+    const IkControls at = IkControlsFor(tree, pose.frame, stage);
+    const u32 goal = stage.targets.front();
+    if (at.goal.has_value() && RoleOf(tree, goal) == RigRole::Goal) {
+        Matrix44f frame = pose.frame[goal];
+        if (at.goalTurn.has_value()) {
+            frame = WithOrientation(frame, Turn(*at.goalTurn));
+        }
+        frame.data[3][0] = at.goal->x;
+        frame.data[3][1] = at.goal->y;
+        frame.data[3][2] = at.goal->z;
+        if (!SameFrame(pose.frame[goal], frame)) {
+            Place(animator, tree, pose, goal, frame, 1.0f);
+        }
+    }
+    const u32 pole = IkPoleOf(tree, stage);
+    if (at.pole.has_value() && pole != kInvalidNode && RoleOf(tree, pole) == RigRole::Pole) {
+        Matrix44f frame = pose.frame[pole];
+        frame.data[3][0] = at.pole->x;
+        frame.data[3][1] = at.pole->y;
+        frame.data[3][2] = at.pole->z;
+        if (!SameFrame(pose.frame[pole], frame)) {
+            Place(animator, tree, pose, pole, frame, 1.0f);
+        }
     }
 }
 
@@ -1434,6 +1392,49 @@ std::vector<Channel> WrittenBy(StageKind kind) {
     }
 }
 
+/// The node channels @p stage writes: an IK stage's chain and riders
+/// (`IkWrittenNodes`), any other stage's driven nodes.
+std::vector<std::pair<u32, Channel>> WritesOf(const NodeTree& tree, const PoseStage& stage) {
+    std::vector<std::pair<u32, Channel>> out;
+    const std::vector<u32> nodes = IsIkStage(stage.kind) ? IkWrittenNodes(tree, stage) : stage.driven;
+    for (const u32 node : nodes) {
+        for (const Channel channel : WrittenBy(stage.kind)) {
+            out.emplace_back(node, channel);
+        }
+    }
+    return out;
+}
+
+/// Whether @p stage's weight is 0 from end to end of @p clip: it plays
+/// nothing there, so the clip's own keys stand (EDIT_MODE_LIMB_IK_DESIGN.md
+/// §3.1). Every key and tangent 0, or none and the stage's `restWeight` 0. A
+/// physics stage carries state from clip to clip and is never left out.
+bool OffThroughout(const Model& model, const PoseStage& stage, const Clip& clip) {
+    if (IsPhysicsStage(stage.kind)) {
+        return false;
+    }
+    const AnimChannel* channel = StageWeightChannel(model, stage);
+    bool keyed = false;
+    if (channel != nullptr) {
+        for (const SubTrackContainer& container : clip.containers) {
+            for (const SubTrack& track : container.subTracks) {
+                if (track.channel != channel->id || track.times.empty()) {
+                    continue;
+                }
+                keyed = true;
+                for (std::size_t at = 0; at + sizeof(f32) <= track.values.size(); at += sizeof(f32)) {
+                    f32 value = 0.0f;
+                    std::memcpy(&value, track.values.data() + at, sizeof(f32));
+                    if (value > 0.0f) {
+                        return false;
+                    }
+                }
+            }
+        }
+    }
+    return keyed || stage.restWeight <= 0.0f;
+}
+
 /// @p model's channel for @p node's @p channel, declared when it has none.
 u32 NodeChannel(Model& model, u32 node, Channel channel) {
     for (const AnimChannel& entry : model.animChannels.channels) {
@@ -1640,33 +1641,20 @@ u32 BakeStageKeys(Document& document, ProfileId target, const StageHooks* hooks,
             }
         }
         const Model& model = document.models[m];
+        // A limb's twist bones turn with it where their record shares the
+        // hand's turn (K5), so they are written with it.
         std::set<std::pair<u32, Channel>> written;
         for (const PoseStage& stage : model.poseStages) {
             if (!stage.enabled || IsGameStage(stage.kind)) {
                 continue;
             }
-            for (const u32 node : stage.driven) {
-                for (const Channel channel : WrittenBy(stage.kind)) {
-                    written.insert({node, channel});
-                }
-            }
-            // A limb's twist bones turn with it where their record shares the
-            // hand's turn (K5).
-            if (stage.kind == StageKind::LimbIk && stage.driven.size() >= 3) {
-                Limb limb;
-                limb.upper = stage.driven[0];
-                limb.lower = stage.driven[1];
-                limb.end = stage.driven[2];
-                if (limb.lower < model.nodes.size() && limb.end < model.nodes.size()) {
-                    for (const u32 twist : SharedTwists(model.nodes, limb)) {
-                        written.insert({twist, Channel::Rotation});
-                    }
-                }
+            for (const auto& entry : WritesOf(model.nodes, stage)) {
+                written.insert(entry);
             }
         }
         // What is written at one set of times. Under StarCraft II, where every
-        // stage to bake is a limb's, each limb is, at the times its joints,
-        // their lines and its goal are keyed rather than at `kBakeRate`: a limb
+        // stage to bake is IK, each chain is, at the times its joints, their
+        // lines and its goal are keyed rather than at `kBakeRate`: a limb
         // rebuilt from a 3ds Max export goes out about as densely as it moves
         // (EDIT_MODE_SC2_RIG_REBUILD_PLAN.md Q9).
         struct Group {
@@ -1676,11 +1664,11 @@ u32 BakeStageKeys(Document& document, ProfileId target, const StageHooks* hooks,
         std::vector<Group> groups;
         if (GameOf(target) == Game::StarCraft &&
             std::all_of(model.poseStages.begin(), model.poseStages.end(), [](const PoseStage& s) {
-                return !s.enabled || IsGameStage(s.kind) || s.kind == StageKind::LimbIk;
+                return !s.enabled || IsGameStage(s.kind) || IsIkStage(s.kind);
             })) {
             std::set<std::pair<u32, Channel>> placed;
             for (const PoseStage& stage : model.poseStages) {
-                if (!stage.enabled || stage.kind != StageKind::LimbIk) {
+                if (!stage.enabled || !IsIkStage(stage.kind)) {
                     continue;
                 }
                 Group group;
@@ -1698,15 +1686,8 @@ u32 BakeStageKeys(Document& document, ProfileId target, const StageHooks* hooks,
                     }
                 }
                 std::set<u32> own(stage.driven.begin(), stage.driven.end());
-                if (stage.driven.size() >= 3 && stage.driven[1] < model.nodes.size() &&
-                    stage.driven[2] < model.nodes.size()) {
-                    Limb limb;
-                    limb.upper = stage.driven[0];
-                    limb.lower = stage.driven[1];
-                    limb.end = stage.driven[2];
-                    for (const u32 twist : SharedTwists(model.nodes, limb)) {
-                        own.insert(twist);
-                    }
+                for (const u32 rider : IkRiders(model.nodes, stage)) {
+                    own.insert(rider);
                 }
                 for (const auto& entry : written) {
                     if (own.contains(entry.first) && placed.insert(entry).second) {
@@ -1729,6 +1710,20 @@ u32 BakeStageKeys(Document& document, ProfileId target, const StageHooks* hooks,
                 if (clip.model != m || IsGlobalLoop(clip) || clip.containers.empty()) {
                     continue;
                 }
+                // What a stage on somewhere in this clip writes. A stage whose
+                // weight is 0 from end to end plays nothing here, and the
+                // clip's own keys stand.
+                std::set<std::pair<u32, Channel>> live;
+                for (const PoseStage& stage : model.poseStages) {
+                    if (stage.enabled && !IsGameStage(stage.kind) && !OffThroughout(model, stage, clip)) {
+                        for (const auto& entry : WritesOf(model.nodes, stage)) {
+                            live.insert(entry);
+                        }
+                    }
+                }
+                if (live.empty()) {
+                    continue;
+                }
                 // Each clip starts from rest, whatever the host kept from the last.
                 StageRunner runner(source, m);
                 runner.reset(hooks);
@@ -1744,6 +1739,10 @@ u32 BakeStageKeys(Document& document, ProfileId target, const StageHooks* hooks,
                     return pose;
                 };
                 for (const Group& group : groups) {
+                    if (std::none_of(group.written.begin(), group.written.end(),
+                                     [&](const auto& entry) { return live.contains(entry); })) {
+                        continue;
+                    }
                     std::vector<f32> grid;
                     if (!group.line.empty()) {
                         std::set<f32> keyed{0.0f, clip.duration};
@@ -1882,7 +1881,7 @@ u32 BakeStageKeys(Document& document, ProfileId target, const StageHooks* hooks,
                     Model& owner = document.models[m];
                     Clip& out = document.clips[c];
                     for (const auto& [node, channel] : group.written) {
-                        if (node >= owner.nodes.size()) {
+                        if (node >= owner.nodes.size() || !live.contains({node, channel})) {
                             continue;
                         }
                         const u32 id = NodeChannel(owner, node, channel);

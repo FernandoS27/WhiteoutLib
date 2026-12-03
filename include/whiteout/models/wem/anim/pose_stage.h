@@ -55,6 +55,12 @@ constexpr bool IsConstraint(StageKind kind) {
            kind == StageKind::Link;
 }
 
+/// Whether @p kind is an IK stage: a chain reaching a goal, switched by its
+/// weight (EDIT_MODE_LIMB_IK_DESIGN.md §7; `ik_kinds.h` says what each takes).
+constexpr bool IsIkStage(StageKind kind) {
+    return kind == StageKind::LimbIk || kind == StageKind::ChainIk;
+}
+
 /// Whether @p kind is a physics stage: stepped in fixed 1/60 s steps with state
 /// carried between frames, and run after every constraint and IK stage.
 constexpr bool IsPhysicsStage(StageKind kind) {
@@ -216,6 +222,15 @@ struct PoseStage {
     /// at rest, instead of keeping the animation's. PSTG v4; off on an older
     /// chunk, so a stage a file already holds plays as it did.
     bool orient = false;
+    /// The weight where no clip keys it (EDIT_MODE_LIMB_IK_DESIGN.md §3.1).
+    /// PSTG v5; 1 on an older chunk, so a stage a file already holds plays as
+    /// it did. An IK stage made now starts at 0: IK is off until an animation
+    /// turns it on.
+    f32 restWeight = 1.0f;
+    /// Limb IK past two bones: each chain joint's stiffness, top first, 0
+    /// (bends freely) to 1 (keeps its angle). PSTG v5. Empty: a Hock rigid and
+    /// every other joint free.
+    std::vector<f32> jointStiffness;
 
     template <class V>
     void reflect(V& v) {
@@ -239,6 +254,8 @@ struct PoseStage {
         v.since(3).optional("legIk", legIk);
         v.since(3).optional("turret", turret);
         v.since(4).field("orient", orient);
+        v.since(5).field("restWeight", restWeight);
+        v.since(5).field("jointStiffness", jointStiffness);
     }
 };
 

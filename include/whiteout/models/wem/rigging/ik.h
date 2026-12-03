@@ -141,6 +141,37 @@ constexpr f32 kChainTolerance = 1e-4f;
 ChainSolve SolveChain(std::span<const Vector3f> press, const Quaternion& endWorld,
                       const IkGoal& goal);
 
+/// How a limb past two bones bends (EDIT_MODE_LIMB_IK_DESIGN.md §6.2), one
+/// entry per inner joint, top first.
+struct BendSetup {
+    /// Each inner joint's signed turn in the plane the limb bends in, radians:
+    /// the shape a bend factor of 1 gives.
+    std::vector<f32> profile;
+    /// 0 bends freely, 1 keeps its turn. Missing entries are 0.
+    std::vector<f32> stiffness;
+    /// The turn each joint may take, radians, in the same measure; none: free.
+    std::vector<std::optional<std::pair<f32, f32>>> limits;
+    /// The world axis @ref profile's turns are measured about at the press.
+    Vector3f normal{0, 0, 0};
+    /// A world direction off the top-to-goal line: the side the bend faces.
+    Vector3f side{0, 0, 0};
+};
+
+/// Proportional bend: one factor @em s scales every inner joint's turn toward
+/// its stiffness, `turn · (1 + (s − 1) · (1 − stiffness))`, and is found so the
+/// tip lands the (soft) goal distance from the top. @em s runs from where the
+/// tip stands farthest from the top (0, as straight as the free joints go,
+/// unless a stiff joint is bent) to where it stops nearing the top, a joint
+/// meets its limit, or the chain's heading turns half a circle; the tip falls
+/// steadily toward the top over that range, so one goal has one shape. The
+/// planar chain is then turned so its tip points at the goal and its farthest
+/// joint off that line faces `side`. The top takes the turn that carries the
+/// press's bend plane (@ref BendSetup::normal) onto that one, a swivel, so
+/// every joint below bends the way it bent; each of them reaches its segment
+/// by one shortest-arc turn, as @ref SolveChain does. Lengths never change.
+ChainSolve SolveBend(std::span<const Vector3f> press, const BendSetup& setup, const Quaternion& endWorld,
+                     const IkGoal& goal);
+
 /// @p v turned by @p q, as the rest of the solve turns things.
 Vector3f Rotate(const Quaternion& q, const Vector3f& v);
 

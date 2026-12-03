@@ -3,6 +3,7 @@
 
 #include "whiteout/models/wem/anim/rests.h"
 
+#include <algorithm>
 #include <bit>
 #include <cstring>
 #include <optional>
@@ -235,6 +236,15 @@ f32 StageStatic(const Model& model, const TrackTarget& target) {
     return 1.0f;
 }
 
+/// What a stage's weight holds where nothing keys it: its `restWeight`
+/// (EDIT_MODE_LIMB_IK_DESIGN.md §3.1), 1 for a stage gone.
+f32 StageRestWeight(const Model& model, const TrackTarget& target) {
+    for (const PoseStage& stage : model.poseStages)
+        if (stage.id == StageOfSub(target.sub))
+            return std::clamp(stage.restWeight, 0.0f, 1.0f);
+    return 1.0f;
+}
+
 TrackRests Same(std::vector<u8> value) {
     TrackRests rests;
     rests.unkeyed = value;
@@ -302,8 +312,9 @@ TrackRests WarcraftRests(const Document& document, u32 model, const TrackTarget&
     case Channel::UvScale:
         return Same(AsType(type, 1.0f, Vector3f{1, 1, 1}));
     case Channel::Visibility:
-    case Channel::StageWeight:
         return Same(AsType(type, 1.0f));
+    case Channel::StageWeight:
+        return Same(AsType(type, StageRestWeight(source, target)));
     case Channel::StageSourceWeight:
     case Channel::StageSourceEnabled:
         return Same(AsType(type, StageStatic(source, target)));

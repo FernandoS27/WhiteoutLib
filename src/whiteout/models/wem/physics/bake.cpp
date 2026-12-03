@@ -408,6 +408,12 @@ bool HoldsFirstFrame(const Clip& clip, u32 preheat) {
 
 } // namespace
 
+const BakeRun::Blend* BakeRun::blendAt(u32 step) const {
+    const auto found = std::lower_bound(blends.begin(), blends.end(), step,
+                                        [](const Blend& blend, u32 at) { return blend.step < at; });
+    return found != blends.end() && found->step == step ? &*found : nullptr;
+}
+
 u32 BakeRun::stepAt(f32 seconds) const {
     if (times.empty()) {
         return 0;
@@ -845,6 +851,7 @@ BakeRun SimulateClip(const Document& given, u32 clip, const BakeHooks& hooks, co
                                      ? std::fmod(on, std::max(document.clips[before.clip].duration, 1e-6f))
                                      : std::min(on, document.clips[before.clip].duration);
                 mix.plays.push_back(Play{before.clip, before.kind == Piece::Kind::Held ? 0.0f : then, 1.0f, false});
+                run.blends.push_back(BakeRun::Blend{run.recorded(), before.clip, mix.plays.back().seconds, w});
             }
             Pose pose;
             animator.evaluate(mix, pose);

@@ -17,6 +17,7 @@ set(_whiteout_wem_sources
     src/whiteout/models/wem/anim/curve_keys.cpp
     src/whiteout/models/wem/anim/curves.cpp
     src/whiteout/models/wem/anim/detach.cpp
+    src/whiteout/models/wem/anim/ik_kinds.cpp
     src/whiteout/models/wem/anim/key_exact.cpp
     src/whiteout/models/wem/anim/m3_math.cpp
     src/whiteout/models/wem/anim/m3_uv.cpp

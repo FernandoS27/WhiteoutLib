@@ -562,8 +562,9 @@ template <>
 struct ChunkTagTraits<PoseStage> {
     static constexpr u32 value = kTag("PSTG");
     // v3: StarCraft II's leg IK and turret blocks (EDIT_MODE_SC2_PROFILE_PLAN.md P1);
-    // v4: a limb stage's `orient` (EDIT_MODE_ANIMATION_NEXT_PLAN.md K1).
-    static constexpr u32 max_version = 4;
+    // v4: a limb stage's `orient` (EDIT_MODE_ANIMATION_NEXT_PLAN.md K1);
+    // v5: `restWeight` and `jointStiffness` (EDIT_MODE_LIMB_IK_DESIGN.md §8).
+    static constexpr u32 max_version = 5;
     static constexpr bool is_trivial = false;
 };
 
