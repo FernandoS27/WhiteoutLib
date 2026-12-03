@@ -958,6 +958,9 @@ BakeRun SimulateClip(const Document& given, u32 clip, const BakeHooks& hooks, co
                     const bool active = readers[p].clothActive(index, local);
                     run.clothActive.push_back(active ? 1 : 0);
                     if (!active || !fits[c] || !fits[c]->fits()) {
+                        if (fits[c]) {
+                            fits[c]->restart();
+                        }
                         continue;
                     }
                     const f32 missed =

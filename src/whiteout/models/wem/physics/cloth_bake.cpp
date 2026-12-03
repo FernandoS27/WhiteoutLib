@@ -1183,7 +1183,7 @@ ClothBoneFit::ClothBoneFit(const Document& document, u32 model, const Cloth& clo
     std::stable_sort(bones_.begin(), bones_.end(), [&](u32 a, u32 b) { return DepthOf(tree, a) < DepthOf(tree, b); });
 }
 
-f32 ClothBoneFit::fit(std::span<const ClothParticleFrame> frames, Pose& pose) const {
+f32 ClothBoneFit::fit(std::span<const ClothParticleFrame> frames, Pose& pose) {
     const NodeTree& tree = document_->models[model_].nodes;
     if (!fits() || pose.frame.size() < tree.size() || pose.skinning.size() < tree.size() ||
         pose.local.size() < tree.size()) {
@@ -1231,50 +1231,79 @@ f32 ClothBoneFit::fit(std::span<const ClothParticleFrame> frames, Pose& pose) co
         }
     };
 
+    // Each bone to the targets of the points it skins, by its share of each,
+    // root to tip. Not to its share of the residual, the target less what the
+    // other bones carry over its weight: on a game's even splits (a third, a
+    // quarter) that multiplies every miss by three or four, and a bone with
+    // few points flipped about itself from one step to the next (Arthas's
+    // cape, 2026-12-03: 170 degrees a step, missing by half the cape).
+    constexpr f32 kHold = 0.02f; // The pull's share of a bone's points.
     std::vector<Vector3f> from, to;
     std::vector<f32> weight;
-    for (int sweep = 0; sweep < 2; ++sweep) {
-        for (const u32 bone : bones_) {
-            from.clear();
-            to.clear();
-            weight.clear();
-            f32 total = 0.0f;
-            for (std::size_t v = 0; v < drawn_.size(); ++v) {
-                f32 w = 0.0f;
-                for (const Influence& influence : skin_[v]) {
-                    w += influence.bone == bone ? influence.weight : 0.0f;
-                }
-                if (!reached[v] || w < 1e-3f) {
-                    continue;
-                }
-                // Its share: the target less what the other bones carry.
-                const Vector3f rest = target[v] - skinned(v, bone);
-                from.push_back(rest_[v]);
-                to.push_back(rest / w);
-                weight.push_back(w * w);
-                total += w * w;
+    for (std::size_t b = 0; b < bones_.size(); ++b) {
+        const u32 bone = bones_[b];
+        from.clear();
+        to.clear();
+        weight.clear();
+        f32 total = 0.0f;
+        for (std::size_t v = 0; v < drawn_.size(); ++v) {
+            f32 w = 0.0f;
+            for (const Influence& influence : skin_[v]) {
+                w += influence.bone == bone ? influence.weight : 0.0f;
             }
-            // A light pull toward where the bone stands, so a ribbon of
-            // points in a line cannot spin about itself.
-            const Matrix44f& now = pose.skinning[bone];
-            const Vector3f centre = from.empty() ? Vector3f{0, 0, 0} : from.front();
-            for (const Vector3f axis : {Vector3f{1, 0, 0}, Vector3f{0, 1, 0}, Vector3f{0, 0, 1}}) {
-                from.push_back(centre + axis);
-                to.push_back(transform_point(centre + axis, now));
-                weight.push_back(total * 1e-3f);
-            }
-            Transform rigid;
-            if (total <= 0.0f || !FitRigid(from, to, weight, rigid)) {
+            if (!reached[v] || w < 1e-3f) {
                 continue;
             }
-            // The frame that skins as the fit does: its rest under it.
-            const Matrix44f restFrame = pose.frame[bone] * Matrix44f::inverse(now);
-            const Matrix44f frame = restFrame * ToMatrix(rigid);
-            const Transform local = StageLocalFor(tree, pose, bone, frame);
-            pose.local[bone].translation = local.translation;
-            pose.local[bone].rotation = local.rotation;
-            recompose(bone);
+            from.push_back(rest_[v]);
+            to.push_back(target[v]);
+            weight.push_back(w);
+            total += w;
         }
+        // A pull toward where the last step's fit left the bone: a twist its
+        // points barely tell apart (a ribbon of them in a line) is held, not
+        // picked afresh each step. Its arms span the points, so it weighs as
+        // they do.
+        const Matrix44f now = pose.skinning[bone];
+        Matrix44f held = now;
+        if (b < last_.size()) {
+            const Transform keep = pose.local[bone];
+            pose.local[bone].translation = last_[b].translation;
+            pose.local[bone].rotation = last_[b].rotation;
+            animator_.composeNode(pose, bone, composition_.parent[bone]);
+            held = pose.skinning[bone];
+            pose.local[bone] = keep;
+            animator_.composeNode(pose, bone, composition_.parent[bone]);
+        }
+        Vector3f centre{0, 0, 0};
+        for (std::size_t i = 0; i < from.size(); ++i) {
+            centre = centre + from[i] * weight[i];
+        }
+        centre = total > 0.0f ? centre / total : centre;
+        f32 spread = 0.0f;
+        for (std::size_t i = 0; i < from.size(); ++i) {
+            spread += weight[i] * (from[i] - centre).length_squared();
+        }
+        const f32 arm = std::max(total > 0.0f ? std::sqrt(spread / total) : 0.0f, size_ * 1e-3f);
+        for (const Vector3f axis : {Vector3f{1, 0, 0}, Vector3f{0, 1, 0}, Vector3f{0, 0, 1}}) {
+            from.push_back(centre + axis * arm);
+            to.push_back(transform_point(centre + axis * arm, held));
+            weight.push_back(total * kHold);
+        }
+        Transform rigid;
+        if (total <= 0.0f || !FitRigid(from, to, weight, rigid)) {
+            continue;
+        }
+        // The frame that skins as the fit does: its rest under it.
+        const Matrix44f restFrame = pose.frame[bone] * Matrix44f::inverse(now);
+        const Matrix44f frame = restFrame * ToMatrix(rigid);
+        const Transform local = StageLocalFor(tree, pose, bone, frame);
+        pose.local[bone].translation = local.translation;
+        pose.local[bone].rotation = local.rotation;
+        recompose(bone);
+    }
+    last_.resize(bones_.size());
+    for (std::size_t b = 0; b < bones_.size(); ++b) {
+        last_[b] = pose.local[bones_[b]];
     }
     f32 worst = 0.0f;
     for (std::size_t v = 0; v < drawn_.size(); ++v) {

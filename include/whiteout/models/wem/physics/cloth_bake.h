@@ -11,10 +11,10 @@
  * *Into its bones* (§10.2) is SSDR's transform step with the weights fixed,
  * Dem Bones' transforms-only mode: the drawn faces' points, where the
  * simulation puts them, are the targets; every bone but the cloth's stays
- * where the animation has it; each cloth bone, root to tip and twice over,
- * takes the rigid motion that best carries its share of the points to theirs
- * (weighted Procrustes). Its T and R are written; its scale is the
- * animation's.
+ * where the animation has it; each cloth bone, root to tip, takes the rigid
+ * motion that best carries the points it skins to theirs, by its share of
+ * each (weighted Procrustes), held lightly to the last step's fit. Its T and
+ * R are written; its scale is the animation's.
  */
 
 #include <array>
@@ -125,8 +125,15 @@ public:
     /// @p pose's cloth bones moved so the drawn faces' skin lands where
     /// @p frames (the cloth's particles, the run's order) put them: their T
     /// and R, the frames composed again. Returns the largest distance left
-    /// between a skinned point and its target.
-    f32 fit(std::span<const ClothParticleFrame> frames, Pose& pose) const;
+    /// between a skinned point and its target. Each fit holds to the one
+    /// before, so a twist the points cannot tell apart stays where it was.
+    f32 fit(std::span<const ClothParticleFrame> frames, Pose& pose);
+
+    /// The next fit holds to its pose's bones, not the last fit's: the
+    /// cloth stopped drawing in between.
+    void restart() {
+        last_.clear();
+    }
 
     /// The drawn faces' size at rest: their bounding box's diagonal.
     f32 size() const {
@@ -158,6 +165,7 @@ private:
     std::vector<std::array<Lane, 4>> lanes_;
     std::vector<std::vector<Influence>> skin_;
     f32 size_ = 0.0f;
+    std::vector<Transform> last_; ///< The last fit's locals, by `bones_`.
 };
 
 } // namespace wem
