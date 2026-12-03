@@ -13,6 +13,14 @@
 namespace wl_py {
 
 template <>
+struct data<whiteout::storages::casc::MndxInfo> {
+    static constexpr bool enabled = true;
+    static DataClass cls;
+    static void to(PyObject* o, const whiteout::storages::casc::MndxInfo& x);
+    static void from(PyObject* o, whiteout::storages::casc::MndxInfo& x);
+};
+
+template <>
 struct data<whiteout::storages::casc::CreateOptions> {
     static constexpr bool enabled = true;
     static DataClass cls;
@@ -33,5 +41,6 @@ void define_casc(py::module_& m);
 
 } // namespace wl_py
 
+WL_PY_DATA("whiteout.casc.MndxInfo", whiteout::storages::casc::MndxInfo)
 WL_PY_DATA("whiteout.casc.CreateOptions", whiteout::storages::casc::CreateOptions)
 WL_PY_DATA("whiteout.casc.WriteOptions", whiteout::storages::casc::WriteOptions)

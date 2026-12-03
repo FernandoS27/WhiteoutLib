@@ -33,6 +33,8 @@ smoke           -        bindings/csharp/Whiteout.Tests/SmokeGeneratedTest.cs
 csharp          casc     bindings/csharp/Whiteout/Casc/CreateOptions.cs
 csharp          casc     bindings/csharp/Whiteout/Casc/FileIdHint.cs
 csharp          casc     bindings/csharp/Whiteout/Casc/FindEntry.cs
+csharp          casc     bindings/csharp/Whiteout/Casc/MndxInfo.cs
+csharp          casc     bindings/csharp/Whiteout/Casc/MndxRecord.cs
 csharp          casc     bindings/csharp/Whiteout/Casc/NativeMethods.Casc.Data.cs
 csharp          casc     bindings/csharp/Whiteout/Casc/NativeMethods.Casc.cs
 csharp          casc     bindings/csharp/Whiteout/Casc/RootFormat.cs
@@ -392,6 +394,8 @@ java-common     -        bindings/java/src/main/java/module-info.java
 java            casc     bindings/java/src/main/java/whiteout/casc/CreateOptions.java
 java            casc     bindings/java/src/main/java/whiteout/casc/FileIdHint.java
 java            casc     bindings/java/src/main/java/whiteout/casc/FindEntry.java
+java            casc     bindings/java/src/main/java/whiteout/casc/MndxInfo.java
+java            casc     bindings/java/src/main/java/whiteout/casc/MndxRecord.java
 java            casc     bindings/java/src/main/java/whiteout/casc/RootFormat.java
 java            casc     bindings/java/src/main/java/whiteout/casc/Storage.java
 java            casc     bindings/java/src/main/java/whiteout/casc/StorageWritable.java

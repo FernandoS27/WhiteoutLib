@@ -10,6 +10,18 @@
 
 use whiteout::{casc, math};
 
+fn fill_mndx_info(s: u32, depth: u32) -> casc::MndxInfo {
+    let _ = (s, depth);
+    let mut v = casc::MndxInfo::new();
+    v.header_version = ((s + 0) % 100 + 1) as u32;
+    v.format_version = ((s + 1) % 100 + 1) as u32;
+    v.build_id = ((s + 2) % 100 + 1) as u32;
+    v.build_id2 = ((s + 3) % 100 + 1) as u32;
+    v.package_count = ((s + 4) % 100 + 1) as u32;
+    v.record_count = ((s + 5) % 100 + 1) as u32;
+    v
+}
+
 fn fill_create_options(s: u32, depth: u32) -> casc::CreateOptions {
     let _ = (s, depth);
     let mut v = casc::CreateOptions::new();
@@ -28,6 +40,16 @@ fn fill_write_options(s: u32, depth: u32) -> casc::WriteOptions {
     v.content_flags = ((s + 1) % 100 + 1) as u32;
     v.compress = (s + 2) % 2 == 1;
     v
+}
+
+#[test]
+fn mndx_info_round_trips() {
+    for seed in [1, 2] {
+        let v = fill_mndx_info(seed, 0);
+        assert_eq!(v.round_trip(), v);
+    }
+    let v = casc::MndxInfo::default();
+    assert_eq!(v.round_trip(), v);
 }
 
 #[test]

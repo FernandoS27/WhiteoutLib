@@ -6,6 +6,28 @@
 
 namespace wl_py {
 
+DataClass data<whiteout::storages::casc::MndxInfo>::cls;
+
+void data<whiteout::storages::casc::MndxInfo>::to(PyObject* o, const whiteout::storages::casc::MndxInfo& x) {
+    const DataClass& c = cls;
+    c.put(o, 0, to_py(x.headerVersion));
+    c.put(o, 1, to_py(x.formatVersion));
+    c.put(o, 2, to_py(x.buildId));
+    c.put(o, 3, to_py(x.buildId2));
+    c.put(o, 4, to_py(x.packageCount));
+    c.put(o, 5, to_py(x.recordCount));
+}
+
+void data<whiteout::storages::casc::MndxInfo>::from(PyObject* o, whiteout::storages::casc::MndxInfo& x) {
+    const DataClass& c = cls;
+    get(c, o, 0, x.headerVersion);
+    get(c, o, 1, x.formatVersion);
+    get(c, o, 2, x.buildId);
+    get(c, o, 3, x.buildId2);
+    get(c, o, 4, x.packageCount);
+    get(c, o, 5, x.recordCount);
+}
+
 DataClass data<whiteout::storages::casc::CreateOptions>::cls;
 
 void data<whiteout::storages::casc::CreateOptions>::to(PyObject* o, const whiteout::storages::casc::CreateOptions& x) {
@@ -43,6 +65,14 @@ void data<whiteout::storages::casc::WriteOptions>::from(PyObject* o, whiteout::s
 }
 
 void define_casc(py::module_& m) {
+    define<whiteout::storages::casc::MndxInfo>(m, "MndxInfo", R"doc(Header words and counts of an MNDX root.)doc", {
+        {"header_version", nullptr},
+        {"format_version", nullptr},
+        {"build_id", R"doc(Header version 2 only, else 0.)doc"},
+        {"build_id2", R"doc(Header version 2 only, else 0.)doc"},
+        {"package_count", nullptr},
+        {"record_count", nullptr},
+    });
     define<whiteout::storages::casc::CreateOptions>(m, "CreateOptions", R"doc(Options for creating a new empty CASC storage.)doc", {
         {"product", nullptr},
         {"version", nullptr},

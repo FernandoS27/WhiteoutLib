@@ -177,6 +177,38 @@ public:
      */
     u64 entryCount() const;
 
+    // ── MNDX root (StarCraft II / Heroes of the Storm) ───────────────
+    //
+    // Each accessor forces the deferred load like enumerate() and returns an empty / zeroed
+    // result when the root is not MNDX. They read the root manifest only: the write overlay
+    // is ignored, and record indexes are valid until the storage is saved or closed.
+
+    /// @return Header words and counts; zeroed when the root is not MNDX.
+    MndxInfo mndxInfo() const;
+
+    /// @return MAR0 package paths; MndxRecord::packageIndex indexes into this list.
+    std::vector<std::string> mndxPackages() const;
+
+    /// @return Every record, unfiltered (also files that are not downloaded).
+    std::vector<MndxRecord> mndxRecords() const;
+
+    /// @return Original-case full name of every record, index-aligned with mndxRecords()
+    ///         ("<package path>/<file path>"; nested packages share one name). Empty list when
+    ///         the root is not MNDX. Builds a ~70 MB table on first use.
+    std::vector<std::string> mndxOriginalNames() const;
+
+    /// @return Package index of a package path (case-insensitive, '\\' == '/'), if known.
+    std::optional<u32> mndxFindPackage(const std::string& packagePath) const;
+
+    /// @return Index into mndxRecords() of @p file inside exactly @p packageIndex (the client's
+    ///         package-scoped lookup: no fallback to other or enclosing packages).
+    std::optional<u32> mndxFindInPackage(u32 packageIndex, const std::string& file) const;
+
+    /// @return Index into mndxRecords() of @p file in the first package of @p packages that
+    ///         holds it (list order wins, no fallback).
+    std::optional<u32> mndxFindByPackageList(std::span<const u32> packages,
+                                             const std::string& file) const;
+
     // ── Read operations ──────────────────────────────────────────────
 
     /// @return File contents, or std::nullopt if the path is not found.

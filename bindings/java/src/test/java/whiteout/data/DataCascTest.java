@@ -13,6 +13,16 @@ import whiteout.casc.*;
 
 @SuppressWarnings({"unchecked", "rawtypes"})
 class DataCascTest {
+    static whiteout.casc.MndxInfo fillMndxInfo(int s, int depth) {
+        return new whiteout.casc.MndxInfo(
+            (int) ((s + 0) % 100 + 1),
+            (int) ((s + 1) % 100 + 1),
+            (int) ((s + 2) % 100 + 1),
+            (int) ((s + 3) % 100 + 1),
+            (int) ((s + 4) % 100 + 1),
+            (int) ((s + 5) % 100 + 1));
+    }
+
     static whiteout.casc.CreateOptions fillCreateOptions(int s, int depth) {
         return new whiteout.casc.CreateOptions(
             "s" + (s + 0),
@@ -27,6 +37,16 @@ class DataCascTest {
             (int) ((s + 0) % 100 + 1),
             (int) ((s + 1) % 100 + 1),
             (s + 2) % 2 == 1);
+    }
+
+    @Test
+    void mndxInfoRoundTrips() {
+        for (int seed : new int[] { 1, 2 }) {
+            whiteout.casc.MndxInfo v = fillMndxInfo(seed, 0);
+            assertEquals(v, v.roundTrip(), "MndxInfo");
+        }
+        whiteout.casc.MndxInfo d = whiteout.casc.MndxInfo.defaults();
+        assertEquals(d, d.roundTrip(), "MndxInfo default");
     }
 
     @Test

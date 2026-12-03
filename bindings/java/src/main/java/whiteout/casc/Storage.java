@@ -244,6 +244,154 @@ public final class Storage implements AutoCloseable {
 
     /**
      * 
+     * @return Header words and counts; zeroed when the root is not MNDX.
+     */
+    public MndxInfo mndxInfo() {
+        return MndxInfo.fromOwned((MemorySegment) NativeCommon.invokeNative(Native.whiteout_casc_CascStorage_mndxInfo, live()));
+    }
+
+    /**
+     * 
+     * @return MAR0 package paths; MndxRecord::packageIndex indexes into this list.
+     * @return the strings, materialised in one native call.
+     */
+    public java.util.List<String> mndxPackages() {
+        try (Arena arena = Arena.ofConfined()) {
+            MemorySegment __list = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_casc_CascStorage_mndxPackages, handle);
+            if (__list == null || __list.equals(MemorySegment.NULL))
+                return java.util.List.of();
+            try {
+                long __n = (long) NativeCommon.invokeNative(Native.whiteout_casc_StringList_size, __list);
+                var __out = new java.util.ArrayList<String>((int) __n);
+                for (long __i = 0; __i < __n; __i++) {
+                    MemorySegment __s = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_casc_StringList_at, arena, __list, __i);
+                    __out.add(NativeCommon.borrowedString(__s));
+                }
+                return __out;
+            } finally {
+                NativeCommon.invokeNative(Native.whiteout_casc_StringList_delete, __list);
+            }
+        }
+    }
+
+    /**
+     * 
+     * @return Every record, unfiltered (also files that are not downloaded).
+     * @return every entry, materialised in one native call.
+     */
+    public java.util.List<MndxRecord> mndxRecords() {
+        try (Arena arena = Arena.ofConfined()) {
+            MemorySegment __snap = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_casc_CascStorage_mndxRecords_snapshot, handle);
+            if (__snap == null || __snap.equals(MemorySegment.NULL))
+                return java.util.List.of();
+            try {
+                long __n = (long) NativeCommon.invokeNative(Native.whiteout_casc_CascStorage_mndxRecords_count, __snap);
+                var __out = new java.util.ArrayList<MndxRecord>((int) __n);
+                for (long __i = 0; __i < __n; __i++) {
+                    MemorySegment __cKey_b = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_casc_CascStorage_mndxRecords_cKey_at, arena, __snap, __i);
+                    byte[] __cKey = NativeCommon.takeBytes(__cKey_b);
+                    MemorySegment __path_s = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_casc_CascStorage_mndxRecords_path_at, arena, __snap, __i);
+                    String __path = NativeCommon.takeString(__path_s);
+                    int __packageIndex = (int) NativeCommon.invokeNative(Native.whiteout_casc_CascStorage_mndxRecords_packageIndex_at, __snap, __i);
+                    int __nameOffset = (int) NativeCommon.invokeNative(Native.whiteout_casc_CascStorage_mndxRecords_nameOffset_at, __snap, __i);
+                    int __size = (int) NativeCommon.invokeNative(Native.whiteout_casc_CascStorage_mndxRecords_size_at, __snap, __i);
+                    int __tier = (int) NativeCommon.invokeNative(Native.whiteout_casc_CascStorage_mndxRecords_tier_at, __snap, __i);
+                    int __group = (int) NativeCommon.invokeNative(Native.whiteout_casc_CascStorage_mndxRecords_group_at, __snap, __i);
+                    __out.add(new MndxRecord(__cKey, __path, __packageIndex, __nameOffset, __size, __tier, __group));
+                }
+                return __out;
+            } finally {
+                NativeCommon.invokeNative(Native.whiteout_casc_CascStorage_mndxRecords_free, __snap);
+            }
+        }
+    }
+
+    /**
+     * 
+     * @return Original-case full name of every record, index-aligned with mndxRecords() ("&lt;package path&gt;/&lt;file path&gt;"; nested packages share one name). Empty list when the root is not MNDX. Builds a ~70 MB table on first use.
+     * @return the strings, materialised in one native call.
+     */
+    public java.util.List<String> mndxOriginalNames() {
+        try (Arena arena = Arena.ofConfined()) {
+            MemorySegment __list = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_casc_CascStorage_mndxOriginalNames, handle);
+            if (__list == null || __list.equals(MemorySegment.NULL))
+                return java.util.List.of();
+            try {
+                long __n = (long) NativeCommon.invokeNative(Native.whiteout_casc_StringList_size, __list);
+                var __out = new java.util.ArrayList<String>((int) __n);
+                for (long __i = 0; __i < __n; __i++) {
+                    MemorySegment __s = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_casc_StringList_at, arena, __list, __i);
+                    __out.add(NativeCommon.borrowedString(__s));
+                }
+                return __out;
+            } finally {
+                NativeCommon.invokeNative(Native.whiteout_casc_StringList_delete, __list);
+            }
+        }
+    }
+
+    /**
+     * 
+     * @return Package index of a package path (case-insensitive, '\\' == '/'), if known.
+     *
+     * @param packagePath String input.
+     */
+    public Integer mndxFindPackage(String packagePath) {
+        try (Arena arena = Arena.ofConfined()) {
+            MemorySegment packagePath_seg = packagePath == null
+                ? MemorySegment.NULL
+                : arena.allocateFrom(packagePath, StandardCharsets.UTF_8);
+            MemorySegment __out_value = arena.allocate(ValueLayout.JAVA_INT);
+            if (((int) NativeCommon.invokeNative(Native.whiteout_casc_CascStorage_mndxFindPackage, live(), packagePath_seg, __out_value)) == 0) return null;
+            return __out_value.get(ValueLayout.JAVA_INT, 0L);
+        }
+    }
+
+    /** As {@link #mndxFindPackage}, with a {@link java.nio.file.Path}. */
+    public Integer mndxFindPackage(java.nio.file.Path packagePath) {
+        return mndxFindPackage(packagePath.toString());
+    }
+
+    /**
+     * 
+     * @return Index into mndxRecords() of {@code file} inside exactly {@code packageIndex} (the client's package-scoped lookup: no fallback to other or enclosing packages).
+     *
+     * @param packageIndex int input.
+     * @param file String input.
+     */
+    public Integer mndxFindInPackage(int packageIndex, String file) {
+        try (Arena arena = Arena.ofConfined()) {
+            MemorySegment file_seg = file == null
+                ? MemorySegment.NULL
+                : arena.allocateFrom(file, StandardCharsets.UTF_8);
+            MemorySegment __out_value = arena.allocate(ValueLayout.JAVA_INT);
+            if (((int) NativeCommon.invokeNative(Native.whiteout_casc_CascStorage_mndxFindInPackage, live(), packageIndex, file_seg, __out_value)) == 0) return null;
+            return __out_value.get(ValueLayout.JAVA_INT, 0L);
+        }
+    }
+
+    /**
+     * 
+     * @return Index into mndxRecords() of {@code file} in the first package of {@code packages} that holds it (list order wins, no fallback).
+     *
+     * @param packages int[] input.
+     * @param file String input.
+     */
+    public Integer mndxFindByPackageList(int[] packages, String file) {
+        try (Arena arena = Arena.ofConfined()) {
+            MemorySegment packages_seg = arena.allocate(packages.length * 4L);
+            MemorySegment.copy(packages, 0, packages_seg, ValueLayout.JAVA_INT, 0, packages.length);
+            MemorySegment file_seg = file == null
+                ? MemorySegment.NULL
+                : arena.allocateFrom(file, StandardCharsets.UTF_8);
+            MemorySegment __out_value = arena.allocate(ValueLayout.JAVA_INT);
+            if (((int) NativeCommon.invokeNative(Native.whiteout_casc_CascStorage_mndxFindByPackageList, live(), packages_seg, (long) packages.length, file_seg, __out_value)) == 0) return null;
+            return __out_value.get(ValueLayout.JAVA_INT, 0L);
+        }
+    }
+
+    /**
+     * 
      * @return File contents, or null if the path is not found.
      *
      * @param cascPath String input.

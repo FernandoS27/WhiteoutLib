@@ -18,6 +18,12 @@ internal static partial class NativeMethods
     internal static partial void whiteout_casc_StringList_delete(IntPtr self);
 
     [LibraryImport(Runtime.LibraryName)]
+    internal static partial IntPtr whiteout_casc_CascMndxInfo_new();
+
+    [LibraryImport(Runtime.LibraryName)]
+    internal static partial void whiteout_casc_CascMndxInfo_delete(IntPtr self);
+
+    [LibraryImport(Runtime.LibraryName)]
     internal static partial IntPtr whiteout_casc_CascCreateOptions_new();
 
     [LibraryImport(Runtime.LibraryName)]
@@ -69,6 +75,69 @@ internal static partial class NativeMethods
 
     [LibraryImport(Runtime.LibraryName)]
     internal static partial ulong whiteout_casc_CascStorage_entryCount(IntPtr self);
+
+
+    [LibraryImport(Runtime.LibraryName)]
+    internal static partial IntPtr whiteout_casc_CascStorage_mndxInfo(IntPtr self);
+
+
+    [LibraryImport(Runtime.LibraryName)]
+    internal static partial nuint whiteout_casc_CascStorage_mndxPackages_count(IntPtr self);
+
+    [LibraryImport(Runtime.LibraryName)]
+    internal static partial Whiteout.Common.NativeCString whiteout_casc_CascStorage_mndxPackages_at(IntPtr self, nuint index);
+
+    [LibraryImport(Runtime.LibraryName)]
+    internal static partial IntPtr whiteout_casc_CascStorage_mndxPackages(IntPtr self);
+
+
+    [LibraryImport(Runtime.LibraryName)]
+    internal static partial IntPtr whiteout_casc_CascStorage_mndxRecords_snapshot(IntPtr self);
+
+    [LibraryImport(Runtime.LibraryName)]
+    internal static partial nuint whiteout_casc_CascStorage_mndxRecords_count(IntPtr snapshot);
+
+    [LibraryImport(Runtime.LibraryName)]
+    internal static partial Whiteout.Common.NativeBytes whiteout_casc_CascStorage_mndxRecords_cKey_at(IntPtr snapshot, nuint index);
+
+    [LibraryImport(Runtime.LibraryName)]
+    internal static partial Whiteout.Common.NativeCString whiteout_casc_CascStorage_mndxRecords_path_at(IntPtr snapshot, nuint index);
+
+    [LibraryImport(Runtime.LibraryName)]
+    internal static partial uint whiteout_casc_CascStorage_mndxRecords_packageIndex_at(IntPtr snapshot, nuint index);
+
+    [LibraryImport(Runtime.LibraryName)]
+    internal static partial uint whiteout_casc_CascStorage_mndxRecords_nameOffset_at(IntPtr snapshot, nuint index);
+
+    [LibraryImport(Runtime.LibraryName)]
+    internal static partial uint whiteout_casc_CascStorage_mndxRecords_size_at(IntPtr snapshot, nuint index);
+
+    [LibraryImport(Runtime.LibraryName)]
+    internal static partial uint whiteout_casc_CascStorage_mndxRecords_tier_at(IntPtr snapshot, nuint index);
+
+    [LibraryImport(Runtime.LibraryName)]
+    internal static partial uint whiteout_casc_CascStorage_mndxRecords_group_at(IntPtr snapshot, nuint index);
+
+    [LibraryImport(Runtime.LibraryName)]
+    internal static partial void whiteout_casc_CascStorage_mndxRecords_free(IntPtr snapshot);
+
+
+    [LibraryImport(Runtime.LibraryName)]
+    internal static partial nuint whiteout_casc_CascStorage_mndxOriginalNames_count(IntPtr self);
+
+    [LibraryImport(Runtime.LibraryName)]
+    internal static partial Whiteout.Common.NativeCString whiteout_casc_CascStorage_mndxOriginalNames_at(IntPtr self, nuint index);
+
+    [LibraryImport(Runtime.LibraryName)]
+    internal static partial IntPtr whiteout_casc_CascStorage_mndxOriginalNames(IntPtr self);
+
+
+    [LibraryImport(Runtime.LibraryName)]
+    internal static partial int whiteout_casc_CascStorage_mndxFindPackage(IntPtr self, [MarshalAs(UnmanagedType.LPUTF8Str)] string packagePath, out uint out_value);
+
+
+    [LibraryImport(Runtime.LibraryName)]
+    internal static partial int whiteout_casc_CascStorage_mndxFindInPackage(IntPtr self, uint packageIndex, [MarshalAs(UnmanagedType.LPUTF8Str)] string file, out uint out_value);
 
 
     [LibraryImport(Runtime.LibraryName)]

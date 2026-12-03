@@ -85,6 +85,16 @@ EMSCRIPTEN_BINDINGS(casc) {
         .field("path", &whiteout::storages::casc::FindEntry::path)
     ;
 
+    value_object<whiteout::storages::casc::MndxRecord>("MndxRecord")
+        .field("cKey", &whiteout::storages::casc::MndxRecord::cKey)
+        .field("path", &whiteout::storages::casc::MndxRecord::path)
+        .field("packageIndex", &whiteout::storages::casc::MndxRecord::packageIndex)
+        .field("nameOffset", &whiteout::storages::casc::MndxRecord::nameOffset)
+        .field("size", &whiteout::storages::casc::MndxRecord::size)
+        .field("tier", &whiteout::storages::casc::MndxRecord::tier)
+        .field("group", &whiteout::storages::casc::MndxRecord::group)
+    ;
+
     // ── Classes ──────────────────────────────────────────────────────────
     class_<whiteout::storages::casc::Storage>("CascStorage")
         .class_function("__open",
@@ -131,6 +141,25 @@ EMSCRIPTEN_BINDINGS(casc) {
         .function("isWritable", &whiteout::storages::casc::Storage::isWritable)
         .function("rootFormat", &whiteout::storages::casc::Storage::rootFormat)
         .function("entryCount", &whiteout::storages::casc::Storage::entryCount)
+        .function("mndxInfo",
+                  optional_override([](
+                      whiteout::storages::casc::Storage& self) {
+                      return wl::to_js("casc.MndxInfo", self.mndxInfo());
+                  }))
+        .function("mndxPackages", &whiteout::storages::casc::Storage::mndxPackages)
+        .function("mndxRecords", &whiteout::storages::casc::Storage::mndxRecords)
+        .function("mndxOriginalNames", &whiteout::storages::casc::Storage::mndxOriginalNames)
+        .function("mndxFindPackage", &whiteout::storages::casc::Storage::mndxFindPackage)
+        .function("mndxFindInPackage", &whiteout::storages::casc::Storage::mndxFindInPackage)
+        .function("mndxFindByPackageList",
+                  optional_override([](
+                      whiteout::storages::casc::Storage& self,
+                      const emscripten::val& __js_arr_0,
+                      const std::string& file) {
+                      auto __vec_0 = emscripten::convertJSArrayToNumberVector<whiteout::u32>(__js_arr_0);
+                      std::span<const whiteout::u32> packages(__vec_0.data(), __vec_0.size());
+                      return self.mndxFindByPackageList(packages, file);
+                  }))
         .function("__readFile",
                   optional_override([](
                       whiteout::storages::casc::Storage& self,
@@ -288,13 +317,14 @@ EMSCRIPTEN_BINDINGS(casc) {
 
     // ── Runtime registration for std::optional<T> returns ────────────────
     register_optional<whiteout::storages::casc::Storage>();
+    register_optional<whiteout::u32>();
     register_optional<std::vector<whiteout::u8>>();
     register_optional<whiteout::u64>();
-    register_optional<whiteout::u32>();
     register_optional<std::array<whiteout::u8, 16>>();
     register_optional<whiteout::storages::casc::StorageWritable>();
 
     // ── Vector containers ────────────────────────────────────────────────
     register_vector<whiteout::storages::casc::FindEntry>("VectorCascFindEntry");
+    register_vector<whiteout::storages::casc::MndxRecord>("VectorCascMndxRecord");
 
 }

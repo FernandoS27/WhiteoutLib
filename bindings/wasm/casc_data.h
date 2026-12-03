@@ -14,10 +14,30 @@
 
 namespace wl {
 
+inline void pack(Packer& p, const whiteout::storages::casc::MndxInfo& x);
+inline void unpack(Unpacker& u, whiteout::storages::casc::MndxInfo& x);
 inline void pack(Packer& p, const whiteout::storages::casc::CreateOptions& x);
 inline void unpack(Unpacker& u, whiteout::storages::casc::CreateOptions& x);
 inline void pack(Packer& p, const whiteout::storages::casc::WriteOptions& x);
 inline void unpack(Unpacker& u, whiteout::storages::casc::WriteOptions& x);
+
+inline void pack(Packer& p, const whiteout::storages::casc::MndxInfo& x) {
+    pack(p, x.headerVersion);
+    pack(p, x.formatVersion);
+    pack(p, x.buildId);
+    pack(p, x.buildId2);
+    pack(p, x.packageCount);
+    pack(p, x.recordCount);
+}
+
+inline void unpack(Unpacker& u, whiteout::storages::casc::MndxInfo& x) {
+    unpack(u, x.headerVersion);
+    unpack(u, x.formatVersion);
+    unpack(u, x.buildId);
+    unpack(u, x.buildId2);
+    unpack(u, x.packageCount);
+    unpack(u, x.recordCount);
+}
 
 inline void pack(Packer& p, const whiteout::storages::casc::CreateOptions& x) {
     pack(p, x.product);
@@ -51,6 +71,8 @@ inline void unpack(Unpacker& u, whiteout::storages::casc::WriteOptions& x) {
 
 // A default casc value, by tag; null for a tag casc does not have.
 inline emscripten::val wl_default_casc(const std::string& tag) {
+    if (tag == "casc.MndxInfo")
+        return wl::to_js("casc.MndxInfo", whiteout::storages::casc::MndxInfo{});
     if (tag == "casc.CreateOptions")
         return wl::to_js("casc.CreateOptions", whiteout::storages::casc::CreateOptions{});
     if (tag == "casc.WriteOptions")
@@ -61,6 +83,12 @@ inline emscripten::val wl_default_casc(const std::string& tag) {
 // `value` into C++ and back out: the round-trip tests. Null when the
 // encoding does not fit the tag's type.
 inline emscripten::val wl_echo_casc(const std::string& tag, const emscripten::val& value) {
+    if (tag == "casc.MndxInfo") {
+        whiteout::storages::casc::MndxInfo x{};
+        if (!wl::from_js(tag.c_str(), value, x))
+            return emscripten::val::null();
+        return wl::to_js(tag.c_str(), x);
+    }
     if (tag == "casc.CreateOptions") {
         whiteout::storages::casc::CreateOptions x{};
         if (!wl::from_js(tag.c_str(), value, x))

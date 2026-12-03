@@ -13,6 +13,7 @@
 #include <cstring>
 #include <memory>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 namespace whiteout::storages::casc {
@@ -44,6 +45,8 @@ static constexpr u32 kSearchFinished = 4;
 static constexpr u32 kInvalidIndex = 0xFFFFFFFF;
 
 static constexpr u32 kPackageIndexMask = 0x00FFFFFF; ///< Low 24 bits of CKey flags = package index.
+static constexpr u32 kMndxTierMask = 0x3F000000;     ///< Bits 24-29: one 6-bit tier value.
+static constexpr u32 kMndxTierShift = 24;
 static constexpr u32 kSingleCharMarker =
     0xFFFFFF00; ///< Hash entry sentinel: fragment is a single char.
 
@@ -1241,6 +1244,192 @@ static_assert(sizeof(MndxCKeyEntry) == 24, "MndxCKeyEntry must be 24 bytes");
 // MndxRoot implementation
 // ============================================================================
 
+/// The MAR0 (packages) and MAR1 (file paths) tries kept for exact lookups.
+struct MndxRoot::MarSet {
+    std::unique_ptr<MarFile> packages;
+    std::unique_ptr<MarFile> files;
+    std::unique_ptr<MarFile> fullNames;
+};
+
+MndxRoot::MndxRoot() = default;
+MndxRoot::~MndxRoot() = default;
+
+std::string MndxRoot::normalizeGamePath(std::string_view path) {
+    // Mirrors the game client's package and file lookups
+    // (https://github.com/sc2-arcade-watcher/sc2-file-format-docs/blob/7a825a66a9f09170971242a7b0f2066a91146d23/mndx-root.md#path-normalization-client,
+    // checked against the client): truncate to 260 bytes, ASCII-lowercase, '\' -> '/',
+    // drop exactly one trailing '/'. Leading separators and non-ASCII bytes are untouched.
+    constexpr size_t kGameMaxPath = 260;
+    std::string out(path.substr(0, kGameMaxPath));
+    for (char& c : out) {
+        if (c >= 'A' && c <= 'Z')
+            c = static_cast<char>(c - 'A' + 'a');
+        else if (c == '\\')
+            c = '/';
+    }
+    if (!out.empty() && out.back() == '/')
+        out.pop_back();
+    return out;
+}
+
+static std::optional<u32> exactLookup(const MarFile& mar, std::string_view normalized,
+                                      u32 itemCount) {
+    // An empty path never matches (the client rejects it too).
+    if (normalized.empty())
+        return std::nullopt;
+    SearchState search;
+    search.searchMask = normalized.data();
+    search.cchSearchMask = static_cast<u32>(normalized.size());
+    if (!mar.searchFile(search) || search.nIndex >= itemCount)
+        return std::nullopt;
+    return search.nIndex;
+}
+
+std::optional<u32> MndxRoot::findPackage(std::string_view packagePath) const {
+    if (!m_mars || !m_mars->packages)
+        return std::nullopt;
+    std::string const key = normalizeGamePath(packagePath);
+    return exactLookup(*m_mars->packages, key, static_cast<u32>(m_packages.size()));
+}
+
+std::optional<u32> MndxRoot::findGroup(std::string_view file) const {
+    if (!m_mars || !m_mars->files || m_groupFirstRecord.empty())
+        return std::nullopt;
+    std::string const key = normalizeGamePath(file);
+    return exactLookup(*m_mars->files, key, static_cast<u32>(m_groupFirstRecord.size() - 1));
+}
+
+const RootEntry* MndxRoot::findInPackage(u32 packageIndex, std::string_view file) const {
+    auto const group = findGroup(file);
+    if (!group)
+        return nullptr;
+    // One record per package the file exists in; match the package index exactly.
+    for (u32 r = m_groupFirstRecord[*group]; r < m_groupFirstRecord[*group + 1]; ++r) {
+        u32 const e = m_recToEntry[r];
+        if (m_info[e].packageIndex == packageIndex)
+            return &m_entries[e];
+    }
+    return nullptr;
+}
+
+const RootEntry* MndxRoot::findInPackage(std::string_view packagePath,
+                                         std::string_view file) const {
+    auto const pkg = findPackage(packagePath);
+    return pkg ? findInPackage(*pkg, file) : nullptr;
+}
+
+const RootEntry* MndxRoot::findByPackageList(std::span<const u32> packageIndexes,
+                                             std::string_view file) const {
+    auto const group = findGroup(file);
+    if (!group)
+        return nullptr;
+    // The first package in list order that holds the file wins; no fallback.
+    for (u32 pkg : packageIndexes) {
+        for (u32 r = m_groupFirstRecord[*group]; r < m_groupFirstRecord[*group + 1]; ++r) {
+            u32 const e = m_recToEntry[r];
+            if (m_info[e].packageIndex == pkg)
+                return &m_entries[e];
+        }
+    }
+    return nullptr;
+}
+
+void MndxRoot::buildFullNames() const {
+    // Enumerate MAR2 once (empty mask, trie order) into item-index order.
+    m_fullNames.assign(m_mars->fullNames->fileNameCount(), std::string());
+    SearchState search;
+    search.searchMask = "";
+    search.cchSearchMask = 0;
+    bool found = false;
+    while (m_mars->fullNames->doSearch(search, found) && found) {
+        if (search.nIndex < m_fullNames.size())
+            m_fullNames[search.nIndex].assign(search.foundPath, search.cchFoundPath);
+    }
+
+    // Records of nested packages collapse onto one MAR2 item: key by the lowercase full name.
+    auto lowered = [](std::string_view s) {
+        std::string out(s);
+        for (char& c : out) {
+            if (c >= 'A' && c <= 'Z')
+                c = static_cast<char>(c - 'A' + 'a');
+        }
+        return out;
+    };
+    std::unordered_map<std::string, u32> byLower;
+    byLower.reserve(m_fullNames.size());
+    for (u32 i = 0; i < m_fullNames.size(); ++i)
+        byLower.emplace(lowered(m_fullNames[i]), i);
+
+    m_entryFullName.assign(m_entries.size(), kInvalidIndex);
+    for (size_t i = 0; i < m_entries.size(); ++i) {
+        auto it = byLower.find(lowered(m_entries[i].path));
+        if (it != byLower.end())
+            m_entryFullName[i] = it->second;
+    }
+}
+
+const std::string& MndxRoot::originalName(size_t i) const {
+    static const std::string kEmpty;
+    if (!m_mars || !m_mars->fullNames || i >= m_entries.size())
+        return kEmpty;
+    std::call_once(m_fullNamesOnce, [this]() { buildFullNames(); });
+    u32 const idx = m_entryFullName[i];
+    return idx == kInvalidIndex ? kEmpty : m_fullNames[idx];
+}
+
+std::vector<std::string> MndxRoot::searchFullNames(std::string_view mask) const {
+    std::vector<std::string> out;
+    if (!m_mars || !m_mars->fullNames)
+        return out;
+    // MAR2 DoSearch with a mask: every name starting with the raw mask bytes, in trie order.
+    std::string const maskCopy(mask);
+    SearchState search;
+    search.searchMask = maskCopy.c_str();
+    search.cchSearchMask = static_cast<u32>(maskCopy.size());
+    bool found = false;
+    while (m_mars->fullNames->doSearch(search, found) && found)
+        out.emplace_back(search.foundPath, search.cchFoundPath);
+    return out;
+}
+
+std::optional<u32> MndxRoot::findFullName(std::string_view exactName) const {
+    if (!m_mars || !m_mars->fullNames)
+        return std::nullopt;
+    // MAR2 stores original-case names and matches bytes exactly: no normalization here.
+    std::string const nameCopy(exactName);
+    SearchState search;
+    search.searchMask = nameCopy.c_str();
+    search.cchSearchMask = static_cast<u32>(nameCopy.size());
+    if (nameCopy.empty() || !m_mars->fullNames->searchFile(search) ||
+        search.nIndex >= m_mars->fullNames->fileNameCount())
+        return std::nullopt;
+    return search.nIndex;
+}
+
+const std::string& MndxRoot::fullNameAt(u32 item) const {
+    static const std::string kEmpty;
+    if (!m_mars || !m_mars->fullNames)
+        return kEmpty;
+    std::call_once(m_fullNamesOnce, [this]() { buildFullNames(); });
+    return item < m_fullNames.size() ? m_fullNames[item] : kEmpty;
+}
+
+std::vector<std::string> MndxRoot::listFolder(u32 packageIndex, bool fullNames) const {
+    std::vector<std::string> out;
+    if (packageIndex >= m_packages.size())
+        return out;
+    // The client sets the bare package path as the MAR2 search mask and walks DoSearch: a raw
+    // prefix match over the names in trie order.
+    const std::string& prefix = m_packages[packageIndex];
+    for (std::string& name : searchFullNames(prefix)) {
+        if (fullNames)
+            out.push_back(std::move(name));
+        else if (name.size() > prefix.size() + 1)
+            out.push_back(name.substr(prefix.size() + 1));
+    }
+    return out;
+}
+
 std::unique_ptr<MndxRoot> MndxRoot::parse(std::span<const u8> data,
                                           interfaces::WorkerPool* pool) {
     ensureBitPosTable();
@@ -1257,18 +1446,27 @@ std::unique_ptr<MndxRoot> MndxRoot::parse(std::span<const u8> data,
 
     if (header.signature != kMndxSignature)
         return nullptr;
-    if (header.formatVersion < 1 || header.formatVersion > 2)
+    // The client accepts header_version <= 2 (including 0) and only requires a
+    // non-zero format_version (the client's root parser,
+    // https://github.com/sc2-arcade-watcher/sc2-file-format-docs/blob/7a825a66a9f09170971242a7b0f2066a91146d23/mndx-root.md#layout).
+    if (header.formatVersion == 0)
         return nullptr;
     if (header.headerVersion > 2)
         return nullptr;
 
+    MndxHeaderInfo headerInfo;
+    headerInfo.headerVersion = header.headerVersion;
+    headerInfo.formatVersion = header.formatVersion;
+
     size_t offset = sizeof(MndxHeader);
 
-    // Header version 2 has 2 extra DWORDs.
+    // Header version 2 carries two build ids (the client zeroes them otherwise).
     if (header.headerVersion == 2) {
         if (offset + 8 > data.size())
             return nullptr;
-        offset += 8; // Skip field_1C and field_20.
+        headerInfo.buildId = readLE32(ptr + offset);
+        headerInfo.buildId2 = readLE32(ptr + offset + 4);
+        offset += 8;
     }
 
     // Read the MNDX info fields.
@@ -1294,22 +1492,30 @@ std::unique_ptr<MndxRoot> MndxRoot::parse(std::span<const u8> data,
     std::unique_ptr<MarFile> marFiles[kMarCount];
 
     for (u32 i = 0; i < marInfoCount; ++i) {
-        size_t const marInfoPos = marInfoOffset + static_cast<size_t>(marInfoSize) * i;
+        u64 const marInfoPos = u64(marInfoOffset) + u64(marInfoSize) * i;
         if (marInfoPos + sizeof(MarInfo) > data.size())
             return nullptr;
 
         MarInfo mi;
         std::memcpy(&mi, ptr + marInfoPos, sizeof(mi));
 
-        size_t const marDataOff = mi.marDataOffset;
-        size_t const marDataSz = mi.marDataSize;
-
-        if (marDataOff + marDataSz > data.size())
+        // The client places each MAR by its `kind` field (0 packages, 1 file
+        // paths, 2 full names), not by table position; any other kind fails
+        // and a repeated kind overwrites the earlier slot (last wins).
+        if (mi.marIndex >= kMarCount)
             return nullptr;
 
-        marFiles[i] = std::make_unique<MarFile>();
-        if (!marFiles[i]->load(ptr + marDataOff, marDataSz))
+        // Size and offset are 64-bit in the on-disk entry.
+        u64 const marDataOff = u64(mi.marDataOffset) | (u64(mi.marDataOffsetHi) << 32);
+        u64 const marDataSz = u64(mi.marDataSize) | (u64(mi.marDataSizeHi) << 32);
+
+        if (marDataOff > data.size() || marDataSz > data.size() - marDataOff)
             return nullptr;
+
+        auto mar = std::make_unique<MarFile>();
+        if (!mar->load(ptr + marDataOff, static_cast<size_t>(marDataSz)))
+            return nullptr;
+        marFiles[mi.marIndex] = std::move(mar);
     }
 
     // Validate all 3 MAR files loaded.
@@ -1367,6 +1573,7 @@ std::unique_ptr<MndxRoot> MndxRoot::parse(std::span<const u8> data,
         // Every CKey entry becomes exactly one RootEntry, so this bound is
         // tight — the push_back loop never reallocates.
         root->m_entries.reserve(ckeyCount);
+        root->m_info.reserve(ckeyCount);
 
         SearchState search;
         search.searchMask = "";
@@ -1388,16 +1595,25 @@ std::unique_ptr<MndxRoot> MndxRoot::parse(std::span<const u8> data,
                 RootEntry& entry = root->m_entries.back();
                 std::memcpy(entry.cKey.data(), entryPtr->cKey, kCKeySize);
 
+                MndxRecordInfo info;
+                info.packageIndex = packageIndex;
+                info.contentSize = entryPtr->contentSize;
+                info.recordIndex = static_cast<u32>(entryPtr - ckeyEntries);
+                info.groupIndex = search.nIndex;
+                info.tier = static_cast<u8>((entryPtr->flags & kMndxTierMask) >> kMndxTierShift);
+
                 // Full path: packageName/strippedName, in one allocation.
                 if (packageIndex < packages.size() && !packages[packageIndex].empty()) {
                     const std::string& pkg = packages[packageIndex];
                     entry.path.reserve(pkg.size() + 1 + search.cchFoundPath);
                     entry.path.append(pkg);
                     entry.path.push_back('/');
+                    info.relPathOffset = static_cast<u32>(entry.path.size());
                     entry.path.append(search.foundPath, search.cchFoundPath);
                 } else {
                     entry.path.assign(search.foundPath, search.cchFoundPath);
                 }
+                root->m_info.push_back(info);
 
                 bool const isLast = (entryPtr->flags & kMndxLastCKeyEntry) != 0;
                 entryPtr++;
@@ -1406,6 +1622,23 @@ std::unique_ptr<MndxRoot> MndxRoot::parse(std::span<const u8> data,
             }
         }
     }
+
+    root->m_header = headerInfo;
+    root->m_packages = std::move(packages);
+
+    // Record -> entry map and per-group record ranges for package-scoped lookups.
+    root->m_recToEntry.assign(ckeyCount, 0);
+    for (size_t e = 0; e < root->m_info.size(); ++e)
+        root->m_recToEntry[root->m_info[e].recordIndex] = static_cast<u32>(e);
+    root->m_groupFirstRecord.resize(size_t(fileNameCount) + 1);
+    for (u32 g = 0; g < fileNameCount; ++g)
+        root->m_groupFirstRecord[g] = static_cast<u32>(fileNameToCKey[g] - ckeyEntries);
+    root->m_groupFirstRecord[fileNameCount] = ckeyCount;
+
+    root->m_mars = std::make_unique<MarSet>();
+    root->m_mars->packages = std::move(marFiles[kMarPackageNames]);
+    root->m_mars->files = std::move(marFiles[kMarStrippedNames]);
+    root->m_mars->fullNames = std::move(marFiles[kMarFullNames]);
 
     // With a pool the path index is built now, hashing in parallel; without
     // one it is deferred to the first path lookup (see ensurePathIndex).

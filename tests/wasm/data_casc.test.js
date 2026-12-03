@@ -9,6 +9,17 @@ import { test } from "node:test";
 import { strict as assert } from "node:assert";
 import { Whiteout } from "../../packages/js-ts/index.js";
 
+function fillCascMndxInfo(s, depth) {
+    return {
+        headerVersion: ((s + 0) % 100 + 1),
+        formatVersion: ((s + 1) % 100 + 1),
+        buildId: ((s + 2) % 100 + 1),
+        buildId2: ((s + 3) % 100 + 1),
+        packageCount: ((s + 4) % 100 + 1),
+        recordCount: ((s + 5) % 100 + 1),
+    };
+}
+
 function fillCascCreateOptions(s, depth) {
     return {
         product: `s${s + 0}`,
@@ -28,6 +39,7 @@ function fillCascWriteOptions(s, depth) {
 }
 
 const CLASSES = [
+    ["casc.MndxInfo", fillCascMndxInfo],
     ["casc.CreateOptions", fillCascCreateOptions],
     ["casc.WriteOptions", fillCascWriteOptions],
 ];

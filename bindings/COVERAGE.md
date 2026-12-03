@@ -10,14 +10,16 @@ listed in `tools/codegen/coverage.allow`.
 
 | Backend | Fields | Methods |
 |---|---|---|
-| C | 14 of 14 | 37 of 37 |
-| Java | 14 of 14 | 37 of 37 |
-| C# | 14 of 14 | 36 of 37 |
-| Rust | 14 of 14 | 37 of 37 |
-| Python | 14 of 14 | 37 of 37 |
-| JS | 14 of 14 | 37 of 37 |
+| C | 27 of 27 | 44 of 44 |
+| Java | 27 of 27 | 44 of 44 |
+| C# | 27 of 27 | 42 of 44 |
+| Rust | 27 of 27 | 43 of 44 |
+| Python | 27 of 27 | 44 of 44 |
+| JS | 27 of 27 | 44 of 44 |
 
 - csharp: method `Storage.findEncryptionKey`: no C# lowering for its parameter or return shape
+- csharp: method `Storage.mndxFindByPackageList`: no C# lowering for its parameter or return shape
+- rust: method `Storage.mndxFindByPackageList`: no Rust lowering for a parameter shape
 
 ## d3
 

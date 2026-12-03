@@ -68,6 +68,68 @@ whiteout_CString whiteout_casc_StringList_at(whiteout_StringList* self, size_t i
 void whiteout_casc_StringList_delete(whiteout_StringList* self) {
     delete reinterpret_cast<std::vector<std::string>*>(self);
 }
+// ── CascMndxInfo ─────────────────────────────────────────────────
+
+extern "C" {
+
+whiteout_CascMndxInfo* whiteout_casc_CascMndxInfo_new(void) {
+    return reinterpret_cast<whiteout_CascMndxInfo*>(new whiteout::storages::casc::MndxInfo());
+}
+
+void whiteout_casc_CascMndxInfo_delete(whiteout_CascMndxInfo* self) {
+    delete reinterpret_cast<whiteout::storages::casc::MndxInfo*>(self);
+}
+
+uint32_t whiteout_casc_CascMndxInfo_get_headerVersion(const whiteout_CascMndxInfo* self) {
+    return reinterpret_cast<const whiteout::storages::casc::MndxInfo*>(self)->headerVersion;
+}
+
+void whiteout_casc_CascMndxInfo_set_headerVersion(whiteout_CascMndxInfo* self, uint32_t value) {
+    reinterpret_cast<whiteout::storages::casc::MndxInfo*>(self)->headerVersion = value;
+}
+
+uint32_t whiteout_casc_CascMndxInfo_get_formatVersion(const whiteout_CascMndxInfo* self) {
+    return reinterpret_cast<const whiteout::storages::casc::MndxInfo*>(self)->formatVersion;
+}
+
+void whiteout_casc_CascMndxInfo_set_formatVersion(whiteout_CascMndxInfo* self, uint32_t value) {
+    reinterpret_cast<whiteout::storages::casc::MndxInfo*>(self)->formatVersion = value;
+}
+
+uint32_t whiteout_casc_CascMndxInfo_get_buildId(const whiteout_CascMndxInfo* self) {
+    return reinterpret_cast<const whiteout::storages::casc::MndxInfo*>(self)->buildId;
+}
+
+void whiteout_casc_CascMndxInfo_set_buildId(whiteout_CascMndxInfo* self, uint32_t value) {
+    reinterpret_cast<whiteout::storages::casc::MndxInfo*>(self)->buildId = value;
+}
+
+uint32_t whiteout_casc_CascMndxInfo_get_buildId2(const whiteout_CascMndxInfo* self) {
+    return reinterpret_cast<const whiteout::storages::casc::MndxInfo*>(self)->buildId2;
+}
+
+void whiteout_casc_CascMndxInfo_set_buildId2(whiteout_CascMndxInfo* self, uint32_t value) {
+    reinterpret_cast<whiteout::storages::casc::MndxInfo*>(self)->buildId2 = value;
+}
+
+uint32_t whiteout_casc_CascMndxInfo_get_packageCount(const whiteout_CascMndxInfo* self) {
+    return reinterpret_cast<const whiteout::storages::casc::MndxInfo*>(self)->packageCount;
+}
+
+void whiteout_casc_CascMndxInfo_set_packageCount(whiteout_CascMndxInfo* self, uint32_t value) {
+    reinterpret_cast<whiteout::storages::casc::MndxInfo*>(self)->packageCount = value;
+}
+
+uint32_t whiteout_casc_CascMndxInfo_get_recordCount(const whiteout_CascMndxInfo* self) {
+    return reinterpret_cast<const whiteout::storages::casc::MndxInfo*>(self)->recordCount;
+}
+
+void whiteout_casc_CascMndxInfo_set_recordCount(whiteout_CascMndxInfo* self, uint32_t value) {
+    reinterpret_cast<whiteout::storages::casc::MndxInfo*>(self)->recordCount = value;
+}
+
+} // extern "C"
+
 // ── CascCreateOptions ─────────────────────────────────────────────────
 
 extern "C" {
@@ -214,6 +276,119 @@ int32_t whiteout_casc_CascStorage_rootFormat(const whiteout_CascStorage* self) {
 
 uint64_t whiteout_casc_CascStorage_entryCount(const whiteout_CascStorage* self) {
     return reinterpret_cast<const whiteout::storages::casc::Storage*>(self)->entryCount();
+}
+
+struct whiteout_CascMndxInfo* whiteout_casc_CascStorage_mndxInfo(const whiteout_CascStorage* self) {
+    return reinterpret_cast<struct whiteout_CascMndxInfo*>(
+        new whiteout::storages::casc::MndxInfo(reinterpret_cast<const whiteout::storages::casc::Storage*>(self)->mndxInfo()));
+}
+
+size_t whiteout_casc_CascStorage_mndxPackages_count(const whiteout_CascStorage* self) {
+    return reinterpret_cast<const whiteout::storages::casc::Storage*>(self)->mndxPackages().size();
+}
+
+whiteout_CString whiteout_casc_CascStorage_mndxPackages_at(const whiteout_CascStorage* self, size_t index) {
+    const auto& __v = reinterpret_cast<const whiteout::storages::casc::Storage*>(self)->mndxPackages();
+    if (index >= __v.size()) return emptyCString();
+    return wrapCString(std::string(__v[index]));
+}
+
+
+struct whiteout_StringList* whiteout_casc_CascStorage_mndxPackages(const whiteout_CascStorage* self) {
+    return reinterpret_cast<struct whiteout_StringList*>(
+        new std::vector<std::string>(
+            reinterpret_cast<const whiteout::storages::casc::Storage*>(self)->mndxPackages()));
+}
+void* whiteout_casc_CascStorage_mndxRecords_snapshot(const whiteout_CascStorage* self) {
+    return new std::vector<whiteout::storages::casc::MndxRecord>(reinterpret_cast<const whiteout::storages::casc::Storage*>(self)->mndxRecords());
+}
+
+size_t whiteout_casc_CascStorage_mndxRecords_count(void* snapshot) {
+    return snapshot ? reinterpret_cast<std::vector<whiteout::storages::casc::MndxRecord>*>(snapshot)->size() : 0;
+}
+
+whiteout_Bytes whiteout_casc_CascStorage_mndxRecords_cKey_at(void* snapshot, size_t index) {
+    auto* __v = reinterpret_cast<std::vector<whiteout::storages::casc::MndxRecord>*>(snapshot);
+    if (!__v || index >= __v->size()) return emptyBytes();
+    const auto& __a = (*__v)[index].cKey;
+    return wrapBytes(std::vector<whiteout::u8>(__a.begin(), __a.end()));
+}
+
+whiteout_CString whiteout_casc_CascStorage_mndxRecords_path_at(void* snapshot, size_t index) {
+    auto* __v = reinterpret_cast<std::vector<whiteout::storages::casc::MndxRecord>*>(snapshot);
+    if (!__v || index >= __v->size()) return emptyCString();
+    return wrapCString(std::string((*__v)[index].path));
+}
+
+uint32_t whiteout_casc_CascStorage_mndxRecords_packageIndex_at(void* snapshot, size_t index) {
+    auto* __v = reinterpret_cast<std::vector<whiteout::storages::casc::MndxRecord>*>(snapshot);
+    if (!__v || index >= __v->size()) return 0;
+    return (*__v)[index].packageIndex;
+}
+
+uint32_t whiteout_casc_CascStorage_mndxRecords_nameOffset_at(void* snapshot, size_t index) {
+    auto* __v = reinterpret_cast<std::vector<whiteout::storages::casc::MndxRecord>*>(snapshot);
+    if (!__v || index >= __v->size()) return 0;
+    return (*__v)[index].nameOffset;
+}
+
+uint32_t whiteout_casc_CascStorage_mndxRecords_size_at(void* snapshot, size_t index) {
+    auto* __v = reinterpret_cast<std::vector<whiteout::storages::casc::MndxRecord>*>(snapshot);
+    if (!__v || index >= __v->size()) return 0;
+    return (*__v)[index].size;
+}
+
+uint32_t whiteout_casc_CascStorage_mndxRecords_tier_at(void* snapshot, size_t index) {
+    auto* __v = reinterpret_cast<std::vector<whiteout::storages::casc::MndxRecord>*>(snapshot);
+    if (!__v || index >= __v->size()) return 0;
+    return (*__v)[index].tier;
+}
+
+uint32_t whiteout_casc_CascStorage_mndxRecords_group_at(void* snapshot, size_t index) {
+    auto* __v = reinterpret_cast<std::vector<whiteout::storages::casc::MndxRecord>*>(snapshot);
+    if (!__v || index >= __v->size()) return 0;
+    return (*__v)[index].group;
+}
+
+void whiteout_casc_CascStorage_mndxRecords_free(void* snapshot) {
+    delete reinterpret_cast<std::vector<whiteout::storages::casc::MndxRecord>*>(snapshot);
+}
+
+size_t whiteout_casc_CascStorage_mndxOriginalNames_count(const whiteout_CascStorage* self) {
+    return reinterpret_cast<const whiteout::storages::casc::Storage*>(self)->mndxOriginalNames().size();
+}
+
+whiteout_CString whiteout_casc_CascStorage_mndxOriginalNames_at(const whiteout_CascStorage* self, size_t index) {
+    const auto& __v = reinterpret_cast<const whiteout::storages::casc::Storage*>(self)->mndxOriginalNames();
+    if (index >= __v.size()) return emptyCString();
+    return wrapCString(std::string(__v[index]));
+}
+
+
+struct whiteout_StringList* whiteout_casc_CascStorage_mndxOriginalNames(const whiteout_CascStorage* self) {
+    return reinterpret_cast<struct whiteout_StringList*>(
+        new std::vector<std::string>(
+            reinterpret_cast<const whiteout::storages::casc::Storage*>(self)->mndxOriginalNames()));
+}
+int32_t whiteout_casc_CascStorage_mndxFindPackage(const whiteout_CascStorage* self, const char* packagePath, uint32_t* out_value) {
+    auto __r = reinterpret_cast<const whiteout::storages::casc::Storage*>(self)->mndxFindPackage(std::string(packagePath ? packagePath : ""));
+    if (!__r) return 0;
+    if (out_value) *out_value = static_cast<uint32_t>(*__r);
+    return 1;
+}
+
+int32_t whiteout_casc_CascStorage_mndxFindInPackage(const whiteout_CascStorage* self, uint32_t packageIndex, const char* file, uint32_t* out_value) {
+    auto __r = reinterpret_cast<const whiteout::storages::casc::Storage*>(self)->mndxFindInPackage(packageIndex, std::string(file ? file : ""));
+    if (!__r) return 0;
+    if (out_value) *out_value = static_cast<uint32_t>(*__r);
+    return 1;
+}
+
+int32_t whiteout_casc_CascStorage_mndxFindByPackageList(const whiteout_CascStorage* self, const uint32_t* packages, size_t packages_size, const char* file, uint32_t* out_value) {
+    auto __r = reinterpret_cast<const whiteout::storages::casc::Storage*>(self)->mndxFindByPackageList(std::span<const whiteout::u32>(packages, packages_size), std::string(file ? file : ""));
+    if (!__r) return 0;
+    if (out_value) *out_value = static_cast<uint32_t>(*__r);
+    return 1;
 }
 
 whiteout_Bytes whiteout_casc_CascStorage_readFile(const whiteout_CascStorage* self, const char* cascPath) {

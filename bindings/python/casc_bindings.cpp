@@ -29,6 +29,7 @@
 PYBIND11_MAKE_OPAQUE(std::vector<std::string>);
 PYBIND11_MAKE_OPAQUE(std::vector<whiteout::u8>);
 PYBIND11_MAKE_OPAQUE(std::vector<whiteout::storages::casc::FindEntry>);
+PYBIND11_MAKE_OPAQUE(std::vector<whiteout::storages::casc::MndxRecord>);
 
 #include <pybind11/stl.h>
 #include <pybind11/stl_bind.h>
@@ -76,6 +77,27 @@ void bind_casc(py::module_& m) {
             })
         .def("set_c_key",
             [](whiteout::storages::casc::FindEntry& self, const std::vector<whiteout::u8>& v) {
+                if (v.size() != self.cKey.size())
+                    throw std::runtime_error("setter expected exactly "
+                        + std::to_string(self.cKey.size()) + " elements");
+                for (std::size_t i = 0; i < v.size(); ++i) self.cKey[i] = v[i];
+            })
+    ;
+
+    py::class_<whiteout::storages::casc::MndxRecord>(m, "MndxRecord", R"doc(One record of an MNDX root (StarCraft II / Heroes of the Storm): a file as it exists in one package. A file present in several packages has one record per package.)doc")
+        .def(py::init<>())
+        .def_readwrite("path", &whiteout::storages::casc::MndxRecord::path, R"doc(Full lowercase path: "<package path>/<file path inside the package>".)doc")
+        .def_readwrite("package_index", &whiteout::storages::casc::MndxRecord::packageIndex, R"doc(Package index (MAR0 item) into Storage::mndxPackages().)doc")
+        .def_readwrite("name_offset", &whiteout::storages::casc::MndxRecord::nameOffset, R"doc(Offset of the package-relative file path inside `path`.)doc")
+        .def_readwrite("size", &whiteout::storages::casc::MndxRecord::size, R"doc(Decoded size in bytes.)doc")
+        .def_readwrite("tier", &whiteout::storages::casc::MndxRecord::tier, R"doc(Raw 6-bit tier (0..63); the client compares it with a threshold.)doc")
+        .def_readwrite("group", &whiteout::storages::casc::MndxRecord::group, R"doc(File index (records of one file share it).)doc")
+        .def("get_c_key",
+            [](const whiteout::storages::casc::MndxRecord& self) {
+                return std::vector<whiteout::u8>(self.cKey.begin(), self.cKey.end());
+            })
+        .def("set_c_key",
+            [](whiteout::storages::casc::MndxRecord& self, const std::vector<whiteout::u8>& v) {
                 if (v.size() != self.cKey.size())
                     throw std::runtime_error("setter expected exactly "
                         + std::to_string(self.cKey.size()) + " elements");
@@ -139,6 +161,34 @@ Cheap — the root manifest already knows — but it forces the deferred load on
 
 Returns:
     0 when the storage has no root, or the root cannot say.)doc")
+        .def("mndx_info", &whiteout::storages::casc::Storage::mndxInfo, py::call_guard<py::gil_scoped_release>(), R"doc(
+Returns:
+    Header words and counts; zeroed when the root is not MNDX.)doc")
+        .def("mndx_packages", &whiteout::storages::casc::Storage::mndxPackages, py::call_guard<py::gil_scoped_release>(), R"doc(
+Returns:
+    MAR0 package paths; MndxRecord::packageIndex indexes into this list.)doc")
+        .def("mndx_records", &whiteout::storages::casc::Storage::mndxRecords, py::call_guard<py::gil_scoped_release>(), R"doc(
+Returns:
+    Every record, unfiltered (also files that are not downloaded).)doc")
+        .def("mndx_original_names", &whiteout::storages::casc::Storage::mndxOriginalNames, py::call_guard<py::gil_scoped_release>(), R"doc(
+Returns:
+    Original-case full name of every record, index-aligned with mndxRecords() ("<package path>/<file path>"; nested packages share one name). Empty list when the root is not MNDX. Builds a ~70 MB table on first use.)doc")
+        .def("mndx_find_package", &whiteout::storages::casc::Storage::mndxFindPackage, py::arg("package_path"), py::call_guard<py::gil_scoped_release>(), R"doc(
+Returns:
+    Package index of a package path (case-insensitive, '\\' == '/'), if known.)doc")
+        .def("mndx_find_in_package", &whiteout::storages::casc::Storage::mndxFindInPackage, py::arg("package_index"), py::arg("file"), py::call_guard<py::gil_scoped_release>(), R"doc(
+Returns:
+    Index into mndxRecords() of ``file`` inside exactly ``packageIndex`` (the client's package-scoped lookup: no fallback to other or enclosing packages).)doc")
+        .def("mndx_find_by_package_list",
+            [](whiteout::storages::casc::Storage& self, py::array_t<whiteout::u32, py::array::c_style | py::array::forcecast> __py_arr_0, const std::string& file) {
+                auto __buf_0 = __py_arr_0.request();
+                std::span<const whiteout::u32> packages(
+                    static_cast<const whiteout::u32*>(__buf_0.ptr),
+                    static_cast<std::size_t>(__buf_0.size));
+                return [&] { py::gil_scoped_release nogil; return self.mndxFindByPackageList(packages, file); }();
+            }, py::arg("packages"), py::arg("file"), R"doc(
+Returns:
+    Index into mndxRecords() of ``file`` in the first package of ``packages`` that holds it (list order wins, no fallback).)doc")
         .def("read_file",
             [](whiteout::storages::casc::Storage& self, const std::string& cascPath) {
                 auto __r = [&] { py::gil_scoped_release nogil; return self.readFile(cascPath); }();
@@ -205,6 +255,7 @@ Returns:
     ;
     m.attr("Storage").attr("__whiteout__") = py::make_tuple(
         py::make_tuple("open", "empty", "error_param", "open", true),
+        py::make_tuple("mndx_find_package", "", "", "", true),
         py::make_tuple("read_file", "", "", "", true),
         py::make_tuple("file_exists", "", "", "", true),
         py::make_tuple("file_size", "", "", "", true),
@@ -270,5 +321,6 @@ Returns:
         py::make_tuple("save", "false", "", "write", true));
 
     py::bind_vector<std::vector<whiteout::storages::casc::FindEntry>>(m, "VectorCascFindEntry");
+    py::bind_vector<std::vector<whiteout::storages::casc::MndxRecord>>(m, "VectorCascMndxRecord");
 
 }

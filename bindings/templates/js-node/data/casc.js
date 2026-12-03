@@ -4,6 +4,27 @@
 // casc's data classes: the readers and writers of wire.h's bytes.
 import { register } from "../wire.js";
 
+function readCascMndxInfo(r) {
+    return {
+        headerVersion: r.u32(),
+        formatVersion: r.u32(),
+        buildId: r.u32(),
+        buildId2: r.u32(),
+        packageCount: r.u32(),
+        recordCount: r.u32(),
+    };
+}
+
+function writeCascMndxInfo(w, v) {
+    v = v ?? {};
+    w.u32(v.headerVersion);
+    w.u32(v.formatVersion);
+    w.u32(v.buildId);
+    w.u32(v.buildId2);
+    w.u32(v.packageCount);
+    w.u32(v.recordCount);
+}
+
 function readCascCreateOptions(r) {
     return {
         product: r.str(),
@@ -39,12 +60,14 @@ function writeCascWriteOptions(w, v) {
 }
 
 register({
+    "casc.MndxInfo": { read: readCascMndxInfo, write: writeCascMndxInfo },
     "casc.CreateOptions": { read: readCascCreateOptions, write: writeCascCreateOptions },
     "casc.WriteOptions": { read: readCascWriteOptions, write: writeCascWriteOptions },
 });
 
 /** The data classes of casc, by the name the facade gives them. */
 export const dataClasses = [
+    "MndxInfo",
     "CreateOptions",
     "WriteOptions",
 ];
