@@ -680,33 +680,6 @@ std::vector<f32> EdgeDistance(const ClothSource& source, std::span<const u8> see
     return distance;
 }
 
-/// Per point, its island: the points the faces join. @p count receives how many.
-std::vector<u32> Islands(const ClothSource& source, u32& count) {
-    std::vector<u32> parent(source.points.size());
-    for (u32 p = 0; p < parent.size(); ++p) {
-        parent[p] = p;
-    }
-    const auto find = [&](u32 p) {
-        while (parent[p] != p) {
-            parent[p] = parent[parent[p]];
-            p = parent[p];
-        }
-        return p;
-    };
-    for (const std::array<u32, 3>& t : source.triangles) {
-        parent[find(t[1])] = find(t[0]);
-        parent[find(t[2])] = find(t[0]);
-    }
-    std::vector<u32> island(parent.size(), kInvalidIndex);
-    std::map<u32, u32> number;
-    for (u32 p = 0; p < parent.size(); ++p) {
-        const auto [at, fresh] = number.emplace(find(p), static_cast<u32>(number.size()));
-        island[p] = at->second;
-    }
-    count = static_cast<u32>(number.size());
-    return island;
-}
-
 /// The point of @p source's faces closest to @p p, by triangle and weights.
 struct OnSurface {
     u32 tri = kInvalidIndex;
@@ -1290,104 +1263,291 @@ bool BuildStrip(const NodeTree& tree, const ClothSource& source, std::span<const
     return true;
 }
 
-/// Sheets back to back (§5.5): another island of the faces facing the other way
-/// within a tenth of the cloth's size. Per island, the island it lies on, or
-/// itself.
-std::vector<u32> LayerPartners(const ClothSource& source, const std::vector<u32>& island, u32 islands) {
-    std::vector<u32> partner(islands);
-    for (u32 i = 0; i < islands; ++i) {
-        partner[i] = i;
+/// How far along the ray from @p from in @p dir it meets triangle @p a @p b
+/// @p c (Moller and Trumbore); negative when it misses.
+f32 RayHit(const Vector3f& from, const Vector3f& dir, const Vector3f& a, const Vector3f& b, const Vector3f& c) {
+    const Vector3f e1 = b - a, e2 = c - a;
+    const Vector3f p = cross(dir, e2);
+    const f32 det = e1.dot(p);
+    if (std::abs(det) <= 1e-9f * e1.length() * e2.length()) {
+        return -1.0f;
     }
-    if (islands < 2) {
-        return partner;
+    const Vector3f s = from - a;
+    const f32 u = s.dot(p) / det;
+    if (u < 0.0f || u > 1.0f) {
+        return -1.0f;
     }
-    std::vector<Vector3f> normal(islands, Vector3f{0, 0, 0});
-    std::vector<f32> area(islands, 0.0f);
-    for (const std::array<u32, 3>& t : source.triangles) {
-        const Vector3f n = Normal(source.points[t[0]], source.points[t[1]], source.points[t[2]]);
-        normal[island[t[0]]] = normal[island[t[0]]] + n;
-        area[island[t[0]]] += n.length() * 0.5f;
+    const Vector3f q = cross(s, e1);
+    const f32 v = dir.dot(q) / det;
+    if (v < 0.0f || u + v > 1.0f) {
+        return -1.0f;
     }
-    const f32 thickness = source.size() * 0.1f;
-    for (u32 b = 0; b < islands; ++b) {
-        for (u32 a = 0; a < islands; ++a) {
-            if (a == b || area[a] < area[b] || partner[a] != a || normal[a].dot(normal[b]) >= 0.0f) {
+    return e2.dot(q) / det;
+}
+
+/// A cloth in two layers (§5.5): an outside and its lining, or a cloth
+/// modelled with thickness, whose two sides look away from each other a
+/// little way apart. Per face, whether the cage is laid on it, and whether it
+/// is on the side across, which the cage moves halfway to; the rim joining
+/// the two is neither.
+struct Sheets {
+    std::vector<u8> kept;
+    std::vector<u8> across;
+    u32 layers = 1;
+};
+
+/// @p source's sheets. Each face's partner is the nearest face facing the
+/// other way along its normal, within a tenth of the cloth's size. Partners
+/// are on two sides, and so are neighbours whose ways out (from the partner
+/// to the face) disagree, which a rounded rim cannot walk round. Of the two,
+/// the larger is kept; the other is across it when it is a tenth of the
+/// faces, else it is a fold and stays.
+Sheets SheetsOf(const ClothSource& source) {
+    const u32 count = static_cast<u32>(source.triangles.size());
+    Sheets out;
+    out.kept.assign(count, 1);
+    out.across.assign(count, 0);
+    std::vector<Vector3f> normal(count), centre(count);
+    std::vector<f32> area(count, 0.0f);
+    f32 total = 0.0f;
+    for (u32 t = 0; t < count; ++t) {
+        const std::array<u32, 3>& tri = source.triangles[t];
+        const Vector3f n = Normal(source.points[tri[0]], source.points[tri[1]], source.points[tri[2]]);
+        area[t] = n.length() * 0.5f;
+        normal[t] = area[t] > 0.0f ? n / (2.0f * area[t]) : Vector3f{0, 0, 0};
+        centre[t] = (source.points[tri[0]] + source.points[tri[1]] + source.points[tri[2]]) / 3.0f;
+        total += area[t];
+    }
+    // Each face's partner, and its way out: from the partner's side to its own.
+    const f32 reach = source.size() * 0.1f;
+    std::vector<u32> partner(count, kInvalidIndex);
+    std::vector<Vector3f> away(count, Vector3f{0, 0, 0});
+    for (u32 t = 0; t < count; ++t) {
+        f32 best = reach;
+        for (u32 u = 0; u < count && area[t] > 0.0f; ++u) {
+            if (u == t || normal[u].dot(normal[t]) > -0.5f) {
                 continue;
             }
-            std::vector<u8> within(source.triangles.size(), 0);
-            for (u32 t = 0; t < source.triangles.size(); ++t) {
-                within[t] = island[source.triangles[t][0]] == a ? 1 : 0;
-            }
-            u32 near = 0, total = 0;
-            for (u32 p = 0; p < source.points.size(); ++p) {
-                if (island[p] != b) {
-                    continue;
+            const std::array<u32, 3>& tri = source.triangles[u];
+            for (const f32 side : {-1.0f, 1.0f}) {
+                const f32 d = RayHit(centre[t], normal[t] * side, source.points[tri[0]], source.points[tri[1]],
+                                     source.points[tri[2]]);
+                if (d > 0.0f && d < best) {
+                    best = d;
+                    partner[t] = u;
+                    away[t] = normal[t] * -side;
                 }
-                ++total;
-                near += ClosestOnSource(source, source.points[p], &within).distance <= thickness ? 1u : 0u;
-            }
-            if (total != 0 && near * 10 >= total * 9) {
-                partner[b] = a;
-                break;
             }
         }
     }
-    return partner;
+    for (u32 t = 0; t < count; ++t) {
+        if (const u32 u = partner[t]; u != kInvalidIndex && partner[u] == kInvalidIndex) {
+            partner[u] = t;
+            away[u] = away[t] * -1.0f;
+        }
+    }
+    // The two sides: neighbours whose ways out agree are on one, partners on
+    // two. Faces joined by either are one piece.
+    const std::vector<std::array<u32, 3>> neighbours = TriangleNeighbours(source.triangles);
+    std::vector<u8> label(count, 0);
+    std::vector<u32> piece(count, kInvalidIndex);
+    u32 pieces = 0;
+    for (u32 seed = 0; seed < count; ++seed) {
+        if (partner[seed] == kInvalidIndex || piece[seed] != kInvalidIndex) {
+            continue;
+        }
+        std::vector<u32> open{seed};
+        piece[seed] = pieces;
+        while (!open.empty()) {
+            const u32 t = open.back();
+            open.pop_back();
+            const auto join = [&](u32 u, bool flip) {
+                if (u != kInvalidIndex && partner[u] != kInvalidIndex && piece[u] == kInvalidIndex) {
+                    piece[u] = pieces;
+                    label[u] = flip ? label[t] ^ 1u : label[t];
+                    open.push_back(u);
+                }
+            };
+            for (const u32 u : neighbours[t]) {
+                join(u, u != kInvalidIndex && away[t].dot(away[u]) < 0.0f);
+            }
+            join(partner[t], true);
+        }
+        ++pieces;
+    }
+    // A tube's walls face each other as a thick cloth's sides do, but round a
+    // tube no two sides can be told: the labels break its links. Per piece,
+    // its links and how many the labels break.
+    std::vector<std::array<u32, 2>> links(pieces, {0u, 0u});
+    for (u32 t = 0; t < count; ++t) {
+        if (piece[t] == kInvalidIndex) {
+            continue;
+        }
+        for (const u32 u : neighbours[t]) {
+            if (u != kInvalidIndex && u > t && piece[u] == piece[t]) {
+                ++links[piece[t]][0];
+                links[piece[t]][1] += (label[t] != label[u]) != (away[t].dot(away[u]) < 0.0f) ? 1u : 0u;
+            }
+        }
+        ++links[piece[t]][0];
+        links[piece[t]][1] += label[t] == label[partner[t]] ? 1u : 0u;
+    }
+    // Of each piece, the larger side is kept; the other is across it when it
+    // is a tenth of the faces, else a fold, which stays.
+    std::vector<std::array<f32, 2>> sides(pieces, {0.0f, 0.0f});
+    for (u32 t = 0; t < count; ++t) {
+        if (piece[t] != kInvalidIndex) {
+            sides[piece[t]][label[t]] += area[t];
+        }
+    }
+    std::vector<u8> acrossLabel(pieces, 2);
+    for (u32 p = 0; p < pieces; ++p) {
+        const u8 smaller = sides[p][1] < sides[p][0] ? 1 : 0;
+        if (sides[p][smaller] >= total * 0.1f && links[p][1] * 20u <= links[p][0]) {
+            acrossLabel[p] = smaller;
+            ++out.layers;
+        }
+    }
+    if (out.layers == 1) {
+        return out;
+    }
+    std::vector<u8> role(count, 0); // 1 kept side, 2 across
+    for (u32 t = 0; t < count; ++t) {
+        if (piece[t] == kInvalidIndex || acrossLabel[piece[t]] == 2) {
+            continue;
+        }
+        role[t] = label[t] == acrossLabel[piece[t]] ? 2 : 1;
+        out.kept[t] = role[t] == 1 ? 1 : 0;
+        out.across[t] = role[t] == 2 ? 1 : 0;
+    }
+    // The rim: faces with no partner that join a kept side to one across.
+    std::vector<u32> rim(count, kInvalidIndex);
+    u32 rims = 0;
+    for (u32 seed = 0; seed < count; ++seed) {
+        if (partner[seed] != kInvalidIndex || rim[seed] != kInvalidIndex) {
+            continue;
+        }
+        std::vector<u32> open{seed};
+        rim[seed] = rims;
+        while (!open.empty()) {
+            const u32 t = open.back();
+            open.pop_back();
+            for (const u32 u : neighbours[t]) {
+                if (u != kInvalidIndex && partner[u] == kInvalidIndex && rim[u] == kInvalidIndex) {
+                    rim[u] = rims;
+                    open.push_back(u);
+                }
+            }
+        }
+        ++rims;
+    }
+    std::vector<u8> touches(rims, 0);
+    for (u32 t = 0; t < count; ++t) {
+        if (rim[t] == kInvalidIndex) {
+            continue;
+        }
+        for (const u32 u : neighbours[t]) {
+            if (u != kInvalidIndex && role[u] != 0) {
+                touches[rim[t]] |= role[u];
+            }
+        }
+    }
+    for (u32 t = 0; t < count; ++t) {
+        if (rim[t] != kInvalidIndex && touches[rim[t]] == 3) {
+            out.kept[t] = 0;
+        }
+    }
+    // Scraps the sides left on the kept one, under a tenth of the largest
+    // kept piece of the faces they are part of, go with the side across.
+    std::vector<u32> whole(count, kInvalidIndex), kept(count, kInvalidIndex);
+    const auto flood = [&](std::vector<u32>& into, auto joins) {
+        u32 made = 0;
+        for (u32 seed = 0; seed < count; ++seed) {
+            if (into[seed] != kInvalidIndex || !joins(seed)) {
+                continue;
+            }
+            std::vector<u32> open{seed};
+            into[seed] = made;
+            while (!open.empty()) {
+                const u32 t = open.back();
+                open.pop_back();
+                for (const u32 u : neighbours[t]) {
+                    if (u != kInvalidIndex && into[u] == kInvalidIndex && joins(u)) {
+                        into[u] = made;
+                        open.push_back(u);
+                    }
+                }
+            }
+            ++made;
+        }
+        return made;
+    };
+    flood(whole, [](u32) { return true; });
+    const u32 pieceCount = flood(kept, [&](u32 t) { return out.kept[t] != 0; });
+    std::vector<f32> pieceArea(pieceCount, 0.0f);
+    std::map<u32, f32> largest;
+    for (u32 t = 0; t < count; ++t) {
+        if (kept[t] != kInvalidIndex) {
+            pieceArea[kept[t]] += area[t];
+        }
+    }
+    for (u32 t = 0; t < count; ++t) {
+        if (kept[t] != kInvalidIndex) {
+            largest[whole[t]] = std::max(largest[whole[t]], pieceArea[kept[t]]);
+        }
+    }
+    for (u32 t = 0; t < count; ++t) {
+        if (kept[t] != kInvalidIndex && pieceArea[kept[t]] < 0.1f * largest[whole[t]]) {
+            out.kept[t] = 0;
+        }
+    }
+    return out;
 }
 
 } // namespace
 
 ClothCageKind PickCageKind(const NodeTree& tree, const ClothSource& source, std::span<const u8> pinned,
                            std::span<const u32> bones, u32 particles) {
-    if (source.points.size() <= particles) {
+    if (source.points.size() <= particles && EvenlySpread(source)) {
         return ClothCageKind::AsModelled;
     }
-    return WrapsChain(tree, source, pinned, bones) ? ClothCageKind::Strip : ClothCageKind::Grid;
+    return WrapsChain(tree, source, pinned, bones) ? ClothCageKind::Strip : ClothCageKind::Reduced;
 }
 
 ClothCage BuildCage(const NodeTree& tree, const ClothSource& whole, std::span<const u8> wholePinned,
                     const ClothRecipe& recipe) {
-    // Layers merged (§5.5): the cage is built on each pair's first sheet and
-    // moved halfway to the second; both bind to it.
-    u32 islands = 0;
-    const std::vector<u32> island = Islands(whole, islands);
-    const std::vector<u32> partner = LayerPartners(whole, island, islands);
-    u32 merged = 0;
-    for (u32 i = 0; i < islands; ++i) {
-        merged += partner[i] != i ? 1u : 0u;
-    }
+    // Layers merged (§5.5): the cage is built on one side and moved halfway
+    // to the other; both bind to it.
+    const Sheets sheets = SheetsOf(whole);
     ClothSource source = whole;
     std::vector<u8> pinned(wholePinned.begin(), wholePinned.end());
-    std::vector<u8> otherSheet;
-    if (merged != 0) {
+    if (sheets.layers > 1) {
         std::vector<u32> remap(whole.points.size(), kInvalidIndex);
         source.points.clear();
         source.skin.clear();
         source.share.clear();
         source.seam.clear();
         source.border.clear();
+        source.triangles.clear();
         pinned.clear();
-        for (u32 p = 0; p < whole.points.size(); ++p) {
-            if (partner[island[p]] != island[p]) {
+        for (u32 t = 0; t < whole.triangles.size(); ++t) {
+            if (sheets.kept[t] == 0) {
                 continue;
             }
-            remap[p] = static_cast<u32>(source.points.size());
-            source.points.push_back(whole.points[p]);
-            source.skin.push_back(whole.skin[p]);
-            source.share.push_back(whole.share[p]);
-            source.seam.push_back(whole.seam[p]);
-            source.border.push_back(whole.border[p]);
-            pinned.push_back(p < wholePinned.size() ? wholePinned[p] : 0);
-        }
-        source.triangles.clear();
-        otherSheet.assign(whole.triangles.size(), 0);
-        for (u32 t = 0; t < whole.triangles.size(); ++t) {
-            const std::array<u32, 3>& tri = whole.triangles[t];
-            if (remap[tri[0]] != kInvalidIndex) {
-                source.triangles.push_back({remap[tri[0]], remap[tri[1]], remap[tri[2]]});
-            } else {
-                otherSheet[t] = 1;
+            std::array<u32, 3> tri = whole.triangles[t];
+            for (u32& p : tri) {
+                if (remap[p] == kInvalidIndex) {
+                    remap[p] = static_cast<u32>(source.points.size());
+                    source.points.push_back(whole.points[p]);
+                    source.skin.push_back(whole.skin[p]);
+                    source.share.push_back(whole.share[p]);
+                    source.seam.push_back(whole.seam[p]);
+                    source.border.push_back(whole.border[p]);
+                    pinned.push_back(p < wholePinned.size() ? wholePinned[p] : 0);
+                }
+                p = remap[p];
             }
+            source.triangles.push_back(tri);
         }
     }
 
@@ -1401,10 +1561,14 @@ ClothCage BuildCage(const NodeTree& tree, const ClothSource& whole, std::span<co
     } else if (wanted == ClothCageKind::Strip) {
         built = BuildStrip(tree, source, pinned, recipe, cage);
     }
-    if (!built) {
-        // As modelled, and Reduced: the faces themselves, collapsed when
-        // asked for or when a Grid or a Strip could not be laid.
-        cage.kind = wanted == ClothCageKind::AsModelled ? ClothCageKind::AsModelled : ClothCageKind::Reduced;
+    if (!built && wanted != ClothCageKind::AsModelled) {
+        // Even, also where a Grid or a Strip could not be laid. Auto makes
+        // no more particles than the faces have points.
+        const u32 most = static_cast<u32>(source.points.size());
+        cage = EvenCage(tree, source, pinned, recipe.bones,
+                        recipe.cage == ClothCageKind::Auto ? std::min(recipe.particles, most) : recipe.particles);
+    } else if (!built) {
+        cage.kind = ClothCageKind::AsModelled;
         cage.points = source.points;
         cage.triangles = source.triangles;
         cage.sourcePoint.resize(source.points.size());
@@ -1416,16 +1580,14 @@ ClothCage BuildCage(const NodeTree& tree, const ClothSource& whole, std::span<co
             cage.movable[p] = pin ? 0 : 1;
             cage.anchors[p] = pin ? PinAnchors(tree, source.skin[p], recipe.bones) : source.skin[p];
         }
-        if (cage.kind == ClothCageKind::Reduced) {
-            ReduceCage(cage, std::max<u32>(recipe.particles, 3));
-        }
     }
-    if (merged != 0) {
-        // Halfway to the other sheet: a lining and its outside move as one.
-        cage.layers = 1 + merged;
+    if (sheets.layers > 1) {
+        // Halfway to the side across: a lining and its outside, or a cloth's
+        // two sides, move as one.
+        cage.layers = sheets.layers;
         for (Vector3f& point : cage.points) {
-            const OnSurface on = ClosestOnSource(whole, point, &otherSheet);
-            if (on.tri != kInvalidIndex) {
+            const OnSurface on = ClosestOnSource(whole, point, &sheets.across);
+            if (on.tri != kInvalidIndex && on.distance <= whole.size() * 0.1f) {
                 cage.layerGap = std::max(cage.layerGap, on.distance * 0.5f);
                 point = (point + on.point) * 0.5f;
             }
@@ -1438,108 +1600,392 @@ ClothCage BuildCage(const NodeTree& tree, const ClothSource& whole, std::span<co
 
 namespace {
 
-/// A symmetric 4x4 quadric, upper triangle (Garland-Heckbert).
-struct Quadric {
-    std::array<f64, 10> q{};
+constexpr f32 kThinnest = 15.0f * 3.14159265f / 180.0f;
 
-    static Quadric Plane(const Vector3f& n, f32 d, f64 weight) {
-        Quadric out;
-        const f64 a = n.x, b = n.y, c = n.z, e = d;
-        out.q = {a * a, a * b, a * c, a * e, b * b, b * c, b * e, c * c, c * e, e * e};
-        for (f64& v : out.q) {
-            v *= weight;
+bool Has(const std::array<u32, 3>& tri, u32 v) {
+    return tri[0] == v || tri[1] == v || tri[2] == v;
+}
+
+/// Whether @p tri runs from @p a to @p b.
+bool Runs(const std::array<u32, 3>& tri, u32 a, u32 b) {
+    for (u32 k = 0; k < 3; ++k) {
+        if (tri[k] == a && tri[(k + 1) % 3] == b) {
+            return true;
+        }
+    }
+    return false;
+}
+
+u32 Third(const std::array<u32, 3>& tri, u32 a, u32 b) {
+    for (const u32 v : tri) {
+        if (v != a && v != b) {
+            return v;
+        }
+    }
+    return kInvalidIndex;
+}
+
+Vector3f ClosestOnSegment(const Vector3f& p, const Vector3f& a, const Vector3f& b) {
+    const Vector3f ab = b - a;
+    const f32 span = ab.dot(ab);
+    const f32 u = span > 0.0f ? std::clamp((p - a).dot(ab) / span, 0.0f, 1.0f) : 0.0f;
+    return a + ab * u;
+}
+
+/// The faces a cage is laid on, to put a point back on them: their triangles
+/// bucketed on a grid, and their outline.
+class SurfaceSnap {
+public:
+    SurfaceSnap(const ClothSource& source, f32 cell) : source_(source), grid_{std::max(cell, 1e-6f), {}} {
+        std::map<std::pair<u32, u32>, u32> uses;
+        for (u32 t = 0; t < source.triangles.size(); ++t) {
+            const std::array<u32, 3>& tri = source.triangles[t];
+            Vector3f lower = source.points[tri[0]], upper = lower;
+            for (u32 k = 0; k < 3; ++k) {
+                const Vector3f& p = source.points[tri[k]];
+                lower = {std::min(lower.x, p.x), std::min(lower.y, p.y), std::min(lower.z, p.z)};
+                upper = {std::max(upper.x, p.x), std::max(upper.y, p.y), std::max(upper.z, p.z)};
+                ++uses[{std::min(tri[k], tri[(k + 1) % 3]), std::max(tri[k], tri[(k + 1) % 3])}];
+            }
+            const std::array<i64, 3> from = grid_.At(lower), to = grid_.At(upper);
+            for (i64 x = from[0]; x <= to[0]; ++x) {
+                for (i64 y = from[1]; y <= to[1]; ++y) {
+                    for (i64 z = from[2]; z <= to[2]; ++z) {
+                        grid_.cells[WeldGrid::Key(x, y, z)].push_back(t);
+                    }
+                }
+            }
+        }
+        for (const auto& [edge, count] : uses) {
+            if (count == 1) {
+                outline_.push_back(edge);
+            }
+        }
+    }
+
+    /// The closest point of the faces to @p p: rings of cells out from its
+    /// own, until no farther cell can hold anything closer.
+    OnSurface onFaces(const Vector3f& p) const {
+        OnSurface best;
+        const std::array<i64, 3> at = grid_.At(p);
+        constexpr i64 kRings = 6;
+        for (i64 ring = 0; ring <= kRings; ++ring) {
+            for (i64 dx = -ring; dx <= ring; ++dx) {
+                for (i64 dy = -ring; dy <= ring; ++dy) {
+                    for (i64 dz = -ring; dz <= ring; ++dz) {
+                        if (std::max({std::abs(dx), std::abs(dy), std::abs(dz)}) != ring) {
+                            continue;
+                        }
+                        const auto found = grid_.cells.find(WeldGrid::Key(at[0] + dx, at[1] + dy, at[2] + dz));
+                        if (found != grid_.cells.end()) {
+                            for (const u32 t : found->second) {
+                                test(p, t, best);
+                            }
+                        }
+                    }
+                }
+            }
+            if (best.distance <= static_cast<f32>(ring) * grid_.cell) {
+                return best;
+            }
+        }
+        return best.tri == kInvalidIndex ? ClosestOnSource(source_, p) : best;
+    }
+
+    /// The closest point of the faces' outline to @p p.
+    Vector3f onOutline(const Vector3f& p) const {
+        Vector3f best = p;
+        f32 nearest = 1e30f;
+        for (const auto& [a, b] : outline_) {
+            const Vector3f q = ClosestOnSegment(p, source_.points[a], source_.points[b]);
+            if (const f32 d = Distance(p, q); d < nearest) {
+                nearest = d;
+                best = q;
+            }
+        }
+        return best;
+    }
+
+private:
+    void test(const Vector3f& p, u32 t, OnSurface& best) const {
+        const std::array<u32, 3>& tri = source_.triangles[t];
+        const Vector3f& a = source_.points[tri[0]];
+        const Vector3f& b = source_.points[tri[1]];
+        const Vector3f& c = source_.points[tri[2]];
+        const std::array<f32, 3> w = ClosestOnTriangle(p, a, b, c);
+        const Vector3f on = a * w[0] + b * w[1] + c * w[2];
+        if (const f32 d = Distance(p, on); d < best.distance) {
+            best = {t, w, on, d};
+        }
+    }
+
+    const ClothSource& source_;
+    WeldGrid grid_;
+    std::vector<std::pair<u32, u32>> outline_;
+};
+
+/// The source's points where its outline turns by more than 40 degrees over
+/// @p length along it, or meets itself: kept where they are, so the outline
+/// keeps its shape. The sharpest @p most, none within half @p length of a
+/// sharper one, so a jagged outline is not a row of corners.
+std::vector<u8> OutlineCorners(const ClothSource& source, f32 length, u32 most) {
+    std::map<std::pair<u32, u32>, u32> uses;
+    for (const std::array<u32, 3>& t : source.triangles) {
+        for (u32 k = 0; k < 3; ++k) {
+            ++uses[{std::min(t[k], t[(k + 1) % 3]), std::max(t[k], t[(k + 1) % 3])}];
+        }
+    }
+    std::vector<std::vector<u32>> along(source.points.size());
+    for (const auto& [edge, count] : uses) {
+        if (count == 1) {
+            along[edge.first].push_back(edge.second);
+            along[edge.second].push_back(edge.first);
+        }
+    }
+    const f32 half = 0.5f * length;
+    // The point half the length away from @p p along the outline, leaving by @p first.
+    const auto walk = [&](u32 p, u32 first) {
+        u32 prev = p, cur = first;
+        f32 gone = Distance(source.points[p], source.points[cur]);
+        for (std::size_t step = 0; gone < half && along[cur].size() == 2 && step < along.size(); ++step) {
+            const u32 next = along[cur][0] == prev ? along[cur][1] : along[cur][0];
+            if (next == p) {
+                break;
+            }
+            gone += Distance(source.points[cur], source.points[next]);
+            prev = cur;
+            cur = next;
+        }
+        return source.points[cur];
+    };
+    std::vector<std::pair<f32, u32>> turns;
+    for (u32 p = 0; p < along.size(); ++p) {
+        if (along[p].empty()) {
+            continue;
+        }
+        if (along[p].size() != 2) {
+            turns.emplace_back(3.14159265f, p);
+            continue;
+        }
+        const Vector3f in = source.points[p] - walk(p, along[p][0]);
+        const Vector3f out = walk(p, along[p][1]) - source.points[p];
+        const f32 lengths = in.length() * out.length();
+        const f32 turn = lengths > 0.0f ? std::acos(std::clamp(in.dot(out) / lengths, -1.0f, 1.0f)) : 0.0f;
+        if (turn > 40.0f * 3.14159265f / 180.0f) {
+            turns.emplace_back(turn, p);
+        }
+    }
+    std::stable_sort(turns.begin(), turns.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
+    std::vector<u8> corner(source.points.size(), 0);
+    std::vector<u32> kept;
+    for (const auto& [turn, p] : turns) {
+        if (kept.size() == most) {
+            break;
+        }
+        const bool near = std::any_of(kept.begin(), kept.end(), [&](u32 k) {
+            return Distance(source.points[k], source.points[p]) < half;
+        });
+        if (!near) {
+            corner[p] = 1;
+            kept.push_back(p);
+        }
+    }
+    return corner;
+}
+
+/// An even triangulation of a cloth's faces (Botsch and Kobbelt's remeshing):
+/// edges longer than four thirds of the length split, shorter than four
+/// fifths collapsed, flipped towards six neighbours a point, and each point
+/// moved to the middle of its neighbours on the faces. A point of the outline
+/// moves only along it, and its corners stay.
+class EvenMesh {
+public:
+    EvenMesh(const ClothSource& source, const SurfaceSnap& snap, std::vector<u8> corners)
+        : snap_(snap), pos(source.points), tris(source.triangles), corner(std::move(corners)) {
+        alive.assign(pos.size(), 1);
+        outline.assign(pos.size(), 0);
+        triAlive.assign(tris.size(), 1);
+        around.resize(pos.size());
+        for (u32 t = 0; t < tris.size(); ++t) {
+            for (const u32 v : tris[t]) {
+                around[v].push_back(t);
+            }
+        }
+        for (const auto& [a, b] : edges()) {
+            if (shared(a, b).size() == 1) {
+                outline[a] = outline[b] = 1;
+            }
+        }
+        // A point no face uses is no particle.
+        for (u32 v = 0; v < pos.size(); ++v) {
+            alive[v] = around[v].empty() ? 0 : 1;
+        }
+    }
+
+    u32 count() const {
+        return static_cast<u32>(std::count(alive.begin(), alive.end(), u8{1}));
+    }
+
+    /// One round of the four steps at edge length @p length.
+    void pass(f32 length) {
+        const f32 high = length * 4.0f / 3.0f, low = length * 4.0f / 5.0f;
+        for (u32 round = 0; round < 8; ++round) {
+            bool split = false;
+            for (const auto& [a, b] : edges()) {
+                if (Distance(pos[a], pos[b]) > high) {
+                    split |= this->split(a, b) != kInvalidIndex;
+                }
+            }
+            if (!split) {
+                break;
+            }
+        }
+        std::vector<std::pair<u32, u32>> shortest = edges();
+        sortByLength(shortest, false);
+        for (const auto& [a, b] : shortest) {
+            if (alive[a] != 0 && alive[b] != 0 && Distance(pos[a], pos[b]) < low) {
+                collapse(a, b, high);
+            }
+        }
+        flips();
+        relax(length);
+    }
+
+    /// Exactly @p target points, or as near as the outline's corners allow:
+    /// the shortest edges collapsed, or the longest split, a few at a time.
+    void meet(u32 target, f32 length) {
+        for (u32 round = 0; round < 256; ++round) {
+            u32 live = count();
+            if (live == target) {
+                return;
+            }
+            std::vector<std::pair<u32, u32>> list = edges();
+            sortByLength(list, live < target);
+            std::vector<u8> touched(pos.size(), 0);
+            // A tenth of what is left each round, so the rest can even out.
+            const u32 step = std::max<u32>(1, (live > target ? live - target : target - live) / 10 + 1);
+            u32 done = 0;
+            for (const auto& [a, b] : list) {
+                if (done == step || touched[a] != 0 || touched[b] != 0 || alive[a] == 0 || alive[b] == 0) {
+                    continue;
+                }
+                if (live > target) {
+                    if (!collapse(a, b, length * 2.0f)) {
+                        continue;
+                    }
+                    const u32 kept = alive[a] != 0 ? a : b;
+                    touched[kept] = 1;
+                    for (const u32 w : ring(kept)) {
+                        touched[w] = 1;
+                    }
+                } else {
+                    const u32 m = split(a, b);
+                    if (m == kInvalidIndex) {
+                        continue;
+                    }
+                    touched.resize(pos.size(), 0);
+                    touched[a] = touched[b] = touched[m] = 1;
+                }
+                ++done;
+            }
+            if (done == 0) {
+                return;
+            }
+            flips();
+            relax(length);
+        }
+    }
+
+    void flips() {
+        for (const auto& [a, b] : edges()) {
+            flip(a, b);
+        }
+    }
+
+    /// Each point to the middle of its neighbours, weighted by the faces'
+    /// areas, along the faces; one on the outline halfway between its two
+    /// neighbours on it. A move that would turn a face over is not made.
+    void relax(f32 length) {
+        for (u32 v = 0; v < pos.size(); ++v) {
+            if (alive[v] == 0 || corner[v] != 0) {
+                continue;
+            }
+            const std::vector<u32> own = faces(v);
+            if (own.empty()) {
+                continue;
+            }
+            Vector3f to;
+            if (outline[v] != 0) {
+                std::vector<u32> rim;
+                for (const u32 w : ring(v)) {
+                    if (shared(v, w).size() == 1) {
+                        rim.push_back(w);
+                    }
+                }
+                if (rim.size() != 2) {
+                    continue;
+                }
+                to = snap_.onOutline((pos[rim[0]] + pos[rim[1]]) * 0.5f);
+            } else {
+                Vector3f centre{0, 0, 0}, normal{0, 0, 0};
+                f32 weight = 0.0f;
+                for (const u32 t : own) {
+                    const std::array<u32, 3>& tri = tris[t];
+                    const Vector3f n = Normal(pos[tri[0]], pos[tri[1]], pos[tri[2]]);
+                    const f32 area = n.length();
+                    centre = centre + (pos[tri[0]] + pos[tri[1]] + pos[tri[2]]) * (area / 3.0f);
+                    weight += area;
+                    normal = normal + n;
+                }
+                if (weight <= 0.0f || normal.length() <= 0.0f) {
+                    continue;
+                }
+                const Vector3f unit = normal.normalized();
+                Vector3f move = centre / weight - pos[v];
+                move = move - unit * move.dot(unit);
+                to = snap_.onFaces(pos[v] + move).point;
+            }
+            // A jump to another part of the faces, across a fold, is no move.
+            if (Distance(to, pos[v]) > 0.5f * length) {
+                continue;
+            }
+            const Vector3f from = pos[v];
+            std::vector<Vector3f> before;
+            for (const u32 t : own) {
+                before.push_back(Normal(pos[tris[t][0]], pos[tris[t][1]], pos[tris[t][2]]));
+            }
+            pos[v] = to;
+            for (std::size_t i = 0; i < own.size(); ++i) {
+                const std::array<u32, 3>& tri = tris[own[i]];
+                const Vector3f after = Normal(pos[tri[0]], pos[tri[1]], pos[tri[2]]);
+                if (after.dot(before[i]) <= 0.0f) {
+                    pos[v] = from;
+                    break;
+                }
+            }
+        }
+    }
+
+    const SurfaceSnap& snap_;
+    std::vector<Vector3f> pos;
+    std::vector<std::array<u32, 3>> tris;
+    std::vector<u8> corner;
+    std::vector<u8> alive, outline, triAlive;
+    std::vector<std::vector<u32>> around;
+
+private:
+    std::vector<u32> faces(u32 v) const {
+        std::vector<u32> out;
+        for (const u32 t : around[v]) {
+            if (triAlive[t] != 0 && Has(tris[t], v) && !Contains(out, t)) {
+                out.push_back(t);
+            }
         }
         return out;
     }
-    Quadric& operator+=(const Quadric& other) {
-        for (std::size_t i = 0; i < q.size(); ++i) {
-            q[i] += other.q[i];
-        }
-        return *this;
-    }
-    f64 at(const Vector3f& p) const {
-        const f64 x = p.x, y = p.y, z = p.z;
-        return q[0] * x * x + 2 * q[1] * x * y + 2 * q[2] * x * z + 2 * q[3] * x + q[4] * y * y + 2 * q[5] * y * z +
-               2 * q[6] * y + q[7] * z * z + 2 * q[8] * z + q[9];
-    }
-};
-
-} // namespace
-
-void ReduceCage(ClothCage& cage, u32 target) {
-    const u32 count = static_cast<u32>(cage.points.size());
-    if (count <= target) {
-        return;
-    }
-    std::vector<std::array<u32, 3>>& tris = cage.triangles;
-    std::vector<u8> triAlive(tris.size(), 1);
-    std::vector<std::vector<u32>> around(count);
-    for (u32 t = 0; t < tris.size(); ++t) {
-        for (const u32 v : tris[t]) {
-            around[v].push_back(t);
-        }
-    }
-    // The border, from the edges one triangle uses.
-    std::map<std::pair<u32, u32>, std::vector<u32>> edgeTris;
-    for (u32 t = 0; t < tris.size(); ++t) {
-        for (u32 k = 0; k < 3; ++k) {
-            const u32 a = tris[t][k], b = tris[t][(k + 1) % 3];
-            edgeTris[{std::min(a, b), std::max(a, b)}].push_back(t);
-        }
-    }
-    std::vector<u8> border(count, 0);
-    std::vector<Quadric> quadric(count);
-    for (u32 t = 0; t < tris.size(); ++t) {
-        const Vector3f& a = cage.points[tris[t][0]];
-        const Vector3f n = Normal(a, cage.points[tris[t][1]], cage.points[tris[t][2]]);
-        const f32 area = n.length();
-        if (area <= 0.0f) {
-            continue;
-        }
-        const Vector3f unit = n / area;
-        const Quadric plane = Quadric::Plane(unit, -unit.dot(a), area * 0.5f);
-        for (const u32 v : tris[t]) {
-            quadric[v] += plane;
-        }
-    }
-    for (const auto& [edge, users] : edgeTris) {
-        if (users.size() != 1) {
-            continue;
-        }
-        border[edge.first] = border[edge.second] = 1;
-        // A plane through the border edge, across its face, so the outline
-        // costs to move (Garland-Heckbert's boundary constraint).
-        const std::array<u32, 3>& t = tris[users.front()];
-        const Vector3f& a = cage.points[edge.first];
-        const Vector3f& b = cage.points[edge.second];
-        const Vector3f faceNormal = Normal(cage.points[t[0]], cage.points[t[1]], cage.points[t[2]]);
-        Vector3f across = cross(b - a, faceNormal);
-        const f32 length = across.length();
-        if (length <= 0.0f) {
-            continue;
-        }
-        across = across / length;
-        const Quadric plane = Quadric::Plane(across, -across.dot(a), 10.0 * (b - a).length_squared());
-        quadric[edge.first] += plane;
-        quadric[edge.second] += plane;
-    }
-
-    std::vector<u8> alive(count, 1);
-    std::vector<u32> stamp(count, 0);
-    struct Candidate {
-        f64 cost;
-        u32 from, to, stampFrom, stampTo;
-        bool operator>(const Candidate& other) const {
-            return cost > other.cost;
-        }
-    };
-    std::priority_queue<Candidate, std::vector<Candidate>, std::greater<>> heap;
-    const auto neighbours = [&](u32 v) {
+    std::vector<u32> ring(u32 v) const {
         std::vector<u32> out;
-        for (const u32 t : around[v]) {
-            if (triAlive[t] == 0) {
-                continue;
-            }
+        for (const u32 t : faces(v)) {
             for (const u32 w : tris[t]) {
                 if (w != v && !Contains(out, w)) {
                     out.push_back(w);
@@ -1547,137 +1993,364 @@ void ReduceCage(ClothCage& cage, u32 target) {
             }
         }
         return out;
-    };
-    const auto isBorderEdge = [&](u32 a, u32 b) {
-        u32 shared = 0;
-        for (const u32 t : around[a]) {
-            if (triAlive[t] != 0 && (tris[t][0] == b || tris[t][1] == b || tris[t][2] == b)) {
-                ++shared;
-            }
-        }
-        return shared == 1;
-    };
-    const auto push = [&](u32 from, u32 to) {
-        // A pinned particle stays; a border one moves only along the border.
-        if (cage.movable[from] == 0 || (border[from] != 0 && (border[to] == 0 || !isBorderEdge(from, to)))) {
-            return;
-        }
-        Quadric sum = quadric[from];
-        sum += quadric[to];
-        heap.push({sum.at(cage.points[to]), from, to, stamp[from], stamp[to]});
-    };
-    for (u32 v = 0; v < count; ++v) {
-        for (const u32 w : neighbours(v)) {
-            push(v, w);
-        }
     }
-
-    u32 left = count;
-    constexpr f32 kThinnest = 15.0f * 3.14159265f / 180.0f;
-    while (left > target && !heap.empty()) {
-        const Candidate c = heap.top();
-        heap.pop();
-        if (alive[c.from] == 0 || alive[c.to] == 0 || stamp[c.from] != c.stampFrom || stamp[c.to] != c.stampTo) {
-            continue;
-        }
-        // The link condition: the two share only the corners of their edge.
-        const std::vector<u32> ringFrom = neighbours(c.from);
-        const std::vector<u32> ringTo = neighbours(c.to);
-        if (!Contains(ringFrom, c.to)) {
-            continue;
-        }
-        u32 common = 0, opposite = 0;
-        for (const u32 t : around[c.from]) {
-            if (triAlive[t] != 0 && (tris[t][0] == c.to || tris[t][1] == c.to || tris[t][2] == c.to)) {
-                ++opposite;
+    std::vector<u32> shared(u32 a, u32 b) const {
+        std::vector<u32> out;
+        for (const u32 t : faces(a)) {
+            if (Has(tris[t], b)) {
+                out.push_back(t);
             }
         }
-        for (const u32 w : ringFrom) {
-            common += Contains(ringTo, w) ? 1u : 0u;
-        }
-        if (common != opposite) {
-            continue;
-        }
-        // No flip and no sliver, against what each moved triangle was.
-        bool legal = true;
-        for (const u32 t : around[c.from]) {
-            if (triAlive[t] == 0 || tris[t][0] == c.to || tris[t][1] == c.to || tris[t][2] == c.to) {
+        return out;
+    }
+    std::vector<std::pair<u32, u32>> edges() const {
+        std::vector<std::pair<u32, u32>> out;
+        for (u32 t = 0; t < tris.size(); ++t) {
+            if (triAlive[t] == 0) {
                 continue;
             }
-            std::array<Vector3f, 3> before{cage.points[tris[t][0]], cage.points[tris[t][1]], cage.points[tris[t][2]]};
+            for (u32 k = 0; k < 3; ++k) {
+                out.emplace_back(std::min(tris[t][k], tris[t][(k + 1) % 3]), std::max(tris[t][k], tris[t][(k + 1) % 3]));
+            }
+        }
+        std::sort(out.begin(), out.end());
+        out.erase(std::unique(out.begin(), out.end()), out.end());
+        return out;
+    }
+    void sortByLength(std::vector<std::pair<u32, u32>>& list, bool longestFirst) const {
+        std::stable_sort(list.begin(), list.end(), [&](const auto& x, const auto& y) {
+            const f32 lx = Distance(pos[x.first], pos[x.second]), ly = Distance(pos[y.first], pos[y.second]);
+            return longestFirst ? lx > ly : lx < ly;
+        });
+    }
+
+    /// A point at the middle of edge @p a @p b, put back on the faces (on the
+    /// outline when the edge is the outline's). Its index, or `kInvalidIndex`.
+    u32 split(u32 a, u32 b) {
+        const std::vector<u32> on = shared(a, b);
+        if (on.empty()) {
+            return kInvalidIndex;
+        }
+        const bool rim = on.size() == 1;
+        const Vector3f middle = (pos[a] + pos[b]) * 0.5f;
+        Vector3f at = rim ? snap_.onOutline(middle) : snap_.onFaces(middle).point;
+        if (Distance(at, middle) > 0.25f * Distance(pos[a], pos[b])) {
+            at = middle;
+        }
+        const u32 m = static_cast<u32>(pos.size());
+        pos.push_back(at);
+        alive.push_back(1);
+        outline.push_back(rim ? 1 : 0);
+        corner.push_back(0);
+        around.emplace_back();
+        for (const u32 t : on) {
+            const std::array<u32, 3> tri = tris[t];
+            u32 k = 0;
+            while (k < 3 && !((tri[k] == a && tri[(k + 1) % 3] == b) || (tri[k] == b && tri[(k + 1) % 3] == a))) {
+                ++k;
+            }
+            if (k == 3) {
+                continue;
+            }
+            const u32 from = tri[k], to = tri[(k + 1) % 3], opposite = tri[(k + 2) % 3];
+            const u32 made = static_cast<u32>(tris.size());
+            tris[t] = {from, m, opposite};
+            tris.push_back({m, to, opposite});
+            triAlive.push_back(1);
+            std::erase(around[to], t);
+            around[to].push_back(made);
+            around[opposite].push_back(made);
+            around[m].push_back(t);
+            around[m].push_back(made);
+        }
+        return m;
+    }
+
+    /// Edge @p a @p b collapsed, either way round: a corner stays, a point of
+    /// the outline goes only along it, and one inside into one on it stays
+    /// on it. False, nothing changed, when it would pinch, fold or thin the
+    /// faces, or leave an edge longer than @p longest.
+    bool collapse(u32 a, u32 b, f32 longest) {
+        return collapseInto(a, b, longest) || collapseInto(b, a, longest);
+    }
+
+    bool collapseInto(u32 gone, u32 kept, f32 longest) {
+        if (corner[gone] != 0 || (outline[gone] != 0 && outline[kept] == 0)) {
+            return false;
+        }
+        const std::vector<u32> on = shared(gone, kept);
+        if (on.empty() || on.size() > 2 || (outline[gone] != 0 && on.size() != 1)) {
+            return false;
+        }
+        // Both on the outline across the inside would pinch it.
+        if (outline[gone] == 0 && outline[kept] != 0 && on.size() != 2) {
+            return false;
+        }
+        // The link condition: the two share only the corners of their faces.
+        const std::vector<u32> ringGone = ring(gone), ringKept = ring(kept);
+        u32 common = 0;
+        for (const u32 w : ringGone) {
+            common += Contains(ringKept, w) ? 1u : 0u;
+        }
+        if (common != on.size()) {
+            return false;
+        }
+        for (const u32 t : on) {
+            if (faces(Third(tris[t], gone, kept)).size() <= 1) {
+                return false;
+            }
+        }
+        Vector3f to = pos[kept];
+        if (corner[kept] == 0 && outline[gone] == outline[kept]) {
+            const Vector3f middle = (pos[gone] + pos[kept]) * 0.5f;
+            const Vector3f placed = outline[kept] != 0 ? snap_.onOutline(middle) : snap_.onFaces(middle).point;
+            to = Distance(placed, middle) <= 0.25f * Distance(pos[gone], pos[kept]) ? placed : middle;
+        }
+        std::vector<u32> moved;
+        for (const u32 t : faces(gone)) {
+            if (!Has(tris[t], kept)) {
+                moved.push_back(t);
+            }
+        }
+        for (const u32 t : faces(kept)) {
+            if (!Has(tris[t], gone)) {
+                moved.push_back(t);
+            }
+        }
+        if (moved.empty()) {
+            return false;
+        }
+        for (const u32 t : moved) {
+            std::array<Vector3f, 3> before{pos[tris[t][0]], pos[tris[t][1]], pos[tris[t][2]]};
             std::array<Vector3f, 3> after = before;
             for (u32 k = 0; k < 3; ++k) {
-                if (tris[t][k] == c.from) {
-                    after[k] = cage.points[c.to];
+                if (tris[t][k] == gone || tris[t][k] == kept) {
+                    after[k] = to;
+                    continue;
+                }
+                if (Distance(to, after[k]) > longest) {
+                    return false;
                 }
             }
             const Vector3f n0 = Normal(before[0], before[1], before[2]);
             const Vector3f n1 = Normal(after[0], after[1], after[2]);
             const f32 lengths = n0.length() * n1.length();
             if (lengths <= 0.0f || n0.dot(n1) < 0.2f * lengths) {
-                legal = false;
-                break;
+                return false;
             }
             const f32 thin = MinAngle(after[0], after[1], after[2]);
             if (thin < kThinnest && thin < MinAngle(before[0], before[1], before[2])) {
-                legal = false;
-                break;
+                return false;
             }
         }
-        if (!legal) {
-            continue;
-        }
-        // Collapse: the removed particle's triangles name the survivor.
-        for (const u32 t : around[c.from]) {
-            if (triAlive[t] == 0) {
-                continue;
-            }
-            if (tris[t][0] == c.to || tris[t][1] == c.to || tris[t][2] == c.to) {
+        for (const u32 t : faces(gone)) {
+            if (Has(tris[t], kept)) {
                 triAlive[t] = 0;
                 continue;
             }
             for (u32& v : tris[t]) {
-                v = v == c.from ? c.to : v;
+                v = v == gone ? kept : v;
             }
-            around[c.to].push_back(t);
+            around[kept].push_back(t);
         }
-        alive[c.from] = 0;
-        quadric[c.to] += quadric[c.from];
-        --left;
-        ++stamp[c.to];
-        for (const u32 w : neighbours(c.to)) {
-            ++stamp[w];
-        }
-        for (const u32 w : neighbours(c.to)) {
-            push(c.to, w);
-            push(w, c.to);
-            for (const u32 x : neighbours(w)) {
-                push(w, x);
-            }
-        }
+        alive[gone] = 0;
+        around[gone].clear();
+        pos[kept] = to;
+        return true;
     }
 
-    // Compacted: the survivors, in their order.
-    std::vector<u32> remap(count, kInvalidIndex);
-    ClothCage out;
-    out.kind = cage.kind;
-    out.layers = cage.layers;
-    for (u32 v = 0; v < count; ++v) {
-        if (alive[v] == 0) {
+    /// Edge @p a @p b turned to join the two points across it, when that
+    /// brings the four nearer six neighbours a point (four on the outline)
+    /// and folds nothing.
+    bool flip(u32 a, u32 b) {
+        const std::vector<u32> on = shared(a, b);
+        if (on.size() != 2) {
+            return false;
+        }
+        u32 first = on[0], second = on[1];
+        if (!Runs(tris[first], a, b)) {
+            std::swap(first, second);
+        }
+        if (!Runs(tris[first], a, b) || !Runs(tris[second], b, a)) {
+            return false;
+        }
+        const u32 c = Third(tris[first], a, b), d = Third(tris[second], a, b);
+        if (c == d || !shared(c, d).empty() || Contains(ring(c), d)) {
+            return false;
+        }
+        const auto off = [&](u32 v, i32 change) {
+            const i32 want = outline[v] != 0 ? 4 : 6;
+            return std::abs(static_cast<i32>(ring(v).size()) + change - want);
+        };
+        if (off(a, -1) + off(b, -1) + off(c, 1) + off(d, 1) >= off(a, 0) + off(b, 0) + off(c, 0) + off(d, 0)) {
+            return false;
+        }
+        const Vector3f n1 = Normal(pos[a], pos[b], pos[c]), n2 = Normal(pos[b], pos[a], pos[d]);
+        // Not across a crease.
+        if (n1.dot(n2) < 0.5f * n1.length() * n2.length()) {
+            return false;
+        }
+        const Vector3f m1 = Normal(pos[a], pos[d], pos[c]), m2 = Normal(pos[d], pos[b], pos[c]);
+        const Vector3f facing = n1 + n2;
+        if (m1.dot(facing) <= 0.0f || m2.dot(facing) <= 0.0f) {
+            return false;
+        }
+        const f32 thinBefore = std::min(MinAngle(pos[a], pos[b], pos[c]), MinAngle(pos[b], pos[a], pos[d]));
+        const f32 thinAfter = std::min(MinAngle(pos[a], pos[d], pos[c]), MinAngle(pos[d], pos[b], pos[c]));
+        if (thinAfter < kThinnest && thinAfter < thinBefore) {
+            return false;
+        }
+        tris[first] = {a, d, c};
+        tris[second] = {d, b, c};
+        std::erase(around[a], second);
+        std::erase(around[b], first);
+        around[c].push_back(second);
+        around[d].push_back(first);
+        return true;
+    }
+};
+
+/// The edge length at which an even triangulation of @p area, whose outline
+/// is @p outline long, has @p count points: 2A / (sqrt(3) L^2) inside and one
+/// every L along half the outline.
+f32 EvenLength(f32 area, f32 outline, u32 count) {
+    const f32 inside = 2.0f * area / std::sqrt(3.0f);
+    const f32 rim = 0.5f * outline;
+    const f32 n = static_cast<f32>(std::max<u32>(count, 3));
+    if (inside <= 0.0f) {
+        return rim > 0.0f ? rim / n : 0.0f;
+    }
+    const f32 x = (-rim + std::sqrt(rim * rim + 4.0f * inside * n)) / (2.0f * inside);
+    return x > 0.0f ? 1.0f / x : 0.0f;
+}
+
+} // namespace
+
+bool EvenlySpread(const ClothSource& source) {
+    std::vector<f32> sum(source.points.size(), 0.0f), count(source.points.size(), 0.0f);
+    std::set<std::pair<u32, u32>> seen;
+    for (const std::array<u32, 3>& t : source.triangles) {
+        for (u32 k = 0; k < 3; ++k) {
+            const u32 a = std::min(t[k], t[(k + 1) % 3]), b = std::max(t[k], t[(k + 1) % 3]);
+            if (!seen.insert({a, b}).second) {
+                continue;
+            }
+            const f32 length = Distance(source.points[a], source.points[b]);
+            sum[a] += length;
+            sum[b] += length;
+            count[a] += 1.0f;
+            count[b] += 1.0f;
+        }
+    }
+    std::vector<f32> spacing;
+    for (std::size_t p = 0; p < sum.size(); ++p) {
+        if (count[p] > 0.0f) {
+            spacing.push_back(sum[p] / count[p]);
+        }
+    }
+    if (spacing.size() < 3) {
+        return true;
+    }
+    std::sort(spacing.begin(), spacing.end());
+    const f32 crowded = spacing[spacing.size() / 10], sparse = spacing[spacing.size() - 1 - spacing.size() / 10];
+    return sparse <= 2.0f * crowded;
+}
+
+ClothCage EvenCage(const NodeTree& tree, const ClothSource& source, std::span<const u8> pinned,
+                   std::span<const u32> bones, u32 target) {
+    ClothCage cage;
+    cage.kind = ClothCageKind::Reduced;
+    if (source.triangles.empty()) {
+        return cage;
+    }
+    target = std::max<u32>(target, 3);
+    f32 area = 0.0f;
+    for (const std::array<u32, 3>& t : source.triangles) {
+        area += Normal(source.points[t[0]], source.points[t[1]], source.points[t[2]]).length() * 0.5f;
+    }
+    f32 rim = 0.0f;
+    {
+        std::map<std::pair<u32, u32>, u32> uses;
+        for (const std::array<u32, 3>& t : source.triangles) {
+            for (u32 k = 0; k < 3; ++k) {
+                ++uses[{std::min(t[k], t[(k + 1) % 3]), std::max(t[k], t[(k + 1) % 3])}];
+            }
+        }
+        for (const auto& [edge, count] : uses) {
+            rim += count == 1 ? Distance(source.points[edge.first], source.points[edge.second]) : 0.0f;
+        }
+    }
+    f32 length = EvenLength(area, rim, target);
+    if (length <= 0.0f) {
+        return cage;
+    }
+    const SurfaceSnap snap(source, std::max(length, source.edge));
+    EvenMesh mesh(source, snap, OutlineCorners(source, length, target / 3));
+    for (u32 round = 0; round < 6; ++round) {
+        mesh.pass(length);
+    }
+    // Once more at the length the count says, then to the count itself.
+    length *= std::clamp(std::sqrt(static_cast<f32>(mesh.count()) / static_cast<f32>(target)), 0.7f, 1.4f);
+    for (u32 round = 0; round < 4; ++round) {
+        mesh.pass(length);
+    }
+    mesh.meet(target, length);
+    for (u32 round = 0; round < 3; ++round) {
+        mesh.flips();
+        mesh.relax(length);
+    }
+
+    // The particles: each anchored where it stands on the faces, and pinned
+    // where the faces' pins are, by their share of the face it stands on.
+    std::vector<u32> index(mesh.pos.size(), kInvalidIndex);
+    std::vector<OnSurface> on;
+    for (u32 v = 0; v < mesh.pos.size(); ++v) {
+        if (mesh.alive[v] == 0) {
             continue;
         }
-        remap[v] = static_cast<u32>(out.points.size());
-        out.points.push_back(cage.points[v]);
-        out.movable.push_back(cage.movable[v]);
-        out.anchors.push_back(cage.anchors[v]);
-        out.sourcePoint.push_back(cage.sourcePoint[v]);
+        index[v] = static_cast<u32>(cage.points.size());
+        const OnSurface at = snap.onFaces(mesh.pos[v]);
+        f32 held = 0.0f;
+        u32 same = kInvalidIndex;
+        if (at.tri < source.triangles.size()) {
+            for (u32 k = 0; k < 3; ++k) {
+                const u32 point = source.triangles[at.tri][k];
+                held += at.bary[k] * (point < pinned.size() && pinned[point] != 0 ? 1.0f : 0.0f);
+                same = at.bary[k] > 0.9999f ? point : same;
+            }
+        }
+        const std::vector<geom::Influence> skin = WrapSkin(source, at);
+        const bool pin = held >= 0.5f;
+        cage.points.push_back(mesh.pos[v]);
+        cage.movable.push_back(pin ? 0 : 1);
+        cage.anchors.push_back(pin ? PinAnchors(tree, skin, bones) : skin);
+        cage.sourcePoint.push_back(same);
+        on.push_back(at);
     }
-    for (u32 t = 0; t < tris.size(); ++t) {
-        if (triAlive[t] != 0) {
-            out.triangles.push_back({remap[tris[t][0]], remap[tris[t][1]], remap[tris[t][2]]});
+    for (u32 t = 0; t < mesh.tris.size(); ++t) {
+        if (mesh.triAlive[t] != 0) {
+            cage.triangles.push_back({index[mesh.tris[t][0]], index[mesh.tris[t][1]], index[mesh.tris[t][2]]});
         }
     }
-    cage = std::move(out);
+    // Pins finer than the cage: each pinned point's nearest particle holds.
+    if (std::find(cage.movable.begin(), cage.movable.end(), u8{0}) == cage.movable.end()) {
+        for (u32 p = 0; p < source.points.size() && p < pinned.size(); ++p) {
+            if (pinned[p] == 0) {
+                continue;
+            }
+            u32 nearest = 0;
+            for (u32 c = 1; c < cage.points.size(); ++c) {
+                if (Distance(cage.points[c], source.points[p]) < Distance(cage.points[nearest], source.points[p])) {
+                    nearest = c;
+                }
+            }
+            if (nearest < cage.points.size() && cage.movable[nearest] != 0) {
+                cage.movable[nearest] = 0;
+                cage.anchors[nearest] = PinAnchors(tree, WrapSkin(source, on[nearest]), bones);
+            }
+        }
+    }
+    return cage;
 }
 
 ClothBind BindToCage(const ClothCage& cage, const Vector3f& point, f32 reach) {
@@ -1774,9 +2447,9 @@ ClothPreview PreviewCloth(const Model& model, u32 mesh, std::span<const u32> fac
     }
     ClothRecipe resolved = recipe;
     resolved.bones = preview.bones;
-    const ClothCage cage = BuildCage(model.nodes, source, pinned, resolved);
-    preview.kind = cage.kind;
-    preview.particles = static_cast<u32>(cage.points.size());
+    preview.cage = BuildCage(model.nodes, source, pinned, resolved);
+    preview.kind = preview.cage.kind;
+    preview.particles = static_cast<u32>(preview.cage.points.size());
     return preview;
 }
 

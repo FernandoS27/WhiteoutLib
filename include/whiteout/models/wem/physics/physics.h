@@ -437,8 +437,8 @@ struct Sc2ClothParams {
 
 /// The simulation mesh the editor builds (EDIT_MODE_PHYSICS_CLOTH_DESIGN.md
 /// §5.2): picked by *Auto*, the faces themselves, a grid flowing from the
-/// pinned edge, a strip down a chain, an edge collapse, or faces of the
-/// user's own.
+/// pinned edge, a strip down a chain, an even cage over the faces
+/// (`Reduced`), or faces of the user's own.
 enum class ClothCageKind : u8 { Auto, AsModelled, Grid, Strip, Reduced, FromFaces, Count };
 
 const char* ToString(ClothCageKind kind);

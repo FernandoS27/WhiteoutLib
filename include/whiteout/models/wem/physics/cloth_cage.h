@@ -143,24 +143,30 @@ struct ClothCage {
     f32 layerGap = 0.0f;
 };
 
+/// Whether @p source's points are spread evenly enough to be a cage as they
+/// are: the spacing round its sparsest tenth at most twice that round its
+/// most crowded.
+bool EvenlySpread(const ClothSource& source);
+
 /// The kind *Auto* picks (§5.2): the faces as modelled when they have no more
-/// points than @p particles, else a Strip when they wrap round the chain of
-/// @p bones, else a Grid. `BuildCage` reduces when a Grid cannot be laid.
+/// points than @p particles and are evenly spread, else a Strip when they
+/// wrap round the chain of @p bones, else an even cage (`Reduced`).
 ClothCageKind PickCageKind(const NodeTree& tree, const ClothSource& source, std::span<const u8> pinned,
                            std::span<const u32> bones, u32 particles);
 
 /// @p source's cage, of @p recipe's kind (Auto resolved), pinned as
 /// @p pinned says and anchored by @p recipe's cloth bones. A Grid that cannot
-/// be laid, or a Strip with no axis, is Reduced; sheets back to back are one
-/// cage between them.
+/// be laid, or a Strip with no axis, is made even; sheets back to back are one
+/// cage between them. Auto makes no more particles than the faces have points.
 ClothCage BuildCage(const NodeTree& tree, const ClothSource& source, std::span<const u8> pinned,
                     const ClothRecipe& recipe);
 
-/// *Reduced* (§5.3, last part): @p cage's edges collapsed by quadric error down
-/// to @p target particles, pinned particles kept and a border point moving only
-/// along the border; a collapse that flips a triangle or leaves a thinner one
-/// than 15 degrees is refused.
-void ReduceCage(ClothCage& cage, u32 target);
+/// The even cage, `Reduced` (§5.3, last part): @p target particles over
+/// @p source's faces, every edge near one length, its outline on theirs and
+/// its corners kept. A particle is pinned where @p pinned holds the face it
+/// stands on, and anchored by @p bones.
+ClothCage EvenCage(const NodeTree& tree, const ClothSource& source, std::span<const u8> pinned,
+                   std::span<const u32> bones, u32 target);
 
 /// One drawn vertex's binding (§5.6): up to three cage particles and their
 /// barycentric weights; none when it lies beyond reach.
@@ -189,6 +195,7 @@ struct ClothPreview {
     u32 particles = 0; ///< What the cage would have.
     std::vector<Vector3f> pins;
     std::vector<std::pair<Vector3f, Vector3f>> hangLine;
+    ClothCage cage; ///< The cage itself; empty for *From other faces*.
 };
 
 /// The preview of @p recipe made from @p faces of @p mesh. Its cloth bones are
