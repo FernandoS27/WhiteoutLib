@@ -1117,8 +1117,8 @@ private:
                 }
                 if (tableIndex <= m_leafNodeBound)
                     return true;
-                if (search.pathLength >= search.cchSearchMask)
-                    break;
+                // Step to the parent before the mask check below: when the mask ends here,
+                // the remainder is copied starting from the next node, not the one just emitted.
                 tableIndex = ~tableIndex + m_collisionTable.getItem1(tableIndex);
             }
             if (search.pathLength >= search.cchSearchMask)
@@ -1184,6 +1184,8 @@ private:
 class MarFile {
 public:
     bool load(const u8* marData, size_t marDataSize) {
+        // The rank/select lookups need the shared select table, whoever loads the MAR.
+        ensureBitPosTable();
         // We need to keep a copy because FileNameDatabase references into the data.
         m_data.assign(marData, marData + marDataSize);
         return m_database.load(m_data.data(), m_data.size());
