@@ -29,4 +29,6 @@
 #include "materials/surface_flatten.h"
 #include "obj_converter.h"
 #include "optimize.h"
+#include "stl_converter.h"
+#include "threemf_converter.h"
 #include "wmo_converter.h"

@@ -43,6 +43,11 @@ set(_whiteout_wem_edit_sources
     src/whiteout/models/wem/geometry/retopo/surface.cpp
     src/whiteout/models/wem/geometry/retopo/work_mesh.cpp
 
+    src/whiteout/models/wem/geometry/print/check.cpp
+    src/whiteout/models/wem/geometry/print/place.cpp
+    src/whiteout/models/wem/geometry/print/shells.cpp
+    src/whiteout/models/wem/geometry/print/surface.cpp
+
     src/whiteout/models/wem/geometry/select.cpp
 
     src/whiteout/models/wem/geometry/uv/checks.cpp

@@ -53,7 +53,10 @@ Matrix44f PivotComposition(const Transform& trs, const Vector3f& pivot);
  */
 class ClipPose {
 public:
-    ClipPose(const Document& document, u32 model, u32 clip);
+    /// With @p worldSeconds not negative, the model's global loops play under
+    /// the clip on that clock, as they do in game, but for @p silencedGlobals.
+    ClipPose(const Document& document, u32 model, u32 clip, f32 worldSeconds = -1.0f,
+             std::vector<u32> silencedGlobals = {});
 
     /// No model, no clip, or a model with no nodes.
     bool empty() const {
@@ -87,11 +90,17 @@ public:
     /// tens of frames needs.
     void skinningAt(f32 seconds, std::vector<Matrix44f>& out) const;
 
+    /// Every channel of the model's table at @p seconds, by index, as
+    /// `Pose::channelValues`: a section's or a layer's alpha among them.
+    void channelsAt(f32 seconds, std::vector<std::vector<u8>>& out) const;
+
 private:
     void poseAt(f32 seconds, Pose& out) const;
 
     Animator animator_;
     u32 clip_ = kInvalidIndex;
+    f32 worldSeconds_ = -1.0f;
+    std::vector<u32> silencedGlobals_;
     const NodeTree* tree_ = nullptr;
     std::vector<f32> times_;
 };

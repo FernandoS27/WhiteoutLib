@@ -40,10 +40,18 @@ public:
     DefaultLookAlpha(const Document& document, const Model& model, u32 modelIndex,
                      ProfileId profile, u32 look);
 
+    /// The alpha each shows in one played pose instead (PRINT_EXPORT_DESIGN
+    /// §6): @p channelValues as `ClipPose::channelsAt` gives them, so a global
+    /// loop's alpha and an unkeyed channel's rest count too.
+    static DefaultLookAlpha AtPose(const Model& model, ProfileId profile, u32 look,
+                                   const std::vector<std::vector<u8>>& channelValues);
+
     f32 sectionAlpha(u32 mesh, u32 section) const;
     f32 slotAlpha(u32 slot) const;
 
 private:
+    DefaultLookAlpha() = default;
+
     std::vector<std::pair<u64, f32>> sections_;
     std::vector<std::pair<u64, f32>> slots_;
 };

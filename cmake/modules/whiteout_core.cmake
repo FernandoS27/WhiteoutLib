@@ -10,6 +10,8 @@ set(_whiteout_core_sources
     src/whiteout/common/huffman_table.cpp
     src/whiteout/common/specular.cpp
     src/whiteout/common/text.cpp
+    src/whiteout/common/xml_reader.cpp
+    src/whiteout/common/zip.cpp
 
     src/whiteout/common_types.cpp
 

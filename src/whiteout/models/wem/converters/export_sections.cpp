@@ -4,6 +4,7 @@
 #include "export_sections.h"
 
 #include <algorithm>
+#include <cstring>
 
 namespace whiteout {
 namespace models {
@@ -117,6 +118,30 @@ DefaultLookAlpha::DefaultLookAlpha(const Document& document, const Model& model,
             }
         }
     }
+}
+
+DefaultLookAlpha DefaultLookAlpha::AtPose(const Model& model, ProfileId profile, u32 look,
+                                          const std::vector<std::vector<u8>>& channelValues) {
+    DefaultLookAlpha out;
+    const std::vector<AnimChannel>& channels = model.animChannels.channels;
+    for (std::size_t c = 0; c < channels.size() && c < channelValues.size(); ++c) {
+        const AnimChannel& channel = channels[c];
+        if (channel.target.channel != Channel::Alpha || channel.valueType != geom::AttrType::F32 ||
+            channelValues[c].size() != sizeof(f32)) {
+            continue;
+        }
+        f32 alpha = 1.0f;
+        std::memcpy(&alpha, channelValues[c].data(), sizeof(f32));
+        if (channel.target.kind == TrackTarget::Kind::Section) {
+            Note(out.sections_, (static_cast<u64>(channel.target.mesh) << 32) | channel.target.sub,
+                 alpha);
+        } else if (channel.target.kind == TrackTarget::Kind::MaterialLayer &&
+                   channel.target.material.profile == profile &&
+                   channel.target.material.look == look) {
+            Note(out.slots_, channel.target.material.slot, alpha, true);
+        }
+    }
+    return out;
 }
 
 f32 DefaultLookAlpha::sectionAlpha(u32 mesh, u32 section) const {

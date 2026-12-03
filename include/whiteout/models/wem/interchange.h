@@ -97,6 +97,11 @@ std::optional<LengthUnit> LengthUnitFromSymbol(std::string_view symbol);
 struct PoseAt {
     u32 clip = kInvalidIndex;
     f32 seconds = 0.0f;
+    /// The world clock the model's global loops read; negative leaves them at
+    /// rest, as every export but the print's does.
+    f32 worldSeconds = -1.0f;
+    /// Global loops left at rest all the same, by clip index (`Mix::silencedGlobals`).
+    std::vector<u32> silencedGlobals;
 };
 
 enum class ImageChannel : u8 { All, Red, Green, Blue, Alpha };

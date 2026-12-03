@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 namespace whiteout {
 namespace models {
@@ -83,7 +84,9 @@ Matrix44f PivotComposition(const Transform& trs, const Vector3f& pivot) {
     return out;
 }
 
-ClipPose::ClipPose(const Document& document, u32 model, u32 clip) : animator_(document, model) {
+ClipPose::ClipPose(const Document& document, u32 model, u32 clip, f32 worldSeconds,
+                   std::vector<u32> silencedGlobals)
+    : animator_(document, model), worldSeconds_(worldSeconds), silencedGlobals_(std::move(silencedGlobals)) {
     if (model >= document.models.size() || clip >= document.clips.size()) {
         return;
     }
@@ -110,10 +113,13 @@ ClipPose::ClipPose(const Document& document, u32 model, u32 clip) : animator_(do
 }
 
 void ClipPose::poseAt(f32 seconds, Pose& out) const {
-    // The clip alone, holding its last frame past its end.
+    // The clip, holding its last frame past its end; alone unless a world
+    // clock was given.
     Mix mix;
     mix.plays.push_back(Play{clip_, seconds, 1.0f, false});
-    mix.globals = false;
+    mix.globals = worldSeconds_ >= 0.0f;
+    mix.worldSeconds = std::max(worldSeconds_, 0.0f);
+    mix.silencedGlobals = silencedGlobals_;
     animator_.evaluate(mix, out);
 }
 
@@ -162,6 +168,16 @@ void ClipPose::skinningAt(f32 seconds, std::vector<Matrix44f>& out) const {
     Pose pose;
     poseAt(seconds, pose);
     out = std::move(pose.skinning);
+}
+
+void ClipPose::channelsAt(f32 seconds, std::vector<std::vector<u8>>& out) const {
+    if (tree_ == nullptr) {
+        out.clear();
+        return;
+    }
+    Pose pose;
+    poseAt(seconds, pose);
+    out = std::move(pose.channelValues);
 }
 
 } // namespace wem

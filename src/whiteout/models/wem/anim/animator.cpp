@@ -254,7 +254,8 @@ std::vector<Animator::Layer> Animator::layersFor(const Mix& mix) const {
     if (mix.globals) {
         for (u32 c = 0; c < document_->clips.size(); ++c) {
             const Clip& clip = document_->clips[c];
-            if (clip.model != modelIndex_ || !IsGlobalLoop(clip)) {
+            if (clip.model != modelIndex_ || !IsGlobalLoop(clip) ||
+                std::find(mix.silencedGlobals.begin(), mix.silencedGlobals.end(), c) != mix.silencedGlobals.end()) {
                 continue;
             }
             // A concurrent global starts at init and so sits ahead of every

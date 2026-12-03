@@ -29,19 +29,21 @@ constexpr int kDefaultLevel = 6; // zlib-ng default — balanced ratio/speed.
 
 /// Grow-as-needed streaming inflate. Handles unknown output size; when
 /// @p expectedSize is correct, the first allocation is exact (single pass).
-std::vector<u8> inflateStream(std::span<const u8> data, size_t expectedSize, std::string* err) {
+std::vector<u8> inflateStream(std::span<const u8> data, size_t expectedSize, std::string* err,
+                              bool raw = false) {
     auto setErr = [&](const char* m) {
         if (err)
             *err = m;
     };
 
-    if (data.size() < 6) {
+    if (data.size() < (raw ? 2u : 6u)) {
         setErr("Zlib data too short");
         return {};
     }
 
     zng_stream zs{};
-    if (zng_inflateInit(&zs) != Z_OK) {
+    // Negative window bits: a raw DEFLATE stream, no header or trailer.
+    if ((raw ? zng_inflateInit2(&zs, -15) : zng_inflateInit(&zs)) != Z_OK) {
         setErr("inflateInit failed");
         return {};
     }
@@ -90,6 +92,11 @@ std::vector<u8> inflateStream(std::span<const u8> data, size_t expectedSize, std
 std::vector<u8> zlib_decompress(std::span<const u8> data, std::string* out_error,
                                 size_t expectedSize) {
     return inflateStream(data, expectedSize, out_error);
+}
+
+std::vector<u8> deflate_raw_decompress(std::span<const u8> data, size_t expectedSize,
+                                       std::string* out_error) {
+    return inflateStream(data, expectedSize, out_error, true);
 }
 
 bool zlib_compress_append(std::vector<u8>& out, std::span<const u8> data, std::string* out_error) {

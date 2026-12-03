@@ -80,6 +80,13 @@ set(_whiteout_models_sources
     src/whiteout/models/obj/parser.cpp
     src/whiteout/models/obj/writer.cpp
 
+    src/whiteout/models/stl/parser.cpp
+    src/whiteout/models/stl/writer.cpp
+
+    src/whiteout/models/threemf/parser.cpp
+    src/whiteout/models/threemf/threemf.cpp
+    src/whiteout/models/threemf/writer.cpp
+
     src/whiteout/models/wow/wmo/cull.cpp
     src/whiteout/models/wow/wmo/parser.cpp
     src/whiteout/models/wow/wmo/runtime.cpp

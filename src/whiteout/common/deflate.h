@@ -22,6 +22,11 @@ namespace whiteout {
 std::vector<u8> zlib_decompress(std::span<const u8> data, std::string* out_error = nullptr,
                                 size_t expectedSize = 0);
 
+/// Decompress a raw DEFLATE stream, with no zlib header or Adler-32 trailer:
+/// what a ZIP entry stores. The caller checks the entry's own CRC-32.
+std::vector<u8> deflate_raw_decompress(std::span<const u8> data, size_t expectedSize,
+                                       std::string* out_error = nullptr);
+
 /// Compress data into a zlib-wrapped DEFLATE stream, at zlib's default
 /// level (6).
 /// @return compressed bytes, or empty vector on failure.

@@ -13,6 +13,7 @@
  * degenerate face — Face-domain data then has to be carried by the survivor map.
  */
 
+#include <functional>
 #include <optional>
 #include <span>
 #include <vector>
@@ -21,6 +22,8 @@
 #include "whiteout/models/wem/document.h"
 #include "whiteout/models/wem/geometry/repair.h"
 #include "whiteout/models/wem/interchange.h"
+#include "whiteout/models/wem/materials/surface_flatten.h"
+#include "whiteout/models/wem/posed_mesh.h"
 
 namespace whiteout {
 namespace models {

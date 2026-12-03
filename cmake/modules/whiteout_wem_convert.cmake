@@ -40,6 +40,8 @@ set(_whiteout_wem_convert_sources
     src/whiteout/models/wem/converters/mdx_anim.cpp
     src/whiteout/models/wem/converters/mdx_converter.cpp
     src/whiteout/models/wem/converters/obj_converter.cpp
+    src/whiteout/models/wem/converters/stl_converter.cpp
+    src/whiteout/models/wem/converters/threemf_converter.cpp
     src/whiteout/models/wem/converters/wmo_converter.cpp
 
     src/whiteout/models/wem/game_minimum.cpp

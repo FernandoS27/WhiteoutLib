@@ -55,6 +55,9 @@ struct Mix {
     /// Whether the model's global loops (`IsGlobalLoop`) play under the host
     /// plays, as they always do in game.
     bool globals = true;
+    /// Global loops left out all the same, by clip index: the ones a viewer's
+    /// user switched off.
+    std::vector<u32> silencedGlobals;
     /// The world clock stands still on a global loop's timeline: a loop it is
     /// at the end of reads its end (`ClipWindow`'s `holdEnd`).
     bool holdLoopEnds = false;

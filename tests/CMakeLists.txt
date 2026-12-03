@@ -279,6 +279,8 @@ whiteout_add_test(wem_convert_gltf_test wem_convert_gltf_test.cpp LINK whiteout_
 whiteout_test_src(wem_convert_gltf_test)
 # FBX_OBJ_DESIGN O1/O2: the OBJ/MTL codec and its WEM crossing.
 whiteout_add_test(wem_convert_obj_test wem_convert_obj_test.cpp LINK whiteout_wem_convert whiteout_wem_edit)
+whiteout_add_test(wem_convert_threemf_test wem_convert_threemf_test.cpp LINK whiteout_wem_convert whiteout_wem_edit)
+whiteout_add_test(wem_print_shells_test wem_print_shells_test.cpp LINK whiteout_wem_edit)
 # FBX_OBJ_DESIGN F1: the FBX record codec, binary both ways and ASCII in.
 whiteout_add_test(fbx_codec_test fbx_codec_test.cpp LINK whiteout_models)
 # FBX_OBJ_DESIGN F2-F7: FbxConverter both ways.

@@ -1654,6 +1654,25 @@ void Run::classify(BooleanResult& result) {
                 if (!parts_[j]->holds) {
                     continue;
                 }
+                // Outside a closed mesh's box its winding number is 0, so no
+                // reading there is Inside: with many inputs, this sum is most
+                // of the run. The operand-on-target reading is still taken,
+                // for `nearOpening`.
+                if (!(isTarget_[j] && !isTarget_[p])) {
+                    const Extent& box = parts_[j]->box;
+                    const f64 pad = 1e-6 * (static_cast<f64>(box.maximum.x) - box.minimum.x +
+                                            static_cast<f64>(box.maximum.y) - box.minimum.y +
+                                            static_cast<f64>(box.maximum.z) - box.minimum.z) +
+                                    1e-9;
+                    const bool outside = std::all_of(list.begin(), list.end(), [&](const Sample& s) {
+                        return s.centre.x < box.minimum.x - pad || s.centre.x > box.maximum.x + pad ||
+                               s.centre.y < box.minimum.y - pad || s.centre.y > box.maximum.y + pad ||
+                               s.centre.z < box.minimum.z - pad || s.centre.z > box.maximum.z + pad;
+                    });
+                    if (outside) {
+                        continue;
+                    }
+                }
                 f64 sum = 0.0;
                 f64 weight = 0.0;
                 for (const Sample& s : list) {

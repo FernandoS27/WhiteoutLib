@@ -5,6 +5,8 @@
 #include "whiteout/models/wem/d3_converter.h"
 #include "whiteout/models/wem/fbx_converter.h"
 #include "whiteout/models/wem/obj_converter.h"
+#include "whiteout/models/wem/stl_converter.h"
+#include "whiteout/models/wem/threemf_converter.h"
 
 #include <algorithm>
 #include <array>
@@ -109,6 +111,8 @@ void RegisterBuiltinConverters(ConverterRegistry& registry) {
     // After glTF, for the same reason: `findForProfile(Generic)` keeps its answer.
     registry.registerConverter(std::make_shared<ObjConverter>());
     registry.registerConverter(std::make_shared<FbxConverter>());
+    registry.registerConverter(std::make_shared<ThreeMfConverter>());
+    registry.registerConverter(std::make_shared<StlConverter>());
 }
 
 ConverterRegistry::ConverterRegistry() : pImpl(std::make_unique<Impl>()) {

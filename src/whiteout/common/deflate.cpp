@@ -1045,6 +1045,21 @@ std::vector<u8> zlib_decompress(std::span<const u8> data, std::string* out_error
     return std::move(inflater.output);
 }
 
+std::vector<u8> deflate_raw_decompress(std::span<const u8> data, size_t expectedSize,
+                                       std::string* out_error) {
+    Inflater inflater;
+    inflater.errorOut = out_error;
+    size_t initSize = expectedSize > 0 ? common::outputReserve(expectedSize, data.size()) : data.size() * 4;
+    if (initSize < 4096)
+        initSize = 4096;
+    inflater.output.resize(initSize);
+    if (!inflater.run(data.data(), data.size())) {
+        return {};
+    }
+    inflater.output.resize(inflater.outPos);
+    return std::move(inflater.output);
+}
+
 bool zlib_compress_append(std::vector<u8>& out, std::span<const u8> data, std::string* /*out_error*/) {
     thread_local DeflateWorkspace workspace;
     size_t const start = out.size();
