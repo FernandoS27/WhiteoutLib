@@ -888,6 +888,25 @@ impl Storage {
     }
 
     ///
+    /// Returns index into mndxRecords() of `file` in the first package of `packages` that holds it (list order wins, no fallback).
+    pub fn mndx_find_by_package_list(&self, packages: &[u32], file: &str) -> Option<u32> {
+        let file_cstr = std::ffi::CString::new(file).unwrap_or_default();
+        let mut __v: u32 = 0;
+        // SAFETY: `__v` is a live local, written by the
+        // native side only when it returns 1.
+        let __has = unsafe {
+            ffi::whiteout_casc_CascStorage_mndxFindByPackageList(
+                self.raw.as_ptr(),
+                packages.as_ptr(),
+                packages.len(),
+                file_cstr.as_ptr(),
+                &mut __v,
+            )
+        };
+        (__has != 0).then_some(__v)
+    }
+
+    ///
     /// Returns file contents, or `None` if the path is not found.
     pub fn read_file(&self, casc_path: impl AsRef<std::path::Path>) -> Option<Bytes> {
         let casc_path_cstr =
@@ -1639,9 +1658,6 @@ impl StorageWritable {
     }
 }
 
-// Not yet bound (shape unsupported by the emitter):
-//   - Storage::mndxFindByPackageList (parameter shape)
-
 #[doc(hidden)]
 pub mod ffi {
     #![allow(missing_debug_implementations)]
@@ -1764,6 +1780,13 @@ pub mod ffi {
         pub fn whiteout_casc_CascStorage_mndxFindInPackage(
             self_: *mut whiteout_CascStorage,
             package_index: u32,
+            file: *const core::ffi::c_char,
+            out_value: *mut u32,
+        ) -> i32;
+        pub fn whiteout_casc_CascStorage_mndxFindByPackageList(
+            self_: *mut whiteout_CascStorage,
+            packages: *const u32,
+            packages_size: usize,
             file: *const core::ffi::c_char,
             out_value: *mut u32,
         ) -> i32;

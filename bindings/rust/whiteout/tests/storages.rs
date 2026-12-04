@@ -92,6 +92,15 @@ mod casc_tests {
     }
 
     #[test]
+    fn package_list_lookup_takes_u32_slice() {
+        // A `std::span<const u32>` is a `&[u32]`; no root without game data
+        // can be opened here, so this pins the signature (and the
+        // `Option<u32>` return) at compile time.
+        let _: fn(&casc::Storage, &[u32], &str) -> Option<u32> =
+            casc::Storage::mndx_find_by_package_list;
+    }
+
+    #[test]
     fn root_format_enum_round_trips() {
         assert_eq!(casc::RootFormat::from(0), casc::RootFormat::UNKNOWN);
         // An enum read from storage is open: a value this version does not

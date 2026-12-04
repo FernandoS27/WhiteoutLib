@@ -253,6 +253,15 @@ public sealed class Storage : WhiteoutHandle
 
     /// <summary>
     /// </summary>
+    /// <returns>Index into mndxRecords() of <c>file</c> in the first package of <c>packages</c> that holds it (list order wins, no fallback).</returns>
+    public uint? MndxFindByPackageList(ReadOnlySpan<uint> packages, string file)
+    {
+        return NativeMethods.whiteout_casc_CascStorage_mndxFindByPackageList(DangerousGet(), packages, (nuint)packages.Length, file, out var __v) != 0 ? __v : null;
+    }
+
+
+    /// <summary>
+    /// </summary>
     /// <returns>File contents, or null if the path is not found.</returns>
     public byte[]? ReadFile(string cascPath)
     {

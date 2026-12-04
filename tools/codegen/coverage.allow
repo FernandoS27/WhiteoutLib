@@ -30,7 +30,6 @@ csharp textures Writer.write_filePath_frames_opts -- no C# lowering for its para
 csharp textures Writer.write_frames_opts -- no C# lowering for its parameter or return shape
 csharp utils VertexBuffer.data -- no C# property for std::vector<unsigned char>
 csharp utils VertexBufferBuilder.declareFloatAttribute -- no C# lowering for its parameter or return shape
-csharp utils VertexBufferBuilder.declareIntAttribute -- no C# lowering for its parameter or return shape
 parser wem ProfileDesc.name -- a pointer (const char *)
 parser wem ProfileDesc.displayName -- a pointer (const char *)
 parser wem ProfileDesc.formatId -- a pointer (const char *)
@@ -63,5 +62,3 @@ parser wem Model.poseStages -- its type is not bound (std::vector<whiteout::mode
 parser wem Model.poses -- its type is not bound (std::vector<whiteout::models::wem::SavedPose>)
 parser wem Model.setFor_profile -- returns a pointer (const ProfileMaterialSet *)
 java m3 VertexBuffer.getColors -- returns a vector of classes, which Java has no wrapper for
-csharp casc Storage.mndxFindByPackageList -- no C# lowering for its parameter or return shape
-rust casc Storage.mndxFindByPackageList -- no Rust lowering for a parameter shape

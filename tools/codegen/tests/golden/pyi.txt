@@ -135,6 +135,8 @@ class Store:
         """Counts entries, with defaulted parameters."""
     def name(self) -> str:
         """Its name."""
+    def find_first(self, ids: Any, name: str) -> int | None:
+        """Finds the first of several ids: a u32 span, an optional return."""
     def set_weights(self, slot: int, weights: Any) -> None:
         """Sets weights from a float span."""
     def attach(self, fs: Any) -> None:

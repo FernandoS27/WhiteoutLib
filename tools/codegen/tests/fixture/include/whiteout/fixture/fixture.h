@@ -138,6 +138,9 @@ public:
     /// Its name.
     std::string name() const;
 
+    /// Finds the first of several ids: a u32 span, an optional return.
+    std::optional<u32> findFirst(std::span<const u32> ids, const std::string& name) const;
+
     /// Sets weights from a float span.
     void setWeights(u32 slot, std::span<const f32> weights);
 

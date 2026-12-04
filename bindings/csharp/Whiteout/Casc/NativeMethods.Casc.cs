@@ -141,6 +141,10 @@ internal static partial class NativeMethods
 
 
     [LibraryImport(Runtime.LibraryName)]
+    internal static partial int whiteout_casc_CascStorage_mndxFindByPackageList(IntPtr self, ReadOnlySpan<uint> packages, nuint packages_size, [MarshalAs(UnmanagedType.LPUTF8Str)] string file, out uint out_value);
+
+
+    [LibraryImport(Runtime.LibraryName)]
     internal static partial Whiteout.Common.NativeBytes whiteout_casc_CascStorage_readFile(IntPtr self, [MarshalAs(UnmanagedType.LPUTF8Str)] string cascPath);
 
 
