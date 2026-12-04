@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 
 using namespace whiteout;
 using namespace whiteout::textures;
@@ -131,6 +132,20 @@ TEST_CASE("a cube moved to a new up axis keeps every level and turns its faces",
     // The -Z marker at (0, 0) turns half a revolution on its way to +Y.
     CHECK(texelAt(*cube, 2, 0, 3, 3)[2] == 255);
     CHECK(texelAt(*cube, 2, 0, 0, 0)[2] == 0);
+}
+
+TEST_CASE("a cube turned off its axes is read between its texels", "[environment_map]") {
+    // An eighth of a turn about z: +X looks down the edge the source's +X and
+    // +Y share.
+    const f32 h = std::sqrt(0.5f);
+    const std::array<f32, 9> eighth = {h, -h, 0, h, h, 0, 0, 0, 1};
+    const std::optional<Texture> cube = env::CubeFromCube(labelledCube(), 0, eighth);
+    REQUIRE(cube.has_value());
+    CHECK(cube->mipCount() == 3);
+    CHECK(texelAt(*cube, 0, 2, 0, 0)[0] == 40);   // halfway from +X (0) to +Y (80)
+    CHECK(texelAt(*cube, 0, 2, 0, 0)[1] == 120);  // from its own level
+    CHECK(levelCentre(*cube, 4, 0)[0] == 40 * 4); // the axis turned about stays
+    CHECK(levelCentre(*cube, 5, 0)[0] == 40 * 5);
 }
 
 TEST_CASE("a cube face order names the stored layer each face reads", "[environment_map]") {

@@ -2051,9 +2051,14 @@ private:
             m3::ParticleEmitter h = p;
             Flipbook(h, pe, pe.headLife, pe.headDecay);
             if (groundSplat) {
-                // A splat written in: flat on the ground, whatever it flies.
-                h.instanceType = m3::ParticleInstanceType::TerrainOriented;
-                h.instanceAngle = Vector3f{1.0f, 0.0f, 0.0f};
+                // A splat written in: flat in its node's plane, the ground
+                // under a unit, and turned with the node, so a footprint
+                // points where the unit walks. `TerrainOriented` follows the
+                // ground's slope but holds one heading in the world. A quad's
+                // top is its bone's +Y, a StarCraft II unit's back: hence
+                // the half turn.
+                h.instanceType = m3::ParticleInstanceType::EmitterOriented;
+                Rest(h.rotationAnimation, Vector3f{kPi, 0.0f, 0.0f});
             } else if (xyQuad && !allFacing && modelSpace) {
                 // Row 16, model space: Warcraft III turns the quad by the
                 // velocity's XY in the particle's own frame, which here is the

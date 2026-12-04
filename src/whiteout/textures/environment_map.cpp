@@ -75,6 +75,28 @@ void SampleBilinear(std::span<const u8> src, u32 w, u32 h, f32 u, f32 v, u8 out[
     }
 }
 
+/// Texel (@p u, @p v) of @p face at a level @p n texels wide. One past the
+/// face's edge is the texel its direction lands on, on the face beside it.
+const u8* CubeTexel(const Texture& cube, u32 level, u32 firstLayer,
+                    const std::array<u32, 6>& faceOrder, u32 face, i32 u, i32 v, u32 n) {
+    const i32 last = static_cast<i32>(n) - 1;
+    if (u < 0 || v < 0 || u > last || v > last) {
+        const f32 extent = static_cast<f32>(n);
+        f32 d[3];
+        FaceDirection(face, 2.0f * (static_cast<f32>(u) + 0.5f) / extent - 1.0f,
+                      2.0f * (static_cast<f32>(v) + 0.5f) / extent - 1.0f, d);
+        f32 major = 0.0f;
+        f32 sc = 0.0f;
+        f32 tc = 0.0f;
+        FaceCoordinates(d, face, major, sc, tc);
+        u = static_cast<i32>((sc / major + 1.0f) * 0.5f * extent);
+        v = static_cast<i32>((tc / major + 1.0f) * 0.5f * extent);
+    }
+    const std::size_t at = static_cast<std::size_t>(std::clamp(v, 0, last)) * n +
+                           static_cast<std::size_t>(std::clamp(u, 0, last));
+    return &cube.mipData(level, firstLayer + faceOrder[face])[at * 4];
+}
+
 } // namespace
 
 std::optional<Texture> CubeFromPanorama(const Texture& panorama, u32 faceSize) {
@@ -139,6 +161,10 @@ std::optional<Texture> CubeFromCube(const Texture& source, u32 cubeIndex,
     }
     const u32 levels = std::max<u32>(rgba.mipCount(), 1);
     const std::array<f32, 9>& m = sourceFromTarget;
+    // A signed axis permutation sends texel centres to texel centres.
+    const bool whole = std::all_of(m.begin(), m.end(),
+                                   [](f32 v) { return v == 0.0f || v == 1.0f || v == -1.0f; });
+    const u32 firstLayer = cubeIndex * 6;
 
     Texture cube = Texture::createCube(PixelFormat::RGBA8, size, levels);
     cube.setSrgb(source.isSrgb());
@@ -164,15 +190,35 @@ std::optional<Texture> CubeFromCube(const Texture& source, u32 cubeIndex,
                     if (major <= 0.0f) {
                         continue;
                     }
-                    const f32 u =
-                        std::clamp((sc / major + 1.0f) * 0.5f * extent, 0.0f, extent - 1.0f);
-                    const f32 v =
-                        std::clamp((tc / major + 1.0f) * 0.5f * extent, 0.0f, extent - 1.0f);
-                    const std::span<const u8> src =
-                        rgba.mipData(level, cubeIndex * 6 + faceOrder[from]);
-                    const std::size_t at =
-                        (static_cast<std::size_t>(v) * n + static_cast<std::size_t>(u)) * 4;
-                    std::copy_n(&src[at], 4, &out[(static_cast<std::size_t>(y) * n + x) * 4]);
+                    const f32 u = (sc / major + 1.0f) * 0.5f * extent;
+                    const f32 v = (tc / major + 1.0f) * 0.5f * extent;
+                    u8* to = &out[(static_cast<std::size_t>(y) * n + x) * 4];
+                    if (whole) {
+                        std::copy_n(CubeTexel(rgba, level, firstLayer, faceOrder, from,
+                                              static_cast<i32>(std::clamp(u, 0.0f, extent - 1.0f)),
+                                              static_cast<i32>(std::clamp(v, 0.0f, extent - 1.0f)),
+                                              n),
+                                    4, to);
+                        continue;
+                    }
+                    const i32 u0 = static_cast<i32>(std::floor(u - 0.5f));
+                    const i32 v0 = static_cast<i32>(std::floor(v - 0.5f));
+                    const f32 fu = u - 0.5f - static_cast<f32>(u0);
+                    const f32 fv = v - 0.5f - static_cast<f32>(v0);
+                    f32 sum[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+                    for (i32 tap = 0; tap < 4; ++tap) {
+                        const i32 du = tap & 1;
+                        const i32 dv = tap >> 1;
+                        const f32 weight = (du != 0 ? fu : 1.0f - fu) * (dv != 0 ? fv : 1.0f - fv);
+                        const u8* texel = CubeTexel(rgba, level, firstLayer, faceOrder, from,
+                                                    u0 + du, v0 + dv, n);
+                        for (i32 c = 0; c < 4; ++c) {
+                            sum[c] += weight * static_cast<f32>(texel[c]);
+                        }
+                    }
+                    for (i32 c = 0; c < 4; ++c) {
+                        to[c] = static_cast<u8>(std::lround(std::clamp(sum[c], 0.0f, 255.0f)));
+                    }
                 }
             }
         }

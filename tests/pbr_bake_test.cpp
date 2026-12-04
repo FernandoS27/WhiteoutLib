@@ -684,6 +684,50 @@ TEST_CASE("the team's share is measured in linear light, not in the byte", "[pbr
           Catch::Approx(1.0f - srgbToLinear(0.5f)).margin(1e-4f));
 }
 
+TEST_CASE("the team's share is its part of the swatch's brightness", "[pbr_bake]") {
+    // Reforged draws the team's hue at the art's brightness; StarCraft II draws
+    // the swatch itself. Under one that peaks at 0.7 the replace has to land
+    // where Reforged's blend does with that swatch, and a share solved for a
+    // full-bright one leaves every plate at 0.7 of it.
+    const f32 swatch = 0.7f;
+    const f32 hue[3] = {1.0f, 0.1f, 0.2f};
+    const f32 team[3] = {swatch * hue[0], swatch * hue[1], swatch * hue[2]};
+    const auto matches = [&](const f32 base[3], f32 weight) {
+        f32 out[3];
+        const f32 alpha = pbr::TeamReplaceFromBlend(base, weight, false, out, swatch);
+        f32 peak = 0.0f;
+        for (int c = 0; c < 3; ++c) {
+            peak = base[c] > peak ? base[c] : peak;
+        }
+        // multi_layer.slang: the brightness falls to a darker swatch's.
+        const f32 luma = peak + 0.95f * weight * weight * ((swatch < peak ? swatch : peak) - peak);
+        const f32 onset = std::sqrt(weight);
+        for (int c = 0; c < 3; ++c) {
+            const f32 reforged = luma * (base[c] / peak + onset * (hue[c] - base[c] / peak));
+            const f32 sc2 = team[c] + alpha * (out[c] - team[c]);
+            CHECK(sc2 == Catch::Approx(reforged).margin(1e-5f));
+        }
+    };
+    const f32 texels[3][3] = {{0.35f, 0.35f, 0.35f}, {0.6f, 0.3f, 0.15f}, {0.1f, 0.3f, 0.5f}};
+    for (const f32* base : texels) {
+        for (const f32 weight : {0.0f, 0.25f, 0.6f, 1.0f}) {
+            matches(base, weight);
+        }
+    }
+
+    f32 out[3];
+    const f32 grey[3] = {0.35f, 0.35f, 0.35f};
+    CHECK(pbr::TeamReplaceFromBlend(grey, 1.0f, false, out, swatch) == Catch::Approx(0.5f));
+    CHECK(pbr::TeamReplaceFromBlend(grey, 1.0f, false, out) == Catch::Approx(0.65f));
+
+    // Art brighter than the swatch: the plate is the whole swatch, as Reforged
+    // flattens it, and at the mask's edge the brightness is on its way down.
+    const f32 bright[3] = {0.75f, 0.75f, 0.75f};
+    CHECK(pbr::TeamReplaceFromBlend(bright, 1.0f, false, out, swatch) == Catch::Approx(0.0f));
+    matches(bright, 0.25f);
+    matches(bright, 0.36f);
+}
+
 TEST_CASE("a gloss texel is one minus the roughness", "[pbr_bake]") {
     CHECK(pbr::GlossFromRoughness(0.0f) == Catch::Approx(1.0f));
     CHECK(pbr::GlossFromRoughness(1.0f) == Catch::Approx(0.0f));

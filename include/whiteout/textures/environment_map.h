@@ -39,8 +39,9 @@ std::optional<Texture> CubeFromPanorama(const Texture& panorama, u32 faceSize);
  * the output cube's space to where the source stores it, row by row
  * (`src[i] = m[3i] * d[0] + m[3i + 1] * d[1] + m[3i + 2] * d[2]`), and
  * `faceOrder[k]` is the stored layer holding Direct3D face k, for containers
- * that write the faces in another order. Nearest texel, which is exact when the
- * basis is a signed axis permutation -- a change of up axis is one. DDS /
+ * that write the faces in another order. A signed axis permutation -- a change
+ * of up axis is one -- moves the texels whole. Any other basis is read
+ * bilinearly, a tap past a face's edge taken from the face beside it. DDS /
  * Direct3D face order and orientation out, RGBA8, colour space kept.
  *
  * @param cubeIndex Which cube of a cube array; 0 for a plain cube.

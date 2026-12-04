@@ -559,13 +559,30 @@ std::optional<Texture> BakeBaseColor(const BaseColorRecipe& recipe);
  * light, so the solve does; @p srgb names the space @p albedo is in and @p out
  * is written in, as @ref ColorInput::srgb does.
  *
+ * Reforged shows the team's HUE at the art's brightness; the replace shows the
+ * team COLOUR, as bright as its swatch and no brighter. Under a swatch that
+ * peaks at 0.7 the share above is a plate at 0.7 of what Reforged draws.
+ * @p swatch is the peak the solve is for:
+ *
+ * ```
+ * 1 - a = min(1, sqrt(w) * luma / swatch)
+ * ```
+ *
+ * with `luma` the peak, or where the art is brighter than the swatch
+ * `lerp(peak, swatch, 0.95 w^2)` — Reforged's own rule under a darker team
+ * colour, which is why a plate brighter than the swatch going whole is its
+ * picture and not a clip of this solve's. A brighter swatch than the one named
+ * draws the plate that much brighter than Reforged does, up to the swatch.
+ *
  * @param albedo  The base colour texel.
  * @param weight  Reforged's blend weight (ORM.w, the team mask): high = team.
  * @param srgb    Whether @p albedo is encoded, and @p out is to be.
  * @param out     The texel StarCraft II reads.
+ * @param swatch  The team colour's peak channel, in the space the solve runs
+ *                in; 1 is a swatch as bright as any art.
  * @return The alpha to write @p out under — StarCraft II's mask, low = team.
  */
-f32 TeamReplaceFromBlend(const f32 albedo[3], f32 weight, bool srgb, f32 out[3]);
+f32 TeamReplaceFromBlend(const f32 albedo[3], f32 weight, bool srgb, f32 out[3], f32 swatch = 1.0f);
 
 /**
  * @brief The diffuse albedo Reforged lights a base-colour texel with.

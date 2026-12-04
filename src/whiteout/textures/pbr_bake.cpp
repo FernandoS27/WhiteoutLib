@@ -555,7 +555,7 @@ std::optional<Texture> BakeBaseColor(const BaseColorRecipe& recipe) {
     return out;
 }
 
-f32 TeamReplaceFromBlend(const f32 albedo[3], f32 weight, bool srgb, f32 out[3]) {
+f32 TeamReplaceFromBlend(const f32 albedo[3], f32 weight, bool srgb, f32 out[3], f32 swatch) {
     f32 base[3];
     f32 peak = 0.0f;
     for (i32 c = 0; c < 3; ++c) {
@@ -565,12 +565,20 @@ f32 TeamReplaceFromBlend(const f32 albedo[3], f32 weight, bool srgb, f32 out[3])
         }
         peak = std::max(peak, base[c]);
     }
-    // The hue's ramp is sqrt(w); the brightness under it is the art's own.
-    const f32 onset = std::sqrt(std::clamp(weight, 0.0f, 1.0f));
-    const f32 alpha = 1.0f - onset * peak;
+    // The hue's ramp is sqrt(w); the brightness under it is the art's own,
+    // and where the art is brighter than the swatch it falls to the swatch's
+    // by 0.95 w^2 (`HD_ML_BLEND_SMOOTH`, `min(maxTeam, maxBase)`).
+    const f32 share = std::clamp(weight, 0.0f, 1.0f);
+    const f32 onset = std::sqrt(share);
+    const f32 ceiling = std::clamp(swatch, 1.0f / 255.0f, 1.0f);
+    const f32 luma = peak > ceiling ? peak + 0.95f * share * share * (ceiling - peak) : peak;
+    const f32 kept = peak > 0.0f ? luma / peak : 1.0f;
+    // The replace shows the swatch at its own brightness, so the share is the
+    // blend's brightness as a part of the swatch's: whole where they meet.
+    const f32 alpha = 1.0f - std::min(1.0f, onset * luma / ceiling);
     for (i32 c = 0; c < 3; ++c) {
         // Under a whole share the art is never seen; it stays as it came.
-        f32 value = alpha > 1e-4f ? (1.0f - onset) * base[c] / alpha : base[c];
+        f32 value = alpha > 1e-4f ? (1.0f - onset) * kept * base[c] / alpha : base[c];
         value = std::clamp(value, 0.0f, 1.0f);
         out[c] = srgb ? linearToSrgb(value) : value;
     }
