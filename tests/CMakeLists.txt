@@ -86,6 +86,7 @@ catch_discover_tests(mapped_file_test WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
 
 # Texture Tests
 set(WHITEOUT_TEST_LINK whiteout_textures)
+whiteout_add_test(bc1_test bc1_test.cpp)
 whiteout_add_test(bc2_test bc2_test.cpp)
 whiteout_add_test(bc7_roundtrip_test bc7_roundtrip_test.cpp)
 whiteout_add_test(bc6h_test bc6h_test.cpp)

@@ -18,7 +18,7 @@ namespace {
 
 void decode_block(const u8* block, u8* out) {
     // ---- Decode colour from the BC1 sub-block (bytes 8..15) ----
-    bc1::decode_block(block + 8, out);
+    bc1::decode_colour_block(block + 8, out);
 
     // ---- Replace alpha with explicit 4-bit values from bytes 0..7 ----
     for (u32 i = 0; i < 16; i += 2) {

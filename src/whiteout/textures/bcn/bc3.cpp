@@ -21,7 +21,7 @@ namespace {
 
 void decode_block(const u8* block, u8* out) {
     // ---- Decode colour from the BC1 sub-block (bytes 8..15) ----
-    bc1::decode_block(block + 8, out);
+    bc1::decode_colour_block(block + 8, out);
 
     // ---- Decode alpha from the BC4-style sub-block (bytes 0..7) ----
     std::array<u8, 16> alpha_vals{};

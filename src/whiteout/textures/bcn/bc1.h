@@ -29,6 +29,10 @@ namespace bc1 {
 ///               decoded pixels in row-major order.
 void decode_block(const u8* block, u8* out);
 
+/// Decode the 8-byte colour half of a BC2 or BC3 block, which is always four
+/// colours: there the endpoints' order picks no mode, as it does in BC1.
+void decode_colour_block(const u8* block, u8* out);
+
 /// Decode a BC1 Texture into a new Texture with RGBA8 pixel format.
 ///
 /// @param src       Source texture (must be BC1).
