@@ -569,6 +569,400 @@ ChainSolve SolveBend(std::span<const Vector3f> press, const BendSetup& setup, co
     return solve;
 }
 
+// ---- A chain held by several controls (EDIT_MODE_IK_SOLVERS_DESIGN.md §4.3) --------
+
+namespace {
+
+/// A Catmull-Rom spline through (@p us[k], @p values[k]) at @p u, its ends
+/// natural: the slope at an end is the one a parabola through the end and the
+/// next knot's slope has.
+D3 CatmullRom(std::span<const f64> us, std::span<const D3> values, f64 u) {
+    const std::size_t knots = us.size();
+    std::size_t k = 0;
+    while (k + 2 < knots && u >= us[k + 1])
+        ++k;
+    const f64 h = us[k + 1] - us[k];
+    if (h <= 1e-12)
+        return values[k];
+    const f64 t = (u - us[k]) / h;
+    const D3 chord = (values[k + 1] - values[k]) * (1.0 / h);
+    const auto inner = [&](std::size_t i) { return (values[i + 1] - values[i - 1]) * (1.0 / (us[i + 1] - us[i - 1])); };
+    const bool first = k == 0;
+    const bool last = k + 2 == knots;
+    D3 m0 = chord;
+    D3 m1 = chord;
+    if (!first && us[k + 1] - us[k - 1] > 1e-12)
+        m0 = inner(k);
+    if (!last && us[k + 2] - us[k] > 1e-12)
+        m1 = inner(k + 1);
+    if (first && !last)
+        m0 = chord * 1.5 - m1 * 0.5;
+    if (last && !first)
+        m1 = chord * 1.5 - m0 * 0.5;
+    const f64 t2 = t * t;
+    const f64 t3 = t2 * t;
+    return values[k] * (2 * t3 - 3 * t2 + 1) + m0 * ((t3 - 2 * t2 + t) * h) + values[k + 1] * (-2 * t3 + 3 * t2) +
+           m1 * ((t3 - t2) * h);
+}
+
+/// One span of a held chain: its reference bones' shape as turns a bend factor
+/// scales, and where its points stand at a factor.
+struct SplineSpan {
+    D3 first;                 ///< The reference's first bone, a unit direction.
+    std::vector<f64> bones;   ///< Each bone's true length.
+    std::vector<D3> turns;    ///< Each inner joint's reference turn, a rotation vector in the frame the turns before it leave.
+    std::vector<D3> own;      ///< The press's turn there, the same way: what a stiff joint keeps.
+    std::vector<D3> even;     ///< The even bend's share at each inner joint, the same way.
+    std::vector<f64> free;    ///< 1 less each inner joint's stiffness.
+    f64 total = 0.0;
+
+    D3 turnAt(std::size_t j, f64 s) const {
+        return own[j] * (1.0 - free[j]) + (turns[j] * s + even[j] * std::max(0.0, s - 1.0)) * free[j];
+    }
+    /// The points after the start, about a start at the origin.
+    void shape(f64 s, std::vector<D3>& out) const {
+        out.clear();
+        Qd frame{};
+        D3 at{};
+        for (std::size_t i = 0; i < bones.size(); ++i) {
+            if (i > 0) {
+                const D3 turn = turnAt(i - 1, s);
+                const f64 angle = Len(turn);
+                if (angle > 1e-15)
+                    frame = frame * AxisAngle(turn * (1.0 / angle), angle);
+            }
+            at = at + Turn(frame, first) * bones[i];
+            out.push_back(at);
+        }
+    }
+    f64 reach(f64 s, std::vector<D3>& scratch) const {
+        shape(s, scratch);
+        return Len(scratch.back());
+    }
+};
+
+/// The bend factor at which @p span's end is @p want from its start: of those
+/// that fit, the one nearest 1, the reference's own shape; where none does,
+/// the one that comes nearest. @p most is how far the factor may go.
+f64 SplineFactor(const SplineSpan& span, f64 want, f64 most) {
+    std::vector<D3> scratch;
+    const auto miss = [&](f64 s) { return span.reach(s, scratch) - want; };
+    const f64 atOne = miss(1.0);
+    if (std::abs(atOne) <= 1e-12 * span.total)
+        return 1.0;
+    // The nodes: even steps over the range, and 1 itself, so the fit beside
+    // the reference's own shape is never stepped over.
+    const std::size_t inner = span.turns.size();
+    const std::size_t steps = std::min<std::size_t>(240, 36 + 12 * inner);
+    std::vector<f64> nodes;
+    for (std::size_t i = 0; i <= steps; ++i)
+        nodes.push_back(most * static_cast<f64>(i) / static_cast<f64>(steps));
+    nodes.push_back(1.0);
+    std::sort(nodes.begin(), nodes.end());
+    nodes.erase(std::unique(nodes.begin(), nodes.end()), nodes.end());
+    std::vector<f64> at(nodes.size());
+    for (std::size_t i = 0; i < nodes.size(); ++i)
+        at[i] = nodes[i] == 1.0 ? atOne : miss(nodes[i]);
+
+    bool found = false;
+    f64 best = 1.0;
+    for (std::size_t i = 0; i + 1 < nodes.size(); ++i) {
+        if ((at[i] > 0.0) == (at[i + 1] > 0.0))
+            continue;
+        f64 lo = nodes[i];
+        f64 hi = nodes[i + 1];
+        const bool above = at[i] > 0.0;
+        for (int pass = 0; pass < 60; ++pass) {
+            const f64 mid = 0.5 * (lo + hi);
+            if ((miss(mid) > 0.0) == above)
+                lo = mid;
+            else
+                hi = mid;
+        }
+        const f64 root = 0.5 * (lo + hi);
+        if (!found || std::abs(root - 1.0) < std::abs(best - 1.0))
+            best = root;
+        found = true;
+    }
+    if (found)
+        return best;
+    // Out of reach, or nearer than the span folds: the factor that comes
+    // nearest, refined between the nodes beside the nearest one so a control
+    // crossing the edge of reach moves the span a little and not a node's step.
+    std::size_t nearest = 0;
+    for (std::size_t i = 1; i < nodes.size(); ++i)
+        if (std::abs(at[i]) < std::abs(at[nearest]))
+            nearest = i;
+    f64 lo = nodes[nearest > 0 ? nearest - 1 : nearest];
+    f64 hi = nodes[nearest + 1 < nodes.size() ? nearest + 1 : nearest];
+    for (int pass = 0; pass < 48 && hi - lo > 1e-12; ++pass) {
+        const f64 a = lo + (hi - lo) / 3.0;
+        const f64 b = hi - (hi - lo) / 3.0;
+        if (std::abs(miss(a)) <= std::abs(miss(b)))
+            hi = b;
+        else
+            lo = a;
+    }
+    return 0.5 * (lo + hi);
+}
+
+} // namespace
+
+ChainSolve SolveSpline(std::span<const Vector3f> press, const SplineSetup& setup, const Quaternion& endWorld,
+                       const IkGoal& goal) {
+    ChainSolve solve;
+    const std::size_t count = press.size();
+    if (count < 2 || setup.held.size() != setup.controls.size())
+        return solve;
+    // The held points, the tip's last: rising, the top never one of them.
+    std::vector<std::size_t> held;
+    std::vector<D3> controls;
+    for (std::size_t k = 0; k < setup.held.size(); ++k) {
+        const std::size_t point = setup.held[k];
+        if (point == 0 || point + 1 >= count || (!held.empty() && point <= held.back()))
+            return solve;
+        held.push_back(point);
+        controls.push_back(ToD(setup.controls[k]));
+    }
+    held.push_back(count - 1);
+    controls.push_back(ToD(goal.position));
+
+    std::vector<D3> was(count);
+    for (std::size_t i = 0; i < count; ++i)
+        was[i] = ToD(press[i]);
+    std::vector<f64> lengths(count - 1);
+    std::vector<f64> along(count, 0.0);
+    for (std::size_t i = 0; i + 1 < count; ++i) {
+        lengths[i] = Len(was[i + 1] - was[i]);
+        along[i + 1] = along[i] + lengths[i];
+    }
+    const f64 total = along.back();
+    if (total < kTiny)
+        return solve;
+
+    // The reference: the press moved by the controls' offsets, joined along
+    // the chain's length. The top's offset is nothing.
+    std::vector<f64> us{0.0};
+    std::vector<D3> offsets{D3{}};
+    for (std::size_t k = 0; k < held.size(); ++k) {
+        us.push_back(along[held[k]]);
+        offsets.push_back(controls[k] - was[held[k]]);
+    }
+    std::vector<D3> reference(count);
+    for (std::size_t i = 0; i < count; ++i)
+        reference[i] = was[i] + CatmullRom(us, offsets, along[i]);
+
+    const auto stiffness = [&](std::size_t point) {
+        return point < setup.stiffness.size() ? std::clamp(static_cast<f64>(setup.stiffness[point]), 0.0, 1.0) : 0.0;
+    };
+    std::vector<D3> points(count);
+    points[0] = was[0];
+    std::vector<D3> shaped;
+    bool reached = true;
+    std::size_t from = 0;
+    for (std::size_t k = 0; k < held.size(); ++k) {
+        const std::size_t to = held[k];
+        SplineSpan span;
+        std::vector<D3> dirs;
+        std::vector<D3> pressed;
+        for (std::size_t i = from; i < to; ++i) {
+            const D3 bone = reference[i + 1] - reference[i];
+            pressed.push_back(lengths[i] > 1e-12 * total ? Unit(was[i + 1] - was[i])
+                                                         : (pressed.empty() ? D3{1, 0, 0} : pressed.back()));
+            // A reference bone squeezed to nothing keeps the press's heading.
+            dirs.push_back(Len(bone) > 1e-12 * total ? Unit(bone) : pressed.back());
+            span.bones.push_back(lengths[i]);
+            span.total += lengths[i];
+        }
+        span.first = dirs.front();
+        // Each inner joint's turn, in the frame the turns before it leave, so
+        // the span's shape does not depend on where it points: the
+        // reference's, and the press's seen from the reference's first bone.
+        f64 whole = 0.0;
+        const auto turnsOf = [&](const std::vector<D3>& bones, const Qd& seen, std::vector<D3>& out, f64* sum) {
+            Qd carried{};
+            for (std::size_t i = 1; i < bones.size(); ++i) {
+                const D3 axis = Cross(bones[i - 1], bones[i]);
+                const f64 sine = Len(axis);
+                const f64 angle = std::atan2(sine, Dot(bones[i - 1], bones[i]));
+                if (sum)
+                    *sum += angle;
+                if (sine < 1e-12) {
+                    out.push_back(D3{});
+                    continue;
+                }
+                const D3 unit = axis * (1.0 / sine);
+                out.push_back(Turn(seen, Turn(Conj(carried), unit)) * angle);
+                carried = AxisAngle(unit, angle) * carried;
+            }
+        };
+        turnsOf(dirs, Qd{}, span.turns, &whole);
+        turnsOf(pressed, BetweenD(pressed.front(), dirs.front()), span.own, nullptr);
+        for (std::size_t i = 1; i < dirs.size(); ++i)
+            span.free.push_back(1.0 - stiffness(from + i));
+        // The less shape the span has, the more of an even bend it takes when
+        // pushed shorter: about the lean, square to the span's own heading.
+        const std::size_t inner = span.turns.size();
+        span.even.assign(inner, D3{});
+        const f64 unshaped =
+            1.0 - std::clamp((whole - kSplineNoShapeBend) / (kSplineShapeBend - kSplineNoShapeBend), 0.0, 1.0);
+        if (inner > 0 && unshaped > 0.0) {
+            const D3 heading = Unit(reference[to] - reference[from]);
+            const auto square = [&](const Vector3f& axis) {
+                const D3 a = ToD(axis);
+                return a - heading * Dot(a, heading);
+            };
+            D3 lean = square(setup.lean);
+            if (Len(lean) < 0.1 * Len(ToD(setup.lean)) || Len(lean) < 1e-9)
+                lean = square(setup.leanElse);
+            if (Len(lean) > 1e-9) {
+                lean = Unit(lean);
+                const f64 each = unshaped * kSplineShapeBend / static_cast<f64>(inner);
+                Qd frame{};
+                for (std::size_t j = 0; j < inner; ++j) {
+                    span.even[j] = Turn(Conj(frame), lean) * each;
+                    const f64 angle = Len(span.turns[j]);
+                    if (angle > 1e-15)
+                        frame = frame * AxisAngle(span.turns[j] * (1.0 / angle), angle);
+                }
+            }
+        }
+        // How far the factor may go: to where the first joint has turned as
+        // far as a joint may, and never short of the reference's own shape.
+        f64 most = 1.0;
+        bool bends = false;
+        f64 room = 0.0;
+        for (std::size_t j = 0; j < inner; ++j) {
+            const f64 rate = span.free[j] * (Len(span.turns[j]) + Len(span.even[j]));
+            if (rate <= 1e-12)
+                continue;
+            const f64 left = std::max(0.0, (kSplineTurnMost - Len(span.turnAt(j, 1.0))) / rate);
+            room = bends ? std::min(room, left) : left;
+            bends = true;
+        }
+        if (bends)
+            most = 1.0 + room;
+
+        const D3 start = points[from];
+        const D3 control = controls[k];
+        f64 want = Len(control - start);
+        if (inner > 0) {
+            // A straight span's slack: a hair of shortening is eased in from
+            // nothing, and past the slack the control is met exactly.
+            const f64 own = span.reach(1.0, shaped);
+            const f64 slack = kSplineSlack * span.total * std::clamp(1.0 - whole / kSplineSlackBend, 0.0, 1.0);
+            if (const f64 less = own - want; less > 0.0 && less < slack) {
+                const f64 t = less / slack;
+                want = own - less * t * t * (3.0 - 2.0 * t);
+            }
+        }
+        const f64 s = inner == 0 ? 1.0 : SplineFactor(span, want, most);
+        span.shape(s, shaped);
+        // Turned about its start so its end points at the control.
+        const D3 end = shaped.back();
+        const Qd turn =
+            Len(end) > 1e-12 * total && want > 1e-12 * total ? BetweenD(end, control - start) : Qd{};
+        for (std::size_t i = 0; i < shaped.size(); ++i)
+            points[from + 1 + i] = start + Turn(turn, shaped[i]);
+        reached = reached && std::abs(Len(points[to] - start) - want) <= total * kChainTolerance &&
+                  want <= span.total * (1.0 + kChainTolerance);
+        from = to;
+    }
+
+    Qd carried{};
+    for (std::size_t i = 0; i + 1 < count; ++i) {
+        const D3 had = Turn(carried, was[i + 1] - was[i]);
+        const D3 wants = points[i + 1] - points[i];
+        const Qd turn = Len(had) > 1e-12 && Len(wants) > 1e-12 ? BetweenD(had, wants) : Qd{};
+        solve.deltas.push_back(ToF(turn));
+        carried = turn * carried;
+    }
+    for (const D3& point : points)
+        solve.points.push_back(ToF(point));
+    if (goal.holdOrientation)
+        solve.endDelta = ToF(ToD(goal.orientation) * Conj(carried * ToD(endWorld)));
+    solve.reached = reached;
+    solve.ok = true;
+    return solve;
+}
+
+// ---- A line of sight turned to a target (§6.2) -----------------------------------
+
+ChainSolve SolveAim(std::span<const Vector3f> press, const AimSetup& setup, const Vector3f& target) {
+    ChainSolve solve;
+    const std::size_t count = press.size();
+    if (count < 1)
+        return solve;
+    std::vector<D3> points(count);
+    for (std::size_t i = 0; i < count; ++i)
+        points[i] = ToD(press[i]);
+    D3 sight = Unit(ToD(setup.sight));
+    const D3 toTarget = ToD(target) - points[count - 1];
+    const f64 distance = Len(toTarget);
+    solve.deltas.assign(count - 1, Quaternion{0, 0, 0, 1});
+    solve.ok = true;
+    solve.reached = true;
+    for (const D3& point : points)
+        solve.points.push_back(ToF(point));
+    if (Len(sight) < 0.5 || distance < kTiny)
+        return solve;
+
+    constexpr f64 kPi = 3.14159265358979323846;
+    const f64 limit = std::clamp(static_cast<f64>(setup.limit), 0.0, kPi);
+    const D3 pressed = sight;
+    // Where the sight is wanted with the End where the turns so far leave it:
+    // toward the target, as far from the press's sight as the limit lets it.
+    bool reached = true;
+    const auto wanted = [&]() {
+        const D3 to = ToD(target) - points[count - 1];
+        if (Len(to) < kTiny)
+            return pressed;
+        const D3 wish = Unit(to);
+        const D3 across = Cross(pressed, wish);
+        const f64 asked = std::atan2(Len(across), Dot(pressed, wish));
+        // Held to the limit, eased over its last tenth so the sight slows
+        // into the stop.
+        f64 turned = asked;
+        const f64 knee = limit * (1.0 - kAimEase);
+        if (asked > knee) {
+            const f64 soft = limit - knee;
+            turned = soft > 1e-9 ? knee + soft * (1.0 - std::exp(-(asked - knee) / soft)) : limit;
+        }
+        // Falling back to nothing over the last stretch before dead behind,
+        // where the side to turn to flips.
+        if (asked > kPi - kAimBehind) {
+            const f64 t = std::clamp((kPi - asked) / kAimBehind, 0.0, 1.0);
+            turned *= t * t * (3.0 - 2.0 * t);
+        }
+        reached = asked - turned <= 1e-6;
+        if (turned < 1e-12 || Len(across) < 1e-12)
+            return pressed;
+        return Turn(AxisAngle(Unit(across), turned), pressed);
+    };
+    const auto arcTo = [&](f64 share) {
+        const D3 wants = wanted();
+        const D3 axis = Cross(sight, wants);
+        const f64 sine = Len(axis);
+        if (sine < 1e-12)
+            return Qd{};
+        return AxisAngle(axis * (1.0 / sine), std::atan2(sine, Dot(sight, wants)) * share);
+    };
+    for (std::size_t j = 0; j + 1 < count; ++j) {
+        const f64 stiff = j < setup.stiffness.size() ? std::clamp(static_cast<f64>(setup.stiffness[j]), 0.0, 1.0) : 0.0;
+        const Qd turn = arcTo((1.0 - stiff) / static_cast<f64>(count - j));
+        for (std::size_t i = j + 1; i < count; ++i)
+            points[i] = points[j] + Turn(turn, points[i] - points[j]);
+        sight = Turn(turn, sight);
+        solve.deltas[j] = ToF(turn);
+    }
+    solve.endDelta = ToF(arcTo(1.0));
+    solve.reached = reached;
+    solve.points.clear();
+    for (const D3& point : points)
+        solve.points.push_back(ToF(point));
+    return solve;
+}
+
 } // namespace wem
 } // namespace models
 } // namespace whiteout

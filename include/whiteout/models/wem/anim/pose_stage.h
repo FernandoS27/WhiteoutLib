@@ -44,6 +44,8 @@ enum class StageKind : u8 {
     Cloth,       ///< A cloth sheet, stepped by the host (`StageHooks`).
     Sc2LegIk,    ///< StarCraft II's leg adaptation (`IKJT`), which its runtime runs.
     Sc2Turret,   ///< StarCraft II's turret (`PATU`), which its runtime runs.
+    SplineIk,    ///< A chain held by several controls (`SolveSpline`).
+    AimIk,       ///< A chain turning its End's line of sight to a target (`SolveAim`).
     Count
 };
 
@@ -55,10 +57,12 @@ constexpr bool IsConstraint(StageKind kind) {
            kind == StageKind::Link;
 }
 
-/// Whether @p kind is an IK stage: a chain reaching a goal, switched by its
-/// weight (EDIT_MODE_LIMB_IK_DESIGN.md §7; `ik_kinds.h` says what each takes).
+/// Whether @p kind is an IK stage: a chain solved toward its controls,
+/// switched by its weight (EDIT_MODE_LIMB_IK_DESIGN.md §7; `ik_kinds.h` says
+/// what each takes).
 constexpr bool IsIkStage(StageKind kind) {
-    return kind == StageKind::LimbIk || kind == StageKind::ChainIk;
+    return kind == StageKind::LimbIk || kind == StageKind::ChainIk || kind == StageKind::SplineIk ||
+           kind == StageKind::AimIk;
 }
 
 /// Whether @p kind is a physics stage: stepped in fixed 1/60 s steps with state
@@ -186,7 +190,8 @@ struct PoseStage {
     /// The nodes it writes, root first: one for a constraint, upper-lower-end
     /// for a limb, a chain root to tip, the bones a spring carries.
     std::vector<u32> driven;
-    /// IK: the goal, and a pole.
+    /// IK: the goal, then a Limb's pole, or a Spline's other controls from the
+    /// top of the chain down.
     std::vector<u32> targets;
     /// A constraint's sources: a Position, Orientation or Look At blends them
     /// by weight; a Link by share, which it clamps to sum to at most 1.
@@ -196,7 +201,8 @@ struct PoseStage {
     /// sources when `offset` was taken is kept, instead of snapping onto them.
     bool keepOffset = false;
     /// Look At: the driven node's own axis that points at the sources, and the
-    /// one kept toward `upNode` (world up when it is none).
+    /// one kept toward `upNode` (world up when it is none). Aim: the End's own
+    /// axis that is its line of sight.
     Vector3f axis{1, 0, 0};
     Vector3f up{0, 0, 1};
     u32 upNode = kInvalidNode;
@@ -229,8 +235,15 @@ struct PoseStage {
     f32 restWeight = 1.0f;
     /// Limb IK past two bones: each chain joint's stiffness, top first, 0
     /// (bends freely) to 1 (keeps its angle). PSTG v5. Empty: a Hock rigid and
-    /// every other joint free.
+    /// every other joint free. Spline: the same, every joint free where empty.
+    /// Aim: 1 less each joint's share of the turn left (`SolveAim`).
     std::vector<f32> jointStiffness;
+    /// Spline IK: for each control after the goal, the joint it holds, as an
+    /// index into `driven`, rising. PSTG v6.
+    std::vector<u32> holds;
+    /// Aim: how far the End's line of sight may turn from the animation's,
+    /// degrees. PSTG v6.
+    f32 aimLimit = 80.0f;
 
     template <class V>
     void reflect(V& v) {
@@ -256,6 +269,8 @@ struct PoseStage {
         v.since(4).field("orient", orient);
         v.since(5).field("restWeight", restWeight);
         v.since(5).field("jointStiffness", jointStiffness);
+        v.since(6).field("holds", holds);
+        v.since(6).field("aimLimit", aimLimit);
     }
 };
 

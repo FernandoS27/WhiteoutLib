@@ -418,7 +418,7 @@ std::vector<u8> OlderStageChunk(const std::vector<u8>& bytes, u32 version, u32 c
             continue;
         }
         REQUIRE(entry.count == 1u);
-        REQUIRE(entry.version == 5u);
+        REQUIRE(entry.version == 6u);
         u32 end = header.indexOffset > entry.offset ? header.indexOffset : static_cast<u32>(old.size());
         for (u32 j = 0; j < header.indexCount; ++j) {
             IndexEntry other{};
@@ -445,9 +445,13 @@ std::vector<u8> OlderStageChunk(const std::vector<u8>& bytes, u32 version, u32 c
     return old;
 }
 
-/// The tail a v5 stage writes after `orient`: `restWeight`, then an empty
-/// `jointStiffness` as a null reference.
-constexpr u32 kV5Tail = sizeof(f32) + sizeof(Reference);
+/// The tail a v6 stage writes after `jointStiffness`: an empty `holds` as a
+/// null reference, then `aimLimit`.
+constexpr u32 kV6Tail = sizeof(Reference) + sizeof(f32);
+
+/// The tail a stage writes after `orient`: v5's `restWeight` and an empty
+/// `jointStiffness` as a null reference, then v6's.
+constexpr u32 kV5Tail = sizeof(f32) + sizeof(Reference) + kV6Tail;
 
 } // namespace
 
@@ -1213,5 +1217,751 @@ TEST_CASE("wem a limb stage past two bones bends no joint past its record's limi
         // Held at the limit, the tip short.
         CHECK(std::fabs(bend - (near ? 15.0f : -5.0f)) < 1e-2f);
         CHECK(Distance(OriginOf(pose.frame[tail.joints.back()]), goal) > 0.1f);
+    }
+}
+
+// ---- Spline and Aim (EDIT_MODE_IK_SOLVERS_DESIGN.md S2, A1) ----------------------
+
+namespace {
+
+/// A chain of @p joints joints from the origin, each bone @p bone long, every
+/// inner joint turned @p bendDeg: about one axis when @p flat, else about two
+/// in turn, so it leaves one plane.
+std::vector<Vector3f> SnakePoints(u32 joints, f32 bone, f32 bendDeg, bool flat) {
+    std::vector<Vector3f> out{Vector3f{0, 0, 0}};
+    Vector3f dir{1, 0, 0};
+    for (u32 i = 1; i < joints; ++i) {
+        if (i > 1 && bendDeg != 0.0f) {
+            const Vector3f axis = flat || i % 2 == 0 ? Vector3f{0, 0, 1} : Vector3f{0, 1, 0};
+            dir = Rotate(Quaternion::from_axis_angle(axis, bendDeg * kRad), dir);
+        }
+        out.push_back(out.back() + dir * bone);
+    }
+    return out;
+}
+
+f32 ChainLength(std::span<const Vector3f> points) {
+    f32 sum = 0.0f;
+    for (std::size_t i = 0; i + 1 < points.size(); ++i)
+        sum += Distance(points[i], points[i + 1]);
+    return sum;
+}
+
+/// @p inner joints of a chain of @p joints, evenly by count, never its ends.
+std::vector<u32> EvenHolds(u32 joints, u32 inner) {
+    std::vector<u32> out;
+    for (u32 k = 1; k <= inner; ++k) {
+        u32 joint = static_cast<u32>(std::lround(static_cast<f32>(k * (joints - 1)) / static_cast<f32>(inner + 1)));
+        joint = std::max(joint, out.empty() ? 1u : out.back() + 1);
+        joint = std::min(joint, joints - 2 - (inner - k));
+        out.push_back(joint);
+    }
+    return out;
+}
+
+/// A setup with every control on the point it holds, and the goal on the tip.
+SplineSetup SetupOn(std::span<const Vector3f> points, u32 inner, IkGoal& goal) {
+    SplineSetup setup;
+    setup.held = EvenHolds(static_cast<u32>(points.size()), inner);
+    for (const u32 held : setup.held)
+        setup.controls.push_back(points[held]);
+    setup.lean = Vector3f{0, 0, 1};
+    setup.leanElse = Vector3f{0, 1, 0};
+    goal.position = points.back();
+    goal.holdOrientation = false;
+    return setup;
+}
+
+/// The angle between two directions, degrees.
+f32 AngleBetween(const Vector3f& a, const Vector3f& b) {
+    return std::atan2(cross(a, b).length(), a.dot(b)) / kRad;
+}
+
+} // namespace
+
+TEST_CASE("wem SolveSpline gives the press back with every control on its point", "[wem][rigging][ik][spline]") {
+    f32 worst = 0.0f;
+    f32 worstTurn = 0.0f;
+    for (const u32 joints : {4u, 6u, 10u, 14u})
+        for (const f32 bend : {0.0f, 12.0f, 35.0f})
+            for (const bool flat : {true, false})
+                for (u32 inner = 1; inner <= 7 && inner + 2 <= joints; ++inner) {
+                    const std::vector<Vector3f> press = SnakePoints(joints, 5.0f, bend, flat);
+                    IkGoal goal;
+                    const SplineSetup setup = SetupOn(press, inner, goal);
+                    const ChainSolve solve = SolveSpline(press, setup, Quaternion{0, 0, 0, 1}, goal);
+                    REQUIRE(solve.ok);
+                    CHECK(solve.reached);
+                    REQUIRE(solve.points.size() == press.size());
+                    REQUIRE(solve.deltas.size() == press.size() - 1);
+                    for (std::size_t i = 0; i < press.size(); ++i)
+                        worst = std::max(worst, Distance(solve.points[i], press[i]) / ChainLength(press));
+                    for (const Quaternion& delta : solve.deltas)
+                        worstTurn = std::max(worstTurn, Apart(delta, Quaternion{0, 0, 0, 1}));
+                }
+    INFO("worst " << worst << " of the length, worst turn " << worstTurn << " degrees");
+    CHECK(worst < 1e-6f);
+    CHECK(worstTurn < 1e-3f);
+}
+
+TEST_CASE("wem SolveSpline stands each held joint on its control and keeps every bone's length",
+          "[wem][rigging][ik][spline]") {
+    // Every span two bones or more, so each can take its control's distance.
+    for (const u32 joints : {7u, 10u, 14u})
+        for (const bool flat : {true, false})
+            for (const u32 inner : {1u, 2u}) {
+                INFO(joints << " joints, " << inner << " inner controls, " << (flat ? "flat" : "out of plane"));
+                const std::vector<Vector3f> press = SnakePoints(joints, 5.0f, 50.0f, flat);
+                const f32 length = ChainLength(press);
+                IkGoal goal;
+                SplineSetup setup = SetupOn(press, inner, goal);
+                // Each control a hundredth of the length toward the top and to one side.
+                const auto moved = [&](const Vector3f& at, u32 k) {
+                    const Vector3f in = (press.front() - at).normalized();
+                    const Vector3f side = cross(in, Vector3f{0.3f, 0.5f, 0.8f}).normalized();
+                    return at + in * (0.01f * length) + side * (0.01f * length * (k % 2 == 0 ? 1.0f : -1.0f));
+                };
+                for (u32 k = 0; k < inner; ++k)
+                    setup.controls[k] = moved(setup.controls[k], k);
+                goal.position = moved(goal.position, inner);
+                const ChainSolve solve = SolveSpline(press, setup, Quaternion{0, 0, 0, 1}, goal);
+                REQUIRE(solve.ok);
+                CHECK(solve.reached);
+                for (u32 k = 0; k < inner; ++k)
+                    CHECK(Distance(solve.points[setup.held[k]], setup.controls[k]) < 1e-4f * length);
+                CHECK(Distance(solve.points.back(), goal.position) < 1e-4f * length);
+                for (std::size_t i = 0; i + 1 < press.size(); ++i)
+                    CHECK(std::fabs(Distance(solve.points[i], solve.points[i + 1]) - 5.0f) < 1e-5f * length);
+                // The turns it hands back land the chain on those points.
+                std::vector<Vector3f> turned = press;
+                for (std::size_t j = 0; j + 1 < turned.size(); ++j)
+                    for (std::size_t i = j + 1; i < turned.size(); ++i)
+                        turned[i] = turned[j] + Rotate(solve.deltas[j], turned[i] - turned[j]);
+                for (std::size_t i = 0; i < turned.size(); ++i)
+                    CHECK(Distance(turned[i], solve.points[i]) < 1e-4f * length);
+            }
+}
+
+TEST_CASE("wem SolveSpline leaves a span straight toward a control out of reach, the next from where it ends",
+          "[wem][rigging][ik][spline]") {
+    const std::vector<Vector3f> press = SnakePoints(6, 5.0f, 20.0f, false);
+    IkGoal goal;
+    SplineSetup setup = SetupOn(press, 1, goal);
+    const u32 held = setup.held[0];
+    const Vector3f toward = Vector3f{0.2f, 1.0f, 0.4f}.normalized();
+    setup.controls[0] = press.front() + toward * 400.0f;
+    const ChainSolve solve = SolveSpline(press, setup, Quaternion{0, 0, 0, 1}, goal);
+    REQUIRE(solve.ok);
+    CHECK_FALSE(solve.reached);
+    for (u32 i = 1; i <= held; ++i)
+        CHECK(Distance(solve.points[i], press.front() + toward * (5.0f * static_cast<f32>(i))) < 1e-4f);
+    // The tip's span starts at the held joint, short of its control, and its
+    // goal, which stands where the press had the tip, is in its reach.
+    CHECK(Distance(solve.points.back(), goal.position) > 1.0f);
+    const Vector3f onward = (goal.position - solve.points[held]).normalized();
+    CHECK(AngleBetween(solve.points.back() - solve.points[held], onward) < 1e-2f);
+}
+
+TEST_CASE("wem SolveSpline points a span of one bone at its control", "[wem][rigging][ik][spline]") {
+    const std::vector<Vector3f> press = SnakePoints(5, 5.0f, 20.0f, true);
+    IkGoal goal;
+    SplineSetup setup = SetupOn(press, 2, goal);
+    REQUIRE(setup.held == std::vector<u32>{1, 3});
+    const Vector3f toward = Vector3f{0.96f, 0.28f, 0};
+    setup.controls[0] = press[0] + toward * 8.0f;
+    const ChainSolve solve = SolveSpline(press, setup, Quaternion{0, 0, 0, 1}, goal);
+    REQUIRE(solve.ok);
+    // One bone has no length to give: it points, and says it fell short.
+    CHECK_FALSE(solve.reached);
+    CHECK(Distance(solve.points[1], press[0] + toward * 5.0f) < 1e-4f);
+    CHECK(Distance(solve.points[3], setup.controls[1]) < 1e-3f);
+}
+
+TEST_CASE("wem SolveSpline keeps a stiff joint's turn", "[wem][rigging][ik][spline]") {
+    const std::vector<Vector3f> press = SnakePoints(7, 5.0f, 35.0f, true);
+    IkGoal goal;
+    SplineSetup setup = SetupOn(press, 1, goal);
+    REQUIRE(setup.held[0] == 3u);
+    setup.stiffness = {0.0f, 1.0f};
+    // The held joint a tenth of its span's line nearer the top.
+    setup.controls[0] = press[3] + (press[0] - press[3]) * 0.1f;
+    goal.position = goal.position + (press[0] - press[3]) * 0.1f;
+    const ChainSolve solve = SolveSpline(press, setup, Quaternion{0, 0, 0, 1}, goal);
+    REQUIRE(solve.ok);
+    CHECK(Distance(solve.points[3], setup.controls[0]) < 1e-3f);
+    CHECK(std::fabs(TurnAt(solve.points, 1) - 35.0f) < 1e-2f);
+    CHECK(TurnAt(solve.points, 2) > 40.0f);
+}
+
+TEST_CASE("wem SolveSpline bends a straight chain into an S through its controls", "[wem][rigging][ik][spline]") {
+    const std::vector<Vector3f> press = SnakePoints(10, 5.0f, 0.0f, true);
+    IkGoal goal;
+    SplineSetup setup = SetupOn(press, 2, goal);
+    REQUIRE(setup.held == std::vector<u32>{3, 6});
+    // One control up, the next down, the goal back on the line.
+    setup.controls[0] = Vector3f{14.0f, 4.0f, 0};
+    setup.controls[1] = Vector3f{26.5f, -3.0f, 0};
+    goal.position = Vector3f{40.0f, 0, 0};
+    const ChainSolve solve = SolveSpline(press, setup, Quaternion{0, 0, 0, 1}, goal);
+    REQUIRE(solve.ok);
+    CHECK(solve.reached);
+    CHECK(Distance(solve.points[3], setup.controls[0]) < 1e-3f);
+    CHECK(Distance(solve.points[6], setup.controls[1]) < 1e-3f);
+    CHECK(Distance(solve.points.back(), goal.position) < 1e-3f);
+    // The bend changes side along the chain.
+    f32 least = 0.0f;
+    f32 most = 0.0f;
+    for (std::size_t i = 1; i + 1 < solve.points.size(); ++i) {
+        const f32 turn = cross(solve.points[i] - solve.points[i - 1], solve.points[i + 1] - solve.points[i]).z;
+        least = std::min(least, turn);
+        most = std::max(most, turn);
+    }
+    CHECK(least < -0.5f);
+    CHECK(most > 0.5f);
+}
+
+TEST_CASE("wem SolveSpline moves a little for a control that moves a little, and buckles one way",
+          "[wem][rigging][ik][spline]") {
+    // A bent chain's tip swept toward its held joint in steps of a thousandth
+    // of the length: no bone swings more than a degree and a half in a step.
+    {
+        const std::vector<Vector3f> press = SnakePoints(8, 5.0f, 30.0f, false);
+        const f32 length = ChainLength(press);
+        IkGoal goal;
+        SplineSetup setup = SetupOn(press, 1, goal);
+        const Vector3f from = press.back();
+        const Vector3f to = press[setup.held[0]] + (press.back() - press[setup.held[0]]) * 0.3f;
+        const u32 steps = static_cast<u32>(Distance(from, to) / (0.001f * length));
+        std::vector<Vector3f> last;
+        f32 worst = 0.0f;
+        for (u32 step = 0; step <= steps; ++step) {
+            goal.position = from + (to - from) * (static_cast<f32>(step) / static_cast<f32>(steps));
+            const ChainSolve solve = SolveSpline(press, setup, Quaternion{0, 0, 0, 1}, goal);
+            REQUIRE(solve.ok);
+            if (!last.empty())
+                for (std::size_t i = 0; i + 1 < last.size(); ++i)
+                    worst = std::max(worst, AngleBetween(last[i + 1] - last[i], solve.points[i + 1] - solve.points[i]));
+            last = solve.points;
+        }
+        INFO("worst swing in a step " << worst << " degrees over " << steps << " steps");
+        CHECK(worst < 1.5f);
+        CHECK(Distance(last.back(), to) < 1e-3f * length);
+    }
+    // A straight chain's tip pushed back along it: the span has no shape, and
+    // bends about the lean, the same way however far it is pushed.
+    {
+        const std::vector<Vector3f> press = SnakePoints(7, 5.0f, 0.0f, true);
+        IkGoal goal;
+        SplineSetup setup = SetupOn(press, 1, goal);
+        for (const f32 pushed : {0.5f, 1.0f, 3.0f, 6.0f, 9.0f}) {
+            INFO("pushed back " << pushed);
+            goal.position = press.back() - Vector3f{pushed, 0, 0};
+            const ChainSolve solve = SolveSpline(press, setup, Quaternion{0, 0, 0, 1}, goal);
+            REQUIRE(solve.ok);
+            CHECK(Distance(solve.points.back(), goal.position) < 1e-3f);
+            // About +z: the span turns toward +y as it goes, so it bows to -y.
+            CHECK(solve.points[4].y < 0.0f);
+            CHECK(std::fabs(solve.points[4].z) < 1e-4f);
+            // The span above the held joint stays as it was.
+            for (std::size_t i = 0; i <= 3; ++i)
+                CHECK(Distance(solve.points[i], press[i]) < 1e-4f);
+        }
+    }
+}
+
+TEST_CASE("wem SolveSpline gives a straight span a hair of slack", "[wem][rigging][ik][spline]") {
+    const std::vector<Vector3f> press = SnakePoints(7, 5.0f, 0.0f, true);
+    const f32 length = ChainLength(press);
+    IkGoal goal;
+    SplineSetup setup = SetupOn(press, 1, goal);
+    // A control keyed on its joint stands off it by float noise, and between
+    // two keys by a chord's sag: neither buckles the span.
+    goal.position = press.back() - Vector3f{1e-5f * length, 0, 0};
+    ChainSolve solve = SolveSpline(press, setup, Quaternion{0, 0, 0, 1}, goal);
+    REQUIRE(solve.ok);
+    for (std::size_t i = 0; i < press.size(); ++i)
+        CHECK(Distance(solve.points[i], press[i]) < 3e-5f * length);
+    goal.position = press.back() - Vector3f{1.5e-4f * length, 0, 0};
+    solve = SolveSpline(press, setup, Quaternion{0, 0, 0, 1}, goal);
+    REQUIRE(solve.ok);
+    for (std::size_t i = 0; i < press.size(); ++i)
+        CHECK(Distance(solve.points[i], press[i]) < 1e-3f * length);
+    // Pulled in past the slack, the span bends and its End stands on the goal.
+    goal.position = press.back() - Vector3f{0.75f, 0, 0};
+    solve = SolveSpline(press, setup, Quaternion{0, 0, 0, 1}, goal);
+    REQUIRE(solve.ok);
+    CHECK(solve.reached);
+    CHECK(solve.points[5].y < -1.0f);
+    CHECK(Distance(solve.points.back(), goal.position) < 1e-5f * length);
+}
+
+TEST_CASE("wem SolveAim turns nothing for a target on the line of sight, and spreads a turn by its shares",
+          "[wem][rigging][ik][aim]") {
+    // A spine, a neck and a head up +z, looking along +x.
+    const std::vector<Vector3f> press{{0, 0, 0}, {0, 0, 10}, {0, 0, 20}};
+    AimSetup setup;
+    setup.sight = Vector3f{1, 0, 0};
+    {
+        const ChainSolve solve = SolveAim(press, setup, Vector3f{50, 0, 20});
+        REQUIRE(solve.ok);
+        CHECK(solve.reached);
+        for (const Quaternion& delta : solve.deltas)
+            CHECK(Apart(delta, Quaternion{0, 0, 0, 1}) < 1e-4f);
+        CHECK(Apart(solve.endDelta, Quaternion{0, 0, 0, 1}) < 1e-4f);
+    }
+    const auto sightAfter = [&](const ChainSolve& solve) {
+        Vector3f sight = setup.sight;
+        for (const Quaternion& delta : solve.deltas)
+            sight = Rotate(delta, sight);
+        return Rotate(solve.endDelta, sight);
+    };
+    const Vector3f target = Vector3f{0, 0, 20} + Vector3f{std::cos(30.0f * kRad), std::sin(30.0f * kRad), 0} * 50.0f;
+    // Free joints: a third of the turn, then half of what is left, then the rest.
+    {
+        const ChainSolve solve = SolveAim(press, setup, target);
+        REQUIRE(solve.ok);
+        CHECK(solve.reached);
+        REQUIRE(solve.deltas.size() == 2u);
+        CHECK(std::fabs(Apart(solve.deltas[0], Quaternion{0, 0, 0, 1}) - 10.0f) < 1e-2f);
+        CHECK(std::fabs(Apart(solve.deltas[1], Quaternion{0, 0, 0, 1}) - 10.0f) < 1e-2f);
+        CHECK(std::fabs(Apart(solve.endDelta, Quaternion{0, 0, 0, 1}) - 10.0f) < 1e-2f);
+        CHECK(AngleBetween(sightAfter(solve), target - solve.points.back()) < 1e-2f);
+    }
+    // Half stiff above the head: about 17 %, 21 % and 62 % of the turn.
+    {
+        setup.stiffness = {0.5f, 0.5f};
+        const ChainSolve solve = SolveAim(press, setup, target);
+        REQUIRE(solve.ok);
+        CHECK(std::fabs(Apart(solve.deltas[0], Quaternion{0, 0, 0, 1}) - 5.0f) < 1e-2f);
+        CHECK(std::fabs(Apart(solve.deltas[1], Quaternion{0, 0, 0, 1}) - 6.25f) < 1e-2f);
+        CHECK(std::fabs(Apart(solve.endDelta, Quaternion{0, 0, 0, 1}) - 18.75f) < 1e-2f);
+        CHECK(AngleBetween(sightAfter(solve), target - solve.points.back()) < 1e-2f);
+    }
+    // The head alone.
+    {
+        const std::vector<Vector3f> head{{0, 0, 20}};
+        const ChainSolve solve = SolveAim(head, AimSetup{}, target);
+        REQUIRE(solve.ok);
+        CHECK(solve.deltas.empty());
+        CHECK(std::fabs(Apart(solve.endDelta, Quaternion{0, 0, 0, 1}) - 30.0f) < 1e-2f);
+    }
+}
+
+TEST_CASE("wem SolveAim stops at its limit and never flips for a target passing behind", "[wem][rigging][ik][aim]") {
+    const std::vector<Vector3f> press{{0, 0, 0}, {0, 0, 10}, {0, 0, 20}};
+    AimSetup setup;
+    setup.sight = Vector3f{1, 0, 0};
+    const auto sightAfter = [&](const ChainSolve& solve) {
+        Vector3f sight = setup.sight;
+        for (const Quaternion& delta : solve.deltas)
+            sight = Rotate(delta, sight);
+        return Rotate(solve.endDelta, sight);
+    };
+    const auto targetAt = [](f32 degrees) {
+        return Vector3f{0, 0, 20} + Vector3f{std::cos(degrees * kRad), std::sin(degrees * kRad), 0} * 50.0f;
+    };
+    // Past the limit: held there.
+    {
+        const ChainSolve solve = SolveAim(press, setup, targetAt(120.0f));
+        REQUIRE(solve.ok);
+        CHECK_FALSE(solve.reached);
+        CHECK(std::fabs(AngleBetween(sightAfter(solve), setup.sight) - 80.0f) < 0.1f);
+    }
+    // Dead behind: as the animation has it.
+    {
+        const ChainSolve solve = SolveAim(press, setup, targetAt(180.0f));
+        REQUIRE(solve.ok);
+        CHECK(AngleBetween(sightAfter(solve), setup.sight) < 1e-3f);
+    }
+    // Once around, two degrees a step: no joint turns ten degrees in one.
+    f32 worst = 0.0f;
+    std::vector<Quaternion> last;
+    for (f32 degrees = 0.0f; degrees <= 360.0f; degrees += 2.0f) {
+        const ChainSolve solve = SolveAim(press, setup, targetAt(degrees));
+        REQUIRE(solve.ok);
+        std::vector<Quaternion> turns = solve.deltas;
+        turns.push_back(solve.endDelta);
+        if (!last.empty())
+            for (std::size_t j = 0; j < turns.size(); ++j)
+                worst = std::max(worst, Apart(turns[j], last[j]));
+        last = turns;
+    }
+    INFO("worst turn in a step of two degrees: " << worst);
+    CHECK(worst < 10.0f);
+}
+
+namespace {
+
+/// A pivot-rig chain off its rest by nothing, its joints top first; a goal
+/// and @p controls - 1 inner controls the rig calls Goal, all roots; one
+/// clip; and a stage of @p kind over the whole chain.
+struct Held {
+    Document document;
+    std::vector<u32> joints;
+    u32 goal = 0;
+    std::vector<u32> inner;
+
+    Held(u32 count, u32 controls, f32 bendDeg, StageKind kind = StageKind::SplineIk) {
+        document.profiles = {ProfileId::Wc3Reforged};
+        document.defaultProfile = ProfileId::Wc3Reforged;
+        Model& model = document.models.emplace_back();
+        u32 parent = kInvalidNode;
+        for (const Vector3f& point : SnakePoints(count, 5.0f, bendDeg, false)) {
+            Node made;
+            made.name = "joint" + std::to_string(joints.size());
+            made.parent = parent;
+            made.pivot = point + Vector3f{0, 0, 20};
+            made.kind = NodeKind::Bone;
+            parent = model.nodes.add(made);
+            joints.push_back(parent);
+        }
+        const auto control = [&](const char* name) {
+            Node made;
+            made.name = name;
+            made.parent = kInvalidNode;
+            made.kind = NodeKind::Helper;
+            made.rig.role = RigRole::Goal;
+            return model.nodes.add(made);
+        };
+        goal = control("goal");
+        for (u32 k = 1; k < controls; ++k)
+            inner.push_back(control("held"));
+        Clip clip;
+        clip.name = "Wag";
+        clip.model = 0;
+        clip.duration = 1.0f;
+        clip.containers.emplace_back();
+        document.clips.push_back(clip);
+        PoseStage made;
+        made.id = 1;
+        made.name = "held";
+        made.kind = kind;
+        made.driven = joints;
+        made.targets = {goal};
+        made.targets.insert(made.targets.end(), inner.begin(), inner.end());
+        if (kind == StageKind::SplineIk)
+            made.holds = SpreadHolds(model.nodes, joints, static_cast<u32>(inner.size()));
+        model.poseStages.push_back(made);
+    }
+
+    PoseStage& stage() {
+        return document.models[0].poseStages[0];
+    }
+
+    template <class T>
+    void hold(u32 node, Channel kind, const T& value, u32 clip = 0) {
+        Model& model = document.models[0];
+        u32 id = 0;
+        for (const AnimChannel& channel : model.animChannels.channels)
+            if (channel.target.kind == TrackTarget::Kind::Node && channel.target.node == node &&
+                channel.target.channel == kind)
+                id = channel.id;
+        if (id == 0) {
+            AnimChannel channel;
+            channel.id = id = model.animChannels.nextFreeId();
+            channel.target.kind = TrackTarget::Kind::Node;
+            channel.target.node = node;
+            channel.target.channel = kind;
+            channel.valueType = kind == Channel::Rotation ? geom::AttrType::Quat : geom::AttrType::F32x3;
+            model.animChannels.add(channel);
+        }
+        std::erase_if(document.clips[clip].containers[0].subTracks,
+                      [&](const SubTrack& track) { return track.channel == id; });
+        SubTrack track;
+        track.channel = id;
+        track.times = {0.0f};
+        Append(track.values, value);
+        document.clips[clip].containers[0].subTracks.push_back(track);
+    }
+
+    std::vector<Matrix44f> frames(bool staged, u32 clip = 0) const {
+        const Animator animator(document, 0);
+        Mix mix;
+        mix.plays.push_back(Play{clip, 0.3f, 1.0f, true});
+        Pose pose;
+        animator.evaluate(mix, pose);
+        if (staged)
+            StageRunner(document, 0).constrain(animator, mix, pose);
+        return pose.frame;
+    }
+};
+
+} // namespace
+
+TEST_CASE("wem the IK family's table takes a Spline and an Aim", "[wem][anim][stages][ik][spline][aim]") {
+    CHECK(IsIkStage(StageKind::SplineIk));
+    CHECK(IsIkStage(StageKind::AimIk));
+    const IkTraits* spline = IkTraitsOf(StageKind::SplineIk);
+    REQUIRE(spline != nullptr);
+    CHECK(spline->reaches);
+    CHECK(spline->keepsPose);
+    CHECK_FALSE(spline->pole);
+    CHECK(spline->minInner == 1u);
+    const IkTraits* aim = IkTraitsOf(StageKind::AimIk);
+    REQUIRE(aim != nullptr);
+    CHECK_FALSE(aim->reaches);
+    CHECK(aim->maxInner == 0u);
+    // The kinds there were read no inner control.
+    CHECK(IkTraitsOf(StageKind::LimbIk)->maxInner == 0u);
+    CHECK(IkTraitsOf(StageKind::LimbIk)->reaches);
+    CHECK(IkTraitsOf(StageKind::ChainIk)->maxInner == 0u);
+    // Two controls on three bones, one more for every two past that, eight at most.
+    CHECK(SplineControlsFor(4) == 2u);
+    CHECK(SplineControlsFor(5) == 3u);
+    CHECK(SplineControlsFor(6) == 3u);
+    CHECK(SplineControlsFor(7) == 4u);
+    CHECK(SplineControlsFor(9) == 5u);
+    CHECK(SplineControlsFor(11) == 6u);
+    CHECK(SplineControlsFor(32) == 8u);
+
+    Held held(8, 3, 20.0f);
+    const NodeTree& tree = held.document.models[0].nodes;
+    CHECK(IkReady(tree, held.stage()));
+    CHECK(IkControlNodes(tree, held.stage()) == std::vector<u32>{held.goal, held.inner[0], held.inner[1]});
+    const std::vector<u32> holds = IkHeldJoints(tree, held.stage());
+    REQUIRE(holds.size() == 2u);
+    CHECK(holds[0] >= 1u);
+    CHECK(holds[1] > holds[0]);
+    CHECK(holds[1] <= 6u);
+    // Holds that do not rise fall back to an even spread.
+    held.stage().holds = {5, 2};
+    CHECK(IkHeldJoints(tree, held.stage()) == holds);
+    // A control short, or one too many for the joints between: not ready.
+    held.stage().targets = {held.goal};
+    CHECK_FALSE(IkReady(tree, held.stage()));
+    Held crowded(4, 4, 0.0f);
+    CHECK_FALSE(IkReady(crowded.document.models[0].nodes, crowded.stage()));
+}
+
+TEST_CASE("wem a Spline stage at restWeight 0 plays nothing where unkeyed, its controls on their joints",
+          "[wem][anim][stages][ik][spline]") {
+    Held held(8, 3, 20.0f);
+    held.hold(held.joints[1], Channel::Rotation, AboutZ(25.0f));
+    held.hold(held.joints[4], Channel::Rotation, AboutZ(-40.0f));
+    held.hold(held.goal, Channel::Translation, Vector3f{3, 30, 9});
+    held.hold(held.inner[0], Channel::Translation, Vector3f{-4, 2, 50});
+    held.stage().restWeight = 0.0f;
+    const std::vector<Matrix44f> own = held.frames(false);
+    const std::vector<Matrix44f> posed = held.frames(true);
+    for (const u32 joint : held.joints)
+        CHECK(Distance(OriginOf(posed[joint]), OriginOf(own[joint])) < 1e-6f);
+    const std::vector<u32> holds = IkHeldJoints(held.document.models[0].nodes, held.stage());
+    CHECK(Distance(OriginOf(posed[held.goal]), OriginOf(own[held.joints.back()])) < 1e-5f);
+    for (std::size_t k = 0; k < held.inner.size(); ++k)
+        CHECK(Distance(OriginOf(posed[held.inner[k]]), OriginOf(own[held.joints[holds[k]]])) < 1e-5f);
+}
+
+TEST_CASE("wem a Spline stage on plays the animation under its controls, and follows them when they move",
+          "[wem][anim][stages][ik][spline]") {
+    for (const f32 bend : {0.0f, 20.0f}) {
+        INFO("rest bend " << bend);
+        Held held(8, 3, bend);
+        held.hold(held.joints[1], Channel::Rotation, AboutZ(25.0f));
+        held.hold(held.joints[4], Channel::Rotation, AboutZ(-40.0f));
+        const std::vector<Matrix44f> own = held.frames(false);
+        const std::vector<u32> holds = IkHeldJoints(held.document.models[0].nodes, held.stage());
+        f32 length = 0.0f;
+        for (std::size_t i = 0; i + 1 < held.joints.size(); ++i)
+            length += Distance(OriginOf(own[held.joints[i]]), OriginOf(own[held.joints[i + 1]]));
+        // Each control keyed where its joint stands: nothing moves.
+        held.hold(held.goal, Channel::Translation, OriginOf(own[held.joints.back()]));
+        for (std::size_t k = 0; k < held.inner.size(); ++k)
+            held.hold(held.inner[k], Channel::Translation, OriginOf(own[held.joints[holds[k]]]));
+        held.stage().restWeight = 1.0f;
+        const std::vector<Matrix44f> on = held.frames(true);
+        for (const u32 joint : held.joints)
+            CHECK(Distance(OriginOf(on[joint]), OriginOf(own[joint])) < 1e-4f * length);
+        // The first inner control moved, a little nearer the top and a unit
+        // toward the next control, both its spans still in reach: its joint
+        // goes with it, the other controls' joints stay, and so does the top.
+        const Vector3f was = OriginOf(own[held.joints[holds[0]]]);
+        const Vector3f out = (was - OriginOf(own[held.joints[0]])).normalized();
+        Vector3f aside = OriginOf(own[held.joints[holds[1]]]) - was;
+        aside = (aside - out * aside.dot(out)).normalized();
+        const Vector3f to = was - out * 0.2f + aside;
+        held.hold(held.inner[0], Channel::Translation, to);
+        const std::vector<Matrix44f> moved = held.frames(true);
+        CHECK(Distance(OriginOf(moved[held.joints[holds[0]]]), to) < 1e-4f * length);
+        CHECK(Distance(OriginOf(moved[held.joints[0]]), OriginOf(own[held.joints[0]])) < 1e-5f);
+        CHECK(Distance(OriginOf(moved[held.joints[holds[1]]]), OriginOf(own[held.joints[holds[1]]])) < 1e-4f * length);
+        CHECK(Distance(OriginOf(moved[held.joints.back()]), OriginOf(own[held.joints.back()])) < 1e-4f * length);
+        for (std::size_t i = 0; i + 1 < held.joints.size(); ++i)
+            CHECK(std::fabs(Distance(OriginOf(moved[held.joints[i]]), OriginOf(moved[held.joints[i + 1]])) - 5.0f) <
+                  1e-3f);
+        // At half weight, between the two.
+        held.stage().restWeight = 0.5f;
+        const std::vector<Matrix44f> half = held.frames(true);
+        const f32 full = Distance(OriginOf(moved[held.joints[holds[0]]]), was);
+        const f32 part = Distance(OriginOf(half[held.joints[holds[0]]]), was);
+        CHECK(part > 0.2f * full);
+        CHECK(part < 0.8f * full);
+    }
+}
+
+TEST_CASE("wem a Spline's End rides its chain, or takes its goal's turn with orient", "[wem][anim][stages][ik][spline]") {
+    Held held(6, 2, 20.0f);
+    const std::vector<Matrix44f> own = held.frames(false);
+    const std::vector<u32> holds = IkHeldJoints(held.document.models[0].nodes, held.stage());
+    const u32 end = held.joints.back();
+    const u32 before = held.joints[held.joints.size() - 2];
+    held.hold(held.inner[0], Channel::Translation, OriginOf(own[held.joints[holds[0]]]));
+    // The goal swung about the held joint: the last span turns.
+    const Vector3f pivot = OriginOf(own[held.joints[holds[0]]]);
+    const Vector3f swung = pivot + Rotate(AboutZ(50.0f), OriginOf(own[end]) - pivot);
+    held.hold(held.goal, Channel::Translation, swung);
+    held.stage().restWeight = 1.0f;
+    const std::vector<Matrix44f> rides = held.frames(true);
+    REQUIRE(Distance(OriginOf(rides[end]), swung) < 0.05f);
+    // Riding: the End keeps its turn against the joint before it.
+    const Quaternion ownLocal = FromMatrix(own[end] * Matrix44f::inverse(own[before])).rotation;
+    const Quaternion ridesLocal = FromMatrix(rides[end] * Matrix44f::inverse(rides[before])).rotation;
+    CHECK(Apart(ownLocal, ridesLocal) < 0.05f);
+    CHECK(Apart(FromMatrix(own[end]).rotation, FromMatrix(rides[end]).rotation) > 10.0f);
+    // With orient, the goal's turn is the End's: unturned, the End stands as it rests.
+    held.stage().orient = true;
+    const std::vector<Matrix44f> turned = held.frames(true);
+    CHECK(Apart(FromMatrix(own[end]).rotation, FromMatrix(turned[end]).rotation) < 0.05f);
+}
+
+TEST_CASE("wem an Aim stage at restWeight 0 stands its target on the line of sight, and on turns the head to it",
+          "[wem][anim][stages][ik][aim]") {
+    // Spine, neck and head up +z; the head looks along its own +x.
+    Held aim(3, 1, 0.0f, StageKind::AimIk);
+    NodeTree& tree = aim.document.models[0].nodes;
+    tree.nodes[aim.joints[0]].pivot = Vector3f{0, 0, 20};
+    tree.nodes[aim.joints[1]].pivot = Vector3f{0, 0, 30};
+    tree.nodes[aim.joints[2]].pivot = Vector3f{0, 0, 40};
+    tree.nodes[aim.goal].pivot = Vector3f{30, 0, 40};
+    aim.stage().axis = Vector3f{1, 0, 0};
+    aim.stage().jointStiffness = {0.5f, 0.5f};
+    const u32 head = aim.joints.back();
+    const auto sightOf = [&](const std::vector<Matrix44f>& frames) {
+        return Vector3f{frames[head].data[0][0], frames[head].data[0][1], frames[head].data[0][2]}.normalized();
+    };
+    aim.hold(head, Channel::Rotation, AboutZ(40.0f));
+    aim.hold(aim.goal, Channel::Translation, Vector3f{-10, 25, 3});
+    aim.stage().restWeight = 0.0f;
+    const std::vector<Matrix44f> own = aim.frames(false);
+    const std::vector<Matrix44f> off = aim.frames(true);
+    for (const u32 joint : aim.joints)
+        CHECK(Distance(OriginOf(off[joint]), OriginOf(own[joint])) < 1e-6f);
+    CHECK(Apart(FromMatrix(off[head]).rotation, FromMatrix(own[head]).rotation) < 1e-3f);
+    const Vector3f onSight = OriginOf(own[head]) + sightOf(own) * 30.0f;
+    CHECK(Distance(OriginOf(off[aim.goal]), onSight) < 1e-4f);
+    const IkControls controls = IkControlsFor(tree, own, aim.stage());
+    REQUIRE(controls.goal.has_value());
+    CHECK(Distance(*controls.goal, onSight) < 1e-4f);
+    CHECK(controls.inner.empty());
+    CHECK_FALSE(controls.pole.has_value());
+
+    // On, its target where the follow stood it: nothing turns.
+    aim.hold(aim.goal, Channel::Translation, onSight - Vector3f{30, 0, 40});
+    aim.stage().restWeight = 1.0f;
+    const std::vector<Matrix44f> still = aim.frames(true);
+    for (const u32 joint : aim.joints)
+        CHECK(Apart(FromMatrix(still[joint]).rotation, FromMatrix(own[joint]).rotation) < 1e-2f);
+    // The target moved, inside the limit: the head's line of sight is on it,
+    // and the neck and the spine each turned a part of the way.
+    const Vector3f target{30, 10, 48};
+    aim.hold(aim.goal, Channel::Translation, target - Vector3f{30, 0, 40});
+    const std::vector<Matrix44f> on = aim.frames(true);
+    CHECK(AngleBetween(sightOf(on), target - OriginOf(on[head])) < 0.02f);
+    CHECK(Apart(FromMatrix(on[aim.joints[0]]).rotation, FromMatrix(own[aim.joints[0]]).rotation) > 1.0f);
+    CHECK(Apart(FromMatrix(on[aim.joints[1]]).rotation, FromMatrix(on[aim.joints[0]]).rotation) > 1.0f);
+    // Past the limit: the sight stops at it, though the head has moved.
+    aim.hold(aim.goal, Channel::Translation, Vector3f{20, -15, 48} - Vector3f{30, 0, 40});
+    aim.stage().aimLimit = 30.0f;
+    const std::vector<Matrix44f> held = aim.frames(true);
+    CHECK(std::fabs(AngleBetween(sightOf(held), sightOf(own)) - 30.0f) < 0.02f);
+}
+
+TEST_CASE("wem a stage written as PSTG v5 reads no holds and the default limit, and v6 keeps both",
+          "[wem][anim][stages][ik][spline][aim]") {
+    Held held(8, 3, 20.0f);
+    held.stage().aimLimit = 45.0f;
+    const std::vector<u32> holds = held.stage().holds;
+    REQUIRE(holds.size() == 2u);
+    const std::vector<u8> bytes = Writer().write(held.document);
+    const std::optional<Document> read = Parser().parse(std::span<const u8>(bytes.data(), bytes.size()));
+    REQUIRE(read.has_value());
+    REQUIRE(read->models[0].poseStages.size() == 1u);
+    CHECK(read->models[0].poseStages[0].kind == StageKind::SplineIk);
+    CHECK(read->models[0].poseStages[0].holds == holds);
+    CHECK(read->models[0].poseStages[0].aimLimit == 45.0f);
+    CHECK(read->models[0].poseStages[0].targets == held.stage().targets);
+
+    // A limb stage as v5 wrote it plays as it did.
+    Leg leg(false);
+    leg.hold(leg.goal, Channel::Translation, Vector3f{0, 1, 6});
+    leg.stage().aimLimit = 45.0f;
+    const std::vector<u8> now = Writer().write(leg.document);
+    const std::vector<u8> old = OlderStageChunk(now, 5, kV6Tail, {});
+    std::optional<Document> older = Parser().parse(std::span<const u8>(old.data(), old.size()));
+    REQUIRE(older.has_value());
+    REQUIRE(older->models[0].poseStages.size() == 1u);
+    CHECK(older->models[0].poseStages[0].holds.empty());
+    CHECK(older->models[0].poseStages[0].aimLimit == 80.0f);
+    CHECK(older->models[0].poseStages[0].restWeight == 1.0f);
+    Leg replay(false);
+    replay.document = std::move(*older);
+    for (const f32 at : {0.0f, 0.3f, 0.7f}) {
+        const std::vector<Matrix44f> want = leg.frames(at, true);
+        const std::vector<Matrix44f> have = replay.frames(at, true);
+        for (const u32 joint : {leg.hip, leg.knee, leg.ankle})
+            CHECK(Distance(OriginOf(want[joint]), OriginOf(have[joint])) < 1e-6f);
+    }
+}
+
+TEST_CASE("wem the export's bake writes a Spline's chain, and leaves a clip it is off in alone",
+          "[wem][anim][stages][ik][spline]") {
+    Held held(8, 3, 20.0f);
+    Model& model = held.document.models[0];
+    held.hold(held.joints[1], Channel::Rotation, AboutZ(25.0f));
+    const std::vector<Matrix44f> own = held.frames(false);
+    const std::vector<u32> holds = IkHeldJoints(model.nodes, held.stage());
+    const Vector3f pulled = OriginOf(own[held.joints.back()]) +
+                            (OriginOf(own[held.joints[holds[1]]]) - OriginOf(own[held.joints.back()])) * 0.15f;
+    held.hold(held.goal, Channel::Translation, pulled);
+    for (std::size_t k = 0; k < held.inner.size(); ++k)
+        held.hold(held.inner[k], Channel::Translation, OriginOf(own[held.joints[holds[k]]]));
+    // IK on in the first clip alone.
+    held.stage().restWeight = 0.0f;
+    AnimChannel weight;
+    weight.id = model.animChannels.nextFreeId();
+    weight.target.kind = TrackTarget::Kind::Node;
+    weight.target.node = held.joints.front();
+    weight.target.channel = Channel::StageWeight;
+    weight.target.sub = held.stage().id;
+    weight.valueType = geom::AttrType::F32;
+    model.animChannels.add(weight);
+    Clip second = held.document.clips[0];
+    second.name = "Stand";
+    held.document.clips.push_back(second);
+    SubTrack on;
+    on.channel = weight.id;
+    on.times = {0.0f};
+    Append(on.values, 1.0f);
+    held.document.clips[0].containers[0].subTracks.push_back(on);
+
+    const std::vector<Matrix44f> staged = held.frames(true);
+    REQUIRE(Distance(OriginOf(staged[held.joints.back()]), pulled) < 0.05f);
+    const Document before = held.document;
+    Diagnostics report;
+    BakeStages(held.document, ProfileId::Wc3Reforged, nullptr, report);
+    REQUIRE(held.document.models[0].poseStages.empty());
+    const std::vector<Matrix44f> baked = held.frames(false);
+    for (const u32 joint : held.joints)
+        CHECK(Distance(OriginOf(baked[joint]), OriginOf(staged[joint])) < 0.02f);
+    const auto sorted = [](std::vector<SubTrack> tracks) {
+        std::sort(tracks.begin(), tracks.end(), [](const SubTrack& a, const SubTrack& b) { return a.channel < b.channel; });
+        return tracks;
+    };
+    const std::vector<SubTrack> was = sorted(before.clips[1].containers[0].subTracks);
+    const std::vector<SubTrack> now = sorted(held.document.clips[1].containers[0].subTracks);
+    REQUIRE(was.size() == now.size());
+    for (std::size_t k = 0; k < was.size(); ++k) {
+        CHECK(was[k].channel == now[k].channel);
+        CHECK(was[k].times == now[k].times);
+        CHECK(was[k].values == now[k].values);
     }
 }

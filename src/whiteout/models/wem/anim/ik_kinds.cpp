@@ -20,6 +20,8 @@ namespace {
 constexpr IkTraits kTraits[] = {
     {StageKind::LimbIk, 3, kIkChainJointsMax, true, true, true},
     {StageKind::ChainIk, 2, 255, false, false, false},
+    {StageKind::SplineIk, 4, kSplineJointsMax, false, true, false, 1, 7, true, true},
+    {StageKind::AimIk, 1, 6, false, false, false, 0, 0, false, true},
 };
 
 Vector3f Origin(const Matrix44f& m) {
@@ -211,6 +213,106 @@ IkTurns SolveBendStage(const NodeTree& tree, std::span<const Matrix44f> frames, 
     return out;
 }
 
+/// A Spline stage (EDIT_MODE_IK_SOLVERS_DESIGN.md §4.3): the chain as the pose
+/// has it, its controls, and the way a span with no shape of its own bends.
+IkTurns SolveSplineStage(const NodeTree& tree, std::span<const Matrix44f> frames, const PoseStage& stage,
+                         const IkAsk& ask) {
+    IkTurns out;
+    const std::size_t n = stage.driven.size();
+    const u32 top = stage.driven.front();
+    SplineSetup setup;
+    setup.held = IkHeldJoints(tree, stage);
+    if (setup.held.size() != ask.inner.size())
+        return out;
+    setup.controls = ask.inner;
+    for (std::size_t j = 0; j < n && j < stage.jointStiffness.size(); ++j)
+        setup.stiffness.push_back(std::clamp(stage.jointStiffness[j], 0.0f, 1.0f));
+    std::vector<Vector3f> points;
+    for (const u32 joint : stage.driven)
+        points.push_back(Origin(frames[joint]));
+
+    // The lean: the plane the chain bends in at rest, carried by the top
+    // joint's turn since; else the joints' hinges; else an axis of the top
+    // joint's own, the squarest to its bone at rest, which turns with it.
+    const std::vector<Matrix44f> rest = RestFrames(tree);
+    std::vector<Vector3f> resting;
+    for (const u32 joint : stage.driven)
+        resting.push_back(Origin(rest[joint]));
+    const Vector3f restNormal = BendNormal(resting);
+    if (WholeBend(resting) > 1e-3f && restNormal.length() > 1e-12f) {
+        const Quaternion turned = Rotation(frames[top]) * Rotation(rest[top]).inverse();
+        setup.lean = turned.normalized().rotate_vector(restNormal.normalized());
+    } else {
+        Vector3f hinges{0, 0, 0};
+        for (std::size_t i = 1; i + 1 < n; ++i)
+            hinges = hinges + JointHingeAxis(tree, frames, stage.driven[i]);
+        if (hinges.length() > 1e-6f)
+            setup.lean = hinges.normalized();
+    }
+    const Vector3f bone = resting[1] - resting[0];
+    int rows[3] = {0, 1, 2};
+    if (bone.length() > 1e-9f) {
+        const auto along = [&](int r) {
+            const Vector3f row = Row(rest[top], r);
+            return row.length() > 1e-9f ? std::fabs(row.normalized().dot(bone.normalized())) : 2.0f;
+        };
+        std::stable_sort(std::begin(rows), std::end(rows), [&](int a, int b) { return along(a) < along(b) - 1e-4f; });
+    }
+    const auto axisOf = [&](int r) {
+        const Vector3f row = Row(frames[top], r);
+        return row.length() > 1e-9f ? row.normalized() : Vector3f{0, 0, 0};
+    };
+    if (setup.lean.length() < 0.5f) {
+        setup.lean = axisOf(rows[0]);
+        setup.leanElse = axisOf(rows[1]);
+    } else {
+        setup.leanElse = axisOf(rows[0]);
+    }
+
+    const ChainSolve solve =
+        SolveSpline(points, setup, FromMatrix(frames[stage.driven.back()]).rotation.normalized(), ask.goal);
+    if (!solve.ok)
+        return out;
+    out.deltas = solve.deltas;
+    out.deltas.resize(n - 1, Quaternion{0, 0, 0, 1});
+    out.deltas.push_back(solve.endDelta);
+    out.ok = true;
+    out.reached = solve.reached;
+    return out;
+}
+
+/// @p stage's line of sight as @p frame has its End: `axis`, a unit world
+/// direction.
+Vector3f SightOf(const PoseStage& stage, const Matrix44f& frame) {
+    const Vector3f sight = Row(frame, 0) * stage.axis.x + Row(frame, 1) * stage.axis.y + Row(frame, 2) * stage.axis.z;
+    return sight.length() > 1e-9f ? sight.normalized() : Vector3f{0, 0, 0};
+}
+
+/// An Aim stage (§6.2).
+IkTurns SolveAimStage(std::span<const Matrix44f> frames, const PoseStage& stage, const IkAsk& ask) {
+    IkTurns out;
+    const std::size_t n = stage.driven.size();
+    AimSetup setup;
+    setup.sight = SightOf(stage, frames[stage.driven.back()]);
+    if (setup.sight.length() < 0.5f)
+        return out;
+    setup.limit = std::clamp(stage.aimLimit, 0.0f, 180.0f) * kDegToRad;
+    for (std::size_t j = 0; j + 1 < n && j < stage.jointStiffness.size(); ++j)
+        setup.stiffness.push_back(std::clamp(stage.jointStiffness[j], 0.0f, 1.0f));
+    std::vector<Vector3f> points;
+    for (const u32 joint : stage.driven)
+        points.push_back(Origin(frames[joint]));
+    const ChainSolve solve = SolveAim(points, setup, ask.goal.position);
+    if (!solve.ok)
+        return out;
+    out.deltas = solve.deltas;
+    out.deltas.resize(n - 1, Quaternion{0, 0, 0, 1});
+    out.deltas.push_back(solve.endDelta);
+    out.ok = true;
+    out.reached = solve.reached;
+    return out;
+}
+
 } // namespace
 
 const IkTraits* IkTraitsOf(StageKind kind) {
@@ -225,6 +327,13 @@ bool IkReady(const NodeTree& tree, const PoseStage& stage) {
     if (traits == nullptr || stage.driven.size() < traits->minJoints || stage.driven.size() > traits->maxJoints ||
         stage.targets.empty() || !Valid(tree, stage.targets.front()))
         return false;
+    if (traits->minInner > 0) {
+        // Each inner control a node, and a joint between the top and the End for each.
+        const std::size_t inner = stage.targets.size() - 1;
+        if (inner < traits->minInner || inner > traits->maxInner || inner + 2 > stage.driven.size() ||
+            !std::all_of(stage.targets.begin(), stage.targets.end(), [&](u32 node) { return Valid(tree, node); }))
+            return false;
+    }
     return std::all_of(stage.driven.begin(), stage.driven.end(), [&](u32 node) { return Valid(tree, node); });
 }
 
@@ -239,6 +348,64 @@ u32 IkPoleOf(const NodeTree& tree, const PoseStage& stage) {
     return traits != nullptr && traits->pole && stage.targets.size() > 1 && Valid(tree, stage.targets[1])
                ? stage.targets[1]
                : kInvalidNode;
+}
+
+std::vector<u32> IkInnerOf(const NodeTree& tree, const PoseStage& stage) {
+    const IkTraits* traits = IkTraitsOf(stage.kind);
+    if (traits == nullptr || traits->maxInner == 0 || !IkReady(tree, stage))
+        return {};
+    return std::vector<u32>(stage.targets.begin() + 1, stage.targets.end());
+}
+
+std::vector<u32> SpreadHolds(const NodeTree& tree, std::span<const u32> driven, u32 inner) {
+    std::vector<u32> out;
+    if (driven.size() < 3)
+        return out;
+    const std::size_t bones = driven.size() - 1;
+    inner = std::min<u32>(inner, static_cast<u32>(bones - 1));
+    const std::vector<Matrix44f> rest = RestFrames(tree);
+    std::vector<f32> along(driven.size(), 0.0f);
+    for (std::size_t i = 0; i + 1 < driven.size(); ++i) {
+        const bool known = driven[i] < rest.size() && driven[i + 1] < rest.size();
+        along[i + 1] = along[i] + (known ? (Origin(rest[driven[i + 1]]) - Origin(rest[driven[i]])).length() : 0.0f);
+    }
+    const u32 controls = inner + 1;
+    for (u32 k = 1; k <= inner; ++k) {
+        const f32 at = along.back() * static_cast<f32>(k) / static_cast<f32>(controls);
+        std::size_t joint = 1;
+        for (std::size_t j = 2; j < bones; ++j)
+            if (std::fabs(along[j] - at) < std::fabs(along[joint] - at))
+                joint = j;
+        joint = std::max<std::size_t>(joint, out.empty() ? 1 : out.back() + 1);
+        joint = std::min<std::size_t>(joint, bones - (controls - k));
+        out.push_back(static_cast<u32>(joint));
+    }
+    return out;
+}
+
+std::vector<u32> IkHeldJoints(const NodeTree& tree, const PoseStage& stage) {
+    const std::size_t inner = IkInnerOf(tree, stage).size();
+    if (inner == 0)
+        return {};
+    bool rising = stage.holds.size() == inner;
+    for (std::size_t k = 0; rising && k < inner; ++k)
+        rising = stage.holds[k] >= 1 && stage.holds[k] + 1 < stage.driven.size() &&
+                 (k == 0 || stage.holds[k] > stage.holds[k - 1]);
+    return rising ? stage.holds : SpreadHolds(tree, stage.driven, static_cast<u32>(inner));
+}
+
+std::vector<u32> IkControlNodes(const NodeTree& tree, const PoseStage& stage) {
+    std::vector<u32> out;
+    const u32 goal = IkGoalOf(tree, stage);
+    if (goal == kInvalidNode)
+        return out;
+    out.push_back(goal);
+    if (const u32 pole = IkPoleOf(tree, stage); pole != kInvalidNode)
+        out.push_back(pole);
+    for (const u32 inner : IkInnerOf(tree, stage))
+        if (std::find(out.begin(), out.end(), inner) == out.end())
+            out.push_back(inner);
+    return out;
 }
 
 Limb IkLimbOf(const NodeTree& tree, const PoseStage& stage) {
@@ -288,8 +455,24 @@ IkControls IkControlsFor(const NodeTree& tree, std::span<const Matrix44f> frames
     const u32 top = stage.driven.front();
     const u32 end = stage.driven.back();
     out.goal = Origin(frames[end]);
+    if (!traits.reaches) {
+        // Looked at: on the End's line of sight, as far out as it rests, so
+        // turning the stage on turns nothing.
+        const std::vector<Matrix44f> rest = RestFrames(tree);
+        f32 away = (Origin(rest[stage.targets.front()]) - Origin(rest[end])).length();
+        if (away < 1e-6f && tree.nodes[end].parent < tree.size())
+            away = (Origin(rest[end]) - Origin(rest[tree.nodes[end].parent])).length();
+        const Vector3f sight = SightOf(stage, frames[end]);
+        if (sight.length() < 0.5f)
+            out.goal.reset();
+        else
+            out.goal = Origin(frames[end]) + sight * (away > 1e-6f ? away : 1.0f);
+        return out;
+    }
     if (traits.endTurn && stage.orient)
         out.goalTurn = GoalRotationFromEnd(tree, stage.targets.front(), end, Rotation(frames[end]));
+    for (const u32 held : IkHeldJoints(tree, stage))
+        out.inner.push_back(Origin(frames[stage.driven[held]]));
     if (!traits.pole)
         return out;
 
@@ -351,21 +534,50 @@ IkGoal IkGoalAt(const NodeTree& tree, std::span<const Matrix44f> frames, const P
     const u32 target = stage.targets.front();
     const u32 end = stage.driven.back();
     goal.position = Origin(frames[target]);
-    if (stage.kind == StageKind::LimbIk) {
+    if (IkTraitsOf(stage.kind)->endTurn) {
         goal.orientation = stage.orient ? EndRotationFromGoal(tree, target, end, Rotation(frames[target]))
                                         : FromMatrix(frames[end]).rotation.normalized();
+        // A Spline's End rides its chain where no goal turns it: a tail's tip
+        // bends with the tail.
+        if (stage.kind == StageKind::SplineIk && !stage.orient)
+            goal.holdOrientation = false;
     } else {
         goal.orientation = Rotation(frames[end]);
     }
     return goal;
 }
 
+IkAsk IkAskAt(const NodeTree& tree, std::span<const Matrix44f> frames, const PoseStage& stage) {
+    IkAsk ask;
+    ask.goal = IkGoalAt(tree, frames, stage);
+    if (!IkReady(tree, stage) || frames.size() < tree.size())
+        return ask;
+    if (const u32 pole = IkPoleOf(tree, stage); pole != kInvalidNode)
+        ask.pole = Origin(frames[pole]);
+    for (const u32 inner : IkInnerOf(tree, stage))
+        ask.inner.push_back(Origin(frames[inner]));
+    return ask;
+}
+
 IkTurns SolveIk(const NodeTree& tree, std::span<const Matrix44f> frames, const PoseStage& stage,
                 const IkGoal& goal, const std::optional<Vector3f>& pole) {
+    IkAsk ask;
+    ask.goal = goal;
+    ask.pole = pole;
+    return SolveIk(tree, frames, stage, ask);
+}
+
+IkTurns SolveIk(const NodeTree& tree, std::span<const Matrix44f> frames, const PoseStage& stage, const IkAsk& ask) {
     IkTurns out;
     if (!IkReady(tree, stage) || frames.size() < tree.size())
         return out;
+    const IkGoal& goal = ask.goal;
+    const std::optional<Vector3f>& pole = ask.pole;
     switch (stage.kind) {
+    case StageKind::SplineIk:
+        return SolveSplineStage(tree, frames, stage, ask);
+    case StageKind::AimIk:
+        return SolveAimStage(frames, stage, ask);
     case StageKind::LimbIk: {
         if (stage.driven.size() > 3)
             return SolveBendStage(tree, frames, stage, goal, pole);

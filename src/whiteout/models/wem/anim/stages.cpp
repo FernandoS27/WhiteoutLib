@@ -540,6 +540,10 @@ const char* ToString(StageKind kind) {
         return "sc2LegIk";
     case StageKind::Sc2Turret:
         return "sc2Turret";
+    case StageKind::SplineIk:
+        return "splineIk";
+    case StageKind::AimIk:
+        return "aimIk";
     case StageKind::Count:
         break;
     }
@@ -782,24 +786,24 @@ void StageRunner::constrainOne(const Animator& animator, const Mix& mix, Pose& p
         return;
     }
     case StageKind::LimbIk:
-    case StageKind::ChainIk: {
+    case StageKind::ChainIk:
+    case StageKind::SplineIk:
+    case StageKind::AimIk: {
         if (!targeted || !IkReady(tree, stage)) {
             return;
         }
-        const IkGoal goal = IkGoalAt(tree, pose.frame, stage);
-        const u32 poleNode = IkPoleOf(tree, stage);
-        const std::optional<Vector3f> pole =
-            poleNode != kInvalidNode ? std::optional<Vector3f>(Origin(pose.frame[poleNode])) : std::nullopt;
-        const IkTurns solve = SolveIk(tree, pose.frame, stage, goal, pole);
+        const IkAsk ask = IkAskAt(tree, pose.frame, stage);
+        const IkGoal& goal = ask.goal;
+        const IkTurns solve = SolveIk(tree, pose.frame, stage, ask);
         if (!solve.ok) {
             return;
         }
-        // Each turn about where the turns before it left the joint: a limb's
-        // through its local rotation alone, a chain's placed whole.
+        // Each turn about where the turns before it left the joint: through
+        // its local rotation alone, but a Chain's, placed whole.
         for (std::size_t j = 0; j < solve.deltas.size() && j < stage.driven.size(); ++j) {
             const u32 joint = stage.driven[j];
             const Matrix44f turn = TurnAbout(solve.deltas[j], Origin(pose.frame[joint]));
-            if (stage.kind == StageKind::LimbIk) {
+            if (stage.kind != StageKind::ChainIk) {
                 Turn(animator, tree, pose, joint, turn, weight);
             } else {
                 Place(animator, tree, pose, joint, pose.frame[joint] * turn, weight);
@@ -831,7 +835,7 @@ void StageRunner::constrainOne(const Animator& animator, const Mix& mix, Pose& p
 }
 
 void StageRunner::followIk(const Animator& animator, Pose& pose, const PoseStage& stage) const {
-    // Where IK is off, an authoring goal and pole stand on the limb
+    // Where IK is off, the authoring controls stand on the chain
     // (EDIT_MODE_LIMB_IK_DESIGN.md §4.1), so every view shows them where
     // turning IK on would leave them. A goal that is a prop or a bone of
     // the figure is never moved.
@@ -861,6 +865,19 @@ void StageRunner::followIk(const Animator& animator, Pose& pose, const PoseStage
         frame.data[3][2] = at.pole->z;
         if (!SameFrame(pose.frame[pole], frame)) {
             Place(animator, tree, pose, pole, frame, 1.0f);
+        }
+    }
+    const std::vector<u32> inner = IkInnerOf(tree, stage);
+    for (std::size_t k = 0; k < inner.size() && k < at.inner.size(); ++k) {
+        if (RoleOf(tree, inner[k]) != RigRole::Goal) {
+            continue;
+        }
+        Matrix44f frame = pose.frame[inner[k]];
+        frame.data[3][0] = at.inner[k].x;
+        frame.data[3][1] = at.inner[k].y;
+        frame.data[3][2] = at.inner[k].z;
+        if (!SameFrame(pose.frame[inner[k]], frame)) {
+            Place(animator, tree, pose, inner[k], frame, 1.0f);
         }
     }
 }
@@ -1383,6 +1400,8 @@ std::vector<Channel> WrittenBy(StageKind kind) {
     case StageKind::LookAt:
     case StageKind::LimbIk:
     case StageKind::ChainIk:
+    case StageKind::SplineIk:
+    case StageKind::AimIk:
         return {Channel::Rotation};
     case StageKind::Position:
     case StageKind::Spring:

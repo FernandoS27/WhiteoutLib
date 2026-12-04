@@ -172,6 +172,96 @@ struct BendSetup {
 ChainSolve SolveBend(std::span<const Vector3f> press, const BendSetup& setup, const Quaternion& endWorld,
                      const IkGoal& goal);
 
+/// How a chain held by several controls bends (EDIT_MODE_IK_SOLVERS_DESIGN.md
+/// §4.3). The tip's control is the solve's goal; these are the others.
+struct SplineSetup {
+    /// The point of the press each inner control holds, rising, none of them
+    /// the top or the tip; and where each control stands.
+    std::vector<u32> held;
+    std::vector<Vector3f> controls;
+    /// Per point of the press, 0 bends freely, 1 keeps the turn the press has
+    /// there. Missing entries are 0.
+    std::vector<f32> stiffness;
+    /// The world axis a span with no shape of its own bends about, and one to
+    /// take where a span lies along it.
+    Vector3f lean{0, 0, 0};
+    Vector3f leanElse{0, 0, 0};
+};
+
+/// Under a whole bend of @ref kSplineShapeBend a span has little shape to
+/// scale: pushed shorter, it takes an even bend about the setup's lean as
+/// well, all of it under @ref kSplineNoShapeBend. Radians.
+constexpr f32 kSplineShapeBend = 5.0f * 3.14159265358979323846f / 180.0f;
+constexpr f32 kSplineNoShapeBend = 1.0f * 3.14159265358979323846f / 180.0f;
+
+/// A turn the bend factor never takes a joint past. Radians.
+constexpr f32 kSplineTurnMost = 175.0f * 3.14159265358979323846f / 180.0f;
+
+/// A span all but straight answers a control a hair inside its length with a
+/// bend the size of the hair's square root: a control keyed on its joint and
+/// moving on a chord between two keys would buckle it. So a straight span
+/// eases a shortening in from nothing over this share of its length, and
+/// meets its control exactly past it; the share falls as the span's own bend
+/// grows, to none from @ref kSplineSlackBend (radians) on.
+constexpr f32 kSplineSlack = 0.01f;
+constexpr f32 kSplineSlackBend = 30.0f * 3.14159265358979323846f / 180.0f;
+
+/**
+ * @brief A chain held at several of its points (§4.3): each held point stands
+ *        on its control, and the points between bend in proportion.
+ *
+ * The press is moved by the controls' offsets from the points they hold,
+ * joined along the chain's length by a Catmull-Rom spline: the reference
+ * shape, whose bones are not yet the right length. Then span by span from the
+ * top, a span being the points from one held point to the next: one factor
+ * @em s scales every inner turn of the reference span, a stiff joint keeping
+ * the press's turn, `press · stiffness + reference · s · (1 − stiffness)`,
+ * and is the one nearest 1 at which
+ * the span's end is as far from its start as its control; the span is turned
+ * about its start by the shortest arc that puts its end on the control, and
+ * the next starts where this one ends. A control past its span's length
+ * leaves it straight toward the control; one a hair inside a straight span's
+ * moves nothing (@ref kSplineSlack). With every control on its point the
+ * press comes back as it is. Each joint then takes one shortest-arc turn, as
+ * @ref SolveChain's does. Lengths never change. Not ok with fewer than two
+ * points, no length, or held points that do not rise.
+ */
+ChainSolve SolveSpline(std::span<const Vector3f> press, const SplineSetup& setup, const Quaternion& endWorld,
+                       const IkGoal& goal);
+
+/// How a chain turns its End's line of sight to a target (§6.2).
+struct AimSetup {
+    /// The End's line of sight at the press, a world direction.
+    Vector3f sight{1, 0, 0};
+    /// How far the sight may turn from the press's, radians.
+    f32 limit = 80.0f * 3.14159265358979323846f / 180.0f;
+    /// Per joint above the End, top first: 0 takes an even share of the turn
+    /// left, 1 none. Missing entries are 0.
+    std::vector<f32> stiffness;
+};
+
+/// The share of an aim's limit over which the sight slows into the stop, and
+/// how far before dead behind the turn starts falling back to nothing, radians.
+constexpr f32 kAimEase = 0.1f;
+constexpr f32 kAimBehind = 45.0f * 3.14159265358979323846f / 180.0f;
+
+/**
+ * @brief The End's line of sight turned to @p target, the turn spread up the
+ *        chain (§6.2).
+ *
+ * The angle from the press's sight to the target is held to the setup's
+ * limit, eased over its last tenth; over the last 45° before dead behind it
+ * falls back to nothing, so a target passing behind takes the sight across
+ * the front and never flips it. Top down, each joint above the End turns by
+ * its share of the arc from the sight to where it is wanted, read again from
+ * where each turn leaves the End; the End takes what is left, so the sight
+ * ends on the target, or at the limit to the degree. Every turn is a shortest
+ * arc, so no joint gains roll.
+ * @p press is the chain's pivots, the End last; one point is the End alone.
+ * `reached` says the limit did not hold the sight short of the target.
+ */
+ChainSolve SolveAim(std::span<const Vector3f> press, const AimSetup& setup, const Vector3f& target);
+
 /// @p v turned by @p q, as the rest of the solve turns things.
 Vector3f Rotate(const Quaternion& q, const Vector3f& v);
 
