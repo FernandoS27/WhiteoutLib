@@ -113,6 +113,14 @@ Args:
         .def("list", &whiteout::fixture::Store::list, R"doc(Every entry, as records.)doc")
         .def("count", &whiteout::fixture::Store::count, py::arg("mask") = whiteout::fixture::Flags::None, py::arg("deep") = bool{}, R"doc(Counts entries, with defaulted parameters.)doc")
         .def("name", &whiteout::fixture::Store::name, R"doc(Its name.)doc")
+        .def("find_first",
+            [](whiteout::fixture::Store& self, py::array_t<whiteout::u32, py::array::c_style | py::array::forcecast> __py_arr_0, const std::string& name) {
+                auto __buf_0 = __py_arr_0.request();
+                std::span<const whiteout::u32> ids(
+                    static_cast<const whiteout::u32*>(__buf_0.ptr),
+                    static_cast<std::size_t>(__buf_0.size));
+                return self.findFirst(ids, name);
+            }, py::arg("ids"), py::arg("name"), R"doc(Finds the first of several ids: a u32 span, an optional return.)doc")
         .def("set_weights",
             [](whiteout::fixture::Store& self, whiteout::u32 slot, py::array_t<whiteout::f32, py::array::c_style | py::array::forcecast> __py_arr_1) {
                 auto __buf_1 = __py_arr_1.request();

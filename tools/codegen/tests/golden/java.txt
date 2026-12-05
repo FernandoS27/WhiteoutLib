@@ -1027,6 +1027,26 @@ public final class Store implements AutoCloseable {
     }
 
     /**
+     * Finds the first of several ids: a u32 span, an optional return.
+     *
+     * @param ids int[] input.
+     * @param name String input.
+     * @return a fresh Integer owning a native allocation.
+     */
+    public Integer findFirst(int[] ids, String name) {
+        try (Arena arena = Arena.ofConfined()) {
+            MemorySegment ids_seg = arena.allocate(ids.length * 4L);
+            MemorySegment.copy(ids, 0, ids_seg, ValueLayout.JAVA_INT, 0, ids.length);
+            MemorySegment name_seg = name == null
+                ? MemorySegment.NULL
+                : arena.allocateFrom(name, StandardCharsets.UTF_8);
+            MemorySegment __out_value = arena.allocate(ValueLayout.JAVA_INT);
+            if (((int) NativeCommon.invokeNative(Native.whiteout_fixture_FxStore_findFirst, live(), ids_seg, (long) ids.length, name_seg, __out_value)) == 0) return null;
+            return __out_value.get(ValueLayout.JAVA_INT, 0L);
+        }
+    }
+
+    /**
      * Sets weights from a float span.
      *
      * @param slot int input.
@@ -1132,6 +1152,8 @@ public final class Native {
         "whiteout_fixture_FxStore_count", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS, ValueLayout.JAVA_INT, ValueLayout.JAVA_INT));
     public static final MethodHandle whiteout_fixture_FxStore_name = find(
         "whiteout_fixture_FxStore_name", FunctionDescriptor.of(CSTRING_LAYOUT, ValueLayout.ADDRESS));
+    public static final MethodHandle whiteout_fixture_FxStore_findFirst = find(
+        "whiteout_fixture_FxStore_findFirst", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG, ValueLayout.ADDRESS, ValueLayout.ADDRESS));
     public static final MethodHandle whiteout_fixture_FxStore_setWeights = find(
         "whiteout_fixture_FxStore_setWeights", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.JAVA_INT, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
     public static final MethodHandle whiteout_fixture_FxStore_attach = find(

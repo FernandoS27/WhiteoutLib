@@ -194,6 +194,7 @@ public sealed class Storage : WhiteoutHandle
             for (nuint __i = 0; __i < (nuint)__n; __i++)
                 __list.Add(new MndxRecord(
                     NativeMethods.whiteout_casc_CascStorage_mndxRecords_cKey_at(__snap, __i).ToManagedArray(),
+                    NativeMethods.whiteout_casc_CascStorage_mndxRecords_eKey_at(__snap, __i).ToManagedArray(),
                     NativeMethods.whiteout_casc_CascStorage_mndxRecords_path_at(__snap, __i).ToManagedString(),
                     NativeMethods.whiteout_casc_CascStorage_mndxRecords_packageIndex_at(__snap, __i),
                     NativeMethods.whiteout_casc_CascStorage_mndxRecords_nameOffset_at(__snap, __i),
@@ -248,6 +249,15 @@ public sealed class Storage : WhiteoutHandle
     public uint? MndxFindInPackage(uint packageIndex, string file)
     {
         return NativeMethods.whiteout_casc_CascStorage_mndxFindInPackage(DangerousGet(), packageIndex, file, out var __v) != 0 ? __v : null;
+    }
+
+
+    /// <summary>
+    /// </summary>
+    /// <returns>Index into mndxRecords() of <c>file</c> in the first package of <c>packages</c> that holds it (list order wins, no fallback).</returns>
+    public uint? MndxFindByPackageList(ReadOnlySpan<uint> packages, string file)
+    {
+        return NativeMethods.whiteout_casc_CascStorage_mndxFindByPackageList(DangerousGet(), packages, (nuint)packages.Length, file, out var __v) != 0 ? __v : null;
     }
 
 

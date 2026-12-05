@@ -24,6 +24,7 @@
 #include <whiteout/storages/casc/types.h>
 #include <whiteout/storages/casc/storage.h>
 #include <whiteout/storages/casc/storage_writable.h>
+#include <whiteout/storages/casc/mndx_catalog.h>
 #include <whiteout/interfaces.h>
 
 PYBIND11_MAKE_OPAQUE(std::vector<std::string>);
@@ -102,6 +103,17 @@ void bind_casc(py::module_& m) {
                     throw std::runtime_error("setter expected exactly "
                         + std::to_string(self.cKey.size()) + " elements");
                 for (std::size_t i = 0; i < v.size(); ++i) self.cKey[i] = v[i];
+            })
+        .def("get_e_key",
+            [](const whiteout::storages::casc::MndxRecord& self) {
+                return std::vector<whiteout::u8>(self.eKey.begin(), self.eKey.end());
+            })
+        .def("set_e_key",
+            [](whiteout::storages::casc::MndxRecord& self, const std::vector<whiteout::u8>& v) {
+                if (v.size() != self.eKey.size())
+                    throw std::runtime_error("setter expected exactly "
+                        + std::to_string(self.eKey.size()) + " elements");
+                for (std::size_t i = 0; i < v.size(); ++i) self.eKey[i] = v[i];
             })
     ;
 
@@ -319,6 +331,57 @@ Returns:
         py::make_tuple("write_file", "false", "", "write", true),
         py::make_tuple("delete_file", "", "", "", true),
         py::make_tuple("save", "false", "", "write", true));
+
+    py::class_<whiteout::storages::casc::MndxCatalog>(m, "MndxCatalog", R"doc(Offline MNDX root reader.)doc")
+        .def_static("open",
+            [](py::bytes __py_bytes_0, py::bytes __py_bytes_1) {
+                std::string __s_0 = __py_bytes_0;
+                std::span<const whiteout::u8> root(reinterpret_cast<const whiteout::u8*>(__s_0.data()), __s_0.size());
+                std::string __s_1 = __py_bytes_1;
+                std::span<const whiteout::u8> encodingBlte(reinterpret_cast<const whiteout::u8*>(__s_1.data()), __s_1.size());
+                return whiteout::storages::casc::MndxCatalog::open(root, encodingBlte);
+            }, py::arg("root"), py::arg("encoding_blte"), R"doc(Parse an MNDX root.
+
+Args:
+    root: The decoded (BLTE-decoded) MNDX root bytes.
+    encodingBlte: The BLTE-encoded ENCODING table, or empty to skip EKey resolution (every MndxRecord::eKey is then zero).
+
+Returns:
+    The catalog, or None if the root or the encoding table is malformed.)doc")
+        .def("has_encoding", &whiteout::storages::casc::MndxCatalog::hasEncoding, R"doc(
+Returns:
+    True if an encoding table was supplied, so records carry EKeys.)doc")
+        .def("info", &whiteout::storages::casc::MndxCatalog::info, R"doc(
+Returns:
+    Header words and counts.)doc")
+        .def("packages", &whiteout::storages::casc::MndxCatalog::packages, R"doc(
+Returns:
+    MAR0 package paths; MndxRecord::packageIndex indexes into this list.)doc")
+        .def("records", &whiteout::storages::casc::MndxCatalog::records, R"doc(
+Returns:
+    Every record: one per (file, package) pair.)doc")
+        .def("original_names", &whiteout::storages::casc::MndxCatalog::originalNames, R"doc(
+Returns:
+    Original-case full name of every record, index-aligned with records(); nested packages that hold the same file share one name, so there are fewer distinct names than records.)doc")
+        .def("find_package", &whiteout::storages::casc::MndxCatalog::findPackage, py::arg("package_path"), R"doc(
+Returns:
+    Package index of a package path (case-insensitive, '\\' == '/'), if known.)doc")
+        .def("find_in_package", &whiteout::storages::casc::MndxCatalog::findInPackage, py::arg("package_index"), py::arg("file"), R"doc(
+Returns:
+    Index into records() of ``file`` inside exactly ``packageIndex`` (no fallback to other or enclosing packages).)doc")
+        .def("find_by_package_list",
+            [](whiteout::storages::casc::MndxCatalog& self, py::array_t<whiteout::u32, py::array::c_style | py::array::forcecast> __py_arr_0, const std::string& file) {
+                auto __buf_0 = __py_arr_0.request();
+                std::span<const whiteout::u32> packages(
+                    static_cast<const whiteout::u32*>(__buf_0.ptr),
+                    static_cast<std::size_t>(__buf_0.size));
+                return self.findByPackageList(packages, file);
+            }, py::arg("packages"), py::arg("file"), R"doc(
+Returns:
+    Index into records() of ``file`` in the first package of ``packages`` that holds it (list order wins, no fallback).)doc")
+    ;
+    m.attr("MndxCatalog").attr("__whiteout__") = py::make_tuple(
+        py::make_tuple("find_package", "", "", "", true));
 
     py::bind_vector<std::vector<whiteout::storages::casc::FindEntry>>(m, "VectorCascFindEntry");
     py::bind_vector<std::vector<whiteout::storages::casc::MndxRecord>>(m, "VectorCascMndxRecord");

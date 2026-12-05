@@ -14,6 +14,7 @@
 #include <whiteout/storages/casc/types.h>
 #include <whiteout/storages/casc/storage.h>
 #include <whiteout/storages/casc/storage_writable.h>
+#include <whiteout/storages/casc/mndx_catalog.h>
 
 namespace { using namespace whiteout; }
 
@@ -314,6 +315,13 @@ whiteout_Bytes whiteout_casc_CascStorage_mndxRecords_cKey_at(void* snapshot, siz
     return wrapBytes(std::vector<whiteout::u8>(__a.begin(), __a.end()));
 }
 
+whiteout_Bytes whiteout_casc_CascStorage_mndxRecords_eKey_at(void* snapshot, size_t index) {
+    auto* __v = reinterpret_cast<std::vector<whiteout::storages::casc::MndxRecord>*>(snapshot);
+    if (!__v || index >= __v->size()) return emptyBytes();
+    const auto& __a = (*__v)[index].eKey;
+    return wrapBytes(std::vector<whiteout::u8>(__a.begin(), __a.end()));
+}
+
 whiteout_CString whiteout_casc_CascStorage_mndxRecords_path_at(void* snapshot, size_t index) {
     auto* __v = reinterpret_cast<std::vector<whiteout::storages::casc::MndxRecord>*>(snapshot);
     if (!__v || index >= __v->size()) return emptyCString();
@@ -599,6 +607,147 @@ int32_t whiteout_casc_CascStorageWritable_save(whiteout_CascStorageWritable* sel
 
 int32_t whiteout_casc_CascStorageWritable_save_path(whiteout_CascStorageWritable* self, const char* path) {
     return reinterpret_cast<whiteout::storages::casc::StorageWritable*>(self)->save(std::string(path ? path : ""));
+}
+
+} // extern "C"
+
+// ── MndxCatalog ─────────────────────────────────────────────────
+
+extern "C" {
+
+void whiteout_casc_MndxCatalog_delete(whiteout_MndxCatalog* self) {
+    delete reinterpret_cast<whiteout::storages::casc::MndxCatalog*>(self);
+}
+
+struct whiteout_MndxCatalog* whiteout_casc_MndxCatalog_open(const uint8_t* root, size_t root_size, const uint8_t* encodingBlte, size_t encodingBlte_size) {
+    auto __r = whiteout::storages::casc::MndxCatalog::open(std::span<const whiteout::u8>(root, root_size), std::span<const whiteout::u8>(encodingBlte, encodingBlte_size));
+    if (!__r) return nullptr;
+    return reinterpret_cast<struct whiteout_MndxCatalog*>(
+        new whiteout::storages::casc::MndxCatalog(std::move(*__r)));
+}
+
+int32_t whiteout_casc_MndxCatalog_hasEncoding(const whiteout_MndxCatalog* self) {
+    return reinterpret_cast<const whiteout::storages::casc::MndxCatalog*>(self)->hasEncoding();
+}
+
+struct whiteout_CascMndxInfo* whiteout_casc_MndxCatalog_info(const whiteout_MndxCatalog* self) {
+    return reinterpret_cast<struct whiteout_CascMndxInfo*>(
+        new whiteout::storages::casc::MndxInfo(reinterpret_cast<const whiteout::storages::casc::MndxCatalog*>(self)->info()));
+}
+
+size_t whiteout_casc_MndxCatalog_packages_count(const whiteout_MndxCatalog* self) {
+    return reinterpret_cast<const whiteout::storages::casc::MndxCatalog*>(self)->packages().size();
+}
+
+whiteout_CString whiteout_casc_MndxCatalog_packages_at(const whiteout_MndxCatalog* self, size_t index) {
+    const auto& __v = reinterpret_cast<const whiteout::storages::casc::MndxCatalog*>(self)->packages();
+    if (index >= __v.size()) return emptyCString();
+    return wrapCString(std::string(__v[index]));
+}
+
+
+struct whiteout_StringList* whiteout_casc_MndxCatalog_packages(const whiteout_MndxCatalog* self) {
+    return reinterpret_cast<struct whiteout_StringList*>(
+        new std::vector<std::string>(
+            reinterpret_cast<const whiteout::storages::casc::MndxCatalog*>(self)->packages()));
+}
+void* whiteout_casc_MndxCatalog_records_snapshot(const whiteout_MndxCatalog* self) {
+    return new std::vector<whiteout::storages::casc::MndxRecord>(reinterpret_cast<const whiteout::storages::casc::MndxCatalog*>(self)->records());
+}
+
+size_t whiteout_casc_MndxCatalog_records_count(void* snapshot) {
+    return snapshot ? reinterpret_cast<std::vector<whiteout::storages::casc::MndxRecord>*>(snapshot)->size() : 0;
+}
+
+whiteout_Bytes whiteout_casc_MndxCatalog_records_cKey_at(void* snapshot, size_t index) {
+    auto* __v = reinterpret_cast<std::vector<whiteout::storages::casc::MndxRecord>*>(snapshot);
+    if (!__v || index >= __v->size()) return emptyBytes();
+    const auto& __a = (*__v)[index].cKey;
+    return wrapBytes(std::vector<whiteout::u8>(__a.begin(), __a.end()));
+}
+
+whiteout_Bytes whiteout_casc_MndxCatalog_records_eKey_at(void* snapshot, size_t index) {
+    auto* __v = reinterpret_cast<std::vector<whiteout::storages::casc::MndxRecord>*>(snapshot);
+    if (!__v || index >= __v->size()) return emptyBytes();
+    const auto& __a = (*__v)[index].eKey;
+    return wrapBytes(std::vector<whiteout::u8>(__a.begin(), __a.end()));
+}
+
+whiteout_CString whiteout_casc_MndxCatalog_records_path_at(void* snapshot, size_t index) {
+    auto* __v = reinterpret_cast<std::vector<whiteout::storages::casc::MndxRecord>*>(snapshot);
+    if (!__v || index >= __v->size()) return emptyCString();
+    return wrapCString(std::string((*__v)[index].path));
+}
+
+uint32_t whiteout_casc_MndxCatalog_records_packageIndex_at(void* snapshot, size_t index) {
+    auto* __v = reinterpret_cast<std::vector<whiteout::storages::casc::MndxRecord>*>(snapshot);
+    if (!__v || index >= __v->size()) return 0;
+    return (*__v)[index].packageIndex;
+}
+
+uint32_t whiteout_casc_MndxCatalog_records_nameOffset_at(void* snapshot, size_t index) {
+    auto* __v = reinterpret_cast<std::vector<whiteout::storages::casc::MndxRecord>*>(snapshot);
+    if (!__v || index >= __v->size()) return 0;
+    return (*__v)[index].nameOffset;
+}
+
+uint32_t whiteout_casc_MndxCatalog_records_size_at(void* snapshot, size_t index) {
+    auto* __v = reinterpret_cast<std::vector<whiteout::storages::casc::MndxRecord>*>(snapshot);
+    if (!__v || index >= __v->size()) return 0;
+    return (*__v)[index].size;
+}
+
+uint32_t whiteout_casc_MndxCatalog_records_tier_at(void* snapshot, size_t index) {
+    auto* __v = reinterpret_cast<std::vector<whiteout::storages::casc::MndxRecord>*>(snapshot);
+    if (!__v || index >= __v->size()) return 0;
+    return (*__v)[index].tier;
+}
+
+uint32_t whiteout_casc_MndxCatalog_records_group_at(void* snapshot, size_t index) {
+    auto* __v = reinterpret_cast<std::vector<whiteout::storages::casc::MndxRecord>*>(snapshot);
+    if (!__v || index >= __v->size()) return 0;
+    return (*__v)[index].group;
+}
+
+void whiteout_casc_MndxCatalog_records_free(void* snapshot) {
+    delete reinterpret_cast<std::vector<whiteout::storages::casc::MndxRecord>*>(snapshot);
+}
+
+size_t whiteout_casc_MndxCatalog_originalNames_count(const whiteout_MndxCatalog* self) {
+    return reinterpret_cast<const whiteout::storages::casc::MndxCatalog*>(self)->originalNames().size();
+}
+
+whiteout_CString whiteout_casc_MndxCatalog_originalNames_at(const whiteout_MndxCatalog* self, size_t index) {
+    const auto& __v = reinterpret_cast<const whiteout::storages::casc::MndxCatalog*>(self)->originalNames();
+    if (index >= __v.size()) return emptyCString();
+    return wrapCString(std::string(__v[index]));
+}
+
+
+struct whiteout_StringList* whiteout_casc_MndxCatalog_originalNames(const whiteout_MndxCatalog* self) {
+    return reinterpret_cast<struct whiteout_StringList*>(
+        new std::vector<std::string>(
+            reinterpret_cast<const whiteout::storages::casc::MndxCatalog*>(self)->originalNames()));
+}
+int32_t whiteout_casc_MndxCatalog_findPackage(const whiteout_MndxCatalog* self, const char* packagePath, uint32_t* out_value) {
+    auto __r = reinterpret_cast<const whiteout::storages::casc::MndxCatalog*>(self)->findPackage(std::string(packagePath ? packagePath : ""));
+    if (!__r) return 0;
+    if (out_value) *out_value = static_cast<uint32_t>(*__r);
+    return 1;
+}
+
+int32_t whiteout_casc_MndxCatalog_findInPackage(const whiteout_MndxCatalog* self, uint32_t packageIndex, const char* file, uint32_t* out_value) {
+    auto __r = reinterpret_cast<const whiteout::storages::casc::MndxCatalog*>(self)->findInPackage(packageIndex, std::string(file ? file : ""));
+    if (!__r) return 0;
+    if (out_value) *out_value = static_cast<uint32_t>(*__r);
+    return 1;
+}
+
+int32_t whiteout_casc_MndxCatalog_findByPackageList(const whiteout_MndxCatalog* self, const uint32_t* packages, size_t packages_size, const char* file, uint32_t* out_value) {
+    auto __r = reinterpret_cast<const whiteout::storages::casc::MndxCatalog*>(self)->findByPackageList(std::span<const whiteout::u32>(packages, packages_size), std::string(file ? file : ""));
+    if (!__r) return 0;
+    if (out_value) *out_value = static_cast<uint32_t>(*__r);
+    return 1;
 }
 
 } // extern "C"

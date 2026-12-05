@@ -274,11 +274,12 @@ def _native_param(p: BindMethodParam, module: BindModule) -> str | None:
     we can't lower this parameter shape."""
     t = p.type
     if p.span_scalar is not None:
-        # std::span<const T> for some primitive T. Skip for now — we only
-        # ship byte spans in Phase 2.
-        if p.span_scalar[0] not in ('u8', 'unsigned char'):
-            return None
-        return f'ReadOnlySpan<byte> {p.name}, nuint {p.name}_size'
+        # std::span<const T> for some primitive T: bytes and u32 only.
+        if p.span_scalar[0] in ('u8', 'unsigned char'):
+            return f'ReadOnlySpan<byte> {p.name}, nuint {p.name}_size'
+        if p.span_scalar[0] == 'u32':
+            return f'ReadOnlySpan<uint> {p.name}, nuint {p.name}_size'
+        return None
     if _trampolined_interface(p) is not None:
         return f'IntPtr {p.name}'
     if _is_interface_pointer_param(p):
@@ -615,10 +616,14 @@ def _public_param(p: BindMethodParam, module: BindModule) -> tuple[str, str, str
     pname = p.name
 
     if p.span_scalar is not None:
-        if p.span_scalar[0] not in ('u8', 'unsigned char'):
-            return None
-        return (f'ReadOnlySpan<byte> {pname}',
-                f'{pname}, (nuint){pname}.Length', '')
+        # `_size` is an element count, not bytes: `Length` for both.
+        if p.span_scalar[0] in ('u8', 'unsigned char'):
+            return (f'ReadOnlySpan<byte> {pname}',
+                    f'{pname}, (nuint){pname}.Length', '')
+        if p.span_scalar[0] == 'u32':
+            return (f'ReadOnlySpan<uint> {pname}',
+                    f'{pname}, (nuint){pname}.Length', '')
+        return None
 
     managed_iface = _trampolined_interface(p)
     if managed_iface is not None:

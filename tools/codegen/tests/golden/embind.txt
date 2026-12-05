@@ -145,6 +145,15 @@ EMSCRIPTEN_BINDINGS(fixture) {
                       return self.count(mask, deep);
                   }))
         .function("name", &whiteout::fixture::Store::name)
+        .function("findFirst",
+                  optional_override([](
+                      whiteout::fixture::Store& self,
+                      const emscripten::val& __js_arr_0,
+                      const std::string& name) {
+                      auto __vec_0 = emscripten::convertJSArrayToNumberVector<whiteout::u32>(__js_arr_0);
+                      std::span<const whiteout::u32> ids(__vec_0.data(), __vec_0.size());
+                      return self.findFirst(ids, name);
+                  }))
         .function("setWeights",
                   optional_override([](
                       whiteout::fixture::Store& self,
@@ -180,6 +189,7 @@ EMSCRIPTEN_BINDINGS(fixture) {
     register_optional<std::vector<whiteout::u8>>();
     register_optional<whiteout::fixture::Store>();
     register_optional<std::string>();
+    register_optional<whiteout::u32>();
 
     // ── Vector containers ────────────────────────────────────────────────
     value_array<std::array<whiteout::f32, 2>>("ArrayF32x2")

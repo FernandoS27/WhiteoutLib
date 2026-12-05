@@ -290,6 +290,8 @@ public final class Storage implements AutoCloseable {
                 for (long __i = 0; __i < __n; __i++) {
                     MemorySegment __cKey_b = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_casc_CascStorage_mndxRecords_cKey_at, arena, __snap, __i);
                     byte[] __cKey = NativeCommon.takeBytes(__cKey_b);
+                    MemorySegment __eKey_b = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_casc_CascStorage_mndxRecords_eKey_at, arena, __snap, __i);
+                    byte[] __eKey = NativeCommon.takeBytes(__eKey_b);
                     MemorySegment __path_s = (MemorySegment) NativeCommon.invokeNative(Native.whiteout_casc_CascStorage_mndxRecords_path_at, arena, __snap, __i);
                     String __path = NativeCommon.takeString(__path_s);
                     int __packageIndex = (int) NativeCommon.invokeNative(Native.whiteout_casc_CascStorage_mndxRecords_packageIndex_at, __snap, __i);
@@ -297,7 +299,7 @@ public final class Storage implements AutoCloseable {
                     int __size = (int) NativeCommon.invokeNative(Native.whiteout_casc_CascStorage_mndxRecords_size_at, __snap, __i);
                     int __tier = (int) NativeCommon.invokeNative(Native.whiteout_casc_CascStorage_mndxRecords_tier_at, __snap, __i);
                     int __group = (int) NativeCommon.invokeNative(Native.whiteout_casc_CascStorage_mndxRecords_group_at, __snap, __i);
-                    __out.add(new MndxRecord(__cKey, __path, __packageIndex, __nameOffset, __size, __tier, __group));
+                    __out.add(new MndxRecord(__cKey, __eKey, __path, __packageIndex, __nameOffset, __size, __tier, __group));
                 }
                 return __out;
             } finally {

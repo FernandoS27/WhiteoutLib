@@ -157,6 +157,8 @@ void whiteout_fixture_FxStore_list_free(void* snapshot);
 uint32_t whiteout_fixture_FxStore_count(const whiteout_FxStore* self, int32_t mask, int32_t deep);
 /* Its name. */
 whiteout_CString whiteout_fixture_FxStore_name(const whiteout_FxStore* self);
+/* Finds the first of several ids: a u32 span, an optional return. */
+int32_t whiteout_fixture_FxStore_findFirst(const whiteout_FxStore* self, const uint32_t* ids, size_t ids_size, const char* name, uint32_t* out_value);
 /* Sets weights from a float span. */
 void whiteout_fixture_FxStore_setWeights(whiteout_FxStore* self, uint32_t slot, const float* weights, size_t weights_size);
 /* Keeps a file system for later calls. */
