@@ -524,6 +524,10 @@ if(WHITEOUT_ENABLE_CASC)
         src/whiteout/storages/casc/roots/d3_root.cpp
         src/whiteout/storages/casc/roots/tvfs_root.cpp
         src/whiteout/storages/casc/roots/mndx_root.cpp
+        src/whiteout/storages/casc/mndx_catalog.cpp
+        src/whiteout/storages/casc/roots/mar_stream.cpp
+        src/whiteout/storages/casc/roots/mar_builder.cpp
+        src/whiteout/storages/casc/roots/mndx_writer.cpp
         src/whiteout/storages/casc/roots/d4_root.cpp
         src/whiteout/storages/casc/roots/wow_tvfs_root.cpp
         src/whiteout/storages/casc/roots/ow_root.cpp

@@ -136,6 +136,10 @@ internal static partial class NativeMethods
     internal static partial void whiteout_utils_UtilsVertexBufferBuilder_delete(IntPtr self);
 
     [LibraryImport(Runtime.LibraryName)]
+    internal static partial IntPtr whiteout_utils_UtilsVertexBufferBuilder_declareIntAttribute(IntPtr self, ReadOnlySpan<uint> data, nuint data_size, ulong components, int attr_class, int encoding, ulong align);
+
+
+    [LibraryImport(Runtime.LibraryName)]
     internal static partial IntPtr whiteout_utils_UtilsVertexBufferBuilder_build(IntPtr self, IntPtr pool);
 
 }

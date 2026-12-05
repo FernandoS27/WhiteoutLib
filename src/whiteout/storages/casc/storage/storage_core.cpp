@@ -961,28 +961,11 @@ std::vector<std::string> Storage::mndxPackages() const {
 }
 
 std::vector<MndxRecord> Storage::mndxRecords() const {
-    std::vector<MndxRecord> out;
     if (!m_impl || !m_impl->isValid || !m_impl->ensureLoaded())
-        return out;
+        return {};
     std::shared_lock const lock(m_impl->mutex);
     const MndxRoot* r = mndxRootOf(*m_impl);
-    if (!r)
-        return out;
-    out.reserve(r->recordCount());
-    for (size_t i = 0; i < r->recordCount(); ++i) {
-        const RootEntry& e = r->entryAt(i);
-        const MndxRecordInfo& info = r->recordInfo(i);
-        MndxRecord rec;
-        rec.cKey = e.cKey;
-        rec.path = e.path;
-        rec.packageIndex = info.packageIndex;
-        rec.nameOffset = info.relPathOffset;
-        rec.size = info.contentSize;
-        rec.tier = info.tier;
-        rec.group = info.groupIndex;
-        out.push_back(std::move(rec));
-    }
-    return out;
+    return r ? r->records() : std::vector<MndxRecord>{};
 }
 
 std::vector<std::string> Storage::mndxOriginalNames() const {

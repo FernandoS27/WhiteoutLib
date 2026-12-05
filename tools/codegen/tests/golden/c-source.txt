@@ -390,6 +390,13 @@ whiteout_CString whiteout_fixture_FxStore_name(const whiteout_FxStore* self) {
     return wrapCString(reinterpret_cast<const whiteout::fixture::Store*>(self)->name());
 }
 
+int32_t whiteout_fixture_FxStore_findFirst(const whiteout_FxStore* self, const uint32_t* ids, size_t ids_size, const char* name, uint32_t* out_value) {
+    auto __r = reinterpret_cast<const whiteout::fixture::Store*>(self)->findFirst(std::span<const whiteout::u32>(ids, ids_size), std::string(name ? name : ""));
+    if (!__r) return 0;
+    if (out_value) *out_value = static_cast<uint32_t>(*__r);
+    return 1;
+}
+
 void whiteout_fixture_FxStore_setWeights(whiteout_FxStore* self, uint32_t slot, const float* weights, size_t weights_size) {
     reinterpret_cast<whiteout::fixture::Store*>(self)->setWeights(slot, std::span<const whiteout::f32>(weights, weights_size));
 }
