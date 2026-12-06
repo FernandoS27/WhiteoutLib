@@ -49,6 +49,7 @@ struct SampleWindow {
     i32 startMs = 0;
     i32 endMs = 0;
     bool loop = true;
+    bool holdEnd = false;
 };
 
 /// The window @p clip is played in: `[0, duration]` at @p ms for an animation;
@@ -59,8 +60,9 @@ struct SampleWindow {
 ///
 /// With @p holdEnd, a global loop the clock stands at the end of (a whole
 /// number of its lengths past 0) is read at its end, where the modulo reads
-/// its start: an editor's still clock on a loop's last frame. A `Sc2` loop
-/// wraps per track and is read as before.
+/// its start: an editor's still clock on a loop's last frame. A `Sc2` clip,
+/// a loop or an animation, wraps per track and holds per track
+/// (`SampleWindow::holdEnd`).
 SampleWindow ClipWindow(const Clip& clip, u32 ms, i32 globalMs, bool holdEnd = false);
 
 /// One element of @p valueType: @p track read by @p clip's rule at @p window,
@@ -80,7 +82,8 @@ std::vector<u8> SampleSubTrack(const Clip& clip, const SubTrack& track, geom::At
 /// in the window `ClipWindow` gives each time with no global clock — a global
 /// loop at the times themselves — and the keys prepared once for the batch.
 /// One element of @p valueType per time, back to back. @p holdEnd is
-/// `ClipWindow`'s: a global loop's own timeline, its last frame included.
+/// `ClipWindow`'s: a global loop's own timeline, its last frame included, and
+/// a `Sc2` track's last key at its own wrap.
 std::vector<u8> SampleSubTrackBatch(const Clip& clip, const SubTrack& track,
                                     geom::AttrType valueType, std::span<const i32> timesMs,
                                     std::span<const u8> fallback, bool held = false,

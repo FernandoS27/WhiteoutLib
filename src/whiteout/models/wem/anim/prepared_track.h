@@ -354,8 +354,14 @@ template <class T>
 std::optional<T> EvaluateSc2(const PreparedTrack<T>& track, const SampleWindow& window, bool held) {
     const bool interpolate =
         !held && track.interp != Interpolation::Step && !std::is_same_v<T, u32>;
-    const M3KeySpan span =
-        M3LocateKey(track.times, track.origin + window.timeMs, window.loop, interpolate);
+    const i32 at = track.origin + window.timeMs;
+    // A still clock on the wrap: the key it wraps from, where the game reads
+    // the first and a key on the track's end could never be seen.
+    if (window.holdEnd && window.loop && window.timeMs > 0 && !track.times.empty() &&
+        track.times.back() > 0 && at % track.times.back() == 0) {
+        return track.keys.back().value;
+    }
+    const M3KeySpan span = M3LocateKey(track.times, at, window.loop, interpolate);
     if (!span.valid)
         return std::nullopt;
     const std::size_t last = track.keys.size() - 1;

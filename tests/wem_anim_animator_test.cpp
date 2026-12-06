@@ -194,6 +194,37 @@ TEST_CASE("wem animator wraps an Sc2 track at its own last key and holds a Wc3 o
     CHECK(f.t(f.pose({Play{wc3, 1.5f}})).x == Approx(10.0f));
 }
 
+TEST_CASE("wem animator holds an Sc2 track's last key on its wrap while the plays stand still",
+          "[wem][anim][animator]") {
+    Fixture f;
+    const u32 sc2 = f.clip(ReadRule::Sc2, 0, false, 3.0f);
+    f.key<Vector3f>(sc2, f.translation, {0.0f, 1.7f}, {Vector3f{0, 0, 0}, Vector3f{10, 0, 0}});
+    const auto still = [&](f32 seconds) {
+        Mix mix;
+        mix.plays = {Play{sc2, seconds}};
+        mix.holdTrackEnds = true;
+        Pose out;
+        Animator(f.document, 0).evaluate(mix, out);
+        return f.t(out).x;
+    };
+    // The game reads the first key on the wrap; a still clock reads the last.
+    CHECK(f.t(f.pose({Play{sc2, 1.7f}})).x == Approx(0.0f).margin(1e-6));
+    CHECK(still(1.7f) == Approx(10.0f));
+    CHECK(still(3.4f) == Approx(10.0f));
+    // Off the wrap it reads as the game does.
+    CHECK(still(2.55f) == Approx(5.0f));
+    CHECK(still(0.0f) == Approx(0.0f).margin(1e-6));
+    // The batch read a curve is drawn with holds the same way.
+    const Clip& clip = f.document.clips[sc2];
+    const i32 at[] = {1700};
+    const std::vector<u8> rest = Bytes(Vector3f{0, 0, 0});
+    const SubTrack& track = clip.containers[0].subTracks[0];
+    CHECK(Load<Vector3f>(SampleSubTrackBatch(clip, track, geom::AttrType::F32x3, at, rest)).x ==
+          Approx(0.0f).margin(1e-6));
+    CHECK(Load<Vector3f>(SampleSubTrackBatch(clip, track, geom::AttrType::F32x3, at, rest, false, true)).x ==
+          Approx(10.0f));
+}
+
 TEST_CASE("wem animator reads a track it keeps prepared as it reads one afresh",
           "[wem][anim][animator]") {
     Fixture f;

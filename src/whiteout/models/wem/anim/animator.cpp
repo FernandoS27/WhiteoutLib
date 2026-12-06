@@ -95,14 +95,14 @@ i32 WholeMs(f32 seconds) {
 }
 
 /// Where a host play of @p clip reads: its own time, which a looping `Sc2`
-/// track wraps itself; a `Wc3` or `Wow` clip past its end wraps as the host's
-/// playlist wraps it, or holds its last frame.
-SampleWindow HostWindow(const Clip& clip, const Play& play) {
+/// track wraps itself (or, @p holdEnd, holds at); a `Wc3` or `Wow` clip past
+/// its end wraps as the host's playlist wraps it, or holds its last frame.
+SampleWindow HostWindow(const Clip& clip, const Play& play, bool holdEnd) {
     const i32 duration = static_cast<i32>(ClipMs(clip));
     i32 ms = std::max(WholeMs(play.seconds), 0);
     const bool loop = play.loop && clip.looping;
     if (clip.readRule == ReadRule::Sc2) {
-        SampleWindow window = ClipWindow(clip, static_cast<u32>(ms), -1);
+        SampleWindow window = ClipWindow(clip, static_cast<u32>(ms), -1, holdEnd);
         window.loop = loop;
         return window;
     }
@@ -274,7 +274,7 @@ std::vector<Animator::Layer> Animator::layersFor(const Mix& mix) const {
         if (mix.globals && IsGlobalLoop(clip)) {
             continue; // Already under every play, on its own clock.
         }
-        hosts.push_back(Entry{play.clip, HostWindow(clip, play), play.weight});
+        hosts.push_back(Entry{play.clip, HostWindow(clip, play, mix.holdTrackEnds), play.weight});
     }
 
     std::vector<Entry> plays;

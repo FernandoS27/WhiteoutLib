@@ -86,6 +86,7 @@ const SubTrack* FindSubTrack(const Clip& clip, u32 channelId) {
 SampleWindow ClipWindow(const Clip& clip, u32 ms, i32 globalMs, bool holdEnd) {
     SampleWindow window;
     window.loop = clip.looping;
+    window.holdEnd = holdEnd && clip.readRule == ReadRule::Sc2;
     if (IsGlobalLoop(clip)) {
         const u32 duration = ClipMs(clip);
         window.loop = true;
