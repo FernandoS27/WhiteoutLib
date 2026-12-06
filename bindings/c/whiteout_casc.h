@@ -49,6 +49,7 @@ typedef struct whiteout_CascCreateOptions whiteout_CascCreateOptions;
 typedef struct whiteout_CascWriteOptions whiteout_CascWriteOptions;
 typedef struct whiteout_CascStorage whiteout_CascStorage;
 typedef struct whiteout_CascStorageWritable whiteout_CascStorageWritable;
+typedef struct whiteout_MndxCatalog whiteout_MndxCatalog;
 
 /* ── CascMndxInfo ─────────────────────────────────────────────── */
 
@@ -154,6 +155,7 @@ struct whiteout_StringList* whiteout_casc_CascStorage_mndxPackages(const whiteou
 void* whiteout_casc_CascStorage_mndxRecords_snapshot(const whiteout_CascStorage* self);
 size_t whiteout_casc_CascStorage_mndxRecords_count(void* snapshot);
 whiteout_Bytes whiteout_casc_CascStorage_mndxRecords_cKey_at(void* snapshot, size_t index);
+whiteout_Bytes whiteout_casc_CascStorage_mndxRecords_eKey_at(void* snapshot, size_t index);
 whiteout_CString whiteout_casc_CascStorage_mndxRecords_path_at(void* snapshot, size_t index);
 uint32_t whiteout_casc_CascStorage_mndxRecords_packageIndex_at(void* snapshot, size_t index);
 uint32_t whiteout_casc_CascStorage_mndxRecords_nameOffset_at(void* snapshot, size_t index);
@@ -271,6 +273,50 @@ int32_t whiteout_casc_CascStorageWritable_deleteFile_fileId_hint(whiteout_CascSt
 int32_t whiteout_casc_CascStorageWritable_save(whiteout_CascStorageWritable* self);
 /* @overload Persist to a specific output path. */
 int32_t whiteout_casc_CascStorageWritable_save_path(whiteout_CascStorageWritable* self, const char* path);
+
+/* ── MndxCatalog ─────────────────────────────────────────────── */
+
+/* Offline MNDX root reader. */
+void whiteout_casc_MndxCatalog_delete(whiteout_MndxCatalog* self);
+
+/* Parse an MNDX root. @param root         The decoded (BLTE-decoded) MNDX root bytes. @param encodingBlte The BLTE-encoded ENCODING table, or empty to skip EKey resolution (every MndxRecord::eKey is then zero). @return The catalog, or std::nullopt if the root or the encoding table is malformed. */
+struct whiteout_MndxCatalog* whiteout_casc_MndxCatalog_open(const uint8_t* root, size_t root_size, const uint8_t* encodingBlte, size_t encodingBlte_size);
+/* @return True if an encoding table was supplied, so records carry EKeys. */
+int32_t whiteout_casc_MndxCatalog_hasEncoding(const whiteout_MndxCatalog* self);
+/* @return Header words and counts. */
+struct whiteout_CascMndxInfo* whiteout_casc_MndxCatalog_info(const whiteout_MndxCatalog* self);
+/* @return MAR0 package paths; MndxRecord::packageIndex indexes into this list. */
+size_t whiteout_casc_MndxCatalog_packages_count(const whiteout_MndxCatalog* self);
+whiteout_CString whiteout_casc_MndxCatalog_packages_at(const whiteout_MndxCatalog* self, size_t index);
+/* Materialises the whole list in one call. Prefer this over the
+ * _count/_at pair above, which re-runs the query per index. */
+struct whiteout_StringList* whiteout_casc_MndxCatalog_packages(const whiteout_MndxCatalog* self);
+/* @return Every record: one per (file, package) pair. */
+/* Materialises the whole list once; the snapshot is queried by
+ * index and must be released with _free. */
+void* whiteout_casc_MndxCatalog_records_snapshot(const whiteout_MndxCatalog* self);
+size_t whiteout_casc_MndxCatalog_records_count(void* snapshot);
+whiteout_Bytes whiteout_casc_MndxCatalog_records_cKey_at(void* snapshot, size_t index);
+whiteout_Bytes whiteout_casc_MndxCatalog_records_eKey_at(void* snapshot, size_t index);
+whiteout_CString whiteout_casc_MndxCatalog_records_path_at(void* snapshot, size_t index);
+uint32_t whiteout_casc_MndxCatalog_records_packageIndex_at(void* snapshot, size_t index);
+uint32_t whiteout_casc_MndxCatalog_records_nameOffset_at(void* snapshot, size_t index);
+uint32_t whiteout_casc_MndxCatalog_records_size_at(void* snapshot, size_t index);
+uint32_t whiteout_casc_MndxCatalog_records_tier_at(void* snapshot, size_t index);
+uint32_t whiteout_casc_MndxCatalog_records_group_at(void* snapshot, size_t index);
+void whiteout_casc_MndxCatalog_records_free(void* snapshot);
+/* @return Original-case full name of every record, index-aligned with records(); nested packages that hold the same file share one name, so there are fewer distinct names than records. */
+size_t whiteout_casc_MndxCatalog_originalNames_count(const whiteout_MndxCatalog* self);
+whiteout_CString whiteout_casc_MndxCatalog_originalNames_at(const whiteout_MndxCatalog* self, size_t index);
+/* Materialises the whole list in one call. Prefer this over the
+ * _count/_at pair above, which re-runs the query per index. */
+struct whiteout_StringList* whiteout_casc_MndxCatalog_originalNames(const whiteout_MndxCatalog* self);
+/* @return Package index of a package path (case-insensitive, '\\' == '/'), if known. */
+int32_t whiteout_casc_MndxCatalog_findPackage(const whiteout_MndxCatalog* self, const char* packagePath, uint32_t* out_value);
+/* @return Index into records() of @p file inside exactly @p packageIndex (no fallback to other or enclosing packages). */
+int32_t whiteout_casc_MndxCatalog_findInPackage(const whiteout_MndxCatalog* self, uint32_t packageIndex, const char* file, uint32_t* out_value);
+/* @return Index into records() of @p file in the first package of @p packages that holds it (list order wins, no fallback). */
+int32_t whiteout_casc_MndxCatalog_findByPackageList(const whiteout_MndxCatalog* self, const uint32_t* packages, size_t packages_size, const char* file, uint32_t* out_value);
 
 
 #ifdef __cplusplus

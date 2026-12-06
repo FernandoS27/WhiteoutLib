@@ -7,6 +7,7 @@ package whiteout.casc;
  */
 public record MndxRecord(
     byte[] cKey,
+    byte[] eKey,
     String path,
     int packageIndex,
     int nameOffset,

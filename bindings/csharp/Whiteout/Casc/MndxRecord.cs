@@ -9,6 +9,7 @@ namespace Whiteout.Casc;
 /// </summary>
 public sealed record MndxRecord(
     byte[] CKey,
+    byte[] EKey,
     string Path,
     uint PackageIndex,
     uint NameOffset,

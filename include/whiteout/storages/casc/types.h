@@ -315,6 +315,9 @@ struct FindEntry {
 /// @bind record, js_name=MndxRecord
 struct MndxRecord {
     std::array<u8, 16> cKey{};
+    /// Encoding key. Zero unless resolved through an encoding table (MndxCatalog does; the
+    /// Storage accessors leave it zero).
+    std::array<u8, 16> eKey{};
     /// Full lowercase path: "<package path>/<file path inside the package>".
     std::string path;
     u32 packageIndex = 0; ///< Package index (MAR0 item) into Storage::mndxPackages().

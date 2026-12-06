@@ -101,6 +101,9 @@ internal static partial class NativeMethods
     internal static partial Whiteout.Common.NativeBytes whiteout_casc_CascStorage_mndxRecords_cKey_at(IntPtr snapshot, nuint index);
 
     [LibraryImport(Runtime.LibraryName)]
+    internal static partial Whiteout.Common.NativeBytes whiteout_casc_CascStorage_mndxRecords_eKey_at(IntPtr snapshot, nuint index);
+
+    [LibraryImport(Runtime.LibraryName)]
     internal static partial Whiteout.Common.NativeCString whiteout_casc_CascStorage_mndxRecords_path_at(IntPtr snapshot, nuint index);
 
     [LibraryImport(Runtime.LibraryName)]
@@ -295,5 +298,87 @@ internal static partial class NativeMethods
     [LibraryImport(Runtime.LibraryName)]
     [return: MarshalAs(UnmanagedType.I4)]
     internal static partial int whiteout_casc_CascStorageWritable_save_path(IntPtr self, [MarshalAs(UnmanagedType.LPUTF8Str)] string path);
+
+
+    [LibraryImport(Runtime.LibraryName)]
+    internal static partial void whiteout_casc_MndxCatalog_delete(IntPtr self);
+
+    [LibraryImport(Runtime.LibraryName)]
+    internal static partial IntPtr whiteout_casc_MndxCatalog_open(ReadOnlySpan<byte> root, nuint root_size, ReadOnlySpan<byte> encodingBlte, nuint encodingBlte_size);
+
+
+    [LibraryImport(Runtime.LibraryName)]
+    [return: MarshalAs(UnmanagedType.I4)]
+    internal static partial int whiteout_casc_MndxCatalog_hasEncoding(IntPtr self);
+
+
+    [LibraryImport(Runtime.LibraryName)]
+    internal static partial IntPtr whiteout_casc_MndxCatalog_info(IntPtr self);
+
+
+    [LibraryImport(Runtime.LibraryName)]
+    internal static partial nuint whiteout_casc_MndxCatalog_packages_count(IntPtr self);
+
+    [LibraryImport(Runtime.LibraryName)]
+    internal static partial Whiteout.Common.NativeCString whiteout_casc_MndxCatalog_packages_at(IntPtr self, nuint index);
+
+    [LibraryImport(Runtime.LibraryName)]
+    internal static partial IntPtr whiteout_casc_MndxCatalog_packages(IntPtr self);
+
+
+    [LibraryImport(Runtime.LibraryName)]
+    internal static partial IntPtr whiteout_casc_MndxCatalog_records_snapshot(IntPtr self);
+
+    [LibraryImport(Runtime.LibraryName)]
+    internal static partial nuint whiteout_casc_MndxCatalog_records_count(IntPtr snapshot);
+
+    [LibraryImport(Runtime.LibraryName)]
+    internal static partial Whiteout.Common.NativeBytes whiteout_casc_MndxCatalog_records_cKey_at(IntPtr snapshot, nuint index);
+
+    [LibraryImport(Runtime.LibraryName)]
+    internal static partial Whiteout.Common.NativeBytes whiteout_casc_MndxCatalog_records_eKey_at(IntPtr snapshot, nuint index);
+
+    [LibraryImport(Runtime.LibraryName)]
+    internal static partial Whiteout.Common.NativeCString whiteout_casc_MndxCatalog_records_path_at(IntPtr snapshot, nuint index);
+
+    [LibraryImport(Runtime.LibraryName)]
+    internal static partial uint whiteout_casc_MndxCatalog_records_packageIndex_at(IntPtr snapshot, nuint index);
+
+    [LibraryImport(Runtime.LibraryName)]
+    internal static partial uint whiteout_casc_MndxCatalog_records_nameOffset_at(IntPtr snapshot, nuint index);
+
+    [LibraryImport(Runtime.LibraryName)]
+    internal static partial uint whiteout_casc_MndxCatalog_records_size_at(IntPtr snapshot, nuint index);
+
+    [LibraryImport(Runtime.LibraryName)]
+    internal static partial uint whiteout_casc_MndxCatalog_records_tier_at(IntPtr snapshot, nuint index);
+
+    [LibraryImport(Runtime.LibraryName)]
+    internal static partial uint whiteout_casc_MndxCatalog_records_group_at(IntPtr snapshot, nuint index);
+
+    [LibraryImport(Runtime.LibraryName)]
+    internal static partial void whiteout_casc_MndxCatalog_records_free(IntPtr snapshot);
+
+
+    [LibraryImport(Runtime.LibraryName)]
+    internal static partial nuint whiteout_casc_MndxCatalog_originalNames_count(IntPtr self);
+
+    [LibraryImport(Runtime.LibraryName)]
+    internal static partial Whiteout.Common.NativeCString whiteout_casc_MndxCatalog_originalNames_at(IntPtr self, nuint index);
+
+    [LibraryImport(Runtime.LibraryName)]
+    internal static partial IntPtr whiteout_casc_MndxCatalog_originalNames(IntPtr self);
+
+
+    [LibraryImport(Runtime.LibraryName)]
+    internal static partial int whiteout_casc_MndxCatalog_findPackage(IntPtr self, [MarshalAs(UnmanagedType.LPUTF8Str)] string packagePath, out uint out_value);
+
+
+    [LibraryImport(Runtime.LibraryName)]
+    internal static partial int whiteout_casc_MndxCatalog_findInPackage(IntPtr self, uint packageIndex, [MarshalAs(UnmanagedType.LPUTF8Str)] string file, out uint out_value);
+
+
+    [LibraryImport(Runtime.LibraryName)]
+    internal static partial int whiteout_casc_MndxCatalog_findByPackageList(IntPtr self, ReadOnlySpan<uint> packages, nuint packages_size, [MarshalAs(UnmanagedType.LPUTF8Str)] string file, out uint out_value);
 
 }

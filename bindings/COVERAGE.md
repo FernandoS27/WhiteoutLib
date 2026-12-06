@@ -10,12 +10,12 @@ listed in `tools/codegen/coverage.allow`.
 
 | Backend | Fields | Methods |
 |---|---|---|
-| C | 27 of 27 | 44 of 44 |
-| Java | 27 of 27 | 44 of 44 |
-| C# | 27 of 27 | 43 of 44 |
-| Rust | 27 of 27 | 44 of 44 |
-| Python | 27 of 27 | 44 of 44 |
-| JS | 27 of 27 | 44 of 44 |
+| C | 28 of 28 | 53 of 53 |
+| Java | 28 of 28 | 53 of 53 |
+| C# | 28 of 28 | 52 of 53 |
+| Rust | 28 of 28 | 53 of 53 |
+| Python | 28 of 28 | 53 of 53 |
+| JS | 28 of 28 | 53 of 53 |
 
 - csharp: method `Storage.findEncryptionKey`: no C# lowering for its parameter or return shape
 
