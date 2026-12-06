@@ -4,7 +4,7 @@
 // Pins the D4 fallback tables recovered from the shipped client against the
 // d4data-derived registry.  Every claim below was cross-checked twice while
 // the tables were built: once against the 135 SnoContainer_Ctor call sites in
-// the executable, once against the CoreTOC of the installed 3.1.1.72836 game.
+// the executable, once against the CoreTOC of the installed 3.3.0.74415 game.
 
 #include <catch2/catch_all.hpp>
 
@@ -123,27 +123,52 @@ TEST_CASE("D4 binary types: format-hash aliases agree with the registry", "[sno]
         }
     }
     CHECK(agreed + addedByBinary == d4::kBinaryGroupCount);
-    // Known state of the shipped 3.1.1.72836 build: only Global has drifted.
-    CHECK(addedByBinary == 1);
+    // Known state of the shipped 3.3.0.74415 build: d4data's definitions for
+    // the same build agree with the client on all 135 groups.
+    CHECK(addedByBinary == 0);
 }
 
-TEST_CASE("D4 binary types: Global's format hash moved and is now covered", "[sno][d4][types]") {
+TEST_CASE("D4 binary types: 3.3.0 root format hashes", "[sno][d4][types]") {
     const auto& reg = d4::SnoTypeRegistry::instance();
+    auto rootName = [&](u32 formatHash) {
+        auto* d = reg.findType(reg.typeHashFromKey(formatHash));
+        return d ? std::string(reg.typeName(*d)) : std::string();
+    };
 
-    // The registry (d4data) still carries the older hash; the shipped client
-    // and its CoreTOC both use 1018203909.
-    constexpr u32 kShippedGlobalFormatHash = 1018203909u;
-    constexpr u32 kStaleGlobalFormatHash = 3422516271u;
+    // Header or CoreTOC hashes of the installed 3.3.0.74415 game.  3.1.1-era
+    // tables knew none of these but Texture's, and the reader fell into D3.
+    CHECK(rootName(2739975863u) == "AppearanceDefinition");
+    CHECK(rootName(545837388u) == "AnimationDefinition");
+    CHECK(rootName(687760805u) == "ActorDefinition");
+    CHECK(rootName(3014599570u) == "ShaderDefinition");
+    CHECK(rootName(2215865727u) == "TextureDefinition");
+    CHECK(rootName(3234743424u) == "ParticleDefinition");
+    CHECK(rootName(2233824445u) == "EffectGroupDefinition");
+    CHECK(rootName(1778722425u) == "RopeDefinition");
+    CHECK(rootName(2629383641u) == "AnimTreeDefinition");
+    CHECK(d4::formatHashForGroup(44) == 2215865727u); // Texture
+}
 
-    CHECK(reg.typeHashFromKey(kShippedGlobalFormatHash) == 0);
-    u32 const th = d4::rootTypeHashForFormatHash(kShippedGlobalFormatHash);
-    REQUIRE(th != 0);
+TEST_CASE("D4 binary types: older hashes alias only onto unchanged layouts", "[sno][d4][types]") {
+    const auto& reg = d4::SnoTypeRegistry::instance();
+    auto resolve = [&](u32 formatHash) {
+        u32 const th = reg.typeHashFromKey(formatHash);
+        return th != 0 ? th : d4::rootTypeHashForFormatHash(formatHash);
+    };
 
-    auto* def = reg.findType(th);
-    REQUIRE(def != nullptr);
-    CHECK(std::string(reg.typeName(*def)) == "GlobalDefinition");
-    CHECK(reg.typeHashFromKey(kStaleGlobalFormatHash) == th);
-    CHECK(d4::rootTypeHashForGroup(21) == th); // group 21 = Global
+    // 3.1.1.72836 hashes of roots whose layout is the same in 3.3.0 keep
+    // resolving: Appearance, Anim, Shader, Texture, EffectGroup.
+    CHECK(resolve(695740620u) == d4::rootTypeHashForGroup(9));
+    CHECK(resolve(545837386u) == d4::rootTypeHashForGroup(6));
+    CHECK(resolve(3191601516u) == d4::rootTypeHashForGroup(37));
+    CHECK(resolve(4190995431u) == d4::rootTypeHashForGroup(44));
+    CHECK(resolve(516823753u) == d4::rootTypeHashForGroup(14));
+
+    // ParticleDefinition gained a field at +36 and ActorDefinition's item and
+    // hair data moved, so their 3.1.1 hashes must not alias: a 3.1.1 file read
+    // with the 3.3.0 layout would misparse without failing.
+    CHECK(resolve(2758646283u) == 0); // Particle
+    CHECK(resolve(3258681642u) == 0); // Actor
 }
 
 TEST_CASE("D4 binary types: field name hash matches the client", "[sno][d4][types]") {
@@ -197,9 +222,9 @@ TEST_CASE("D4 binary types: D3 version numbers cannot collide with D4 hashes", "
         CHECK(fh > 0xFFFFu);
     }
 
-    // The largest version any shipped D3 group reached is in the low hundreds
+    // Every version a shipped D3 group reached lies in 15..2456
     // (data/d3_group_versions.json), so nothing in that range may resolve.
-    for (u32 v = 1; v <= 512; ++v)
+    for (u32 v = 1; v <= 2456; ++v)
         CHECK(d4::rootTypeHashForFormatHash(v) == 0);
 }
 

@@ -1099,6 +1099,15 @@ int main(int argc, char* argv[]) {
     SnoReader reader;
     reader.setFormatHashes(toc.formatHashes());
 
+    // D4: read with the type layouts the game ships, so a patch that moved
+    // fields does not need a new registry.
+    if (auto layouts = storage.readFile("base:complextypedescriptorsizes.dat");
+        layouts && reader.setTypeLayouts(*layouts)) {
+        const auto& r = reader.typeLayoutReport();
+        std::cout << "  Game type layouts v" << r.version << ": " << r.changedTypes.size()
+                  << " types differ from the compiled registry\n";
+    }
+
     // -----------------------------------------------------------------
     // 4.  Interactive menu loop.
     // -----------------------------------------------------------------

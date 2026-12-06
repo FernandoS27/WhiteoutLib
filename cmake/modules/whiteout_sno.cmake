@@ -16,6 +16,7 @@ set(_whiteout_sno_sources
 
     src/whiteout/sno/d4/binary_types.cpp
     src/whiteout/sno/d4/sno_defs.cpp
+    src/whiteout/sno/d4/type_layouts.cpp
 
     src/whiteout/sno/sno_reader.cpp
     src/whiteout/sno/sno_types.cpp

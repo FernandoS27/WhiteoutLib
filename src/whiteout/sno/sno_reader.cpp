@@ -5,6 +5,7 @@
 #include "d3/sno_defs.h"
 #include "d4/binary_types.h"
 #include "d4/sno_defs.h"
+#include "d4/type_layouts.h"
 
 #include "../common/binary_reader.h"
 #include "../common/streams.h"
@@ -40,6 +41,7 @@ constexpr u32 DT_INT = 2764320258;
 constexpr u32 DT_UINT = 1028680983;
 constexpr u32 DT_FLOAT = 3864020909;
 constexpr u32 DT_INT64 = 3867655596;
+constexpr u32 DT_LONGENUM = 2586312668; // D4 3.3.0+: an 8-byte enum
 constexpr u32 DT_ACD_NETWORK_NAME = 2866333320;
 constexpr u32 DT_SHARED_SERVER_DATA_ID = 3045283369;
 constexpr u32 DT_SNO = 2764331143;
@@ -78,15 +80,17 @@ struct ReadCtx {
     size_t payloadSize = 0;     // Total payload buffer size
     size_t payloadDataSize = 0; // Total external payload buffer size
     size_t readLength = 0;      // Tracks bytes consumed
+    /// D4: the game's own type layouts, when the caller loaded them.
+    const d4::GameTypeLayouts* layouts = nullptr;
 
     /// Create a child context with readLength reset to 0.
     ReadCtx sub() const {
-        return {reader, payloadDataReader, reg, format, payloadSize, payloadDataSize, 0};
+        return {reader, payloadDataReader, reg, format, payloadSize, payloadDataSize, 0, layouts};
     }
     /// Create a child context that reads from the external payload buffer.
     ReadCtx forExternalPayload() const {
         return {*payloadDataReader, payloadDataReader, reg, format,
-                payloadDataSize,    payloadDataSize,   0};
+                payloadDataSize,    payloadDataSize,   0,   layouts};
     }
 };
 
@@ -111,11 +115,10 @@ static void subTypeHashes(const u32 typeHashes[3], u32 out[3]) {
 ///
 /// D3 and D4 put different things in the same header slot: D3 stores a small
 /// struct version that increments per layout change (`data/d3_group_versions.json`
-/// records the full shipped range -- the largest is in the low hundreds), while
-/// D4 stores a hash.  The smallest D4 format hash across both the compiled
-/// registry and the tables recovered from the client is 419536, so 0xFFFF sits
-/// two orders of magnitude clear of D3 and six times below the D4 floor.
-/// Used to keep the D4-only fallbacks in parse() from firing on D3 input.
+/// records the full shipped range, 15..2456), while D4 stores a hash.  The smallest D4 format hash
+/// across both the compiled registry and the tables recovered from the client is 419536, so 0xFFFF
+/// sits well clear of D3 (at most 2456) and six times below the D4 floor.  parse() sends a nonzero
+/// word at or below it to the D3 reader.
 static bool isD4FormatHash(u32 formatHash) {
     return formatHash > 0xFFFFu;
 }
@@ -137,13 +140,28 @@ static bool isD4FormatHash(u32 formatHash) {
 /// same Read(stream, offset, size, dst) it uses for the struct itself.  So the D3
 /// path must fall through to the normal in-buffer read.
 ///
-/// D4: only 0x200000 marks an external payload array.  0x400000 is a different
-/// flag entirely -- it marks a *runtime-only pointer* that is never serialized.
-/// See docs/D4 Specs/TEX_ENGINE_NOTES.md section 6.
+/// D4: both 0x200000 and 0x400000 put an array's bytes in the payload file.
+/// They differ only in who reads them: the generic loader for 0x200000, the
+/// owning subsystem in one bulk read for 0x400000 (`ptChunkVertices`,
+/// `pdwChunkIndices`, `pShaderData`).  0x400000 also marks the runtime-only
+/// `DT_INT64` pointers, but only the two array cases below ask.
+/// See docs/D4 Specs/APP_ANI_PAYLOAD_NOTES.md section 3.
 static bool isExternalField(const SnoFieldDef* field, SnoFormat format) {
     if (format != SnoFormat::D4)
         return false;
-    return field && (field->flags & 0x200000);
+    return field && (field->flags & 0x600000);
+}
+
+/// Read a serialized size word.  D4 keeps a "borrowed buffer" flag in bit 31
+/// (`dwSizeAndFlags`); D3 never sets it.
+static i32 readSizeWord(BinaryReader& reader) {
+    return static_cast<i32>(reader.read<u32>() & 0x7FFFFFFFu);
+}
+
+/// Does [offset, offset + size) fit in a buffer of `total` bytes?
+static bool fitsIn(i32 offset, i32 size, size_t total) {
+    return offset >= 0 && size >= 0 &&
+           static_cast<size_t>(offset) + static_cast<size_t>(size) <= total;
 }
 
 /// Read a trivially-copyable value, advance readLength, return SnoValue.
@@ -394,6 +412,8 @@ static SnoValue readBasicType(ReadCtx& ctx, u32 typeHash, const u32 typeHashes[3
         return readInt<u32>(ctx, offset, field);
     case TypeHash::DT_INT64:
         return readInt<i64>(ctx, offset, field);
+    case TypeHash::DT_LONGENUM:
+        return readSimple<i64>(ctx, offset);
 
     // -- Simple fixed-size scalars --
     case TypeHash::DT_ENUM:
@@ -442,9 +462,9 @@ static SnoValue readBasicType(ReadCtx& ctx, u32 typeHash, const u32 typeHashes[3
         ctx.readLength += 16;
         reader.setPosition(static_cast<u32>(offset + 8));
         i32 const stringOffset = reader.read<i32>();
-        i32 const stringSize = reader.read<i32>();
+        i32 const stringSize = readSizeWord(reader);
         if (stringSize < 1 || stringOffset < 1 ||
-            static_cast<size_t>(stringOffset + stringSize) > ctx.payloadSize)
+            !fitsIn(stringOffset, stringSize, ctx.payloadSize))
             return SnoValue(std::string{});
         reader.setPosition(static_cast<u32>(stringOffset));
         return SnoValue(reader.readString(static_cast<size_t>(stringSize), true));
@@ -465,9 +485,9 @@ static SnoValue readBasicType(ReadCtx& ctx, u32 typeHash, const u32 typeHashes[3
         ctx.readLength += 32;
         reader.setPosition(static_cast<u32>(offset + 8));
         i32 const formulaOffset = reader.read<i32>();
-        i32 const formulaSize = reader.read<i32>();
+        i32 const formulaSize = readSizeWord(reader);
         if (formulaSize <= 0 || formulaOffset <= 0 ||
-            static_cast<size_t>(formulaOffset + formulaSize) > ctx.payloadSize)
+            !fitsIn(formulaOffset, formulaSize, ctx.payloadSize))
             return SnoValue(std::string{});
         reader.setPosition(static_cast<u32>(formulaOffset));
         return SnoValue(reader.readString(static_cast<size_t>(formulaSize), true));
@@ -556,21 +576,20 @@ static SnoValue readBasicType(ReadCtx& ctx, u32 typeHash, const u32 typeHashes[3
         size_t const descOff = (ctx.format == SnoFormat::D3) ? offset : offset + 8;
         reader.setPosition(static_cast<u32>(descOff));
         i32 const dataOffset = reader.read<i32>();
-        i32 const dataSize = reader.read<i32>();
+        i32 const dataSize = readSizeWord(reader);
 
         u32 sub[3];
         subTypeHashes(typeHashes, sub);
 
         if (isExternalField(field, ctx.format)) {
-            if (ctx.payloadDataReader && dataSize > 0 && dataOffset >= 0 &&
-                static_cast<size_t>(dataOffset + dataSize) <= ctx.payloadDataSize)
+            if (ctx.payloadDataReader && dataSize > 0 &&
+                fitsIn(dataOffset, dataSize, ctx.payloadDataSize))
                 return readVarArray(ctx.forExternalPayload(), sub, static_cast<size_t>(dataOffset),
                                     dataSize, field);
             return makeExternalMarker(dataOffset, dataSize);
         }
 
-        if (dataSize < 1 || dataOffset < 1 ||
-            static_cast<size_t>(dataOffset + dataSize) > ctx.payloadSize)
+        if (dataSize < 1 || dataOffset < 1 || !fitsIn(dataOffset, dataSize, ctx.payloadSize))
             return emptyArray();
 
         return readVarArray(ctx, sub, static_cast<size_t>(dataOffset), dataSize, field);
@@ -581,12 +600,12 @@ static SnoValue readBasicType(ReadCtx& ctx, u32 typeHash, const u32 typeHashes[3
         ctx.readLength += 24;
         reader.setPosition(static_cast<u32>(offset + 8));
         i32 const dataOffset = reader.read<i32>();
-        i32 const dataSize = reader.read<i32>();
+        i32 const dataSize = readSizeWord(reader);
         i32 const dataCount = reader.read<i32>();
 
         if (isExternalField(field, ctx.format)) {
-            if (ctx.payloadDataReader && dataSize > 0 && dataCount > 0 && dataOffset >= 0 &&
-                static_cast<size_t>(dataOffset + dataSize) <= ctx.payloadDataSize) {
+            if (ctx.payloadDataReader && dataSize > 0 && dataCount > 0 &&
+                fitsIn(dataOffset, dataSize, ctx.payloadDataSize)) {
                 size_t const off =
                     static_cast<size_t>(dataOffset) + static_cast<size_t>(dataCount) * 8;
                 i32 const remaining = dataSize - dataCount * 8;
@@ -597,7 +616,7 @@ static SnoValue readBasicType(ReadCtx& ctx, u32 typeHash, const u32 typeHashes[3
         }
 
         if (dataSize < 1 || dataCount < 1 || dataOffset < 1 ||
-            static_cast<size_t>(dataOffset + dataSize) > ctx.payloadSize)
+            !fitsIn(dataOffset, dataSize, ctx.payloadSize))
             return emptyArray();
 
         size_t const off = static_cast<size_t>(dataOffset) + static_cast<size_t>(dataCount) * 8;
@@ -613,11 +632,11 @@ static SnoValue readBasicType(ReadCtx& ctx, u32 typeHash, const u32 typeHashes[3
         size_t const tmDescOff = (ctx.format == SnoFormat::D3) ? offset : offset + 8;
         reader.setPosition(static_cast<u32>(tmDescOff));
         i32 const dataOffset = reader.read<i32>();
-        i32 const dataSize = reader.read<i32>();
+        i32 const dataSize = readSizeWord(reader);
 
         if (dataSize < 1 || dataOffset < 1)
             return SnoValue(SnoObject{});
-        if (static_cast<size_t>(dataOffset + dataSize) > ctx.payloadSize)
+        if (!fitsIn(dataOffset, dataSize, ctx.payloadSize))
             return SnoValue(SnoObject{});
 
         size_t doff = static_cast<size_t>(dataOffset);
@@ -750,11 +769,23 @@ static SnoValue readStructure(ReadCtx& ctx, const u32 typeHashes[3], size_t offs
         return readBasicType(ctx, typeDef->hash, typeHashes, offset, field);
     }
 
-    // Complex type — read as an object with named fields
+    // Complex type — read as an object with named fields.  With the game's
+    // layouts loaded, a type they disagree on takes its size and field
+    // offsets from them (-1: the game no longer has the field).
+    const d4::GameTypeLayout* game = nullptr;
+    if (ctx.layouts) {
+        auto it = ctx.layouts->types.find(typeDef->hash);
+        if (it != ctx.layouts->types.end())
+            game = &it->second;
+    }
     SnoObject obj;
     auto fields = ctx.reg.fields(*typeDef);
-    for (auto& f : fields) {
-        size_t fieldOff = offset + static_cast<size_t>(f.offset);
+    for (size_t i = 0; i < fields.size(); ++i) {
+        const SnoFieldDef& f = fields[i];
+        i32 const at = game ? game->fieldOffsets[i] : f.offset;
+        if (at < 0)
+            continue;
+        size_t fieldOff = offset + static_cast<size_t>(at);
 
         // D3: pointer-to-struct indirection (flags & 1)
         if (ctx.format == SnoFormat::D3 && (f.flags & 1)) {
@@ -785,7 +816,7 @@ static SnoValue readStructure(ReadCtx& ctx, const u32 typeHashes[3], size_t offs
         const char* name = ctx.reg.fieldName(f);
         obj[name] = std::move(val);
     }
-    ctx.readLength += typeDef->size;
+    ctx.readLength += game ? game->size : typeDef->size;
     return SnoValue(std::move(obj));
 }
 
@@ -798,6 +829,17 @@ SnoReader::SnoReader()
 
 void SnoReader::setFormatHashes(const std::unordered_map<i32, u32>& hashes) {
     m_groupFormatHashes = hashes;
+}
+
+bool SnoReader::setTypeLayouts(std::span<const u8> data) {
+    auto layouts = d4::resolveGameTypeLayouts(data, m_registry, m_layoutReport);
+    if (!layouts) {
+        m_typeLayouts.reset();
+        m_layoutReport = {};
+        return false;
+    }
+    m_typeLayouts = std::make_shared<const d4::GameTypeLayouts>(std::move(*layouts));
+    return true;
 }
 
 std::optional<SnoFile> SnoReader::parse(std::span<const u8> data) const {
@@ -823,6 +865,18 @@ std::optional<SnoFile> SnoReader::parse(std::span<const u8> data, SnoGroup group
 
     u32 formatHash = dataReader.read<u32>();
 
+    // The header word alone says which game wrote the file.  D3 writes its
+    // per-group struct version there (15..2456 across every shipped group,
+    // data/d3_group_versions.json); D4 writes a format hash, or 0 from 3.2 on,
+    // where most groups keep the hash only in CoreTOC.  Deciding this first
+    // matters: an unresolved D4 hash used to fall into parseD3 whenever D3 had
+    // the same group id, and came back as a D3 tree of garbage, not a failure.
+    if (formatHash != 0 && !isD4FormatHash(formatHash)) {
+        if (group == SnoGroup::None)
+            return std::nullopt;
+        return parseD3(data, group);
+    }
+
     if (formatHash == 0 && group != SnoGroup::None) {
         auto it = m_groupFormatHashes.find(static_cast<i32>(group));
         if (it != m_groupFormatHashes.end())
@@ -839,40 +893,24 @@ std::optional<SnoFile> SnoReader::parse(std::span<const u8> data, SnoGroup group
     // d4::rootTypeHashForFormatHash() carries the extra hashes read straight
     // out of the shipped client's SNO group containers, so a file stamped with
     // a revision d4data has not caught up to still finds its root type.
-    if (rootTypeHash == 0 && isD4FormatHash(formatHash))
+    if (rootTypeHash == 0 && formatHash != 0)
         rootTypeHash = d4::rootTypeHashForFormatHash(formatHash);
 
-    // If D4 format-hash lookup failed and the D3 registry has an explicit
-    // group mapping, prefer D3 over the D4 name-based fallback.  D3 SNO
-    // files store a version number (small integer) in the same field that
-    // D4 uses for the format hash, so the D4 key lookup correctly fails.
-    // Without this check, the name-based fallback below would find the D4
-    // type (e.g. "AnimationDefinition") and parse the D3 file incorrectly.
-    if (rootTypeHash == 0 && group != SnoGroup::None) {
-        u32 const d3TypeHash = m_d3Registry.typeHashFromKey(toD3GroupId(group));
-        if (d3TypeHash != 0)
-            return parseD3(data, group);
-    }
-
-    // Format hash still unresolved: fall back to the group's root type as the
-    // shipped client itself binds it (one SnoContainer per group, each built
-    // with its root type).  This is exact where the name-based guess below is
-    // not — the guess cannot reach nine of the 135 groups, either because the
-    // type is spelled differently (NPCComponentSet, Subzone, Storyboard,
-    // ABTest) or named outright differently (UI -> UIDialogDefinition,
-    // Modal -> UIModalDefinition), or because snoGroupName() has no case for
-    // the group at all (CrowdTemplates, CrowdPlacements, Pip).
-    //
-    // Gated on isD4FormatHash: this table covers 135 of the 181 group ids and
-    // D3 reuses that same id space, so without the gate a D3 file whose group
-    // the D3 registry happens not to cover would resolve a D4 root here and be
-    // parsed as D4 instead of falling through to parseD3 below.
-    if (rootTypeHash == 0 && isD4FormatHash(formatHash) && group != SnoGroup::None)
+    // Format hash still unresolved (or absent): fall back to the group's root
+    // type as the shipped client itself binds it (one SnoContainer per group,
+    // each built with its root type).  This is exact where the name-based
+    // guess below is not — the guess cannot reach nine of the 135 groups,
+    // either because the type is spelled differently (NPCComponentSet,
+    // Subzone, Storyboard, ABTest) or named outright differently (UI ->
+    // UIDialogDefinition, Modal -> UIModalDefinition), or because
+    // snoGroupName() has no case for the group at all (CrowdTemplates,
+    // CrowdPlacements, Pip).
+    if (rootTypeHash == 0 && group != SnoGroup::None)
         rootTypeHash = d4::rootTypeHashForGroup(static_cast<i32>(group));
 
     // Last D4 resort: construct the expected type name from the SNO group
     // name.  Only reachable for a group with no container in the client.
-    if (rootTypeHash == 0 && formatHash != 0 && group != SnoGroup::None) {
+    if (rootTypeHash == 0 && group != SnoGroup::None) {
         const char* gn = snoGroupName(group);
         if (gn) {
             std::string const typeName = std::string(gn) + "Definition";
@@ -880,14 +918,27 @@ std::optional<SnoFile> SnoReader::parse(std::span<const u8> data, SnoGroup group
         }
     }
 
-    // If D4 lookup also failed, try D3 as last resort
-    if (rootTypeHash == 0 && group != SnoGroup::None) {
-        return parseD3(data, group);
-    }
     if (rootTypeHash == 0)
         return std::nullopt;
 
     return parseD4(data, magic, formatHash, rootTypeHash, payloadData);
+}
+
+/// Skip the 16-byte `{0xDEADBEEF, formatHash, 0, 0}` header if a payload
+/// buffer still carries one.  Offsets in a record are relative to the payload
+/// data, and the retail CASC payloads have no header (3.3.0), but extractors
+/// differ.  The zero words and the hash gate keep a buffer whose data merely
+/// begins with 0xDEADBEEF from being cut.
+static std::span<const u8> stripPayloadHeader(std::span<const u8> payload) {
+    if (payload.size() < 16)
+        return payload;
+    u32 w[4];
+    std::memcpy(w, payload.data(), sizeof(w));
+    if (w[0] != kSnoMagic || w[2] != 0 || w[3] != 0)
+        return payload;
+    if (w[1] != 0 && !isD4FormatHash(w[1]))
+        return payload;
+    return payload.subspan(16);
 }
 
 std::optional<SnoFile> SnoReader::parseD4(std::span<const u8> data, u32 magic, u32 formatHash,
@@ -904,12 +955,14 @@ std::optional<SnoFile> SnoReader::parseD4(std::span<const u8> data, u32 magic, u
     i32 const snoId = reader.read<i32>();
 
     // Set up external payload data reader if provided
+    payloadData = stripPayloadHeader(payloadData);
     span_streambuf pdBuf(payloadData);
     std::istream pdStream(&pdBuf);
     BinaryReader pdReader(pdStream);
     BinaryReader* pdPtr = payloadData.empty() ? nullptr : &pdReader;
 
     ReadCtx ctx{reader, pdPtr, m_registry, SnoFormat::D4, payload.size(), payloadData.size(), 0};
+    ctx.layouts = m_typeLayouts.get();
     SnoValue root = readStructure(ctx, &rootTypeHash, 0, nullptr);
 
     SnoFile result;

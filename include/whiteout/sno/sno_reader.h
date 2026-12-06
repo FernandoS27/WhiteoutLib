@@ -8,13 +8,18 @@
 #include <whiteout/sno/sno_types.h>
 #include <whiteout/sno/sno_value.h>
 
+#include <memory>
 #include <string>
 #include <unordered_map>
+#include <vector>
 
 namespace whiteout {
 namespace sno {
 
 class SnoTypeRegistry;
+namespace d4 {
+struct GameTypeLayouts;
+}
 
 /// Result of parsing an SNO file.
 struct SnoFile {
@@ -25,13 +30,24 @@ struct SnoFile {
     SnoValue root;        ///< Deserialized data tree
 };
 
+/// What the game's own layout file changed; see SnoReader::setTypeLayouts().
+struct SnoLayoutReport {
+    u32 version = 0;       ///< 0 = none loaded, 1 = type sizes only, 2 = sizes and field offsets
+    u32 types = 0;         ///< Types the file lists
+    u32 unknownTypes = 0;  ///< ...that the compiled registry does not know; never read
+    u32 movedFields = 0;   ///< Registry fields read at the game's offset instead of their own
+    u32 droppedFields = 0; ///< Registry fields the game no longer has, or whose type no longer fits
+    u32 unnamedFields = 0; ///< Fields the game lists that the registry cannot name; never read
+    std::vector<std::string> changedTypes; ///< Registry types read with the game's layout
+};
+
 /// Deserialiser for Diablo III / IV SNO files.
 ///
 /// Given the raw bytes of a `.tex`, `.acr`, `.mat`, etc. file (read from CASC
 /// or disk), this reader validates the header, resolves the root type from the
 /// compiled type registry, and recursively deserialises into a generic
-/// `SnoValue` tree.  D3 files are detected automatically when the D4 format-
-/// hash lookup fails and a matching D3 group definition exists.
+/// `SnoValue` tree.  D3 files are told apart by their header word: D3 writes a
+/// small struct version there, D4 a format hash or (3.2 and later) zero.
 ///
 /// Usage:
 /// @code
@@ -54,6 +70,21 @@ public:
         return m_groupFormatHashes;
     }
 
+    /// Read Diablo IV types with the layouts the game ships in
+    /// `base:complextypedescriptorsizes.dat`.  Type sizes and field offsets
+    /// then come from the game, so fields a patch moved are still read where
+    /// they are, and fields it removed or retyped are left out instead of
+    /// misread; names and field types still come from the compiled registry.
+    /// Diablo III files are unaffected.
+    /// @returns false, and reads with the compiled layouts, if the file is not
+    ///          a version this reader knows.
+    bool setTypeLayouts(std::span<const u8> data);
+
+    /// What setTypeLayouts() changed (version 0 when no file is loaded).
+    const SnoLayoutReport& typeLayoutReport() const {
+        return m_layoutReport;
+    }
+
     /// Parse an SNO file from raw bytes.
     /// @returns The parsed file, or std::nullopt on error.
     std::optional<SnoFile> parse(std::span<const u8> data) const;
@@ -72,12 +103,14 @@ private:
     /// Internal: parse a Diablo IV SNO file with resolved root type.
     std::optional<SnoFile> parseD4(std::span<const u8> data, u32 magic, u32 formatHash,
                                    u32 rootTypeHash, std::span<const u8> payloadData) const;
-    /// Internal: parse a Diablo III SNO file (called automatically by parse()
-    /// when D4 format-hash lookup fails and a D3 group definition exists).
+    /// Internal: parse a Diablo III SNO file (called by parse() when the header
+    /// word is a D3 struct version).
     std::optional<SnoFile> parseD3(std::span<const u8> data, SnoGroup group) const;
     const SnoTypeRegistry& m_registry;
     const SnoTypeRegistry& m_d3Registry;
     std::unordered_map<i32, u32> m_groupFormatHashes;
+    std::shared_ptr<const d4::GameTypeLayouts> m_typeLayouts;
+    SnoLayoutReport m_layoutReport;
 };
 
 } // namespace sno

@@ -5,7 +5,12 @@
 #include <whiteout/sno/sno_types.h>
 #include <whiteout/sno/sno_value.h>
 
+#include "whiteout/sno/d4/binary_types.h"
+#include "whiteout/sno/d4/sno_defs.h"
+
 #include <cstring>
+#include <span>
+#include <string>
 #include <vector>
 
 using namespace whiteout;
@@ -17,7 +22,8 @@ static void countValues(const SnoValue& v, int& total, int& nulls, int depth = 0
         ++nulls;
         return;
     }
-    if (depth > 10) return;
+    if (depth > 10)
+        return;
     if (v.isObject()) {
         for (auto& [k, child] : v.asObject()) {
             countValues(child, total, nulls, depth + 1);
@@ -25,7 +31,8 @@ static void countValues(const SnoValue& v, int& total, int& nulls, int depth = 0
     } else if (v.isArray()) {
         for (size_t i = 0; i < v.size(); ++i) {
             auto* e = v.at(i);
-            if (e) countValues(*e, total, nulls, depth + 1);
+            if (e)
+                countValues(*e, total, nulls, depth + 1);
         }
     }
 }
@@ -86,4 +93,286 @@ TEST_CASE("D4 SNO legacy format hashes still resolve", "[sno][d4][diag]") {
     auto legacySoundTable = parseWithFormatHash(123576590u);
     REQUIRE(legacySoundTable.has_value());
     CHECK(legacySoundTable->typeName == "SoundTableDefinition");
+}
+
+// A meta file: {0xDEADBEEF, headerWord, 0, 0} followed by a zeroed record.
+static std::vector<u8> makeSno(u32 headerWord, size_t recordSize) {
+    std::vector<u8> data(16 + recordSize, 0);
+    constexpr u32 kMagic = 0xDEADBEEF;
+    std::memcpy(data.data(), &kMagic, 4);
+    std::memcpy(data.data() + 4, &headerWord, 4);
+    return data;
+}
+
+// From 3.2 on most groups write 0 in the header and keep the hash in CoreTOC.
+// Without CoreTOC's table, a zero used to send the file to the D3 reader for
+// every group D3 also has; the group alone now says which D4 root it is.
+TEST_CASE("D4 SNO zero header hash resolves through the group", "[sno][d4][diag]") {
+    SnoReader reader;
+    auto tex = reader.parse(makeSno(0, 128), SnoGroup::Texture);
+    REQUIRE(tex.has_value());
+    CHECK(tex->typeName == "TextureDefinition");
+
+    auto app = reader.parse(makeSno(0, 320), SnoGroup::Appearance);
+    REQUIRE(app.has_value());
+    CHECK(app->typeName == "AppearanceDefinition");
+
+    // No group, no table: nothing says which type it is.
+    CHECK_FALSE(reader.parse(makeSno(0, 128)).has_value());
+}
+
+// A D4 hash nobody knows (the next patch's) used to fall into parseD3 whenever
+// D3 has the same group id, which it does for Texture, Appearance and Actor.
+TEST_CASE("D4 SNO unknown format hash stays D4", "[sno][d4][diag]") {
+    constexpr u32 kFutureHash = 0xFEEDF00Du;
+    REQUIRE(d4::SnoTypeRegistry::instance().typeHashFromKey(kFutureHash) == 0);
+    REQUIRE(d4::rootTypeHashForFormatHash(kFutureHash) == 0);
+
+    SnoReader reader;
+    auto tex = reader.parse(makeSno(kFutureHash, 128), SnoGroup::Texture);
+    REQUIRE(tex.has_value());
+    CHECK(tex->typeName == "TextureDefinition");
+    CHECK(tex->formatHash == kFutureHash);
+}
+
+TEST_CASE("D3 SNO version word still goes to the D3 reader", "[sno][d4][diag]") {
+    SnoReader reader;
+    auto acr = reader.parse(makeSno(288, 512), SnoGroup::Actor); // D3 Actor version 288
+    REQUIRE(acr.has_value());
+    CHECK(acr->formatHash == 288u); // parseD3 reports the version here
+    CHECK_FALSE(reader.parse(makeSno(288, 512)).has_value());
+}
+
+// 0x400000 arrays (vertex/index buffers, shader bytecode) live in the payload
+// like 0x200000 ones; they used to come back empty.  The size word's bit 31 is
+// a "borrowed buffer" flag, and a payload may still carry its own SNO header.
+TEST_CASE("D4 SNO bulk-read arrays come from the payload", "[sno][d4][diag]") {
+    const auto& reg = d4::SnoTypeRegistry::instance();
+    u32 const fmt = d4::formatHashForGroup(static_cast<i32>(SnoGroup::Shader));
+    auto* shd = reg.findType(reg.typeHashFromKey(fmt));
+    REQUIRE(shd != nullptr);
+    const SnoFieldDef* field = nullptr;
+    for (const auto& f : reg.fields(*shd))
+        if (std::string(reg.fieldName(f)) == "pShaderData")
+            field = &f;
+    REQUIRE(field != nullptr);
+    REQUIRE((field->flags & 0x400000) != 0);
+    REQUIRE((field->flags & 0x200000) == 0);
+
+    auto meta = makeSno(fmt, shd->size);
+    u32 const desc[2] = {4u, 3u | 0x80000000u}; // {dwOffset, dwSizeAndFlags}
+    std::memcpy(meta.data() + 16 + field->offset + 8, desc, sizeof(desc));
+    std::vector<u8> const payload = {0xAA, 0xBB, 0xCC, 0xDD, 1, 2, 3};
+
+    auto bytesOf = [](const SnoFile& file) {
+        const SnoValue* v = file.root.field("pShaderData");
+        REQUIRE(v != nullptr);
+        REQUIRE(v->isArray());
+        REQUIRE(v->asArray().isByte());
+        return v->asArray().asByteData();
+    };
+
+    SnoReader reader;
+    auto file = reader.parse(meta, SnoGroup::Shader, payload);
+    REQUIRE(file.has_value());
+    CHECK(file->typeName == "ShaderDefinition");
+    CHECK(bytesOf(*file) == std::vector<u8>{1, 2, 3});
+
+    std::vector<u8> withHeader = makeSno(0, 0);
+    withHeader.insert(withHeader.end(), payload.begin(), payload.end());
+    auto stripped = reader.parse(meta, SnoGroup::Shader, withHeader);
+    REQUIRE(stripped.has_value());
+    CHECK(bytesOf(*stripped) == std::vector<u8>{1, 2, 3});
+
+    // Without the payload the field says where the bytes are.
+    auto marker = reader.parse(meta, SnoGroup::Shader);
+    REQUIRE(marker.has_value());
+    const SnoValue* m = marker->root.field("pShaderData");
+    REQUIRE(m != nullptr);
+    REQUIRE(m->isObject());
+    REQUIRE(m->field("dataSize") != nullptr);
+    CHECK(m->field("dataSize")->asInt() == 3);
+}
+
+// base:complextypedescriptorsizes.dat as the game writes it.  v2 (3.3.0):
+// {type, 0, size}, then {type, fieldNameHash, offset} per field; v1: {type, size}.
+struct GameLayoutFile {
+    std::vector<u32> words;
+    explicit GameLayoutFile(u32 magic = 0xAABBCCDEu) : words{magic} {}
+    void type(u32 hash, u32 size) {
+        words.insert(words.end(), {hash, 0u, size});
+    }
+    void field(u32 type, u32 nameHash, u32 offset) {
+        words.insert(words.end(), {type, nameHash, offset});
+    }
+    std::span<const u8> bytes() const {
+        return {reinterpret_cast<const u8*>(words.data()), words.size() * sizeof(u32)};
+    }
+};
+
+static const SnoTypeDef& texDefinition() {
+    const auto& reg = d4::SnoTypeRegistry::instance();
+    u32 const fmt = d4::formatHashForGroup(static_cast<i32>(SnoGroup::Texture));
+    const SnoTypeDef* tex = reg.findType(reg.typeHashFromKey(fmt));
+    REQUIRE(tex != nullptr);
+    return *tex;
+}
+
+static const SnoFieldDef& fieldNamed(const SnoTypeDef& type, const char* name) {
+    const auto& reg = d4::SnoTypeRegistry::instance();
+    for (const auto& f : reg.fields(type))
+        if (std::strcmp(reg.fieldName(f), name) == 0)
+            return f;
+    FAIL("no field " << name);
+    return reg.fields(type)[0];
+}
+
+static u32 numberOf(const SnoFile& file, const char* name) {
+    const SnoValue* v = file.root.field(name);
+    REQUIRE(v != nullptr);
+    return v->isWord() ? v->asWord() : v->isUint() ? v->asUint() : static_cast<u32>(v->asInt());
+}
+
+template <typename T>
+static void put(std::vector<u8>& sno, size_t payloadOffset, T value) {
+    std::memcpy(sno.data() + 16 + payloadOffset, &value, sizeof(T));
+}
+
+// A patch that inserts a field moves everything after it.  The game ships the
+// new offsets, so a registry one patch behind still reads the moved fields
+// where they are, and leaves out a field the game no longer has.
+TEST_CASE("D4 SNO game layouts move and drop fields", "[sno][d4][diag]") {
+    const auto& reg = d4::SnoTypeRegistry::instance();
+    const SnoTypeDef& tex = texDefinition();
+    i32 const widthAt = fieldNamed(tex, "dwWidth").offset;
+
+    GameLayoutFile layouts;
+    layouts.type(tex.hash, tex.size + 8);
+    u32 moved = 0;
+    for (const auto& f : reg.fields(tex)) {
+        if (std::strcmp(reg.fieldName(f), "dwHeight") == 0)
+            continue;
+        bool const after = f.offset >= widthAt;
+        moved += after;
+        layouts.field(tex.hash, d4::fieldNameHash(reg.fieldName(f)), f.offset + (after ? 8 : 0));
+    }
+
+    auto sno = makeSno(0, tex.size + 8);
+    put<u16>(sno, widthAt, 999); // where the registry thinks dwWidth is
+    put<u16>(sno, widthAt + 8, 640);
+
+    SnoReader reader;
+    auto before = reader.parse(sno, SnoGroup::Texture);
+    REQUIRE(before.has_value());
+    CHECK(numberOf(*before, "dwWidth") == 999);
+
+    REQUIRE(reader.setTypeLayouts(layouts.bytes()));
+    const SnoLayoutReport& report = reader.typeLayoutReport();
+    CHECK(report.version == 2);
+    CHECK(report.changedTypes == std::vector<std::string>{"TextureDefinition"});
+    CHECK(report.movedFields == moved);
+    CHECK(report.droppedFields == 1);
+
+    auto after = reader.parse(sno, SnoGroup::Texture);
+    REQUIRE(after.has_value());
+    CHECK(numberOf(*after, "dwWidth") == 640);
+    CHECK(after->root.field("dwHeight") == nullptr);
+}
+
+// The game's type size is the array stride: a TexFrame that grew by four bytes
+// read with the registry's 36 would run every element after the first askew.
+TEST_CASE("D4 SNO game layouts set array strides", "[sno][d4][diag]") {
+    const auto& reg = d4::SnoTypeRegistry::instance();
+    const SnoTypeDef& tex = texDefinition();
+    const SnoFieldDef& ptFrame = fieldNamed(tex, "ptFrame");
+    const SnoTypeDef* frame = reg.findType(ptFrame.typeHashes[1]);
+    REQUIRE(frame != nullptr);
+    REQUIRE(std::string(reg.typeName(*frame)) == "TexFrame");
+    u32 const stride = frame->size + 4;
+    i32 const handleAt = fieldNamed(*frame, "hImageHandle").offset;
+
+    auto sno = makeSno(0, tex.size + 3 * stride);        // room for the misread third frame
+    put<u32>(sno, ptFrame.offset + 8, tex.size);         // dwOffset
+    put<u32>(sno, ptFrame.offset + 12, 2 * stride);      // dwSizeAndFlags
+    put<u32>(sno, tex.size + stride + handleAt, 0xBEEF); // frame 1
+
+    auto frames = [](const SnoFile& file) {
+        const SnoValue* v = file.root.field("ptFrame");
+        REQUIRE(v != nullptr);
+        REQUIRE(v->isArray());
+        return v->asArray().asValueData();
+    };
+
+    for (u32 const magic : {0xAABBCCDEu, 0xAABBCCDDu}) {
+        CAPTURE(magic);
+        GameLayoutFile layouts(magic);
+        if (magic == 0xAABBCCDEu) {
+            layouts.type(frame->hash, stride);
+            for (const auto& f : reg.fields(*frame))
+                layouts.field(frame->hash, d4::fieldNameHash(reg.fieldName(f)), f.offset);
+        } else {
+            layouts.words.insert(layouts.words.end(), {frame->hash, stride});
+        }
+
+        SnoReader reader;
+        REQUIRE(reader.setTypeLayouts(layouts.bytes()));
+        CHECK(reader.typeLayoutReport().version == (magic == 0xAABBCCDEu ? 2u : 1u));
+        CHECK(reader.typeLayoutReport().changedTypes == std::vector<std::string>{"TexFrame"});
+        CHECK(reader.typeLayoutReport().movedFields == 0);
+
+        auto file = reader.parse(sno, SnoGroup::Texture);
+        REQUIRE(file.has_value());
+        auto list = frames(*file);
+        REQUIRE(list.size() == 2);
+        const SnoValue* handle = list[1].field("hImageHandle");
+        REQUIRE(handle != nullptr);
+        CHECK(handle->asUint() == 0xBEEFu);
+    }
+
+    SnoReader plain;
+    auto file = plain.parse(sno, SnoGroup::Texture);
+    REQUIRE(file.has_value());
+    CHECK(frames(*file).size() == 3);
+}
+
+// A field whose registry type would run into the game's next field has been
+// retyped; it is left out rather than misread.  A layout that matches the
+// registry changes nothing, and a file the reader does not know is refused.
+TEST_CASE("D4 SNO game layouts drop retyped fields and refuse unknown files", "[sno][d4][diag]") {
+    const auto& reg = d4::SnoTypeRegistry::instance();
+    const SnoTypeDef& tex = texDefinition();
+    i32 const depthAt = fieldNamed(tex, "dwDepth").offset; // DT_UINT
+
+    GameLayoutFile same;
+    same.type(tex.hash, tex.size);
+    for (const auto& f : reg.fields(tex))
+        same.field(tex.hash, d4::fieldNameHash(reg.fieldName(f)), f.offset);
+
+    SnoReader reader;
+    REQUIRE(reader.setTypeLayouts(same.bytes()));
+    CHECK(reader.typeLayoutReport().changedTypes.empty());
+    CHECK(reader.typeLayoutReport().droppedFields == 0);
+
+    GameLayoutFile squeezed = same;
+    squeezed.field(tex.hash, 0x0ABCDEFu, depthAt + 2); // a field the registry cannot name
+    REQUIRE(reader.setTypeLayouts(squeezed.bytes()));
+    const SnoLayoutReport& report = reader.typeLayoutReport();
+    CHECK(report.changedTypes == std::vector<std::string>{"TextureDefinition"});
+    CHECK(report.droppedFields == 1);
+    CHECK(report.movedFields == 0);
+    CHECK(report.unnamedFields == 1);
+
+    auto sno = makeSno(0, tex.size);
+    put<u16>(sno, fieldNamed(tex, "dwWidth").offset, 256);
+    auto file = reader.parse(sno, SnoGroup::Texture);
+    REQUIRE(file.has_value());
+    CHECK(file->root.field("dwDepth") == nullptr);
+    CHECK(numberOf(*file, "dwWidth") == 256);
+
+    std::vector<u8> const junk = {1, 2, 3, 4, 5, 6, 7, 8};
+    CHECK_FALSE(reader.setTypeLayouts(junk));
+    CHECK(reader.typeLayoutReport().version == 0);
+    auto plain = reader.parse(sno, SnoGroup::Texture);
+    REQUIRE(plain.has_value());
+    CHECK(plain->root.field("dwDepth") != nullptr);
 }
