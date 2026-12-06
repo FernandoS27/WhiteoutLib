@@ -12,14 +12,12 @@ listed in `tools/codegen/coverage.allow`.
 |---|---|---|
 | C | 27 of 27 | 44 of 44 |
 | Java | 27 of 27 | 44 of 44 |
-| C# | 27 of 27 | 42 of 44 |
-| Rust | 27 of 27 | 43 of 44 |
+| C# | 27 of 27 | 43 of 44 |
+| Rust | 27 of 27 | 44 of 44 |
 | Python | 27 of 27 | 44 of 44 |
 | JS | 27 of 27 | 44 of 44 |
 
 - csharp: method `Storage.findEncryptionKey`: no C# lowering for its parameter or return shape
-- csharp: method `Storage.mndxFindByPackageList`: no C# lowering for its parameter or return shape
-- rust: method `Storage.mndxFindByPackageList`: no Rust lowering for a parameter shape
 
 ## d3
 
@@ -126,13 +124,12 @@ listed in `tools/codegen/coverage.allow`.
 |---|---|---|
 | C | 7 of 7 | 17 of 17 |
 | Java | 7 of 7 | 17 of 17 |
-| C# | 6 of 7 | 15 of 17 |
+| C# | 6 of 7 | 16 of 17 |
 | Python | 7 of 7 | 17 of 17 |
 | JS | 7 of 7 | 17 of 17 |
 
 - csharp: field `VertexBuffer.data`: no C# property for std::vector<unsigned char>
 - csharp: method `VertexBufferBuilder.declareFloatAttribute`: no C# lowering for its parameter or return shape
-- csharp: method `VertexBufferBuilder.declareIntAttribute`: no C# lowering for its parameter or return shape
 
 ## wem
 

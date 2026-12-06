@@ -970,6 +970,15 @@ def _params(m, ctx: _Ctx):
                         [f'{name}.as_ptr()', f'{name}.len()']))
             continue
 
+        # A `std::span<const u32>` is a `&[u32]` laid out as the C ABI's
+        # `const uint32_t*` plus an element count. (An empty slice's
+        # `as_ptr()` is dangling but non-null; the count says it is unread.)
+        if p.span_scalar and p.span_scalar[0] == 'u32':
+            out.append(('scalar_slice', f'{name}: &[u32]',
+                        [f'{name}: *const u32', f'{name}_size: usize'],
+                        [f'{name}.as_ptr()', f'{name}.len()']))
+            continue
+
         if _is_interface_pointer_param(p):
             wrapper = _HOST_WRAPPERS.get(_c_handle_name(raw))
             if wrapper is None:

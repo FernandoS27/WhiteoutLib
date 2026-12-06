@@ -54,6 +54,7 @@ csharp casc Storage.IsWritable
 csharp casc Storage.LastError
 csharp casc Storage.ListEntries
 csharp casc Storage.ListFiles
+csharp casc Storage.MndxFindByPackageList
 csharp casc Storage.MndxFindInPackage
 csharp casc Storage.MndxFindPackage
 csharp casc Storage.MndxInfo
@@ -4060,6 +4061,7 @@ csharp utils VertexBufferAttribute.RoundTrip
 csharp utils VertexBufferAttribute.VertexBufferAttribute
 csharp utils VertexBufferBuilder
 csharp utils VertexBufferBuilder.Build
+csharp utils VertexBufferBuilder.DeclareIntAttribute
 csharp utils VertexBufferBuilder.VertexBufferBuilder
 java casc CreateOptions
 java casc CreateOptions.archiveMaxSize
@@ -21546,6 +21548,7 @@ rust casc Storage.is_writable
 rust casc Storage.last_error
 rust casc Storage.list_entries
 rust casc Storage.list_files
+rust casc Storage.mndx_find_by_package_list
 rust casc Storage.mndx_find_in_package
 rust casc Storage.mndx_find_package
 rust casc Storage.mndx_info

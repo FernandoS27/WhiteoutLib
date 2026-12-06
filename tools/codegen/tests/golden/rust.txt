@@ -735,6 +735,24 @@ impl FxStore {
         }
     }
 
+    /// Finds the first of several ids: a u32 span, an optional return.
+    pub fn find_first(&self, ids: &[u32], name: &str) -> Option<u32> {
+        let name_cstr = std::ffi::CString::new(name).unwrap_or_default();
+        let mut __v: u32 = 0;
+        // SAFETY: `__v` is a live local, written by the
+        // native side only when it returns 1.
+        let __has = unsafe {
+            ffi::whiteout_fixture_FxStore_findFirst(
+                self.raw.as_ptr(),
+                ids.as_ptr(),
+                ids.len(),
+                name_cstr.as_ptr(),
+                &mut __v,
+            )
+        };
+        (__has != 0).then_some(__v)
+    }
+
     /// Keeps a file system for later calls.
     pub fn attach(&mut self, fs: Option<std::sync::Arc<crate::interfaces::HostFileSystem>>) {
         let __keep = fs.clone();
@@ -924,6 +942,13 @@ pub mod ffi {
             deep: i32,
         ) -> u32;
         pub fn whiteout_fixture_FxStore_name(self_: *mut whiteout_FxStore) -> RawCString;
+        pub fn whiteout_fixture_FxStore_findFirst(
+            self_: *mut whiteout_FxStore,
+            ids: *const u32,
+            ids_size: usize,
+            name: *const core::ffi::c_char,
+            out_value: *mut u32,
+        ) -> i32;
         pub fn whiteout_fixture_FxStore_attach(
             self_: *mut whiteout_FxStore,
             fs: *mut core::ffi::c_void,

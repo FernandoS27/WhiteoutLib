@@ -21,6 +21,16 @@ public sealed class VertexBufferBuilder : WhiteoutHandle
     }
 
     /// <summary>
+    /// Non-template integer-attribute entry point — accepts an already- flattened `u32` array. Smaller integer types (u8/u16/i8/i16/i32) are upcast at the call site. `std::span` keeps the boundary zero-copy.
+    /// </summary>
+    public VertexBufferBuilder DeclareIntAttribute(ReadOnlySpan<uint> data, ulong components, AttributeClass attr_class, AttributeEncoding encoding, ulong align = 0)
+    {
+        var __h = NativeMethods.whiteout_utils_UtilsVertexBufferBuilder_declareIntAttribute(DangerousGet(), data, (nuint)data.Length, components, (int)attr_class, (int)encoding, align);
+        return new VertexBufferBuilder(__h);
+    }
+
+
+    /// <summary>
     /// Build the interleaved vertex buffer from all declared attributes.
     /// </summary>
     /// <param name="pool">Optional WorkerPool for parallel encoding. When non-null and the vertex count is large enough, the vertex encoding loop is split into cache-friendly chunks across workers.</param>
