@@ -64,6 +64,7 @@ endif()
 set(WHITEOUT_TEST_LINK whiteout_core)
 
 whiteout_add_test(matrix_inverse_test matrix_inverse_test.cpp)
+whiteout_add_test(job_group_test job_group_test.cpp)
 whiteout_add_test(vertex_buffer_test vertex_buffer_test.cpp)
 whiteout_add_test(deflate_test deflate_test.cpp)
 whiteout_test_src(deflate_test)

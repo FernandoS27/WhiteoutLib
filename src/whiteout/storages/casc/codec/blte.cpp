@@ -619,10 +619,10 @@ std::vector<BlteBatchResult> blteDecodeBatch(std::span<const BlteBatchEntry> ent
         // Submit frame decode tasks.
         for (u32 j = 0; j < frameCount; ++j) {
             interfaces::WorkerTask task;
-            task.fn = [&entries, &perFileFrameResults, &fileFailed, &layouts, &decodeGroups, keys,
-                       i, j]() {
+            task.fn = [&entries, &perFileFrameResults, &fileFailed, &layouts,
+                       group = decodeGroups[i], keys, i, j]() {
                 if (fileFailed[i].load(std::memory_order_relaxed)) {
-                    decodeGroups[i]->done();
+                    group->done();
                     return;
                 }
                 auto& blob = entries[i].blteData;
@@ -632,7 +632,7 @@ std::vector<BlteBatchResult> blteDecodeBatch(std::span<const BlteBatchEntry> ent
                     decodeFramePayload(payload, layout.frames[j].uncompressedSize, keys, j);
                 if (!perFileFrameResults[i][j].success)
                     fileFailed[i].store(true, std::memory_order_relaxed);
-                decodeGroups[i]->done();
+                group->done();
             };
             pool->submit(task);
         }

@@ -63,6 +63,9 @@ public:
     ///
     /// @param sem Semaphore to signal on completion.
     /// @param value Value to signal on the semaphore.
+    ///
+    /// The semaphore must outlive the group's last done() and any later wait(): wait() also
+    /// waits for this signal. isReady() returning true does not mean it has been signalled.
     /// @bind skip — needs TimelineSemaphore dispatch helper that's not
     /// emitted yet (TimelineSemaphore is hand-written, not auto-bound
     /// as a subclassable interface).
