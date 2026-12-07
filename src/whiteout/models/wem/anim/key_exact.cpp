@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Fernando Sahmkow
 
 #include <whiteout/models/wem/anim/key_exact.h>
+#include <whiteout/models/wem/anim/m3_math.h>
 #include <whiteout/models/wem/meshes/remove.h>
 
 #include <map>
@@ -324,6 +325,14 @@ bool Reproduced(const PreparedTrack<T>& p, std::size_t a, std::size_t c, bool cu
         if (!Near(original(p.times[j], j), candidate(p.times[j]), noise)) {
             return false;
         }
+    }
+    // A StarCraft II span the export cuts on its arc is no line either.
+    if constexpr (std::is_same_v<T, Quaternion>) {
+        for (std::size_t j = a; j < c && p.rule == ReadRule::Sc2 && !curved; ++j) {
+            curved = M3CutsSpan(p.keys[j].value, p.keys[j + 1].value, p.times[j + 1] - p.times[j]);
+        }
+        curved = curved || (p.rule == ReadRule::Sc2 &&
+                            M3CutsSpan(p.keys[a].value, p.keys[c].value, p.times[c] - p.times[a]));
     }
     if (curved) {
         std::size_t j = a;

@@ -48,9 +48,12 @@ f32 JointBendDeg(const NodeTree& tree, std::span<const Matrix44f> frames, u32 no
 LimbPress LimbPressOf(std::span<const Matrix44f> frames, const Limb& limb);
 
 /// The hinge, limits and bend @p limb solves with at @p press: its Lower's
-/// joint when it has a record, else `FallbackHinge` (a leg bends forward). A
-/// straight press bends the way the fallback says, so a joint whose axis points
-/// the other way is turned round with its limits.
+/// joint when it has a record, else the plane the press bends in, blended within
+/// 10 degrees of straight toward the rest's plane, itself blended so toward
+/// forward (a leg bends forward). A straight press bends the way the fallback says, so a joint whose
+/// axis points the other way is turned round with its limits. The side is the
+/// setup's (`sideFromSetup`): a clip passing its knee through straight does
+/// not flip the solve.
 LimbSetup LimbSetupOf(const NodeTree& tree, std::span<const Matrix44f> frames, const Limb& limb,
                       const LimbPress& press);
 

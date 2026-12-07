@@ -151,10 +151,15 @@ TEST_CASE("wem crossing a wide Warcraft III sweep to StarCraft II keeps it withi
     const Document before = document;
     Diagnostics diagnostics;
     CHECK(ResampleForTarget(document, ProfileId::Sc2, Game::Warcraft, diagnostics) == 1);
-    CHECK(diagnostics.countOf(DiagCode::AnimTrackResampled) == 1);
+    // Read as the arc `toM3` cuts the span into, it needs no key of its own.
+    CHECK(diagnostics.countOf(DiagCode::AnimTrackResampled) == 0);
     REQUIRE(document.clips[0].readRule == ReadRule::Sc2);
     const SubTrack& crossed = document.clips[0].containers[0].subTracks[0];
-    CHECK(crossed.times.size() > 2);
+    const Result<m3::Model> written = M3Converter().toM3(document, ProfileId::Sc2);
+    REQUIRE(written.ok());
+    REQUIRE_FALSE(written.value->subTrackCollections.empty());
+    REQUIRE(written.value->subTrackCollections[0].sd4q.size() == 1);
+    CHECK(written.value->subTrackCollections[0].sd4q[0].keys.size() > crossed.times.size());
 
     // Up to the loop's end: at 1000 a looping M3 track has wrapped to its first
     // key, which is the same instant of the loop as Warcraft III's last.

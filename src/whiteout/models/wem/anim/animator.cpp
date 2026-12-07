@@ -599,6 +599,18 @@ void Animator::composeNode(Pose& pose, u32 i, u32 parent) const {
     }
 }
 
+void Animator::standAtBind(Pose& pose) const {
+    if (model_ == nullptr || model_->nodes.rig == RigConvention::PivotRelative) {
+        return;
+    }
+    const NodeTree& tree = model_->nodes;
+    pose.local.resize(tree.size(), Transform{});
+    for (u32 n = 0; n < tree.size(); ++n) {
+        pose.local[n] = tree.nodes[n].local;
+    }
+    compose(pose);
+}
+
 void Animator::compose(Pose& pose) const {
     if (model_ == nullptr) {
         return;

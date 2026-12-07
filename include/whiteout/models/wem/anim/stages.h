@@ -63,6 +63,13 @@ const AnimChannel* StageWeightChannel(const Model& model, const PoseStage& stage
 /// it has none.
 f32 StageWeight(const Model& model, const PoseStage& stage, const Pose& pose);
 
+/// The order `StageRunner` runs @p model's stages in, by index: as listed, but
+/// a constraint or IK stage after every one that moves a node above one it
+/// moves, or a node it reads (a source, an IK's control, a Look At's up node)
+/// or one above that. Stages that each move what the other reads, such as an
+/// IK and a constraint inside its chain, keep their list order.
+std::vector<std::size_t> StageRunOrder(const Model& model);
+
 /// @p source's share of @p stage in @p pose: its channel's value, its own
 /// `weight` where it has none.
 f32 SourceWeight(const Model& model, const PoseStage& stage, const StageSource& source, const Pose& pose);

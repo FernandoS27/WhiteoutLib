@@ -17,6 +17,7 @@
 
 #include <cstddef>
 #include <span>
+#include <vector>
 
 namespace whiteout {
 namespace models {
@@ -45,6 +46,32 @@ M3KeySpan M3LocateKey(std::span<const i32> times, i32 timeMs, bool loop, bool in
 /// normalisation and no hemisphere correction. Real slerping happens one level
 /// up, when several layers are combined.
 Quaternion M3LerpQuatRaw(const Quaternion& a, const Quaternion& b, f32 t);
+
+/// @brief The widest turn, in degrees, one span of an `.m3` rotation stream
+///        is written with as keyed. The raw lerp sags to |q| = cos(turn/4)
+///        mid-span, and the engine's unit-formula basis shrinks with it: under
+///        1% here, which the game's own files play, and far more past it.
+inline constexpr f32 kM3MaxSpanDegrees = 30.0f;
+/// @brief The widest piece a span past `kM3MaxSpanDegrees` is cut into: one
+///        that sags by half `CrossingTolerance::length`.
+inline constexpr f32 kM3PieceDegrees = 7.5f;
+
+/// @brief Fills a rotation stream in so no span between two keys in one
+///        hemisphere turns more than `kM3MaxSpanDegrees`: such a span is cut
+///        on its arc, slerped, into pieces of `kM3PieceDegrees` at most,
+///        stamped at whole milliseconds, never more pieces than the span has
+///        milliseconds. A pair in opposite hemispheres is left as it is: the
+///        raw lerp plays it as a motion of its own.
+void M3SubdivideRotations(std::vector<i32>& stamps, std::vector<Quaternion>& keys);
+
+/// @brief Whether `M3SubdivideRotations` cuts the span from @p a to @p b,
+///        @p spanMs long: if so it reads as no line of its components.
+bool M3CutsSpan(const Quaternion& a, const Quaternion& b, i32 spanMs);
+
+/// @brief What a stream `M3SubdivideRotations` wrote plays between keys @p a
+///        and @p b, @p spanMs apart, at @p t of the span: the raw lerp within
+///        the piece of the arc @p t falls in.
+Quaternion M3LerpQuatArc(const Quaternion& a, const Quaternion& b, i32 spanMs, f32 t);
 
 /// @brief Slerp used to combine two layers' rotations, with the shortest-arc
 ///        sign fix the track-level lerp omits.

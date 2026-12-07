@@ -6,8 +6,10 @@
 /// `StageRunner`, baked as an export bakes it, and the baked clip — no stage
 /// left — posed again: the driven nodes must stand where they stood.
 
+#include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <functional>
 #include <set>
 #include <span>
 #include <sstream>
@@ -295,6 +297,466 @@ TEST_CASE("wem an Orientation turns its node as its source turns", "[wem][anim][
         }
     }
     CheckBake(rig.document, rig.target, ProfileId::Wc3Reforged, 0.02f);
+}
+
+namespace {
+
+/// An explicit-bind rig, as StarCraft II's: a root scaled by @p rootScale, an
+/// arm on it whose rotation plays a BONE value off its bind, and a free helper
+/// turned about z. An Orientation drives the arm by the helper.
+struct ExplicitRig {
+    Document document;
+    u32 root = 0, arm = 1, aim = 2;
+
+    ExplicitRig(Vector3f rootScale, bool keepOffset) {
+        document.profiles = {ProfileId::Sc2};
+        document.defaultProfile = ProfileId::Sc2;
+        Model& model = document.models.emplace_back();
+        model.nodes.rig = RigConvention::ExplicitBind;
+        const auto node = [&](const char* name, u32 parent, const Transform& local) {
+            Node made;
+            made.name = name;
+            made.parent = parent;
+            made.kind = NodeKind::Bone;
+            made.local = local;
+            return model.nodes.add(made);
+        };
+        root = node("root", kInvalidNode, Transform{Vector3f{0, 0, 0}, Quaternion{0, 0, 0, 1}, rootScale});
+        arm = node("arm", root, Transform{Vector3f{0, 0, 4}, AboutZ(30), Vector3f{1, 1, 1}});
+        aim = node("aim", kInvalidNode, Transform{Vector3f{5, 0, 0}, AboutZ(-50), Vector3f{1, 1, 1}});
+        AnimChannel bone;
+        bone.id = model.animChannels.nextFreeId();
+        bone.target.kind = TrackTarget::Kind::Node;
+        bone.target.node = arm;
+        bone.target.channel = Channel::Rotation;
+        bone.valueType = geom::AttrType::Quat;
+        Append(bone.initValue, AboutZ(80));
+        model.animChannels.add(bone);
+
+        PoseStage stage;
+        stage.id = 1;
+        stage.kind = StageKind::Orientation;
+        stage.driven = {arm};
+        stage.sources = {StageSource{1, aim, 1.0f}};
+        stage.keepOffset = keepOffset;
+        CaptureStageOffset(document, 0, stage);
+        model.poseStages.push_back(stage);
+    }
+
+    /// The rest a host draws, the bind, and the same with the stages run.
+    std::pair<Pose, Pose> rest() const {
+        const Animator animator(document, 0);
+        Mix none;
+        none.globals = false;
+        Pose bind;
+        animator.evaluate(none, bind);
+        animator.standAtBind(bind);
+        Pose held = bind;
+        StageRunner(document, 0).constrain(animator, none, held);
+        return {bind, held};
+    }
+};
+
+} // namespace
+
+TEST_CASE("wem an Orientation that keeps its offset leaves an explicit rig at its bind", "[wem][anim][stages]") {
+    // The offset is taken where a host draws the rest, not at the BONE value.
+    const ExplicitRig rig(Vector3f{1, 1, 1}, true);
+    Mix none;
+    none.globals = false;
+    Pose played;
+    Animator(rig.document, 0).evaluate(none, played);
+    CHECK(std::fabs(played.local[rig.arm].rotation.dot(AboutZ(80))) > 0.9999f);
+    const auto [bind, held] = rig.rest();
+    CHECK(std::fabs(bind.local[rig.arm].rotation.dot(AboutZ(30))) > 0.9999f);
+    CHECK(Worst(held.frame[rig.arm], bind.frame[rig.arm]) < 1e-4f);
+}
+
+TEST_CASE("wem an Orientation turns an explicit rig's bone and leaves its scale", "[wem][anim][stages]") {
+    {
+        const ExplicitRig rig(Vector3f{2, 2, 2}, false);
+        const auto [bind, held] = rig.rest();
+        const Vector3f arm = Vector3f{held.frame[rig.arm].data[0][0], held.frame[rig.arm].data[0][1],
+                                      held.frame[rig.arm].data[0][2]}
+                                 .normalized();
+        const Vector3f aim = Vector3f{held.frame[rig.aim].data[0][0], held.frame[rig.aim].data[0][1],
+                                      held.frame[rig.aim].data[0][2]}
+                                 .normalized();
+        CHECK(arm.dot(aim) > 0.9999f);
+    }
+    // Under an unevenly scaled parent no local rotation matches the frame
+    // exactly; the bone turns, and its scale and place stay as keyed.
+    const ExplicitRig rig(Vector3f{1, 2, 0.5f}, false);
+    const auto [bind, held] = rig.rest();
+    const Transform& before = bind.local[rig.arm];
+    const Transform& after = held.local[rig.arm];
+    CHECK((after.scale - before.scale).length() < 1e-5f);
+    CHECK((after.translation - before.translation).length() < 1e-5f);
+    CHECK(std::fabs(after.rotation.dot(before.rotation)) < 0.99f);
+}
+
+namespace {
+
+Quaternion AboutY(f32 degrees) {
+    const f32 half = degrees * 3.14159265f / 360.0f;
+    return Quaternion{0, std::sin(half), 0, std::cos(half)};
+}
+
+/// A leg on an explicit-bind rig under a root scaled by @p rootScale: the knee
+/// rests bent @p restDeg about y (positive: forward, toward +x) and a clip
+/// plays it at @p playDeg; a goal helper stands @p lift above the played foot.
+struct ExplicitLeg {
+    Document document;
+    u32 root = 0, hip = 1, knee = 2, foot = 3, goal = 4;
+
+    ExplicitLeg(Vector3f rootScale, f32 restDeg, f32 playDeg, StageKind kind, Vector3f lift) {
+        document.profiles = {ProfileId::Sc2};
+        document.defaultProfile = ProfileId::Sc2;
+        Model& model = document.models.emplace_back();
+        model.nodes.rig = RigConvention::ExplicitBind;
+        const auto node = [&](const char* name, u32 parent, const Vector3f& at, const Quaternion& turn,
+                              const Vector3f& scale) {
+            Node made;
+            made.name = name;
+            made.parent = parent;
+            made.kind = NodeKind::Bone;
+            made.local = Transform{at, turn, scale};
+            return model.nodes.add(made);
+        };
+        root = node("root", kInvalidNode, Vector3f{0, 0, 0}, Quaternion{0, 0, 0, 1}, rootScale);
+        hip = node("hip", root, Vector3f{0, 0, 4}, AboutZ(20), Vector3f{1, 1, 1});
+        knee = node("knee", hip, Vector3f{0, 0, -2}, AboutY(restDeg), Vector3f{1, 1, 1});
+        foot = node("foot", knee, Vector3f{0, 0, -2}, Quaternion{0, 0, 0, 1}, Vector3f{1, 1, 1});
+        model.nodes.nodes[foot].rig.limb = RigLimb::Leg;
+        AnimChannel bone;
+        bone.id = model.animChannels.nextFreeId();
+        bone.target.kind = TrackTarget::Kind::Node;
+        bone.target.node = knee;
+        bone.target.channel = Channel::Rotation;
+        bone.valueType = geom::AttrType::Quat;
+        Append(bone.initValue, AboutY(playDeg));
+        model.animChannels.add(bone);
+        const Pose played = posed();
+        goal = node("goal", kInvalidNode, Origin(played.frame[foot]) + lift, Quaternion{0, 0, 0, 1},
+                    Vector3f{1, 1, 1});
+        model.nodes.nodes[goal].kind = NodeKind::Helper;
+        PoseStage stage;
+        stage.id = 1;
+        stage.kind = kind;
+        stage.driven = {hip, knee, foot};
+        stage.targets = {goal};
+        model.poseStages.push_back(stage);
+    }
+
+    static Vector3f Origin(const Matrix44f& m) { return Vector3f{m.data[3][0], m.data[3][1], m.data[3][2]}; }
+
+    /// The clip's pose, and the same with the stages run when @p staged.
+    Pose posed(bool staged = false) const {
+        const Animator animator(document, 0);
+        Mix none;
+        none.globals = false;
+        Pose pose;
+        animator.evaluate(none, pose);
+        if (staged)
+            StageRunner(document, 0).constrain(animator, none, pose);
+        return pose;
+    }
+
+    /// How far forward (+x, as the hip's turn carries it) the knee stands off
+    /// the hip-to-foot line.
+    f32 kneeForward(const Pose& pose) const {
+        const Vector3f top = Origin(pose.frame[hip]);
+        const Vector3f line = (Origin(pose.frame[foot]) - top).normalized();
+        const Vector3f off = Origin(pose.frame[knee]) - top;
+        const Vector3f across = off - line * off.dot(line);
+        const Vector3f forward = AboutZ(20).rotate_vector(Vector3f{1, 0, 0});
+        return across.dot(forward);
+    }
+};
+
+} // namespace
+
+TEST_CASE("wem IK on an explicit rig reaches its goal under an unevenly scaled root and keeps each bone's "
+          "scale and place",
+          "[wem][anim][stages]") {
+    for (const StageKind kind : {StageKind::LimbIk, StageKind::ChainIk}) {
+        INFO("kind " << static_cast<int>(kind));
+        const ExplicitLeg leg(Vector3f{1, 1.25f, 0.8f}, 25.0f, 25.0f, kind, Vector3f{0.3f, 0.2f, 0.5f});
+        const Pose before = leg.posed();
+        const Pose after = leg.posed(true);
+        CHECK((ExplicitLeg::Origin(after.frame[leg.foot]) - ExplicitLeg::Origin(after.frame[leg.goal])).length() <
+              1e-3f);
+        for (const u32 node : {leg.hip, leg.knee}) {
+            CHECK((after.local[node].scale - before.local[node].scale).length() < 1e-5f);
+            CHECK((after.local[node].translation - before.local[node].translation).length() < 1e-5f);
+        }
+    }
+}
+
+TEST_CASE("wem a Limb stage bends a knee the way it rests, whichever way a clip leans it near straight",
+          "[wem][anim][stages]") {
+    // A walk passes its knee through straight and leans it a degree backward:
+    // the solve must not flip the knee there.
+    for (const f32 lean : {-1.0f, -0.2f, 0.0f, 0.2f, 1.0f}) {
+        INFO("lean " << lean);
+        const ExplicitLeg leg(Vector3f{1, 1, 1}, 25.0f, lean, StageKind::LimbIk, Vector3f{0, 0, 0.8f});
+        const Pose solved = leg.posed(true);
+        CHECK(leg.kneeForward(solved) > 0.3f);
+    }
+    // A rest that is straight too: a leg bends forward.
+    const ExplicitLeg straight(Vector3f{1, 1, 1}, 0.0f, -1.0f, StageKind::LimbIk, Vector3f{0, 0, 0.8f});
+    CHECK(straight.kneeForward(straight.posed(true)) > 0.3f);
+    // A knee the clip bends clearly backward, as a reverse-jointed leg's, keeps
+    // that side.
+    const ExplicitLeg reverse(Vector3f{1, 1, 1}, 25.0f, -30.0f, StageKind::LimbIk, Vector3f{0, 0, 0.3f});
+    CHECK(reverse.kneeForward(reverse.posed(true)) < -0.3f);
+}
+
+namespace {
+
+Quaternion AboutX(f32 degrees) {
+    const f32 half = degrees * 3.14159265f / 360.0f;
+    return Quaternion{std::sin(half), 0, 0, std::cos(half)};
+}
+
+/// A figure on an explicit-bind rig, a leg and an arm with IK goals, a weapon,
+/// and helpers a constraint reads.
+struct Figure {
+    Document document;
+    u32 pelvis = 0, hip = 0, knee = 0, foot = 0, spine = 0, head = 0, shoulder = 0, elbow = 0, hand = 0;
+    u32 weapon = 0, footGoal = 0, handGoal = 0, prop = 0, turner = 0;
+
+    Figure() {
+        document.profiles = {ProfileId::Sc2};
+        document.defaultProfile = ProfileId::Sc2;
+        document.models.emplace_back().nodes.rig = RigConvention::ExplicitBind;
+        const u32 root = add("root", kInvalidNode, Vector3f{0, 0, 0});
+        pelvis = add("pelvis", root, Vector3f{0, 0, 4});
+        hip = add("hip", pelvis, Vector3f{0, 0.5f, 0}, AboutZ(10));
+        knee = add("knee", hip, Vector3f{0, 0, -2}, AboutY(25));
+        foot = add("foot", knee, Vector3f{0, 0, -2});
+        spine = add("spine", pelvis, Vector3f{0, 0, 1});
+        head = add("head", spine, Vector3f{0, 0, 1.2f});
+        shoulder = add("shoulder", spine, Vector3f{0, -0.8f, 0.5f});
+        elbow = add("elbow", shoulder, Vector3f{0, -1.5f, 0}, AboutZ(-25));
+        hand = add("hand", elbow, Vector3f{0, -1.5f, 0});
+        NodeTree& tree = document.models[0].nodes;
+        tree.nodes[foot].rig.limb = RigLimb::Leg;
+        tree.nodes[hand].rig.limb = RigLimb::Arm;
+        const Pose rest = posed();
+        weapon = add("weapon", root, OriginOf(rest.frame[hand]) + Vector3f{0.2f, 0, 0.3f});
+        footGoal = add("footGoal", kInvalidNode, OriginOf(rest.frame[foot]) + Vector3f{0.3f, 0.2f, 0.5f});
+        handGoal = add("handGoal", kInvalidNode, OriginOf(rest.frame[hand]) + Vector3f{0.5f, 0.3f, 0.4f});
+        prop = add("prop", kInvalidNode, Vector3f{0.8f, 0.9f, 0.6f});
+        turner = add("turner", kInvalidNode, Vector3f{0, 0, 0}, AboutZ(30));
+        for (const u32 control : {footGoal, handGoal, prop, turner}) {
+            tree.nodes[control].kind = NodeKind::Helper;
+        }
+        tree.nodes[footGoal].rig.role = RigRole::Goal;
+        tree.nodes[handGoal].rig.role = RigRole::Goal;
+    }
+
+    u32 add(const char* name, u32 parent, const Vector3f& at, const Quaternion& turn = Quaternion{0, 0, 0, 1}) {
+        Node made;
+        made.name = name;
+        made.parent = parent;
+        made.kind = NodeKind::Bone;
+        made.local = Transform{at, turn, Vector3f{1, 1, 1}};
+        return document.models[0].nodes.add(made);
+    }
+
+    PoseStage& stage(StageKind kind, std::vector<u32> driven, std::vector<u32> targets, std::vector<u32> sources) {
+        std::vector<PoseStage>& stages = document.models[0].poseStages;
+        PoseStage& made = stages.emplace_back();
+        made.id = static_cast<u32>(stages.size());
+        made.kind = kind;
+        made.driven = std::move(driven);
+        made.targets = std::move(targets);
+        for (const u32 source : sources) {
+            made.sources.push_back(StageSource{static_cast<u32>(made.sources.size() + 1), source, 1.0f});
+        }
+        return made;
+    }
+    void legIk() { stage(StageKind::LimbIk, {hip, knee, foot}, {footGoal}, {}); }
+    void armIk() { stage(StageKind::LimbIk, {shoulder, elbow, hand}, {handGoal}, {}); }
+
+    /// The pose with both goals moved by @p shift from where they rest, and
+    /// with the stages run when @p staged.
+    Pose posed(bool staged = false, const Vector3f& shift = Vector3f{0, 0, 0}) const {
+        const Animator animator(document, 0);
+        Mix none;
+        none.globals = false;
+        Pose pose;
+        animator.evaluate(none, pose);
+        if (shift.length() > 0.0f) {
+            pose.local[footGoal].translation = pose.local[footGoal].translation + shift;
+            pose.local[handGoal].translation = pose.local[handGoal].translation + shift;
+            animator.compose(pose);
+        }
+        if (staged) {
+            StageRunner(document, 0).constrain(animator, none, pose);
+        }
+        return pose;
+    }
+
+    f32 apart(const Pose& pose, u32 a, u32 b) const {
+        return (OriginOf(pose.frame[a]) - OriginOf(pose.frame[b])).length();
+    }
+    /// How far the head's x axis is off the hand, in degrees.
+    f32 headOffHand(const Pose& pose) const {
+        const Matrix44f& frame = pose.frame[head];
+        const Vector3f aim = Vector3f{frame.data[0][0], frame.data[0][1], frame.data[0][2]}.normalized();
+        const Vector3f want = (OriginOf(pose.frame[hand]) - OriginOf(frame)).normalized();
+        return std::acos(std::clamp(aim.dot(want), -1.0f, 1.0f)) * 57.29578f;
+    }
+    Matrix44f grip(const Pose& pose) const { return pose.frame[weapon] * Matrix44f::inverse(pose.frame[hand]); }
+};
+
+/// A ragdoll host that turns each node its stage drives 50 degrees about x.
+StageHooks TurningHost() {
+    StageHooks hooks;
+    hooks.step = [](const Document&, u32, const PoseStage& stage, Pose& pose, f32) {
+        for (const u32 node : stage.driven) {
+            pose.local[node].rotation = (AboutX(50.0f) * pose.local[node].rotation).normalized();
+        }
+        return true;
+    };
+    return hooks;
+}
+
+/// @p figure under its ragdoll, by the live runner (@p live) or around three
+/// steps as a bake and the Physics Test run them.
+Pose UnderRagdoll(const Figure& figure, bool live) {
+    const Document& document = figure.document;
+    const Animator animator(document, 0);
+    Mix none;
+    none.globals = false;
+    Pose pose = figure.posed();
+    const StageHooks hooks = TurningHost();
+    if (live) {
+        StageRunner(document, 0).run(animator, none, pose, 0.1f, 0.0f, &hooks);
+        return pose;
+    }
+    const PoseStage& ragdoll = document.models[0].poseStages.back();
+    std::vector<u8> simulated(document.models[0].nodes.size(), 0);
+    for (const u32 node : ragdoll.driven) {
+        simulated[node] = 1;
+    }
+    SimulatedSteps steps;
+    SimulatedStages around(document, 0, steps);
+    const Pose animated = pose;
+    for (u32 k = 1; k <= 3; ++k) {
+        const f32 seconds = static_cast<f32>(k) / 60.0f;
+        pose = animated;
+        around.before(animator, none, seconds, pose, simulated);
+        hooks.step(document, 0, ragdoll, pose, 1.0f / 60.0f);
+        animator.compose(pose);
+        around.after(animator, none, seconds, pose, simulated);
+    }
+    return pose;
+}
+
+} // namespace
+
+TEST_CASE("wem a constraint and an IK run after what moves what they read, whichever was made first",
+          "[wem][anim][stages]") {
+    for (const bool ikFirst : {true, false}) {
+        INFO("IK made first " << ikFirst);
+        const auto made = [&](const std::function<void()>& ik, const std::function<void()>& constraint) {
+            (ikFirst ? ik : constraint)();
+            (ikFirst ? constraint : ik)();
+        };
+        {
+            // A Position stands the foot's goal on a prop: the foot reaches the prop.
+            Figure figure;
+            made([&] { figure.legIk(); },
+                 [&] { figure.stage(StageKind::Position, {figure.footGoal}, {}, {figure.prop}); });
+            CHECK(figure.apart(figure.posed(true), figure.foot, figure.prop) < 1e-3f);
+        }
+        {
+            // An Orientation turns the pelvis above the leg: the foot stays on its goal.
+            Figure figure;
+            made([&] { figure.legIk(); },
+                 [&] { figure.stage(StageKind::Orientation, {figure.pelvis}, {}, {figure.turner}); });
+            CHECK(figure.apart(figure.posed(true), figure.foot, figure.footGoal) < 1e-3f);
+        }
+        {
+            // A head looks at the hand the IK placed.
+            Figure figure;
+            made([&] { figure.armIk(); },
+                 [&] { figure.stage(StageKind::LookAt, {figure.head}, {}, {figure.hand}); });
+            CHECK(figure.headOffHand(figure.posed(true)) < 0.05f);
+        }
+        {
+            // A weapon linked to the hand keeps its grip as the goal moves.
+            Figure figure;
+            made([&] { figure.armIk(); },
+                 [&] { figure.stage(StageKind::Link, {figure.weapon}, {}, {figure.hand}); });
+            const Matrix44f rest = figure.grip(figure.posed(true));
+            const Pose moved = figure.posed(true, Vector3f{0.3f, -0.2f, 0.25f});
+            REQUIRE(figure.apart(moved, figure.hand, figure.handGoal) < 1e-3f);
+            CHECK(Worst(figure.grip(moved), rest) < 1e-3f);
+        }
+    }
+}
+
+TEST_CASE("wem an IK that is off leaves a goal a constraint holds where it holds it", "[wem][anim][stages]") {
+    for (const bool ikFirst : {true, false}) {
+        INFO("IK made first " << ikFirst);
+        Figure figure;
+        if (ikFirst) {
+            figure.legIk();
+        }
+        figure.stage(StageKind::Position, {figure.footGoal}, {}, {figure.prop});
+        if (!ikFirst) {
+            figure.legIk();
+        }
+        for (PoseStage& stage : figure.document.models[0].poseStages) {
+            if (stage.kind == StageKind::LimbIk) {
+                stage.restWeight = 0.0f;
+            }
+        }
+        CHECK(figure.apart(figure.posed(true), figure.footGoal, figure.prop) < 1e-4f);
+    }
+}
+
+TEST_CASE("wem the constraints and IK read a ragdoll where it lays its nodes, live as in a bake",
+          "[wem][anim][stages]") {
+    for (const bool live : {true, false}) {
+        INFO("live " << live);
+        {
+            Figure figure;
+            figure.stage(StageKind::Link, {figure.weapon}, {}, {figure.hand});
+            figure.stage(StageKind::Ragdoll, {figure.shoulder, figure.elbow, figure.hand}, {}, {});
+            const Pose pose = UnderRagdoll(figure, live);
+            REQUIRE((OriginOf(pose.frame[figure.hand]) - OriginOf(figure.posed().frame[figure.hand])).length() > 1.0f);
+            CHECK(Worst(figure.grip(pose), figure.grip(figure.posed())) < 1e-3f);
+        }
+        {
+            Figure figure;
+            figure.stage(StageKind::LookAt, {figure.head}, {}, {figure.hand});
+            figure.stage(StageKind::Ragdoll, {figure.shoulder, figure.elbow, figure.hand}, {}, {});
+            CHECK(figure.headOffHand(UnderRagdoll(figure, live)) < 0.05f);
+        }
+        {
+            // A leg's IK under a ragdolled pelvis still reaches its goal.
+            Figure figure;
+            figure.legIk();
+            figure.stage(StageKind::Ragdoll, {figure.pelvis}, {}, {});
+            CHECK(figure.apart(UnderRagdoll(figure, live), figure.foot, figure.footGoal) < 1e-3f);
+        }
+        {
+            // A chain the ragdoll took a joint of: the hand rides the elbow on
+            // its keys, not on a turn solved for an arm that is not there.
+            Figure figure;
+            figure.armIk();
+            figure.stage(StageKind::Ragdoll, {figure.shoulder, figure.elbow}, {}, {});
+            const Pose pose = UnderRagdoll(figure, live);
+            const Pose keys = figure.posed();
+            CHECK(Worst(pose.frame[figure.hand] * Matrix44f::inverse(pose.frame[figure.elbow]),
+                        keys.frame[figure.hand] * Matrix44f::inverse(keys.frame[figure.elbow])) < 1e-4f);
+        }
+    }
 }
 
 TEST_CASE("wem a Link keeps its node in place at a switch and then rides the source",

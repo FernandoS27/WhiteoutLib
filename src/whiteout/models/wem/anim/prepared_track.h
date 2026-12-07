@@ -296,8 +296,9 @@ inline f32 SpanFraction(i32 timeMs, i32 fromMs, i32 toMs) {
 
 /// The value between two different keys @p a and @p b at @p t: what each rule
 /// does once it has bracketed a time. `Wc3` plays the MDX curves; `Sc2` has no
-/// tangents and lerps a quaternion raw; `Wow` nlerps one without a sign flip.
-/// An integer, a step or a @p held track stays on @p a.
+/// tangents and lerps a quaternion raw, across a wide span within the piece of
+/// the arc the export writes there; `Wow` nlerps one without a sign flip. An
+/// integer, a step or a @p held track stays on @p a.
 template <class T>
 T Pair(ReadRule rule, Interpolation interp, const Key<T>& a, const Key<T>& b, f32 t, bool held) {
     if constexpr (std::is_same_v<T, u32>) {
@@ -309,7 +310,7 @@ T Pair(ReadRule rule, Interpolation interp, const Key<T>& a, const Key<T>& b, f3
         switch (rule) {
         case ReadRule::Sc2:
             if constexpr (std::is_same_v<T, Quaternion>) {
-                return M3LerpQuatRaw(a.value, b.value, t);
+                return M3LerpQuatArc(a.value, b.value, b.ms - a.ms, t);
             } else {
                 return Linear(a.value, b.value, t);
             }
@@ -349,7 +350,8 @@ std::optional<T> EvaluateWc3(const PreparedTrack<T>& track, const SampleWindow& 
 
 /// `Sc2`: `M3LocateKey` on the stamps, wrapping at the track's own last key,
 /// and the raw componentwise lerp `M3Anim_EvalTrackQuat` does — no normalise,
-/// no sign fix. A stream has no tangents, so a smooth track reads its values.
+/// no sign fix — over the keys the export writes, a wide span cut into its arc.
+/// A stream has no tangents, so a smooth track reads its values.
 template <class T>
 std::optional<T> EvaluateSc2(const PreparedTrack<T>& track, const SampleWindow& window, bool held) {
     const bool interpolate =

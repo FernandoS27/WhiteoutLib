@@ -16,6 +16,7 @@
 
 #include <whiteout/models/m3/parser.h>
 #include <whiteout/models/wem/anim/animator.h>
+#include <whiteout/models/wem/anim/m3_math.h>
 #include <whiteout/models/wem/converters.h>
 #include <whiteout/models/wem/validate.h>
 
@@ -140,7 +141,7 @@ TEST_CASE("wem animator reads a track by its clip's rule", "[wem][anim][animator
     const u32 sc2 = f.clip(ReadRule::Sc2);
     for (const u32 c : {wc3, sc2}) {
         f.key<Vector3f>(c, f.translation, {0.0f, 1.0f}, {Vector3f{0, 0, 0}, Vector3f{10, 0, 0}});
-        f.key<Quaternion>(c, f.rotation, {0.0f, 1.0f}, {AboutZ(0), AboutZ(120)});
+        f.key<Quaternion>(c, f.rotation, {0.0f, 1.0f}, {AboutZ(0), AboutZ(20)});
     }
 
     const Pose w = f.pose({Play{wc3, 0.5f}});
@@ -148,9 +149,38 @@ TEST_CASE("wem animator reads a track by its clip's rule", "[wem][anim][animator
     CHECK(f.t(w).x == Approx(5.0f));
     CHECK(f.t(s).x == Approx(5.0f));
     // Warcraft III slerps; StarCraft II lerps the raw components, which leaves
-    // a wide span short of unit length.
+    // a span short of unit length: cos(20 / 4 degrees) at its middle.
     CHECK(Length(w.local[0].rotation) == Approx(1.0f));
-    CHECK(Length(s.local[0].rotation) < 0.9f);
+    CHECK(Length(s.local[0].rotation) == Approx(std::cos(5.0f * 3.14159265f / 180.0f)).margin(1e-6));
+}
+
+TEST_CASE("wem animator reads a wide Sc2 span as the pieces the export writes",
+          "[wem][anim][animator]") {
+    // Past 30 degrees the raw lerp would shrink and flatten the bone mid-span;
+    // `toM3` cuts such a span on its arc, and the read is those pieces.
+    Fixture f;
+    const u32 sc2 = f.clip(ReadRule::Sc2);
+    f.key<Quaternion>(sc2, f.rotation, {0.0f, 1.0f}, {AboutZ(0), AboutZ(120)});
+    std::vector<i32> stamps{0, 1000};
+    std::vector<Quaternion> keys{AboutZ(0), AboutZ(120)};
+    M3SubdivideRotations(stamps, keys);
+    REQUIRE(stamps.size() == 17);
+    CHECK(stamps[8] == 500);
+    for (const i32 ms : {0, 40, 83, 125, 250, 400, 500, 640, 999}) {
+        INFO(ms << " ms");
+        const M3KeySpan span = M3LocateKey(stamps, ms, false, true);
+        const Quaternion want = M3LerpQuatRaw(keys[span.i0], keys[span.i1], span.frac);
+        const Quaternion got = f.pose({Play{sc2, static_cast<f32>(ms) / 1000.0f}}).local[0].rotation;
+        CHECK(got.z == Approx(want.z).margin(1e-5));
+        CHECK(got.w == Approx(want.w).margin(1e-5));
+        CHECK(Length(got) > 0.999f);
+    }
+    // Opposite hemispheres are a motion of their own, left as keyed.
+    const Quaternion back{0, 0, -AboutZ(120).z, -AboutZ(120).w};
+    std::vector<i32> sameStamps{0, 1000};
+    std::vector<Quaternion> crossed{AboutZ(0), back};
+    M3SubdivideRotations(sameStamps, crossed);
+    CHECK(crossed.size() == 2);
 }
 
 TEST_CASE("wem animator holds every node transform at its key before when the mix is held",

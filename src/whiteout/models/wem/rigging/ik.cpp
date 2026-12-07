@@ -137,6 +137,12 @@ f64 SoftReach(f64 dist, f64 pressed, f64 length) {
 /// spinning the limb about a line that is nearly the hinge itself.
 constexpr f64 kHingeFade = 0.25;
 
+/// A bone shorter than this share of its chain has no heading to turn its joint
+/// by: SC2 rigs stand a joint on its parent (a Box_ on the shoulder, the waist
+/// on the Root), and the float noise between them turned the parent anywhere.
+/// Its joint keeps its turn and the next bone's carries the chain.
+constexpr f64 kSteerShare = 1e-4;
+
 } // namespace
 
 Vector3f Rotate(const Quaternion& q, const Vector3f& v) {
@@ -175,7 +181,8 @@ LimbSolve SolveLimb(const LimbPress& press, const LimbSetup& setup, const IkGoal
     // `|u + R(phi) v|` from the Upper, whose square is
     // `a² + b² + 2(along + across·cos phi + side·sin phi)`: solved for the
     // reach, on the branch nearest no turn, which is the side the limb already
-    // bends to — and that side is set by the press alone, so it never flips.
+    // bends to — and that side is set by the press alone, so it never flips
+    // during a drag. A setup that names the side (`sideFromSetup`) picks it.
     const D3 vAlong = hinge * Dot(v, hinge);
     const f64 along = Dot(u, vAlong);
     const f64 across = Dot(u, v - vAlong);
@@ -188,11 +195,23 @@ LimbSolve SolveLimb(const LimbPress& press, const LimbSetup& setup, const IkGoal
         const f64 spread = std::acos(std::clamp(needed / amplitude, -1.0, 1.0));
         const f64 one = Wrap(straightest + spread);
         const f64 other = Wrap(straightest - spread);
+        // `one` is past straight positively about the hinge.
+        f64 gapOne = std::abs(one);
+        f64 gapOther = std::abs(other);
+        if (setup.sideFromSetup && setup.bendLimitsDeg.has_value()) {
+            constexpr f64 kDeg = 3.14159265358979323846 / 180.0;
+            const f64 middle = 0.5 * (setup.bendLimitsDeg->first + setup.bendLimitsDeg->second) * kDeg;
+            gapOne = std::abs(Wrap(setup.bendDeg * kDeg + one - middle));
+            gapOther = std::abs(Wrap(setup.bendDeg * kDeg + other - middle));
+        } else if (setup.sideFromSetup) {
+            gapOne = 0.0;
+            gapOther = 1.0;
+        }
         // A tie is a limb pressed straight, and that bends positively.
-        if (std::abs(std::abs(one) - std::abs(other)) < 1e-12)
+        if (std::abs(gapOne - gapOther) < 1e-12)
             phi = std::max(one, other);
         else
-            phi = std::abs(one) < std::abs(other) ? one : other;
+            phi = gapOne < gapOther ? one : other;
     }
     if (setup.bendLimitsDeg.has_value()) {
         constexpr f64 kDeg = 3.14159265358979323846 / 180.0;
@@ -363,7 +382,8 @@ ChainSolve SolveChain(std::span<const Vector3f> press, const Quaternion& endWorl
     for (std::size_t i = 0; i + 1 < count; ++i) {
         const D3 from = Turn(carried, was[i + 1] - was[i]);
         const D3 to = points[i + 1] - points[i];
-        const Qd turn = Len(from) > 1e-12 && Len(to) > 1e-12 ? BetweenD(from, to) : Qd{};
+        const f64 steers = total * kSteerShare;
+        const Qd turn = Len(from) > steers && Len(to) > steers ? BetweenD(from, to) : Qd{};
         solve.deltas.push_back(ToF(turn));
         carried = turn * carried;
     }
@@ -545,11 +565,16 @@ ChainSolve SolveBend(std::span<const Vector3f> press, const BendSetup& setup, co
     // backward against its hinge.
     const D3 solvedNormal = Cross(axis, across * flip);
     Qd carried{};
+    bool planed = false;
     for (std::size_t i = 0; i + 1 < count; ++i) {
         const D3 from = Turn(carried, was[i + 1] - was[i]);
         const D3 to = points[i + 1] - points[i];
-        Qd turn = Len(from) > 1e-12 && Len(to) > 1e-12 ? BetweenD(from, to) : Qd{};
-        if (i == 0 && Len(to) > 1e-12) {
+        const f64 steers = total * kSteerShare;
+        const bool steering = Len(from) > steers && Len(to) > steers;
+        Qd turn = steering ? BetweenD(from, to) : Qd{};
+        // The first bone that steers lays the plane.
+        if (!planed && steering) {
+            planed = true;
             const D3 along = Unit(to);
             D3 had = Turn(turn, ToD(setup.normal));
             had = had - along * Dot(had, along);
@@ -765,12 +790,30 @@ ChainSolve SolveSpline(std::span<const Vector3f> press, const SplineSetup& setup
         SplineSpan span;
         std::vector<D3> dirs;
         std::vector<D3> pressed;
-        for (std::size_t i = from; i < to; ++i) {
-            const D3 bone = reference[i + 1] - reference[i];
-            pressed.push_back(lengths[i] > 1e-12 * total ? Unit(was[i + 1] - was[i])
-                                                         : (pressed.empty() ? D3{1, 0, 0} : pressed.back()));
+        const auto steers = [&](std::size_t i) { return lengths[i] > kSteerShare * total; };
+        const auto headings = [&](std::size_t i) {
+            pressed.push_back(Unit(was[i + 1] - was[i]));
             // A reference bone squeezed to nothing keeps the press's heading.
+            const D3 bone = reference[i + 1] - reference[i];
             dirs.push_back(Len(bone) > 1e-12 * total ? Unit(bone) : pressed.back());
+        };
+        std::size_t lead = from;
+        while (lead < to && !steers(lead))
+            ++lead;
+        for (std::size_t i = from; i < to; ++i) {
+            // A bone that does not steer bends nothing: it borrows the heading
+            // of the bone before it, or at the span's start the first that steers.
+            if (steers(i)) {
+                headings(i);
+            } else if (!pressed.empty()) {
+                pressed.push_back(pressed.back());
+                dirs.push_back(dirs.back());
+            } else if (lead < to) {
+                headings(lead);
+            } else {
+                pressed.push_back(D3{1, 0, 0});
+                dirs.push_back(D3{1, 0, 0});
+            }
             span.bones.push_back(lengths[i]);
             span.total += lengths[i];
         }
@@ -873,7 +916,8 @@ ChainSolve SolveSpline(std::span<const Vector3f> press, const SplineSetup& setup
     for (std::size_t i = 0; i + 1 < count; ++i) {
         const D3 had = Turn(carried, was[i + 1] - was[i]);
         const D3 wants = points[i + 1] - points[i];
-        const Qd turn = Len(had) > 1e-12 && Len(wants) > 1e-12 ? BetweenD(had, wants) : Qd{};
+        const f64 steers = total * kSteerShare;
+        const Qd turn = Len(had) > steers && Len(wants) > steers ? BetweenD(had, wants) : Qd{};
         solve.deltas.push_back(ToF(turn));
         carried = turn * carried;
     }

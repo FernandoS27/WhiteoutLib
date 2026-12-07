@@ -153,6 +153,12 @@ public:
     /// translation), `S·R·T` onto the parent on an explicit-bind one.
     void compose(Pose& pose) const;
 
+    /// @p pose's nodes stood at their bind, the pose the mesh is stored in and
+    /// a host's rest pose shows, and composed. On an explicit-bind rig that is
+    /// not where nothing plays: an unkeyed channel plays its `initValue`
+    /// (StarCraft II's BONE value). A pivot rig's two are one; it is left alone.
+    void standAtBind(Pose& pose) const;
+
     /// The order `compose` places the nodes in, parents first, and the parent
     /// each is composed onto: `kInvalidNode` for a root, a camera, a node under
     /// a camera, an M3 bone in model space, or where a cycle is cut.

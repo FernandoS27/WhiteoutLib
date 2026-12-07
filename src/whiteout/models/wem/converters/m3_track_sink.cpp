@@ -5,6 +5,8 @@
 
 #include "m3_emitters.h"
 
+#include <whiteout/models/wem/anim/m3_math.h>
+
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -89,66 +91,20 @@ void AlignHemispheres(std::vector<Quaternion>& keys, const Quaternion* reference
     }
 }
 
-/// Fills a rotation stream in so no span asks the engine's lerp to cross more
-/// than @p kMaxSpanDegrees of turn.
-///
-/// Retail builds a bone's basis from the sampled quaternion with the unit
-/// formula and no normalise (`M3_UpdateNodeTransform`), and the sampler lerps
-/// the four components raw. A lerp across a wide span passes inside the unit
-/// sphere, so the basis SHRINKS mid-span -- by |q|^2 = cos^2(span/4), which is
-/// 15% at 90 degrees and 45% at 169. Warcraft III slerps, so its own files say
-/// a turn in as few keys as they like: Zhao Yun's ground discs spin on five
-/// keys a quarter turn apart and pulsed once per key. Shipped content never
-/// asks for it -- of 5,280,791 adjacent pairs in 18,409 Heroes models not one
-/// exceeds 28.1 degrees, and 99.87% of StarCraft II's 25,603,617 stay inside
-/// 30 -- because it is authored dense. So the keys the engine reads are the
-/// arc, sampled: the turn is unchanged and every span it holds is one the
-/// lerp can carry (1.7% at 30 degrees, below a byte of colour).
-void SubdivideRotations(std::vector<i32>& stamps, std::vector<Quaternion>& keys) {
-    constexpr f32 kMaxSpanDegrees = 30.0f;
-    constexpr f32 kMaxSpanDot = 0.96592f; // cos(30 / 2 degrees): the quaternion half-angle.
-    if (keys.size() < 2 || keys.size() != stamps.size()) {
-        return;
-    }
-    std::vector<i32> outStamps;
-    std::vector<Quaternion> outKeys;
-    outStamps.reserve(keys.size());
-    outKeys.reserve(keys.size());
-    for (std::size_t k = 0; k + 1 < keys.size(); ++k) {
-        outStamps.push_back(stamps[k]);
-        outKeys.push_back(keys[k]);
-        const Quaternion& a = keys[k];
-        const Quaternion& b = keys[k + 1];
-        // Hemispheres are aligned above, so the dot is the short way round.
-        const f32 dot = std::clamp(a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w, -1.0f, 1.0f);
-        if (dot >= kMaxSpanDot) {
-            continue;
-        }
-        const f32 half = std::acos(dot);                                  // radians, half the turn
-        const f32 degrees = half * 2.0f * 180.0f / 3.14159265358979f;
-        const i32 span = stamps[k + 1] - stamps[k];
-        // A stamp is a millisecond and two keys may not share one: a span too
-        // short to hold the pieces keeps as many as it can.
-        const auto wanted = static_cast<i32>(std::ceil(degrees / kMaxSpanDegrees));
-        const i32 pieces = std::min<i32>(wanted, span);
-        const f32 sinHalf = std::sin(half);
-        if (pieces < 2 || sinHalf <= 1e-6f) {
-            continue;
-        }
-        for (i32 piece = 1; piece < pieces; ++piece) {
-            const f32 t = static_cast<f32>(piece) / static_cast<f32>(pieces);
-            const f32 wa = std::sin((1.0f - t) * half) / sinHalf;
-            const f32 wb = std::sin(t * half) / sinHalf;
-            outStamps.push_back(stamps[k] + static_cast<i32>(std::lround(t * span)));
-            outKeys.push_back(Quaternion{a.x * wa + b.x * wb, a.y * wa + b.y * wb,
-                                         a.z * wa + b.z * wb, a.w * wa + b.w * wb});
-        }
-    }
-    outStamps.push_back(stamps.back());
-    outKeys.push_back(keys.back());
-    stamps = std::move(outStamps);
-    keys = std::move(outKeys);
-}
+// A rotation stream is filled in by `M3SubdivideRotations` (m3_math.h).
+//
+// Retail builds a bone's basis from the sampled quaternion with the unit
+// formula and no normalise (`M3_UpdateNodeTransform`), and the sampler lerps
+// the four components raw. A lerp across a wide span passes inside the unit
+// sphere, so the basis SHRINKS mid-span -- by |q|^2 = cos^2(span/4), which is
+// 15% at 90 degrees and 45% at 169. Warcraft III slerps, so its own files say
+// a turn in as few keys as they like: Zhao Yun's ground discs spin on five
+// keys a quarter turn apart and pulsed once per key. Shipped content never
+// asks for it -- of 5,280,791 adjacent pairs in 18,409 Heroes models not one
+// exceeds 28.1 degrees, and 99.87% of StarCraft II's 25,603,617 stay inside
+// 30 -- because it is authored dense. So the keys the engine reads are the
+// arc, sampled: the turn is unchanged and every span it holds is one the
+// lerp can carry (1.7% at 30 degrees, below a byte of colour).
 
 /// The inverse of `m3_converter`'s `Rebase` -- WEM's canonical basis back into SC2's.
 Vector3f Unrebase(const Vector3f& v) {
@@ -440,13 +396,15 @@ u32 WriteStream(m3::SubTrackContainer& stc, const StreamSpec& spec, const SubTra
             std::memcpy(&value, values[k], sizeof(value));
             out.keys.push_back(spec.unrebaseQuaternion ? UnrebaseRotation(value) : value);
         }
-        // Both carry a slerped track into the raw lerp; an `Sc2` track is
-        // already one.
+        // A slerped track goes into the raw lerp in one hemisphere; an `Sc2`
+        // track is read raw already, its signs as stored. Either way a span
+        // wider than the lerp carries is written as its arc, which is how
+        // the editor reads an `Sc2` one (`M3LerpQuatArc`).
         if (!keyForKey) {
             AlignHemispheres(out.keys, spec.restQuaternion);
-            if (track.interp != Interpolation::Step) {
-                SubdivideRotations(out.timestamps, out.keys);
-            }
+        }
+        if (track.interp != Interpolation::Step) {
+            M3SubdivideRotations(out.timestamps, out.keys);
         }
         block = static_cast<u32>(stc.sd4q.size());
         stc.sd4q.push_back(std::move(out));

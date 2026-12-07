@@ -1362,6 +1362,48 @@ TEST_CASE("wem SolveSpline leaves a span straight toward a control out of reach,
     CHECK(AngleBetween(solve.points.back() - solve.points[held], onward) < 1e-2f);
 }
 
+TEST_CASE("wem a chain's joint standing on its parent turns nothing, whichever way the float noise points it",
+          "[wem][rigging][ik][spline]") {
+    // SC2 rigs stand a Box_ on the shoulder: a bone 1e-7 long that points
+    // anywhere, which turned its joint anywhere.
+    const auto angle = [](const Quaternion& q) { return 2.0f * std::acos(std::min(1.0f, std::fabs(q.w))); };
+    const auto same = [&](const ChainSolve& a, const ChainSolve& b) {
+        REQUIRE(a.ok);
+        REQUIRE(b.ok);
+        CHECK(angle(a.deltas[0]) < 1e-4f);
+        CHECK(angle(b.deltas[0]) < 1e-4f);
+        for (std::size_t i = 1; i < a.deltas.size(); ++i)
+            CHECK(angle((a.deltas[i].inverse() * b.deltas[i]).normalized()) < 1e-3f);
+    };
+    const auto press = [](const Vector3f& noise, std::vector<Vector3f> rest) {
+        rest.insert(rest.begin() + 1, rest.front() + noise);
+        return rest;
+    };
+    const Vector3f one{3e-7f, 0, 1e-7f};
+    const Vector3f other{0, -2e-7f, -2e-7f};
+    IkGoal goal;
+    goal.holdOrientation = false;
+    {
+        const std::vector<Vector3f> chain = {{0, 0, 10}, {0.5f, 0, 7}, {0, 0, 4}, {0.4f, 0, 1}};
+        goal.position = Vector3f{2, 1, 3};
+        const ChainSolve a = SolveChain(press(one, chain), Quaternion{0, 0, 0, 1}, goal);
+        const ChainSolve b = SolveChain(press(other, chain), Quaternion{0, 0, 0, 1}, goal);
+        CHECK(a.reached);
+        same(a, b);
+    }
+    {
+        const std::vector<Vector3f> chain = {{0, 0, 10}, {0.5f, 0, 8}, {0, 0, 6}, {0.4f, 0, 4}, {0, 0, 2}, {0.3f, 0, 0}};
+        SplineSetup setup;
+        setup.held = {3};
+        setup.controls = {Vector3f{0.6f, 0.4f, 6.3f}};
+        goal.position = Vector3f{1, 0.8f, 1};
+        const ChainSolve a = SolveSpline(press(one, chain), setup, Quaternion{0, 0, 0, 1}, goal);
+        const ChainSolve b = SolveSpline(press(other, chain), setup, Quaternion{0, 0, 0, 1}, goal);
+        CHECK(a.reached);
+        same(a, b);
+    }
+}
+
 TEST_CASE("wem SolveSpline points a span of one bone at its control", "[wem][rigging][ik][spline]") {
     const std::vector<Vector3f> press = SnakePoints(5, 5.0f, 20.0f, true);
     IkGoal goal;

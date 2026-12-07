@@ -53,6 +53,28 @@ Vector3f BindAxisOf(const NodeTree& tree, u32 node, const Joint& joint) {
     return {0, 0, 0};
 }
 
+/// Under this sine of its bend (10 degrees) a press's plane is partly noise: a
+/// walk's knee passing through straight leans a degree backward for a frame.
+constexpr f32 kPlainBend = 0.17365f;
+
+/// The plane @p press bends in; nearer straight than `kPlainBend`, blended
+/// toward @p settled, so the hinge turns smoothly as the knee straightens and
+/// does not flip as it passes through straight.
+Vector3f LeanedHinge(const LimbPress& press, const Vector3f& settled) {
+    const Vector3f u = press.lower - press.upper;
+    const Vector3f v = press.end - press.lower;
+    const f32 lengths = u.length() * v.length();
+    if (lengths <= 1e-12f)
+        return settled;
+    const Vector3f bend = ::whiteout::cross(u, v) * (1.0f / lengths);
+    // Folded past a right angle is bent, however small the sine.
+    const f32 share = u.dot(v) <= 0.0f ? 1.0f : bend.length() / kPlainBend;
+    if (share >= 1.0f)
+        return bend.length() > 1e-6f ? bend.normalized() : settled;
+    const Vector3f mixed = bend * (1.0f / kPlainBend) + settled * (1.0f - share);
+    return mixed.length() > 1e-6f ? mixed.normalized() : settled;
+}
+
 /// @p node's turn from bind at @p frames: its frame's rotation, the identity
 /// at rest. The identity for no node, so a root's parent turns by nothing.
 Quaternion MotionOf(const NodeTree& tree, std::span<const Matrix44f> frames, u32 node) {
@@ -128,8 +150,16 @@ LimbSetup LimbSetupOf(const NodeTree& tree, std::span<const Matrix44f> frames, c
     rest.lower = RestPoint(tree, limb.lower);
     rest.end = RestPoint(tree, limb.end);
     const bool leg = tree.nodes[limb.end].rig.limb == RigLimb::Leg;
-    const Vector3f fallback = FallbackHinge(press, rest, kForward, leg);
+    // Forward, square to the limb as the press has it; the rest's plane leaned
+    // toward it, and the press's toward that.
+    LimbPress unbent = press;
+    unbent.lower = press.upper;
+    LimbPress unbentRest = rest;
+    unbentRest.lower = rest.upper;
+    const Vector3f forward = FallbackHinge(unbent, unbentRest, kForward, leg);
+    const Vector3f fallback = LeanedHinge(press, LeanedHinge(rest, forward));
     LimbSetup setup;
+    setup.sideFromSetup = true;
     setup.hinge = fallback;
     const Vector3f joint = JointHingeAxis(tree, frames, limb.lower);
     if (joint.length_squared() < 1e-12f)

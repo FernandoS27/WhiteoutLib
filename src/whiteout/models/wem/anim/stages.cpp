@@ -94,17 +94,34 @@ Transform Blend(const Transform& a, const Transform& b, f32 w) {
     return out;
 }
 
+/// The node @p node composes under, as `Animator::composition` has it, or
+/// `kInvalidNode` where it composes as a root: a model-space bone of an
+/// explicit-bind rig, and a pivot rig's camera or a node under one.
+u32 ComposedParent(const NodeTree& tree, u32 node) {
+    const Node& self = tree.nodes[node];
+    const u32 parent = self.parent;
+    if (parent >= tree.size() || parent == node) {
+        return kInvalidNode;
+    }
+    if (tree.rig == RigConvention::PivotRelative) {
+        const bool camera = self.kind == NodeKind::Camera || tree.nodes[parent].kind == NodeKind::Camera;
+        return camera ? kInvalidNode : parent;
+    }
+    return hasFlag(self.flags, NodeFlags::ModelSpace) ? kInvalidNode : parent;
+}
+
 /// @p node's local transform that stands it at model-space @p frame over its
 /// parent's current frame, by the rig's composition: `T(-pivot)·S·R·T(pivot+t)`
 /// on a pivot rig (as composed without don't-inherit flags), `S·R·T` on an
 /// explicit-bind one.
 Transform LocalOf(const NodeTree& tree, const Pose& pose, u32 node, const Matrix44f& frame) {
     const Node& self = tree.nodes[node];
-    const bool rooted = self.parent < tree.size() && self.parent != node;
-    const Matrix44f parent = rooted ? pose.frame[self.parent] : Matrix44f::identity();
-    Transform out = FromMatrix(frame * Matrix44f::inverse(parent));
+    const u32 parent = ComposedParent(tree, node);
+    const bool rooted = parent != kInvalidNode;
+    const Matrix44f parentFrame = rooted ? pose.frame[parent] : Matrix44f::identity();
+    Transform out = FromMatrix(frame * Matrix44f::inverse(parentFrame));
     if (tree.rig == RigConvention::PivotRelative) {
-        const Vector3f parentPivot = rooted ? tree.nodes[self.parent].pivot : Vector3f{0, 0, 0};
+        const Vector3f parentPivot = rooted ? tree.nodes[parent].pivot : Vector3f{0, 0, 0};
         out.translation = out.translation - self.pivot + parentPivot;
     }
     return out;
@@ -167,15 +184,86 @@ void Turn(const Animator& animator, const NodeTree& tree, Pose& pose, u32 node, 
     if (none) {
         return;
     }
-    const Node& self = tree.nodes[node];
-    const bool rooted =
-        self.parent < tree.size() && self.parent != node && !hasFlag(self.flags, NodeFlags::ModelSpace);
-    const Matrix44f parent = rooted ? Linear3(pose.frame[self.parent]) : Matrix44f::identity();
+    const u32 up = ComposedParent(tree, node);
+    const Matrix44f parent = up != kInvalidNode ? Linear3(pose.frame[up]) : Matrix44f::identity();
     const Matrix44f inBasis = NearestRotation(parent * d * Matrix44f::inverse(parent));
     Transform local = pose.local[node];
     const Matrix44f rowR = Linear3(Matrix44f::rotation(local.rotation).transpose());
     local.rotation = FromMatrix(NearestRotation(rowR * inBasis)).rotation.normalized();
     pose.local[node] = Blend(pose.local[node], local, weight);
+    animator.compose(pose);
+}
+
+/// Stands @p node's origin at @p to, weighted as `Place` is. On an
+/// explicit-bind rig only its local translation changes, `t' = (to - o)·A⁻¹`
+/// under its parent's frame `A` at `o`: its turn and scale stay as the clip
+/// keys them, which a frame restated whole would not keep where the parent is
+/// unevenly scaled or a key's rotation is short of unit length. A pivot rig is
+/// `Place`d.
+void Move(const Animator& animator, const NodeTree& tree, Pose& pose, u32 node, const Vector3f& to, f32 weight) {
+    if (tree.rig == RigConvention::PivotRelative) {
+        Matrix44f moved = pose.frame[node];
+        moved.data[3][0] = to.x;
+        moved.data[3][1] = to.y;
+        moved.data[3][2] = to.z;
+        Place(animator, tree, pose, node, moved, weight);
+        return;
+    }
+    const u32 up = ComposedParent(tree, node);
+    Vector3f at = to;
+    if (up != kInvalidNode) {
+        const Matrix44f& parent = pose.frame[up];
+        at = transform_point(to - Origin(parent), Matrix44f::inverse(Linear3(parent)));
+    }
+    Vector3f& translation = pose.local[node].translation;
+    translation = weight >= 1.0f ? at : translation + (at - translation) * weight;
+    animator.compose(pose);
+}
+
+/// A turn's angle, radians, by its half-angle's sine and cosine so a small one
+/// keeps its precision.
+f32 TurnAngle(const Matrix44f& turn) {
+    const Quaternion q = FromMatrix(Linear3(turn)).rotation;
+    return 2.0f * std::atan2(std::sqrt(q.x * q.x + q.y * q.y + q.z * q.z), std::fabs(q.w));
+}
+
+/// How often an explicit-bind rig's turns are worked out again, and the turn
+/// under which a pass has nothing left to do. `Turn` lands near the turn
+/// asked under an unevenly scaled frame, not on it, and StarCraft II's rotation
+/// keys lerped short of unit length make one of nearly every frame: a limb
+/// missed its goal by up to 1.2 % of its reach, an aim by 0.2°. Each pass
+/// turns from where the last left the nodes. Most rigs settle in two; a limb
+/// wholly under a root scaled 1 : 1.25 : 0.8 closes only 30 % of its miss a
+/// pass, and 16 leave it 0.02 % of its reach short.
+constexpr int kTurnPasses = 16;
+constexpr f32 kTurnSettled = 2e-6f;
+
+/// Runs @p pass, which turns @p nodes toward what a stage asks at the weight
+/// it is handed and returns the widest turn it asked. A pivot rig turns
+/// exactly, once, at @p weight. An explicit-bind rig is turned all the way,
+/// pass after pass until one asks nothing more, and then weighted: each node's
+/// rotation from where it stood toward where the passes left it.
+template <class Pass>
+void Converge(const Animator& animator, const NodeTree& tree, Pose& pose, std::span<const u32> nodes, f32 weight,
+              Pass&& pass) {
+    if (tree.rig == RigConvention::PivotRelative) {
+        pass(weight);
+        return;
+    }
+    std::vector<Transform> before;
+    if (weight < 1.0f) {
+        for (const u32 node : nodes) {
+            before.push_back(pose.local[node]);
+        }
+    }
+    for (int k = 0; k < kTurnPasses && pass(1.0f) > kTurnSettled; ++k) {
+    }
+    if (weight >= 1.0f) {
+        return;
+    }
+    for (std::size_t i = 0; i < nodes.size(); ++i) {
+        pose.local[nodes[i]].rotation = Blend(before[i], pose.local[nodes[i]], weight).rotation;
+    }
     animator.compose(pose);
 }
 
@@ -263,8 +351,8 @@ Matrix44f Turn(const Quaternion& rotation) {
 
 /// @p node's parent's frame in @p pose, the identity for a root.
 Matrix44f ParentFrame(const NodeTree& tree, const Pose& pose, u32 node) {
-    const u32 parent = tree.nodes[node].parent;
-    return parent < tree.size() && parent != node ? pose.frame[parent] : Matrix44f::identity();
+    const u32 parent = ComposedParent(tree, node);
+    return parent != kInvalidNode ? pose.frame[parent] : Matrix44f::identity();
 }
 
 /// The value @p pose holds for @p model's channel on @p node's @p channel with
@@ -514,7 +602,141 @@ void StepHost(const StageHooks& hooks, const Document& document, u32 model, cons
     }
 }
 
+/// A constraint or IK stage that is on: one the runner turns nodes by. A
+/// game's own stage is the game's to run.
+bool Runs(const PoseStage& stage) {
+    return stage.enabled && !IsPhysicsStage(stage.kind) && !IsGameStage(stage.kind);
+}
+
+/// The nodes @p stage moves: a constraint's driven node; an IK's chain, and the
+/// controls it stands on the chain while it is off (`followIk`).
+std::vector<u32> MovedBy(const NodeTree& tree, const PoseStage& stage) {
+    if (!IsIkStage(stage.kind)) {
+        return stage.driven.empty() ? std::vector<u32>{} : std::vector<u32>{stage.driven.front()};
+    }
+    std::vector<u32> out = stage.driven;
+    for (const u32 control : stage.targets) {
+        if (ValidNode(tree, control) &&
+            (RoleOf(tree, control) == RigRole::Goal || RoleOf(tree, control) == RigRole::Pole)) {
+            out.push_back(control);
+        }
+    }
+    return out;
+}
+
+/// Whether a constraint or IK stage other than @p except drives @p node with
+/// any weight in @p pose: a control held there, which an IK that is off leaves
+/// where it is held.
+bool DrivenElsewhere(const Model& model, const Pose& pose, u32 node, const PoseStage& except) {
+    return std::any_of(model.poseStages.begin(), model.poseStages.end(), [&](const PoseStage& stage) {
+        return &stage != &except && Runs(stage) && !stage.driven.empty() &&
+               (IsIkStage(stage.kind) ? std::find(stage.driven.begin(), stage.driven.end(), node) != stage.driven.end()
+                                      : stage.driven.front() == node) &&
+               StageWeight(model, stage, pose) > 0.0f;
+    });
+}
+
 } // namespace
+
+std::vector<std::size_t> StageRunOrder(const Model& model) {
+    // A Position on an IK's goal moves the goal before the IK reaches for it,
+    // whichever was made first.
+    const std::vector<PoseStage>& stages = model.poseStages;
+    const NodeTree& tree = model.nodes;
+    const std::size_t count = stages.size();
+    std::vector<std::size_t> order(count);
+    for (std::size_t k = 0; k < count; ++k) {
+        order[k] = k;
+    }
+    if (std::count_if(stages.begin(), stages.end(), Runs) < 2) {
+        return order;
+    }
+    std::vector<std::vector<u32>> moved(count);
+    for (std::size_t s = 0; s < count; ++s) {
+        if (Runs(stages[s])) {
+            moved[s] = MovedBy(tree, stages[s]);
+        }
+    }
+    // after[b]: the stages b waits on. `seen` marks, for b, the nodes whose
+    // move reaches what b reads: every node above, and each read node itself.
+    std::vector<std::vector<std::size_t>> after(count);
+    std::vector<std::size_t> seen(tree.size(), count);
+    for (std::size_t b = 0; b < count; ++b) {
+        if (!Runs(stages[b])) {
+            continue;
+        }
+        const auto mark = [&](u32 node, bool itself) {
+            u32 up = !ValidNode(tree, node) ? kInvalidNode : itself ? node : tree.nodes[node].parent;
+            for (u32 climbed = 0; ValidNode(tree, up) && seen[up] != b && climbed <= tree.size(); ++climbed) {
+                seen[up] = b;
+                up = tree.nodes[up].parent;
+            }
+        };
+        const PoseStage& stage = stages[b];
+        for (const u32 node : moved[b]) {
+            mark(node, false);
+        }
+        for (const StageSource& source : stage.sources) {
+            mark(source.node, true);
+        }
+        if (IsIkStage(stage.kind)) {
+            for (const u32 control : stage.targets) {
+                mark(control, true);
+            }
+        }
+        mark(stage.upNode, true);
+        for (std::size_t a = 0; a < count; ++a) {
+            if (a != b && std::any_of(moved[a].begin(), moved[a].end(),
+                                      [&](u32 node) { return ValidNode(tree, node) && seen[node] == b; })) {
+                after[b].push_back(a);
+            }
+        }
+    }
+    // Each time the first listed stage whose waits are over. In a loop, the
+    // first listed stage whose waits all wait on it in turn.
+    std::vector<u8> done(count, 0);
+    std::vector<std::vector<u8>> waits;
+    for (std::size_t k = 0; k < count; ++k) {
+        std::size_t pick = count;
+        for (std::size_t s = 0; s < count && pick == count; ++s) {
+            if (done[s] == 0 &&
+                std::all_of(after[s].begin(), after[s].end(), [&](std::size_t a) { return done[a] != 0; })) {
+                pick = s;
+            }
+        }
+        if (pick == count) {
+            if (waits.empty()) {
+                waits.assign(count, std::vector<u8>(count, 0));
+                for (std::size_t s = 0; s < count; ++s) {
+                    for (const std::size_t a : after[s]) {
+                        waits[s][a] = 1;
+                    }
+                }
+                for (std::size_t m = 0; m < count; ++m) {
+                    for (std::size_t i = 0; i < count; ++i) {
+                        for (std::size_t j = 0; i != m && waits[i][m] != 0 && j < count; ++j) {
+                            waits[i][j] = waits[i][j] | waits[m][j];
+                        }
+                    }
+                }
+            }
+            for (std::size_t s = 0; s < count && pick == count; ++s) {
+                if (done[s] == 0 && std::all_of(after[s].begin(), after[s].end(),
+                                                [&](std::size_t a) { return done[a] != 0 || waits[a][s] != 0; })) {
+                    pick = s;
+                }
+            }
+            for (std::size_t s = 0; s < count && pick == count; ++s) {
+                if (done[s] == 0) {
+                    pick = s;
+                }
+            }
+        }
+        done[pick] = 1;
+        order[k] = pick;
+    }
+    return order;
+}
 
 const char* ToString(StageKind kind) {
     switch (kind) {
@@ -643,12 +865,14 @@ void CaptureStageOffset(const Document& document, u32 model, PoseStage& stage) {
     if (!ValidNode(owner.nodes, stage.driven.front())) {
         return;
     }
-    // At rest: no play, and no global loop either.
+    // At rest: no play, and no global loop either. Each node at its bind, where
+    // a host shows the rest and the offset is asked for.
     const Animator animator(document, model);
     Mix rest;
     rest.globals = false;
     Pose pose;
     animator.evaluate(rest, pose);
+    animator.standAtBind(pose);
     const SourceBlend blend = BlendSources(owner, stage, pose);
     if (!blend.valid) {
         return;
@@ -684,13 +908,22 @@ bool StageRunner::empty() const {
 /// for every Link more. So a pass keeps what it reads: each moment's pose is
 /// stepped through the stages once, and each Link's carry there worked out once.
 struct StageRunner::LinkPass {
-    /// A mix the pass reads, and its pose with the stages before `done` on it.
+    explicit LinkPass(const Model& model) : order(StageRunOrder(model)), place(order.size()) {
+        for (std::size_t k = 0; k < order.size(); ++k) {
+            place[order[k]] = k;
+        }
+    }
+    /// A mix the pass reads, and its pose with the first `done` stages of
+    /// `order` on it.
     struct Moment {
         Mix mix;
         Pose pose;
         std::size_t done = 0;
         std::vector<StageHold> held; ///< What was held then, parents first.
     };
+    /// The stages as they run (`StageRunOrder`), and each one's place there.
+    std::vector<std::size_t> order;
+    std::vector<std::size_t> place;
     const StageHolds* held = nullptr;
     /// A host's timeline, where the moments are its and not a mix's plays,
     /// and what its switches have left: the host's, or this pass's own.
@@ -700,7 +933,7 @@ struct StageRunner::LinkPass {
     Moment rest;
     bool rested = false;
     std::map<std::vector<i64>, Moment> moments;   ///< By `MomentOf`.
-    std::map<std::size_t, LinkReading> stills;    ///< A Link at rest, by its place in the stages.
+    std::map<std::size_t, LinkReading> stills;    ///< A Link at rest, by its index in the stages.
     std::map<std::pair<std::size_t, std::vector<i64>>, LinkCarry> carries;
 };
 
@@ -723,12 +956,8 @@ void StageRunner::constrainOne(const Animator& animator, const Mix& mix, Pose& p
         if (!blend.valid) {
             return;
         }
-        Matrix44f moved = pose.frame[node];
         const Vector3f to = blend.position + (stage.keepOffset ? stage.offset.translation : Vector3f{0, 0, 0});
-        moved.data[3][0] = to.x;
-        moved.data[3][1] = to.y;
-        moved.data[3][2] = to.z;
-        Place(animator, tree, pose, node, moved, weight);
+        Move(animator, tree, pose, node, to, weight);
         return;
     }
     case StageKind::Orientation: {
@@ -738,7 +967,17 @@ void StageRunner::constrainOne(const Animator& animator, const Mix& mix, Pose& p
         }
         const Matrix44f turned =
             stage.keepOffset ? Turn(stage.offset.rotation) * Turn(blend.rotation) : Turn(blend.rotation);
-        Place(animator, tree, pose, node, WithOrientation(pose.frame[node], turned), weight);
+        if (tree.rig == RigConvention::PivotRelative) {
+            Place(animator, tree, pose, node, WithOrientation(pose.frame[node], turned), weight);
+            return;
+        }
+        // The turn onto @c turned off the rotation its frame's rows read.
+        Converge(animator, tree, pose, std::span<const u32>(&node, 1), weight, [&](f32 w) {
+            const Matrix44f now = Turn(FromMatrix(Orientation(pose.frame[node])).rotation.normalized());
+            const Matrix44f turn = Matrix44f::inverse(now) * turned;
+            Turn(animator, tree, pose, node, turn, w);
+            return TurnAngle(turn);
+        });
         return;
     }
     case StageKind::LookAt: {
@@ -746,26 +985,29 @@ void StageRunner::constrainOne(const Animator& animator, const Mix& mix, Pose& p
         if (!blend.valid) {
             return;
         }
-        const Matrix44f& frame = pose.frame[node];
-        const Vector3f at = Origin(frame);
-        const Vector3f forward = Normalized(blend.position - at);
-        const Vector3f pointing = Normalized(Direction(stage.axis, frame));
-        if (forward.length() < 0.5f || pointing.length() < 0.5f) {
-            return;
-        }
-        Matrix44f aimed = frame * TurnAbout(Arc(pointing, forward), at);
-        // Then about the aim itself, so the up axis leans toward the up node,
-        // or world up.
-        const Vector3f hint = ValidNode(tree, stage.upNode) ? Normalized(Origin(pose.frame[stage.upNode]) - at)
-                                                            : Vector3f{0, 0, 1};
-        const Vector3f upNow = Normalized(Direction(stage.up, aimed));
-        const Vector3f a = Normalized(upNow - forward * upNow.dot(forward));
-        const Vector3f b = Normalized(hint - forward * hint.dot(forward));
-        if (a.length() > 0.5f && b.length() > 0.5f) {
-            const f32 angle = std::atan2(cross(a, b).dot(forward), a.dot(b));
-            aimed = aimed * TurnAbout(Quaternion::from_axis_angle(forward, angle), at);
-        }
-        Place(animator, tree, pose, node, aimed, weight);
+        Converge(animator, tree, pose, std::span<const u32>(&node, 1), weight, [&](f32 w) {
+            const Matrix44f& frame = pose.frame[node];
+            const Vector3f at = Origin(frame);
+            const Vector3f forward = Normalized(blend.position - at);
+            const Vector3f pointing = Normalized(Direction(stage.axis, frame));
+            if (forward.length() < 0.5f || pointing.length() < 0.5f) {
+                return 0.0f;
+            }
+            Matrix44f turn = TurnAbout(Arc(pointing, forward), at);
+            // Then about the aim itself, so the up axis leans toward the up
+            // node, or world up.
+            const Vector3f hint = ValidNode(tree, stage.upNode) ? Normalized(Origin(pose.frame[stage.upNode]) - at)
+                                                                : Vector3f{0, 0, 1};
+            const Vector3f upNow = Normalized(Direction(stage.up, frame * turn));
+            const Vector3f a = Normalized(upNow - forward * upNow.dot(forward));
+            const Vector3f b = Normalized(hint - forward * hint.dot(forward));
+            if (a.length() > 0.5f && b.length() > 0.5f) {
+                const f32 angle = std::atan2(cross(a, b).dot(forward), a.dot(b));
+                turn = turn * TurnAbout(Quaternion::from_axis_angle(forward, angle), at);
+            }
+            Turn(animator, tree, pose, node, turn, w);
+            return TurnAngle(turn);
+        });
         return;
     }
     case StageKind::Link: {
@@ -792,41 +1034,48 @@ void StageRunner::constrainOne(const Animator& animator, const Mix& mix, Pose& p
         if (!targeted || !IkReady(tree, stage)) {
             return;
         }
-        const IkAsk ask = IkAskAt(tree, pose.frame, stage);
-        const IkGoal& goal = ask.goal;
-        const IkTurns solve = SolveIk(tree, pose.frame, stage, ask);
-        if (!solve.ok) {
-            return;
-        }
-        // Each turn about where the turns before it left the joint: through
-        // its local rotation alone, but a Chain's, placed whole.
-        for (std::size_t j = 0; j < solve.deltas.size() && j < stage.driven.size(); ++j) {
-            const u32 joint = stage.driven[j];
-            const Matrix44f turn = TurnAbout(solve.deltas[j], Origin(pose.frame[joint]));
-            if (stage.kind != StageKind::ChainIk) {
-                Turn(animator, tree, pose, joint, turn, weight);
-            } else {
-                Place(animator, tree, pose, joint, pose.frame[joint] * turn, weight);
+        const std::vector<u32> twists = IkRiders(tree, stage);
+        const std::vector<u32> written = IkWrittenNodes(tree, stage);
+        const std::vector<Matrix44f> rest = twists.empty() ? std::vector<Matrix44f>{} : RestFrames(tree);
+        Converge(animator, tree, pose, written, weight, [&](f32 w) {
+            const IkAsk ask = IkAskAt(tree, pose.frame, stage);
+            const IkGoal& goal = ask.goal;
+            const IkTurns solve = SolveIk(tree, pose.frame, stage, ask);
+            if (!solve.ok) {
+                return 0.0f;
             }
-        }
-        // The forearm's twist bones take the shares their record gives them
-        // (EDIT_MODE_ANIMATION_NEXT_PLAN.md K5); a share the clips show is the
-        // editor's to key. A bone the hand rides turns it too, so the hand
-        // goes back to its goal after them.
-        if (const std::vector<u32> twists = IkRiders(tree, stage); !twists.empty()) {
-            const Limb limb = IkLimbOf(tree, stage);
-            const u32 end = limb.end;
-            const std::vector<Matrix44f> rest = RestFrames(tree);
-            const f32 endTwist = ForearmTwist(pose.frame, rest, limb, end);
-            for (const u32 twist : twists) {
-                const Quaternion turn =
-                    TwistFollowTurn(pose.frame, rest, limb, twist, tree.nodes[twist].rig.twistShare, endTwist);
-                Turn(animator, tree, pose, twist, TurnAbout(turn, Origin(pose.frame[twist])), weight);
+            // Each turn about where the turns before it left the joint, through
+            // its local rotation alone.
+            f32 widest = 0.0f;
+            for (std::size_t j = 0; j < solve.deltas.size() && j < stage.driven.size(); ++j) {
+                const u32 joint = stage.driven[j];
+                const Matrix44f turn = TurnAbout(solve.deltas[j], Origin(pose.frame[joint]));
+                Turn(animator, tree, pose, joint, turn, w);
+                widest = std::max(widest, TurnAngle(turn));
             }
-            const Quaternion now = FromMatrix(Orientation(pose.frame[end])).rotation;
-            const Quaternion back = (goal.orientation * now.inverse()).normalized();
-            Turn(animator, tree, pose, end, TurnAbout(back, Origin(pose.frame[end])), weight);
-        }
+            // The forearm's twist bones take the shares their record gives them
+            // (EDIT_MODE_ANIMATION_NEXT_PLAN.md K5); a share the clips show is
+            // the editor's to key. A bone the hand rides turns it too, so the
+            // hand goes back to its goal after them.
+            if (!twists.empty()) {
+                const Limb limb = IkLimbOf(tree, stage);
+                const u32 end = limb.end;
+                const f32 endTwist = ForearmTwist(pose.frame, rest, limb, end);
+                for (const u32 twist : twists) {
+                    const Quaternion turn =
+                        TwistFollowTurn(pose.frame, rest, limb, twist, tree.nodes[twist].rig.twistShare, endTwist);
+                    const Matrix44f about = TurnAbout(turn, Origin(pose.frame[twist]));
+                    Turn(animator, tree, pose, twist, about, w);
+                    widest = std::max(widest, TurnAngle(about));
+                }
+                const Quaternion now = FromMatrix(Orientation(pose.frame[end])).rotation;
+                const Quaternion back = (goal.orientation * now.inverse()).normalized();
+                const Matrix44f about = TurnAbout(back, Origin(pose.frame[end]));
+                Turn(animator, tree, pose, end, about, w);
+                widest = std::max(widest, TurnAngle(about));
+            }
+            return widest;
+        });
         return;
     }
     default:
@@ -838,14 +1087,16 @@ void StageRunner::followIk(const Animator& animator, Pose& pose, const PoseStage
     // Where IK is off, the authoring controls stand on the chain
     // (EDIT_MODE_LIMB_IK_DESIGN.md §4.1), so every view shows them where
     // turning IK on would leave them. A goal that is a prop or a bone of
-    // the figure is never moved.
+    // the figure is never moved, nor a control a constraint holds: IK on
+    // reaches for it there.
     const NodeTree& tree = model_->nodes;
     if (!IkReady(tree, stage)) {
         return;
     }
     const IkControls at = IkControlsFor(tree, pose.frame, stage);
     const u32 goal = stage.targets.front();
-    if (at.goal.has_value() && RoleOf(tree, goal) == RigRole::Goal) {
+    const auto free = [&](u32 control) { return !DrivenElsewhere(*model_, pose, control, stage); };
+    if (at.goal.has_value() && RoleOf(tree, goal) == RigRole::Goal && free(goal)) {
         Matrix44f frame = pose.frame[goal];
         if (at.goalTurn.has_value()) {
             frame = WithOrientation(frame, Turn(*at.goalTurn));
@@ -857,27 +1108,23 @@ void StageRunner::followIk(const Animator& animator, Pose& pose, const PoseStage
             Place(animator, tree, pose, goal, frame, 1.0f);
         }
     }
-    const u32 pole = IkPoleOf(tree, stage);
-    if (at.pole.has_value() && pole != kInvalidNode && RoleOf(tree, pole) == RigRole::Pole) {
-        Matrix44f frame = pose.frame[pole];
-        frame.data[3][0] = at.pole->x;
-        frame.data[3][1] = at.pole->y;
-        frame.data[3][2] = at.pole->z;
-        if (!SameFrame(pose.frame[pole], frame)) {
-            Place(animator, tree, pose, pole, frame, 1.0f);
+    const auto moved = [&](u32 node, const Vector3f& to) {
+        Matrix44f frame = pose.frame[node];
+        frame.data[3][0] = to.x;
+        frame.data[3][1] = to.y;
+        frame.data[3][2] = to.z;
+        if (!SameFrame(pose.frame[node], frame)) {
+            Move(animator, tree, pose, node, to, 1.0f);
         }
+    };
+    const u32 pole = IkPoleOf(tree, stage);
+    if (at.pole.has_value() && pole != kInvalidNode && RoleOf(tree, pole) == RigRole::Pole && free(pole)) {
+        moved(pole, *at.pole);
     }
     const std::vector<u32> inner = IkInnerOf(tree, stage);
     for (std::size_t k = 0; k < inner.size() && k < at.inner.size(); ++k) {
-        if (RoleOf(tree, inner[k]) != RigRole::Goal) {
-            continue;
-        }
-        Matrix44f frame = pose.frame[inner[k]];
-        frame.data[3][0] = at.inner[k].x;
-        frame.data[3][1] = at.inner[k].y;
-        frame.data[3][2] = at.inner[k].z;
-        if (!SameFrame(pose.frame[inner[k]], frame)) {
-            Place(animator, tree, pose, inner[k], frame, 1.0f);
+        if (RoleOf(tree, inner[k]) == RigRole::Goal && free(inner[k])) {
+            moved(inner[k], at.inner[k]);
         }
     }
 }
@@ -887,6 +1134,7 @@ StageRunner::LinkReading StageRunner::linkReading(const Animator& animator, cons
     const NodeTree& tree = model_->nodes;
     const std::vector<PoseStage>& stages = model_->poseStages;
     const std::size_t index = static_cast<std::size_t>(&stage - stages.data());
+    const std::size_t place = pass.place[index];
     const auto read = [&](const Pose& pose) {
         return LinkReading{Carriers(tree, stage, stage.driven.front(), pose), CarrierShares(*model_, stage, pose)};
     };
@@ -899,6 +1147,11 @@ StageRunner::LinkReading StageRunner::linkReading(const Animator& animator, cons
             animator.compose(moment.pose);
         } else {
             animator.evaluate(at, moment.pose);
+        }
+        // At rest each node at its bind, where a host shows the rest: a source
+        // that carries the node there carries it from where it is drawn.
+        if (resting) {
+            animator.standAtBind(moment.pose);
         }
         if (resting || pass.held == nullptr) {
             return;
@@ -913,12 +1166,12 @@ StageRunner::LinkReading StageRunner::linkReading(const Animator& animator, cons
             Stand(animator, tree, moment.pose, hold);
         }
     };
-    // The stages before this one onto @p moment's pose. A stage is on it by
-    // the time `done` passes it, so a Link reading itself at the moment it is
-    // stepped through finds the pose as the stages before it left it.
+    // The stages that run before this one onto @p moment's pose. A stage is on
+    // it by the time `done` passes it, so a Link reading itself at the moment
+    // it is stepped through finds the pose as the stages before it left it.
     const auto step = [&](LinkPass::Moment& moment, bool resting) {
-        for (; moment.done < index; ++moment.done) {
-            const PoseStage& earlier = stages[moment.done];
+        for (; moment.done < place; ++moment.done) {
+            const PoseStage& earlier = stages[pass.order[moment.done]];
             // At rest a Link stands its node where its parent puts it: nothing to run.
             if (earlier.enabled && !IsPhysicsStage(earlier.kind) && !(resting && earlier.kind == StageKind::Link)) {
                 constrainHeld(animator, moment.mix, moment.pose, earlier, pass, moment.held);
@@ -930,7 +1183,7 @@ StageRunner::LinkReading StageRunner::linkReading(const Animator& animator, cons
             return found->second;
         }
         // No play, and no global loop either.
-        if (!pass.rested || pass.rest.done > index) {
+        if (!pass.rested || pass.rest.done > place) {
             Mix rest;
             rest.globals = false;
             begin(pass.rest, rest, true);
@@ -944,7 +1197,7 @@ StageRunner::LinkReading StageRunner::linkReading(const Animator& animator, cons
     if (fresh) {
         begin(moment, *mix, false);
     }
-    if (moment.done > index) {
+    if (moment.done > place) {
         // Stepped past it for a later stage: once more from the start, on the
         // carries the pass holds of the Links between.
         LinkPass::Moment again;
@@ -1081,8 +1334,9 @@ void StageRunner::step(const Animator& animator, const Mix& mix, f32 at, f32 loo
     moved.worldSeconds = std::max(at, 0.0f);
     Pose carried;
     animator.evaluate(moved, carried);
-    LinkPass pass;
-    for (const PoseStage& stage : model_->poseStages) {
+    LinkPass pass(*model_);
+    for (const std::size_t index : pass.order) {
+        const PoseStage& stage = model_->poseStages[index];
         if (stage.enabled && !IsPhysicsStage(stage.kind)) {
             constrainOne(animator, moved, carried, stage, pass);
         }
@@ -1100,12 +1354,15 @@ void StageRunner::run(const Animator& animator, const Mix& mix, Pose& pose, f32 
     if (empty()) {
         return;
     }
-    constrain(animator, mix, pose);
     const bool physics = std::any_of(model_->poseStages.begin(), model_->poseStages.end(),
                                      [](const PoseStage& stage) { return stage.enabled && IsPhysicsStage(stage.kind); });
     if (!physics) {
+        constrain(animator, mix, pose);
         return;
     }
+    // The animation's own: once the bodies are on, the stages run again on it.
+    Pose tracks = pose;
+    constrain(animator, mix, pose);
     // Fixed steps up to @p seconds; a looping timeline starts a cycle early,
     // so the first cycle shown is a warmed one.
     const i64 first = loop > 0.0f ? -static_cast<i64>(std::lround(loop / kStep)) : 0;
@@ -1143,6 +1400,7 @@ void StageRunner::run(const Animator& animator, const Mix& mix, Pose& pose, f32 
     // The state onto the pose: each spring's masses become its nodes' origins,
     // and a host's bodies are laid on without a step.
     const NodeTree& tree = model_->nodes;
+    const std::vector<Transform> unlaid = pose.local;
     for (const PoseStage& stage : model_->poseStages) {
         if (stage.enabled && IsPhysicsStage(stage.kind) && stage.kind != StageKind::Spring && hooks != nullptr &&
             hooks->step) {
@@ -1160,16 +1418,41 @@ void StageRunner::run(const Animator& animator, const Mix& mix, Pose& pose, f32 
         const f32 weight = StageWeight(*model_, stage, pose);
         for (std::size_t k = 0; k < stage.driven.size() && k < found->second.position.size(); ++k) {
             const u32 node = stage.driven[k];
-            if (!ValidNode(tree, node)) {
-                continue;
+            if (ValidNode(tree, node)) {
+                Move(animator, tree, pose, node, found->second.position[k], weight);
             }
-            Matrix44f moved = pose.frame[node];
-            moved.data[3][0] = found->second.position[k].x;
-            moved.data[3][1] = found->second.position[k].y;
-            moved.data[3][2] = found->second.position[k].z;
-            Place(animator, tree, pose, node, moved, weight);
         }
     }
+    // The constraints and IK again, holding what the bodies wrote, as
+    // `SimulatedStages::after` does: a sword linked to a ragdolled hand goes
+    // down with it, and a leg's IK under a ragdolled pelvis still reaches.
+    std::vector<StageHold> held;
+    for (u32 node = 0; node < tree.size() && node < pose.local.size() && node < unlaid.size(); ++node) {
+        const Transform& now = pose.local[node];
+        const Transform& was = unlaid[node];
+        if (now.translation.x != was.translation.x || now.translation.y != was.translation.y ||
+            now.translation.z != was.translation.z || now.rotation.x != was.rotation.x ||
+            now.rotation.y != was.rotation.y || now.rotation.z != was.rotation.z || now.rotation.w != was.rotation.w) {
+            held.push_back(StageHold{node, pose.frame[node]});
+        }
+    }
+    if (held.empty()) {
+        return;
+    }
+    for (const StageHold& hold : held) {
+        tracks.local[hold.node].translation = pose.local[hold.node].translation;
+        tracks.local[hold.node].rotation = pose.local[hold.node].rotation;
+    }
+    animator.compose(tracks);
+    StageHolds holds;
+    holds.now = held;
+    constrain(animator, mix, tracks, holds);
+    for (u32 node = 0; node < tree.size() && node < tracks.frame.size(); ++node) {
+        if (tree.nodes[node].kind == NodeKind::ForceField) {
+            tracks.frame[node] = pose.frame[node];
+        }
+    }
+    pose = std::move(tracks);
 }
 
 void StageRunner::constrain(const Animator& animator, const Mix& mix, Pose& pose) const {
@@ -1196,7 +1479,7 @@ void StageRunner::constrainOn(const Animator& animator, const Mix& mix, Pose& po
     if (model_ == nullptr) {
         return;
     }
-    LinkPass pass;
+    LinkPass pass(*model_);
     pass.held = &held;
     pass.timeline = timeline;
     if (timeline != nullptr) {
@@ -1206,7 +1489,8 @@ void StageRunner::constrainOn(const Animator& animator, const Mix& mix, Pose& po
     for (const StageHold& hold : now) {
         Stand(animator, model_->nodes, pose, hold);
     }
-    for (const PoseStage& stage : model_->poseStages) {
+    for (const std::size_t index : pass.order) {
+        const PoseStage& stage = model_->poseStages[index];
         if (stage.enabled && !IsPhysicsStage(stage.kind)) {
             constrainHeld(animator, mix, pose, stage, pass, now);
         }
@@ -1223,16 +1507,12 @@ void StageRunner::constrainHeld(const Animator& animator, const Mix& mix, Pose& 
     const auto holds = [&](u32 node) {
         return std::any_of(held.begin(), held.end(), [&](const StageHold& hold) { return hold.node == node; });
     };
-    // Every node it drives is held: what holds them has the stage's say.
-    bool any = false;
-    bool all = true;
-    for (const u32 node : stage.driven) {
-        if (ValidNode(tree, node)) {
-            any = true;
-            all = all && holds(node);
-        }
-    }
-    if (any && all) {
+    // A node it drives is held: what holds it has the stage's say. A chain
+    // the simulation took a joint of is its own, and its other joints ride
+    // on their keys: solved around the held one, they kept a turn the solve
+    // gave for a pose that is not there.
+    if (std::any_of(stage.driven.begin(), stage.driven.end(),
+                    [&](u32 node) { return ValidNode(tree, node) && holds(node); })) {
         return;
     }
     constrainOne(animator, mix, pose, stage, pass);
@@ -1271,7 +1551,8 @@ SimulatedStages::SimulatedStages(const Document& document, u32 model, SimulatedS
         if (!stage.enabled || IsPhysicsStage(stage.kind) || IsGameStage(stage.kind)) {
             continue;
         }
-        for (const u32 node : stage.driven) {
+        // An IK's twist bones too: it turns them with the chain.
+        for (const u32 node : IsIkStage(stage.kind) ? IkWrittenNodes(tree, stage) : stage.driven) {
             if (ValidNode(tree, node) && std::find(driven_.begin(), driven_.end(), node) == driven_.end()) {
                 driven_.push_back(node);
             }

@@ -71,6 +71,11 @@ struct LimbSetup {
     /// (`JointBendDeg`). The limits clamp this plus the solve's turn — and never
     /// pull a bend the clip already has back inside them.
     f32 bendDeg = 0.0f;
+    /// Bend to the side the setup names, not the side the press leans to: the
+    /// side nearer the middle of the limits, else positively about @ref hinge.
+    /// A stage solves a new press every frame, and a clip whose knee passes
+    /// through straight leans it the wrong way for a frame or two.
+    bool sideFromSetup = false;
 };
 
 /// Three world turns: the Upper about its pivot, then the Lower about where that
