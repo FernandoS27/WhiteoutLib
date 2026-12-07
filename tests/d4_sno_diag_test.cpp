@@ -7,6 +7,7 @@
 
 #include "whiteout/sno/d4/binary_types.h"
 #include "whiteout/sno/d4/sno_defs.h"
+#include "whiteout/sno/d4/type_layouts.h"
 
 #include <cstring>
 #include <span>
@@ -333,6 +334,173 @@ TEST_CASE("D4 SNO game layouts set array strides", "[sno][d4][diag]") {
     auto file = plain.parse(sno, SnoGroup::Texture);
     REQUIRE(file.has_value());
     CHECK(frames(*file).size() == 3);
+}
+
+static const SnoTypeDef& rootOf(SnoGroup group) {
+    const auto& reg = d4::SnoTypeRegistry::instance();
+    u32 const fmt = d4::formatHashForGroup(static_cast<i32>(group));
+    const SnoTypeDef* root = reg.findType(reg.typeHashFromKey(fmt));
+    REQUIRE(root != nullptr);
+    return *root;
+}
+
+static const SnoValue& member(const SnoValue& v, const char* name) {
+    INFO("member " << name);
+    const SnoValue* m = v.field(name);
+    REQUIRE(m != nullptr);
+    return *m;
+}
+
+// A polymorphic element starts with a vtable slot, so `dwType` sits at +8, and
+// each element is its own subtype at that subtype's size.  Read at +0 (always
+// 0), every element came back as the 16-byte base and the second one askew.
+TEST_CASE("D4 SNO polymorphic elements read as their subtype", "[sno][d4][diag]") {
+    const auto& reg = d4::SnoTypeRegistry::instance();
+    const SnoTypeDef& prt = rootOf(SnoGroup::Particle);
+    const SnoFieldDef& ptEmitter = fieldNamed(prt, "ptEmitter");
+    constexpr u32 kCylinder = 0x609E718Eu; // EmitterCylinderData
+    constexpr u32 kBox = 0x28DFE0DDu;      // EmitterBoxData
+    const SnoTypeDef* cyl = reg.findType(kCylinder);
+    const SnoTypeDef* box = reg.findType(kBox);
+    REQUIRE(cyl != nullptr);
+    REQUIRE(box != nullptr);
+    REQUIRE(cyl->size != box->size);
+
+    u32 const data = (prt.size + 7) & ~7u;
+    u32 const cylAt = data + 2 * 8; // after the dataCount x 8 table
+    u32 const boxAt = cylAt + cyl->size;
+    auto sno = makeSno(0, boxAt + box->size);
+    put<u32>(sno, ptEmitter.offset + 8, data);
+    put<u32>(sno, ptEmitter.offset + 12, boxAt + box->size - data);
+    put<u32>(sno, ptEmitter.offset + 16, 2);
+    put<u32>(sno, cylAt + 8, kCylinder);
+    put<i32>(sno, cylAt + fieldNamed(*cyl, "eFacing").offset, 3);
+    put<u32>(sno, boxAt + 8, kBox);
+    put<i32>(sno, boxAt + fieldNamed(*box, "fEvenDistribution").offset, 1);
+
+    SnoReader reader;
+    auto file = reader.parse(sno, SnoGroup::Particle);
+    REQUIRE(file.has_value());
+    const SnoValue& emitters = member(file->root, "ptEmitter");
+    REQUIRE(emitters.isArray());
+    auto list = emitters.asArray().asValueData();
+    REQUIRE(list.size() == 2);
+    CHECK(member(list[0], "dwType").asUint() == kCylinder);
+    CHECK(member(list[0], "eFacing").asInt() == 3);
+    CHECK(member(list[1], "dwType").asUint() == kBox);
+    CHECK(member(list[1], "fEvenDistribution").asInt() == 1);
+}
+
+// A struct value is its memory image: a path (it holds arrays) aligns to 8, and
+// the map's subtype names the keys.  With 4-byte padding every value after a
+// path read four bytes early.
+TEST_CASE("D4 SNO tag-map values and names", "[sno][d4][diag]") {
+    const auto& reg = d4::SnoTypeRegistry::instance();
+    const SnoTypeDef& wth = rootOf(SnoGroup::Weather);
+    const SnoFieldDef& clouds = fieldNamed(wth, "tVolumetricCloudSettings");
+    const SnoTypeDef* cloudsType = reg.findType(clouds.typeHashes[0]);
+    REQUIRE(cloudsType != nullptr);
+    const SnoFieldDef& map = fieldNamed(*cloudsType, "hOptionalVolumetricCloudSettingsFields");
+    const SnoTypeDef* keys = reg.findType(map.typeHashes[1]);
+    REQUIRE(keys != nullptr);
+    const SnoFieldDef& path = fieldNamed(*keys, "pathExtinction");
+    const SnoFieldDef& flag = fieldNamed(*keys, "bEnabled");
+    const SnoFieldDef& scalar = fieldNamed(*keys, "flCloudIntensity");
+    const SnoFieldDef& tex = fieldNamed(*keys, "snoTexWeatherData");
+    REQUIRE(tex.group != -1);
+
+    u32 const data = (wth.size + 7) & ~7u;
+    auto sno = makeSno(0, data + 112);
+    u32 at = data;
+    put<i32>(sno, at, 4);
+    at += 4;
+    for (const SnoFieldDef* f : {&path, &flag, &scalar, &tex}) {
+        put<u32>(sno, at, d4::registryFieldHash(reg.fieldName(*f)));
+        put<u32>(sno, at + 4, f->typeHashes[0]);
+        at += 8;
+    }
+    at = (at + 7) & ~7u; // the path: header {loop start, loop end, distribution, ...}
+    put<f32>(sno, at + 4, 1.0f);
+    put<i32>(sno, at + 8, 2);
+    put<u32>(sno, at + 32, 0xC);
+    at += 56;
+    put<i32>(sno, at, 1);
+    put<f32>(sno, at + 4, 0.75f);
+    put<i32>(sno, at + 8, 4242);
+    put<u32>(sno, clouds.offset + map.offset + 8, data);
+    put<u32>(sno, clouds.offset + map.offset + 12, at + 12 - data);
+
+    SnoReader reader;
+    auto file = reader.parse(sno, SnoGroup::Weather);
+    REQUIRE(file.has_value());
+    const SnoValue& values = member(member(file->root, "tVolumetricCloudSettings"),
+                                    "hOptionalVolumetricCloudSettingsFields");
+    REQUIRE(values.isObject());
+    CHECK(values.asObject().size() == 4);
+    const SnoValue& header = member(member(values, "pathExtinction"), "tHeader");
+    CHECK(member(header, "tLoopPointEnd").asFloat() == 1.0f);
+    CHECK(member(header, "nDistributionFunction").asInt() == 2);
+    CHECK(member(header, "dwFlags").asUint() == 0xCu);
+    CHECK(member(values, "bEnabled").asInt() == 1);
+    CHECK(member(values, "flCloudIntensity").asFloat() == 0.75f);
+    const SnoValue& ref = member(values, "snoTexWeatherData");
+    REQUIRE(ref.isRef());
+    CHECK(ref.asRef().snoId == 4242);
+    CHECK(ref.asRef().group == tex.group);
+}
+
+// A bare array in a tag map is written as four u32 words, so it aligns to 4,
+// not to the 8 it takes inside a struct.
+TEST_CASE("D4 SNO tag-map arrays align to 4", "[sno][d4][diag]") {
+    constexpr u32 kDtVariableArray = 3244749660u;
+    const auto& reg = d4::SnoTypeRegistry::instance();
+    const SnoTypeDef& wth = rootOf(SnoGroup::Weather);
+    const SnoFieldDef& map = fieldNamed(wth, "hOptionalWeatherFields");
+    const SnoTypeDef* keys = reg.findType(map.typeHashes[1]);
+    REQUIRE(keys != nullptr);
+    const SnoFieldDef* list = nullptr;
+    for (const auto& f : reg.fields(*keys))
+        if (f.typeHashes[0] == kDtVariableArray && !list)
+            list = &f;
+    REQUIRE(list != nullptr);
+    const SnoFieldDef& before = fieldNamed(*keys, "flPlayerLightSourceRadius");
+    const SnoFieldDef& after = fieldNamed(*keys, "flMonsterDirectAltitude");
+
+    u32 const data = (wth.size + 7) & ~7u;
+    auto sno = makeSno(0, data + 64);
+    u32 at = data;
+    put<i32>(sno, at, 3);
+    at += 4;
+    for (const SnoFieldDef* f : {&before, list, &after}) {
+        put<u32>(sno, at, d4::registryFieldHash(reg.fieldName(*f)));
+        put<u32>(sno, at + 4, f->typeHashes[0]);
+        at += 8;
+        if (f == list) {
+            put<u32>(sno, at, f->typeHashes[1]);
+            at += 4;
+        }
+    }
+    REQUIRE(at % 8 == 0); // so the array's 4-byte alignment differs from 8
+    put<f32>(sno, at, 1.5f);
+    put<u32>(sno, at + 4 + 8, at + 24); // {0, 0, dataOffset, dataSize}
+    put<u32>(sno, at + 4 + 12, 4);
+    put<f32>(sno, at + 20, 2.5f);
+    put<i32>(sno, at + 24, 777);
+    put<u32>(sno, map.offset + 8, data);
+    put<u32>(sno, map.offset + 12, at + 28 - data);
+
+    SnoReader reader;
+    auto file = reader.parse(sno, SnoGroup::Weather);
+    REQUIRE(file.has_value());
+    const SnoValue& values = member(file->root, "hOptionalWeatherFields");
+    CHECK(member(values, reg.fieldName(before)).asFloat() == 1.5f);
+    CHECK(member(values, reg.fieldName(after)).asFloat() == 2.5f);
+    const SnoValue& refs = member(values, reg.fieldName(*list));
+    REQUIRE(refs.isArray());
+    REQUIRE(refs.size() == 1);
+    REQUIRE(refs.at(0) != nullptr);
+    REQUIRE(refs.at(0)->isRef());
+    CHECK(refs.at(0)->asRef().snoId == 777);
 }
 
 // A field whose registry type would run into the game's next field has been

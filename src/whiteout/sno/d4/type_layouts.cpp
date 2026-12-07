@@ -38,18 +38,6 @@ u32 readU32(std::span<const u8> data, size_t offset) {
     return v;
 }
 
-/// The hash the game keeps in place of a field name.  d4data spells the names
-/// it never recovered "unk_<hash>".
-u32 nameHashOf(const char* name) {
-    if (std::strncmp(name, "unk_", 4) == 0) {
-        char* end = nullptr;
-        unsigned long const h = std::strtoul(name + 4, &end, 16);
-        if (end != name + 4 && *end == '\0')
-            return static_cast<u32>(h);
-    }
-    return fieldNameHash(name);
-}
-
 u32 typeSize(u32 typeHash, const sno::SnoTypeRegistry& reg, const FileTypes& file) {
     auto it = file.find(typeHash);
     if (it != file.end() && it->second.size != 0)
@@ -72,6 +60,16 @@ u32 fieldSize(const SnoFieldDef& f, const sno::SnoTypeRegistry& reg, const FileT
 }
 
 } // namespace
+
+u32 registryFieldHash(const char* name) {
+    if (std::strncmp(name, "unk_", 4) == 0) {
+        char* end = nullptr;
+        unsigned long const h = std::strtoul(name + 4, &end, 16);
+        if (end != name + 4 && *end == '\0')
+            return static_cast<u32>(h);
+    }
+    return fieldNameHash(name);
+}
 
 std::optional<GameTypeLayouts> resolveGameTypeLayouts(std::span<const u8> data,
                                                       const sno::SnoTypeRegistry& reg,
@@ -122,7 +120,7 @@ std::optional<GameTypeLayouts> resolveGameTypeLayouts(std::span<const u8> data,
         for (const SnoFieldDef& f : fields) {
             i32 offset = f.offset;
             if (v2) {
-                u32 const h = nameHashOf(reg.fieldName(f));
+                u32 const h = registryFieldHash(reg.fieldName(f));
                 auto it =
                     std::lower_bound(ft.fields.begin(), ft.fields.end(), std::pair<u32, u32>{h, 0});
                 if (it != ft.fields.end() && it->first == h) {

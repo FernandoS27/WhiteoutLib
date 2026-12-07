@@ -474,25 +474,20 @@ For `DT_FIXEDARRAY`: elements are stored inline, one after another. The element 
 
 ## 8. D4 Alignment Rules
 
-Fields within a struct are laid out at their `offset` as specified in the `SnoFieldDef`. When reading variable-length data that requires alignment (e.g., TagMap contents, sequential reads), the following rules apply:
+Fields within a struct are laid out at their `offset` as specified in the `SnoFieldDef`. Values read one after another (TagMap contents) are each padded to an alignment. A bare pointer holder is written as four `u32` words; a struct is written as its memory image, so the pointer holders inside it keep their 8-byte C++ alignment (`InterpolationPathHeader` is 40 bytes, its array at +16):
 
-| Type | Normal Alignment | TagMap Alignment |
-|------|:----------------:|:----------------:|
-| `DT_POLYMORPHIC_VARIABLEARRAY` | 8 | 4 |
-| `DT_STRING_FORMULA` | 8 | 4 |
-| `DT_VARIABLEARRAY` | 8 | 4 |
-| `DT_TAGMAP` | 8 | 4 |
-| `DT_CSTRING` | 8 | 4 |
-| `DT_CHARARRAY` | 1 | 1 |
-| `DT_SNO_NAME` | 4 | 4 |
+| Type | As a TagMap value | Inside a struct |
+|------|:---------:|:---------:|
+| `DT_POLYMORPHIC_VARIABLEARRAY`, `DT_VARIABLEARRAY`, `DT_TAGMAP`, `DT_CSTRING`, `DT_STRING_FORMULA` | 4 | 8 |
 | `DT_BINDABLEPROPERTY` | 8 | 8 |
-| `DT_FIXEDARRAY` | alignment of element | same |
-| `DT_OPTIONAL` | alignment of element | same |
-| `DT_RANGE` | alignment of element | same |
+| `DT_VECTOR2D`, `DT_VECTOR3D`, `DT_VECTOR4D`, `DT_BCVEC2I`, `DT_RGBACOLORVALUE` | 4 | 4 |
+| `DT_SNO_NAME` | 4 | 4 |
+| `DT_CHARARRAY` | 1 | 1 |
+| `DT_FIXEDARRAY`, `DT_OPTIONAL`, `DT_RANGE` | alignment of element | same |
 | Other basic types | `typeDef.size` (min 4) | same |
-| Complex (struct) types | max alignment of all fields | same |
+| Complex (struct) types | max alignment of all fields, each taken from the right-hand column | same |
 
-Inside a TagMap, pointer-like containers (`DT_CSTRING`, `DT_VARIABLEARRAY`, etc.) use 4-byte alignment instead of 8-byte, matching the TagMap's serialized layout.
+So a path (a struct holding arrays) aligns to 8, while a bare array value aligns to 4. Earlier readers (d4data's parse.js) used the left-hand column inside structs too; on 3.3.0 that misreads every value after the first path. Diablo III keeps that older rule. Checked over every 3.3.0 Weather file (9,297 maps): every walk ends within the block's 16-byte padding, and every array descriptor inside the maps carries zero pointer words.
 
 ---
 
@@ -563,12 +558,14 @@ If the resolved type has flag 0x8000:
           (recurse: if subType1 also has 0x8000, read another sub-type hash)
 
 After all field headers:
-          Aligned field values (alignment per §8, with TagMap rules)
+          Field values in header order, each padded to its alignment (§8)
 ```
 
-Field names within a TagMap are rendered as `field_XXXXXXXX` (hex hash) since the string table for TagMap field names is external (`attributes.json`) and not embedded in the binary.
+The block is padded to 16 bytes, so `dataSize` can exceed the last value's end by up to 15 bytes. Offsets inside values (a path's arrays) point past the block, relative to the payload like every other offset.
 
-Values are read sequentially with alignment padding matching `getTypeAlignment(type, inTagMap=true)`.
+**Names.** The `DT_TAGMAP` field's second type hash names a struct, `<Owner>OptionalFieldMapDefaults`, with one field per key the map may hold (`WeatherStateParamsOptionalFieldMapDefaults` lists `fIsFogged`, `pathFogColor`, ...). A key is the 28-bit field-name hash of one of those fields (`d4::registryFieldHash`: djb33 masked to 28 bits, or the hash in a d4data `unk_<hash>` name). The reader names the entry after that field and takes its SNO group, array length and bool flag from it. A key no field hashes to is rendered as `field_XXXXXXXX`. Over the 3.3.0 sweep (every `Weather` file, and 1 in 40 of every other group) every key was named.
+
+The entry's own type hashes still decide how its value is read: the map is self-describing.
 
 ---
 
@@ -592,21 +589,21 @@ Offset    Size    Field
 
 ```
 ┌──────────────────────────────────────────────────────────────┐
-│  Pointer table: dataCount × 8 bytes  (skipped / unused)     │
+│  Pointer table: dataCount × 8 bytes  (zero in files)        │
 ├──────────────────────────────────────────────────────────────┤
-│  Element 0:                                                  │
-│    u32 dwType     — concrete type hash (0 = use default)     │
-│    ... element data ...                                      │
-│  Element 1:                                                  │
-│    u32 dwType                                                │
-│    ... element data ...                                      │
-│  ...                                                         │
+│  Element 0 (its subtype's size):                             │
+│    +0  8 bytes    — vtable slot (zero in files)              │
+│    +8  u32 dwType — concrete type hash (0 = use default)     │
+│    ... the subtype's fields at their offsets ...             │
+│  Element 1, right after element 0:                           │
+│    ...                                                       │
 └──────────────────────────────────────────────────────────────┘
 ```
 
-- The first `dataCount × 8` bytes are a pointer table that is skipped during deserialization.
-- Each element begins with a `u32 dwType`. If non-zero, it identifies the concrete type. If zero, the default subtype from `typeHashes[1]` is used.
-- The polymorphic base type hash is `0x5D4BAC71`. When resolved, the reader reads `dwType` to determine the actual type, then deserializes the element's fields starting at the `u32` following `dwType` (offset +4 within the element).
+- The first `dataCount × 8` bytes are a table of runtime pointers, written as zero (every table of the 3.3.0 sweep).
+- Every element is a `PolymorphicBase` (`0x5D4BAC71`, 16 bytes) subtype: a vtable slot, then `dwType` at +8 (the offset is the registry's `PolymorphicBase.dwType`, or the game's layout file's when loaded). If non-zero, `dwType` is the concrete type's hash (djb33 of its name); if zero, the default subtype from `typeHashes[1]` is used. Subtypes carry `dwType` as their own field, so a read element says which type it is.
+- The element is read as that subtype from its first byte, and the next element starts at the subtype's size (the layout file's size when it differs from the registry's). An element whose `dwType` the registry does not know is read as the base type, and the elements after it are not read, since their offsets cannot be known.
+- Diablo III has no `PolymorphicBase` in its registry; its elements are read as the base type.
 
 ---
 

@@ -98,11 +98,11 @@ static SnoValue readStructure(ReadCtx& ctx, const u32 typeHashes[3], size_t offs
                               const SnoFieldDef* field);
 
 // ============================================================================
-// Alignment helpers (matching parse.js getBasicTypeAlignment / getTypeAlignment)
+// Alignment of a tag-map value
 // ============================================================================
 
 static size_t getTypeAlignment(const SnoTypeRegistry& reg, const u32 typeHashes[3],
-                               bool inTagMap = false);
+                               SnoFormat format, bool inStruct);
 
 /// Build the sub-type triple {typeHashes[1], typeHashes[2], DT_NULL}.
 static void subTypeHashes(const u32 typeHashes[3], u32 out[3]) {
@@ -178,15 +178,22 @@ static SnoValue readInt(ReadCtx& ctx, size_t offset, const SnoFieldDef* field) {
     return readIntValue<T>(ctx.reader, offset, field);
 }
 
+/// The alignment a tag-map value is padded to.  A bare pointer holder (array,
+/// string, map) is written as four u32 words and aligns to 4.  A struct is
+/// written as its memory image, so in D4 one holding a pointer aligns to 8,
+/// as C++ lays it out (InterpolationPathHeader is 40 bytes).  d4data's
+/// parse.js used 4 inside structs too, which misplaced every value after the
+/// first path in 3.3.0 Weather files.  D3 keeps that rule.
 static size_t getBasicTypeAlignment(const SnoTypeDef* typeDef, const u32 typeHashes[3],
-                                    const SnoTypeRegistry& reg, bool inTagMap) {
+                                    const SnoTypeRegistry& reg, SnoFormat format, bool inStruct) {
+    bool const d4 = format == SnoFormat::D4;
     switch (typeDef->hash) {
     case TypeHash::DT_POLYMORPHIC_VARIABLEARRAY:
     case TypeHash::DT_STRING_FORMULA:
     case TypeHash::DT_VARIABLEARRAY:
     case TypeHash::DT_TAGMAP:
     case TypeHash::DT_CSTRING:
-        return inTagMap ? 4 : 8;
+        return d4 && inStruct ? 8 : 4;
     case TypeHash::DT_CHARARRAY:
         return 1;
     case TypeHash::DT_FIXEDARRAY:
@@ -194,24 +201,33 @@ static size_t getBasicTypeAlignment(const SnoTypeDef* typeDef, const u32 typeHas
     case TypeHash::DT_RANGE: {
         u32 sub[3];
         subTypeHashes(typeHashes, sub);
-        return getTypeAlignment(reg, sub, inTagMap);
+        return getTypeAlignment(reg, sub, format, inStruct);
     }
     case TypeHash::DT_SNO_NAME:
         return 4;
     case TypeHash::DT_BINDABLEPROPERTY:
         return 8;
+    case TypeHash::DT_VECTOR2D:
+    case TypeHash::DT_VECTOR3D:
+    case TypeHash::DT_VECTOR4D:
+    case TypeHash::DT_BCVEC2I:
+    case TypeHash::DT_RGBACOLORVALUE:
+        if (d4)
+            return 4;
+        [[fallthrough]];
     default:
         return typeDef->size > 0 ? typeDef->size : 4;
     }
 }
 
-static size_t getTypeAlignment(const SnoTypeRegistry& reg, const u32 typeHashes[3], bool inTagMap) {
+static size_t getTypeAlignment(const SnoTypeRegistry& reg, const u32 typeHashes[3],
+                               SnoFormat format, bool inStruct) {
     auto* typeDef = reg.findType(typeHashes[0]);
     if (!typeDef)
         return 4;
 
     if (typeDef->isBasic) {
-        return getBasicTypeAlignment(typeDef, typeHashes, reg, inTagMap);
+        return getBasicTypeAlignment(typeDef, typeHashes, reg, format, inStruct);
     }
 
     // Complex type: max alignment of all fields
@@ -221,7 +237,7 @@ static size_t getTypeAlignment(const SnoTypeRegistry& reg, const u32 typeHashes[
 
     size_t maxAlign = 1;
     for (auto& f : fields) {
-        maxAlign = std::max(maxAlign, getTypeAlignment(reg, f.typeHashes, inTagMap));
+        maxAlign = std::max(maxAlign, getTypeAlignment(reg, f.typeHashes, format, true));
     }
     return maxAlign;
 }
@@ -358,21 +374,48 @@ static SnoArray readElementLoop(const ReadCtx& parentCtx, const u32 sub[3], size
     return SnoArray(std::move(arr));
 }
 
+/// Offset of `PolymorphicBase.dwType` within an element, or -1 when the
+/// registry has no polymorphic base (D3).  D4 puts a vtable slot first, so
+/// it is +8 in 3.3.0; the game's layouts win when loaded.
+static i32 polyTypeOffset(const ReadCtx& ctx) {
+    constexpr u32 kPolyBaseHash = 0x5d4bac71;
+    auto* base = ctx.reg.findType(kPolyBaseHash);
+    if (!base)
+        return -1;
+    auto fields = ctx.reg.fields(*base);
+    for (size_t i = 0; i < fields.size(); ++i) {
+        if (std::strcmp(ctx.reg.fieldName(fields[i]), "dwType") != 0)
+            continue;
+        if (ctx.layouts) {
+            auto it = ctx.layouts->types.find(kPolyBaseHash);
+            if (it != ctx.layouts->types.end() && i < it->second.fieldOffsets.size())
+                return it->second.fieldOffsets[i];
+        }
+        return fields[i].offset;
+    }
+    return -1;
+}
+
+/// Each element is its own subtype, back to back at that subtype's size.
 static SnoArray readPolyElements(const ReadCtx& parentCtx, u32 baseTypeHash, size_t off,
                                  i32 remaining, i32 count, const SnoFieldDef* field) {
-    constexpr u32 kPolyBaseHash = 0x5d4bac71;
+    i32 const typeAt = polyTypeOffset(parentCtx);
     std::vector<SnoValue> arr(static_cast<size_t>(count));
     for (i32 i = 0; i < count && remaining > 0; ++i) {
         u32 polyTypeHash = baseTypeHash;
-        if (parentCtx.reg.findType(kPolyBaseHash) && off + 4 <= parentCtx.payloadSize) {
-            u32 const dwType = readAt<u32>(parentCtx.reader, off);
-            if (dwType != 0)
+        bool known = true;
+        if (typeAt >= 0 && off + static_cast<size_t>(typeAt) + 4 <= parentCtx.payloadSize) {
+            u32 const dwType = readAt<u32>(parentCtx.reader, off + static_cast<size_t>(typeAt));
+            if (dwType != 0 && parentCtx.reg.findType(dwType))
                 polyTypeHash = dwType;
+            else if (dwType != 0)
+                known = false;
         }
         u32 polySub[3] = {polyTypeHash, baseTypeHash, TypeHash::DT_NULL};
         ReadCtx subCtx = parentCtx.sub();
         arr[i] = readStructure(subCtx, polySub, off, field);
-        if (subCtx.readLength < 1)
+        // An unknown subtype's size is unknown too: the elements after it cannot be found.
+        if (subCtx.readLength < 1 || !known)
             break;
         off += subCtx.readLength;
         remaining -= static_cast<i32>(subCtx.readLength);
@@ -640,16 +683,28 @@ static SnoValue readBasicType(ReadCtx& ctx, u32 typeHash, const u32 typeHashes[3
             return SnoValue(SnoObject{});
 
         size_t doff = static_cast<size_t>(dataOffset);
-        [[maybe_unused]] i32 drem = dataSize;
+        size_t const dataEnd = doff + static_cast<size_t>(dataSize);
 
         i32 const dataCount = readAt<i32>(reader, doff);
         doff += 4;
-        drem -= 4;
+        if (dataCount < 0 || static_cast<i64>(dataCount) * 8 > dataSize - 4)
+            return SnoValue(SnoObject{});
+
+        // D4: the map's subtype (`...OptionalFieldMapDefaults`) is a struct of
+        // every key the map may hold.  An entry takes its name, SNO group,
+        // array length and bool flag from the field its key hashes to.
+        std::span<const SnoFieldDef> keyFields;
+        if (ctx.format == SnoFormat::D4) {
+            auto* keysType = ctx.reg.findType(typeHashes[1]);
+            if (keysType && !keysType->isBasic)
+                keyFields = ctx.reg.fields(*keysType);
+        }
 
         // Step 1: read field info (names and types)
         struct TagField {
             u32 nameHash;
             u32 typeHashes[3];
+            const SnoFieldDef* def = nullptr;
             std::string name;
         };
         std::vector<TagField> tagFields(static_cast<size_t>(dataCount));
@@ -660,7 +715,6 @@ static SnoValue readBasicType(ReadCtx& ctx, u32 typeHash, const u32 typeHashes[3
             tagFields[i].typeHashes[1] = TypeHash::DT_NULL;
             tagFields[i].typeHashes[2] = TypeHash::DT_NULL;
             doff += 8;
-            drem -= 8;
 
             // Read additional type hashes if flagged
             for (int ti = 0; ti < 2; ++ti) {
@@ -672,35 +726,45 @@ static SnoValue readBasicType(ReadCtx& ctx, u32 typeHash, const u32 typeHashes[3
                     break;
                 tagFields[i].typeHashes[ti + 1] = reader.read<u32>();
                 doff += 4;
-                drem -= 4;
             }
 
-            // Resolve field name by hash — we just store the hash as a hex string
-            // (the full name table would require attributes.json)
-            char nameBuf[32];
-            std::snprintf(nameBuf, sizeof(nameBuf), "field_%08x", tagFields[i].nameHash);
-            tagFields[i].name = nameBuf;
+            for (const SnoFieldDef& kf : keyFields) {
+                if (d4::registryFieldHash(ctx.reg.fieldName(kf)) == tagFields[i].nameHash) {
+                    tagFields[i].def = &kf;
+                    break;
+                }
+            }
+            if (tagFields[i].def) {
+                tagFields[i].name = ctx.reg.fieldName(*tagFields[i].def);
+            } else {
+                char nameBuf[32];
+                std::snprintf(nameBuf, sizeof(nameBuf), "field_%08x", tagFields[i].nameHash);
+                tagFields[i].name = nameBuf;
+            }
         }
 
-        // Step 2: read values
+        // Step 2: read values, each at its type's alignment
         SnoObject obj;
         for (i32 i = 0; i < dataCount; ++i) {
-            size_t const reqAlign = getTypeAlignment(ctx.reg, tagFields[i].typeHashes, true);
+            size_t const reqAlign =
+                getTypeAlignment(ctx.reg, tagFields[i].typeHashes, ctx.format, false);
             size_t const curAlign = doff % reqAlign;
-            if (curAlign) {
-                size_t const padding = reqAlign - curAlign;
-                doff += padding;
-                drem -= static_cast<i32>(padding);
-            }
+            if (curAlign)
+                doff += reqAlign - curAlign;
+            if (doff >= dataEnd)
+                break;
 
             SnoFieldDef tmField{};
+            if (tagFields[i].def)
+                tmField = *tagFields[i].def;
+            else {
+                tmField.arrayLength = -1;
+                tmField.group = -1;
+            }
+            // The entry's own types rule: it is self-describing.
             std::memcpy(tmField.typeHashes, tagFields[i].typeHashes, sizeof(tmField.typeHashes));
-            tmField.nameIndex = 0; // not used directly
             tmField.flags = 0;
             tmField.offset = 0;
-            tmField.arrayLength = -1;
-            tmField.group = -1;
-            tmField.serializedBitCount = 0;
 
             ReadCtx subCtx = ctx.sub();
             SnoValue val = readStructure(subCtx, tagFields[i].typeHashes, doff, &tmField);
@@ -708,7 +772,6 @@ static SnoValue readBasicType(ReadCtx& ctx, u32 typeHash, const u32 typeHashes[3
                 break;
             obj[tagFields[i].name] = std::move(val);
             doff += subCtx.readLength;
-            drem -= static_cast<i32>(subCtx.readLength);
         }
         return SnoValue(std::move(obj));
     }

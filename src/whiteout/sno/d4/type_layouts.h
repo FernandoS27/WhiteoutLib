@@ -29,6 +29,11 @@ struct GameTypeLayouts {
     std::unordered_map<u32, GameTypeLayout> types;
 };
 
+/// The hash the game keeps in place of a registry field's name (the layout
+/// file's field entries, tag-map keys): fieldNameHash() of the name, or the
+/// hash d4data spelled a name it never recovered with ("unk_<hash>").
+u32 registryFieldHash(const char* name);
+
 /// Resolve the game's `base:complextypedescriptorsizes.dat` against the
 /// compiled registry, filling `report`.  Returns nullopt for a file that is
 /// not one of the known versions.
