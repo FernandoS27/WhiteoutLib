@@ -17,6 +17,7 @@
 
 #include <whiteout/interfaces.h>
 
+#include <atomic>
 #include <cstdint>
 #include <cstring>
 #include <string>
@@ -445,7 +446,9 @@ void whiteout_hostimpl_test_WorkerPool_submitIncrementSentinel(
     WorkerTask task;
     task.fn = [out_sentinel]() {
         if (out_sentinel != nullptr) {
-            (*out_sentinel)++;
+            // Tasks may run concurrently on a host pool, so the increment must be atomic.
+            // https://en.cppreference.com/w/cpp/atomic/atomic_ref
+            std::atomic_ref<std::int32_t>(*out_sentinel).fetch_add(1, std::memory_order_relaxed);
         }
     };
     pool->submit(task);

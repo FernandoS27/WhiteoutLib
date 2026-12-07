@@ -78,6 +78,9 @@ public sealed class WorkerPoolTrampolineTest
     {
         private readonly Thread[] _threads;
         private readonly BlockingCollection<WorkerTask> _queue = new();
+        // _inFlight and _idle change together under _gate; otherwise a worker
+        // can Set() _idle after a new Submit() has already Reset() it.
+        private readonly object _gate = new();
         private int _inFlight;
         private readonly ManualResetEventSlim _idle = new(initialState: true);
 
@@ -93,8 +96,10 @@ public sealed class WorkerPoolTrampolineTest
 
         public override void Submit(WorkerTask task)
         {
-            Interlocked.Increment(ref _inFlight);
-            _idle.Reset();
+            lock (_gate)
+            {
+                if (_inFlight++ == 0) _idle.Reset();
+            }
             _queue.Add(task);
         }
 
@@ -121,7 +126,10 @@ public sealed class WorkerPoolTrampolineTest
                 try { task.Run(); }
                 finally
                 {
-                    if (Interlocked.Decrement(ref _inFlight) == 0) _idle.Set();
+                    lock (_gate)
+                    {
+                        if (--_inFlight == 0) _idle.Set();
+                    }
                 }
             }
         }
