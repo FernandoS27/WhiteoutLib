@@ -418,7 +418,7 @@ std::vector<u8> OlderStageChunk(const std::vector<u8>& bytes, u32 version, u32 c
             continue;
         }
         REQUIRE(entry.count == 1u);
-        REQUIRE(entry.version == 6u);
+        REQUIRE(entry.version == 7u);
         u32 end = header.indexOffset > entry.offset ? header.indexOffset : static_cast<u32>(old.size());
         for (u32 j = 0; j < header.indexCount; ++j) {
             IndexEntry other{};
@@ -445,9 +445,12 @@ std::vector<u8> OlderStageChunk(const std::vector<u8>& bytes, u32 version, u32 c
     return old;
 }
 
-/// The tail a v6 stage writes after `jointStiffness`: an empty `holds` as a
-/// null reference, then `aimLimit`.
-constexpr u32 kV6Tail = sizeof(Reference) + sizeof(f32);
+/// The tail a v7 stage writes after `aimLimit`: `alongCurve`.
+constexpr u32 kV7Tail = 1;
+
+/// The tail a stage writes after `jointStiffness`: v6's empty `holds` as a
+/// null reference and `aimLimit`, then v7's.
+constexpr u32 kV6Tail = sizeof(Reference) + sizeof(f32) + kV7Tail;
 
 /// The tail a stage writes after `orient`: v5's `restWeight` and an empty
 /// `jointStiffness` as a null reference, then v6's.
@@ -1643,7 +1646,7 @@ struct Held {
     u32 goal = 0;
     std::vector<u32> inner;
 
-    Held(u32 count, u32 controls, f32 bendDeg, StageKind kind = StageKind::NChainIk) {
+    Held(u32 count, u32 controls, f32 bendDeg, StageKind kind = StageKind::ChainIk) {
         document.profiles = {ProfileId::Wc3Reforged};
         document.defaultProfile = ProfileId::Wc3Reforged;
         Model& model = document.models.emplace_back();
@@ -1681,7 +1684,7 @@ struct Held {
         made.driven = joints;
         made.targets = {goal};
         made.targets.insert(made.targets.end(), inner.begin(), inner.end());
-        if (kind == StageKind::NChainIk)
+        if (kind == StageKind::ChainIk)
             made.holds = SpreadHolds(model.nodes, joints, static_cast<u32>(inner.size()));
         model.poseStages.push_back(made);
     }
@@ -1730,15 +1733,22 @@ struct Held {
 
 } // namespace
 
-TEST_CASE("wem the IK family's table takes an N-Chain and an Aim", "[wem][anim][stages][ik][nchain][aim]") {
-    CHECK(IsIkStage(StageKind::NChainIk));
+TEST_CASE("wem the IK family's table takes a Chain with controls along it and an Aim",
+          "[wem][anim][stages][ik][nchain][aim]") {
+    CHECK(IsIkStage(StageKind::ChainIk));
     CHECK(IsIkStage(StageKind::AimIk));
-    const IkTraits* chained = IkTraitsOf(StageKind::NChainIk);
+    const IkTraits* chained = IkTraitsOf(StageKind::ChainIk);
     REQUIRE(chained != nullptr);
     CHECK(chained->reaches);
     CHECK(chained->keepsPose);
+    CHECK(chained->holdsJoints);
+    CHECK(chained->endTurn);
     CHECK_FALSE(chained->pole);
-    CHECK(chained->minInner == 1u);
+    // The goal alone, or as many as seven more.
+    CHECK(chained->minInner == 0u);
+    CHECK(chained->maxInner == 7u);
+    // The kind a file made before the two were one names has the same row.
+    CHECK(IkTraitsOf(StageKind::NChainIk) == chained);
     const IkTraits* aim = IkTraitsOf(StageKind::AimIk);
     REQUIRE(aim != nullptr);
     CHECK_FALSE(aim->reaches);
@@ -1746,15 +1756,17 @@ TEST_CASE("wem the IK family's table takes an N-Chain and an Aim", "[wem][anim][
     // The kinds there were read no inner control.
     CHECK(IkTraitsOf(StageKind::LimbIk)->maxInner == 0u);
     CHECK(IkTraitsOf(StageKind::LimbIk)->reaches);
-    CHECK(IkTraitsOf(StageKind::ChainIk)->maxInner == 0u);
-    // Two controls on three bones, one more for every two past that, eight at most.
-    CHECK(NChainControlsFor(4) == 2u);
-    CHECK(NChainControlsFor(5) == 3u);
-    CHECK(NChainControlsFor(6) == 3u);
-    CHECK(NChainControlsFor(7) == 4u);
-    CHECK(NChainControlsFor(9) == 5u);
-    CHECK(NChainControlsFor(11) == 6u);
-    CHECK(NChainControlsFor(32) == 8u);
+    // The goal alone on two bones or fewer, two controls on three, one more
+    // for every two past that, eight at most.
+    CHECK(ChainControlsFor(2) == 1u);
+    CHECK(ChainControlsFor(3) == 1u);
+    CHECK(ChainControlsFor(4) == 2u);
+    CHECK(ChainControlsFor(5) == 3u);
+    CHECK(ChainControlsFor(6) == 3u);
+    CHECK(ChainControlsFor(7) == 4u);
+    CHECK(ChainControlsFor(9) == 5u);
+    CHECK(ChainControlsFor(11) == 6u);
+    CHECK(ChainControlsFor(32) == 8u);
 
     Held held(8, 3, 20.0f);
     const NodeTree& tree = held.document.models[0].nodes;
@@ -1768,9 +1780,11 @@ TEST_CASE("wem the IK family's table takes an N-Chain and an Aim", "[wem][anim][
     // Holds that do not rise fall back to an even spread.
     held.stage().holds = {5, 2};
     CHECK(IkHeldJoints(tree, held.stage()) == holds);
-    // A control short, or one too many for the joints between: not ready.
+    // Its goal alone is a Chain still; a control too many for the joints
+    // between is not ready.
     held.stage().targets = {held.goal};
-    CHECK_FALSE(IkReady(tree, held.stage()));
+    CHECK(IkReady(tree, held.stage()));
+    CHECK(IkHeldJoints(tree, held.stage()).empty());
     Held crowded(4, 4, 0.0f);
     CHECK_FALSE(IkReady(crowded.document.models[0].nodes, crowded.stage()));
 }
@@ -1927,7 +1941,7 @@ TEST_CASE("wem a stage written as PSTG v5 reads no holds and the default limit, 
     const std::optional<Document> read = Parser().parse(std::span<const u8>(bytes.data(), bytes.size()));
     REQUIRE(read.has_value());
     REQUIRE(read->models[0].poseStages.size() == 1u);
-    CHECK(read->models[0].poseStages[0].kind == StageKind::NChainIk);
+    CHECK(read->models[0].poseStages[0].kind == StageKind::ChainIk);
     CHECK(read->models[0].poseStages[0].holds == holds);
     CHECK(read->models[0].poseStages[0].aimLimit == 45.0f);
     CHECK(read->models[0].poseStages[0].targets == held.stage().targets);
@@ -2216,7 +2230,7 @@ TEST_CASE("wem the IK family's table takes a Spline, whose controls hold no join
     CHECK_FALSE(spline->holdsJoints);
     CHECK_FALSE(spline->pole);
     CHECK(spline->minInner == 1u);
-    CHECK(IkTraitsOf(StageKind::NChainIk)->holdsJoints);
+    CHECK(IkTraitsOf(StageKind::ChainIk)->holdsJoints);
     // Two controls on three bones or fewer, one more for every three past that.
     CHECK(SplineControlsFor(3) == 2u);
     CHECK(SplineControlsFor(4) == 2u);
@@ -2226,9 +2240,10 @@ TEST_CASE("wem the IK family's table takes a Spline, whose controls hold no join
     CHECK(SplineControlsFor(32) == 8u);
     CHECK(IkControlCountFor(StageKind::SplineIk, 5) == 3u);
     CHECK(IkControlCountFor(StageKind::SplineIk, 3) == 2u);
-    CHECK(IkControlCountFor(StageKind::NChainIk, 7) == 4u);
-    CHECK(IkControlCountFor(StageKind::NChainIk, 4) == 2u);
-    CHECK(IkControlCountFor(StageKind::ChainIk, 7) == 1u);
+    CHECK(IkControlCountFor(StageKind::ChainIk, 7) == 4u);
+    CHECK(IkControlCountFor(StageKind::ChainIk, 4) == 2u);
+    CHECK(IkControlCountFor(StageKind::ChainIk, 3) == 1u);
+    CHECK(IkControlCountFor(StageKind::ChainIk, 2) == 1u);
     CHECK(IkControlCountFor(StageKind::LimbIk, 3) == 1u);
 
     Held held(8, 3, 20.0f, StageKind::SplineIk);
@@ -2296,6 +2311,138 @@ TEST_CASE("wem a Spline stage off stands its controls by the chain, and on lays 
         lifted = std::max(lifted, at.z - chain[i].z);
     }
     CHECK(lifted > 0.05f * length);
+}
+
+TEST_CASE("wem a Chain with its goal alone plays the animation under it, and bends whole to follow it",
+          "[wem][anim][stages][ik][nchain]") {
+    // EDIT_MODE_IK_SOLVERS_DESIGN.md §15.3: no control along it, the chain is
+    // one span from its top to its goal.
+    Held held(6, 1, 20.0f);
+    const NodeTree& tree = held.document.models[0].nodes;
+    REQUIRE(IkReady(tree, held.stage()));
+    CHECK(IkInnerOf(tree, held.stage()).empty());
+    CHECK(IkHeldJoints(tree, held.stage()).empty());
+    held.hold(held.joints[2], Channel::Rotation, AboutZ(15.0f));
+    const std::vector<Matrix44f> own = held.frames(false);
+    const u32 end = held.joints.back();
+    const u32 before = held.joints[held.joints.size() - 2];
+    // On, its goal on the End: the animation, joint for joint.
+    held.hold(held.goal, Channel::Translation, OriginOf(own[end]));
+    held.stage().restWeight = 1.0f;
+    const std::vector<Matrix44f> still = held.frames(true);
+    for (const u32 joint : held.joints) {
+        CHECK(Distance(OriginOf(still[joint]), OriginOf(own[joint])) < 1e-3f);
+        CHECK(Apart(FromMatrix(still[joint]).rotation, FromMatrix(own[joint]).rotation) < 0.05f);
+    }
+    // The goal a fifth nearer the top: the End is on it, every bone its
+    // length, and the End rides the bone before it.
+    const Vector3f top = OriginOf(own[held.joints.front()]);
+    const Vector3f nearer = top + (OriginOf(own[end]) - top) * 0.8f;
+    held.hold(held.goal, Channel::Translation, nearer);
+    const std::vector<Matrix44f> bent = held.frames(true);
+    CHECK(Distance(OriginOf(bent[end]), nearer) < 0.02f);
+    for (std::size_t i = 1; i < held.joints.size(); ++i)
+        CHECK(std::fabs(Distance(OriginOf(bent[held.joints[i]]), OriginOf(bent[held.joints[i - 1]])) -
+                        Distance(OriginOf(own[held.joints[i]]), OriginOf(own[held.joints[i - 1]]))) < 1e-3f);
+    const Quaternion ownLocal = FromMatrix(own[end] * Matrix44f::inverse(own[before])).rotation;
+    const Quaternion bentLocal = FromMatrix(bent[end] * Matrix44f::inverse(bent[before])).rotation;
+    CHECK(Apart(ownLocal, bentLocal) < 0.05f);
+}
+
+TEST_CASE("wem a stage written as PSTG v6 reads an N-Chain as a Chain and no curve turn, and v7 keeps it",
+          "[wem][anim][stages][ik][nchain][spline]") {
+    Held held(8, 3, 20.0f);
+    held.stage().kind = StageKind::NChainIk;
+    const std::vector<u32> holds = held.stage().holds;
+    const std::vector<u8> now = Writer().write(held.document);
+    const std::vector<u8> old = OlderStageChunk(now, 6, kV7Tail, {});
+    const std::optional<Document> older = Parser().parse(std::span<const u8>(old.data(), old.size()));
+    REQUIRE(older.has_value());
+    REQUIRE(older->models[0].poseStages.size() == 1u);
+    CHECK(older->models[0].poseStages[0].kind == StageKind::ChainIk);
+    CHECK(older->models[0].poseStages[0].holds == holds);
+    CHECK_FALSE(older->models[0].poseStages[0].alongCurve);
+
+    Held curve(8, 3, 10.0f, StageKind::SplineIk);
+    curve.stage().orient = true;
+    curve.stage().alongCurve = true;
+    const std::vector<u8> bytes = Writer().write(curve.document);
+    const std::optional<Document> read = Parser().parse(std::span<const u8>(bytes.data(), bytes.size()));
+    REQUIRE(read.has_value());
+    CHECK(read->models[0].poseStages[0].kind == StageKind::SplineIk);
+    CHECK(read->models[0].poseStages[0].alongCurve);
+    const u8 on[] = {1};
+    const std::vector<u8> cut = OlderStageChunk(bytes, 6, kV7Tail, on);
+    const std::optional<Document> before = Parser().parse(std::span<const u8>(cut.data(), cut.size()));
+    REQUIRE(before.has_value());
+    CHECK(before->models[0].poseStages[0].orient);
+    CHECK_FALSE(before->models[0].poseStages[0].alongCurve);
+}
+
+TEST_CASE("wem a Spline's goal that turns with its curve turns the End onto the way the curve heads",
+          "[wem][anim][stages][ik][spline]") {
+    // §15.2. A pivot rig: at rest every joint is unturned, so the End under
+    // the joint above it is that joint's turn.
+    // Few bones, and long: each is a chord its curve bends well off.
+    Held held(5, 3, 20.0f, StageKind::SplineIk);
+    const NodeTree& tree = held.document.models[0].nodes;
+    const std::vector<Matrix44f> own = held.frames(false);
+    const IkControls stood = IkControlsFor(tree, own, held.stage());
+    REQUIRE(stood.inner.size() == 2u);
+    REQUIRE(stood.goal.has_value());
+    std::vector<Vector3f> chain;
+    for (const u32 joint : held.joints)
+        chain.push_back(OriginOf(own[joint]));
+    const f32 length = ChainLength(chain);
+    // The goal pulled well off to a side, so the curve bends hard into it.
+    const Vector3f goal = *stood.goal + Vector3f{0.05f * length, 0.4f * length, -0.2f * length};
+    held.hold(held.goal, Channel::Translation, goal);
+    held.hold(held.goal, Channel::Rotation, AboutZ(70.0f));
+    for (std::size_t k = 0; k < held.inner.size(); ++k)
+        held.hold(held.inner[k], Channel::Translation, stood.inner[k]);
+    held.stage().restWeight = 1.0f;
+    const u32 end = held.joints.back();
+    const u32 above = held.joints[held.joints.size() - 2];
+    const auto turnOf = [](const Matrix44f& frame) { return FromMatrix(frame).rotation.normalized(); };
+
+    // With the goal's own turn, the End has it.
+    held.stage().orient = true;
+    const std::vector<Matrix44f> keyed = held.frames(true);
+    CHECK(Apart(turnOf(keyed[end]), AboutZ(70.0f)) < 0.1f);
+
+    // With the curve's: the last bone, turned as the End stands against the
+    // joint above it, heads the way the curve does where the End is.
+    held.stage().alongCurve = true;
+    const std::vector<Matrix44f> along = held.frames(true);
+    for (std::size_t i = 0; i < held.joints.size(); ++i)
+        CHECK(Distance(OriginOf(along[held.joints[i]]), OriginOf(keyed[held.joints[i]])) < 1e-4f);
+    const std::vector<Vector3f> line =
+        SplineCurve(std::vector<Vector3f>{chain.front(), stood.inner[0], stood.inner[1], goal});
+    const Vector3f at = OriginOf(along[end]);
+    std::size_t nearest = 0;
+    for (std::size_t i = 1; i + 1 < line.size(); ++i)
+        if (Distance(line[i], at) < Distance(line[nearest], at))
+            nearest = i;
+    REQUIRE(nearest > 0u);
+    const Vector3f heading = (line[nearest + 1] - line[nearest - 1]).normalized();
+    const Vector3f bone = (at - OriginOf(along[above])).normalized();
+    const Quaternion against = (turnOf(along[end]) * turnOf(along[above]).inverse()).normalized();
+    CHECK(AngleBetween(Rotate(against, bone), heading) < 1.0f);
+    // Which is a turn worth making here: off the bone it would ride, and not
+    // the goal's own.
+    WARN("The curve heads " << AngleBetween(bone, heading) << " degrees off the last bone; the End's bone within "
+                            << AngleBetween(Rotate(against, bone), heading) << " of it");
+    CHECK(AngleBetween(bone, heading) > 4.0f);
+    held.stage().orient = false;
+    const std::vector<Matrix44f> rides = held.frames(true);
+    held.stage().orient = true;
+    CHECK(std::fabs(Apart(turnOf(along[end]), turnOf(rides[end])) - AngleBetween(bone, heading)) < 1.0f);
+    CHECK(Apart(turnOf(along[end]), AboutZ(70.0f)) > 5.0f);
+    // The goal shows the turn it gives, and takes none as its own.
+    CHECK(Apart(turnOf(along[held.goal]), turnOf(along[end])) < 0.1f);
+    CHECK_FALSE(IkGoalTurnsEnd(held.stage()));
+    held.stage().alongCurve = false;
+    CHECK(IkGoalTurnsEnd(held.stage()));
 }
 
 TEST_CASE("wem the export's bake writes a Spline's chain", "[wem][anim][stages][ik][spline]") {

@@ -19,8 +19,7 @@ namespace {
 
 constexpr IkTraits kTraits[] = {
     {StageKind::LimbIk, 3, kIkChainJointsMax, true, true, true},
-    {StageKind::ChainIk, 2, 255, false, false, false},
-    {StageKind::NChainIk, 4, kNChainJointsMax, false, true, false, 1, 7, true, true, true},
+    {StageKind::ChainIk, 2, 255, false, true, false, 0, 7, true, true, true},
     {StageKind::AimIk, 1, 6, false, false, false, 0, 0, false, true},
     {StageKind::SplineIk, 3, kSplineJointsMax, false, true, false, 1, 7, true, false, false},
 };
@@ -214,9 +213,10 @@ IkTurns SolveBendStage(const NodeTree& tree, std::span<const Matrix44f> frames, 
     return out;
 }
 
-/// An N-Chain stage (EDIT_MODE_IK_SOLVERS_DESIGN.md §4.3): the chain as the pose
-/// has it, its controls, and the way a span with no shape of its own bends.
-IkTurns SolveNChainStage(const NodeTree& tree, std::span<const Matrix44f> frames, const PoseStage& stage,
+/// A Chain stage (EDIT_MODE_IK_SOLVERS_DESIGN.md §4.3, §15.3): the chain as the
+/// pose has it, its controls, and the way a span with no shape of its own
+/// bends. With a goal alone the whole chain is one span.
+IkTurns SolveChainStage(const NodeTree& tree, std::span<const Matrix44f> frames, const PoseStage& stage,
                          const IkAsk& ask) {
     IkTurns out;
     const std::size_t n = stage.driven.size();
@@ -284,19 +284,35 @@ IkTurns SolveNChainStage(const NodeTree& tree, std::span<const Matrix44f> frames
 
 /// A Spline stage (§14.2): the chain as the pose has it, laid along the curve
 /// through its controls.
-IkTurns SolveSplineStage(std::span<const Matrix44f> frames, const PoseStage& stage, const IkAsk& ask) {
+IkTurns SolveSplineStage(const NodeTree& tree, std::span<const Matrix44f> frames, const PoseStage& stage,
+                         const IkAsk& ask) {
     IkTurns out;
     const std::size_t n = stage.driven.size();
     std::vector<Vector3f> points;
     for (const u32 joint : stage.driven)
         points.push_back(Origin(frames[joint]));
-    const ChainSolve solve =
-        SolveSpline(points, ask.inner, FromMatrix(frames[stage.driven.back()]).rotation.normalized(), ask.goal);
+    const Quaternion endWorld = FromMatrix(frames[stage.driven.back()]).rotation.normalized();
+    const ChainSolve solve = SolveSpline(points, ask.inner, endWorld, ask.goal);
     if (!solve.ok)
         return out;
     out.deltas = solve.deltas;
     out.deltas.resize(n - 1, Quaternion{0, 0, 0, 1});
-    out.deltas.push_back(solve.endDelta);
+    Quaternion endDelta = solve.endDelta;
+    if (stage.orient && stage.alongCurve) {
+        // The goal's turn is the curve's (§15.2): the End as it rests under
+        // the joint above it, carried by the chain's turns, then turned from
+        // the last bone onto the way the curve heads there. The roll is the
+        // chain's, so a body that turns about takes the tip with it.
+        const std::vector<Matrix44f> rest = RestFrames(tree);
+        const u32 above = stage.driven[n - 2];
+        Quaternion carried{0, 0, 0, 1};
+        for (const Quaternion& delta : out.deltas)
+            carried = (delta * carried).normalized();
+        const Quaternion resting =
+            Rotation(frames[above]) * Rotation(rest[above]).inverse() * Rotation(rest[stage.driven.back()]);
+        endDelta = (solve.tipTurn * carried * resting * (carried * endWorld).inverse()).normalized();
+    }
+    out.deltas.push_back(endDelta);
     out.ok = true;
     out.reached = solve.reached;
     return out;
@@ -337,6 +353,8 @@ IkTurns SolveAimStage(std::span<const Matrix44f> frames, const PoseStage& stage,
 } // namespace
 
 const IkTraits* IkTraitsOf(StageKind kind) {
+    if (kind == StageKind::NChainIk)
+        kind = StageKind::ChainIk;
     for (const IkTraits& row : kTraits)
         if (row.kind == kind)
             return &row;
@@ -347,10 +365,16 @@ u32 IkControlCountFor(StageKind kind, u32 joints) {
     const IkTraits* traits = IkTraitsOf(kind);
     if (traits == nullptr || traits->maxInner == 0 || joints < 3)
         return 1;
-    const u32 wanted = traits->holdsJoints ? NChainControlsFor(joints) : SplineControlsFor(joints);
+    const u32 wanted = traits->holdsJoints ? ChainControlsFor(joints) : SplineControlsFor(joints);
     // A control for each joint between the top and the End at most.
     const u32 most = std::min<u32>(traits->maxInner + 1u, joints - 1u);
     return std::clamp<u32>(wanted, std::min<u32>(traits->minInner + 1u, most), most);
+}
+
+bool IkGoalTurnsEnd(const PoseStage& stage) {
+    const IkTraits* traits = IkTraitsOf(stage.kind);
+    return traits != nullptr && traits->endTurn && stage.orient &&
+           !(stage.alongCurve && stage.kind == StageKind::SplineIk);
 }
 
 bool IkReady(const NodeTree& tree, const PoseStage& stage) {
@@ -358,10 +382,10 @@ bool IkReady(const NodeTree& tree, const PoseStage& stage) {
     if (traits == nullptr || stage.driven.size() < traits->minJoints || stage.driven.size() > traits->maxJoints ||
         stage.targets.empty() || !Valid(tree, stage.targets.front()))
         return false;
-    if (traits->minInner > 0) {
+    if (traits->maxInner > 0) {
         // Each inner control a node, and a joint between the top and the End for each.
         const std::size_t inner = stage.targets.size() - 1;
-        if (inner < traits->minInner || inner > traits->maxInner || inner + 2 > stage.driven.size() ||
+        if (inner < traits->minInner || inner > traits->maxInner || (inner > 0 && inner + 2 > stage.driven.size()) ||
             !std::all_of(stage.targets.begin(), stage.targets.end(), [&](u32 node) { return Valid(tree, node); }))
             return false;
     }
@@ -500,7 +524,7 @@ IkControls IkControlsFor(const NodeTree& tree, std::span<const Matrix44f> frames
             out.goal = Origin(frames[end]) + sight * (away > 1e-6f ? away : 1.0f);
         return out;
     }
-    if (traits.endTurn && stage.orient)
+    if (IkGoalTurnsEnd(stage))
         out.goalTurn = GoalRotationFromEnd(tree, stage.targets.front(), end, Rotation(frames[end]));
     for (const u32 held : IkHeldJoints(tree, stage))
         out.inner.push_back(Origin(frames[stage.driven[held]]));
@@ -612,10 +636,11 @@ IkTurns SolveIk(const NodeTree& tree, std::span<const Matrix44f> frames, const P
     const IkGoal& goal = ask.goal;
     const std::optional<Vector3f>& pole = ask.pole;
     switch (stage.kind) {
+    case StageKind::ChainIk:
     case StageKind::NChainIk:
-        return SolveNChainStage(tree, frames, stage, ask);
+        return SolveChainStage(tree, frames, stage, ask);
     case StageKind::SplineIk:
-        return SolveSplineStage(frames, stage, ask);
+        return SolveSplineStage(tree, frames, stage, ask);
     case StageKind::AimIk:
         return SolveAimStage(frames, stage, ask);
     case StageKind::LimbIk: {
@@ -642,20 +667,6 @@ IkTurns SolveIk(const NodeTree& tree, std::span<const Matrix44f> frames, const P
             solve = SwungSolve(press, solve, PoleSwivel(solved, *pole).value_or(0.0f) * PoleSwingWeight(solved));
         }
         out.deltas = {solve.upperDelta, solve.lowerDelta, solve.endDelta};
-        out.ok = true;
-        out.reached = solve.reached;
-        return out;
-    }
-    case StageKind::ChainIk: {
-        std::vector<Vector3f> points;
-        for (const u32 joint : stage.driven)
-            points.push_back(Origin(frames[joint]));
-        const ChainSolve solve = SolveChain(points, goal.orientation, goal);
-        if (!solve.ok)
-            return out;
-        out.deltas = solve.deltas;
-        out.deltas.resize(stage.driven.size() - 1, Quaternion{0, 0, 0, 1});
-        out.deltas.push_back(solve.endDelta);
         out.ok = true;
         out.reached = solve.reached;
         return out;

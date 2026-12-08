@@ -983,8 +983,10 @@ std::vector<D3> CurveLine(std::span<const D3> knots) {
 /// A chain of bones @p lengths long stepped along @p line from its first
 /// point: each joint the first place farther along that is a bone's length
 /// from the joint above. Past the line's end the chain goes straight on the
-/// way the line ended.
-std::vector<D3> StepAlong(std::vector<D3> line, std::span<const f64> lengths) {
+/// way the line ended. @p heading, where given, takes the way the line heads
+/// where the last joint stands: each point's the direction across its two
+/// pieces, blended along the piece, so it turns evenly as the joint moves.
+std::vector<D3> StepAlong(std::vector<D3> line, std::span<const f64> lengths, D3* heading = nullptr) {
     std::vector<D3> joints{line.front()};
     f64 run = 0.0;
     for (std::size_t i = 0; i + 1 < line.size(); ++i)
@@ -992,10 +994,10 @@ std::vector<D3> StepAlong(std::vector<D3> line, std::span<const f64> lengths) {
     for (const f64 length : lengths)
         run += length;
     // The way it ended: its last piece with a length.
-    D3 heading{};
-    for (std::size_t i = line.size() - 1; i-- > 0 && Len(heading) <= 0.0;)
-        heading = Unit(line.back() - line[i]);
-    line.push_back(line.back() + heading * (run + 1.0));
+    D3 ended{};
+    for (std::size_t i = line.size() - 1; i-- > 0 && Len(ended) <= 0.0;)
+        ended = Unit(line.back() - line[i]);
+    line.push_back(line.back() + ended * (run + 1.0));
 
     std::size_t piece = 0;
     f64 along = 0.0; // Where on its piece the last joint stands, 0 to 1.
@@ -1024,14 +1026,21 @@ std::vector<D3> StepAlong(std::vector<D3> line, std::span<const f64> lengths) {
         }
         joints.push_back(placed);
     }
+    if (heading != nullptr) {
+        const auto across = [&](std::size_t point) {
+            const D3 way = line[std::min(point + 1, line.size() - 1)] - line[point > 0 ? point - 1 : 0];
+            return Len(way) > 0.0 ? Unit(way) : Unit(line[piece + 1] - line[piece]);
+        };
+        *heading = Unit(across(piece) * (1.0 - along) + across(piece + 1) * along);
+    }
     return joints;
 }
 
 /// The points of a chain laid along the curve through @p knots, its top the
 /// first knot; empty where the knots span no length.
-std::vector<D3> LaidAlong(std::span<const D3> knots, std::span<const f64> lengths) {
+std::vector<D3> LaidAlong(std::span<const D3> knots, std::span<const f64> lengths, D3* heading = nullptr) {
     std::vector<D3> line = CurveLine(knots);
-    return line.empty() ? line : StepAlong(std::move(line), lengths);
+    return line.empty() ? line : StepAlong(std::move(line), lengths, heading);
 }
 
 /// @p a x = @p b for a symmetric @p a of @p n rows, by elimination with a
@@ -1100,7 +1109,8 @@ ChainSolve SolveSpline(std::span<const Vector3f> press, std::span<const Vector3f
     for (const Vector3f& control : controls)
         knots.push_back(ToD(control));
     knots.push_back(ToD(goal.position));
-    const std::vector<D3> points = LaidAlong(knots, lengths);
+    D3 heading{};
+    const std::vector<D3> points = LaidAlong(knots, lengths, &heading);
     if (points.size() != count)
         return solve;
 
@@ -1117,6 +1127,13 @@ ChainSolve SolveSpline(std::span<const Vector3f> press, std::span<const Vector3f
         solve.points.push_back(ToF(point));
     if (goal.holdOrientation)
         solve.endDelta = ToF(ToD(goal.orientation) * Conj(carried * ToD(endWorld)));
+    // The last bone with a length says where the chain ends up heading.
+    for (std::size_t i = count - 1; i-- > 0;)
+        if (const D3 bone = points[i + 1] - points[i]; Len(bone) > total * kSteerShare) {
+            if (Len(heading) > 0.5)
+                solve.tipTurn = ToF(BetweenD(bone, heading));
+            break;
+        }
     solve.reached = Len(points[count - 1] - knots.back()) <= total * kChainTolerance;
     solve.ok = true;
     return solve;

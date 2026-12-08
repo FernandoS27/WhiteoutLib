@@ -55,12 +55,12 @@ struct IkTraits {
     bool holdsJoints = false;
 };
 
-/// The joints an N-Chain may have, and how many controls a new one gets:
-/// one for every two bones and one more, the goal counted.
-inline constexpr u8 kNChainJointsMax = 32;
-constexpr u32 NChainControlsFor(u32 joints) {
+/// How many controls a new Chain gets, the goal counted: the goal alone on
+/// two bones or fewer, then one for every two bones and one more
+/// (EDIT_MODE_IK_SOLVERS_DESIGN.md §15.3).
+constexpr u32 ChainControlsFor(u32 joints) {
     const u32 bones = joints > 0 ? joints - 1 : 0;
-    const u32 wanted = bones <= 3 ? 2u : bones / 2 + 1;
+    const u32 wanted = bones <= 2 ? 1u : bones == 3 ? 2u : bones / 2 + 1;
     return wanted < 8u ? wanted : 8u;
 }
 
@@ -77,13 +77,19 @@ constexpr u32 SplineControlsFor(u32 joints) {
 /// How far up from its End a chain may reach: Auto IK's own `kChainLengthMax`.
 inline constexpr u8 kIkChainJointsMax = 9;
 
-/// @p kind's row; null for a stage that is not IK.
+/// @p kind's row; null for a stage that is not IK. An `NChainIk` has a
+/// Chain's.
 const IkTraits* IkTraitsOf(StageKind kind);
 
 /// How many controls a new @p kind stage over @p joints gets, the goal
 /// counted: 1 for a kind with a goal alone, else within what the kind and the
 /// chain take.
 u32 IkControlCountFor(StageKind kind, u32 joints);
+
+/// Whether @p stage's End takes its goal's own turn: a kind that takes one,
+/// with `orient`, and not a Spline whose goal turns with its curve
+/// (`alongCurve`), which reads no turn of the goal's.
+bool IkGoalTurnsEnd(const PoseStage& stage);
 
 /// Whether @p stage can solve on @p tree: an IK kind whose chain is as long as
 /// the kind takes, every joint of it and its goal a node.

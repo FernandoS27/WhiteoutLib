@@ -246,6 +246,19 @@ void RestoreSplatProjectors(Document& document) {
     }
 }
 
+/// A `PSTG` written before v7 told a chain with a goal alone (`ChainIk`) from
+/// one whose other controls hold joints (`NChainIk`). They are one kind now
+/// (EDIT_MODE_IK_SOLVERS_DESIGN.md §15.3).
+void MergeLegacyChains(Document& document) {
+    for (Model& model : document.models) {
+        for (PoseStage& stage : model.poseStages) {
+            if (stage.kind == StageKind::NChainIk) {
+                stage.kind = StageKind::ChainIk;
+            }
+        }
+    }
+}
+
 } // namespace
 
 class Parser::Impl {
@@ -312,6 +325,9 @@ public:
         if (visitor.oldestVersion(ChunkTagTraits<Node>::value) < 26) {
             RestoreOrientationVariants(document);
             RestoreSplatProjectors(document);
+        }
+        if (visitor.oldestVersion(ChunkTagTraits<PoseStage>::value) < 7) {
+            MergeLegacyChains(document);
         }
         DropLevelsOfDetail(document, diagnostics);
         MarkBakeStretches(document);

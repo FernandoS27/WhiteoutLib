@@ -564,8 +564,9 @@ struct ChunkTagTraits<PoseStage> {
     // v3: StarCraft II's leg IK and turret blocks (EDIT_MODE_SC2_PROFILE_PLAN.md P1);
     // v4: a limb stage's `orient` (EDIT_MODE_ANIMATION_NEXT_PLAN.md K1);
     // v5: `restWeight` and `jointStiffness` (EDIT_MODE_LIMB_IK_DESIGN.md §8);
-    // v6: a Spline's `holds` and an Aim's `aimLimit` (EDIT_MODE_IK_SOLVERS_DESIGN.md §7).
-    static constexpr u32 max_version = 6;
+    // v6: a Spline's `holds` and an Aim's `aimLimit` (EDIT_MODE_IK_SOLVERS_DESIGN.md §7);
+    // v7: a Spline's `alongCurve`, and an `NChainIk` is a `ChainIk` (§15).
+    static constexpr u32 max_version = 7;
     static constexpr bool is_trivial = false;
 };
 

@@ -132,6 +132,9 @@ struct ChainSolve {
     Quaternion endDelta{0, 0, 0, 1};
     /// Where each point lands, the tip last.
     std::vector<Vector3f> points;
+    /// @ref SolveSpline: the turn, after @ref deltas, from the last bone's
+    /// heading to the curve's where the tip stands. None from the others.
+    Quaternion tipTurn{0, 0, 0, 1};
     bool ok = false;
     bool reached = false;
 };
@@ -264,8 +267,9 @@ std::vector<Vector3f> SplineCurve(std::span<const Vector3f> knots);
  * straight past its end, so the tip passes the goal; on a longer one the tip
  * stops short of it. Each joint then takes one shortest-arc turn, as
  * @ref SolveChain's does, so a bone keeps the roll the press gives it.
- * Lengths never change. `reached` says the tip stands on the goal. Not ok
- * with fewer than two points or no length.
+ * Lengths never change. `reached` says the tip stands on the goal, and
+ * `tipTurn` how the curve heads there against the last bone, for a tip that
+ * turns with its curve. Not ok with fewer than two points or no length.
  */
 ChainSolve SolveSpline(std::span<const Vector3f> press, std::span<const Vector3f> controls,
                        const Quaternion& endWorld, const IkGoal& goal);

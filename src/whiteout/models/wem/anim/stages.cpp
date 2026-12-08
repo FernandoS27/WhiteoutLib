@@ -1079,6 +1079,21 @@ void StageRunner::constrainOne(const Animator& animator, const Mix& mix, Pose& p
             }
             return widest;
         });
+        // A goal that turns with its curve shows the turn it gives the End
+        // (EDIT_MODE_IK_SOLVERS_DESIGN.md §15.2), as `followIk` stands it on
+        // the chain: no key of its own says it.
+        if (stage.kind == StageKind::SplineIk && stage.orient && stage.alongCurve) {
+            const u32 goal = stage.targets.front();
+            const u32 end = stage.driven.back();
+            if (RoleOf(tree, goal) == RigRole::Goal && !DrivenElsewhere(*model_, pose, goal, stage)) {
+                const Quaternion turned = FromMatrix(Orientation(pose.frame[end])).rotation.normalized();
+                const Matrix44f frame =
+                    WithOrientation(pose.frame[goal], Turn(GoalRotationFromEnd(tree, goal, end, turned)));
+                if (!SameFrame(pose.frame[goal], frame)) {
+                    Place(animator, tree, pose, goal, frame, 1.0f);
+                }
+            }
+        }
         return;
     }
     default:

@@ -38,13 +38,13 @@ enum class StageKind : u8 {
     LookAt,      ///< The driven node's `axis` points at its sources' weighted position.
     Link,        ///< The driven node rides its sources, blended by share, and its own parent what they leave.
     LimbIk,      ///< Upper, lower and end reach the goal (`SolveLimb`).
-    ChainIk,     ///< A chain of any length reaches the goal (`SolveChain`).
+    ChainIk,     ///< A chain reaches the goal, a control holding a joint wherever it has more (`SolveNChain`).
     Spring,      ///< A damped jiggle: each driven node lags where it is carried.
     Ragdoll,     ///< Rigid bodies, stepped by the host (`StageHooks`).
     Cloth,       ///< A cloth sheet, stepped by the host (`StageHooks`).
     Sc2LegIk,    ///< StarCraft II's leg adaptation (`IKJT`), which its runtime runs.
     Sc2Turret,   ///< StarCraft II's turret (`PATU`), which its runtime runs.
-    NChainIk,    ///< A chain held by several controls (`SolveNChain`).
+    NChainIk,    ///< Before PSTG v7, a chain held by several controls: read as a `ChainIk`, which it now is.
     AimIk,       ///< A chain turning its End's line of sight to a target (`SolveAim`).
     SplineIk,    ///< A chain laid along the curve through its controls (`SolveSpline`).
     Count
@@ -191,7 +191,7 @@ struct PoseStage {
     /// The nodes it writes, root first: one for a constraint, upper-lower-end
     /// for a limb, a chain root to tip, the bones a spring carries.
     std::vector<u32> driven;
-    /// IK: the goal, then a Limb's pole, or an N-Chain's or a Spline's other
+    /// IK: the goal, then a Limb's pole, or a Chain's or a Spline's other
     /// controls from the top of the chain down.
     std::vector<u32> targets;
     /// A constraint's sources: a Position, Orientation or Look At blends them
@@ -236,15 +236,19 @@ struct PoseStage {
     f32 restWeight = 1.0f;
     /// Limb IK past two bones: each chain joint's stiffness, top first, 0
     /// (bends freely) to 1 (keeps its angle). PSTG v5. Empty: a Hock rigid and
-    /// every other joint free. N-Chain: the same, every joint free where empty.
+    /// every other joint free. Chain: the same, every joint free where empty.
     /// Aim: 1 less each joint's share of the turn left (`SolveAim`).
     std::vector<f32> jointStiffness;
-    /// N-Chain: for each control after the goal, the joint it holds, as an
+    /// Chain: for each control after the goal, the joint it holds, as an
     /// index into `driven`, rising. PSTG v6.
     std::vector<u32> holds;
     /// Aim: how far the End's line of sight may turn from the animation's,
     /// degrees. PSTG v6.
     f32 aimLimit = 80.0f;
+    /// Spline with `orient`: the goal's turn is its curve's, the way it heads
+    /// where the End stands, and not the goal's own keys
+    /// (EDIT_MODE_IK_SOLVERS_DESIGN.md §15.2). PSTG v7.
+    bool alongCurve = false;
 
     template <class V>
     void reflect(V& v) {
@@ -272,6 +276,7 @@ struct PoseStage {
         v.since(5).field("jointStiffness", jointStiffness);
         v.since(6).field("holds", holds);
         v.since(6).field("aimLimit", aimLimit);
+        v.since(7).field("alongCurve", alongCurve);
     }
 };
 
