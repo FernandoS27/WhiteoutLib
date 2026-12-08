@@ -39,8 +39,8 @@ struct IkTraits {
     bool pole = false;    ///< Reads `targets[1]` as a pole.
     bool endTurn = false; ///< The End can take its goal's turn (`orient`).
     bool planar = false;  ///< Bends in one plane, so a pole names a side.
-    /// Controls beside the goal, each holding a joint of the chain
-    /// (`targets[1..]`, `PoseStage::holds`).
+    /// Controls beside the goal, from the top of the chain down
+    /// (`targets[1..]`).
     u8 minInner = 0;
     u8 maxInner = 0;
     /// The goal is where the End goes; false: it is looked at.
@@ -49,14 +49,28 @@ struct IkTraits {
     /// back the pose it was handed: the chain's own animation shows under
     /// the controls, and a control moves the chain from there.
     bool keepsPose = false;
+    /// Each inner control holds a joint of the chain (`PoseStage::holds`);
+    /// false where a kind has them: they are the points of a curve the chain
+    /// lies along, and none is tied to a joint.
+    bool holdsJoints = false;
 };
 
-/// The joints a Spline chain may have, and how many controls a new one gets:
+/// The joints an N-Chain may have, and how many controls a new one gets:
 /// one for every two bones and one more, the goal counted.
+inline constexpr u8 kNChainJointsMax = 32;
+constexpr u32 NChainControlsFor(u32 joints) {
+    const u32 bones = joints > 0 ? joints - 1 : 0;
+    const u32 wanted = bones <= 3 ? 2u : bones / 2 + 1;
+    return wanted < 8u ? wanted : 8u;
+}
+
+/// The joints a Spline's chain may have, and how many controls a new one
+/// gets, the goal counted: two on three bones or fewer, then one more for
+/// every three bones (EDIT_MODE_IK_SOLVERS_DESIGN.md §14.4).
 inline constexpr u8 kSplineJointsMax = 32;
 constexpr u32 SplineControlsFor(u32 joints) {
     const u32 bones = joints > 0 ? joints - 1 : 0;
-    const u32 wanted = bones <= 3 ? 2u : bones / 2 + 1;
+    const u32 wanted = bones <= 3 ? 2u : bones / 3 + 2;
     return wanted < 8u ? wanted : 8u;
 }
 
@@ -65,6 +79,11 @@ inline constexpr u8 kIkChainJointsMax = 9;
 
 /// @p kind's row; null for a stage that is not IK.
 const IkTraits* IkTraitsOf(StageKind kind);
+
+/// How many controls a new @p kind stage over @p joints gets, the goal
+/// counted: 1 for a kind with a goal alone, else within what the kind and the
+/// chain take.
+u32 IkControlCountFor(StageKind kind, u32 joints);
 
 /// Whether @p stage can solve on @p tree: an IK kind whose chain is as long as
 /// the kind takes, every joint of it and its goal a node.
@@ -76,13 +95,14 @@ u32 IkGoalOf(const NodeTree& tree, const PoseStage& stage);
 /// The pole, where the kind reads one and the stage has it; else `kInvalidNode`.
 u32 IkPoleOf(const NodeTree& tree, const PoseStage& stage);
 
-/// The controls beside the goal that each hold a joint, top of the chain
-/// first; empty for a kind that reads none.
+/// The controls beside the goal, top of the chain first; empty for a kind
+/// that reads none.
 std::vector<u32> IkInnerOf(const NodeTree& tree, const PoseStage& stage);
 
 /// The joint each of @p stage's inner controls holds, as an index into
 /// `driven`: its `holds` where they rise between the top and the End, else
-/// spread evenly along the chain's rest length (`SpreadHolds`).
+/// spread evenly along the chain's rest length (`SpreadHolds`). Empty for a
+/// kind whose controls hold no joint.
 std::vector<u32> IkHeldJoints(const NodeTree& tree, const PoseStage& stage);
 
 /// @p inner joints of the chain @p driven spread evenly along its rest
@@ -115,15 +135,17 @@ struct IkControls {
     /// Off the knee, toward the side it bends, by half the chain's length;
     /// none for a kind without a pole, or a straight chain with no hinge.
     std::optional<Vector3f> pole;
-    /// One per inner control (`IkInnerOf`): the joint it holds.
+    /// One per inner control (`IkInnerOf`): the joint it holds, or its place
+    /// on the curve that lays the chain where it is (`FitSplineControls`).
     std::vector<Vector3f> inner;
 };
 
 /**
  * @brief Where @p stage's controls stand when its chain plays as @p frames
  *        have it (§4.1): the goal on the End, the pole off the knee, each
- *        inner control on its joint. A goal that is looked at stands on the
- *        End's line of sight, as far out as it rests.
+ *        inner control on its joint, or a Spline's by the chain where their
+ *        curve lays it nearest. A goal that is looked at stands on the End's
+ *        line of sight, as far out as it rests.
  *
  * The knee is the inner joint farthest off the top-to-End line, the Lower of
  * a two-bone limb. A straight chain's bend side comes from @p hinge, an axis

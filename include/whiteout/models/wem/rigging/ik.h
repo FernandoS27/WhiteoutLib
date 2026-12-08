@@ -179,7 +179,7 @@ ChainSolve SolveBend(std::span<const Vector3f> press, const BendSetup& setup, co
 
 /// How a chain held by several controls bends (EDIT_MODE_IK_SOLVERS_DESIGN.md
 /// §4.3). The tip's control is the solve's goal; these are the others.
-struct SplineSetup {
+struct NChainSetup {
     /// The point of the press each inner control holds, rising, none of them
     /// the top or the tip; and where each control stands.
     std::vector<u32> held;
@@ -193,23 +193,23 @@ struct SplineSetup {
     Vector3f leanElse{0, 0, 0};
 };
 
-/// Under a whole bend of @ref kSplineShapeBend a span has little shape to
+/// Under a whole bend of @ref kNChainShapeBend a span has little shape to
 /// scale: pushed shorter, it takes an even bend about the setup's lean as
-/// well, all of it under @ref kSplineNoShapeBend. Radians.
-constexpr f32 kSplineShapeBend = 5.0f * 3.14159265358979323846f / 180.0f;
-constexpr f32 kSplineNoShapeBend = 1.0f * 3.14159265358979323846f / 180.0f;
+/// well, all of it under @ref kNChainNoShapeBend. Radians.
+constexpr f32 kNChainShapeBend = 5.0f * 3.14159265358979323846f / 180.0f;
+constexpr f32 kNChainNoShapeBend = 1.0f * 3.14159265358979323846f / 180.0f;
 
 /// A turn the bend factor never takes a joint past. Radians.
-constexpr f32 kSplineTurnMost = 175.0f * 3.14159265358979323846f / 180.0f;
+constexpr f32 kNChainTurnMost = 175.0f * 3.14159265358979323846f / 180.0f;
 
 /// A span all but straight answers a control a hair inside its length with a
 /// bend the size of the hair's square root: a control keyed on its joint and
 /// moving on a chord between two keys would buckle it. So a straight span
 /// eases a shortening in from nothing over this share of its length, and
 /// meets its control exactly past it; the share falls as the span's own bend
-/// grows, to none from @ref kSplineSlackBend (radians) on.
-constexpr f32 kSplineSlack = 0.01f;
-constexpr f32 kSplineSlackBend = 30.0f * 3.14159265358979323846f / 180.0f;
+/// grows, to none from @ref kNChainSlackBend (radians) on.
+constexpr f32 kNChainSlack = 0.01f;
+constexpr f32 kNChainSlackBend = 30.0f * 3.14159265358979323846f / 180.0f;
 
 /**
  * @brief A chain held at several of its points (§4.3): each held point stands
@@ -226,13 +226,61 @@ constexpr f32 kSplineSlackBend = 30.0f * 3.14159265358979323846f / 180.0f;
  * about its start by the shortest arc that puts its end on the control, and
  * the next starts where this one ends. A control past its span's length
  * leaves it straight toward the control; one a hair inside a straight span's
- * moves nothing (@ref kSplineSlack). With every control on its point the
+ * moves nothing (@ref kNChainSlack). With every control on its point the
  * press comes back as it is. Each joint then takes one shortest-arc turn, as
  * @ref SolveChain's does. Lengths never change. Not ok with fewer than two
  * points, no length, or held points that do not rise.
  */
-ChainSolve SolveSpline(std::span<const Vector3f> press, const SplineSetup& setup, const Quaternion& endWorld,
+ChainSolve SolveNChain(std::span<const Vector3f> press, const NChainSetup& setup, const Quaternion& endWorld,
                        const IkGoal& goal);
+
+/// The pieces each span between two points of a Spline's curve is drawn and
+/// stepped in.
+constexpr u32 kSplineSamples = 24;
+
+/// How hard a fitted control is held to its place on the chain, against a
+/// joint's miss of the same size (@ref FitSplineControls).
+constexpr f32 kSplineFitHold = 0.1f;
+
+/**
+ * @brief The curve through @p knots (EDIT_MODE_IK_SOLVERS_DESIGN.md §14.2):
+ *        a Catmull-Rom spline in its centripetal form, which passes through
+ *        every knot and neither loops nor overshoots between two of them.
+ *
+ * A polyline, @ref kSplineSamples pieces to a span, the knots among its
+ * points. For a Spline stage the knots are its chain's top, its controls
+ * from the top down, and its goal. Empty with fewer than two knots or no
+ * length.
+ */
+std::vector<Vector3f> SplineCurve(std::span<const Vector3f> knots);
+
+/**
+ * @brief A chain laid along a curve (§14.2): the top stays where the press
+ *        has it, and each joint below stands on the curve, a bone's length
+ *        from the joint above.
+ *
+ * The curve runs from the press's top through @p controls to the goal's
+ * place (@ref SplineCurve). A curve shorter than the chain is carried on
+ * straight past its end, so the tip passes the goal; on a longer one the tip
+ * stops short of it. Each joint then takes one shortest-arc turn, as
+ * @ref SolveChain's does, so a bone keeps the roll the press gives it.
+ * Lengths never change. `reached` says the tip stands on the goal. Not ok
+ * with fewer than two points or no length.
+ */
+ChainSolve SolveSpline(std::span<const Vector3f> press, std::span<const Vector3f> controls,
+                       const Quaternion& endWorld, const IkGoal& goal);
+
+/**
+ * @brief Where @p inner controls stand for @ref SolveSpline to lay the chain
+ *        as @p press has it, with the goal on the press's tip (§14.3).
+ *
+ * Each starts on the chain, at an even share of its length, and is then
+ * moved to bring every joint nearest its place: a least-squares fit that
+ * holds a control to where it started by @ref kSplineFitHold, so it stays by
+ * the chain and one pose has one answer. A curve of few points cannot take
+ * every pose: the fit is the nearest it comes, exact for a straight chain.
+ */
+std::vector<Vector3f> FitSplineControls(std::span<const Vector3f> press, u32 inner);
 
 /// How a chain turns its End's line of sight to a target (§6.2).
 struct AimSetup {

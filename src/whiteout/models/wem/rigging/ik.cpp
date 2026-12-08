@@ -632,7 +632,7 @@ D3 CatmullRom(std::span<const f64> us, std::span<const D3> values, f64 u) {
 
 /// One span of a held chain: its reference bones' shape as turns a bend factor
 /// scales, and where its points stand at a factor.
-struct SplineSpan {
+struct NChainSpan {
     D3 first;                 ///< The reference's first bone, a unit direction.
     std::vector<f64> bones;   ///< Each bone's true length.
     std::vector<D3> turns;    ///< Each inner joint's reference turn, a rotation vector in the frame the turns before it leave.
@@ -669,7 +669,7 @@ struct SplineSpan {
 /// The bend factor at which @p span's end is @p want from its start: of those
 /// that fit, the one nearest 1, the reference's own shape; where none does,
 /// the one that comes nearest. @p most is how far the factor may go.
-f64 SplineFactor(const SplineSpan& span, f64 want, f64 most) {
+f64 NChainFactor(const NChainSpan& span, f64 want, f64 most) {
     std::vector<D3> scratch;
     const auto miss = [&](f64 s) { return span.reach(s, scratch) - want; };
     const f64 atOne = miss(1.0);
@@ -733,7 +733,7 @@ f64 SplineFactor(const SplineSpan& span, f64 want, f64 most) {
 
 } // namespace
 
-ChainSolve SolveSpline(std::span<const Vector3f> press, const SplineSetup& setup, const Quaternion& endWorld,
+ChainSolve SolveNChain(std::span<const Vector3f> press, const NChainSetup& setup, const Quaternion& endWorld,
                        const IkGoal& goal) {
     ChainSolve solve;
     const std::size_t count = press.size();
@@ -787,7 +787,7 @@ ChainSolve SolveSpline(std::span<const Vector3f> press, const SplineSetup& setup
     std::size_t from = 0;
     for (std::size_t k = 0; k < held.size(); ++k) {
         const std::size_t to = held[k];
-        SplineSpan span;
+        NChainSpan span;
         std::vector<D3> dirs;
         std::vector<D3> pressed;
         const auto steers = [&](std::size_t i) { return lengths[i] > kSteerShare * total; };
@@ -848,7 +848,7 @@ ChainSolve SolveSpline(std::span<const Vector3f> press, const SplineSetup& setup
         const std::size_t inner = span.turns.size();
         span.even.assign(inner, D3{});
         const f64 unshaped =
-            1.0 - std::clamp((whole - kSplineNoShapeBend) / (kSplineShapeBend - kSplineNoShapeBend), 0.0, 1.0);
+            1.0 - std::clamp((whole - kNChainNoShapeBend) / (kNChainShapeBend - kNChainNoShapeBend), 0.0, 1.0);
         if (inner > 0 && unshaped > 0.0) {
             const D3 heading = Unit(reference[to] - reference[from]);
             const auto square = [&](const Vector3f& axis) {
@@ -860,7 +860,7 @@ ChainSolve SolveSpline(std::span<const Vector3f> press, const SplineSetup& setup
                 lean = square(setup.leanElse);
             if (Len(lean) > 1e-9) {
                 lean = Unit(lean);
-                const f64 each = unshaped * kSplineShapeBend / static_cast<f64>(inner);
+                const f64 each = unshaped * kNChainShapeBend / static_cast<f64>(inner);
                 Qd frame{};
                 for (std::size_t j = 0; j < inner; ++j) {
                     span.even[j] = Turn(Conj(frame), lean) * each;
@@ -879,7 +879,7 @@ ChainSolve SolveSpline(std::span<const Vector3f> press, const SplineSetup& setup
             const f64 rate = span.free[j] * (Len(span.turns[j]) + Len(span.even[j]));
             if (rate <= 1e-12)
                 continue;
-            const f64 left = std::max(0.0, (kSplineTurnMost - Len(span.turnAt(j, 1.0))) / rate);
+            const f64 left = std::max(0.0, (kNChainTurnMost - Len(span.turnAt(j, 1.0))) / rate);
             room = bends ? std::min(room, left) : left;
             bends = true;
         }
@@ -893,13 +893,13 @@ ChainSolve SolveSpline(std::span<const Vector3f> press, const SplineSetup& setup
             // A straight span's slack: a hair of shortening is eased in from
             // nothing, and past the slack the control is met exactly.
             const f64 own = span.reach(1.0, shaped);
-            const f64 slack = kSplineSlack * span.total * std::clamp(1.0 - whole / kSplineSlackBend, 0.0, 1.0);
+            const f64 slack = kNChainSlack * span.total * std::clamp(1.0 - whole / kNChainSlackBend, 0.0, 1.0);
             if (const f64 less = own - want; less > 0.0 && less < slack) {
                 const f64 t = less / slack;
                 want = own - less * t * t * (3.0 - 2.0 * t);
             }
         }
-        const f64 s = inner == 0 ? 1.0 : SplineFactor(span, want, most);
+        const f64 s = inner == 0 ? 1.0 : NChainFactor(span, want, most);
         span.shape(s, shaped);
         // Turned about its start so its end points at the control.
         const D3 end = shaped.back();
@@ -928,6 +928,325 @@ ChainSolve SolveSpline(std::span<const Vector3f> press, const SplineSetup& setup
     solve.reached = reached;
     solve.ok = true;
     return solve;
+}
+
+// ---- A chain laid along a curve (EDIT_MODE_IK_SOLVERS_DESIGN.md §14) ---------------
+
+namespace {
+
+/// The curve through @p knots as a polyline, @ref kSplineSamples pieces to a
+/// span; empty where the knots span no length.
+std::vector<D3> CurveLine(std::span<const D3> knots) {
+    std::vector<D3> line;
+    const std::size_t count = knots.size();
+    if (count < 2)
+        return line;
+    f64 span = 0.0;
+    for (std::size_t i = 0; i + 1 < count; ++i)
+        span += Len(knots[i + 1] - knots[i]);
+    if (span < kTiny)
+        return line;
+    // Centripetal: a knot's parameter runs by the square root of the chord, so
+    // the curve neither loops nor cusps between two knots however unevenly
+    // they stand. Two knots on one place still get a step apart.
+    std::vector<f64> ts(count, 0.0);
+    for (std::size_t i = 0; i + 1 < count; ++i)
+        ts[i + 1] = ts[i] + std::sqrt(std::max(Len(knots[i + 1] - knots[i]), span * 1e-9));
+    const auto chord = [&](std::size_t i) { return (knots[i + 1] - knots[i]) * (1.0 / (ts[i + 1] - ts[i])); };
+    std::vector<D3> slopes(count);
+    for (std::size_t i = 1; i + 1 < count; ++i)
+        slopes[i] = chord(i - 1) - (knots[i + 1] - knots[i - 1]) * (1.0 / (ts[i + 1] - ts[i - 1])) + chord(i);
+    // Natural ends: the slope a parabola through the end and the next knot's
+    // slope has.
+    slopes[0] = count > 2 ? chord(0) * 1.5 - slopes[1] * 0.5 : chord(0);
+    slopes[count - 1] = count > 2 ? chord(count - 2) * 1.5 - slopes[count - 2] * 0.5 : chord(0);
+
+    line.reserve((count - 1) * kSplineSamples + 1);
+    line.push_back(knots[0]);
+    for (std::size_t k = 0; k + 1 < count; ++k) {
+        const f64 h = ts[k + 1] - ts[k];
+        for (u32 s = 1; s <= kSplineSamples; ++s) {
+            if (s == kSplineSamples) {
+                line.push_back(knots[k + 1]);
+                break;
+            }
+            const f64 t = static_cast<f64>(s) / kSplineSamples;
+            const f64 t2 = t * t;
+            const f64 t3 = t2 * t;
+            line.push_back(knots[k] * (2 * t3 - 3 * t2 + 1) + slopes[k] * ((t3 - 2 * t2 + t) * h) +
+                           knots[k + 1] * (-2 * t3 + 3 * t2) + slopes[k + 1] * ((t3 - t2) * h));
+        }
+    }
+    return line;
+}
+
+/// A chain of bones @p lengths long stepped along @p line from its first
+/// point: each joint the first place farther along that is a bone's length
+/// from the joint above. Past the line's end the chain goes straight on the
+/// way the line ended.
+std::vector<D3> StepAlong(std::vector<D3> line, std::span<const f64> lengths) {
+    std::vector<D3> joints{line.front()};
+    f64 run = 0.0;
+    for (std::size_t i = 0; i + 1 < line.size(); ++i)
+        run += Len(line[i + 1] - line[i]);
+    for (const f64 length : lengths)
+        run += length;
+    // The way it ended: its last piece with a length.
+    D3 heading{};
+    for (std::size_t i = line.size() - 1; i-- > 0 && Len(heading) <= 0.0;)
+        heading = Unit(line.back() - line[i]);
+    line.push_back(line.back() + heading * (run + 1.0));
+
+    std::size_t piece = 0;
+    f64 along = 0.0; // Where on its piece the last joint stands, 0 to 1.
+    for (const f64 length : lengths) {
+        const D3 centre = joints.back();
+        D3 placed = line.back();
+        for (std::size_t s = piece; s + 1 < line.size(); ++s) {
+            // The piece's start is within the bone's length of the joint: the
+            // joint itself, or a point the pieces before left inside.
+            const D3 a = s == piece ? line[s] + (line[s + 1] - line[s]) * along : line[s];
+            const D3 b = line[s + 1];
+            if (Len(b - centre) < length)
+                continue;
+            const D3 ab = b - a;
+            const D3 ac = a - centre;
+            const f64 qa = Dot(ab, ab);
+            const f64 qb = 2.0 * Dot(ab, ac);
+            const f64 qc = Dot(ac, ac) - length * length;
+            const f64 u =
+                qa > 0.0 ? std::clamp((-qb + std::sqrt(std::max(qb * qb - 4.0 * qa * qc, 0.0))) / (2.0 * qa), 0.0, 1.0)
+                         : 0.0;
+            placed = a + ab * u;
+            along = s == piece ? along + (1.0 - along) * u : u;
+            piece = s;
+            break;
+        }
+        joints.push_back(placed);
+    }
+    return joints;
+}
+
+/// The points of a chain laid along the curve through @p knots, its top the
+/// first knot; empty where the knots span no length.
+std::vector<D3> LaidAlong(std::span<const D3> knots, std::span<const f64> lengths) {
+    std::vector<D3> line = CurveLine(knots);
+    return line.empty() ? line : StepAlong(std::move(line), lengths);
+}
+
+/// @p a x = @p b for a symmetric @p a of @p n rows, by elimination with a
+/// pivot; false where it has none.
+bool SolveDense(std::vector<f64>& a, std::vector<f64>& b, std::size_t n) {
+    for (std::size_t col = 0; col < n; ++col) {
+        std::size_t pivot = col;
+        for (std::size_t row = col + 1; row < n; ++row)
+            if (std::abs(a[row * n + col]) > std::abs(a[pivot * n + col]))
+                pivot = row;
+        if (std::abs(a[pivot * n + col]) < 1e-300)
+            return false;
+        if (pivot != col) {
+            for (std::size_t k = 0; k < n; ++k)
+                std::swap(a[col * n + k], a[pivot * n + k]);
+            std::swap(b[col], b[pivot]);
+        }
+        for (std::size_t row = col + 1; row < n; ++row) {
+            const f64 f = a[row * n + col] / a[col * n + col];
+            if (f == 0.0)
+                continue;
+            for (std::size_t k = col; k < n; ++k)
+                a[row * n + k] -= f * a[col * n + k];
+            b[row] -= f * b[col];
+        }
+    }
+    for (std::size_t col = n; col-- > 0;) {
+        for (std::size_t k = col + 1; k < n; ++k)
+            b[col] -= a[col * n + k] * b[k];
+        b[col] /= a[col * n + col];
+    }
+    return true;
+}
+
+} // namespace
+
+std::vector<Vector3f> SplineCurve(std::span<const Vector3f> knots) {
+    std::vector<D3> at;
+    for (const Vector3f& knot : knots)
+        at.push_back(ToD(knot));
+    std::vector<Vector3f> out;
+    for (const D3& point : CurveLine(at))
+        out.push_back(ToF(point));
+    return out;
+}
+
+ChainSolve SolveSpline(std::span<const Vector3f> press, std::span<const Vector3f> controls,
+                       const Quaternion& endWorld, const IkGoal& goal) {
+    ChainSolve solve;
+    const std::size_t count = press.size();
+    if (count < 2)
+        return solve;
+    std::vector<D3> was(count);
+    for (std::size_t i = 0; i < count; ++i)
+        was[i] = ToD(press[i]);
+    std::vector<f64> lengths(count - 1);
+    f64 total = 0.0;
+    for (std::size_t i = 0; i + 1 < count; ++i) {
+        lengths[i] = Len(was[i + 1] - was[i]);
+        total += lengths[i];
+    }
+    if (total < kTiny)
+        return solve;
+
+    std::vector<D3> knots{was[0]};
+    for (const Vector3f& control : controls)
+        knots.push_back(ToD(control));
+    knots.push_back(ToD(goal.position));
+    const std::vector<D3> points = LaidAlong(knots, lengths);
+    if (points.size() != count)
+        return solve;
+
+    Qd carried{};
+    for (std::size_t i = 0; i + 1 < count; ++i) {
+        const D3 had = Turn(carried, was[i + 1] - was[i]);
+        const D3 wants = points[i + 1] - points[i];
+        const f64 steers = total * kSteerShare;
+        const Qd turn = Len(had) > steers && Len(wants) > steers ? BetweenD(had, wants) : Qd{};
+        solve.deltas.push_back(ToF(turn));
+        carried = turn * carried;
+    }
+    for (const D3& point : points)
+        solve.points.push_back(ToF(point));
+    if (goal.holdOrientation)
+        solve.endDelta = ToF(ToD(goal.orientation) * Conj(carried * ToD(endWorld)));
+    solve.reached = Len(points[count - 1] - knots.back()) <= total * kChainTolerance;
+    solve.ok = true;
+    return solve;
+}
+
+std::vector<Vector3f> FitSplineControls(std::span<const Vector3f> press, u32 inner) {
+    const std::size_t count = press.size();
+    std::vector<Vector3f> out;
+    if (count < 2 || inner == 0)
+        return out;
+    std::vector<D3> was(count);
+    for (std::size_t i = 0; i < count; ++i)
+        was[i] = ToD(press[i]);
+    std::vector<f64> lengths(count - 1);
+    std::vector<f64> run(count, 0.0);
+    for (std::size_t i = 0; i + 1 < count; ++i) {
+        lengths[i] = Len(was[i + 1] - was[i]);
+        run[i + 1] = run[i] + lengths[i];
+    }
+    const f64 total = run.back();
+
+    // On the chain, at even shares of its length.
+    const std::size_t unknowns = static_cast<std::size_t>(inner) * 3;
+    std::vector<f64> start(unknowns);
+    for (u32 k = 0; k < inner; ++k) {
+        const f64 at = total * (k + 1) / (inner + 1);
+        std::size_t bone = 0;
+        while (bone + 2 < count && run[bone + 1] <= at)
+            ++bone;
+        const f64 u = lengths[bone] > 0.0 ? (at - run[bone]) / lengths[bone] : 0.0;
+        const D3 place = was[bone] + (was[bone + 1] - was[bone]) * u;
+        start[k * 3] = place.x;
+        start[k * 3 + 1] = place.y;
+        start[k * 3 + 2] = place.z;
+    }
+    const auto give = [&](const std::vector<f64>& x) {
+        out.clear();
+        for (u32 k = 0; k < inner; ++k)
+            out.push_back(ToF(D3{x[k * 3], x[k * 3 + 1], x[k * 3 + 2]}));
+        return out;
+    };
+    if (total < kTiny)
+        return give(start);
+
+    // Each joint's miss, then each control's way from where it started.
+    const std::size_t rows = (count - 1) * 3 + unknowns;
+    std::vector<D3> knots(inner + 2);
+    knots.front() = was.front();
+    knots.back() = was.back();
+    const auto misses = [&](const std::vector<f64>& x, std::vector<f64>& r) {
+        for (u32 k = 0; k < inner; ++k)
+            knots[k + 1] = D3{x[k * 3], x[k * 3 + 1], x[k * 3 + 2]};
+        const std::vector<D3> laid = LaidAlong(knots, lengths);
+        r.assign(rows, 0.0);
+        f64 sum = 0.0;
+        for (std::size_t i = 1; i < count && i < laid.size(); ++i) {
+            const D3 off = laid[i] - was[i];
+            r[(i - 1) * 3] = off.x;
+            r[(i - 1) * 3 + 1] = off.y;
+            r[(i - 1) * 3 + 2] = off.z;
+        }
+        for (std::size_t j = 0; j < unknowns; ++j)
+            r[(count - 1) * 3 + j] = (x[j] - start[j]) * kSplineFitHold;
+        for (const f64 each : r)
+            sum += each * each;
+        return sum;
+    };
+
+    std::vector<f64> x = start;
+    std::vector<f64> r;
+    f64 cost = misses(x, r);
+    // A straight chain lies along its curve already.
+    if (cost <= total * total * 1e-14)
+        return give(x);
+    constexpr u32 kPasses = 4;
+    constexpr u32 kTries = 6;
+    const f64 nudge = total * 1e-4;
+    f64 damping = 1e-3;
+    std::vector<f64> jacobian(rows * unknowns);
+    std::vector<f64> moved;
+    std::vector<f64> tried;
+    for (u32 pass = 0; pass < kPasses; ++pass) {
+        for (std::size_t j = 0; j < unknowns; ++j) {
+            std::vector<f64> at = x;
+            at[j] += nudge;
+            misses(at, moved);
+            for (std::size_t row = 0; row < rows; ++row)
+                jacobian[row * unknowns + j] = (moved[row] - r[row]) / nudge;
+        }
+        std::vector<f64> normal(unknowns * unknowns, 0.0);
+        std::vector<f64> slope(unknowns, 0.0);
+        for (std::size_t row = 0; row < rows; ++row)
+            for (std::size_t a = 0; a < unknowns; ++a) {
+                const f64 ja = jacobian[row * unknowns + a];
+                if (ja == 0.0)
+                    continue;
+                slope[a] -= ja * r[row];
+                for (std::size_t b = 0; b < unknowns; ++b)
+                    normal[a * unknowns + b] += ja * jacobian[row * unknowns + b];
+            }
+        // Levenberg-Marquardt: a step that does not help is tried shorter.
+        bool stepped = false;
+        for (u32 attempt = 0; attempt < kTries && !stepped; ++attempt) {
+            std::vector<f64> a = normal;
+            std::vector<f64> step = slope;
+            for (std::size_t d = 0; d < unknowns; ++d)
+                a[d * unknowns + d] += damping * (normal[d * unknowns + d] + 1e-12);
+            damping *= 10.0;
+            if (!SolveDense(a, step, unknowns))
+                continue;
+            std::vector<f64> next = x;
+            for (std::size_t j = 0; j < unknowns; ++j)
+                next[j] += step[j];
+            const f64 nextCost = misses(next, tried);
+            if (nextCost >= cost)
+                continue;
+            // Settled: the step no longer buys anything.
+            const bool settled = cost - nextCost <= cost * 1e-9;
+            x = std::move(next);
+            r = tried;
+            cost = nextCost;
+            damping *= 0.03;
+            stepped = true;
+            if (settled)
+                return give(x);
+        }
+        if (!stepped)
+            break;
+    }
+    return give(x);
 }
 
 // ---- A line of sight turned to a target (§6.2) -----------------------------------
