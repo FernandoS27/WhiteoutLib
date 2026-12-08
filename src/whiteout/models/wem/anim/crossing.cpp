@@ -353,8 +353,11 @@ u32 ConvertClips(Document& document, std::span<const u32> clips, ReadRule to, Ga
                 if (channel == nullptr || track.times.empty()) {
                     continue;
                 }
+                // What the `Animator` fills, not the format's rest alone: an
+                // export restates a pivot rig as an explicit bind first, and its
+                // bones then rest at their own local, not at a zero offset.
                 const TrackRests rests =
-                    RestsOf(before, clip.model, *channel, fromStorage);
+                    RestsPlayed(before, clip.model, *channel, fromStorage);
                 const std::vector<u8>& rest =
                     KeyedAnywhere(before, clip.model, channel->id) ? rests.keyedElsewhere : rests.unkeyed;
                 bool more = false;

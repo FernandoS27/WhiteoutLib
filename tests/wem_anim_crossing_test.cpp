@@ -300,6 +300,68 @@ TEST_CASE("wem StarCraft II rests a channel at its own initValue", "[wem][anim][
     CHECK(rests.keyedElsewhere == alpha.initValue);
 }
 
+TEST_CASE("wem a Warcraft III clip that keys a bone only past its window crosses at the bone's local",
+          "[wem][anim][crossing]") {
+    // As the export stages a `.mdx`: the pivot rig already restated as an
+    // explicit bind, so a translation key is the bone's whole local. `Stand`
+    // holds only the bracket key the MDX slicer keeps past its window, which
+    // Warcraft III never reads.
+    Document document;
+    document.profiles = {ProfileId::Wc3Reforged, ProfileId::Sc2};
+    document.defaultProfile = ProfileId::Wc3Reforged;
+    Model& model = document.models.emplace_back();
+    model.nodes.rig = RigConvention::ExplicitBind;
+    Node roof;
+    roof.name = "roof";
+    roof.kind = NodeKind::Bone;
+    roof.local = Transform{Vector3f{1, 2, 3}, Quaternion{0, 0, 0, 1}, Vector3f{1, 1, 1}};
+    model.nodes.add(roof);
+    AnimChannel move;
+    move.id = 1;
+    move.target.kind = TrackTarget::Kind::Node;
+    move.target.node = 0;
+    move.target.channel = Channel::Translation;
+    move.valueType = geom::AttrType::F32x3;
+    model.animChannels.add(move);
+    i64 start = 0;
+    const auto clip = [&](const char* name, std::vector<f32> times, std::vector<Vector3f> keys) {
+        Clip made;
+        made.name = name;
+        made.model = 0;
+        made.duration = 1.0f;
+        made.readRule = ReadRule::Wc3;
+        made.native.set("intervalStart", start);
+        made.native.set("intervalEnd", start + 1000);
+        start += 2000;
+        SubTrack track;
+        track.channel = 1;
+        track.interp = Interpolation::Linear;
+        track.times = std::move(times);
+        for (const Vector3f& v : keys) {
+            const u8* bytes = reinterpret_cast<const u8*>(&v);
+            track.values.insert(track.values.end(), bytes, bytes + sizeof(v));
+        }
+        made.containers.emplace_back().subTracks.push_back(std::move(track));
+        document.clips.push_back(std::move(made));
+    };
+    clip("Death", {0.0f, 1.0f}, {Vector3f{1, 2, 3}, Vector3f{1, 2, -5}});
+    clip("Stand", {1.5f}, {Vector3f{1, 2, -5}});
+
+    Diagnostics diagnostics;
+    CHECK(ResampleForTarget(document, ProfileId::Sc2, Game::Warcraft, diagnostics) == 2);
+    const SubTrack* stand = FindSubTrack(document.clips[1], 1);
+    REQUIRE(stand != nullptr);
+    REQUIRE_FALSE(stand->times.empty());
+    for (std::size_t k = 0; k < stand->times.size(); ++k) {
+        Vector3f at;
+        std::memcpy(&at, stand->values.data() + k * sizeof(Vector3f), sizeof(at));
+        INFO("key " << k);
+        CHECK(at.x == 1.0f);
+        CHECK(at.y == 2.0f);
+        CHECK(at.z == 3.0f);
+    }
+}
+
 TEST_CASE("wem a StarCraft II emitter property rests at its payload's value", "[wem][anim][crossing]") {
     Document document;
     document.profiles = {ProfileId::Sc2};
