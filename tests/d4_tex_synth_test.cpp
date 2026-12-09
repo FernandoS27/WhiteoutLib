@@ -190,6 +190,19 @@ std::vector<u8> withSnoHeader(const std::vector<u8>& body) {
 
 } // namespace
 
+TEST_CASE("D4 TEX: any build's format hash marks a metadata file", "[d4][tex]") {
+    TexBuilder tb;
+    auto meta = tb.build();
+    tex::Parser parser;
+    CHECK(parser.detectKind(std::span<const u8>{meta}) == tex::Parser::FileKind::Diablo4MetaTex);
+    put32(meta, 4, 0x84136D7Fu); // 3.3.0.74415
+    CHECK(parser.detectKind(std::span<const u8>{meta}) == tex::Parser::FileKind::Diablo4MetaTex);
+    put32(meta, 4, 48); // neither D3's version nor a hash
+    CHECK(parser.detectKind(std::span<const u8>{meta}) == tex::Parser::FileKind::Unknown);
+    put32(meta, 0, 0);
+    CHECK(parser.detectKind(std::span<const u8>{meta}) == tex::Parser::FileKind::Unknown);
+}
+
 TEST_CASE("D4 TEX: dwSizeAndFlags bit 31 is not part of the size", "[d4][tex]") {
     const MipGeom g = bcGeom(64, 64, 8);
 

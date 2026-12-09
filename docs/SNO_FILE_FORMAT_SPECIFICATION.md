@@ -41,8 +41,12 @@
 11. [D4 Polymorphic Variable Array](#11-d4-polymorphic-variable-array)
 12. [External Data](#12-external-data)
 13. [Key Constants Summary](#13-key-constants-summary)
-14. [Appendix A — Full SNO Group Table](#appendix-a--full-sno-group-table)
-15. [Appendix B — D4 Basic Type Hashes](#appendix-b--d4-basic-type-hashes)
+14. [D4 Views](#14-d4-views)
+    1.  [Reading by Field Name](#141-reading-by-field-name)
+    2.  [Game](#142-game)
+    3.  [The Views](#143-the-views)
+15. [Appendix A — Full SNO Group Table](#appendix-a--full-sno-group-table)
+16. [Appendix B — D4 Basic Type Hashes](#appendix-b--d4-basic-type-hashes)
 
 ---
 
@@ -600,7 +604,7 @@ Offset    Size    Field
 └──────────────────────────────────────────────────────────────┘
 ```
 
-- The first `dataCount × 8` bytes are a table of runtime pointers, written as zero (every table of the 3.3.0 sweep).
+- The first `dataCount × 8` bytes are a table of runtime pointers, written as zero (every table of the 3.3.0 sweep). A count whose table does not fit in `dataSize` is a misread, and the array reads as empty (misread sound banks hold such counts).
 - Every element is a `PolymorphicBase` (`0x5D4BAC71`, 16 bytes) subtype: a vtable slot, then `dwType` at +8 (the offset is the registry's `PolymorphicBase.dwType`, or the game's layout file's when loaded). If non-zero, `dwType` is the concrete type's hash (djb33 of its name); if zero, the default subtype from `typeHashes[1]` is used. Subtypes carry `dwType` as their own field, so a read element says which type it is.
 - The element is read as that subtype from its first byte, and the next element starts at the subtype's size (the layout file's size when it differs from the registry's). An element whose `dwType` the registry does not know is read as the base type, and the elements after it are not read, since their offsets cannot be known.
 - Diablo III has no `PolymorphicBase` in its registry; its elements are read as the base type.
@@ -647,6 +651,49 @@ External fields are represented in the value tree as objects with metadata:
 | External data flag (VA) | `0x200000` | On `field.flags` |
 | External data flag (PVA) | `0x400000` | On `field.flags` |
 | Sub-type flag | `0x8000` | On `typeDef.flags` |
+
+---
+
+## 14. D4 Views
+
+The reader (§9) turns a file into a tree of values. The views in `include/whiteout/sno/d4/` turn that tree into the structs a program uses; their sources are in `src/whiteout/sno/d4/views/`.
+
+### 14.1 Reading by Field Name
+
+- A view reads each field by its name, never at an offset: the layout file (§9) decides where a field is.
+- A field the tree lacks is an issue naming the type and the field, reported once per read, and the field reads as its default. A patch that renames or drops a field shows up as an issue, not as a wrong value.
+- A reference reads as its SNO id, −1 for none. The view does not follow it; `Game` resolves ids.
+- Vertex and index buffers and animation curves are spans into the parsed file's payload, decoded on use (`decodeVertices`, `decodeCurves`), not copied.
+
+### 14.2 Game
+
+`Game::open(read)` reads `base:coretoc.dat` and `base:complextypedescriptorsizes.dat` through a callback that serves CASC paths, so it works over any storage. It holds:
+
+- the CoreTOC (§4.4), with `find` by group and name (exact case first, then any case) or by id;
+- the reader, set up with the format hashes (§6.4) and the layout file's sizes. A missing layout file is an issue, and files then read with the compiled layouts;
+- a cache of parsed files by id, shared by every caller.
+
+A file's path is `base:<tier>\<Group>\<name>.<ext>`. The tier is `meta` for the file itself, `payload` or `paymed` for its geometry, curves or pixels, and `paylow` for a texture's small mips. `read` returns all three; `parse` takes the first of `payload`, `paymed` and `paylow` there is as the payload buffer.
+
+`Game` has one getter per view (`appearance(id)`, `actor(id)`, …). Each returns nullopt, with an issue, when the id is unknown or its file is missing, unreadable or of another type.
+
+### 14.3 The Views
+
+| Header | Groups | What it reads |
+|--------|--------|---------------|
+| `common.h` | — | Shared types: PRS transforms, bounds, hardpoint links and offsets, interpolation paths, and the name hashes (`hashLowerColon`). |
+| `skeleton.h` | — | An appearance's bones (hash, parent, the four transforms, LOD, cloth flag), its base bone count and its hardpoints, from `tStructure.ptBoneData[0]`. |
+| `appearance.h` | Appearance `.app` | Skeleton, looks and their materials, look variants; chunks, LODs and sub-objects with their NameInfo; vertex layouts and buffers. `decodeVertices` and `decodeSemantic` decode a buffer by its own element list. |
+| `animation.h` | Animation `.ani` | Permutations with their timing, blending and bone curves. `decodeCurves` decodes the curves, `samplePermutation` samples them, and `composeWorld` composes a world as `Skeleton_BuildWorldPose_q` does (the parent's largest scale stands for all three). |
+| `actor.h` | Actor `.acr`, AnimSet `.ans` | What an actor draws (appearance, looks, add-ons, hair states), its item and NPC data, its anim sets and blend overrides, and what its messages start. |
+| `material.h` | Material `.mat` | Textures by `eShaderTex` slot, MaterialValues by name, and texture-animation layers. |
+| `shader.h` | ShaderMap `.shm`, Shader `.shd` | Which program draws a material, what each pass reads (textures, values, static branches) and its render state. `textureFor`, `valueFor`, `permutationFlags` and `uvMatrix` give what a draw would use. |
+| `particle.h` | Particle `.prt`, VectorField `.vfd` | A system's flags, facing, alignment, emitter shape, links, and every path by field name; a vector field. |
+| `effect.h` | EffectGroup `.efg`, Trail `.trl`, Rope `.rop`, Physics `.phy`, Light `.lit`, HoudiniParticlesSim `.hps` | Effect groups and what their events attach. A Houdini simulation is read, not played. |
+| `trigger.h` | — | Trigger events: what an actor's messages, an effect group's items and a rope's knots start. The subtypes a viewer plays are typed; the rest keep their subtype name. |
+| `player.h` | PlayerClass `.pcl`, Item `.itm`, ItemType `.itt`, AppearanceSet `.aps`, Dye `.dye`, Customization, NpcComponentSet `.npc` | What dresses a player or an NPC: classes and their item tiers, items and their slots, dyes, customisation groups and component sets. Pieces are picked by NameInfo against these styles and slots. |
+
+The `.tex` format is in `D4 Specs/TEX_FILE_FORMAT_SPECIFICATION.md`.
 
 ---
 

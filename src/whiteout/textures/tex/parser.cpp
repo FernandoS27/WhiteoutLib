@@ -36,7 +36,9 @@ static Parser::FileKind detect_tex_kind(std::span<const u8> buffer) {
                                                 : Parser::FileKind::Unknown;
     }
 
-    if (tag == D4_TEX_FORMAT_HASH || tag == D4_TEX_FORMAT_HASH_V2)
+    // D4 puts the group's format hash here, and it changes with the build
+    // (0x84136D7F on 3.3.0); SnoReader tells the games apart by the same rule.
+    if (tag > 0xFFFFu)
         return Parser::FileKind::Diablo4MetaTex;
 
     return Parser::FileKind::Unknown;

@@ -1,0 +1,154 @@
+// SPDX-License-Identifier: BSD-3-Clause
+// Copyright (c) 2026 Fernando Sahmkow
+
+#pragma once
+
+/// A Diablo IV shader map (`.shm`) and shader (`.shd`): which program draws a
+/// material, and what that program's pass reads and how it blends. With a
+/// Material, the textures, values and permutation a draw would use.
+
+#include <whiteout/sno/d4/common.h>
+
+#include <array>
+#include <memory>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace whiteout::sno {
+struct SnoFile;
+}
+
+namespace whiteout::sno::d4 {
+
+class Game;
+struct Material;
+struct MaterialTexture;
+
+/// `arShaderOverrides`: the shaders a gameplay state (`dwShaderMapOverride`) swaps in.
+struct ShaderOverride {
+    u32 id = 0;
+    i32 medium = -1;
+    i32 fur = -1;
+};
+
+struct ShaderMap {
+    i32 snoId = -1;
+    /// `hOptionalShaderMapFields.snoMedDefault`: the shader a viewer draws.
+    i32 medium = -1;
+    i32 minimum = -1, high = -1;
+    i32 fur = -1; ///< Fur shells
+    bool disableOverrides = false; ///< `bDisableShaderEffects`
+    std::vector<ShaderOverride> overrides;
+};
+
+/// One `arAlphaBlend` target. Factors are the game's enum (D3D12's plus one,
+/// 11 and 12 the blend factor); ops are D3D12's.
+struct BlendTarget {
+    bool enable = false;
+    i32 op = 1, src = 2, dst = 1;
+    bool separateAlpha = false;
+    i32 opAlpha = 1, srcAlpha = 2, dstAlpha = 1;
+    u8 writeMask = 0xF; ///< R, G, B, A in bits 0..3
+};
+
+/// `tRenderParams`.
+struct RenderState {
+    i32 cull = 0;      ///< `eCullMode`
+    bool depthWrite = true;
+    i32 depthFunc = 0; ///< `eZBufferCompareFunc`
+    f32 depthBias = 0.f, slopeBias = 0.f;
+    bool alphaTest = false;
+    i32 alphaFunc = 0; ///< `eAlphaTestCompareFunc`, D3D12's
+    u8 alphaRef = 0;
+    std::vector<BlendTarget> blend;
+};
+
+/// A scalar or vector the pass reads, with the shader's default (a scalar in x).
+struct UsedValue {
+    i32 value = -1; ///< The MaterialValue
+    std::string name;
+    Vector4f defaultValue{0.f, 0.f, 0.f, 0.f};
+};
+
+/// `tUsedStaticBranchMaterialValues`: a value that picks a permutation.
+struct StaticBranch {
+    i32 value = -1;
+    std::string name;
+    i32 bitOffset = 0;
+    std::vector<f32> positions; ///< Empty: the bit is value != 0
+    f32 defaultValue = 0.f;
+};
+
+/// One program of a permutation: the texture slots it reads in t-register
+/// order and its samplers in s-register order.
+struct ShaderProgram {
+    std::vector<i32> slots;
+    std::vector<i32> samplers;
+};
+
+struct ShaderPerm {
+    u32 flags = 0; ///< `dwShaderPermFlags`
+    /// `unk_e3331b5`: the slots whose UV matrices the vertex program applies;
+    /// entry k is CBMatTex rows 4k and 4k + 1.
+    std::vector<i32> uvSlots;
+    /// 0 vertex, 1 pixel, 2 a UAV program, 3 a ray-tracing library.
+    std::array<ShaderProgram, 4> programs;
+};
+
+struct ShaderPass {
+    i32 layer = 0; ///< `eRenderLayer`: 14 G-buffer, 1 transparent
+    RenderState state;
+    u32 flags = 0;
+    std::vector<ShaderPerm> perms;
+    std::vector<UsedValue> scalars, vectors;
+    std::vector<StaticBranch> staticBranches;
+    struct DefaultTexture {
+        i32 slot = 0;
+        i32 texture = -1;
+    };
+    std::vector<DefaultTexture> defaultTextures;
+
+    /// The permutation of exactly these flags, as the game searches; null when none.
+    const ShaderPerm* perm(u32 flags) const;
+    /// The texture the shader binds to an unset slot; -1 for none.
+    i32 defaultTexture(i32 slot) const;
+};
+
+struct Shader {
+    i32 snoId = -1;
+    u32 renderLayers = 0;
+    std::vector<ShaderPass> passes;
+};
+
+std::optional<ShaderMap> readShaderMap(const Game& game, std::shared_ptr<const SnoFile> file,
+                                       std::vector<std::string>* issues = nullptr);
+std::optional<Shader> readShader(const Game& game, std::shared_ptr<const SnoFile> file,
+                                 std::vector<std::string>* issues = nullptr);
+
+/// The texture a material draws in `slot` under `pass`: its own, else the
+/// shader's default; -1 for none.
+i32 textureFor(const Material& material, const ShaderPass& pass, i32 slot);
+
+/// A value by its MaterialValue name: the material's run-time value, else the
+/// pass's default (a scalar in x); nullopt when neither has it. An animated
+/// value reads as stored.
+std::optional<Vector4f> valueFor(const Material& material, const ShaderPass& pass, std::string_view name);
+
+/// The static branches the engine sets, not the material (design §3.7).
+bool isEngineBranch(std::string_view name);
+
+/// `ShaderPerm_EvalStaticBranchFlags`: `engineBits` | Σ idx(value) << bitOffset
+/// over the pass's static branches, each value the material's, else the
+/// branch's default, and 0 for the engine's own. idx is value != 0 with no
+/// positions, else the position equal to the value (none adds nothing).
+u32 permutationFlags(const Material& material, const ShaderPass& pass, u32 engineBits = 0);
+
+/// A texture's UV transform with no animation state, `uv' = (m[0].xy·uv +
+/// m[0].z, m[1].xy·uv + m[1].z)`, from its first `ptTexAnim` layer only (the
+/// game reads no other): a scale layer scales; a translation layer scales and
+/// offsets by its initial translation; a flipbook is the identity.
+std::array<Vector3f, 2> uvMatrix(const MaterialTexture& texture);
+
+} // namespace whiteout::sno::d4

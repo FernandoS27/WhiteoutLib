@@ -389,6 +389,19 @@ TEST_CASE("D4 SNO polymorphic elements read as their subtype", "[sno][d4][diag]"
     CHECK(member(list[0], "eFacing").asInt() == 3);
     CHECK(member(list[1], "dwType").asUint() == kBox);
     CHECK(member(list[1], "fEvenDistribution").asInt() == 1);
+
+    // A count whose 8-byte table overruns the block is a misread, not a size:
+    // read, it made `dataSize - count * 8` overflow and the element loop run
+    // past the buffer, millions of times over in a misread sound bank.
+    put<u32>(sno, ptEmitter.offset + 16, 0x20000001u);
+    SnoReadDiagnostics diag;
+    auto bad = reader.parse(sno, SnoGroup::Particle, {}, &diag);
+    REQUIRE(bad.has_value());
+    const SnoValue& none = member(bad->root, "ptEmitter");
+    REQUIRE(none.isArray());
+    CHECK(none.asArray().asValueData().empty());
+    CHECK(diag.polyElements == 0);
+    CHECK(diag.outOfBounds == 1);
 }
 
 // A struct value is its memory image: a path (it holds arrays) aligns to 8, and

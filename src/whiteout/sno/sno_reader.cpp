@@ -82,17 +82,43 @@ struct ReadCtx {
     size_t readLength = 0;      // Tracks bytes consumed
     /// D4: the game's own type layouts, when the caller loaded them.
     const d4::GameTypeLayouts* layouts = nullptr;
+    /// D4: the caller's counters, or nullptr.
+    SnoReadDiagnostics* diag = nullptr;
 
     /// Create a child context with readLength reset to 0.
     ReadCtx sub() const {
-        return {reader, payloadDataReader, reg, format, payloadSize, payloadDataSize, 0, layouts};
+        return {reader, payloadDataReader, reg, format, payloadSize, payloadDataSize, 0, layouts, diag};
     }
     /// Create a child context that reads from the external payload buffer.
     ReadCtx forExternalPayload() const {
-        return {*payloadDataReader, payloadDataReader, reg, format,
-                payloadDataSize,    payloadDataSize,   0,   layouts};
+        return {*payloadDataReader, payloadDataReader, reg, format, payloadDataSize,
+                payloadDataSize,    0,                 layouts, diag};
     }
 };
+
+/// Count a D4 descriptor and whether its 8 pointer bytes drifted off zero.
+static void countDescriptor(const ReadCtx& ctx, size_t offset, u64 SnoReadDiagnostics::*seen,
+                            u64 SnoReadDiagnostics::*drift) {
+    if (!ctx.diag || ctx.format != SnoFormat::D4 || offset + 8 > ctx.payloadSize)
+        return;
+    ++(ctx.diag->*seen);
+    if (readAt<u64>(ctx.reader, offset) != 0)
+        ++(ctx.diag->*drift);
+}
+
+/// Count a polymorphic table and whether its `count` × 8 runtime slots are all zero.
+static void countPolyTable(const ReadCtx& ctx, size_t offset, i32 count) {
+    if (!ctx.diag)
+        return;
+    ++ctx.diag->polyTables;
+    for (i32 k = 0; k < count; ++k) {
+        size_t const at = offset + static_cast<size_t>(k) * 8;
+        if (at + 8 > ctx.payloadSize || readAt<u64>(ctx.reader, at) != 0) {
+            ++ctx.diag->polyTablesNonzero;
+            return;
+        }
+    }
+}
 
 static SnoValue readStructure(ReadCtx& ctx, const u32 typeHashes[3], size_t offset,
                               const SnoFieldDef* field);
@@ -400,16 +426,33 @@ static i32 polyTypeOffset(const ReadCtx& ctx) {
 static SnoArray readPolyElements(const ReadCtx& parentCtx, u32 baseTypeHash, size_t off,
                                  i32 remaining, i32 count, const SnoFieldDef* field) {
     i32 const typeAt = polyTypeOffset(parentCtx);
+    SnoReadDiagnostics* const diag = parentCtx.diag;
     std::vector<SnoValue> arr(static_cast<size_t>(count));
     for (i32 i = 0; i < count && remaining > 0; ++i) {
         u32 polyTypeHash = baseTypeHash;
         bool known = true;
+        u32 dwType = 0;
         if (typeAt >= 0 && off + static_cast<size_t>(typeAt) + 4 <= parentCtx.payloadSize) {
-            u32 const dwType = readAt<u32>(parentCtx.reader, off + static_cast<size_t>(typeAt));
+            dwType = readAt<u32>(parentCtx.reader, off + static_cast<size_t>(typeAt));
             if (dwType != 0 && parentCtx.reg.findType(dwType))
                 polyTypeHash = dwType;
             else if (dwType != 0)
                 known = false;
+        } else if (diag && typeAt >= 0) {
+            ++diag->outOfBounds;
+        }
+        if (diag) {
+            ++diag->polyElements;
+            auto* baseDef = parentCtx.reg.findType(baseTypeHash);
+            std::string const baseName = baseDef ? parentCtx.reg.typeName(*baseDef) : "?";
+            if (!known) {
+                ++diag->unknownSubtypes[dwType];
+            } else if (dwType == 0) {
+                ++diag->baseTypeFallbacks[baseName];
+            } else {
+                auto* subDef = parentCtx.reg.findType(polyTypeHash);
+                ++diag->subtypes[baseName + "/" + parentCtx.reg.typeName(*subDef)];
+            }
         }
         u32 polySub[3] = {polyTypeHash, baseTypeHash, TypeHash::DT_NULL};
         ReadCtx subCtx = parentCtx.sub();
@@ -617,6 +660,8 @@ static SnoValue readBasicType(ReadCtx& ctx, u32 typeHash, const u32 typeHashes[3
         // D3 layout: {dataOffset(4), dataSize(4), 0(4), 0(4)}
         // D4 layout: {0(4), 0(4), dataOffset(4), dataSize(4)}
         size_t const descOff = (ctx.format == SnoFormat::D3) ? offset : offset + 8;
+        countDescriptor(ctx, offset, &SnoReadDiagnostics::arrayDescriptors,
+                        &SnoReadDiagnostics::arrayDrift);
         reader.setPosition(static_cast<u32>(descOff));
         i32 const dataOffset = reader.read<i32>();
         i32 const dataSize = readSizeWord(reader);
@@ -629,11 +674,16 @@ static SnoValue readBasicType(ReadCtx& ctx, u32 typeHash, const u32 typeHashes[3
                 fitsIn(dataOffset, dataSize, ctx.payloadDataSize))
                 return readVarArray(ctx.forExternalPayload(), sub, static_cast<size_t>(dataOffset),
                                     dataSize, field);
+            if (ctx.diag && dataSize > 0)
+                ++(ctx.payloadDataReader ? ctx.diag->outOfBounds : ctx.diag->externalWithoutPayload);
             return makeExternalMarker(dataOffset, dataSize);
         }
 
-        if (dataSize < 1 || dataOffset < 1 || !fitsIn(dataOffset, dataSize, ctx.payloadSize))
+        if (dataSize < 1 || dataOffset < 1 || !fitsIn(dataOffset, dataSize, ctx.payloadSize)) {
+            if (ctx.diag && dataSize > 0 && dataOffset > 0)
+                ++ctx.diag->outOfBounds;
             return emptyArray();
+        }
 
         return readVarArray(ctx, sub, static_cast<size_t>(dataOffset), dataSize, field);
     }
@@ -641,27 +691,40 @@ static SnoValue readBasicType(ReadCtx& ctx, u32 typeHash, const u32 typeHashes[3
     // -- DT_POLYMORPHIC_VARIABLEARRAY --
     case TypeHash::DT_POLYMORPHIC_VARIABLEARRAY: {
         ctx.readLength += 24;
+        countDescriptor(ctx, offset, &SnoReadDiagnostics::polyDescriptors,
+                        &SnoReadDiagnostics::polyDrift);
         reader.setPosition(static_cast<u32>(offset + 8));
         i32 const dataOffset = reader.read<i32>();
         i32 const dataSize = readSizeWord(reader);
         i32 const dataCount = reader.read<i32>();
+        // The block starts with an 8-byte table entry per element, so the
+        // count is bounded by the block before it sizes anything.
+        bool const tableFits = dataCount > 0 && static_cast<i64>(dataCount) * 8 <= dataSize;
 
         if (isExternalField(field, ctx.format)) {
-            if (ctx.payloadDataReader && dataSize > 0 && dataCount > 0 &&
+            if (ctx.payloadDataReader && tableFits &&
                 fitsIn(dataOffset, dataSize, ctx.payloadDataSize)) {
+                ReadCtx ext = ctx.forExternalPayload();
+                countPolyTable(ext, static_cast<size_t>(dataOffset), dataCount);
                 size_t const off =
                     static_cast<size_t>(dataOffset) + static_cast<size_t>(dataCount) * 8;
                 i32 const remaining = dataSize - dataCount * 8;
-                return SnoValue(readPolyElements(ctx.forExternalPayload(), typeHashes[1], off,
-                                                 remaining, dataCount, field));
+                return SnoValue(
+                    readPolyElements(ext, typeHashes[1], off, remaining, dataCount, field));
             }
+            if (ctx.diag && dataSize > 0)
+                ++(ctx.payloadDataReader ? ctx.diag->outOfBounds : ctx.diag->externalWithoutPayload);
             return makeExternalMarker(dataOffset, dataSize, dataCount);
         }
 
-        if (dataSize < 1 || dataCount < 1 || dataOffset < 1 ||
-            !fitsIn(dataOffset, dataSize, ctx.payloadSize))
+        if (dataSize < 1 || dataCount < 1 || dataOffset < 1 || !tableFits ||
+            !fitsIn(dataOffset, dataSize, ctx.payloadSize)) {
+            if (ctx.diag && dataSize > 0 && dataOffset > 0)
+                ++ctx.diag->outOfBounds;
             return emptyArray();
+        }
 
+        countPolyTable(ctx, static_cast<size_t>(dataOffset), dataCount);
         size_t const off = static_cast<size_t>(dataOffset) + static_cast<size_t>(dataCount) * 8;
         i32 const remaining = dataSize - dataCount * 8;
         return SnoValue(readPolyElements(ctx, typeHashes[1], off, remaining, dataCount, field));
@@ -673,22 +736,32 @@ static SnoValue readBasicType(ReadCtx& ctx, u32 typeHash, const u32 typeHashes[3
         // D3 layout: {dataOffset(4), dataSize(4), 0(4), 0(4)}
         // D4 layout: {0(4), 0(4), dataOffset(4), dataSize(4)}
         size_t const tmDescOff = (ctx.format == SnoFormat::D3) ? offset : offset + 8;
+        countDescriptor(ctx, offset, &SnoReadDiagnostics::mapDescriptors,
+                        &SnoReadDiagnostics::mapDrift);
         reader.setPosition(static_cast<u32>(tmDescOff));
         i32 const dataOffset = reader.read<i32>();
         i32 const dataSize = readSizeWord(reader);
 
         if (dataSize < 1 || dataOffset < 1)
             return SnoValue(SnoObject{});
-        if (!fitsIn(dataOffset, dataSize, ctx.payloadSize))
+        if (!fitsIn(dataOffset, dataSize, ctx.payloadSize)) {
+            if (ctx.diag)
+                ++ctx.diag->outOfBounds;
             return SnoValue(SnoObject{});
+        }
 
         size_t doff = static_cast<size_t>(dataOffset);
         size_t const dataEnd = doff + static_cast<size_t>(dataSize);
+        if (ctx.diag)
+            ++ctx.diag->tagMaps;
 
         i32 const dataCount = readAt<i32>(reader, doff);
         doff += 4;
-        if (dataCount < 0 || static_cast<i64>(dataCount) * 8 > dataSize - 4)
+        if (dataCount < 0 || static_cast<i64>(dataCount) * 8 > dataSize - 4) {
+            if (ctx.diag)
+                ++ctx.diag->tagMapsUnclosed;
             return SnoValue(SnoObject{});
+        }
 
         // D4: the map's subtype (`...OptionalFieldMapDefaults`) is a struct of
         // every key the map may hold.  An entry takes its name, SNO group,
@@ -745,7 +818,8 @@ static SnoValue readBasicType(ReadCtx& ctx, u32 typeHash, const u32 typeHashes[3
 
         // Step 2: read values, each at its type's alignment
         SnoObject obj;
-        for (i32 i = 0; i < dataCount; ++i) {
+        i32 i = 0;
+        for (; i < dataCount; ++i) {
             size_t const reqAlign =
                 getTypeAlignment(ctx.reg, tagFields[i].typeHashes, ctx.format, false);
             size_t const curAlign = doff % reqAlign;
@@ -773,6 +847,9 @@ static SnoValue readBasicType(ReadCtx& ctx, u32 typeHash, const u32 typeHashes[3
             obj[tagFields[i].name] = std::move(val);
             doff += subCtx.readLength;
         }
+        // The block is padded to 16 bytes: a walk that kept to the layout ends in that padding.
+        if (ctx.diag && (i < dataCount || doff > dataEnd || dataEnd - doff >= 16))
+            ++ctx.diag->tagMapsUnclosed;
         return SnoValue(std::move(obj));
     }
 
@@ -884,6 +961,38 @@ static SnoValue readStructure(ReadCtx& ctx, const u32 typeHashes[3], size_t offs
 }
 
 // ============================================================================
+// SnoReadDiagnostics
+// ============================================================================
+
+void SnoReadDiagnostics::merge(const SnoReadDiagnostics& other) {
+    polyElements += other.polyElements;
+    for (const auto& [k, n] : other.baseTypeFallbacks)
+        baseTypeFallbacks[k] += n;
+    for (const auto& [k, n] : other.unknownSubtypes)
+        unknownSubtypes[k] += n;
+    for (const auto& [k, n] : other.subtypes)
+        subtypes[k] += n;
+    polyTables += other.polyTables;
+    polyTablesNonzero += other.polyTablesNonzero;
+    tagMaps += other.tagMaps;
+    tagMapsUnclosed += other.tagMapsUnclosed;
+    arrayDescriptors += other.arrayDescriptors;
+    mapDescriptors += other.mapDescriptors;
+    polyDescriptors += other.polyDescriptors;
+    arrayDrift += other.arrayDrift;
+    mapDrift += other.mapDrift;
+    polyDrift += other.polyDrift;
+    outOfBounds += other.outOfBounds;
+    externalWithoutPayload += other.externalWithoutPayload;
+}
+
+bool SnoReadDiagnostics::clean() const {
+    return baseTypeFallbacks.empty() && unknownSubtypes.empty() && polyTablesNonzero == 0 &&
+           tagMapsUnclosed == 0 && arrayDrift == 0 && mapDrift == 0 && polyDrift == 0 &&
+           outOfBounds == 0;
+}
+
+// ============================================================================
 // SnoReader
 // ============================================================================
 
@@ -914,7 +1023,8 @@ std::optional<SnoFile> SnoReader::parse(std::span<const u8> data, SnoGroup group
 }
 
 std::optional<SnoFile> SnoReader::parse(std::span<const u8> data, SnoGroup group,
-                                        std::span<const u8> payloadData) const {
+                                        std::span<const u8> payloadData,
+                                        SnoReadDiagnostics* diagnostics) const {
     if (data.size() < 20)
         return std::nullopt;
 
@@ -984,7 +1094,7 @@ std::optional<SnoFile> SnoReader::parse(std::span<const u8> data, SnoGroup group
     if (rootTypeHash == 0)
         return std::nullopt;
 
-    return parseD4(data, magic, formatHash, rootTypeHash, payloadData);
+    return parseD4(data, magic, formatHash, rootTypeHash, payloadData, diagnostics);
 }
 
 /// Skip the 16-byte `{0xDEADBEEF, formatHash, 0, 0}` header if a payload
@@ -1005,7 +1115,8 @@ static std::span<const u8> stripPayloadHeader(std::span<const u8> payload) {
 }
 
 std::optional<SnoFile> SnoReader::parseD4(std::span<const u8> data, u32 magic, u32 formatHash,
-                                          u32 rootTypeHash, std::span<const u8> payloadData) const {
+                                          u32 rootTypeHash, std::span<const u8> payloadData,
+                                          SnoReadDiagnostics* diagnostics) const {
     auto* rootType = m_registry.findType(rootTypeHash);
     if (!rootType)
         return std::nullopt;
@@ -1026,6 +1137,7 @@ std::optional<SnoFile> SnoReader::parseD4(std::span<const u8> data, u32 magic, u
 
     ReadCtx ctx{reader, pdPtr, m_registry, SnoFormat::D4, payload.size(), payloadData.size(), 0};
     ctx.layouts = m_typeLayouts.get();
+    ctx.diag = diagnostics;
     SnoValue root = readStructure(ctx, &rootTypeHash, 0, nullptr);
 
     SnoFile result;

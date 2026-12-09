@@ -107,8 +107,6 @@ static constexpr u32 D4_TEX_FMT_BC7_SRGB = 50;
 static constexpr u32 D4_TEX_FMT_BC6H_UF16 = 51;
 
 static constexpr u32 D4_ROW_ALIGNMENT = 256;
-static constexpr u32 D4_TEX_FORMAT_HASH = 0xF9CD83E6u;
-static constexpr u32 D4_TEX_FORMAT_HASH_V2 = 0xF9CD83E7u;
 
 // ============================================================================
 // D4 SNO record layout / streaming constants (all verified against the client,

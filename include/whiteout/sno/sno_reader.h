@@ -8,6 +8,7 @@
 #include <whiteout/sno/sno_types.h>
 #include <whiteout/sno/sno_value.h>
 
+#include <map>
 #include <memory>
 #include <string>
 #include <unordered_map>
@@ -39,6 +40,34 @@ struct SnoLayoutReport {
     u32 droppedFields = 0; ///< Registry fields the game no longer has, or whose type no longer fits
     u32 unnamedFields = 0; ///< Fields the game lists that the registry cannot name; never read
     std::vector<std::string> changedTypes; ///< Registry types read with the game's layout
+};
+
+/// Opt-in counters for sweeps over a Diablo IV install: pass one to parse()
+/// and every file read adds to it. On a read that kept to its layout, every
+/// count but the totals stays zero. Diablo III files are not counted.
+struct SnoReadDiagnostics {
+    u64 polyElements = 0; ///< Polymorphic elements read
+    /// ...with `dwType` 0, read as the base type; by base type name
+    std::map<std::string, u64> baseTypeFallbacks;
+    /// ...whose `dwType` the registry does not know (it ends the array); by `dwType`
+    std::map<u32, u64> unknownSubtypes;
+    /// Every element read, by "Base/Subtype" name: the subtype census
+    std::map<std::string, u64> subtypes;
+    u64 polyTables = 0;        ///< Polymorphic tables read
+    u64 polyTablesNonzero = 0; ///< ...whose `dataCount` × 8 runtime slots are not all zero
+    u64 tagMaps = 0;           ///< Tag maps read
+    u64 tagMapsUnclosed = 0;   ///< ...whose walk stops early or ends outside the padding before their stored end
+    /// Descriptors read: arrays, tag maps, polymorphic arrays
+    u64 arrayDescriptors = 0, mapDescriptors = 0, polyDescriptors = 0;
+    /// ...whose 8 pointer bytes are not zero: the read has drifted off the layout
+    u64 arrayDrift = 0, mapDrift = 0, polyDrift = 0;
+    u64 outOfBounds = 0;            ///< Data blocks that run past the end of their buffer
+    u64 externalWithoutPayload = 0; ///< Payload arrays read with no payload buffer given
+
+    /// Add another set of counts (one per thread, merged at the end).
+    void merge(const SnoReadDiagnostics& other);
+    /// No fallback, unknown subtype, unclosed map, drift or overrun.
+    bool clean() const;
 };
 
 /// Deserialiser for Diablo III / IV SNO files.
@@ -96,13 +125,16 @@ public:
     /// Some D4 SNO groups store variable-array data in a separate payload file
     /// (`Base\payloads\...`). When provided, external data fields are resolved
     /// from this buffer instead of being emitted as `__external__` markers.
+    /// A non-null @p diagnostics counts how the read went (Diablo IV only).
     std::optional<SnoFile> parse(std::span<const u8> data, SnoGroup group,
-                                 std::span<const u8> payloadData) const;
+                                 std::span<const u8> payloadData,
+                                 SnoReadDiagnostics* diagnostics = nullptr) const;
 
 private:
     /// Internal: parse a Diablo IV SNO file with resolved root type.
     std::optional<SnoFile> parseD4(std::span<const u8> data, u32 magic, u32 formatHash,
-                                   u32 rootTypeHash, std::span<const u8> payloadData) const;
+                                   u32 rootTypeHash, std::span<const u8> payloadData,
+                                   SnoReadDiagnostics* diagnostics) const;
     /// Internal: parse a Diablo III SNO file (called by parse() when the header
     /// word is a D3 struct version).
     std::optional<SnoFile> parseD3(std::span<const u8> data, SnoGroup group) const;

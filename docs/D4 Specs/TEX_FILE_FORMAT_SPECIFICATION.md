@@ -3,7 +3,7 @@
 **Format**: Diablo IV Texture Definition (`.tex`)
 **Byte Order**: Little-endian
 **Magic**: `0xDEADBEEF`
-**SNO Format Hash**: `0xF9CD83E6` (4190995430) — pre-3.0 builds; `0xF9CD83E7` (4190995431) — D4 3.0.x (build 71886, "Fenris 3.0.2") and later. Both resolve to the same `TextureDefinition` schema (type hash `3631735738`); the serialized struct layout is identical.
+**SNO Format Hash**: changes with the build: `0xF9CD83E6` (4190995430) — pre-3.0 builds; `0xF9CD83E7` (4190995431) — D4 3.0.x (build 71886, "Fenris 3.0.2"); `0x84136D7F` — 3.3.0.74415 (the CoreTOC's hash for group 44). All resolve to the same `TextureDefinition` schema (type hash `3631735738`). Readers tell a D4 `.tex` by a hash above `0xFFFF` (D3's version word is 47), never by its value.
 **SNO Type Name**: `TextureDefinition`
 **Corpus**: 16,321 files analyzed (pre-3.0); 20,000-file random sample from D4 3.0.2 confirms identical layout after the hash bump.
 
@@ -138,7 +138,7 @@ All D4 SNO files share a 16-byte preamble:
 | Offset | Size | Field | Value |
 |--------|------|-------|-------|
 | 0x00 | 4 | `magic` | `0xDEADBEEF` — SNO file signature |
-| 0x04 | 4 | `formatHash` | `0xF9CD83E6` — identifies this as `TextureDefinition` |
+| 0x04 | 4 | `formatHash` | the build's `TextureDefinition` format hash (see above) |
 | 0x08 | 4 | `reserved_0` | Always `0x00000000` |
 | 0x0C | 4 | `reserved_1` | Always `0x00000000` |
 
