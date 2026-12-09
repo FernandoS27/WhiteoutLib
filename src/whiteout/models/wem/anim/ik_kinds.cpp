@@ -22,6 +22,7 @@ constexpr IkTraits kTraits[] = {
     {StageKind::ChainIk, 2, 255, false, true, false, 0, 7, true, true, true},
     {StageKind::AimIk, 1, 6, false, false, false, 0, 0, false, true},
     {StageKind::SplineIk, 3, kSplineJointsMax, false, true, false, 1, 7, true, false, false},
+    {StageKind::RopeIk, 3, kRopeJointsMax, false, true, false, 1, 1, true, false, true},
 };
 
 Vector3f Origin(const Matrix44f& m) {
@@ -313,6 +314,34 @@ IkTurns SolveSplineStage(const NodeTree& tree, std::span<const Matrix44f> frames
         endDelta = (solve.tipTurn * carried * resting * (carried * endWorld).inverse()).normalized();
     }
     out.deltas.push_back(endDelta);
+    out.ok = true;
+    out.reached = solve.reached;
+    return out;
+}
+
+/// A Rope stage (§16): the chain as the pose has it, hung from its top through
+/// the joint its middle control holds to its goal, away from the stage's `up`.
+IkTurns SolveRopeStage(const NodeTree& tree, std::span<const Matrix44f> frames, const PoseStage& stage,
+                       const IkAsk& ask) {
+    IkTurns out;
+    const std::vector<u32> held = IkHeldJoints(tree, stage);
+    if (held.size() != 1 || ask.inner.size() != 1)
+        return out;
+    const std::size_t n = stage.driven.size();
+    std::vector<Vector3f> points;
+    for (const u32 joint : stage.driven)
+        points.push_back(Origin(frames[joint]));
+    RopeSetup setup;
+    setup.held = held.front();
+    setup.control = ask.inner.front();
+    setup.up = stage.up;
+    const ChainSolve solve =
+        SolveRope(points, setup, FromMatrix(frames[stage.driven.back()]).rotation.normalized(), ask.goal);
+    if (!solve.ok)
+        return out;
+    out.deltas = solve.deltas;
+    out.deltas.resize(n - 1, Quaternion{0, 0, 0, 1});
+    out.deltas.push_back(solve.endDelta);
     out.ok = true;
     out.reached = solve.reached;
     return out;
@@ -641,6 +670,8 @@ IkTurns SolveIk(const NodeTree& tree, std::span<const Matrix44f> frames, const P
         return SolveChainStage(tree, frames, stage, ask);
     case StageKind::SplineIk:
         return SolveSplineStage(tree, frames, stage, ask);
+    case StageKind::RopeIk:
+        return SolveRopeStage(tree, frames, stage, ask);
     case StageKind::AimIk:
         return SolveAimStage(frames, stage, ask);
     case StageKind::LimbIk: {

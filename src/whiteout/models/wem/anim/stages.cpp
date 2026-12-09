@@ -768,6 +768,8 @@ const char* ToString(StageKind kind) {
         return "aimIk";
     case StageKind::SplineIk:
         return "splineIk";
+    case StageKind::RopeIk:
+        return "ropeIk";
     case StageKind::Count:
         break;
     }
@@ -1033,7 +1035,8 @@ void StageRunner::constrainOne(const Animator& animator, const Mix& mix, Pose& p
     case StageKind::ChainIk:
     case StageKind::NChainIk:
     case StageKind::AimIk:
-    case StageKind::SplineIk: {
+    case StageKind::SplineIk:
+    case StageKind::RopeIk: {
         if (!targeted || !IkReady(tree, stage)) {
             return;
         }
@@ -1702,6 +1705,7 @@ std::vector<Channel> WrittenBy(StageKind kind) {
     case StageKind::NChainIk:
     case StageKind::AimIk:
     case StageKind::SplineIk:
+    case StageKind::RopeIk:
         return {Channel::Rotation};
     case StageKind::Position:
     case StageKind::Spring:

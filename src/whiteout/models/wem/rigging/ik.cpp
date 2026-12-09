@@ -1266,6 +1266,327 @@ std::vector<Vector3f> FitSplineControls(std::span<const Vector3f> press, u32 inn
     return give(x);
 }
 
+// ---- A chain that hangs as a rope (EDIT_MODE_IK_SOLVERS_DESIGN.md §16) ------------
+
+namespace {
+
+/// A run of rope sags by the square root of its slack, so the float noise in
+/// where a control is keyed would shake a taut one. Slack under this share of
+/// the run's length eases in from none instead, `slack² / kRopeEase`: its far
+/// end lands within a quarter of it of where it was asked, and past it the
+/// run hangs as slack as it is.
+constexpr f64 kRopeEase = 1e-5;
+
+/// Slack under this share of a run's length, eased, is none: it lies straight.
+constexpr f64 kRopeTaut = 1e-13;
+
+/// The shortest a run of bones @p lengths long folds to: its longest bone less
+/// all the others.
+f64 FoldedReach(std::span<const f64> lengths) {
+    f64 sum = 0.0;
+    f64 longest = 0.0;
+    for (const f64 length : lengths) {
+        sum += length;
+        longest = std::max(longest, length);
+    }
+    return std::max(0.0, 2.0 * longest - sum);
+}
+
+/// A unit direction square to unit @p axis: @p hint's part square to it,
+/// else any.
+D3 SquareTo(const D3& axis, const D3& hint) {
+    const D3 off = hint - axis * Dot(hint, axis);
+    if (Len(off) > 1e-9 * std::max(Len(hint), 1.0))
+        return Unit(off);
+    const D3 seed = std::abs(axis.x) < 0.9 ? D3{1, 0, 0} : D3{0, 1, 0};
+    return Unit(Cross(axis, seed));
+}
+
+/**
+ * A run of bones @p lengths long hung from @p from to @p to, away from unit
+ * @p up, its points from @p from to @p to. Taut, a straight line. Slack, the
+ * rest shape of rigid links whose weight is their length, pinned at both
+ * ends: each link lies along the pull through its middle, whose rise against
+ * the level grows evenly with the length hung above it. So link @em i's slope
+ * is `u · s_i + b`, @em s_i the length to its middle; @em u and @em b are
+ * found so the last point lands on @p to, or as near as @ref kRopeEase
+ * leaves it. A chord straight up or down hangs toward @p side.
+ */
+std::vector<D3> HangBetween(const D3& from, D3 to, std::span<const f64> lengths, const D3& up, const D3& side) {
+    std::vector<D3> out{from};
+    f64 total = 0.0;
+    for (const f64 length : lengths)
+        total += length;
+    D3 chord = to - from;
+    const f64 apart = Len(chord);
+    f64 slack = total - apart;
+    if (slack < kRopeEase * total)
+        slack = slack > 0.0 ? slack * slack / (kRopeEase * total) : 0.0;
+    if (lengths.size() < 2 || slack <= kRopeTaut * total) {
+        const D3 way = apart > total * 1e-12 ? chord * (1.0 / apart) : SquareTo(up, side);
+        f64 run = 0.0;
+        for (const f64 length : lengths) {
+            run += length;
+            out.push_back(from + way * run);
+        }
+        return out;
+    }
+    if (apart > total * 1e-12) {
+        to = from + chord * ((total - slack) / apart);
+        chord = to - from;
+    }
+
+    // In shares of the run's length: the rise to the far end, how far it
+    // stands across, and each link's share and the share hung above its middle.
+    const f64 rise = Dot(chord, up) / total;
+    const D3 flat = chord - up * Dot(chord, up);
+    const f64 across = Len(flat) / total;
+    const D3 level = across > 1e-12 ? Unit(flat) : SquareTo(up, side);
+    std::vector<f64> shares;
+    std::vector<f64> mids;
+    f64 hung = 0.0;
+    for (const f64 length : lengths) {
+        shares.push_back(length / total);
+        mids.push_back(hung + 0.5 * shares.back());
+        hung += shares.back();
+    }
+    const auto riseAt = [&](f64 u, f64 b, f64* slope) {
+        f64 y = 0.0;
+        f64 dy = 0.0;
+        for (std::size_t i = 0; i < shares.size(); ++i) {
+            const f64 tilt = u * mids[i] + b;
+            const f64 norm = std::sqrt(1.0 + tilt * tilt);
+            y += shares[i] * tilt / norm;
+            dy += shares[i] / (norm * norm * norm);
+        }
+        if (slope)
+            *slope = dy;
+        return y;
+    };
+    const auto acrossAt = [&](f64 u, f64 b) {
+        f64 x = 0.0;
+        for (std::size_t i = 0; i < shares.size(); ++i) {
+            const f64 tilt = u * mids[i] + b;
+            x += shares[i] / std::sqrt(1.0 + tilt * tilt);
+        }
+        return x;
+    };
+    // The rise climbs with b whatever u is: b for u, bracketed and stepped by
+    // Newton, a bisection where a step leaves the bracket.
+    const auto levelFor = [&](f64 u) {
+        const f64 steep = std::abs(rise) / std::sqrt(std::max(1.0 - rise * rise, 1e-300)) + 1.0;
+        f64 lo = -u - steep;
+        f64 hi = steep;
+        f64 b = std::clamp(0.0, lo, hi);
+        for (u32 step = 0; step < 200; ++step) {
+            f64 slope = 0.0;
+            const f64 miss = riseAt(u, b, &slope) - rise;
+            if (std::abs(miss) <= 1e-15)
+                break;
+            (miss > 0.0 ? hi : lo) = b;
+            f64 next = slope > 0.0 ? b - miss / slope : 0.5 * (lo + hi);
+            if (!(next > lo && next < hi))
+                next = 0.5 * (lo + hi);
+            if (std::abs(next - b) <= 1e-16 * (1.0 + std::abs(b))) {
+                b = next;
+                break;
+            }
+            b = next;
+        }
+        return b;
+    };
+    // Then u, where the far end stands as far across as asked: straight at 0,
+    // nearer the more it sags. Bracketed, then closed in from both sides.
+    const auto missAt = [&](f64 u) { return acrossAt(u, levelFor(u)) - across; };
+    f64 lo = 0.0;
+    f64 hi = 1.0;
+    f64 loMiss = missAt(lo);
+    f64 hiMiss = missAt(hi);
+    while (hiMiss > 0.0 && hi < 1e9) {
+        lo = hi;
+        loMiss = hiMiss;
+        hi *= 4.0;
+        hiMiss = missAt(hi);
+    }
+    f64 u = hi;
+    if (hiMiss <= 0.0 && loMiss > 0.0) {
+        // Regula falsi, the Illinois way: the end kept twice is halved.
+        int kept = 0;
+        for (u32 step = 0; step < 200; ++step) {
+            u = (lo * hiMiss - hi * loMiss) / (hiMiss - loMiss);
+            const f64 miss = missAt(u);
+            if (std::abs(miss) <= 1e-14 || hi - lo <= 1e-15 * hi)
+                break;
+            if (miss > 0.0) {
+                lo = u;
+                loMiss = miss;
+                if (kept == -1)
+                    hiMiss *= 0.5;
+                kept = -1;
+            } else {
+                hi = u;
+                hiMiss = miss;
+                if (kept == 1)
+                    loMiss *= 0.5;
+                kept = 1;
+            }
+        }
+    } else if (loMiss <= 0.0) {
+        u = lo;
+    }
+    const f64 b = levelFor(u);
+    for (std::size_t i = 0; i < lengths.size(); ++i) {
+        const f64 tilt = u * mids[i] + b;
+        out.push_back(out.back() + (level + up * tilt) * (lengths[i] / std::sqrt(1.0 + tilt * tilt)));
+    }
+    // What the slopes leave: float noise, or a far end nearer than this
+    // family of shapes folds (a bone longer than the gap, its ends straight
+    // up from one another). Passes that pin both ends take it up.
+    for (u32 pass = 0; pass < 64 && Len(out.back() - to) > total * 1e-12; ++pass) {
+        out.back() = to;
+        for (std::size_t i = lengths.size(); i-- > 1;) {
+            const D3 back = out[i] - out[i + 1];
+            out[i] = out[i + 1] + (Len(back) > 0.0 ? Unit(back) : level * -1.0) * lengths[i];
+        }
+        out.front() = from;
+        for (std::size_t i = 0; i < lengths.size(); ++i) {
+            const D3 on = out[i + 1] - out[i];
+            out[i + 1] = out[i] + (Len(on) > 0.0 ? Unit(on) : level) * lengths[i];
+        }
+    }
+    return out;
+}
+
+/// The place nearest @p want for a point @p a and @p b between
+/// `[aLeast, aMost]` from @p a and `[bLeast, bMost]` from @p b: @p want where
+/// it is so; else on one bound, straight out from its centre; else on the
+/// circle two bounds meet in, toward @p want, or toward @p side when @p want
+/// lies on the line through both centres.
+D3 NearestBetween(const D3& a, f64 aLeast, f64 aMost, const D3& b, f64 bLeast, f64 bMost, const D3& want,
+                  const D3& side, f64 slack) {
+    const auto fits = [&](const D3& p) {
+        const f64 fromA = Len(p - a);
+        const f64 fromB = Len(p - b);
+        return fromA >= aLeast - slack && fromA <= aMost + slack && fromB >= bLeast - slack && fromB <= bMost + slack;
+    };
+    if (fits(want))
+        return want;
+    std::vector<D3> tried;
+    const auto out = [&](const D3& centre, f64 radius) {
+        const D3 way = want - centre;
+        tried.push_back(centre + (Len(way) > 0.0 ? Unit(way) : Unit(side)) * radius);
+    };
+    for (const f64 radius : {aLeast, aMost})
+        out(a, radius);
+    for (const f64 radius : {bLeast, bMost})
+        out(b, radius);
+    const f64 apart = Len(b - a);
+    if (apart > slack) {
+        const D3 axis = (b - a) * (1.0 / apart);
+        for (const f64 ra : {aLeast, aMost})
+            for (const f64 rb : {bLeast, bMost}) {
+                const f64 along = (apart * apart + ra * ra - rb * rb) / (2.0 * apart);
+                const f64 square = ra * ra - along * along;
+                if (square < -slack * slack)
+                    continue;
+                const D3 centre = a + axis * along;
+                D3 toward = want - centre;
+                toward = toward - axis * Dot(toward, axis);
+                tried.push_back(centre + SquareTo(axis, Len(toward) > slack ? toward : side) *
+                                             std::sqrt(std::max(square, 0.0)));
+            }
+    }
+    D3 best = want;
+    f64 nearest = -1.0;
+    for (const D3& p : tried)
+        if (fits(p) && (nearest < 0.0 || Len(p - want) < nearest)) {
+            best = p;
+            nearest = Len(p - want);
+        }
+    return best;
+}
+
+} // namespace
+
+ChainSolve SolveRope(std::span<const Vector3f> press, const RopeSetup& setup, const Quaternion& endWorld,
+                     const IkGoal& goal) {
+    ChainSolve solve;
+    const std::size_t count = press.size();
+    const std::size_t held = setup.held;
+    if (count < 3 || held < 1 || held + 1 >= count)
+        return solve;
+    std::vector<D3> was(count);
+    for (std::size_t i = 0; i < count; ++i)
+        was[i] = ToD(press[i]);
+    std::vector<f64> lengths(count - 1);
+    f64 total = 0.0;
+    for (std::size_t i = 0; i + 1 < count; ++i) {
+        lengths[i] = Len(was[i + 1] - was[i]);
+        total += lengths[i];
+    }
+    if (total < kTiny)
+        return solve;
+    const std::span<const f64> above(lengths.data(), held);
+    const std::span<const f64> below(lengths.data() + held, count - 1 - held);
+    f64 aboveMost = 0.0;
+    for (const f64 length : above)
+        aboveMost += length;
+    const f64 belowMost = total - aboveMost;
+    const f64 aboveLeast = FoldedReach(above);
+    const f64 belowLeast = FoldedReach(below);
+    D3 up = Unit(ToD(setup.up));
+    if (Len(up) < 0.5)
+        up = D3{0, 0, 1};
+    const D3 top = was[0];
+    const D3 asked = ToD(goal.position);
+    const D3 control = ToD(setup.control);
+    // Where nothing else says, a rope hangs: the side the press bends to
+    // across the line from its top to its tip, else down.
+    const D3 line = Unit(was[count - 1] - top);
+    D3 side = was[held] - top;
+    side = side - line * Dot(side, line);
+    if (Len(side) <= total * 1e-9)
+        side = up * -1.0;
+
+    // The tip on its goal where the whole rope reaches it, else as near.
+    D3 end = asked;
+    const D3 toEnd = asked - top;
+    const f64 least = std::max({0.0, aboveLeast - belowMost, belowLeast - aboveMost});
+    const D3 way = Len(toEnd) > total * 1e-12 ? Unit(toEnd) : (Len(line) > 0.0 ? line : up * -1.0);
+    if (Len(toEnd) > total)
+        end = top + way * total;
+    else if (Len(toEnd) < least)
+        end = top + way * least;
+    const f64 slack = total * 1e-9;
+    const D3 middle =
+        NearestBetween(top, aboveLeast, aboveMost, end, belowLeast, belowMost, control, side, slack);
+
+    // The lower half from where the upper's eased slack leaves the held point.
+    std::vector<D3> points = HangBetween(top, middle, above, up, side);
+    const std::vector<D3> lower = HangBetween(points.back(), end, below, up, side);
+    points.insert(points.end(), lower.begin() + 1, lower.end());
+    if (points.size() != count)
+        return solve;
+
+    Qd carried{};
+    for (std::size_t i = 0; i + 1 < count; ++i) {
+        const D3 had = Turn(carried, was[i + 1] - was[i]);
+        const D3 wants = points[i + 1] - points[i];
+        const f64 steers = total * kSteerShare;
+        const Qd turn = Len(had) > steers && Len(wants) > steers ? BetweenD(had, wants) : Qd{};
+        solve.deltas.push_back(ToF(turn));
+        carried = turn * carried;
+    }
+    for (const D3& point : points)
+        solve.points.push_back(ToF(point));
+    if (goal.holdOrientation)
+        solve.endDelta = ToF(ToD(goal.orientation) * Conj(carried * ToD(endWorld)));
+    solve.reached = Len(points[count - 1] - asked) <= total * kChainTolerance &&
+                    Len(points[held] - control) <= total * kChainTolerance;
+    solve.ok = true;
+    return solve;
+}
+
 // ---- A line of sight turned to a target (§6.2) -----------------------------------
 
 ChainSolve SolveAim(std::span<const Vector3f> press, const AimSetup& setup, const Vector3f& target) {

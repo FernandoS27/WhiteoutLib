@@ -1684,7 +1684,7 @@ struct Held {
         made.driven = joints;
         made.targets = {goal};
         made.targets.insert(made.targets.end(), inner.begin(), inner.end());
-        if (kind == StageKind::ChainIk)
+        if (kind == StageKind::ChainIk || kind == StageKind::RopeIk)
             made.holds = SpreadHolds(model.nodes, joints, static_cast<u32>(inner.size()));
         model.poseStages.push_back(made);
     }
@@ -2455,6 +2455,346 @@ TEST_CASE("wem the export's bake writes a Spline's chain", "[wem][anim][stages][
     held.hold(held.goal, Channel::Translation, *stood.goal);
     held.hold(held.inner[0], Channel::Translation, stood.inner[0] + Vector3f{0, 0, 6});
     held.hold(held.inner[1], Channel::Translation, stood.inner[1]);
+    held.stage().restWeight = 1.0f;
+    const std::vector<Matrix44f> staged = held.frames(true);
+    Diagnostics report;
+    BakeStages(held.document, ProfileId::Wc3Reforged, nullptr, report);
+    REQUIRE(held.document.models[0].poseStages.empty());
+    const std::vector<Matrix44f> baked = held.frames(false);
+    for (const u32 joint : held.joints)
+        CHECK(Distance(OriginOf(baked[joint]), OriginOf(staged[joint])) < 0.02f);
+}
+
+// ---- A chain that hangs as a rope (EDIT_MODE_IK_SOLVERS_DESIGN.md §16) -------------
+
+namespace {
+
+ChainSolve HangRope(std::span<const Vector3f> press, u32 held, const Vector3f& control, const Vector3f& goal,
+                    const Vector3f& up = Vector3f{0, 0, 1}) {
+    RopeSetup setup;
+    setup.held = held;
+    setup.control = control;
+    setup.up = up;
+    IkGoal at;
+    at.position = goal;
+    at.holdOrientation = false;
+    return SolveRope(press, setup, Quaternion{0, 0, 0, 1}, at);
+}
+
+/// A straight chain along x from the origin, its bones @p lengths long.
+std::vector<Vector3f> StraightPress(std::span<const f32> lengths) {
+    std::vector<Vector3f> out{Vector3f{0, 0, 0}};
+    for (const f32 length : lengths)
+        out.push_back(out.back() + Vector3f{length, 0, 0});
+    return out;
+}
+
+/// Bones of three lengths, so the weight each joint carries differs: 30 long,
+/// 15 above its seventh joint and 15 below.
+constexpr f32 kRopeBones[] = {2.0f, 3.0f, 2.5f, 2.0f, 3.0f, 2.5f, 2.0f, 3.0f, 2.5f, 2.0f, 3.0f, 2.5f};
+constexpr u32 kRopeHeld = 6;
+
+/// Every bone of @p solve as long as @p press has it, and the turns carry each
+/// pressed bone onto its solved one.
+void CheckBones(const ChainSolve& solve, std::span<const Vector3f> press) {
+    REQUIRE(solve.points.size() == press.size());
+    REQUIRE(solve.deltas.size() == press.size() - 1);
+    CHECK(Distance(solve.points.front(), press.front()) < 1e-6f);
+    Quaternion carried{0, 0, 0, 1};
+    for (std::size_t i = 0; i + 1 < press.size(); ++i) {
+        const f32 bone = Distance(press[i], press[i + 1]);
+        CHECK(std::fabs(Distance(solve.points[i], solve.points[i + 1]) - bone) < 1e-4f * bone);
+        carried = (solve.deltas[i] * carried).normalized();
+        CHECK(Distance(Rotate(carried, press[i + 1] - press[i]), solve.points[i + 1] - solve.points[i]) < 1e-3f);
+    }
+}
+
+/// How far the points of @p points from @p from to @p to stand off the
+/// segment between those two.
+f32 OffStraight(std::span<const Vector3f> points, std::size_t from, std::size_t to) {
+    const Vector3f line[] = {points[from], points[to]};
+    f32 worst = 0.0f;
+    for (std::size_t i = from; i <= to; ++i)
+        worst = std::max(worst, OffLine(points[i], line));
+    return worst;
+}
+
+/// Each link's slope against the level of a run @p run hung away from unit
+/// @p up, the level the way its far end stands across.
+std::vector<f32> Slopes(std::span<const Vector3f> run, const Vector3f& up) {
+    const Vector3f chord = run.back() - run.front();
+    const Vector3f level = (chord - up * chord.dot(up)).normalized();
+    std::vector<f32> out;
+    for (std::size_t i = 0; i + 1 < run.size(); ++i) {
+        const Vector3f link = run[i + 1] - run[i];
+        out.push_back(link.dot(up) / link.dot(level));
+    }
+    return out;
+}
+
+} // namespace
+
+TEST_CASE("wem SolveRope lies straight from each end to its held joint where the rope is taut",
+          "[wem][rigging][ik][rope]") {
+    // Eight bones of 5, each half 20 long. The ends 30 apart and the middle
+    // drawn to where both halves just reach it: a drawn string.
+    const std::vector<Vector3f> press = SnakePoints(9, 5.0f, 0.0f, true);
+    const Vector3f goal{30, 0, 0};
+    const Vector3f drawn{15, std::sqrt(20.0f * 20.0f - 15.0f * 15.0f), 0};
+    const ChainSolve solve = HangRope(press, 4, drawn, goal);
+    REQUIRE(solve.ok);
+    CHECK(solve.reached);
+    CheckBones(solve, press);
+    CHECK(Distance(solve.points[4], drawn) < 1e-3f);
+    CHECK(Distance(solve.points[8], goal) < 1e-3f);
+    CHECK(OffStraight(solve.points, 0, 4) < 1e-3f);
+    CHECK(OffStraight(solve.points, 4, 8) < 1e-3f);
+    for (std::size_t i = 1; i < 4; ++i)
+        CHECK(Distance(solve.points[i], drawn * (static_cast<f32>(i) / 4.0f)) < 1e-3f);
+
+    // Its controls where the press stands them: nothing moves.
+    const ChainSolve still = HangRope(press, 4, press[4], press[8]);
+    REQUIRE(still.ok);
+    CHECK(still.reached);
+    for (std::size_t i = 0; i < press.size(); ++i)
+        CHECK(Distance(still.points[i], press[i]) < 1e-4f);
+    for (const Quaternion& delta : still.deltas)
+        CHECK(Apart(delta, Quaternion{0, 0, 0, 1}) < 1e-2f);
+}
+
+TEST_CASE("wem SolveRope pulled past what it reaches stops its held joint there, and never stretches",
+          "[wem][rigging][ik][rope]") {
+    const std::vector<Vector3f> press = SnakePoints(9, 5.0f, 0.0f, true);
+    const Vector3f goal{30, 0, 0};
+    const f32 rise = std::sqrt(20.0f * 20.0f - 15.0f * 15.0f);
+    // The held joint stops on the circle where both halves are taut, toward
+    // its control; both lie straight.
+    for (const Vector3f& pulled : {Vector3f{15, 60, 0}, Vector3f{15, 30, 30}, Vector3f{40, 50, 0}}) {
+        INFO("pulled to " << pulled.x << ", " << pulled.y << ", " << pulled.z);
+        const ChainSolve solve = HangRope(press, 4, pulled, goal);
+        REQUIRE(solve.ok);
+        CHECK_FALSE(solve.reached);
+        CheckBones(solve, press);
+        CHECK(Distance(solve.points[8], goal) < 1e-3f);
+        const Vector3f across = Vector3f{0, pulled.y, pulled.z}.normalized() * rise;
+        CHECK(Distance(solve.points[4], Vector3f{15, across.y, across.z}) < 1e-3f);
+        CHECK(OffStraight(solve.points, 0, 4) < 1e-3f);
+        CHECK(OffStraight(solve.points, 4, 8) < 1e-3f);
+    }
+    // A goal past the whole rope: straight toward it, the tip short.
+    const ChainSolve far = HangRope(press, 4, Vector3f{20, 5, 0}, Vector3f{80, 0, 0});
+    REQUIRE(far.ok);
+    CHECK_FALSE(far.reached);
+    CheckBones(far, press);
+    CHECK(Distance(far.points[8], Vector3f{40, 0, 0}) < 1e-3f);
+    CHECK(Distance(far.points[4], Vector3f{20, 0, 0}) < 1e-3f);
+}
+
+TEST_CASE("wem SolveRope hangs a slack rope as a chain of its bones hangs, away from its up",
+          "[wem][rigging][ik][rope]") {
+    const std::vector<Vector3f> press = StraightPress(kRopeBones);
+    for (const Vector3f& up : {Vector3f{0, 0, 1}, Vector3f{0, 1, 0}, Vector3f{0.6f, 0, 0.8f}}) {
+        INFO("up " << up.x << ", " << up.y << ", " << up.z);
+        // The ends 20 apart, the middle let down, well inside both halves' reach.
+        const Vector3f goal{20, 0, 4};
+        const Vector3f control = Vector3f{10, 0, 1} - up * 3.0f;
+        const ChainSolve solve = HangRope(press, kRopeHeld, control, goal, up);
+        REQUIRE(solve.ok);
+        CHECK(solve.reached);
+        CheckBones(solve, press);
+        CHECK(Distance(solve.points[kRopeHeld], control) < 1e-3f);
+        CHECK(Distance(solve.points.back(), goal) < 1e-3f);
+        for (const auto& [from, to] :
+             {std::pair<std::size_t, std::size_t>{0, kRopeHeld}, std::pair<std::size_t, std::size_t>{kRopeHeld, 12}}) {
+            const std::span<const Vector3f> run(solve.points.data() + from, to - from + 1);
+            const Vector3f chord = run.back() - run.front();
+            const Vector3f normal = whiteout::cross(chord, up).normalized();
+            const Vector3f lower = whiteout::cross(normal, chord).normalized() * -1.0f;
+            for (std::size_t i = 1; i + 1 < run.size(); ++i) {
+                // In the upright plane through its ends, and under the line
+                // between them.
+                CHECK(std::fabs((run[i] - run.front()).dot(normal)) < 1e-3f);
+                CHECK((run[i] - run.front()).dot(lower) > 0.05f);
+            }
+            // The pull along each link has the same level part all along, so
+            // its slope rises at each joint by the weight hung there: half of
+            // each link it joins.
+            const std::vector<f32> slopes = Slopes(run, up);
+            f32 first = 0.0f;
+            for (std::size_t i = 0; i + 1 < slopes.size(); ++i) {
+                const f32 weight = 0.5f * (kRopeBones[from + i] + kRopeBones[from + i + 1]);
+                const f32 rate = (slopes[i + 1] - slopes[i]) / weight;
+                if (i == 0)
+                    first = rate;
+                CHECK(rate > 0.0f);
+                CHECK(std::fabs(rate - first) < 1e-3f * first);
+            }
+        }
+    }
+}
+
+TEST_CASE("wem SolveRope hangs a rope whose ends stand one above the other", "[wem][rigging][ik][rope]") {
+    const std::vector<Vector3f> press = SnakePoints(9, 5.0f, 0.0f, true);
+    // The control below what the upper half reaches, and the goal above it:
+    // the upper half hangs straight down, and the lower folds down from the
+    // held joint and back up to the goal.
+    const ChainSolve solve = HangRope(press, 4, Vector3f{0, 0, -25}, Vector3f{0, 0, -10});
+    REQUIRE(solve.ok);
+    CHECK_FALSE(solve.reached);
+    CheckBones(solve, press);
+    CHECK(Distance(solve.points[4], Vector3f{0, 0, -20}) < 1e-3f);
+    CHECK(Distance(solve.points[8], Vector3f{0, 0, -10}) < 1e-3f);
+    f32 lowest = 0.0f;
+    for (const Vector3f& point : solve.points) {
+        CHECK(std::isfinite(point.x + point.y + point.z));
+        CHECK(std::hypot(point.x, point.y) < 0.05f);
+        lowest = std::min(lowest, point.z);
+    }
+    CHECK(std::fabs(lowest + 25.0f) < 0.05f);
+}
+
+TEST_CASE("wem SolveRope gives back a pose it hung, with its controls on that pose's joints",
+          "[wem][rigging][ik][rope]") {
+    // What turning a Rope on reads (§16): the goal on the End and the control
+    // on its joint. Where an animation is a rope's, that is the animation.
+    const std::vector<Vector3f> press = StraightPress(kRopeBones);
+    struct Case {
+        const char* what;
+        Vector3f control;
+        Vector3f goal;
+        Vector3f up;
+    };
+    const Case cases[] = {
+        {"slack both sides", {10, 0, -6}, {20, 0, 0}, {0, 0, 1}},
+        {"taut both sides", {15, 0, 0}, {30, 0, 0}, {0, 0, 1}},
+        {"slack above, taut below", {8, 4, -3}, {25, 6, -10}, {0, 0, 1}},
+        {"hanging sideways", {10, -5, 2}, {18, 3, 1}, {0, 1, 0}},
+        {"pulled past its reach", {40, 40, 40}, {20, 0, 0}, {0, 0, 1}},
+    };
+    for (const Case& c : cases) {
+        INFO(c.what);
+        const ChainSolve hung = HangRope(press, kRopeHeld, c.control, c.goal, c.up);
+        REQUIRE(hung.ok);
+        const ChainSolve again = HangRope(hung.points, kRopeHeld, hung.points[kRopeHeld], hung.points.back(), c.up);
+        REQUIRE(again.ok);
+        CHECK(again.reached);
+        CheckBones(again, hung.points);
+        for (std::size_t i = 0; i < press.size(); ++i)
+            CHECK(Distance(again.points[i], hung.points[i]) < 1e-3f);
+    }
+}
+
+TEST_CASE("wem SolveRope moves a little for a control that moves a little", "[wem][rigging][ik][rope]") {
+    // The middle swept from hanging slack, up through the line between the
+    // ends, past where both halves are taut, and round over the top. A rope
+    // sags by the square root of its slack, so near taut a joint moves more
+    // than its control: never more than that root allows.
+    const std::vector<Vector3f> press = StraightPress(kRopeBones);
+    const Vector3f goal{20, 0, 0};
+    const f32 step = 0.03f;
+    Vector3f control{10, 0, -8};
+    ChainSolve last = HangRope(press, kRopeHeld, control, goal);
+    REQUIRE(last.ok);
+    f32 slackWorst = 0.0f;
+    f32 worst = 0.0f;
+    for (u32 s = 0; s < 1400; ++s) {
+        control = control + (s < 800 ? Vector3f{0, step * 0.2f, step} : Vector3f{0, step, 0});
+        const ChainSolve next = HangRope(press, kRopeHeld, control, goal);
+        REQUIRE(next.ok);
+        f32 moved = 0.0f;
+        for (std::size_t i = 0; i < press.size(); ++i)
+            moved = std::max(moved, Distance(next.points[i], last.points[i]));
+        worst = std::max(worst, moved);
+        // Both halves a tenth slack or more.
+        if (Distance(control, press.front()) < 13.5f && Distance(control, goal) < 13.5f)
+            slackWorst = std::max(slackWorst, moved / step);
+        last = next;
+    }
+    INFO("slack, a joint moved " << slackWorst << " times its control's step; anywhere, " << worst);
+    CHECK(slackWorst < 6.0f);
+    CHECK(worst < 3.0f * std::sqrt(15.0f * step));
+}
+
+TEST_CASE("wem the IK family's table takes a Rope, whose one control holds the joint at its middle",
+          "[wem][anim][stages][ik][rope]") {
+    CHECK(IsIkStage(StageKind::RopeIk));
+    CHECK(std::strcmp(ToString(StageKind::RopeIk), "ropeIk") == 0);
+    const IkTraits* rope = IkTraitsOf(StageKind::RopeIk);
+    REQUIRE(rope != nullptr);
+    CHECK(rope->reaches);
+    CHECK(rope->holdsJoints);
+    CHECK(rope->endTurn);
+    CHECK_FALSE(rope->keepsPose);
+    CHECK_FALSE(rope->pole);
+    CHECK(rope->minJoints == 3u);
+    CHECK(rope->minInner == 1u);
+    CHECK(rope->maxInner == 1u);
+    for (const u32 joints : {3u, 9u, 32u})
+        CHECK(IkControlCountFor(StageKind::RopeIk, joints) == 2u);
+
+    Held held(9, 2, 0.0f, StageKind::RopeIk);
+    const NodeTree& tree = held.document.models[0].nodes;
+    CHECK(IkReady(tree, held.stage()));
+    CHECK(IkHeldJoints(tree, held.stage()) == std::vector<u32>{4});
+    CHECK(IkControlNodes(tree, held.stage()) == std::vector<u32>{held.goal, held.inner[0]});
+    // Its goal alone, or a control too many, is no Rope.
+    held.stage().targets = {held.goal};
+    CHECK_FALSE(IkReady(tree, held.stage()));
+    held.stage().targets = {held.goal, held.inner[0], held.goal};
+    CHECK_FALSE(IkReady(tree, held.stage()));
+}
+
+TEST_CASE("wem a Rope stage off stands its controls on its End and held joint, and on hangs its chain from them",
+          "[wem][anim][stages][ik][rope]") {
+    Held held(9, 2, 0.0f, StageKind::RopeIk);
+    const std::vector<u32>& j = held.joints;
+    held.hold(j[0], Channel::Rotation, AboutZ(20.0f));
+    held.stage().restWeight = 0.0f;
+    const std::vector<Matrix44f> own = held.frames(false);
+    const std::vector<Matrix44f> off = held.frames(true);
+    for (const u32 joint : j)
+        CHECK(Distance(OriginOf(off[joint]), OriginOf(own[joint])) < 1e-5f);
+    CHECK(Distance(OriginOf(off[held.goal]), OriginOf(own[j[8]])) < 1e-4f);
+    CHECK(Distance(OriginOf(off[held.inner[0]]), OriginOf(own[j[4]])) < 1e-4f);
+
+    // On, its ends drawn in and its middle let down: each half sags below
+    // the line between its ends.
+    held.stage().restWeight = 1.0f;
+    const Vector3f top = OriginOf(own[j[0]]);
+    held.hold(held.goal, Channel::Translation, top + Vector3f{30, 0, 0});
+    held.hold(held.inner[0], Channel::Translation, top + Vector3f{15, 0, -6});
+    const std::vector<Matrix44f> on = held.frames(true);
+    CHECK(Distance(OriginOf(on[j[0]]), top) < 1e-5f);
+    CHECK(Distance(OriginOf(on[j[8]]), top + Vector3f{30, 0, 0}) < 1e-3f);
+    CHECK(Distance(OriginOf(on[j[4]]), top + Vector3f{15, 0, -6}) < 1e-3f);
+    for (std::size_t i = 0; i + 1 < j.size(); ++i)
+        CHECK(std::fabs(Distance(OriginOf(on[j[i]]), OriginOf(on[j[i + 1]])) - 5.0f) < 1e-3f);
+    CHECK(OriginOf(on[j[2]]).z < top.z - 3.5f);
+    CHECK(OriginOf(on[j[6]]).z < top.z - 3.5f);
+
+    // Its control pulled up past both halves' reach: the held joint stops
+    // where they are taut, under it.
+    held.hold(held.inner[0], Channel::Translation, top + Vector3f{15, 0, 40});
+    const std::vector<Matrix44f> drawn = held.frames(true);
+    const f32 rise = std::sqrt(20.0f * 20.0f - 15.0f * 15.0f);
+    CHECK(Distance(OriginOf(drawn[j[4]]), top + Vector3f{15, 0, rise}) < 1e-3f);
+}
+
+TEST_CASE("wem a Rope stage is read back a Rope, and the export's bake writes its chain",
+          "[wem][anim][stages][ik][rope]") {
+    Held held(9, 2, 0.0f, StageKind::RopeIk);
+    held.stage().up = Vector3f{0, 1, 0};
+    const std::vector<u8> bytes = Writer().write(held.document);
+    const std::optional<Document> read = Parser().parse(std::span<const u8>(bytes.data(), bytes.size()));
+    REQUIRE(read.has_value());
+    REQUIRE(read->models[0].poseStages.size() == 1u);
+    CHECK(read->models[0].poseStages[0].kind == StageKind::RopeIk);
+    CHECK(read->models[0].poseStages[0].holds == held.stage().holds);
+    CHECK(Distance(read->models[0].poseStages[0].up, Vector3f{0, 1, 0}) < 1e-6f);
+
+    const Vector3f top = OriginOf(held.frames(false)[held.joints[0]]);
+    held.hold(held.goal, Channel::Translation, top + Vector3f{28, 0, 0});
+    held.hold(held.inner[0], Channel::Translation, top + Vector3f{14, -5, 2});
     held.stage().restWeight = 1.0f;
     const std::vector<Matrix44f> staged = held.frames(true);
     Diagnostics report;

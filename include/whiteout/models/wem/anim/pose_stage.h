@@ -47,6 +47,7 @@ enum class StageKind : u8 {
     NChainIk,    ///< Before PSTG v7, a chain held by several controls: read as a `ChainIk`, which it now is.
     AimIk,       ///< A chain turning its End's line of sight to a target (`SolveAim`).
     SplineIk,    ///< A chain laid along the curve through its controls (`SolveSpline`).
+    RopeIk,      ///< A chain hung as a rope from its top, through its middle control, to its goal (`SolveRope`).
     Count
 };
 
@@ -63,7 +64,7 @@ constexpr bool IsConstraint(StageKind kind) {
 /// what each takes).
 constexpr bool IsIkStage(StageKind kind) {
     return kind == StageKind::LimbIk || kind == StageKind::ChainIk || kind == StageKind::NChainIk ||
-           kind == StageKind::AimIk || kind == StageKind::SplineIk;
+           kind == StageKind::AimIk || kind == StageKind::SplineIk || kind == StageKind::RopeIk;
 }
 
 /// Whether @p kind is a physics stage: stepped in fixed 1/60 s steps with state
@@ -191,8 +192,8 @@ struct PoseStage {
     /// The nodes it writes, root first: one for a constraint, upper-lower-end
     /// for a limb, a chain root to tip, the bones a spring carries.
     std::vector<u32> driven;
-    /// IK: the goal, then a Limb's pole, or a Chain's or a Spline's other
-    /// controls from the top of the chain down.
+    /// IK: the goal, then a Limb's pole, or a Chain's, a Spline's or a Rope's
+    /// other controls from the top of the chain down.
     std::vector<u32> targets;
     /// A constraint's sources: a Position, Orientation or Look At blends them
     /// by weight; a Link by share, which it clamps to sum to at most 1.
@@ -203,7 +204,8 @@ struct PoseStage {
     bool keepOffset = false;
     /// Look At: the driven node's own axis that points at the sources, and the
     /// one kept toward `upNode` (world up when it is none). Aim: the End's own
-    /// axis that is its line of sight.
+    /// axis that is its line of sight. Rope: `up` is the way a slack rope
+    /// hangs away from.
     Vector3f axis{1, 0, 0};
     Vector3f up{0, 0, 1};
     u32 upNode = kInvalidNode;
@@ -239,8 +241,8 @@ struct PoseStage {
     /// every other joint free. Chain: the same, every joint free where empty.
     /// Aim: 1 less each joint's share of the turn left (`SolveAim`).
     std::vector<f32> jointStiffness;
-    /// Chain: for each control after the goal, the joint it holds, as an
-    /// index into `driven`, rising. PSTG v6.
+    /// Chain, Rope: for each control after the goal, the joint it holds, as
+    /// an index into `driven`, rising. PSTG v6.
     std::vector<u32> holds;
     /// Aim: how far the End's line of sight may turn from the animation's,
     /// degrees. PSTG v6.

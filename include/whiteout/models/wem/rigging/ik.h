@@ -6,7 +6,7 @@
 /**
  * @file ik.h
  * @brief The IK solves (EDIT_MODE_AUTO_IK_DESIGN.md §5): a limb of two joints,
- *        a leg of three, and a chain of any length.
+ *        a leg of three, a chain of any length, and the kinds past them.
  *
  * Positions in, world-space turns out. No WEM, no pose, no session — a limb is
  * its pivots and a goal, and the caller writes the turns as ordinary rotation
@@ -285,6 +285,32 @@ ChainSolve SolveSpline(std::span<const Vector3f> press, std::span<const Vector3f
  * every pose: the fit is the nearest it comes, exact for a straight chain.
  */
 std::vector<Vector3f> FitSplineControls(std::span<const Vector3f> press, u32 inner);
+
+/// How a rope hangs (EDIT_MODE_IK_SOLVERS_DESIGN.md §16): the point of the
+/// press its middle control holds, neither the top nor the tip, where that
+/// control stands, and the way up, which a slack rope hangs away from.
+struct RopeSetup {
+    u32 held = 0;
+    Vector3f control{0, 0, 0};
+    Vector3f up{0, 0, 1};
+};
+
+/**
+ * @brief A chain that hangs as a rope from its top, through the point its
+ *        middle control holds, to the goal (§16).
+ *
+ * The top stays where the press has it. The tip goes to the goal and the held
+ * point to its control, or, where the rope is too short for either, as near
+ * as it reaches: a rope never stretches. Each half between them lies straight
+ * where it is taut; slack, it takes the shape a chain of its bones hangs in
+ * under its own weight, each bone weighing as much as it is long, which a
+ * rope of many bones makes a catenary. Each joint then takes one shortest-arc
+ * turn, as @ref SolveChain's does. Lengths never change. `reached` says the
+ * tip and the held point stand on what they were asked for. Not ok with fewer
+ * than three points, no length, or a held point at either end.
+ */
+ChainSolve SolveRope(std::span<const Vector3f> press, const RopeSetup& setup, const Quaternion& endWorld,
+                     const IkGoal& goal);
 
 /// How a chain turns its End's line of sight to a target (§6.2).
 struct AimSetup {

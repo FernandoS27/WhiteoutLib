@@ -74,6 +74,11 @@ constexpr u32 SplineControlsFor(u32 joints) {
     return wanted < 8u ? wanted : 8u;
 }
 
+/// The joints a Rope's chain may have. Its one control beside the goal holds
+/// a joint, the one nearest the middle of its length where none is set
+/// (EDIT_MODE_IK_SOLVERS_DESIGN.md §16).
+inline constexpr u8 kRopeJointsMax = 32;
+
 /// How far up from its End a chain may reach: Auto IK's own `kChainLengthMax`.
 inline constexpr u8 kIkChainJointsMax = 9;
 
