@@ -21,6 +21,7 @@ void NodeTree::clear() {
     poseSchema.clear();
     authoritativePose = 0;
     rig = RigConvention::PivotRelative;
+    groups.clear();
     invalidateHierarchy();
 }
 

@@ -79,6 +79,22 @@ struct PoseSchema {
 };
 
 /**
+ * @brief A named set of nodes an editor shows, hides and freezes together, as
+ *        3ds Max groups objects (EDIT_MODE_NODE_GROUPS_DESIGN.md).
+ *
+ * Its members name it by `Node::group`, so a node is in one group at most and
+ * removing a node takes its membership with it. No file carries any of it.
+ */
+struct NodeGroup {
+    std::string name;
+
+    template <class V>
+    void reflect(V& v) {
+        v.field("name", name);
+    }
+};
+
+/**
  * @brief A half-open index range over a flat array, cheap to return and to
  *        iterate. The values are node indices, not nodes.
  */
@@ -130,6 +146,9 @@ public:
      */
     RigConvention rig = RigConvention::PivotRelative;
 
+    /// The editor's node groups (`NodeGroup`), which `Node::group` indexes.
+    std::vector<NodeGroup> groups;
+
     // --- structure -------------------------------------------------------------
 
     u32 size() const {
@@ -164,6 +183,8 @@ public:
         // the schema says which one it was — `inferredRig` reads it back. The
         // repair is a no-op on a v2 chunk, whose stored value already agrees.
         v.since(2).field("rig", rig);
+        // v11: the node groups; none before.
+        v.since(11).field("groups", groups);
         if constexpr (V::kReading) {
             if (rig == RigConvention::PivotRelative) {
                 rig = inferredRig();

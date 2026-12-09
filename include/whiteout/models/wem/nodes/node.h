@@ -787,6 +787,11 @@ struct Node {
     /// record as read, its length, width and height animatable. `NODE` v22.
     std::optional<native::M3ShadowBox> sc2ShadowBox;
 
+    /// The `NodeTree::groups` entry the node is in, or `kInvalidIndex`
+    /// (EDIT_MODE_NODE_GROUPS_DESIGN.md). `NODE` v28; none on an older chunk.
+    /// No file carries it.
+    u32 group = kInvalidIndex;
+
     /**
      * @brief Transient removal marker (§10.6).
      *
@@ -922,6 +927,8 @@ struct Node {
         // v22: StarCraft II's billboard, absent on an older chunk.
         v.since(22).inlineList("sc2Billboards", sc2Billboards);
         v.since(22).optional("sc2ShadowBox", sc2ShadowBox);
+        // v28: the node's group, none on an older chunk.
+        v.since(28).field("group", group);
 
         if constexpr (V::kReading) {
             if (auto* bone = std::get_if<BonePayload>(&payload)) {

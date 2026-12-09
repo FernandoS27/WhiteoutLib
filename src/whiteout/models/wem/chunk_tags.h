@@ -191,11 +191,12 @@ struct ChunkTagTraits<Document> {
 /// of those poses is the recovered T (EDIT_MODE_TPOSE_DESIGN.md §7); v6 the
 /// track sets; v7 the pose stages; v8 the physics set (WEM_PHYSICS_DESIGN.md §3);
 /// v9 the set's soft bodies, inline as the set is (EDIT_MODE_SOFTBODY_DESIGN.md §13);
-/// v10 the saved poses (EDIT_MODE_ANIMATION_NEXT_PLAN.md P3).
+/// v10 the saved poses (EDIT_MODE_ANIMATION_NEXT_PLAN.md P3); v11 the node
+/// groups, inline as the tree is (EDIT_MODE_NODE_GROUPS_DESIGN.md).
 template <>
 struct ChunkTagTraits<Model> {
     static constexpr u32 value = kTag("MODL");
-    static constexpr u32 max_version = 10;
+    static constexpr u32 max_version = 11;
     static constexpr bool is_trivial = false;
 };
 
@@ -304,7 +305,8 @@ struct ChunkTagTraits<Matrix44f> {
 /// as a link to the ribbon it indexed (the `Parser` turns it back), and its
 /// splat's projector as a node link, which an older chunk kept as the file's
 /// `PROJ` index (the `Parser` turns it into the node); v27 a StarCraft II
-/// event object's event and option (`EventPayload::sc2Event`, `sc2Option`). An
+/// event object's event and option (`EventPayload::sc2Event`, `sc2Option`);
+/// v28 the node's group (EDIT_MODE_NODE_GROUPS_DESIGN.md). An
 /// older chunk holds none of them, so it reads unchanged. A NEWER one does
 /// not: records sit back to back, and nothing checks a chunk's version against
 /// this, so a build older than a field misreads every node after the first
@@ -312,7 +314,7 @@ struct ChunkTagTraits<Matrix44f> {
 template <>
 struct ChunkTagTraits<Node> {
     static constexpr u32 value = kTag("NODE");
-    static constexpr u32 max_version = 27;
+    static constexpr u32 max_version = 28;
     static constexpr bool is_trivial = false;
 };
 
@@ -578,6 +580,14 @@ struct ChunkTagTraits<StageSource> {
     static constexpr bool is_trivial = false;
 };
 
+/// One of the editor's node groups (`NodeTree::groups`).
+template <>
+struct ChunkTagTraits<NodeGroup> {
+    static constexpr u32 value = kTag("NGRP");
+    static constexpr u32 max_version = 1;
+    static constexpr bool is_trivial = false;
+};
+
 /// A pose of the editor's pose library (`Model::poses`,
 /// EDIT_MODE_ANIMATION_NEXT_PLAN.md P3).
 template <>
@@ -750,6 +760,7 @@ inline constexpr u32 kKnownChunkTags[] = {
     ChunkTagTraits<Sc2RibbonSplinePoint>::value,
     ChunkTagTraits<NativeBag::Entry>::value,
     ChunkTagTraits<PoseSchema>::value,
+    ChunkTagTraits<NodeGroup>::value,
     ChunkTagTraits<Material>::value,
     ChunkTagTraits<MaterialFeature>::value,
     ChunkTagTraits<FresnelFeature>::value,

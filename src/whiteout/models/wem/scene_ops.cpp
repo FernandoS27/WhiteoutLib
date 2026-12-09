@@ -1596,6 +1596,19 @@ MergeResult MergeModel(Document& into, u32 model, Document donor, u32 from, cons
     for (u32 i = 0; i < count; ++i) {
         result.nodeOf[nodeOrigin[i]] = remap[i];
     }
+    // The donor's node groups come along behind ours, named as its nodes are:
+    // those a node brought is in, and no other.
+    std::vector<u32> groupOf(nodes.groups.size(), kInvalidIndex);
+    const auto carryGroup = [&](u32 donorGroup) {
+        if (donorGroup >= nodes.groups.size()) {
+            return kInvalidIndex;
+        }
+        if (groupOf[donorGroup] == kInvalidIndex) {
+            groupOf[donorGroup] = static_cast<u32>(host.nodes.groups.size());
+            host.nodes.groups.push_back({Behind(group, nodes.groups[donorGroup].name)});
+        }
+        return groupOf[donorGroup];
+    };
     for (const u32 i : order) {
         const u32 origin = nodeOrigin[i];
         Node node = std::move(nodes.nodes[i]);
@@ -1605,6 +1618,7 @@ MergeResult MergeModel(Document& into, u32 model, Document donor, u32 from, cons
         if (hangFrom < result.group && !host.nodes.nodes[hangFrom].removed) {
             node.parent = hangFrom;
         }
+        node.group = carryGroup(node.group);
         if (OptionAt<u8>(options.keepName, origin, 0) == 0) {
             node.name = Behind(group, node.name);
             if (const std::string bone = node.native.text(kNodeM3BoneName); !bone.empty()) {

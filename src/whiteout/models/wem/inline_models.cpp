@@ -428,6 +428,7 @@ void Place(Document& document, u32 into, u32 attachment, u32 from, Adopted& adop
         frame[k] = turned && leaf[k] && FrameMatters(node.kind);
         node.parent = root ? parent : base + node.parent;
         node.name = Behind(prefix, node.name);
+        node.group = kInvalidIndex; // the host's groups are not the inlined model's
         node.pivot = placement.point(node.pivot);
         const auto rest = [&](Transform& t) {
             t.translation = root ? placement.point(t.translation) - parentPivot : placement.vector(t.translation);
@@ -645,6 +646,7 @@ void PlaceExplicit(Document& document, u32 into, u32 attachment, u32 from, Adopt
         Node node = std::move(nodes.nodes[k]);
         node.parent = node.parent >= nodes.size() ? hang : base + node.parent;
         node.name = Behind(prefix, node.name);
+        node.group = kInvalidIndex;
         if (!schema) {
             // Rebuilt from the rest chain under the attachment by `conformPoses`.
             node.poses.clear();
