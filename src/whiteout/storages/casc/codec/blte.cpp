@@ -48,6 +48,16 @@ static constexpr u8 kEncrypted = 'E'; ///< Encrypted (Salsa20).
 static constexpr u8 kRecursive = 'F'; ///< Recursive BLTE container.
 } // namespace BlteFrameMode
 
+/// Most decoded bytes one encoded byte of a frame may claim. Deflate cannot do
+/// better than 1032:1 (zlib technical details, "Maximum Compression Factor":
+/// https://zlib.net/zlib_tech.html); raw frames are below 1:1 and encrypted
+/// frames wrap one of those. Nested BLTE frames are held to it as policy.
+///
+/// This bounds a claim by the input, not by memory: a forged ~4 MiB zlib frame
+/// can still claim ~4 GiB. It cannot be much tighter, since real CDN frames
+/// reach 771:1.
+static constexpr u64 kBlteMaxFrameRatio = 1032;
+
 /// Cipher byte inside an encrypted frame's header.
 namespace BlteEncryption {
 static constexpr u8 kSalsa20 = 'S';
@@ -244,6 +254,27 @@ static FrameDecodeIntoResult decodeFrameInto(std::span<const u8> payload, std::s
 }
 
 // ============================================================================
+// Frame Table Validation
+// ============================================================================
+
+/// Public API: see blte.h.
+bool blteFrameTableIsPlausible(std::span<const BlteFrameLayout::Frame> frames, u64 headerSize,
+                               u64 encodedSize) {
+    if (frames.empty() ||
+        headerSize != kBlteMinHeaderSize + 4 + u64(frames.size()) * kBlteFrameTableEntrySize)
+        return false;
+
+    // At most 2^24 frames of under 2^32 bytes each, so none of this overflows.
+    u64 total = headerSize;
+    for (const auto& f : frames) {
+        if (u64(f.uncompressedSize) > kBlteMaxFrameRatio * u64(f.compressedSize))
+            return false;
+        total += f.compressedSize;
+    }
+    return total == encodedSize;
+}
+
+// ============================================================================
 // BLTE Decode
 // ============================================================================
 
@@ -265,11 +296,8 @@ BlteDecodeResult blteDecode(std::span<const u8> blteData, const KeyRing* keys,
 
     u32 const headerSize = readBE32(blteData.data() + 4);
 
-    struct FrameInfo {
-        u32 compressedSize;
-        u32 uncompressedSize;
-        // MD5 hash (16 bytes) — not checked in decode, just skipped.
-    };
+    // MD5 hash (16 bytes) of each frame — not checked in decode, just skipped.
+    using FrameInfo = BlteFrameLayout::Frame;
 
     std::vector<FrameInfo> frames;
     size_t dataOffset = 0;
@@ -329,6 +357,13 @@ BlteDecodeResult blteDecode(std::span<const u8> blteData, const KeyRing* keys,
             result.error = "frame data extends past end of BLTE blob";
             return result;
         }
+    }
+
+    // Both decode paths below size buffers from the table's uncompressed
+    // sizes, a lone table-described frame included.
+    if (headerSize != 0 && !blteFrameTableIsPlausible(frames, headerSize, blteData.size())) {
+        result.error = "BLTE frame table does not describe the blob";
+        return result;
     }
 
     // Decode frames
@@ -492,6 +527,11 @@ BlteFrameLayout blteParseFrameLayout(std::span<const u8> blob) {
 
     if (off > blob.size()) {
         layout.error = "frame data extends past end of BLTE blob";
+        return layout;
+    }
+
+    if (!blteFrameTableIsPlausible(layout.frames, headerSize, blob.size())) {
+        layout.error = "BLTE frame table does not describe the blob";
         return layout;
     }
 
