@@ -73,7 +73,7 @@ bool Close(const f32* a, const f32* b, const f32* curve, bool rotation, u32 comp
 
 } // namespace
 
-SubTrack LinearisedTrack(const SubTrack& track, geom::AttrType type, f32 from, f32 to) {
+SubTrack LinearisedTrack(const SubTrack& track, geom::AttrType type, f32 from, f32 to, f32 grid) {
     const bool smooth =
         track.interp == Interpolation::Hermite || track.interp == Interpolation::Bezier;
     const bool rotation = type == geom::AttrType::Quat;
@@ -89,9 +89,20 @@ SubTrack LinearisedTrack(const SubTrack& track, geom::AttrType type, f32 from, f
     SubTrack out;
     out.channel = track.channel;
     out.interp = Interpolation::Linear;
+    // A squad does not care about a key's sign and the game's raw lerp does:
+    // each rotation goes on the side of the one written before it.
+    f32 last[4] = {0, 0, 0, 0};
     const auto push = [&](f32 time, const f32* value) {
+        f32 v[4] = {0, 0, 0, 0};
+        std::memcpy(v, value, comps * sizeof(f32));
+        if (rotation && !out.times.empty() && v[0] * last[0] + v[1] * last[1] + v[2] * last[2] + v[3] * last[3] < 0.0f) {
+            for (f32& c : v) {
+                c = -c;
+            }
+        }
+        std::memcpy(last, v, sizeof last);
         out.times.push_back(time);
-        const u8* bytes = reinterpret_cast<const u8*>(value);
+        const u8* bytes = reinterpret_cast<const u8*>(v);
         out.values.insert(out.values.end(), bytes, bytes + comps * sizeof(f32));
     };
 
@@ -114,12 +125,30 @@ SubTrack LinearisedTrack(const SubTrack& track, geom::AttrType type, f32 from, f
         size = std::max(size, 1e-3f);
 
         // Bisect until each piece's line matches the curve at its quarter
-        // points; the pieces' inner ends become keys, in time order.
+        // points; the pieces' inner ends become keys, in time order. With a
+        // grid, the span is cut on it first, later cuts pushed first.
         struct Piece {
             f32 u0, u1;
             u32 depth;
         };
-        std::vector<Piece> stack{{0.0f, 1.0f, 0}};
+        std::vector<f32> cuts{1.0f};
+        if (grid > 0.0f) {
+            for (i64 frame = static_cast<i64>(std::floor((t1 - kMinSpan) / grid)) + 1; frame >= 0; --frame) {
+                const f32 g = static_cast<f32>(static_cast<f64>(frame) * grid);
+                if (g > t1 - kMinSpan + 1e-6f) {
+                    continue;
+                }
+                if (g < t0 + kMinSpan - 1e-6f) {
+                    break;
+                }
+                cuts.push_back((g - t0) / (t1 - t0));
+            }
+        }
+        cuts.push_back(0.0f);
+        std::vector<Piece> stack;
+        for (std::size_t c = 0; c + 1 < cuts.size(); ++c) {
+            stack.push_back({cuts[c + 1], cuts[c], 0});
+        }
         while (!stack.empty()) {
             const Piece piece = stack.back();
             stack.pop_back();

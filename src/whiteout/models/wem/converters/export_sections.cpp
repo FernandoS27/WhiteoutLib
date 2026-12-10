@@ -3,6 +3,8 @@
 
 #include "export_sections.h"
 
+#include "whiteout/models/wem/anim/curves.h"
+
 #include <algorithm>
 #include <cstring>
 
@@ -53,6 +55,12 @@ f32 EvalScalarTrack(const SubTrack& track, f32 time) {
     }
     const f32 span = track.times[k + 1] - track.times[k];
     const f32 u = span > 1e-9f ? (time - track.times[k]) / span : 0.0f;
+    if (perKey == 3) {
+        const f32 a = values[k * 3];
+        const f32 b = values[(k + 1) * 3];
+        return track.interp == Interpolation::Bezier ? BezierInterp(a, values[k * 3 + 2], values[(k + 1) * 3 + 1], b, u)
+                                                      : HermiteInterp(a, values[k * 3 + 2], values[(k + 1) * 3 + 1], b, u);
+    }
     return values[k * perKey] * (1.0f - u) + values[(k + 1) * perKey] * u;
 }
 

@@ -152,6 +152,42 @@ struct Sc2TurretParams {
     }
 };
 
+/// How an IK chain gives under a pull (EDIT_MODE_IK_SOLVERS_DESIGN.md §17, §19).
+enum class IkGive : u8 {
+    Rigid,   ///< Its bones keep their lengths: it reaches as far as it is long.
+    Stretch, ///< Its bones lengthen, all by one share, where a control stands past its reach.
+    Spring,  ///< It moves: its joints swing after where its kind puts them and settle, its bones
+             ///< give, stepped as physics (`StepRope`, `StepShape`).
+    Count
+};
+
+const char* ToString(IkGive give);
+
+/// An IK chain's give, and its physics where it springs. PSTG v8; an older
+/// chunk's chain is rigid.
+struct IkPhysics {
+    IkGive mode = IkGive::Rigid;
+    /// Stretch, Spring: the longest a bone grows, a share of its length.
+    f32 stretchMost = 1.5f;
+    /// Spring: how hard it pulls back to its shape and length, 0 (bouncing
+    /// about once a second) to 1 (barely giving).
+    f32 stiffness = 0.5f;
+    /// Spring: how soon a swing or a bounce dies down, 0 (never) to 1 (at once).
+    f32 damping = 0.2f;
+    /// Spring: its weight, in the game's gravity (`DefaultGravity`), pulling
+    /// it away from the stage's `up`.
+    f32 gravity = 1.0f;
+
+    template <class V>
+    void reflect(V& v) {
+        v.field("mode", mode);
+        v.field("stretchMost", stretchMost);
+        v.field("stiffness", stiffness);
+        v.field("damping", damping);
+        v.field("gravity", gravity);
+    }
+};
+
 /// A stage channel's `TrackTarget::sub`: the stage's id, and above it the
 /// source's, 0 for the stage's own weight.
 constexpr u32 StageSub(u32 stage, u32 source = 0) {
@@ -204,8 +240,8 @@ struct PoseStage {
     bool keepOffset = false;
     /// Look At: the driven node's own axis that points at the sources, and the
     /// one kept toward `upNode` (world up when it is none). Aim: the End's own
-    /// axis that is its line of sight. Rope: `up` is the way a slack rope
-    /// hangs away from.
+    /// axis that is its line of sight. IK: `up` is the way a slack Rope hangs
+    /// away from, and a springing chain's weight pulls against.
     Vector3f axis{1, 0, 0};
     Vector3f up{0, 0, 1};
     u32 upNode = kInvalidNode;
@@ -251,6 +287,8 @@ struct PoseStage {
     /// where the End stands, and not the goal's own keys
     /// (EDIT_MODE_IK_SOLVERS_DESIGN.md §15.2). PSTG v7.
     bool alongCurve = false;
+    /// IK: whether its bones keep their lengths, stretch or spring. PSTG v8.
+    IkPhysics give;
 
     template <class V>
     void reflect(V& v) {
@@ -279,8 +317,22 @@ struct PoseStage {
         v.since(6).field("holds", holds);
         v.since(6).field("aimLimit", aimLimit);
         v.since(7).field("alongCurve", alongCurve);
+        v.since(8).field("give", give);
     }
 };
+
+/// Whether @p stage is stepped as physics: a physics kind, or an IK chain
+/// that springs. Where nothing steps it, such a chain solves as one that
+/// stretches.
+constexpr bool IsSteppedStage(const PoseStage& stage) {
+    return IsPhysicsStage(stage.kind) || (IsIkStage(stage.kind) && stage.give.mode == IkGive::Spring);
+}
+
+/// Whether @p stage's solve may lengthen its bones: an IK chain that
+/// stretches or springs.
+constexpr bool StretchesBones(const PoseStage& stage) {
+    return IsIkStage(stage.kind) && stage.give.mode != IkGive::Rigid;
+}
 
 } // namespace wem
 } // namespace models

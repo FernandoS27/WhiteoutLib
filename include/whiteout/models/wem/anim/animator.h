@@ -127,6 +127,12 @@ public:
     /// then still reads as it was, and a copy shares what was prepared.
     void keepTracksPrepared();
 
+    /// Reads every node rotation as the unit turn it stands for: a comparison
+    /// that sets aside the sag of a raw lerp (SC2_CURVE_LIFT_DESIGN.md §4.1).
+    void normaliseRotations() {
+        normalise_ = true;
+    }
+
     /// `sample` then `compose`.
     void evaluate(const Mix& mix, Pose& out) const;
 
@@ -214,6 +220,7 @@ private:
     mutable std::vector<ClipLayers> clips_;
     struct PreparedTracks;
     std::shared_ptr<PreparedTracks> prepared_;
+    bool normalise_ = false;
 };
 
 } // namespace wem

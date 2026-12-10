@@ -224,12 +224,13 @@ std::optional<T> ConstantOf(const Clip& clip, const PreparedTrack<T>& p, bool qu
         return std::nullopt;
     }
     if constexpr (std::is_same_v<T, Quaternion>) {
-        // Between two keys `Wc3Slerp` and WoW's nlerp normalise, and one key
-        // alone is read raw: only a unit turn reads the same either way.
+        // Between two keys `Wc3Slerp`, squad and WoW's nlerp normalise, and
+        // one key alone is read raw: only a unit turn reads the same either
+        // way. `Sc2` lerps a linear pair raw too.
         const Quaternion& q = first->value;
         const f64 length = std::sqrt(static_cast<f64>(q.x) * q.x + static_cast<f64>(q.y) * q.y +
                                      static_cast<f64>(q.z) * q.z + static_cast<f64>(q.w) * q.w);
-        if (p.rule != ReadRule::Sc2 && !(std::fabs(length - 1.0) <= Noise(1.0))) {
+        if ((p.rule != ReadRule::Sc2 || smooth) && !(std::fabs(length - 1.0) <= Noise(1.0))) {
             return std::nullopt;
         }
     }

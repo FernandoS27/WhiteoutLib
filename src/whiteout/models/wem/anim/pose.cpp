@@ -3,6 +3,8 @@
 
 #include "whiteout/models/wem/anim/pose.h"
 
+#include "whiteout/models/wem/anim/curves.h"
+
 #include <algorithm>
 #include <cmath>
 #include <utility>
@@ -52,6 +54,25 @@ void SampleTrack(const SubTrack& track, geom::AttrType type, f32 time, f32* out,
     const f32 alpha = span > 0.0f ? (time - track.times[before]) / span : 0.0f;
     const f32* a = values + before * stride;
     const f32* b = values + after * stride;
+    // A smooth span plays its curve under every rule now
+    // (SC2_CURVE_LIFT_DESIGN.md §3.2): a key is its value, in, then out.
+    if (stride == 3 * components) {
+        if (type == geom::AttrType::Quat && wanted == 4) {
+            const auto q = [](const f32* p) { return Quaternion(p[0], p[1], p[2], p[3]); };
+            const Quaternion r = Wc3Squad(q(a), q(a + 8), q(b + 4), q(b), alpha);
+            out[0] = r.x;
+            out[1] = r.y;
+            out[2] = r.z;
+            out[3] = r.w;
+            return;
+        }
+        for (u32 c = 0; c < wanted; ++c) {
+            out[c] = track.interp == Interpolation::Bezier
+                         ? BezierInterp(a[c], a[2 * components + c], b[components + c], b[c], alpha)
+                         : HermiteInterp(a[c], a[2 * components + c], b[components + c], b[c], alpha);
+        }
+        return;
+    }
     if (type == geom::AttrType::Quat && wanted == 4) {
         // Shortest arc -- what `Slerp` means, and what a componentwise lerp of
         // two keys on opposite hemispheres would get wrong by half a turn.

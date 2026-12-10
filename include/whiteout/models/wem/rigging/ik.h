@@ -76,6 +76,9 @@ struct LimbSetup {
     /// A stage solves a new press every frame, and a clip whose knee passes
     /// through straight leans it the wrong way for a frame or two.
     bool sideFromSetup = false;
+    /// The longest a bone may grow, a share of its length
+    /// (EDIT_MODE_IK_SOLVERS_DESIGN.md §19); 1, a limb that never stretches.
+    f32 stretch = 1.0f;
 };
 
 /// Three world turns: the Upper about its pivot, then the Lower about where that
@@ -93,14 +96,18 @@ struct LimbSolve {
     /// The End landed on the goal (to 1e-4 of the limb's length). Soft reach,
     /// a limit or a target past the limb leaves it short, pointing there.
     bool reached = false;
+    /// The share every bone grew by (§19); 1 where none did.
+    f32 grow = 1.0f;
 };
 
 /// Hinge first (§5; Holden's two-joint IK): the Lower turns about the hinge
 /// until the End is as far from the Upper as the (soft) target, the Upper then
 /// aims it with the shortest arc, and a last turn about the Upper-to-target
 /// line puts the hinge back as near its press direction as it can go, which is
-/// what keeps the swivel. Lengths never change. Not ok when a bone has no length
-/// or there is no hinge.
+/// what keeps the swivel. Lengths never change, unless the setup lets them
+/// stretch: then where that shape leaves the End short of the goal, every bone
+/// grows by the share that takes it there, up to `stretch`, the turns as they
+/// were (§19). Not ok when a bone has no length or there is no hinge.
 LimbSolve SolveLimb(const LimbPress& press, const LimbSetup& setup, const IkGoal& goal);
 
 /// The distance to ask @ref SolveLimb for so that soft reach lands the End
@@ -135,6 +142,9 @@ struct ChainSolve {
     /// @ref SolveSpline: the turn, after @ref deltas, from the last bone's
     /// heading to the curve's where the tip stands. None from the others.
     Quaternion tipTurn{0, 0, 0, 1};
+    /// A bone grew (a setup's `stretch`, §17, §19), so only `points` say
+    /// where the joints land.
+    bool stretched = false;
     bool ok = false;
     bool reached = false;
 };
@@ -163,6 +173,8 @@ struct BendSetup {
     Vector3f normal{0, 0, 0};
     /// A world direction off the top-to-goal line: the side the bend faces.
     Vector3f side{0, 0, 0};
+    /// The longest a bone may grow, a share of its length (§19).
+    f32 stretch = 1.0f;
 };
 
 /// Proportional bend: one factor @em s scales every inner joint's turn toward
@@ -176,7 +188,9 @@ struct BendSetup {
 /// joint off that line faces `side`. The top takes the turn that carries the
 /// press's bend plane (@ref BendSetup::normal) onto that one, a swivel, so
 /// every joint below bends the way it bent; each of them reaches its segment
-/// by one shortest-arc turn, as @ref SolveChain does. Lengths never change.
+/// by one shortest-arc turn, as @ref SolveChain does. Lengths never change,
+/// unless `stretch` lets them: then a tip left short of the goal takes every
+/// bone grown by the share that reaches it, up to `stretch` (§19).
 ChainSolve SolveBend(std::span<const Vector3f> press, const BendSetup& setup, const Quaternion& endWorld,
                      const IkGoal& goal);
 
@@ -194,6 +208,8 @@ struct NChainSetup {
     /// take where a span lies along it.
     Vector3f lean{0, 0, 0};
     Vector3f leanElse{0, 0, 0};
+    /// The longest a bone may grow, a share of its length (§19).
+    f32 stretch = 1.0f;
 };
 
 /// Under a whole bend of @ref kNChainShapeBend a span has little shape to
@@ -231,8 +247,10 @@ constexpr f32 kNChainSlackBend = 30.0f * 3.14159265358979323846f / 180.0f;
  * leaves it straight toward the control; one a hair inside a straight span's
  * moves nothing (@ref kNChainSlack). With every control on its point the
  * press comes back as it is. Each joint then takes one shortest-arc turn, as
- * @ref SolveChain's does. Lengths never change. Not ok with fewer than two
- * points, no length, or held points that do not rise.
+ * @ref SolveChain's does. Lengths never change, unless `stretch` lets them: a
+ * span whose end falls short of its control then takes its bones grown, all
+ * by one share, as far as it needs and `stretch` allows (§19). Not ok with
+ * fewer than two points, no length, or held points that do not rise.
  */
 ChainSolve SolveNChain(std::span<const Vector3f> press, const NChainSetup& setup, const Quaternion& endWorld,
                        const IkGoal& goal);
@@ -265,14 +283,16 @@ std::vector<Vector3f> SplineCurve(std::span<const Vector3f> knots);
  * The curve runs from the press's top through @p controls to the goal's
  * place (@ref SplineCurve). A curve shorter than the chain is carried on
  * straight past its end, so the tip passes the goal; on a longer one the tip
- * stops short of it. Each joint then takes one shortest-arc turn, as
- * @ref SolveChain's does, so a bone keeps the roll the press gives it.
- * Lengths never change. `reached` says the tip stands on the goal, and
- * `tipTurn` how the curve heads there against the last bone, for a tip that
- * turns with its curve. Not ok with fewer than two points or no length.
+ * stops short of it, unless @p stretch lets every bone grow, all by one
+ * share, until the tip is on the goal or the share is @p stretch (§19).
+ * Each joint then takes one shortest-arc turn, as @ref SolveChain's does, so
+ * a bone keeps the roll the press gives it. `reached` says the tip stands on
+ * the goal, and `tipTurn` how the curve heads there against the last bone,
+ * for a tip that turns with its curve. Not ok with fewer than two points or
+ * no length.
  */
 ChainSolve SolveSpline(std::span<const Vector3f> press, std::span<const Vector3f> controls,
-                       const Quaternion& endWorld, const IkGoal& goal);
+                       const Quaternion& endWorld, const IkGoal& goal, f32 stretch = 1.0f);
 
 /**
  * @brief Where @p inner controls stand for @ref SolveSpline to lay the chain
@@ -288,11 +308,14 @@ std::vector<Vector3f> FitSplineControls(std::span<const Vector3f> press, u32 inn
 
 /// How a rope hangs (EDIT_MODE_IK_SOLVERS_DESIGN.md §16): the point of the
 /// press its middle control holds, neither the top nor the tip, where that
-/// control stands, and the way up, which a slack rope hangs away from.
+/// control stands, the way up, which a slack rope hangs away from, and the
+/// longest a bone may grow, a share of its length (§17): 1 for a rope that
+/// never stretches.
 struct RopeSetup {
     u32 held = 0;
     Vector3f control{0, 0, 0};
     Vector3f up{0, 0, 1};
+    f32 stretch = 1.0f;
 };
 
 /**
@@ -301,16 +324,83 @@ struct RopeSetup {
  *
  * The top stays where the press has it. The tip goes to the goal and the held
  * point to its control, or, where the rope is too short for either, as near
- * as it reaches: a rope never stretches. Each half between them lies straight
- * where it is taut; slack, it takes the shape a chain of its bones hangs in
- * under its own weight, each bone weighing as much as it is long, which a
- * rope of many bones makes a catenary. Each joint then takes one shortest-arc
- * turn, as @ref SolveChain's does. Lengths never change. `reached` says the
+ * as it reaches. Each half between them lies straight where it is taut;
+ * slack, it takes the shape a chain of its bones hangs in under its own
+ * weight, each bone weighing as much as it is long, which a rope of many
+ * bones makes a catenary. A half whose ends stand farther apart than it is
+ * long lengthens its bones, all by one share and no more than `stretch`
+ * lets them (§17): then `points` say where its joints land. Each joint then
+ * takes one shortest-arc turn, as @ref SolveChain's does. `reached` says the
  * tip and the held point stand on what they were asked for. Not ok with fewer
  * than three points, no length, or a held point at either end.
  */
 ChainSolve SolveRope(std::span<const Vector3f> press, const RopeSetup& setup, const Quaternion& endWorld,
                      const IkGoal& goal);
+
+/// A chain that springs (§17.4, §19): each point's place and speed, top
+/// first, and, about a kind's shape, the shape it was last pulled toward.
+struct ChainBody {
+    std::vector<Vector3f> position;
+    std::vector<Vector3f> velocity;
+    std::vector<Vector3f> shape;
+};
+
+/// How a chain that springs moves: `IkPhysics`' values, its pull downward in
+/// document units per second squared, away from its up.
+struct ChainSpring {
+    f32 stiffness = 0.5f;
+    f32 damping = 0.2f;
+    f32 gravity = 0.0f;
+};
+
+/// How fast a chain of stiffness @p stiffness bounces: a rope along its
+/// length held at both ends, a joint about its place in its kind's shape.
+/// Once a second at 0, 64 times at 1.
+f64 SpringBounceHz(f32 stiffness);
+
+/**
+ * @brief Steps a rope that springs by @p seconds (§17.3).
+ *
+ * Its top stands where @p press has it, the held joint on the control and the
+ * tip on @p goal, each as near as @ref SolveRope with `setup.stretch` puts
+ * them. The joints between are masses, each weighing as much as half the
+ * bones beside it, pulled by their weight and by each bone as an elastic
+ * band: a bone pulls when it is longer than @p press has it, never pushes,
+ * and is never shorter than that nor longer than `setup.stretch` lets it be.
+ * A swing or a bounce loses speed against what the pins at its ends carry
+ * it by. Each 1/480 s is a backward Euler step, so no stiffness makes it fly
+ * apart. A body that does not fit @p press starts where @ref SolveRope lays it.
+ */
+void StepRope(ChainBody& body, std::span<const Vector3f> press, const RopeSetup& setup, const ChainSpring& spring,
+              const Vector3f& goal, f32 seconds);
+
+/// What holds a chain that springs about its kind's shape (§19).
+struct ShapeHold {
+    /// Each bone's length and the longest it may grow to, top first.
+    std::vector<f32> lengths;
+    std::vector<f32> longest;
+    /// The points that stand on their places in the shape: the top, and a
+    /// reaching kind's End and the joints its controls hold.
+    std::vector<u32> pins;
+    /// Points their weight does not pull: an Aim's point of sight.
+    std::vector<u32> weightless;
+    Vector3f up{0, 0, 1};
+};
+
+/**
+ * @brief Steps a chain that springs about @p shape, where its kind's solve
+ *        lays it, by @p seconds (§19).
+ *
+ * The pins move with the shape. Every other point is a mass held to its
+ * place in the shape by a spring that bounces it at @ref SpringBounceHz,
+ * losing speed against the place's own as `damping` says, and pulled by its
+ * weight away from `hold.up`: each 1/480 s the spring is solved exactly,
+ * then each bone is held between its length and its longest. The shape moves
+ * from the last one evenly through the step. A body that does not fit
+ * @p shape starts on it, at rest.
+ */
+void StepShape(ChainBody& body, std::span<const Vector3f> shape, const ShapeHold& hold, const ChainSpring& spring,
+               f32 seconds);
 
 /// How a chain turns its End's line of sight to a target (§6.2).
 struct AimSetup {
@@ -321,6 +411,12 @@ struct AimSetup {
     /// Per joint above the End, top first: 0 takes an even share of the turn
     /// left, 1 none. Missing entries are 0.
     std::vector<f32> stiffness;
+    /// How far from the target the End stood when the aim was set up, and
+    /// the longest a bone may grow, a share of its length (§19): a target
+    /// farther off than @ref reach grows the bones above the End, all by the
+    /// share it is farther, up to @ref stretch, as Blender's Stretch To does.
+    f32 reach = 0.0f;
+    f32 stretch = 1.0f;
 };
 
 /// The share of an aim's limit over which the sight slows into the stop, and
@@ -341,6 +437,7 @@ constexpr f32 kAimBehind = 45.0f * 3.14159265358979323846f / 180.0f;
  * ends on the target, or at the limit to the degree. Every turn is a shortest
  * arc, so no joint gains roll.
  * @p press is the chain's pivots, the End last; one point is the End alone.
+ * Where the setup stretches, the press is first grown about its top (§19).
  * `reached` says the limit did not hold the sight short of the target.
  */
 ChainSolve SolveAim(std::span<const Vector3f> press, const AimSetup& setup, const Vector3f& target);

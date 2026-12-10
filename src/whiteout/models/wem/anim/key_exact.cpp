@@ -64,10 +64,19 @@ std::map<u32, std::vector<Ref>> RefsOf(const Document& document, u32 model) {
 
 /// Whether every keyed sub-track of a channel has one interpolation, so a
 /// writer that gives a track one (MDX, M3's step bit, M2) emits what each was
-/// read with (§1.3).
+/// read with (§1.3). Where every clip reads `Sc2` the writer tells only held
+/// from interpolated, and a smooth track is baked to lines, so those are the
+/// two classes (SC2_CURVE_LIFT_DESIGN.md §3.3).
 bool Agree(Document& document, const std::vector<Ref>& refs) {
+    const bool sc2 = std::all_of(refs.begin(), refs.end(), [&](const Ref& ref) {
+        return document.clips[ref.clip].readRule == ReadRule::Sc2;
+    });
+    const auto classOf = [&](const Ref& ref) {
+        const Interpolation interp = At(document, ref).interp;
+        return sc2 && interp != Interpolation::Step ? Interpolation::Linear : interp;
+    };
     for (const Ref& ref : refs) {
-        if (At(document, ref).interp != At(document, refs.front()).interp) {
+        if (classOf(ref) != classOf(refs.front())) {
             return false;
         }
     }

@@ -7,6 +7,7 @@
 #include <cmath>
 #include <cstring>
 #include <functional>
+#include <optional>
 #include <set>
 
 #include "whiteout/models/wem/anim/crossing.h"
@@ -14,6 +15,7 @@
 #include "whiteout/models/wem/anim/key_exact.h"
 #include "whiteout/models/wem/anim/track_read.h"
 #include "whiteout/models/wem/physics/switch_rule.h"
+#include "whiteout/models/wem/profile.h"
 #include "whiteout/models/wem/rigging/followers.h"
 #include "whiteout/models/wem/rigging/ik.h"
 #include "whiteout/models/wem/rigging/limb_setup.h"
@@ -340,8 +342,218 @@ Matrix44f WithOrientation(const Matrix44f& frame, const Matrix44f& rotation) {
     return out;
 }
 
+/// Turns @p stage's chain so each bone points at the next of @p places, and
+/// stands each joint under its top on its place, weighted as `Turn` and `Move`
+/// are; with @p endTurn the End then takes that turn. The widest turn asked,
+/// or move, as a share of its bone.
+f32 AimChain(const Animator& animator, const NodeTree& tree, Pose& pose, const PoseStage& stage,
+             std::span<const Vector3f> places, const std::optional<Quaternion>& endTurn, f32 weight) {
+    f32 widest = 0.0f;
+    for (std::size_t j = 0; j + 1 < stage.driven.size() && j + 1 < places.size(); ++j) {
+        const u32 joint = stage.driven[j];
+        const u32 next = stage.driven[j + 1];
+        const Vector3f from = Origin(pose.frame[joint]);
+        const Vector3f now = Normalized(Origin(pose.frame[next]) - from);
+        const Vector3f want = Normalized(places[j + 1] - from);
+        if (now.length() > 0.5f && want.length() > 0.5f) {
+            const Matrix44f turn = TurnAbout(Arc(now, want), from);
+            Turn(animator, tree, pose, joint, turn, weight);
+            widest = std::max(widest, TurnAngle(turn));
+        }
+        const f32 reach = (places[j + 1] - from).length();
+        const f32 off = (Origin(pose.frame[next]) - places[j + 1]).length();
+        Move(animator, tree, pose, next, places[j + 1], weight);
+        widest = std::max(widest, reach > 0.0f ? off / reach : 0.0f);
+    }
+    if (endTurn.has_value() && !stage.driven.empty()) {
+        const u32 end = stage.driven.back();
+        const Quaternion now = FromMatrix(Orientation(pose.frame[end])).rotation;
+        const Matrix44f about = TurnAbout((*endTurn * now.inverse()).normalized(), Origin(pose.frame[end]));
+        Turn(animator, tree, pose, end, about, weight);
+        widest = std::max(widest, TurnAngle(about));
+    }
+    return widest;
+}
+
+/// @p frame's turn, a unit quaternion.
+Quaternion WorldTurn(const Matrix44f& frame) {
+    return FromMatrix(Orientation(frame)).rotation.normalized();
+}
+
+/// Grows @p stage's bones toward @p places, which its solve laid from @p pose
+/// (EDIT_MODE_IK_SOLVERS_DESIGN.md §17, §19): each node under its top, the
+/// joints between two of its own too, moved out along its bone by the share
+/// that bone grew, taken @p weight of the way, and a forearm's twist bones
+/// spread along it by the same share. Its turns stay as they are.
+void Grow(const Animator& animator, const NodeTree& tree, Pose& pose, const PoseStage& stage,
+          std::span<const Vector3f> places, f32 weight) {
+    const std::vector<u32> path = IkChainPath(tree, stage);
+    const std::size_t n = stage.driven.size();
+    if (places.size() != n || n < 2 || path.size() < n) {
+        return;
+    }
+    std::vector<Vector3f> was;
+    for (const u32 node : path) {
+        was.push_back(Origin(pose.frame[node]));
+    }
+    const std::vector<u32> riders = IkRiders(tree, stage);
+    std::vector<Vector3f> riderWas;
+    for (const u32 rider : riders) {
+        riderWas.push_back(Origin(pose.frame[rider]));
+    }
+    const auto share = [&](std::size_t j) {
+        const f32 had = (Origin(pose.frame[stage.driven[j]]) - Origin(pose.frame[stage.driven[j - 1]])).length();
+        const f32 grown = had > 1e-12f ? (places[j] - places[j - 1]).length() / had : 1.0f;
+        return 1.0f + (grown - 1.0f) * std::clamp(weight, 0.0f, 1.0f);
+    };
+    std::vector<Vector3f> to(path.size(), was.front());
+    std::size_t j = 1;
+    f32 now = share(1);
+    for (std::size_t k = 1; k < path.size(); ++k) {
+        to[k] = to[k - 1] + (was[k] - was[k - 1]) * now;
+        if (path[k] == stage.driven[j] && ++j < n) {
+            now = share(j);
+        }
+    }
+    for (std::size_t k = 1; k < path.size(); ++k) {
+        Move(animator, tree, pose, path[k], to[k], 1.0f);
+    }
+    for (std::size_t r = 0; r < riders.size(); ++r) {
+        const auto at = std::find(path.begin(), path.end(), tree.nodes[riders[r]].parent);
+        const std::size_t k = static_cast<std::size_t>(at - path.begin());
+        if (at == path.end() || k + 1 >= path.size()) {
+            continue;
+        }
+        const f32 had = (was[k + 1] - was[k]).length();
+        const f32 grew = had > 1e-12f ? (to[k + 1] - to[k]).length() / had : 1.0f;
+        Move(animator, tree, pose, riders[r], to[k] + (riderWas[r] - was[k]) * grew, 1.0f);
+    }
+}
+
+/// The forearm's twist bones @p twists turned by the shares their record gives
+/// them (EDIT_MODE_ANIMATION_NEXT_PLAN.md K5), weighted as `Turn` is; a bone
+/// the hand rides turns it too, so the End goes back to @p endTurn after them.
+/// The widest turn asked.
+f32 FollowTwists(const Animator& animator, const NodeTree& tree, Pose& pose, const PoseStage& stage,
+                 std::span<const u32> twists, std::span<const Matrix44f> rest, const Quaternion& endTurn,
+                 f32 weight) {
+    const Limb limb = IkLimbOf(tree, stage);
+    const u32 end = limb.end;
+    const f32 endTwist = ForearmTwist(pose.frame, rest, limb, end);
+    f32 widest = 0.0f;
+    for (const u32 twist : twists) {
+        const Quaternion turn =
+            TwistFollowTurn(pose.frame, rest, limb, twist, tree.nodes[twist].rig.twistShare, endTwist);
+        const Matrix44f about = TurnAbout(turn, Origin(pose.frame[twist]));
+        Turn(animator, tree, pose, twist, about, weight);
+        widest = std::max(widest, TurnAngle(about));
+    }
+    const Quaternion now = FromMatrix(Orientation(pose.frame[end])).rotation;
+    const Matrix44f about = TurnAbout((endTurn * now.inverse()).normalized(), Origin(pose.frame[end]));
+    Turn(animator, tree, pose, end, about, weight);
+    return std::max(widest, TurnAngle(about));
+}
+
+/// Lays @p body, where a chain that springs stands (EDIT_MODE_IK_SOLVERS_DESIGN.md
+/// §17.4, §19), on @p stage's nodes in @p pose: each first as @p from has it,
+/// then grown and aimed all the way, each bone at the next point, the End
+/// turned to its goal's as a stretching chain's is, an Aim's to look at its
+/// point of sight, the twist bones after; then each taken @p weight of the way
+/// from @p from, as `Converge` weighs. One solve's pass before it is undone,
+/// so the weight counts once.
+void LayBody(const Animator& animator, const NodeTree& tree, Pose& pose, const PoseStage& stage,
+             std::span<const Vector3f> body, f32 weight, std::span<const Transform> from) {
+    const bool aim = stage.kind == StageKind::AimIk;
+    const std::size_t n = stage.driven.size();
+    const std::vector<u32> written = IkWrittenNodes(tree, stage);
+    if (body.size() != n + (aim ? 1 : 0) ||
+        std::any_of(written.begin(), written.end(), [&](u32 node) { return node >= from.size(); })) {
+        return;
+    }
+    std::vector<Transform> before;
+    for (const u32 node : written) {
+        before.push_back(from[node]);
+    }
+    for (std::size_t i = 0; i < written.size(); ++i) {
+        pose.local[written[i]] = before[i];
+    }
+    animator.compose(pose);
+    const IkGoal goal = IkGoalAt(tree, pose.frame, stage);
+    const std::optional<Quaternion> endTurn =
+        !aim && goal.holdOrientation ? std::optional<Quaternion>(goal.orientation) : std::nullopt;
+    const std::vector<u32> twists = IkRiders(tree, stage);
+    const std::vector<Matrix44f> rest = twists.empty() ? std::vector<Matrix44f>{} : RestFrames(tree);
+    // Grown first, so the joints between its own and its twist bones come along.
+    Grow(animator, tree, pose, stage, body.first(n), 1.0f);
+    Converge(animator, tree, pose, written, 1.0f, [&](f32 w) {
+        f32 widest = AimChain(animator, tree, pose, stage, body, endTurn, w);
+        if (aim) {
+            const u32 end = stage.driven.back();
+            const Vector3f now = IkSight(stage, pose.frame[end]);
+            const Vector3f want = Normalized(body.back() - Origin(pose.frame[end]));
+            if (now.length() > 0.5f && want.length() > 0.5f) {
+                const Matrix44f turn = TurnAbout(Arc(now, want), Origin(pose.frame[end]));
+                Turn(animator, tree, pose, end, turn, w);
+                widest = std::max(widest, TurnAngle(turn));
+            }
+        }
+        if (!twists.empty() && endTurn.has_value()) {
+            widest = std::max(widest, FollowTwists(animator, tree, pose, stage, twists, rest, *endTurn, w));
+        }
+        return widest;
+    });
+    if (weight >= 1.0f) {
+        return;
+    }
+    for (std::size_t i = 0; i < written.size(); ++i) {
+        const Transform blended = Blend(before[i], pose.local[written[i]], std::max(weight, 0.0f));
+        pose.local[written[i]].rotation = blended.rotation;
+        pose.local[written[i]].translation = blended.translation;
+    }
+    animator.compose(pose);
+}
+
 bool ValidNode(const NodeTree& tree, u32 node) {
     return node < tree.size();
+}
+
+/// @p model's stepped stages in the order they are stepped and laid: the IK
+/// chains that spring first, as IK runs before physics (§5.1), a chain ahead of
+/// any whose top hangs deeper; then the physics stages as listed.
+std::vector<const PoseStage*> SteppedOrder(const Model& model) {
+    const NodeTree& tree = model.nodes;
+    std::vector<const PoseStage*> out;
+    for (const PoseStage& stage : model.poseStages) {
+        if (stage.enabled && IsIkStage(stage.kind) && IsSteppedStage(stage)) {
+            out.push_back(&stage);
+        }
+    }
+    const auto depth = [&](const PoseStage* stage) {
+        return stage->driven.empty() || !ValidNode(tree, stage->driven.front()) ? 0u
+                                                                              : DepthOf(tree, stage->driven.front());
+    };
+    std::stable_sort(out.begin(), out.end(),
+                     [&](const PoseStage* a, const PoseStage* b) { return depth(a) < depth(b); });
+    for (const PoseStage& stage : model.poseStages) {
+        if (stage.enabled && IsPhysicsStage(stage.kind)) {
+            out.push_back(&stage);
+        }
+    }
+    return out;
+}
+
+/// Whether a node @p other drives hangs under one of @p written.
+bool HangsUnder(const NodeTree& tree, std::span<const u32> written, const PoseStage& other) {
+    for (const u32 node : other.driven) {
+        u32 climbed = 0;
+        for (u32 up = ValidNode(tree, node) ? tree.nodes[node].parent : kInvalidNode;
+             ValidNode(tree, up) && climbed <= tree.size(); up = tree.nodes[up].parent, ++climbed) {
+            if (std::find(written.begin(), written.end(), up) != written.end()) {
+                return true;
+            }
+        }
+    }
+    return false;
 }
 
 /// @p rotation as a matrix.
@@ -636,7 +848,38 @@ bool DrivenElsewhere(const Model& model, const Pose& pose, u32 node, const PoseS
     });
 }
 
+/// The nodes @p stage reads where they stand: its sources, an IK's controls,
+/// a Look At's up node.
+std::vector<u32> ReadBy(const PoseStage& stage) {
+    std::vector<u32> out;
+    for (const StageSource& source : stage.sources) {
+        out.push_back(source.node);
+    }
+    if (IsIkStage(stage.kind)) {
+        out.insert(out.end(), stage.targets.begin(), stage.targets.end());
+    }
+    out.push_back(stage.upNode);
+    return out;
+}
+
 } // namespace
+
+std::vector<u32> StageReadNodes(const Model& model) {
+    std::vector<u32> out;
+    for (const PoseStage& stage : model.poseStages) {
+        if (IsPhysicsStage(stage.kind) || IsGameStage(stage.kind)) {
+            continue;
+        }
+        for (const u32 node : ReadBy(stage)) {
+            if (ValidNode(model.nodes, node)) {
+                out.push_back(node);
+            }
+        }
+    }
+    std::sort(out.begin(), out.end());
+    out.erase(std::unique(out.begin(), out.end()), out.end());
+    return out;
+}
 
 std::vector<std::size_t> StageRunOrder(const Model& model) {
     // A Position on an IK's goal moves the goal before the IK reaches for it,
@@ -676,15 +919,9 @@ std::vector<std::size_t> StageRunOrder(const Model& model) {
         for (const u32 node : moved[b]) {
             mark(node, false);
         }
-        for (const StageSource& source : stage.sources) {
-            mark(source.node, true);
+        for (const u32 node : ReadBy(stage)) {
+            mark(node, true);
         }
-        if (IsIkStage(stage.kind)) {
-            for (const u32 control : stage.targets) {
-                mark(control, true);
-            }
-        }
-        mark(stage.upNode, true);
         for (std::size_t a = 0; a < count; ++a) {
             if (a != b && std::any_of(moved[a].begin(), moved[a].end(),
                                       [&](u32 node) { return ValidNode(tree, node) && seen[node] == b; })) {
@@ -771,6 +1008,20 @@ const char* ToString(StageKind kind) {
     case StageKind::RopeIk:
         return "ropeIk";
     case StageKind::Count:
+        break;
+    }
+    return "invalid";
+}
+
+const char* ToString(IkGive give) {
+    switch (give) {
+    case IkGive::Rigid:
+        return "rigid";
+    case IkGive::Stretch:
+        return "stretch";
+    case IkGive::Spring:
+        return "spring";
+    case IkGive::Count:
         break;
     }
     return "invalid";
@@ -1043,42 +1294,62 @@ void StageRunner::constrainOne(const Animator& animator, const Mix& mix, Pose& p
         const std::vector<u32> twists = IkRiders(tree, stage);
         const std::vector<u32> written = IkWrittenNodes(tree, stage);
         const std::vector<Matrix44f> rest = twists.empty() ? std::vector<Matrix44f>{} : RestFrames(tree);
-        Converge(animator, tree, pose, written, weight, [&](f32 w) {
+        // A chain that stretched (EDIT_MODE_IK_SOLVERS_DESIGN.md §17, §19) is
+        // solved once, from the pose it was handed: solved again from its own
+        // stretched pose, it would stretch once more. Its bones grow; the first
+        // pass turns each joint by that solve's turn, weighted as a rigid
+        // chain's is, and a pass after it toward the world turn it gave.
+        std::vector<Quaternion> once;
+        std::vector<Quaternion> kept;
+        IkGoal keptGoal;
+        if (StretchesBones(stage)) {
             const IkAsk ask = IkAskAt(tree, pose.frame, stage);
-            const IkGoal& goal = ask.goal;
-            const IkTurns solve = SolveIk(tree, pose.frame, stage, ask);
-            if (!solve.ok) {
-                return 0.0f;
+            const IkTurns solved = SolveIk(tree, pose.frame, stage, ask);
+            if (solved.ok && solved.places.size() == stage.driven.size() &&
+                solved.deltas.size() == stage.driven.size()) {
+                Quaternion carried{0, 0, 0, 1};
+                for (std::size_t j = 0; j < stage.driven.size(); ++j) {
+                    carried = (solved.deltas[j] * carried).normalized();
+                    kept.push_back((carried * WorldTurn(pose.frame[stage.driven[j]])).normalized());
+                }
+                once = solved.deltas;
+                keptGoal = ask.goal;
+                Grow(animator, tree, pose, stage, solved.places, weight);
             }
+        }
+        bool first = true;
+        Converge(animator, tree, pose, written, weight, [&](f32 w) {
+            IkAsk ask;
+            IkTurns solve;
+            if (kept.empty()) {
+                ask = IkAskAt(tree, pose.frame, stage);
+                solve = SolveIk(tree, pose.frame, stage, ask);
+                if (!solve.ok) {
+                    return 0.0f;
+                }
+            } else {
+                ask.goal = keptGoal;
+            }
+            const IkGoal& goal = ask.goal;
             // Each turn about where the turns before it left the joint, through
             // its local rotation alone.
             f32 widest = 0.0f;
-            for (std::size_t j = 0; j < solve.deltas.size() && j < stage.driven.size(); ++j) {
+            const std::size_t count =
+                kept.empty() ? std::min(solve.deltas.size(), stage.driven.size()) : kept.size();
+            for (std::size_t j = 0; j < count; ++j) {
                 const u32 joint = stage.driven[j];
-                const Matrix44f turn = TurnAbout(solve.deltas[j], Origin(pose.frame[joint]));
+                const Quaternion delta = kept.empty() ? solve.deltas[j]
+                                         : first      ? once[j]
+                                                      : (kept[j] * WorldTurn(pose.frame[joint]).inverse()).normalized();
+                const Matrix44f turn = TurnAbout(delta, Origin(pose.frame[joint]));
                 Turn(animator, tree, pose, joint, turn, w);
                 widest = std::max(widest, TurnAngle(turn));
             }
-            // The forearm's twist bones take the shares their record gives them
-            // (EDIT_MODE_ANIMATION_NEXT_PLAN.md K5); a share the clips show is
-            // the editor's to key. A bone the hand rides turns it too, so the
-            // hand goes back to its goal after them.
+            first = false;
+            // The forearm's twist bones take the shares their record gives them;
+            // a share the clips show is the editor's to key.
             if (!twists.empty()) {
-                const Limb limb = IkLimbOf(tree, stage);
-                const u32 end = limb.end;
-                const f32 endTwist = ForearmTwist(pose.frame, rest, limb, end);
-                for (const u32 twist : twists) {
-                    const Quaternion turn =
-                        TwistFollowTurn(pose.frame, rest, limb, twist, tree.nodes[twist].rig.twistShare, endTwist);
-                    const Matrix44f about = TurnAbout(turn, Origin(pose.frame[twist]));
-                    Turn(animator, tree, pose, twist, about, w);
-                    widest = std::max(widest, TurnAngle(about));
-                }
-                const Quaternion now = FromMatrix(Orientation(pose.frame[end])).rotation;
-                const Quaternion back = (goal.orientation * now.inverse()).normalized();
-                const Matrix44f about = TurnAbout(back, Origin(pose.frame[end]));
-                Turn(animator, tree, pose, end, about, w);
-                widest = std::max(widest, TurnAngle(about));
+                widest = std::max(widest, FollowTwists(animator, tree, pose, stage, twists, rest, goal.orientation, w));
             }
             return widest;
         });
@@ -1308,6 +1579,51 @@ StageRunner::LinkCarry StageRunner::linkCarry(const Animator& animator, const Mi
 void StageRunner::simulate(const Animator& animator, Pose& pose, const PoseStage& stage, f32 dt,
                            const StageHooks* hooks) {
     const NodeTree& tree = model_->nodes;
+    if (IsIkStage(stage.kind)) {
+        // An IK chain that springs (EDIT_MODE_IK_SOLVERS_DESIGN.md §17.4,
+        // §19): a Rope's joints as masses between its top and the controls the
+        // pose has, any other kind's about the shape its solve gives them.
+        if (!IkReady(tree, stage)) {
+            state_.bodies.erase(stage.id);
+            return;
+        }
+        ChainSpring spring;
+        spring.stiffness = stage.give.stiffness;
+        spring.damping = stage.give.damping;
+        spring.gravity = stage.give.gravity * DefaultGravity(GameOf(document_->defaultProfile));
+        Body& body = state_.bodies[stage.id];
+        ChainBody chain{std::move(body.position), std::move(body.velocity), std::move(body.shape)};
+        if (stage.kind == StageKind::RopeIk) {
+            const std::vector<u32> held = IkHeldJoints(tree, stage);
+            const IkAsk ask = IkAskAt(tree, pose.frame, stage);
+            if (held.size() != 1 || ask.inner.size() != 1) {
+                state_.bodies.erase(stage.id);
+                return;
+            }
+            std::vector<Vector3f> press;
+            for (const u32 joint : stage.driven) {
+                press.push_back(Origin(pose.frame[joint]));
+            }
+            RopeSetup setup;
+            setup.held = held.front();
+            setup.control = ask.inner.front();
+            setup.up = stage.up;
+            setup.stretch = IkStretchOf(stage);
+            StepRope(chain, press, setup, spring, ask.goal.position, dt);
+        } else {
+            const IkShape shape = IkShapeAt(tree, pose.frame, stage);
+            if (shape.points.empty()) {
+                state_.bodies.erase(stage.id);
+                return;
+            }
+            StepShape(chain, shape.points, shape.hold, spring, dt);
+        }
+        body.position = std::move(chain.position);
+        body.velocity = std::move(chain.velocity);
+        body.shape = std::move(chain.shape);
+        body.primed = true;
+        return;
+    }
     if (stage.kind != StageKind::Spring) {
         if (hooks != nullptr && hooks->step) {
             StepHost(*hooks, *document_, modelIndex_, animator, stage, pose, dt);
@@ -1358,13 +1674,30 @@ void StageRunner::step(const Animator& animator, const Mix& mix, f32 at, f32 loo
     LinkPass pass(*model_);
     for (const std::size_t index : pass.order) {
         const PoseStage& stage = model_->poseStages[index];
-        if (stage.enabled && !IsPhysicsStage(stage.kind)) {
+        if (stage.enabled && !IsSteppedStage(stage)) {
             constrainOne(animator, moved, carried, stage, pass);
         }
     }
-    for (const PoseStage& stage : model_->poseStages) {
-        if (stage.enabled && IsPhysicsStage(stage.kind)) {
-            simulate(animator, carried, stage, kStep, hooks);
+    // A chain that springs is laid where it swings before a stage stepped
+    // after it that hangs under it, so that one swings from there.
+    const NodeTree& tree = model_->nodes;
+    const std::vector<const PoseStage*> stepped = SteppedOrder(*model_);
+    for (std::size_t k = 0; k < stepped.size(); ++k) {
+        const PoseStage& stage = *stepped[k];
+        simulate(animator, carried, stage, kStep, hooks);
+        if (!IsIkStage(stage.kind) || k + 1 == stepped.size()) {
+            continue;
+        }
+        const std::vector<u32> written = IkWrittenNodes(tree, stage);
+        const auto found = state_.bodies.find(stage.id);
+        if (found == state_.bodies.end() ||
+            std::none_of(stepped.begin() + static_cast<std::ptrdiff_t>(k) + 1, stepped.end(),
+                         [&](const PoseStage* other) { return HangsUnder(tree, written, *other); })) {
+            continue;
+        }
+        const f32 weight = StageWeight(*model_, stage, carried);
+        if (weight > 0.0f) {
+            LayBody(animator, tree, carried, stage, found->second.position, weight, carried.local);
         }
     }
     started_ = true;
@@ -1376,7 +1709,7 @@ void StageRunner::run(const Animator& animator, const Mix& mix, Pose& pose, f32 
         return;
     }
     const bool physics = std::any_of(model_->poseStages.begin(), model_->poseStages.end(),
-                                     [](const PoseStage& stage) { return stage.enabled && IsPhysicsStage(stage.kind); });
+                                     [](const PoseStage& stage) { return stage.enabled && IsSteppedStage(stage); });
     if (!physics) {
         constrain(animator, mix, pose);
         return;
@@ -1444,6 +1777,26 @@ void StageRunner::run(const Animator& animator, const Mix& mix, Pose& pose, f32 
             }
         }
     }
+    // Each chain that springs laid on its nodes as the animation has them, a
+    // chain before one that hangs under it; the pass above solved it once
+    // already. Each node it lays is held, though one lands where that pass
+    // left it.
+    std::vector<bool> laid(tree.size(), false);
+    for (const PoseStage* each : SteppedOrder(*model_)) {
+        const PoseStage& stage = *each;
+        if (!IsIkStage(stage.kind)) {
+            continue;
+        }
+        const auto found = state_.bodies.find(stage.id);
+        const f32 weight = StageWeight(*model_, stage, pose);
+        if (found == state_.bodies.end() || weight <= 0.0f || !IkReady(tree, stage)) {
+            continue;
+        }
+        LayBody(animator, tree, pose, stage, found->second.position, weight, tracks.local);
+        for (const u32 node : IkWrittenNodes(tree, stage)) {
+            laid[node] = true;
+        }
+    }
     // The constraints and IK again, holding what the bodies wrote, as
     // `SimulatedStages::after` does: a sword linked to a ragdolled hand goes
     // down with it, and a leg's IK under a ragdolled pelvis still reaches.
@@ -1451,7 +1804,7 @@ void StageRunner::run(const Animator& animator, const Mix& mix, Pose& pose, f32 
     for (u32 node = 0; node < tree.size() && node < pose.local.size() && node < unlaid.size(); ++node) {
         const Transform& now = pose.local[node];
         const Transform& was = unlaid[node];
-        if (now.translation.x != was.translation.x || now.translation.y != was.translation.y ||
+        if (laid[node] || now.translation.x != was.translation.x || now.translation.y != was.translation.y ||
             now.translation.z != was.translation.z || now.rotation.x != was.rotation.x ||
             now.rotation.y != was.rotation.y || now.rotation.z != was.rotation.z || now.rotation.w != was.rotation.w) {
             held.push_back(StageHold{node, pose.frame[node]});
@@ -1716,13 +2069,18 @@ std::vector<Channel> WrittenBy(StageKind kind) {
 }
 
 /// The node channels @p stage writes: an IK stage's chain and riders
-/// (`IkWrittenNodes`), any other stage's driven nodes.
+/// (`IkWrittenNodes`), any other stage's driven nodes. A chain that stretches
+/// moves each of those under its top too.
 std::vector<std::pair<u32, Channel>> WritesOf(const NodeTree& tree, const PoseStage& stage) {
     std::vector<std::pair<u32, Channel>> out;
     const std::vector<u32> nodes = IsIkStage(stage.kind) ? IkWrittenNodes(tree, stage) : stage.driven;
+    const bool grows = StretchesBones(stage);
     for (const u32 node : nodes) {
         for (const Channel channel : WrittenBy(stage.kind)) {
             out.emplace_back(node, channel);
+        }
+        if (grows && node != stage.driven.front()) {
+            out.emplace_back(node, Channel::Translation);
         }
     }
     return out;
@@ -1733,7 +2091,7 @@ std::vector<std::pair<u32, Channel>> WritesOf(const NodeTree& tree, const PoseSt
 /// §3.1). Every key and tangent 0, or none and the stage's `restWeight` 0. A
 /// physics stage carries state from clip to clip and is never left out.
 bool OffThroughout(const Model& model, const PoseStage& stage, const Clip& clip) {
-    if (IsPhysicsStage(stage.kind)) {
+    if (IsSteppedStage(stage)) {
         return false;
     }
     const AnimChannel* channel = StageWeightChannel(model, stage);
@@ -2188,7 +2546,7 @@ u32 BakeStageKeys(Document& document, ProfileId target, const StageHooks* hooks,
                     // A physics loop's seam, blended over its last tenth of a
                     // second back into the first frame.
                     const bool physical = std::any_of(model.poseStages.begin(), model.poseStages.end(),
-                                                      [](const PoseStage& s) { return s.enabled && IsPhysicsStage(s.kind); });
+                                                      [](const PoseStage& s) { return s.enabled && IsSteppedStage(s); });
                     if (physical && loop > 0.0f) {
                         for (std::size_t k = 0; k < times.size(); ++k) {
                             const f32 into = times[k] - (clip.duration - kSeamSeconds);

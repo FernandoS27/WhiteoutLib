@@ -9,6 +9,7 @@
 
 #include <whiteout/models/wem/anim/animator.h>
 #include <whiteout/models/wem/anim/mdx_math.h>
+#include <whiteout/models/wem/anim/stages.h>
 #include <whiteout/models/wem/rigging/engine_names.h>
 #include <whiteout/models/wem/skinning/deform.h>
 
@@ -24,69 +25,17 @@
 #include <set>
 #include <thread>
 
+#include "curve_solve.h"
 #include "key_reduce_common.h"
+#include "key_reduce_work.h"
 
 namespace whiteout {
 namespace models {
 namespace wem {
 
-namespace {
-
-using namespace keys;
-
-constexpr f64 kInfeasible = std::numeric_limits<f64>::infinity();
-
-// ---- One key of any value type -------------------------------------------------------
-
-using FValue = std::array<f32, 4>;
-
-struct FKey {
-    i32 ms = 0;
-    FValue value{};
-    FValue in{};
-    FValue out{};
-    i32 source = -1;
-};
-
-/// Floats in one element of @p type; none for an integer.
-std::size_t kFloatsOf(geom::AttrType type) {
-    return type == geom::AttrType::U32 ? 0 : geom::AttrTypeSize(type) / sizeof(f32);
-}
-
-template <class T>
-FValue ToF(const T& v) {
-    FValue out{};
-    std::memcpy(out.data(), &v, sizeof(T));
-    return out;
-}
-
-template <class T>
-T FromF(const FValue& v) {
-    T out{};
-    std::memcpy(&out, v.data(), sizeof(T));
-    return out;
-}
-
-template <class T>
-Key<T> ToKey(const FKey& k) {
-    Key<T> out;
-    out.ms = k.ms;
-    out.value = FromF<T>(k.value);
-    out.in = FromF<T>(k.in);
-    out.out = FromF<T>(k.out);
-    out.source = k.source;
-    return out;
-}
-
-/// How a track's error is measured (§4.1, §4.2).
-enum class Kind : u8 {
-    Node,     ///< A transform of a node of a single-layer clip: the skeleton.
-    Colour,   ///< Alpha, colour, a blend weight: absolute, 0 and 1 exact.
-    Uv,       ///< UV translation and scale.
-    UvTurn,   ///< UV rotation.
-    Relative, ///< Scalars in units of their own: of the clip's peak.
-    Exact,    ///< Discrete, or a transform the layers blend: float noise only.
-};
+// What the curve fit shares is in `keys` (key_reduce_work.h); what only the
+// reducer's searches use stays in the anonymous namespaces below.
+namespace keys {
 
 Kind KindOf(const AnimChannel& channel, bool layered) {
     const TrackTarget& target = channel.target;
@@ -126,57 +75,44 @@ Kind KindOf(const AnimChannel& channel, bool layered) {
     }
 }
 
-/// One sub-track of the clip being reduced, as its rule reads it.
-struct Track {
-    u32 container = 0;
-    u32 index = 0;
-    const AnimChannel* channel = nullptr;
-    geom::AttrType type = geom::AttrType::F32;
-    bool quat = false;
-    ReadRule rule = ReadRule::Wc3;
-    Interpolation interp = Interpolation::Linear; ///< Between two keys, as the rule reads it.
-    Interpolation stored = Interpolation::Linear; ///< The sub-track's own.
-    Kind kind = Kind::Exact;
-    u32 node = kInvalidNode;
-    bool reducible = false; ///< In scope, and on a channel whose clips agree.
-    std::vector<FKey> orig; ///< The keys as they were.
-    std::vector<FKey> cur;  ///< With any refitted tangents.
-    std::vector<u8> fixed;
-    std::vector<u8> kept;
-    std::vector<u32> prev;
-    std::vector<u32> next;
-    std::vector<u32> version;
-    f64 noise = 0.0;
-    f64 scale = 1.0; ///< A non-node kind's tolerance, in its units.
-    bool curved = false;
-    bool refit = false; ///< Smooth vectors whose facing tangents may be refit.
-};
-
-FValue PairF(const Track& t, const FKey& a, const FKey& b, i32 ms) {
+FValue PairF(const Track& t, Interpolation interp, const FKey& a, const FKey& b, i32 ms) {
     FValue out{};
     WithType(t.type, [&]<class T>(bool) {
-        out = ToF(Pair(t.rule, t.interp, ToKey<T>(a), ToKey<T>(b), SpanFraction(ms, a.ms, b.ms), false));
+        out = ToF(Pair(t.rule, interp, ToKey<T>(a), ToKey<T>(b), SpanFraction(ms, a.ms, b.ms), false));
     });
+    if (t.turns && t.quat) {
+        out = ToF(FromF<Quaternion>(out).normalized());
+    }
     return out;
+}
+
+FValue PairF(const Track& t, const FKey& a, const FKey& b, i32 ms) {
+    return PairF(t, t.interp, a, b, ms);
 }
 
 /// The original track's read at @p ms, inside its key range.
 FValue OrigAt(const Track& t, i32 ms) {
     const auto it = std::upper_bound(t.orig.begin(), t.orig.end(), ms,
                                      [](i32 v, const FKey& k) { return v < k.ms; });
+    const auto held = [&](const FValue& v) { return t.turns && t.quat ? ToF(FromF<Quaternion>(v).normalized()) : v; };
     if (it == t.orig.begin()) {
-        return t.orig.front().value;
+        return held(t.orig.front().value);
     }
     const std::size_t j = static_cast<std::size_t>(it - t.orig.begin()) - 1;
     if (j + 1 >= t.orig.size()) {
-        return t.orig.back().value;
+        return held(t.orig.back().value);
     }
-    return PairF(t, t.orig[j], t.orig[j + 1], ms);
+    return PairF(t, t.origInterp, t.orig[j], t.orig[j + 1], ms);
 }
 
 /// The two tangents facing a span refit to the original curve at @p samples by
 /// least squares, per component; left as they are where the fit is singular.
+/// A squad's control points through the slopes they stand for.
 void Refit(const Track& t, FKey& a, FKey& c, const std::vector<i32>& samples) {
+    if (t.quat) {
+        RefitSquad(t, a, c, samples);
+        return;
+    }
     const std::size_t n = kFloatsOf(t.type);
     for (std::size_t comp = 0; comp < n; ++comp) {
         f64 s11 = 0, s12 = 0, s22 = 0, r1 = 0, r2 = 0;
@@ -214,23 +150,7 @@ void Refit(const Track& t, FKey& a, FKey& c, const std::vector<i32>& samples) {
 
 // ---- The skeleton (§4.2) --------------------------------------------------------------
 
-struct Rep {
-    Vector3f position;
-    std::vector<geom::Influence> influences; ///< Normalised, as the renderer divides.
-};
-
-struct Skeleton {
-    Animator::Composition order;
-    std::vector<std::vector<u32>> subtree; ///< Each node and its descendants, parents first.
-    /// Every descendant takes the node's frame whole (no don't-inherit flag,
-    /// no camera), so a change of it moves them all by one matrix.
-    std::vector<u8> carries;
-    std::vector<f64> reach;
-    std::vector<f64> share; ///< The node's share of ε.
-    std::vector<u8> floored; ///< Carries what the file does not describe.
-    std::vector<Vector3f> centre;
-    std::vector<std::vector<Rep>> reps; ///< The Mesh measure's extreme vertices.
-};
+namespace {
 
 bool CarriesUndescribed(NodeKind kind) {
     switch (kind) {
@@ -293,6 +213,8 @@ std::vector<std::vector<geom::Influence>> BindingsOf(const Mesh& mesh) {
     }
     return out;
 }
+
+} // namespace
 
 Skeleton SkeletonOf(const Document& document, u32 model, const Animator& animator, f64 height,
                     const KeyReduceOptions& options) {
@@ -396,6 +318,15 @@ Skeleton SkeletonOf(const Document& document, u32 model, const Animator& animato
             out.floored[n] = 1;
         }
     }
+    // A goal, a pole or a source skins nothing and carries nothing, and no
+    // check poses through the stage that reads it: it answers for what the
+    // stage does with it as an attachment does (SC2_CURVE_LIFT_DESIGN.md §4.5).
+    for (const u32 n : StageReadNodes(owner)) {
+        if (n < count) {
+            out.reach[n] = std::max<f64>(out.reach[n], options.floorShare * height);
+            out.floored[n] = 1;
+        }
+    }
     return out;
 }
 
@@ -419,32 +350,15 @@ f64 BoundError(const Skeleton& sk, u32 node, const Matrix44f& was, const Matrix4
            sk.reach[node] * std::sqrt(frob);
 }
 
+namespace {
+
 Vector3f Skin(const Rep& rep, std::span<const Matrix44f> palette) {
     return skinning::DeformPosition(rep.position, rep.influences, palette);
 }
 
+} // namespace
+
 // ---- One clip ------------------------------------------------------------------------
-
-struct Context {
-    const Skeleton* sk = nullptr;
-    const Animator* animator = nullptr;
-    f64 epsilon = 0.0;
-    KeyReduceOptions::Measure measure = KeyReduceOptions::Measure::Skeleton;
-    const std::function<bool()>* cancelled = nullptr;
-};
-
-struct ClipWork {
-    u32 clip = 0;
-    i32 origin = 0;
-    std::vector<Track> tracks;
-    std::vector<i32> checkMs; ///< Clip-local.
-    std::vector<std::vector<Matrix44f>> origSkin;
-    std::vector<Pose> cur;
-    // Scratch for a candidate's trial composition.
-    std::vector<Matrix44f> savedFrame;
-    std::vector<Matrix44f> savedSkin;
-    bool cancelled = false; ///< Stopped part way: the clip stays as it was.
-};
 
 /// Asked every so many removals: a clip of a long cloth takes minutes, and a
 /// Cancel waits no longer than this.
@@ -619,6 +533,8 @@ std::vector<i32> ChannelSamples(const Track& t, i32 from, i32 to) {
     return out;
 }
 
+namespace {
+
 f64 TurnDegrees(const FValue& a, const FValue& b) {
     const Quaternion x = FromF<Quaternion>(a);
     const Quaternion y = FromF<Quaternion>(b);
@@ -630,6 +546,8 @@ f64 TurnDegrees(const FValue& a, const FValue& b) {
     const f64 cosine = std::min(std::fabs(static_cast<f64>(x.dot(y))) / (la * lb), 1.0);
     return 2.0 * std::acos(cosine) * 57.29577951308232;
 }
+
+} // namespace
 
 f64 ChannelCost(const Track& t, const FKey& a, const FKey& c) {
     f64 cost = 0.0;
@@ -671,6 +589,12 @@ f64 ChannelCost(const Track& t, const FKey& a, const FKey& c) {
     }
     return cost;
 }
+
+} // namespace keys
+
+namespace {
+
+using namespace keys;
 
 /// Keys @p a and @p c with the tangents facing their span refit, when the
 /// track allows it.
@@ -912,11 +836,15 @@ void AlignPoses(ClipWork& w, const Context& ctx) {
     }
 }
 
+} // namespace
+
+namespace keys {
+
 // ---- Building and writing back ----------------------------------------------------------
 
 /// The clip-local times the skeleton is checked at: every node key of the clip
-/// and the midpoints between them.
-std::vector<i32> CheckTimes(const ClipWork& w) {
+/// and the midpoints between them; with @p dense, 120 Hz between them too.
+std::vector<i32> CheckTimes(const ClipWork& w, bool dense) {
     std::vector<i32> keys;
     for (const Track& t : w.tracks) {
         if (t.kind == Kind::Node) {
@@ -938,7 +866,7 @@ std::vector<i32> CheckTimes(const ClipWork& w) {
     // no key is: judged, and fitted, on the final check's 120 Hz grid too.
     const bool refits = std::any_of(w.tracks.begin(), w.tracks.end(),
                                     [](const Track& t) { return t.kind == Kind::Node && t.refit; });
-    if (refits && !keys.empty()) {
+    if ((refits || dense) && !keys.empty()) {
         const std::vector<i32> grid = Between(keys);
         out.insert(out.end(), grid.begin(), grid.end());
         std::sort(out.begin(), out.end());
@@ -973,7 +901,7 @@ const std::vector<u32>& ChannelsFor(const KeyReduceOptions& options, u32 clip) {
 }
 
 ClipWork BuildClip(const Document& document, u32 model, u32 clip, const Animator& animator,
-                   const std::set<u32>& agreeing, const KeyReduceOptions& options) {
+                   const std::set<u32>& agreeing, const KeyReduceOptions& options, const BuildFlags& flags) {
     const Clip& source = document.clips[clip];
     ClipWork w;
     w.clip = clip;
@@ -1006,6 +934,8 @@ ClipWork BuildClip(const Document& document, u32 model, u32 clip, const Animator
                 t.quat = quat;
                 t.rule = p.rule;
                 t.interp = PairInterpolation(p);
+                t.origInterp = t.interp;
+                t.turns = flags.turns && quat && p.rule == ReadRule::Sc2;
                 for (const Key<T>& key : p.keys) {
                     FKey f;
                     f.ms = key.ms;
@@ -1063,7 +993,7 @@ ClipWork BuildClip(const Document& document, u32 model, u32 clip, const Animator
             }
             const bool smooth = t.interp == Interpolation::Hermite || t.interp == Interpolation::Bezier;
             t.curved = (t.quat && t.rule != ReadRule::Sc2) || smooth;
-            t.refit = options.refitTangents && smooth && !t.quat;
+            t.refit = options.refitTangents && smooth;
             t.reducible = agreeing.count(sub.channel) != 0 && InList(ChannelsFor(options, clip), sub.channel);
             if (t.kind == Kind::Node && t.node >= document.models[model].nodes.size()) {
                 t.kind = Kind::Exact;
@@ -1096,7 +1026,7 @@ ClipWork BuildClip(const Document& document, u32 model, u32 clip, const Animator
             w.tracks.push_back(std::move(t));
         }
     }
-    w.checkMs = CheckTimes(w);
+    w.checkMs = CheckTimes(w, flags.denseChecks);
     w.cur.reserve(w.checkMs.size());
     w.origSkin.reserve(w.checkMs.size());
     for (const i32 ms : w.checkMs) {
@@ -1106,6 +1036,12 @@ ClipWork BuildClip(const Document& document, u32 model, u32 clip, const Animator
     }
     return w;
 }
+
+} // namespace keys
+
+namespace {
+
+using namespace keys;
 
 void WriteBack(Clip& clip, const ClipWork& w) {
     for (const Track& t : w.tracks) {
@@ -1137,15 +1073,11 @@ void WriteBack(Clip& clip, const ClipWork& w) {
 
 // ---- The mesh measure (§4.3) ------------------------------------------------------------
 
-/// Every mesh of the model with what the measure needs of it, found once.
-struct MeshData {
-    const Mesh* mesh = nullptr;
-    std::vector<std::vector<geom::Influence>> bindings;
-    std::vector<f32> area;     ///< Each vertex's share of face area.
-    std::vector<u32> dominant; ///< The node weighing most on each vertex.
-    std::vector<u32> bones;    ///< Every node its deform can read: its skin's, its sections' rigid ones.
-    bool bounded = false;      ///< Every position small enough that no deform of it overflows.
-};
+} // namespace
+
+namespace keys {
+
+namespace {
 
 /// Far below where a deform's products overflow a float.
 constexpr f32 kDeformBound = 1e15f;
@@ -1179,6 +1111,8 @@ bool DeformsAlike(const MeshData& data, std::span<const Matrix44f> was, std::spa
     }
     return true;
 }
+
+} // namespace
 
 std::vector<MeshData> MeshesOf(const Model& model) {
     std::vector<MeshData> out;
@@ -1267,22 +1201,23 @@ std::vector<i32> DenseTimes(const Clip& clip) {
     return Between(std::move(knots));
 }
 
-struct Measured {
-    f32 maxError = 0.0f;
-    f64 squared = 0.0; ///< Area-weighted sum of squares.
-    f64 weight = 0.0;
-    std::vector<f32> nodeMax;
-    std::vector<f64> nodeSquared;
-    std::vector<f64> nodeWeight;
-    std::vector<std::vector<f32>> vertexMax; ///< Per mesh.
-};
-
-/// Palettes of @p clip at @p times.
-std::vector<std::vector<Matrix44f>> Palettes(const Animator& animator, u32 clip, const std::vector<i32>& times) {
+std::vector<std::vector<Matrix44f>> Palettes(const Animator& animator, u32 clip, const std::vector<i32>& times,
+                                             const StageRunner* runner) {
     std::vector<std::vector<Matrix44f>> out;
     out.reserve(times.size());
     for (const i32 ms : times) {
-        out.push_back(PoseAt(animator, clip, ms).skinning);
+        if (runner == nullptr) {
+            out.push_back(PoseAt(animator, clip, ms).skinning);
+            continue;
+        }
+        Mix mix;
+        mix.plays.push_back(Play{clip, static_cast<f32>(ms) / 1000.0f, 1.0f, false});
+        mix.globals = false;
+        Pose pose;
+        animator.sample(mix, pose, true);
+        animator.compose(pose);
+        runner->constrain(animator, mix, pose);
+        out.push_back(std::move(pose.skinning));
     }
     return out;
 }
@@ -1341,13 +1276,6 @@ Measured Compare(const std::vector<MeshData>& meshes, u32 nodes,
     }
     return out;
 }
-
-/// Keys per clip and per node of @p document's @p clips: what a report
-/// compares before and after.
-struct KeyCounts {
-    std::vector<u64> clips;
-    std::vector<u64> nodes;
-};
 
 KeyCounts CountsOf(const Document& document, u32 model, const std::vector<u32>& clips) {
     KeyCounts out;
@@ -1431,28 +1359,11 @@ std::vector<u32> ClipsOf(const Document& document, u32 model, const std::vector<
     return out;
 }
 
-template <class F>
-void Parallel(std::size_t count, u32 threads, F&& work) {
-    const u32 wanted = threads != 0 ? threads : std::max(1u, std::thread::hardware_concurrency());
-    const u32 used = static_cast<u32>(std::min<std::size_t>(wanted, count));
-    std::atomic<std::size_t> nextItem{0};
-    const auto run = [&] {
-        for (std::size_t i = nextItem++; i < count; i = nextItem++) {
-            work(i);
-        }
-    };
-    if (used <= 1) {
-        run();
-        return;
-    }
-    std::vector<std::thread> pool;
-    for (u32 t = 0; t < used; ++t) {
-        pool.emplace_back(run);
-    }
-    for (std::thread& thread : pool) {
-        thread.join();
-    }
-}
+} // namespace keys
+
+namespace {
+
+using namespace keys;
 
 /// Reduces one clip at @p epsilon; its keys only, from the document as it is.
 /// @p own is that clip, and the one thing of @p document this writes: the
@@ -1562,6 +1473,8 @@ ClipOutcome ReduceCheckedClip(const Shared& shared, Clip& own, u32 c) {
 
 } // namespace
 
+using namespace keys;
+
 KeyReduceReport ReduceKeys(Document& document, u32 model, const KeyReduceOptions& options) {
     KeyReduceReport report;
     if (model >= document.models.size()) {
@@ -1644,7 +1557,7 @@ KeyReduceReport ReduceKeys(Document& document, u32 model, const KeyReduceOptions
 }
 
 KeyReduceReport MeasureKeyError(const Document& before, const Document& after, u32 model,
-                                const std::vector<u32>& wanted) {
+                                const std::vector<u32>& wanted, bool turns) {
     KeyReduceReport report;
     if (model >= before.models.size() || model >= after.models.size()) {
         return report;
@@ -1660,6 +1573,10 @@ KeyReduceReport MeasureKeyError(const Document& before, const Document& after, u
         Animator b(after, model);
         a.keepTracksPrepared();
         b.keepTracksPrepared();
+        if (turns) {
+            a.normaliseRotations();
+            b.normaliseRotations();
+        }
         measured[i] = Compare(meshes, nodes, Palettes(a, c, dense), Palettes(b, c, dense));
     });
     report.tolerance = 1e-3f * ModelHeight(before.models[model]);

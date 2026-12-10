@@ -151,10 +151,11 @@ KeyReduceReport ReduceKeys(Document& document, u32 model, const KeyReduceOptions
  *        at 120 Hz (every millisecond for a clip under a second): the maximum
  *        and the area-weighted RMS, per clip and per node (a vertex counts for
  *        the bone that weighs most on it). The two documents must share the
- *        model's nodes, meshes and clips.
+ *        model's nodes, meshes and clips. With @p turns, both read every
+ *        rotation as a unit turn (SC2_CURVE_LIFT_DESIGN.md §4.1).
  */
 KeyReduceReport MeasureKeyError(const Document& before, const Document& after, u32 model,
-                                const std::vector<u32>& clips = {});
+                                const std::vector<u32>& clips = {}, bool turns = false);
 
 } // namespace wem
 } // namespace models

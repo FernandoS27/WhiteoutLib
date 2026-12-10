@@ -2862,7 +2862,8 @@ Result<m3::Model> M3Converter::toM3(const Document& document, ProfileId profile,
                     }
                     any = true;
                     const f32* values = reinterpret_cast<const f32*>(track.values.data());
-                    const std::size_t count = track.values.size() / sizeof(f32);
+                    const std::size_t perKey = ValuesPerKey(track.interp);
+                    const std::size_t count = track.values.size() / (perKey * sizeof(f32));
                     // A one-key track steps by definition -- the WoW hide idiom
                     // is one zero key, tagged with whatever interp the file
                     // happened to carry.
@@ -2870,7 +2871,7 @@ Result<m3::Model> M3Converter::toM3(const Document& document, ProfileId profile,
                         return false;
                     }
                     for (std::size_t k = 0; k < count; ++k) {
-                        if (values[k] > 0.01f && values[k] < 0.99f) {
+                        if (values[k * perKey] > 0.01f && values[k * perKey] < 0.99f) {
                             return false;
                         }
                     }
@@ -3627,9 +3628,10 @@ Result<m3::Model> M3Converter::toM3(const Document& document, ProfileId profile,
                                     }
                                     const f32* values =
                                         reinterpret_cast<const f32*>(track.values.data());
-                                    const std::size_t count = track.values.size() / sizeof(f32);
+                                    const std::size_t perKey = ValuesPerKey(track.interp);
+                                    const std::size_t count = track.values.size() / (perKey * sizeof(f32));
                                     for (std::size_t k = 0; k < count; ++k) {
-                                        if (values[k] <= 0.01f) {
+                                        if (values[k * perKey] <= 0.01f) {
                                             return true;
                                         }
                                     }

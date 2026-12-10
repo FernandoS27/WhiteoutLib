@@ -506,6 +506,9 @@ void Animator::place(Pose& out) const {
         Transform& local = out.local[target.node];
         if (target.channel == Channel::Rotation && value.size() == sizeof(Quaternion)) {
             local.rotation = Load<Quaternion>(value.data());
+            if (normalise_) {
+                local.rotation = local.rotation.normalized();
+            }
         } else if (target.channel == Channel::Translation && value.size() == sizeof(Vector3f)) {
             local.translation = Load<Vector3f>(value.data());
         } else if (target.channel == Channel::Scale && value.size() == sizeof(Vector3f)) {

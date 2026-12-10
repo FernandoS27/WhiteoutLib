@@ -34,8 +34,8 @@ namespace wem {
 /// What an IK stage of one kind reads and reaches.
 struct IkTraits {
     StageKind kind = StageKind::LimbIk;
-    u8 minJoints = 0; ///< The chain's length, End included.
-    u8 maxJoints = 0;
+    u32 minJoints = 0; ///< The chain's length, End included.
+    u32 maxJoints = 0;
     bool pole = false;    ///< Reads `targets[1]` as a pole.
     bool endTurn = false; ///< The End can take its goal's turn (`orient`).
     bool planar = false;  ///< Bends in one plane, so a pole names a side.
@@ -74,10 +74,10 @@ constexpr u32 SplineControlsFor(u32 joints) {
     return wanted < 8u ? wanted : 8u;
 }
 
-/// The joints a Rope's chain may have. Its one control beside the goal holds
-/// a joint, the one nearest the middle of its length where none is set
-/// (EDIT_MODE_IK_SOLVERS_DESIGN.md §16).
-inline constexpr u8 kRopeJointsMax = 32;
+/// A Rope's chain has as many joints as it is given (§17). Its one control
+/// beside the goal holds a joint, the one nearest the middle of its length
+/// where none is set (EDIT_MODE_IK_SOLVERS_DESIGN.md §16).
+inline constexpr u32 kRopeJointsMax = 0xFFFFFFFFu;
 
 /// How far up from its End a chain may reach: Auto IK's own `kChainLengthMax`.
 inline constexpr u8 kIkChainJointsMax = 9;
@@ -134,8 +134,22 @@ Limb IkLimbOf(const NodeTree& tree, const PoseStage& stage);
 /// none.
 std::vector<u32> IkRiders(const NodeTree& tree, const PoseStage& stage);
 
-/// Every node @p stage turns: its chain, top first, then its riders.
+/// Every node from @p stage's top down to its End, top first: its chain, and
+/// any joint between two of its joints, as a Hock under a leg's Lower.
+std::vector<u32> IkChainPath(const NodeTree& tree, const PoseStage& stage);
+
+/// Every node @p stage turns: its chain, top first, then its riders. A chain
+/// that stretches (`StretchesBones`) moves the joints between its own too
+/// (`IkChainPath`).
 std::vector<u32> IkWrittenNodes(const NodeTree& tree, const PoseStage& stage);
+
+/// The longest @p stage's solve may grow a bone, a share of its length
+/// (EDIT_MODE_IK_SOLVERS_DESIGN.md §19): its `give`'s, or 1 for a rigid chain.
+f32 IkStretchOf(const PoseStage& stage);
+
+/// An Aim's line of sight as @p frame has its End: its `axis`, a unit world
+/// direction, or none.
+Vector3f IkSight(const PoseStage& stage, const Matrix44f& frame);
 
 /// Where an IK stage's controls stand on its chain.
 struct IkControls {
@@ -176,6 +190,10 @@ IkGoal IkGoalAt(const NodeTree& tree, std::span<const Matrix44f> frames, const P
 /// last, each about where the turns before it left its joint.
 struct IkTurns {
     std::vector<Quaternion> deltas;
+    /// Where a solve lengthened bones (a chain that stretches, §17, §19):
+    /// each joint's place, top first, which the turns alone do not reach.
+    /// Empty where every bone keeps its length.
+    std::vector<Vector3f> places;
     bool ok = false;
     /// The End landed on the goal; soft reach, a limit or a goal past the
     /// chain leave it short.
@@ -201,6 +219,17 @@ IkTurns SolveIk(const NodeTree& tree, std::span<const Matrix44f> frames, const P
 /// toward @p pole where the kind reads one.
 IkTurns SolveIk(const NodeTree& tree, std::span<const Matrix44f> frames, const PoseStage& stage,
                 const IkGoal& goal, const std::optional<Vector3f>& pole);
+
+/// Where a chain that springs is pulled (§19): each joint's place as its
+/// kind's solve with its stretch lays it at @p frames, top first, an Aim's
+/// point of sight after them, as far out as its target rests; and what holds
+/// it (`StepShape`). No points where it cannot be solved.
+struct IkShape {
+    std::vector<Vector3f> points;
+    ShapeHold hold;
+};
+
+IkShape IkShapeAt(const NodeTree& tree, std::span<const Matrix44f> frames, const PoseStage& stage);
 
 } // namespace wem
 } // namespace models

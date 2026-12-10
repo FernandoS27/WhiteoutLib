@@ -64,7 +64,7 @@ const SubTrack* AmountTrack(const Document& document, u32 model, u32 clip, u32 b
 
 f32 KeyOf(const SubTrack& track, std::size_t k) {
     f32 value = 0.0f;
-    std::memcpy(&value, track.values.data() + k * sizeof(f32), sizeof value);
+    std::memcpy(&value, track.values.data() + k * ValuesPerKey(track.interp) * sizeof(f32), sizeof value);
     return value;
 }
 

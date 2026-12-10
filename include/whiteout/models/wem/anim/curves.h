@@ -80,7 +80,13 @@ inline Quaternion Wc3Squad(const Quaternion& start, const Quaternion& outTan,
 /// span's size, of what Warcraft III plays. Only spans with both keys inside
 /// `[from, to]` are subdivided, so a clip window's bracketing keys, which the
 /// game never reads, add nothing. Any other track is returned as it is.
-SubTrack LinearisedTrack(const SubTrack& track, geom::AttrType type, f32 from, f32 to);
+///
+/// With @p grid above 0 each such span is first cut at the multiples of
+/// @p grid seconds inside it, none within 2 ms of a key: the frame grid a
+/// reducer can thin from (SC2_CURVE_LIFT_DESIGN.md §3.5). Each rotation key
+/// and piece is written in the hemisphere of the one before, so a raw lerp
+/// between two of them never passes near zero.
+SubTrack LinearisedTrack(const SubTrack& track, geom::AttrType type, f32 from, f32 to, f32 grid = 0.0f);
 
 } // namespace wem
 } // namespace models

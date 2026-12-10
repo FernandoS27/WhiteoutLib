@@ -70,6 +70,10 @@ f32 StageWeight(const Model& model, const PoseStage& stage, const Pose& pose);
 /// IK and a constraint inside its chain, keep their list order.
 std::vector<std::size_t> StageRunOrder(const Model& model);
 
+/// Every node a constraint or IK stage of @p model reads where it stands, on
+/// or off, ascending: what a stage answers for when a node's keys change.
+std::vector<u32> StageReadNodes(const Model& model);
+
 /// @p source's share of @p stage in @p pose: its channel's value, its own
 /// `weight` where it has none.
 f32 SourceWeight(const Model& model, const PoseStage& stage, const StageSource& source, const Pose& pose);
@@ -173,6 +177,8 @@ private:
     struct Body {
         std::vector<Vector3f> position;
         std::vector<Vector3f> velocity;
+        /// An IK chain that springs: the shape it was last pulled toward.
+        std::vector<Vector3f> shape;
         bool primed = false;
     };
     struct State {

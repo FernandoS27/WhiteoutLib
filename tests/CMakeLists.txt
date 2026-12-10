@@ -153,6 +153,7 @@ whiteout_add_test(wem_optimize_test wem_optimize_test.cpp LINK whiteout_wem_conv
 # The key reducer (EDIT_MODE_KEY_OPTIMIZE_DESIGN.md §8): every channel read the
 # same, directly and through the written file.
 whiteout_add_test(wem_key_reduce_test wem_key_reduce_test.cpp LINK whiteout_wem_convert whiteout_wem_edit)
+whiteout_add_test(wem_curve_fit_test wem_curve_fit_test.cpp LINK whiteout_wem_convert whiteout_wem_edit)
 # G29's drop arm (EDIT_MODE_MODELLING_PLAN.md MX1): a document holds LOD 0 and
 # every-level meshes only, and every mesh referencer follows the drop.
 whiteout_add_test(wem_lod_drop_test wem_lod_drop_test.cpp LINK whiteout_wem_convert)

@@ -228,6 +228,13 @@ LimbSolve SolveLimb(const LimbPress& press, const LimbSetup& setup, const IkGoal
     }
     const Qd bend = AxisAngle(hinge, phi);
     const D3 bent = u + Turn(bend, v);
+    // Stretch (§19): that shape, every bone grown by the share that takes the
+    // End from where it leaves it onto the goal.
+    f64 grow = 1.0;
+    if (setup.stretch > 1.0f && Len(bent) > length * 1e-9)
+        grow = std::clamp(dist / Len(bent), 1.0, static_cast<f64>(setup.stretch));
+    if (grow <= 1.0 + 1e-9)
+        grow = 1.0;
 
     // The Upper aims the End with the shortest arc, then turns about the aim
     // line until the hinge sits as near its press direction as the line lets
@@ -252,15 +259,16 @@ LimbSolve SolveLimb(const LimbPress& press, const LimbSetup& setup, const IkGoal
     const Qd limb = upperTurn * bend;
     solve.upperDelta = ToF(upperTurn);
     solve.lowerDelta = ToF(upperTurn * bend * Conj(upperTurn));
-    const D3 lowerAt = upper + Turn(upperTurn, u);
-    const D3 endAt = lowerAt + Turn(limb, v);
+    const D3 lowerAt = upper + Turn(upperTurn, u) * grow;
+    const D3 endAt = lowerAt + Turn(limb, v) * grow;
     solve.lower = ToF(lowerAt);
     solve.end = ToF(endAt);
     if (press.hock.has_value())
-        solve.hock = ToF(lowerAt + Turn(limb, ToD(*press.hock) - lower));
+        solve.hock = ToF(lowerAt + Turn(limb, ToD(*press.hock) - lower) * grow);
     if (goal.holdOrientation)
         solve.endDelta = ToF(ToD(goal.orientation) * Conj(limb * ToD(press.endWorld)));
-    solve.reached = Len(endAt - ToD(goal.position)) <= length * 1e-4;
+    solve.reached = Len(endAt - ToD(goal.position)) <= length * grow * 1e-4;
+    solve.grow = static_cast<f32>(grow);
     solve.ok = true;
     return solve;
 }
@@ -559,6 +567,18 @@ ChainSolve SolveBend(std::span<const Vector3f> press, const BendSetup& setup, co
     std::vector<D3> points(count);
     for (std::size_t i = 0; i < count; ++i)
         points[i] = root + axis * xs[i] + across * (ys[i] * flip);
+    // Stretch (§19): a tip left short of the goal grows every bone by the
+    // share that reaches it.
+    f64 grow = 1.0;
+    if (setup.stretch > 1.0f && tip > total * 1e-9)
+        grow = std::clamp(dist / tip, 1.0, static_cast<f64>(setup.stretch));
+    if (grow > 1.0 + 1e-9) {
+        for (D3& point : points)
+            point = root + (point - root) * grow;
+        solve.stretched = true;
+    } else {
+        grow = 1.0;
+    }
 
     // The plane the solved turns are taken about: the press's `normal` must
     // land on it, or a bend that faces the other way is every joint bent
@@ -589,7 +609,7 @@ ChainSolve SolveBend(std::span<const Vector3f> press, const BendSetup& setup, co
         solve.points.push_back(ToF(point));
     if (goal.holdOrientation)
         solve.endDelta = ToF(ToD(goal.orientation) * Conj(carried * ToD(endWorld)));
-    solve.reached = std::abs(tip - dist) <= total * kChainTolerance;
+    solve.reached = std::abs(tip * grow - dist) <= total * kChainTolerance;
     solve.ok = true;
     return solve;
 }
@@ -784,6 +804,7 @@ ChainSolve SolveNChain(std::span<const Vector3f> press, const NChainSetup& setup
     points[0] = was[0];
     std::vector<D3> shaped;
     bool reached = true;
+    bool stretched = false;
     std::size_t from = 0;
     for (std::size_t k = 0; k < held.size(); ++k) {
         const std::size_t to = held[k];
@@ -901,6 +922,18 @@ ChainSolve SolveNChain(std::span<const Vector3f> press, const NChainSetup& setup
         }
         const f64 s = inner == 0 ? 1.0 : NChainFactor(span, want, most);
         span.shape(s, shaped);
+        // Stretch (§19): a span whose end falls short of its control grows,
+        // all its bones by one share.
+        f64 grow = 1.0;
+        if (const f64 got = Len(shaped.back()); setup.stretch > 1.0f && got > span.total * 1e-9 && got < want)
+            grow = std::min(want / got, static_cast<f64>(setup.stretch));
+        if (grow > 1.0 + 1e-9) {
+            for (D3& point : shaped)
+                point = point * grow;
+            stretched = true;
+        } else {
+            grow = 1.0;
+        }
         // Turned about its start so its end points at the control.
         const D3 end = shaped.back();
         const Qd turn =
@@ -908,7 +941,7 @@ ChainSolve SolveNChain(std::span<const Vector3f> press, const NChainSetup& setup
         for (std::size_t i = 0; i < shaped.size(); ++i)
             points[from + 1 + i] = start + Turn(turn, shaped[i]);
         reached = reached && std::abs(Len(points[to] - start) - want) <= total * kChainTolerance &&
-                  want <= span.total * (1.0 + kChainTolerance);
+                  want <= span.total * grow * (1.0 + kChainTolerance);
         from = to;
     }
 
@@ -926,6 +959,7 @@ ChainSolve SolveNChain(std::span<const Vector3f> press, const NChainSetup& setup
     if (goal.holdOrientation)
         solve.endDelta = ToF(ToD(goal.orientation) * Conj(carried * ToD(endWorld)));
     solve.reached = reached;
+    solve.stretched = stretched;
     solve.ok = true;
     return solve;
 }
@@ -985,8 +1019,11 @@ std::vector<D3> CurveLine(std::span<const D3> knots) {
 /// from the joint above. Past the line's end the chain goes straight on the
 /// way the line ended. @p heading, where given, takes the way the line heads
 /// where the last joint stands: each point's the direction across its two
-/// pieces, blended along the piece, so it turns evenly as the joint moves.
-std::vector<D3> StepAlong(std::vector<D3> line, std::span<const f64> lengths, D3* heading = nullptr) {
+/// pieces, blended along the piece, so it turns evenly as the joint moves;
+/// @p travelled, how far along the line, past its end too, the last joint
+/// stands.
+std::vector<D3> StepAlong(std::vector<D3> line, std::span<const f64> lengths, D3* heading = nullptr,
+                          f64* travelled = nullptr) {
     std::vector<D3> joints{line.front()};
     f64 run = 0.0;
     for (std::size_t i = 0; i + 1 < line.size(); ++i)
@@ -1025,6 +1062,13 @@ std::vector<D3> StepAlong(std::vector<D3> line, std::span<const f64> lengths, D3
             break;
         }
         joints.push_back(placed);
+    }
+    if (travelled != nullptr) {
+        *travelled = 0.0;
+        for (std::size_t s = 0; s < piece && s + 1 < line.size(); ++s)
+            *travelled += Len(line[s + 1] - line[s]);
+        if (piece + 1 < line.size())
+            *travelled += Len(line[piece + 1] - line[piece]) * along;
     }
     if (heading != nullptr) {
         const auto across = [&](std::size_t point) {
@@ -1088,7 +1132,7 @@ std::vector<Vector3f> SplineCurve(std::span<const Vector3f> knots) {
 }
 
 ChainSolve SolveSpline(std::span<const Vector3f> press, std::span<const Vector3f> controls,
-                       const Quaternion& endWorld, const IkGoal& goal) {
+                       const Quaternion& endWorld, const IkGoal& goal, f32 stretch) {
     ChainSolve solve;
     const std::size_t count = press.size();
     if (count < 2)
@@ -1109,8 +1153,42 @@ ChainSolve SolveSpline(std::span<const Vector3f> press, std::span<const Vector3f
     for (const Vector3f& control : controls)
         knots.push_back(ToD(control));
     knots.push_back(ToD(goal.position));
+    const std::vector<D3> line = CurveLine(knots);
+    if (line.empty())
+        return solve;
     D3 heading{};
-    const std::vector<D3> points = LaidAlong(knots, lengths, &heading);
+    f64 run = 0.0;
+    std::vector<D3> points = StepAlong(line, lengths, &heading, &run);
+    // Stretch (§19): a tip short of the curve's end grows every bone by the
+    // share that takes it there, found by halving: each joint steps farther
+    // along as the bones grow.
+    f64 curve = 0.0;
+    for (std::size_t i = 0; i + 1 < line.size(); ++i)
+        curve += Len(line[i + 1] - line[i]);
+    if (stretch > 1.0f && run < curve - total * 1e-9) {
+        std::vector<f64> grown(lengths.size());
+        const auto runAt = [&](f64 share) {
+            for (std::size_t i = 0; i < lengths.size(); ++i)
+                grown[i] = lengths[i] * share;
+            f64 at = 0.0;
+            StepAlong(line, grown, nullptr, &at);
+            return at;
+        };
+        f64 lo = 1.0;
+        f64 hi = static_cast<f64>(stretch);
+        if (runAt(hi) > curve) {
+            for (int pass = 0; pass < 60; ++pass) {
+                const f64 mid = 0.5 * (lo + hi);
+                (runAt(mid) < curve ? lo : hi) = mid;
+            }
+        }
+        if (hi > 1.0 + 1e-9) {
+            for (std::size_t i = 0; i < lengths.size(); ++i)
+                grown[i] = lengths[i] * hi;
+            points = StepAlong(line, grown, &heading, &run);
+            solve.stretched = true;
+        }
+    }
     if (points.size() != count)
         return solve;
 
@@ -1506,15 +1584,28 @@ D3 NearestBetween(const D3& a, f64 aLeast, f64 aMost, const D3& b, f64 bLeast, f
     return best;
 }
 
-} // namespace
+/// What a rope's solve and its spring both read off the press: each bone's
+/// length, the way up, the side it hangs to where nothing else says, and
+/// where its tip and held point land. No `was` where it cannot be laid.
+struct RopeLay {
+    std::vector<D3> was;
+    std::vector<f64> lengths;
+    f64 total = 0.0;
+    D3 up;
+    D3 side;
+    D3 end;
+    D3 middle;
+};
 
-ChainSolve SolveRope(std::span<const Vector3f> press, const RopeSetup& setup, const Quaternion& endWorld,
-                     const IkGoal& goal) {
-    ChainSolve solve;
+/// @p press read as a rope of @p setup whose tip is asked to @p asked: the tip
+/// on it where the rope reaches, its bones grown by up to `setup.stretch`, else
+/// as near; the held point likewise as near its control as it reaches.
+RopeLay LayRope(std::span<const Vector3f> press, const RopeSetup& setup, const D3& asked) {
+    RopeLay lay;
     const std::size_t count = press.size();
     const std::size_t held = setup.held;
     if (count < 3 || held < 1 || held + 1 >= count)
-        return solve;
+        return lay;
     std::vector<D3> was(count);
     for (std::size_t i = 0; i < count; ++i)
         was[i] = ToD(press[i]);
@@ -1525,7 +1616,8 @@ ChainSolve SolveRope(std::span<const Vector3f> press, const RopeSetup& setup, co
         total += lengths[i];
     }
     if (total < kTiny)
-        return solve;
+        return lay;
+    const f64 grow = std::max(1.0, static_cast<f64>(setup.stretch));
     const std::span<const f64> above(lengths.data(), held);
     const std::span<const f64> below(lengths.data() + held, count - 1 - held);
     f64 aboveMost = 0.0;
@@ -1538,7 +1630,6 @@ ChainSolve SolveRope(std::span<const Vector3f> press, const RopeSetup& setup, co
     if (Len(up) < 0.5)
         up = D3{0, 0, 1};
     const D3 top = was[0];
-    const D3 asked = ToD(goal.position);
     const D3 control = ToD(setup.control);
     // Where nothing else says, a rope hangs: the side the press bends to
     // across the line from its top to its tip, else down.
@@ -1551,19 +1642,67 @@ ChainSolve SolveRope(std::span<const Vector3f> press, const RopeSetup& setup, co
     // The tip on its goal where the whole rope reaches it, else as near.
     D3 end = asked;
     const D3 toEnd = asked - top;
-    const f64 least = std::max({0.0, aboveLeast - belowMost, belowLeast - aboveMost});
+    const f64 least = std::max({0.0, aboveLeast - belowMost * grow, belowLeast - aboveMost * grow});
     const D3 way = Len(toEnd) > total * 1e-12 ? Unit(toEnd) : (Len(line) > 0.0 ? line : up * -1.0);
-    if (Len(toEnd) > total)
-        end = top + way * total;
+    if (Len(toEnd) > total * grow)
+        end = top + way * (total * grow);
     else if (Len(toEnd) < least)
         end = top + way * least;
     const f64 slack = total * 1e-9;
-    const D3 middle =
-        NearestBetween(top, aboveLeast, aboveMost, end, belowLeast, belowMost, control, side, slack);
+    lay.middle = NearestBetween(top, aboveLeast, aboveMost * grow, end, belowLeast, belowMost * grow, control, side,
+                                slack);
+    lay.was = std::move(was);
+    lay.lengths = std::move(lengths);
+    lay.total = total;
+    lay.up = up;
+    lay.side = side;
+    lay.end = end;
+    return lay;
+}
+
+/// A half of a rope, bones @p lengths long, from @p from to @p to: hung where
+/// it is slack and, where @p grows and its ends stand farther apart than it is
+/// long, straight, each bone grown by the same share.
+std::vector<D3> HalfOf(const D3& from, const D3& to, std::span<const f64> lengths, const D3& up, const D3& side,
+                       bool grows, bool& stretched) {
+    f64 sum = 0.0;
+    for (const f64 length : lengths)
+        sum += length;
+    const f64 apart = Len(to - from);
+    if (!grows || apart <= sum * (1.0 + 1e-9))
+        return HangBetween(from, to, lengths, up, side);
+    stretched = true;
+    std::vector<D3> out{from};
+    const D3 way = (to - from) * (1.0 / apart);
+    f64 run = 0.0;
+    for (const f64 length : lengths) {
+        run += length * (apart / sum);
+        out.push_back(from + way * run);
+    }
+    out.back() = to;
+    return out;
+}
+
+} // namespace
+
+ChainSolve SolveRope(std::span<const Vector3f> press, const RopeSetup& setup, const Quaternion& endWorld,
+                     const IkGoal& goal) {
+    ChainSolve solve;
+    const D3 asked = ToD(goal.position);
+    const RopeLay lay = LayRope(press, setup, asked);
+    if (lay.was.empty())
+        return solve;
+    const std::size_t count = press.size();
+    const std::size_t held = setup.held;
+    const std::vector<D3>& was = lay.was;
+    const f64 total = lay.total;
+    const bool grows = setup.stretch > 1.0f;
+    const std::span<const f64> above(lay.lengths.data(), held);
+    const std::span<const f64> below(lay.lengths.data() + held, count - 1 - held);
 
     // The lower half from where the upper's eased slack leaves the held point.
-    std::vector<D3> points = HangBetween(top, middle, above, up, side);
-    const std::vector<D3> lower = HangBetween(points.back(), end, below, up, side);
+    std::vector<D3> points = HalfOf(was[0], lay.middle, above, lay.up, lay.side, grows, solve.stretched);
+    const std::vector<D3> lower = HalfOf(points.back(), lay.end, below, lay.up, lay.side, grows, solve.stretched);
     points.insert(points.end(), lower.begin() + 1, lower.end());
     if (points.size() != count)
         return solve;
@@ -1582,9 +1721,403 @@ ChainSolve SolveRope(std::span<const Vector3f> press, const RopeSetup& setup, co
     if (goal.holdOrientation)
         solve.endDelta = ToF(ToD(goal.orientation) * Conj(carried * ToD(endWorld)));
     solve.reached = Len(points[count - 1] - asked) <= total * kChainTolerance &&
-                    Len(points[held] - control) <= total * kChainTolerance;
+                    Len(points[held] - ToD(setup.control)) <= total * kChainTolerance;
     solve.ok = true;
     return solve;
+}
+
+// ---- A rope that springs (§17.4) --------------------------------------------------
+
+f64 SpringBounceHz(f32 stiffness) {
+    return std::exp2(6.0 * std::clamp(static_cast<f64>(stiffness), 0.0, 1.0));
+}
+
+namespace {
+
+/// How often a chain that springs is stepped, a second.
+constexpr f64 kSpringStepsPerSecond = 480.0;
+
+/// How many sweeps hold each bone between its length and its longest after a
+/// step, each down the chain and back.
+constexpr u32 kSpringLimitSweeps = 8;
+
+/// A 3 × 3 matrix in doubles, by rows.
+struct M3 {
+    f64 m[3][3] = {};
+};
+
+M3 Scaled(f64 s) {
+    M3 out;
+    for (int r = 0; r < 3; ++r)
+        out.m[r][r] = s;
+    return out;
+}
+M3 operator+(const M3& a, const M3& b) {
+    M3 out;
+    for (int r = 0; r < 3; ++r)
+        for (int c = 0; c < 3; ++c)
+            out.m[r][c] = a.m[r][c] + b.m[r][c];
+    return out;
+}
+M3 operator-(const M3& a, const M3& b) {
+    M3 out;
+    for (int r = 0; r < 3; ++r)
+        for (int c = 0; c < 3; ++c)
+            out.m[r][c] = a.m[r][c] - b.m[r][c];
+    return out;
+}
+M3 operator*(const M3& a, f64 s) {
+    M3 out;
+    for (int r = 0; r < 3; ++r)
+        for (int c = 0; c < 3; ++c)
+            out.m[r][c] = a.m[r][c] * s;
+    return out;
+}
+M3 operator*(const M3& a, const M3& b) {
+    M3 out;
+    for (int r = 0; r < 3; ++r)
+        for (int c = 0; c < 3; ++c)
+            out.m[r][c] = a.m[r][0] * b.m[0][c] + a.m[r][1] * b.m[1][c] + a.m[r][2] * b.m[2][c];
+    return out;
+}
+D3 operator*(const M3& a, const D3& v) {
+    return {a.m[0][0] * v.x + a.m[0][1] * v.y + a.m[0][2] * v.z, a.m[1][0] * v.x + a.m[1][1] * v.y + a.m[1][2] * v.z,
+            a.m[2][0] * v.x + a.m[2][1] * v.y + a.m[2][2] * v.z};
+}
+/// @p v times its own transpose.
+M3 Outer(const D3& v) {
+    const f64 e[3] = {v.x, v.y, v.z};
+    M3 out;
+    for (int r = 0; r < 3; ++r)
+        for (int c = 0; c < 3; ++c)
+            out.m[r][c] = e[r] * e[c];
+    return out;
+}
+/// The inverse of @p a, which is never singular here: a mass on its diagonal
+/// and a bone's stiffness, which is never negative, added.
+M3 Inverse(const M3& a) {
+    const auto& m = a.m;
+    M3 out;
+    out.m[0][0] = m[1][1] * m[2][2] - m[1][2] * m[2][1];
+    out.m[0][1] = m[0][2] * m[2][1] - m[0][1] * m[2][2];
+    out.m[0][2] = m[0][1] * m[1][2] - m[0][2] * m[1][1];
+    out.m[1][0] = m[1][2] * m[2][0] - m[1][0] * m[2][2];
+    out.m[1][1] = m[0][0] * m[2][2] - m[0][2] * m[2][0];
+    out.m[1][2] = m[0][2] * m[1][0] - m[0][0] * m[1][2];
+    out.m[2][0] = m[1][0] * m[2][1] - m[1][1] * m[2][0];
+    out.m[2][1] = m[0][1] * m[2][0] - m[0][0] * m[2][1];
+    out.m[2][2] = m[0][0] * m[1][1] - m[0][1] * m[1][0];
+    const f64 det = m[0][0] * out.m[0][0] + m[0][1] * out.m[1][0] + m[0][2] * out.m[2][0];
+    return out * (1.0 / det);
+}
+
+} // namespace
+
+void StepRope(ChainBody& body, std::span<const Vector3f> press, const RopeSetup& setup, const ChainSpring& spring,
+              const Vector3f& goal, f32 seconds) {
+    const RopeLay lay = LayRope(press, setup, ToD(goal));
+    const std::size_t count = press.size();
+    if (lay.was.empty()) {
+        body = ChainBody{};
+        return;
+    }
+    if (body.position.size() != count || body.velocity.size() != count) {
+        IkGoal at;
+        at.position = goal;
+        const ChainSolve laid = SolveRope(press, setup, Quaternion{0, 0, 0, 1}, at);
+        body.position = laid.ok ? laid.points : std::vector<Vector3f>(press.begin(), press.end());
+        body.velocity.assign(count, Vector3f{0, 0, 0});
+        return;
+    }
+    if (!(seconds > 0.0f))
+        return;
+    const std::size_t held = setup.held;
+    const std::vector<f64>& lengths = lay.lengths;
+    const f64 grow = std::max(1.0, static_cast<f64>(setup.stretch));
+    std::vector<D3> x(count);
+    std::vector<D3> v(count);
+    for (std::size_t i = 0; i < count; ++i) {
+        x[i] = ToD(body.position[i]);
+        v[i] = ToD(body.velocity[i]);
+    }
+    // The pins go from where the last step left them to where they stand now,
+    // evenly through the step.
+    const std::size_t pins[3] = {0, held, count - 1};
+    const D3 to[3] = {lay.was[0], lay.middle, lay.end};
+    const D3 from[3] = {x[0], x[held], x[count - 1]};
+    D3 pinSpeed[3];
+    for (int k = 0; k < 3; ++k)
+        pinSpeed[k] = (to[k] - from[k]) * (1.0 / seconds);
+    const auto pinned = [&](std::size_t i) { return i == 0 || i == held || i + 1 == count; };
+
+    // Each joint weighs half the bones beside it, a unit of mass to a unit of
+    // length. A bone is a band of stiffness `EA / length`, EA the square of
+    // the speed a stretch runs along the rope at, which bounces it, held at
+    // both ends, at `SpringBounceHz`.
+    std::vector<f64> mass(count, 0.0);
+    for (std::size_t i = 0; i + 1 < count; ++i) {
+        mass[i] += 0.5 * lengths[i];
+        mass[i + 1] += 0.5 * lengths[i];
+    }
+    const f64 wave = 2.0 * lay.total * SpringBounceHz(spring.stiffness);
+    const f64 band = wave * wave;
+    // Damping is the share of its own speed a joint loses each tenth of a
+    // second, against what the pins at the ends of its half carry it by.
+    const f64 lose = -10.0 * std::log(1.0 - std::clamp(static_cast<f64>(spring.damping), 0.0, 0.9999));
+    const D3 weight = lay.up * -static_cast<f64>(spring.gravity);
+    std::vector<f64> along(count, 0.0);
+    for (const auto& [a, b] : {std::pair<std::size_t, std::size_t>{0, held}, {held, count - 1}}) {
+        f64 run = 0.0;
+        f64 span = 0.0;
+        for (std::size_t j = a; j < b; ++j)
+            span += lengths[j];
+        for (std::size_t i = a; i <= b; ++i) {
+            along[i] = span > 0.0 ? run / span : 0.0;
+            if (i < b)
+                run += lengths[i];
+        }
+    }
+
+    const u32 steps = std::max<u32>(1u, static_cast<u32>(std::ceil(seconds * kSpringStepsPerSecond - 1e-9)));
+    const f64 h = static_cast<f64>(seconds) / steps;
+    std::vector<M3> stiff(count - 1);
+    std::vector<D3> pull(count - 1);
+    std::vector<M3> diag;
+    std::vector<M3> upper;
+    std::vector<D3> rhs;
+    std::vector<D3> before(count);
+    for (u32 s = 1; s <= steps; ++s) {
+        const f64 t = static_cast<f64>(s) / steps;
+        for (int k = 0; k < 3; ++k) {
+            x[pins[k]] = from[k] + (to[k] - from[k]) * t;
+            v[pins[k]] = pinSpeed[k];
+        }
+        // Each bone's pull on its upper end, and how that pull changes as the
+        // end moves, negated: a band pulls when longer than it rests, never
+        // pushes.
+        for (std::size_t j = 0; j + 1 < count; ++j) {
+            const D3 d = x[j + 1] - x[j];
+            const f64 len = Len(d);
+            const f64 rest = lengths[j];
+            pull[j] = D3{};
+            stiff[j] = M3{};
+            if (rest <= 0.0 || len <= rest)
+                continue;
+            const f64 k = band / rest;
+            const D3 n = d * (1.0 / len);
+            pull[j] = n * (k * (len - rest));
+            stiff[j] = Outer(n) * k + (Scaled(1.0) - Outer(n)) * (k * (1.0 - rest / len));
+        }
+        // Each half's free joints by backward Euler: one block-tridiagonal
+        // system, solved down the half and back.
+        for (const auto& [a, b] : {std::pair<std::size_t, std::size_t>{0, held}, {held, count - 1}}) {
+            if (b <= a + 1)
+                continue;
+            const std::size_t free = b - a - 1;
+            const D3 speedA = a == 0 ? pinSpeed[0] : pinSpeed[1];
+            const D3 speedB = b == held ? pinSpeed[1] : pinSpeed[2];
+            diag.assign(free, M3{});
+            upper.assign(free, M3{});
+            rhs.assign(free, D3{});
+            for (std::size_t r = 0; r < free; ++r) {
+                const std::size_t i = a + 1 + r;
+                const D3 carried = speedA * (1.0 - along[i]) + speedB * along[i];
+                diag[r] = Scaled(mass[i] * (1.0 + h * lose)) + (stiff[i - 1] + stiff[i]) * (h * h);
+                upper[r] = stiff[i] * (-h * h);
+                const D3 force = pull[i] - pull[i - 1] + weight * mass[i] + carried * (lose * mass[i]);
+                rhs[r] = v[i] * mass[i] + force * h;
+            }
+            for (std::size_t r = 1; r < free; ++r) {
+                const M3 w = upper[r - 1] * Inverse(diag[r - 1]);
+                diag[r] = diag[r] - w * upper[r - 1];
+                rhs[r] = rhs[r] - w * rhs[r - 1];
+            }
+            for (std::size_t r = free; r-- > 0;) {
+                const D3 next = r + 1 < free ? v[a + 2 + r] : D3{};
+                v[a + 1 + r] = Inverse(diag[r]) * (r + 1 < free ? rhs[r] - upper[r] * next : rhs[r]);
+            }
+            for (std::size_t i = a + 1; i < b; ++i)
+                x[i] = x[i] + v[i] * h;
+        }
+        // No bone shorter than it rests nor longer than its longest: each
+        // moved back along itself, its free ends sharing the move by mass,
+        // and the move taken off the joints' speed.
+        before = x;
+        for (u32 sweep = 0; sweep < kSpringLimitSweeps; ++sweep) {
+            for (int way = 0; way < 2; ++way) {
+                for (std::size_t q = 0; q + 1 < count; ++q) {
+                    const std::size_t j = way == 0 ? q : count - 2 - q;
+                    const f64 rest = lengths[j];
+                    const D3 d = x[j + 1] - x[j];
+                    const f64 len = Len(d);
+                    const f64 want = std::clamp(len, rest, rest * grow);
+                    if (std::abs(len - want) <= rest * 1e-12)
+                        continue;
+                    const f64 wa = pinned(j) ? 0.0 : 1.0 / mass[j];
+                    const f64 wb = pinned(j + 1) ? 0.0 : 1.0 / mass[j + 1];
+                    if (wa + wb <= 0.0)
+                        continue;
+                    const D3 n = len > rest * 1e-9 ? d * (1.0 / len) : Unit(lay.side);
+                    const D3 move = n * (len - want);
+                    x[j] = x[j] + move * (wa / (wa + wb));
+                    x[j + 1] = x[j + 1] - move * (wb / (wa + wb));
+                }
+            }
+        }
+        for (std::size_t i = 0; i < count; ++i)
+            if (!pinned(i))
+                v[i] = v[i] + (x[i] - before[i]) * (1.0 / h);
+    }
+    for (std::size_t i = 0; i < count; ++i) {
+        body.position[i] = ToF(x[i]);
+        body.velocity[i] = ToF(v[i]);
+    }
+}
+
+// ---- A chain that springs about its kind's shape (§19) ----------------------------
+
+namespace {
+
+/// A damped spring's offset @p z and its speed @p u, @p h seconds on, for a
+/// mass bounced at @p omega radians a second losing @p lose of its speed a
+/// second: the exact solution, so no step is too long for it.
+void Oscillate(D3& z, D3& u, f64 omega, f64 lose, f64 h) {
+    const f64 a = 0.5 * lose;
+    const f64 decay = std::exp(-a * h);
+    const f64 gap = omega * omega - a * a;
+    if (gap > omega * omega * 1e-12) {
+        const f64 b = std::sqrt(gap);
+        const f64 c = std::cos(b * h);
+        const f64 sn = std::sin(b * h);
+        const D3 B = (u + z * a) * (1.0 / b);
+        const D3 zh = (z * c + B * sn) * decay;
+        const D3 uh = ((B * b - z * a) * c - (B * a + z * b) * sn) * decay;
+        z = zh;
+        u = uh;
+    } else if (gap < -omega * omega * 1e-12) {
+        const f64 g = std::sqrt(-gap);
+        const f64 r1 = -a + g;
+        const f64 r2 = -a - g;
+        const D3 c1 = (u - z * r2) * (1.0 / (r1 - r2));
+        const D3 c2 = z - c1;
+        const f64 e1 = std::exp(r1 * h);
+        const f64 e2 = std::exp(r2 * h);
+        z = c1 * e1 + c2 * e2;
+        u = c1 * (r1 * e1) + c2 * (r2 * e2);
+    } else {
+        const D3 k = u + z * a;
+        const D3 zh = (z + k * h) * decay;
+        u = (u - k * (a * h)) * decay;
+        z = zh;
+    }
+}
+
+} // namespace
+
+void StepShape(ChainBody& body, std::span<const Vector3f> shape, const ShapeHold& hold, const ChainSpring& spring,
+               f32 seconds) {
+    const std::size_t count = shape.size();
+    if (count < 2 || hold.lengths.size() + 1 != count || hold.longest.size() + 1 != count) {
+        body = ChainBody{};
+        return;
+    }
+    if (body.position.size() != count || body.velocity.size() != count || body.shape.size() != count) {
+        body.position.assign(shape.begin(), shape.end());
+        body.velocity.assign(count, Vector3f{0, 0, 0});
+        body.shape.assign(shape.begin(), shape.end());
+        return;
+    }
+    if (!(seconds > 0.0f))
+        return;
+    std::vector<bool> pinned(count, false);
+    pinned[0] = true;
+    for (const u32 pin : hold.pins)
+        if (pin < count)
+            pinned[pin] = true;
+    std::vector<bool> weighs(count, true);
+    for (const u32 point : hold.weightless)
+        if (point < count)
+            weighs[point] = false;
+    // Each point weighs half the bones beside it, as a rope's joints do: the
+    // share of a bone's correction each end takes.
+    std::vector<f64> mass(count, 0.0);
+    for (std::size_t i = 0; i + 1 < count; ++i) {
+        mass[i] += 0.5 * hold.lengths[i];
+        mass[i + 1] += 0.5 * hold.lengths[i];
+    }
+    const f64 omega = 2.0 * 3.14159265358979323846 * SpringBounceHz(spring.stiffness);
+    const f64 lose = -10.0 * std::log(1.0 - std::clamp(static_cast<f64>(spring.damping), 0.0, 0.9999));
+    D3 up = Unit(ToD(hold.up));
+    if (Len(up) < 0.5)
+        up = D3{0, 0, 1};
+    // Its weight holds a mass this far below its place.
+    const D3 sag = up * (-static_cast<f64>(spring.gravity) / (omega * omega));
+
+    std::vector<D3> x(count), v(count), from(count), to(count);
+    for (std::size_t i = 0; i < count; ++i) {
+        x[i] = ToD(body.position[i]);
+        v[i] = ToD(body.velocity[i]);
+        from[i] = ToD(body.shape[i]);
+        to[i] = ToD(shape[i]);
+    }
+    std::vector<D3> moving(count);
+    for (std::size_t i = 0; i < count; ++i)
+        moving[i] = (to[i] - from[i]) * (1.0 / seconds);
+
+    const u32 steps = std::max<u32>(1u, static_cast<u32>(std::ceil(seconds * kSpringStepsPerSecond - 1e-9)));
+    const f64 h = static_cast<f64>(seconds) / steps;
+    std::vector<D3> before(count);
+    for (u32 s = 1; s <= steps; ++s) {
+        const f64 t = static_cast<f64>(s) / steps;
+        for (std::size_t i = 0; i < count; ++i) {
+            const D3 place = from[i] + (to[i] - from[i]) * t;
+            if (pinned[i]) {
+                x[i] = place;
+                v[i] = moving[i];
+                continue;
+            }
+            // About where its place will be at the step's end, its place
+            // moving evenly through it.
+            const D3 rest = place - moving[i] * h + (weighs[i] ? sag : D3{});
+            D3 z = x[i] - rest;
+            D3 u = v[i] - moving[i];
+            Oscillate(z, u, omega, lose, h);
+            x[i] = rest + moving[i] * h + z;
+            v[i] = moving[i] + u;
+        }
+        // No bone shorter than it is nor longer than its longest, each moved
+        // back along itself, its free ends sharing the move by mass.
+        before = x;
+        for (u32 sweep = 0; sweep < kSpringLimitSweeps; ++sweep) {
+            for (int way = 0; way < 2; ++way) {
+                for (std::size_t q = 0; q + 1 < count; ++q) {
+                    const std::size_t j = way == 0 ? q : count - 2 - q;
+                    const f64 least = hold.lengths[j];
+                    const f64 most = std::max(least, static_cast<f64>(hold.longest[j]));
+                    const D3 d = x[j + 1] - x[j];
+                    const f64 len = Len(d);
+                    const f64 want = std::clamp(len, least, most);
+                    if (std::abs(len - want) <= least * 1e-12 || len <= least * 1e-9)
+                        continue;
+                    const f64 wa = pinned[j] ? 0.0 : 1.0 / std::max(mass[j], 1e-12);
+                    const f64 wb = pinned[j + 1] ? 0.0 : 1.0 / std::max(mass[j + 1], 1e-12);
+                    if (wa + wb <= 0.0)
+                        continue;
+                    const D3 move = d * ((len - want) / len);
+                    x[j] = x[j] + move * (wa / (wa + wb));
+                    x[j + 1] = x[j + 1] - move * (wb / (wa + wb));
+                }
+            }
+        }
+        for (std::size_t i = 0; i < count; ++i)
+            if (!pinned[i])
+                v[i] = v[i] + (x[i] - before[i]) * (1.0 / h);
+    }
+    for (std::size_t i = 0; i < count; ++i) {
+        body.position[i] = ToF(x[i]);
+        body.velocity[i] = ToF(v[i]);
+        body.shape[i] = shape[i];
+    }
 }
 
 // ---- A line of sight turned to a target (§6.2) -----------------------------------
@@ -1597,6 +2130,17 @@ ChainSolve SolveAim(std::span<const Vector3f> press, const AimSetup& setup, cons
     std::vector<D3> points(count);
     for (std::size_t i = 0; i < count; ++i)
         points[i] = ToD(press[i]);
+    // Stretch (§19): a target farther off than the setup's reach grows every
+    // bone above the End by the share it is farther.
+    if (count >= 2 && setup.stretch > 1.0f && setup.reach > 0.0f) {
+        const f64 grow = std::clamp(Len(ToD(target) - points[count - 1]) / static_cast<f64>(setup.reach), 1.0,
+                                    static_cast<f64>(setup.stretch));
+        if (grow > 1.0 + 1e-9) {
+            for (std::size_t i = 1; i < count; ++i)
+                points[i] = points[0] + (points[i] - points[0]) * grow;
+            solve.stretched = true;
+        }
+    }
     D3 sight = Unit(ToD(setup.sight));
     const D3 toTarget = ToD(target) - points[count - 1];
     const f64 distance = Len(toTarget);

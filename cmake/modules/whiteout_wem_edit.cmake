@@ -9,6 +9,8 @@ if(NOT WHITEOUT_WEM_EDIT)
 endif()
 
 set(_whiteout_wem_edit_sources
+    src/whiteout/models/wem/anim/curve_bake.cpp
+    src/whiteout/models/wem/anim/curve_fit.cpp
     src/whiteout/models/wem/anim/key_reduce_tolerance.cpp
     src/whiteout/models/wem/anim/stage_bake.cpp
 

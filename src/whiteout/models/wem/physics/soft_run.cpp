@@ -582,12 +582,13 @@ bool IsLumpChannel(Channel channel) {
 template <class T>
 T ReadLump(const SubTrack& track, f32 seconds, const T& rest) {
     const std::size_t count = track.times.size();
-    if (count == 0 || track.values.size() < count * sizeof(T)) {
+    const std::size_t stride = ValuesPerKey(track.interp) * sizeof(T);
+    if (count == 0 || track.values.size() < count * stride) {
         return rest;
     }
     const auto key = [&](std::size_t k) {
         T value;
-        std::memcpy(&value, track.values.data() + k * sizeof(T), sizeof(T));
+        std::memcpy(&value, track.values.data() + k * stride, sizeof(T));
         return value;
     };
     if (seconds <= track.times.front()) {

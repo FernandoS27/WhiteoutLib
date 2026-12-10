@@ -2185,7 +2185,10 @@ private:
         for (SubTrack& track : out.subTracks) {
             const AnimChannel* channel = model_.animChannels.find(track.channel);
             if (channel != nullptr && ValuesPerKey(track.interp) > 1) {
-                track = LinearisedTrack(track, channel->valueType, 0.0f, clip.duration);
+                // An `Sc2` clip writes and reads its keys past its end.
+                const bool sc2 = clip.readRule == ReadRule::Sc2 && !track.times.empty();
+                track = LinearisedTrack(track, channel->valueType, sc2 ? track.times.front() : 0.0f,
+                                        sc2 ? track.times.back() : clip.duration);
             }
         }
         return out;

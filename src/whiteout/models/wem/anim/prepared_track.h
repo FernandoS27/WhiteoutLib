@@ -295,10 +295,11 @@ inline f32 SpanFraction(i32 timeMs, i32 fromMs, i32 toMs) {
 }
 
 /// The value between two different keys @p a and @p b at @p t: what each rule
-/// does once it has bracketed a time. `Wc3` plays the MDX curves; `Sc2` has no
-/// tangents and lerps a quaternion raw, across a wide span within the piece of
-/// the arc the export writes there; `Wow` nlerps one without a sign flip. An
-/// integer, a step or a @p held track stays on @p a.
+/// does once it has bracketed a time. `Wc3` plays the MDX curves; `Sc2` plays a
+/// smooth track's curve as `Wc3` does (the export bakes it to lines,
+/// SC2_CURVE_LIFT_DESIGN.md §3.2) and lerps a linear quaternion raw, across a
+/// wide span within the piece of the arc the export writes there; `Wow` nlerps
+/// one without a sign flip. An integer, a step or a @p held track stays on @p a.
 template <class T>
 T Pair(ReadRule rule, Interpolation interp, const Key<T>& a, const Key<T>& b, f32 t, bool held) {
     if constexpr (std::is_same_v<T, u32>) {
@@ -309,6 +310,9 @@ T Pair(ReadRule rule, Interpolation interp, const Key<T>& a, const Key<T>& b, f3
         const bool smooth = interp == Interpolation::Hermite || interp == Interpolation::Bezier;
         switch (rule) {
         case ReadRule::Sc2:
+            if (smooth) {
+                return Curve(interp, a.value, a.out, b.in, b.value, t);
+            }
             if constexpr (std::is_same_v<T, Quaternion>) {
                 return M3LerpQuatArc(a.value, b.value, b.ms - a.ms, t);
             } else {
@@ -351,7 +355,7 @@ std::optional<T> EvaluateWc3(const PreparedTrack<T>& track, const SampleWindow& 
 /// `Sc2`: `M3LocateKey` on the stamps, wrapping at the track's own last key,
 /// and the raw componentwise lerp `M3Anim_EvalTrackQuat` does — no normalise,
 /// no sign fix — over the keys the export writes, a wide span cut into its arc.
-/// A stream has no tangents, so a smooth track reads its values.
+/// A smooth track plays its curve, which the export restates as those lines.
 template <class T>
 std::optional<T> EvaluateSc2(const PreparedTrack<T>& track, const SampleWindow& window, bool held) {
     const bool interpolate =
@@ -371,8 +375,7 @@ std::optional<T> EvaluateSc2(const PreparedTrack<T>& track, const SampleWindow& 
     const Key<T>& b = track.keys[std::min(span.i1, last)];
     if (span.i0 == span.i1)
         return a.value;
-    // A stream carries values only: the curve between them is a line.
-    return Pair(ReadRule::Sc2, Interpolation::Linear, a, b, span.frac, held);
+    return Pair(ReadRule::Sc2, track.interp, a, b, span.frac, held);
 }
 
 /// `Wow`: the clip's own span, each end held; a quaternion nlerped without a
@@ -407,13 +410,11 @@ std::optional<T> Evaluate(const PreparedTrack<T>& track, const SampleWindow& win
     }
 }
 
-/// The interpolation @p track's rule plays between two of its keys: a `Sc2`
-/// stream has no tangents.
+/// The interpolation @p track's rule plays between two of its keys: its own,
+/// under every rule since `Sc2` plays a smooth track's curve.
 template <class T>
 Interpolation PairInterpolation(const PreparedTrack<T>& track) {
-    const bool smooth =
-        track.interp == Interpolation::Hermite || track.interp == Interpolation::Bezier;
-    return track.rule == ReadRule::Sc2 && smooth ? Interpolation::Linear : track.interp;
+    return track.interp;
 }
 
 } // namespace prepared

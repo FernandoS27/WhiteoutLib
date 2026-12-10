@@ -418,7 +418,7 @@ std::vector<u8> OlderStageChunk(const std::vector<u8>& bytes, u32 version, u32 c
             continue;
         }
         REQUIRE(entry.count == 1u);
-        REQUIRE(entry.version == 7u);
+        REQUIRE(entry.version == 8u);
         u32 end = header.indexOffset > entry.offset ? header.indexOffset : static_cast<u32>(old.size());
         for (u32 j = 0; j < header.indexCount; ++j) {
             IndexEntry other{};
@@ -445,8 +445,12 @@ std::vector<u8> OlderStageChunk(const std::vector<u8>& bytes, u32 version, u32 c
     return old;
 }
 
-/// The tail a v7 stage writes after `aimLimit`: `alongCurve`.
-constexpr u32 kV7Tail = 1;
+/// The tail a v8 stage writes after `alongCurve`: `rope`, its mode and four
+/// values.
+constexpr u32 kV8Tail = 1 + 4 * sizeof(f32);
+
+/// The tail a v7 stage writes after `aimLimit`: `alongCurve`, then v8's.
+constexpr u32 kV7Tail = 1 + kV8Tail;
 
 /// The tail a stage writes after `jointStiffness`: v6's empty `holds` as a
 /// null reference and `aimLimit`, then v7's.
@@ -2803,4 +2807,903 @@ TEST_CASE("wem a Rope stage is read back a Rope, and the export's bake writes it
     const std::vector<Matrix44f> baked = held.frames(false);
     for (const u32 joint : held.joints)
         CHECK(Distance(OriginOf(baked[joint]), OriginOf(staged[joint])) < 0.02f);
+}
+
+// ---- A rope that stretches or springs (EDIT_MODE_IK_SOLVERS_DESIGN.md §17) -----------
+
+namespace {
+
+ChainSolve StretchRope(std::span<const Vector3f> press, u32 held, const Vector3f& control, const Vector3f& goal,
+                       f32 stretch) {
+    RopeSetup setup;
+    setup.held = held;
+    setup.control = control;
+    setup.stretch = stretch;
+    IkGoal at;
+    at.position = goal;
+    at.holdOrientation = false;
+    return SolveRope(press, setup, Quaternion{0, 0, 0, 1}, at);
+}
+
+/// Each bone of @p points against the same bone of @p press: the shortest
+/// and the longest share.
+std::pair<f32, f32> BoneShares(std::span<const Vector3f> points, std::span<const Vector3f> press) {
+    f32 least = 1e9f;
+    f32 most = 0.0f;
+    for (std::size_t i = 0; i + 1 < press.size(); ++i) {
+        const f32 share = Distance(points[i], points[i + 1]) / Distance(press[i], press[i + 1]);
+        least = std::min(least, share);
+        most = std::max(most, share);
+    }
+    return {least, most};
+}
+
+/// A rope of @p press stepped for @p seconds at 60 a second, its controls
+/// standing still, from the body it is handed.
+void StepFor(ChainBody& body, std::span<const Vector3f> press, const RopeSetup& setup, const ChainSpring& spring,
+             const Vector3f& goal, f32 seconds) {
+    for (u32 step = 0; step < static_cast<u32>(std::lround(seconds * 60.0f)); ++step)
+        StepRope(body, press, setup, spring, goal, 1.0f / 60.0f);
+}
+
+} // namespace
+
+TEST_CASE("wem SolveRope with room to stretch lengthens each half by one share to reach past its length",
+          "[wem][rigging][ik][rope][stretch]") {
+    // Eight bones of 5 along y, each half 20 long.
+    std::vector<Vector3f> press;
+    for (u32 i = 0; i < 9; ++i)
+        press.push_back(Vector3f{0, 5.0f * static_cast<f32>(i), 0});
+    // Both halves drawn to 26 apart: every bone 6.5, the rope straight.
+    const ChainSolve solve = StretchRope(press, 4, Vector3f{26, 0, 0}, Vector3f{52, 0, 0}, 1.5f);
+    REQUIRE(solve.ok);
+    CHECK(solve.reached);
+    CHECK(solve.stretched);
+    const auto [least, most] = BoneShares(solve.points, press);
+    CHECK(std::fabs(least - 1.3f) < 1e-4f);
+    CHECK(std::fabs(most - 1.3f) < 1e-4f);
+    CHECK(Distance(solve.points[4], Vector3f{26, 0, 0}) < 1e-4f);
+    CHECK(Distance(solve.points[8], Vector3f{52, 0, 0}) < 1e-4f);
+    CHECK(OffStraight(solve.points, 0, 8) < 1e-4f);
+    // The turns lay each bone along its new place.
+    Quaternion carried{0, 0, 0, 1};
+    for (std::size_t i = 0; i + 1 < press.size(); ++i) {
+        carried = (solve.deltas[i] * carried).normalized();
+        const Vector3f had = Rotate(carried, press[i + 1] - press[i]).normalized();
+        CHECK(Distance(had, (solve.points[i + 1] - solve.points[i]).normalized()) < 1e-4f);
+    }
+
+    // One half taut and the other slack: the taut one alone grows.
+    const ChainSolve half = StretchRope(press, 4, Vector3f{24, 0, 0}, Vector3f{34, 0, 0}, 1.5f);
+    REQUIRE(half.ok);
+    CHECK(half.reached);
+    for (std::size_t i = 0; i < 4; ++i)
+        CHECK(std::fabs(Distance(half.points[i], half.points[i + 1]) - 6.0f) < 1e-4f);
+    for (std::size_t i = 4; i < 8; ++i)
+        CHECK(std::fabs(Distance(half.points[i], half.points[i + 1]) - 5.0f) < 1e-3f);
+
+    // Past its most: half again as long and no longer, the tip short.
+    const ChainSolve far = StretchRope(press, 4, Vector3f{50, 0, 0}, Vector3f{100, 0, 0}, 1.5f);
+    REQUIRE(far.ok);
+    CHECK_FALSE(far.reached);
+    CHECK(BoneShares(far.points, press).second < 1.5f + 1e-4f);
+    CHECK(Distance(far.points[8], Vector3f{60, 0, 0}) < 1e-3f);
+
+    // Within its reach it hangs as a rope that never stretches.
+    const ChainSolve slack = StretchRope(press, 4, Vector3f{10, -6, 0}, Vector3f{24, 0, 0}, 1.5f);
+    const ChainSolve rigid = StretchRope(press, 4, Vector3f{10, -6, 0}, Vector3f{24, 0, 0}, 1.0f);
+    REQUIRE(slack.ok);
+    REQUIRE(rigid.ok);
+    CHECK_FALSE(slack.stretched);
+    for (std::size_t i = 0; i < press.size(); ++i)
+        CHECK(Distance(slack.points[i], rigid.points[i]) < 1e-6f);
+}
+
+TEST_CASE("wem StepRope keeps a rope with no weight where it was laid, and settles a stiff one under its weight "
+          "into the hang SolveRope gives",
+          "[wem][rigging][ik][rope][spring]") {
+    const std::vector<Vector3f> press = StraightPress(kRopeBones);
+    RopeSetup setup;
+    setup.held = kRopeHeld;
+    setup.control = Vector3f{10, 0, -6};
+    setup.stretch = 1.5f;
+    const Vector3f goal{22, 0, 2};
+    const ChainSolve hung = HangRope(press, kRopeHeld, setup.control, goal);
+    REQUIRE(hung.ok);
+
+    // A fresh body starts as the solve lays it, and with nothing pulling it
+    // down nor anything moving, stays.
+    ChainSpring floating;
+    floating.gravity = 0.0f;
+    ChainBody body;
+    StepRope(body, press, setup, floating, goal, 1.0f / 60.0f);
+    REQUIRE(body.position.size() == press.size());
+    for (std::size_t i = 0; i < press.size(); ++i)
+        CHECK(Distance(body.position[i], hung.points[i]) < 1e-5f);
+    StepFor(body, press, setup, floating, goal, 1.0f);
+    for (std::size_t i = 0; i < press.size(); ++i)
+        CHECK(Distance(body.position[i], hung.points[i]) < 1e-4f);
+
+    // A stiff rope under a game's weight sinks by its stretch alone, and
+    // comes to rest in the hang its bones make.
+    ChainSpring stiff;
+    stiff.stiffness = 1.0f;
+    stiff.damping = 0.5f;
+    stiff.gravity = 540.0f;
+    StepFor(body, press, setup, stiff, goal, 4.0f);
+    f32 apart = 0.0f;
+    for (std::size_t i = 0; i < press.size(); ++i)
+        apart = std::max(apart, Distance(body.position[i], hung.points[i]));
+    const auto [least, most] = BoneShares(body.position, press);
+    WARN("A stiff rope settles within " << apart << " of the hang; its bones " << least << " to " << most);
+    CHECK(apart < 0.01f * 30.0f);
+    CHECK(least > 1.0f - 1e-4f);
+    CHECK(most < 1.01f);
+    CHECK(Distance(body.position[kRopeHeld], setup.control) < 1e-4f);
+    CHECK(Distance(body.position.back(), goal) < 1e-4f);
+}
+
+TEST_CASE("wem StepRope stretches a soft rope under its weight, never past its most, and its damping settles a "
+          "swing",
+          "[wem][rigging][ik][rope][spring]") {
+    const std::vector<Vector3f> press = SnakePoints(9, 5.0f, 0.0f, true);
+    RopeSetup setup;
+    setup.held = 4;
+    setup.control = Vector3f{15, 0, -4};
+    setup.stretch = 1.25f;
+    const Vector3f goal{30, 0, 0};
+
+    // Soft and heavy: it sags below the hang, its bones grow, and the most
+    // holds them.
+    ChainSpring soft;
+    soft.stiffness = 0.0f;
+    soft.damping = 0.6f;
+    soft.gravity = 2000.0f;
+    ChainBody body;
+    StepFor(body, press, setup, soft, goal, 3.0f);
+    const ChainSolve hung = HangRope(press, 4, setup.control, goal);
+    const auto [least, most] = BoneShares(body.position, press);
+    WARN("A soft rope's bones run " << least << " to " << most << "; its lowest at " << body.position[2].z
+                                    << " against the hang's " << hung.points[2].z);
+    CHECK(least > 1.0f - 1e-4f);
+    CHECK(most > 1.05f);
+    CHECK(most < 1.25f + 1e-3f);
+    CHECK(body.position[2].z < hung.points[2].z - 0.5f);
+
+    // Its middle pulled aside at once and held there: the joints between
+    // swing past where they come to rest, and back, the fewer times the more
+    // it is damped.
+    const auto swings = [&](f32 damping) {
+        ChainSpring spring;
+        spring.stiffness = 0.5f;
+        spring.damping = damping;
+        spring.gravity = 540.0f;
+        ChainBody swung;
+        StepFor(swung, press, setup, spring, goal, 2.0f);
+        RopeSetup aside = setup;
+        aside.control = setup.control + Vector3f{0, 8, 0};
+        std::vector<f32> across;
+        for (u32 step = 0; step < 240; ++step) {
+            StepRope(swung, press, aside, spring, goal, 1.0f / 60.0f);
+            across.push_back(swung.position[2].y);
+        }
+        u32 crossings = 0;
+        f32 rest = 0.0f;
+        for (std::size_t k = across.size() / 2; k < across.size(); ++k)
+            rest += across[k] / static_cast<f32>(across.size() - across.size() / 2);
+        for (std::size_t k = 1; k < across.size(); ++k)
+            if ((across[k - 1] - rest) * (across[k] - rest) < 0.0f && std::fabs(across[k - 1] - rest) > 0.05f)
+                ++crossings;
+        return crossings;
+    };
+    const u32 loose = swings(0.05f);
+    const u32 damped = swings(0.95f);
+    WARN("Pulled aside, a lightly damped rope swings past its rest " << loose << " times, a heavily damped one "
+                                                                   << damped);
+    CHECK(loose >= 3u);
+    CHECK(damped <= 1u);
+}
+
+TEST_CASE("wem a Rope takes as many joints as it is given, and hangs and springs two hundred",
+          "[wem][rigging][ik][rope][spring]") {
+    CHECK(IkTraitsOf(StageKind::RopeIk)->maxJoints == 0xFFFFFFFFu);
+    Held held(120, 2, 0.0f, StageKind::RopeIk);
+    CHECK(IkReady(held.document.models[0].nodes, held.stage()));
+    CHECK(IkControlCountFor(StageKind::RopeIk, 120) == 2u);
+
+    std::vector<Vector3f> press;
+    for (u32 i = 0; i < 200; ++i)
+        press.push_back(Vector3f{0.5f * static_cast<f32>(i), 0, 0});
+    const f32 length = 0.5f * 199.0f;
+    const Vector3f goal{0.7f * length, 0, 0};
+    const Vector3f control{0.3f * length, 0, -0.2f * length};
+    const ChainSolve solve = HangRope(press, 99, control, goal);
+    REQUIRE(solve.ok);
+    CHECK(solve.reached);
+    CheckBones(solve, press);
+
+    RopeSetup setup;
+    setup.held = 99;
+    setup.control = control;
+    setup.stretch = 1.5f;
+    ChainSpring spring;
+    spring.gravity = 540.0f;
+    ChainBody body;
+    StepFor(body, press, setup, spring, goal, 2.0f);
+    REQUIRE(body.position.size() == press.size());
+    for (const Vector3f& point : body.position)
+        CHECK(std::isfinite(point.x + point.y + point.z));
+    const auto [least, most] = BoneShares(body.position, press);
+    CHECK(least > 1.0f - 1e-3f);
+    CHECK(most < 1.5f + 1e-3f);
+    CHECK(Distance(body.position.back(), goal) < 1e-3f);
+}
+
+TEST_CASE("wem a Rope stage that stretches reaches a goal past its length, and the export's bake keeps it",
+          "[wem][anim][stages][ik][rope][stretch]") {
+    Held held(9, 2, 0.0f, StageKind::RopeIk);
+    const std::vector<u32>& j = held.joints;
+    const Vector3f top = OriginOf(held.frames(false)[j[0]]);
+    held.hold(held.goal, Channel::Translation, top + Vector3f{52, 0, 0});
+    held.hold(held.inner[0], Channel::Translation, top + Vector3f{26, 0, 0});
+    held.stage().restWeight = 1.0f;
+
+    // Rigid, its tip stops at its length.
+    const std::vector<Matrix44f> rigid = held.frames(true);
+    CHECK(Distance(OriginOf(rigid[j[8]]), top + Vector3f{40, 0, 0}) < 1e-3f);
+
+    held.stage().give.mode = IkGive::Stretch;
+    held.stage().give.stretchMost = 1.5f;
+    const std::vector<Matrix44f> drawn = held.frames(true);
+    CHECK(Distance(OriginOf(drawn[j[0]]), top) < 1e-5f);
+    CHECK(Distance(OriginOf(drawn[j[4]]), top + Vector3f{26, 0, 0}) < 1e-3f);
+    CHECK(Distance(OriginOf(drawn[j[8]]), top + Vector3f{52, 0, 0}) < 1e-3f);
+    for (std::size_t i = 0; i + 1 < j.size(); ++i)
+        CHECK(std::fabs(Distance(OriginOf(drawn[j[i]]), OriginOf(drawn[j[i + 1]])) - 6.5f) < 1e-3f);
+
+    // Half on: halfway between where its bones keep their length and where
+    // they grew.
+    held.stage().restWeight = 0.5f;
+    const std::vector<Matrix44f> half = held.frames(true);
+    const f32 tip = Distance(OriginOf(half[j[8]]), top);
+    CHECK(tip > 40.0f + 1.0f);
+    CHECK(tip < 52.0f - 1.0f);
+
+    held.stage().restWeight = 1.0f;
+    Diagnostics report;
+    BakeStages(held.document, ProfileId::Wc3Reforged, nullptr, report);
+    REQUIRE(held.document.models[0].poseStages.empty());
+    const std::vector<Matrix44f> baked = held.frames(false);
+    for (const u32 joint : j)
+        CHECK(Distance(OriginOf(baked[joint]), OriginOf(drawn[joint])) < 0.02f);
+}
+
+TEST_CASE("wem a Rope stage that springs is stepped by the runner, its ends on its controls and its middle swinging "
+          "after them",
+          "[wem][anim][stages][ik][rope][spring]") {
+    Held held(9, 2, 0.0f, StageKind::RopeIk);
+    const std::vector<u32>& j = held.joints;
+    const Vector3f top = OriginOf(held.frames(false)[j[0]]);
+    held.hold(held.goal, Channel::Translation, top + Vector3f{30, 0, 0});
+    held.hold(held.inner[0], Channel::Translation, top + Vector3f{15, 0, -6});
+    PoseStage& stage = held.stage();
+    stage.restWeight = 1.0f;
+    stage.give.mode = IkGive::Spring;
+    stage.give.stiffness = 0.5f;
+    stage.give.damping = 0.3f;
+    CHECK(IsSteppedStage(stage));
+    CHECK(StretchesBones(stage));
+
+    const Animator animator(held.document, 0);
+    StageRunner runner(held.document, 0);
+    const auto at = [&](f32 seconds) {
+        Mix mix;
+        mix.plays.push_back(Play{0, seconds, 1.0f, true});
+        Pose pose;
+        animator.evaluate(mix, pose);
+        runner.run(animator, mix, pose, seconds, 0.0f, nullptr);
+        return pose.frame;
+    };
+    // From the hang the solve gives, the rope sinks under its weight and its
+    // joints come to rest: each step moves them less.
+    std::vector<f32> moved;
+    std::vector<Matrix44f> last = at(0.0f);
+    for (u32 k = 1; k <= 120; ++k) {
+        const std::vector<Matrix44f> now = at(static_cast<f32>(k) / 60.0f);
+        f32 widest = 0.0f;
+        for (const u32 joint : j)
+            widest = std::max(widest, Distance(OriginOf(now[joint]), OriginOf(last[joint])));
+        moved.push_back(widest);
+        last = now;
+    }
+    CHECK(moved[5] > 1e-3f);
+    CHECK(moved.back() < 0.1f * moved[5]);
+    CHECK(Distance(OriginOf(last[j[0]]), top) < 1e-4f);
+    CHECK(Distance(OriginOf(last[j[4]]), top + Vector3f{15, 0, -6}) < 1e-3f);
+    CHECK(Distance(OriginOf(last[j[8]]), top + Vector3f{30, 0, 0}) < 1e-3f);
+    for (std::size_t i = 0; i + 1 < j.size(); ++i) {
+        const f32 bone = Distance(OriginOf(last[j[i]]), OriginOf(last[j[i + 1]]));
+        CHECK(bone > 5.0f - 1e-3f);
+        CHECK(bone < 5.0f * 1.5f + 1e-3f);
+    }
+    // Under its weight it hangs lower than the hang the solve gives.
+    const std::vector<Matrix44f> solved = held.frames(true);
+    CHECK(OriginOf(last[j[2]]).z < OriginOf(solved[j[2]]).z - 1e-2f);
+}
+
+TEST_CASE("wem a Rope's give and physics are read back, and a stage written as PSTG v7 reads a rigid Rope",
+          "[wem][anim][stages][ik][rope]") {
+    Held held(9, 2, 0.0f, StageKind::RopeIk);
+    held.stage().give.mode = IkGive::Spring;
+    held.stage().give.stretchMost = 1.25f;
+    held.stage().give.stiffness = 0.75f;
+    held.stage().give.damping = 0.125f;
+    held.stage().give.gravity = 2.0f;
+    CHECK(std::strcmp(ToString(IkGive::Spring), "spring") == 0);
+    const std::vector<u8> bytes = Writer().write(held.document);
+    const std::optional<Document> read = Parser().parse(std::span<const u8>(bytes.data(), bytes.size()));
+    REQUIRE(read.has_value());
+    const IkPhysics& rope = read->models[0].poseStages[0].give;
+    CHECK(rope.mode == IkGive::Spring);
+    CHECK(rope.stretchMost == 1.25f);
+    CHECK(rope.stiffness == 0.75f);
+    CHECK(rope.damping == 0.125f);
+    CHECK(rope.gravity == 2.0f);
+
+    const u8 spring[] = {static_cast<u8>(IkGive::Spring)};
+    const std::vector<u8> old = OlderStageChunk(bytes, 7, kV8Tail, spring);
+    const std::optional<Document> older = Parser().parse(std::span<const u8>(old.data(), old.size()));
+    REQUIRE(older.has_value());
+    CHECK(older->models[0].poseStages[0].kind == StageKind::RopeIk);
+    CHECK(older->models[0].poseStages[0].give.mode == IkGive::Rigid);
+    CHECK(older->models[0].poseStages[0].give.stretchMost == 1.5f);
+}
+
+// ---- Every IK kind's give (EDIT_MODE_IK_SOLVERS_DESIGN.md §19) ------------------------
+
+namespace {
+
+/// Whether two turns are one, to @p within.
+bool SameTurn(const Quaternion& a, const Quaternion& b, f32 within) {
+    const f32 same = std::fabs(a.x - b.x) + std::fabs(a.y - b.y) + std::fabs(a.z - b.z) + std::fabs(a.w - b.w);
+    const f32 flipped = std::fabs(a.x + b.x) + std::fabs(a.y + b.y) + std::fabs(a.z + b.z) + std::fabs(a.w + b.w);
+    return std::min(same, flipped) < within;
+}
+
+/// @p node's translation keyed at @p from at 0 and @p to at @p at seconds.
+void Swing(Held& held, u32 node, const Vector3f& from, const Vector3f& to, f32 at) {
+    held.hold(node, Channel::Translation, from);
+    const Model& model = held.document.models[0];
+    for (const AnimChannel& channel : model.animChannels.channels)
+        if (channel.target.kind == TrackTarget::Kind::Node && channel.target.node == node &&
+            channel.target.channel == Channel::Translation)
+            for (SubTrack& track : held.document.clips[0].containers[0].subTracks)
+                if (track.channel == channel.id) {
+                    track.times.push_back(at);
+                    Append(track.values, to);
+                }
+}
+
+/// @p held's stage run by one runner from the start to @p seconds, 60 a
+/// second: each frame's pose.
+std::vector<std::vector<Matrix44f>> Played(const Held& held, f32 seconds) {
+    const Animator animator(held.document, 0);
+    StageRunner runner(held.document, 0);
+    std::vector<std::vector<Matrix44f>> out;
+    for (u32 k = 0; k <= static_cast<u32>(std::lround(seconds * 60.0f)); ++k) {
+        const f32 at = static_cast<f32>(k) / 60.0f;
+        Mix mix;
+        mix.plays.push_back(Play{0, at, 1.0f, false});
+        Pose pose;
+        animator.evaluate(mix, pose);
+        runner.run(animator, mix, pose, at, 0.0f, nullptr);
+        out.push_back(pose.frame);
+    }
+    return out;
+}
+
+} // namespace
+
+TEST_CASE("wem SolveLimb with room to stretch grows both bones by one share onto a goal past its reach, its turns "
+          "a rigid limb's",
+          "[wem][rigging][ik][give][stretch]") {
+    LimbPress press;
+    press.upper = Vector3f{0, 0, 0};
+    press.lower = Vector3f{6, 0, 8};
+    press.end = Vector3f{12, 0, 0};
+    LimbSetup setup;
+    setup.hinge = Vector3f{0, 1, 0};
+    IkGoal goal;
+    goal.position = Vector3f{30, 0, 0};
+    goal.holdOrientation = false;
+    const LimbSolve rigid = SolveLimb(press, setup, goal);
+    setup.stretch = 2.0f;
+    const LimbSolve grown = SolveLimb(press, setup, goal);
+    REQUIRE(rigid.ok);
+    REQUIRE(grown.ok);
+    CHECK_FALSE(rigid.reached);
+    CHECK(rigid.grow == 1.0f);
+    CHECK(grown.reached);
+    CHECK(Distance(grown.end, goal.position) < 1e-4f);
+    const f32 upper = Distance(grown.lower, press.upper) / 10.0f;
+    const f32 lower = Distance(grown.end, grown.lower) / 10.0f;
+    CHECK(std::fabs(upper - lower) < 1e-5f);
+    CHECK(std::fabs(upper - grown.grow) < 1e-5f);
+    CHECK(grown.grow > 1.45f);
+    CHECK(std::memcmp(&grown.upperDelta, &rigid.upperDelta, sizeof(Quaternion)) == 0);
+    CHECK(std::memcmp(&grown.lowerDelta, &rigid.lowerDelta, sizeof(Quaternion)) == 0);
+
+    // At its most: the rigid shape a fifth longer, short of the goal.
+    setup.stretch = 1.2f;
+    const LimbSolve capped = SolveLimb(press, setup, goal);
+    CHECK_FALSE(capped.reached);
+    CHECK(std::fabs(capped.grow - 1.2f) < 1e-6f);
+    CHECK(Distance(capped.end, rigid.end * 1.2f) < 1e-4f);
+
+    // Within its reach it bends as a rigid limb does.
+    goal.position = Vector3f{14, 0, 0};
+    setup.stretch = 2.0f;
+    const LimbSolve near = SolveLimb(press, setup, goal);
+    setup.stretch = 1.0f;
+    const LimbSolve rigidNear = SolveLimb(press, setup, goal);
+    CHECK(near.grow == 1.0f);
+    CHECK(Distance(near.end, rigidNear.end) < 1e-6f);
+    CHECK(Distance(near.lower, rigidNear.lower) < 1e-6f);
+}
+
+TEST_CASE("wem SolveBend with room to stretch grows every bone by one share onto a goal past its reach",
+          "[wem][rigging][ik][give][stretch]") {
+    const f32 lengths[] = {5, 5, 4, 3};
+    const f32 turns[] = {15, 30, -20};
+    const std::vector<Vector3f> press = PlanarChain(lengths, turns);
+    const f32 total = LengthOf(press);
+    const Vector3f toward = Vector3f{0, 0.3f, -1}.normalized();
+    IkGoal goal;
+    goal.position = toward * (1.3f * total);
+    goal.holdOrientation = false;
+    BendSetup setup = Profile(turns, Vector3f{0, 1, 0});
+    const ChainSolve rigid = SolveBend(press, setup, Quaternion{0, 0, 0, 1}, goal);
+    setup.stretch = 1.5f;
+    const ChainSolve grown = SolveBend(press, setup, Quaternion{0, 0, 0, 1}, goal);
+    REQUIRE(rigid.ok);
+    REQUIRE(grown.ok);
+    CHECK_FALSE(rigid.reached);
+    CHECK_FALSE(rigid.stretched);
+    CHECK(grown.reached);
+    CHECK(grown.stretched);
+    CHECK(Distance(grown.points.back(), goal.position) < 1e-4f);
+    const auto [least, most] = BoneShares(grown.points, press);
+    CHECK(most - least < 1e-4f);
+    CHECK(least > 1.25f);
+    for (std::size_t i = 0; i < rigid.deltas.size(); ++i)
+        CHECK(SameTurn(grown.deltas[i], rigid.deltas[i], 1e-5f));
+
+    goal.position = toward * (0.8f * total);
+    const ChainSolve within = SolveBend(press, setup, Quaternion{0, 0, 0, 1}, goal);
+    setup.stretch = 1.0f;
+    const ChainSolve rigidWithin = SolveBend(press, setup, Quaternion{0, 0, 0, 1}, goal);
+    CHECK_FALSE(within.stretched);
+    for (std::size_t i = 0; i < press.size(); ++i)
+        CHECK(Distance(within.points[i], rigidWithin.points[i]) < 1e-6f);
+}
+
+TEST_CASE("wem SolveNChain with room to stretch grows a span whose control stands past its reach, all its bones by "
+          "one share",
+          "[wem][rigging][ik][give][stretch]") {
+    // Eight bones of 5 along x, the fifth joint held: two spans of 20.
+    const std::vector<Vector3f> press = SnakePoints(9, 5.0f, 0.0f, false);
+    IkGoal goal;
+    NChainSetup setup = SetupOn(press, 1, goal);
+    REQUIRE(setup.held == std::vector<u32>{4});
+    setup.controls[0] = Vector3f{26, 0, 0};
+    goal.position = Vector3f{38, 6, 0};
+    setup.stretch = 1.5f;
+    const ChainSolve solve = SolveNChain(press, setup, Quaternion{0, 0, 0, 1}, goal);
+    REQUIRE(solve.ok);
+    CHECK(solve.stretched);
+    CHECK(solve.reached);
+    CHECK(Distance(solve.points[4], Vector3f{26, 0, 0}) < 1e-4f);
+    CHECK(Distance(solve.points[8], goal.position) < 1e-4f);
+    for (std::size_t i = 0; i < 4; ++i)
+        CHECK(std::fabs(Distance(solve.points[i], solve.points[i + 1]) - 6.5f) < 1e-4f);
+    for (std::size_t i = 4; i < 8; ++i)
+        CHECK(std::fabs(Distance(solve.points[i], solve.points[i + 1]) - 5.0f) < 1e-4f);
+    CHECK(OffStraight(solve.points, 0, 4) < 1e-4f);
+
+    // Past its most a span stops short, straight toward its control, and the
+    // next starts where it ends.
+    setup.controls[0] = Vector3f{40, 0, 0};
+    goal.position = Vector3f{60, 0, 0};
+    const ChainSolve far = SolveNChain(press, setup, Quaternion{0, 0, 0, 1}, goal);
+    REQUIRE(far.ok);
+    CHECK_FALSE(far.reached);
+    CHECK(Distance(far.points[4], Vector3f{30, 0, 0}) < 1e-3f);
+    CHECK(Distance(far.points[8], Vector3f{60, 0, 0}) < 1e-3f);
+
+    setup.stretch = 1.0f;
+    const ChainSolve rigid = SolveNChain(press, setup, Quaternion{0, 0, 0, 1}, goal);
+    REQUIRE(rigid.ok);
+    CHECK_FALSE(rigid.stretched);
+    for (std::size_t i = 0; i + 1 < press.size(); ++i)
+        CHECK(std::fabs(Distance(rigid.points[i], rigid.points[i + 1]) - 5.0f) < 1e-4f);
+}
+
+TEST_CASE("wem SolveSpline with room to stretch grows every bone by one share to reach the end of a longer curve",
+          "[wem][rigging][ik][give][stretch]") {
+    const std::vector<Vector3f> press = SnakePoints(7, 5.0f, 0.0f, false);
+    const std::vector<Vector3f> controls = {Vector3f{12, 6, 0}, Vector3f{24, -6, 0}};
+    IkGoal goal;
+    goal.position = Vector3f{36, 0, 0};
+    goal.holdOrientation = false;
+    const ChainSolve rigid = SolveSpline(press, controls, Quaternion{0, 0, 0, 1}, goal);
+    const ChainSolve grown = SolveSpline(press, controls, Quaternion{0, 0, 0, 1}, goal, 1.5f);
+    REQUIRE(rigid.ok);
+    REQUIRE(grown.ok);
+    CHECK_FALSE(rigid.reached);
+    CHECK(grown.reached);
+    CHECK(grown.stretched);
+    CHECK(Distance(grown.points.back(), goal.position) < 1e-3f);
+    const auto [least, most] = BoneShares(grown.points, press);
+    CHECK(most - least < 1e-4f);
+    CHECK(least > 1.2f);
+    const std::vector<Vector3f> curve = SplineCurve(KnotsOf(press, controls, goal.position));
+    for (const Vector3f& point : grown.points)
+        CHECK(OffLine(point, curve) < 1e-3f);
+
+    // A shorter curve: the tip runs on past it, as a rigid chain's does.
+    const std::vector<Vector3f> close = {Vector3f{7, 2, 0}, Vector3f{14, -2, 0}};
+    goal.position = Vector3f{20, 0, 0};
+    const ChainSolve past = SolveSpline(press, close, Quaternion{0, 0, 0, 1}, goal, 1.5f);
+    const ChainSolve rigidPast = SolveSpline(press, close, Quaternion{0, 0, 0, 1}, goal);
+    REQUIRE(past.ok);
+    CHECK_FALSE(past.stretched);
+    for (std::size_t i = 0; i < press.size(); ++i)
+        CHECK(Distance(past.points[i], rigidPast.points[i]) < 1e-6f);
+}
+
+TEST_CASE("wem SolveAim with room to stretch grows the bones above the End as its target moves farther off than it "
+          "rests",
+          "[wem][rigging][ik][give][stretch]") {
+    // A neck of two bones up z, the head looking along +x, its target 10 out.
+    const std::vector<Vector3f> press = {Vector3f{0, 0, 0}, Vector3f{0, 0, 4}, Vector3f{0, 0, 8}};
+    AimSetup setup;
+    setup.sight = Vector3f{1, 0, 0};
+    setup.reach = 10.0f;
+    setup.stretch = 1.5f;
+    const ChainSolve rest = SolveAim(press, setup, Vector3f{10, 0, 8});
+    REQUIRE(rest.ok);
+    CHECK_FALSE(rest.stretched);
+    for (std::size_t i = 0; i < press.size(); ++i)
+        CHECK(Distance(rest.points[i], press[i]) < 1e-6f);
+
+    // 1.2 times as far: 1.2 times as long, and the sight on the target.
+    const ChainSolve some = SolveAim(press, setup, Vector3f{12, 0, 8});
+    REQUIRE(some.ok);
+    CHECK(some.stretched);
+    CHECK(std::fabs(Distance(some.points[0], some.points[1]) - 4.8f) < 1e-4f);
+    CHECK(std::fabs(Distance(some.points[1], some.points[2]) - 4.8f) < 1e-4f);
+    Quaternion carried{0, 0, 0, 1};
+    for (const Quaternion& delta : some.deltas)
+        carried = (delta * carried).normalized();
+    carried = (some.endDelta * carried).normalized();
+    CHECK(AngleBetween(Rotate(carried, setup.sight), Vector3f{12, 0, 8} - some.points.back()) < 0.01f);
+
+    // Twice as far: half again as long, no longer.
+    const ChainSolve far = SolveAim(press, setup, Vector3f{20, 0, 8});
+    CHECK(std::fabs(Distance(far.points[1], far.points[2]) - 6.0f) < 1e-4f);
+
+    setup.stretch = 1.0f;
+    CHECK_FALSE(SolveAim(press, setup, Vector3f{20, 0, 8}).stretched);
+    setup.stretch = 1.5f;
+    const Vector3f head[] = {press.back()};
+    CHECK_FALSE(SolveAim(head, setup, Vector3f{20, 0, 8}).stretched);
+}
+
+TEST_CASE("wem StepShape holds a chain with no weight on its shape, swings it after its shape, and settles it there",
+          "[wem][rigging][ik][give][spring]") {
+    // Three bones of 5 along x, its top and tip pinned.
+    const std::vector<Vector3f> straight = {Vector3f{0, 0, 0}, Vector3f{5, 0, 0}, Vector3f{10, 0, 0},
+                                            Vector3f{15, 0, 0}};
+    ShapeHold hold;
+    hold.lengths = {5, 5, 5};
+    hold.longest = {7.5f, 7.5f, 7.5f};
+    hold.pins = {3};
+    ChainSpring spring;
+    spring.stiffness = 0.5f;
+    spring.damping = 0.2f;
+    ChainBody body;
+    StepShape(body, straight, hold, spring, 1.0f / 60.0f);
+    for (u32 k = 0; k < 60; ++k)
+        StepShape(body, straight, hold, spring, 1.0f / 60.0f);
+    for (std::size_t i = 0; i < straight.size(); ++i)
+        CHECK(Distance(body.position[i], straight[i]) < 1e-5f);
+
+    // Its middle raised 2: it lags, passes, and settles there.
+    const std::vector<Vector3f> raised = {Vector3f{0, 0, 0}, Vector3f{5, 0, 2}, Vector3f{10, 0, 2},
+                                          Vector3f{15, 0, 0}};
+    const auto crossings = [&](f32 stiffness) {
+        ChainBody swung;
+        ChainSpring soft = spring;
+        soft.stiffness = stiffness;
+        StepShape(swung, straight, hold, soft, 1.0f / 60.0f);
+        u32 crossed = 0;
+        f32 first = 0.0f;
+        f32 was = -2.0f;
+        for (u32 k = 0; k < 60; ++k) {
+            StepShape(swung, raised, hold, soft, 1.0f / 60.0f);
+            const f32 off = swung.position[1].z - 2.0f;
+            if (k == 0)
+                first = off;
+            if ((off > 0.0f) != (was > 0.0f))
+                ++crossed;
+            was = off;
+            CHECK(Distance(swung.position[0], raised[0]) < 1e-6f);
+            CHECK(Distance(swung.position[3], raised[3]) < 1e-6f);
+        }
+        CHECK(first < -0.1f);
+        return crossed;
+    };
+    const u32 slow = crossings(0.25f);
+    const u32 fast = crossings(0.5f);
+    CHECK(slow >= 2u);
+    CHECK(fast >= 2u * slow);
+    spring.damping = 0.6f;
+    for (u32 k = 0; k < 180; ++k)
+        StepShape(body, raised, hold, spring, 1.0f / 60.0f);
+    for (std::size_t i = 0; i < raised.size(); ++i)
+        CHECK(Distance(body.position[i], raised[i]) < 1e-4f);
+
+    // Under its weight its free points hang below their places by the pull
+    // over the spring.
+    spring.stiffness = 0.0f;
+    spring.damping = 0.9f;
+    spring.gravity = 100.0f;
+    for (u32 k = 0; k < 300; ++k)
+        StepShape(body, straight, hold, spring, 1.0f / 60.0f);
+    const f32 sag = 100.0f / std::pow(2.0f * 3.14159265f, 2.0f);
+    CHECK(std::fabs(body.position[1].z + sag) < 1e-3f);
+    CHECK(std::fabs(body.position[2].z + sag) < 1e-3f);
+    CHECK(Distance(body.position[0], straight[0]) < 1e-6f);
+
+    // No bone past its longest, however far its shape pulls.
+    std::vector<Vector3f> pulled = straight;
+    pulled[1] = Vector3f{5, 0, 20};
+    spring.gravity = 0.0f;
+    for (u32 k = 0; k < 120; ++k)
+        StepShape(body, pulled, hold, spring, 1.0f / 60.0f);
+    for (std::size_t i = 0; i + 1 < pulled.size(); ++i) {
+        const f32 bone = Distance(body.position[i], body.position[i + 1]);
+        CHECK(bone > 5.0f - 1e-3f);
+        CHECK(bone < 7.5f + 1e-3f);
+    }
+}
+
+TEST_CASE("wem a Limb stage that stretches reaches a goal past its length, a Hock's leg whole, and the export's "
+          "bake keeps it",
+          "[wem][anim][stages][ik][give][stretch]") {
+    for (const bool threeJoint : {false, true}) {
+        Leg leg(threeJoint);
+        INFO((threeJoint ? "three-joint leg" : "two bones"));
+        leg.stage().restWeight = 1.0f;
+        // 30 below the hip; the leg is 20.4 long.
+        const Vector3f below{0, 0, -10};
+        leg.hold(leg.goal, Channel::Translation, below);
+        const std::vector<Matrix44f> rest = leg.frames(0.3f, false);
+        const std::vector<Matrix44f> rigid = leg.frames(0.3f, true);
+        CHECK(Distance(OriginOf(rigid[leg.ankle]), below) > 9.0f);
+
+        leg.stage().give.mode = IkGive::Stretch;
+        leg.stage().give.stretchMost = 2.0f;
+        const std::vector<Matrix44f> drawn = leg.frames(0.3f, true);
+        CHECK(Distance(OriginOf(drawn[leg.ankle]), below) < 1e-3f);
+        CHECK(Distance(OriginOf(drawn[leg.hip]), OriginOf(rest[leg.hip])) < 1e-5f);
+        std::vector<u32> chain{leg.hip, leg.knee};
+        if (threeJoint)
+            chain.push_back(leg.hock);
+        chain.push_back(leg.ankle);
+        const f32 share = Distance(OriginOf(drawn[leg.hip]), OriginOf(drawn[leg.knee])) /
+                          Distance(OriginOf(rest[leg.hip]), OriginOf(rest[leg.knee]));
+        CHECK(share > 1.4f);
+        for (std::size_t k = 1; k + 1 < chain.size(); ++k)
+            CHECK(std::fabs(Distance(OriginOf(drawn[chain[k]]), OriginOf(drawn[chain[k + 1]])) /
+                                Distance(OriginOf(rest[chain[k]]), OriginOf(rest[chain[k + 1]])) -
+                            share) < 1e-3f);
+        const std::vector<u32> written = IkWrittenNodes(leg.document.models[0].nodes, leg.stage());
+        CHECK(written.size() == chain.size());
+
+        Diagnostics report;
+        BakeStages(leg.document, ProfileId::Wc3Reforged, nullptr, report);
+        REQUIRE(leg.document.models[0].poseStages.empty());
+        const std::vector<Matrix44f> baked = leg.frames(0.3f, false);
+        for (const u32 joint : chain)
+            CHECK(Distance(OriginOf(baked[joint]), OriginOf(drawn[joint])) < 0.02f);
+    }
+}
+
+TEST_CASE("wem a Limb stage that stretches at half weight turns each joint by half its solve's turn, as a rigid one "
+          "does, and grows each bone by half its share, on a pivot rig",
+          "[wem][anim][stages][ik][give][stretch]") {
+    // Half of @p q's turn: the rotation halfway from none to it.
+    const auto half = [](const Quaternion& q) {
+        const Quaternion r = q.w < 0.0f ? Quaternion{-q.x, -q.y, -q.z, -q.w} : q;
+        return Quaternion{r.x, r.y, r.z, r.w + 1.0f}.normalized();
+    };
+    for (const bool threeJoint : {false, true}) {
+        Leg leg(threeJoint);
+        INFO((threeJoint ? "three-joint leg" : "two bones"));
+        // 29.2 from the hip, off to its side; the leg is 20.4 long.
+        leg.hold(leg.goal, Channel::Translation, Vector3f{15, 0, -5});
+        leg.stage().give.mode = IkGive::Stretch;
+        leg.stage().give.stretchMost = 2.0f;
+        const NodeTree& tree = leg.document.models[0].nodes;
+        const std::vector<Matrix44f> was = leg.frames(0.3f, false);
+        const IkTurns turns = SolveIk(tree, was, leg.stage(), IkAskAt(tree, was, leg.stage()));
+        REQUIRE(turns.ok);
+        REQUIRE(turns.places.size() == 3);
+
+        leg.stage().restWeight = 0.5f;
+        const std::vector<Matrix44f> drawn = leg.frames(0.3f, true);
+        const std::vector<u32>& driven = leg.stage().driven;
+        Quaternion carried{0, 0, 0, 1};
+        for (std::size_t j = 0; j < driven.size(); ++j) {
+            carried = (half(turns.deltas[j]) * carried).normalized();
+            const Quaternion wanted = (carried * FromMatrix(was[driven[j]]).rotation.normalized()).normalized();
+            CHECK(Apart(FromMatrix(drawn[driven[j]]).rotation, wanted) < 0.05f);
+        }
+        for (std::size_t j = 1; j < driven.size(); ++j) {
+            const f32 had = Distance(OriginOf(was[driven[j]]), OriginOf(was[driven[j - 1]]));
+            const f32 share = Distance(turns.places[j], turns.places[j - 1]) / had;
+            CHECK(share > 1.2f);
+            const f32 now = Distance(OriginOf(drawn[driven[j]]), OriginOf(drawn[driven[j - 1]])) / had;
+            CHECK(std::fabs(now - (1.0f + (share - 1.0f) * 0.5f)) < 1e-3f);
+        }
+    }
+}
+
+TEST_CASE("wem a Chain stage that springs is stepped by the runner, its ends on their places and its joints "
+          "sinking under their weight onto a rest",
+          "[wem][anim][stages][ik][give][spring]") {
+    Held held(7, 1, 0.0f, StageKind::ChainIk);
+    const std::vector<u32>& j = held.joints;
+    const Vector3f top = OriginOf(held.frames(false)[j[0]]);
+    held.hold(held.goal, Channel::Translation, top + Vector3f{22, 10, 0});
+    PoseStage& stage = held.stage();
+    stage.restWeight = 1.0f;
+    stage.give.mode = IkGive::Spring;
+    stage.give.stiffness = 0.25f;
+    stage.give.damping = 0.5f;
+    CHECK(IsSteppedStage(stage));
+    const std::vector<Matrix44f> shape = held.frames(true);
+    const std::vector<std::vector<Matrix44f>> played = Played(held, 3.0f);
+    std::vector<f32> moved;
+    for (std::size_t k = 1; k < played.size(); ++k) {
+        f32 widest = 0.0f;
+        for (const u32 joint : j)
+            widest = std::max(widest, Distance(OriginOf(played[k][joint]), OriginOf(played[k - 1][joint])));
+        moved.push_back(widest);
+    }
+    CHECK(moved[5] > 1e-2f);
+    CHECK(moved.back() < 1e-3f * moved[5] + 1e-6f);
+    const std::vector<Matrix44f>& last = played.back();
+    CHECK(Distance(OriginOf(last[j[0]]), top) < 1e-4f);
+    CHECK(Distance(OriginOf(last[j[6]]), top + Vector3f{22, 10, 0}) < 1e-3f);
+    f32 sank = 0.0f;
+    for (std::size_t i = 1; i + 1 < j.size(); ++i)
+        sank += OriginOf(shape[j[i]]).z - OriginOf(last[j[i]]).z;
+    CHECK(sank > 0.5f);
+    for (std::size_t i = 0; i + 1 < j.size(); ++i) {
+        const f32 bone = Distance(OriginOf(last[j[i]]), OriginOf(last[j[i + 1]]));
+        CHECK(bone > 5.0f - 1e-3f);
+        CHECK(bone < 5.0f * 1.5f + 1e-3f);
+    }
+}
+
+TEST_CASE("wem an Aim stage that springs turns its head after its target, past it and back",
+          "[wem][anim][stages][ik][give][spring]") {
+    Held held(3, 1, 0.0f, StageKind::AimIk);
+    const std::vector<u32>& j = held.joints;
+    const Vector3f head = OriginOf(held.frames(false)[j[2]]);
+    Swing(held, held.goal, head + Vector3f{10, 0, 0}, head + Vector3f{10, 6, 0}, 0.1f);
+    PoseStage& stage = held.stage();
+    stage.restWeight = 1.0f;
+    stage.give.mode = IkGive::Spring;
+    stage.give.stiffness = 0.25f;
+    stage.give.damping = 0.6f;
+    stage.give.gravity = 0.0f;
+    const std::vector<std::vector<Matrix44f>> played = Played(held, 2.0f);
+    const auto sightAt = [&](const std::vector<Matrix44f>& frames) { return IkSight(stage, frames[j[2]]); };
+    const auto wantedAt = [&](const std::vector<Matrix44f>& frames) {
+        return (head + Vector3f{10, 6, 0} - OriginOf(frames[j[2]])).normalized();
+    };
+    // Behind the target as it moves, then past it.
+    CHECK(AngleBetween(sightAt(played[6]), wantedAt(played[6])) > 2.0f);
+    f32 past = 0.0f;
+    for (std::size_t k = 6; k < played.size(); ++k)
+        past = std::max(past, sightAt(played[k]).y - wantedAt(played[k]).y);
+    CHECK(past > 1e-3f);
+    // Settled on it.
+    CHECK(AngleBetween(sightAt(played.back()), wantedAt(played.back())) < 0.05f);
+}
+
+TEST_CASE("wem a Chain stage that springs keeps its top's turn at rest on its shape, and at half weight is laid "
+          "halfway from the animation's pose to its body",
+          "[wem][anim][stages][ik][give][spring]") {
+    Held held(7, 1, 0.0f, StageKind::ChainIk);
+    const std::vector<u32>& j = held.joints;
+    const std::vector<Matrix44f> animated = held.frames(false);
+    // 36.2 off; the chain is 30 long.
+    const Vector3f goal = OriginOf(animated[j[0]]) + Vector3f{33, 15, 0};
+    held.hold(held.goal, Channel::Translation, goal);
+    PoseStage& stage = held.stage();
+    stage.give.mode = IkGive::Spring;
+    stage.give.gravity = 0.0f;
+    stage.restWeight = 1.0f;
+    const std::vector<Matrix44f> full = Played(held, 0.5f).back();
+    stage.restWeight = 0.5f;
+    const std::vector<Matrix44f> half = Played(held, 0.5f).back();
+    CHECK(Distance(OriginOf(full[j[6]]), goal) < 1e-3f);
+    const auto bone = [&](const std::vector<Matrix44f>& frames, std::size_t i) {
+        return Distance(OriginOf(frames[j[i]]), OriginOf(frames[j[i + 1]]));
+    };
+    for (std::size_t i = 0; i + 1 < j.size(); ++i) {
+        CHECK(bone(full, i) > 5.5f);
+        CHECK(std::fabs(bone(half, i) - 0.5f * (bone(animated, i) + bone(full, i))) < 1e-3f);
+    }
+    const Quaternion a = FromMatrix(animated[j[0]]).rotation.normalized();
+    Quaternion b = FromMatrix(full[j[0]]).rotation.normalized();
+    if (a.dot(b) < 0.0f)
+        b = Quaternion{-b.x, -b.y, -b.z, -b.w};
+    CHECK(Apart(a, b) > 10.0f);
+    const Quaternion midway = Quaternion{a.x + b.x, a.y + b.y, a.z + b.z, a.w + b.w}.normalized();
+    CHECK(Apart(FromMatrix(half[j[0]]).rotation, midway) < 0.05f);
+}
+
+TEST_CASE("wem a chain that springs under another that springs hangs from where that one swings, listed first or "
+          "not",
+          "[wem][anim][stages][ik][give][spring]") {
+    for (const bool tailFirst : {true, false}) {
+        INFO((tailFirst ? "the tail listed first" : "the neck listed first"));
+        Held held(9, 2, 0.0f, StageKind::ChainIk);
+        const std::vector<u32>& j = held.joints;
+        const std::vector<Matrix44f> rest = held.frames(false);
+        const Vector3f tip = OriginOf(rest[j[8]]);
+        Model& model = held.document.models[0];
+        // The tail: a Chain over the last five joints, its tip held where it
+        // rests, sagging between.
+        PoseStage tail = model.poseStages[0];
+        tail.driven = {j[4], j[5], j[6], j[7], j[8]};
+        tail.targets = {held.goal};
+        tail.holds.clear();
+        tail.restWeight = 1.0f;
+        tail.give.mode = IkGive::Spring;
+        tail.give.stiffness = 0.3f;
+        tail.give.damping = 0.6f;
+        // The neck: an Aim over the first four looking straight along them, its
+        // target as far out as it rests, sinking under its weight.
+        PoseStage neck = tail;
+        neck.id = 2;
+        neck.name = "neck";
+        neck.kind = StageKind::AimIk;
+        neck.driven = {j[0], j[1], j[2], j[3]};
+        neck.targets = {held.inner.front()};
+        neck.give.stiffness = 0.2f;
+        model.poseStages = tailFirst ? std::vector<PoseStage>{tail, neck} : std::vector<PoseStage>{neck, tail};
+        held.hold(held.goal, Channel::Translation, tip);
+        const Vector3f end = OriginOf(rest[j[3]]);
+        held.hold(held.inner.front(), Channel::Translation,
+                  end + Vector3f{1, 0, 0} * Distance(OriginOf(rest[held.inner.front()]), end));
+
+        const std::vector<std::vector<Matrix44f>> played = Played(held, 1.5f);
+        CHECK(OriginOf(played.back()[j[3]]).z < OriginOf(rest[j[3]]).z - 1.0f);
+        f32 worst = 0.0f;
+        for (std::size_t k = 1; k < played.size(); ++k) {
+            worst = std::max(worst, Distance(OriginOf(played[k][j[8]]), tip));
+            for (std::size_t i = 4; i < 8; ++i) {
+                const f32 bone = Distance(OriginOf(played[k][j[i]]), OriginOf(played[k][j[i + 1]]));
+                CHECK(bone > 5.0f - 1e-3f);
+                CHECK(bone < 7.5f + 1e-3f);
+            }
+        }
+        CHECK(worst < 1e-2f);
+    }
 }
