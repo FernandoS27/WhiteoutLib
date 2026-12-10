@@ -945,17 +945,29 @@ impl HostWorkerPool {
         unsafe { whiteout_hostimpl_test_WorkerPool_waitIdle(self.handle) }
     }
 
-    /// Submit a task from the C++ side that increments `sentinel`.
+    /// Submit a task from the C++ side that increments `sentinel`, then wait
+    /// for the pool to go idle so the task has run when this returns.
     ///
     /// This is how the tests prove a submitted task actually reached the
     /// Rust pool and ran: the closure lives in C++, so nothing but a real
     /// round trip can move the counter.
     pub fn submit_sentinel_through_native(&self, sentinel: &mut i32) {
-        // SAFETY: `sentinel` outlives the call, and the task runs before
-        // `waitIdle` returns.
+        // The task may run on a pool thread after this borrow ends, so it
+        // targets storage owned here, not `sentinel`. The storage is leaked
+        // (4 bytes per call): `WorkerPool` is a safe trait, so a pool whose
+        // `wait_idle` returns early or panics (caught by `guard`) must not let
+        // the task write into freed memory.
+        // https://doc.rust-lang.org/std/boxed/struct.Box.html#method.leak
+        let cell: &'static core::sync::atomic::AtomicI32 =
+            Box::leak(Box::new(core::sync::atomic::AtomicI32::new(*sentinel)));
+        // SAFETY: `AtomicI32::as_ptr` returns a valid `*mut i32` into `cell`
+        // (https://doc.rust-lang.org/std/sync/atomic/struct.AtomicI32.html#method.as_ptr),
+        // which is never freed. The C++ side increments through `std::atomic_ref`.
         unsafe {
-            whiteout_hostimpl_test_WorkerPool_submitIncrementSentinel(self.handle, sentinel);
+            whiteout_hostimpl_test_WorkerPool_submitIncrementSentinel(self.handle, cell.as_ptr());
+            whiteout_hostimpl_test_WorkerPool_waitIdle(self.handle);
         }
+        *sentinel = cell.load(core::sync::atomic::Ordering::Acquire);
     }
 }
 

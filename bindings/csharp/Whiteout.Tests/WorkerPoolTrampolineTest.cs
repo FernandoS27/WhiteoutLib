@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Fernando Sahmkow
 
 using System.Collections.Concurrent;
+using System.Runtime.InteropServices;
 using Whiteout.Host;
 using Xunit;
 
@@ -44,16 +45,28 @@ public sealed class WorkerPoolTrampolineTest
     }
 
     [Fact]
-    public void MultipleTasks_AllRunBeforeWaitIdleReturns()
+    public unsafe void MultipleTasks_AllRunBeforeWaitIdleReturns()
     {
         using var pool = new ManagedPool(4);
-        int sentinel = 0;
-        for (var i = 0; i < 50; i++)
+        // Native storage outlives every task; submissions stay concurrent.
+        // https://learn.microsoft.com/dotnet/api/system.runtime.interopservices.nativememory.alloc
+        int* p = (int*)NativeMemory.Alloc((nuint)sizeof(int));
+        try
         {
-            pool.InvokeSubmitIncrementSentinelViaTrampoline(ref sentinel);
+            *p = 0;
+            for (var i = 0; i < 50; i++)
+            {
+                pool.InvokeSubmitIncrementSentinelViaTrampoline(p);
+            }
+            pool.InvokeWaitIdleViaTrampoline();
+            Assert.Equal(50, *p);
         }
-        pool.InvokeWaitIdleViaTrampoline();
-        Assert.Equal(50, sentinel);
+        finally
+        {
+            // Every submitted task must have run before the buffer goes.
+            pool.InvokeWaitIdleViaTrampoline();
+            NativeMemory.Free(p);
+        }
     }
 
     [Fact]
