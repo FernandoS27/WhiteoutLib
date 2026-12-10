@@ -116,7 +116,7 @@ public:
         m_cumDecoded.reserve(frameCount + 1);
         m_cumDecoded.push_back(0);
 
-        u64 frameDataOff = 8 + headerSize;
+        u64 frameDataOff = headerSize;
         u64 cumUncomp = 0;
         for (u32 i = 0; i < frameCount; ++i) {
             const u8* entry = tableBytes->data() + 4 + i * kEntrySize;

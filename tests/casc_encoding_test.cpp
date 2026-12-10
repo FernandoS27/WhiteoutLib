@@ -4,9 +4,11 @@
 /// casc_encoding_test: Validates CASC ENCODING table parse/serialize round-trip.
 
 #include "../src/whiteout/storages/casc/tables/encoding.h"
+#include "casc_encoding_test_http.h"
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <array>
 #include <cstring>
 #include <numeric>
 #include <string>
@@ -110,6 +112,47 @@ TEST_CASE("Encoding scale with many entries", "[casc][encoding]") {
     auto found = table.findByCKey(searchKey);
     REQUIRE(found != nullptr);
     CHECK(found->fileSize == 5000u * 137);
+}
+
+TEST_CASE("Encoding openLazyOnline reads a multi-frame BLTE blob", "[casc][encoding]") {
+    EncodingTable original;
+    constexpr u32 kCount = 4000; // ~38 CKey pages of 4 KB, well over one 64 KB BLTE frame
+    for (u32 i = 0; i < kCount; ++i) {
+        EncodingEntry e;
+        std::memcpy(e.cKey.data(), &i, 4);
+        e.cKey[15] = 0xC0;
+        std::memcpy(e.eKey.data(), &i, 4);
+        e.eKey[15] = 0xE0;
+        e.fileSize = u64(i) * 31 + 7;
+        original.insert(e);
+    }
+    auto const raw = original.serialize();
+
+    auto const blte = blteEncode(raw);
+    REQUIRE(blte.size() > 12);
+    u32 const headerSize =
+        (u32(blte[4]) << 24) | (u32(blte[5]) << 16) | (u32(blte[6]) << 8) | u32(blte[7]);
+    u32 const frameCount = (u32(blte[9]) << 16) | (u32(blte[10]) << 8) | u32(blte[11]);
+    REQUIRE(headerSize != 0);
+    REQUIRE(frameCount > 1);
+
+    auto const eager = EncodingTable::parse(raw);
+    REQUIRE(eager.isValid());
+
+    auto online = openOnline(raw);
+    REQUIRE(online.isValid());
+
+    for (u32 id : {0u, 1u, 106u, 107u, 1500u, 2999u, kCount - 1}) {
+        std::array<u8, 16> key{};
+        std::memcpy(key.data(), &id, 4);
+        key[15] = 0xC0;
+        auto const* want = eager.findByCKey(key);
+        REQUIRE(want != nullptr);
+        auto const* got = online.findByCKey(key);
+        REQUIRE(got != nullptr);
+        CHECK(got->eKey == want->eKey);
+        CHECK(got->fileSize == want->fileSize);
+    }
 }
 
 TEST_CASE("Encoding parse empty input", "[casc][encoding]") {
