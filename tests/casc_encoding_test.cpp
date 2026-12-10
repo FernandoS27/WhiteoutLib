@@ -116,3 +116,31 @@ TEST_CASE("Encoding parse empty input", "[casc][encoding]") {
     auto table = EncodingTable::parse({});
     CHECK(table.entryCount() == 0);
 }
+
+TEST_CASE("Encoding parse rejects key sizes other than 16", "[casc][encoding]") {
+    EncodingTable original;
+    for (u8 i = 0; i < 5; ++i)
+        original.insert(makeEntry(i));
+    auto bytes = original.serialize();
+    REQUIRE_FALSE(bytes.empty());
+
+    // Sanity: the unmodified bytes parse in both eager and lazy modes.
+    auto const probe = makeEntry(2);
+    auto eager = EncodingTable::parse(bytes);
+    auto lazy = EncodingTable::openLazy(bytes);
+    REQUIRE(eager.isValid());
+    REQUIRE(lazy.isValid());
+    CHECK(eager.findByCKey(probe.cKey) != nullptr);
+    CHECK(lazy.findByCKey(probe.cKey) != nullptr);
+
+    // Header byte 3 = cKeySize, byte 4 = eKeySize.
+    for (size_t index : {size_t(3), size_t(4)}) {
+        for (u8 value : {u8(0), u8(15), u8(17), u8(255)}) {
+            CAPTURE(index, int(value));
+            auto copy = bytes;
+            copy[index] = value;
+            CHECK_FALSE(EncodingTable::parse(copy).isValid());
+            CHECK_FALSE(EncodingTable::openLazy(copy).isValid());
+        }
+    }
+}

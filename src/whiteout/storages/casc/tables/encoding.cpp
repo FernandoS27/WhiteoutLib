@@ -345,6 +345,10 @@ EncodingHeader parseEncodingHeader(std::span<const u8> data) {
 
     hdr.cKeySize = data[3];
     hdr.eKeySize = data[4];
+    // EncodingEntry::cKey/eKey hold 16 bytes (encoding.h), and lookups and serialize() assume
+    // full 16-byte keys. Real files use 16.
+    if (hdr.cKeySize != 16 || hdr.eKeySize != 16)
+        return EncodingHeader{};
     u16 const cKeyPageSizeKB = readBE16(data.data() + 5);
     hdr.cKeyPageCount = readBE32(data.data() + 9);
     u32 const eSpecBlockSize = readBE32(data.data() + 18);
