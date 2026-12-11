@@ -54,6 +54,58 @@ TEST_CASE("Encoding insert and lookup by EKey", "[casc][encoding]") {
     CHECK(found->cKey == e1.cKey);
 }
 
+namespace {
+
+void appendBE32(std::vector<u8>& out, u32 value) {
+    for (int shift = 24; shift >= 0; shift -= 8)
+        out.push_back(u8(value >> shift));
+}
+
+} // namespace
+
+TEST_CASE("Encoding openLazyOnline rejects a frame claiming 4 GiB", "[casc][encoding]") {
+    EncodingTable source;
+    for (u8 i = 0; i < 4; ++i)
+        source.insert(makeEntry(i));
+    auto const raw = source.serialize();
+
+    // Frame 0 holds the ENCODING raw; frame 1 is two raw bytes claiming
+    // 0xFFFFFFFF decoded bytes. headerSize counts magic through frame table and
+    // the frames follow it, so the table spans the blob exactly and only the
+    // claim is wrong.
+    std::vector<u8> frame0 = {'N'};
+    frame0.insert(frame0.end(), raw.begin(), raw.end());
+    std::vector<u8> const frame1 = {'N', 0};
+    constexpr u32 kHeaderSize = 12 + 2 * 24;
+
+    std::vector<u8> blte = {'B', 'L', 'T', 'E'};
+    appendBE32(blte, kHeaderSize);
+    appendBE32(blte, 0x0F000002u);
+    appendBE32(blte, u32(frame0.size()));
+    appendBE32(blte, u32(raw.size()));
+    blte.resize(blte.size() + 16, 0);
+    appendBE32(blte, u32(frame1.size()));
+    appendBE32(blte, 0xFFFFFFFFu);
+    blte.resize(blte.size() + 16, 0);
+    REQUIRE(blte.size() == kHeaderSize);
+    blte.insert(blte.end(), frame0.begin(), frame0.end());
+    blte.insert(blte.end(), frame1.begin(), frame1.end());
+
+    // Hand-built blob, so construct the handler directly rather than via openOnline().
+    InMemoryHttpHandler http(blte);
+    CdnFetcher fetcher(&http, {{"cdn.invalid", "tpr/test", ""}}, nullptr);
+    auto const table = EncodingTable::openLazyOnline(&fetcher, "00112233445566778899aabbccddeeff",
+                                                     0, u32(blte.size()));
+    CHECK_FALSE(table.isValid());
+
+    // Refused from the frame table alone: no request reached the frame data.
+    // A failure in reading a frame (where it starts, what it decodes to) can
+    // only come after that frame has been fetched.
+    REQUIRE_FALSE(http.rangeStarts.empty());
+    for (u64 const start : http.rangeStarts)
+        CHECK(start < kHeaderSize);
+}
+
 TEST_CASE("Encoding lookup not found", "[casc][encoding]") {
     EncodingTable table;
     table.insert(makeEntry(0x50));

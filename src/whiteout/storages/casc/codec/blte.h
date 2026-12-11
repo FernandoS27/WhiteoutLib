@@ -52,6 +52,27 @@ struct BlteFrameLayout {
 
 BlteFrameLayout blteParseFrameLayout(std::span<const u8> blteData);
 
+/// Whether a multi-frame BLTE frame table can describe its blob. Decoding
+/// sizes its buffers from the table's uncompressed sizes, so this is checked
+/// before any of them are used.
+///
+/// The table must hold at least one frame, @p headerSize must be exactly
+/// 12 + 24 * frame count (CascLib's ParseBlteHeader in src/CascReadFile.cpp
+/// rejects any other), the table must span the blob exactly (@p headerSize
+/// plus every frame's compressed size equals @p encodedSize), and no frame may
+/// claim more than 1032 decoded bytes per encoded byte. A single-frame blob
+/// (headerSize 0) has no table and is not checked.
+///
+/// The ratio cap bounds each claim by the blob's size, not by available
+/// memory: a ~4 MiB forged zlib frame can still claim ~4 GiB. Real CDN frames
+/// reach 771:1, so a tighter cap would reject real files.
+///
+/// @param frames      The table's entries, in order.
+/// @param headerSize  The blob's headerSize field.
+/// @param encodedSize Total size of the BLTE blob in bytes.
+bool blteFrameTableIsPlausible(std::span<const BlteFrameLayout::Frame> frames, u64 headerSize,
+                               u64 encodedSize);
+
 struct BlteBatchResult;
 BlteBatchResult blteDecodeFrame(std::span<const u8> blteData, const BlteFrameLayout& layout,
                                 size_t frameIdx, const KeyRing* keys = nullptr);

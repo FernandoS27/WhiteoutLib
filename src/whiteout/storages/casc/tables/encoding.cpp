@@ -97,10 +97,16 @@ public:
             return true;
         }
 
+        // magic(4) + headerSize(4) + flags/frameCount(4) at least, and no more
+        // than the blob itself: the fetch below is sized from this field.
+        if (headerSize < 12 || headerSize > m_encodedSize)
+            return false;
+
         auto tableBytes = m_fetcher->fetchRange(m_archiveKey, m_baseOffset + 8, headerSize);
         if (!tableBytes || tableBytes->size() < headerSize)
             return false;
 
+        // TODO: share the frame-table parser with codec/blte.cpp.
         // flags(1) + frameCount(u24 BE), then frameCount * (compSize, uncompSize, md5).
         if (tableBytes->size() < 4)
             return false;
@@ -127,6 +133,13 @@ public:
             cumUncomp += uncompSize;
             m_cumDecoded.push_back(cumUncomp);
             frameDataOff += compSize;
+        }
+        // m_totalDecoded bounds every range read below, so it is only as good
+        // as the claims it sums.
+        if (!blteFrameTableIsPlausible(m_layout.frames, headerSize, m_encodedSize)) {
+            m_layout = {};
+            m_cumDecoded.clear();
+            return false;
         }
         m_layout.valid = true;
         m_totalDecoded = cumUncomp;
