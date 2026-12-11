@@ -136,9 +136,16 @@ struct RebindResult {
  *
  * The caller builds it — `TPoseRest` (rigging/tpose.h) for a recovered T-pose,
  * a sampled clip frame for "bake this pose". A span of the wrong length is
- * refused rather than half-applied, and so is a rig that is not
- * `PivotRelative`: the identity above is a pivot rig's. A non-empty
- * `RebindOptions::carry` is one per node too.
+ * refused rather than half-applied. A non-empty `RebindOptions::carry` is one
+ * per node too.
+ *
+ * The identity above is a pivot rig's. An `ExplicitBind` rig keys whole
+ * locals, so its keys play the same whatever its rest is: there each node's
+ * `local` becomes the one that stands it at @p rest, its inverse bind
+ * `IREF · F · F'⁻¹` (F, F' its frame before and after), and a vertex goes by
+ * `IREF · F' · (IREF · F)⁻¹`. What a clip that keys no moved channel plays is
+ * kept, or carried: under StarCraft II as the channel's `initValue`, which an
+ * `.m3` writes as its BONE value, elsewhere as a constant key.
  *
  * Extents are **not** recomputed here: they are the union over the clips, which
  * the editor already computes its own way (`RecomputeExtents`), and doing it
@@ -155,8 +162,7 @@ RebindResult Rebind(Document& document, u32 model, std::span<const Transform> re
  * asked here rather than worked out by the caller, so the skinning that answers
  * it is the skinning that will run.
  *
- * An empty extent when @p rest is the wrong length, the model has no mesh, or
- * its rig is not `PivotRelative`.
+ * An empty extent when @p rest is the wrong length or the model has no mesh.
  */
 Extent RestExtent(const Model& model, std::span<const Transform> rest);
 
