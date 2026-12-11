@@ -2358,7 +2358,7 @@ Result<m3::Model> M3Converter::toM3(const Document& document, ProfileId profile,
     // from shows: the nearest keyed visibility at or above it is its `active`,
     // unless it keys its own.
     if (IsWc3(document.assetSource())) {
-        std::vector<bool> keyedVisibility(nodeCount, false);
+        std::vector<bool> wc3KeyedVisibility(nodeCount, false);
         std::vector<bool> ownActive(nodeCount, false);
         const u32 activeSub = EmitterPropertySub(static_cast<u32>(ProjectorProperty::Active));
         for (const AnimChannel& channel : model.animChannels.channels) {
@@ -2366,7 +2366,7 @@ Result<m3::Model> M3Converter::toM3(const Document& document, ProfileId profile,
                 continue;
             }
             if (channel.target.channel == Channel::Visibility) {
-                keyedVisibility[channel.target.node] = true;
+                wc3KeyedVisibility[channel.target.node] = true;
             } else if (channel.target.channel == Channel::EmitterProperty && channel.target.sub == activeSub) {
                 ownActive[channel.target.node] = true;
             }
@@ -2376,7 +2376,7 @@ Result<m3::Model> M3Converter::toM3(const Document& document, ProfileId profile,
                 continue;
             }
             for (u32 up = n; up < nodeCount; up = model.nodes.nodes[up].parent) {
-                if (keyedVisibility[up]) {
+                if (wc3KeyedVisibility[up]) {
                     animContext.projectorSwitches[up].push_back(projectorOf[n]);
                     break;
                 }
