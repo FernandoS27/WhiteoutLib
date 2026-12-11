@@ -447,8 +447,15 @@ void whiteout_hostimpl_test_WorkerPool_submitIncrementSentinel(
     task.fn = [out_sentinel]() {
         if (out_sentinel != nullptr) {
             // Tasks may run concurrently on a host pool, so the increment must be atomic.
+            // libc++ only gained std::atomic_ref in LLVM 19 and the macOS CI toolchain is
+            // older, so fall back to the equivalent builtin there, as storage_core.cpp does.
             // https://en.cppreference.com/w/cpp/atomic/atomic_ref
+            // https://gcc.gnu.org/onlinedocs/gcc/_005f_005fatomic-Builtins.html
+#if defined(__cpp_lib_atomic_ref)
             std::atomic_ref<std::int32_t>(*out_sentinel).fetch_add(1, std::memory_order_relaxed);
+#else
+            __atomic_fetch_add(out_sentinel, 1, __ATOMIC_RELAXED);
+#endif
         }
     };
     pool->submit(task);
