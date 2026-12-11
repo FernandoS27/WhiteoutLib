@@ -12,6 +12,7 @@
 #include <array>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -53,6 +54,19 @@ struct BlendTarget {
     u8 writeMask = 0xF; ///< R, G, B, A in bits 0..3
 };
 
+/// One face of `tStencilParams`, in D3D12's enums.
+struct StencilFace {
+    i32 func = 8; ///< ALWAYS
+    i32 fail = 1, depthFail = 1, pass = 1; ///< KEEP
+};
+
+/// `tStencilParams`.
+struct StencilState {
+    bool enable = false;
+    u8 ref = 0, readMask = 0xFF, writeMask = 0xFF;
+    StencilFace front, back;
+};
+
 /// `tRenderParams`.
 struct RenderState {
     i32 cull = 0;      ///< `eCullMode`
@@ -63,6 +77,7 @@ struct RenderState {
     i32 alphaFunc = 0; ///< `eAlphaTestCompareFunc`, D3D12's
     u8 alphaRef = 0;
     std::vector<BlendTarget> blend;
+    StencilState stencil;
 };
 
 /// A scalar or vector the pass reads, with the shader's default (a scalar in x).
@@ -126,6 +141,14 @@ std::optional<ShaderMap> readShaderMap(const Game& game, std::shared_ptr<const S
                                        std::vector<std::string>* issues = nullptr);
 std::optional<Shader> readShader(const Game& game, std::shared_ptr<const SnoFile> file,
                                  std::vector<std::string>* issues = nullptr);
+
+/// The DXIL container of a pass's program, from the shader file's
+/// `pShaderData`: pass p's {permutation count, table} at 8p, and per
+/// permutation q 16 bytes {offset, size, ...} for each stage s at
+/// table + 16(s + 4q). Most programs sit after a 56-byte header. `stage` is
+/// ShaderPerm::programs' index; `perm` indexes ShaderPass::perms. Empty when
+/// absent. The bytes belong to `file`.
+std::span<const u8> shaderProgram(const SnoFile& file, size_t pass, size_t perm, u32 stage);
 
 /// The texture a material draws in `slot` under `pass`: its own, else the
 /// shader's default; -1 for none.

@@ -14,6 +14,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <variant>
 #include <vector>
 
 namespace whiteout::sno {
@@ -183,6 +184,65 @@ struct LookVariantMap {
     std::vector<std::pair<u32, u32>> overrides; ///< {base look hash, override look hash}
 };
 
+/// One level of SpeedTree 8's wind (`SpeedTree8BranchWindLevel`); a curve
+/// holds 20 samples along the wind's strength.
+struct SpeedTree8WindLevel {
+    std::array<f32, 20> frequency{}, bend{}, turbulence{}, flexibility{};
+    f32 turbulenceIndependence = 0.f;
+};
+
+/// `SpeedTree8RippleGroup`.
+struct SpeedTree8Ripple {
+    std::array<f32, 20> bend{}, turbulenceFrequency{}, turbulence{};
+    f32 turbulenceIndependence = 0.f;
+};
+
+/// `SpeedTree9BranchWindLevel`.
+struct SpeedTree9WindLevel {
+    std::array<f32, 20> bend{}, oscillation{}, speed{}, turbulence{}, flexibility{};
+    f32 independence = 0.f;
+};
+
+/// `SpeedTree9RippleGroup`.
+struct SpeedTree9Ripple {
+    std::array<f32, 20> planar{}, directional{}, speed{}, flexibility{};
+    f32 independence = 0.f, shimmer = 0.f;
+};
+
+/// The response and gust fields both versions open with.
+struct SpeedTreeGust {
+    f32 strengthResponse = 0.f, directionResponse = 0.f;
+    f32 frequency = 0.f, strengthMin = 0.f, strengthMax = 0.f, durationMin = 0.f, durationMax = 0.f;
+    f32 riseScalar = 0.f, fallScalar = 0.f;
+};
+
+/// `SpeedTreeWind8Params`.
+struct SpeedTreeWind8 {
+    SpeedTreeGust gust;
+    f32 globalHeight = 0.f, fullBranchMove = 0.f, fullRipple = 0.f;
+    Vector3f boundsMin, boundsMax;
+    f32 refreshSecondary = 0.f, unknown76 = 0.f, branchStretch = 0.f, shimmer = 0.f;
+    SpeedTree8WindLevel shared, branch;
+    SpeedTree8Ripple ripple;
+    f32 isGrass = 0.f;
+};
+
+/// `SpeedTreeWind9Params`.
+struct SpeedTreeWind9 {
+    SpeedTreeGust gust;
+    Vector3f boundsMin, boundsMax;
+    f32 unknown60 = 0.f, unknown64 = 0.f;
+    SpeedTree9WindLevel shared, branch1, branch2;
+    SpeedTree9Ripple ripple;
+    f32 unknown1608 = 0.f;
+    std::array<i32, 5> enabled{}; ///< bDoShared, bDoBranch1, bDoBranch2, bDoRipple, bDoShimmer
+    i32 unknown1632 = 0;
+    f32 windIndependence = 0.f;
+};
+
+/// `ptSpeedTreeWind`: a tree's wind, or none.
+using SpeedTreeWind = std::variant<std::monostate, SpeedTreeWind8, SpeedTreeWind9>;
+
 struct Appearance {
     std::shared_ptr<const SnoFile> file; ///< Holds the spans' bytes
     i32 snoId = -1;
@@ -195,6 +255,7 @@ struct Appearance {
     std::vector<AppearanceMaterial> materials;
     std::vector<LookVariantMap> lookVariants;
     u32 lookVariant = 0xFFFFFFFFu;
+    SpeedTreeWind speedTreeWind;
 
     /// `Appearance_FindLookIndex`: the exact hash, else h(look0 ":" name), else 0.
     size_t findLook(u32 hash) const;

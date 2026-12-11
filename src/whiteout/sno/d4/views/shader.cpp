@@ -5,6 +5,9 @@
 
 #include <whiteout/sno/d4/material.h>
 #include <whiteout/sno/d4/shader.h>
+#include <whiteout/sno/sno_reader.h>
+
+#include <cstring>
 
 namespace whiteout::sno::d4 {
 
@@ -63,6 +66,19 @@ static RenderState readState(const Obj& p) {
                                       (b.b("fBWriteEnable") ? 4 : 0) | (b.b("fAWriteEnable") ? 8 : 0));
         s.blend.push_back(t);
     }
+    const Obj st = p.obj("tStencilParams", "StencilParams");
+    s.stencil.enable = st.b("fStencilBufferEnable");
+    s.stencil.ref = static_cast<u8>(st.u("dwStencilBufferRefValue"));
+    s.stencil.readMask = static_cast<u8>(st.u("dwStencilReadMask"));
+    s.stencil.writeMask = static_cast<u8>(st.u("dwStencilWriteMask"));
+    const auto face = [&](const char* func, const char* fail, const char* depthFail, const char* pass) {
+        return StencilFace{static_cast<i32>(st.i(func)), static_cast<i32>(st.i(fail)), static_cast<i32>(st.i(depthFail)),
+                           static_cast<i32>(st.i(pass))};
+    };
+    s.stencil.front = face("eFrontStencilBufferCompareFunc", "eFrontStencilOpFail", "eFrontStencilOpZFail",
+                           "eFrontStencilOpPass");
+    s.stencil.back = face("eBackStencilBufferCompareFunc", "eBackStencilOpFail", "eBackStencilOpZFail",
+                          "eBackStencilOpPass");
     return s;
 }
 
@@ -135,6 +151,33 @@ std::optional<Shader> readShader(const Game& game, std::shared_ptr<const SnoFile
     for (const SnoValue& v : root.list("ptPasses"))
         out.passes.push_back(readPass(game, Obj(&v, "RenderPass", issues)));
     return out;
+}
+
+std::span<const u8> shaderProgram(const SnoFile& file, size_t pass, size_t perm, u32 stage) {
+    const SnoValue* blob = file.root.field("pShaderData");
+    if (!blob || !blob->isArray() || !blob->asArray().isByte() || stage >= 4)
+        return {};
+    const std::span<const u8> b = blob->asArray().asByteData();
+    const auto rd32 = [&](size_t at) -> std::optional<u32> {
+        if (at + 4 > b.size())
+            return std::nullopt;
+        u32 v;
+        std::memcpy(&v, &b[at], 4);
+        return v;
+    };
+    const auto count = rd32(8 * pass), table = rd32(8 * pass + 4);
+    if (!count || !table || perm >= *count)
+        return {};
+    const size_t entry = *table + 16 * (stage + 4 * perm);
+    const auto off = rd32(entry), size = rd32(entry + 4);
+    if (!off || !size || *size == 0 || u64(*off) + *size > b.size())
+        return {};
+    const std::span<const u8> program = b.subspan(*off, *size);
+    if (program.size() >= 60 && std::memcmp(&program[56], "DXBC", 4) == 0)
+        return program.subspan(56);
+    if (program.size() >= 4 && std::memcmp(program.data(), "DXBC", 4) == 0)
+        return program;
+    return {};
 }
 
 const ShaderPerm* ShaderPass::perm(u32 wanted) const {

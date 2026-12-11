@@ -292,6 +292,14 @@ TEST_CASE("d4 appearance: a SpeedTree beech (format 29)", "[sno][d4][install]") 
     }
     auto app = load("Frac_Foliage_Tree_Beech_Large_01", 199204);
     REQUIRE(app);
+    // Its wind is SpeedTree 8's: the curves start at 0 and climb.
+    const auto* wind = std::get_if<SpeedTreeWind8>(&app->speedTreeWind);
+    REQUIRE(wind);
+    CHECK(wind->gust.strengthResponse == 14.f);
+    CHECK(near(wind->globalHeight, 8.858f, 1e-3f));
+    CHECK(wind->shared.frequency[0] == 0.f);
+    CHECK(wind->shared.frequency[19] == 0.2f);
+    CHECK(wind->isGrass == 0.f);
     CHECK(app->skeleton.bones.empty());
     CHECK(app->skeleton.baseBoneCount == 0);
     CHECK(app->skeleton.hardpoints.size() == 1);

@@ -165,6 +165,100 @@ static LookMaterial readLookMaterial(const Obj& s) {
     return out;
 }
 
+static void readCurve(const Obj& o, const char* field, std::array<f32, 20>& out) {
+    std::vector<f32> const v = o.floats(field);
+    if (v.size() != out.size())
+        o.issues().add(std::string("SpeedTree curve ") + field + " holds " + std::to_string(v.size()) + " samples");
+    std::copy_n(v.begin(), std::min(v.size(), out.size()), out.begin());
+}
+
+static SpeedTreeGust readGust(const Obj& p) {
+    return {p.f("fStrengthResponse"), p.f("fDirectionResponse"), p.f("fGustFrequency"),
+            p.f("fGustStrengthMin"),  p.f("fGustStrengthMax"),   p.f("fGustDurationMin"),
+            p.f("fGustDurationMax"),  p.f("fGustRiseScalar"),    p.f("fGustFallScalar")};
+}
+
+static SpeedTreeWind8 readWind8(const Obj& p) {
+    SpeedTreeWind8 w;
+    w.gust = readGust(p);
+    w.globalHeight = p.f("fGlobalHeight");
+    w.fullBranchMove = p.f("fFullBranchMove");
+    w.fullRipple = p.f("fFullRipple");
+    w.boundsMin = p.vec3("vBoundingBoxMin");
+    w.boundsMax = p.vec3("vBoundingBoxMax");
+    w.refreshSecondary = p.f("fRefreshSecondary");
+    w.unknown76 = p.f("unk_fbebc6e");
+    w.branchStretch = p.f("fBranchStretch");
+    w.shimmer = p.f("fShimmer");
+    for (auto [field, level] : {std::pair{"sShared", &w.shared}, std::pair{"sBranch", &w.branch}}) {
+        Obj l = p.obj(field, "SpeedTree8BranchWindLevel");
+        readCurve(l, "afFrequency", level->frequency);
+        readCurve(l, "afBend", level->bend);
+        readCurve(l, "afTurbulence", level->turbulence);
+        readCurve(l, "afFlexibility", level->flexibility);
+        level->turbulenceIndependence = l.f("fTurbulenceIndependence");
+    }
+    Obj r = p.obj("sRipple", "SpeedTree8RippleGroup");
+    readCurve(r, "afBend", w.ripple.bend);
+    readCurve(r, "afTurbulenceFrequency", w.ripple.turbulenceFrequency);
+    readCurve(r, "afTurbulence", w.ripple.turbulence);
+    w.ripple.turbulenceIndependence = r.f("fTurbulenceIndependence");
+    w.isGrass = p.f("fIsGrass");
+    return w;
+}
+
+static SpeedTreeWind9 readWind9(const Obj& p) {
+    SpeedTreeWind9 w;
+    w.gust = readGust(p);
+    w.boundsMin = p.vec3("vBoundingBoxMin");
+    w.boundsMax = p.vec3("vBoundingBoxMax");
+    w.unknown60 = p.f("unk_a966ba1");
+    w.unknown64 = p.f("unk_9f57522");
+    for (auto [field, level] : {std::pair{"sShared", &w.shared}, std::pair{"sBranch1", &w.branch1},
+                                std::pair{"sBranch2", &w.branch2}}) {
+        Obj l = p.obj(field, "SpeedTree9BranchWindLevel");
+        readCurve(l, "afBend", level->bend);
+        readCurve(l, "afOscillation", level->oscillation);
+        readCurve(l, "afSpeed", level->speed);
+        readCurve(l, "afTurbulence", level->turbulence);
+        readCurve(l, "afFlexibility", level->flexibility);
+        level->independence = l.f("fIndependence");
+    }
+    Obj r = p.obj("sRipple", "SpeedTree9RippleGroup");
+    readCurve(r, "afPlanar", w.ripple.planar);
+    readCurve(r, "afDirectional", w.ripple.directional);
+    readCurve(r, "afSpeed", w.ripple.speed);
+    readCurve(r, "afFlexibility", w.ripple.flexibility);
+    w.ripple.independence = r.f("fIndependence");
+    w.ripple.shimmer = r.f("fShimmer");
+    w.unknown1608 = p.f("unk_96a49a4");
+    const char* const enabled[] = {"bDoShared", "bDoBranch1", "bDoBranch2", "bDoRipple", "bDoShimmer"};
+    for (size_t i = 0; i < w.enabled.size(); ++i)
+        w.enabled[i] = static_cast<i32>(p.i(enabled[i]));
+    w.unknown1632 = static_cast<i32>(p.i("unk_5a3c411"));
+    w.windIndependence = p.f("fWindIndependence");
+    return w;
+}
+
+static SpeedTreeWind readSpeedTreeWind(const Obj& root, views::Issues& issues) {
+    std::span<const SnoValue> const list = root.list("ptSpeedTreeWind");
+    if (list.empty())
+        return {};
+    if (list.size() > 1)
+        issues.add("an appearance holds " + std::to_string(list.size()) + " SpeedTree winds, the first is read");
+    // The element is polymorphic: dwType names its type.
+    u32 const type = Obj(&list[0], "SpeedTreeWindBase", issues).u("dwType");
+    switch (type) {
+    case hashTypeName("SpeedTreeWind8"):
+        return readWind8(Obj(&list[0], "SpeedTreeWind8", issues).obj("tParams", "SpeedTreeWind8Params"));
+    case hashTypeName("SpeedTreeWind9"):
+        return readWind9(Obj(&list[0], "SpeedTreeWind9", issues).obj("tParams", "SpeedTreeWind9Params"));
+    default:
+        issues.add("SpeedTree wind subtype " + views::subtypeName(type) + " is not read");
+        return {};
+    }
+}
+
 std::optional<Appearance> readAppearance(const Game&, std::shared_ptr<const SnoFile> file,
                                          std::vector<std::string>* issueList) {
     views::Issues issues(issueList);
@@ -211,6 +305,7 @@ std::optional<Appearance> readAppearance(const Game&, std::shared_ptr<const SnoF
         out.lookVariants.push_back(std::move(map));
     }
     out.lookVariant = root.u("dwLookVariant", 0xFFFFFFFFu);
+    out.speedTreeWind = readSpeedTreeWind(root, issues);
     out.file = std::move(file);
     return out;
 }

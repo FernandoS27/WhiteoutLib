@@ -76,11 +76,11 @@ u16 f16::from_float_impl(f32 input) {
         return static_cast<u16>(sign_bit | biased_exponent | truncated_mantissa);
     }
 
-    // Subnormal f16 range
-    if (exponent >= F16_MIN_SUBNORMAL_EXPONENT) {
+    // Subnormal f16 range, and the half below it that rounds up to the least
+    if (exponent >= F16_MIN_SUBNORMAL_EXPONENT - 1) {
         const u32 full_mantissa = mantissa | F32_IMPLICIT_BIT; // restore implicit leading 1
-        const u32 shift_amount =
-            static_cast<u32>(F16_EXPONENT_BIAS - exponent + F32_MANTISSA_BITS - F16_MANTISSA_BITS);
+        // 14 at 2^-15 up to 24 at 2^-25: the mantissa's units are 2^-24.
+        const u32 shift_amount = static_cast<u32>(F16_MIN_NORMAL_EXPONENT - exponent) + MANTISSA_SHIFT;
 
         u32 subnormal_mantissa = full_mantissa >> shift_amount;
         const u32 round_remainder = full_mantissa & ((1u << shift_amount) - 1u);
