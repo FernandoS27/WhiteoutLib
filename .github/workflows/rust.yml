@@ -75,9 +75,16 @@ jobs:
           echo "WHITEOUT_LIB_DIR=$GITHUB_WORKSPACE/$rel" >> "$GITHUB_ENV"
 
           # A dynamically-linked test binary needs the library on its
-          # search path: beside the executable on Windows, LD_/DYLD_
-          # elsewhere. Those two are only consulted by POSIX loaders, so
-          # $PWD is the right spelling for them.
+          # search path: PATH on Windows, LD_/DYLD_ elsewhere. Copying it
+          # beside the executable is not enough, because newer cargo puts
+          # test binaries under target/debug/build/<pkg>/<hash>/out rather
+          # than target/debug/deps. GITHUB_PATH entries are prepended to PATH
+          # for later steps, and the Windows loader searches PATH:
+          # https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-commands#adding-a-system-path
+          # https://learn.microsoft.com/en-us/windows/win32/dlls/dynamic-link-library-search-order
+          # LD_/DYLD_ are only consulted by POSIX loaders, so $PWD is the
+          # right spelling for them.
+          echo "$GITHUB_WORKSPACE/$rel" >> "$GITHUB_PATH"
           mkdir -p bindings/rust/target/debug/deps
           cp "$rel"/*whiteout_native* bindings/rust/target/debug/deps/ 2>/dev/null || true
           echo "LD_LIBRARY_PATH=$PWD/$rel:${LD_LIBRARY_PATH:-}" >> "$GITHUB_ENV"
