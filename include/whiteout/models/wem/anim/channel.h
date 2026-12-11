@@ -210,6 +210,34 @@ enum class Channel : u8 {
     BokehFStop,       ///< F32. `bokehFStop` (v5).
     BokehMaxCoC,      ///< F32. `bokehMaxCoCDiameter` (v5).
 
+    // The refs of a StarCraft II material that is not a standard one, on a
+    // `MaterialLayer` target with `sub` `kWholeMaterial`; its layers' refs are
+    // the standard ones', by ordinal. Declared and written as S4.3's are.
+    DisplacementStrength, ///< F32. `DIS_` `strength`, `REF_` `displacementStrength`.
+    ReflectionStrength,   ///< F32. `REF_` `reflectionStrength`.
+    ReflectionOffset,     ///< F32. `REF_` `reflectionOffset`.
+    BlurAngle,            ///< F32. `REF_` `blurAngle`.
+    BlurDistance,         ///< F32. `REF_` `blurDistanceMax`.
+    VolumeDensity,        ///< F32. `VOL_` and `VON_` `density`.
+    VolumeNearPlane,      ///< F32. `VON_` `nearPlane`.
+    VolumeFalloff,        ///< F32. `VON_` `falloff`.
+    NoiseScroll,          ///< F32x3. `VON_` `scrollRate`.
+    NoiseTranslate,       ///< F32x3. `VON_` `position`.
+    NoiseRotate,          ///< F32x3. `VON_` `rotation`, as the file has it.
+    NoiseScale,           ///< F32x3. `VON_` `scale`.
+    FlareHdrScale,        ///< F32. `LFLR` `hdrScale`.
+    FlareColor,           ///< F32x4. `LFLR` `color`, as a layer's colour is.
+    FlareIntensity,       ///< F32. `LFLR` `intensity` (v3).
+    FlareSize,            ///< F32. `LFLR` `size`.
+
+    // The rest of a StarCraft II material's refs, declared and written as
+    // S4.3's are: a video layer's two switches, by ordinal, and a standard
+    // material's normal-blend factors, `sub` the factor (0-3 the first mask's
+    // red to alpha, 4-7 the second's).
+    VideoPlay,         ///< U32. LAYR `aviPlay`, in SDU3 as the Art Tools key it.
+    VideoRestart,      ///< F32, held. LAYR `aviRestart`, a flag in SDFG.
+    NormalBlendFactor, ///< F32. `MAT_` `normalBlendFactors[sub]`.
+
     Count
 };
 
@@ -378,10 +406,11 @@ constexpr bool IsMaterialTarget(TrackTarget::Kind kind) {
 
 /// Whether @p target's `sub` is a layer ordinal, which a layer's removal or a
 /// re-derive renumbers: a `MaterialLayer` target's, but for the whole material
-/// (`kWholeMaterial`) and a composite's section (`SectionWeight`).
+/// (`kWholeMaterial`), a composite's section (`SectionWeight`) and a normal
+/// blend's factor (`NormalBlendFactor`).
 constexpr bool NamesOrdinal(const TrackTarget& target) {
     return target.kind == TrackTarget::Kind::MaterialLayer && target.sub != kWholeMaterial &&
-           target.channel != Channel::SectionWeight;
+           target.channel != Channel::SectionWeight && target.channel != Channel::NormalBlendFactor;
 }
 
 // ============================================================================

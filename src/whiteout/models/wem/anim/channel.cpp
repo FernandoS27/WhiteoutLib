@@ -381,6 +381,44 @@ const char* ToString(Channel channel) {
         return "bokehFStop";
     case Channel::BokehMaxCoC:
         return "bokehMaxCoC";
+    case Channel::DisplacementStrength:
+        return "displacementStrength";
+    case Channel::ReflectionStrength:
+        return "reflectionStrength";
+    case Channel::ReflectionOffset:
+        return "reflectionOffset";
+    case Channel::BlurAngle:
+        return "blurAngle";
+    case Channel::BlurDistance:
+        return "blurDistance";
+    case Channel::VolumeDensity:
+        return "volumeDensity";
+    case Channel::VolumeNearPlane:
+        return "volumeNearPlane";
+    case Channel::VolumeFalloff:
+        return "volumeFalloff";
+    case Channel::NoiseScroll:
+        return "noiseScroll";
+    case Channel::NoiseTranslate:
+        return "noiseTranslate";
+    case Channel::NoiseRotate:
+        return "noiseRotate";
+    case Channel::NoiseScale:
+        return "noiseScale";
+    case Channel::FlareHdrScale:
+        return "flareHdrScale";
+    case Channel::FlareColor:
+        return "flareColor";
+    case Channel::FlareIntensity:
+        return "flareIntensity";
+    case Channel::FlareSize:
+        return "flareSize";
+    case Channel::VideoPlay:
+        return "videoPlay";
+    case Channel::VideoRestart:
+        return "videoRestart";
+    case Channel::NormalBlendFactor:
+        return "normalBlendFactor";
     case Channel::Count:
         break;
     }
@@ -420,7 +458,13 @@ geom::AttrType DefaultValueType(Channel channel) {
     case Channel::SoftLumpScale:
     case Channel::TriplanarTranslate:
     case Channel::TriplanarScale:
+    case Channel::NoiseScroll:
+    case Channel::NoiseTranslate:
+    case Channel::NoiseRotate:
+    case Channel::NoiseScale:
         return geom::AttrType::F32x3;
+    case Channel::FlareColor:
+        return geom::AttrType::F32x4;
     case Channel::Rotation:
     case Channel::UvRotate:
     case Channel::ClothDriverRotation:
@@ -432,6 +476,7 @@ geom::AttrType DefaultValueType(Channel channel) {
     case Channel::EmissiveTextureIndex:
     case Channel::TeamColorTextureIndex:
     case Channel::EnvironmentTextureIndex:
+    case Channel::VideoPlay:
         return geom::AttrType::U32;
     case Channel::Visibility:
     case Channel::Alpha:
@@ -476,6 +521,19 @@ geom::AttrType DefaultValueType(Channel channel) {
     case Channel::DepthOfField:
     case Channel::BokehFStop:
     case Channel::BokehMaxCoC:
+    case Channel::DisplacementStrength:
+    case Channel::ReflectionStrength:
+    case Channel::ReflectionOffset:
+    case Channel::BlurAngle:
+    case Channel::BlurDistance:
+    case Channel::VolumeDensity:
+    case Channel::VolumeNearPlane:
+    case Channel::VolumeFalloff:
+    case Channel::FlareHdrScale:
+    case Channel::FlareIntensity:
+    case Channel::FlareSize:
+    case Channel::VideoRestart:
+    case Channel::NormalBlendFactor:
     case Channel::Count:
         break;
     }

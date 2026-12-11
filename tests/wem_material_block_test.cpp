@@ -334,6 +334,29 @@ TEST_CASE("wem material block: feature ids survive, and a keyed fresnel at zero 
     CHECK(Validate(document, ValidateLevel::Profile).countOf(DiagCode::IndexOutOfRange) == 0u);
 }
 
+TEST_CASE("wem material block: a fresnel a file keys from zero keeps its track", "[wem][materials][edit]") {
+    mdx::Material material;
+    mdx::Layer layer = hdLayer();
+    layer.fresnelOpacity = 0.0f;
+    layer.fresnelAlphaTracks = makeTrack<f32>({0, 1000}, {0.0f, 0.8f});
+    material.layers.push_back(layer);
+    Document document = convert(makeModel(1200, 6, material));
+
+    // The static strength alone makes no feature: the keys make one.
+    const std::vector<MaterialFeature>& features = materialOf(document, ProfileId::Wc3Reforged).Common().features;
+    REQUIRE(features.size() == 1u);
+    REQUIRE(features[0].kind() == FeatureKind::Fresnel);
+    CHECK(std::get<FresnelFeature>(features[0].payload).outMax == 0.0f);
+    const AnimChannel* channel = channelWith(document, TrackTarget::Kind::MaterialFeature, Channel::Alpha);
+    REQUIRE(channel != nullptr);
+    CHECK(channel->target.sub == features[0].id);
+
+    const mdx::Model out = exportAs(document, ProfileId::Wc3Reforged, 1200);
+    REQUIRE(out.materials[0].layers.size() == 1u);
+    CHECK(out.materials[0].layers[0].fresnelAlphaTracks.isUsed);
+    CHECK(out.materials[0].layers[0].fresnelOpacity == 0.0f);
+}
+
 TEST_CASE("wem material block: two keyed fresnels swap with their layers",
           "[wem][materials][edit]") {
     // The import numbers features by position, so after a swap the fresh

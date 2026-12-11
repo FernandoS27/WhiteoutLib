@@ -557,15 +557,25 @@ private:
         if (!keyed) {
             return;
         }
-        const u32 feature = FeatureIdFor(material, FeatureKind::Fresnel, ordinal);
+        // The material import makes a fresnel feature only where the static
+        // strength is non-zero; one keyed from zero gets its feature here, at
+        // the layer's statics as that import states them (`addFresnel`), so the
+        // export writes the keys back.
+        u32 feature = FeatureIdFor(material, FeatureKind::Fresnel, ordinal);
         if (feature == kInvalidIndex) {
-            // The material import only creates a fresnel feature where the static
-            // strength is non-zero, so a file that keys one from zero has nothing
-            // to hang the track on. Reported rather than invented.
-            out_.warn(DiagCode::AnimTrackDropped,
-                      "a fresnel track has no feature on layer " + std::to_string(ordinal),
-                      ElementRef(ElementKind::Slot, slot), profile);
-            return;
+            CommonMaterial& common = material.InitCommon();
+            FresnelFeature fresnel;
+            fresnel.color = layer.fresnelColor;
+            fresnel.exponent = 2.0f;
+            fresnel.outMin = 0.0f;
+            fresnel.outMax = layer.fresnelOpacity;
+            fresnel.teamColor = layer.fresnelTeamColor;
+            MaterialFeature made;
+            made.id = NextFeatureId(common.features);
+            made.layer = ordinal;
+            made.payload = fresnel;
+            common.features.push_back(made);
+            feature = made.id;
         }
         TrackTarget target;
         target.kind = TrackTarget::Kind::MaterialFeature;

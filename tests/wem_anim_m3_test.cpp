@@ -924,6 +924,241 @@ SubTrack& subTrackOf(Clip& clip, u32 channel) {
 
 } // namespace
 
+namespace {
+
+/// A displacement material over a normal map, its strength keyed under
+/// @p strengthId (0 for none) and the normal map's UV offset under 0x52.
+m3::Model displacementModel(u32 strengthId) {
+    m3::Model model = makeModel();
+    m3::DisplacementMaterial material;
+    material.name = "Heat";
+    material.strength = animated<f32>(strengthId, 0.5f);
+    m3::TextureLayer normal;
+    normal.texturePath = "heat_normal.dds";
+    normal.uvOffset = animated<Vector2f>(0x52, Vector2f{0, 0});
+    material.normalMap = normal;
+    material.strengthMap = m3::TextureLayer{}; // no texture: the stack does not read it
+    model.displacementMaterials.push_back(material);
+    m3::MaterialMap map;
+    map.materialType = m3::MaterialType::Displacement;
+    map.materialIndex = 0;
+    model.materialMaps.push_back(map);
+
+    m3::SubTrackContainer& stc = model.subTrackCollections[0];
+    if (strengthId != 0) {
+        m3::AnimBlock<f32> strength;
+        strength.timestamps = {0, 500};
+        strength.keys = {0.5f, 1.0f};
+        stc.sdr3.push_back(strength);
+        stc.animIds.push_back(strengthId);
+        stc.animRefs.push_back(Ref(5, static_cast<u32>(stc.sdr3.size() - 1)));
+    }
+    m3::AnimBlock<Vector2f> offset;
+    offset.timestamps = {0, 1000};
+    offset.keys = {Vector2f{0, 0}, Vector2f{0.5f, 0}};
+    stc.sd2v.push_back(offset);
+    stc.animIds.push_back(0x52);
+    stc.animRefs.push_back(Ref(1, static_cast<u32>(stc.sd2v.size() - 1)));
+    return model;
+}
+
+} // namespace
+
+TEST_CASE("wem m3 a displacement material's refs are channels the export writes back",
+          "[wem][anim][m3][material]") {
+    const M3Converter converter;
+    SECTION("the file's own keys come in named and go out as they were") {
+        const Document document = convert(displacementModel(0x51));
+        const Model& model = document.models[0];
+        const AnimChannel* strength = model.animChannels.find(0x51);
+        REQUIRE(strength != nullptr);
+        CHECK(strength->target.kind == TrackTarget::Kind::MaterialLayer);
+        CHECK(strength->target.sub == kWholeMaterial);
+        CHECK(strength->target.channel == Channel::DisplacementStrength);
+        // The normal map is the stack's first layer, its offset a feature's.
+        const AnimChannel* offset = model.animChannels.find(0x52);
+        REQUIRE(offset != nullptr);
+        CHECK(offset->target.kind == TrackTarget::Kind::MaterialFeature);
+        CHECK(offset->target.channel == Channel::UvTranslate);
+
+        const Material* material = Resolve(model, 0, ProfileId::Sc2);
+        REQUIRE(material != nullptr);
+        const auto* block = std::get_if<native::M3Material>(&material->Native());
+        REQUIRE(block != nullptr);
+        const std::vector<u32> ordinals = M3Converter::layerOrdinals(*block);
+        REQUIRE(ordinals.size() >= 2u);
+        CHECK(ordinals[0] == 0u);
+        CHECK(ordinals[1] == kInvalidIndex);
+
+        Result<m3::Model> written = converter.toM3(document, ProfileId::Sc2, 29);
+        REQUIRE(written.ok());
+        REQUIRE(written->displacementMaterials.size() == 1u);
+        CHECK(written->displacementMaterials[0].strength.animId == 0x51u);
+        CHECK(written->displacementMaterials[0].normalMap->uvOffset.animId == 0x52u);
+        CHECK((stcRefFor(*written, 0x51) >> 16) == 5u);
+        CHECK((stcRefFor(*written, 0x52) >> 16) == 1u);
+    }
+    SECTION("a strength keyed in the editor is wired into the record") {
+        Document document = convert(displacementModel(0));
+        Model& model = document.models[0];
+        AnimChannel channel;
+        channel.id = 0x77;
+        channel.target.kind = TrackTarget::Kind::MaterialLayer;
+        channel.target.material.profile = ProfileId::Sc2;
+        channel.target.material.slot = 0;
+        channel.target.sub = kWholeMaterial;
+        channel.target.channel = Channel::DisplacementStrength;
+        channel.valueType = geom::AttrType::F32;
+        model.animChannels.add(channel);
+        SubTrack track;
+        track.channel = channel.id;
+        track.times = {0.0f, 0.5f};
+        pushFloats(track.values, {0.5f, 2.0f});
+        document.clips[0].containers[0].subTracks.push_back(std::move(track));
+
+        Result<m3::Model> written = converter.toM3(document, ProfileId::Sc2, 29);
+        REQUIRE(written.ok());
+        REQUIRE(written->displacementMaterials.size() == 1u);
+        CHECK(written->displacementMaterials[0].strength.animId == 0x77u);
+        CHECK(written->displacementMaterials[0].strength.flags != 0);
+        const u32 ref = stcRefFor(*written, 0x77);
+        REQUIRE((ref >> 16) == 5u);
+        CHECK(stcHolding(*written, 0x77).sdr3[ref & 0xFFFFu].keys.back() == Catch::Approx(2.0f));
+    }
+}
+
+namespace {
+
+/// A standard material whose diffuse is a video: its play switch keyed in SDU3
+/// under 0x61 and its restart in SDFG under 0x62, as the Art Tools key them,
+/// and a first-mask normal blend with factor 1 keyed under 0x63.
+m3::Model videoModel() {
+    m3::Model model = makeModel();
+    m3::StandardMaterial standard;
+    standard.name = "Screen";
+    standard.flags = m3::MaterialFlag::NormalBlend;
+    m3::TextureLayer video;
+    video.texturePath = "intro.ogv";
+    video.flags = m3::TextureLayerFlag::Video;
+    video.aviPlay = animated<u32>(0x61, 1u);
+    video.aviRestart = animated<u32>(0x62, 0u);
+    standard.diffuseLayer = video;
+    for (u32 k = 0; k < 4; ++k) {
+        standard.normalBlendFactors.push_back(animated<f32>(k == 1 ? 0x63u : 0u, 0.5f));
+    }
+    model.standardMaterials.push_back(standard);
+    m3::MaterialMap map;
+    map.materialType = m3::MaterialType::Standard;
+    map.materialIndex = 0;
+    model.materialMaps.push_back(map);
+
+    m3::SubTrackContainer& stc = model.subTrackCollections[0];
+    m3::AnimBlock<u32> play;
+    play.timestamps = {0, 500};
+    play.keys = {1u, 0u};
+    stc.sdu3.push_back(play);
+    stc.animIds.push_back(0x61);
+    stc.animRefs.push_back(Ref(10, static_cast<u32>(stc.sdu3.size() - 1)));
+    m3::AnimBlock<m3::Flag> restart;
+    restart.timestamps = {0, 500};
+    restart.keys.resize(2);
+    restart.keys[1].value = 1;
+    stc.sdfg.push_back(restart);
+    stc.animIds.push_back(0x62);
+    stc.animRefs.push_back(Ref(11, static_cast<u32>(stc.sdfg.size() - 1)));
+    m3::AnimBlock<f32> factor;
+    factor.timestamps = {0, 1000};
+    factor.keys = {0.25f, 0.75f};
+    stc.sdr3.push_back(factor);
+    stc.animIds.push_back(0x63);
+    stc.animRefs.push_back(Ref(5, static_cast<u32>(stc.sdr3.size() - 1)));
+    return model;
+}
+
+} // namespace
+
+TEST_CASE("wem m3 a video's switches and a normal blend's factors are channels the export writes back",
+          "[wem][anim][m3][material]") {
+    const M3Converter converter;
+    SECTION("the file's own keys come in named and go out in their streams") {
+        const Document document = convert(videoModel());
+        const Model& model = document.models[0];
+        const AnimChannel* play = model.animChannels.find(0x61);
+        REQUIRE(play != nullptr);
+        CHECK(play->target.kind == TrackTarget::Kind::MaterialLayer);
+        CHECK(play->target.channel == Channel::VideoPlay);
+        CHECK(play->target.sub == 0u);
+        CHECK(play->valueType == geom::AttrType::U32);
+        const AnimChannel* restart = model.animChannels.find(0x62);
+        REQUIRE(restart != nullptr);
+        CHECK(restart->target.channel == Channel::VideoRestart);
+        CHECK(restart->valueType == geom::AttrType::F32);
+        const AnimChannel* factor = model.animChannels.find(0x63);
+        REQUIRE(factor != nullptr);
+        CHECK(factor->target.channel == Channel::NormalBlendFactor);
+        CHECK(factor->target.sub == 1u);
+        CHECK_FALSE(NamesOrdinal(factor->target));
+
+        Result<m3::Model> written = converter.toM3(document, ProfileId::Sc2, 29);
+        REQUIRE(written.ok());
+        REQUIRE(written->standardMaterials.size() == 1u);
+        const m3::StandardMaterial& out = written->standardMaterials[0];
+        REQUIRE(out.diffuseLayer.has_value());
+        CHECK(out.diffuseLayer->aviPlay.animId == 0x61u);
+        CHECK(out.diffuseLayer->aviRestart.animId == 0x62u);
+        REQUIRE(out.normalBlendFactors.size() == 4u);
+        CHECK(out.normalBlendFactors[1].animId == 0x63u);
+        CHECK((stcRefFor(*written, 0x61) >> 16) == 10u);
+        CHECK((stcRefFor(*written, 0x62) >> 16) == 11u);
+        CHECK((stcRefFor(*written, 0x63) >> 16) == 5u);
+    }
+    SECTION("a factor and a restart keyed in the editor are wired into the record") {
+        Document document = convert(videoModel());
+        Model& model = document.models[0];
+        const auto key = [&](u32 id, Channel which, u32 sub, std::initializer_list<f32> values) {
+            AnimChannel channel;
+            channel.id = id;
+            channel.target.kind = TrackTarget::Kind::MaterialLayer;
+            channel.target.material.profile = ProfileId::Sc2;
+            channel.target.material.slot = 0;
+            channel.target.sub = sub;
+            channel.target.channel = which;
+            channel.valueType = geom::AttrType::F32;
+            model.animChannels.add(channel);
+            SubTrack track;
+            track.channel = id;
+            track.times = {0.0f, 0.5f};
+            pushFloats(track.values, values);
+            document.clips[0].containers[0].subTracks.push_back(std::move(track));
+        };
+        key(0x77, Channel::NormalBlendFactor, 2, {0.5f, 2.0f});
+        // The file's restart dropped, and a new one keyed in its place.
+        model.animChannels.channels.erase(
+            std::remove_if(model.animChannels.channels.begin(), model.animChannels.channels.end(),
+                           [](const AnimChannel& c) { return c.id == 0x62; }),
+            model.animChannels.channels.end());
+        for (SubTrackContainer& container : document.clips[0].containers) {
+            std::erase_if(container.subTracks, [](const SubTrack& t) { return t.channel == 0x62; });
+        }
+        key(0x78, Channel::VideoRestart, 0, {0.0f, 1.0f});
+
+        Result<m3::Model> written = converter.toM3(document, ProfileId::Sc2, 29);
+        REQUIRE(written.ok());
+        REQUIRE(written->standardMaterials.size() == 1u);
+        const m3::StandardMaterial& out = written->standardMaterials[0];
+        REQUIRE(out.normalBlendFactors.size() == 4u);
+        CHECK(out.normalBlendFactors[2].animId == 0x77u);
+        const u32 factor = stcRefFor(*written, 0x77);
+        REQUIRE((factor >> 16) == 5u);
+        CHECK(stcHolding(*written, 0x77).sdr3[factor & 0xFFFFu].keys.back() == Catch::Approx(2.0f));
+        REQUIRE(out.diffuseLayer.has_value());
+        CHECK(out.diffuseLayer->aviRestart.animId == 0x78u);
+        const u32 restart = stcRefFor(*written, 0x78);
+        REQUIRE((restart >> 16) == 11u);
+        CHECK(stcHolding(*written, 0x78).sdfg[restart & 0xFFFFu].keys.back().value == 1u);
+    }
+}
+
 TEST_CASE("wem m3 a quaternion stream is written in one hemisphere", "[wem][anim][m3]") {
     // Retail lerps the four components as stored -- no slerp, no sign test --
     // so keys that alternate q, -q (every Warcraft III Max export) pass near

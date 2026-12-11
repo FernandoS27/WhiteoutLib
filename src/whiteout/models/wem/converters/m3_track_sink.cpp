@@ -736,6 +736,9 @@ std::vector<u32*> KeyableAnimIds(m3::Model& out) {
     for (m3::StandardMaterial& mat : out.standardMaterials) {
         Note(ids, mat.parallaxHeight);
         Note(ids, mat.motionBlurAmount);
+        for (m3::AnimRef<f32>& factor : mat.normalBlendFactors) {
+            Note(ids, factor);
+        }
         for (std::optional<m3::TextureLayer>* layer :
              {&mat.diffuseLayer, &mat.decalLayer, &mat.specularLayer, &mat.glossLayer,
               &mat.emissiveLayer1, &mat.emissiveLayer2, &mat.environmentLayer,

@@ -216,6 +216,18 @@ Material ImportMaterial(const m3::Model& model, const m3::MaterialMap& entry, Pr
                         const Context& context, Diagnostics& out,
                         std::vector<u32>* layerOrdinals = nullptr);
 
+/// The layers of a material that is not a standard one, in the order its
+/// import appends them; empty for a standard material, a composite and a `MADD`.
+std::vector<std::optional<m3::TextureLayer>*> BodyLayers(m3::Model& model, const m3::MaterialMap& entry);
+std::vector<const std::optional<m3::TextureLayer>*> BodyLayers(const m3::Model& model,
+                                                               const m3::MaterialMap& entry);
+
+/// The ordinal each layer slot of the material @p entry names takes: a
+/// standard material's eighteen `MAT_` slots in the record's order, another
+/// kind's layers in the order `ImportMaterial` lists them; `kInvalidIndex` for
+/// one the stack does not read. Empty for a composite and a `MADD`.
+std::vector<u32> RecordLayerOrdinals(const m3::Model& model, const m3::MaterialMap& entry);
+
 /// Convenience: every `materialMaps` entry, in order. The result is index-aligned
 /// with `model.materialMaps`, which is the index space a region refers through.
 std::vector<Material> ImportMaterials(const m3::Model& model, ProfileId profile,

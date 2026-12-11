@@ -82,6 +82,7 @@ PYBIND11_MAKE_OPAQUE(std::vector<whiteout::models::wem::MeshSection>);
 PYBIND11_MAKE_OPAQUE(std::vector<whiteout::models::wem::Model>);
 PYBIND11_MAKE_OPAQUE(std::vector<whiteout::models::wem::NativeKind>);
 PYBIND11_MAKE_OPAQUE(std::vector<whiteout::models::wem::Node>);
+PYBIND11_MAKE_OPAQUE(std::vector<whiteout::models::wem::NodeGroup>);
 PYBIND11_MAKE_OPAQUE(std::vector<whiteout::models::wem::PhysicsBody>);
 PYBIND11_MAKE_OPAQUE(std::vector<whiteout::models::wem::PhysicsJoint>);
 PYBIND11_MAKE_OPAQUE(std::vector<whiteout::models::wem::PhysicsRig>);

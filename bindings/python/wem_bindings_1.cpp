@@ -82,6 +82,7 @@ PYBIND11_MAKE_OPAQUE(std::vector<whiteout::models::wem::MeshSection>);
 PYBIND11_MAKE_OPAQUE(std::vector<whiteout::models::wem::Model>);
 PYBIND11_MAKE_OPAQUE(std::vector<whiteout::models::wem::NativeKind>);
 PYBIND11_MAKE_OPAQUE(std::vector<whiteout::models::wem::Node>);
+PYBIND11_MAKE_OPAQUE(std::vector<whiteout::models::wem::NodeGroup>);
 PYBIND11_MAKE_OPAQUE(std::vector<whiteout::models::wem::PhysicsBody>);
 PYBIND11_MAKE_OPAQUE(std::vector<whiteout::models::wem::PhysicsJoint>);
 PYBIND11_MAKE_OPAQUE(std::vector<whiteout::models::wem::PhysicsRig>);
@@ -353,6 +354,25 @@ Closed on purpose. A source property with no entry here is **dropped with an `An
         .value("DEPTH_OF_FIELD", whiteout::models::wem::Channel::DepthOfField, R"doc(F32. `dofAmount`: how strong the blur is; 0 is none.)doc")
         .value("BOKEH_F_STOP", whiteout::models::wem::Channel::BokehFStop, R"doc(F32. `bokehFStop` (v5).)doc")
         .value("BOKEH_MAX_CO_C", whiteout::models::wem::Channel::BokehMaxCoC, R"doc(F32. `bokehMaxCoCDiameter` (v5).)doc")
+        .value("DISPLACEMENT_STRENGTH", whiteout::models::wem::Channel::DisplacementStrength, R"doc(F32. `DIS_` `strength`, `REF_` `displacementStrength`.)doc")
+        .value("REFLECTION_STRENGTH", whiteout::models::wem::Channel::ReflectionStrength, R"doc(F32. `REF_` `reflectionStrength`.)doc")
+        .value("REFLECTION_OFFSET", whiteout::models::wem::Channel::ReflectionOffset, R"doc(F32. `REF_` `reflectionOffset`.)doc")
+        .value("BLUR_ANGLE", whiteout::models::wem::Channel::BlurAngle, R"doc(F32. `REF_` `blurAngle`.)doc")
+        .value("BLUR_DISTANCE", whiteout::models::wem::Channel::BlurDistance, R"doc(F32. `REF_` `blurDistanceMax`.)doc")
+        .value("VOLUME_DENSITY", whiteout::models::wem::Channel::VolumeDensity, R"doc(F32. `VOL_` and `VON_` `density`.)doc")
+        .value("VOLUME_NEAR_PLANE", whiteout::models::wem::Channel::VolumeNearPlane, R"doc(F32. `VON_` `nearPlane`.)doc")
+        .value("VOLUME_FALLOFF", whiteout::models::wem::Channel::VolumeFalloff, R"doc(F32. `VON_` `falloff`.)doc")
+        .value("NOISE_SCROLL", whiteout::models::wem::Channel::NoiseScroll, R"doc(F32x3. `VON_` `scrollRate`.)doc")
+        .value("NOISE_TRANSLATE", whiteout::models::wem::Channel::NoiseTranslate, R"doc(F32x3. `VON_` `position`.)doc")
+        .value("NOISE_ROTATE", whiteout::models::wem::Channel::NoiseRotate, R"doc(F32x3. `VON_` `rotation`, as the file has it.)doc")
+        .value("NOISE_SCALE", whiteout::models::wem::Channel::NoiseScale, R"doc(F32x3. `VON_` `scale`.)doc")
+        .value("FLARE_HDR_SCALE", whiteout::models::wem::Channel::FlareHdrScale, R"doc(F32. `LFLR` `hdrScale`.)doc")
+        .value("FLARE_COLOR", whiteout::models::wem::Channel::FlareColor, R"doc(F32x4. `LFLR` `color`, as a layer's colour is.)doc")
+        .value("FLARE_INTENSITY", whiteout::models::wem::Channel::FlareIntensity, R"doc(F32. `LFLR` `intensity` (v3).)doc")
+        .value("FLARE_SIZE", whiteout::models::wem::Channel::FlareSize, R"doc(F32. `LFLR` `size`.)doc")
+        .value("VIDEO_PLAY", whiteout::models::wem::Channel::VideoPlay, R"doc(U32. LAYR `aviPlay`, in SDU3 as the Art Tools key it.)doc")
+        .value("VIDEO_RESTART", whiteout::models::wem::Channel::VideoRestart, R"doc(F32, held. LAYR `aviRestart`, a flag in SDFG.)doc")
+        .value("NORMAL_BLEND_FACTOR", whiteout::models::wem::Channel::NormalBlendFactor, R"doc(F32. `MAT_` `normalBlendFactors[sub]`.)doc")
         .value("COUNT", whiteout::models::wem::Channel::Count)
     ;
 
@@ -605,7 +625,7 @@ Stored, because a conversion rewrites the keys for another game and the rule has
         .value("COUNT", whiteout::models::wem::ClothColliderKind::Count)
     ;
 
-    py::enum_<whiteout::models::wem::ClothCageKind>(m, "ClothCageKind", R"doc(The simulation mesh the editor builds (EDIT_MODE_PHYSICS_CLOTH_DESIGN.md §5.2): picked by *Auto*, the faces themselves, a grid flowing from the pinned edge, a strip down a chain, an edge collapse, or faces of the user's own.)doc")
+    py::enum_<whiteout::models::wem::ClothCageKind>(m, "ClothCageKind", R"doc(The simulation mesh the editor builds (EDIT_MODE_PHYSICS_CLOTH_DESIGN.md §5.2): picked by *Auto*, the faces themselves, a grid flowing from the pinned edge, a strip down a chain, an even cage over the faces (`Reduced`), or faces of the user's own.)doc")
         .value("AUTO", whiteout::models::wem::ClothCageKind::Auto)
         .value("AS_MODELLED", whiteout::models::wem::ClothCageKind::AsModelled)
         .value("GRID", whiteout::models::wem::ClothCageKind::Grid)

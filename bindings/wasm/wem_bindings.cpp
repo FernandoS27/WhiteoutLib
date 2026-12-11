@@ -789,6 +789,25 @@ EMSCRIPTEN_BINDINGS(wem) {
     constant("WemChannel$DepthOfField", static_cast<std::underlying_type_t<whiteout::models::wem::Channel>>(whiteout::models::wem::Channel::DepthOfField));
     constant("WemChannel$BokehFStop", static_cast<std::underlying_type_t<whiteout::models::wem::Channel>>(whiteout::models::wem::Channel::BokehFStop));
     constant("WemChannel$BokehMaxCoC", static_cast<std::underlying_type_t<whiteout::models::wem::Channel>>(whiteout::models::wem::Channel::BokehMaxCoC));
+    constant("WemChannel$DisplacementStrength", static_cast<std::underlying_type_t<whiteout::models::wem::Channel>>(whiteout::models::wem::Channel::DisplacementStrength));
+    constant("WemChannel$ReflectionStrength", static_cast<std::underlying_type_t<whiteout::models::wem::Channel>>(whiteout::models::wem::Channel::ReflectionStrength));
+    constant("WemChannel$ReflectionOffset", static_cast<std::underlying_type_t<whiteout::models::wem::Channel>>(whiteout::models::wem::Channel::ReflectionOffset));
+    constant("WemChannel$BlurAngle", static_cast<std::underlying_type_t<whiteout::models::wem::Channel>>(whiteout::models::wem::Channel::BlurAngle));
+    constant("WemChannel$BlurDistance", static_cast<std::underlying_type_t<whiteout::models::wem::Channel>>(whiteout::models::wem::Channel::BlurDistance));
+    constant("WemChannel$VolumeDensity", static_cast<std::underlying_type_t<whiteout::models::wem::Channel>>(whiteout::models::wem::Channel::VolumeDensity));
+    constant("WemChannel$VolumeNearPlane", static_cast<std::underlying_type_t<whiteout::models::wem::Channel>>(whiteout::models::wem::Channel::VolumeNearPlane));
+    constant("WemChannel$VolumeFalloff", static_cast<std::underlying_type_t<whiteout::models::wem::Channel>>(whiteout::models::wem::Channel::VolumeFalloff));
+    constant("WemChannel$NoiseScroll", static_cast<std::underlying_type_t<whiteout::models::wem::Channel>>(whiteout::models::wem::Channel::NoiseScroll));
+    constant("WemChannel$NoiseTranslate", static_cast<std::underlying_type_t<whiteout::models::wem::Channel>>(whiteout::models::wem::Channel::NoiseTranslate));
+    constant("WemChannel$NoiseRotate", static_cast<std::underlying_type_t<whiteout::models::wem::Channel>>(whiteout::models::wem::Channel::NoiseRotate));
+    constant("WemChannel$NoiseScale", static_cast<std::underlying_type_t<whiteout::models::wem::Channel>>(whiteout::models::wem::Channel::NoiseScale));
+    constant("WemChannel$FlareHdrScale", static_cast<std::underlying_type_t<whiteout::models::wem::Channel>>(whiteout::models::wem::Channel::FlareHdrScale));
+    constant("WemChannel$FlareColor", static_cast<std::underlying_type_t<whiteout::models::wem::Channel>>(whiteout::models::wem::Channel::FlareColor));
+    constant("WemChannel$FlareIntensity", static_cast<std::underlying_type_t<whiteout::models::wem::Channel>>(whiteout::models::wem::Channel::FlareIntensity));
+    constant("WemChannel$FlareSize", static_cast<std::underlying_type_t<whiteout::models::wem::Channel>>(whiteout::models::wem::Channel::FlareSize));
+    constant("WemChannel$VideoPlay", static_cast<std::underlying_type_t<whiteout::models::wem::Channel>>(whiteout::models::wem::Channel::VideoPlay));
+    constant("WemChannel$VideoRestart", static_cast<std::underlying_type_t<whiteout::models::wem::Channel>>(whiteout::models::wem::Channel::VideoRestart));
+    constant("WemChannel$NormalBlendFactor", static_cast<std::underlying_type_t<whiteout::models::wem::Channel>>(whiteout::models::wem::Channel::NormalBlendFactor));
     constant("WemChannel$Count", static_cast<std::underlying_type_t<whiteout::models::wem::Channel>>(whiteout::models::wem::Channel::Count));
     constant("WemInterpolation$Step", static_cast<std::underlying_type_t<whiteout::models::wem::Interpolation>>(whiteout::models::wem::Interpolation::Step));
     constant("WemInterpolation$Linear", static_cast<std::underlying_type_t<whiteout::models::wem::Interpolation>>(whiteout::models::wem::Interpolation::Linear));
@@ -1979,6 +1998,7 @@ EMSCRIPTEN_BINDINGS(wem) {
         .property("profiles", &whiteout::models::wem::Node::profiles)
         .property("sc2Billboards", &whiteout::models::wem::Node::sc2Billboards)
         .property("sc2ShadowBox", &whiteout::models::wem::Node::sc2ShadowBox)
+        .property("group", &whiteout::models::wem::Node::group)
         .property("removed", &whiteout::models::wem::Node::removed)
     ;
 
@@ -1990,12 +2010,18 @@ EMSCRIPTEN_BINDINGS(wem) {
         .property("storage", &whiteout::models::wem::PoseSchema::storage)
     ;
 
+    class_<whiteout::models::wem::NodeGroup>("WemNodeGroup")
+        .constructor<>()
+        .property("name", &whiteout::models::wem::NodeGroup::name)
+    ;
+
     class_<whiteout::models::wem::NodeTree>("WemNodeTree")
         .constructor<>()
         .property("nodes", &whiteout::models::wem::NodeTree::nodes)
         .property("poseSchema", &whiteout::models::wem::NodeTree::poseSchema)
         .property("authoritativePose", &whiteout::models::wem::NodeTree::authoritativePose)
         .property("rig", &whiteout::models::wem::NodeTree::rig)
+        .property("groups", &whiteout::models::wem::NodeTree::groups)
         .function("size", &whiteout::models::wem::NodeTree::size)
         .function("empty", &whiteout::models::wem::NodeTree::empty)
         .function("add", &whiteout::models::wem::NodeTree::add)
@@ -2886,6 +2912,7 @@ EMSCRIPTEN_BINDINGS(wem) {
     register_vector<whiteout::models::wem::Model>("VectorWemModel");
     register_vector<whiteout::models::wem::NativeKind>("VectorWemNativeKind");
     register_vector<whiteout::models::wem::Node>("VectorWemNode");
+    register_vector<whiteout::models::wem::NodeGroup>("VectorWemNodeGroup");
     register_vector<whiteout::models::wem::PhysicsBody>("VectorWemPhysicsBody");
     register_vector<whiteout::models::wem::PhysicsJoint>("VectorWemPhysicsJoint");
     register_vector<whiteout::models::wem::PhysicsRig>("VectorWemPhysicsRig");

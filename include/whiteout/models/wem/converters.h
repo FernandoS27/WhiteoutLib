@@ -637,6 +637,12 @@ public:
     /// its own pass over the file's types, as the viewer restores a MADD.
     static m3::DataDrivenMaterial dataDrivenRecord(const native::M3DataDriven& body);
     static native::M3Material standardMaterialBlock(const m3::StandardMaterial& record, u32 sourceVersion);
+
+    /// The ordinal each layer of @p block takes on a `MaterialLayer` target, by
+    /// slot: a standard material's eighteen in its record's order, another
+    /// kind's in its body's; `kInvalidIndex` for one the stack does not read.
+    /// Empty for a composite and a `MADD`, whose layers no channel names.
+    static std::vector<u32> layerOrdinals(const native::M3Material& block);
 };
 
 /// Where `toM3` puts @p document's first model written as @p profile: the

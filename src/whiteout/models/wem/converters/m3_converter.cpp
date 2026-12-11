@@ -4152,10 +4152,15 @@ MaterialBlockResult M3Converter::setMaterialBlock(Document& document, const M3Ma
         document.textures.push_back(std::move(ref));
     }
 
-    // Old ordinal -> its layer -> new ordinal: a layer IS its `MAT_` slot.
+    // Old ordinal -> its layer -> new ordinal: a layer IS its `MAT_` slot, or
+    // its place in another kind's body, so across a change of kind none is.
+    const bool sameKind = previous->bodyIndex() == edit.block.bodyIndex();
     const auto newOrdinalOf = [&](u32 oldOrdinal) -> u32 {
         if (oldOrdinal == kWholeMaterial) {
             return kWholeMaterial;
+        }
+        if (!sameKind) {
+            return kInvalidIndex;
         }
         for (std::size_t layer = 0; layer < oldOrdinals.size() && layer < newOrdinals.size(); ++layer) {
             if (oldOrdinals[layer] == oldOrdinal) {
@@ -4405,6 +4410,20 @@ m3::DataDrivenMaterial M3Converter::dataDrivenRecord(const native::M3DataDriven&
 
 native::M3Material M3Converter::standardMaterialBlock(const m3::StandardMaterial& record, u32 sourceVersion) {
     return m3_core::StandardBlock(record, sourceVersion);
+}
+
+std::vector<u32> M3Converter::layerOrdinals(const native::M3Material& block) {
+    // The block as `toM3` writes it, so every kind reads back as `fromM3` reads it.
+    Material material;
+    material.InitCommon();
+    material.SetNativeInSync(block);
+    m3_core::Context context;
+    context.modelVersion = block.sourceVersion;
+    context.internUnknownPaths = true;
+    m3::Model scratch;
+    Diagnostics ignored;
+    const m3::MaterialMap entry = m3_core::ExportMaterial(material, ProfileId::Sc2, context, scratch, ignored);
+    return m3_core::RecordLayerOrdinals(scratch, entry);
 }
 
 } // namespace wem

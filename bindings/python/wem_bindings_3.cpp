@@ -82,6 +82,7 @@ PYBIND11_MAKE_OPAQUE(std::vector<whiteout::models::wem::MeshSection>);
 PYBIND11_MAKE_OPAQUE(std::vector<whiteout::models::wem::Model>);
 PYBIND11_MAKE_OPAQUE(std::vector<whiteout::models::wem::NativeKind>);
 PYBIND11_MAKE_OPAQUE(std::vector<whiteout::models::wem::Node>);
+PYBIND11_MAKE_OPAQUE(std::vector<whiteout::models::wem::NodeGroup>);
 PYBIND11_MAKE_OPAQUE(std::vector<whiteout::models::wem::PhysicsBody>);
 PYBIND11_MAKE_OPAQUE(std::vector<whiteout::models::wem::PhysicsJoint>);
 PYBIND11_MAKE_OPAQUE(std::vector<whiteout::models::wem::PhysicsRig>);
@@ -446,6 +447,7 @@ The node flags are the shared part, and every profile reads them; this is what o
         .def_readwrite("profiles", &whiteout::models::wem::Node::profiles, R"doc(Which profiles hold this node (§6), as `MeshSection::profiles` says which draw a section. A profile outside it writes the node as a helper when a node under it is inside, and not at all otherwise (`NodePresenceIn`). Every profile on a `NODE` written before v16.)doc")
         .def_readwrite("sc2_billboards", &whiteout::models::wem::Node::sc2Billboards, R"doc(StarCraft II's billboard, when a `BBSC` names the node's bone: one, or on a few shipped bones several, the first the node's. `NODE` v22; none on an older chunk.)doc")
         .def_readwrite("sc2_shadow_box", &whiteout::models::wem::Node::sc2ShadowBox, R"doc(StarCraft II's shadow box (`SHBX`), when one rides the node's bone: the record as read, its length, width and height animatable. `NODE` v22.)doc")
+        .def_readwrite("group", &whiteout::models::wem::Node::group, R"doc(The `NodeTree::groups` entry the node is in, or `kInvalidIndex` (EDIT_MODE_NODE_GROUPS_DESIGN.md). `NODE` v28; none on an older chunk. No file carries it.)doc")
         .def_readwrite("removed", &whiteout::models::wem::Node::removed, R"doc(Transient removal marker (§10.6).
 
 `RemoveNode` marks; `CompactNodes` collects. It lives on the node rather than in a parallel status array for the same reason the poses do: removing or copying a node has to move everything that is about it. Never serialized — a written document is always compacted first.)doc")
@@ -459,6 +461,13 @@ The node flags are the shared part, and every profile reads them; this is what o
         .def_readwrite("storage", &whiteout::models::wem::PoseSchema::storage)
     ;
 
+    py::class_<whiteout::models::wem::NodeGroup>(m, "NodeGroup", R"doc(A named set of nodes an editor shows, hides and freezes together, as 3ds Max groups objects (EDIT_MODE_NODE_GROUPS_DESIGN.md).
+
+Its members name it by `Node::group`, so a node is in one group at most and removing a node takes its membership with it. No file carries any of it.)doc")
+        .def(py::init<>())
+        .def_readwrite("name", &whiteout::models::wem::NodeGroup::name)
+    ;
+
     py::class_<whiteout::models::wem::NodeTree>(m, "NodeTree")
         .def(py::init<>())
         .def_readwrite("nodes", &whiteout::models::wem::NodeTree::nodes, R"doc(Parents precede children.)doc")
@@ -467,6 +476,7 @@ The node flags are the shared part, and every profile reads them; this is what o
         .def_readwrite("rig", &whiteout::models::wem::NodeTree::rig, R"doc(What convention the values above are in — the fact that decides whether a `.mdx` exporter may write `pivot` and an `.m3` one may write `IREF` straight through.
 
 Set by every importer, read by `RetargetSkeleton` and by the four exporters. It is a property of what the tree *holds*, and `ProfileDesc::rig` is the property of what a format *wants*; a retarget is the operation between them.)doc")
+        .def_readwrite("groups", &whiteout::models::wem::NodeTree::groups, R"doc(The editor's node groups (`NodeGroup`), which `Node::group` indexes.)doc")
         .def("size", &whiteout::models::wem::NodeTree::size)
         .def("empty", &whiteout::models::wem::NodeTree::empty)
         .def("add", &whiteout::models::wem::NodeTree::add, py::arg("node"), R"doc(Appends a node and returns its index. The caller is responsible for the parents-precede-children invariant; `Validate` checks it.)doc")
@@ -965,6 +975,37 @@ D3's `.ans` is the shape this exists for: 30 tag maps in one asset, one core and
         .def(py::init<>())
         .def_readwrite("hz", &whiteout::models::wem::JointSpring::hz)
         .def_readwrite("damping", &whiteout::models::wem::JointSpring::damping)
+    ;
+
+    py::class_<whiteout::models::wem::PhysicsJoint>(m, "PhysicsJoint")
+        .def(py::init<>())
+        .def_readwrite("id", &whiteout::models::wem::PhysicsJoint::id)
+        .def_readwrite("body_a", &whiteout::models::wem::PhysicsJoint::bodyA, R"doc(Body id, the parent side.)doc")
+        .def_readwrite("body_b", &whiteout::models::wem::PhysicsJoint::bodyB, R"doc(Body id.)doc")
+        .def_readwrite("kind", &whiteout::models::wem::PhysicsJoint::kind)
+        .def_readwrite("collide_connected", &whiteout::models::wem::PhysicsJoint::collideConnected)
+        .def_readwrite("limit_enabled", &whiteout::models::wem::PhysicsJoint::limitEnabled)
+        .def_readwrite("lower", &whiteout::models::wem::PhysicsJoint::lower, R"doc(Radians; a distance for Prismatic.)doc")
+        .def_readwrite("upper", &whiteout::models::wem::PhysicsJoint::upper, R"doc(Radians; a distance for Prismatic.)doc")
+        .def_readwrite("cone", &whiteout::models::wem::PhysicsJoint::cone, R"doc(Radians; a runtime clamps it to [10°, 170°] on use.)doc")
+        .def_readwrite("friction", &whiteout::models::wem::PhysicsJoint::friction)
+        .def_readwrite("friction_amount", &whiteout::models::wem::PhysicsJoint::frictionAmount)
+        .def_readwrite("angular_spring", &whiteout::models::wem::PhysicsJoint::angularSpring, R"doc(StarCraft II's weld spring; World of Warcraft's weld and motors.)doc")
+        .def_readwrite("linear_spring", &whiteout::models::wem::PhysicsJoint::linearSpring)
+        .def_readwrite("rest_length", &whiteout::models::wem::PhysicsJoint::restLength, R"doc(Distance joint.)doc")
+        .def_readwrite("break_force", &whiteout::models::wem::PhysicsJoint::breakForce, R"doc(0 = unbreakable.)doc")
+        .def_readwrite("break_torque", &whiteout::models::wem::PhysicsJoint::breakTorque, R"doc(0 = unbreakable.)doc")
+        .def_readwrite("motor", &whiteout::models::wem::PhysicsJoint::motor, R"doc(The motor of a ConeTwist, Revolute or Prismatic joint. Its spring is the free axis's: `angularSpring`, or `linearSpring` for Prismatic.)doc")
+        .def_readwrite("max_motor_force", &whiteout::models::wem::PhysicsJoint::maxMotorForce, R"doc(A torque; a force for Prismatic.)doc")
+        .def_readwrite("motor_speed", &whiteout::models::wem::PhysicsJoint::motorSpeed, R"doc(Prismatic: the target velocity.)doc")
+        .def_readwrite("reference_translation", &whiteout::models::wem::PhysicsJoint::referenceTranslation, R"doc(Prismatic: where the limits are measured from.)doc")
+        .def_readwrite("locked", &whiteout::models::wem::PhysicsJoint::locked, R"doc(Tuned by hand: the pivot, axes, kind and range stay through the editor's whole-ragdoll tools (§8.7). Authoring state; no export reads it.)doc")
+    ;
+
+    py::class_<whiteout::models::wem::SectionRef>(m, "SectionRef", R"doc(A section of a mesh of the same model.)doc")
+        .def(py::init<>())
+        .def_readwrite("mesh", &whiteout::models::wem::SectionRef::mesh)
+        .def_readwrite("section", &whiteout::models::wem::SectionRef::section)
     ;
 
 }

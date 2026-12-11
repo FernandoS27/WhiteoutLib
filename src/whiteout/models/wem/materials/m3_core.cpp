@@ -426,16 +426,17 @@ void importStandard(const m3::StandardMaterial& source, const Context& context,
 /// The nine kinds that are not a layer stack. Their common material is a
 /// best-effort composite over whatever layers they do hold, and the diagnostic
 /// says so rather than letting a consumer believe the projection is faithful.
-void importBestEffort(const char* kindName,
-                      std::initializer_list<const std::optional<m3::TextureLayer>*> layers,
-                      const Context& context, CommonMaterial& common, Diagnostics& out) {
+/// @p ordinals is filled by place in `BodyLayers`: these kinds have no
+/// `StandardLayer` slots, and their animation needs the ordinals all the same.
+void importBestEffort(const char* kindName, const m3::Model& model, const m3::MaterialMap& entry,
+                      const Context& context, CommonMaterial& common, Diagnostics& out,
+                      std::vector<u32>* ordinals) {
     CompositeBody body;
-    for (const std::optional<m3::TextureLayer>* layer : layers) {
-        // No ordinal map: the non-standard kinds have no `StandardLayer` slots
-        // to name, so their layers are unaddressable by animation either way.
+    u8 position = 0;
+    for (const std::optional<m3::TextureLayer>* layer : BodyLayers(model, entry)) {
         appendLayer(*layer, SurfaceChannel::Color,
                     body.layers.empty() ? CompositeOp::Set : CompositeOp::Modulate, context, body,
-                    common, out, StandardLayer::Count, nullptr);
+                    common, out, static_cast<StandardLayer>(position++), ordinals);
     }
     common.body = std::move(body);
     out.warn(DiagCode::LossyKindConversion,
@@ -690,8 +691,7 @@ Material ImportMaterial(const m3::Model& model, const m3::MaterialMap& entry, Pr
         }
         const m3::DisplacementMaterial& source = model.displacementMaterials[index];
         result.name = source.name;
-        importBestEffort("displacement", {&source.normalMap, &source.strengthMap}, context, common,
-                         out);
+        importBestEffort("displacement", model, entry, context, common, out, layerOrdinals);
         native::M3Displacement mirror;
         CopyToNative(source, mirror);
         block.body = std::move(mirror);
@@ -730,7 +730,7 @@ Material ImportMaterial(const m3::Model& model, const m3::MaterialMap& entry, Pr
         }
         const m3::TerrainMaterial& source = model.terrainMaterials[index];
         result.name = source.name;
-        importBestEffort("terrain", {&source.terrainMap}, context, common, out);
+        importBestEffort("terrain", model, entry, context, common, out, layerOrdinals);
         native::M3Terrain mirror;
         CopyToNative(source, mirror);
         block.body = std::move(mirror);
@@ -743,8 +743,7 @@ Material ImportMaterial(const m3::Model& model, const m3::MaterialMap& entry, Pr
         }
         const m3::VolumeMaterial& source = model.volumeMaterials[index];
         result.name = source.name;
-        importBestEffort("volume", {&source.colorMap, &source.noiseMap1, &source.noiseMap2},
-                         context, common, out);
+        importBestEffort("volume", model, entry, context, common, out, layerOrdinals);
         native::M3Volume mirror;
         CopyToNative(source, mirror);
         block.body = std::move(mirror);
@@ -757,8 +756,7 @@ Material ImportMaterial(const m3::Model& model, const m3::MaterialMap& entry, Pr
         }
         const m3::VolumeNoiseMaterial& source = model.volumeNoiseMaterials[index];
         result.name = source.name;
-        importBestEffort("volume-noise", {&source.colorMap, &source.noiseMap1, &source.noiseMap2},
-                         context, common, out);
+        importBestEffort("volume-noise", model, entry, context, common, out, layerOrdinals);
         native::M3VolumeNoise mirror;
         CopyToNative(source, mirror);
         block.body = std::move(mirror);
@@ -771,7 +769,7 @@ Material ImportMaterial(const m3::Model& model, const m3::MaterialMap& entry, Pr
         }
         const m3::CreepMaterial& source = model.creepMaterials[index];
         result.name = source.name;
-        importBestEffort("creep", {&source.maskMap}, context, common, out);
+        importBestEffort("creep", model, entry, context, common, out, layerOrdinals);
         native::M3Creep mirror;
         CopyToNative(source, mirror);
         block.body = std::move(mirror);
@@ -784,9 +782,7 @@ Material ImportMaterial(const m3::Model& model, const m3::MaterialMap& entry, Pr
         }
         const m3::STBMaterial& source = model.stbMaterials[index];
         result.name = source.name;
-        importBestEffort("splat-terrain-bake",
-                         {&source.diffuseMap, &source.normalMap, &source.specularMap}, context,
-                         common, out);
+        importBestEffort("splat-terrain-bake", model, entry, context, common, out, layerOrdinals);
         native::M3Stb mirror;
         CopyToNative(source, mirror);
         block.body = std::move(mirror);
@@ -799,9 +795,7 @@ Material ImportMaterial(const m3::Model& model, const m3::MaterialMap& entry, Pr
         }
         const m3::ReflectionMaterial& source = model.reflectionMaterials[index];
         result.name = source.name;
-        importBestEffort("reflection",
-                         {&source.normalMap, &source.strengthMap, &source.blurMask}, context,
-                         common, out);
+        importBestEffort("reflection", model, entry, context, common, out, layerOrdinals);
         native::M3Reflection mirror;
         CopyToNative(source, mirror);
         block.body = std::move(mirror);
@@ -814,7 +808,7 @@ Material ImportMaterial(const m3::Model& model, const m3::MaterialMap& entry, Pr
         }
         const m3::LensFlare& source = model.lensFlareMaterials[index];
         result.name = source.name;
-        importBestEffort("lens-flare", {&source.flareMap, &source.maskMap}, context, common, out);
+        importBestEffort("lens-flare", model, entry, context, common, out, layerOrdinals);
         native::M3LensFlare mirror;
         CopyToNative(source, mirror);
         block.body = std::move(mirror);
@@ -878,6 +872,90 @@ Material ImportMaterial(const m3::Model& model, const m3::MaterialMap& entry, Pr
 
     result.SetNativeInSync(std::move(block));
     return result;
+}
+
+std::vector<std::optional<m3::TextureLayer>*> BodyLayers(m3::Model& model, const m3::MaterialMap& entry) {
+    const std::size_t i = entry.materialIndex;
+    const auto at = [i](auto& records) { return i < records.size() ? &records[i] : nullptr; };
+    switch (entry.materialType) {
+    case m3::MaterialType::Displacement:
+        if (auto* r = at(model.displacementMaterials)) {
+            return {&r->normalMap, &r->strengthMap};
+        }
+        break;
+    case m3::MaterialType::Terrain:
+        if (auto* r = at(model.terrainMaterials)) {
+            return {&r->terrainMap};
+        }
+        break;
+    case m3::MaterialType::Volume:
+        if (auto* r = at(model.volumeMaterials)) {
+            return {&r->colorMap, &r->noiseMap1, &r->noiseMap2};
+        }
+        break;
+    case m3::MaterialType::VolumeNoise:
+        if (auto* r = at(model.volumeNoiseMaterials)) {
+            return {&r->colorMap, &r->noiseMap1, &r->noiseMap2};
+        }
+        break;
+    case m3::MaterialType::Creep:
+        if (auto* r = at(model.creepMaterials)) {
+            return {&r->maskMap};
+        }
+        break;
+    case m3::MaterialType::SplatTerrainBake:
+        if (auto* r = at(model.stbMaterials)) {
+            return {&r->diffuseMap, &r->normalMap, &r->specularMap};
+        }
+        break;
+    case m3::MaterialType::Reflection:
+        if (auto* r = at(model.reflectionMaterials)) {
+            return {&r->normalMap, &r->strengthMap, &r->blurMask};
+        }
+        break;
+    case m3::MaterialType::LensFlare:
+        if (auto* r = at(model.lensFlareMaterials)) {
+            return {&r->flareMap, &r->maskMap};
+        }
+        break;
+    default:
+        break;
+    }
+    return {};
+}
+
+std::vector<const std::optional<m3::TextureLayer>*> BodyLayers(const m3::Model& model,
+                                                               const m3::MaterialMap& entry) {
+    const std::vector<std::optional<m3::TextureLayer>*> layers =
+        BodyLayers(const_cast<m3::Model&>(model), entry);
+    return {layers.begin(), layers.end()};
+}
+
+std::vector<u32> RecordLayerOrdinals(const m3::Model& model, const m3::MaterialMap& entry) {
+    if (entry.materialType == m3::MaterialType::Composite ||
+        entry.materialType == m3::MaterialType::DataDriven) {
+        return {};
+    }
+    Context context;
+    context.internUnknownPaths = true;
+    Diagnostics ignored;
+    std::vector<u32> ordinals;
+    ImportMaterial(model, entry, ProfileId::Sc2, context, ignored, &ordinals);
+    if (entry.materialType != m3::MaterialType::Standard ||
+        entry.materialIndex >= model.standardMaterials.size()) {
+        return ordinals;
+    }
+    // `StandardLayer` is the append order, not the record's.
+    const m3::StandardMaterial& record = model.standardMaterials[entry.materialIndex];
+    std::vector<u32> bySlot(std::size(kStandardLayerSlots), kInvalidIndex);
+    for (std::size_t k = 0; k < bySlot.size(); ++k) {
+        for (std::size_t s = 0; s < ordinals.size(); ++s) {
+            if (&LayerOf(record, static_cast<StandardLayer>(s)) == &(record.*kStandardLayerSlots[k])) {
+                bySlot[k] = ordinals[s];
+            }
+        }
+    }
+    return bySlot;
 }
 
 std::vector<Material> ImportMaterials(const m3::Model& model, ProfileId profile,

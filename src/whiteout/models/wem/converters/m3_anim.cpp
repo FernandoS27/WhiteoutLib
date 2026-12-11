@@ -377,6 +377,63 @@ void AppendBytes(const T& value, std::vector<u8>& out) {
     out.insert(out.end(), raw, raw + sizeof(T));
 }
 
+/// Each ref a material that is not a standard one holds of its own, not a
+/// layer's, as @p f(ref, channel): what `DisplacementStrength` and the
+/// channels after it name. @p M is `m3::Model`, const or not.
+template <class M, class F>
+void ForEachBodyRef(M& model, const m3::MaterialMap& map, F&& f) {
+    const std::size_t i = map.materialIndex;
+    switch (map.materialType) {
+    case m3::MaterialType::Displacement:
+        if (i < model.displacementMaterials.size()) {
+            f(model.displacementMaterials[i].strength, Channel::DisplacementStrength);
+        }
+        return;
+    case m3::MaterialType::Reflection:
+        if (i < model.reflectionMaterials.size()) {
+            auto& r = model.reflectionMaterials[i];
+            f(r.reflectionStrength, Channel::ReflectionStrength);
+            f(r.displacementStrength, Channel::DisplacementStrength);
+            f(r.reflectionOffset, Channel::ReflectionOffset);
+            f(r.blurAngle, Channel::BlurAngle);
+            f(r.blurDistanceMax, Channel::BlurDistance);
+        }
+        return;
+    case m3::MaterialType::Volume:
+        if (i < model.volumeMaterials.size()) {
+            f(model.volumeMaterials[i].density, Channel::VolumeDensity);
+        }
+        return;
+    case m3::MaterialType::VolumeNoise:
+        if (i < model.volumeNoiseMaterials.size()) {
+            auto& r = model.volumeNoiseMaterials[i];
+            f(r.density, Channel::VolumeDensity);
+            f(r.nearPlane, Channel::VolumeNearPlane);
+            f(r.falloff, Channel::VolumeFalloff);
+            f(r.scrollRate, Channel::NoiseScroll);
+            f(r.position, Channel::NoiseTranslate);
+            f(r.rotation, Channel::NoiseRotate);
+            f(r.scale, Channel::NoiseScale);
+        }
+        return;
+    case m3::MaterialType::LensFlare:
+        if (i < model.lensFlareMaterials.size()) {
+            auto& r = model.lensFlareMaterials[i];
+            f(r.hdrScale, Channel::FlareHdrScale);
+            f(r.color, Channel::FlareColor);
+            f(r.intensity, Channel::FlareIntensity);
+            f(r.size, Channel::FlareSize);
+        }
+        return;
+    default:
+        return;
+    }
+}
+
+constexpr bool IsBodyRefChannel(Channel channel) {
+    return channel >= Channel::DisplacementStrength && channel <= Channel::FlareSize;
+}
+
 /// The value type a native stream (`TrackTarget::Kind::Native`) of slot
 /// @p slot holds: its keys as the slot stores them, a byte and a short
 /// widened. `Count` for the event slot and anything past SDMB.
@@ -905,10 +962,10 @@ private:
         }
     }
 
-    /// Standard materials, and a composite's section weights. A `MADD` restores
-    /// to a *temporary* `StandardMaterial`, so its AnimRefs have no home in the
-    /// parsed model to point back at — the blob keeps them and WEM's channel
-    /// table cannot.
+    /// Every material's own refs and its layers', and a composite's section
+    /// weights. A `MADD` restores to a *temporary* `StandardMaterial`, so its
+    /// AnimRefs have no home in the parsed model to point back at — the blob
+    /// keeps them and WEM's channel table cannot.
     void declareMaterialChannels() {
         ProfileMaterialSet* set = model_.setFor(context_.profile);
         if (set == nullptr) {
@@ -931,20 +988,38 @@ private:
                 }
                 continue;
             }
-            if (source_.materialMaps[m].materialType != m3::MaterialType::Standard ||
-                m >= context_.layerOrdinals.size()) {
+            if (m >= context_.layerOrdinals.size()) {
+                continue;
+            }
+            const std::vector<u32>& ordinals = context_.layerOrdinals[m];
+            whole.sub = kWholeMaterial;
+            if (source_.materialMaps[m].materialType != m3::MaterialType::Standard) {
+                ForEachBodyRef(source_, source_.materialMaps[m], [&](const auto& ref, Channel channel) {
+                    whole.channel = channel;
+                    declareKeyed(ref, DefaultValueType(channel), whole);
+                });
+                // Their ordinals are by place in the body (`BodyLayers`).
+                const auto layers = m3_core::BodyLayers(source_, source_.materialMaps[m]);
+                for (std::size_t k = 0; k < layers.size() && k < ordinals.size(); ++k) {
+                    if (ordinals[k] != kInvalidIndex && layers[k]->has_value()) {
+                        declareLayerChannels(**layers[k], static_cast<u32>(m), ordinals[k], *set);
+                    }
+                }
                 continue;
             }
             if (index >= source_.standardMaterials.size()) {
                 continue;
             }
             const m3::StandardMaterial& material = source_.standardMaterials[index];
-            const std::vector<u32>& ordinals = context_.layerOrdinals[m];
-            whole.sub = kWholeMaterial;
             whole.channel = Channel::ParallaxHeight;
             declareKeyed(material.parallaxHeight, geom::AttrType::F32, whole);
             whole.channel = Channel::MotionBlur;
             declareKeyed(material.motionBlurAmount, geom::AttrType::F32, whole);
+            whole.channel = Channel::NormalBlendFactor;
+            for (std::size_t k = 0; k < material.normalBlendFactors.size(); ++k) {
+                whole.sub = static_cast<u32>(k);
+                declareKeyed(material.normalBlendFactors[k], geom::AttrType::F32, whole);
+            }
 
             for (u32 s = 0; s < static_cast<u32>(m3_core::StandardLayer::Count); ++s) {
                 if (s >= ordinals.size() || ordinals[s] == kInvalidIndex) {
@@ -987,6 +1062,10 @@ private:
         declareKeyed(layer.triplanarOffset, geom::AttrType::F32x3, layerTarget);
         layerTarget.channel = Channel::TriplanarScale;
         declareKeyed(layer.triplanarScale, geom::AttrType::F32x3, layerTarget);
+        layerTarget.channel = Channel::VideoPlay;
+        declareKeyed(layer.aviPlay, geom::AttrType::U32, layerTarget);
+        layerTarget.channel = Channel::VideoRestart;
+        declareKeyed(layer.aviRestart, geom::AttrType::F32, layerTarget);
 
         const bool uvKeyed = layer.uvOffset.isAnimated() || layer.uvAngle.isAnimated() ||
                              layer.uvTiling.isAnimated();
@@ -1513,6 +1592,51 @@ bool NeedsUvConversion(const AnimChannel& channel) {
     }
 }
 
+/// @p f(ref) on the ref of @p layer that @p target keys: one of its own on a
+/// `MaterialLayer` target, its UV transform's on a feature; nothing for
+/// another channel.
+template <class F>
+void WithLayerRef(m3::TextureLayer& layer, const TrackTarget& target, F&& f) {
+    if (target.kind == TrackTarget::Kind::MaterialLayer) {
+        switch (target.channel) {
+        case Channel::Alpha:
+            return f(layer.mapAlpha);
+        case Channel::Color:
+            return f(layer.color);
+        case Channel::TextureIndex:
+            return f(layer.currentFrame);
+        case Channel::Weight:
+            return f(layer.rgbMultiply);
+        case Channel::ColorAdd:
+            return f(layer.rgbAdd);
+        case Channel::UvWTranslate:
+            return f(layer.wOffset);
+        case Channel::UvWScale:
+            return f(layer.wTiling);
+        case Channel::TriplanarTranslate:
+            return f(layer.triplanarOffset);
+        case Channel::TriplanarScale:
+            return f(layer.triplanarScale);
+        case Channel::VideoPlay:
+            return f(layer.aviPlay);
+        case Channel::VideoRestart:
+            return f(layer.aviRestart);
+        default:
+            return;
+        }
+    }
+    switch (target.channel) {
+    case Channel::UvTranslate:
+        return f(layer.uvOffset);
+    case Channel::UvRotate:
+        return f(layer.uvAngle);
+    case Channel::UvScale:
+        return f(layer.uvTiling);
+    default:
+        return;
+    }
+}
+
 /// Key @p key of @p track as @p comps floats -- the value element only. A
 /// Hermite or Bezier track has already been restated as lines
 /// (`linearised`), since no M3 stream carries tangents.
@@ -1646,6 +1770,11 @@ private:
         if (channel.target.kind == TrackTarget::Kind::MaterialLayer &&
             channel.target.channel == Channel::TextureIndex) {
             return Stream::Sdu6;
+        }
+        // A video's restart is the Art Tools' bool, a flag.
+        if (channel.target.kind == TrackTarget::Kind::MaterialLayer &&
+            channel.target.channel == Channel::VideoRestart) {
+            return Stream::Sdfg;
         }
         switch (channel.valueType) {
         case geom::AttrType::F32x2:
@@ -2761,9 +2890,10 @@ private:
         }
     }
 
-    /// Per exported material map entry, the ordinal each `StandardLayer` became
-    /// — recovered by re-importing what was just written, so the append order
-    /// has exactly one authority (`m3_core`'s).
+    /// Per exported material map entry, the ordinal each `StandardLayer`, or
+    /// another kind's each body layer (`BodyLayers`), became — recovered by
+    /// re-importing what was just written, so the append order has exactly one
+    /// authority (`m3_core`'s).
     void buildMaterialOrdinals() {
         materialOrdinals_.assign(out_.materialMaps.size(), {});
         nativeSlots_.clear();
@@ -2777,7 +2907,8 @@ private:
                 materialOrdinals_[m] = context_.materialOrdinals[m];
                 continue;
             }
-            if (out_.materialMaps[m].materialType != m3::MaterialType::Standard) {
+            const m3::MaterialType type = out_.materialMaps[m].materialType;
+            if (type == m3::MaterialType::Composite || type == m3::MaterialType::DataDriven) {
                 continue;
             }
             m3_core::ImportMaterial(out_, out_.materialMaps[m], profile(), context, ignored,
@@ -2820,6 +2951,16 @@ private:
             return;
         }
         if (channel.target.kind == TrackTarget::Kind::MaterialLayer &&
+            channel.target.channel == Channel::NormalBlendFactor) {
+            for (const SectionRef& section : sectionsOf(ref.slot)) {
+                m3::StandardMaterial& mat = out_.standardMaterials[section.standard];
+                if (channel.target.sub < mat.normalBlendFactors.size()) {
+                    wireOwn(mat.normalBlendFactors[channel.target.sub]);
+                }
+            }
+            return;
+        }
+        if (channel.target.kind == TrackTarget::Kind::MaterialLayer &&
             channel.target.channel == Channel::SectionWeight) {
             const m3::MaterialMap& map = out_.materialMaps[ref.slot];
             if (map.materialType == m3::MaterialType::Composite &&
@@ -2827,6 +2968,15 @@ private:
                 channel.target.sub < out_.compositeMaterials[map.materialIndex].sections.size()) {
                 wireOwn(out_.compositeMaterials[map.materialIndex].sections[channel.target.sub].mapMultiplier);
             }
+            return;
+        }
+        if (channel.target.kind == TrackTarget::Kind::MaterialLayer &&
+            IsBodyRefChannel(channel.target.channel)) {
+            ForEachBodyRef(out_, out_.materialMaps[ref.slot], [&](auto& animRef, Channel which) {
+                if (which == channel.target.channel) {
+                    wireOwn(animRef);
+                }
+            });
             return;
         }
         // WoW's whole-batch tint and fade (`M2Color` times the unit-0 weight
@@ -2879,6 +3029,17 @@ private:
             Wire(animRef, exportId(channel.id), track.interp);
         };
 
+        // Another kind's layers, by place in its body.
+        if (const auto layers = m3_core::BodyLayers(out_, out_.materialMaps[ref.slot]); !layers.empty()) {
+            const std::vector<u32>& bodyOrdinals = materialOrdinals_[ref.slot];
+            for (std::size_t k = 0; k < layers.size() && k < bodyOrdinals.size(); ++k) {
+                if (bodyOrdinals[k] == ordinal && layers[k]->has_value()) {
+                    WithLayerRef(**layers[k], channel.target, wire);
+                }
+            }
+            return;
+        }
+
         // EVERY StandardLayer that ordinal became — the inverse of the map the
         // re-import just produced, and it is one-to-many: one chain stage
         // routinely lands in two slots (a Diablo III flame is emissive1 AND
@@ -2923,71 +3084,20 @@ private:
             m3::TextureLayer* const mask =
                 maskCopyOf(mat, ordinals, section.ordinalBase, layerSlot);
 
-            if (channel.target.kind == TrackTarget::Kind::MaterialLayer) {
-                switch (channel.target.channel) {
-                case Channel::Alpha: {
-                    // The base stage's weight fades through its carrier above;
-                    // the mask that stage planted (`exportCombiners`) would
-                    // square it, and bind a gated weight's flag block to a float.
-                    const std::size_t base = section.ordinalBase + static_cast<std::size_t>(m3_core::StandardLayer::Diffuse);
-                    if (!native && base < ordinals.size() && ordinals[base] == ordinal) {
-                        continue;
-                    }
-                    wire(layer->mapAlpha);
-                    continue;
-                }
-                case Channel::Color:
-                    wire(layer->color);
-                    continue;
-                case Channel::TextureIndex:
-                    wire(layer->currentFrame);
-                    if (mask != nullptr) {
-                        Wire(mask->currentFrame, exportId(channel.id), track.interp);
-                    }
-                    continue;
-                case Channel::Weight:
-                    wire(layer->rgbMultiply);
-                    continue;
-                case Channel::ColorAdd:
-                    wire(layer->rgbAdd);
-                    continue;
-                case Channel::UvWTranslate:
-                    wire(layer->wOffset);
-                    continue;
-                case Channel::UvWScale:
-                    wire(layer->wTiling);
-                    continue;
-                case Channel::TriplanarTranslate:
-                    wire(layer->triplanarOffset);
-                    continue;
-                case Channel::TriplanarScale:
-                    wire(layer->triplanarScale);
-                    continue;
-                default:
+            const bool layerTarget = channel.target.kind == TrackTarget::Kind::MaterialLayer;
+            if (layerTarget && channel.target.channel == Channel::Alpha) {
+                // The base stage's weight fades through its carrier above;
+                // the mask that stage planted (`exportCombiners`) would
+                // square it, and bind a gated weight's flag block to a float.
+                const std::size_t base = section.ordinalBase + static_cast<std::size_t>(m3_core::StandardLayer::Diffuse);
+                if (!native && base < ordinals.size() && ordinals[base] == ordinal) {
                     continue;
                 }
             }
-            switch (channel.target.channel) {
-            case Channel::UvTranslate:
-                wire(layer->uvOffset);
-                if (mask != nullptr) {
-                    Wire(mask->uvOffset, exportId(channel.id), track.interp);
-                }
-                continue;
-            case Channel::UvRotate:
-                wire(layer->uvAngle);
-                if (mask != nullptr) {
-                    Wire(mask->uvAngle, exportId(channel.id), track.interp);
-                }
-                continue;
-            case Channel::UvScale:
-                wire(layer->uvTiling);
-                if (mask != nullptr) {
-                    Wire(mask->uvTiling, exportId(channel.id), track.interp);
-                }
-                continue;
-            default:
-                continue;
+            WithLayerRef(*layer, channel.target, wire);
+            if (mask != nullptr && (!layerTarget || channel.target.channel == Channel::TextureIndex)) {
+                WithLayerRef(*mask, channel.target,
+                             [&](auto& animRef) { Wire(animRef, exportId(channel.id), track.interp); });
             }
         }
         }
