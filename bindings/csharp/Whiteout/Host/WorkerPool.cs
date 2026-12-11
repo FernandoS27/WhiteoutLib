@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // Copyright (c) 2026 Fernando Sahmkow
 
+using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Whiteout.Common;
@@ -152,15 +153,42 @@ public abstract unsafe class WorkerPool : WhiteoutHandle
         => NativeShims.whiteout_csharp_test_WorkerPool_waitIdle(DangerousGet());
 
     /// <summary>Submit a task whose function increments
-    /// <paramref name="sentinel"/>. Returns immediately; call
-    /// <see cref="InvokeWaitIdleViaTrampoline"/> to ensure the task has
-    /// run before reading the sentinel.</summary>
+    /// <paramref name="sentinel"/>, then wait for the pool to go idle so the
+    /// task has run before this method returns.</summary>
+    /// <remarks>
+    /// The task may run on a pool thread after this call would otherwise have
+    /// returned, so it must not hold a pointer into the caller's storage (a
+    /// <c>fixed</c> pin ends with its block). The increment targets a 4-byte
+    /// native buffer that is deliberately never freed: freeing it would rely on
+    /// the pool's <see cref="WaitIdle"/> having run every task, and a pool whose
+    /// <see cref="WaitIdle"/> throws (the trampoline swallows it) or returns
+    /// early would then let the task write into freed memory. The result is
+    /// copied back into <paramref name="sentinel"/>.
+    /// </remarks>
     public void InvokeSubmitIncrementSentinelViaTrampoline(ref int sentinel)
     {
-        fixed (int* p = &sentinel)
-        {
-            NativeShims.whiteout_csharp_test_WorkerPool_submitIncrementSentinel(
-                DangerousGet(), p);
-        }
+        IntPtr handle = DangerousGet();
+        // https://learn.microsoft.com/dotnet/api/system.runtime.interopservices.nativememory.alloc
+        int* native = (int*)NativeMemory.Alloc((nuint)sizeof(int));
+        *native = sentinel;
+        NativeShims.whiteout_csharp_test_WorkerPool_submitIncrementSentinel(handle, native);
+        NativeShims.whiteout_csharp_test_WorkerPool_waitIdle(handle);
+        // Tasks increment with std::atomic_ref; once waitIdle has completed
+        // them, a plain read is ordered after the increments.
+        sentinel = *native;
     }
+
+    /// <summary>Test hook: submit one task that increments <c>*sentinel</c>,
+    /// without waiting.</summary>
+    /// <remarks>
+    /// The caller owns <paramref name="sentinel"/>. It must be memory the GC
+    /// does not move (a stack local or <see cref="NativeMemory"/>) and must
+    /// stay valid until <see cref="InvokeWaitIdleViaTrampoline"/> returns; a
+    /// <c>fixed</c> pin ends with its block, so it is not sufficient. See
+    /// https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/statements/fixed.
+    /// </remarks>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public void InvokeSubmitIncrementSentinelViaTrampoline(int* sentinel)
+        => NativeShims.whiteout_csharp_test_WorkerPool_submitIncrementSentinel(
+            DangerousGet(), sentinel);
 }
