@@ -90,6 +90,113 @@ TEST_CASE("Encoding serialize round-trip", "[casc][encoding]") {
     }
 }
 
+namespace {
+
+void writeBE16At(std::vector<u8>& d, size_t off, u16 v) {
+    d[off] = u8(v >> 8);
+    d[off + 1] = u8(v);
+}
+
+void writeBE32At(std::vector<u8>& d, size_t off, u32 v) {
+    for (int i = 0; i < 4; ++i)
+        d[off + i] = u8(v >> (24 - 8 * i));
+}
+
+/// 22-byte ENCODING header: magic, version, key sizes, page sizes, page counts, eSpec size.
+std::vector<u8> makeHeader(u16 cKeyPageSizeKB, u32 cKeyPageCount) {
+    std::vector<u8> h(22, 0);
+    h[0] = 'E';
+    h[1] = 'N';
+    h[2] = 1;
+    h[3] = 16;
+    h[4] = 16;
+    writeBE16At(h, 5, cKeyPageSizeKB);
+    writeBE16At(h, 7, 4);
+    writeBE32At(h, 9, cKeyPageCount);
+    writeBE32At(h, 13, 0);
+    writeBE32At(h, 18, 0);
+    return h;
+}
+
+void requireRejectedEverywhere(const std::vector<u8>& bytes) {
+    CHECK_FALSE(EncodingTable::parse(bytes).isValid());
+    CHECK_FALSE(EncodingTable::openLazy(bytes).isValid());
+    CHECK_FALSE(openOnline(bytes).isValid());
+}
+
+} // namespace
+
+TEST_CASE("Encoding rejects CKey page regions the data cannot hold", "[casc][encoding]") {
+    EncodingTable original;
+    constexpr u32 kCount = 300; // 107 entries per 4 KB page, so 3 CKey pages
+    for (u32 i = 0; i < kCount; ++i) {
+        EncodingEntry e;
+        std::memcpy(e.cKey.data(), &i, 4);
+        e.cKey[15] = 0xC0;
+        std::memcpy(e.eKey.data(), &i, 4);
+        e.eKey[15] = 0xE0;
+        e.fileSize = u64(i) + 7;
+        original.insert(e);
+    }
+    auto const valid = original.serialize();
+
+    u32 const pageCount =
+        (u32(valid[9]) << 24) | (u32(valid[10]) << 16) | (u32(valid[11]) << 8) | u32(valid[12]);
+    u32 const eSpecSize =
+        (u32(valid[18]) << 24) | (u32(valid[19]) << 16) | (u32(valid[20]) << 8) | u32(valid[21]);
+    REQUIRE(pageCount == 3);
+    size_t const pagesStart = 22 + size_t(eSpecSize) + size_t(pageCount) * 32;
+
+    std::array<u8, 16> probe{};
+    u32 const probeId = kCount - 1; // lives on the last CKey page
+    std::memcpy(probe.data(), &probeId, 4);
+    probe[15] = 0xC0;
+
+    SECTION("untouched bytes still parse on every path") {
+        auto eager = EncodingTable::parse(valid);
+        CHECK(eager.isValid());
+        CHECK(eager.entryCount() == kCount);
+        CHECK(eager.findByCKey(probe) != nullptr);
+
+        auto lazy = EncodingTable::openLazy(valid);
+        REQUIRE(lazy.isValid());
+        auto const* hit = lazy.findByCKey(probe);
+        REQUIRE(hit != nullptr);
+        CHECK(hit->fileSize == u64(probeId) + 7);
+
+        auto online = openOnline(valid);
+        REQUIRE(online.isValid());
+        hit = online.findByCKey(probe);
+        REQUIRE(hit != nullptr);
+        CHECK(hit->fileSize == u64(probeId) + 7);
+    }
+
+    SECTION("(a) truncated inside the CKey pages") {
+        std::vector<u8> truncated(valid.begin(), valid.begin() + pagesStart + 4096 + 2048);
+        requireRejectedEverywhere(truncated);
+    }
+
+    SECTION("(b) bare header claiming 0xFFFFFFFF pages of 0xFFFF KB") {
+        requireRejectedEverywhere(makeHeader(0xFFFF, 0xFFFFFFFFu));
+    }
+
+    SECTION("(b) huge page size with a real CKey TOC but no pages") {
+        // The TOC is present, so the lazy paths get past their TOC read and
+        // reach the up-front m_entries reserve. Kept under one 64 KB BLTE
+        // frame so the online blob takes its single-frame path.
+        constexpr u32 kPages = 2000;
+        auto bytes = makeHeader(0xFFFF, kPages);
+        bytes.resize(bytes.size() + size_t(kPages) * 32, 0);
+        requireRejectedEverywhere(bytes);
+    }
+
+    SECTION("(c) CKey page size of 0") {
+        auto zeroPage = valid;
+        writeBE16At(zeroPage, 5, 0);
+        requireRejectedEverywhere(zeroPage);
+    }
+}
+
 TEST_CASE("Encoding scale with many entries", "[casc][encoding]") {
     EncodingTable table;
 

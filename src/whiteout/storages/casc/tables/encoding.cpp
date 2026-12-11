@@ -334,7 +334,10 @@ struct EncodingHeader {
     size_t cKeyPagesStart = 0; ///< Byte offset of first CKey page.
 };
 
-EncodingHeader parseEncodingHeader(std::span<const u8> data) {
+/// @p data holds at least the header; @p totalSize is the whole decoded file's
+/// size. The header is rejected unless every CKey page lies inside it, so the
+/// reserves sized from cKeyPageCount * cKeyPageSize are bounded by @p totalSize.
+EncodingHeader parseEncodingHeader(std::span<const u8> data, size_t totalSize) {
     EncodingHeader hdr;
     if (data.size() < kEncodingMinHeaderSize)
         return hdr;
@@ -352,11 +355,19 @@ EncodingHeader parseEncodingHeader(std::span<const u8> data) {
     u16 const cKeyPageSizeKB = readBE16(data.data() + 5);
     hdr.cKeyPageCount = readBE32(data.data() + 9);
     u32 const eSpecBlockSize = readBE32(data.data() + 18);
+    if (cKeyPageSizeKB == 0)
+        return hdr;
 
-    hdr.cKeyPageSize = size_t(cKeyPageSizeKB) * 1024;
-    // CKey TOC entry: firstCKey(cKeySize) + pageMD5(16).
-    hdr.cKeyPagesStart = kEncodingMinHeaderSize + eSpecBlockSize +
-                         size_t(hdr.cKeyPageCount) * (size_t(hdr.cKeySize) + 16);
+    // CKey TOC entry: firstCKey(cKeySize) + pageMD5(16). u64 so the sum
+    // cannot wrap where size_t is 32-bit; it stays far below 2^64.
+    u64 const pagesStart = u64(kEncodingMinHeaderSize) + eSpecBlockSize +
+                           u64(hdr.cKeyPageCount) * (u64(hdr.cKeySize) + 16);
+    u64 const pageSize = u64(cKeyPageSizeKB) * 1024;
+    if (pagesStart > totalSize || hdr.cKeyPageCount > (totalSize - pagesStart) / pageSize)
+        return hdr;
+
+    hdr.cKeyPageSize = size_t(pageSize);
+    hdr.cKeyPagesStart = size_t(pagesStart);
     hdr.valid = true;
     return hdr;
 }
@@ -405,7 +416,7 @@ void parseCKeyPageInto(std::span<const u8> data, const EncodingHeader& hdr, u32 
 EncodingTable EncodingTable::parse(std::span<const u8> data, interfaces::WorkerPool* pool) {
     EncodingTable table;
 
-    auto hdr = parseEncodingHeader(data);
+    auto hdr = parseEncodingHeader(data, data.size());
     if (!hdr.valid)
         return table;
 
@@ -472,7 +483,9 @@ bool EncodingTable::initLazyFromBlob(EncodingTable::LazyState& state,
     if (headerBytes.size() < kEncodingMinHeaderSize)
         return false;
 
-    auto hdr = parseEncodingHeader(headerBytes);
+    // Known once resolveLayout() has succeeded: the real size for in-memory data and
+    // single-frame network blobs, the BLTE frame table's declared total otherwise.
+    auto hdr = parseEncodingHeader(headerBytes, blob->totalDecodedSize());
     if (!hdr.valid)
         return false;
 
