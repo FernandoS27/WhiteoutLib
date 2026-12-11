@@ -6,15 +6,16 @@
 /// tests/data/mndx/synthetic_t{1,3,5}.mar are plain marisa-trie 1.4.2 dictionaries (1, 3 and 5
 /// trie levels, header swapped to "MAR\0") over 1500 synthetic lowercase paths; no game data.
 /// synthetic_tN.keys.z is the zlib-compressed key list: line i is the key whose item id is i.
-/// Every fixture must give every key its own id on exact lookup and restore it from the id, and
-/// answer masked searches (including masks that end inside a fragment of a child trie) exactly
-/// like a prefix filter over the keys. The multi-level fixtures guard the child-trie masked-search
-/// fix; the hit count alone does not catch it, only comparing the (id, path) sets does.
+/// Every fixture must (1) parse, satisfy the invariants and re-serialize byte-exactly, (2) give
+/// every key its own id on exact lookup and restore it from the id, and (3) answer masked
+/// searches (including masks that end inside a fragment of a child trie) exactly like a prefix
+/// filter over the keys. The multi-level fixtures guard the child-trie masked-search fix.
 ///
 /// The reader classes (MarFile / FileNameDatabase) are internal to mndx_root.cpp, so this test
 /// includes that file (its own copy of the translation unit; whiteout_casc supplies the rest).
 
 #include "../src/whiteout/common/deflate.h"
+#include "../src/whiteout/storages/casc/roots/mar_stream.h"
 #include "../src/whiteout/storages/casc/roots/mndx_root.cpp"
 
 #include <catch2/catch_test_macros.hpp>
@@ -97,19 +98,35 @@ std::set<std::string> buildMasks(const std::vector<std::string>& keys) {
     return masks;
 }
 
-void checkFixture(const std::string& name) {
+void checkFixture(const std::string& name, size_t expectedChildren) {
     std::string const marPath = std::string(WHITEOUT_MNDX_FIXTURE_DIR) + "/" + name + ".mar";
     std::vector<u8> const marBytes = readFile(marPath);
     std::vector<std::string> const keys = loadKeys(name);
     REQUIRE(!marBytes.empty());
     REQUIRE(keys.size() == 1500);
 
+    // (1) Grammar: parse, invariants, byte-exact round trip, trie depth.
+    {
+        MarDatabase db;
+        REQUIRE(parseMar(marBytes, db));
+        std::string why;
+        CHECK(checkMarInvariants(db, &why));
+        CHECK(why.empty());
+        size_t children = 0;
+        for (const MarDatabase* c = db.child.get(); c; c = c->child.get())
+            ++children;
+        CHECK(children == expectedChildren);
+        std::vector<u8> out;
+        REQUIRE(serializeMar(db, out));
+        CHECK(out == marBytes);
+    }
+
     // MarFile::load initialises the select lookup table itself (no MndxRoot::parse involved).
     MarFile mar;
     REQUIRE(mar.load(marBytes.data(), marBytes.size()));
     CHECK(mar.fileNameCount() == keys.size());
 
-    // (1) Exact lookup and id -> key restore (the empty-mask enumeration).
+    // (2) Exact lookup and id -> key restore (the empty-mask enumeration).
     size_t badLookup = 0;
     for (size_t i = 0; i < keys.size(); ++i) {
         SearchState search;
@@ -143,7 +160,7 @@ void checkFixture(const std::string& name) {
     }
     CHECK(badRestore == 0);
 
-    // (2) Masked search equals a brute-force prefix filter over the keys.
+    // (3) Masked search equals a brute-force prefix filter over the keys.
     std::set<std::string> const masks = buildMasks(keys);
     CHECK(masks.size() >= 300);
     size_t badMasks = 0;
@@ -194,13 +211,13 @@ TEST_CASE("MNDX fixture: MarFile::load alone is enough for lookups", "[casc][mnd
 }
 
 TEST_CASE("MNDX fixture: single-level trie", "[casc][mndx][mar]") {
-    checkFixture("synthetic_t1");
+    checkFixture("synthetic_t1", 0);
 }
 
 TEST_CASE("MNDX fixture: three-level trie", "[casc][mndx][mar]") {
-    checkFixture("synthetic_t3");
+    checkFixture("synthetic_t3", 2);
 }
 
 TEST_CASE("MNDX fixture: five-level trie", "[casc][mndx][mar]") {
-    checkFixture("synthetic_t5");
+    checkFixture("synthetic_t5", 4);
 }
