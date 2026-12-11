@@ -2678,6 +2678,7 @@ EMSCRIPTEN_BINDINGS(wem) {
         .property("cutSkeleton", &whiteout::models::wem::FractureRecipe::cutSkeleton)
         .property("bones", &whiteout::models::wem::FractureRecipe::bones)
         .property("cutRagdoll", &whiteout::models::wem::FractureRecipe::cutRagdoll)
+        .property("timeScale", &whiteout::models::wem::FractureRecipe::timeScale)
     ;
 
     class_<whiteout::models::wem::PhysicsRig>("WemPhysicsRig")

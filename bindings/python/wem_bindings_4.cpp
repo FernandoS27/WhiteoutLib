@@ -336,6 +336,7 @@ void bind_wem_4(py::module_& m) {
         .def_readwrite("cut_skeleton", &whiteout::models::wem::FractureRecipe::cutSkeleton, R"doc(The pieces keep their skin, on copies of the bones they rode.)doc")
         .def_readwrite("bones", &whiteout::models::wem::FractureRecipe::bones, R"doc(The copies the skeleton cut made, besides the pieces' own bones.)doc")
         .def_readwrite("cut_ragdoll", &whiteout::models::wem::FractureRecipe::cutRagdoll, R"doc(The ragdoll cut with the skeleton (§12.5); PRIG v8. The bodies the model had on the bones cut are stated again on each piece's copies, members of this rig, with the joints no cut parted.)doc")
+        .def_readwrite("time_scale", &whiteout::models::wem::FractureRecipe::timeScale, R"doc(How fast the pieces move once they let go, against the clip: 0.5 is slow motion; PRIG v9. The bake steps their simulation this much per second of the clip.)doc")
     ;
 
     py::class_<whiteout::models::wem::PhysicsRig>(m, "PhysicsRig", R"doc(A named subset of bodies a game switches on at once (World of Warcraft, Diablo III). StarCraft II has none: its import makes none and its export ignores them.)doc")

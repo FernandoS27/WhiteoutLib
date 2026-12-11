@@ -769,7 +769,7 @@ TEST_CASE("wem a physics chunk from before the locks reads unlocked, with no rec
         if (entry.tag != ChunkTagTraits<PhysicsBody>::value && entry.tag != ChunkTagTraits<PhysicsJoint>::value &&
             entry.tag != ChunkTagTraits<PhysicsRig>::value)
             continue;
-        CHECK(entry.version == (entry.tag == ChunkTagTraits<PhysicsRig>::value ? 8u : 3u));
+        CHECK(entry.version == (entry.tag == ChunkTagTraits<PhysicsRig>::value ? 9u : 3u));
         entry.version = 2;
         std::memcpy(bytes.data() + at, &entry, sizeof(entry));
         ++stamped;
@@ -950,6 +950,7 @@ Document Fractured() {
     recipe.cutSkeleton = true;
     recipe.bones = {1, 0};
     recipe.cutRagdoll = true;
+    recipe.timeScale = 0.5f;
     rig.fracture = recipe;
     model.physics.rigs.push_back(rig);
     return document;
@@ -1026,6 +1027,7 @@ TEST_CASE("wem physics carries a fracture's recipe", "[wem][physics][fracture]")
     CHECK(recipe.cutSkeleton);
     CHECK(recipe.bones == std::vector<u32>{1, 0});
     CHECK(recipe.cutRagdoll);
+    CHECK(recipe.timeScale == 0.5f);
 }
 
 TEST_CASE("wem a fracture's recipe from before the next round reads with its defaults", "[wem][physics][fracture]") {
@@ -1134,7 +1136,7 @@ TEST_CASE("wem a rig from before the fracture reads with none", "[wem][physics][
         std::memcpy(&entry, bytes.data() + at, sizeof(entry));
         if (entry.tag != ChunkTagTraits<PhysicsRig>::value)
             continue;
-        CHECK(entry.version == 8u);
+        CHECK(entry.version == 9u);
         entry.version = 3;
         std::memcpy(bytes.data() + at, &entry, sizeof(entry));
         ++stamped;

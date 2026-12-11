@@ -739,6 +739,10 @@ struct FractureRecipe {
     /// model had on the bones cut are stated again on each piece's copies,
     /// members of this rig, with the joints no cut parted.
     bool cutRagdoll = false;
+    /// How fast the pieces move once they let go, against the clip: 0.5 is
+    /// slow motion; PRIG v9. The bake steps their simulation this much per
+    /// second of the clip.
+    f32 timeScale = 1.0f;
 
     template <class V>
     void reflect(V& v) {
@@ -798,6 +802,7 @@ struct FractureRecipe {
         v.since(7).field("cutSkeleton", cutSkeleton);
         v.since(7).field("bones", bones);
         v.since(8).field("cutRagdoll", cutRagdoll);
+        v.since(9).field("timeScale", timeScale);
     }
 };
 
