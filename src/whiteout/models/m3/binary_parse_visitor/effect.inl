@@ -271,8 +271,9 @@ void BinaryParseVisitor::visit(ParticleEmitter& value, u32 version) {
     // --- SC2 version-upgrade fixups (M3_ProcessChunks PAR_ converter) ---
     // Only fields absent from the parsed version are synthesized; values the
     // file provides are never rewritten. (The client goes further at load —
-    // it also ORs the rotation bits into v18-20 file values and forces
-    // instanceDistance to 1.0 below v20.)
+    // Relative through v18, Unknown6 through v20, Unknown7 for an old type-0
+    // model particle through v22, instanceDistance 1.0 through v19, and a v23
+    // record's two last words zeroed.)
     if (version < 24) {
         value.worldForcesMassMultiplier = 1.0f;
     }
