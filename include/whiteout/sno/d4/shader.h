@@ -112,6 +112,13 @@ struct ShaderPerm {
     std::array<ShaderProgram, 4> programs;
 };
 
+/// `pBBEFormulas`: CBActor 59's lane i holds formula i's value for the drawn
+/// actor (`CBActor_WriteBBEFormulas_q`, 0x140C919A0).
+struct BbeFormula {
+    u32 hash = 0; ///< `dwFormulaHash`: a ScalarFormula's `nameHash`
+    bool evaluateOnce = false;
+};
+
 struct ShaderPass {
     i32 layer = 0; ///< `eRenderLayer`: 14 G-buffer, 1 transparent
     RenderState state;
@@ -124,6 +131,7 @@ struct ShaderPass {
         i32 texture = -1;
     };
     std::vector<DefaultTexture> defaultTextures;
+    std::vector<BbeFormula> bbeFormulas;
 
     /// The permutation of exactly these flags, as the game searches; null when none.
     const ShaderPerm* perm(u32 flags) const;
@@ -141,6 +149,15 @@ std::optional<ShaderMap> readShaderMap(const Game& game, std::shared_ptr<const S
                                        std::vector<std::string>* issues = nullptr);
 std::optional<Shader> readShader(const Game& game, std::shared_ptr<const SnoFile> file,
                                  std::vector<std::string>* issues = nullptr);
+
+/// A GlobalData `tScalarFormulas` entry: a formula over an actor's attributes.
+struct ScalarFormula {
+    u32 nameHash = 0;       ///< `szName`, stored only as its hash
+    f32 defaultValue = 0.f; ///< Its value with no actor to evaluate it on
+};
+
+/// The Global "globals" file's scalar formulas; empty, with an issue, when it is missing.
+std::vector<ScalarFormula> readScalarFormulas(const Game& game, std::vector<std::string>* issues = nullptr);
 
 /// The DXIL container of a pass's program, from the shader file's
 /// `pShaderData`: pass p's {permutation count, table} at 8p, and per

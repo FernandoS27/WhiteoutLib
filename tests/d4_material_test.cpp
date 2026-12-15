@@ -9,6 +9,7 @@
 
 #include <whiteout/sno/d4/game.h>
 #include <whiteout/sno/d4/material.h>
+#include <whiteout/sno/d4/player.h>
 #include <whiteout/sno/d4/shader.h>
 
 #include "d4_install.h"
@@ -216,4 +217,51 @@ TEST_CASE("D4 material: every sampled material's permutation exists in its shade
     CHECK(flagged > 1000);
     CHECK(missing == 0);
     WARN(materials << " materials, " << passes << " passes, " << flagged << " with flags set");
+}
+
+TEST_CASE("D4 shader: a pass's BBE formulas, their defaults and the customization fallbacks", "[d4][install]") {
+    if (skip())
+        return;
+    const auto passFormulas = [](const char* shader) {
+        const TocEntry* e = game()->find(SnoGroup::Shader, shader);
+        auto sh = e ? game()->shader(e->snoId) : std::nullopt;
+        std::vector<u32> out;
+        if (sh && !sh->passes.empty())
+            for (const BbeFormula& f : sh->passes[0].bbeFormulas)
+                out.push_back(f.hash);
+        return out;
+    };
+    // Bloody() and the health fraction, by name hash.
+    constexpr u32 kBloody = 0xec7aa7a9u, kHealth = 0x176584bbu;
+    CHECK(passFormulas("scene_def_gbuff_basic").empty());
+    CHECK(passFormulas("hero_opaque") == std::vector<u32>{kBloody});
+    CHECK(passFormulas("monster_opaque") == std::vector<u32>{kBloody, kHealth});
+    CHECK(passFormulas("npc_hair") == std::vector<u32>{kHealth});
+
+    std::vector<std::string> issues;
+    const std::vector<ScalarFormula> formulas = readScalarFormulas(*game(), &issues);
+    CHECK(issues.empty());
+    CHECK(formulas.size() == 59);
+    const auto defaultOf = [&](u32 hash) -> std::optional<f32> {
+        for (const ScalarFormula& f : formulas)
+            if (f.nameHash == hash)
+                return f.defaultValue;
+        return std::nullopt;
+    };
+    CHECK(defaultOf(kBloody) == 0.f);
+    CHECK(defaultOf(kHealth) == 1.f);
+
+    // 002DarkBrown, Brown Dark and Inked Tattoo.
+    const auto fallback = readCustomizationFallbacks(*game(), &issues);
+    REQUIRE(fallback);
+    CHECK(issues.empty());
+    using Bytes = std::array<u8, 4>;
+    CHECK(fallback->hairColors[0] == Bytes{0x20, 0x0f, 0x04, 0xff});
+    CHECK(fallback->hairColors[2] == Bytes{0x2d, 0x16, 0x06, 0xff});
+    CHECK(fallback->hairInfluence == 1.f);
+    CHECK(fallback->eye.irisInner == Bytes{0x91, 0x52, 0x2e, 0xff});
+    CHECK(fallback->eye.pupilSize == 2.81f);
+    CHECK(fallback->marking.tattoo);
+    CHECK(fallback->marking.roughness == 0.55f);
+    CHECK(fallback->marking.paint[2].w == 1.f);
 }

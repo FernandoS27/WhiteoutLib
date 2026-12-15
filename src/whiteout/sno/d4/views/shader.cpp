@@ -3,6 +3,7 @@
 
 #include "view_util.h"
 
+#include <whiteout/sno/d4/game.h>
 #include <whiteout/sno/d4/material.h>
 #include <whiteout/sno/d4/shader.h>
 #include <whiteout/sno/sno_reader.h>
@@ -135,6 +136,10 @@ static ShaderPass readPass(const Game& game, const Obj& p) {
         Obj t(&v, "DefaultTextureInfo", p.issues());
         out.defaultTextures.push_back({static_cast<i32>(t.i("eShaderTex")), t.sno("snoTexture")});
     }
+    for (const SnoValue& v : p.list("pBBEFormulas")) {
+        Obj f(&v, "ShaderNodeBBEFormula", p.issues());
+        out.bbeFormulas.push_back({f.u("dwFormulaHash"), f.b("bEvaluateOnce")});
+    }
     return out;
 }
 
@@ -150,6 +155,28 @@ std::optional<Shader> readShader(const Game& game, std::shared_ptr<const SnoFile
     out.renderLayers = root.u("dwRenderLayers");
     for (const SnoValue& v : root.list("ptPasses"))
         out.passes.push_back(readPass(game, Obj(&v, "RenderPass", issues)));
+    return out;
+}
+
+std::vector<ScalarFormula> readScalarFormulas(const Game& game, std::vector<std::string>* issueList) {
+    views::Issues issues(issueList);
+    const TocEntry* entry = game.find(SnoGroup::Global, "globals");
+    std::shared_ptr<const SnoFile> file = entry ? game.parse(entry->snoId, issueList) : nullptr;
+    Obj root = views::rootOf(file.get(), "GlobalDefinition", issues);
+    std::vector<ScalarFormula> out;
+    if (!root.valid())
+        return out;
+    // The content is polymorphic: dwType names each element's type.
+    for (const SnoValue& c : root.list("ptContent")) {
+        if (Obj(&c, "GlobalBase", issues).u("dwType") != hashTypeName("GlobalData"))
+            continue;
+        for (const SnoValue& v : Obj(&c, "GlobalData", issues).list("tScalarFormulas")) {
+            Obj f(&v, "ScalarFunctionFormula", issues);
+            out.push_back({f.u("szName"), f.f("flDefaultValue")});
+        }
+    }
+    if (out.empty())
+        issues.add("the globals hold no scalar formulas");
     return out;
 }
 

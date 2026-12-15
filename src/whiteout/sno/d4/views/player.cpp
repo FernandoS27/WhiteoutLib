@@ -3,6 +3,7 @@
 
 #include "view_util.h"
 
+#include <whiteout/sno/d4/game.h>
 #include <whiteout/sno/d4/player.h>
 
 namespace whiteout::sno::d4 {
@@ -181,6 +182,89 @@ std::optional<NpcComponentSet> readNpcComponentSet(const Game&, std::shared_ptr<
         if (i < styles.size())
             out.componentStylesPerType[i] = views::intsOf(&styles[i]);
     }
+    return out;
+}
+
+// A DT_RGBACOLOR field or a fixed array of them, as RGBA bytes.
+static std::array<u8, 4> color(const Obj& o, const char* field) {
+    const SnoValue* v = o.get(field);
+    if (!v || !v->isColor())
+        return {};
+    const SnoColor& c = v->asColor();
+    return {c.r, c.g, c.b, c.a};
+}
+
+static std::array<std::array<u8, 4>, 3> colors3(const Obj& o, const char* field) {
+    std::array<std::array<u8, 4>, 3> out{};
+    const SnoValue* v = o.get(field);
+    if (!v || !v->isArray() || !v->asArray().isColor())
+        return out;
+    const auto& c = v->asArray().asColorData();
+    for (size_t i = 0; i < c.size() && i < out.size(); ++i)
+        out[i] = {c[i].r, c[i].g, c[i].b, c[i].a};
+    return out;
+}
+
+std::optional<CustomizationFallbacks> readCustomizationFallbacks(const Game& game,
+                                                                 std::vector<std::string>* issueList) {
+    views::Issues issues(issueList);
+    const TocEntry* entry = game.find(SnoGroup::Global, "customization");
+    std::shared_ptr<const SnoFile> file = entry ? game.parse(entry->snoId, issueList) : nullptr;
+    Obj root = views::rootOf(file.get(), "GlobalDefinition", issues);
+    if (!root.valid())
+        return std::nullopt;
+    // The content is polymorphic: dwType names each element's type.
+    i32 hair = -1, eye = -1, marking = -1;
+    for (const SnoValue& c : root.list("ptContent")) {
+        if (Obj(&c, "GlobalBase", issues).u("dwType") != hashTypeName("GlobalCustomizationData"))
+            continue;
+        Obj data(&c, "GlobalCustomizationData", issues);
+        hair = data.sno("snoFallbackHairColor");
+        eye = data.sno("snoFallbackEyeColor");
+        marking = data.sno("snoFallbackMarkingColor");
+    }
+    // Held while their trees are read.
+    std::vector<std::shared_ptr<const SnoFile>> files;
+    const auto open = [&](i32 id, const char* type) {
+        std::shared_ptr<const SnoFile> f = id >= 0 ? game.parse(id, issueList) : nullptr;
+        if (f)
+            files.push_back(f);
+        return views::rootOf(f.get(), type, issues);
+    };
+    Obj h = open(hair, "HairColorDefinition"), e = open(eye, "EyeColorDefinition"),
+        m = open(marking, "MarkingColorDefinition");
+    if (!h.valid() || !e.valid() || !m.valid())
+        return std::nullopt;
+
+    CustomizationFallbacks out;
+    out.hairColors = colors3(h, "rgbaColors");
+    out.hairColors2 = colors3(h, "rgbaColors2");
+    out.hairInfluence = h.f("flHairColorInfluence");
+    CustomizationFallbacks::Eye& o = out.eye;
+    o.irisInner = color(e, "rgbaIrisInner");
+    o.irisOuter = color(e, "rgbaIrisOuter");
+    o.irisBrightness = e.f("flIrisBrightness");
+    o.irisRotation = e.f("flIrisRotation");
+    o.irisRoughness = e.f("flIrisRoughness");
+    o.irisShadowIntensity = e.f("flIrisShadowIntensity");
+    o.irisEmissiveStrength = e.f("flIrisEmissiveStrength");
+    o.limbusBlur = e.f("flLimbusBlur");
+    o.limbusBrightness = e.f("flLimbusBrightness");
+    o.limbusThickness = e.f("flLimbusThickness");
+    o.pupilSize = e.f("flPupilSize");
+    o.scleraRednessAmount = e.f("flScleraRednessAmount");
+    o.scleraRednessRotation = e.f("flScleraRednessRotation");
+    o.scleraBrightness = e.f("flScleraBrightness");
+    o.scleraRoughness = e.f("flScleraRoughness");
+    o.scleraEmissiveStrength = e.f("flScleraEmissiveStrength");
+    out.marking.tattoo = m.b("fIsTattoo");
+    if (const SnoValue* p = m.get("arPaintColorSamples"); p && p->isArray() && p->asArray().isColorF()) {
+        const auto& c = p->asArray().asColorFData();
+        for (size_t i = 0; i < c.size() && i < out.marking.paint.size(); ++i)
+            out.marking.paint[i] = {c[i].r, c[i].g, c[i].b, c[i].a};
+    }
+    out.marking.roughness = m.f("flPaintRoughness");
+    out.marking.metalness = m.f("flPaintMetalness");
     return out;
 }
 

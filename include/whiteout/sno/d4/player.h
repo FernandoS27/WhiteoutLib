@@ -120,4 +120,32 @@ struct NpcComponentSet {
 std::optional<NpcComponentSet> readNpcComponentSet(const Game& game, std::shared_ptr<const SnoFile> file,
                                                    std::vector<std::string>* issues = nullptr);
 
+/// The look of an actor with no persona: the Global "customization" file's
+/// fallback hair, eye and marking colours.
+struct CustomizationFallbacks {
+    /// HairColorDefinition: `rgbaColors`, `rgbaColors2` (RGBA bytes) and
+    /// `flHairColorInfluence`.
+    std::array<std::array<u8, 4>, 3> hairColors{}, hairColors2{};
+    f32 hairInfluence = 0.f;
+    /// EyeColorDefinition, each float field under its name.
+    struct Eye {
+        std::array<u8, 4> irisInner{}, irisOuter{};
+        f32 irisBrightness = 0.f, irisRotation = 0.f, irisRoughness = 0.f, irisShadowIntensity = 0.f;
+        f32 irisEmissiveStrength = 0.f, limbusBlur = 0.f, limbusBrightness = 0.f, limbusThickness = 0.f;
+        f32 pupilSize = 0.f, scleraRednessAmount = 0.f, scleraRednessRotation = 0.f, scleraBrightness = 0.f;
+        f32 scleraRoughness = 0.f, scleraEmissiveStrength = 0.f;
+    } eye;
+    /// MarkingColorDefinition: `fIsTattoo`, `arPaintColorSamples` (linear
+    /// RGBA), `flPaintRoughness` and `flPaintMetalness`.
+    struct Marking {
+        bool tattoo = false;
+        std::array<Vector4f, 3> paint{};
+        f32 roughness = 0.f, metalness = 0.f;
+    } marking;
+};
+
+/// nullopt, with an issue, when the customization file or a fallback is missing.
+std::optional<CustomizationFallbacks> readCustomizationFallbacks(const Game& game,
+                                                                 std::vector<std::string>* issues = nullptr);
+
 } // namespace whiteout::sno::d4
