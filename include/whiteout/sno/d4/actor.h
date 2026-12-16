@@ -109,6 +109,9 @@ struct Actor {
     std::optional<ActorNpcData> npc;
     i32 mountType = -1; ///< `ptMountData[0].eMountType`, -1 when not a mount
     std::optional<ActorPhysicsData> physics;
+    i32 topology = 0; ///< `eTopology`
+    /// `ptMonsterData[0]`'s `snoMainHand` and `snoOffHand` (item types); -1 none.
+    std::array<i32, 2> monsterWeapons{-1, -1};
 };
 
 std::optional<Actor> readActor(const Game& game, std::shared_ptr<const SnoFile> file,

@@ -44,6 +44,7 @@ std::optional<ShaderMap> readShaderMap(const Game& game, std::shared_ptr<const S
 
 static RenderState readState(const Obj& p) {
     RenderState s;
+    s.sortPriorityOffset = static_cast<i32>(p.i("nSortPriorityOffset"));
     s.cull = static_cast<i32>(p.i("eCullMode"));
     s.depthWrite = p.b("fZBufferWriteEnable");
     s.depthFunc = static_cast<i32>(p.i("eZBufferCompareFunc"));

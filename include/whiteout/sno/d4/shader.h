@@ -69,6 +69,7 @@ struct StencilState {
 
 /// `tRenderParams`.
 struct RenderState {
+    i32 sortPriorityOffset = 0; ///< `nSortPriorityOffset`, added to the material's `nSortPri`
     i32 cull = 0;      ///< `eCullMode`
     bool depthWrite = true;
     i32 depthFunc = 0; ///< `eZBufferCompareFunc`

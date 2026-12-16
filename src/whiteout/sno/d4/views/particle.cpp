@@ -82,6 +82,7 @@ std::optional<ParticleSystem> readParticleSystem(const Game&, std::shared_ptr<co
     out.blendPercentage = root.f("flBlendPercentage", 1.f);
     out.alignment = static_cast<i32>(root.i("eAlignment"));
     out.alignmentOffset = root.vec3("alignmentOffset");
+    out.normalBend = root.f("unk_daaa964");
     out.boundingRadius = root.f("wdBoundingRadius");
     out.minSize = root.u("dwMinSize");
     out.maxSize = root.u("dwMaxSize");

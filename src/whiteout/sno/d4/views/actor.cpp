@@ -152,6 +152,11 @@ std::optional<Actor> readActor(const Game&, std::shared_ptr<const SnoFile> file,
     }
     if (std::span<const SnoValue> d = root.list("ptMountData"); !d.empty())
         out.mountType = static_cast<i32>(Obj(&d[0], "ActorMountData", issues).i("eMountType"));
+    out.topology = static_cast<i32>(root.i("eTopology"));
+    if (std::span<const SnoValue> d = root.list("ptMonsterData"); !d.empty()) {
+        Obj monster(&d[0], "ActorMonsterData", issues);
+        out.monsterWeapons = {monster.sno("snoMainHand"), monster.sno("snoOffHand")};
+    }
     return out;
 }
 
