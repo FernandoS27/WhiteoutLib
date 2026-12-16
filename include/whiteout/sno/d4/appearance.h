@@ -130,8 +130,10 @@ struct SubObject {
     u32 shaderMapOverride = 0xFFFFFFFFu;
     Aabb bounds;
     NameInfo nameInfo;
-    bool hasCloth = false; ///< `ptClothData`; cloth simulation is not read
+    bool hasCloth = false; ///< `ptClothData` is not empty
     std::vector<Segment> segments;
+    std::vector<ClothData> cloth;        ///< `ptClothData`
+    std::vector<CollisionShape> shapes;  ///< `ptShapes`
 };
 
 struct Lod {
@@ -247,6 +249,8 @@ struct Appearance {
     std::shared_ptr<const SnoFile> file; ///< Holds the spans' bytes
     i32 snoId = -1;
     u32 flags = 0;
+    /// `tStructure.dwFlags`: 2 a death ragdoll, 4 a rig live from spawn, 0x10 a breakable.
+    u32 structureFlags = 0;
     Skeleton skeleton;
     std::vector<Chunk> chunks;
     Aabb bounds;
@@ -256,6 +260,7 @@ struct Appearance {
     std::vector<LookVariantMap> lookVariants;
     u32 lookVariant = 0xFFFFFFFFu;
     SpeedTreeWind speedTreeWind;
+    std::vector<CollisionCapsule> collisionCapsules; ///< `tStructure.ptCollisionCapsules`
 
     /// `Appearance_FindLookIndex`: the exact hash, else h(look0 ":" name), else 0.
     size_t findLook(u32 hash) const;

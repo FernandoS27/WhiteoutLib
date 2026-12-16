@@ -139,6 +139,17 @@ std::optional<Actor> readActor(const Game&, std::shared_ptr<const SnoFile> file,
         }
         out.npc = std::move(data);
     }
+    if (std::span<const SnoValue> d = root.list("ptPhysData"); !d.empty()) {
+        Obj p(&d[0], "ActorPhysicsData", issues);
+        ActorPhysicsData& phys = out.physics.emplace();
+        phys.physics = p.sno("snoPhysics");
+        phys.partialRagdollPhysics = p.sno("snoPartialRagdollPhysics");
+        phys.material = static_cast<i32>(p.i("eMaterial"));
+        phys.explosionFactor = p.f("flExplosionFactor");
+        phys.windFactor = p.f("flWindFactor");
+        phys.partialRagdollResponsiveness = p.f("flPartialRagdollResponsiveness");
+        phys.explosionChannel = p.u("dwExplosionChannel");
+    }
     if (std::span<const SnoValue> d = root.list("ptMountData"); !d.empty())
         out.mountType = static_cast<i32>(Obj(&d[0], "ActorMountData", issues).i("eMountType"));
     return out;

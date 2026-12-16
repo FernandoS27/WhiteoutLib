@@ -263,6 +263,13 @@ std::vector<Vector3f> Obj::vec3s(const char* field) const {
     return v->asArray().asVec3Data();
 }
 
+std::vector<Vector4f> Obj::vec4s(const char* field) const {
+    const SnoValue* v = get(field);
+    if (!v || !v->isArray() || !v->asArray().isVec4())
+        return {};
+    return v->asArray().asVec4Data();
+}
+
 std::span<const u8> Obj::bytes(const char* field) const {
     const SnoValue* v = get(field);
     if (!v || !v->isArray() || !v->asArray().isByte())

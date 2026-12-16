@@ -78,6 +78,10 @@ struct AddEffectGroupEvent {
     Vector3f scale{1.f, 1.f, 1.f};
     Vector2f scalar{1.f, 1.f};
     bool playOnOwner = false;
+    /// `fOverrideScalarValues`: the group's own events take `scalar` for theirs.
+    bool overrideScalars = false;
+    /// `fOverrideHardpoint`: the group's own events play on `links` instead of theirs.
+    bool overrideHardpoint = false;
 };
 
 struct AddTrailEvent {

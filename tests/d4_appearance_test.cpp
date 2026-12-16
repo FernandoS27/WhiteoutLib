@@ -1,15 +1,18 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // Copyright (c) 2026 Fernando Sahmkow
 
-// The Diablo IV appearance view over three files of the install: a monster
-// (FallenShaman), a player body (barM_base00) and a SpeedTree (format 29). The
-// counts were read by hand from the parsed tree, not through the view, and are
-// pinned for test::d4::kPinnedBuild.
+// The Diablo IV appearance view over four files of the install: a monster
+// (FallenShaman), a player body (barM_base00), a SpeedTree (format 29) and a
+// monster with cooked hulls (Goatman_ranged). The counts were read by hand
+// from the parsed tree, not through the view, and are pinned for
+// test::d4::kPinnedBuild.
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <whiteout/sno/d4/actor.h>
 #include <whiteout/sno/d4/appearance.h>
 #include <whiteout/sno/d4/game.h>
+#include <whiteout/sno/d4/physics.h>
 
 #include "d4_install.h"
 
@@ -137,6 +140,28 @@ void checkBindChain(const Skeleton& sk) {
     CHECK(bad == 0);
 }
 
+/// Every half-edge's twin points back, every index stays in its array, the
+/// faces close and every vertex lies on or behind every plane.
+void checkPolytope(const Polytope& p) {
+    size_t const v = p.vertices.size(), f = p.planes.size(), e = p.subEdges.size();
+    REQUIRE(p.faceSubEdges.size() == f);
+    CHECK(v + f == e / 2 + 2);
+    for (size_t i = 0; i < e; ++i) {
+        const Polytope::SubEdge& s = p.subEdges[i];
+        long const twin = static_cast<long>(i) + s.twinOffset;
+        REQUIRE(twin >= 0);
+        REQUIRE(twin < static_cast<long>(e));
+        CHECK(twin + p.subEdges[twin].twinOffset == static_cast<long>(i));
+        REQUIRE(s.tail < v);
+        REQUIRE(s.left < f);
+        REQUIRE(s.next < e);
+        CHECK(p.subEdges[s.next].left == s.left);
+    }
+    for (const Vector4f& pl : p.planes)
+        for (const Vector3f& x : p.vertices)
+            CHECK(pl.x * x.x + pl.y * x.y + pl.z * x.z - pl.w <= 1e-4f);
+}
+
 } // namespace
 
 TEST_CASE("d4 hashes", "[sno][d4]") {
@@ -153,6 +178,107 @@ TEST_CASE("d4 SpeedTree directions are the 256-point Fibonacci set", "[sno][d4]"
         Vector3f const n = speedTreeDirection(static_cast<u8>(i));
         CHECK(near(n.x * n.x + n.y * n.y + n.z * n.z, 1.f, 1e-5f));
     }
+}
+
+TEST_CASE("d4 appearance: physics data", "[sno][d4][install]") {
+    if (skip()) {
+        return;
+    }
+    // A ragdoll of capsules: twelve bodied bones, eleven joints.
+    auto shaman = load("FallenShaman", 171462);
+    REQUIRE(shaman);
+    size_t bodied = 0, capsules = 0, joints[5] = {};
+    for (const Bone& b : shaman->skeleton.bones) {
+        bodied += !b.shapes.empty();
+        for (const CollisionShape& s : b.shapes)
+            capsules += s.type == 1 && s.polytopes.empty();
+        for (const Constraint& c : b.constraints)
+            ++joints[c.type];
+    }
+    CHECK(bodied == 12);
+    CHECK(capsules == 12);
+    CHECK(joints[0] == 4);
+    CHECK(joints[1] == 7);
+    CHECK(shaman->skeleton.ragdollDegrade == 1);
+    CHECK(shaman->structureFlags == 0x1802); // 2: a death ragdoll
+    const Constraint& c = shaman->skeleton.bones[3].constraints.at(0);
+    CHECK(c.type == 1);
+    CHECK(c.flags == 5);
+    CHECK(c.bone1 == 1);
+    CHECK(c.bone2 == 3);
+    CHECK(near(c.coneAngle, 1.0472f, 1e-4f));
+    CHECK(near(c.twistLow, -0.610865f, 1e-5f));
+    CHECK(near(c.twistHigh, 0.610865f, 1e-5f));
+    CHECK(near(c.friction, 0.75f, 1e-6f));
+    CHECK(near(c.frame1.translation.y, -0.11361f, 1e-5f));
+
+    // Two cooked hulls and two loop joints.
+    auto goatman = load("Goatman_ranged", 130334);
+    REQUIRE(goatman);
+    // The corpse that wears it names its Physics SNO.
+    auto corpse = game()->actor(403381);
+    REQUIRE(corpse);
+    CHECK(corpse->appearance == 130334);
+    REQUIRE(corpse->physics);
+    CHECK(corpse->physics->physics == 1879);
+    CHECK(corpse->physics->partialRagdollPhysics == -1);
+    CHECK(corpse->physics->partialRagdollResponsiveness == 0.5f);
+    CHECK(goatman->skeleton.loopConstraints.size() == 2);
+    REQUIRE(goatman->skeleton.bones.size() > 84);
+    REQUIRE(goatman->skeleton.bones[84].shapes.size() >= 1);
+    const CollisionShape& hull = goatman->skeleton.bones[84].shapes[0];
+    REQUIRE(hull.polytopes.size() == 1);
+    const Polytope& box = hull.polytopes[0];
+    CHECK(box.vertices.size() == 8);
+    CHECK(box.planes.size() == 6);
+    CHECK(box.subEdges.size() == 24);
+    CHECK(near(box.volume, 0.0103769f, 1e-6f));
+    CHECK(near(box.area, 0.447438f, 1e-5f));
+    for (const Bone& b : goatman->skeleton.bones)
+        for (const CollisionShape& s : b.shapes)
+            for (const Polytope& p : s.polytopes)
+                checkPolytope(p);
+
+    // A player body's cloth, and the Cloth SNO its look tunes it with.
+    auto body = load("barM_base00", 218797);
+    REQUIRE(body);
+    const SubObject* clothed = nullptr;
+    for (const Chunk& ch : body->chunks)
+        for (const Lod& lod : ch.lods)
+            for (const SubObject& so : lod.subObjects)
+                if (!clothed && !so.cloth.empty())
+                    clothed = &so;
+    REQUIRE(clothed);
+    const ClothData& cloth = clothed->cloth[0];
+    CHECK(cloth.vertexCount == 35);
+    CHECK(cloth.vertexCapacity == 40);
+    CHECK(cloth.kinematicCount == 10);
+    CHECK(cloth.triangleCount == 48);
+    CHECK(cloth.constraintCount == 144);
+    CHECK(cloth.bendCount == 42);
+    CHECK(cloth.maxLevel == 5);
+    CHECK(cloth.boneCount == 177);
+    CHECK(cloth.driverCount == 4);
+    CHECK(cloth.density == 2.f);
+    CHECK(cloth.followerIndices.size() == 35);
+    CHECK(cloth.clusters[3].size() == 4);
+    REQUIRE(cloth.capsules.size() == 3);
+    CHECK(cloth.capsules[0].bone == 165);
+    CHECK(cloth.capsules[0].solver == 2);
+    CHECK(near(cloth.capsules[0].height, 0.35f, 1e-6f));
+    CHECK(near(cloth.capsules[0].position.z, -0.174825f, 1e-6f));
+    CHECK(near(cloth.capsules[0].rotation.w, 0.511002f, 1e-6f));
+    for (u16 f : cloth.followerIndices)
+        CHECK((f == 0xFFFF || f < body->skeleton.bones.size()));
+    const LookMaterial* look = body->lookMaterial(*clothed, 0);
+    REQUIRE(look);
+    REQUIRE(look->cloth != -1);
+    std::vector<std::string> issues;
+    auto def = game()->cloth(look->cloth, &issues);
+    REQUIRE(def);
+    CHECK(issues.empty());
+    CHECK(def->density >= 1e-6f);
+    CHECK(def->iterations > 0);
 }
 
 TEST_CASE("d4 appearance: FallenShaman", "[sno][d4][install]") {

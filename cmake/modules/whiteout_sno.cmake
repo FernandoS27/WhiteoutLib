@@ -26,6 +26,7 @@ set(_whiteout_sno_sources
     src/whiteout/sno/d4/views/interp_path.cpp
     src/whiteout/sno/d4/views/material.cpp
     src/whiteout/sno/d4/views/particle.cpp
+    src/whiteout/sno/d4/views/physics.cpp
     src/whiteout/sno/d4/views/player.cpp
     src/whiteout/sno/d4/views/shader.cpp
     src/whiteout/sno/d4/views/trigger.cpp

@@ -92,6 +92,8 @@ TriggerEventData readData(const Obj& e, u32 type) {
         o.scale = e.vec3("vecScale");
         o.scalar = e.vec2("vecScalar");
         o.playOnOwner = e.b("fPlayOnOwner");
+        o.overrideScalars = e.b("fOverrideScalarValues");
+        o.overrideHardpoint = e.b("fOverrideHardpoint");
         return o;
     }
     case hashTypeName("TriggerEventAddTrail"): {

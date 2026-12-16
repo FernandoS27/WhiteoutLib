@@ -60,6 +60,17 @@ struct NpcLook {
     i32 skinColor = 0;
 };
 
+/// `ptPhysData[0]`.
+struct ActorPhysicsData {
+    i32 physics = -1;              ///< `snoPhysics`
+    i32 partialRagdollPhysics = -1; ///< Replaces `physics` for a rig live from spawn
+    i32 material = 0;              ///< `eMaterial`: a shape's density when it names none
+    f32 explosionFactor = 0.f;
+    f32 windFactor = 0.f;
+    f32 partialRagdollResponsiveness = 0.f;
+    u32 explosionChannel = 0;
+};
+
 /// `ptNPCData[0]`.
 struct ActorNpcData {
     i32 componentSet = -1; ///< `snoNPCComponentSet`
@@ -97,6 +108,7 @@ struct Actor {
     std::optional<ActorItemData> item;
     std::optional<ActorNpcData> npc;
     i32 mountType = -1; ///< `ptMountData[0].eMountType`, -1 when not a mount
+    std::optional<ActorPhysicsData> physics;
 };
 
 std::optional<Actor> readActor(const Game& game, std::shared_ptr<const SnoFile> file,

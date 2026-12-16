@@ -9,6 +9,7 @@
 #include <whiteout/sno/d4/effect.h>
 #include <whiteout/sno/d4/material.h>
 #include <whiteout/sno/d4/particle.h>
+#include <whiteout/sno/d4/physics.h>
 #include <whiteout/sno/d4/player.h>
 #include <whiteout/sno/d4/shader.h>
 
@@ -192,6 +193,7 @@ WHITEOUT_D4_VIEW(EffectGroup, effectGroup, readEffectGroup)
 WHITEOUT_D4_VIEW(Trail, trail, readTrail)
 WHITEOUT_D4_VIEW(Rope, rope, readRope)
 WHITEOUT_D4_VIEW(Physics, physics, readPhysics)
+WHITEOUT_D4_VIEW(Cloth, cloth, readCloth)
 WHITEOUT_D4_VIEW(Light, light, readLight)
 WHITEOUT_D4_VIEW(HoudiniSim, houdiniSim, readHoudiniSim)
 WHITEOUT_D4_VIEW(PlayerClass, playerClass, readPlayerClass)

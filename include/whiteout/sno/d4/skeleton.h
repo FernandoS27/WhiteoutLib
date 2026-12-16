@@ -6,7 +6,9 @@
 /// A Diablo IV appearance's bones and hardpoints (`tStructure.ptBoneData[0]`).
 
 #include <whiteout/sno/d4/common.h>
+#include <whiteout/sno/d4/physics.h>
 
+#include <utility>
 #include <vector>
 
 namespace whiteout::sno::d4 {
@@ -25,6 +27,8 @@ struct Bone {
     Prs transformInv;         ///< Its inverse
     Prs transformParentRel;   ///< Local: W[i] = W[parent]·P[i]
     Prs transformSkinningInv; ///< Skinning: PoseWorld[b]·transformSkinningInv[b]
+    std::vector<CollisionShape> shapes;  ///< `ptShapes`: the bone's body, when it has one
+    std::vector<Constraint> constraints; ///< `ptConstraint`
 };
 
 struct Hardpoint {
@@ -36,12 +40,26 @@ struct Hardpoint {
     Prs transform;
 };
 
+/// `CollisionCapsule`: a capsule on a hardpoint.
+struct CollisionCapsule {
+    f32 radiusA = 0.f;
+    f32 radiusB = 0.f;
+    f32 length = 0.f;
+    Hardpoint hardpoint;
+    u32 shapeFlags = 0;
+    i32 navBehavior = 0;
+};
+
 struct Skeleton {
     std::vector<Bone> bones;
     i32 baseBoneCount = 0; ///< Player pieces share their first 190 bones by hash and order
     i32 clothBoneCount = 0;
     i32 maxAnimLod = 0;
     std::vector<Hardpoint> hardpoints;
+    std::vector<Constraint> loopConstraints; ///< `ptLoopConstraints`
+    /// `ptGlobalComponentClothCapsules`: capsules another piece's cloth collides with, by slot hash.
+    std::vector<std::pair<CollisionCapsule, u32>> clothCapsules;
+    u32 ragdollDegrade = 0; ///< `uRagdollDegrade`
 
     /// The index of a bone by hash, -1 when absent.
     i32 findBone(u32 hash) const {

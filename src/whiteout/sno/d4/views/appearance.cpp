@@ -4,6 +4,7 @@
 #include "view_util.h"
 
 #include <whiteout/sno/d4/appearance.h>
+#include <whiteout/sno/d4/physics.h>
 
 #include <algorithm>
 
@@ -25,6 +26,32 @@ static Bone readBone(const Obj& b) {
     out.transformInv = b.prs("transformInv");
     out.transformParentRel = b.prs("transformParentRel");
     out.transformSkinningInv = b.prs("transformSkinningInv");
+    for (const SnoValue& v : b.list("ptShapes"))
+        out.shapes.push_back(views::readCollisionShape(Obj(&v, "CollisionShape", b.issues())));
+    for (const SnoValue& v : b.list("ptConstraint"))
+        out.constraints.push_back(views::readConstraint(Obj(&v, "ConstraintParameters", b.issues())));
+    return out;
+}
+
+static Hardpoint readHardpoint(const Obj& h) {
+    Hardpoint hp;
+    HardpointLink const info = h.link("tInfo");
+    hp.hash = info.hash;
+    hp.hashFlag = info.flag;
+    hp.bone = static_cast<i32>(h.i("nBoneIndex", -1));
+    hp.ignoreParentOrientation = h.b("bIgnoreParentOrientation");
+    hp.transform = h.prs("transform");
+    return hp;
+}
+
+static CollisionCapsule readCollisionCapsule(const Obj& c) {
+    CollisionCapsule out;
+    out.radiusA = c.f("flRadiusA");
+    out.radiusB = c.f("flRadiusB");
+    out.length = c.f("flLength");
+    out.hardpoint = readHardpoint(c.obj("tHardpoint", "Hardpoint"));
+    out.shapeFlags = c.u("dwShapeFlags");
+    out.navBehavior = static_cast<i32>(c.i("eNavBehavior"));
     return out;
 }
 
@@ -37,17 +64,16 @@ static Skeleton readSkeleton(const Obj& data) {
         out.bones.push_back(readBone(Obj(&v, "BoneStructure", data.issues())));
         out.bones.back().cloth = static_cast<i32>(out.bones.size()) > out.baseBoneCount;
     }
-    for (const SnoValue& v : data.list("ptHardpoints")) {
-        Obj h(&v, "Hardpoint", data.issues());
-        Hardpoint hp;
-        HardpointLink const info = h.link("tInfo");
-        hp.hash = info.hash;
-        hp.hashFlag = info.flag;
-        hp.bone = static_cast<i32>(h.i("nBoneIndex", -1));
-        hp.ignoreParentOrientation = h.b("bIgnoreParentOrientation");
-        hp.transform = h.prs("transform");
-        out.hardpoints.push_back(hp);
+    for (const SnoValue& v : data.list("ptHardpoints"))
+        out.hardpoints.push_back(readHardpoint(Obj(&v, "Hardpoint", data.issues())));
+    for (const SnoValue& v : data.list("ptLoopConstraints"))
+        out.loopConstraints.push_back(views::readConstraint(Obj(&v, "ConstraintParameters", data.issues())));
+    for (const SnoValue& v : data.list("ptGlobalComponentClothCapsules")) {
+        Obj c(&v, "GlobalComponentClothCapsule", data.issues());
+        out.clothCapsules.emplace_back(readCollisionCapsule(c.obj("tCapsule", "CollisionCapsule")),
+                                       c.u("dwSlotHash"));
     }
+    out.ragdollDegrade = data.u("uRagdollDegrade");
     for (Bone& b : out.bones) {
         if (b.parent >= static_cast<i32>(out.bones.size())) {
             data.issues().add("a bone's parent is out of range");
@@ -109,7 +135,11 @@ static SubObject readSubObject(const Obj& so, const std::vector<VertexBuffer>& v
     out.shaderMapOverride = so.u("dwShaderMapOverride", 0xFFFFFFFFu);
     out.bounds = so.aabb("aabbBounds");
     out.nameInfo = views::readNameInfo(so.obj("tNameInfo", "SubObjectNameInfo"));
-    out.hasCloth = !so.list("ptClothData").empty();
+    for (const SnoValue& v : so.list("ptClothData"))
+        out.cloth.push_back(views::readClothData(Obj(&v, "ClothData", so.issues())));
+    out.hasCloth = !out.cloth.empty();
+    for (const SnoValue& v : so.list("ptShapes"))
+        out.shapes.push_back(views::readCollisionShape(Obj(&v, "CollisionShape", so.issues())));
 
     u32 const stride = out.vertexBuffer >= 0 && static_cast<size_t>(out.vertexBuffer) < vbs.size()
                            ? vbs[out.vertexBuffer].stride
@@ -270,6 +300,7 @@ std::optional<Appearance> readAppearance(const Game&, std::shared_ptr<const SnoF
     out.snoId = file->snoId;
     out.flags = root.u("dwFlags");
     Obj st = root.obj("tStructure", "AppearanceDefinition.tStructure");
+    out.structureFlags = st.u("dwFlags");
     out.bounds = st.aabb("aabbBounds");
     out.sphere = st.sphere("wsBounds");
     for (const SnoValue& v : st.list("ptChunks"))
@@ -277,6 +308,8 @@ std::optional<Appearance> readAppearance(const Game&, std::shared_ptr<const SnoF
     std::span<const SnoValue> const boneData = st.list("ptBoneData");
     if (!boneData.empty())
         out.skeleton = readSkeleton(Obj(&boneData[0], "BoneData", issues));
+    for (const SnoValue& v : st.list("ptCollisionCapsules"))
+        out.collisionCapsules.push_back(readCollisionCapsule(Obj(&v, "CollisionCapsule", issues)));
 
     for (const SnoValue& v : root.list("ptAppearanceLooks"))
         out.looks.push_back(Obj(&v, "AppearanceLook", issues).u("szLookName"));

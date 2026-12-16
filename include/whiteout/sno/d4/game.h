@@ -34,6 +34,7 @@ struct EffectGroup;
 struct Trail;
 struct Rope;
 struct Physics;
+struct Cloth;
 struct Light;
 struct HoudiniSim;
 struct PlayerClass;
@@ -109,6 +110,7 @@ public:
     std::optional<Trail> trail(i32 snoId, std::vector<std::string>* issues = nullptr) const;
     std::optional<Rope> rope(i32 snoId, std::vector<std::string>* issues = nullptr) const;
     std::optional<Physics> physics(i32 snoId, std::vector<std::string>* issues = nullptr) const;
+    std::optional<Cloth> cloth(i32 snoId, std::vector<std::string>* issues = nullptr) const;
     std::optional<Light> light(i32 snoId, std::vector<std::string>* issues = nullptr) const;
     std::optional<HoudiniSim> houdiniSim(i32 snoId, std::vector<std::string>* issues = nullptr) const;
     std::optional<PlayerClass> playerClass(i32 snoId, std::vector<std::string>* issues = nullptr) const;

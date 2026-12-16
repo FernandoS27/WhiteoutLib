@@ -23,6 +23,9 @@
 namespace whiteout::sno::d4 {
 class Game;
 struct NameInfo;
+struct CollisionShape;
+struct Constraint;
+struct ClothData;
 }
 
 namespace whiteout::sno::d4::views {
@@ -99,6 +102,7 @@ public:
     std::vector<u32> uints(const char* field) const;
     std::vector<f32> floats(const char* field) const;
     std::vector<Vector3f> vec3s(const char* field) const;
+    std::vector<Vector4f> vec4s(const char* field) const;
     std::span<const u8> bytes(const char* field) const;
     std::span<const u16> words(const char* field) const;
 
@@ -143,6 +147,11 @@ MsgEvent readMsgEvent(const Obj& msg);
 
 /// A `SubObjectNameInfo` (appearance.cpp).
 NameInfo readNameInfo(const Obj& info);
+
+/// `CollisionShape`, `ConstraintParameters` and `ClothData` (physics.cpp).
+CollisionShape readCollisionShape(const Obj& shape);
+Constraint readConstraint(const Obj& constraint);
+ClothData readClothData(const Obj& data);
 
 /// `HardpointOffset` lists, male and female (actor.cpp).
 HardpointOffsets readHardpointOffsets(const Obj& offsets);
