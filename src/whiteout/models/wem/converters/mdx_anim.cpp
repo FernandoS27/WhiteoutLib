@@ -200,6 +200,9 @@ private:
             SetClipMoveSpeed(clip, sequence.moveSpeed);
             SetClipRarity(clip, sequence.rarity);
             clip.native.set("syncPoint", static_cast<i64>(sequence.syncPoint));
+            // The model's one blend time, which Warcraft III switches into
+            // every sequence over; `toMdx` writes it back from these.
+            SetClipBlendIn(clip, source_.blendTime);
             // The sequence's own extent, which is the one bound WEM stores
             // rather than recomputes: it is the posed model over this clip, and
             // nothing in the file lets it be derived back.

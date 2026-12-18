@@ -3,7 +3,11 @@
 
 #include <whiteout/models/wem/anim/transition.h>
 
+#include <whiteout/models/wem/anim/track_read.h>
+
 #include <algorithm>
+#include <utility>
+#include <vector>
 
 namespace whiteout {
 namespace models {
@@ -28,13 +32,33 @@ ClipTransition ClipTransitionOf(Game game) {
 ClipTransition ClipTransitionInto(const Document& document, u32 clip) {
     const Game game = GameOf(document.defaultProfile);
     ClipTransition out = ClipTransitionOf(game);
-    if (game == Game::Wow && clip < document.clips.size()) {
-        const i64 ms = document.clips[clip].native.value("blendTimeIn", -1);
-        if (ms >= 0) {
-            out.seconds = static_cast<f32>(ms) / 1000.0f;
-        }
+    // The three games whose switch is known to be timed by what the model says.
+    const bool timed = game == Game::Warcraft || game == Game::StarCraft || game == Game::Wow;
+    if (timed && clip < document.clips.size()) {
+        const u32 fallback = static_cast<u32>(out.seconds * 1000.0f + 0.5f);
+        out.seconds = static_cast<f32>(ClipBlendIn(document.clips[clip], fallback)) / 1000.0f;
     }
     return out;
+}
+
+u32 ModelBlendIn(const Document& document, u32 model) {
+    std::vector<std::pair<u32, u32>> counts; // (ms, animations), first seen first
+    for (const Clip& clip : document.clips) {
+        if (clip.model != model || IsGlobalLoop(clip)) {
+            continue;
+        }
+        const u32 ms = ClipBlendIn(clip);
+        const auto at = std::find_if(counts.begin(), counts.end(), [ms](const auto& c) { return c.first == ms; });
+        if (at == counts.end()) {
+            counts.emplace_back(ms, 1u);
+        } else {
+            ++at->second;
+        }
+    }
+    // max_element keeps the first of equals.
+    const auto most =
+        std::max_element(counts.begin(), counts.end(), [](const auto& a, const auto& b) { return a.second < b.second; });
+    return most == counts.end() ? kDefaultClipBlendMs : most->first;
 }
 
 f32 TransitionWeight(const ClipTransition& transition, f32 seconds) {

@@ -1717,6 +1717,28 @@ TEST_CASE("wem m3 a sequence's replay window and index survive", "[wem][anim][m3
     CHECK(fresh->sequences[0].replayEnd == 1u);
 }
 
+TEST_CASE("wem m3 a sequence's blend is the clip's, the play default when it states none",
+          "[wem][anim][m3][s0]") {
+    m3::Model model = makeModel();
+    keyTranslation(model, 11, {0, 1000}, {Vector3f{0, 0, 0}, Vector3f{0, 0, 1}});
+    model.sequences[0].blendTime = 100;
+    Document document = convert(model);
+    REQUIRE(document.clips.size() == 1u);
+    CHECK(ClipBlendIn(document.clips[0]) == 100u);
+    CHECK(ClipBlendOut(document.clips[0]) == kDefaultClipBlendMs);
+
+    M3Converter converter;
+    SetClipBlendIn(document.clips[0], 275);
+    Result<m3::Model> written = converter.toM3(document, ProfileId::Sc2, 29);
+    REQUIRE(written.ok());
+    CHECK(written->sequences[0].blendTime == 275u);
+
+    document.clips[0].native = NativeBag{};
+    written = converter.toM3(document, ProfileId::Sc2, 29);
+    REQUIRE(written.ok());
+    CHECK(written->sequences[0].blendTime == kDefaultClipBlendMs);
+}
+
 TEST_CASE("wem m3 a default container with nothing but events is kept", "[wem][anim][m3][s0]") {
     Document document = twoBoneWalk();
     // Every channel goes to the set, so the default is left with the events.

@@ -653,6 +653,33 @@ f32 ClipRarity(const Clip& clip);
 /// @brief Stores @p rarity on @p clip; see @ref ClipRarity.
 void SetClipRarity(Clip& clip, f32 rarity);
 
+/// The blend of a switch whose source states none, in milliseconds: the
+/// `BlendTime` nine Warcraft III models in ten carry, and StarCraft II's play
+/// default (`g_M3Anim_DefaultBlendOutMs`).
+inline constexpr u32 kDefaultClipBlendMs = 150;
+
+/**
+ * @brief How long a switch into @p clip blends, in milliseconds: M3's SEQS
+ *        `blendTime`, `.m2`'s `blendTimeIn`, and MDX's model `BlendTime`,
+ *        which every animation of the model holds. @p fallback when the
+ *        source stated none.
+ */
+u32 ClipBlendIn(const Clip& clip, u32 fallback = kDefaultClipBlendMs);
+
+/// @brief Stores @p ms on @p clip; see @ref ClipBlendIn.
+void SetClipBlendIn(Clip& clip, u32 ms);
+
+/**
+ * @brief How long @p clip fades out when it ends or a switch leaves it, in
+ *        milliseconds: `.m2`'s `blendTimeOut`. StarCraft II fades every play
+ *        out, but its `.m3` has no field for it: the actor states it, and only
+ *        the document keeps it.
+ */
+u32 ClipBlendOut(const Clip& clip, u32 fallback = kDefaultClipBlendMs);
+
+/// @brief Stores @p ms on @p clip; see @ref ClipBlendOut.
+void SetClipBlendOut(Clip& clip, u32 ms);
+
 // ============================================================================
 // AnimSet
 // ============================================================================

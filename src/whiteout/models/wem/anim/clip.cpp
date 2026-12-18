@@ -64,6 +64,27 @@ void SetClipRarity(Clip& clip, f32 rarity) {
     SetMilli(clip.native, kRarityMilli, rarity);
 }
 
+u32 ClipBlendIn(const Clip& clip, u32 fallback) {
+    const i64 ms = clip.native.value("blendTime", clip.native.value("blendTimeIn", fallback));
+    return static_cast<u32>(std::max<i64>(ms, 0));
+}
+
+void SetClipBlendIn(Clip& clip, u32 ms) {
+    clip.native.set("blendTime", ms);
+    // An `.m2` sequence's own key, kept in step so its export writes the edit.
+    if (clip.native.find("blendTimeIn") != nullptr) {
+        clip.native.set("blendTimeIn", ms);
+    }
+}
+
+u32 ClipBlendOut(const Clip& clip, u32 fallback) {
+    return static_cast<u32>(std::max<i64>(clip.native.value("blendTimeOut", fallback), 0));
+}
+
+void SetClipBlendOut(Clip& clip, u32 ms) {
+    clip.native.set("blendTimeOut", ms);
+}
+
 std::vector<SubTrackContainer> LayeredContainers(const Clip& clip, const std::vector<TrackSet>& sets,
                                                  std::size_t* remainder) {
     if (remainder != nullptr) {

@@ -36,6 +36,7 @@
 #include "whiteout/models/mdx/parser.h"
 #include "whiteout/models/mdx/prune.h"
 #include "whiteout/models/mdx/writer.h"
+#include "whiteout/models/wem/anim/transition.h"
 #include "whiteout/models/wem/converters.h"
 #include "whiteout/models/wem/game_minimum.h"
 #include "whiteout/models/wem/geometry/builder.h"
@@ -2538,6 +2539,7 @@ Result<mdx::Model> MdxConverter::toMdx(const Document& document, ProfileId profi
     out.version = targetVersion;
     out.modelName = document.name.empty() ? model.name : document.name;
     out.modelExtent = FromExtent(model.bounds);
+    out.blendTime = ModelBlendIn(document, 0);
     // Classic's reader has no FAFX; 3.0 reads it at any version. The entries
     // are the model's `Wc3FaceFx` nodes, written with the others below; a
     // document from before the kind still holds them in its set's bag.

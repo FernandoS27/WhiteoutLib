@@ -24,6 +24,7 @@
 #include <whiteout/models/mdx/parser.h>
 #include <whiteout/models/mdx/writer.h>
 #include <whiteout/models/wem/anim/track_read.h>
+#include <whiteout/models/wem/anim/transition.h>
 #include <whiteout/models/wem/converters.h>
 #include <whiteout/models/wem/materials/ops.h>
 #include <whiteout/models/wem/validate.h>
@@ -591,6 +592,35 @@ TEST_CASE("wem mdx export lays the clips out afresh on the timeline", "[wem][ani
     REQUIRE(track.keys_data.size() == 2u);
     CHECK(track.keys_data[1].z == Catch::Approx(5.0f));
     CHECK(track.interpolationType == mdx::InterpolationType::Linear);
+}
+
+TEST_CASE("wem mdx the model's blend time is every animation's, and is written back", "[wem][anim][mdx]") {
+    mdx::Model model = makeModel();
+    model.blendTime = 500;
+    Document document = convert(model);
+    REQUIRE(document.clips.size() == 2u);
+    for (const Clip& clip : document.clips) {
+        CHECK(ClipBlendIn(clip) == 500u);
+    }
+    MdxConverter converter;
+    Result<mdx::Model> exported = converter.toMdx(document, ProfileId::Wc3Classic);
+    REQUIRE(exported.ok());
+    CHECK(exported->blendTime == 500u);
+
+    // No blending is a blend time too.
+    model.blendTime = 0;
+    exported = converter.toMdx(convert(model), ProfileId::Wc3Classic);
+    REQUIRE(exported.ok());
+    CHECK(exported->blendTime == 0u);
+
+    // Animations that disagree write the time most take, the first's on a
+    // tie; a model with none the default.
+    SetClipBlendIn(document.clips[1], 300);
+    CHECK(ModelBlendIn(document, 0) == 500u);
+    document.clips.push_back(document.clips[1]);
+    CHECK(ModelBlendIn(document, 0) == 300u);
+    document.clips.clear();
+    CHECK(ModelBlendIn(document, 0) == kDefaultClipBlendMs);
 }
 
 // ============================================================================

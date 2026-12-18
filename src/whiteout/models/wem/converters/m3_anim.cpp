@@ -2023,11 +2023,11 @@ private:
     void buildClip(const Clip& clip) {
         m3::Sequence sequence;
         sequence.name = clip.name;
-        // The four fields no shipped sequence varies: 3,109 of 3,109 `SEQS` v2
-        // records carry id and index -1, replay 1/1 and a 100ms blend. Only a
-        // source that stated its own is asked (an `.m3` keeps both in the bag);
-        // a conversion that invented 0 for all of them was stating "sequence
-        // zero, replay nothing, blend instantly".
+        // The three fields no shipped sequence varies: 3,109 of 3,109 `SEQS` v2
+        // records carry id and index -1 and replay 1/1. Only a source that
+        // stated its own is asked (an `.m3` keeps both in the bag); a
+        // conversion that invented 0 for all of them was stating "sequence
+        // zero, replay nothing".
         sequence.id = static_cast<i32>(clip.native.value("sequenceId", -1));
         sequence.index = static_cast<i32>(clip.native.value("m3SeqIndex", -1));
         sequence.replayStart = static_cast<u32>(clip.native.value("m3ReplayStart", 1));
@@ -2048,7 +2048,9 @@ private:
         sequence.frequency =
             static_cast<u32>(clip.native.value("m3Frequency", rarity != 0 ? rarity : 100));
         sequence.moveSpeed = ClipMoveSpeed(clip);
-        sequence.blendTime = static_cast<u32>(clip.native.value("blendTime", 100));
+        // Shipped records all say 100, which the game never reads (the actor
+        // times its plays); a clip that states none takes the play default.
+        sequence.blendTime = ClipBlendIn(clip);
         const i32 origin = static_cast<i32>(clip.native.value("startFrame", 0));
         sequence.startFrame = static_cast<u32>(origin);
         sequence.endFrame = static_cast<u32>(origin + Ticks(WrittenDuration(clip)));
