@@ -15,6 +15,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace whiteout::sno {
@@ -40,7 +41,7 @@ struct ShaderMap {
     i32 medium = -1;
     i32 minimum = -1, high = -1;
     i32 fur = -1; ///< Fur shells
-    bool disableOverrides = false; ///< `bDisableShaderEffects`
+    bool disableEffects = false; ///< `bDisableShaderEffects`: no state's ShaderFX reaches it
     std::vector<ShaderOverride> overrides;
 };
 
@@ -109,6 +110,9 @@ struct ShaderPerm {
     /// `unk_e3331b5`: the slots whose UV matrices the vertex program applies;
     /// entry k is CBMatTex rows 4k and 4k + 1.
     std::vector<i32> uvSlots;
+    /// `unk_a2b58a8`: the slots of the textures a particle's vertex carries a
+    /// flipbook frame for (TEXCOORD12), at most two (`sub_140FED750`).
+    std::vector<i32> flipbookSlots;
     /// 0 vertex, 1 pixel, 2 a UAV program, 3 a ray-tracing library.
     std::array<ShaderProgram, 4> programs;
 };
@@ -144,6 +148,12 @@ struct Shader {
     i32 snoId = -1;
     u32 renderLayers = 0;
     std::vector<ShaderPass> passes;
+    /// `unk_2f4ebc8`, `arDisabledShaderFX`, `arRemappedShaderFX`: whether the
+    /// shader takes no state's ShaderFX, the states whose ShaderFX it refuses,
+    /// and the states it gives a ShaderFX of its own (state, shader).
+    bool refusesEffects = false;
+    std::vector<u32> disabledEffects;
+    std::vector<std::pair<u32, i32>> remappedEffects;
 };
 
 std::optional<ShaderMap> readShaderMap(const Game& game, std::shared_ptr<const SnoFile> file,
@@ -159,6 +169,23 @@ struct ScalarFormula {
 
 /// The Global "globals" file's scalar formulas; empty, with an issue, when it is missing.
 std::vector<ScalarFormula> readScalarFormulas(const Game& game, std::vector<std::string>* issues = nullptr);
+
+/// A GlobalData `arShaderMapOverrides` entry: a gameplay state an actor's
+/// shader maps can take (`dwShaderMapOverride` names it by `value`).
+struct ShaderMapOverrideDef {
+    u32 value = 0;                  ///< `dwValue`
+    i32 sortPriority = 0;           ///< `nSortPriority`: the higher wins over a stacked one
+    bool persistsOnDeath = false;   ///< `bPersistsOnDeath`
+    bool hideAppearanceVfx = false; ///< `bHideAppearanceVFX`
+    /// `hOptionalShaderMapOverrideFields.snoShaderEffect`: a ShaderFX the state
+    /// draws instead of a map's own swap. The game tests the key's presence;
+    /// `shaderEffect` is -1 when it is absent or not a reference.
+    bool hasEffect = false;
+    i32 shaderEffect = -1;
+};
+
+/// The Global "globals" file's shader-map states; empty, with an issue, when it is missing.
+std::vector<ShaderMapOverrideDef> readShaderMapOverrides(const Game& game, std::vector<std::string>* issues = nullptr);
 
 /// The DXIL container of a pass's program, from the shader file's
 /// `pShaderData`: pass p's {permutation count, table} at 8p, and per

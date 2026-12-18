@@ -100,6 +100,7 @@ std::optional<Actor> readActor(const Game&, std::shared_ptr<const SnoFile> file,
     out.variantType = static_cast<i32>(root.i("eVariantType"));
     out.defaultLook = root.obj("tDefaultLook", "LookLink").u("dwLookHash");
     out.defaultShaderMapOverride = root.u("dwDefaultShaderMapOverride", 0xFFFFFFFFu);
+    out.gizmoType = static_cast<i32>(root.i("eActorGizmoType", -1));
     out.scale = root.range("tScaleRange");
     out.scaleLimit = root.range("tScaleLimit");
     out.bounds = root.aabb("aabbBounds");

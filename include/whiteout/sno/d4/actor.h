@@ -97,6 +97,7 @@ struct Actor {
     i32 variantType = 0;        ///< Picks LookMaterial::variantMaterials
     u32 defaultLook = 0;        ///< A look hash; 0 = look 0
     u32 defaultShaderMapOverride = 0xFFFFFFFFu;
+    i32 gizmoType = -1; ///< `eActorGizmoType`
     Range scale;
     Range scaleLimit; ///< Clamps a mesh particle's scale draw under dwFlagsEx 0x40
     Aabb bounds;      ///< `aabbBounds`

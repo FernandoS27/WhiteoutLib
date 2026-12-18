@@ -34,7 +34,7 @@ std::optional<ShaderMap> readShaderMap(const Game& game, std::shared_ptr<const S
     out.minimum = role("snoMinDefault");
     out.high = role("snoHighDefault");
     out.fur = role("snoFur");
-    out.disableOverrides = root.b("bDisableShaderEffects");
+    out.disableEffects = root.b("bDisableShaderEffects");
     for (const SnoValue& v : root.list("arShaderOverrides")) {
         Obj o(&v, "ShaderOverride", issues);
         out.overrides.push_back({o.u("dwShaderMapOverride"), o.sno("snoMedDefault"), o.sno("snoFur")});
@@ -99,6 +99,7 @@ static ShaderPass readPass(const Game& game, const Obj& p) {
         ShaderPerm sp;
         sp.flags = i < flags.size() ? flags[i] : 0u;
         sp.uvSlots = perm.ints("unk_e3331b5");
+        sp.flipbookSlots = perm.ints("unk_a2b58a8");
         std::span<const SnoValue> const programs = perm.list("tPrograms");
         for (size_t k = 0; k < programs.size() && k < sp.programs.size(); ++k) {
             Obj prog(&programs[k], "ShaderPermShaderProgram", p.issues());
@@ -156,6 +157,13 @@ std::optional<Shader> readShader(const Game& game, std::shared_ptr<const SnoFile
     out.renderLayers = root.u("dwRenderLayers");
     for (const SnoValue& v : root.list("ptPasses"))
         out.passes.push_back(readPass(game, Obj(&v, "RenderPass", issues)));
+    out.refusesEffects = root.i("unk_2f4ebc8") != 0;
+    for (const SnoValue& v : root.list("arDisabledShaderFX"))
+        out.disabledEffects.push_back(Obj(&v, "ShaderFXEntry", issues).u("dwShaderMapOverride"));
+    for (const SnoValue& v : root.list("arRemappedShaderFX")) {
+        Obj r(&v, "ShaderFXRemapEntry", issues);
+        out.remappedEffects.emplace_back(r.u("dwSourceShaderMapOverride"), r.sno("snoTargetShaderFX"));
+    }
     return out;
 }
 
@@ -178,6 +186,37 @@ std::vector<ScalarFormula> readScalarFormulas(const Game& game, std::vector<std:
     }
     if (out.empty())
         issues.add("the globals hold no scalar formulas");
+    return out;
+}
+
+std::vector<ShaderMapOverrideDef> readShaderMapOverrides(const Game& game, std::vector<std::string>* issueList) {
+    views::Issues issues(issueList);
+    const TocEntry* entry = game.find(SnoGroup::Global, "globals");
+    std::shared_ptr<const SnoFile> file = entry ? game.parse(entry->snoId, issueList) : nullptr;
+    Obj root = views::rootOf(file.get(), "GlobalDefinition", issues);
+    std::vector<ShaderMapOverrideDef> out;
+    if (!root.valid())
+        return out;
+    for (const SnoValue& c : root.list("ptContent")) {
+        if (Obj(&c, "GlobalBase", issues).u("dwType") != hashTypeName("GlobalData"))
+            continue;
+        for (const SnoValue& v : Obj(&c, "GlobalData", issues).list("arShaderMapOverrides")) {
+            Obj o(&v, "ShaderMapOverride", issues);
+            ShaderMapOverrideDef d;
+            d.value = o.u("dwValue");
+            d.sortPriority = static_cast<i32>(o.i("nSortPriority"));
+            d.persistsOnDeath = o.b("bPersistsOnDeath");
+            d.hideAppearanceVfx = o.b("bHideAppearanceVFX");
+            Obj fields = o.obj("hOptionalShaderMapOverrideFields", "ShaderMapOverrideOptionalFieldMapDefaults");
+            if (const SnoValue* fx = fields.valid() ? fields.opt("snoShaderEffect") : nullptr) {
+                d.hasEffect = true;
+                d.shaderEffect = views::refId(*fx);
+            }
+            out.push_back(d);
+        }
+    }
+    if (out.empty())
+        issues.add("the globals hold no shader-map states");
     return out;
 }
 
