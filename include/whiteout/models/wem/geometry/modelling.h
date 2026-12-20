@@ -386,6 +386,10 @@ ModelPlan PlanExtrudeFaces(Mesh& mesh, const PointTable& points, const ElementSe
  */
 ModelPlan PlanExtrudeBorder(Mesh& mesh, const PointTable& points, const ElementSet& edges);
 
+/// Extend borders outward and grow interior strips along the adjacent normals.
+/// The strip's base shares point groups with the original two-sided edge.
+ModelPlan PlanExtrudeEdges(Mesh& mesh, const PointTable& points, const ElementSet& edges);
+
 /// Inset's two ways (§3.8): one ring per region, or one per face.
 enum class InsetType : u8 { Group, ByPolygon };
 

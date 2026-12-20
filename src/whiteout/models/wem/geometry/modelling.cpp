@@ -4917,7 +4917,7 @@ ModelPlan PlanHingeFaces(Mesh& mesh, const PointTable& points, const ElementSet&
 /// @p pinned (sorted) are the vertices a hinge keeps in place -- each its own
 /// copy, so the walls at it are triangles and it takes no motion.
 static ModelPlan planBorderStrip(Mesh& mesh, const PointTable& points, const ElementSet& edges,
-                                 const std::vector<u32>& pinned) {
+                                 const std::vector<u32>& pinned, bool interiors = false) {
     const auto isPinned = [&](u32 v) { return std::binary_search(pinned.begin(), pinned.end(), v); };
     ModelPlan plan;
     const Rollback rollback(mesh, plan);
@@ -4932,20 +4932,31 @@ static ModelPlan planBorderStrip(Mesh& mesh, const PointTable& points, const Ele
     // surface, and dropped as an interior edge is (EXB-1, EXB-4).
     const Twins twins(mesh, points);
     std::vector<HalfedgeId> border;
+    std::vector<HalfedgeId> inner;
+    std::unordered_map<u32, std::vector<HalfedgeId>> outgoing;
     std::vector<u8> taken(topology.edgeCount(), 0);
     for (const u32 e : sortedUnique(edges.edges)) {
-        if (e >= topology.edgeCount() || topology.isDeleted(EdgeId(e)) || !topology.isBoundary(EdgeId(e)) ||
-            taken[e] != 0 || !twins.of(e).empty()) {
+        if (e >= topology.edgeCount() || topology.isDeleted(EdgeId(e)) || taken[e]) {
             continue;
         }
-        taken[e] = 1;
         HalfedgeId h = Topology::halfedge(EdgeId(e), 0);
+        if (!topology.isBoundary(EdgeId(e)) || !twins.of(e).empty()) {
+            if (interiors) {
+                for (const u32 twin : twins.of(e)) {
+                    taken[twin] = 1;
+                }
+                inner.push_back(h);
+                outgoing[topology.from(h).value()].push_back(h);
+                outgoing[topology.to(h).value()].push_back(Topology::opposite(h));
+            }
+            continue;
+        }
         if (topology.face(h).valid()) {
             h = Topology::opposite(h);
         }
         border.push_back(h);
     }
-    if (border.empty()) {
+    if (border.empty() && inner.empty()) {
         plan.refusal = ModelRefusal::EmptySelection;
         return plan;
     }
@@ -5037,6 +5048,68 @@ static ModelPlan planBorderStrip(Mesh& mesh, const PointTable& points, const Ele
         }
         aimOfPoint[vertex] = aim;
     }
+    // A halfedge has only two sides. Keep both source faces and attach a
+    // separate strip through coincident base points in the same merge groups.
+    std::vector<u32> grew;
+    std::unordered_map<u32, Vector3f> lift;
+    if (!inner.empty()) {
+        MergeGroupsOf(mesh);
+        std::fill(taken.begin(), taken.end(), 0);
+        // Walk each run in order so neighbouring walls share their upright.
+        // Branches start separate runs. Closed loops have no endpoint.
+        const auto walk = [&](HalfedgeId h) {
+            const u32 start = topology.from(h).value();
+            const auto pair = [&](u32 v) {
+                const u32 base = static_cast<u32>(mapping.vertexSource.size());
+                mapping.vertexSource.push_back(v);
+                mapping.vertexSource.push_back(v);
+                grew.push_back(base + 1);
+                lift.emplace(base + 1, Vector3f{0, 0, 0});
+                return base;
+            };
+            const u32 first = pair(start);
+            u32 a = first;
+            while (!taken[Topology::edge(h).value()]) {
+                taken[Topology::edge(h).value()] = 1;
+                const u32 v = topology.to(h).value();
+                const u32 b = v == start ? first : pair(v);
+                const HalfedgeId reverse = Topology::opposite(h);
+                const bool forward = topology.face(h).valid();
+                const HalfedgeId src = forward ? h : reverse;
+                const FaceId face = topology.face(src);
+                const HalfedgeId ca = forward ? src : topology.next(src);
+                const HalfedgeId cb = forward ? topology.next(src) : src;
+                const u32 loop[4] = {a, b, b + 1, a + 1};
+                const HalfedgeId sources[4] = {ca, cb, cb, ca};
+                plan.changedFaces.push_back(appendWall(mapping, ordinalOf, loop, sources, face.value()));
+                const Vector3f normal = unitOr(faceArea(mesh, face), Vector3f{0, 0, 1});
+                Vector3f aim = normal;
+                if (const FaceId other = topology.face(reverse); forward && other.valid()) {
+                    aim = unitOr(normal + unitOr(faceArea(mesh, other), normal), normal);
+                }
+                lift[a + 1] = lift[a + 1] + aim;
+                lift[b + 1] = lift[b + 1] + aim;
+                const auto& next = outgoing.at(v);
+                if (next.size() != 2 || v == start) {
+                    break;
+                }
+                a = b;
+                h = next[0] == reverse ? next[1] : next[0];
+            }
+        };
+        for (const HalfedgeId edge : inner) {
+            for (const HalfedgeId h : {edge, Topology::opposite(edge)}) {
+                if (!taken[Topology::edge(h).value()] && outgoing.at(topology.from(h).value()).size() != 2) {
+                    walk(h);
+                }
+            }
+        }
+        for (const HalfedgeId h : inner) {
+            if (!taken[Topology::edge(h).value()]) {
+                walk(h);
+            }
+        }
+    }
     mapping.faces.vertexCount = static_cast<u32>(mapping.vertexSource.size());
     mapping.mayHaveZeroArea = true; // the strip has none until the amount grows it
     const detail::RebuildResult result = detail::rebuild(mesh, std::move(mapping), snapshot);
@@ -5044,7 +5117,6 @@ static ModelPlan planBorderStrip(Mesh& mesh, const PointTable& points, const Ele
         plan.refusal = ModelRefusal::WouldFold;
         return plan;
     }
-    std::vector<u32> grew;
     for (const auto& [vertex, copy] : copyOf) {
         grew.push_back(copy);
     }
@@ -5057,6 +5129,13 @@ static ModelPlan planBorderStrip(Mesh& mesh, const PointTable& points, const Ele
         motion.vertex = copy;
         motion.base = copy < now.size() ? now[copy] : Vector3f{0.0f, 0.0f, 0.0f};
         motion.direction = unitOr(aim, Vector3f{0.0f, 0.0f, 1.0f});
+        plan.motions.push_back(motion);
+    }
+    for (const auto& [copy, aim] : lift) {
+        VertexMotion motion;
+        motion.vertex = copy;
+        motion.base = now[copy];
+        motion.direction = unitOr(aim, Vector3f{0, 0, 1});
         plan.motions.push_back(motion);
     }
     std::sort(plan.motions.begin(), plan.motions.end(),
@@ -5087,16 +5166,22 @@ static ModelPlan planBorderStrip(Mesh& mesh, const PointTable& points, const Ele
     plan.touchedEdges = sortedUnique(std::move(plan.touchedEdges));
     plan.changedFaces = sortedUnique(std::move(plan.changedFaces));
     plan.selection.normalise();
-    plan.changed = static_cast<u32>(border.size());
+    plan.changed = static_cast<u32>(border.size() + inner.size());
     // Below 0 the strip lies back over the faces it grew from (EXB-2): it
     // stops at 0, as Q4 has Inset and Chamfer do. A hinge drops the bound.
-    plan.amountMin = 0.0f;
+    if (!border.empty()) {
+        plan.amountMin = 0.0f;
+    }
     AmountRange(mesh, plan);
     return plan;
 }
 
 ModelPlan PlanExtrudeBorder(Mesh& mesh, const PointTable& points, const ElementSet& edges) {
     return planBorderStrip(mesh, points, edges, {});
+}
+
+ModelPlan PlanExtrudeEdges(Mesh& mesh, const PointTable& points, const ElementSet& edges) {
+    return planBorderStrip(mesh, points, edges, {}, true);
 }
 
 ModelPlan PlanHingeBorder(Mesh& mesh, const PointTable& points, const ElementSet& edges, u32 hingeVertex,
