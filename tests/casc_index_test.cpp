@@ -7,7 +7,11 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <array>
+#include <cstdlib>
+#include <cstring>
 #include <filesystem>
+#include <fstream>
 #include <string>
 
 using namespace whiteout;
@@ -86,4 +90,68 @@ TEST_CASE("Index serialize round-trip", "[casc][index]") {
 
     auto serialized = table.serialize();
     CHECK_FALSE(serialized.empty());
+}
+
+static std::array<u8, 16> keyFromHex(const char* hex) {
+    std::array<u8, 16> k{};
+    for (size_t i = 0; hex[2 * i] && i < 16; ++i)
+        k[i] = u8(std::strtoul(std::string(hex + 2 * i, 2).c_str(), nullptr, 16));
+    return k;
+}
+
+TEST_CASE("Index bucket is the XOR fold of the first 9 EKey bytes", "[casc][index]") {
+    // 9-byte keys read from the bucket files of a Blizzard-written StarCraft II store
+    // ({bb}xxxxxxxx.idx); each sits in a bucket other than its first nibble.
+    struct Case {
+        const char* key;
+        u8 bucket;
+    };
+    for (auto [hex, bucket] : {Case{"1001f4c93e9242a4dd", 0}, Case{"0002f159e0813927f4", 3},
+                               Case{"0001983aa96c288656", 7}, Case{"000400dfe8d7eb9e73", 12},
+                               Case{"00032fe6d593044ebe", 15}}) {
+        auto k = keyFromHex(hex);
+        CHECK(idxBucketOf(k) == bucket);
+    }
+}
+
+TEST_CASE("Index serialize files each key under its bucket and loads it back", "[casc][index]") {
+    IndexTable table;
+    std::vector<std::array<u8, 16>> keys;
+    for (u32 i = 0; i < 64; ++i) {
+        IndexEntry entry;
+        for (size_t j = 0; j < 16; ++j)
+            entry.eKey[j] = u8(i * 37 + j * 11 + (i >> 2));
+        entry.archiveIndex = i % 3;
+        entry.archiveOffset = 0x1000 + i * 64;
+        entry.encodedSize = 30 + i;
+        table.insert(entry);
+        keys.push_back(entry.eKey);
+    }
+
+    auto files = table.serialize();
+    REQUIRE(files.size() == 16);
+    auto dir = std::filesystem::temp_directory_path() / "whiteout_casc_idx_bucket";
+    std::filesystem::remove_all(dir);
+    std::filesystem::create_directories(dir);
+    for (auto& [name, bytes] : files) {
+        u8 const bucket = u8(std::stoul(name.substr(0, 2), nullptr, 16));
+        CHECK(bytes[10] == bucket);
+        u32 dataSize = 0;
+        std::memcpy(&dataSize, bytes.data() + 32, 4);
+        for (size_t off = 40; off + 18 <= 40 + dataSize; off += 18)
+            CHECK(idxBucketOf(std::span<const u8>(bytes.data() + off, 9)) == bucket);
+        std::ofstream(dir / name, std::ios::binary)
+            .write(reinterpret_cast<const char*>(bytes.data()), std::streamsize(bytes.size()));
+    }
+
+    for (bool lazy : {false, true}) {
+        auto loaded =
+            lazy ? IndexTable::loadLazyBuckets(dir.string()) : IndexTable::load(dir.string());
+        for (auto& k : keys) {
+            auto* hit = loaded.find(std::span<const u8>(k.data(), 9));
+            REQUIRE(hit != nullptr);
+            CHECK(std::memcmp(hit->eKey.data(), k.data(), 9) == 0);
+        }
+    }
+    std::filesystem::remove_all(dir);
 }
