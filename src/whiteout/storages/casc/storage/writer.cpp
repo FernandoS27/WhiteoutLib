@@ -47,29 +47,39 @@ static constexpr u8 kShmemVersion = 7;
 // Helpers
 // ============================================================================
 
-/// Build a 30-byte archive entry header.
-/// Layout per CASC reference: EKey(16 reversed) + encodedSize(4 LE) + flags(2) + checksum(8).
-/// Key bytes are reversed (big-endian key → little-endian storage order) per
-/// cas::MakeFileHeader convention.
-/// The checksum is MD5(header[0:22] + LE32(archiveOffset)), first 8 bytes.
-static std::array<u8, kArchiveEntryHeaderSize> makeArchiveEntryHeader(
-    const std::array<u8, 16>& eKey, u32 encodedSize, u32 archiveOffset) {
+// Seed of the +22 hash and xor table of the +26 fold in the local entry header. CascLib documents
+// both (CascReadFile.cpp VerifyHeaderSpan, from Agent.exe); the archive bits in the fold's offset
+// match the clients' 30-bit .idx offsets.
+static constexpr u32 kLocalHeaderSeed = 0x3D6BE971;
+static constexpr std::array<u32, 16> kLocalHeaderXor = {
+    0x049396B8, 0x72A82A9B, 0xEE626CCA, 0x9917754F, 0x15DE40B1, 0xF5A8A9B6, 0x421EAC7E, 0xA9D55C9A,
+    0x317FD40C, 0x04FAF80D, 0x3D6BE971, 0x52933CFD, 0x27F64B7D, 0xC6F5C11B, 0xD5757E3A, 0x6C388745};
+
+std::array<u8, kArchiveEntryHeaderSize> makeLocalEntryHeader(const std::array<u8, 16>& eKey,
+                                                             u32 blobSize, u32 archiveIndex,
+                                                             u32 archiveOffset) {
     std::array<u8, kArchiveEntryHeaderSize> hdr{};
-    // Key bytes stored in reversed order per MakeFileHeader.
     for (int i = 0; i < 16; ++i)
         hdr[i] = eKey[15 - i];
-    writeLE32(hdr.data() + 16, encodedSize);
-    // Bytes 20–21: flags (channel byte + reserved) — zero for data channel.
-    hdr[20] = 0;
-    hdr[21] = 0;
-    // Bytes 22–29: header checksum = first 8 bytes of MD5(header[0:22] + LE32(offset)).
-    storages::common::MD5 hasher;
-    hasher.update(hdr.data(), 22);
-    u8 offsetLE[4];
-    writeLE32(offsetLE, archiveOffset);
-    hasher.update(offsetLE, 4);
-    auto hash = hasher.finalize();
-    std::memcpy(hdr.data() + 22, hash.data(), 8);
+    writeLE32(hdr.data() + 16, blobSize + kArchiveEntryHeaderSize);
+    // +20 flags and +21 stay zero for a data entry.
+
+    u32 pc = kLocalHeaderSeed;
+    u32 pb = 0;
+    storages::common::jenkinsHashlittle2(hdr.data(), 22, pc, pb);
+    writeLE32(hdr.data() + 22, pc);
+
+    u32 const encodedOffset = (archiveOffset & 0x3FFFFFFF) | ((archiveIndex & 3) << 30);
+    u32 const salt = encodedOffset + kArchiveEntryHeaderSize;
+    u8 saltBytes[4];
+    writeLE32(saltBytes, kLocalHeaderXor[salt & 0x0F] ^ salt);
+    u8 folded[4] = {};
+    for (u32 i = 0; i < 26; ++i)
+        folded[(i + encodedOffset) & 3] ^= hdr[i];
+    for (u32 j = 0; j < 4; ++j) {
+        u32 const k = (j + 26 + encodedOffset) & 3;
+        hdr[26 + j] = folded[k] ^ saltBytes[k];
+    }
     return hdr;
 }
 
@@ -837,8 +847,8 @@ bool writeStorage(const std::string& outputDir, std::vector<WriteEntry>& entries
         indexTable.insert(ie);
 
         // Write archive entry header + data.
-        auto hdr = makeArchiveEntryHeader(blob.eKey, static_cast<u32>(blob.encodedData.size()),
-                                          archiveOffset);
+        auto hdr = makeLocalEntryHeader(blob.eKey, static_cast<u32>(blob.encodedData.size()),
+                                        archiveIndex, archiveOffset);
         currentArchive.insert(currentArchive.end(), hdr.begin(), hdr.end());
         currentArchive.insert(currentArchive.end(), blob.encodedData.begin(),
                               blob.encodedData.end());
