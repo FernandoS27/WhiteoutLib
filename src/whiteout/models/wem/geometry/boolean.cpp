@@ -23,6 +23,8 @@
 #include <whiteout/models/wem/geometry/repair.h>
 #include <whiteout/models/wem/geometry/triangulation.h>
 
+#include "disjoint_set.h"
+
 namespace whiteout {
 namespace models {
 namespace wem {
@@ -311,7 +313,7 @@ struct Points {
     std::vector<Vector3d> position;
     std::vector<Grid> grid; ///< Vertex points only.
     std::unordered_map<Key, u32, KeyHash> index;
-    std::vector<u32> parent;
+    DisjointSet sets; ///< Points one weld made the same.
 
     u32 find(const Key& key) const {
         const auto found = index.find(key);
@@ -323,25 +325,17 @@ struct Points {
         if (fresh) {
             position.push_back(at);
             grid.push_back(g);
-            parent.push_back(it->second);
+            sets.add();
         }
         return it->second;
     }
 
     u32 root(u32 p) {
-        while (parent[p] != p) {
-            parent[p] = parent[parent[p]];
-            p = parent[p];
-        }
-        return p;
+        return sets.find(p);
     }
 
     void unite(u32 a, u32 b) {
-        a = root(a);
-        b = root(b);
-        if (a != b) {
-            parent[std::max(a, b)] = std::min(a, b);
-        }
+        sets.unite(a, b);
     }
 };
 
@@ -1355,27 +1349,6 @@ void Run::cut(BooleanResult& result) {
 // Patches and what each operation keeps
 // ============================================================================
 
-struct UnionFind {
-    std::vector<u32> parent;
-    explicit UnionFind(u32 n) : parent(n) {
-        std::iota(parent.begin(), parent.end(), 0u);
-    }
-    u32 find(u32 x) {
-        while (parent[x] != x) {
-            parent[x] = parent[parent[x]];
-            x = parent[x];
-        }
-        return x;
-    }
-    void unite(u32 a, u32 b) {
-        a = find(a);
-        b = find(b);
-        if (a != b) {
-            parent[std::max(a, b)] = std::min(a, b);
-        }
-    }
-};
-
 /// Per input, the faces of another it lies on: bit 1 the same way, bit 2 the
 /// opposite way.
 using OnSignature = std::vector<std::pair<u32, u8>>;
@@ -1449,7 +1422,7 @@ void Run::classify(BooleanResult& result) {
             nodeBase[t + 1] = nodeBase[t] + (work.cut ? work.regionCount : 1);
         }
         const u32 nodes = nodeBase[triangles];
-        UnionFind find(nodes);
+        DisjointSet find(nodes);
         std::vector<OnSignature> on(nodes);
         std::vector<u8> onDone(nodes, 0);
 

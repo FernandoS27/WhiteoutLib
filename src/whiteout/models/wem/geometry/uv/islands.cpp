@@ -7,6 +7,8 @@
 #include <cstring>
 #include <utility>
 
+#include "../disjoint_set.h"
+
 namespace whiteout {
 namespace models {
 namespace wem {
@@ -14,45 +16,6 @@ namespace geom {
 namespace uv {
 
 namespace {
-
-/// The classic disjoint set, by rank with path halving. Small enough to keep
-/// here twice over rather than reach for a shared one: the faces and the
-/// corners are two different populations and neither wants the other's.
-class UnionFind {
-public:
-    explicit UnionFind(u32 count) : parent_(count), rank_(count, 0) {
-        for (u32 i = 0; i < count; ++i) {
-            parent_[i] = i;
-        }
-    }
-
-    u32 find(u32 a) {
-        while (parent_[a] != a) {
-            parent_[a] = parent_[parent_[a]];
-            a = parent_[a];
-        }
-        return a;
-    }
-
-    void join(u32 a, u32 b) {
-        a = find(a);
-        b = find(b);
-        if (a == b) {
-            return;
-        }
-        if (rank_[a] < rank_[b]) {
-            std::swap(a, b);
-        }
-        parent_[b] = a;
-        if (rank_[a] == rank_[b]) {
-            ++rank_[a];
-        }
-    }
-
-private:
-    std::vector<u32> parent_;
-    std::vector<u8> rank_;
-};
 
 /// The two corner pairs an interior edge brings face to face: corner `h` of one
 /// face against the corner of the other at the same vertex, at both ends. The
@@ -169,8 +132,8 @@ UvIslands BuildUvIslands(const Mesh& mesh, u32 set) {
     const std::vector<u8> cuts = CutsOf(mesh, set);
 
     // --- faces into islands --------------------------------------------------
-    UnionFind faceSets(faceCount);
-    UnionFind cornerSets(halfedgeCount);
+    DisjointSet faceSets(faceCount);
+    DisjointSet cornerSets(halfedgeCount);
     for (u32 e = 0; e < cuts.size(); ++e) {
         if (cuts[e] != 0) {
             continue;
@@ -180,13 +143,13 @@ UvIslands BuildUvIslands(const Mesh& mesh, u32 set) {
         if (!acrossPairs(topology, edge, pairs)) {
             continue;
         }
-        faceSets.join(topology.face(Topology::halfedge(edge, 0)).value(),
-                      topology.face(Topology::halfedge(edge, 1)).value());
+        faceSets.unite(topology.face(Topology::halfedge(edge, 0)).value(),
+                       topology.face(Topology::halfedge(edge, 1)).value());
         // The two corners at each end are the same UV vertex. A cut at one end
         // of an edge separates that end's corners and leaves the other end's
         // joined, which is what makes a dart two wedges and not four.
-        cornerSets.join(pairs[0].a.value(), pairs[0].b.value());
-        cornerSets.join(pairs[1].a.value(), pairs[1].b.value());
+        cornerSets.unite(pairs[0].a.value(), pairs[0].b.value());
+        cornerSets.unite(pairs[1].a.value(), pairs[1].b.value());
     }
 
     out.islandOfFace.assign(faceCount, kInvalidId);

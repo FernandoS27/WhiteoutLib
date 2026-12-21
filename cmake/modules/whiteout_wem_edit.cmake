@@ -28,10 +28,29 @@ set(_whiteout_wem_edit_sources
     src/whiteout/models/wem/geometry/hull.cpp
     src/whiteout/models/wem/geometry/interpolate.cpp
     src/whiteout/models/wem/geometry/lattice.cpp
-    src/whiteout/models/wem/geometry/modelling.cpp
     src/whiteout/models/wem/geometry/ops.cpp
     src/whiteout/models/wem/geometry/primitives.cpp
     src/whiteout/models/wem/geometry/refine.cpp
+
+    src/whiteout/models/wem/geometry/modelling/border_fill.cpp
+    src/whiteout/models/wem/geometry/modelling/chamfer.cpp
+    src/whiteout/models/wem/geometry/modelling/collapse_remove.cpp
+    src/whiteout/models/wem/geometry/modelling/connect.cpp
+    src/whiteout/models/wem/geometry/modelling/cut_slice.cpp
+    src/whiteout/models/wem/geometry/modelling/delete_flip.cpp
+    src/whiteout/models/wem/geometry/modelling/extrude.cpp
+    src/whiteout/models/wem/geometry/modelling/inset.cpp
+    src/whiteout/models/wem/geometry/modelling/join_dissolve.cpp
+    src/whiteout/models/wem/geometry/modelling/parts.cpp
+    src/whiteout/models/wem/geometry/modelling/plan.cpp
+    src/whiteout/models/wem/geometry/modelling/planar.cpp
+    src/whiteout/models/wem/geometry/modelling/regions.cpp
+    src/whiteout/models/wem/geometry/modelling/retriangulate.cpp
+    src/whiteout/models/wem/geometry/modelling/selection.cpp
+    src/whiteout/models/wem/geometry/modelling/symmetry.cpp
+    src/whiteout/models/wem/geometry/modelling/tool_scope.cpp
+    src/whiteout/models/wem/geometry/modelling/wall_uv.cpp
+    src/whiteout/models/wem/geometry/modelling/weld_tools.cpp
 
     src/whiteout/models/wem/geometry/retopo/cross_field.cpp
     src/whiteout/models/wem/geometry/retopo/extract.cpp

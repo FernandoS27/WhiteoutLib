@@ -79,7 +79,7 @@ using detail::snapshotCornersBuilt;
 using modellingdetail::angleBetween;
 using modellingdetail::positionsOf;
 using modellingdetail::sortedUnique;
-using modellingdetail::toArray;
+using modellingdetail::toDouble;
 
 // ============================================================================
 // Seams and sharp edges
@@ -164,7 +164,7 @@ bool NormalsBreakAcross(const Mesh& mesh, HalfedgeId h, f32 angle) {
         if (a.index() >= normals.size() || b.index() >= normals.size()) {
             continue;
         }
-        if (angleBetween(toArray(normals[a.index()]), toArray(normals[b.index()])) > angle) {
+        if (angleBetween(toDouble(normals[a.index()]), toDouble(normals[b.index()])) > angle) {
             return true;
         }
     }

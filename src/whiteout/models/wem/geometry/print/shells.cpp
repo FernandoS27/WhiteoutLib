@@ -12,6 +12,8 @@
 
 #include "whiteout/models/wem/geometry/boolean.h"
 
+#include "../disjoint_set.h"
+
 namespace whiteout {
 namespace models {
 namespace wem {
@@ -40,27 +42,6 @@ Vector3f Unit(const Vector3f& v) {
 u64 EdgeKey(u32 a, u32 b) {
     return a < b ? (static_cast<u64>(a) << 32) | b : (static_cast<u64>(b) << 32) | a;
 }
-
-struct UnionFind {
-    std::vector<u32> parent;
-    explicit UnionFind(std::size_t n) : parent(n) {
-        std::iota(parent.begin(), parent.end(), 0u);
-    }
-    u32 find(u32 x) {
-        while (parent[x] != x) {
-            parent[x] = parent[parent[x]];
-            x = parent[x];
-        }
-        return x;
-    }
-    void join(u32 a, u32 b) {
-        a = find(a);
-        b = find(b);
-        if (a != b) {
-            parent[std::max(a, b)] = std::min(a, b);
-        }
-    }
-};
 
 /// One side of a triangle: triangle `t`'s edge from corner `k` to corner `k + 1`.
 struct Use {
@@ -608,7 +589,7 @@ FanResult SplitFans(Surface& surface) {
         }
     }
     // Corners at one point are one fan when a paired edge joins them.
-    UnionFind corners(static_cast<std::size_t>(count) * 3);
+    DisjointSet corners(static_cast<std::size_t>(count) * 3);
     for (u32 t = 0; t < count; ++t) {
         for (u32 k = 0; k < 3; ++k) {
             const u32 other = partner[t * 3 + k];
@@ -622,9 +603,9 @@ FanResult SplitFans(Surface& surface) {
             for (u32 j = 0; j < 3; ++j) {
                 const u32 p = surface.triangles[ot][j];
                 if (p == a) {
-                    corners.join(t * 3 + k, ot * 3 + j);
+                    corners.unite(t * 3 + k, ot * 3 + j);
                 } else if (p == b) {
-                    corners.join(t * 3 + (k + 1) % 3, ot * 3 + j);
+                    corners.unite(t * 3 + (k + 1) % 3, ot * 3 + j);
                 }
             }
         }
@@ -662,10 +643,10 @@ Islands FindIslands(const Surface& surface) {
     Islands islands;
     const u32 count = surface.triangleCount();
     const auto uses = EdgeUses(surface);
-    UnionFind join(count);
+    DisjointSet join(count);
     for (const auto& [key, list] : uses) {
         if (list.size() == 2) {
-            join.join(list[0].t, list[1].t);
+            join.unite(list[0].t, list[1].t);
         }
     }
     std::vector<u32> number(count, kNoPart);

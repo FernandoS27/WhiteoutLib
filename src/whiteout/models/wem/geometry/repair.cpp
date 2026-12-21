@@ -9,6 +9,8 @@
 #include <unordered_map>
 #include <unordered_set>
 
+#include "disjoint_set.h"
+
 namespace whiteout {
 namespace models {
 namespace wem {
@@ -115,40 +117,6 @@ bool isZeroArea(std::span<const u32> corners, std::span<const Vector3f> position
                       static_cast<f64>(std::numeric_limits<f32>::epsilon());
     return twiceArea <= noise;
 }
-
-/// Union-find over global corner indices, for the bowtie pass.
-class DisjointSet {
-public:
-    explicit DisjointSet(std::size_t count) : parent_(count) {
-        for (std::size_t i = 0; i < count; ++i) {
-            parent_[i] = static_cast<u32>(i);
-        }
-    }
-    u32 find(u32 x) {
-        while (parent_[x] != x) {
-            parent_[x] = parent_[parent_[x]];
-            x = parent_[x];
-        }
-        return x;
-    }
-    void unite(u32 a, u32 b) {
-        a = find(a);
-        b = find(b);
-        if (a != b) {
-            // Always attach the higher root to the lower one, so the surviving
-            // root of a group is its smallest member and the choice of "which
-            // fan keeps the original vertex" is deterministic.
-            if (a < b) {
-                parent_[b] = a;
-            } else {
-                parent_[a] = b;
-            }
-        }
-    }
-
-private:
-    std::vector<u32> parent_;
-};
 
 } // namespace
 
@@ -268,6 +236,7 @@ RepairResult Repair(const FaceSet& faces, std::span<const u32> sections,
             }
         }
 
+        // `unite` keeps the smaller root: a fan's smallest corner keeps the original vertex.
         DisjointSet fans(cornerTotal);
 
         // Keyed by the *directed* pair (thisEndpoint, otherEndpoint), so the two

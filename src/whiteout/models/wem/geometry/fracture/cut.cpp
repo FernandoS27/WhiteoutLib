@@ -15,6 +15,7 @@
 #include <whiteout/models/wem/geometry/repair.h>
 #include <whiteout/models/wem/geometry/triangulation.h>
 
+#include "../disjoint_set.h"
 #include "parallel.h"
 
 namespace whiteout {
@@ -1056,28 +1057,6 @@ struct PieceWork {
     u64 rank = 0;
 };
 
-struct UnionFind {
-    std::vector<u32> parent;
-    u32 add() {
-        parent.push_back(static_cast<u32>(parent.size()));
-        return static_cast<u32>(parent.size() - 1);
-    }
-    u32 find(u32 x) {
-        while (parent[x] != x) {
-            parent[x] = parent[parent[x]];
-            x = parent[x];
-        }
-        return x;
-    }
-    void join(u32 a, u32 b) {
-        a = find(a);
-        b = find(b);
-        if (a != b) {
-            parent[std::max(a, b)] = std::min(a, b);
-        }
-    }
-};
-
 /// An outside face of a part, for `Parts::Touch`: its box, and the source
 /// points whose bones it rides.
 struct Shard {
@@ -1161,7 +1140,7 @@ void CellPieces(u32 c, const Cell& work, const std::vector<InsideSet>& sets,
     if (faces.empty()) {
         return;
     }
-    UnionFind nodes;
+    DisjointSet nodes;
     std::unordered_map<Key, u32, KeyHash> byKey;
     std::unordered_map<PositionKey, u32, PositionHash> byPosition;
     const auto node = [&](const Key& key, const Vector3d& position) {
@@ -1175,7 +1154,7 @@ void CellPieces(u32 c, const Cell& work, const std::vector<InsideSet>& sets,
         }
         const auto [at, fresh] = byPosition.emplace(PositionBits(position), id);
         if (!fresh) {
-            nodes.join(at->second, id);
+            nodes.unite(at->second, id);
         }
         return id;
     };
@@ -1189,7 +1168,7 @@ void CellPieces(u32 c, const Cell& work, const std::vector<InsideSet>& sets,
                 if (first == kNone) {
                     first = id;
                 } else {
-                    nodes.join(first, id);
+                    nodes.unite(first, id);
                 }
             }
         } else {
@@ -1200,7 +1179,7 @@ void CellPieces(u32 c, const Cell& work, const std::vector<InsideSet>& sets,
                 if (first == kNone) {
                     first = id;
                 } else {
-                    nodes.join(first, id);
+                    nodes.unite(first, id);
                 }
             }
         }
@@ -1267,10 +1246,7 @@ void CellPieces(u32 c, const Cell& work, const std::vector<InsideSet>& sets,
     // two pillars, stay two pieces.
     const Vector3d size = cellHigh - cellLow;
     const f64 reach = 0.01 * Length(size);
-    UnionFind joined;
-    for (std::size_t i = 0; i < parts.size(); ++i) {
-        joined.add();
-    }
+    DisjointSet joined(parts.size());
     // `Parts::Touch`: each part's outside faces, made when first asked for.
     std::vector<std::vector<Shard>> shards(parts.size());
     std::vector<u8> listed(parts.size(), 0);
@@ -1323,7 +1299,7 @@ void CellPieces(u32 c, const Cell& work, const std::vector<InsideSet>& sets,
                     continue;
                 }
             }
-            joined.join(static_cast<u32>(i), static_cast<u32>(j));
+            joined.unite(static_cast<u32>(i), static_cast<u32>(j));
         }
     }
     std::map<u32, PieceWork> pieces;
@@ -1905,7 +1881,7 @@ Mesh Assemble(const Target& t, std::vector<OutVertex>& vertices, std::vector<Out
 void UniteClosePoints(std::vector<Cell>& cells, std::vector<InsideSet>& sets) {
     std::unordered_map<Key, u32, KeyHash> ids;
     std::vector<Vector3d> at;
-    UnionFind classes;
+    DisjointSet classes;
     const auto id = [&](const InsidePoint& p) {
         const auto [found, fresh] = ids.emplace(p.key, static_cast<u32>(at.size()));
         if (fresh) {
@@ -1918,7 +1894,7 @@ void UniteClosePoints(std::vector<Cell>& cells, std::vector<InsideSet>& sets) {
         for (const std::array<u32, 2>& pair : set.merged) {
             const u32 a = id(set.points[pair[0]]);
             const u32 b = id(set.points[pair[1]]);
-            classes.join(a, b);
+            classes.unite(a, b);
         }
     }
     if (ids.empty()) {
@@ -2004,16 +1980,13 @@ u32 JoinUnreached(std::vector<PieceWork>& pieces, const std::vector<InsideSet>& 
             }
         }
     }
-    UnionFind one;
-    for (std::size_t p = 0; p < pieces.size(); ++p) {
-        one.add();
-    }
+    DisjointSet one(pieces.size());
     for (std::size_t s = 0; s < sets.size(); ++s) {
         for (std::size_t t = 0; t < sets[s].open.size(); ++t) {
             const u32 a = side[s][2 * t];
             const u32 b = side[s][2 * t + 1];
             if (sets[s].open[t] != 0 && a != kNone && b != kNone) {
-                one.join(a, b);
+                one.unite(a, b);
             }
         }
     }
@@ -2866,16 +2839,13 @@ u32 ThickenOpen(Mesh& mesh, f64 thickness) {
         }
     }
     // Parts, and the point edges used once.
-    UnionFind parts;
-    for (u32 p = 0; p < pointCount; ++p) {
-        parts.add();
-    }
+    DisjointSet parts(pointCount);
     std::map<std::pair<u32, u32>, u32> uses;
     for (u32 f = 0; f < faceCount; ++f) {
         for (u32 c = offset[f]; c < offset[f + 1]; ++c) {
             const u32 a = point[faces.cornerVertex[c]];
             const u32 b = point[faces.cornerVertex[next(f, c)]];
-            parts.join(a, b);
+            parts.unite(a, b);
             ++uses[{std::min(a, b), std::max(a, b)}];
         }
     }
