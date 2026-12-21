@@ -25,6 +25,7 @@
 #include "../modelling_common.h"
 #include "../rebuild.h"
 #include "../weld.h"
+#include "face_rebuild.h"
 #include "kit.h"
 #include "tool_scope.h"
 
@@ -49,6 +50,7 @@ using modellingdetail::pairKey;
 using modellingdetail::pointClosed;
 using modellingdetail::pointOf;
 using modellingdetail::positionsOf;
+using modellingdetail::rebuiltAsBuilt;
 using modellingdetail::settleChains;
 using modellingdetail::sortedUnique;
 using modellingdetail::tableFor;
@@ -363,7 +365,7 @@ Renamed renameRebuild(Mesh& mesh, std::vector<u32> into, const std::vector<Vecto
     settled.candidate = std::move(candidate);
     const detail::RebuildResult result =
         commit(mesh, settled, static_cast<u32>(set.faceCount()), nullptr);
-    if (!result.ok || result.repair.changed) {
+    if (!rebuiltAsBuilt(result)) {
         out.refusal = ModelRefusal::TargetCollapseIllegal;
         return out;
     }
@@ -752,7 +754,13 @@ ModelPlan weldClusters(Mesh& mesh, const std::vector<std::vector<u32>>& clusters
         plan.refusal = ModelRefusal::AllFaces; // as Delete: a mesh keeps a polygon (Q10)
         return plan;
     }
-    commit(mesh, settled, static_cast<u32>(set.faceCount()), nullptr);
+    const detail::RebuildResult result =
+        commit(mesh, settled, static_cast<u32>(set.faceCount()), nullptr);
+    if (!rebuiltAsBuilt(result)) {
+        // As Target Weld and Collapse: a weld the repair had to mend is refused.
+        plan.refusal = ModelRefusal::WouldFold;
+        return plan;
+    }
     plan.changed = vertexCount - std::as_const(mesh).vertexCount();
     // The survivors, renumbered as the rebuild numbered them.
     std::vector<u32> newId(vertexCount, kInvalidId);

@@ -20,6 +20,7 @@
 
 #include "../modelling_common.h"
 #include "../rebuild.h"
+#include "face_rebuild.h"
 #include "kit.h"
 #include "regions.h"
 #include "tool_scope.h"
@@ -32,13 +33,10 @@ namespace geom {
 
 namespace {
 
-using detail::RebuildMapping;
-using modellingdetail::appendWall;
 using modellingdetail::copiesOf;
 using modellingdetail::cornerAngle;
-using modellingdetail::cornerBases;
-using modellingdetail::cornerOrdinals;
 using modellingdetail::faceArea;
+using modellingdetail::FaceRebuild;
 using modellingdetail::freshGroups;
 using modellingdetail::Grown;
 using modellingdetail::growRings;
@@ -96,10 +94,7 @@ ModelPlan PlanExtrudeFaces(Mesh& handed, const PointTable& points, const Element
     const Twins twins(mesh, points);
     const std::vector<std::vector<u32>> regions =
         regionsOf(mesh, twins, chosen, type == ExtrudeType::ByPolygon);
-    const std::vector<u32> snapshot = detail::snapshotCornersBuilt(mesh);
-    const std::unordered_map<u32, u32> ordinalOf = cornerOrdinals(snapshot);
-    detail::RebuildMapping mapping = detail::identityMapping(mesh);
-    const std::vector<u32> base = cornerBases(mapping.faces);
+    FaceRebuild build(mesh);
     std::vector<u32> regionOf(topology.faceCount(), kInvalidId);
     for (u32 r = 0; r < regions.size(); ++r) {
         for (const u32 f : regions[r]) {
@@ -107,8 +102,8 @@ ModelPlan PlanExtrudeFaces(Mesh& handed, const PointTable& points, const Element
         }
     }
     const std::vector<u8> nothingPinned;
-    const std::vector<Grown> rings = growRings(mesh, twins, regions, regionOf, ordinalOf, base,
-                                               mapping, plan, nothingPinned, segments);
+    const std::vector<Grown> rings =
+        growRings(mesh, twins, regions, regionOf, build, plan, nothingPinned, segments);
     std::shared_ptr<WallLayout> walls;
     if (params.wallUv != WallUv::Preserve) {
         walls = planWalls(mesh, points, twins, regions, rings, segments, params.wallUv,
@@ -251,10 +246,8 @@ ModelPlan PlanExtrudeFaces(Mesh& handed, const PointTable& points, const Element
             }
         }
     }
-    mapping.faces.vertexCount = static_cast<u32>(mapping.vertexSource.size());
-    mapping.mayHaveZeroArea = true; // the walls have none until the amount lifts them
-    const detail::RebuildResult result = detail::rebuild(mesh, std::move(mapping), snapshot);
-    if (!result.ok || result.repair.changed) {
+    build.allowZeroArea(); // the walls have none until the amount lifts them
+    if (!build.commit(mesh)) {
         return tool.refuse(ModelRefusal::WouldFold);
     }
     // A copy carries its source's `mergeGroup` across the rebuild, and the
@@ -382,29 +375,23 @@ ModelPlan PlanHingeFaces(Mesh& handed, const PointTable& points, const ElementSe
 
     // Extrude's regions, copies and walls (Group: the selection as one), with
     // the hinge's two vertices pinned -- the wall on the hinge edge is then
-    // nothing and its neighbours are triangles (`appendWall`).
+    // nothing and its neighbours are triangles (`addWall`).
     const std::vector<std::vector<u32>> regions = regionsOf(mesh, twins, chosen, false);
-    const std::vector<u32> snapshot = detail::snapshotCornersBuilt(mesh);
-    const std::unordered_map<u32, u32> ordinalOf = cornerOrdinals(snapshot);
-    detail::RebuildMapping mapping = detail::identityMapping(mesh);
-    const std::vector<u32> base = cornerBases(mapping.faces);
+    FaceRebuild build(mesh);
     std::vector<u32> regionOf(topology.faceCount(), kInvalidId);
     for (u32 r = 0; r < regions.size(); ++r) {
         for (const u32 f : regions[r]) {
             regionOf[f] = r;
         }
     }
-    const std::vector<Grown> rings =
-        growRings(mesh, twins, regions, regionOf, ordinalOf, base, mapping, plan, pinned);
+    const std::vector<Grown> rings = growRings(mesh, twins, regions, regionOf, build, plan, pinned);
     std::vector<u32> movers;
     for (const Grown& grown : rings) {
         movers.insert(movers.end(), grown.inside.begin(), grown.inside.end());
         movers.insert(movers.end(), grown.copies.begin(), grown.copies.end());
     }
-    mapping.faces.vertexCount = static_cast<u32>(mapping.vertexSource.size());
-    mapping.mayHaveZeroArea = true; // the walls have none until the angle opens them
-    const detail::RebuildResult result = detail::rebuild(tool.arm(), std::move(mapping), snapshot);
-    if (!result.ok || result.repair.changed) {
+    build.allowZeroArea(); // the walls have none until the angle opens them
+    if (!build.commit(tool.arm())) {
         return tool.refuse(ModelRefusal::WouldFold);
     }
     freshGroups(tool.arm(), copiesOf(rings));
@@ -480,9 +467,7 @@ static ModelPlan planBorderStrip(ToolScope& tool, const PointTable& points, cons
     // wider, a tube's rim runs on along the tube (the face behind that rim is
     // behind it in exactly that sense), and a hole's border closes inward.
     const std::span<const Vector3f> placed = positionsOf(mesh);
-    const std::vector<u32> snapshot = detail::snapshotCornersBuilt(mesh);
-    const std::unordered_map<u32, u32> ordinalOf = cornerOrdinals(snapshot);
-    detail::RebuildMapping mapping = detail::identityMapping(mesh);
+    FaceRebuild build(mesh);
     std::unordered_map<u32, u32> copyOf;
     std::unordered_map<u32, Vector3f> aimOf;
     for (const HalfedgeId h : border) {
@@ -520,8 +505,7 @@ static ModelPlan planBorderStrip(ToolScope& tool, const PointTable& points, cons
                 continue; // the hinge: its own copy, and it goes nowhere
             }
             if (copyOf.find(v) == copyOf.end()) {
-                copyOf[v] = static_cast<u32>(mapping.vertexSource.size());
-                mapping.vertexSource.push_back(v);
+                copyOf[v] = build.addVertex(v);
                 aimOf[v] = Vector3f{0.0f, 0.0f, 0.0f};
             }
             aimOf[v] = aimOf[v] + outward;
@@ -539,7 +523,7 @@ static ModelPlan planBorderStrip(ToolScope& tool, const PointTable& points, cons
         const u32 loop[4] = {from, to, copyOrSelf(to), copyOrSelf(from)};
         const HalfedgeId sources[4] = {topology.next(inside), inside, inside,
                                        topology.next(inside)};
-        const u32 quad = appendWall(mapping, ordinalOf, loop, sources, f);
+        const u32 quad = build.addWall(loop, sources, f);
         if (quad != kInvalidId) {
             plan.changedFaces.push_back(quad);
         }
@@ -571,9 +555,8 @@ static ModelPlan planBorderStrip(ToolScope& tool, const PointTable& points, cons
         const auto walk = [&](HalfedgeId h) {
             const u32 start = topology.from(h).value();
             const auto pair = [&](u32 v) {
-                const u32 base = static_cast<u32>(mapping.vertexSource.size());
-                mapping.vertexSource.push_back(v);
-                mapping.vertexSource.push_back(v);
+                const u32 base = build.addVertex(v);
+                build.addVertex(v);
                 grew.push_back(base + 1);
                 lift.emplace(base + 1, Vector3f{0, 0, 0});
                 return base;
@@ -592,8 +575,7 @@ static ModelPlan planBorderStrip(ToolScope& tool, const PointTable& points, cons
                 const HalfedgeId cb = forward ? topology.next(src) : src;
                 const u32 loop[4] = {a, b, b + 1, a + 1};
                 const HalfedgeId sources[4] = {ca, cb, cb, ca};
-                plan.changedFaces.push_back(
-                    appendWall(mapping, ordinalOf, loop, sources, face.value()));
+                plan.changedFaces.push_back(build.addWall(loop, sources, face.value()));
                 const Vector3f normal = unitOr(faceArea(mesh, face), Vector3f{0, 0, 1});
                 Vector3f aim = normal;
                 if (const FaceId other = topology.face(reverse); forward && other.valid()) {
@@ -623,10 +605,8 @@ static ModelPlan planBorderStrip(ToolScope& tool, const PointTable& points, cons
             }
         }
     }
-    mapping.faces.vertexCount = static_cast<u32>(mapping.vertexSource.size());
-    mapping.mayHaveZeroArea = true; // the strip has none until the amount grows it
-    const detail::RebuildResult result = detail::rebuild(mesh, std::move(mapping), snapshot);
-    if (!result.ok || result.repair.changed) {
+    build.allowZeroArea(); // the strip has none until the amount grows it
+    if (!build.commit(mesh)) {
         return tool.refuse(ModelRefusal::WouldFold);
     }
     for (const auto& [vertex, copy] : copyOf) {

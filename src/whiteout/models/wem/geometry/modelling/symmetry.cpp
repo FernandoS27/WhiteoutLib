@@ -21,6 +21,7 @@
 
 #include "../modelling_common.h"
 #include "../rebuild.h"
+#include "face_rebuild.h"
 #include "kit.h"
 #include "regions.h"
 #include "tool_scope.h"
@@ -32,9 +33,7 @@ namespace geom {
 
 namespace {
 
-using detail::RebuildMapping;
-using modellingdetail::cornerBases;
-using modellingdetail::cornerOrdinals;
+using modellingdetail::FaceRebuild;
 using modellingdetail::freshGroups;
 using modellingdetail::kNegligible;
 using modellingdetail::positionsOf;
@@ -195,9 +194,7 @@ ModelPlan PlanSymmetrize(Mesh& handed, const PointTable& points, const Symmetriz
         }
         return false;
     };
-    const std::vector<u32> snapshot = detail::snapshotCornersBuilt(mesh);
-    const std::unordered_map<u32, u32> ordinalOf = cornerOrdinals(snapshot);
-    detail::RebuildMapping mapping = detail::identityMapping(mesh);
+    FaceRebuild build(mesh);
     std::vector<u32> mirrorOf(topology.vertexCount(), kInvalidId);
     std::vector<u32> made;
     for (u32 v = 0; v < topology.vertexCount(); ++v) {
@@ -208,39 +205,26 @@ ModelPlan PlanSymmetrize(Mesh& handed, const PointTable& points, const Symmetriz
             mirrorOf[v] = v; // on the plane: the halves share it
             continue;
         }
-        mirrorOf[v] = static_cast<u32>(mapping.vertexSource.size());
-        mapping.vertexSource.push_back(v);
+        mirrorOf[v] = build.addVertex(v);
         made.push_back(mirrorOf[v]);
     }
     const u32 faces = topology.faceCount();
+    std::vector<FaceRebuild::Corner> corners;
     for (u32 f = 0; f < faces; ++f) {
         if (topology.isDeleted(FaceId(f))) {
             continue;
         }
-        std::vector<u32> loop;
-        std::vector<HalfedgeId> corners;
+        corners.clear();
         for (const HalfedgeId h : topology.fh(FaceId(f))) {
-            loop.push_back(mirrorOf[topology.from(h).value()]);
-            corners.push_back(h);
+            corners.push_back({mirrorOf[topology.from(h).value()], build.ordinal(h)});
         }
         // Reversed: a reflection turns the winding round, and the corners come
         // with their own vertices.
-        std::reverse(loop.begin(), loop.end());
         std::reverse(corners.begin(), corners.end());
-        mapping.faces.faceValence.push_back(static_cast<u32>(loop.size()));
-        for (std::size_t i = 0; i < loop.size(); ++i) {
-            mapping.faces.cornerVertex.push_back(loop[i]);
-            const auto ordinal = ordinalOf.find(static_cast<u32>(corners[i].index()));
-            mapping.cornerSource.push_back(ordinal == ordinalOf.end() ? kInvalidId
-                                                                      : ordinal->second);
-        }
-        mapping.faceSource.push_back(f);
-        plan.changedFaces.push_back(static_cast<u32>(mapping.faces.faceValence.size() - 1));
+        plan.changedFaces.push_back(build.addFace(corners, f));
         ++plan.changed;
     }
-    mapping.faces.vertexCount = static_cast<u32>(mapping.vertexSource.size());
-    const detail::RebuildResult result = detail::rebuild(mesh, std::move(mapping), snapshot);
-    if (!result.ok || result.repair.changed) {
+    if (!build.commit(mesh)) {
         return tool.refuse(ModelRefusal::WouldFold);
     }
     // The copy's own places, and the attributes a reflection turns round.
@@ -332,18 +316,12 @@ ModelPlan PlanMirror(Mesh& handed, const MirrorParams& params, std::span<const u
     };
     // Every face reversed, its corners with it, and nothing renumbered: the
     // same vertices and faces, wound the other way.
-    const std::vector<u32> snapshot = detail::snapshotCornersBuilt(mesh);
-    detail::RebuildMapping mapping = detail::identityMapping(mesh);
-    const std::vector<u32> bases = cornerBases(mapping.faces);
-    for (std::size_t f = 0; f < mapping.faces.faceCount(); ++f) {
-        std::reverse(mapping.faces.cornerVertex.begin() + bases[f],
-                     mapping.faces.cornerVertex.begin() + bases[f + 1]);
-        std::reverse(mapping.cornerSource.begin() + bases[f],
-                     mapping.cornerSource.begin() + bases[f + 1]);
-        plan.changedFaces.push_back(static_cast<u32>(f));
+    FaceRebuild build(mesh);
+    for (u32 f = 0; f < build.faceCount(); ++f) {
+        build.reverseFace(f);
+        plan.changedFaces.push_back(f);
     }
-    const detail::RebuildResult result = detail::rebuild(mesh, std::move(mapping), snapshot);
-    if (!result.ok || result.repair.changed) {
+    if (!build.commit(mesh)) {
         return tool.refuse(ModelRefusal::WouldFold);
     }
     for (Vector3f& place : mesh.attributes.get<Vector3f>(names::kPosition, Domain::Vertex))

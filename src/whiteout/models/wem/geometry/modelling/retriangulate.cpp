@@ -19,6 +19,7 @@
 
 #include "../modelling_common.h"
 #include "../rebuild.h"
+#include "face_rebuild.h"
 #include "kit.h"
 #include "regions.h"
 #include "tool_scope.h"
@@ -30,9 +31,9 @@ namespace geom {
 
 namespace {
 
-using detail::RebuildMapping;
 using modellingdetail::dotOf;
 using modellingdetail::drawnOf;
+using modellingdetail::FaceRebuild;
 using modellingdetail::joined;
 using modellingdetail::loopOf;
 using modellingdetail::positionsOf;
@@ -348,34 +349,16 @@ ModelPlan PlanTurnEdge(Mesh& handed, EdgeId edge) {
     // Rebuilt with each corner taking a corner of its own vertex, so every
     // value stays where it was (TRN-1); the new edge is a new edge, its flags
     // the crease rule's.
-    const std::vector<u32> snapshot = detail::snapshotCornersBuilt(work);
-    std::unordered_map<u32, u32> ordinalOf;
-    for (u32 i = 0; i < snapshot.size(); ++i) {
-        ordinalOf[snapshot[i]] = i;
-    }
-    const auto ordinal = [&](HalfedgeId h) {
-        const auto at = ordinalOf.find(static_cast<u32>(h.index()));
-        return at == ordinalOf.end() ? kInvalidId : at->second;
-    };
-    const u32 atA = ordinal(left);
-    const u32 atB = ordinal(right);
-    const u32 atC = ordinal(topology.prev(left));
-    const u32 atD = ordinal(topology.prev(right));
-    detail::RebuildMapping mapping = detail::identityMapping(work);
-    std::vector<u32> base(mapping.faces.faceCount() + 1, 0);
-    for (u32 f = 0; f < mapping.faces.faceCount(); ++f) {
-        base[f + 1] = base[f] + mapping.faces.faceValence[f];
-    }
-    const auto put = [&](u32 f, std::array<u32, 3> corners, std::array<u32, 3> sources) {
-        for (u32 k = 0; k < 3; ++k) {
-            mapping.faces.cornerVertex[base[f] + k] = corners[k];
-            mapping.cornerSource[base[f] + k] = sources[k];
-        }
-    };
-    put(leftFace.value(), {a, d, c}, {atA, atD, atC});
-    put(rightFace.value(), {b, c, d}, {atB, atC, atD});
-    const detail::RebuildResult result = detail::rebuild(work, std::move(mapping), snapshot);
-    if (!result.ok || result.repair.changed) {
+    FaceRebuild build(work);
+    const u32 atA = build.ordinal(left);
+    const u32 atB = build.ordinal(right);
+    const u32 atC = build.ordinal(topology.prev(left));
+    const u32 atD = build.ordinal(topology.prev(right));
+    const FaceRebuild::Corner leftCorners[3] = {{a, atA}, {d, atD}, {c, atC}};
+    const FaceRebuild::Corner rightCorners[3] = {{b, atB}, {c, atC}, {d, atD}};
+    build.setFace(leftFace.value(), leftCorners);
+    build.setFace(rightFace.value(), rightCorners);
+    if (!build.commit(work)) {
         return tool.refuse(ModelRefusal::WouldFold);
     }
     plan.changed = 1;

@@ -3,6 +3,7 @@
 
 #include <whiteout/models/wem/geometry/modelling/delete_flip.h>
 
+#include <algorithm>
 #include <span>
 #include <unordered_map>
 #include <utility>
@@ -21,6 +22,7 @@
 #include "../modelling_common.h"
 #include "../rebuild.h"
 #include "../weld.h"
+#include "face_rebuild.h"
 #include "kit.h"
 #include "tool_scope.h"
 
@@ -31,9 +33,9 @@ namespace geom {
 
 namespace {
 
-using detail::RebuildMapping;
 using namespace welddetail;
 using modellingdetail::drawnOf;
+using modellingdetail::FaceRebuild;
 using modellingdetail::liveEdges;
 using modellingdetail::maskOf;
 using modellingdetail::pairKey;
@@ -97,57 +99,33 @@ ModelPlan PlanDelete(Mesh& handed, const ElementSet& asked) {
     // The face set without them, through the rebuild: the repair splits every
     // vertex the deletion pinched, one per fan, and the twins keep the
     // original's `mergeGroup` (§3.7).
-    const std::vector<u32> snapshot = detail::snapshotCornersBuilt(mesh);
+    FaceRebuild build(mesh, FaceRebuild::Start::Empty);
     std::vector<u8> kept(topology.vertexCount(), 0);
     std::vector<u8> rim(topology.vertexCount(), 0); // the corners of the faces that go
-    std::vector<std::vector<u32>> loops;
-    std::vector<std::vector<u32>> corners;
-    std::vector<u32> sourceFace;
-    u32 corner = 0;
     for (u32 f = 0; f < topology.faceCount(); ++f) {
         const FaceId face(f);
         if (topology.isDeleted(face)) {
             continue;
         }
-        std::vector<u32> loop;
-        std::vector<u32> mine;
         for (const HalfedgeId h : topology.fh(face)) {
-            loop.push_back(topology.from(h).value());
-            mine.push_back(corner++);
+            (gone[f] != 0 ? rim : kept)[topology.from(h).value()] = 1;
         }
-        if (gone[f] != 0) {
-            for (const u32 v : loop) {
-                rim[v] = 1;
-            }
+    }
+    const std::vector<u32> newId = build.addVertices(kept);
+    std::vector<FaceRebuild::Corner> corners;
+    for (u32 f = 0; f < topology.faceCount(); ++f) {
+        const FaceId face(f);
+        if (topology.isDeleted(face) || gone[f] != 0) {
             continue;
         }
-        for (const u32 v : loop) {
-            kept[v] = 1;
+        corners.clear();
+        for (const HalfedgeId h : topology.fh(face)) {
+            corners.push_back({newId[topology.from(h).value()], build.ordinal(h)});
         }
-        loops.push_back(std::move(loop));
-        corners.push_back(std::move(mine));
-        sourceFace.push_back(f);
+        build.addFace(corners, f);
     }
-    detail::RebuildMapping mapping;
-    std::vector<u32> newId(kept.size(), kInvalidId);
-    for (u32 v = 0; v < kept.size(); ++v) {
-        if (kept[v] != 0) {
-            newId[v] = static_cast<u32>(mapping.vertexSource.size());
-            mapping.vertexSource.push_back(v);
-        }
-    }
-    mapping.faces.vertexCount = static_cast<u32>(mapping.vertexSource.size());
-    for (std::size_t i = 0; i < loops.size(); ++i) {
-        mapping.faces.faceValence.push_back(static_cast<u32>(loops[i].size()));
-        for (const u32 v : loops[i]) {
-            mapping.faces.cornerVertex.push_back(newId[v]);
-        }
-        mapping.cornerSource.insert(mapping.cornerSource.end(), corners[i].begin(),
-                                    corners[i].end());
-    }
-    mapping.faceSource = std::move(sourceFace);
-    const detail::RebuildResult result = detail::rebuild(tool.arm(), std::move(mapping), snapshot);
-    if (!result.ok) {
+    build.acceptRepair(); // the repair's splits of a pinched vertex are wanted (X10)
+    if (!build.commit(tool.arm())) {
         return tool.refuse(ModelRefusal::WouldFold);
     }
     // The faces left round the hole are shaded afresh (X10), the repair's
@@ -157,7 +135,7 @@ ModelPlan PlanDelete(Mesh& handed, const ElementSet& asked) {
             plan.reshade.push_back(newId[v]);
         }
     }
-    for (const VertexSplit& split : result.repair.log.splits) {
+    for (const VertexSplit& split : build.result().repair.log.splits) {
         plan.reshade.push_back(split.created);
     }
     plan.changed = chosen;
@@ -177,13 +155,11 @@ ModelPlan PlanFlip(Mesh& handed, const ElementSet& faces) {
     // Every border vertex of the region is duplicated once per fan of flipped
     // faces, so the region detaches cleanly rather than being shattered by the
     // repair (§3.10). A vertex every one of whose faces flips stays one.
-    const std::vector<u32> snapshot = detail::snapshotCornersBuilt(mesh);
-    detail::RebuildMapping mapping;
+    FaceRebuild build(mesh, FaceRebuild::Start::Empty);
     std::vector<u32> newId(topology.vertexCount(), kInvalidId);
     for (u32 v = 0; v < topology.vertexCount(); ++v) {
         if (!topology.isDeleted(VertexId(v))) {
-            newId[v] = static_cast<u32>(mapping.vertexSource.size());
-            mapping.vertexSource.push_back(v);
+            newId[v] = build.addVertex(v);
         }
     }
     const u32 fresh = FreshMergeGroup(mesh);
@@ -242,8 +218,7 @@ ModelPlan PlanFlip(Mesh& handed, const ElementSet& faces) {
                 state = flipped[f];
                 current = kInvalidId;
                 if (state != 0 || kept) {
-                    current = static_cast<u32>(mapping.vertexSource.size());
-                    mapping.vertexSource.push_back(v);
+                    current = build.addVertex(v);
                     parted.push_back(newId[v]);
                     if (state != 0) {
                         freshOf.push_back(current);
@@ -256,42 +231,32 @@ ModelPlan PlanFlip(Mesh& handed, const ElementSet& faces) {
             }
         }
     }
-    mapping.faces.vertexCount = static_cast<u32>(mapping.vertexSource.size());
     std::vector<std::pair<u32, std::vector<u32>>> rows;
-    u32 corner = 0;
+    std::vector<FaceRebuild::Corner> corners;
     for (u32 f = 0; f < topology.faceCount(); ++f) {
         const FaceId face(f);
         if (topology.isDeleted(face)) {
             continue;
         }
-        std::vector<u32> loop;
-        std::vector<u32> mine;
-        for (const HalfedgeId h : topology.fh(face)) {
-            loop.push_back(topology.from(h).value());
-            mine.push_back(corner++);
-        }
-        const u32 slot = static_cast<u32>(mapping.faces.faceValence.size());
-        mapping.faces.faceValence.push_back(static_cast<u32>(loop.size()));
-        mapping.faceSource.push_back(f);
         const auto nameOf = [&](u32 v) {
             const auto at = copyOfFan.find(pairKey(v, f));
             return at != copyOfFan.end() ? at->second : newId[v];
         };
-        if (flipped[f] == 0) {
-            for (std::size_t i = 0; i < loop.size(); ++i) {
-                mapping.faces.cornerVertex.push_back(nameOf(loop[i]));
-                mapping.cornerSource.push_back(mine[i]);
-            }
-            continue;
+        corners.clear();
+        for (const HalfedgeId h : topology.fh(face)) {
+            corners.push_back({nameOf(topology.from(h).value()), build.ordinal(h)});
         }
-        for (std::size_t i = loop.size(); i-- > 0;) {
-            mapping.faces.cornerVertex.push_back(nameOf(loop[i]));
-            mapping.cornerSource.push_back(mine[i]);
+        if (flipped[f] != 0) {
+            std::reverse(corners.begin(), corners.end());
+        }
+        const u32 slot = build.addFace(corners, f);
+        if (flipped[f] == 0) {
+            continue;
         }
         // Its drawn triangles, renamed and reversed (§3.10): the stored row,
         // or the cut it is drawn with now, so the reversed face draws the same
         // triangles rather than re-cutting the other way (FLP-5).
-        if (loop.size() > 3) {
+        if (corners.size() > 3) {
             const std::vector<u32> drawn = drawnOf(mesh, face);
             std::vector<u32> made;
             for (std::size_t t = 0; t + 2 < drawn.size(); t += 3) {
@@ -303,12 +268,11 @@ ModelPlan PlanFlip(Mesh& handed, const ElementSet& faces) {
         }
         plan.changedFaces.push_back(slot);
     }
-    const u32 slotCount = static_cast<u32>(mapping.faces.faceValence.size());
+    const u32 slotCount = build.faceCount();
     // A region the repair would shatter is refused with the mesh as it was
     // (FLP-3).
     Mesh& work = tool.arm();
-    const detail::RebuildResult result = detail::rebuild(work, std::move(mapping), snapshot);
-    if (!result.ok || result.repair.changed) {
+    if (!build.commit(work)) {
         return tool.refuse(ModelRefusal::WouldFold); // the region would not detach
     }
     // The copies are their own GPU vertices: a fresh `mergeGroup` each. They

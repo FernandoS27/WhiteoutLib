@@ -23,6 +23,7 @@
 #include "../modelling_common.h"
 #include "../rebuild.h"
 #include "../weld.h"
+#include "face_rebuild.h"
 #include "kit.h"
 #include "regions.h"
 #include "tool_scope.h"
@@ -34,11 +35,10 @@ namespace geom {
 
 namespace {
 
-using detail::RebuildMapping;
 using namespace welddetail;
 using modellingdetail::cornerAt;
-using modellingdetail::cornerOrdinals;
 using modellingdetail::dotOf;
+using modellingdetail::FaceRebuild;
 using modellingdetail::foldsOver;
 using modellingdetail::freshGroups;
 using modellingdetail::joinLanded;
@@ -182,7 +182,7 @@ ModelPlan PlanCap(Mesh& handed, const PointTable& given, EdgeId edge) {
         return tool.refuse(ModelRefusal::WouldFold);
     }
     std::vector<u32> loop;
-    std::vector<u32> rim;
+    std::vector<HalfedgeId> rim;
     std::vector<u32> rimFaces;
     for (const HalfedgeId walk : run) {
         const u32 v = into[topology.from(walk).value()];
@@ -192,7 +192,7 @@ ModelPlan PlanCap(Mesh& handed, const PointTable& given, EdgeId edge) {
         loop.push_back(v);
         // The rim corner at that vertex: the halfedge leaving it inside the
         // face beside the border edge.
-        rim.push_back(static_cast<u32>(topology.next(Topology::opposite(walk)).index()));
+        rim.push_back(topology.next(Topology::opposite(walk)));
         rimFaces.push_back(topology.face(Topology::opposite(walk)).value());
     }
     if (loop.size() < 3) {
@@ -229,38 +229,30 @@ ModelPlan PlanCap(Mesh& handed, const PointTable& given, EdgeId edge) {
     // The cap closes the loop, so its corners run the other way; each copies
     // the rim corner at its vertex, and the face takes the lowest-numbered rim
     // face's section and smoothing group.
-    const std::vector<u32> snapshot = detail::snapshotCornersBuilt(work);
-    std::unordered_map<u32, u32> cornerOfHalfedge;
-    for (u32 c = 0; c < snapshot.size(); ++c) {
-        cornerOfHalfedge[snapshot[c]] = c;
-    }
-    detail::RebuildMapping mapping;
-    std::vector<u32> newId(into.size(), kInvalidId);
+    FaceRebuild build(work, FaceRebuild::Start::Empty);
+    std::vector<u8> keep(into.size(), 0);
     for (u32 v = 0; v < into.size(); ++v) {
-        if (into[v] == v && !topology.isDeleted(VertexId(v))) {
-            newId[v] = static_cast<u32>(mapping.vertexSource.size());
-            mapping.vertexSource.push_back(v);
+        keep[v] = into[v] == v && !topology.isDeleted(VertexId(v)) ? 1 : 0;
+    }
+    const std::vector<u32> newId = build.addVertices(keep);
+    std::vector<FaceRebuild::Corner> corners;
+    u32 at = 0;
+    for (u32 f = 0; f < candidate.faces.faceCount(); ++f) {
+        corners.clear();
+        for (u32 i = 0; i < candidate.faces.faceValence[f]; ++i, ++at) {
+            corners.push_back(
+                {newId[candidate.faces.cornerVertex[at]], candidate.sourceCorner[at]});
         }
+        build.addFace(corners, candidate.sourceFace[f]);
     }
-    mapping.faces.vertexCount = static_cast<u32>(mapping.vertexSource.size());
-    mapping.faces.faceValence = candidate.faces.faceValence;
-    for (const u32 v : candidate.faces.cornerVertex) {
-        mapping.faces.cornerVertex.push_back(newId[v]);
-    }
-    mapping.cornerSource = candidate.sourceCorner;
-    mapping.faceSource = candidate.sourceFace;
     // The boundary loop runs the other way from the faces beside it, so the
     // cap takes it as it is and faces outward with them.
-    mapping.faces.faceValence.push_back(static_cast<u32>(loop.size()));
+    corners.clear();
     for (std::size_t i = 0; i < loop.size(); ++i) {
-        mapping.faces.cornerVertex.push_back(newId[loop[i]]);
-        const auto at = cornerOfHalfedge.find(rim[i]);
-        mapping.cornerSource.push_back(at == cornerOfHalfedge.end() ? kInvalidId : at->second);
+        corners.push_back({newId[loop[i]], build.ordinal(rim[i])});
     }
-    mapping.faceSource.push_back(*std::min_element(rimFaces.begin(), rimFaces.end()));
-    const u32 slot = static_cast<u32>(mapping.faces.faceValence.size() - 1);
-    const detail::RebuildResult result = detail::rebuild(work, std::move(mapping), snapshot);
-    if (!result.ok || result.repair.changed) {
+    const u32 slot = build.addFace(corners, *std::min_element(rimFaces.begin(), rimFaces.end()));
+    if (!build.commit(work)) {
         return tool.refuse(ModelRefusal::WouldFold);
     }
     // The rim is an edge the cap bent: the crease rule and the re-shade (X10,
@@ -340,13 +332,10 @@ ModelPlan PlanCreatePolygon(Mesh& handed, const PointTable& points, const std::v
         return tool.refuse(ModelRefusal::WouldDuplicateFace);
     }
     // Its corners copy the face beside each vertex, as Cap's do.
-    const std::vector<u32> snapshot = detail::snapshotCornersBuilt(mesh);
-    const std::unordered_map<u32, u32> ordinalOf = cornerOrdinals(snapshot);
-    detail::RebuildMapping mapping = detail::identityMapping(mesh);
-    mapping.faces.faceValence.push_back(static_cast<u32>(loop.size()));
+    FaceRebuild build(mesh);
+    std::vector<FaceRebuild::Corner> corners;
     u32 lowest = kInvalidId;
     for (std::size_t i = 0; i < loop.size(); ++i) {
-        mapping.faces.cornerVertex.push_back(loop[i]);
         u32 source = kInvalidId;
         // A corner whose own edge is new reads the face beside the edge it
         // arrives on, which holds it too, else any face round it (CP-2).
@@ -364,17 +353,14 @@ ModelPlan PlanCreatePolygon(Mesh& handed, const PointTable& points, const std::v
             }
             for (const HalfedgeId h : topology.fh(FaceId(beside))) {
                 if (topology.from(h).value() == loop[i]) {
-                    const auto ordinal = ordinalOf.find(static_cast<u32>(h.index()));
-                    source = ordinal == ordinalOf.end() ? kInvalidId : ordinal->second;
+                    source = build.ordinal(h);
                 }
             }
         }
-        mapping.cornerSource.push_back(source);
+        corners.push_back({loop[i], source});
     }
-    mapping.faceSource.push_back(lowest == kInvalidId ? 0u : lowest);
-    const u32 slot = static_cast<u32>(mapping.faces.faceValence.size() - 1);
-    const detail::RebuildResult result = detail::rebuild(tool.arm(), std::move(mapping), snapshot);
-    if (!result.ok || result.repair.changed) {
+    const u32 slot = build.addFace(corners, lowest == kInvalidId ? 0u : lowest);
+    if (!build.commit(tool.arm())) {
         return tool.refuse(ModelRefusal::WouldFold);
     }
     plan.changed = 1;
@@ -476,12 +462,7 @@ ModelPlan PlanCreatePolygon(Mesh& handed, const PointTable& points,
     }
     Mesh& mesh = tool.arm();
     const std::size_t n = corners.size();
-    const std::vector<u32> snapshot = detail::snapshotCornersBuilt(mesh);
-    const std::unordered_map<u32, u32> ordinalOf = cornerOrdinals(snapshot);
-    const auto ordinal = [&](HalfedgeId h) {
-        const auto found = ordinalOf.find(static_cast<u32>(h.index()));
-        return found == ordinalOf.end() ? kInvalidId : found->second;
-    };
+    FaceRebuild build(mesh);
     std::vector<u32> rim(n, kInvalidId);
     for (std::size_t i = 0; i < n; ++i) {
         const u32 a = corners[i].vertex;
@@ -495,7 +476,6 @@ ModelPlan PlanCreatePolygon(Mesh& handed, const PointTable& points,
             }
         }
     }
-    detail::RebuildMapping mapping = detail::identityMapping(mesh);
     std::vector<u32> ids(n, kInvalidId);
     std::vector<u32> sources(n, kInvalidId);
     std::vector<u32> made;
@@ -516,19 +496,18 @@ ModelPlan PlanCreatePolygon(Mesh& handed, const PointTable& points,
                 }
             }
             if (beside != kInvalidId) {
-                sources[i] = ordinal(cornerAt(topology, FaceId(beside), c.vertex));
+                sources[i] = build.ordinal(cornerAt(topology, FaceId(beside), c.vertex));
             }
             continue;
         }
-        ids[i] = static_cast<u32>(mapping.vertexSource.size());
-        made.push_back(ids[i]);
         u32 from = kInvalidId;
         if (c.face != kInvalidId) {
             const HalfedgeId first = topology.halfedge(FaceId(c.face));
             from = topology.from(first).value();
-            sources[i] = ordinal(first); // a stand-in: sampled once it exists
+            sources[i] = build.ordinal(first); // a stand-in: sampled once it exists
         }
-        mapping.vertexSource.push_back(from);
+        ids[i] = build.addVertex(from);
+        made.push_back(ids[i]);
     }
     // A new corner in space copies its nearest neighbour round the polygon that
     // has a source, vertex and corner alike.
@@ -538,11 +517,11 @@ ModelPlan PlanCreatePolygon(Mesh& handed, const PointTable& points,
         }
         for (std::size_t step = 1; step < n; ++step) {
             for (const std::size_t j : {(i + step) % n, (i + n - step) % n}) {
-                if (mapping.vertexSource[ids[i]] != kInvalidId) {
+                if (build.vertexSource(ids[i]) != kInvalidId) {
                     break;
                 }
                 if (corners[j].vertex != kInvalidId || corners[j].face != kInvalidId) {
-                    mapping.vertexSource[ids[i]] = mapping.vertexSource[ids[j]];
+                    build.setVertexSource(ids[i], build.vertexSource(ids[j]));
                     sources[i] = sources[j];
                 }
             }
@@ -570,17 +549,13 @@ ModelPlan PlanCreatePolygon(Mesh& handed, const PointTable& points,
             sampled[i] = CapturePolygon(mesh, FaceId(corners[i].face));
         }
     }
-    mapping.faces.faceValence.push_back(static_cast<u32>(n));
+    std::vector<FaceRebuild::Corner> ring;
     for (std::size_t i = 0; i < n; ++i) {
-        mapping.faces.cornerVertex.push_back(ids[i]);
-        mapping.cornerSource.push_back(sources[i]);
+        ring.push_back({ids[i], sources[i]});
     }
-    mapping.faceSource.push_back(section == kInvalidId ? 0u : section);
-    mapping.faces.vertexCount = static_cast<u32>(mapping.vertexSource.size());
-    mapping.mayHaveZeroArea = true; // the new vertices sit on their sources until placed
-    const u32 slot = static_cast<u32>(mapping.faces.faceValence.size() - 1);
-    const detail::RebuildResult result = detail::rebuild(mesh, std::move(mapping), snapshot);
-    if (!result.ok || result.repair.changed) {
+    const u32 slot = build.addFace(ring, section == kInvalidId ? 0u : section);
+    build.allowZeroArea(); // the new vertices sit on their sources until placed
+    if (!build.commit(mesh)) {
         return tool.refuse(ModelRefusal::WouldFold);
     }
     freshGroups(mesh, made);
@@ -784,42 +759,33 @@ ModelPlan PlanBridge(Mesh& handed, const PointTable& points, EdgeId first, EdgeI
     // The loops are matched the other way round, as a bridge that does not
     // twist needs (`bandBetween`).
     const std::vector<BandFace> band = bandBetween(positionsOf(mesh), here, there, params.twist);
-    const std::vector<u32> snapshot = detail::snapshotCornersBuilt(mesh);
-    const std::unordered_map<u32, u32> ordinalOf = cornerOrdinals(snapshot);
-    detail::RebuildMapping mapping = detail::identityMapping(mesh);
+    FaceRebuild build(mesh);
     const auto cornerOf = [&](HalfedgeId rim, u32 vertex) {
         // The rim face's corner at that vertex, as Extrude's walls take theirs.
         if (!rim.valid() || !topology.face(rim).valid()) {
             return kInvalidId;
         }
         const HalfedgeId h = cornerAt(topology, topology.face(rim), vertex);
-        if (!h.valid()) {
-            return kInvalidId;
-        }
-        const auto ordinal = ordinalOf.find(static_cast<u32>(h.index()));
-        return ordinal == ordinalOf.end() ? kInvalidId : ordinal->second;
+        return h.valid() ? build.ordinal(h) : kInvalidId;
     };
+    std::vector<FaceRebuild::Corner> corners;
     for (const BandFace& face : band) {
         // Each corner from its own rim's face, as Extrude's walls take theirs.
-        mapping.faces.faceValence.push_back(static_cast<u32>(face.size()));
+        corners.clear();
         for (const auto& [rim, k] : face) {
             const u32 vertex = rim == 0   ? here[k]
                                : rim == 1 ? there[k]
                                : rim == 2 ? hereEnd[k]
                                           : thereEnd[k];
-            mapping.faces.cornerVertex.push_back(vertex);
-            mapping.cornerSource.push_back(
-                cornerOf(rim % 2 == 0 ? hereRim[k] : thereRim[k], vertex));
+            corners.push_back({vertex, cornerOf(rim % 2 == 0 ? hereRim[k] : thereRim[k], vertex)});
         }
         const HalfedgeId wearing = hereRim[face.front().second];
-        mapping.faceSource.push_back(topology.face(wearing).valid() ? topology.face(wearing).value()
-                                                                    : 0u);
-        plan.selection.faces.push_back(static_cast<u32>(mapping.faces.faceValence.size() - 1));
-        plan.changedFaces.push_back(plan.selection.faces.back());
+        const u32 slot = build.addFace(
+            corners, topology.face(wearing).valid() ? topology.face(wearing).value() : 0u);
+        plan.selection.faces.push_back(slot);
+        plan.changedFaces.push_back(slot);
     }
-    mapping.faces.vertexCount = static_cast<u32>(mapping.vertexSource.size());
-    const detail::RebuildResult result = detail::rebuild(tool.arm(), std::move(mapping), snapshot);
-    if (!result.ok || result.repair.changed) {
+    if (!build.commit(tool.arm())) {
         return tool.refuse(ModelRefusal::WouldFold);
     }
     plan.changed = static_cast<u32>(band.size());
@@ -876,12 +842,6 @@ ModelPlan PlanBridgeFaces(Mesh& handed, const PointTable& points, FaceId first, 
     }
     // The loops matched the other way round, `twist` stepping the start round.
     const std::vector<BandFace> band = bandBetween(positionsOf(mesh), here, there, params.twist);
-    const std::vector<u32> snapshot = detail::snapshotCornersBuilt(mesh);
-    const std::unordered_map<u32, u32> ordinalOf = cornerOrdinals(snapshot);
-    const auto ordinal = [&](HalfedgeId h) {
-        const auto found = ordinalOf.find(static_cast<u32>(h.index()));
-        return found == ordinalOf.end() ? kInvalidId : found->second;
-    };
     // Every face but those two, and then the band. The two go without a delete
     // of their own -- they are simply not rebuilt -- and their vertices stay,
     // because the band is what uses them now.
@@ -892,63 +852,47 @@ ModelPlan PlanBridgeFaces(Mesh& handed, const PointTable& points, FaceId first, 
     for (const u32 v : there) {
         kept[v] = 1;
     }
-    std::vector<std::vector<u32>> loops;
-    std::vector<std::vector<u32>> corners;
-    std::vector<u32> sourceFace;
+    FaceRebuild build(mesh, FaceRebuild::Start::Empty);
+    const auto isKept = [&](FaceId face) {
+        return !topology.isDeleted(face) && face != first && face != second;
+    };
     for (u32 f = 0; f < topology.faceCount(); ++f) {
-        const FaceId face(f);
-        if (topology.isDeleted(face) || face == first || face == second) {
+        if (isKept(FaceId(f))) {
+            for (const HalfedgeId h : topology.fh(FaceId(f))) {
+                kept[topology.from(h).value()] = 1;
+            }
+        }
+    }
+    const std::vector<u32> newId = build.addVertices(kept);
+    std::vector<FaceRebuild::Corner> corners;
+    for (u32 f = 0; f < topology.faceCount(); ++f) {
+        if (!isKept(FaceId(f))) {
             continue;
         }
-        std::vector<u32> loop;
-        std::vector<u32> mine;
-        for (const HalfedgeId h : topology.fh(face)) {
-            loop.push_back(topology.from(h).value());
-            mine.push_back(ordinal(h));
-            kept[topology.from(h).value()] = 1;
+        corners.clear();
+        for (const HalfedgeId h : topology.fh(FaceId(f))) {
+            corners.push_back({newId[topology.from(h).value()], build.ordinal(h)});
         }
-        loops.push_back(std::move(loop));
-        corners.push_back(std::move(mine));
-        sourceFace.push_back(f);
-    }
-    detail::RebuildMapping mapping;
-    std::vector<u32> newId(kept.size(), kInvalidId);
-    for (u32 v = 0; v < kept.size(); ++v) {
-        if (kept[v] != 0 && !topology.isDeleted(VertexId(v))) {
-            newId[v] = static_cast<u32>(mapping.vertexSource.size());
-            mapping.vertexSource.push_back(v);
-        }
-    }
-    for (std::size_t i = 0; i < loops.size(); ++i) {
-        mapping.faces.faceValence.push_back(static_cast<u32>(loops[i].size()));
-        for (const u32 v : loops[i]) {
-            mapping.faces.cornerVertex.push_back(newId[v]);
-        }
-        mapping.cornerSource.insert(mapping.cornerSource.end(), corners[i].begin(),
-                                    corners[i].end());
-        mapping.faceSource.push_back(sourceFace[i]);
+        build.addFace(corners, f);
     }
     for (const BandFace& face : band) {
-        mapping.faces.faceValence.push_back(static_cast<u32>(face.size()));
+        corners.clear();
         for (const auto& [rim, k] : face) {
             // A face's loop has no crack in it: an edge's end is the next one's
             // start, and its corner there is the face's own.
             const std::vector<u32>& loop = rim % 2 == 0 ? here : there;
             const std::vector<HalfedgeId>& rimCorners = rim % 2 == 0 ? hereRim : thereRim;
             const u32 at = rim < 2 ? k : static_cast<u32>((k + 1) % loop.size());
-            mapping.faces.cornerVertex.push_back(newId[loop[at]]);
-            mapping.cornerSource.push_back(ordinal(rimCorners[at]));
+            corners.push_back({newId[loop[at]], build.ordinal(rimCorners[at])});
         }
         // The band wears the face it grew out of, which is what carries its
         // section: a bridge that landed in another draw would be a bridge you
         // then had to go and fix.
-        mapping.faceSource.push_back(first.value());
-        plan.selection.faces.push_back(static_cast<u32>(mapping.faces.faceValence.size() - 1));
-        plan.changedFaces.push_back(plan.selection.faces.back());
+        const u32 slot = build.addFace(corners, first.value());
+        plan.selection.faces.push_back(slot);
+        plan.changedFaces.push_back(slot);
     }
-    mapping.faces.vertexCount = static_cast<u32>(mapping.vertexSource.size());
-    const detail::RebuildResult result = detail::rebuild(tool.arm(), std::move(mapping), snapshot);
-    if (!result.ok || result.repair.changed) {
+    if (!build.commit(tool.arm())) {
         return tool.refuse(ModelRefusal::WouldFold);
     }
     plan.changed = static_cast<u32>(band.size());

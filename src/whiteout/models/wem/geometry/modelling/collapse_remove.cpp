@@ -28,6 +28,7 @@
 #include "../modelling_common.h"
 #include "../rebuild.h"
 #include "../weld.h"
+#include "face_rebuild.h"
 #include "kit.h"
 #include "tool_scope.h"
 
@@ -38,11 +39,11 @@ namespace geom {
 
 namespace {
 
-using detail::RebuildMapping;
 using namespace welddetail;
 using modellingdetail::compactInto;
 using modellingdetail::dividedBy;
 using modellingdetail::dotOf;
+using modellingdetail::FaceRebuild;
 using modellingdetail::Folds;
 using modellingdetail::foldsOf;
 using modellingdetail::foldsOver;
@@ -59,6 +60,7 @@ using modellingdetail::newellUnit;
 using modellingdetail::pairKey;
 using modellingdetail::pointOf;
 using modellingdetail::positionsOf;
+using modellingdetail::rebuiltAsBuilt;
 using modellingdetail::settleChains;
 using modellingdetail::sortedUnique;
 using modellingdetail::tableFor;
@@ -474,7 +476,7 @@ ModelPlan PlanCollapse(Mesh& handed, const PointTable& points, const ElementSet&
     settled.candidate = std::move(candidate);
     const detail::RebuildResult result =
         commit(work, settled, static_cast<u32>(set.faceCount()), nullptr);
-    if (!result.ok || result.repair.changed) {
+    if (!rebuiltAsBuilt(result)) {
         return tool.refuse(ModelRefusal::CollapseIllegal);
     }
     std::vector<u32> newId(vertexCount, kInvalidId);
@@ -865,17 +867,17 @@ ModelPlan PlanRemove(Mesh& handed, const PointTable& points, const ElementSet& s
     }
     // The face set: each region one face over its border, every other face as
     // it was less its dropped corners, through the rebuild.
-    detail::RebuildMapping mapping;
+    FaceRebuild build(work, FaceRebuild::Start::Empty);
     std::vector<u32> newId(candidate.faces.vertexCount, kInvalidId);
     const auto use = [&](u32 v) {
         if (newId[v] == kInvalidId) {
-            newId[v] = static_cast<u32>(mapping.vertexSource.size());
-            mapping.vertexSource.push_back(v);
+            newId[v] = build.addVertex(v);
         }
         return newId[v];
     };
     std::vector<u32> made; // new face slots whose rows the finish materialises
     std::vector<u32> around;
+    std::vector<FaceRebuild::Corner> emitted;
     for (u32 f = 0; f < candidate.faces.faceCount(); ++f) {
         if (dissolve.find(f) != f) {
             continue; // emitted with its region's root
@@ -905,20 +907,17 @@ ModelPlan PlanRemove(Mesh& handed, const PointTable& points, const ElementSet& s
             sourceFace = std::min(sourceFace, candidate.sourceFace[g]);
         }
         if (reshaped) {
-            made.push_back(static_cast<u32>(mapping.faces.faceValence.size()));
+            made.push_back(build.faceCount());
         }
-        mapping.faces.faceValence.push_back(static_cast<u32>(corners.size()));
+        emitted.clear();
         for (const auto& [v, c] : corners) {
-            mapping.faces.cornerVertex.push_back(use(v));
-            mapping.cornerSource.push_back(candidate.sourceCorner[c]);
+            emitted.push_back({use(v), candidate.sourceCorner[c]});
             if (reshaped) {
                 around.push_back(newId[v]);
             }
         }
-        mapping.faceSource.push_back(sourceFace);
+        build.addFace(emitted, sourceFace);
     }
-    mapping.faces.vertexCount = static_cast<u32>(mapping.vertexSource.size());
-    const std::vector<u32> snapshot = detail::snapshotCornersBuilt(work);
     {
         const std::span<Vector3f> written =
             work.attributes.get<Vector3f>(names::kPosition, Domain::Vertex);
@@ -926,8 +925,7 @@ ModelPlan PlanRemove(Mesh& handed, const PointTable& points, const ElementSet& s
             written[v] = places[v];
         }
     }
-    const detail::RebuildResult result = detail::rebuild(work, std::move(mapping), snapshot);
-    if (!result.ok || result.repair.changed) {
+    if (!build.commit(work)) {
         return tool.refuse(ModelRefusal::WouldFold);
     }
     plan.changedFaces = std::move(made);

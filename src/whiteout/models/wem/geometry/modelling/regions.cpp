@@ -20,6 +20,7 @@
 #include "../modelling_common.h"
 #include "../rebuild.h"
 #include "../weld.h"
+#include "face_rebuild.h"
 #include "kit.h"
 
 namespace whiteout {
@@ -29,13 +30,9 @@ namespace geom {
 
 namespace {
 
-using detail::RebuildMapping;
 using namespace welddetail;
-using modellingdetail::appendWall;
 using modellingdetail::copiesOf;
 using modellingdetail::cornerAngle;
-using modellingdetail::cornerBases;
-using modellingdetail::cornerOrdinals;
 using modellingdetail::faceArea;
 using modellingdetail::freshGroups;
 using modellingdetail::Grown;
@@ -122,12 +119,12 @@ std::vector<std::vector<u32>> regionsOf(const Mesh& mesh, const Twins& twins,
     return regions;
 }
 
-/// @p region's boundary and its per-fan copies, appended to @p mapping's
+/// @p region's boundary and its per-fan copies, added to @p build's
 /// vertices (§3.8). A boundary edge has exactly one side in *this* region; a
 /// twin edge with both sides in it has none. `regionOf` names every face's
 /// region, so By Polygon walls the edge between two chosen faces twice.
 Grown growRegion(const Mesh& mesh, const Twins& twins, const std::vector<u32>& region,
-                 const std::vector<u32>& regionOf, u32 index, detail::RebuildMapping& mapping,
+                 const std::vector<u32>& regionOf, u32 index, FaceRebuild& build,
                  const std::vector<u8>& pinned, bool borders) {
     Grown grown;
     const Topology& topology = mesh.topology();
@@ -210,8 +207,7 @@ Grown growRegion(const Mesh& mesh, const Twins& twins, const std::vector<u32>& r
                 continue;
             }
             if (current == kInvalidId) {
-                current = static_cast<u32>(mapping.vertexSource.size());
-                mapping.vertexSource.push_back(v);
+                current = build.addVertex(v);
                 grown.copies.push_back(current);
                 grown.copiedFrom.push_back(v);
             }
@@ -221,64 +217,11 @@ Grown growRegion(const Mesh& mesh, const Twins& twins, const std::vector<u32>& r
     return grown;
 }
 
-/// The corner ordinal of each halfedge in @p snapshot, for `cornerSource`.
-std::unordered_map<u32, u32> cornerOrdinals(const std::vector<u32>& snapshot) {
-    std::unordered_map<u32, u32> out;
-    for (u32 c = 0; c < snapshot.size(); ++c) {
-        out[snapshot[c]] = c;
-    }
-    return out;
-}
-
-/// Where each face's corners begin in a face set's `cornerVertex`.
-std::vector<u32> cornerBases(const FaceSet& faces) {
-    std::vector<u32> base(faces.faceCount() + 1, 0);
-    for (std::size_t f = 0; f < faces.faceCount(); ++f) {
-        base[f + 1] = base[f] + faces.faceValence[f];
-    }
-    return base;
-}
-
 /// The new vertex @p face uses at @p vertex: its copy when the fan has one,
 /// else the vertex itself.
 u32 useAt(const Grown& grown, u32 vertex, u32 face) {
     const auto found = grown.copyOfFan.find(pairKey(vertex, face));
     return found == grown.copyOfFan.end() ? vertex : found->second;
-}
-
-/// One wall of a strip or a ring: @p loop's four corners, with a corner that
-/// repeats folded away -- a pinned end (§3.8's hinge) is its own copy, so a
-/// wall pinned at one end is a triangle, and one pinned at both is the hinge
-/// edge itself and is nothing. Returns the new face's slot, or `kInvalidId`
-/// when there was no wall to add.
-u32 appendWall(detail::RebuildMapping& mapping, const std::unordered_map<u32, u32>& ordinalOf,
-               const u32 (&loop)[4], const HalfedgeId (&sources)[4], u32 sourceFace) {
-    u32 corners[4] = {};
-    HalfedgeId froms[4] = {sources[0], sources[1], sources[2], sources[3]};
-    u32 n = 0;
-    for (u32 i = 0; i < 4; ++i) {
-        if (n != 0 && corners[n - 1] == loop[i]) {
-            continue;
-        }
-        corners[n] = loop[i];
-        froms[n] = sources[i];
-        ++n;
-    }
-    if (n > 1 && corners[n - 1] == corners[0]) {
-        --n;
-    }
-    if (n < 3) {
-        return kInvalidId;
-    }
-    const u32 slot = static_cast<u32>(mapping.faces.faceValence.size());
-    mapping.faces.faceValence.push_back(n);
-    for (u32 i = 0; i < n; ++i) {
-        mapping.faces.cornerVertex.push_back(corners[i]);
-        const auto found = ordinalOf.find(static_cast<u32>(froms[i].index()));
-        mapping.cornerSource.push_back(found == ordinalOf.end() ? kInvalidId : found->second);
-    }
-    mapping.faceSource.push_back(sourceFace);
-    return slot;
 }
 
 /// The rings Extrude and Inset both build (§3.8): every region's faces moved
@@ -289,22 +232,18 @@ u32 appendWall(detail::RebuildMapping& mapping, const std::unordered_map<u32, u3
 /// above 1 each wall is that many rows, each copy climbing through its rungs.
 std::vector<Grown> growRings(const Mesh& mesh, const Twins& twins,
                              const std::vector<std::vector<u32>>& regions,
-                             const std::vector<u32>& regionOf,
-                             const std::unordered_map<u32, u32>& ordinalOf,
-                             const std::vector<u32>& base, detail::RebuildMapping& mapping,
-                             ModelPlan& plan, const std::vector<u8>& pinned, u32 segments,
-                             bool borders) {
+                             const std::vector<u32>& regionOf, FaceRebuild& build, ModelPlan& plan,
+                             const std::vector<u8>& pinned, u32 segments, bool borders) {
     const Topology& topology = mesh.topology();
     std::vector<Grown> grown;
     for (u32 r = 0; r < regions.size(); ++r) {
-        grown.push_back(growRegion(mesh, twins, regions[r], regionOf, r, mapping, pinned, borders));
+        grown.push_back(growRegion(mesh, twins, regions[r], regionOf, r, build, pinned, borders));
         Grown& made = grown.back();
         if (segments > 1) {
             made.rungs.resize(made.copies.size());
             for (std::size_t i = 0; i < made.copies.size(); ++i) {
                 for (u32 k = 1; k < segments; ++k) {
-                    made.rungs[i].push_back(static_cast<u32>(mapping.vertexSource.size()));
-                    mapping.vertexSource.push_back(made.copiedFrom[i]);
+                    made.rungs[i].push_back(build.addVertex(made.copiedFrom[i]));
                 }
             }
         }
@@ -318,9 +257,9 @@ std::vector<Grown> growRings(const Mesh& mesh, const Twins& twins,
             return k >= segments ? copy : made.rungs[copy - made.copies.front()][k - 1];
         };
         for (const u32 f : regions[r]) {
-            u32 corner = base[f];
+            u32 corner = build.firstCorner(f);
             for (const HalfedgeId h : topology.fh(FaceId(f))) {
-                mapping.faces.cornerVertex[corner++] = useAt(made, topology.from(h).value(), f);
+                build.setCorner(corner++, useAt(made, topology.from(h).value(), f));
             }
             plan.changedFaces.push_back(f);
             plan.selection.faces.push_back(f);
@@ -337,7 +276,7 @@ std::vector<Grown> growRings(const Mesh& mesh, const Twins& twins,
             for (u32 k = 0; k < segments; ++k) {
                 const u32 loop[4] = {rung(from, fromCopy, k), rung(to, toCopy, k),
                                      rung(to, toCopy, k + 1), rung(from, fromCopy, k + 1)};
-                const u32 ring = appendWall(mapping, ordinalOf, loop, sources, f);
+                const u32 ring = build.addWall(loop, sources, f);
                 if (ring != kInvalidId) {
                     plan.changedFaces.push_back(ring);
                     first = first == kInvalidId ? ring : first;

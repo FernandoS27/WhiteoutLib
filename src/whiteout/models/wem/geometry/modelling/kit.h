@@ -147,8 +147,6 @@ std::optional<Vector3f> miterOf(const Vector3f& first, const Vector3f& second, f
 Vector3f turned(const Vector3f& v, const Vector3f& axis, f32 c, f32 s);
 Vector3f turned(const Vector3f& v, const Vector3f& axis, f32 radians);
 Vector3f unitOr(const Vector3f& v, const Vector3f& fallback);
-std::unordered_map<u32, u32> cornerOrdinals(const std::vector<u32>& snapshot);
-std::vector<u32> cornerBases(const FaceSet& faces);
 void touchFaces(const Mesh& mesh, ModelPlan& plan);
 void freshGroups(Mesh& mesh, const std::vector<u32>& made);
 

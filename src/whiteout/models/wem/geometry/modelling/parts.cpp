@@ -18,6 +18,7 @@
 
 #include "../modelling_common.h"
 #include "../rebuild.h"
+#include "face_rebuild.h"
 #include "kit.h"
 #include "regions.h"
 #include "tool_scope.h"
@@ -29,11 +30,9 @@ namespace geom {
 
 namespace {
 
-using detail::RebuildMapping;
-using modellingdetail::cornerBases;
-using modellingdetail::cornerOrdinals;
 using modellingdetail::everyFace;
 using modellingdetail::faceArea;
+using modellingdetail::FaceRebuild;
 using modellingdetail::freshGroups;
 using modellingdetail::Grown;
 using modellingdetail::growRegion;
@@ -61,9 +60,7 @@ ModelPlan PlanDuplicate(Mesh& handed, const ElementSet& faces) {
     // once per fan of chosen faces round it, so faces that met only at a
     // vertex do not make a pinch (DUP-2). A corner is its halfedge leaving the
     // vertex; corners across a chosen edge are one fan.
-    const std::vector<u32> snapshot = detail::snapshotCornersBuilt(mesh);
-    detail::RebuildMapping mapping = detail::identityMapping(mesh);
-    const std::unordered_map<u32, u32> ordinalOf = cornerOrdinals(snapshot);
+    FaceRebuild build(mesh);
     std::vector<u8> isChosen(topology.faceCount(), 0);
     for (const u32 f : chosen) {
         isChosen[f] = 1;
@@ -101,29 +98,22 @@ ModelPlan PlanDuplicate(Mesh& handed, const ElementSet& faces) {
         for (const HalfedgeId h : topology.fh(FaceId(f))) {
             const u32 at = fan(h.value());
             if (copyOf.find(at) == copyOf.end()) {
-                copyOf[at] = static_cast<u32>(mapping.vertexSource.size());
-                mapping.vertexSource.push_back(topology.from(h).value());
+                copyOf[at] = build.addVertex(topology.from(h).value());
                 made.push_back(copyOf[at]);
             }
         }
     }
+    std::vector<FaceRebuild::Corner> corners;
     for (const u32 f : chosen) {
-        u32 valence = 0;
+        corners.clear();
         for (const HalfedgeId h : topology.fh(FaceId(f))) {
-            mapping.faces.cornerVertex.push_back(copyOf[fan(h.value())]);
-            const auto ordinal = ordinalOf.find(static_cast<u32>(h.index()));
-            mapping.cornerSource.push_back(ordinal == ordinalOf.end() ? kInvalidId
-                                                                      : ordinal->second);
-            ++valence;
+            corners.push_back({copyOf[fan(h.value())], build.ordinal(h)});
         }
-        mapping.faces.faceValence.push_back(valence);
-        mapping.faceSource.push_back(f);
-        plan.selection.faces.push_back(static_cast<u32>(mapping.faces.faceValence.size() - 1));
-        plan.changedFaces.push_back(plan.selection.faces.back());
+        const u32 slot = build.addFace(corners, f);
+        plan.selection.faces.push_back(slot);
+        plan.changedFaces.push_back(slot);
     }
-    mapping.faces.vertexCount = static_cast<u32>(mapping.vertexSource.size());
-    const detail::RebuildResult result = detail::rebuild(mesh, std::move(mapping), snapshot);
-    if (!result.ok || result.repair.changed) {
+    if (!build.commit(mesh)) {
         return tool.refuse(ModelRefusal::WouldFold);
     }
     freshGroups(mesh, made);
@@ -206,29 +196,25 @@ ModelPlan PlanDetachToElement(Mesh& handed, const ElementSet& faces) {
         regionOf[f] = 0;
     }
     const Twins twins(mesh, skinning::BuildPointTable(mesh));
-    const std::vector<u32> snapshot = detail::snapshotCornersBuilt(mesh);
-    detail::RebuildMapping mapping = detail::identityMapping(mesh);
-    const std::vector<u32> base = cornerBases(mapping.faces);
+    FaceRebuild build(mesh);
     const std::vector<u8> nothingPinned;
-    const Grown grown = growRegion(mesh, twins, chosen, regionOf, 0, mapping, nothingPinned, true);
+    const Grown grown = growRegion(mesh, twins, chosen, regionOf, 0, build, nothingPinned, true);
     for (const u32 f : chosen) {
-        u32 corner = base[f];
+        u32 corner = build.firstCorner(f);
         for (const HalfedgeId h : topology.fh(FaceId(f))) {
-            mapping.faces.cornerVertex[corner++] = useAt(grown, topology.from(h).value(), f);
+            build.setCorner(corner++, useAt(grown, topology.from(h).value(), f));
         }
         plan.selection.faces.push_back(f);
         plan.changedFaces.push_back(f);
     }
-    mapping.faces.vertexCount = static_cast<u32>(mapping.vertexSource.size());
     // Both sides of the border it opens are shaded afresh (X10, FUZ-6).
     for (const u32 copy : grown.copies) {
         plan.reshade.push_back(copy);
-        if (copy < mapping.vertexSource.size()) {
-            plan.reshade.push_back(mapping.vertexSource[copy]);
+        if (copy < build.vertexCount()) {
+            plan.reshade.push_back(build.vertexSource(copy));
         }
     }
-    const detail::RebuildResult result = detail::rebuild(mesh, std::move(mapping), snapshot);
-    if (!result.ok || result.repair.changed) {
+    if (!build.commit(mesh)) {
         return tool.refuse(ModelRefusal::WouldFold);
     }
     freshGroups(mesh, grown.copies);
@@ -249,33 +235,24 @@ ModelPlan PlanPoke(Mesh& handed, const PointTable& points, const ElementSet& fac
     const Topology& topology = tool.topology();
     const std::vector<u8> poked = maskOf(chosen, topology.faceCount());
     const std::span<const Vector3f> places = positionsOf(mesh);
-    const std::vector<u32> snapshot = detail::snapshotCornersBuilt(mesh);
-    const std::unordered_map<u32, u32> ordinalOf = cornerOrdinals(snapshot);
-    const auto ordinal = [&](HalfedgeId h) {
-        const auto found = ordinalOf.find(static_cast<u32>(h.index()));
-        return found == ordinalOf.end() ? kInvalidId : found->second;
-    };
     // Every face but the poked ones as it was, then each poked one's fan.
-    detail::RebuildMapping mapping;
+    FaceRebuild build(mesh, FaceRebuild::Start::Empty);
     std::vector<u32> newId(topology.vertexCount(), kInvalidId);
     for (u32 v = 0; v < topology.vertexCount(); ++v) {
         if (!topology.isDeleted(VertexId(v))) {
-            newId[v] = static_cast<u32>(mapping.vertexSource.size());
-            mapping.vertexSource.push_back(v);
+            newId[v] = build.addVertex(v);
         }
     }
+    std::vector<FaceRebuild::Corner> corners;
     for (u32 f = 0; f < topology.faceCount(); ++f) {
         if (topology.isDeleted(FaceId(f)) || poked[f] != 0) {
             continue;
         }
-        u32 valence = 0;
+        corners.clear();
         for (const HalfedgeId h : topology.fh(FaceId(f))) {
-            mapping.faces.cornerVertex.push_back(newId[topology.from(h).value()]);
-            mapping.cornerSource.push_back(ordinal(h));
-            ++valence;
+            corners.push_back({newId[topology.from(h).value()], build.ordinal(h)});
         }
-        mapping.faces.faceValence.push_back(valence);
-        mapping.faceSource.push_back(f);
+        build.addFace(corners, f);
     }
     struct Centre {
         u32 vertex = kInvalidId; ///< New id.
@@ -322,27 +299,21 @@ ModelPlan PlanPoke(Mesh& handed, const PointTable& points, const ElementSet& fac
             }
         }
         centre.source = CapturePolygon(mesh, FaceId(f));
-        centre.vertex = static_cast<u32>(mapping.vertexSource.size());
-        mapping.vertexSource.push_back(topology.from(loop.front()).value());
+        centre.vertex = build.addVertex(topology.from(loop.front()).value());
         for (std::size_t i = 0; i < loop.size(); ++i) {
             const HalfedgeId a = loop[i];
             const HalfedgeId b = loop[(i + 1) % loop.size()];
-            centre.fan.push_back(static_cast<u32>(mapping.faces.faceValence.size()));
-            mapping.faces.faceValence.push_back(3);
-            mapping.faces.cornerVertex.push_back(centre.vertex);
-            mapping.cornerSource.push_back(ordinal(loop.front())); // a stand-in: re-sampled below
-            mapping.faces.cornerVertex.push_back(newId[topology.from(a).value()]);
-            mapping.cornerSource.push_back(ordinal(a));
-            mapping.faces.cornerVertex.push_back(newId[topology.from(b).value()]);
-            mapping.cornerSource.push_back(ordinal(b));
-            mapping.faceSource.push_back(f);
+            // The centre's corner copies the first's: a stand-in, re-sampled below.
+            const FaceRebuild::Corner fan[3] = {
+                {centre.vertex, build.ordinal(loop.front())},
+                {newId[topology.from(a).value()], build.ordinal(a)},
+                {newId[topology.from(b).value()], build.ordinal(b)}};
+            centre.fan.push_back(build.addFace(fan, f));
         }
         centres.push_back(std::move(centre));
     }
-    mapping.faces.vertexCount = static_cast<u32>(mapping.vertexSource.size());
-    mapping.mayHaveZeroArea = true; // each centre sits on a corner until placed
-    const detail::RebuildResult result = detail::rebuild(mesh, std::move(mapping), snapshot);
-    if (!result.ok || result.repair.changed) {
+    build.allowZeroArea(); // each centre sits on a corner until placed
+    if (!build.commit(mesh)) {
         return tool.refuse(ModelRefusal::WouldFold);
     }
     std::vector<u32> made;

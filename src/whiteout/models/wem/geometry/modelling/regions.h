@@ -16,7 +16,7 @@
 #include <whiteout/models/wem/geometry/triangulation.h>
 
 #include "../modelling_common.h"
-#include "../rebuild.h"
+#include "face_rebuild.h"
 #include "kit.h"
 
 namespace whiteout {
@@ -115,18 +115,13 @@ struct Grown {
 
 // regions.cpp
 Grown growRegion(const Mesh& mesh, const Twins& twins, const std::vector<u32>& region,
-                 const std::vector<u32>& regionOf, u32 index, detail::RebuildMapping& mapping,
+                 const std::vector<u32>& regionOf, u32 index, FaceRebuild& build,
                  const std::vector<u8>& pinned, bool borders);
 u32 useAt(const Grown& grown, u32 vertex, u32 face);
-u32 appendWall(detail::RebuildMapping& mapping, const std::unordered_map<u32, u32>& ordinalOf,
-               const u32 (&loop)[4], const HalfedgeId (&sources)[4], u32 sourceFace);
 std::vector<Grown> growRings(const Mesh& mesh, const Twins& twins,
                              const std::vector<std::vector<u32>>& regions,
-                             const std::vector<u32>& regionOf,
-                             const std::unordered_map<u32, u32>& ordinalOf,
-                             const std::vector<u32>& base, detail::RebuildMapping& mapping,
-                             ModelPlan& plan, const std::vector<u8>& pinned, u32 segments = 1,
-                             bool borders = true);
+                             const std::vector<u32>& regionOf, FaceRebuild& build, ModelPlan& plan,
+                             const std::vector<u8>& pinned, u32 segments = 1, bool borders = true);
 std::vector<u32> copiesOf(const std::vector<Grown>& rings);
 f32 shellFactor(const Vector3f& normal, std::span<const std::pair<Vector3f, f32>> faces);
 f32 cornerAngle(const Topology& topology, std::span<const Vector3f> places, HalfedgeId h);

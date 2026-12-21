@@ -22,6 +22,7 @@
 #include "../modelling_common.h"
 #include "../rebuild.h"
 #include "../weld.h"
+#include "face_rebuild.h"
 #include "kit.h"
 #include "tool_scope.h"
 
@@ -32,11 +33,10 @@ namespace geom {
 
 namespace {
 
-using detail::RebuildMapping;
 using namespace welddetail;
 using modellingdetail::cornerAt;
-using modellingdetail::cornerBases;
 using modellingdetail::faceArea;
+using modellingdetail::FaceRebuild;
 using modellingdetail::facesBeside;
 using modellingdetail::freshGroups;
 using modellingdetail::joined;
@@ -638,9 +638,7 @@ ModelPlan PlanSlice(Mesh& handed, const PointTable& points, const ElementSet& fa
         // one group, and every group but the one on the kept (positive) side
         // takes a copy of its own. A vertex the cut only ends at stays one, and
         // nothing is copied that no face would use (SLC-5).
-        const std::vector<u32> snapshot = detail::snapshotCornersBuilt(mesh);
-        detail::RebuildMapping mapping = detail::identityMapping(mesh);
-        const std::vector<u32> base = cornerBases(mapping.faces);
+        FaceRebuild build(mesh);
         // Each side of each cut edge, as (face, corner ordinal), to find the
         // two borders it opens once the rebuild has renumbered the edges.
         std::vector<std::pair<u32, u32>> sides;
@@ -709,25 +707,23 @@ ModelPlan PlanSlice(Mesh& handed, const PointTable& points, const ElementSet& fa
                 }
                 auto copy = copyOfGroup.find(root);
                 if (copy == copyOfGroup.end()) {
-                    copy = copyOfGroup.emplace(root, static_cast<u32>(mapping.vertexSource.size()))
-                               .first;
-                    mapping.vertexSource.push_back(v);
+                    copy = copyOfGroup.emplace(root, build.addVertex(v)).first;
                     copies.push_back(copy->second);
                 }
-                u32 corner = base[around[i]];
+                u32 corner = build.firstCorner(around[i]);
                 for (const HalfedgeId h : sliced.fh(FaceId(around[i]))) {
                     if (sliced.from(h).value() == v) {
-                        mapping.faces.cornerVertex[corner] = copy->second;
+                        build.setCorner(corner, copy->second);
                     }
                     ++corner;
                 }
             }
         }
         if (!copies.empty()) {
-            mapping.faces.vertexCount = static_cast<u32>(mapping.vertexSource.size());
-            const detail::RebuildResult result =
-                detail::rebuild(mesh, std::move(mapping), snapshot);
-            if (!result.ok) {
+            // Opening the borders along the cut pinches vertices the repair
+            // splits, which is what the cut asks for.
+            build.acceptRepair();
+            if (!build.commit(mesh)) {
                 return tool.refuse(ModelRefusal::WouldFold);
             }
             // The copies are their own points, so nothing welds them back (Q8).

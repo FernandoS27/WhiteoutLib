@@ -21,6 +21,7 @@
 
 #include "../modelling_common.h"
 #include "../rebuild.h"
+#include "face_rebuild.h"
 #include "kit.h"
 #include "tool_scope.h"
 
@@ -31,11 +32,10 @@ namespace geom {
 
 namespace {
 
-using detail::RebuildMapping;
 using modellingdetail::cornerAt;
-using modellingdetail::cornerOrdinals;
 using modellingdetail::dotOf;
 using modellingdetail::faceArea;
+using modellingdetail::FaceRebuild;
 using modellingdetail::freshGroups;
 using modellingdetail::kMaxSegments;
 using modellingdetail::kShortOfCollapse;
@@ -244,9 +244,7 @@ ModelPlan chamferAt(ToolScope& tool, const PointTable& points, const std::vector
     const auto at = [&](u32 v) {
         return v < places.size() ? places[v] : Vector3f{0.0f, 0.0f, 0.0f};
     };
-    const std::vector<u32> snapshot = detail::snapshotCornersBuilt(mesh);
-    const std::unordered_map<u32, u32> ordinalOf = cornerOrdinals(snapshot);
-    detail::RebuildMapping mapping;
+    FaceRebuild build(mesh, FaceRebuild::Start::Empty);
     std::vector<Placed> placed;
     // Per (vertex, edge) and (vertex, face): the point each put there, and the
     // ring around each vertex in fan order.
@@ -273,17 +271,15 @@ ModelPlan chamferAt(ToolScope& tool, const PointTable& points, const std::vector
     std::vector<u32> newId(topology.vertexCount(), kInvalidId);
     for (u32 v = 0; v < topology.vertexCount(); ++v) {
         if (!topology.isDeleted(VertexId(v)) && touched[v] == 0) {
-            newId[v] = static_cast<u32>(mapping.vertexSource.size());
-            mapping.vertexSource.push_back(v);
+            newId[v] = build.addVertex(v);
         }
     }
-    const u32 firstPlaced = static_cast<u32>(mapping.vertexSource.size());
+    const u32 firstPlaced = build.vertexCount();
     const auto place = [&](u32 vertex, const Vector3f& direction) {
         Placed made;
         made.from = vertex;
         made.direction = direction;
-        made.id = static_cast<u32>(mapping.vertexSource.size());
-        mapping.vertexSource.push_back(vertex);
+        made.id = build.addVertex(vertex);
         placed.push_back(made);
         return made.id;
     };
@@ -481,24 +477,18 @@ ModelPlan chamferAt(ToolScope& tool, const PointTable& points, const std::vector
         }
     }
     // Every face's touched corners, replaced in loop order.
-    std::vector<u32> cornerVertex;
-    std::vector<u32> cornerSource;
-    std::vector<u32> faceValence;
-    std::vector<u32> faceSource;
+    std::vector<FaceRebuild::Corner> corners;
     for (u32 f = 0; f < topology.faceCount(); ++f) {
         if (topology.isDeleted(FaceId(f))) {
             continue;
         }
-        u32 valence = 0;
+        corners.clear();
         bool reshaped = false;
         for (const HalfedgeId h : topology.fh(FaceId(f))) {
             const u32 v = topology.from(h).value();
-            const auto ordinal = ordinalOf.find(static_cast<u32>(h.index()));
-            const u32 source = ordinal == ordinalOf.end() ? kInvalidId : ordinal->second;
+            const u32 source = build.ordinal(h);
             if (touched[v] == 0) {
-                cornerVertex.push_back(newId[v]);
-                cornerSource.push_back(source);
-                ++valence;
+                corners.push_back({newId[v], source});
                 continue;
             }
             reshaped = true;
@@ -528,11 +518,7 @@ ModelPlan chamferAt(ToolScope& tool, const PointTable& points, const std::vector
                     held[heldCount++] = fromLeaving->second;
                 }
             }
-            const auto take = [&](u32 id) {
-                cornerVertex.push_back(id);
-                cornerSource.push_back(source);
-                ++valence;
-            };
+            const auto take = [&](u32 id) { corners.push_back({id, source}); };
             for (u32 j = 0; j < heldCount; ++j) {
                 take(held[j]);
                 // Two of a strip end's points in one face: the end's chain is
@@ -544,15 +530,14 @@ ModelPlan chamferAt(ToolScope& tool, const PointTable& points, const std::vector
                 }
             }
         }
-        if (valence < 3) {
+        if (corners.size() < 3) {
             return tool.refuse(ModelRefusal::WouldFold); // nothing left of the face
         }
-        faceValence.push_back(valence);
-        faceSource.push_back(f);
+        const u32 slot = build.addFace(corners, f);
         if (reshaped) {
             // Only what the tool reshaped is re-cut and re-shaded: §3.12's
             // crease rule must not run over a mesh it never touched.
-            plan.changedFaces.push_back(static_cast<u32>(faceValence.size() - 1));
+            plan.changedFaces.push_back(slot);
         }
     }
     // One strip per selected edge: the points its two side faces put at each
@@ -624,15 +609,13 @@ ModelPlan chamferAt(ToolScope& tool, const PointTable& points, const std::vector
             // halfedge's `from`.
             const HalfedgeId h = leftSide ? (atEndW ? topology.next(left) : left)
                                           : (atEndW ? right : topology.next(right));
-            const auto ordinal = ordinalOf.find(static_cast<u32>(h.index()));
-            return ordinal == ordinalOf.end() ? kInvalidId : ordinal->second;
+            return build.ordinal(h);
         };
         for (u32 k = 0; k < segments; ++k) {
             if (seam) {
                 // Every corner but the two the reading side put itself.
                 const u32 own = leftFace <= rightFace ? 0u : segments;
-                SeamStrip strip{
-                    static_cast<u32>(faceValence.size()), std::min(leftFace, rightFace), {}};
+                SeamStrip strip{build.faceCount(), std::min(leftFace, rightFace), {}};
                 for (const u32 j : {k, k + 1}) {
                     if (j != own) {
                         strip.moved.push_back(atV[j]);
@@ -641,16 +624,11 @@ ModelPlan chamferAt(ToolScope& tool, const PointTable& points, const std::vector
                 }
                 seamStrips.push_back(std::move(strip));
             }
-            faceValence.push_back(4);
-            const u32 quad[4] = {atW[k], atV[k], atV[k + 1], atW[k + 1]};
-            const u32 sources[4] = {sourceAt(k, true), sourceAt(k, false), sourceAt(k + 1, false),
-                                    sourceAt(k + 1, true)};
-            for (u32 i = 0; i < 4; ++i) {
-                cornerVertex.push_back(quad[i]);
-                cornerSource.push_back(sources[i]);
-            }
-            faceSource.push_back(std::min(leftFace, rightFace));
-            strips.push_back(static_cast<u32>(faceValence.size() - 1));
+            const FaceRebuild::Corner quad[4] = {{atW[k], sourceAt(k, true)},
+                                                 {atV[k], sourceAt(k, false)},
+                                                 {atV[k + 1], sourceAt(k + 1, false)},
+                                                 {atW[k + 1], sourceAt(k + 1, true)}};
+            strips.push_back(build.addFace(quad, std::min(leftFace, rightFace)));
             plan.changedFaces.push_back(strips.back());
         }
     }
@@ -703,8 +681,7 @@ ModelPlan chamferAt(ToolScope& tool, const PointTable& points, const std::vector
         if (const HalfedgeId h =
                 lowest != kInvalidId ? cornerAt(topology, FaceId(lowest), vertex) : HalfedgeId();
             h.valid()) {
-            const auto ordinal = ordinalOf.find(static_cast<u32>(h.index()));
-            source = ordinal == ordinalOf.end() ? kInvalidId : ordinal->second;
+            source = build.ordinal(h);
         }
         // A seam through the vertex: the patch's corners are read from that one
         // face below, so it lies on its island whole (CHF-5).
@@ -712,14 +689,12 @@ ModelPlan chamferAt(ToolScope& tool, const PointTable& points, const std::vector
         for (const HalfedgeId h : fan) {
             seamed = seamed || SeamBetween(mesh, h);
         }
-        const auto patch = [&](const std::vector<u32>& corners) {
-            faceValence.push_back(static_cast<u32>(corners.size()));
-            for (const u32 id : corners) {
-                cornerVertex.push_back(id);
-                cornerSource.push_back(source);
+        const auto patch = [&](const std::vector<u32>& ids) {
+            corners.clear();
+            for (const u32 id : ids) {
+                corners.push_back({id, source});
             }
-            faceSource.push_back(lowest == kInvalidId ? 0u : lowest);
-            plan.changedFaces.push_back(static_cast<u32>(faceValence.size() - 1));
+            plan.changedFaces.push_back(build.addFace(corners, lowest == kInvalidId ? 0u : lowest));
             patches.push_back(plan.changedFaces.back());
             if (seamed && lowest != kInvalidId) {
                 seamPatches.emplace_back(patches.back(), lowest);
@@ -740,14 +715,8 @@ ModelPlan chamferAt(ToolScope& tool, const PointTable& points, const std::vector
             patch({loop[i], loop[(i + 1) % loop.size()], centre});
         }
     }
-    mapping.faces.faceValence = std::move(faceValence);
-    mapping.faces.cornerVertex = std::move(cornerVertex);
-    mapping.faces.vertexCount = static_cast<u32>(mapping.vertexSource.size());
-    mapping.cornerSource = std::move(cornerSource);
-    mapping.faceSource = std::move(faceSource);
-    mapping.mayHaveZeroArea = true; // the strips and patches open with the amount
-    const detail::RebuildResult result = detail::rebuild(mesh, std::move(mapping), snapshot);
-    if (!result.ok || result.repair.changed) {
+    build.allowZeroArea(); // the strips and patches open with the amount
+    if (!build.commit(mesh)) {
         return tool.refuse(ModelRefusal::WouldFold);
     }
     std::vector<u32> made;

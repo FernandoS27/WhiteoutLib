@@ -39,6 +39,7 @@ set(_whiteout_wem_edit_sources
     src/whiteout/models/wem/geometry/modelling/cut_slice.cpp
     src/whiteout/models/wem/geometry/modelling/delete_flip.cpp
     src/whiteout/models/wem/geometry/modelling/extrude.cpp
+    src/whiteout/models/wem/geometry/modelling/face_rebuild.cpp
     src/whiteout/models/wem/geometry/modelling/inset.cpp
     src/whiteout/models/wem/geometry/modelling/join_dissolve.cpp
     src/whiteout/models/wem/geometry/modelling/parts.cpp

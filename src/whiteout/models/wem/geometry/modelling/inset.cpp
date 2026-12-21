@@ -22,6 +22,7 @@
 
 #include "../modelling_common.h"
 #include "../rebuild.h"
+#include "face_rebuild.h"
 #include "kit.h"
 #include "regions.h"
 #include "tool_scope.h"
@@ -33,12 +34,10 @@ namespace geom {
 
 namespace {
 
-using detail::RebuildMapping;
 using modellingdetail::copiesOf;
 using modellingdetail::cornerAngle;
-using modellingdetail::cornerBases;
-using modellingdetail::cornerOrdinals;
 using modellingdetail::faceArea;
+using modellingdetail::FaceRebuild;
 using modellingdetail::freshGroups;
 using modellingdetail::Grown;
 using modellingdetail::growRings;
@@ -96,13 +95,10 @@ ModelPlan PlanInset(Mesh& handed, const PointTable& points, const ElementSet& fa
             regionOf[f] = r;
         }
     }
-    const std::vector<u32> snapshot = detail::snapshotCornersBuilt(mesh);
-    const std::unordered_map<u32, u32> ordinalOf = cornerOrdinals(snapshot);
-    detail::RebuildMapping mapping = detail::identityMapping(mesh);
-    const std::vector<u32> base = cornerBases(mapping.faces);
+    FaceRebuild build(mesh);
     const std::vector<u8> nothingPinned;
-    const std::vector<Grown> rings = growRings(mesh, twins, regions, regionOf, ordinalOf, base,
-                                               mapping, plan, nothingPinned, 1, borders);
+    const std::vector<Grown> rings =
+        growRings(mesh, twins, regions, regionOf, build, plan, nothingPinned, 1, borders);
     // Read after the rebuild too, for the old vertices, whose ids it keeps.
     const PointTable& table = tableFor(points, topology.vertexCount());
     // Each copy is one inner vertex: its fan's normal, the two boundary edges
@@ -319,8 +315,7 @@ ModelPlan PlanInset(Mesh& handed, const PointTable& points, const ElementSet& fa
                         (1.0f / std::sin(sweep));
                     arc.directions.push_back((miter * 2.0f - swing) * scale);
                     if (k > 0) {
-                        arc.made.push_back(static_cast<u32>(mapping.vertexSource.size()));
-                        mapping.vertexSource.push_back(v);
+                        arc.made.push_back(build.addVertex(v));
                     }
                 }
                 corner.arc = static_cast<u32>(arcs.size());
@@ -329,52 +324,38 @@ ModelPlan PlanInset(Mesh& handed, const PointTable& points, const ElementSet& fa
         }
     }
     if (!arcs.empty()) {
-        std::vector<std::vector<std::pair<u32, u32>>> loops(
-            mapping.faces.faceCount()); // (vertex, source)
-        std::size_t c = 0;
-        for (std::size_t f = 0; f < loops.size(); ++f) {
-            for (u32 k = 0; k < mapping.faces.faceValence[f]; ++k, ++c) {
-                loops[f].push_back({mapping.faces.cornerVertex[c], mapping.cornerSource[c]});
-            }
-        }
+        std::vector<FaceRebuild::Loop> loops = build.unpack();
+        std::vector<u32> sources; // of the triangles past them
         for (const Arc& arc : arcs) {
-            std::vector<std::pair<u32, u32>>& loop = loops[arc.face];
+            FaceRebuild::Loop& loop = loops[arc.face];
             const auto slot =
-                std::find_if(loop.begin(), loop.end(),
-                             [&](const std::pair<u32, u32>& one) { return one.first == arc.copy; });
+                std::find_if(loop.begin(), loop.end(), [&](const FaceRebuild::Corner& one) {
+                    return one.vertex == arc.copy;
+                });
             if (slot == loop.end()) {
                 continue;
             }
-            const u32 source = slot->second;
-            std::vector<std::pair<u32, u32>> run;
+            const u32 source = slot->source;
+            FaceRebuild::Loop run;
             for (const u32 t : arc.made) {
                 run.push_back({t, source});
             }
             loop.insert(slot + 1, run.begin(), run.end());
-            for (std::pair<u32, u32>& one : loops[arc.wall]) {
-                if (one.first == arc.copy) {
-                    one.first = arc.made.back();
+            for (FaceRebuild::Corner& one : loops[arc.wall]) {
+                if (one.vertex == arc.copy) {
+                    one.vertex = arc.made.back();
                 }
             }
-            const u32 vertex = mapping.vertexSource[arc.copy];
+            const u32 vertex = build.vertexSource(arc.copy);
             u32 previous = arc.copy;
             for (const u32 t : arc.made) {
                 plan.changedFaces.push_back(static_cast<u32>(loops.size()));
                 loops.push_back({{vertex, source}, {t, source}, {previous, source}});
-                mapping.faceSource.push_back(arc.face);
+                sources.push_back(arc.face);
                 previous = t;
             }
         }
-        mapping.faces.faceValence.clear();
-        mapping.faces.cornerVertex.clear();
-        mapping.cornerSource.clear();
-        for (const std::vector<std::pair<u32, u32>>& loop : loops) {
-            mapping.faces.faceValence.push_back(static_cast<u32>(loop.size()));
-            for (const auto& [vertex, source] : loop) {
-                mapping.faces.cornerVertex.push_back(vertex);
-                mapping.cornerSource.push_back(source);
-            }
-        }
+        build.repack(loops, sources);
     }
     // Depth: the inner faces raised along the mean of the region's normals at
     // each point, by the shell factor when even, so each stands the depth off
@@ -455,10 +436,8 @@ ModelPlan PlanInset(Mesh& handed, const PointTable& points, const ElementSet& fa
             }
         }
     }
-    mapping.faces.vertexCount = static_cast<u32>(mapping.vertexSource.size());
-    mapping.mayHaveZeroArea = true; // the ring has none until the amount opens it
-    const detail::RebuildResult result = detail::rebuild(mesh, std::move(mapping), snapshot);
-    if (!result.ok || result.repair.changed) {
+    build.allowZeroArea(); // the ring has none until the amount opens it
+    if (!build.commit(mesh)) {
         return tool.refuse(ModelRefusal::WouldFold);
     }
     std::vector<u32> made = copiesOf(rings); // the ring's inner vertices are their own points
