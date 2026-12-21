@@ -103,6 +103,10 @@ struct HingeAxis {
     Vector3f axis{0.0f, 0.0f, 1.0f}; ///< Unit. Positive turns by the right hand about it.
 };
 
+/// Extrude's walls and how their UVs are laid (`WallUv`); opaque, laid again
+/// by `ApplyAmount` at every amount.
+struct WallLayout;
+
 /// What a tool made: its topology, fixed; how its amount moves it; what it
 /// selects; and why it refused, when it did (then `mesh` is untouched).
 struct ModelPlan {
@@ -146,6 +150,8 @@ struct ModelPlan {
     /// still at its base, the tool changed nothing: `FinishTool` puts this back
     /// and refuses `ZeroAmount`, as Blender's Bevel at 0 does.
     std::shared_ptr<const Mesh> unchangedAtZero;
+    /// Extrude's walls, when their UVs are laid rather than copied.
+    std::shared_ptr<const WallLayout> walls;
 
     bool refused() const {
         return refusal != ModelRefusal::None;
@@ -362,6 +368,23 @@ enum class ExtrudeType : u8 {
  */
 ModelPlan PlanExtrudeFaces(Mesh& mesh, const PointTable& points, const ElementSet& faces, ExtrudeType type);
 
+/// How Extrude lays its walls' UVs, in every UV set.
+enum class WallUv : u8 {
+    /// Each wall copies the region face's corners at its edge: a line of the
+    /// texture, until it is unwrapped.
+    Preserve,
+    /// The face outside the edge folded up over the wall, so its texture runs on
+    /// with no seam at the foot; the region face folded down where there is none.
+    Extend,
+    /// Each loop of walls one strip, true to its lengths at the region's texel
+    /// density, hung from the region face's corner.
+    Strip,
+    /// Projected along `ExtrudeParams::projectAxis` at the region's texel density.
+    Project,
+    /// Extend where the texture already ran on across the edge, Strip elsewhere.
+    Automatic,
+};
+
 /// Extrude past its type: 3ds Max's Extrude Along Spline segments, taper and
 /// twist, a bend for a horn, an aim of the caller's, and Blender's even
 /// thickness. The defaults are the plain extrude, to the bit.
@@ -381,6 +404,8 @@ struct ExtrudeParams {
     /// Local Normal: each point moved further where its faces meet at an angle,
     /// so every face stands the full height off its old plane.
     bool evenThickness = false;
+    WallUv wallUv = WallUv::Preserve;
+    u32 projectAxis = 2; ///< `Project`'s: 0 X, 1 Y, 2 Z.
 };
 
 /**
@@ -837,6 +862,39 @@ ModelPlan PlanDetachToElement(Mesh& mesh, const ElementSet& faces);
  * it uses runs the same way it does.
  */
 ModelPlan PlanCreatePolygon(Mesh& mesh, const PointTable& points, const std::vector<u32>& loop);
+
+/// One corner of a polygon drawn a point at a time: an existing `vertex`, or a
+/// new one at `at` -- on `face`, whose corners and skin it is sampled from, or
+/// in space when `face` is invalid, copying its neighbour's.
+struct PolygonCorner {
+    u32 vertex = kInvalidId;
+    Vector3f at{0.0f, 0.0f, 0.0f};
+    u32 face = kInvalidId;
+};
+
+/**
+ * @brief Create Polygon drawn point by point: one face through @p corners, a
+ *        new vertex made for each corner that names none.
+ *
+ * The winding is found rather than given. A border edge the face runs along
+ * must be used against its own direction, so those edges vote, and must agree
+ * (`WindingDisagrees`); with none to vote, the face turns toward @p facing.
+ * Refused otherwise as the loop form is, and with `NoSourceSide` when no
+ * corner names a vertex or a face to copy from.
+ */
+ModelPlan PlanCreatePolygon(Mesh& mesh, const PointTable& points, std::span<const PolygonCorner> corners,
+                            const Vector3f& facing);
+
+/**
+ * @brief Poke (Blender's Poke Faces): each of @p faces a fan of triangles about
+ *        a new vertex at its centre.
+ *
+ * The centre is the face's area-weighted centroid, its corners and skin sampled
+ * from the face there. The amount lifts each centre along its face's normal: a
+ * spike, a stud or a gem's facet up, a dent down. Output selection: the
+ * triangles.
+ */
+ModelPlan PlanPoke(Mesh& mesh, const PointTable& points, const ElementSet& faces);
 
 /// Bridge's parameters (§3.16). `segments` is refused past 1 until the phase
 /// that builds it; `twist` offsets which pair the loops start from.

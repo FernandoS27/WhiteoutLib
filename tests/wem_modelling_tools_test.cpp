@@ -3586,3 +3586,258 @@ TEST_CASE("wem tools make planar flattens what it is given", "[wem][geometry][to
         CHECK(after[v].z == Catch::Approx(0.1f).margin(1e-4));
     }
 }
+
+// ============================================================================
+// Extrude's wall UVs, Poke, and Create Polygon a point at a time
+// ============================================================================
+
+namespace {
+
+Vector3f newellNormal(const Mesh& mesh, u32 face) {
+    const auto p = mesh.attributes.get<const Vector3f>(geom::names::kPosition, Domain::Vertex);
+    Vector3f n{0.0f, 0.0f, 0.0f};
+    for (const HalfedgeId h : mesh.topology().fh(FaceId(face))) {
+        n = n + cross(p[mesh.topology().from(h).value()], p[mesh.topology().to(h).value()]);
+    }
+    return n * 0.5f;
+}
+
+f32 uvAreaOf(const Mesh& mesh, u32 face) {
+    const auto uv = mesh.attributes.get<const Vector2f>(geom::names::uv(0), Domain::Halfedge);
+    f32 twice = 0.0f;
+    for (const HalfedgeId h : mesh.topology().fh(FaceId(face))) {
+        const Vector2f a = uv[h.index()];
+        const Vector2f b = uv[mesh.topology().next(h).index()];
+        twice += a.x * b.y - a.y * b.x;
+    }
+    return std::abs(twice) * 0.5f;
+}
+
+/// The walls an extrude stood up off a grid in z = 0.
+std::vector<u32> uprights(const Mesh& mesh) {
+    std::vector<u32> out;
+    for (u32 f = 0; f < mesh.topology().faceCount(); ++f) {
+        const Vector3f n = newellNormal(mesh, f);
+        if (!mesh.topology().isDeleted(FaceId(f)) && n.length() > 1e-6f && std::abs(n.z) < 1e-4f * n.length()) {
+            out.push_back(f);
+        }
+    }
+    return out;
+}
+
+/// The set-0 UV of the corner of a face holding both @p at and @p with, at @p at.
+std::optional<Vector2f> uvAtCorner(const Mesh& mesh, Vector3f at, Vector3f with) {
+    const auto p = mesh.attributes.get<const Vector3f>(geom::names::kPosition, Domain::Vertex);
+    const auto uv = mesh.attributes.get<const Vector2f>(geom::names::uv(0), Domain::Halfedge);
+    const Topology& topology = mesh.topology();
+    for (u32 f = 0; f < topology.faceCount(); ++f) {
+        if (topology.isDeleted(FaceId(f))) {
+            continue;
+        }
+        HalfedgeId corner;
+        bool both = false;
+        for (const HalfedgeId h : topology.fh(FaceId(f))) {
+            const Vector3f q = p[topology.from(h).value()];
+            corner = (q - at).length() < 1e-4f ? h : corner;
+            both = both || (q - with).length() < 1e-4f;
+        }
+        if (corner.valid() && both) {
+            return uv[corner.index()];
+        }
+    }
+    return std::nullopt;
+}
+
+ModelPlan extrudeCentre(Mesh& mesh, geom::WallUv mode, u32 axis = 2) {
+    ElementSet selection;
+    selection.faces = {faceCentred(mesh, {1.5f, 1.5f, 0.0f})};
+    geom::ExtrudeParams params;
+    params.wallUv = mode;
+    params.projectAxis = axis;
+    return geom::PlanExtrudeFaces(mesh, pointsOf(mesh), selection, params);
+}
+
+} // namespace
+
+TEST_CASE("wem tools extrude strip lays each wall true to its size", "[wem][geometry][tools]") {
+    Mesh mesh = grid(3, 3, /*quads=*/true);
+    mapUvs(mesh); // one UV unit per model unit
+    ModelPlan plan = extrudeCentre(mesh, geom::WallUv::Strip);
+    INFO("refusal " << geom::ToString(plan.refusal));
+    REQUIRE_FALSE(plan.refused());
+    // Laid again at every amount, so a drag ends where one apply of it does.
+    geom::ApplyAmount(mesh, plan, 1.0f);
+    geom::ApplyAmount(mesh, plan, 2.0f);
+    finish(mesh, plan);
+    const std::vector<u32> walls = uprights(mesh);
+    REQUIRE(walls.size() == 4u);
+    for (const u32 f : walls) {
+        CHECK(uvAreaOf(mesh, f) == Catch::Approx(2.0f).margin(1e-4));
+    }
+    // The strip hangs from the region face's corner, which keeps its own UVs.
+    const std::optional<Vector2f> top = uvAtCorner(mesh, {1.0f, 1.0f, 2.0f}, {2.0f, 2.0f, 2.0f});
+    REQUIRE(top);
+    CHECK(top->x == Catch::Approx(1.0f));
+    CHECK(top->y == Catch::Approx(1.0f));
+
+    // Preserve, the default, is a line of the texture.
+    Mesh plain = grid(3, 3, /*quads=*/true);
+    mapUvs(plain);
+    ModelPlan line = extrudeCentre(plain, geom::WallUv::Preserve);
+    REQUIRE_FALSE(line.refused());
+    geom::ApplyAmount(plain, line, 2.0f);
+    finish(plain, line);
+    for (const u32 f : uprights(plain)) {
+        CHECK(uvAreaOf(plain, f) == Catch::Approx(0.0f).margin(1e-6));
+    }
+}
+
+TEST_CASE("wem tools extrude extend folds the outside face up the wall", "[wem][geometry][tools]") {
+    Mesh mesh = grid(3, 3, /*quads=*/true);
+    mapUvs(mesh);
+    ModelPlan plan = extrudeCentre(mesh, geom::WallUv::Extend);
+    INFO("refusal " << geom::ToString(plan.refusal));
+    REQUIRE_FALSE(plan.refused());
+    geom::ApplyAmount(mesh, plan, 1.0f);
+    finish(mesh, plan);
+    // The wall over y = 1 runs on from the face below it: (x, y) carries on
+    // up as (x, 1 + z), with no seam at the foot.
+    const std::optional<Vector2f> foot = uvAtCorner(mesh, {1.0f, 1.0f, 0.0f}, {2.0f, 1.0f, 1.0f});
+    const std::optional<Vector2f> high = uvAtCorner(mesh, {2.0f, 1.0f, 1.0f}, {1.0f, 1.0f, 0.0f});
+    REQUIRE(foot);
+    REQUIRE(high);
+    CHECK(foot->x == Catch::Approx(1.0f));
+    CHECK(foot->y == Catch::Approx(1.0f));
+    CHECK(high->x == Catch::Approx(2.0f));
+    CHECK(high->y == Catch::Approx(2.0f));
+    for (const u32 f : uprights(mesh)) {
+        CHECK(uvAreaOf(mesh, f) == Catch::Approx(1.0f).margin(1e-4));
+    }
+}
+
+TEST_CASE("wem tools extrude automatic extends a running texture and strips at a seam",
+          "[wem][geometry][tools]") {
+    Mesh running = grid(3, 3, /*quads=*/true);
+    mapUvs(running);
+    ModelPlan plan = extrudeCentre(running, geom::WallUv::Automatic);
+    REQUIRE_FALSE(plan.refused());
+    geom::ApplyAmount(running, plan, 1.0f);
+    finish(running, plan);
+    const std::optional<Vector2f> high = uvAtCorner(running, {2.0f, 1.0f, 1.0f}, {1.0f, 1.0f, 0.0f});
+    REQUIRE(high);
+    CHECK(high->x == Catch::Approx(2.0f));
+    CHECK(high->y == Catch::Approx(2.0f));
+
+    // The region its own island: the outside's texture stops at the edge, so
+    // the walls are one strip at the region's density instead.
+    Mesh seamed = grid(3, 3, /*quads=*/true);
+    mapUvs(seamed, {faceCentred(seamed, {1.5f, 1.5f, 0.0f})});
+    ModelPlan strip = extrudeCentre(seamed, geom::WallUv::Automatic);
+    REQUIRE_FALSE(strip.refused());
+    geom::ApplyAmount(seamed, strip, 1.0f);
+    finish(seamed, strip);
+    for (const u32 f : uprights(seamed)) {
+        CHECK(uvAreaOf(seamed, f) == Catch::Approx(1.0f).margin(1e-4));
+    }
+    const std::optional<Vector2f> foot = uvAtCorner(seamed, {1.0f, 1.0f, 0.0f}, {2.0f, 1.0f, 1.0f});
+    REQUIRE(foot);
+    CHECK(foot->x > 5.0f); // off the region's island, not the outside's
+}
+
+TEST_CASE("wem tools extrude project maps the walls seen along an axis", "[wem][geometry][tools]") {
+    Mesh mesh = grid(3, 3, /*quads=*/true);
+    mapUvs(mesh);
+    ModelPlan plan = extrudeCentre(mesh, geom::WallUv::Project, 0);
+    REQUIRE_FALSE(plan.refused());
+    geom::ApplyAmount(mesh, plan, 1.0f);
+    finish(mesh, plan);
+    const std::vector<u32> walls = uprights(mesh);
+    REQUIRE(walls.size() == 4u);
+    for (const u32 f : walls) {
+        const Vector3f n = newellNormal(mesh, f);
+        const bool facesX = std::abs(n.x) > std::abs(n.y);
+        CHECK(uvAreaOf(mesh, f) == Catch::Approx(facesX ? 1.0f : 0.0f).margin(1e-4));
+    }
+}
+
+TEST_CASE("wem tools poke fans each face about a lifted centre", "[wem][geometry][tools]") {
+    Mesh mesh = grid(2, 1, /*quads=*/true);
+    mapUvs(mesh);
+    bindMesh(mesh, {0, 3}); // the x = 0 side on bone 1
+    ModelPlan plan = geom::PlanPoke(mesh, pointsOf(mesh), allFaces(mesh));
+    INFO("refusal " << geom::ToString(plan.refusal));
+    REQUIRE_FALSE(plan.refused());
+    CHECK(plan.motions.size() == 2u);
+    CHECK(plan.selection.faces.size() == 8u);
+    geom::ApplyAmount(mesh, plan, 0.5f);
+    finish(mesh, plan);
+    CHECK(liveFaces(mesh) == 8u);
+    CHECK(mesh.vertexCount() == 8u);
+    CHECK(hasVertexNear(mesh, {0.5f, 0.5f, 0.5f}));
+    CHECK(hasVertexNear(mesh, {1.5f, 0.5f, 0.5f}));
+    // The centre samples its face where it stands: its UV, and half of each bone.
+    const std::optional<Vector2f> uv = uvAtCorner(mesh, {0.5f, 0.5f, 0.5f}, {0.0f, 0.0f, 0.0f});
+    REQUIRE(uv);
+    CHECK(uv->x == Catch::Approx(0.5f));
+    CHECK(uv->y == Catch::Approx(0.5f));
+    const VertexId centre = vertexAt(mesh, 0.5f, 0.5f, 0.5f);
+    const std::span<const geom::Influence> influences = mesh.skin.forVertex(centre.value());
+    REQUIRE(influences.size() == 2u);
+    CHECK(influences[0].weight == Catch::Approx(0.5f).margin(1e-4));
+    CHECK(geom::PlanPoke(mesh, pointsOf(mesh), ElementSet{}).refusal == ModelRefusal::EmptySelection);
+}
+
+TEST_CASE("wem tools create polygon takes new points and finds its winding", "[wem][geometry][tools]") {
+    // A triangle off a quad's border edge with one new point: the border edge
+    // decides the winding, whichever way round the points came.
+    Mesh mesh = grid(1, 1, /*quads=*/true);
+    mapUvs(mesh);
+    geom::PolygonCorner corners[3];
+    corners[0].vertex = vertexAt(mesh, 1.0f, 0.0f).value();
+    corners[1].vertex = vertexAt(mesh, 1.0f, 1.0f).value();
+    corners[2].at = {2.0f, 0.5f, 0.0f};
+    corners[2].face = 0;
+    ModelPlan plan = geom::PlanCreatePolygon(mesh, pointsOf(mesh), corners, Vector3f{0.0f, 0.0f, -1.0f});
+    INFO("refusal " << geom::ToString(plan.refusal));
+    REQUIRE_FALSE(plan.refused());
+    finish(mesh, plan);
+    CHECK(liveFaces(mesh) == 2u);
+    CHECK(mesh.vertexCount() == 5u);
+    REQUIRE(plan.selection.faces.size() == 1u);
+    CHECK(newellNormal(mesh, plan.selection.faces.front()).z > 0.0f);
+    // Its new corner is sampled off the face it named, carried on past it.
+    const std::optional<Vector2f> uv = uvAtCorner(mesh, {2.0f, 0.5f, 0.0f}, {1.0f, 0.0f, 0.0f});
+    REQUIRE(uv);
+    CHECK(uv->x == Catch::Approx(2.0f).margin(1e-4));
+    CHECK(uv->y == Catch::Approx(0.5f).margin(1e-4));
+
+    // Points in space alone have nothing to copy; on a face, with no border
+    // edge to vote, the polygon turns toward the eye.
+    Mesh lone = grid(1, 1, /*quads=*/true);
+    geom::PolygonCorner loose[3];
+    loose[0].at = {0.0f, 0.0f, 1.0f};
+    loose[1].at = {1.0f, 0.0f, 1.0f};
+    loose[2].at = {0.0f, 1.0f, 1.0f};
+    CHECK(geom::PlanCreatePolygon(lone, pointsOf(lone), loose, Vector3f{0.0f, 0.0f, 1.0f}).refusal ==
+          ModelRefusal::NoSourceSide);
+    for (geom::PolygonCorner& c : loose) {
+        c.face = 0;
+    }
+    ModelPlan facing = geom::PlanCreatePolygon(lone, pointsOf(lone), loose, Vector3f{0.0f, 0.0f, -1.0f});
+    REQUIRE_FALSE(facing.refused());
+    finish(lone, facing);
+    REQUIRE(facing.selection.faces.size() == 1u);
+    CHECK(newellNormal(lone, facing.selection.faces.front()).z < 0.0f);
+
+    // Two border edges that would have it wound both ways.
+    Mesh twice = grid(1, 1, /*quads=*/true);
+    geom::PolygonCorner both[5];
+    both[0].vertex = vertexAt(twice, 0.0f, 0.0f).value();
+    both[1].vertex = vertexAt(twice, 1.0f, 0.0f).value();
+    both[2].at = {2.0f, 2.0f, 0.0f};
+    both[2].face = 0;
+    both[3].vertex = vertexAt(twice, 0.0f, 1.0f).value();
+    both[4].vertex = vertexAt(twice, 1.0f, 1.0f).value();
+    CHECK(geom::PlanCreatePolygon(twice, pointsOf(twice), both, Vector3f{0.0f, 0.0f, 1.0f}).refusal ==
+          ModelRefusal::WindingDisagrees);
+}
