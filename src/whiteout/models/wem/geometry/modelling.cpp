@@ -4419,10 +4419,17 @@ std::vector<std::vector<u32>> regionsOf(const Mesh& mesh, const Twins& twins, co
 /// vertices on them, and one copy of each such vertex per fan of its faces.
 struct Grown {
     std::vector<HalfedgeId> boundary;  ///< One per boundary edge, face inside the region.
+    std::vector<u32> walls;            ///< Parallel to `boundary`: its first wall's slot, or kInvalidId.
+    /// Region edges on a hole that `borders` off kept as they were: no wall,
+    /// and a corner at either end slides along them.
+    std::vector<HalfedgeId> holes;
     std::vector<u32> inside;           ///< Vertices of the region that are not on its boundary.
     std::unordered_map<u64, u32> copyOfFan; ///< (vertex << 32 | face) -> the copy it uses.
-    std::vector<u32> copies;           ///< Every copy made, in the order it was made.
+    std::vector<u32> copies;           ///< Every copy made, in the order it was made: consecutive ids.
     std::vector<u32> copiedFrom;       ///< Per copy, the vertex it came from.
+    /// Per copy, the vertices between it and its vertex when the walls are cut
+    /// into rows, bottom first.
+    std::vector<std::vector<u32>> rungs;
 };
 
 /// @p region's boundary and its per-fan copies, appended to @p mapping's
@@ -4431,7 +4438,7 @@ struct Grown {
 /// region, so By Polygon walls the edge between two chosen faces twice.
 Grown growRegion(const Mesh& mesh, const Twins& twins, const std::vector<u32>& region,
                  const std::vector<u32>& regionOf, u32 index, detail::RebuildMapping& mapping,
-                 const std::vector<u8>& pinned) {
+                 const std::vector<u8>& pinned, bool borders) {
     Grown grown;
     const Topology& topology = mesh.topology();
     const auto selected = [&](FaceId f) {
@@ -4447,8 +4454,10 @@ Grown growRegion(const Mesh& mesh, const Twins& twins, const std::vector<u32>& r
                 continue; // an inside edge
             }
             bool twinInside = false;
+            bool twinned = false;
             if (!across.valid()) {
                 for (const u32 other : twins.of(Topology::edge(h).value())) {
+                    twinned = true;
                     for (u32 side = 0; side < 2; ++side) {
                         twinInside = twinInside || selected(topology.face(Topology::halfedge(EdgeId(other), side)));
                     }
@@ -4456,6 +4465,10 @@ Grown growRegion(const Mesh& mesh, const Twins& twins, const std::vector<u32>& r
             }
             if (twinInside) {
                 continue; // a crease the region holds both sides of
+            }
+            if (!across.valid() && !twinned && !borders) {
+                grown.holes.push_back(h);
+                continue;
             }
             grown.boundary.push_back(h);
             onBoundary.push_back(topology.from(h).value());
@@ -4580,18 +4593,37 @@ u32 appendWall(detail::RebuildMapping& mapping, const std::unordered_map<u32, u3
 /// onto their per-fan copies, and one quad on each boundary edge, wound the way
 /// the region face's own halfedge runs and taking that face's two corners at
 /// the edge (§3.12's zero-width strip). Nothing moves here: the amount does
-/// that. The regions' `Grown` come back for the caller to aim.
+/// that. The regions' `Grown` come back for the caller to aim. With @p segments
+/// above 1 each wall is that many rows, each copy climbing through its rungs.
 std::vector<Grown> growRings(const Mesh& mesh, const Twins& twins,
                              const std::vector<std::vector<u32>>& regions,
                              const std::vector<u32>& regionOf,
                              const std::unordered_map<u32, u32>& ordinalOf, const std::vector<u32>& base,
                              detail::RebuildMapping& mapping, ModelPlan& plan,
-                             const std::vector<u8>& pinned) {
+                             const std::vector<u8>& pinned, u32 segments = 1, bool borders = true) {
     const Topology& topology = mesh.topology();
     std::vector<Grown> grown;
     for (u32 r = 0; r < regions.size(); ++r) {
-        grown.push_back(growRegion(mesh, twins, regions[r], regionOf, r, mapping, pinned));
-        const Grown& made = grown.back();
+        grown.push_back(growRegion(mesh, twins, regions[r], regionOf, r, mapping, pinned, borders));
+        Grown& made = grown.back();
+        if (segments > 1) {
+            made.rungs.resize(made.copies.size());
+            for (std::size_t i = 0; i < made.copies.size(); ++i) {
+                for (u32 k = 1; k < segments; ++k) {
+                    made.rungs[i].push_back(static_cast<u32>(mapping.vertexSource.size()));
+                    mapping.vertexSource.push_back(made.copiedFrom[i]);
+                }
+            }
+        }
+        // Row k's corner over @p vertex: the vertex at the bottom, its copy at
+        // the top, a rung between. A vertex that is its own copy (pinned) is
+        // every row's.
+        const auto rung = [&](u32 vertex, u32 copy, u32 k) {
+            if (k == 0 || copy == vertex) {
+                return vertex;
+            }
+            return k >= segments ? copy : made.rungs[copy - made.copies.front()][k - 1];
+        };
         for (const u32 f : regions[r]) {
             u32 corner = base[f];
             for (const HalfedgeId h : topology.fh(FaceId(f))) {
@@ -4604,13 +4636,21 @@ std::vector<Grown> growRings(const Mesh& mesh, const Twins& twins,
             const u32 f = topology.face(h).value();
             const u32 from = topology.from(h).value();
             const u32 to = topology.to(h).value();
+            const u32 fromCopy = useAt(made, from, f);
+            const u32 toCopy = useAt(made, to, f);
             const HalfedgeId next = topology.next(h);
-            const u32 loop[4] = {from, to, useAt(made, to, f), useAt(made, from, f)};
             const HalfedgeId sources[4] = {h, next, next, h};
-            const u32 ring = appendWall(mapping, ordinalOf, loop, sources, f);
-            if (ring != kInvalidId) {
-                plan.changedFaces.push_back(ring);
+            u32 first = kInvalidId;
+            for (u32 k = 0; k < segments; ++k) {
+                const u32 loop[4] = {rung(from, fromCopy, k), rung(to, toCopy, k), rung(to, toCopy, k + 1),
+                                     rung(from, fromCopy, k + 1)};
+                const u32 ring = appendWall(mapping, ordinalOf, loop, sources, f);
+                if (ring != kInvalidId) {
+                    plan.changedFaces.push_back(ring);
+                    first = first == kInvalidId ? ring : first;
+                }
             }
+            made.walls.push_back(first);
         }
     }
     return grown;
@@ -4649,18 +4689,72 @@ void freshGroups(Mesh& mesh, const std::vector<u32>& made) {
     MarkApart(mesh, made);
 }
 
-/// Every per-fan copy @p rings made, ascending.
+/// Every per-fan copy @p rings made, and every rung between, ascending.
 std::vector<u32> copiesOf(const std::vector<Grown>& rings) {
     std::vector<u32> made;
     for (const Grown& grown : rings) {
         made.insert(made.end(), grown.copies.begin(), grown.copies.end());
+        for (const std::vector<u32>& rungs : grown.rungs) {
+            made.insert(made.end(), rungs.begin(), rungs.end());
+        }
     }
     return sortedUnique(std::move(made));
+}
+
+/// @p v turned by @p radians about the unit @p axis (Rodrigues).
+Vector3f turned(const Vector3f& v, const Vector3f& axis, f32 radians) {
+    const f32 c = std::cos(radians);
+    const f32 s = std::sin(radians);
+    return v * c + cross(axis, v) * s + axis * (axis.dot(v) * (1.0f - c));
+}
+
+/// Blender's shell factor: how much further than its normal a point moves so
+/// each face it carries ends up the full amount off its old plane, the faces
+/// weighted by their angle at it. Held at 10, past which they nearly fold.
+f32 shellFactor(const Vector3f& normal, std::span<const std::pair<Vector3f, f32>> faces) {
+    f32 shell = 0.0f;
+    f32 weight = 0.0f;
+    for (const auto& [face, angle] : faces) {
+        const f32 cosine = std::abs(normal.dot(face));
+        shell += angle * (cosine < 0.1f ? 10.0f : 1.0f / cosine);
+        weight += angle;
+    }
+    return weight > 1e-12f ? shell / weight : 1.0f;
+}
+
+/// The angle @p face makes at the corner @p h leaves from.
+f32 cornerAngle(const Topology& topology, std::span<const Vector3f> places, HalfedgeId h) {
+    const u32 v = topology.from(h).value();
+    const u32 next = topology.to(h).value();
+    const u32 prev = topology.from(topology.prev(h)).value();
+    if (v >= places.size() || next >= places.size() || prev >= places.size()) {
+        return 0.0f;
+    }
+    const Vector3f a = unitOr(places[next] - places[v], Vector3f{0.0f, 0.0f, 0.0f});
+    const Vector3f b = unitOr(places[prev] - places[v], Vector3f{0.0f, 0.0f, 0.0f});
+    return std::acos(std::clamp(a.dot(b), -1.0f, 1.0f));
 }
 
 } // namespace
 
 ModelPlan PlanExtrudeFaces(Mesh& mesh, const PointTable& points, const ElementSet& faces, ExtrudeType type) {
+    ExtrudeParams params;
+    params.type = type;
+    return PlanExtrudeFaces(mesh, points, faces, params);
+}
+
+ModelPlan PlanExtrudeFaces(Mesh& mesh, const PointTable& points, const ElementSet& faces,
+                           const ExtrudeParams& params) {
+    constexpr f32 kRadians = 3.14159265358979f / 180.0f;
+    const ExtrudeType type = params.type;
+    const u32 segments = std::clamp(params.segments, 1u, 64u);
+    const f32 taper = std::max(params.taper, -0.95f);
+    const f32 twist = params.twist * kRadians;
+    const f32 bend = params.bend * kRadians;
+    const bool picked = params.direction.length() > 1e-6f;
+    // A shaped extrude turns each row about its region's frame; a plain one
+    // moves every point straight from where it is, exactly as it always has.
+    const bool shaped = taper != 0.0f || twist != 0.0f || bend != 0.0f;
     ModelPlan plan;
     const Rollback rollback(mesh, plan);
     if (!mesh.hasConnectivity() && !mesh.ensureConnectivity().ok()) {
@@ -4696,8 +4790,23 @@ ModelPlan PlanExtrudeFaces(Mesh& mesh, const PointTable& points, const ElementSe
     }
     const std::vector<u8> nothingPinned;
     const std::vector<Grown> rings =
-        growRings(mesh, twins, regions, regionOf, ordinalOf, base, mapping, plan, nothingPinned);
-    std::vector<std::pair<u32, Vector3f>> moves; // vertex (new id) -> direction
+        growRings(mesh, twins, regions, regionOf, ordinalOf, base, mapping, plan, nothingPinned, segments);
+    // A point's way per unit of height, the share of it its row climbs, and
+    // the region whose frame turns it.
+    struct Move {
+        u32 vertex = kInvalidId; ///< New id.
+        Vector3f direction{0.0f, 0.0f, 0.0f};
+        f32 share = 1.0f;
+        u32 region = 0;
+    };
+    std::vector<Move> moves;
+    // Each region's centre and aim, which a shaped extrude turns its rows about.
+    struct Frame {
+        Vector3f centre{0.0f, 0.0f, 0.0f};
+        Vector3f aim{0.0f, 0.0f, 1.0f};
+        Vector3f toward{0.0f, 0.0f, 0.0f}; ///< Unit, square to `aim`; zero for no bend.
+    };
+    std::vector<Frame> frames(regions.size());
     for (u32 r = 0; r < regions.size(); ++r) {
         const std::vector<u32>& region = regions[r];
         const Grown& grown = rings[r];
@@ -4710,12 +4819,13 @@ ModelPlan PlanExtrudeFaces(Mesh& mesh, const PointTable& points, const ElementSe
             total += weighted.length();
         }
         const Vector3f mean = total > 1e-12f ? area * (1.0f / total) : Vector3f{0.0f, 0.0f, 0.0f};
-        bool group = type != ExtrudeType::LocalNormal;
-        if (group && mean.length() < 0.1f) {
+        // A direction of the caller's own has no fallback: every point takes it.
+        bool group = type != ExtrudeType::LocalNormal || picked;
+        if (group && !picked && mean.length() < 0.1f) {
             group = false;
             plan.fellBack = true;
         }
-        if (group) {
+        if (group && !picked) {
             const Vector3f aim = unitOr(mean, Vector3f{0.0f, 0.0f, 1.0f});
             for (const HalfedgeId h : grown.boundary) {
                 const u32 a = topology.from(h).value();
@@ -4731,11 +4841,14 @@ ModelPlan PlanExtrudeFaces(Mesh& mesh, const PointTable& points, const ElementSe
                 }
             }
         }
-        const Vector3f aim = unitOr(mean, Vector3f{0.0f, 0.0f, 1.0f});
+        const Vector3f aim = picked ? unitOr(params.direction, Vector3f{0.0f, 0.0f, 1.0f})
+                                    : unitOr(mean, Vector3f{0.0f, 0.0f, 1.0f});
         // Local Normal within this region: its own faces' normals summed per
         // point, so a crack's twins move as one, and a shell that only touches
         // the region at a point (another region) never bends it (EXT-4).
         std::unordered_map<u32, Vector3f> localSum;
+        // Even thickness's faces per point: each one's normal and its angle there.
+        std::unordered_map<u32, std::vector<std::pair<Vector3f, f32>>> shells;
         const auto pointOf = [&](u32 vertex) {
             return points.pointOf.size() == topology.vertexCount() && vertex < points.pointOf.size()
                        ? points.pointOf[vertex]
@@ -4745,8 +4858,12 @@ ModelPlan PlanExtrudeFaces(Mesh& mesh, const PointTable& points, const ElementSe
             for (const u32 f : region) {
                 const Vector3f normal = unitOr(faceArea(mesh, FaceId(f)), Vector3f{0.0f, 0.0f, 0.0f});
                 for (const HalfedgeId h : topology.fh(FaceId(f))) {
-                    Vector3f& sum = localSum[pointOf(topology.from(h).value())];
+                    const u32 point = pointOf(topology.from(h).value());
+                    Vector3f& sum = localSum[point];
                     sum = sum + normal;
+                    if (params.evenThickness) {
+                        shells[point].push_back({normal, cornerAngle(topology, places, h)});
+                    }
                 }
             }
         }
@@ -4754,14 +4871,60 @@ ModelPlan PlanExtrudeFaces(Mesh& mesh, const PointTable& points, const ElementSe
             if (group) {
                 return aim;
             }
-            const auto found = localSum.find(pointOf(vertex));
-            return found == localSum.end() ? aim : unitOr(found->second, aim);
+            const u32 point = pointOf(vertex);
+            const auto found = localSum.find(point);
+            if (found == localSum.end()) {
+                return aim;
+            }
+            const Vector3f normal = unitOr(found->second, aim);
+            const auto shell = shells.find(point);
+            return shell == shells.end() ? normal : normal * shellFactor(normal, shell->second);
         };
+        if (shaped) {
+            // The centroid of the region's faces, each by its area: the middle
+            // of what is extruded, whatever its tessellation.
+            Frame& frame = frames[r];
+            Vector3f weighted{0.0f, 0.0f, 0.0f};
+            Vector3f plain{0.0f, 0.0f, 0.0f};
+            f32 weight = 0.0f;
+            u32 corners = 0;
+            for (const u32 f : region) {
+                Vector3f centroid{0.0f, 0.0f, 0.0f};
+                u32 valence = 0;
+                for (const HalfedgeId h : topology.fh(FaceId(f))) {
+                    const u32 v = topology.from(h).value();
+                    if (v < places.size()) {
+                        centroid = centroid + places[v];
+                        ++valence;
+                    }
+                }
+                if (valence == 0) {
+                    continue;
+                }
+                plain = plain + centroid;
+                corners += valence;
+                const f32 size = faceArea(mesh, FaceId(f)).length();
+                weighted = weighted + centroid * (size / static_cast<f32>(valence));
+                weight += size;
+            }
+            frame.centre = weight > 1e-12f ? weighted * (1.0f / weight)
+                                           : plain * (1.0f / static_cast<f32>(std::max(corners, 1u)));
+            frame.aim = aim;
+            const Vector3f across = params.bendToward - aim * params.bendToward.dot(aim);
+            frame.toward = bend != 0.0f ? unitOr(across, Vector3f{0.0f, 0.0f, 0.0f}) : Vector3f{0.0f, 0.0f, 0.0f};
+        }
         for (const u32 v : grown.inside) {
-            moves.push_back({v, directionOf(v)});
+            moves.push_back({v, directionOf(v), 1.0f, r});
         }
         for (std::size_t i = 0; i < grown.copies.size(); ++i) {
-            moves.push_back({grown.copies[i], directionOf(grown.copiedFrom[i])});
+            const Vector3f direction = directionOf(grown.copiedFrom[i]);
+            moves.push_back({grown.copies[i], direction, 1.0f, r});
+            if (i < grown.rungs.size()) {
+                for (u32 k = 0; k < grown.rungs[i].size(); ++k) {
+                    moves.push_back({grown.rungs[i][k], direction,
+                                     static_cast<f32>(k + 1) / static_cast<f32>(segments), r});
+                }
+            }
         }
     }
     mapping.faces.vertexCount = static_cast<u32>(mapping.vertexSource.size());
@@ -4777,18 +4940,50 @@ ModelPlan PlanExtrudeFaces(Mesh& mesh, const PointTable& points, const ElementSe
     // move of the lifted face would drag the ground with it.
     freshGroups(mesh, copiesOf(rings));
     const std::span<const Vector3f> now = positionsOf(mesh);
-    for (const auto& [vertex, direction] : moves) {
+    for (const Move& move : moves) {
         VertexMotion motion;
-        motion.vertex = vertex;
-        motion.base = vertex < now.size() ? now[vertex] : Vector3f{0.0f, 0.0f, 0.0f};
-        motion.direction = direction;
+        motion.vertex = move.vertex;
+        const Vector3f at = move.vertex < now.size() ? now[move.vertex] : Vector3f{0.0f, 0.0f, 0.0f};
+        if (!shaped) {
+            motion.base = at;
+            motion.direction = move.direction * move.share;
+        } else {
+            // Its row's turn, size and place on the path, about its region's
+            // centre: positions linear in the height, which stays the amount.
+            const Frame& frame = frames[move.region];
+            const f32 t = move.share;
+            Vector3f offset = at - frame.centre;
+            if (twist != 0.0f) {
+                offset = turned(offset, frame.aim, twist * t);
+            }
+            offset = offset * (1.0f + taper * t);
+            Vector3f path = frame.aim * t;
+            Vector3f lean = move.direction - frame.aim; // Local Normal's way off the aim
+            if (frame.toward.length() > 0.5f) {
+                // An arc the height long, turning toward `toward`, the row
+                // square to it: a horn.
+                const f32 angle = bend * t;
+                const Vector3f axis = cross(frame.aim, frame.toward);
+                offset = turned(offset, axis, angle);
+                lean = turned(lean, axis, angle);
+                path = (frame.aim * std::sin(angle) + frame.toward * (1.0f - std::cos(angle))) * (1.0f / bend);
+            }
+            motion.base = frame.centre + offset;
+            motion.direction = path + lean * t;
+        }
         plan.motions.push_back(motion);
     }
     // Every edge of a wall is new or re-shaped, and so is every edge of the
     // faces that moved: §3.12 hardens the ones that turned a corner.
     touchFaces(mesh, plan);
     plan.changed = static_cast<u32>(chosen.size());
-    AmountRange(mesh, plan);
+    if (shaped) {
+        // Its walls cross themselves near 0 by design, so no fold bounds it;
+        // and the bases are off the old surface, so the mesh is put at 0.
+        ApplyAmount(mesh, plan, 0.0f);
+    } else {
+        AmountRange(mesh, plan);
+    }
     return plan;
 }
 
@@ -5263,6 +5458,17 @@ ModelPlan PlanHingeBorder(Mesh& mesh, const PointTable& points, const ElementSet
 constexpr f32 kInsetReach = 50.0f;
 
 ModelPlan PlanInset(Mesh& mesh, const PointTable& points, const ElementSet& faces, InsetType type) {
+    InsetParams params;
+    params.type = type;
+    return PlanInset(mesh, points, faces, params);
+}
+
+ModelPlan PlanInset(Mesh& mesh, const PointTable& points, const ElementSet& faces, const InsetParams& params) {
+    const bool outset = params.outset;
+    const bool borders = params.borders && !outset; // past a hole there is nothing to give way
+    const u32 rounding = outset ? 0u : std::min(params.cornerSegments, 16u);
+    const bool lifted = params.depth != 0.0f;
+    const Vector3f zero{0.0f, 0.0f, 0.0f};
     ModelPlan plan;
     const Rollback rollback(mesh, plan);
     if (!mesh.hasConnectivity() && !mesh.ensureConnectivity().ok()) {
@@ -5284,7 +5490,8 @@ ModelPlan PlanInset(Mesh& mesh, const PointTable& points, const ElementSet& face
     }
     const std::span<const Vector3f> places = positionsOf(mesh);
     const Twins twins(mesh, points);
-    const std::vector<std::vector<u32>> regions = regionsOf(mesh, twins, chosen, type == InsetType::ByPolygon);
+    const std::vector<std::vector<u32>> regions =
+        regionsOf(mesh, twins, chosen, params.type == InsetType::ByPolygon && !outset);
     std::vector<u32> regionOf(topology.faceCount(), kInvalidId);
     for (u32 r = 0; r < regions.size(); ++r) {
         for (const u32 f : regions[r]) {
@@ -5297,7 +5504,14 @@ ModelPlan PlanInset(Mesh& mesh, const PointTable& points, const ElementSet& face
     const std::vector<u32> base = cornerBases(mapping.faces);
     const std::vector<u8> nothingPinned;
     const std::vector<Grown> rings =
-        growRings(mesh, twins, regions, regionOf, ordinalOf, base, mapping, plan, nothingPinned);
+        growRings(mesh, twins, regions, regionOf, ordinalOf, base, mapping, plan, nothingPinned, 1, borders);
+    // Read after the rebuild too, for the old vertices, whose ids it keeps.
+    const u32 vertexCount = topology.vertexCount();
+    const auto pointOf = [&](u32 vertex) {
+        return points.pointOf.size() == vertexCount && vertex < points.pointOf.size()
+                   ? points.pointOf[vertex]
+                   : vertex;
+    };
     // Each copy is one inner vertex: its fan's normal, the two boundary edges
     // that end the fan, the angle the fan turns through, and where its faces
     // lie, which is the side it moves to.
@@ -5308,6 +5522,11 @@ ModelPlan PlanInset(Mesh& mesh, const PointTable& points, const ElementSet& face
         u32 edges = 0;
         u32 from = kInvalidId;
         u32 region = kInvalidId;
+        Vector3f slide{0.0f, 0.0f, 0.0f}; ///< A kept hole edge, away from the corner.
+        u32 slides = 0;
+        u32 fan = 0;          ///< Region faces round it.
+        bool joined = false;  ///< A crack's twins share it.
+        u32 arc = kInvalidId; ///< Its rounded corner, if it has one.
     };
     std::unordered_map<u32, Corner> corners;
     const auto at = [&](u32 vertex) {
@@ -5317,13 +5536,6 @@ ModelPlan PlanInset(Mesh& mesh, const PointTable& points, const ElementSet& face
         const Grown& grown = rings[r];
         for (const u32 f : regions[r]) {
             const Vector3f area = faceArea(mesh, FaceId(f));
-            Vector3f centre{0.0f, 0.0f, 0.0f};
-            u32 valence = 0;
-            for (const HalfedgeId h : topology.fh(FaceId(f))) {
-                centre = centre + at(topology.from(h).value());
-                ++valence;
-            }
-            centre = centre * (1.0f / static_cast<f32>(std::max(valence, 1u)));
             for (const HalfedgeId h : topology.fh(FaceId(f))) {
                 const u32 v = topology.from(h).value();
                 const u32 copy = useAt(grown, v, f);
@@ -5334,6 +5546,7 @@ ModelPlan PlanInset(Mesh& mesh, const PointTable& points, const ElementSet& face
                 corner.from = v;
                 corner.region = r;
                 corner.normal = corner.normal + area;
+                ++corner.fan;
             }
         }
         for (const HalfedgeId h : grown.boundary) {
@@ -5353,6 +5566,16 @@ ModelPlan PlanInset(Mesh& mesh, const PointTable& points, const ElementSet& face
                     found->second.first = along;
                 } else {
                     found->second.second = along;
+                }
+            }
+        }
+        for (const HalfedgeId h : grown.holes) {
+            const u32 f = topology.face(h).value();
+            const u32 ends[2] = {topology.from(h).value(), topology.to(h).value()};
+            for (u32 e = 0; e < 2; ++e) {
+                const auto found = corners.find(useAt(grown, ends[e], f));
+                if (found != corners.end() && found->second.slides++ == 0) {
+                    found->second.slide = at(ends[1 - e]) - at(ends[e]);
                 }
             }
         }
@@ -5378,6 +5601,10 @@ ModelPlan PlanInset(Mesh& mesh, const PointTable& points, const ElementSet& face
                     const Vector3f along = k == 0 ? one.first : one.second;
                     (joined.edges++ == 0 ? joined.first : joined.second) = along;
                 }
+                if (one.slides != 0 && joined.slides == 0) {
+                    joined.slide = one.slide;
+                }
+                joined.slides += one.slides;
             }
             for (const u32 copy : copies) {
                 Corner& one = corners[copy];
@@ -5385,6 +5612,241 @@ ModelPlan PlanInset(Mesh& mesh, const PointTable& points, const ElementSet& face
                 one.first = joined.first;
                 one.second = joined.second;
                 one.edges = joined.edges;
+                one.slide = joined.slide;
+                one.slides = joined.slides;
+                one.joined = true;
+            }
+        }
+    }
+    // A corner's way per unit of amount: the miter of its two ring edges, or
+    // along the hole edge it keeps to. An outset (@p side -1) reads the ring's
+    // edges from the faces beyond it.
+    const auto aimOf = [&](const Corner& corner, f32 side) -> std::optional<Vector3f> {
+        const Vector3f normal = unitOr(corner.normal, Vector3f{0.0f, 0.0f, 1.0f});
+        if (corner.edges >= 2) {
+            // Each boundary edge's inward normal, in the fan's plane: the material
+            // is to the left of a halfedge inside the region.
+            const Vector3f first = unitOr(cross(normal, corner.first * side), zero);
+            const Vector3f second = unitOr(cross(normal, corner.second * side), zero);
+            Vector3f direction;
+            if (params.even) {
+                // Blender's even offset is the miter of the two: (n1 + n2) / (1 + n1.n2)
+                // lands exactly `amount` from both edges, which is 1 / sin(half the
+                // corner) as fast, and it turns the right way at a reflex corner
+                // without being told which way that is.
+                const f32 fold = 1.0f + first.dot(second);
+                direction = fold > 1e-6f ? (first + second) * (1.0f / fold)
+                                         : unitOr(first + second, cross(normal, corner.first * side)) * kInsetReach;
+                if (direction.length() > kInsetReach) {
+                    // Two edges that fold right back on each other would send their
+                    // corner to infinity: a needle reaches far, not for ever.
+                    direction = unitOr(direction, zero) * kInsetReach;
+                }
+            } else {
+                direction = unitOr(first + second, first);
+            }
+            return params.relative ? direction * ((corner.first.length() + corner.second.length()) * 0.5f)
+                                   : direction;
+        }
+        if (corner.edges == 1 && corner.slides != 0) {
+            // Along the kept edge, even: as fast as keeps it the amount off the
+            // ring edge.
+            const Vector3f inward = unitOr(cross(normal, corner.first * side), zero);
+            const Vector3f along = unitOr(corner.slide, zero);
+            const f32 across = along.dot(inward);
+            const f32 speed = !params.even ? 1.0f : across > 1.0f / kInsetReach ? 1.0f / across : kInsetReach;
+            return params.relative ? along * (speed * (corner.first.length() + corner.slide.length()) * 0.5f)
+                                   : along * speed;
+        }
+        return std::nullopt; // a fan the boundary did not close: nothing to offset
+    };
+    // Rounded corners: a convex corner of one face, both its edges on the
+    // ring, becomes an arc of the amount's radius about the point 2m in from
+    // it, m its miter: T_k = v + amount (2m - slerp(nIn, nOut, k/S)). T_0 is
+    // the copy, the face runs through T_0..T_S, the wall leaving the corner
+    // ends at T_S, and a fan of triangles fills between them and the corner.
+    struct Arc {
+        u32 copy = kInvalidId;
+        u32 face = kInvalidId;
+        u32 wall = kInvalidId;
+        std::vector<u32> made;            ///< T_1 .. T_S.
+        std::vector<Vector3f> directions; ///< T_0 .. T_S.
+    };
+    std::vector<Arc> arcs;
+    for (u32 r = 0; r < regions.size() && rounding > 0; ++r) {
+        const Grown& grown = rings[r];
+        std::unordered_map<u32, u32> wallOn; // ring halfedge -> its wall
+        for (std::size_t i = 0; i < grown.boundary.size() && i < grown.walls.size(); ++i) {
+            wallOn[grown.boundary[i].value()] = grown.walls[i];
+        }
+        for (const u32 f : regions[r]) {
+            for (const HalfedgeId h : topology.fh(FaceId(f))) {
+                const u32 v = topology.from(h).value();
+                const auto found = corners.find(useAt(grown, v, f));
+                if (found == corners.end()) {
+                    continue;
+                }
+                Corner& corner = found->second;
+                const HalfedgeId in = topology.prev(h);
+                const auto wall = wallOn.find(h.value());
+                if (corner.fan != 1 || corner.edges != 2 || corner.slides != 0 || corner.joined ||
+                    wall == wallOn.end() || wall->second == kInvalidId || !wallOn.count(in.value())) {
+                    continue;
+                }
+                const Vector3f normal = unitOr(corner.normal, Vector3f{0.0f, 0.0f, 1.0f});
+                const Vector3f alongIn = at(v) - at(topology.from(in).value());
+                const Vector3f alongOut = at(topology.to(h).value()) - at(v);
+                const Vector3f nIn = unitOr(cross(normal, alongIn), zero);
+                const Vector3f nOut = unitOr(cross(normal, alongOut), zero);
+                const f32 turn = nIn.dot(nOut);
+                if (cross(alongIn, alongOut).dot(normal) <= 0.0f || turn > 0.9998f || turn < -0.999f) {
+                    continue; // reflex, straight on, or a needle
+                }
+                const Vector3f miter = (nIn + nOut) * (1.0f / (1.0f + turn));
+                if (miter.length() * 2.0f > kInsetReach) {
+                    continue;
+                }
+                const f32 sweep = std::acos(std::clamp(turn, -1.0f, 1.0f));
+                const f32 scale = params.relative ? (alongIn.length() + alongOut.length()) * 0.5f : 1.0f;
+                Arc arc;
+                arc.copy = found->first;
+                arc.face = f;
+                arc.wall = wall->second;
+                for (u32 k = 0; k <= rounding; ++k) {
+                    const f32 s = static_cast<f32>(k) / static_cast<f32>(rounding);
+                    const Vector3f swing =
+                        (nIn * std::sin((1.0f - s) * sweep) + nOut * std::sin(s * sweep)) * (1.0f / std::sin(sweep));
+                    arc.directions.push_back((miter * 2.0f - swing) * scale);
+                    if (k > 0) {
+                        arc.made.push_back(static_cast<u32>(mapping.vertexSource.size()));
+                        mapping.vertexSource.push_back(v);
+                    }
+                }
+                corner.arc = static_cast<u32>(arcs.size());
+                arcs.push_back(std::move(arc));
+            }
+        }
+    }
+    if (!arcs.empty()) {
+        std::vector<std::vector<std::pair<u32, u32>>> loops(mapping.faces.faceCount()); // (vertex, source)
+        std::size_t c = 0;
+        for (std::size_t f = 0; f < loops.size(); ++f) {
+            for (u32 k = 0; k < mapping.faces.faceValence[f]; ++k, ++c) {
+                loops[f].push_back({mapping.faces.cornerVertex[c], mapping.cornerSource[c]});
+            }
+        }
+        for (const Arc& arc : arcs) {
+            std::vector<std::pair<u32, u32>>& loop = loops[arc.face];
+            const auto slot = std::find_if(loop.begin(), loop.end(),
+                                           [&](const std::pair<u32, u32>& one) { return one.first == arc.copy; });
+            if (slot == loop.end()) {
+                continue;
+            }
+            const u32 source = slot->second;
+            std::vector<std::pair<u32, u32>> run;
+            for (const u32 t : arc.made) {
+                run.push_back({t, source});
+            }
+            loop.insert(slot + 1, run.begin(), run.end());
+            for (std::pair<u32, u32>& one : loops[arc.wall]) {
+                if (one.first == arc.copy) {
+                    one.first = arc.made.back();
+                }
+            }
+            const u32 vertex = mapping.vertexSource[arc.copy];
+            u32 previous = arc.copy;
+            for (const u32 t : arc.made) {
+                plan.changedFaces.push_back(static_cast<u32>(loops.size()));
+                loops.push_back({{vertex, source}, {t, source}, {previous, source}});
+                mapping.faceSource.push_back(arc.face);
+                previous = t;
+            }
+        }
+        mapping.faces.faceValence.clear();
+        mapping.faces.cornerVertex.clear();
+        mapping.cornerSource.clear();
+        for (const std::vector<std::pair<u32, u32>>& loop : loops) {
+            mapping.faces.faceValence.push_back(static_cast<u32>(loop.size()));
+            for (const auto& [vertex, source] : loop) {
+                mapping.faces.cornerVertex.push_back(vertex);
+                mapping.cornerSource.push_back(source);
+            }
+        }
+    }
+    // Depth: the inner faces raised along the mean of the region's normals at
+    // each point, by the shell factor when even, so each stands the depth off
+    // its old plane.
+    std::map<std::pair<u32, u32>, Vector3f> liftAt; // (region, point) -> its lift
+    if (lifted) {
+        std::map<std::pair<u32, u32>, std::vector<std::pair<Vector3f, f32>>> shells;
+        for (u32 r = 0; r < regions.size(); ++r) {
+            for (const u32 f : regions[r]) {
+                const Vector3f area = faceArea(mesh, FaceId(f));
+                const Vector3f unit = unitOr(area, zero);
+                for (const HalfedgeId h : topology.fh(FaceId(f))) {
+                    const std::pair<u32, u32> key{r, pointOf(topology.from(h).value())};
+                    liftAt[key] = liftAt[key] + area;
+                    if (params.even) {
+                        shells[key].push_back({unit, cornerAngle(topology, places, h)});
+                    }
+                }
+            }
+        }
+        for (auto& [key, lift] : liftAt) {
+            const Vector3f normal = unitOr(lift, zero);
+            const auto shell = shells.find(key);
+            lift = normal * (params.depth * (shell == shells.end() ? 1.0f : shellFactor(normal, shell->second)));
+        }
+    }
+    const auto liftOf = [&](u32 region, u32 vertex) {
+        const auto found = liftAt.find({region, pointOf(vertex)});
+        return found == liftAt.end() ? zero : found->second;
+    };
+    // Outset: the old ring moves instead, out over the faces beyond it, every
+    // vertex of each of its points with it; the copies keep the faces' size.
+    struct Outward {
+        Corner corner;
+        std::vector<u32> movers;
+    };
+    std::map<u32, Outward> outward; // point -> its ring corner, seen from beyond
+    if (outset) {
+        std::vector<u32> inside;
+        for (const Grown& grown : rings) {
+            inside.insert(inside.end(), grown.inside.begin(), grown.inside.end());
+        }
+        inside = sortedUnique(std::move(inside));
+        for (const Grown& grown : rings) {
+            for (const HalfedgeId h : grown.boundary) {
+                const u32 from = topology.from(h).value();
+                const u32 to = topology.to(h).value();
+                const Vector3f along = at(to) - at(from);
+                for (const u32 vertex : {from, to}) {
+                    Corner& corner = outward[pointOf(vertex)].corner;
+                    corner.from = vertex;
+                    (corner.edges++ == 0 ? corner.first : corner.second) = along;
+                }
+            }
+        }
+        for (auto& [point, beyond] : outward) {
+            Corner& corner = beyond.corner;
+            for (const u32 u : membersOfPoint(mesh, points, corner.from)) {
+                if (!std::binary_search(inside.begin(), inside.end(), u)) {
+                    beyond.movers.push_back(u);
+                }
+                for (const HalfedgeId h : topology.voh(VertexId(u))) {
+                    const FaceId g = topology.face(h);
+                    if (g.valid() && regionOf[g.value()] == kInvalidId) {
+                        corner.normal = corner.normal + faceArea(mesh, g);
+                    }
+                    const EdgeId e = Topology::edge(h);
+                    if (!topology.isBoundary(e) || !twins.of(e.value()).empty()) {
+                        continue;
+                    }
+                    const FaceId side = g.valid() ? g : topology.face(Topology::opposite(h));
+                    if (side.valid() && regionOf[side.value()] == kInvalidId && corner.slides++ == 0) {
+                        corner.slide = at(topology.to(h).value()) - at(u);
+                    }
+                }
             }
         }
     }
@@ -5395,34 +5857,54 @@ ModelPlan PlanInset(Mesh& mesh, const PointTable& points, const ElementSet& face
         plan.refusal = ModelRefusal::WouldFold;
         return plan;
     }
-    freshGroups(mesh, copiesOf(rings)); // the ring's inner vertices are their own points
+    std::vector<u32> made = copiesOf(rings); // the ring's inner vertices are their own points
+    for (const Arc& arc : arcs) {
+        made.insert(made.end(), arc.made.begin(), arc.made.end());
+    }
+    freshGroups(mesh, made);
     const std::span<const Vector3f> now = positionsOf(mesh);
-    for (const auto& [copy, corner] : corners) {
-        if (corner.edges < 2) {
-            continue; // a fan the boundary did not close: nothing to offset
-        }
-        const Vector3f normal = unitOr(corner.normal, Vector3f{0.0f, 0.0f, 1.0f});
-        // Each boundary edge's inward normal, in the fan's plane: the material
-        // is to the left of a halfedge inside the region.
-        const Vector3f first = unitOr(cross(normal, corner.first), Vector3f{0.0f, 0.0f, 0.0f});
-        const Vector3f second = unitOr(cross(normal, corner.second), Vector3f{0.0f, 0.0f, 0.0f});
-        // Blender's even offset is the miter of the two: (n1 + n2) / (1 + n1.n2)
-        // lands exactly `amount` from both edges, which is 1 / sin(half the
-        // corner) as fast, and it turns the right way at a reflex corner
-        // without being told which way that is.
-        const f32 fold = 1.0f + first.dot(second);
-        Vector3f direction = fold > 1e-6f ? (first + second) * (1.0f / fold)
-                                          : unitOr(first + second, cross(normal, corner.first)) * kInsetReach;
-        if (direction.length() > kInsetReach) {
-            // Two edges that fold right back on each other would send their
-            // corner to infinity: a needle reaches far, not for ever.
-            direction = unitOr(direction, Vector3f{0.0f, 0.0f, 0.0f}) * kInsetReach;
-        }
+    std::unordered_map<u32, Vector3f> raisedBy; // for the resample, which reads the surface below
+    const auto push = [&](u32 vertex, const Vector3f& direction, const Vector3f& lift) {
         VertexMotion motion;
-        motion.vertex = copy;
-        motion.base = copy < now.size() ? now[copy] : Vector3f{0.0f, 0.0f, 0.0f};
+        motion.vertex = vertex;
+        motion.base = vertex < now.size() ? now[vertex] : zero;
+        if (lifted) {
+            motion.base = motion.base + lift;
+            raisedBy[vertex] = lift;
+        }
         motion.direction = direction;
         plan.motions.push_back(motion);
+    };
+    for (const auto& [copy, corner] : corners) {
+        const Vector3f lift = lifted ? liftOf(corner.region, corner.from) : zero;
+        if (corner.arc != kInvalidId) {
+            const Arc& arc = arcs[corner.arc];
+            push(copy, arc.directions[0], lift);
+            for (std::size_t k = 0; k < arc.made.size(); ++k) {
+                push(arc.made[k], arc.directions[k + 1], lift);
+            }
+            continue;
+        }
+        const std::optional<Vector3f> aim = outset ? std::nullopt : aimOf(corner, 1.0f);
+        if (aim || lifted) {
+            push(copy, aim.value_or(zero), lift);
+        }
+    }
+    for (const auto& [point, beyond] : outward) {
+        const std::optional<Vector3f> aim = beyond.corner.edges <= 2 ? aimOf(beyond.corner, -1.0f) : std::nullopt;
+        if (!aim) {
+            continue; // pinched between two regions, or no edge to run along
+        }
+        for (const u32 u : beyond.movers) {
+            push(u, *aim, zero);
+        }
+    }
+    if (lifted) {
+        for (u32 r = 0; r < rings.size(); ++r) {
+            for (const u32 v : rings[r].inside) {
+                push(v, zero, liftOf(r, v));
+            }
+        }
     }
     std::sort(plan.motions.begin(), plan.motions.end(),
               [](const VertexMotion& a, const VertexMotion& b) { return a.vertex < b.vertex; });
@@ -5438,11 +5920,24 @@ ModelPlan PlanInset(Mesh& mesh, const PointTable& points, const ElementSet& face
     // its new place lands in, so the texture and the binding stay on the
     // surface. The place the plan samples at is half of what it allows.
     const f32 sample = plan.amountMax > 0.0f && plan.amountMax < FLT_MAX ? plan.amountMax * 0.5f : 1.0f;
+    if (!params.clamp) {
+        plan.amountMax = FLT_MAX;
+    }
     std::unordered_map<u32, SourcePolygon> captured;
     for (const VertexMotion& motion : plan.motions) {
-        std::vector<Resample> made =
-            resamplesAt(mesh, VertexId(motion.vertex), motion.base + motion.direction * sample, captured);
-        std::move(made.begin(), made.end(), std::back_inserter(plan.resamples));
+        if (motion.direction.x == 0.0f && motion.direction.y == 0.0f && motion.direction.z == 0.0f) {
+            continue; // only raised: it keeps its own corners
+        }
+        Vector3f from = motion.base;
+        if (lifted) {
+            from = from - raisedBy[motion.vertex];
+        }
+        std::vector<Resample> resampled =
+            resamplesAt(mesh, VertexId(motion.vertex), from + motion.direction * sample, captured);
+        std::move(resampled.begin(), resampled.end(), std::back_inserter(plan.resamples));
+    }
+    if (lifted) {
+        ApplyAmount(mesh, plan, 0.0f); // the bases are off the old surface
     }
     return plan;
 }
@@ -7902,7 +8397,7 @@ ModelPlan PlanDetachToElement(Mesh& mesh, const ElementSet& faces) {
     detail::RebuildMapping mapping = detail::identityMapping(mesh);
     const std::vector<u32> base = cornerBases(mapping.faces);
     const std::vector<u8> nothingPinned;
-    const Grown grown = growRegion(mesh, twins, chosen, regionOf, 0, mapping, nothingPinned);
+    const Grown grown = growRegion(mesh, twins, chosen, regionOf, 0, mapping, nothingPinned, true);
     for (const u32 f : chosen) {
         u32 corner = base[f];
         for (const HalfedgeId h : topology.fh(FaceId(f))) {

@@ -1740,6 +1740,222 @@ TEST_CASE("wem tools extrude keeps a region that touches itself manifold", "[wem
     CHECK(lifted == 2u);
     CHECK(places[corner].z == 0.0f);
 }
+
+namespace {
+
+/// Whether a live vertex of @p mesh sits within 1e-4 of @p at.
+bool hasVertexNear(const Mesh& mesh, Vector3f at) {
+    const auto places = mesh.attributes.get<const Vector3f>(geom::names::kPosition, Domain::Vertex);
+    for (u32 v = 0; v < places.size(); ++v) {
+        if (!mesh.topology().isDeleted(VertexId(v)) && (places[v] - at).length() < 1e-4f) {
+            return true;
+        }
+    }
+    return false;
+}
+
+} // namespace
+
+TEST_CASE("wem tools extrude with segments cuts the walls into rows", "[wem][geometry][tools]") {
+    Mesh mesh = grid(3, 3, /*quads=*/true);
+    ElementSet selection;
+    selection.faces = {faceCentred(mesh, {1.5f, 1.5f, 0.0f})};
+    geom::ExtrudeParams params;
+    params.segments = 3;
+    ModelPlan plan = geom::PlanExtrudeFaces(mesh, pointsOf(mesh), selection, params);
+    INFO("refusal " << geom::ToString(plan.refusal));
+    REQUIRE_FALSE(plan.refused());
+    CHECK(plan.motions.size() == 12u); // four copies and two rungs under each
+    geom::ApplyAmount(mesh, plan, 1.5f);
+    finish(mesh, plan);
+    CHECK(liveFaces(mesh) == 21u);    // the grid, and four walls of three rows
+    CHECK(mesh.vertexCount() == 28u);
+    CHECK(hasVertexNear(mesh, {1.0f, 1.0f, 0.5f}));
+    CHECK(hasVertexNear(mesh, {2.0f, 2.0f, 1.0f}));
+    CHECK(hasVertexNear(mesh, {2.0f, 1.0f, 1.5f}));
+}
+
+TEST_CASE("wem tools extrude tapers and twists about the region's centre", "[wem][geometry][tools]") {
+    Mesh mesh = grid(1, 1, /*quads=*/true);
+    geom::ExtrudeParams params;
+    params.taper = -0.5f;
+    params.twist = 90.0f;
+    ModelPlan plan = geom::PlanExtrudeFaces(mesh, pointsOf(mesh), allFaces(mesh), params);
+    INFO("refusal " << geom::ToString(plan.refusal));
+    REQUIRE_FALSE(plan.refused());
+    geom::ApplyAmount(mesh, plan, 2.0f);
+    finish(mesh, plan);
+    // Half the size, a quarter turn about +Z: (0,0) goes to (0.75, 0.25).
+    CHECK(hasVertexNear(mesh, {0.75f, 0.25f, 2.0f}));
+    CHECK(hasVertexNear(mesh, {0.75f, 0.75f, 2.0f}));
+    CHECK(hasVertexNear(mesh, {0.25f, 0.75f, 2.0f}));
+    CHECK(hasVertexNear(mesh, {0.25f, 0.25f, 2.0f}));
+}
+
+TEST_CASE("wem tools extrude bends along an arc the height long", "[wem][geometry][tools]") {
+    // A quarter turn toward +X over a height of pi/2: an arc of radius 1, so
+    // the top faces +X, its centre at (1.5, 0.5, 1).
+    Mesh mesh = grid(1, 1, /*quads=*/true);
+    geom::ExtrudeParams params;
+    params.bend = 90.0f;
+    params.bendToward = {1.0f, 0.0f, 0.0f};
+    params.segments = 4;
+    ModelPlan plan = geom::PlanExtrudeFaces(mesh, pointsOf(mesh), allFaces(mesh), params);
+    INFO("refusal " << geom::ToString(plan.refusal));
+    REQUIRE_FALSE(plan.refused());
+    geom::ApplyAmount(mesh, plan, 1.5707964f);
+    finish(mesh, plan);
+    CHECK(hasVertexNear(mesh, {1.5f, 0.0f, 1.5f}));
+    CHECK(hasVertexNear(mesh, {1.5f, 1.0f, 1.5f}));
+    CHECK(hasVertexNear(mesh, {1.5f, 0.0f, 0.5f}));
+    CHECK(hasVertexNear(mesh, {1.5f, 1.0f, 0.5f}));
+}
+
+TEST_CASE("wem tools extrude takes the caller's direction", "[wem][geometry][tools]") {
+    Mesh mesh = grid(1, 1, /*quads=*/true);
+    geom::ExtrudeParams params;
+    params.direction = {1.0f, 0.0f, 1.0f};
+    ModelPlan plan = geom::PlanExtrudeFaces(mesh, pointsOf(mesh), allFaces(mesh), params);
+    INFO("refusal " << geom::ToString(plan.refusal));
+    REQUIRE_FALSE(plan.refused());
+    for (const geom::VertexMotion& motion : plan.motions) {
+        CHECK(motion.direction.x == Catch::Approx(0.7071068f).margin(1e-5));
+        CHECK(motion.direction.z == Catch::Approx(0.7071068f).margin(1e-5));
+    }
+}
+
+TEST_CASE("wem tools extrude local normal keeps an even thickness", "[wem][geometry][tools]") {
+    // The bend of two quads: the shared edge's vertices go 1 / cos 45 as far,
+    // so both faces stand the full height off their planes.
+    const std::vector<Vector3f> places = {{0, 0, 0}, {1, 0, 0}, {1, 1, 0}, {0, 1, 0},
+                                          {1, 0, 1}, {1, 1, 1}};
+    Mesh mesh = fromFaces({{0, 1, 2, 3}, {1, 4, 5, 2}}, places);
+    geom::ExtrudeParams params;
+    params.type = geom::ExtrudeType::LocalNormal;
+    params.evenThickness = true;
+    ModelPlan plan = geom::PlanExtrudeFaces(mesh, pointsOf(mesh), allFaces(mesh), params);
+    INFO("refusal " << geom::ToString(plan.refusal));
+    REQUIRE_FALSE(plan.refused());
+    u32 shelled = 0;
+    for (const geom::VertexMotion& motion : plan.motions) {
+        if (std::abs(motion.direction.length() - 1.4142136f) < 1e-4f) {
+            ++shelled;
+        }
+    }
+    CHECK(shelled == 2u);
+}
+
+TEST_CASE("wem tools inset without even moves each corner the amount", "[wem][geometry][tools]") {
+    Mesh mesh = grid(1, 1, /*quads=*/true);
+    geom::InsetParams params;
+    params.even = false;
+    ModelPlan plan = geom::PlanInset(mesh, pointsOf(mesh), allFaces(mesh), params);
+    INFO("refusal " << geom::ToString(plan.refusal));
+    REQUIRE_FALSE(plan.refused());
+    REQUIRE(plan.motions.size() == 4u);
+    for (const geom::VertexMotion& motion : plan.motions) {
+        CHECK(motion.direction.length() == Catch::Approx(1.0f).margin(1e-5));
+    }
+}
+
+TEST_CASE("wem tools inset relative scales by the corner's edges", "[wem][geometry][tools]") {
+    const std::vector<Vector3f> places = {{0, 0, 0}, {2, 0, 0}, {2, 1, 0}, {0, 1, 0}};
+    Mesh mesh = fromFaces({{0, 1, 2, 3}}, places);
+    geom::InsetParams params;
+    params.relative = true;
+    ModelPlan plan = geom::PlanInset(mesh, pointsOf(mesh), allFaces(mesh), params);
+    INFO("refusal " << geom::ToString(plan.refusal));
+    REQUIRE_FALSE(plan.refused());
+    for (const geom::VertexMotion& motion : plan.motions) {
+        CHECK(motion.direction.length() == Catch::Approx(1.4142136f * 1.5f).margin(1e-4));
+    }
+}
+
+TEST_CASE("wem tools outset rings the faces from outside", "[wem][geometry][tools]") {
+    Mesh mesh = grid(3, 3, /*quads=*/true);
+    ElementSet selection;
+    selection.faces = {faceCentred(mesh, {1.5f, 1.5f, 0.0f})};
+    geom::InsetParams params;
+    params.outset = true;
+    ModelPlan plan = geom::PlanInset(mesh, pointsOf(mesh), selection, params);
+    INFO("refusal " << geom::ToString(plan.refusal));
+    REQUIRE_FALSE(plan.refused());
+    CHECK(plan.motions.size() == 4u);
+    geom::ApplyAmount(mesh, plan, 0.25f);
+    finish(mesh, plan);
+    CHECK(liveFaces(mesh) == 13u);
+    CHECK(mesh.vertexCount() == 20u);
+    // The face keeps its size; the old ring moved out round it.
+    CHECK(hasVertexNear(mesh, {1.0f, 1.0f, 0.0f}));
+    CHECK(hasVertexNear(mesh, {0.75f, 0.75f, 0.0f}));
+    CHECK(hasVertexNear(mesh, {2.25f, 2.25f, 0.0f}));
+    REQUIRE(plan.selection.faces.size() == 1u);
+}
+
+TEST_CASE("wem tools inset keeps a hole's edge with borders off", "[wem][geometry][tools]") {
+    // The middle of three quads in a row: its top and bottom are on the hole,
+    // so only its two sides are ringed and its corners slide along the hole.
+    Mesh mesh = grid(3, 1, /*quads=*/true);
+    ElementSet selection;
+    selection.faces = {faceCentred(mesh, {1.5f, 0.5f, 0.0f})};
+    geom::InsetParams params;
+    params.borders = false;
+    ModelPlan plan = geom::PlanInset(mesh, pointsOf(mesh), selection, params);
+    INFO("refusal " << geom::ToString(plan.refusal));
+    REQUIRE_FALSE(plan.refused());
+    geom::ApplyAmount(mesh, plan, 0.25f);
+    finish(mesh, plan);
+    CHECK(liveFaces(mesh) == 5u); // three, and a wall on each side
+    CHECK(mesh.vertexCount() == 12u);
+    CHECK(hasVertexNear(mesh, {1.25f, 0.0f, 0.0f}));
+    CHECK(hasVertexNear(mesh, {1.75f, 1.0f, 0.0f}));
+}
+
+TEST_CASE("wem tools inset with depth sinks the inner face", "[wem][geometry][tools]") {
+    Mesh mesh = grid(1, 1, /*quads=*/true);
+    geom::InsetParams params;
+    params.depth = -0.5f;
+    ModelPlan plan = geom::PlanInset(mesh, pointsOf(mesh), allFaces(mesh), params);
+    INFO("refusal " << geom::ToString(plan.refusal));
+    REQUIRE_FALSE(plan.refused());
+    CHECK(hasVertexNear(mesh, {1.0f, 1.0f, -0.5f})); // planned at 0: already down
+    geom::ApplyAmount(mesh, plan, 0.25f);
+    finish(mesh, plan);
+    CHECK(liveFaces(mesh) == 5u);
+    CHECK(hasVertexNear(mesh, {0.25f, 0.25f, -0.5f}));
+    CHECK(hasVertexNear(mesh, {0.75f, 0.75f, -0.5f}));
+    CHECK(hasVertexNear(mesh, {1.0f, 1.0f, 0.0f}));
+}
+
+TEST_CASE("wem tools inset without clamp lets the amount past a fold", "[wem][geometry][tools]") {
+    Mesh mesh = grid(1, 1, /*quads=*/true);
+    geom::InsetParams params;
+    params.clamp = false;
+    ModelPlan plan = geom::PlanInset(mesh, pointsOf(mesh), allFaces(mesh), params);
+    INFO("refusal " << geom::ToString(plan.refusal));
+    REQUIRE_FALSE(plan.refused());
+    CHECK(plan.amountMin == 0.0f);
+    CHECK(plan.amountMax == FLT_MAX);
+}
+
+TEST_CASE("wem tools inset rounds a face's corners", "[wem][geometry][tools]") {
+    Mesh mesh = grid(1, 1, /*quads=*/true);
+    mapUvs(mesh);
+    geom::InsetParams params;
+    params.cornerSegments = 2;
+    ModelPlan plan = geom::PlanInset(mesh, pointsOf(mesh), allFaces(mesh), params);
+    INFO("refusal " << geom::ToString(plan.refusal));
+    REQUIRE_FALSE(plan.refused());
+    CHECK(plan.motions.size() == 12u); // three on each corner's arc
+    geom::ApplyAmount(mesh, plan, 0.1f);
+    finish(mesh, plan);
+    CHECK(liveFaces(mesh) == 13u); // the inner face, four walls, two triangles a corner
+    CHECK(mesh.vertexCount() == 16u);
+    // The corner at (1, 0): an arc of radius 0.1 about (0.8, 0.2).
+    CHECK(hasVertexNear(mesh, {0.8f, 0.1f, 0.0f}));
+    CHECK(hasVertexNear(mesh, {0.8707107f, 0.1292893f, 0.0f}));
+    CHECK(hasVertexNear(mesh, {0.9f, 0.2f, 0.0f}));
+}
 // ============================================================================
 // Chamfer (Â§3.9)
 // ============================================================================

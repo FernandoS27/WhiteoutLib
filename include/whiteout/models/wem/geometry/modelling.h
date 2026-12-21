@@ -362,6 +362,40 @@ enum class ExtrudeType : u8 {
  */
 ModelPlan PlanExtrudeFaces(Mesh& mesh, const PointTable& points, const ElementSet& faces, ExtrudeType type);
 
+/// Extrude past its type: 3ds Max's Extrude Along Spline segments, taper and
+/// twist, a bend for a horn, an aim of the caller's, and Blender's even
+/// thickness. The defaults are the plain extrude, to the bit.
+struct ExtrudeParams {
+    ExtrudeType type = ExtrudeType::Group;
+    u32 segments = 1; ///< Rows of walls up the side, 1 to 64; each row its share of the height.
+    /// The top's size against the bottom's, less one: -0.5 halves it, 1 doubles
+    /// it. Held above -0.95.
+    f32 taper = 0.0f;
+    f32 twist = 0.0f; ///< Degrees the top turns about the direction, right-handed.
+    /// Degrees the path turns toward `bendToward` by the top, along an arc the
+    /// height long.
+    f32 bend = 0.0f;
+    Vector3f bendToward{1.0f, 0.0f, 0.0f}; ///< Its part along each region's direction is dropped.
+    /// Every region along this instead of its normals; zero for the type's own.
+    Vector3f direction{0.0f, 0.0f, 0.0f};
+    /// Local Normal: each point moved further where its faces meet at an angle,
+    /// so every face stands the full height off its old plane.
+    bool evenThickness = false;
+};
+
+/**
+ * @brief Extrude with @p params: `PlanExtrudeFaces`' regions, copies and
+ *        walls, the walls cut into `segments` rows.
+ *
+ * Each region turns about its own centre (its faces' centroid, area weighted)
+ * and its own direction: row k of n is twisted by `twist·k/n`, scaled by
+ * `1 + taper·k/n`, and carried along the bend's arc to `k/n` of the height. All
+ * of it is linear in the height, which stays the amount. A taper, twist or bend
+ * leaves the plan unbounded: its walls cross themselves near 0 by design.
+ */
+ModelPlan PlanExtrudeFaces(Mesh& mesh, const PointTable& points, const ElementSet& faces,
+                           const ExtrudeParams& params);
+
 /**
  * @brief Border Extrude (§3.8): a strip grown from the border runs in @p edges.
  *
@@ -411,6 +445,39 @@ enum class InsetType : u8 { Group, ByPolygon };
  * Output selection: the inner faces.
  */
 ModelPlan PlanInset(Mesh& mesh, const PointTable& points, const ElementSet& faces, InsetType type);
+
+/// Inset past its type, Blender's options and two of its own. The defaults are
+/// the plain inset, to the bit.
+struct InsetParams {
+    InsetType type = InsetType::Group;
+    /// Each corner mitred so every inner edge lies the amount from its outer
+    /// one (Blender's Offset Even); off, a corner moves the amount along its
+    /// bisector.
+    bool even = true;
+    /// The amount a share of the two edges at each corner (Blender's Offset
+    /// Relative), so a small face gets a narrow rim and a large one a wide one.
+    bool relative = false;
+    /// The ring built outside the faces, in the ones around them, which give
+    /// way; the faces keep their size. Always one group, and never along a hole.
+    bool outset = false;
+    /// A region edge on a hole is inset too (Blender's Boundary). Off, it is
+    /// kept, and the corner at each end of it slides along it.
+    bool borders = true;
+    /// The amount stops short of any face folding (`AmountRange`); off, only 0
+    /// bounds it.
+    bool clamp = true;
+    /// The inner faces raised along their normals by this much, or sunk below 0.
+    f32 depth = 0.0f;
+    /// Each convex inner corner of a face rounded into this many arcs, of the
+    /// amount's radius. A corner several faces of a group meet at stays sharp.
+    u32 cornerSegments = 0;
+};
+
+/**
+ * @brief Inset with @p params. Output selection: the inner faces, or with
+ *        `outset` the faces as they were.
+ */
+ModelPlan PlanInset(Mesh& mesh, const PointTable& points, const ElementSet& faces, const InsetParams& params);
 
 /**
  * @brief Hinge (§3.8; 3ds Max's Hinge From Edge): @p faces swung about
