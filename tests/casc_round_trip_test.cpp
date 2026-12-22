@@ -15,6 +15,8 @@
 #include <string>
 #include <vector>
 
+#include "test_helpers.h"
+
 using namespace whiteout;
 using namespace whiteout::storages::casc;
 
@@ -40,7 +42,7 @@ static void cleanDir(const std::string& path) {
 TEST_CASE("Create Write Save Read", "[casc][round_trip]") {
     std::printf("\n[Test: Create → write → save → read]\n");
 
-    const std::string testDir = "test_casc_roundtrip_1";
+    const std::string testDir = test::tempPath("test_casc_roundtrip_1");
     cleanDir(testDir);
 
     // Create a new empty storage.
@@ -131,7 +133,7 @@ TEST_CASE("Overlay Correctness", "[casc][round_trip]") {
 TEST_CASE("Modify Existing", "[casc][round_trip]") {
     std::printf("\n[Test: Modify existing storage]\n");
 
-    const std::string testDir = "test_casc_roundtrip_3";
+    const std::string testDir = test::tempPath("test_casc_roundtrip_3");
     cleanDir(testDir);
 
     // Create and save an initial storage.
@@ -181,7 +183,7 @@ TEST_CASE("Modify Existing", "[casc][round_trip]") {
     CHECK((readReplaced.has_value() && *readReplaced == replacedData));
 
     // Save modifications.
-    const std::string modifiedDir = "test_casc_roundtrip_3_mod";
+    const std::string modifiedDir = test::tempPath("test_casc_roundtrip_3_mod");
     cleanDir(modifiedDir);
     CHECK(storage->save(modifiedDir));
 
@@ -213,7 +215,7 @@ TEST_CASE("Modify Existing", "[casc][round_trip]") {
 TEST_CASE("Large File", "[casc][round_trip]") {
     std::printf("\n[Test: Large file round-trip]\n");
 
-    const std::string testDir = "test_casc_roundtrip_4";
+    const std::string testDir = test::tempPath("test_casc_roundtrip_4");
     cleanDir(testDir);
 
     auto storage = StorageWritable::create();
@@ -245,7 +247,7 @@ TEST_CASE("Large File", "[casc][round_trip]") {
 TEST_CASE("Multiple Saves", "[casc][round_trip]") {
     std::printf("\n[Test: Multiple saves]\n");
 
-    const std::string testDir = "test_casc_roundtrip_5";
+    const std::string testDir = test::tempPath("test_casc_roundtrip_5");
     cleanDir(testDir);
 
     // First save.

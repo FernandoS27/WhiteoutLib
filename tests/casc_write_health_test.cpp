@@ -22,6 +22,8 @@
 #include <string>
 #include <vector>
 
+#include "test_helpers.h"
+
 using namespace whiteout;
 using namespace whiteout::storages::casc;
 
@@ -129,7 +131,7 @@ TEST_CASE("Diag: Minimal Round-Trip Per Root Format", "[casc][write_health][diag
 
     std::printf("\n[Diag: minimal round-trip — %s]\n", name);
 
-    const std::string testDir = std::string("test_casc_diag_") + name;
+    const std::string testDir = test::tempPath(std::string("test_casc_diag_") + name);
     cleanDir(testDir);
 
     auto testData = makeTestData(4096, 0xAB);
@@ -223,7 +225,7 @@ TEST_CASE("Diag: Minimal Round-Trip Per Root Format", "[casc][write_health][diag
 TEST_CASE("Health: Bulk Write Round-Trip", "[casc][write_health]") {
     std::printf("\n[Test: Bulk write round-trip — many files]\n");
 
-    const std::string testDir = "test_casc_health_bulk";
+    const std::string testDir = test::tempPath("test_casc_health_bulk");
     cleanDir(testDir);
 
     CreateOptions opts;
@@ -271,7 +273,7 @@ TEST_CASE("Health: Bulk Write Round-Trip", "[casc][write_health]") {
 TEST_CASE("Health: File Growth Across Save Cycles", "[casc][write_health]") {
     std::printf("\n[Test: File growth — increasing frame count across saves]\n");
 
-    const std::string testDir = "test_casc_health_growth";
+    const std::string testDir = test::tempPath("test_casc_health_growth");
     cleanDir(testDir);
 
     // Use small frames so we can observe multi-frame behavior at modest sizes.
@@ -338,7 +340,7 @@ TEST_CASE("Health: File Growth Across Save Cycles", "[casc][write_health]") {
 TEST_CASE("Health: File Shrink Reclaims Space", "[casc][write_health]") {
     std::printf("\n[Test: File shrink — archive compaction on save]\n");
 
-    const std::string testDir = "test_casc_health_shrink";
+    const std::string testDir = test::tempPath("test_casc_health_shrink");
     cleanDir(testDir);
 
     constexpr u32 kFileCount = 20;
@@ -405,7 +407,7 @@ TEST_CASE("Health: File Shrink Reclaims Space", "[casc][write_health]") {
 TEST_CASE("Health: Delete Reclaims Space", "[casc][write_health]") {
     std::printf("\n[Test: Delete files → space reclamation]\n");
 
-    const std::string testDir = "test_casc_health_delete";
+    const std::string testDir = test::tempPath("test_casc_health_delete");
     cleanDir(testDir);
 
     constexpr u32 kFileCount = 50;
@@ -478,7 +480,7 @@ TEST_CASE("Health: Delete Reclaims Space", "[casc][write_health]") {
 TEST_CASE("Health: Mixed Churn Across Cycles", "[casc][write_health]") {
     std::printf("\n[Test: Mixed churn — add/delete/replace over 8 cycles]\n");
 
-    const std::string testDir = "test_casc_health_churn";
+    const std::string testDir = test::tempPath("test_casc_health_churn");
     cleanDir(testDir);
 
     // Cycle schema:
@@ -579,7 +581,7 @@ TEST_CASE("Health: Mixed Churn Across Cycles", "[casc][write_health]") {
 TEST_CASE("Health: Multi-Frame to Single-Frame Replacement", "[casc][write_health]") {
     std::printf("\n[Test: Multi-frame → single-frame replacement]\n");
 
-    const std::string testDir = "test_casc_health_frame_replace";
+    const std::string testDir = test::tempPath("test_casc_health_frame_replace");
     cleanDir(testDir);
 
     CreateOptions opts;
@@ -656,7 +658,7 @@ TEST_CASE("Health: Multi-Frame to Single-Frame Replacement", "[casc][write_healt
 TEST_CASE("Health: Idempotent Overwrite", "[casc][write_health]") {
     std::printf("\n[Test: Overwrite with identical data — idempotent save]\n");
 
-    const std::string testDir = "test_casc_health_idempotent";
+    const std::string testDir = test::tempPath("test_casc_health_idempotent");
     cleanDir(testDir);
 
     constexpr u32 kFileCount = 25;
@@ -719,7 +721,7 @@ TEST_CASE("Health: Idempotent Overwrite", "[casc][write_health]") {
 TEST_CASE("Health: Archive Count Stays Bounded", "[casc][write_health]") {
     std::printf("\n[Test: Archive file count stability]\n");
 
-    const std::string testDir = "test_casc_health_archive_count";
+    const std::string testDir = test::tempPath("test_casc_health_archive_count");
     cleanDir(testDir);
 
     constexpr u32 kFileCount = 20;
@@ -781,7 +783,7 @@ TEST_CASE("Health: Archive Count Stays Bounded", "[casc][write_health]") {
 TEST_CASE("Health: Rapid Small Writes Stress", "[casc][write_health]") {
     std::printf("\n[Test: Rapid small writes stress]\n");
 
-    const std::string testDir = "test_casc_health_stress";
+    const std::string testDir = test::tempPath("test_casc_health_stress");
     cleanDir(testDir);
 
     CreateOptions opts;
@@ -855,7 +857,7 @@ TEST_CASE("Health: Root Format Consistency", "[casc][write_health]") {
 
     std::printf("\n[Test: Root format consistency — %s]\n", formatName);
 
-    const std::string testDir = std::string("test_casc_health_fmt_") + formatName;
+    const std::string testDir = test::tempPath(std::string("test_casc_health_fmt_") + formatName);
     cleanDir(testDir);
 
     CreateOptions opts;
@@ -931,8 +933,8 @@ TEST_CASE("Health: Root Format Consistency", "[casc][write_health]") {
 TEST_CASE("Health: Compressed vs Uncompressed", "[casc][write_health]") {
     std::printf("\n[Test: Compressed vs uncompressed archive sizes]\n");
 
-    const std::string compDir = "test_casc_health_comp";
-    const std::string rawDir = "test_casc_health_raw";
+    const std::string compDir = test::tempPath("test_casc_health_comp");
+    const std::string rawDir = test::tempPath("test_casc_health_raw");
     cleanDir(compDir);
     cleanDir(rawDir);
 
@@ -1004,7 +1006,7 @@ TEST_CASE("Health: Frame Size Configurations", "[casc][write_health]") {
 
     std::printf("\n[Test: Frame size %u bytes]\n", frameSize);
 
-    const std::string testDir = "test_casc_health_fsize_" + std::to_string(frameSize);
+    const std::string testDir = test::tempPath("test_casc_health_fsize_" + std::to_string(frameSize));
     cleanDir(testDir);
 
     CreateOptions opts;
@@ -1069,7 +1071,7 @@ TEST_CASE("Health: Frame Size Configurations", "[casc][write_health]") {
 TEST_CASE("Health: Empty Files", "[casc][write_health]") {
     std::printf("\n[Test: Empty file handling]\n");
 
-    const std::string testDir = "test_casc_health_empty";
+    const std::string testDir = test::tempPath("test_casc_health_empty");
     cleanDir(testDir);
 
     {
@@ -1136,7 +1138,7 @@ TEST_CASE("Health: Empty Files", "[casc][write_health]") {
 TEST_CASE("Health: Graduated Size Scaling", "[casc][write_health]") {
     std::printf("\n[Test: Graduated size scaling — 1B to 2MB]\n");
 
-    const std::string testDir = "test_casc_health_graduated";
+    const std::string testDir = test::tempPath("test_casc_health_graduated");
     cleanDir(testDir);
 
     CreateOptions opts;
@@ -1211,7 +1213,7 @@ TEST_CASE("Health: Graduated Size Scaling", "[casc][write_health]") {
 TEST_CASE("Health: Add And Delete Same Cycle", "[casc][write_health]") {
     std::printf("\n[Test: Add + delete in the same save cycle]\n");
 
-    const std::string testDir = "test_casc_health_add_del";
+    const std::string testDir = test::tempPath("test_casc_health_add_del");
     cleanDir(testDir);
 
     // Seed storage.
@@ -1279,7 +1281,7 @@ TEST_CASE("Health: Add And Delete Same Cycle", "[casc][write_health]") {
 TEST_CASE("Health: Enumerate Size Consistency", "[casc][write_health]") {
     std::printf("\n[Test: Enumerate file sizes vs actual read sizes]\n");
 
-    const std::string testDir = "test_casc_health_enum_size";
+    const std::string testDir = test::tempPath("test_casc_health_enum_size");
     cleanDir(testDir);
 
     const std::vector<size_t> sizes = {0, 1, 127, 128, 1023, 1024, 65535, 65536, 100000};
@@ -1337,7 +1339,7 @@ TEST_CASE("Health: Enumerate Size Consistency", "[casc][write_health]") {
 TEST_CASE("Health: Archive Size Tracks Data Volume", "[casc][write_health]") {
     std::printf("\n[Test: Archive size tracks total data volume]\n");
 
-    const std::string testDir = "test_casc_health_tracking";
+    const std::string testDir = test::tempPath("test_casc_health_tracking");
     cleanDir(testDir);
 
     CreateOptions opts;

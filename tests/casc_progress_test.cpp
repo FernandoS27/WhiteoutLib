@@ -14,6 +14,8 @@
 #include <string>
 #include <vector>
 
+#include "test_helpers.h"
+
 using namespace whiteout;
 using namespace whiteout::storages::casc;
 
@@ -108,7 +110,7 @@ void checkBracketing(const std::vector<Event>& events) {
 } // namespace
 
 TEST_CASE("Open reports a bracketed, monotonic progress stream", "[casc][progress]") {
-    const std::string testDir = "test_casc_progress_stream";
+    const std::string testDir = test::tempPath("test_casc_progress_stream");
     REQUIRE(buildStorage(testDir));
 
     Recorder rec;
@@ -169,7 +171,7 @@ TEST_CASE("Open reports a bracketed, monotonic progress stream", "[casc][progres
 }
 
 TEST_CASE("A progress callback can cancel the open", "[casc][progress]") {
-    const std::string testDir = "test_casc_progress_cancel";
+    const std::string testDir = test::tempPath("test_casc_progress_cancel");
     REQUIRE(buildStorage(testDir));
 
     SECTION("cancel on the first event") {
@@ -211,7 +213,7 @@ TEST_CASE("A progress callback can cancel the open", "[casc][progress]") {
 }
 
 TEST_CASE("Deferred load reports through setProgressCallback", "[casc][progress]") {
-    const std::string testDir = "test_casc_progress_deferred";
+    const std::string testDir = test::tempPath("test_casc_progress_deferred");
     REQUIRE(buildStorage(testDir));
 
     Recorder openRec;
@@ -247,7 +249,7 @@ TEST_CASE("Deferred load reports through setProgressCallback", "[casc][progress]
 }
 
 TEST_CASE("Progress survives a worker pool", "[casc][progress]") {
-    const std::string testDir = "test_casc_progress_pool";
+    const std::string testDir = test::tempPath("test_casc_progress_pool");
     REQUIRE(buildStorage(testDir));
 
     whiteout::utils::SimpleThreadPool pool(4);
@@ -271,7 +273,7 @@ TEST_CASE("Progress survives a worker pool", "[casc][progress]") {
 }
 
 TEST_CASE("Opening without a callback costs nothing observable", "[casc][progress]") {
-    const std::string testDir = "test_casc_progress_none";
+    const std::string testDir = test::tempPath("test_casc_progress_none");
     REQUIRE(buildStorage(testDir));
 
     OpenOptions opts;

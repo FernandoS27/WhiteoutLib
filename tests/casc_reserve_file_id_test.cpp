@@ -14,6 +14,8 @@
 #include <string>
 #include <vector>
 
+#include "test_helpers.h"
+
 using namespace whiteout;
 using namespace whiteout::storages::casc;
 
@@ -36,7 +38,7 @@ static void cleanDir(const std::string& path) {
 TEST_CASE("Reserve FileId WoW", "[casc][reserve_file_id]") {
     std::printf("\n[Test: reserveFileId — WoW root format]\n");
 
-    const std::string testDir = "test_casc_reserve_wow";
+    const std::string testDir = test::tempPath("test_casc_reserve_wow");
     cleanDir(testDir);
 
     CreateOptions opts;
@@ -122,7 +124,7 @@ TEST_CASE("Reserve FileId WoW Distinct IDs", "[casc][reserve_file_id]") {
 TEST_CASE("Reserve FileId D3", "[casc][reserve_file_id]") {
     std::printf("\n[Test: reserveFileId — Diablo III root format]\n");
 
-    const std::string testDir = "test_casc_reserve_d3";
+    const std::string testDir = test::tempPath("test_casc_reserve_d3");
     cleanDir(testDir);
 
     CreateOptions opts;
@@ -206,7 +208,7 @@ TEST_CASE("Reserve FileId D3 Unknown Extension", "[casc][reserve_file_id]") {
 TEST_CASE("Reserve FileId D4", "[casc][reserve_file_id]") {
     std::printf("\n[Test: reserveFileId — Diablo IV root format]\n");
 
-    const std::string testDir = "test_casc_reserve_d4";
+    const std::string testDir = test::tempPath("test_casc_reserve_d4");
     cleanDir(testDir);
 
     CreateOptions opts;
@@ -269,7 +271,7 @@ TEST_CASE("Reserve FileId D4", "[casc][reserve_file_id]") {
 TEST_CASE("Reserve FileId D4 Multiple", "[casc][reserve_file_id]") {
     std::printf("\n[Test: reserveFileId — D4 multiple reserves with sub-entries]\n");
 
-    const std::string testDir = "test_casc_reserve_d4_multi";
+    const std::string testDir = test::tempPath("test_casc_reserve_d4_multi");
     cleanDir(testDir);
 
     CreateOptions opts;
@@ -364,7 +366,7 @@ TEST_CASE("Reserve FileId D4 Multiple", "[casc][reserve_file_id]") {
 TEST_CASE("Reserve FileId Mixed With Path Writes", "[casc][reserve_file_id]") {
     std::printf("\n[Test: reserveFileId — mixed with path-based writes]\n");
 
-    const std::string testDir = "test_casc_reserve_mixed";
+    const std::string testDir = test::tempPath("test_casc_reserve_mixed");
     cleanDir(testDir);
 
     CreateOptions opts;
@@ -403,7 +405,7 @@ TEST_CASE("Reserve FileId Mixed With Path Writes", "[casc][reserve_file_id]") {
 TEST_CASE("Reserve FileId WowTvfs", "[casc][reserve_file_id]") {
     std::printf("\n[Test: reserveFileId — WowTvfs root format]\n");
 
-    const std::string testDir = "test_casc_reserve_wowtvfs";
+    const std::string testDir = test::tempPath("test_casc_reserve_wowtvfs");
     cleanDir(testDir);
 
     CreateOptions opts;
@@ -483,7 +485,7 @@ TEST_CASE("Reserve FileId WowTvfs Distinct IDs", "[casc][reserve_file_id]") {
 TEST_CASE("Reserve FileId WowTvfs Mixed With Path Writes", "[casc][reserve_file_id]") {
     std::printf("\n[Test: reserveFileId — WowTvfs mixed with path-based writes]\n");
 
-    const std::string testDir = "test_casc_reserve_wowtvfs_mixed";
+    const std::string testDir = test::tempPath("test_casc_reserve_wowtvfs_mixed");
     cleanDir(testDir);
 
     CreateOptions opts;
