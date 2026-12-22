@@ -116,7 +116,7 @@ void hash_fill_4comp(int x, int y, u8* out) {
 // Tests
 // ============================================================================
 
-TEST_CASE("JPEG encode decode", "[jpeg]") {
+TEST_CASE("JPEG encode decode", "[jpeg][slow]") {
 
     // Test 1: Small solid-color 8x8 image with 4 components
     {

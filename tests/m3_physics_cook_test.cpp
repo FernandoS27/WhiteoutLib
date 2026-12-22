@@ -125,7 +125,7 @@ TEST_CASE("m3 cook a flat or tiny point set gives no hull", "[m3][physics][cook]
     CHECK_FALSE(CookHull(shape, three).ok);
 }
 
-TEST_CASE("m3 cook a round point cloud fits the u8 limits", "[m3][physics][cook]") {
+TEST_CASE("m3 cook a round point cloud fits the u8 limits", "[m3][physics][cook][slow]") {
     std::vector<Vector3f> sphere;
     for (int i = 0; i < 2000; ++i) {
         const f32 z = 1.0f - 2.0f * (static_cast<f32>(i) + 0.5f) / 2000.0f;
