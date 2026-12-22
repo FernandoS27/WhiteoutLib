@@ -145,7 +145,8 @@ ElementSet SourceOnly(const Mesh& mesh, const SymmetryLayout& layout, const Elem
 
 /// @p plan's motions on the copies turned to mirror the source's: a tool that
 /// aims every part the same way, or slides each ring from an end of its own,
-/// then moves both halves alike.
+/// then moves both halves alike. With `stood` a copy's motion is the source's
+/// whole, its base too.
 void MirrorMotions(ModelPlan& plan, const SymmetryForm& form, f32 tolerance);
 
 /// Where copy @p copy of @p form has the source's @p at.

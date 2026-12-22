@@ -113,6 +113,9 @@ struct WallLayout;
 struct ModelPlan {
     ModelRefusal refusal = ModelRefusal::None;
     std::vector<VertexMotion> motions;
+    /// Per motion, where its vertex stood, for a tool whose motions do not begin
+    /// there: a circle's begin at its middle. Empty when every base is the place.
+    std::vector<Vector3f> stood;
     std::vector<Resample> resamples;
     f32 amountMin = -FLT_MAX; ///< `AmountRange`'s; 0 lies inside.
     f32 amountMax = FLT_MAX;

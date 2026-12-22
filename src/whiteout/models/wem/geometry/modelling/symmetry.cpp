@@ -1354,17 +1354,20 @@ void MirrorMotions(ModelPlan& plan, const SymmetryForm& form, f32 tolerance) {
     if (copies.count() == 0 || plan.motions.empty()) {
         return;
     }
+    // Where each motion's vertex stands, which says whose part it is.
+    const bool apart = plan.stood.size() == plan.motions.size();
+    const auto stood = [&](u32 m) { return apart ? plan.stood[m] : plan.motions[m].base; };
     // The source's motions by where they start, along x: a copy's is found by
     // the mirror of its own start.
     std::vector<u32> sources;
     std::vector<u32> copyOf(plan.motions.size(), 0);
     for (u32 m = 0; m < plan.motions.size(); ++m) {
-        copyOf[m] = copies.partOf(plan.motions[m].base, tolerance);
+        copyOf[m] = copies.partOf(stood(m), tolerance);
         if (copyOf[m] == 0) {
             sources.push_back(m);
         }
     }
-    const auto startOf = [&](u32 m) { return plan.motions[m].base.x; };
+    const auto startOf = [&](u32 m) { return stood(m).x; };
     std::sort(sources.begin(), sources.end(),
               [&](u32 a, u32 b) { return startOf(a) < startOf(b); });
     for (u32 m = 0; m < plan.motions.size(); ++m) {
@@ -1372,20 +1375,33 @@ void MirrorMotions(ModelPlan& plan, const SymmetryForm& form, f32 tolerance) {
             continue;
         }
         VertexMotion& motion = plan.motions[m];
-        const Vector3f start = copies.place(copies.inverse(copyOf[m]), motion.base);
+        const Vector3f start = copies.place(copies.inverse(copyOf[m]), stood(m));
         const f32 length = motion.direction.length();
         const f32 near = 1e-3f * std::max(length, kNegligible);
         const Vector3f* turned = nullptr;
         Vector3f found{0.0f, 0.0f, 0.0f};
+        f32 nearest = FLT_MAX;
         auto at = std::lower_bound(sources.begin(), sources.end(), start.x - tolerance,
                                    [&](u32 a, f32 x) { return startOf(a) < x; });
         for (; at != sources.end() && startOf(*at) <= start.x + tolerance; ++at) {
             const VertexMotion& source = plan.motions[*at];
-            if ((source.base - start).length() > tolerance ||
-                std::abs(source.direction.length() - length) > near) {
+            if ((stood(*at) - start).length() > tolerance) {
                 continue;
             }
             const Vector3f mirrored = copies.direction(copyOf[m], source.direction);
+            if (apart) {
+                // Of several points at one place, the one that goes its way.
+                if (const f32 off = (mirrored - motion.direction).length(); off < nearest) {
+                    nearest = off;
+                    found = mirrored;
+                    turned = &found;
+                    motion.base = copies.place(copyOf[m], source.base);
+                }
+                continue;
+            }
+            if (std::abs(source.direction.length() - length) > near) {
+                continue;
+            }
             if (turned == nullptr || (mirrored - motion.direction).length() <= near) {
                 found = mirrored;
                 turned = &found;
@@ -1403,17 +1419,23 @@ void MirrorMotions(ModelPlan& plan, const SymmetryForm& form, f32 tolerance) {
     for (const u32 m : sources) {
         VertexMotion& motion = plan.motions[m];
         const auto on = [&](const Plane& side) {
-            return std::abs(side.distance(motion.base)) <= tolerance;
+            return std::abs(side.distance(stood(m))) <= tolerance;
         };
         if (copies.wedges() != 0 && on(sides[0]) && on(sides[1])) {
             const Vector3f line = cross(sides[1].normal, sides[0].normal).normalized();
             motion.direction = line * motion.direction.dot(line);
+            if (apart) {
+                motion.base = stood(m) + line * (motion.base - stood(m)).dot(line);
+            }
             continue;
         }
         for (const Plane& side : sides) {
             if (on(side)) {
                 motion.direction =
                     motion.direction - side.normal * motion.direction.dot(side.normal);
+                if (apart) {
+                    motion.base = side.snap(motion.base);
+                }
             }
         }
     }

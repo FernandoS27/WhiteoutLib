@@ -3389,6 +3389,30 @@ TEST_CASE("wem tools symmetry mirrors a selection and its motions",
     CHECK(down == Catch::Approx(-up));
 }
 
+TEST_CASE("wem tools symmetry mirrors motions that begin at a middle",
+          "[wem][geometry][tools][symmetry]") {
+    // A ring about a middle in the mirror's plane: none of its points is on the
+    // seam but the two that stand there.
+    const geom::SymmetryForm planes{.planes = {{{0, 0, 0}, {0, 1, 0}}}};
+    const Vector3f middle{0.25f, 0.0f, 0.0f};
+    ModelPlan ring;
+    for (u32 i = 0; i < 8; ++i) {
+        const f32 a = static_cast<f32>(i) * 0.785398163f;
+        const Vector3f way{std::cos(a), std::sin(a), 0.0f};
+        ring.motions.push_back({.vertex = i, .base = middle, .direction = way});
+        ring.stood.push_back(middle + way * 2.0f);
+    }
+    // The copy's half was sent elsewhere, and a seam's point off the seam.
+    ring.motions[6].base = {5.0f, 5.0f, 5.0f};
+    ring.motions[0].base.y = 0.5f;
+    geom::MirrorMotions(ring, planes, 1e-4f);
+    for (u32 i = 0; i < 8; ++i) {
+        INFO("point " << i);
+        const Vector3f to = ring.motions[i].base + ring.motions[i].direction * 2.0f;
+        CHECK((to - ring.stood[i]).length() < 1e-5f);
+    }
+}
+
 TEST_CASE("wem tools symmetry turns a mirrored wedge round a line",
           "[wem][geometry][tools][symmetry]") {
     for (const u32 count : {2u, 3u, 5u, 6u, 12u}) {
