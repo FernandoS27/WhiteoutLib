@@ -87,6 +87,7 @@ static RenderState readState(const Obj& p) {
 static ShaderPass readPass(const Game& game, const Obj& p) {
     ShaderPass out;
     out.layer = static_cast<i32>(p.i("eRenderLayer"));
+    out.shaderEffect = p.sno("snoShaderEffect");
     out.state = readState(p.obj("tRenderParams", "RenderParams"));
     out.flags = p.u("dwFlags");
     std::vector<u32> const flags = p.uints("dwShaderPermFlags");

@@ -126,6 +126,10 @@ struct BbeFormula {
 
 struct ShaderPass {
     i32 layer = 0; ///< `eRenderLayer`: 14 G-buffer, 1 transparent
+    /// `snoShaderEffect`: the ShaderFX this pass draws for, -1 for none. The
+    /// game draws every pass of -1, each in its own layer, and the others only
+    /// under their effect.
+    i32 shaderEffect = -1;
     RenderState state;
     u32 flags = 0;
     std::vector<ShaderPerm> perms;
