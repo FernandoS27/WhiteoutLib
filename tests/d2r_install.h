@@ -9,6 +9,8 @@
 /// No install is not a failure: the caller skips. Paths take the
 /// `data:` prefix (`data:data/hd/...`); lookup ignores case and slash direction.
 
+#include "test_data.h"
+
 #include <whiteout/common_types.h>
 #include <whiteout/storages/casc/storage.h>
 #include <whiteout/utils/blizzard_game_finder.h>
@@ -25,7 +27,7 @@ namespace whiteout::test::d2r {
 
 inline std::optional<storages::casc::Storage> openInstall() {
     std::vector<std::string> dirs;
-    if (const char* env = std::getenv("WHITEOUT_CASC_D2R")) {
+    if (const char* env = whiteout::test::pathFromEnv("WHITEOUT_CASC_D2R")) {
         dirs.emplace_back(env);
     }
     for (const utils::BlizzardGameInfo& game : utils::findBlizzardGames()) {

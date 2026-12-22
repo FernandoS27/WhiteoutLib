@@ -29,6 +29,7 @@
 #include <whiteout/models/wem/materials/ops.h>
 #include <whiteout/utils/os_file_system.h>
 
+#include "test_data.h"
 #include "test_helpers.h"
 #include "wem_corpus_files.h"
 
@@ -1057,7 +1058,7 @@ TEST_CASE("a section alpha-keyed invisible in the default look is skipped", "[we
 }
 
 TEST_CASE("gltf import sweeps the Khronos sample assets", "[wem][gltf][corpus]") {
-    const char* dir = std::getenv("GLTF_SAMPLE_ASSETS_DIR");
+    const char* dir = whiteout::test::pathFromEnv("GLTF_SAMPLE_ASSETS_DIR");
     if (dir == nullptr || !fs::is_directory(dir)) {
         SKIP("GLTF_SAMPLE_ASSETS_DIR not set; the Sample-Assets sweep needs a local checkout");
     }

@@ -33,6 +33,7 @@
 #include <whiteout/models/wem/geometry/builder.h>
 #include <whiteout/models/wem/skinning/deform.h>
 
+#include "test_data.h"
 #include "test_helpers.h"
 #include "wem_corpus_files.h"
 
@@ -578,7 +579,7 @@ Connections:  {
 }
 
 TEST_CASE("fbx corpus files import", "[fbx][wem][corpus]") {
-    const char* root = std::getenv("WEM_FBX_CORPUS_DIR");
+    const char* root = whiteout::test::pathFromEnv("WEM_FBX_CORPUS_DIR");
     if (root == nullptr || !fs::is_directory(root)) {
         SKIP("set WEM_FBX_CORPUS_DIR to a folder of .fbx files");
     }

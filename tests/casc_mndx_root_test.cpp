@@ -8,6 +8,7 @@
 /// cross-validation. Without the variable the tests skip; no Blizzard data is committed.
 
 #include "../src/whiteout/storages/casc/roots/mndx_root.h"
+#include "test_data.h"
 
 #include <whiteout/storages/casc/storage.h>
 #include <whiteout/storages/casc/storage_writable.h>
@@ -32,7 +33,7 @@ using namespace whiteout::storages::casc;
 namespace {
 
 std::vector<u8> loadRoot() {
-    const char* env = std::getenv("WHITEOUT_MNDX_ROOT");
+    const char* env = whiteout::test::pathFromEnv("WHITEOUT_MNDX_ROOT");
     if (!env)
         return {};
     std::ifstream f(env, std::ios::binary);

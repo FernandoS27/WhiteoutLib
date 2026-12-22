@@ -19,6 +19,7 @@
 #include <whiteout/models/m3/parser.h>
 #include <whiteout/models/m3/writer.h>
 
+#include "test_data.h"
 #include "test_helpers.h"
 
 namespace fs = std::filesystem;
@@ -107,7 +108,7 @@ void checkRecord(const fs::path& path, const DataDrivenMaterial& madd, Stats& st
 TEST_CASE("M3 data-driven material (MADD) decode and round-trip", "[m3][corpus][madd]") {
     std::vector<fs::path> files;
     std::string corpusBase = test::findCorpusBase("Corpus");
-    if (const char* env = std::getenv("M3_CORPUS_DIR"); env && fs::is_directory(env)) {
+    if (const char* env = whiteout::test::pathFromEnv("M3_CORPUS_DIR"); env && fs::is_directory(env)) {
         for (const auto& entry : fs::recursive_directory_iterator(env))
             if (entry.is_regular_file() && entry.path().extension() == ".m3")
                 files.push_back(entry.path());
@@ -183,7 +184,7 @@ TEST_CASE("M3 data-driven material (MADD) decode and round-trip", "[m3][corpus][
 TEST_CASE("M3 data-driven material -> standard material", "[m3][corpus][madd]") {
     std::vector<fs::path> files;
     std::string corpusBase = test::findCorpusBase("Corpus");
-    if (const char* env = std::getenv("M3_CORPUS_DIR"); env && fs::is_directory(env)) {
+    if (const char* env = whiteout::test::pathFromEnv("M3_CORPUS_DIR"); env && fs::is_directory(env)) {
         for (const auto& entry : fs::recursive_directory_iterator(env))
             if (entry.is_regular_file() && entry.path().extension() == ".m3")
                 files.push_back(entry.path());
@@ -285,7 +286,7 @@ TEST_CASE("M3 data-driven material -> standard material", "[m3][corpus][madd]") 
 TEST_CASE("M3 data-driven material -> approximated standard material", "[m3][corpus][madd]") {
     std::vector<fs::path> files;
     std::string corpusBase = test::findCorpusBase("Corpus");
-    if (const char* env = std::getenv("M3_CORPUS_DIR"); env && fs::is_directory(env)) {
+    if (const char* env = whiteout::test::pathFromEnv("M3_CORPUS_DIR"); env && fs::is_directory(env)) {
         for (const auto& entry : fs::recursive_directory_iterator(env))
             if (entry.is_regular_file() && entry.path().extension() == ".m3")
                 files.push_back(entry.path());
