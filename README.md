@@ -286,6 +286,11 @@ Useful options:
 | `WHITEOUT_WARNINGS_AS_ERRORS` | `ON` for master project | Treat warnings as errors |
 | `WHITEOUT_INSTALL` | `ON` | Generate install + export rules for `find_package(WhiteoutLib)` |
 
+### Tests
+
+`cmake --preset tests`, `cmake --build --preset tests`, then `ctest --preset quick`.
+[tests/README.md](tests/README.md) covers choosing tests, job counts and game data.
+
 ### Library targets
 
 WhiteoutLib is a set of static libraries, so a consumer compiles and links only
