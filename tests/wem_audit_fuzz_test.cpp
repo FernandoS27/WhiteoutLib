@@ -604,6 +604,35 @@ const std::vector<Op>& Ops() {
              return plan;
          },
          kMoves},
+        {"ExtrudeEdges",
+         +[](Mesh& m, const PointTable& pt, Ctx& c) {
+             const ElementSet s = Sel(m, c, {Kind::E, Kind::B});
+             // Any of its shapes, each about half the time.
+             const auto maybe = [&](f32 most) { return Pick(c.rng, 2) != 0 ? Uniform(c.rng, -most, most) : 0.0f; };
+             geom::EdgeExtrudeParams params;
+             params.type = static_cast<geom::EdgeExtrudeType>(Pick(c.rng, 3));
+             params.end = static_cast<geom::EdgeExtrudeEnd>(Pick(c.rng, 3));
+             params.segments = 1 + Pick(c.rng, 4);
+             params.angle = maybe(120.0f);
+             params.curl = maybe(200.0f);
+             params.taper = maybe(0.9f);
+             params.twist = maybe(180.0f);
+             params.bend = maybe(120.0f);
+             params.direction = Pick(c.rng, 4) == 0 ? Vector3f{0.2f, 0.3f, 0.9f} : Vector3f{0.0f, 0.0f, 0.0f};
+             params.evenWidth = Pick(c.rng, 2) != 0;
+             params.levelEnd = Pick(c.rng, 2) != 0;
+             params.wallUv = static_cast<geom::WallUv>(Pick(c.rng, 5));
+             c.note += " type " + std::to_string(static_cast<u32>(params.type)) + " end " +
+                       std::to_string(static_cast<u32>(params.end)) + " rows " + std::to_string(params.segments) +
+                       " angle " + std::to_string(params.angle) + " curl " + std::to_string(params.curl) + " taper " +
+                       std::to_string(params.taper) + " twist " + std::to_string(params.twist) + " bend " +
+                       std::to_string(params.bend) + (params.evenWidth ? " even" : "") +
+                       (params.levelEnd ? " level" : "") + " uv " + std::to_string(static_cast<u32>(params.wallUv));
+             ModelPlan plan = geom::PlanExtrudeEdges(m, pt, s, params);
+             Amount(m, plan, c, false);
+             return plan;
+         },
+         kMoves},
         {"Inset",
          +[](Mesh& m, const PointTable& pt, Ctx& c) {
              const ElementSet s = Sel(m, c, {Kind::F});

@@ -32,6 +32,7 @@ set(_whiteout_wem_edit_sources
     src/whiteout/models/wem/geometry/primitives.cpp
     src/whiteout/models/wem/geometry/refine.cpp
 
+    src/whiteout/models/wem/geometry/modelling/border_extrude.cpp
     src/whiteout/models/wem/geometry/modelling/border_fill.cpp
     src/whiteout/models/wem/geometry/modelling/chamfer.cpp
     src/whiteout/models/wem/geometry/modelling/collapse_remove.cpp

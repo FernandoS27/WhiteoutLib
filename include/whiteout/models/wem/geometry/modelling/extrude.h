@@ -26,7 +26,7 @@ enum class ExtrudeType : u8 {
     ByPolygon,   ///< Each face on its own, along its own normal.
 };
 
-/// How Extrude lays its walls' UVs, in every UV set.
+/// How Extrude and Edge Extrude lay their walls' UVs, in every UV set.
 enum class WallUv : u8 {
     /// Each wall copies the region face's corners at its edge: a line of the
     /// texture, until it is unwrapped.
@@ -94,6 +94,58 @@ struct ExtrudeParams {
 ModelPlan PlanExtrudeFaces(Mesh& mesh, const PointTable& points, const ElementSet& faces,
                            const ExtrudeParams& params);
 
+/// Edge Extrude's three ways of aiming what it grows.
+enum class EdgeExtrudeType : u8 {
+    Local,  ///< Per vertex: the mean of its edges' ways.
+    Group,  ///< One way per run of edges: the mean of theirs, each by its length.
+    ByEdge, ///< Each edge a strip of its own, along its own way.
+};
+
+/// What Edge Extrude makes of a strip's far side.
+enum class EdgeExtrudeEnd : u8 {
+    Open,
+    Cap,   ///< A closed run's far side one polygon.
+    Point, ///< Each run's far side one vertex: a run is a spike, and by edge a row of teeth.
+};
+
+/// Edge Extrude past its distance: Extrude's segments, taper, twist, bend, aim
+/// and wall UVs, for a strip; and what only a strip has -- its angle off the
+/// surface, its curl, an even width, a level end, and an end closed by a cap or
+/// a point. The defaults are the plain strip, to the bit.
+struct EdgeExtrudeParams {
+    EdgeExtrudeType type = EdgeExtrudeType::Local;
+    u32 segments = 1; ///< Rows of polygons across the strip, 1 to 64.
+    /// Degrees each edge's strip turns about the edge: at 0 a border's carries on
+    /// the surface, at 90 it stands up along the normal and at -90 it hangs down.
+    /// An interior edge's stands along the normal at 0 and leans to one side of
+    /// its run. Not with `direction`.
+    f32 angle = 0.0f;
+    /// Degrees the strip has rolled by its far side, about the edges and the way
+    /// `angle` turns, along an arc the distance long: a lip, a cuff.
+    f32 curl = 0.0f;
+    /// The far side's size against the edges', less one, about each run's own
+    /// centre. Held above -0.95. With `Point`, how far the sides bulge (over 0)
+    /// or hollow (under 0).
+    f32 taper = 0.0f;
+    f32 twist = 0.0f; ///< Degrees the far side turns about the run's direction, right-handed.
+    f32 bend = 0.0f;  ///< Degrees the whole run's way turns toward `bendToward` by the far side.
+    Vector3f bendToward{1.0f, 0.0f, 0.0f}; ///< Its part along each run's direction is dropped.
+    /// Every run along this instead of its own way; zero for the type's own.
+    Vector3f direction{0.0f, 0.0f, 0.0f};
+    /// Local: a corner goes further, so every new edge stands the full distance
+    /// from its old one.
+    bool evenWidth = false;
+    /// Each run's far side on one plane square to its direction, as far along it
+    /// as the edges reach.
+    bool levelEnd = false;
+    EdgeExtrudeEnd end = EdgeExtrudeEnd::Open;
+    /// As Extrude's, laid from the edge outward. `Automatic` runs a border's
+    /// texture on, and an interior edge's where it already ran on across it;
+    /// that edge's strip is laid flat elsewhere.
+    WallUv wallUv = WallUv::Preserve;
+    u32 projectAxis = 2; ///< `Project`'s: 0 X, 1 Y, 2 Z.
+};
+
 /**
  * @brief Border Extrude (§3.8): a strip grown from the border runs in @p edges.
  *
@@ -106,21 +158,34 @@ ModelPlan PlanExtrudeFaces(Mesh& mesh, const PointTable& points, const ElementSe
  * So the strip continues the surface rather than standing up off it: a plane
  * extruded at its border gets wider, a tube's rim runs on along the tube, and a
  * hole's border closes inward. (Until 2026-09-24 the aim was the face NORMAL,
- * which grew a collar instead.) The offset is not mitred at a corner, so a
- * vertex shared by two edges meeting at 2θ travels its full amount along the
- * bisector and clears the surface by `amount·cos θ`.
+ * which grew a collar instead: `angle` 90 now.) The offset is mitred at a corner
+ * with `evenWidth` alone: without it a vertex shared by two edges meeting at 2θ
+ * travels its full amount along the bisector and clears the surface by
+ * `amount·cos θ`.
+ *
+ * A run is the edges given that share a point, border and interior apart; with
+ * `ByEdge` each edge is one. It turns about its own centre (its edges' middles,
+ * each by its length) and its own direction, the mean of its edges' ways; where
+ * those cancel, as round a plane's border, its surface's normal, and round a
+ * tube the tube's axis. Every position is linear in the distance. A taper, twist,
+ * bend, curl, level end or point leaves the plan unbounded above: its walls may
+ * cross themselves by design. `Group` falls back to `Local` for a run whose ways
+ * cancel or that has an edge along the mean; `fellBack` then says so.
  *
  * Output selection: the copies of the edges given -- the strip's far edges, one
  * per extruded edge -- ready for the gizmo after Apply. Not the side edges at
  * an open run's two ends, border though they are: a second extrude then runs
  * the strip on instead of growing flaps off it, and a Shift-drag's clone is
- * the selection it moves. (The whole rim until 2026-09-24.)
+ * the selection it moves. (The whole rim until 2026-09-24.) With `Point`, the
+ * tips' vertices.
  */
-ModelPlan PlanExtrudeBorder(Mesh& mesh, const PointTable& points, const ElementSet& edges);
+ModelPlan PlanExtrudeBorder(Mesh& mesh, const PointTable& points, const ElementSet& edges,
+                            const EdgeExtrudeParams& params = {});
 
 /// Extend borders outward and grow interior strips along the adjacent normals.
 /// The strip's base shares point groups with the original two-sided edge.
-ModelPlan PlanExtrudeEdges(Mesh& mesh, const PointTable& points, const ElementSet& edges);
+ModelPlan PlanExtrudeEdges(Mesh& mesh, const PointTable& points, const ElementSet& edges,
+                           const EdgeExtrudeParams& params = {});
 
 /**
  * @brief Hinge (§3.8; 3ds Max's Hinge From Edge): @p faces swung about

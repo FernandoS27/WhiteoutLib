@@ -235,9 +235,23 @@ void touchFaces(const Mesh& mesh, ModelPlan& plan);
 void freshGroups(Mesh& mesh, const std::vector<u32>& made);
 
 // extrude.cpp
-/// Away from the face @p inside runs along, square to its edge and in that
-/// face's plane; along the face's normal for an edge of no length.
-Vector3f outwardOf(const Mesh& mesh, HalfedgeId inside);
+/// Per vertex, whether it lies on @p hinge's line: it cannot move, since its
+/// copy would stay on top of it or turn on the spot, a wall of no area
+/// (FUZ-11, MTX-12).
+std::vector<u8> onHingeLine(const Mesh& mesh, const HingeAxis& hinge);
+
+// border_extrude.cpp
+/// The surface at an edge, as the face beside it has it: both unit.
+struct EdgeSurface {
+    Vector3f outward{0.0f, 0.0f, 0.0f}; ///< Away from the face, in its plane, square to the edge.
+    Vector3f normal{0.0f, 0.0f, 1.0f};
+};
+/// That at the edge of @p inside, by the face it runs along; `outward` is the
+/// normal for an edge of no length.
+EdgeSurface surfaceAt(const Mesh& mesh, HalfedgeId inside);
+inline Vector3f outwardOf(const Mesh& mesh, HalfedgeId inside) {
+    return surfaceAt(mesh, inside).outward;
+}
 
 // delete_flip.cpp
 bool deleteFaces(Mesh& mesh, const std::vector<u8>& gone, std::vector<u32>& reshade);

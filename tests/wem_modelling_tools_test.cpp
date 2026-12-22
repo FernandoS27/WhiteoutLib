@@ -4099,6 +4099,265 @@ TEST_CASE("wem tools extrude project maps the walls seen along an axis", "[wem][
     }
 }
 
+// ============================================================================
+// Edge Extrude's options
+// ============================================================================
+
+namespace {
+
+/// Every edge of @p mesh whose two ends @p at takes; border edges alone unless
+/// @p interiors.
+template <class At>
+ElementSet edgesWhere(const Mesh& mesh, At&& at, bool interiors = false) {
+    const auto p = mesh.attributes.get<const Vector3f>(geom::names::kPosition, Domain::Vertex);
+    ElementSet out;
+    for (const u32 e : allEdges(mesh).edges) {
+        const HalfedgeId h = Topology::halfedge(EdgeId(e), 0);
+        if ((interiors || mesh.topology().isBoundary(EdgeId(e))) && at(p[mesh.topology().from(h).value()]) &&
+            at(p[mesh.topology().to(h).value()])) {
+            out.edges.push_back(e);
+        }
+    }
+    return out;
+}
+
+ElementSet allBorder(const Mesh& mesh) {
+    return edgesWhere(mesh, [](const Vector3f&) { return true; });
+}
+
+/// The border edges on y = 0.
+ElementSet frontOf(const Mesh& mesh) {
+    return edgesWhere(mesh, [](const Vector3f& p) { return p.y == 0.0f; });
+}
+
+/// @p edges grown @p amount with @p params, and finished.
+ModelPlan grow(Mesh& mesh, const ElementSet& edges, const geom::EdgeExtrudeParams& params, f32 amount) {
+    ModelPlan plan = geom::PlanExtrudeEdges(mesh, pointsOf(mesh), edges, params);
+    INFO("refusal " << geom::ToString(plan.refusal));
+    REQUIRE_FALSE(plan.refused());
+    geom::ApplyAmount(mesh, plan, amount * 0.5f); // a drag ends where one apply of its last does
+    geom::ApplyAmount(mesh, plan, amount);
+    finish(mesh, plan);
+    return plan;
+}
+
+using geom::EdgeExtrudeEnd;
+using geom::EdgeExtrudeParams;
+using geom::EdgeExtrudeType;
+
+} // namespace
+
+TEST_CASE("wem tools edge extrude turns its strip about the edge", "[wem][geometry][tools]") {
+    const f32 half = std::sqrt(0.5f);
+    for (const auto& [angle, y, z] : std::vector<std::array<f32, 3>>{
+             {0.0f, -1.0f, 0.0f}, {45.0f, -half, half}, {90.0f, 0.0f, 1.0f}, {-90.0f, 0.0f, -1.0f}}) {
+        INFO("angle " << angle);
+        Mesh mesh = grid(1, 1, /*quads=*/true);
+        const ModelPlan plan = grow(mesh, frontOf(mesh), {.angle = angle}, 2.0f);
+        CHECK(hasVertexNear(mesh, {0.0f, 2.0f * y, 2.0f * z}));
+        CHECK(hasVertexNear(mesh, {1.0f, 2.0f * y, 2.0f * z}));
+        CHECK(plan.selection.edges.size() == 1u);
+        // Along the surface it would lie back over its face below 0.
+        CHECK((plan.amountMin == 0.0f) == (angle == 0.0f));
+    }
+    // An interior edge's stands along the normal, and leans to a side.
+    Mesh mesh = grid(2, 1, /*quads=*/true);
+    const ElementSet middle = edgesWhere(mesh, [](const Vector3f& p) { return p.x == 1.0f; }, true);
+    REQUIRE(middle.edges.size() == 1u);
+    Mesh leaning = mesh;
+    grow(mesh, middle, {}, 1.0f);
+    CHECK(hasVertexNear(mesh, {1.0f, 0.0f, 1.0f}));
+    grow(leaning, middle, {.angle = 90.0f}, 0.5f);
+    CHECK((hasVertexNear(leaning, {0.5f, 0.0f, 0.0f}) || hasVertexNear(leaning, {1.5f, 0.0f, 0.0f})));
+}
+
+TEST_CASE("wem tools edge extrude aims by vertex, by run or by edge", "[wem][geometry][tools]") {
+    // The front and the right side of a quad: an open run round one corner.
+    const auto corner = [](const Mesh& mesh) {
+        ElementSet run = frontOf(mesh);
+        const ElementSet side = edgesWhere(mesh, [](const Vector3f& p) { return p.x == 1.0f; });
+        run.edges.insert(run.edges.end(), side.edges.begin(), side.edges.end());
+        run.normalise();
+        return run;
+    };
+    const f32 half = std::sqrt(0.5f);
+    Mesh local = grid(1, 1, /*quads=*/true);
+    grow(local, corner(local), {}, 1.0f);
+    CHECK(hasVertexNear(local, {0.0f, -1.0f, 0.0f}));
+    CHECK(hasVertexNear(local, {1.0f + half, -half, 0.0f}));
+    CHECK(hasVertexNear(local, {2.0f, 1.0f, 0.0f}));
+
+    Mesh group = grid(1, 1, /*quads=*/true);
+    const ModelPlan one = grow(group, corner(group), {.type = EdgeExtrudeType::Group}, 1.0f);
+    CHECK_FALSE(one.fellBack);
+    CHECK(hasVertexNear(group, {half, -half, 0.0f}));
+    CHECK(hasVertexNear(group, {1.0f + half, -half, 0.0f}));
+    CHECK(hasVertexNear(group, {1.0f + half, 1.0f - half, 0.0f}));
+
+    Mesh apart = grid(1, 1, /*quads=*/true);
+    const ModelPlan flaps = grow(apart, corner(apart), {.type = EdgeExtrudeType::ByEdge}, 1.0f);
+    CHECK(flaps.selection.edges.size() == 2u);
+    CHECK(apart.vertexCount() == 8u);
+    CHECK(hasVertexNear(apart, {1.0f, -1.0f, 0.0f}));
+    CHECK(hasVertexNear(apart, {2.0f, 0.0f, 0.0f}));
+
+    // Round the whole quad the ways cancel: Local, and it says so.
+    Mesh ring = grid(1, 1, /*quads=*/true);
+    const ModelPlan round = grow(ring, allBorder(ring), {.type = EdgeExtrudeType::Group}, 1.0f);
+    CHECK(round.fellBack);
+    CHECK(hasVertexNear(ring, {-half, -half, 0.0f}));
+
+    // One way of the caller's, whatever the type.
+    Mesh given = grid(1, 1, /*quads=*/true);
+    grow(given, allBorder(given), {.direction = {0.0f, 0.0f, 3.0f}}, 1.0f);
+    CHECK(hasVertexNear(given, {0.0f, 0.0f, 1.0f}));
+    CHECK(hasVertexNear(given, {1.0f, 1.0f, 1.0f}));
+}
+
+TEST_CASE("wem tools edge extrude keeps an even width round a corner", "[wem][geometry][tools]") {
+    Mesh mesh = grid(1, 1, /*quads=*/true);
+    grow(mesh, allBorder(mesh), {.evenWidth = true}, 1.0f);
+    CHECK(hasVertexNear(mesh, {-1.0f, -1.0f, 0.0f}));
+    CHECK(hasVertexNear(mesh, {2.0f, 2.0f, 0.0f}));
+    // A collar has no corner to turn: every one goes the distance.
+    Mesh collar = grid(1, 1, /*quads=*/true);
+    grow(collar, allBorder(collar), {.angle = 90.0f, .evenWidth = true}, 1.0f);
+    CHECK(hasVertexNear(collar, {0.0f, 0.0f, 1.0f}));
+}
+
+TEST_CASE("wem tools edge extrude cuts rows and curls them round the edge", "[wem][geometry][tools]") {
+    Mesh rows = grid(1, 1, /*quads=*/true);
+    const ModelPlan plain = grow(rows, frontOf(rows), {.segments = 4}, 2.0f);
+    CHECK(liveFaces(rows) == 5u);
+    CHECK(plain.selection.edges.size() == 1u); // the far row's edge alone
+    CHECK(hasVertexNear(rows, {0.0f, -0.5f, 0.0f}));
+    CHECK(hasVertexNear(rows, {1.0f, -2.0f, 0.0f}));
+
+    // A quarter turn along an arc 1 long: its radius is 2 / pi.
+    const f32 radius = 2.0f / 3.14159265f;
+    Mesh curled = grid(1, 1, /*quads=*/true);
+    grow(curled, allBorder(curled), {.type = EdgeExtrudeType::ByEdge, .segments = 6, .curl = 90.0f}, 1.0f);
+    CHECK(hasVertexNear(curled, {0.0f, -radius, radius}));
+    CHECK(hasVertexNear(curled, {1.0f + radius, 1.0f, radius}));
+    CHECK(liveFaces(curled) == 25u);
+}
+
+TEST_CASE("wem tools edge extrude sizes, turns and bends a run about its centre",
+          "[wem][geometry][tools]") {
+    // A collar round a unit quad: its run's direction is up.
+    const auto collar = [](EdgeExtrudeParams params, f32 amount) {
+        params.angle = 90.0f;
+        Mesh mesh = grid(1, 1, /*quads=*/true);
+        grow(mesh, allBorder(mesh), params, amount);
+        return mesh;
+    };
+    CHECK(hasVertexNear(collar({.taper = -0.5f}, 2.0f), {0.25f, 0.25f, 2.0f}));
+    CHECK(hasVertexNear(collar({.twist = 45.0f}, 2.0f), {0.5f, 0.5f - std::sqrt(0.5f), 2.0f}));
+    const f32 radius = 2.0f / 3.14159265f;
+    const Mesh bent = collar({.segments = 3, .bend = 90.0f, .bendToward = {1.0f, 0.0f, 0.0f}}, 1.0f);
+    CHECK(hasVertexNear(bent, {0.5f + radius, 0.0f, 0.5f + radius}));
+    CHECK(hasVertexNear(bent, {0.5f + radius, 0.0f, radius - 0.5f}));
+    // Flat, the same run turns in its plane and its strip with it.
+    Mesh flat = grid(1, 1, /*quads=*/true);
+    grow(flat, allBorder(flat), {.twist = 90.0f, .evenWidth = true}, 1.0f);
+    CHECK(hasVertexNear(flat, {-1.0f, -1.0f, 0.0f}));
+    CHECK(hasVertexNear(flat, {2.0f, -1.0f, 0.0f}));
+}
+
+TEST_CASE("wem tools edge extrude levels its far side", "[wem][geometry][tools]") {
+    // A border that runs in and out: its far side ends on one line, the distance
+    // past where the border reaches furthest.
+    Mesh mesh = fromFaces({{0, 1, 4, 3}, {1, 2, 5, 4}},
+                          {{0, 0, 0}, {1, -0.5f, 0}, {2, 0, 0}, {0, 1, 0}, {1, 1, 0}, {2, 1, 0}});
+    const ElementSet front = edgesWhere(mesh, [](const Vector3f& p) { return p.y <= 0.0f; });
+    REQUIRE(front.edges.size() == 2u);
+    const ModelPlan plan =
+        grow(mesh, front, {.type = EdgeExtrudeType::Group, .levelEnd = true}, 1.0f);
+    CHECK(plan.selection.edges.size() == 2u);
+    CHECK(hasVertexNear(mesh, {0.0f, -1.5f, 0.0f}));
+    CHECK(hasVertexNear(mesh, {1.0f, -1.5f, 0.0f}));
+    CHECK(hasVertexNear(mesh, {2.0f, -1.5f, 0.0f}));
+}
+
+TEST_CASE("wem tools edge extrude caps a closed run", "[wem][geometry][tools]") {
+    Mesh mesh = grid(1, 1, /*quads=*/true);
+    mapUvs(mesh);
+    const ModelPlan plan = grow(mesh, allBorder(mesh),
+                                {.angle = -90.0f, .end = EdgeExtrudeEnd::Cap, .wallUv = geom::WallUv::Strip}, 1.0f);
+    CHECK(liveFaces(mesh) == 6u); // a box, every face its own way out
+    CHECK(borderEdges(mesh) == 0u);
+    CHECK(plan.selection.edges.size() == 4u);
+    CHECK(plan.kept == 0u);
+    Vector3f middle{0.5f, 0.5f, -0.5f};
+    const auto p = mesh.attributes.get<const Vector3f>(geom::names::kPosition, Domain::Vertex);
+    for (const u32 f : allFaces(mesh).faces) {
+        const Vector3f corner = p[mesh.topology().from(mesh.topology().halfedge(FaceId(f))).value()];
+        CHECK(newellNormal(mesh, f).dot(corner - middle) > 0.0f);
+        CHECK(uvAreaOf(mesh, f) == Catch::Approx(1.0f).margin(1e-4)); // the walls and the cap to scale
+    }
+    // An open run has no loop to close.
+    Mesh open = grid(1, 1, /*quads=*/true);
+    grow(open, frontOf(open), {.end = EdgeExtrudeEnd::Cap}, 1.0f);
+    CHECK(liveFaces(open) == 2u);
+}
+
+TEST_CASE("wem tools edge extrude ends in a point", "[wem][geometry][tools]") {
+    Mesh mesh = grid(1, 1, /*quads=*/true);
+    mapUvs(mesh);
+    bindMesh(mesh, {0, 2}); // the x = 0 side on bone 1
+    const ModelPlan plan =
+        grow(mesh, allBorder(mesh), {.end = EdgeExtrudeEnd::Point, .wallUv = geom::WallUv::Strip}, 2.0f);
+    CHECK(liveFaces(mesh) == 5u);
+    CHECK(borderEdges(mesh) == 0u);
+    CHECK(mesh.vertexCount() == 5u);
+    REQUIRE(plan.selection.vertices.size() == 1u);
+    CHECK(hasVertexNear(mesh, {0.5f, 0.5f, 2.0f}));
+    // The tip hangs between the bones of the points under it.
+    const auto held = mesh.skin.forVertex(plan.selection.vertices[0]);
+    REQUIRE(held.size() == 2u);
+    CHECK(held[0].weight == Catch::Approx(0.5f).margin(1e-4));
+    for (const u32 f : allFaces(mesh).faces) {
+        CHECK(uvAreaOf(mesh, f) == Catch::Approx(newellNormal(mesh, f).length()).margin(1e-4));
+    }
+
+    // By edge, a tooth on each; in rows, with sides that bulge.
+    Mesh teeth = grid(3, 1, /*quads=*/true);
+    const ModelPlan row = grow(teeth, frontOf(teeth),
+                               {.type = EdgeExtrudeType::ByEdge, .segments = 2, .taper = 0.5f, .end = EdgeExtrudeEnd::Point},
+                               1.0f);
+    CHECK(row.selection.vertices.size() == 3u);
+    CHECK(hasVertexNear(teeth, {0.5f, -1.0f, 0.0f}));
+    CHECK(hasVertexNear(teeth, {2.5f, -1.0f, 0.0f}));
+    CHECK(hasVertexNear(teeth, {0.5f - 0.5f * 0.625f, -0.5f, 0.0f})); // (1 - 1/2)(1 + 1/4) of the half width
+}
+
+TEST_CASE("wem tools edge extrude lays its strip's texture", "[wem][geometry][tools]") {
+    const auto front = [](geom::WallUv mode, u32 segments = 1) {
+        Mesh mesh = grid(2, 1, /*quads=*/true);
+        mapUvs(mesh); // one UV unit per model unit
+        grow(mesh, frontOf(mesh), {.segments = segments, .wallUv = mode}, 1.0f);
+        return mesh;
+    };
+    for (const geom::WallUv mode : {geom::WallUv::Extend, geom::WallUv::Automatic}) {
+        const Mesh mesh = front(mode, 2);
+        const std::optional<Vector2f> far = uvAtCorner(mesh, {1.0f, -1.0f, 0.0f}, {0.0f, -0.5f, 0.0f});
+        REQUIRE(far);
+        CHECK(far->x == Catch::Approx(1.0f).margin(1e-4)); // the border's face, run on
+        CHECK(far->y == Catch::Approx(-1.0f).margin(1e-4));
+    }
+    const Mesh strip = front(geom::WallUv::Strip);
+    const std::optional<Vector2f> foot = uvAtCorner(strip, {1.0f, 0.0f, 0.0f}, {0.0f, -1.0f, 0.0f});
+    REQUIRE(foot);
+    CHECK(foot->y == Catch::Approx(0.0f).margin(1e-4)); // it stands on the edge's own row
+    for (const u32 f : allFaces(strip).faces) {
+        CHECK(uvAreaOf(strip, f) == Catch::Approx(1.0f).margin(1e-4));
+    }
+    const Mesh kept = front(geom::WallUv::Preserve);
+    const std::optional<Vector2f> line = uvAtCorner(kept, {1.0f, -1.0f, 0.0f}, {0.0f, 0.0f, 0.0f});
+    REQUIRE(line);
+    CHECK(line->y == Catch::Approx(0.0f).margin(1e-6));
+}
+
 TEST_CASE("wem tools poke fans each face about a lifted centre", "[wem][geometry][tools]") {
     Mesh mesh = grid(2, 1, /*quads=*/true);
     mapUvs(mesh);
