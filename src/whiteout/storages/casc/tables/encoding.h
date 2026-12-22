@@ -13,6 +13,7 @@
 #include <memory>
 #include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "flat_hash_map.h"
@@ -27,6 +28,9 @@ struct EncodingEntry {
     std::array<u8, 16> eKey{}; ///< Primary EKey (first encoding key).
     u64 fileSize = 0;          ///< Uncompressed file size.
     std::string eSpec;         ///< BLTE encoding specification (e.g. "z", "n", "b:{65536*=z}").
+    /// Size of the BLTE blob stored under eKey, written to the EKey pages by serialize().
+    /// Set by writers; parsing does not read the EKey pages, so parsed entries leave it 0.
+    u64 encodedSize = 0;
 };
 
 class EncodingTable {
@@ -73,7 +77,11 @@ public:
     const EncodingEntry* findByEKey(std::span<const u8, 16> eKey, size_t matchBytes = 0) const;
 
     void insert(const EncodingEntry& entry);
-    std::vector<u8> serialize() const;
+    /// Serialize in Blizzard's layout: CKey and EKey pages filled greedily, the last EKey page,
+    /// unless full, ended by an end-marker slot (Blizzard's clients reject an EKey page that is
+    /// neither full nor ended by one), and @p trailingESpec (the ESpec the table itself will be
+    /// BLTE-encoded with) appended after the EKey pages, not NUL-terminated.
+    std::vector<u8> serialize(std::string_view trailingESpec = {}) const;
     size_t entryCount() const;
 
     /// Forces ensureFullyParsed() in lazy mode.

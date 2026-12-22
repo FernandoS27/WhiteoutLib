@@ -745,7 +745,7 @@ void EncodingTable::insert(const EncodingEntry& entry) {
 // serialize
 // ============================================================================
 
-std::vector<u8> EncodingTable::serialize() const {
+std::vector<u8> EncodingTable::serialize(std::string_view trailingESpec) const {
     // Create a sorted copy for serialization (CKey pages require CKey order).
     auto sorted = m_entries;
     std::sort(sorted.begin(), sorted.end(), [](const EncodingEntry& a, const EncodingEntry& b) {
@@ -817,7 +817,11 @@ std::vector<u8> EncodingTable::serialize() const {
     }
 
     // --- Build EKey pages (EKeySpecPageTable) ---
-    // Entries sorted by EKey: eKey(16) + espec_index(4 BE) + file_size(5 BE) = 25 bytes.
+    // Entries sorted by EKey: eKey(16) + espec_index(4 BE) + encoded_size(5 BE) = 25 bytes.
+    // The client reads 25-byte slots while one fits in the page; a slot whose espec_index is
+    // 0xFFFFFFFF ends the page, any other slot must hold the next expected EKey (a zero slot
+    // fails). So every page is filled until no further slot fits, and the last page, unless it is
+    // full too, ends with that marker.
     // Create EKey-sorted index.
     std::vector<size_t> eKeySortOrder(sorted.size());
     std::iota(eKeySortOrder.begin(), eKeySortOrder.end(), 0);
@@ -826,34 +830,35 @@ std::vector<u8> EncodingTable::serialize() const {
 
     std::vector<PageData> eKeyPages;
     {
-        PageData current;
-        for (size_t const idx : eKeySortOrder) {
-            auto& entry = sorted[idx];
-            u32 const specIdx = sortedESpecIndices[idx];
-
-            // EKey page entry: eKey(16) + espec_index(4 BE) + file_size(5 BE) = 25 bytes.
-            constexpr size_t kEKeyEntrySize = kEKeySize + 4 + 5;
-
-            if (current.data.size() + kEKeyEntrySize > kPageSize) {
-                current.data.resize(kPageSize, 0);
-                eKeyPages.push_back(std::move(current));
-                current = PageData{};
+        constexpr size_t kEKeyEntrySize = kEKeySize + 4 + 5;
+        constexpr size_t kEntriesPerPage = kPageSize / kEKeyEntrySize;
+        size_t const count = eKeySortOrder.size();
+        size_t begin = 0;
+        while (begin < count) {
+            size_t const end = begin + std::min(kEntriesPerPage, count - begin);
+            bool const last = end == count;
+            PageData current;
+            current.firstKey = sorted[eKeySortOrder[begin]].eKey;
+            current.data.reserve(kPageSize);
+            for (size_t i = begin; i < end; ++i) {
+                auto& entry = sorted[eKeySortOrder[i]];
+                current.data.insert(current.data.end(), entry.eKey.begin(), entry.eKey.end());
+                size_t off = current.data.size();
+                current.data.resize(off + 4);
+                writeBE32(current.data.data() + off, sortedESpecIndices[eKeySortOrder[i]]);
+                off = current.data.size();
+                current.data.resize(off + 5);
+                writeBE40(current.data.data() + off, entry.encodedSize);
             }
-
-            if (current.data.empty())
-                current.firstKey = entry.eKey;
-
-            current.data.insert(current.data.end(), entry.eKey.begin(), entry.eKey.end());
-            size_t off = current.data.size();
-            current.data.resize(off + 4);
-            writeBE32(current.data.data() + off, specIdx);
-            off = current.data.size();
-            current.data.resize(off + 5);
-            writeBE40(current.data.data() + off, entry.fileSize);
-        }
-        if (!current.data.empty()) {
+            if (last && end - begin < kEntriesPerPage) {
+                // End marker: zero EKey, espec_index 0xFFFFFFFF, zero size.
+                size_t const off = current.data.size() + kEKeySize;
+                current.data.resize(off + 4 + 5, 0);
+                writeBE32(current.data.data() + off, 0xFFFFFFFFu);
+            }
             current.data.resize(kPageSize, 0);
             eKeyPages.push_back(std::move(current));
+            begin = end;
         }
     }
 
@@ -868,7 +873,7 @@ std::vector<u8> EncodingTable::serialize() const {
     size_t const eKeyPagesSize = eKeyPageCount * kPageSize;
 
     size_t const totalSize = headerSize + eSpecBlockSize + cKeyPageTableSize + cKeyPagesSize +
-                             eKeyPageTableSize + eKeyPagesSize;
+                             eKeyPageTableSize + eKeyPagesSize + trailingESpec.size();
 
     std::vector<u8> output(totalSize, 0);
     size_t pos = 0;
@@ -924,6 +929,10 @@ std::vector<u8> EncodingTable::serialize() const {
         std::memcpy(output.data() + pos, page.data.data(), page.data.size());
         pos += kPageSize;
     }
+
+    // --- Trailing ESpec: the rest of the file, no terminator ---
+    if (!trailingESpec.empty())
+        std::memcpy(output.data() + pos, trailingESpec.data(), trailingESpec.size());
 
     return output;
 }
