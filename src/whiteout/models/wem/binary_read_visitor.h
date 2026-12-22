@@ -118,6 +118,9 @@ public:
     void inlineList(const char* name, std::vector<T>& value) {
         const u32 count = reader_.read<u32>();
         value.clear();
+        if (!fits(count, 1, name)) {
+            return;
+        }
         value.resize(count);
         for (u32 i = 0; i < count; ++i) {
             field(name, value[i]);
@@ -153,9 +156,12 @@ public:
     /// Reads an inline element count and sizes @p container to it, ready for the
     /// caller's loop over the elements. The mirror of the writer's `count`.
     template <class C>
-    void count(const char*, C& container) {
+    void count(const char* name, C& container) {
         const u32 size = reader_.read<u32>();
         container.clear();
+        if (!fits(size, 1, name)) {
+            return;
+        }
         container.resize(size);
     }
 
@@ -208,6 +214,20 @@ public:
     }
 
 private:
+    /// Whether what is left of the stream can hold @p count elements of at least
+    /// @p elementSize bytes, reported when not. A count is only what the file
+    /// says, so it is asked before anything is sized by one. An element whose
+    /// stored size varies counts as 1: this bounds the count by the file's size,
+    /// not the memory the elements then take.
+    bool fits(u32 count, std::size_t elementSize, const char* name) {
+        if (count <= reader_.getRemainingBytes() / elementSize) {
+            return true;
+        }
+        issues_.push_back(std::string("Count of ") + name + " is more than the file holds: " +
+                          std::to_string(count));
+        return false;
+    }
+
     /// Resolves a chunk reference, reporting the ways it can fail to resolve,
     /// and always leaving @p slot as the referenced index so a caller that
     /// declines can still put the reference back.
@@ -272,6 +292,9 @@ void BinaryReadVisitor::read(Root& root, u32 maxVersion) {
     }
 
     reader_.setPosition(header.indexOffset);
+    if (!fits(header.indexCount, sizeof(IndexEntry), "index entries")) {
+        return;
+    }
     index_ = reader_.read<std::vector<IndexEntry>>(header.indexCount);
 
     // Before any record is parsed, because a record that fails to parse must not
@@ -320,9 +343,12 @@ void BinaryReadVisitor::readVector(std::vector<T>& container) {
     reader_.setPosition(entry.offset);
 
     if constexpr (ChunkTagTraits<T>::is_trivial) {
-        container = reader_.read<std::vector<T>>(ref.entries);
-    } else {
-        container.clear();
+        if (fits(ref.entries, sizeof(T), "chunk elements")) {
+            container = reader_.read<std::vector<T>>(ref.entries);
+        } else {
+            container.clear();
+        }
+    } else if (container.clear(); fits(ref.entries, 1, "chunk elements")) {
         container.resize(ref.entries);
         for (u32 i = 0; i < ref.entries; ++i) {
             container[i].reflect(*this);

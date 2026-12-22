@@ -411,6 +411,29 @@ TEST_CASE("wem a v3 document survives write and read", "[wem][format][v3]") {
     CHECK(writeDocument(reread) == bytes);
 }
 
+TEST_CASE("wem a count the file cannot hold is reported, not allocated", "[wem][format][v3]") {
+    const std::vector<u8> bytes = writeDocument(makeDocument());
+
+    // A huge number in place of every word of the file in turn, and so of every
+    // count in it. Counts sit at any offset: the bools before them are a byte.
+    constexpr u32 kHuge = 0x7FFFFFFFu;
+    std::size_t refused = 0;
+    for (std::size_t at = 0; at + sizeof(kHuge) <= bytes.size(); ++at) {
+        std::vector<u8> damaged = bytes;
+        std::memcpy(damaged.data() + at, &kHuge, sizeof(kHuge));
+        std::vector<std::string> issues;
+        CAPTURE(at);
+        REQUIRE_NOTHROW(readDocument(damaged, issues));
+        for (const std::string& issue : issues) {
+            if (issue.find("more than the file holds") != std::string::npos) {
+                ++refused;
+                break;
+            }
+        }
+    }
+    CHECK(refused > 0);
+}
+
 TEST_CASE("wem a camera's target and depth of field survive write and read", "[wem][format][nodes]") {
     Document original = makeDocument();
     NodeTree& nodes = original.models.front().nodes;

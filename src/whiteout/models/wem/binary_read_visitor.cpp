@@ -50,13 +50,17 @@ void BinaryReadVisitor::collectUnknownChunks(u32 indexOffset) {
             continue;
         }
 
+        reader_.setPosition(entry.offset);
+        if (!fits(end - entry.offset, 1, "unknown chunk bytes")) {
+            continue;
+        }
+
         UnknownChunk chunk;
         chunk.tag = entry.tag;
         chunk.version = entry.version;
         chunk.count = entry.count;
         chunk.index = static_cast<u32>(slot);
         chunk.data.resize(end - entry.offset);
-        reader_.setPosition(entry.offset);
         reader_.readBytes(reinterpret_cast<char*>(chunk.data.data()),
                           static_cast<u32>(chunk.data.size()));
         unknown_.push_back(std::move(chunk));
@@ -78,7 +82,11 @@ void BinaryReadVisitor::readString(std::string& text) {
 
     const auto savedPos = reader_.getPosition();
     reader_.setPosition(index_[ref.index].offset);
-    text = reader_.readString(ref.entries, false);
+    if (fits(ref.entries, 1, "string bytes")) {
+        text = reader_.readString(ref.entries, false);
+    } else {
+        text.clear();
+    }
     reader_.setPosition(savedPos);
 }
 
