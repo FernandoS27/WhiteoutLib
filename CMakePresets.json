@@ -1,0 +1,46 @@
+{
+  "version": 3,
+  "cmakeMinimumRequired": { "major": 3, "minor": 21, "patch": 0 },
+  "configurePresets": [
+    {
+      "name": "tests",
+      "displayName": "Every test, Release",
+      "description": "Every module that has tests, and the tests. See tests/README.md.",
+      "binaryDir": "${sourceDir}/build-tests",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "WHITEOUT_BUILD_TESTS": "ON",
+        "WHITEOUT_ENABLE_CASC": "ON",
+        "WHITEOUT_ENABLE_MPQ": "ON",
+        "WHITEOUT_ENABLE_DATABASE": "ON",
+        "WHITEOUT_WEM_EDIT": "ON"
+      }
+    }
+  ],
+  "buildPresets": [
+    { "name": "tests", "configurePreset": "tests", "configuration": "Release" }
+  ],
+  "testPresets": [
+    {
+      "name": "all",
+      "displayName": "Every test",
+      "configurePreset": "tests",
+      "configuration": "Release",
+      "output": { "outputOnFailure": true, "labelSummary": false }
+    },
+    {
+      "name": "quick",
+      "displayName": "What needs no game data or network and is not slow",
+      "inherits": "all",
+      "filter": { "exclude": { "label": "/(network|install|corpus|bench|slow)$" } }
+    },
+    { "name": "core", "inherits": "all", "filter": { "include": { "label": "^core/" } } },
+    { "name": "textures", "inherits": "all", "filter": { "include": { "label": "^textures/" } } },
+    { "name": "models", "inherits": "all", "filter": { "include": { "label": "^(models|mdl)/" } } },
+    { "name": "wem", "inherits": "all", "filter": { "include": { "label": "^wem/" } } },
+    { "name": "sno", "inherits": "all", "filter": { "include": { "label": "^sno/" } } },
+    { "name": "casc", "inherits": "all", "filter": { "include": { "label": "^casc/" } } },
+    { "name": "mpq", "inherits": "all", "filter": { "include": { "label": "^mpq/" } } },
+    { "name": "database", "inherits": "all", "filter": { "include": { "label": "^database/" } } }
+  ]
+}
