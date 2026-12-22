@@ -421,8 +421,7 @@ TEST_CASE("D3 native: the second UV set has its own decode", "[d3][native]") {
 TEST_CASE("D3 native: shipped UV set 1 is a lightmap coordinate", "[d3][native][install]") {
     auto storage = test::d3::openInstall();
     if (!storage) {
-        WARN("no Diablo III install found (set WHITEOUT_CASC_D3); skipping");
-        return;
+        SKIP("no Diablo III install found (set WHITEOUT_CASC_D3)");
     }
     std::vector<f32> us;
     size_t apps = 0, unset = 0;

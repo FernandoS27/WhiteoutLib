@@ -748,16 +748,14 @@ struct Opened {
     std::optional<d4::Game> game;
 };
 
-/// The pinned install's Game, or nothing (with a warning).
+/// The pinned install's Game. Skips the test when there is none.
 const d4::Game* openPinned(Opened& o) {
     o.install = test::d4::openInstall();
     if (!o.install) {
-        WARN("no Diablo IV install (set WHITEOUT_CASC_D4): MADE NO CLAIMS");
-        return nullptr;
+        SKIP("no Diablo IV install (set WHITEOUT_CASC_D4)");
     }
     if (!o.install->pinned()) {
-        WARN("Diablo IV build " << o.install->build << " is not " << test::d4::kPinnedBuild << ": MADE NO CLAIMS");
-        return nullptr;
+        SKIP("Diablo IV build " << o.install->build << " is not " << test::d4::kPinnedBuild);
     }
     o.game = test::d4::openGame(*o.install);
     REQUIRE(o.game.has_value());
@@ -769,9 +767,6 @@ const d4::Game* openPinned(Opened& o) {
 TEST_CASE("d4 sweep: 40 files of the render groups read clean", "[sno][d4][install]") {
     Opened o;
     const d4::Game* game = openPinned(o);
-    if (!game) {
-        return;
-    }
     const SnoGroup groups[] = {SnoGroup::Actor,    SnoGroup::Appearance, SnoGroup::EffectGroup, SnoGroup::Particle,
                                SnoGroup::Rope,     SnoGroup::Trail,      SnoGroup::Material,    SnoGroup::Weather};
     std::vector<const TocEntry*> entries;
@@ -799,9 +794,6 @@ TEST_CASE("d4 sweep: 40 files of the render groups read clean", "[sno][d4][insta
 TEST_CASE("d4 sweep: every file of every group", "[.d4-sweep]") {
     Opened o;
     const d4::Game* game = openPinned(o);
-    if (!game) {
-        return;
-    }
     std::vector<const TocEntry*> entries;
     for (SnoGroup g : allGroups(*game)) {
         for (const TocEntry& e : game->toc().entriesForGroup(g)) {

@@ -218,8 +218,7 @@ TEST_CASE("D2R assembly rules: slots, default bones, layers, rotations", "[d2r]"
 TEST_CASE("D2R unit: Fallen and the Barbarian from the install", "[d2r][install]") {
     auto storage = test::d2r::openInstall();
     if (!storage) {
-        WARN("no Diablo II Resurrected install; set WHITEOUT_CASC_D2R");
-        return;
+        SKIP("no Diablo II Resurrected install; set WHITEOUT_CASC_D2R");
     }
     Parser parser;
     auto fallen = parser.parseUnit(test::d2r::readInstallFile(*storage, "data:data/hd/character/enemy/fallen1.json"));

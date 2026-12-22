@@ -6,7 +6,7 @@
 /// The Diablo IV install the `[install]` arms read, through CASC.
 ///
 /// `WHITEOUT_CASC_D4` names the install, else the Battle.net records are asked.
-/// No install is not a failure: the caller warns and returns. The pinned
+/// No install is not a failure: the caller skips. The pinned
 /// counts belong to one build: on another, a test prints MADE NO CLAIMS and
 /// skips (`pinned()`).
 

@@ -7,7 +7,7 @@
 ///
 /// The loose corpus these tests used to read is gone; the shipped files are the
 /// evidence now. `WHITEOUT_CASC_D3` names the install, else the Battle.net
-/// records are asked. No install is not a failure: the caller warns and returns.
+/// records are asked. No install is not a failure: the caller skips.
 
 #include <whiteout/common_types.h>
 #include <whiteout/storages/casc/storage.h>

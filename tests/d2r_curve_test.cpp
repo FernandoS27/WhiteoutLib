@@ -127,8 +127,7 @@ struct Files {
 TEST_CASE("D2R curves: every golden matches D2R.exe bit for bit", "[d2r][install]") {
     auto storage = test::d2r::openInstall();
     if (!storage) {
-        WARN("no Diablo II Resurrected install; set WHITEOUT_CASC_D2R");
-        return;
+        SKIP("no Diablo II Resurrected install; set WHITEOUT_CASC_D2R");
     }
     auto doc = json::Parse(test::d2r::readTestData("curve_golden.json"));
     REQUIRE(doc.ok());
@@ -236,8 +235,7 @@ TEST_CASE("D2R curves: every golden matches D2R.exe bit for bit", "[d2r][install
 TEST_CASE("D2R curves: Fallen's walk tracks match D2R.exe's track sampler", "[d2r][install]") {
     auto storage = test::d2r::openInstall();
     if (!storage) {
-        WARN("no Diablo II Resurrected install; set WHITEOUT_CASC_D2R");
-        return;
+        SKIP("no Diablo II Resurrected install; set WHITEOUT_CASC_D2R");
     }
     auto doc = json::Parse(test::d2r::readTestData("curve_golden.json"));
     REQUIRE(doc.ok());
@@ -304,8 +302,7 @@ TEST_CASE("D2R curves: Fallen's walk tracks match D2R.exe's track sampler", "[d2
 TEST_CASE("D2R curves: Fallen walks", "[d2r][install]") {
     auto storage = test::d2r::openInstall();
     if (!storage) {
-        WARN("no Diablo II Resurrected install; set WHITEOUT_CASC_D2R");
-        return;
+        SKIP("no Diablo II Resurrected install; set WHITEOUT_CASC_D2R");
     }
     Parser parser;
     auto set = parser.parseAnimations(test::d2r::readInstallFile(

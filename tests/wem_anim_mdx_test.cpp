@@ -1787,8 +1787,7 @@ TEST_CASE("wem mdx export gives each layer back its own texture animation",
 TEST_CASE("wem mdx animation survives the corpus", "[wem][anim][mdx][corpus]") {
     const auto files = test::gather("WEM_MDX_CORPUS_DIR", ".mdx", {"MDL", "Wc3Mdx"});
     if (files.empty()) {
-        WARN("no .mdx corpus found; set WEM_MDX_CORPUS_DIR");
-        return;
+        SKIP("no .mdx corpus found; set WEM_MDX_CORPUS_DIR");
     }
 
     const std::size_t limit = test::sweepLimit(files.size(), 200);
@@ -1894,8 +1893,7 @@ TEST_CASE("wem mdx the export map agrees with toMdx across the corpus",
     // the map sends to another record is a marker on the wrong bone.
     const auto files = test::gather("WEM_MDX_CORPUS_DIR", ".mdx", {"MDL", "Wc3Mdx"});
     if (files.empty()) {
-        WARN("no .mdx corpus found; set WEM_MDX_CORPUS_DIR");
-        return;
+        SKIP("no .mdx corpus found; set WEM_MDX_CORPUS_DIR");
     }
     const std::size_t limit = test::sweepLimit(files.size(), 200);
     u32 exports = 0;
@@ -1954,8 +1952,7 @@ TEST_CASE("wem mdx bone gates and geoset flags survive the corpus round trip",
     // resolve it, before and after, at the profile the file is written for.
     const auto files = test::gather("WEM_MDX_CORPUS_DIR", ".mdx", {"MDL", "Wc3Mdx"});
     if (files.empty()) {
-        WARN("no .mdx corpus found; set WEM_MDX_CORPUS_DIR");
-        return;
+        SKIP("no .mdx corpus found; set WEM_MDX_CORPUS_DIR");
     }
     const std::size_t limit = test::sweepLimit(files.size(), 200);
     constexpr u32 kSentinel = mdx::Bone::MULTIPLE_GEOSETS;
@@ -2124,8 +2121,7 @@ TEST_CASE("wem mdx flipbooks and light ambients cross the corpus", "[wem][anim][
     // field. Both used to be lost on every Reforged-era file.
     const auto files = test::gather("WEM_MDX_CORPUS_DIR", ".mdx", {"MDL", "Wc3Mdx"});
     if (files.empty()) {
-        WARN("no .mdx corpus found; set WEM_MDX_CORPUS_DIR");
-        return;
+        SKIP("no .mdx corpus found; set WEM_MDX_CORPUS_DIR");
     }
     const std::size_t limit = test::sweepLimit(files.size(), 200);
     u32 bySlot[7] = {}; // [0] the layer's own KMTF, [1 + s] sub-texture s

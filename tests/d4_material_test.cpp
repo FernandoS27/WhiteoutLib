@@ -39,16 +39,13 @@ const Game* game() {
     return g ? &*g : nullptr;
 }
 
-bool skip() {
+void skipUnlessPinned() {
     if (!install()) {
-        WARN("no Diablo IV install (set WHITEOUT_CASC_D4): MADE NO CLAIMS");
-        return true;
+        SKIP("no Diablo IV install (set WHITEOUT_CASC_D4)");
     }
     if (!install()->pinned()) {
-        WARN("Diablo IV build " << install()->build << " is not " << test::d4::kPinnedBuild << ": MADE NO CLAIMS");
-        return true;
+        SKIP("Diablo IV build " << install()->build << " is not " << test::d4::kPinnedBuild);
     }
-    return false;
 }
 
 struct Row {
@@ -130,8 +127,7 @@ TEST_CASE("D4 material: permutation flags and UV matrices by the game's rules", 
 }
 
 TEST_CASE("D4 material: 20 materials resolve their shader as read by hand", "[d4][install]") {
-    if (skip())
-        return;
+    skipUnlessPinned();
     for (const Row& r : kRows) {
         INFO(r.material);
         const TocEntry* e = game()->find(SnoGroup::Material, r.material);
@@ -187,8 +183,7 @@ TEST_CASE("D4 material: 20 materials resolve their shader as read by hand", "[d4
 }
 
 TEST_CASE("D4 material: every sampled material's permutation exists in its shader", "[d4][install]") {
-    if (skip())
-        return;
+    skipUnlessPinned();
     // 1 in 20; the full census (104,631 materials, 471,490 passes, 68,191 with
     // flags set) found every one.
     size_t materials = 0, passes = 0, flagged = 0, missing = 0, i = 0;
@@ -220,8 +215,7 @@ TEST_CASE("D4 material: every sampled material's permutation exists in its shade
 }
 
 TEST_CASE("D4 shader: a pass's BBE formulas, their defaults and the customization fallbacks", "[d4][install]") {
-    if (skip())
-        return;
+    skipUnlessPinned();
     const auto passFormulas = [](const char* shader) {
         const TocEntry* e = game()->find(SnoGroup::Shader, shader);
         auto sh = e ? game()->shader(e->snoId) : std::nullopt;

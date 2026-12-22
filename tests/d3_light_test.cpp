@@ -101,8 +101,7 @@ void print(const std::string& name, const d3n::Light& light) {
 TEST_CASE("D3 light: the default hero light", "[d3][light][install]") {
     auto storage = openInstall();
     if (!storage) {
-        WARN("no Diablo III install found (set WHITEOUT_CASC_D3); skipping");
-        return;
+        SKIP("no Diablo III install found (set WHITEOUT_CASC_D3)");
     }
     // What every Weather's hero-light slot falls back to.
     auto light = readLight(*storage, "D3PlayerLight_Actor");
@@ -123,8 +122,7 @@ TEST_CASE("D3 light: the default hero light", "[d3][light][install]") {
 TEST_CASE("D3 light: the Battle.net rigs", "[d3][light][install]") {
     auto storage = openInstall();
     if (!storage) {
-        WARN("no Diablo III install found (set WHITEOUT_CASC_D3); skipping");
-        return;
+        SKIP("no Diablo III install found (set WHITEOUT_CASC_D3)");
     }
     // Hero select: an all-ambient sun with a specular sheen and ~0 diffuse.
     auto sun = readLight(*storage, "BattleNet_MainScreen_Sun_Actor");
@@ -159,8 +157,7 @@ TEST_CASE("D3 light: the Battle.net rigs", "[d3][light][install]") {
 TEST_CASE("D3 light: a weather names the lights it draws under", "[d3][light][install]") {
     auto storage = openInstall();
     if (!storage) {
-        WARN("no Diablo III install found (set WHITEOUT_CASC_D3); skipping");
-        return;
+        SKIP("no Diablo III install found (set WHITEOUT_CASC_D3)");
     }
     auto weather =
         d3n::parseWeather(readInstallFile(*storage, "Base\\Weather\\trOut_Weather.wth"));
@@ -182,8 +179,7 @@ TEST_CASE("D3 light: a weather names the lights it draws under", "[d3][light][in
 TEST_CASE("D3 light: every shipped light and weather parses whole", "[d3][light][install]") {
     auto storage = openInstall();
     if (!storage) {
-        WARN("no Diablo III install found (set WHITEOUT_CASC_D3); skipping");
-        return;
+        SKIP("no Diablo III install found (set WHITEOUT_CASC_D3)");
     }
     u32 lights = 0, lightsBad = 0, weathers = 0, weathersBad = 0;
     for (const std::string& path : storage->listFiles()) {

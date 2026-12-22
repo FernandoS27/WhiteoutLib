@@ -6,7 +6,7 @@
 /// The Diablo II Resurrected install the `[install]` arms read, through CASC.
 ///
 /// `WHITEOUT_CASC_D2R` names the install, else the Battle.net records are asked.
-/// No install is not a failure: the caller warns and returns. Paths take the
+/// No install is not a failure: the caller skips. Paths take the
 /// `data:` prefix (`data:data/hd/...`); lookup ignores case and slash direction.
 
 #include <whiteout/common_types.h>

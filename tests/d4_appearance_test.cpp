@@ -43,16 +43,13 @@ const Game* game() {
     return g ? &*g : nullptr;
 }
 
-bool skip() {
+void skipUnlessPinned() {
     if (!install()) {
-        WARN("no Diablo IV install (set WHITEOUT_CASC_D4): MADE NO CLAIMS");
-        return true;
+        SKIP("no Diablo IV install (set WHITEOUT_CASC_D4)");
     }
     if (!install()->pinned()) {
-        WARN("Diablo IV build " << install()->build << " is not " << test::d4::kPinnedBuild << ": MADE NO CLAIMS");
-        return true;
+        SKIP("Diablo IV build " << install()->build << " is not " << test::d4::kPinnedBuild);
     }
-    return false;
 }
 
 /// The appearance by name, read with no issues.
@@ -181,9 +178,7 @@ TEST_CASE("d4 SpeedTree directions are the 256-point Fibonacci set", "[sno][d4]"
 }
 
 TEST_CASE("d4 appearance: physics data", "[sno][d4][install]") {
-    if (skip()) {
-        return;
-    }
+    skipUnlessPinned();
     // A ragdoll of capsules: twelve bodied bones, eleven joints.
     auto shaman = load("FallenShaman", 171462);
     REQUIRE(shaman);
@@ -282,9 +277,7 @@ TEST_CASE("d4 appearance: physics data", "[sno][d4][install]") {
 }
 
 TEST_CASE("d4 appearance: FallenShaman", "[sno][d4][install]") {
-    if (skip()) {
-        return;
-    }
+    skipUnlessPinned();
     auto app = load("FallenShaman", 171462);
     REQUIRE(app);
     const Skeleton& sk = app->skeleton;
@@ -342,9 +335,7 @@ TEST_CASE("d4 appearance: FallenShaman", "[sno][d4][install]") {
 }
 
 TEST_CASE("d4 appearance: barM_base00, a player body", "[sno][d4][install]") {
-    if (skip()) {
-        return;
-    }
+    skipUnlessPinned();
     auto app = load("barM_base00", 218797);
     REQUIRE(app);
     const Skeleton& sk = app->skeleton;
@@ -413,9 +404,7 @@ TEST_CASE("d4 appearance: barM_base00, a player body", "[sno][d4][install]") {
 }
 
 TEST_CASE("d4 appearance: a SpeedTree beech (format 29)", "[sno][d4][install]") {
-    if (skip()) {
-        return;
-    }
+    skipUnlessPinned();
     auto app = load("Frac_Foliage_Tree_Beech_Large_01", 199204);
     REQUIRE(app);
     // Its wind is SpeedTree 8's: the curves start at 0 and climb.

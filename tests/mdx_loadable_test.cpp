@@ -746,8 +746,7 @@ TEST_CASE("mdx every corpus file is loadable once the guard has run", "[mdx][loa
     // ids that do not climb. Re-saved, each used to be written as it was read.
     const auto files = test::gather("WEM_MDX_CORPUS_DIR", ".mdx", {"MDL", "Wc3Mdx"});
     if (files.empty()) {
-        WARN("no .mdx corpus found; set WEM_MDX_CORPUS_DIR");
-        return;
+        SKIP("no .mdx corpus found; set WEM_MDX_CORPUS_DIR");
     }
     const std::size_t limit = test::sweepLimit(files.size(), 200);
     std::map<LoadRule, u32> filesWith;
