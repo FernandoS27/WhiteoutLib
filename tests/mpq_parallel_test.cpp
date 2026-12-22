@@ -915,6 +915,8 @@ bool test16_incompressible_data(TestWorkerPool* pool) {
 // Test Runner
 // ============================================================================
 
+// TODO: these and mpq_test share one directory and each removes it when done, so under
+// `ctest -j` they fail now and then; test::tempRoot() (test_helpers.h) is per process.
 TEST_CASE("test1 plumbing open create serial", "[mpq][parallel]") {
     auto tempDir = std::filesystem::temp_directory_path() / "whiteout_mpq_test";
     std::filesystem::create_directories(tempDir);
