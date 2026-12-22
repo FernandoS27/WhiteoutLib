@@ -283,7 +283,7 @@ TEST_CASE("M3 an invented chunk is written at a version a client reads", "[m3][c
     CHECK(checkEngineSupport(model).starcraft2);
 }
 
-TEST_CASE("M3 a parsed chunk keeps the version it was read with", "[m3][compat][version]") {
+TEST_CASE("M3 a parsed chunk keeps the version it was read with", "[m3][compat][version][corpus]") {
     // The other half of the rule: a version we did not invent is not ours to
     // raise. Marine.m3 is MODL v23 with MAT_ v15 and LAYR v22 — five versions
     // behind what StarCraft II reads today, and it goes back out that way.

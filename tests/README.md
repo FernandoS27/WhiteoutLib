@@ -34,7 +34,7 @@ The presets select by label. A test's label is `<area>/<binary>`, or
 |---|---|---|
 | `network` | `[online]`, `[network]` | talks to Blizzard's CDN |
 | `install` | `[install]` | reads an installed game |
-| `corpus` | `[corpus]` | reads files under `Corpus/` |
+| `corpus` | `[corpus]` | reads game files from `Corpus/` or a directory a variable names |
 | `bench` | `[bench]` | a benchmark |
 | `slow` | `[slow]` | takes 10 s or more in a Release build |
 
@@ -75,15 +75,14 @@ test.
 
 ## Game data
 
-Nothing of Blizzard's is committed. Without the data most tests that need it skip,
-which CTest reports as `Skipped` and not as a failure; many `install` tests warn and
-pass. A few fail instead: `tiff_test`, `d3_stringlist_test`, `casc_ow_provider_test`
-and some of `mdl_converter_test`.
+Nothing of Blizzard's is committed. The tag of a test says that its data is optional:
+without it the test skips, which CTest reports as `Skipped` and not as a failure. A
+test without such a tag has to have all its data in the repository.
 
 Loose files go in `Corpus/` at the repository root, which git ignores: for example
-`Corpus/MDL` (Warcraft III), `Corpus/WoW`, `Corpus/D3`, `Corpus/CASC`, `Corpus/MPQ`,
-`Corpus/TIFF/ref`. Installed games are found through Battle.net's records. These
-variables name other places:
+`Corpus/MDL` (Warcraft III), `Corpus/WoW`, `Corpus/D3`, `Corpus/CASC`, `Corpus/MPQ`.
+Installed games are found through Battle.net's records. These variables name other
+places:
 
 | Variable | Names |
 |---|---|
@@ -106,5 +105,8 @@ files a sweep reads. Variables for debugging one test are described in its sourc
 - Register it with `whiteout_add_test` in the section of its area.
 - Tag it with its kind, if it has one. A kind new to a file reaches CTest at the
   next configure.
+- If it needs game data, `SKIP` when the whole data set is absent. A file missing from
+  a data set that is there, or one that does not parse, fails the test. A test that
+  also checks something without the data goes untagged, and skips after those checks.
 - Write files through `test::tempPath` (`test_helpers.h`). CTest runs the tests
   from the source tree, several at once.

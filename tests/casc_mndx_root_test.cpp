@@ -57,7 +57,7 @@ u32 rd32(const std::vector<u8>& d, size_t pos) {
 
 } // namespace
 
-TEST_CASE("MNDX root: header, counts and side table", "[casc][mndx]") {
+TEST_CASE("MNDX root: header, counts and side table", "[casc][mndx][corpus]") {
     auto data = loadRoot();
     if (data.empty())
         SKIP("WHITEOUT_MNDX_ROOT not set");
@@ -92,7 +92,7 @@ TEST_CASE("MNDX root: header, counts and side table", "[casc][mndx]") {
     INFO("max tier " << maxTier);
 }
 
-TEST_CASE("MNDX root: MARs are placed by kind, not position", "[casc][mndx]") {
+TEST_CASE("MNDX root: MARs are placed by kind, not position", "[casc][mndx][corpus]") {
     auto data = loadRoot();
     if (data.empty())
         SKIP("WHITEOUT_MNDX_ROOT not set");
@@ -129,7 +129,7 @@ TEST_CASE("MNDX root: MARs are placed by kind, not position", "[casc][mndx]") {
     }
 }
 
-TEST_CASE("MNDX root: nested packages collapse onto the full-name set", "[casc][mndx]") {
+TEST_CASE("MNDX root: nested packages collapse onto the full-name set", "[casc][mndx][corpus]") {
     auto data = loadRoot();
     if (data.empty())
         SKIP("WHITEOUT_MNDX_ROOT not set");
@@ -322,7 +322,7 @@ struct OracleLine {
 
 } // namespace
 
-TEST_CASE("MNDX lookups match a client oracle file", "[casc][mndx]") {
+TEST_CASE("MNDX lookups match a client oracle file", "[casc][mndx][corpus]") {
     auto data = loadRoot();
     const char* oraclePath = std::getenv("WHITEOUT_MNDX_ORACLE");
     if (data.empty() || !oraclePath)
@@ -379,7 +379,7 @@ TEST_CASE("MNDX lookups match a client oracle file", "[casc][mndx]") {
     CHECK(n == 84);
 }
 
-TEST_CASE("MNDX package list: first package in list order wins", "[casc][mndx]") {
+TEST_CASE("MNDX package list: first package in list order wins", "[casc][mndx][corpus]") {
     auto data = loadRoot();
     if (data.empty())
         SKIP("WHITEOUT_MNDX_ROOT not set");
@@ -414,7 +414,7 @@ TEST_CASE("MNDX package list: first package in list order wins", "[casc][mndx]")
     FAIL("no multi-package file found");
 }
 
-TEST_CASE("MNDX MAR2: original-case names", "[casc][mndx]") {
+TEST_CASE("MNDX MAR2: original-case names", "[casc][mndx][corpus]") {
     auto data = loadRoot();
     if (data.empty())
         SKIP("WHITEOUT_MNDX_ROOT not set");
@@ -437,7 +437,7 @@ TEST_CASE("MNDX MAR2: original-case names", "[casc][mndx]") {
 }
 
 TEST_CASE("MNDX MAR2: folder iteration is a raw prefix scan in names relative to the package",
-          "[casc][mndx]") {
+          "[casc][mndx][corpus]") {
     auto data = loadRoot();
     if (data.empty())
         SKIP("WHITEOUT_MNDX_ROOT not set");
@@ -486,7 +486,7 @@ TEST_CASE("MNDX MAR2: folder iteration is a raw prefix scan in names relative to
     CHECK(found);
 }
 
-TEST_CASE("MNDX folder iteration matches an oracle file", "[casc][mndx]") {
+TEST_CASE("MNDX folder iteration matches an oracle file", "[casc][mndx][corpus]") {
     auto data = loadRoot();
     const char* oraclePath = std::getenv("WHITEOUT_MNDX_FOLDER_ORACLE");
     if (data.empty() || !oraclePath)
@@ -513,7 +513,7 @@ TEST_CASE("MNDX folder iteration matches an oracle file", "[casc][mndx]") {
 }
 
 TEST_CASE("MNDX MAR2: exact lookup and masked search work through the child tries",
-          "[casc][mndx]") {
+          "[casc][mndx][corpus]") {
     auto data = loadRoot();
     if (data.empty())
         SKIP("WHITEOUT_MNDX_ROOT not set");

@@ -155,7 +155,7 @@ bool unknownChunk(const std::vector<std::string>& issues) {
 
 } // namespace
 
-TEST_CASE("shipped WMOs read the way 12.1 reads them", "[wmo][casc]") {
+TEST_CASE("shipped WMOs read the way 12.1 reads them", "[wmo][casc][install]") {
     Install install = openInstall(false);
     if (!install.storage)
         SKIP("no World of Warcraft install");

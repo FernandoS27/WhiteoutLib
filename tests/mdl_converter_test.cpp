@@ -16,6 +16,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <filesystem>
 #include <fstream>
 #include <sstream>
 #include <string>
@@ -530,7 +531,13 @@ static const char* CORPUS_ARTHAS = "Corpus/MDL/war3.w3mod/units/human/arthas/art
 static const char* CORPUS_DEMONHUNTER =
     "Corpus/MDL/Hero Female Demon Hunter Dominated/HeroFemaleDemonHunterDominated.mdl";
 
+static void skipWithoutCorpus() {
+    if (!std::filesystem::is_directory("Corpus/MDL"))
+        SKIP("no Corpus/MDL");
+}
+
 TEST_CASE("corpus_v800_model", "[mdl_converter][corpus]") {
+    skipWithoutCorpus();
     auto source = readFile(CORPUS_V800);
     REQUIRE(!source.empty());
 
@@ -559,6 +566,7 @@ TEST_CASE("corpus_v800_model", "[mdl_converter][corpus]") {
 }
 
 TEST_CASE("corpus_zovaal", "[mdl_converter][corpus]") {
+    skipWithoutCorpus();
     auto source = readFile(CORPUS_ZOVAAL);
     REQUIRE(!source.empty());
 
@@ -585,6 +593,7 @@ TEST_CASE("corpus_zovaal", "[mdl_converter][corpus]") {
 }
 
 TEST_CASE("corpus_arthas", "[mdl_converter][corpus]") {
+    skipWithoutCorpus();
     auto source = readFile(CORPUS_ARTHAS);
     REQUIRE(!source.empty());
 
@@ -598,6 +607,7 @@ TEST_CASE("corpus_arthas", "[mdl_converter][corpus]") {
 }
 
 TEST_CASE("corpus_demonhunter", "[mdl_converter][corpus]") {
+    skipWithoutCorpus();
     auto source = readFile(CORPUS_DEMONHUNTER);
     REQUIRE(!source.empty());
 
@@ -739,7 +749,8 @@ TEST_CASE("an_integer_field_takes_any_number", "[mdl_converter]") {
 // Parser file extension detection
 // ============================================================================
 
-TEST_CASE("parser_file_extension_detection", "[mdl_converter]") {
+TEST_CASE("parser_file_extension_detection", "[mdl_converter][corpus]") {
+    skipWithoutCorpus();
     // Test the file-path parse method with a real .mdl file
     Parser parser;
     Model model = parser.parse(std::string(CORPUS_V800));
