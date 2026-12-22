@@ -339,7 +339,7 @@ std::vector<u32> SubdivideOnce(Mesh& mesh, const std::vector<u32>& chosen, const
 ModelPlan PlanSubdivide(Mesh& mesh, const ElementSet& faces, const SubdivideParams& params) {
     ModelPlan plan;
     if (!mesh.hasConnectivity() && !mesh.ensureConnectivity().ok()) {
-        plan.refusal = ModelRefusal::NotBuiltYet;
+        plan.refusal = ModelRefusal::NoConnectivity;
         return plan;
     }
     std::vector<u32> chosen = ChosenFaces(mesh, faces);
@@ -380,7 +380,7 @@ ModelPlan PlanSmooth(Mesh& mesh, const ElementSet& elements, const SmoothParams&
     ModelPlan plan;
     plan.renumbers = false;
     if (!mesh.hasConnectivity() && !mesh.ensureConnectivity().ok()) {
-        plan.refusal = ModelRefusal::NotBuiltYet;
+        plan.refusal = ModelRefusal::NoConnectivity;
         return plan;
     }
     const Topology& topology = std::as_const(mesh).topology();
@@ -525,7 +525,7 @@ ModelPlan PlanSmooth(Mesh& mesh, const ElementSet& elements, const SmoothParams&
 ModelPlan PlanOrientOutward(Mesh& mesh, const ElementSet& faces) {
     ModelPlan plan;
     if (!mesh.hasConnectivity() && !mesh.ensureConnectivity().ok()) {
-        plan.refusal = ModelRefusal::NotBuiltYet;
+        plan.refusal = ModelRefusal::NoConnectivity;
         return plan;
     }
     // The face set's order is the faces' slots only with nothing lazily deleted.

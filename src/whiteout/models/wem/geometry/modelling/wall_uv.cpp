@@ -28,20 +28,8 @@ namespace geom {
 
 namespace {
 
-using modellingdetail::faceArea;
-using modellingdetail::Grown;
-using modellingdetail::kFlatRatio;
-using modellingdetail::kMaxUvSets;
 using modellingdetail::kNegligible;
-using modellingdetail::kSameUv;
-using modellingdetail::layWalls;
-using modellingdetail::planWalls;
-using modellingdetail::pointOf;
-using modellingdetail::positionsOf;
-using modellingdetail::tableFor;
-using modellingdetail::Twins;
 using modellingdetail::unitOr;
-using modellingdetail::useAt;
 
 /// @p p seen along @p axis with V down, as a texture is read, so a face that
 /// looks back along the axis is not mirrored.
@@ -204,33 +192,277 @@ void layWalls(Mesh& mesh, const WallLayout& layout) {
     }
 }
 
-} // namespace modellingdetail
-
 namespace {
 
-/// Row @p k's vertex over @p vertex, as `growRings` built it: the vertex at the
-/// foot, its copy at the top, a rung between.
-u32 rungOf(const Grown& grown, u32 vertex, u32 copy, u32 k, u32 segments) {
-    if (k == 0 || copy == vertex) {
-        return vertex;
+/// The mesh as `planWalls` reads it, before its rebuild: its UV sets, the face
+/// outside each wall's edge, and a face's map folded over an edge.
+class WallSource {
+public:
+    /// A face outside a wall's edge, with its corners at the wall's from and to.
+    struct Outside {
+        FaceId face;
+        HalfedgeId from;
+        HalfedgeId to;
+    };
+
+    WallSource(const RegionBuild& region, std::vector<std::span<const Vector2f>> uvs)
+        : topology_(region.mesh.topology()), places_(positionsOf(region.mesh)),
+          twins_(region.twins), table_(tableFor(region.points, topology_.vertexCount())),
+          uvs_(std::move(uvs)) {}
+
+    std::size_t sets() const {
+        return uvs_.size();
     }
-    return k >= segments ? copy : grown.rungs[copy - grown.copies.front()][k - 1];
+    Vector2f uvAt(std::size_t s, HalfedgeId h) const {
+        return h.index() < uvs_[s].size() ? uvs_[s][h.index()] : Vector2f{0.0f, 0.0f};
+    }
+    Outside outsideOf(HalfedgeId h) const;
+    std::vector<WallFold> foldOf(FaceId face, u32 a, u32 b, HalfedgeId ca, HalfedgeId cb) const;
+
+private:
+    const Topology& topology_;
+    const std::span<const Vector3f> places_;
+    const Twins& twins_;
+    const PointTable& table_;
+    const std::vector<std::span<const Vector2f>> uvs_;
+};
+
+/// The face outside @p h, the region's halfedge on a wall's edge: across a
+/// crack's twin when the weld kept one.
+WallSource::Outside WallSource::outsideOf(HalfedgeId h) const {
+    Outside outside;
+    if (const HalfedgeId g = Topology::opposite(h); topology_.face(g).valid()) {
+        outside.face = topology_.face(g);
+        outside.to = g;
+        outside.from = topology_.next(g);
+        return outside;
+    }
+    const u32 from = topology_.from(h).value();
+    const u32 to = topology_.to(h).value();
+    for (const u32 other : twins_.of(Topology::edge(h).value())) {
+        for (u32 side = 0; side < 2 && !outside.face.valid(); ++side) {
+            const HalfedgeId t = Topology::halfedge(EdgeId(other), side);
+            if (topology_.face(t).valid() &&
+                pointOf(table_, topology_.from(t).value()) == pointOf(table_, to) &&
+                pointOf(table_, topology_.to(t).value()) == pointOf(table_, from)) {
+                outside.face = topology_.face(t);
+                outside.to = t;
+                outside.from = topology_.next(t);
+            }
+        }
+    }
+    return outside;
+}
+
+/// @p face's UV map about its edge from @p a to @p b (its corners there @p ca
+/// and @p cb), carried over the edge onto the side away from the face. Empty
+/// where the face or its map is degenerate there.
+std::vector<WallFold> WallSource::foldOf(FaceId face, u32 a, u32 b, HalfedgeId ca,
+                                         HalfedgeId cb) const {
+    std::vector<WallFold> folds;
+    if (a >= places_.size() || b >= places_.size()) {
+        return folds;
+    }
+    Vector3f e = places_[b] - places_[a];
+    const f32 length = e.length();
+    if (length < kNegligible) {
+        return folds;
+    }
+    e = e * (1.0f / length);
+    HalfedgeId apex;
+    f32 height = 0.0f;
+    f32 run = 0.0f;
+    for (const HalfedgeId c : topology_.fh(face)) {
+        const u32 v = topology_.from(c).value();
+        if (c == ca || c == cb || v >= places_.size()) {
+            continue;
+        }
+        const Vector3f q = places_[v] - places_[a];
+        const f32 off = (q - e * q.dot(e)).length();
+        if (off > height) {
+            height = off;
+            run = q.dot(e);
+            apex = c;
+        }
+    }
+    if (!apex.valid() || height < kFlatRatio * length) {
+        return folds;
+    }
+    for (std::size_t s = 0; s < uvs_.size(); ++s) {
+        const Vector2f origin = uvAt(s, ca);
+        const Vector2f along = (uvAt(s, cb) - origin) * (1.0f / length);
+        const Vector2f into = (uvAt(s, apex) - origin - along * run) * (1.0f / height);
+        const f32 det = along.x * into.y - along.y * into.x;
+        if (!(std::abs(det) > kFlatRatio * along.length() * into.length())) {
+            return std::vector<WallFold>{};
+        }
+        folds.push_back({origin, along, into * -1.0f});
+    }
+    return folds;
+}
+
+/// A wall's edge as the region face sees it: its halfedge there, the next one,
+/// the face, and the edge's two ends.
+struct WallEdge {
+    HalfedgeId h;
+    HalfedgeId next;
+    u32 face = kInvalidId;
+    u32 from = kInvalidId;
+    u32 to = kInvalidId;
+};
+
+/// The outside face's map folded up over the wall from its foot; empty where
+/// there is none to fold.
+std::vector<WallFold> footOf(const WallSource& source, const WallEdge& edge,
+                             WallSource::Outside& outside) {
+    outside = source.outsideOf(edge.h);
+    if (!outside.face.valid()) {
+        return {};
+    }
+    return source.foldOf(outside.face, edge.from, edge.to, outside.from, outside.to);
+}
+
+/// Extend: the face outside folded up over the wall, so its texture runs on
+/// with no seam at the foot; the region face folded down from the top where
+/// there is none.
+void extendWall(const WallSource& source, const WallEdge& edge, WallLayout::Wall& wall) {
+    WallSource::Outside outside;
+    std::vector<WallFold> foot = footOf(source, edge, outside);
+    if (!foot.empty()) {
+        wall.extend = true;
+        wall.folds = std::move(foot);
+        return;
+    }
+    std::vector<WallFold> top =
+        source.foldOf(FaceId(edge.face), edge.from, edge.to, edge.h, edge.next);
+    if (!top.empty()) {
+        wall.extend = true;
+        wall.fromTop = true;
+        wall.folds = std::move(top);
+    }
+}
+
+/// Automatic: Extend's fold from the foot only where the texture already ran
+/// on across the edge, so the wall shows what lay beside it; its strip
+/// elsewhere.
+void automaticWall(const WallSource& source, const WallEdge& edge, WallLayout::Wall& wall) {
+    const auto same = [](const Vector2f& a, const Vector2f& b) {
+        return std::abs(a.x - b.x) <= kSameUv && std::abs(a.y - b.y) <= kSameUv;
+    };
+    WallSource::Outside outside;
+    std::vector<WallFold> foot = footOf(source, edge, outside);
+    bool runsOn = !foot.empty();
+    for (std::size_t s = 0; s < source.sets() && runsOn; ++s) {
+        runsOn = same(source.uvAt(s, outside.from), source.uvAt(s, edge.h)) &&
+                 same(source.uvAt(s, outside.to), source.uvAt(s, edge.next));
+    }
+    if (runsOn) {
+        wall.extend = true;
+        wall.folds = std::move(foot);
+    }
+}
+
+/// One wall laid as @p mode says: by a fold, set here, else by its strip. Strip
+/// and Project lay every wall by its strip, Project through `layout.project`;
+/// Preserve plans no walls.
+void layWall(WallUv mode, const WallSource& source, const WallEdge& edge, WallLayout::Wall& wall) {
+    switch (mode) {
+    case WallUv::Extend:
+        extendWall(source, edge, wall);
+        return;
+    case WallUv::Automatic:
+        automaticWall(source, edge, wall);
+        return;
+    case WallUv::Preserve:
+    case WallUv::Strip:
+    case WallUv::Project:
+        return;
+    }
+}
+
+/// A region's texel density per set, which its strips keep; a region with no
+/// UV area to read gives each loop the unit square's width.
+std::vector<f32> densityOf(const Mesh& mesh, const WallSource& source,
+                           const std::vector<u32>& faces, const Grown& grown) {
+    const Topology& topology = mesh.topology();
+    const std::span<const Vector3f> places = positionsOf(mesh);
+    f32 area = 0.0f;
+    std::vector<f32> uvArea(source.sets(), 0.0f);
+    for (const u32 f : faces) {
+        area += faceArea(mesh, FaceId(f)).length();
+        for (std::size_t s = 0; s < source.sets(); ++s) {
+            f32 twice = 0.0f;
+            for (const HalfedgeId h : topology.fh(FaceId(f))) {
+                const Vector2f p = source.uvAt(s, h);
+                const Vector2f q = source.uvAt(s, topology.next(h));
+                twice += p.x * q.y - p.y * q.x;
+            }
+            uvArea[s] += std::abs(twice) * 0.5f;
+        }
+    }
+    f32 perimeter = 0.0f;
+    for (const HalfedgeId h : grown.boundary) {
+        const u32 a = topology.from(h).value();
+        const u32 b = topology.to(h).value();
+        if (a < places.size() && b < places.size()) {
+            perimeter += (places[b] - places[a]).length();
+        }
+    }
+    std::vector<f32> density(source.sets(), perimeter > kNegligible ? 1.0f / perimeter : 1.0f);
+    for (std::size_t s = 0; s < source.sets(); ++s) {
+        if (area > kNegligible && uvArea[s] > kNegligible) {
+            density[s] = std::sqrt(uvArea[s] / area);
+        }
+    }
+    return density;
+}
+
+/// The walls @p mine chained into strips by the copy they share at the top:
+/// open runs from their first wall, then the closed loops. Each strip hangs
+/// from its first wall's anchor.
+void chainStrips(WallLayout& layout, const std::vector<u32>& mine,
+                 const std::vector<std::vector<Vector2f>>& anchors,
+                 const std::vector<f32>& density) {
+    std::unordered_map<u32, std::size_t> startsAt;
+    std::unordered_set<u32> ends;
+    for (std::size_t i = 0; i < mine.size(); ++i) {
+        startsAt.emplace(layout.walls[mine[i]].from.back(), i);
+        ends.insert(layout.walls[mine[i]].to.back());
+    }
+    std::vector<u8> taken(mine.size(), 0);
+    for (u32 pass = 0; pass < 2; ++pass) {
+        for (std::size_t i = 0; i < mine.size(); ++i) {
+            if (taken[i] != 0 ||
+                (pass == 0 && ends.count(layout.walls[mine[i]].from.back()) != 0)) {
+                continue;
+            }
+            WallLayout::Strip strip;
+            strip.anchor = anchors[i];
+            strip.density = density;
+            for (std::size_t at = i; taken[at] == 0;) {
+                taken[at] = 1;
+                layout.walls[mine[at]].strip = static_cast<u32>(layout.strips.size());
+                strip.walls.push_back(mine[at]);
+                const auto found = startsAt.find(layout.walls[mine[at]].to.back());
+                if (found == startsAt.end()) {
+                    break;
+                }
+                at = found->second;
+            }
+            layout.strips.push_back(std::move(strip));
+        }
+    }
 }
 
 } // namespace
 
-namespace modellingdetail {
-
 /// Extrude's walls for `WallUv`: each wall's rows and columns, the faces either
 /// side folded over its edges, and the loops it chains into. Read off the mesh
 /// before its rebuild; the ids are the rebuilt mesh's. Null with no UV set.
-std::shared_ptr<WallLayout> planWalls(const Mesh& mesh, const PointTable& points,
-                                      const Twins& twins,
-                                      const std::vector<std::vector<u32>>& regions,
-                                      const std::vector<Grown>& rings, u32 segments, WallUv mode,
-                                      u32 axis) {
+std::shared_ptr<WallLayout> planWalls(const RegionBuild& region, const std::vector<Grown>& rings,
+                                      u32 segments, WallUv mode, u32 axis) {
+    const Mesh& mesh = region.mesh;
     const Topology& topology = mesh.topology();
-    const std::span<const Vector3f> places = positionsOf(mesh);
     auto layout = std::make_shared<WallLayout>();
     std::vector<std::span<const Vector2f>> uvs;
     for (u32 set = 0; set < kMaxUvSets; ++set) {
@@ -244,197 +476,42 @@ std::shared_ptr<WallLayout> planWalls(const Mesh& mesh, const PointTable& points
     }
     layout->project = mode == WallUv::Project;
     layout->axis = std::min(axis, 2u);
-    const PointTable& table = tableFor(points, topology.vertexCount());
-    const auto uvAt = [&](std::size_t s, HalfedgeId h) {
-        return h.index() < uvs[s].size() ? uvs[s][h.index()] : Vector2f{0.0f, 0.0f};
-    };
-    // @p face's UV map about its edge from @p a to @p b (its corners there @p ca
-    // and @p cb), carried over the edge onto the side away from the face. Empty
-    // where the face or its map is degenerate there.
-    const auto foldOf = [&](FaceId face, u32 a, u32 b, HalfedgeId ca, HalfedgeId cb) {
-        std::vector<WallFold> folds;
-        if (a >= places.size() || b >= places.size()) {
-            return folds;
-        }
-        Vector3f e = places[b] - places[a];
-        const f32 length = e.length();
-        if (length < kNegligible) {
-            return folds;
-        }
-        e = e * (1.0f / length);
-        HalfedgeId apex;
-        f32 height = 0.0f;
-        f32 run = 0.0f;
-        for (const HalfedgeId c : topology.fh(face)) {
-            const u32 v = topology.from(c).value();
-            if (c == ca || c == cb || v >= places.size()) {
-                continue;
-            }
-            const Vector3f q = places[v] - places[a];
-            const f32 off = (q - e * q.dot(e)).length();
-            if (off > height) {
-                height = off;
-                run = q.dot(e);
-                apex = c;
-            }
-        }
-        if (!apex.valid() || height < kFlatRatio * length) {
-            return folds;
-        }
-        for (std::size_t s = 0; s < uvs.size(); ++s) {
-            const Vector2f origin = uvAt(s, ca);
-            const Vector2f along = (uvAt(s, cb) - origin) * (1.0f / length);
-            const Vector2f into = (uvAt(s, apex) - origin - along * run) * (1.0f / height);
-            const f32 det = along.x * into.y - along.y * into.x;
-            if (!(std::abs(det) > kFlatRatio * along.length() * into.length())) {
-                return std::vector<WallFold>{};
-            }
-            folds.push_back({origin, along, into * -1.0f});
-        }
-        return folds;
-    };
-    const auto same = [](const Vector2f& a, const Vector2f& b) {
-        return std::abs(a.x - b.x) <= kSameUv && std::abs(a.y - b.y) <= kSameUv;
-    };
-    for (std::size_t r = 0; r < regions.size(); ++r) {
+    const WallSource source(region, std::move(uvs));
+    for (std::size_t r = 0; r < region.regions.size(); ++r) {
         const Grown& grown = rings[r];
-        // The region's texel density per set, which its strips keep; a region
-        // with no UV area to read gives each loop the unit square's width.
-        f32 area = 0.0f;
-        std::vector<f32> uvArea(uvs.size(), 0.0f);
-        for (const u32 f : regions[r]) {
-            area += faceArea(mesh, FaceId(f)).length();
-            for (std::size_t s = 0; s < uvs.size(); ++s) {
-                f32 twice = 0.0f;
-                for (const HalfedgeId h : topology.fh(FaceId(f))) {
-                    const Vector2f p = uvAt(s, h);
-                    const Vector2f q = uvAt(s, topology.next(h));
-                    twice += p.x * q.y - p.y * q.x;
-                }
-                uvArea[s] += std::abs(twice) * 0.5f;
-            }
-        }
-        f32 perimeter = 0.0f;
-        for (const HalfedgeId h : grown.boundary) {
-            const u32 a = topology.from(h).value();
-            const u32 b = topology.to(h).value();
-            if (a < places.size() && b < places.size()) {
-                perimeter += (places[b] - places[a]).length();
-            }
-        }
-        std::vector<f32> density(uvs.size(), perimeter > kNegligible ? 1.0f / perimeter : 1.0f);
-        for (std::size_t s = 0; s < uvs.size(); ++s) {
-            if (area > kNegligible && uvArea[s] > kNegligible) {
-                density[s] = std::sqrt(uvArea[s] / area);
-            }
-        }
+        const std::vector<f32> density = densityOf(mesh, source, region.regions[r], grown);
         std::vector<u32> mine;
         std::vector<std::vector<Vector2f>> anchors;
         for (std::size_t i = 0; i < grown.boundary.size() && i < grown.walls.size(); ++i) {
             if (grown.walls[i] == kInvalidId) {
                 continue;
             }
-            const HalfedgeId h = grown.boundary[i];
-            const HalfedgeId next = topology.next(h);
-            const u32 f = topology.face(h).value();
-            const u32 from = topology.from(h).value();
-            const u32 to = topology.to(h).value();
-            const u32 fromCopy = useAt(grown, from, f);
-            const u32 toCopy = useAt(grown, to, f);
+            WallEdge edge;
+            edge.h = grown.boundary[i];
+            edge.next = topology.next(edge.h);
+            edge.face = topology.face(edge.h).value();
+            edge.from = topology.from(edge.h).value();
+            edge.to = topology.to(edge.h).value();
+            const u32 fromCopy = useAt(grown, edge.from, edge.face);
+            const u32 toCopy = useAt(grown, edge.to, edge.face);
             WallLayout::Wall wall;
             for (u32 k = 0; k <= segments; ++k) {
-                wall.from.push_back(rungOf(grown, from, fromCopy, k, segments));
-                wall.to.push_back(rungOf(grown, to, toCopy, k, segments));
+                wall.from.push_back(rungOf(grown, edge.from, fromCopy, k, segments));
+                wall.to.push_back(rungOf(grown, edge.to, toCopy, k, segments));
             }
             for (u32 k = 0; k < segments; ++k) {
                 wall.rows.push_back(grown.walls[i] + k);
             }
-            // The face outside the edge, across a crack's twin when the weld
-            // kept one; its corners at the wall's from and to.
-            FaceId outside;
-            HalfedgeId outFrom;
-            HalfedgeId outTo;
-            if (const HalfedgeId g = Topology::opposite(h); topology.face(g).valid()) {
-                outside = topology.face(g);
-                outTo = g;
-                outFrom = topology.next(g);
-            } else {
-                for (const u32 other : twins.of(Topology::edge(h).value())) {
-                    for (u32 side = 0; side < 2 && !outside.valid(); ++side) {
-                        const HalfedgeId t = Topology::halfedge(EdgeId(other), side);
-                        if (topology.face(t).valid() &&
-                            pointOf(table, topology.from(t).value()) == pointOf(table, to) &&
-                            pointOf(table, topology.to(t).value()) == pointOf(table, from)) {
-                            outside = topology.face(t);
-                            outTo = t;
-                            outFrom = topology.next(t);
-                        }
-                    }
-                }
-            }
-            if (mode == WallUv::Extend || mode == WallUv::Automatic) {
-                std::vector<WallFold> foot;
-                if (outside.valid()) {
-                    foot = foldOf(outside, from, to, outFrom, outTo);
-                }
-                // Automatic folds the outside up only where the texture already
-                // ran on across the edge, so the wall shows what lay beside it.
-                bool runsOn = !foot.empty();
-                for (std::size_t s = 0; s < uvs.size() && runsOn; ++s) {
-                    runsOn =
-                        same(uvAt(s, outFrom), uvAt(s, h)) && same(uvAt(s, outTo), uvAt(s, next));
-                }
-                if (!foot.empty() && (mode == WallUv::Extend || runsOn)) {
-                    wall.extend = true;
-                    wall.folds = std::move(foot);
-                } else if (mode == WallUv::Extend) {
-                    std::vector<WallFold> top = foldOf(FaceId(f), from, to, h, next);
-                    if (!top.empty()) {
-                        wall.extend = true;
-                        wall.fromTop = true;
-                        wall.folds = std::move(top);
-                    }
-                }
-            }
+            layWall(mode, source, edge, wall);
             std::vector<Vector2f> anchor;
-            for (std::size_t s = 0; s < uvs.size(); ++s) {
-                anchor.push_back(uvAt(s, h));
+            for (std::size_t s = 0; s < source.sets(); ++s) {
+                anchor.push_back(source.uvAt(s, edge.h));
             }
             mine.push_back(static_cast<u32>(layout->walls.size()));
             anchors.push_back(std::move(anchor));
             layout->walls.push_back(std::move(wall));
         }
-        // The walls chained by the copy they share at the top: open runs from
-        // their first wall, then the closed loops.
-        std::unordered_map<u32, std::size_t> startsAt;
-        std::unordered_set<u32> ends;
-        for (std::size_t i = 0; i < mine.size(); ++i) {
-            startsAt.emplace(layout->walls[mine[i]].from.back(), i);
-            ends.insert(layout->walls[mine[i]].to.back());
-        }
-        std::vector<u8> taken(mine.size(), 0);
-        for (u32 pass = 0; pass < 2; ++pass) {
-            for (std::size_t i = 0; i < mine.size(); ++i) {
-                if (taken[i] != 0 ||
-                    (pass == 0 && ends.count(layout->walls[mine[i]].from.back()) != 0)) {
-                    continue;
-                }
-                WallLayout::Strip strip;
-                strip.anchor = anchors[i];
-                strip.density = density;
-                for (std::size_t at = i; taken[at] == 0;) {
-                    taken[at] = 1;
-                    layout->walls[mine[at]].strip = static_cast<u32>(layout->strips.size());
-                    strip.walls.push_back(mine[at]);
-                    const auto found = startsAt.find(layout->walls[mine[at]].to.back());
-                    if (found == startsAt.end()) {
-                        break;
-                    }
-                    at = found->second;
-                }
-                layout->strips.push_back(std::move(strip));
-            }
-        }
+        chainStrips(*layout, mine, anchors, density);
     }
     return layout;
 }

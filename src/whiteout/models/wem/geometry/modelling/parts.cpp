@@ -33,15 +33,17 @@ namespace {
 using modellingdetail::everyFace;
 using modellingdetail::faceArea;
 using modellingdetail::FaceRebuild;
+using modellingdetail::Fans;
+using modellingdetail::fansAt;
 using modellingdetail::freshGroups;
 using modellingdetail::Grown;
-using modellingdetail::growRegion;
 using modellingdetail::kNegligible;
 using modellingdetail::maskOf;
+using modellingdetail::pairKey;
 using modellingdetail::positionsOf;
+using modellingdetail::RegionBuild;
 using modellingdetail::ToolScope;
 using modellingdetail::touchFaces;
-using modellingdetail::Twins;
 using modellingdetail::unitOr;
 using modellingdetail::useAt;
 
@@ -58,56 +60,34 @@ ModelPlan PlanDuplicate(Mesh& handed, const ElementSet& faces) {
     const Topology& topology = tool.topology();
     // The copies are a shell of their own: every vertex they use is copied,
     // once per fan of chosen faces round it, so faces that met only at a
-    // vertex do not make a pinch (DUP-2). A corner is its halfedge leaving the
-    // vertex; corners across a chosen edge are one fan.
+    // vertex do not make a pinch (DUP-2). Faces across a chosen edge are one
+    // fan.
     FaceRebuild build(mesh);
-    std::vector<u8> isChosen(topology.faceCount(), 0);
-    for (const u32 f : chosen) {
-        isChosen[f] = 1;
-    }
-    std::unordered_map<u32, u32> fanOf; // corner -> its fan's first corner
-    const auto fan = [&](u32 h) {
-        while (fanOf.count(h) != 0 && fanOf[h] != h) {
-            h = fanOf[h];
-        }
-        return h;
+    const std::vector<u8> isChosen = maskOf(chosen, topology.faceCount());
+    const auto bothChosen = [&](HalfedgeId h) {
+        return isChosen[topology.face(h).value()] != 0 &&
+               isChosen[topology.face(Topology::opposite(h)).value()] != 0;
     };
-    for (const u32 f : chosen) {
-        for (const HalfedgeId h : topology.fh(FaceId(f))) {
-            fanOf.emplace(h.value(), h.value());
-        }
-    }
-    for (const u32 f : chosen) {
-        for (const HalfedgeId h : topology.fh(FaceId(f))) {
-            const HalfedgeId o = Topology::opposite(h);
-            const FaceId g = topology.face(o);
-            if (!g.valid() || isChosen[g.index()] == 0) {
-                continue;
-            }
-            // o runs back along h: the other face's corner at from(h) is next(o).
-            const u32 a = fan(h.value());
-            const u32 b = fan(topology.next(o).value());
-            if (a != b) {
-                fanOf[std::max(a, b)] = std::min(a, b);
-            }
-        }
-    }
-    std::unordered_map<u32, u32> copyOf; // fan -> its copy
+    std::unordered_map<u32, Fans> fansOf;
+    std::unordered_map<u64, u32> copyOf; // pairKey(vertex, fan) -> its copy
     std::vector<u32> made;
-    for (const u32 f : chosen) {
-        for (const HalfedgeId h : topology.fh(FaceId(f))) {
-            const u32 at = fan(h.value());
-            if (copyOf.find(at) == copyOf.end()) {
-                copyOf[at] = build.addVertex(topology.from(h).value());
-                made.push_back(copyOf[at]);
-            }
+    const auto copyAt = [&](u32 v, u32 f) {
+        auto fans = fansOf.find(v);
+        if (fans == fansOf.end()) {
+            fans = fansOf.emplace(v, fansAt(topology, v, bothChosen)).first;
         }
-    }
+        const auto [copy, fresh] = copyOf.try_emplace(pairKey(v, fans->second.of(f)), kInvalidId);
+        if (fresh) {
+            copy->second = build.addVertex(v);
+            made.push_back(copy->second);
+        }
+        return copy->second;
+    };
     std::vector<FaceRebuild::Corner> corners;
     for (const u32 f : chosen) {
         corners.clear();
         for (const HalfedgeId h : topology.fh(FaceId(f))) {
-            corners.push_back({copyOf[fan(h.value())], build.ordinal(h)});
+            corners.push_back({copyAt(topology.from(h).value(), f), build.ordinal(h)});
         }
         const u32 slot = build.addFace(corners, f);
         plan.selection.faces.push_back(slot);
@@ -191,14 +171,10 @@ ModelPlan PlanDetachToElement(Mesh& handed, const ElementSet& faces) {
     Mesh& mesh = tool.arm();
     // Flip's first step without the reversal: a copy per fan of chosen faces at
     // every border vertex of the region, and the region takes the copies.
-    std::vector<u32> regionOf(topology.faceCount(), kInvalidId);
-    for (const u32 f : chosen) {
-        regionOf[f] = 0;
-    }
-    const Twins twins(mesh, skinning::BuildPointTable(mesh));
-    FaceRebuild build(mesh);
-    const std::vector<u8> nothingPinned;
-    const Grown grown = growRegion(mesh, twins, chosen, regionOf, 0, build, nothingPinned, true);
+    const PointTable table = skinning::BuildPointTable(mesh);
+    RegionBuild region(mesh, table, chosen);
+    FaceRebuild& build = region.build;
+    const Grown grown = region.grow(0, {}, true);
     for (const u32 f : chosen) {
         u32 corner = build.firstCorner(f);
         for (const HalfedgeId h : topology.fh(FaceId(f))) {
@@ -223,8 +199,7 @@ ModelPlan PlanDetachToElement(Mesh& handed, const ElementSet& faces) {
     return tool.done();
 }
 
-ModelPlan PlanPoke(Mesh& handed, const PointTable& points, const ElementSet& faces) {
-    (void)points;
+ModelPlan PlanPoke(Mesh& handed, const ElementSet& faces) {
     ToolScope tool(handed);
     const std::vector<u32> chosen = tool.faces(faces.faces);
     if (tool.refused()) {

@@ -68,7 +68,7 @@ ModelPlan PlanDetachToElement(Mesh& mesh, const ElementSet& faces);
  * spike, a stud or a gem's facet up, a dent down. Output selection: the
  * triangles.
  */
-ModelPlan PlanPoke(Mesh& mesh, const PointTable& points, const ElementSet& faces);
+ModelPlan PlanPoke(Mesh& mesh, const ElementSet& faces);
 
 } // namespace geom
 } // namespace wem

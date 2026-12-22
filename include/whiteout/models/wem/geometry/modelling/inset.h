@@ -21,25 +21,6 @@ namespace geom {
 /// Inset's two ways (§3.8): one ring per region, or one per face.
 enum class InsetType : u8 { Group, ByPolygon };
 
-/**
- * @brief Inset (§3.8): extrude's topology at height 0, the inner vertices moved
- *        in their tangent plane.
- *
- * Each inner vertex slides along the bisector of its two boundary edges within
- * its own fan, scaled by 1 / sin(half the corner angle), so every inner edge
- * ends up exactly the amount from its outer twin: Blender's even offset.
- * Boundary is on, as Blender has it, so a region edge on a hole gets its ring
- * quad too.
- *
- * `amountMax` is `AmountRange`'s (D14), which covers an inner edge collapsing,
- * a face inverting, and a reflex inner vertex crossing an inner edge that is
- * not its own. The inner vertices' corners and skin are `Resample`'s (§2.4), so
- * the texture and the binding stay where they were on the surface.
- *
- * Output selection: the inner faces.
- */
-ModelPlan PlanInset(Mesh& mesh, const PointTable& points, const ElementSet& faces, InsetType type);
-
 /// Inset past its type, Blender's options and two of its own. The defaults are
 /// the plain inset, to the bit.
 struct InsetParams {
@@ -68,8 +49,21 @@ struct InsetParams {
 };
 
 /**
- * @brief Inset with @p params. Output selection: the inner faces, or with
- *        `outset` the faces as they were.
+ * @brief Inset (§3.8): extrude's topology at height 0, the inner vertices moved
+ *        in their tangent plane.
+ *
+ * With `even`, each inner vertex slides along the bisector of its two boundary
+ * edges within its own fan, scaled by 1 / sin(half the corner angle), so every
+ * inner edge ends up exactly the amount from its outer twin: Blender's even
+ * offset. With `borders`, as Blender has it, a region edge on a hole gets its
+ * ring quad too.
+ *
+ * `amountMax` is `AmountRange`'s (D14), which covers an inner edge collapsing,
+ * a face inverting, and a reflex inner vertex crossing an inner edge that is
+ * not its own. The inner vertices' corners and skin are `Resample`'s (§2.4), so
+ * the texture and the binding stay where they were on the surface.
+ *
+ * Output selection: the inner faces, or with `outset` the faces as they were.
  */
 ModelPlan PlanInset(Mesh& mesh, const PointTable& points, const ElementSet& faces,
                     const InsetParams& params);

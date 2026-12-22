@@ -49,7 +49,7 @@ ModelPlan PlanCap(Mesh& mesh, const PointTable& points, EdgeId edge);
  * `CapTooShort` under three vertices, and `WindingDisagrees` when a border edge
  * it uses runs the same way it does.
  */
-ModelPlan PlanCreatePolygon(Mesh& mesh, const PointTable& points, const std::vector<u32>& loop);
+ModelPlan PlanCreatePolygon(Mesh& mesh, const std::vector<u32>& loop);
 
 /// One corner of a polygon drawn a point at a time: an existing `vertex`, or a
 /// new one at `at` -- on `face`, whose corners and skin it is sampled from, or
@@ -70,8 +70,8 @@ struct PolygonCorner {
  * Refused otherwise as the loop form is, and with `NoSourceSide` when no
  * corner names a vertex or a face to copy from.
  */
-ModelPlan PlanCreatePolygon(Mesh& mesh, const PointTable& points,
-                            std::span<const PolygonCorner> corners, const Vector3f& facing);
+ModelPlan PlanCreatePolygon(Mesh& mesh, std::span<const PolygonCorner> corners,
+                            const Vector3f& facing);
 
 /// Bridge's parameters (§3.16). `segments` is refused past 1 until the phase
 /// that builds it; `twist` offsets which pair the loops start from.

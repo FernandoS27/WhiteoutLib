@@ -37,16 +37,15 @@ namespace geom {
 namespace {
 
 using namespace welddetail;
+using modellingdetail::Compacted;
 using modellingdetail::compactInto;
 using modellingdetail::dotOf;
-using modellingdetail::Fold;
 using modellingdetail::Folds;
 using modellingdetail::foldsOf;
 using modellingdetail::joinLanded;
 using modellingdetail::lengthOf;
 using modellingdetail::membersOfPoint;
 using modellingdetail::newellUnit;
-using modellingdetail::pairKey;
 using modellingdetail::pointClosed;
 using modellingdetail::pointOf;
 using modellingdetail::positionsOf;
@@ -451,19 +450,16 @@ void settleChains(std::vector<u32>& into) {
     }
 }
 
-/// @p into and @p places, named in @p mesh's ids, onto @p work: a compacted
-/// copy when @p mesh holds lazy deletes, else @p mesh's own numbering.
-void compactInto(Mesh& work, std::vector<u32>& into, std::vector<Vector3f>& places,
-                 std::vector<u32>& named) {
+/// @p into and @p places, named in @p work's ids, onto @p work compacted
+/// when it holds lazy deletes; the renumbering, for the ids a tool holds.
+Compacted compactInto(Mesh& work, std::vector<u32>& into, std::vector<Vector3f>& places) {
     if (!std::as_const(work).topology().hasDeleted()) {
-        return;
+        return {};
     }
-    const Topology::Remap remap = GarbageCollect(work);
-    const auto to = [&](u32 v) {
-        return v < remap.vertices.size() ? remap.vertices[v] : kInvalidId;
-    };
-    std::vector<u32> moved(remap.newVertexCount);
-    std::vector<Vector3f> placed(remap.newVertexCount);
+    Compacted to{GarbageCollect(work).vertices};
+    const u32 count = std::as_const(work).topology().vertexCount();
+    std::vector<u32> moved(count);
+    std::vector<Vector3f> placed(count);
     for (u32 v = 0; v < into.size(); ++v) {
         if (to(v) != kInvalidId) {
             moved[to(v)] = to(into[v]);
@@ -472,9 +468,7 @@ void compactInto(Mesh& work, std::vector<u32>& into, std::vector<Vector3f>& plac
     }
     into = std::move(moved);
     places = std::move(placed);
-    for (u32& v : named) {
-        v = to(v);
-    }
+    return to;
 }
 
 } // namespace modellingdetail
@@ -541,17 +535,17 @@ ModelPlan PlanTargetWeld(Mesh& handed, const PointTable& points, VertexId source
         }
     }
     watched = sortedUnique(std::move(watched));
-    std::vector<u32> named = {goal};
-    named.insert(named.end(), watched.begin(), watched.end());
     Mesh work = readable;
-    compactInto(work, into, places, named);
-    watched.assign(named.begin() + 1, named.end());
+    const Compacted to = compactInto(work, into, places);
+    for (u32& v : watched) {
+        v = to(v);
+    }
     const Renamed renamed = renameRebuild(work, into, places, watched);
     if (renamed.refusal != ModelRefusal::None) {
         plan.refusal = renamed.refusal;
         return tool.done();
     }
-    plan.selection.vertices = {renamed.newId[named[0]]};
+    plan.selection.vertices = {renamed.newId[to(goal)]};
     for (const u32 v : watched) {
         plan.reshade.push_back(renamed.newId[v]);
     }
@@ -560,9 +554,7 @@ ModelPlan PlanTargetWeld(Mesh& handed, const PointTable& points, VertexId source
     return tool.done();
 }
 
-ModelPlan PlanTargetWeldEdges(Mesh& handed, const PointTable& points, EdgeId source,
-                              EdgeId target) {
-    (void)points;
+ModelPlan PlanTargetWeldEdges(Mesh& handed, EdgeId source, EdgeId target) {
     ToolScope tool(handed);
     if (!tool.connect()) {
         return tool.done();
@@ -618,9 +610,9 @@ ModelPlan PlanTargetWeldEdges(Mesh& handed, const PointTable& points, EdgeId sou
     std::vector<Vector3f> places(positions.begin(), positions.end());
     places[s0] = positions[t1];
     places[s1] = positions[t0];
-    std::vector<u32> named = {t0, t1};
     Mesh work = readable;
-    compactInto(work, into, places, named);
+    const Compacted to = compactInto(work, into, places);
+    const std::vector<u32> named = {to(t0), to(t1)};
     const Renamed renamed = renameRebuild(work, into, places, named);
     if (renamed.refusal != ModelRefusal::None) {
         plan.refusal = renamed.refusal;
@@ -919,6 +911,39 @@ std::vector<std::vector<u32>> clustersOf(const Mesh& mesh, const PointTable& poi
     return out;
 }
 
+/// Kuhn's augmenting path from source @p s: it takes the first of its
+/// @p choices that is free, or whose holder can move on to another.
+bool augment(std::size_t s, const std::vector<std::vector<u32>>& choices,
+             std::unordered_map<u32, u32>& holder, std::vector<u32>& matched,
+             std::unordered_map<u32, u8>& seen) {
+    for (const u32 t : choices[s]) {
+        if (seen[t] != 0) {
+            continue;
+        }
+        seen[t] = 1;
+        const auto at = holder.find(t);
+        if (at == holder.end() || augment(at->second, choices, holder, matched, seen)) {
+            holder[t] = static_cast<u32>(s);
+            matched[s] = t;
+            return true;
+        }
+    }
+    return false;
+}
+
+/// One target per source, for as many sources as a matching can take (WLD-4),
+/// from each source's targets best first: per source its target, or
+/// kInvalidId.
+std::vector<u32> matchOneToOne(const std::vector<std::vector<u32>>& choices) {
+    std::unordered_map<u32, u32> holder; // target -> source
+    std::vector<u32> matched(choices.size(), kInvalidId);
+    for (std::size_t i = 0; i < choices.size(); ++i) {
+        std::unordered_map<u32, u8> seen;
+        augment(i, choices, holder, matched, seen);
+    }
+    return matched;
+}
+
 } // namespace
 
 namespace modellingdetail {
@@ -952,8 +977,8 @@ ModelPlan PlanWeld(Mesh& handed, const PointTable& points, const ElementSet& sel
     return weldNamed(tool, clustersOf(tool.mesh(), points, chosen, threshold));
 }
 
-ModelPlan PlanWeld(Mesh& handed, const PointTable& points, const ElementSet& sources,
-                   const ElementSet& targets, f32 threshold) {
+ModelPlan PlanWeld(Mesh& handed, const ElementSet& sources, const ElementSet& targets,
+                   f32 threshold) {
     ToolScope tool(handed);
     if (sources.vertices.empty() || targets.vertices.empty()) {
         return tool.refuse(ModelRefusal::EmptySelection);
@@ -961,7 +986,6 @@ ModelPlan PlanWeld(Mesh& handed, const PointTable& points, const ElementSet& sou
     if (!tool.connect()) {
         return tool.done();
     }
-    (void)points;
     const Mesh& mesh = tool.mesh();
     const std::span<const Vector3f> positions = positionsOf(mesh);
     // The caller names whole points on both sides: after a Snap the sources
@@ -1003,27 +1027,7 @@ ModelPlan PlanWeld(Mesh& handed, const PointTable& points, const ElementSet& sou
             choices[i].push_back(std::get<2>(entry));
         }
     }
-    std::unordered_map<u32, u32> holder; // target -> index into `from`
-    std::vector<u32> matched(from.size(), kInvalidId);
-    for (std::size_t i = 0; i < from.size(); ++i) {
-        std::unordered_map<u32, u8> seen;
-        const std::function<bool(std::size_t)> augment = [&](std::size_t s) {
-            for (const u32 t : choices[s]) {
-                if (seen[t] != 0) {
-                    continue;
-                }
-                seen[t] = 1;
-                const auto at = holder.find(t);
-                if (at == holder.end() || augment(at->second)) {
-                    holder[t] = static_cast<u32>(s);
-                    matched[s] = t;
-                    return true;
-                }
-            }
-            return false;
-        };
-        augment(i);
-    }
+    const std::vector<u32> matched = matchOneToOne(choices);
     std::vector<std::vector<u32>> clusters;
     for (std::size_t i = 0; i < from.size(); ++i) {
         if (matched[i] != kInvalidId) {

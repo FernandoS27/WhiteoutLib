@@ -24,6 +24,7 @@
 #include "../weld.h"
 #include "face_rebuild.h"
 #include "kit.h"
+#include "regions.h"
 #include "tool_scope.h"
 
 namespace whiteout {
@@ -34,16 +35,72 @@ namespace geom {
 namespace {
 
 using namespace welddetail;
+using modellingdetail::deleteFaces;
 using modellingdetail::drawnOf;
 using modellingdetail::FaceRebuild;
+using modellingdetail::Fans;
+using modellingdetail::fansAt;
 using modellingdetail::liveEdges;
 using modellingdetail::maskOf;
 using modellingdetail::pairKey;
 using modellingdetail::positionsOf;
+using modellingdetail::reverseFrames;
 using modellingdetail::sortedUnique;
 using modellingdetail::ToolScope;
 
 } // namespace
+
+namespace modellingdetail {
+
+/// Delete's step (§3.7): @p mesh without the faces @p gone marks, through the
+/// rebuild. The repair splits every vertex the deletion pinched, one per fan,
+/// and the twins keep the original's `mergeGroup`. The corners left round the
+/// hole and the repair's splits go to @p reshade. False when it would fold.
+bool deleteFaces(Mesh& mesh, const std::vector<u8>& gone, std::vector<u32>& reshade) {
+    const Topology& topology = std::as_const(mesh).topology();
+    FaceRebuild build(mesh, FaceRebuild::Start::Empty);
+    std::vector<u8> kept(topology.vertexCount(), 0);
+    std::vector<u8> rim(topology.vertexCount(), 0); // the corners of the faces that go
+    for (u32 f = 0; f < topology.faceCount(); ++f) {
+        const FaceId face(f);
+        if (topology.isDeleted(face)) {
+            continue;
+        }
+        for (const HalfedgeId h : topology.fh(face)) {
+            (gone[f] != 0 ? rim : kept)[topology.from(h).value()] = 1;
+        }
+    }
+    const std::vector<u32> newId = build.addVertices(kept);
+    std::vector<FaceRebuild::Corner> corners;
+    for (u32 f = 0; f < topology.faceCount(); ++f) {
+        const FaceId face(f);
+        if (topology.isDeleted(face) || gone[f] != 0) {
+            continue;
+        }
+        corners.clear();
+        for (const HalfedgeId h : topology.fh(face)) {
+            corners.push_back({newId[topology.from(h).value()], build.ordinal(h)});
+        }
+        build.addFace(corners, f);
+    }
+    build.acceptRepair(); // the repair's splits of a pinched vertex are wanted (X10)
+    if (!build.commit(mesh)) {
+        return false;
+    }
+    // The faces left round the hole are shaded afresh (X10), the repair's
+    // splits of a pinched vertex with them.
+    for (u32 v = 0; v < rim.size(); ++v) {
+        if (rim[v] != 0 && newId[v] != kInvalidId) {
+            reshade.push_back(newId[v]);
+        }
+    }
+    for (const VertexSplit& split : build.result().repair.log.splits) {
+        reshade.push_back(split.created);
+    }
+    return true;
+}
+
+} // namespace modellingdetail
 
 ModelPlan PlanDelete(Mesh& handed, const ElementSet& asked) {
     ToolScope tool(handed);
@@ -96,47 +153,8 @@ ModelPlan PlanDelete(Mesh& handed, const ElementSet& asked) {
     if (chosen == live) {
         return tool.refuse(ModelRefusal::AllFaces); // a mesh needs a polygon
     }
-    // The face set without them, through the rebuild: the repair splits every
-    // vertex the deletion pinched, one per fan, and the twins keep the
-    // original's `mergeGroup` (§3.7).
-    FaceRebuild build(mesh, FaceRebuild::Start::Empty);
-    std::vector<u8> kept(topology.vertexCount(), 0);
-    std::vector<u8> rim(topology.vertexCount(), 0); // the corners of the faces that go
-    for (u32 f = 0; f < topology.faceCount(); ++f) {
-        const FaceId face(f);
-        if (topology.isDeleted(face)) {
-            continue;
-        }
-        for (const HalfedgeId h : topology.fh(face)) {
-            (gone[f] != 0 ? rim : kept)[topology.from(h).value()] = 1;
-        }
-    }
-    const std::vector<u32> newId = build.addVertices(kept);
-    std::vector<FaceRebuild::Corner> corners;
-    for (u32 f = 0; f < topology.faceCount(); ++f) {
-        const FaceId face(f);
-        if (topology.isDeleted(face) || gone[f] != 0) {
-            continue;
-        }
-        corners.clear();
-        for (const HalfedgeId h : topology.fh(face)) {
-            corners.push_back({newId[topology.from(h).value()], build.ordinal(h)});
-        }
-        build.addFace(corners, f);
-    }
-    build.acceptRepair(); // the repair's splits of a pinched vertex are wanted (X10)
-    if (!build.commit(tool.arm())) {
+    if (!deleteFaces(tool.arm(), gone, plan.reshade)) {
         return tool.refuse(ModelRefusal::WouldFold);
-    }
-    // The faces left round the hole are shaded afresh (X10), the repair's
-    // splits of a pinched vertex with them.
-    for (u32 v = 0; v < rim.size(); ++v) {
-        if (rim[v] != 0 && newId[v] != kInvalidId) {
-            plan.reshade.push_back(newId[v]);
-        }
-    }
-    for (const VertexSplit& split : build.result().repair.log.splits) {
-        plan.reshade.push_back(split.created);
     }
     plan.changed = chosen;
     return tool.done();
@@ -170,65 +188,43 @@ ModelPlan PlanFlip(Mesh& handed, const ElementSet& faces) {
         if (topology.isDeleted(VertexId(v)) || !topology.outgoing(VertexId(v)).valid()) {
             continue;
         }
-        // The fan in order, from the face after the hole on a border vertex:
-        // a run of flipped faces never runs across the hole (FLP-1).
-        HalfedgeId first = topology.outgoing(VertexId(v));
-        for (const HalfedgeId h : topology.voh(VertexId(v))) {
-            if (!topology.isBoundary(h) && topology.isBoundary(Topology::opposite(h))) {
-                first = h;
+        // The fans of faces that flip alike, never across a hole (FLP-1): the
+        // first left as it was keeps the vertex and every other takes a copy,
+        // so the region detaches along its border and no vertex is left with
+        // two fans (FLP-4: two flipped faces touching at a corner).
+        const Fans fans = fansAt(topology, v, [&](HalfedgeId h) {
+            return flipped[topology.face(h).value()] ==
+                   flipped[topology.face(Topology::opposite(h)).value()];
+        });
+        const std::size_t n = fans.faces.size();
+        u32 keeper = kInvalidId;
+        for (std::size_t k = 0; k < n && keeper == kInvalidId; ++k) {
+            const std::size_t i = (fans.start + k) % n;
+            if (flipped[fans.faces[i]] == 0) {
+                keeper = fans.fanOf[i];
             }
         }
-        std::vector<u32> around;
-        bool border = false;
-        bool open = false;
-        HalfedgeId h = first;
-        do {
-            if (topology.isBoundary(h)) {
-                open = true;
-                break;
-            }
-            const u32 f = topology.face(h).value();
-            around.push_back(f);
-            border = border || flipped[f] == 0;
-            h = Topology::opposite(topology.prev(h));
-        } while (h.valid() && h != first && around.size() <= topology.halfedgeCount());
-        open = open || topology.isBoundary(h);
         // A vertex every one of whose faces flips stays one vertex, on the
         // mesh's own border or not: there is nothing to detach it from.
-        if (!border || around.empty()) {
+        if (keeper == kInvalidId) {
             continue;
         }
-        // The fan's runs, a closed fan's rotated so none wraps: the first run
-        // left as it was keeps the vertex and every other run takes a copy, so
-        // the region detaches along its border and no vertex is left with two
-        // fans (FLP-4: two flipped faces touching at a corner).
-        std::size_t start = 0;
-        for (std::size_t i = 0; i < around.size() && !open; ++i) {
-            if (flipped[around[i]] != flipped[around[(i + around.size() - 1) % around.size()]]) {
-                start = i;
-                break;
+        std::vector<u32> copyOf(fans.count, kInvalidId);
+        for (std::size_t k = 0; k < n; ++k) {
+            const std::size_t i = (fans.start + k) % n;
+            const u32 f = fans.faces[i];
+            if (fans.fanOf[i] == keeper) {
+                continue;
             }
-        }
-        u32 current = kInvalidId;
-        bool kept = false;
-        u8 state = 2;
-        for (std::size_t i = 0; i < around.size(); ++i) {
-            const u32 f = around[(start + i) % around.size()];
-            if (flipped[f] != state) {
-                state = flipped[f];
-                current = kInvalidId;
-                if (state != 0 || kept) {
-                    current = build.addVertex(v);
-                    parted.push_back(newId[v]);
-                    if (state != 0) {
-                        freshOf.push_back(current);
-                    }
+            u32& copy = copyOf[fans.fanOf[i]];
+            if (copy == kInvalidId) {
+                copy = build.addVertex(v);
+                parted.push_back(newId[v]);
+                if (flipped[f] != 0) {
+                    freshOf.push_back(copy);
                 }
-                kept = kept || state == 0;
             }
-            if (current != kInvalidId) {
-                copyOfFan[pairKey(v, f)] = current;
-            }
+            copyOfFan[pairKey(v, f)] = copy;
         }
     }
     std::vector<std::pair<u32, std::vector<u32>>> rows;
@@ -287,30 +283,21 @@ ModelPlan PlanFlip(Mesh& handed, const ElementSet& faces) {
             }
         }
     }
-    // The flipped corners: their normals and their tangents' `w` negated, so
-    // the bitangent `w * cross(n, t)` is kept. Face order stood.
+    // The flipped faces' frames turn round, on their corners and on their
+    // vertices, which after the copies no unflipped face uses. Face order
+    // stood.
     {
         const Topology& now = std::as_const(work).topology();
-        const std::span<Vector3f> normals =
-            work.attributes.get<Vector3f>(names::kNormal, Domain::Halfedge);
-        const std::span<Vector4f> tangents =
-            work.attributes.get<Vector4f>(names::kTangent, Domain::Halfedge);
         for (const u32 f : plan.changedFaces) {
-            if (f >= now.faceCount() || now.isDeleted(FaceId(f))) {
-                continue;
-            }
-            for (const HalfedgeId h : now.fh(FaceId(f))) {
-                const u32 c = static_cast<u32>(h.index());
-                if (c < normals.size()) {
-                    normals[c] = {-normals[c].x, -normals[c].y, -normals[c].z};
+            if (f < now.faceCount() && !now.isDeleted(FaceId(f))) {
+                for (const HalfedgeId h : now.fh(FaceId(f))) {
+                    plan.reshade.push_back(now.from(h).value());
                 }
-                if (c < tangents.size()) {
-                    tangents[c].w = -tangents[c].w;
-                }
-                plan.reshade.push_back(now.from(h).value());
             }
         }
     }
+    plan.reshade = sortedUnique(std::move(plan.reshade));
+    reverseFrames(work, plan.changedFaces, plan.reshade);
     for (const auto& entry : rows) {
         work.triangulation.setRow(entry.first, entry.second, slotCount);
     }

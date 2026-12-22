@@ -150,13 +150,18 @@ PlanFn Slice(const ElementSet& faces, Vector3f origin, Vector3f normal, geom::Sl
     params.origin = origin;
     params.normal = normal;
     params.mode = mode;
-    return [faces, params](Mesh& m, const PointTable& p) { return geom::PlanSlice(m, p, faces, params); };
+    return
+        [faces, params](Mesh& m, const PointTable& p) { return geom::PlanSlice(m, faces, params); };
 }
 PlanFn Extrude(const ElementSet& faces, geom::ExtrudeType type = geom::ExtrudeType::Group) {
-    return [faces, type](Mesh& m, const PointTable& p) { return geom::PlanExtrudeFaces(m, p, faces, type); };
+    return [faces, type](Mesh& m, const PointTable& p) {
+        return geom::PlanExtrudeFaces(m, p, faces, {.type = type});
+    };
 }
 PlanFn Inset(const ElementSet& faces, geom::InsetType type = geom::InsetType::Group) {
-    return [faces, type](Mesh& m, const PointTable& p) { return geom::PlanInset(m, p, faces, type); };
+    return [faces, type](Mesh& m, const PointTable& p) {
+        return geom::PlanInset(m, p, faces, {.type = type});
+    };
 }
 PlanFn Chamfer(const ElementSet& edges, geom::ChamferParams params = {}) {
     return [edges, params](Mesh& m, const PointTable& p) { return geom::PlanChamferEdges(m, p, edges, params); };
@@ -656,7 +661,8 @@ TEST_CASE("audit INS-2: Inset's range stops at 0 (Q4)", "[wem][audit][inset]") {
 TEST_CASE("audit INS-3: Inset applied at its max leaves an inner face with area", "[wem][audit][inset]") {
     const Mesh mesh = QuadGrid(1, 1);
     Mesh planned = mesh;
-    const ModelPlan plan = geom::PlanInset(planned, PointsOf(planned), Faces({0}), geom::InsetType::Group);
+    const ModelPlan plan =
+        geom::PlanInset(planned, PointsOf(planned), Faces({0}), {.type = geom::InsetType::Group});
     REQUIRE_FALSE(plan.refused());
     INFO("amountMax " << plan.amountMax);
     Mesh out;
@@ -679,7 +685,8 @@ TEST_CASE("audit INS-4: Inset's inner corners interpolate their face, far past h
         }
     }
     Mesh planned = mesh;
-    const ModelPlan range = geom::PlanInset(planned, PointsOf(planned), Faces({0}), geom::InsetType::Group);
+    const ModelPlan range =
+        geom::PlanInset(planned, PointsOf(planned), Faces({0}), {.type = geom::InsetType::Group});
     REQUIRE_FALSE(range.refused());
     const Done done = Apply(mesh, Inset(Faces({0})), 0.9f * range.amountMax);
     REQUIRE(done.plan.selection.faces.size() == 1u);
@@ -697,7 +704,8 @@ TEST_CASE("audit INS-4: Inset's inner corners interpolate their face, far past h
 
 TEST_CASE("audit INS-5: Inset of a whole closed mesh reports that it did nothing", "[wem][audit][inset]") {
     Mesh mesh = Box();
-    const ModelPlan plan = geom::PlanInset(mesh, PointsOf(mesh), AllFaces(mesh), geom::InsetType::Group);
+    const ModelPlan plan =
+        geom::PlanInset(mesh, PointsOf(mesh), AllFaces(mesh), {.type = geom::InsetType::Group});
     INFO(geom::ToString(plan.refusal) << " changed " << plan.changed << " motions " << plan.motions.size());
     CHECK((plan.refused() || plan.changed == 0u));
 }
@@ -831,7 +839,9 @@ TEST_CASE("audit CON-4: Connect's slide keeps a crack's twins together, wherever
 
 namespace {
 PlanFn Cut(geom::CutPoint from, geom::CutPoint to, Vector3f plane) {
-    return [from, to, plane](Mesh& m, const PointTable& p) { return geom::PlanCut(m, p, from, to, plane); };
+    return [from, to, plane](Mesh& m, const PointTable& p) {
+        return geom::PlanCut(m, from, to, plane);
+    };
 }
 geom::CutPoint OnEdge(u32 edge, f32 t) {
     geom::CutPoint point;
@@ -1329,7 +1339,7 @@ TEST_CASE("audit BRG-4: Bridge joins loops of different edge counts", "[wem][aud
 
 namespace {
 PlanFn CreatePolygon(std::vector<u32> loop) {
-    return [loop](Mesh& m, const PointTable& p) { return geom::PlanCreatePolygon(m, p, loop); };
+    return [loop](Mesh& m, const PointTable& p) { return geom::PlanCreatePolygon(m, loop); };
 }
 } // namespace
 

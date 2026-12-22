@@ -197,7 +197,7 @@ skinning::PointTable pointsOf(const Mesh& mesh) {
 TEST_CASE("wem tools to quads joins pairs and keeps the file's triangles", "[wem][geometry][tools]") {
     Mesh mesh = grid(2, 2);
     const std::vector<Triangle> before = drawn(mesh);
-    ModelPlan plan = geom::PlanJoinTriangles(mesh, pointsOf(mesh), allFaces(mesh));
+    ModelPlan plan = geom::PlanJoinTriangles(mesh, allFaces(mesh));
     CHECK(plan.changed == 4u);
     finish(mesh, plan);
     CHECK(liveFaces(mesh) == 4u);
@@ -212,7 +212,7 @@ TEST_CASE("wem tools to quads never crosses a delimit", "[wem][geometry][tools]"
     const auto joinsOf = [](Mesh mesh, bool flagged = true) {
         geom::JoinTrianglesParams params;
         params.delimitFlagged = flagged;
-        ModelPlan plan = geom::PlanJoinTriangles(mesh, pointsOf(mesh), allFaces(mesh), params);
+        ModelPlan plan = geom::PlanJoinTriangles(mesh, allFaces(mesh), params);
         geom::FinishTool(mesh, plan);
         return plan.changed;
     };
@@ -255,7 +255,7 @@ TEST_CASE("wem tools to quads skips a pair that would copy a face", "[wem][geome
     // Two triangles capped by the quad they would make.
     Mesh mesh = fromFaces({{0, 1, 2}, {0, 2, 3}, {0, 3, 2, 1}},
                           {{0, 0, 0}, {1, 0, 0}, {1, 1, 0}, {0, 1, 0}});
-    ModelPlan plan = geom::PlanJoinTriangles(mesh, pointsOf(mesh), allFaces(mesh));
+    ModelPlan plan = geom::PlanJoinTriangles(mesh, allFaces(mesh));
     CHECK(plan.changed == 0u);
     finish(mesh, plan);
     CHECK(liveFaces(mesh) == 3u);
@@ -271,7 +271,7 @@ TEST_CASE("wem tools to quads selects the joined faces or the triangles left", "
         return mesh;
     };
     Mesh joined = build();
-    ModelPlan plan = geom::PlanJoinTriangles(joined, pointsOf(joined), allFaces(joined));
+    ModelPlan plan = geom::PlanJoinTriangles(joined, allFaces(joined));
     finish(joined, plan);
     CHECK(plan.selection.faces.size() == 2u);
     for (const u32 f : plan.selection.faces) {
@@ -280,7 +280,7 @@ TEST_CASE("wem tools to quads selects the joined faces or the triangles left", "
     Mesh left = build();
     geom::JoinTrianglesParams params;
     params.deselectJoined = true;
-    ModelPlan rest = geom::PlanJoinTriangles(left, pointsOf(left), allFaces(left), params);
+    ModelPlan rest = geom::PlanJoinTriangles(left, allFaces(left), params);
     finish(left, rest);
     REQUIRE(rest.selection.faces.size() == 1u);
     CHECK(left.topology().valence(FaceId(rest.selection.faces[0])) == 3u);
@@ -288,7 +288,7 @@ TEST_CASE("wem tools to quads selects the joined faces or the triangles left", "
 
 TEST_CASE("wem tools to quads refuses an empty selection", "[wem][geometry][tools]") {
     Mesh mesh = grid(1, 1);
-    CHECK(geom::PlanJoinTriangles(mesh, pointsOf(mesh), {}).refusal == ModelRefusal::EmptySelection);
+    CHECK(geom::PlanJoinTriangles(mesh, {}).refusal == ModelRefusal::EmptySelection);
 }
 
 // ============================================================================
@@ -297,7 +297,7 @@ TEST_CASE("wem tools to quads refuses an empty selection", "[wem][geometry][tool
 
 TEST_CASE("wem tools to polygons makes a flat 2x2 grid two rectangles", "[wem][geometry][tools]") {
     Mesh mesh = grid(2, 2, true);
-    ModelPlan plan = geom::PlanLimitedDissolve(mesh, pointsOf(mesh), allFaces(mesh));
+    ModelPlan plan = geom::PlanLimitedDissolve(mesh, allFaces(mesh));
     finish(mesh, plan);
     REQUIRE(liveFaces(mesh) == 2u);
     // Each is a 2 x 1 rectangle: all its corners on two lines one apart.
@@ -338,7 +338,7 @@ TEST_CASE("wem tools to polygons stops curvature at the flatness cap", "[wem][ge
         faces.push_back({2 * i, 2 * i + 2, 2 * i + 3, 2 * i + 1});
     }
     Mesh mesh = fromFaces(faces, positions);
-    ModelPlan plan = geom::PlanLimitedDissolve(mesh, pointsOf(mesh), allFaces(mesh));
+    ModelPlan plan = geom::PlanLimitedDissolve(mesh, allFaces(mesh));
     finish(mesh, plan);
     CHECK(liveFaces(mesh) > 1u);
     CHECK(liveFaces(mesh) < 6u);
@@ -348,7 +348,7 @@ TEST_CASE("wem tools to polygons refuses a union that is no valid cut", "[wem][g
     // A sliver under a triangle, coplanar: within the angle, but in the merged
     // face the sliver's triangle has no area worth drawing.
     Mesh mesh = fromFaces({{0, 1, 2}, {1, 0, 3}}, {{0, 0, 0}, {10, 0, 0}, {5, 5, 0}, {5, -1e-6f, 0}});
-    ModelPlan plan = geom::PlanLimitedDissolve(mesh, pointsOf(mesh), allFaces(mesh));
+    ModelPlan plan = geom::PlanLimitedDissolve(mesh, allFaces(mesh));
     CHECK(plan.changed == 0u);
     finish(mesh, plan);
     CHECK(liveFaces(mesh) == 2u);
@@ -548,7 +548,7 @@ TEST_CASE("wem tools target weld pairs two border edges across a crack", "[wem][
     Mesh mesh = fromFaces({{0, 1, 2, 3}, {4, 5, 6, 7}},
                           {{0, 0, 0}, {1, 0, 0}, {1, 1, 0}, {0, 1, 0},
                            {1, 0, 0}, {2, 0, 0}, {2, 1, 0}, {1, 1, 0}});
-    ModelPlan plan = geom::PlanTargetWeldEdges(mesh, pointsOf(mesh), edgeBetween(mesh, VertexId(1), VertexId(2)),
+    ModelPlan plan = geom::PlanTargetWeldEdges(mesh, edgeBetween(mesh, VertexId(1), VertexId(2)),
                                                edgeBetween(mesh, VertexId(4), VertexId(7)));
     finish(mesh, plan);
     CHECK(mesh.vertexCount() == 6u);
@@ -567,7 +567,7 @@ TEST_CASE("wem tools target weld closes a slit's last edge", "[wem][geometry][to
     Mesh mesh = fromFaces({{0, 1, 4, 3}, {1, 2, 5, 4}, {3, 4, 7, 6}, {4, 5, 8, 9}},
                           {{0, 0, 0}, {1, 0, 0}, {2, 0, 0}, {0, 1, 0}, {1, 1, 0}, {2, 1, 0},
                            {0, 2, 0}, {1, 2, 0}, {2, 2, 0}, {1, 2, 0}});
-    ModelPlan plan = geom::PlanTargetWeldEdges(mesh, pointsOf(mesh), edgeBetween(mesh, VertexId(4), VertexId(7)),
+    ModelPlan plan = geom::PlanTargetWeldEdges(mesh, edgeBetween(mesh, VertexId(4), VertexId(7)),
                                                edgeBetween(mesh, VertexId(4), VertexId(9)));
     finish(mesh, plan);
     CHECK(mesh.vertexCount() == 9u);
@@ -656,7 +656,7 @@ TEST_CASE("wem tools weld merges a point's members, and onto keeps a moved creas
         sources.vertices = {2, 7};
         ElementSet targets;
         targets.vertices = {1};
-        ModelPlan plan = geom::PlanWeld(mesh, pointsOf(mesh), sources, targets, 0.01f);
+        ModelPlan plan = geom::PlanWeld(mesh, sources, targets, 0.01f);
         finish(mesh, plan);
         CHECK(plan.changed == 1u);
         CHECK(mesh.vertexCount() == 7u);
@@ -791,7 +791,7 @@ TEST_CASE("wem tools to quads over the corpus sets keeps every drawn triangle",
             for (Mesh& mesh : document->models[0].meshes) {
                 geom::PrepareForModelling(mesh);
                 const std::vector<std::vector<u8>> before = drawnCorners(mesh);
-                ModelPlan plan = geom::PlanJoinTriangles(mesh, pointsOf(mesh), allFaces(mesh));
+                ModelPlan plan = geom::PlanJoinTriangles(mesh, allFaces(mesh));
                 if (plan.refused()) {
                     continue;
                 }
@@ -853,7 +853,7 @@ TEST_CASE("wem tools to quads on the HD footman exports the file's triangles",
         for (const u32 valence : mesh.faceSet().faceValence) {
             triangles += valence - 2;
         }
-        ModelPlan plan = geom::PlanJoinTriangles(mesh, pointsOf(mesh), allFaces(mesh));
+        ModelPlan plan = geom::PlanJoinTriangles(mesh, allFaces(mesh));
         REQUIRE_FALSE(plan.refused());
         geom::FinishTool(mesh, plan);
         joined += 2 * plan.changed;
@@ -1324,7 +1324,8 @@ TEST_CASE("wem tools extrude lifts a region and walls it", "[wem][geometry][tool
     Mesh mesh = grid(3, 3, /*quads=*/true);
     ElementSet selection;
     selection.faces = {faceCentred(mesh, {1.5f, 1.5f, 0.0f})};
-    ModelPlan plan = geom::PlanExtrudeFaces(mesh, pointsOf(mesh), selection, geom::ExtrudeType::Group);
+    ModelPlan plan =
+        geom::PlanExtrudeFaces(mesh, pointsOf(mesh), selection, {.type = geom::ExtrudeType::Group});
     INFO("refusal " << geom::ToString(plan.refusal));
     REQUIRE_FALSE(plan.refused());
     CHECK_FALSE(plan.fellBack);
@@ -1356,7 +1357,8 @@ TEST_CASE("wem tools extrude group falls back where its normals cancel", "[wem][
                                Vector3f{0.5f, 1.0f, 0.5f}, Vector3f{0.0f, 0.5f, 0.5f}}) {
         band.faces.push_back(faceCentred(mesh, at));
     }
-    ModelPlan plan = geom::PlanExtrudeFaces(mesh, pointsOf(mesh), band, geom::ExtrudeType::Group);
+    ModelPlan plan =
+        geom::PlanExtrudeFaces(mesh, pointsOf(mesh), band, {.type = geom::ExtrudeType::Group});
     INFO("refusal " << geom::ToString(plan.refusal));
     REQUIRE_FALSE(plan.refused());
     CHECK(plan.fellBack);
@@ -1372,7 +1374,8 @@ TEST_CASE("wem tools extrude group falls back on a flat wall", "[wem][geometry][
                                Vector3f{0.0f, 0.5f, 0.5f}}) {
         three.faces.push_back(faceCentred(mesh, at));
     }
-    ModelPlan plan = geom::PlanExtrudeFaces(mesh, pointsOf(mesh), three, geom::ExtrudeType::Group);
+    ModelPlan plan =
+        geom::PlanExtrudeFaces(mesh, pointsOf(mesh), three, {.type = geom::ExtrudeType::Group});
     INFO("refusal " << geom::ToString(plan.refusal));
     REQUIRE_FALSE(plan.refused());
     CHECK(plan.fellBack);
@@ -1382,8 +1385,8 @@ TEST_CASE("wem tools extrude by polygon lifts each face on its own", "[wem][geom
     // Two quads side by side: each is its own region, so the edge between them
     // grows a wall on both sides and the two rise apart.
     Mesh mesh = grid(2, 1, /*quads=*/true);
-    ModelPlan plan =
-        geom::PlanExtrudeFaces(mesh, pointsOf(mesh), allFaces(mesh), geom::ExtrudeType::ByPolygon);
+    ModelPlan plan = geom::PlanExtrudeFaces(mesh, pointsOf(mesh), allFaces(mesh),
+                                            {.type = geom::ExtrudeType::ByPolygon});
     INFO("refusal " << geom::ToString(plan.refusal));
     REQUIRE_FALSE(plan.refused());
     CHECK(plan.motions.size() == 8u); // four copies each
@@ -1399,8 +1402,8 @@ TEST_CASE("wem tools extrude local normal averages the faces at a vertex", "[wem
     const std::vector<Vector3f> places = {{0, 0, 0}, {1, 0, 0}, {1, 1, 0}, {0, 1, 0},
                                           {1, 0, 1}, {1, 1, 1}};
     Mesh mesh = fromFaces({{0, 1, 2, 3}, {1, 4, 5, 2}}, places);
-    ModelPlan plan =
-        geom::PlanExtrudeFaces(mesh, pointsOf(mesh), allFaces(mesh), geom::ExtrudeType::LocalNormal);
+    ModelPlan plan = geom::PlanExtrudeFaces(mesh, pointsOf(mesh), allFaces(mesh),
+                                            {.type = geom::ExtrudeType::LocalNormal});
     INFO("refusal " << geom::ToString(plan.refusal));
     REQUIRE_FALSE(plan.refused());
     // The two faces look +Z and -X, so the shared edge's vertices aim between
@@ -1630,7 +1633,8 @@ TEST_CASE("wem tools inset rings a face and offsets it evenly", "[wem][geometry]
     // quarter in on every side, which is Blender's even offset.
     Mesh mesh = grid(1, 1, /*quads=*/true);
     mapUvs(mesh);
-    ModelPlan plan = geom::PlanInset(mesh, pointsOf(mesh), allFaces(mesh), geom::InsetType::Group);
+    ModelPlan plan =
+        geom::PlanInset(mesh, pointsOf(mesh), allFaces(mesh), {.type = geom::InsetType::Group});
     INFO("refusal " << geom::ToString(plan.refusal));
     REQUIRE_FALSE(plan.refused());
     REQUIRE(plan.motions.size() == 4u);
@@ -1665,7 +1669,8 @@ TEST_CASE("wem tools inset rings a face and offsets it evenly", "[wem][geometry]
 
 TEST_CASE("wem tools inset by polygon rings each face on its own", "[wem][geometry][tools]") {
     Mesh mesh = grid(2, 1, /*quads=*/true);
-    ModelPlan plan = geom::PlanInset(mesh, pointsOf(mesh), allFaces(mesh), geom::InsetType::ByPolygon);
+    ModelPlan plan =
+        geom::PlanInset(mesh, pointsOf(mesh), allFaces(mesh), {.type = geom::InsetType::ByPolygon});
     INFO("refusal " << geom::ToString(plan.refusal));
     REQUIRE_FALSE(plan.refused());
     geom::ApplyAmount(mesh, plan, 0.2f);
@@ -1683,7 +1688,8 @@ TEST_CASE("wem tools inset clamps at a notch's split event", "[wem][geometry][to
         {2.0f, 0.6f, 0.0f}, {1.8f, 3.0f, 0.0f}, {0.0f, 3.0f, 0.0f},
     };
     Mesh mesh = fromFaces({{0, 1, 2, 3, 4, 5, 6}}, places);
-    ModelPlan plan = geom::PlanInset(mesh, pointsOf(mesh), allFaces(mesh), geom::InsetType::Group);
+    ModelPlan plan =
+        geom::PlanInset(mesh, pointsOf(mesh), allFaces(mesh), {.type = geom::InsetType::Group});
     INFO("refusal " << geom::ToString(plan.refusal));
     REQUIRE_FALSE(plan.refused());
     // The notch's tip is the fast one: its two edges are 9.5 degrees apart, so
@@ -1721,7 +1727,8 @@ TEST_CASE("wem tools extrude keeps a region that touches itself manifold", "[wem
     }
     region.normalise();
     const u32 corner = vertexAt(mesh, 2, 2).value();
-    ModelPlan plan = geom::PlanExtrudeFaces(mesh, pointsOf(mesh), region, geom::ExtrudeType::Group);
+    ModelPlan plan =
+        geom::PlanExtrudeFaces(mesh, pointsOf(mesh), region, {.type = geom::ExtrudeType::Group});
     INFO("refusal " << geom::ToString(plan.refusal));
     REQUIRE_FALSE(plan.refused());
     geom::ApplyAmount(mesh, plan, 0.5f);
@@ -2681,7 +2688,7 @@ TEST_CASE("wem tools slice cuts the faces its plane crosses", "[wem][geometry][t
     geom::SliceParams params;
     params.origin = {0.5f, 0.0f, 0.0f};
     params.normal = {1.0f, 0.0f, 0.0f};
-    ModelPlan plan = geom::PlanSlice(mesh, pointsOf(mesh), ElementSet{}, params);
+    ModelPlan plan = geom::PlanSlice(mesh, ElementSet{}, params);
     INFO("refusal " << geom::ToString(plan.refusal));
     REQUIRE_FALSE(plan.refused());
     finish(mesh, plan);
@@ -2695,8 +2702,7 @@ TEST_CASE("wem tools slice cuts the faces its plane crosses", "[wem][geometry][t
     geom::SliceParams away = params;
     away.origin = {5.0f, 0.0f, 0.0f};
     const u32 before = clear.vertexCount();
-    CHECK(geom::PlanSlice(clear, pointsOf(clear), ElementSet{}, away).refusal ==
-          ModelRefusal::NothingToSlice);
+    CHECK(geom::PlanSlice(clear, ElementSet{}, away).refusal == ModelRefusal::NothingToSlice);
     CHECK(clear.vertexCount() == before);
 }
 
@@ -2709,7 +2715,7 @@ TEST_CASE("wem tools slice snaps a corner instead of cutting a sliver", "[wem][g
     geom::SliceParams params;
     params.origin = {1e-6f, 0.0f, 0.0f};
     params.normal = {0.7071068f, -0.7071068f, 0.0f};
-    ModelPlan plan = geom::PlanSlice(mesh, pointsOf(mesh), ElementSet{}, params);
+    ModelPlan plan = geom::PlanSlice(mesh, ElementSet{}, params);
     INFO("refusal " << geom::ToString(plan.refusal));
     REQUIRE_FALSE(plan.refused());
     finish(mesh, plan);
@@ -2726,13 +2732,13 @@ TEST_CASE("wem tools slice parts the two sides and drops one", "[wem][geometry][
     params.normal = {1.0f, 0.0f, 0.0f};
     params.mode = geom::SliceMode::Split;
     const u32 before = split.vertexCount();
-    ModelPlan plan = geom::PlanSlice(split, pointsOf(split), ElementSet{}, params);
+    ModelPlan plan = geom::PlanSlice(split, ElementSet{}, params);
     INFO("refusal " << geom::ToString(plan.refusal));
     // The plane runs along the grid's own middle edges, so there is nothing to
     // cut there; the halves are parted at x = 0.5 instead.
     params.origin = {0.5f, 0.0f, 0.0f};
     Mesh parted = grid(2, 1, /*quads=*/true);
-    ModelPlan apart = geom::PlanSlice(parted, pointsOf(parted), ElementSet{}, params);
+    ModelPlan apart = geom::PlanSlice(parted, ElementSet{}, params);
     INFO("refusal " << geom::ToString(apart.refusal));
     REQUIRE_FALSE(apart.refused());
     finish(parted, apart);
@@ -2744,7 +2750,7 @@ TEST_CASE("wem tools slice parts the two sides and drops one", "[wem][geometry][
     Mesh dropped = grid(2, 1, /*quads=*/true);
     geom::SliceParams cut = params;
     cut.mode = geom::SliceMode::Remove;
-    ModelPlan gone = geom::PlanSlice(dropped, pointsOf(dropped), ElementSet{}, cut);
+    ModelPlan gone = geom::PlanSlice(dropped, ElementSet{}, cut);
     INFO("refusal " << geom::ToString(gone.refusal));
     REQUIRE_FALSE(gone.refused());
     finish(dropped, gone);
@@ -2768,7 +2774,7 @@ TEST_CASE("wem tools slice cuts a concave face in two places", "[wem][geometry][
     geom::SliceParams params;
     params.origin = {2.0f, 0.0f, 0.0f};
     params.normal = {1.0f, 0.0f, 0.0f};
-    ModelPlan plan = geom::PlanSlice(mesh, pointsOf(mesh), ElementSet{}, params);
+    ModelPlan plan = geom::PlanSlice(mesh, ElementSet{}, params);
     INFO("refusal " << geom::ToString(plan.refusal));
     REQUIRE_FALSE(plan.refused());
     CHECK(plan.changed == 2u); // two cuts, not one across the notch
@@ -2789,7 +2795,7 @@ TEST_CASE("wem tools cut walks the surface between two clicks", "[wem][geometry]
     to.edge = edgeBetween(mesh, vertexAt(mesh, 2, 0), vertexAt(mesh, 2, 1)).value();
     to.t = 0.5f;
     // Seen from +Z, the plane through both clicks and the view is y = 0.5.
-    ModelPlan plan = geom::PlanCut(mesh, pointsOf(mesh), from, to, Vector3f{0.0f, 1.0f, 0.0f});
+    ModelPlan plan = geom::PlanCut(mesh, from, to, Vector3f{0.0f, 1.0f, 0.0f});
     INFO("refusal " << geom::ToString(plan.refusal));
     REQUIRE_FALSE(plan.refused());
     finish(mesh, plan);
@@ -2810,7 +2816,7 @@ TEST_CASE("wem tools cut between two corners of one face", "[wem][geometry][tool
     from.vertex = vertexAt(mesh, 0, 0).value();
     geom::CutPoint to;
     to.vertex = vertexAt(mesh, 1, 1).value();
-    ModelPlan plan = geom::PlanCut(mesh, pointsOf(mesh), from, to, Vector3f{0.7071068f, -0.7071068f, 0.0f});
+    ModelPlan plan = geom::PlanCut(mesh, from, to, Vector3f{0.7071068f, -0.7071068f, 0.0f});
     INFO("refusal " << geom::ToString(plan.refusal));
     REQUIRE_FALSE(plan.refused());
     finish(mesh, plan);
@@ -2821,7 +2827,7 @@ TEST_CASE("wem tools cut between two corners of one face", "[wem][geometry][tool
     Mesh again = grid(1, 1, /*quads=*/true);
     geom::CutPoint one;
     one.vertex = vertexAt(again, 0, 0).value();
-    CHECK(geom::PlanCut(again, pointsOf(again), one, one, Vector3f{0.0f, 1.0f, 0.0f}).refusal ==
+    CHECK(geom::PlanCut(again, one, one, Vector3f{0.0f, 1.0f, 0.0f}).refusal ==
           ModelRefusal::NothingToSlice);
 }
 TEST_CASE("wem tools loop cut stops at a cylinder's cap", "[wem][geometry][tools]") {
@@ -2873,7 +2879,7 @@ TEST_CASE("wem tools cut takes the plane it is given", "[wem][geometry][tools]")
         from.vertex = vertexAt(mesh, 0, 0).value();
         geom::CutPoint to;
         to.vertex = vertexAt(mesh, 2, 2).value();
-        ModelPlan plan = geom::PlanCut(mesh, pointsOf(mesh), from, to, plane);
+        ModelPlan plan = geom::PlanCut(mesh, from, to, plane);
         changed = plan.changed;
         if (!plan.refused()) {
             finish(mesh, plan);
@@ -2953,7 +2959,7 @@ TEST_CASE("wem tools create polygon closes a border loop by hand", "[wem][geomet
     const std::vector<Vector3f> places = {{0, 0, 0}, {1, 0, 0}, {2, 0, 0}, {0, 1, 0}, {1, 1, 0},
                                           {2, 1, 0}, {0, 2, 0}, {1, 2, 0}, {2, 2, 0}};
     Mesh mesh = fromFaces({{0, 1, 4, 3}, {1, 2, 5, 4}, {3, 4, 7, 6}}, places);
-    ModelPlan plan = geom::PlanCreatePolygon(mesh, pointsOf(mesh), {4, 5, 8, 7});
+    ModelPlan plan = geom::PlanCreatePolygon(mesh, {4, 5, 8, 7});
     INFO("refusal " << geom::ToString(plan.refusal));
     REQUIRE_FALSE(plan.refused());
     finish(mesh, plan);
@@ -2963,11 +2969,9 @@ TEST_CASE("wem tools create polygon closes a border loop by hand", "[wem][geomet
     // second face on that side, wound alike: that is what it refuses, whether
     // the loop is an existing face or the hole taken backwards.
     Mesh again = fromFaces({{0, 1, 4, 3}, {1, 2, 5, 4}, {3, 4, 7, 6}}, places);
-    CHECK(geom::PlanCreatePolygon(again, pointsOf(again), {0, 1, 4, 3}).refusal ==
-          ModelRefusal::WindingDisagrees);
-    CHECK(geom::PlanCreatePolygon(again, pointsOf(again), {7, 8, 5, 4}).refusal ==
-          ModelRefusal::WindingDisagrees);
-    CHECK(geom::PlanCreatePolygon(again, pointsOf(again), {4, 5}).refusal == ModelRefusal::CapTooShort);
+    CHECK(geom::PlanCreatePolygon(again, {0, 1, 4, 3}).refusal == ModelRefusal::WindingDisagrees);
+    CHECK(geom::PlanCreatePolygon(again, {7, 8, 5, 4}).refusal == ModelRefusal::WindingDisagrees);
+    CHECK(geom::PlanCreatePolygon(again, {4, 5}).refusal == ModelRefusal::CapTooShort);
 }
 
 TEST_CASE("wem tools bridge joins two border loops", "[wem][geometry][tools]") {
@@ -3163,7 +3167,7 @@ TEST_CASE("wem tools symmetrize mirrors one side onto the other", "[wem][geometr
     geom::SymmetrizeParams params;
     params.axis = 1; // Y
     params.fromPositive = true;
-    ModelPlan plan = geom::PlanSymmetrize(mesh, pointsOf(mesh), params);
+    ModelPlan plan = geom::PlanSymmetrize(mesh, params);
     INFO("refusal " << geom::ToString(plan.refusal));
     REQUIRE_FALSE(plan.refused());
     finish(mesh, plan);
@@ -3219,7 +3223,7 @@ TEST_CASE("wem tools symmetrize maps the copy's bones", "[wem][geometry][tools]"
     const std::vector<u32> mirror = {0u, 2u, 1u};
     geom::SymmetrizeParams params;
     params.axis = 1;
-    ModelPlan plan = geom::PlanSymmetrize(mesh, pointsOf(mesh), params, mirror);
+    ModelPlan plan = geom::PlanSymmetrize(mesh, params, mirror);
     INFO("refusal " << geom::ToString(plan.refusal));
     REQUIRE_FALSE(plan.refused());
     finish(mesh, plan);
@@ -3375,7 +3379,7 @@ TEST_CASE("wem tools symmetrize mirrors about a plane it is given", "[wem][geome
     params.fromPositive = true;
     params.origin = {0.0f, 1.0f, 0.0f};
     params.normal = {0.0f, 1.0f, 0.0f};
-    ModelPlan plan = geom::PlanSymmetrize(mesh, pointsOf(mesh), params);
+    ModelPlan plan = geom::PlanSymmetrize(mesh, params);
     INFO("refusal " << geom::ToString(plan.refusal));
     REQUIRE_FALSE(plan.refused());
     finish(mesh, plan);
@@ -3406,7 +3410,7 @@ TEST_CASE("wem tools symmetrize mirrors about a plane it is given", "[wem][geome
     slanted.axis = 0;
     slanted.origin = {1.0f, 1.0f, 0.0f};
     slanted.normal = {1.0f, 1.0f, 0.0f};
-    ModelPlan across = geom::PlanSymmetrize(tilted, pointsOf(tilted), slanted);
+    ModelPlan across = geom::PlanSymmetrize(tilted, slanted);
     INFO("refusal " << geom::ToString(across.refusal));
     REQUIRE_FALSE(across.refused());
     finish(tilted, across);
@@ -3512,7 +3516,7 @@ TEST_CASE("wem tools to quads and to polygons say which edges went", "[wem][geom
     // the numbering the mesh came in with, so a preview planned on a copy can
     // light exactly the edges the press would take away (UX Â§7.5).
     Mesh triangles = grid(3, 3);
-    ModelPlan joined = geom::PlanJoinTriangles(triangles, pointsOf(triangles), allFaces(triangles));
+    ModelPlan joined = geom::PlanJoinTriangles(triangles, allFaces(triangles));
     INFO("refusal " << geom::ToString(joined.refusal));
     REQUIRE_FALSE(joined.refused());
     CHECK(joined.changed == 9u); // nine cells, each a pair
@@ -3531,7 +3535,7 @@ TEST_CASE("wem tools to quads and to polygons say which edges went", "[wem][geom
     Mesh quads = grid(3, 3, /*quads=*/true);
     geom::LimitedDissolveParams loose;
     loose.angle = 1.0f; // every interior edge of a flat grid is flat enough
-    ModelPlan dissolved = geom::PlanLimitedDissolve(quads, pointsOf(quads), allFaces(quads), loose);
+    ModelPlan dissolved = geom::PlanLimitedDissolve(quads, allFaces(quads), loose);
     INFO("refusal " << geom::ToString(dissolved.refusal));
     REQUIRE_FALSE(dissolved.refused());
     CHECK(dissolved.changed > 0u);
@@ -3548,7 +3552,7 @@ TEST_CASE("wem tools to quads and to polygons say which edges went", "[wem][geom
     Mesh fold = fromFaces({{0, 1, 2, 3}, {1, 4, 5, 2}}, bent);
     geom::LimitedDissolveParams none;
     none.angle = 0.0f;
-    const ModelPlan nothing = geom::PlanLimitedDissolve(fold, pointsOf(fold), allFaces(fold), none);
+    const ModelPlan nothing = geom::PlanLimitedDissolve(fold, allFaces(fold), none);
     CHECK(nothing.changed == 0u);
     CHECK(nothing.dissolvedEdges.empty());
 }
@@ -3764,7 +3768,7 @@ TEST_CASE("wem tools poke fans each face about a lifted centre", "[wem][geometry
     Mesh mesh = grid(2, 1, /*quads=*/true);
     mapUvs(mesh);
     bindMesh(mesh, {0, 3}); // the x = 0 side on bone 1
-    ModelPlan plan = geom::PlanPoke(mesh, pointsOf(mesh), allFaces(mesh));
+    ModelPlan plan = geom::PlanPoke(mesh, allFaces(mesh));
     INFO("refusal " << geom::ToString(plan.refusal));
     REQUIRE_FALSE(plan.refused());
     CHECK(plan.motions.size() == 2u);
@@ -3784,7 +3788,7 @@ TEST_CASE("wem tools poke fans each face about a lifted centre", "[wem][geometry
     const std::span<const geom::Influence> influences = mesh.skin.forVertex(centre.value());
     REQUIRE(influences.size() == 2u);
     CHECK(influences[0].weight == Catch::Approx(0.5f).margin(1e-4));
-    CHECK(geom::PlanPoke(mesh, pointsOf(mesh), ElementSet{}).refusal == ModelRefusal::EmptySelection);
+    CHECK(geom::PlanPoke(mesh, ElementSet{}).refusal == ModelRefusal::EmptySelection);
 }
 
 TEST_CASE("wem tools create polygon takes new points and finds its winding", "[wem][geometry][tools]") {
@@ -3797,7 +3801,7 @@ TEST_CASE("wem tools create polygon takes new points and finds its winding", "[w
     corners[1].vertex = vertexAt(mesh, 1.0f, 1.0f).value();
     corners[2].at = {2.0f, 0.5f, 0.0f};
     corners[2].face = 0;
-    ModelPlan plan = geom::PlanCreatePolygon(mesh, pointsOf(mesh), corners, Vector3f{0.0f, 0.0f, -1.0f});
+    ModelPlan plan = geom::PlanCreatePolygon(mesh, corners, Vector3f{0.0f, 0.0f, -1.0f});
     INFO("refusal " << geom::ToString(plan.refusal));
     REQUIRE_FALSE(plan.refused());
     finish(mesh, plan);
@@ -3818,12 +3822,12 @@ TEST_CASE("wem tools create polygon takes new points and finds its winding", "[w
     loose[0].at = {0.0f, 0.0f, 1.0f};
     loose[1].at = {1.0f, 0.0f, 1.0f};
     loose[2].at = {0.0f, 1.0f, 1.0f};
-    CHECK(geom::PlanCreatePolygon(lone, pointsOf(lone), loose, Vector3f{0.0f, 0.0f, 1.0f}).refusal ==
+    CHECK(geom::PlanCreatePolygon(lone, loose, Vector3f{0.0f, 0.0f, 1.0f}).refusal ==
           ModelRefusal::NoSourceSide);
     for (geom::PolygonCorner& c : loose) {
         c.face = 0;
     }
-    ModelPlan facing = geom::PlanCreatePolygon(lone, pointsOf(lone), loose, Vector3f{0.0f, 0.0f, -1.0f});
+    ModelPlan facing = geom::PlanCreatePolygon(lone, loose, Vector3f{0.0f, 0.0f, -1.0f});
     REQUIRE_FALSE(facing.refused());
     finish(lone, facing);
     REQUIRE(facing.selection.faces.size() == 1u);
@@ -3838,6 +3842,6 @@ TEST_CASE("wem tools create polygon takes new points and finds its winding", "[w
     both[2].face = 0;
     both[3].vertex = vertexAt(twice, 0.0f, 1.0f).value();
     both[4].vertex = vertexAt(twice, 1.0f, 1.0f).value();
-    CHECK(geom::PlanCreatePolygon(twice, pointsOf(twice), both, Vector3f{0.0f, 0.0f, 1.0f}).refusal ==
+    CHECK(geom::PlanCreatePolygon(twice, both, Vector3f{0.0f, 0.0f, 1.0f}).refusal ==
           ModelRefusal::WindingDisagrees);
 }

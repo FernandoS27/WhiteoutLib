@@ -5,6 +5,7 @@
 
 /// Extrude's regions (§3.8), which Inset, Duplicate and the wall UVs grow too.
 
+#include <algorithm>
 #include <span>
 #include <unordered_map>
 #include <utility>
@@ -15,6 +16,7 @@
 #include <whiteout/models/wem/geometry/shading.h>
 #include <whiteout/models/wem/geometry/triangulation.h>
 
+#include "../disjoint_set.h"
 #include "../modelling_common.h"
 #include "face_rebuild.h"
 #include "kit.h"
@@ -96,6 +98,68 @@ private:
 std::vector<std::vector<u32>> regionsOf(const Mesh& mesh, const Twins& twins,
                                         const std::vector<u32>& chosen, bool perFace);
 
+/// The faces round a vertex in `voh` order, each with its fan: the faces that
+/// meet across edges a tool keeps whole. Fans are numbered as they first
+/// appear, and none runs across a hole.
+struct Fans {
+    std::vector<u32> faces;
+    std::vector<u32> fanOf; ///< Parallel to `faces`.
+    u32 count = 0;
+    /// Where a walk round `faces` starts so that no fan runs over its end: the
+    /// face after the hole, else the first face of a fan.
+    u32 start = 0;
+
+    u32 of(u32 face) const {
+        const auto at = std::find(faces.begin(), faces.end(), face);
+        return at == faces.end() ? kInvalidId : fanOf[static_cast<std::size_t>(at - faces.begin())];
+    }
+};
+
+/// @p vertex's fans, where the two faces beside an edge are one fan when
+/// @p joins takes the edge's halfedge leaving @p vertex.
+template <class Joins>
+Fans fansAt(const Topology& topology, u32 vertex, Joins&& joins) {
+    Fans fans;
+    std::vector<HalfedgeId> leaving;
+    std::vector<u32> slot; // per step round the vertex: its face's index, or kInvalidId
+    for (const HalfedgeId h : topology.voh(VertexId(vertex))) {
+        const FaceId f = topology.face(h);
+        leaving.push_back(h);
+        slot.push_back(f.valid() ? static_cast<u32>(fans.faces.size()) : kInvalidId);
+        if (f.valid()) {
+            fans.faces.push_back(f.value());
+        }
+    }
+    // A step's halfedge parts its face from the one before it.
+    const std::size_t steps = leaving.size();
+    bool open = false;
+    DisjointSet sets(fans.faces.size());
+    for (std::size_t k = 0; k < steps; ++k) {
+        const u32 before = slot[(k + steps - 1) % steps];
+        if (slot[k] != kInvalidId && before == kInvalidId) {
+            fans.start = slot[k];
+            open = true;
+        } else if (slot[k] != kInvalidId && joins(leaving[k])) {
+            sets.unite(slot[k], before);
+        }
+    }
+    std::vector<u32> number(fans.faces.size(), kInvalidId);
+    for (u32 i = 0; i < fans.faces.size(); ++i) {
+        u32& fan = number[sets.find(i)];
+        if (fan == kInvalidId) {
+            fan = fans.count++;
+        }
+        fans.fanOf.push_back(fan);
+    }
+    for (u32 i = 0; i < fans.faces.size() && !open; ++i) {
+        if (fans.fanOf[i] != fans.fanOf[(i + fans.faces.size() - 1) % fans.faces.size()]) {
+            fans.start = i;
+            break;
+        }
+    }
+    return fans;
+}
+
 /// What a region grows: its boundary halfedges (the side inside it), the
 /// vertices on them, and one copy of each such vertex per fan of its faces.
 struct Grown {
@@ -113,15 +177,34 @@ struct Grown {
     std::vector<std::vector<u32>> rungs;
 };
 
+/// What a region tool grows from (§3.8): the mesh as it was, its crack twins,
+/// the regions and each face's own, and the rebuild the rings go into.
+struct RegionBuild {
+    /// @p chosen's regions; with @p perFace (By Polygon) each face is its own.
+    RegionBuild(const Mesh& source, const PointTable& table, const std::vector<u32>& chosen,
+                bool perFace);
+    /// @p chosen as one region, connected or not.
+    RegionBuild(const Mesh& source, const PointTable& table, const std::vector<u32>& chosen);
+
+    /// Region @p index's boundary and its per-fan copies, added to the
+    /// rebuild's vertices.
+    Grown grow(u32 index, const std::vector<u8>& pinned, bool borders);
+    /// Every region grown, its faces moved onto their copies and a wall on
+    /// each boundary edge.
+    std::vector<Grown> growRings(ModelPlan& plan, const std::vector<u8>& pinned, u32 segments = 1,
+                                 bool borders = true);
+
+    const Mesh& mesh;
+    const PointTable& points;
+    const Twins twins;
+    const std::vector<std::vector<u32>> regions;
+    const std::vector<u32> regionOf; ///< Per face, its region's index or `kInvalidId`.
+    FaceRebuild build;
+};
+
 // regions.cpp
-Grown growRegion(const Mesh& mesh, const Twins& twins, const std::vector<u32>& region,
-                 const std::vector<u32>& regionOf, u32 index, FaceRebuild& build,
-                 const std::vector<u8>& pinned, bool borders);
 u32 useAt(const Grown& grown, u32 vertex, u32 face);
-std::vector<Grown> growRings(const Mesh& mesh, const Twins& twins,
-                             const std::vector<std::vector<u32>>& regions,
-                             const std::vector<u32>& regionOf, FaceRebuild& build, ModelPlan& plan,
-                             const std::vector<u8>& pinned, u32 segments = 1, bool borders = true);
+u32 rungOf(const Grown& grown, u32 vertex, u32 copy, u32 k, u32 segments);
 std::vector<u32> copiesOf(const std::vector<Grown>& rings);
 f32 shellFactor(const Vector3f& normal, std::span<const std::pair<Vector3f, f32>> faces);
 f32 cornerAngle(const Topology& topology, std::span<const Vector3f> places, HalfedgeId h);

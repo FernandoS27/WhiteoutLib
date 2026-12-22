@@ -614,7 +614,9 @@ Mesh Sheet(u32 w, u32 h, f32 dx, f32 dy, const std::function<f32(f32, f32)>& hei
 
 std::function<ModelPlan(Mesh&, const PointTable&)> Symmetrize(const geom::SymmetrizeParams& params,
                                                                std::vector<u32> bones = {}) {
-    return [params, bones](Mesh& m, const PointTable& p) { return geom::PlanSymmetrize(m, p, params, bones); };
+    return [params, bones](Mesh& m, const PointTable& p) {
+        return geom::PlanSymmetrize(m, params, bones);
+    };
 }
 
 geom::SymmetrizeParams AcrossX() {
@@ -802,7 +804,7 @@ TEST_CASE("audit SYM-5 case: a skinned half maps its paired bones and counts the
     const Verdict verdict = Run(
         mesh,
         [&](Mesh& m, const PointTable& p) {
-            plan = geom::PlanSymmetrize(m, p, AcrossX(), mirror);
+            plan = geom::PlanSymmetrize(m, AcrossX(), mirror);
             return plan;
         },
         {}, &out);
@@ -845,7 +847,7 @@ TEST_CASE("audit SYM-10: a refused Symmetrize leaves the mesh as it was", "[wem]
         geom::FinishTool(finished, settle);
     }
     Mesh work = finished;
-    const ModelPlan plan = geom::PlanSymmetrize(work, PointsOf(work), AcrossX());
+    const ModelPlan plan = geom::PlanSymmetrize(work, AcrossX());
     INFO(geom::ToString(plan.refusal) << ": " << LiveFaces(finished) << " faces before, " << LiveFaces(work)
                                       << " after");
     REQUIRE(plan.refused());

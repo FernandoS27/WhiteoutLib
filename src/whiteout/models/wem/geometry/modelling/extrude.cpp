@@ -39,7 +39,6 @@ using modellingdetail::faceArea;
 using modellingdetail::FaceRebuild;
 using modellingdetail::freshGroups;
 using modellingdetail::Grown;
-using modellingdetail::growRings;
 using modellingdetail::kCosineOfOneDegree;
 using modellingdetail::kFlatRatio;
 using modellingdetail::kGivenDirection;
@@ -49,10 +48,11 @@ using modellingdetail::kRadiansPerDegree;
 using modellingdetail::liveEdges;
 using modellingdetail::maskOf;
 using modellingdetail::membersOfPoint;
+using modellingdetail::Motions;
 using modellingdetail::planWalls;
 using modellingdetail::pointOf;
 using modellingdetail::positionsOf;
-using modellingdetail::regionsOf;
+using modellingdetail::RegionBuild;
 using modellingdetail::shellFactor;
 using modellingdetail::sortedUnique;
 using modellingdetail::tableFor;
@@ -62,14 +62,19 @@ using modellingdetail::turned;
 using modellingdetail::Twins;
 using modellingdetail::unitOr;
 
-} // namespace
-
-ModelPlan PlanExtrudeFaces(Mesh& mesh, const PointTable& points, const ElementSet& faces,
-                           ExtrudeType type) {
-    ExtrudeParams params;
-    params.type = type;
-    return PlanExtrudeFaces(mesh, points, faces, params);
+/// Whether a vertex lies on @p hinge's line: it cannot move, since its copy
+/// would stay on top of it or turn on the spot, a wall of no area (FUZ-11,
+/// MTX-12).
+auto onHingeLine(const Mesh& mesh, const HingeAxis& hinge) {
+    const std::span<const Vector3f> places = positionsOf(mesh);
+    const f32 tolerance = CoincidenceTolerance(mesh);
+    return [places, hinge, tolerance](u32 v) {
+        return v < places.size() &&
+               cross(places[v] - hinge.origin, hinge.axis).length() <= tolerance;
+    };
 }
+
+} // namespace
 
 ModelPlan PlanExtrudeFaces(Mesh& handed, const PointTable& points, const ElementSet& faces,
                            const ExtrudeParams& params) {
@@ -91,23 +96,11 @@ ModelPlan PlanExtrudeFaces(Mesh& handed, const PointTable& points, const Element
     Mesh& mesh = tool.arm();
     const Topology& topology = tool.topology();
     const std::span<const Vector3f> places = positionsOf(mesh);
-    const Twins twins(mesh, points);
-    const std::vector<std::vector<u32>> regions =
-        regionsOf(mesh, twins, chosen, type == ExtrudeType::ByPolygon);
-    FaceRebuild build(mesh);
-    std::vector<u32> regionOf(topology.faceCount(), kInvalidId);
-    for (u32 r = 0; r < regions.size(); ++r) {
-        for (const u32 f : regions[r]) {
-            regionOf[f] = r;
-        }
-    }
-    const std::vector<u8> nothingPinned;
-    const std::vector<Grown> rings =
-        growRings(mesh, twins, regions, regionOf, build, plan, nothingPinned, segments);
+    RegionBuild region(mesh, points, chosen, type == ExtrudeType::ByPolygon);
+    const std::vector<Grown> rings = region.growRings(plan, {}, segments);
     std::shared_ptr<WallLayout> walls;
     if (params.wallUv != WallUv::Preserve) {
-        walls = planWalls(mesh, points, twins, regions, rings, segments, params.wallUv,
-                          params.projectAxis);
+        walls = planWalls(region, rings, segments, params.wallUv, params.projectAxis);
     }
     // A point's way per unit of height, the share of it its row climbs, and
     // the region whose frame turns it.
@@ -124,14 +117,14 @@ ModelPlan PlanExtrudeFaces(Mesh& handed, const PointTable& points, const Element
         Vector3f aim{0.0f, 0.0f, 1.0f};
         Vector3f toward{0.0f, 0.0f, 0.0f}; ///< Unit, square to `aim`; zero for no bend.
     };
-    std::vector<Frame> frames(regions.size());
-    for (u32 r = 0; r < regions.size(); ++r) {
-        const std::vector<u32>& region = regions[r];
+    std::vector<Frame> frames(region.regions.size());
+    for (u32 r = 0; r < region.regions.size(); ++r) {
+        const std::vector<u32>& members = region.regions[r];
         const Grown& grown = rings[r];
         // The region's own direction, and Group's two fallbacks (§3.8).
         Vector3f area{0.0f, 0.0f, 0.0f};
         f32 total = 0.0f;
-        for (const u32 f : region) {
+        for (const u32 f : members) {
             const Vector3f weighted = faceArea(mesh, FaceId(f));
             area = area + weighted;
             total += weighted.length();
@@ -171,7 +164,7 @@ ModelPlan PlanExtrudeFaces(Mesh& handed, const PointTable& points, const Element
         std::unordered_map<u32, std::vector<std::pair<Vector3f, f32>>> shells;
         const PointTable& table = tableFor(points, topology.vertexCount());
         if (!group) {
-            for (const u32 f : region) {
+            for (const u32 f : members) {
                 const Vector3f normal =
                     unitOr(faceArea(mesh, FaceId(f)), Vector3f{0.0f, 0.0f, 0.0f});
                 for (const HalfedgeId h : topology.fh(FaceId(f))) {
@@ -205,7 +198,7 @@ ModelPlan PlanExtrudeFaces(Mesh& handed, const PointTable& points, const Element
             Vector3f plain{0.0f, 0.0f, 0.0f};
             f32 weight = 0.0f;
             u32 corners = 0;
-            for (const u32 f : region) {
+            for (const u32 f : members) {
                 Vector3f centroid{0.0f, 0.0f, 0.0f};
                 u32 valence = 0;
                 for (const HalfedgeId h : topology.fh(FaceId(f))) {
@@ -246,8 +239,8 @@ ModelPlan PlanExtrudeFaces(Mesh& handed, const PointTable& points, const Element
             }
         }
     }
-    build.allowZeroArea(); // the walls have none until the amount lifts them
-    if (!build.commit(mesh)) {
+    region.build.allowZeroArea(); // the walls have none until the amount lifts them
+    if (!region.build.commit(mesh)) {
         return tool.refuse(ModelRefusal::WouldFold);
     }
     // A copy carries its source's `mergeGroup` across the rebuild, and the
@@ -333,10 +326,11 @@ ModelPlan PlanHingeFaces(Mesh& handed, const PointTable& points, const ElementSe
     if (sideA == sideB) {
         return tool.refuse(ModelRefusal::HingeNotOnBoundary);
     }
-    // A crack's edge whose twin's face is selected too is inside the selection,
-    // however its own other side looks (Q5, HNG-1).
-    const Twins twins(mesh, points);
-    for (const u32 other : twins.of(hingeEdge)) {
+    // Extrude's regions (Group: the selection as one). A crack's edge whose
+    // twin's face is selected too is inside the selection, however its own
+    // other side looks (Q5, HNG-1).
+    RegionBuild region(mesh, points, chosen, false);
+    for (const u32 other : region.twins.of(hingeEdge)) {
         for (u32 side = 0; side < 2; ++side) {
             if (chosenFace(Topology::halfedge(EdgeId(other), side))) {
                 return tool.refuse(ModelRefusal::HingeNotOnBoundary);
@@ -358,78 +352,57 @@ ModelPlan PlanHingeFaces(Mesh& handed, const PointTable& points, const ElementSe
     std::vector<u8> pinned(topology.vertexCount(), 0);
     pinned[hingeFrom] = 1;
     pinned[hingeTo] = 1;
-    // Any other vertex of the selection on the hinge's line cannot move either:
-    // a copy of it would stay on top of it, a wall of no area (FUZ-11, MTX-12).
-    {
-        const f32 tolerance = CoincidenceTolerance(mesh);
-        for (const u32 f : chosen) {
-            for (const HalfedgeId h : topology.fh(FaceId(f))) {
-                const u32 v = topology.from(h).value();
-                if (v < places.size() &&
-                    cross(places[v] - hinge.origin, hinge.axis).length() <= tolerance) {
-                    pinned[v] = 1;
-                }
+    // Any other vertex of the selection on the hinge's line cannot move either.
+    const auto onLine = onHingeLine(mesh, hinge);
+    for (const u32 f : chosen) {
+        for (const HalfedgeId h : topology.fh(FaceId(f))) {
+            if (const u32 v = topology.from(h).value(); onLine(v)) {
+                pinned[v] = 1;
             }
         }
     }
-
-    // Extrude's regions, copies and walls (Group: the selection as one), with
-    // the hinge's two vertices pinned -- the wall on the hinge edge is then
-    // nothing and its neighbours are triangles (`addWall`).
-    const std::vector<std::vector<u32>> regions = regionsOf(mesh, twins, chosen, false);
-    FaceRebuild build(mesh);
-    std::vector<u32> regionOf(topology.faceCount(), kInvalidId);
-    for (u32 r = 0; r < regions.size(); ++r) {
-        for (const u32 f : regions[r]) {
-            regionOf[f] = r;
-        }
-    }
-    const std::vector<Grown> rings = growRings(mesh, twins, regions, regionOf, build, plan, pinned);
+    // Extrude's copies and walls, with the hinge's vertices pinned -- the wall
+    // on the hinge edge is then nothing and its neighbours are triangles
+    // (`addWall`).
+    const std::vector<Grown> rings = region.growRings(plan, pinned);
     std::vector<u32> movers;
     for (const Grown& grown : rings) {
         movers.insert(movers.end(), grown.inside.begin(), grown.inside.end());
         movers.insert(movers.end(), grown.copies.begin(), grown.copies.end());
     }
-    build.allowZeroArea(); // the walls have none until the angle opens them
-    if (!build.commit(tool.arm())) {
+    region.build.allowZeroArea(); // the walls have none until the angle opens them
+    if (!region.build.commit(tool.arm())) {
         return tool.refuse(ModelRefusal::WouldFold);
     }
     freshGroups(tool.arm(), copiesOf(rings));
-    const std::span<const Vector3f> now = positionsOf(mesh);
+    Motions motions(mesh);
     for (const u32 v : sortedUnique(std::move(movers))) {
-        VertexMotion motion;
-        motion.vertex = v;
-        motion.base = v < now.size() ? now[v] : Vector3f{0.0f, 0.0f, 0.0f};
-        plan.motions.push_back(motion); // no direction: the hinge turns it
+        motions.add(v); // no direction: the hinge turns it
     }
+    motions.into(plan);
     plan.hinge = hinge;
     touchFaces(mesh, plan);
     plan.changed = static_cast<u32>(chosen.size());
     return tool.done(); // unbounded: `AmountRange` leaves a hinge alone
 }
 
-/// The strip both border tools grow (§3.8): one quad per border edge in
-/// @p edges on copies of the run's vertices, aimed outward in the surface.
-/// @p pinned (sorted) are the vertices a hinge keeps in place -- each its own
-/// copy, so the walls at it are triangles and it takes no motion.
-static ModelPlan planBorderStrip(ToolScope& tool, const PointTable& points, const ElementSet& edges,
-                                 const std::vector<u32>& pinned, bool interiors = false) {
-    const auto isPinned = [&](u32 v) {
-        return std::binary_search(pinned.begin(), pinned.end(), v);
-    };
-    if (!tool.connect()) {
-        return tool.done();
-    }
-    ModelPlan& plan = tool.plan();
-    const Topology& topology = tool.topology();
-    // The border halfedges asked for: the side with no face, which is the run
-    // the strip grows from.
-    // A crack's edge is no border: its twins are one edge (Q5), inside the
-    // surface, and dropped as an interior edge is (EXB-1, EXB-4).
-    const Twins twins(tool.mesh(), points);
+namespace {
+
+/// The edges a strip grows from: the border halfedges asked for, each the side
+/// with no face; and, for Extrude Edges, the interior edges asked for, with
+/// the halfedges leaving each of their ends.
+struct StripEdges {
     std::vector<HalfedgeId> border;
     std::vector<HalfedgeId> inner;
     std::unordered_map<u32, std::vector<HalfedgeId>> outgoing;
+};
+
+/// @p edges sorted into a strip's. A crack's edge is no border: its twins are
+/// one edge (Q5), inside the surface, and dropped as an interior edge is
+/// (EXB-1, EXB-4) -- or, with @p interiors, taken once as one.
+StripEdges stripEdges(const Topology& topology, const Twins& twins, const ElementSet& edges,
+                      bool interiors) {
+    StripEdges asked;
     std::vector<u8> taken(topology.edgeCount(), 0);
     for (const u32 e : liveEdges(topology, edges.edges)) {
         if (taken[e]) {
@@ -441,18 +414,105 @@ static ModelPlan planBorderStrip(ToolScope& tool, const PointTable& points, cons
                 for (const u32 twin : twins.of(e)) {
                     taken[twin] = 1;
                 }
-                inner.push_back(h);
-                outgoing[topology.from(h).value()].push_back(h);
-                outgoing[topology.to(h).value()].push_back(Topology::opposite(h));
+                asked.inner.push_back(h);
+                asked.outgoing[topology.from(h).value()].push_back(h);
+                asked.outgoing[topology.to(h).value()].push_back(Topology::opposite(h));
             }
             continue;
         }
         if (topology.face(h).valid()) {
             h = Topology::opposite(h);
         }
-        border.push_back(h);
+        asked.border.push_back(h);
     }
-    if (border.empty() && inner.empty()) {
+    return asked;
+}
+
+/// Extrude Edges' walls on interior edges: a halfedge has only two sides, so
+/// both source faces stay and a separate strip is attached through coincident
+/// base points in the same merge groups. Each run is walked in order so
+/// neighbouring walls share their upright; branches start runs of their own,
+/// and a closed loop has no end. Returns each top vertex's lift, summed over
+/// the walls at it.
+std::unordered_map<u32, Vector3f> growInnerWalls(Mesh& mesh, const StripEdges& asked,
+                                                 FaceRebuild& build, ModelPlan& plan) {
+    const Topology& topology = std::as_const(mesh).topology();
+    const auto& outgoing = asked.outgoing;
+    std::unordered_map<u32, Vector3f> lift;
+    // Made now, so each base copy keeps its vertex's group through the rebuild.
+    MergeGroupsOf(mesh);
+    std::vector<u8> taken(topology.edgeCount(), 0);
+    const auto walk = [&](HalfedgeId h) {
+        const u32 start = topology.from(h).value();
+        const auto pair = [&](u32 v) {
+            const u32 base = build.addVertex(v);
+            build.addVertex(v);
+            lift.emplace(base + 1, Vector3f{0, 0, 0});
+            return base;
+        };
+        const u32 first = pair(start);
+        u32 a = first;
+        while (!taken[Topology::edge(h).value()]) {
+            taken[Topology::edge(h).value()] = 1;
+            const u32 v = topology.to(h).value();
+            const u32 b = v == start ? first : pair(v);
+            const HalfedgeId reverse = Topology::opposite(h);
+            const bool forward = topology.face(h).valid();
+            const HalfedgeId src = forward ? h : reverse;
+            const FaceId face = topology.face(src);
+            const HalfedgeId ca = forward ? src : topology.next(src);
+            const HalfedgeId cb = forward ? topology.next(src) : src;
+            const u32 loop[4] = {a, b, b + 1, a + 1};
+            const HalfedgeId sources[4] = {ca, cb, cb, ca};
+            plan.changedFaces.push_back(build.addWall(loop, sources, face.value()));
+            const Vector3f normal = unitOr(faceArea(mesh, face), Vector3f{0, 0, 1});
+            Vector3f aim = normal;
+            if (const FaceId other = topology.face(reverse); forward && other.valid()) {
+                aim = unitOr(normal + unitOr(faceArea(mesh, other), normal), normal);
+            }
+            lift[a + 1] = lift[a + 1] + aim;
+            lift[b + 1] = lift[b + 1] + aim;
+            const auto& next = outgoing.at(v);
+            if (next.size() != 2 || v == start) {
+                break;
+            }
+            a = b;
+            h = next[0] == reverse ? next[1] : next[0];
+        }
+    };
+    for (const HalfedgeId edge : asked.inner) {
+        for (const HalfedgeId h : {edge, Topology::opposite(edge)}) {
+            if (!taken[Topology::edge(h).value()] &&
+                outgoing.at(topology.from(h).value()).size() != 2) {
+                walk(h);
+            }
+        }
+    }
+    for (const HalfedgeId h : asked.inner) {
+        if (!taken[Topology::edge(h).value()]) {
+            walk(h);
+        }
+    }
+    return lift;
+}
+
+/// The strip both border tools grow (§3.8): one quad per border edge in
+/// @p edges on copies of the run's vertices, aimed outward in the surface.
+/// @p pinned (sorted) are the vertices a hinge keeps in place -- each its own
+/// copy, so the walls at it are triangles and it takes no motion. With
+/// @p interiors (Extrude Edges) an interior edge grows a wall too.
+ModelPlan planBorderStrip(ToolScope& tool, const PointTable& points, const ElementSet& edges,
+                          const std::vector<u32>& pinned, bool interiors = false) {
+    const auto isPinned = [&](u32 v) {
+        return std::binary_search(pinned.begin(), pinned.end(), v);
+    };
+    if (!tool.connect()) {
+        return tool.done();
+    }
+    ModelPlan& plan = tool.plan();
+    const Topology& topology = tool.topology();
+    const StripEdges asked = stripEdges(topology, Twins(tool.mesh(), points), edges, interiors);
+    if (asked.border.empty() && asked.inner.empty()) {
         return tool.refuse(ModelRefusal::EmptySelection);
     }
     Mesh& mesh = tool.arm();
@@ -470,7 +530,7 @@ static ModelPlan planBorderStrip(ToolScope& tool, const PointTable& points, cons
     FaceRebuild build(mesh);
     std::unordered_map<u32, u32> copyOf;
     std::unordered_map<u32, Vector3f> aimOf;
-    for (const HalfedgeId h : border) {
+    for (const HalfedgeId h : asked.border) {
         const HalfedgeId inside = Topology::opposite(h);
         const FaceId face = topology.face(inside);
         // A face with no area (corners in line) has no plane of its own: it
@@ -512,7 +572,7 @@ static ModelPlan planBorderStrip(ToolScope& tool, const PointTable& points, cons
         }
     }
     const auto copyOrSelf = [&](u32 v) { return isPinned(v) ? v : copyOf[v]; };
-    for (const HalfedgeId h : border) {
+    for (const HalfedgeId h : asked.border) {
         const HalfedgeId inside = Topology::opposite(h);
         const u32 f = topology.face(inside).value();
         const u32 from = topology.from(h).value();
@@ -543,95 +603,31 @@ static ModelPlan planBorderStrip(ToolScope& tool, const PointTable& points, cons
         }
         aimOfPoint[vertex] = aim;
     }
-    // A halfedge has only two sides. Keep both source faces and attach a
-    // separate strip through coincident base points in the same merge groups.
-    std::vector<u32> grew;
-    std::unordered_map<u32, Vector3f> lift;
-    if (!inner.empty()) {
-        MergeGroupsOf(mesh);
-        std::fill(taken.begin(), taken.end(), 0);
-        // Walk each run in order so neighbouring walls share their upright.
-        // Branches start separate runs. Closed loops have no endpoint.
-        const auto walk = [&](HalfedgeId h) {
-            const u32 start = topology.from(h).value();
-            const auto pair = [&](u32 v) {
-                const u32 base = build.addVertex(v);
-                build.addVertex(v);
-                grew.push_back(base + 1);
-                lift.emplace(base + 1, Vector3f{0, 0, 0});
-                return base;
-            };
-            const u32 first = pair(start);
-            u32 a = first;
-            while (!taken[Topology::edge(h).value()]) {
-                taken[Topology::edge(h).value()] = 1;
-                const u32 v = topology.to(h).value();
-                const u32 b = v == start ? first : pair(v);
-                const HalfedgeId reverse = Topology::opposite(h);
-                const bool forward = topology.face(h).valid();
-                const HalfedgeId src = forward ? h : reverse;
-                const FaceId face = topology.face(src);
-                const HalfedgeId ca = forward ? src : topology.next(src);
-                const HalfedgeId cb = forward ? topology.next(src) : src;
-                const u32 loop[4] = {a, b, b + 1, a + 1};
-                const HalfedgeId sources[4] = {ca, cb, cb, ca};
-                plan.changedFaces.push_back(build.addWall(loop, sources, face.value()));
-                const Vector3f normal = unitOr(faceArea(mesh, face), Vector3f{0, 0, 1});
-                Vector3f aim = normal;
-                if (const FaceId other = topology.face(reverse); forward && other.valid()) {
-                    aim = unitOr(normal + unitOr(faceArea(mesh, other), normal), normal);
-                }
-                lift[a + 1] = lift[a + 1] + aim;
-                lift[b + 1] = lift[b + 1] + aim;
-                const auto& next = outgoing.at(v);
-                if (next.size() != 2 || v == start) {
-                    break;
-                }
-                a = b;
-                h = next[0] == reverse ? next[1] : next[0];
-            }
-        };
-        for (const HalfedgeId edge : inner) {
-            for (const HalfedgeId h : {edge, Topology::opposite(edge)}) {
-                if (!taken[Topology::edge(h).value()] &&
-                    outgoing.at(topology.from(h).value()).size() != 2) {
-                    walk(h);
-                }
-            }
-        }
-        for (const HalfedgeId h : inner) {
-            if (!taken[Topology::edge(h).value()]) {
-                walk(h);
-            }
-        }
-    }
+    // Extrude Edges' interior edges: a wall each, lifted off the surface.
+    const std::unordered_map<u32, Vector3f> lift = asked.inner.empty()
+                                                       ? std::unordered_map<u32, Vector3f>{}
+                                                       : growInnerWalls(mesh, asked, build, plan);
     build.allowZeroArea(); // the strip has none until the amount grows it
     if (!build.commit(mesh)) {
         return tool.refuse(ModelRefusal::WouldFold);
+    }
+    std::vector<u32> grew;
+    for (const auto& [copy, aim] : lift) {
+        grew.push_back(copy);
     }
     for (const auto& [vertex, copy] : copyOf) {
         grew.push_back(copy);
     }
     const std::vector<u32> copies = sortedUnique(std::move(grew));
     freshGroups(mesh, copies); // the strip's far side is its own point
-    const std::span<const Vector3f> now = positionsOf(mesh);
+    Motions motions(mesh);
     for (const auto& [vertex, copy] : copyOf) {
-        VertexMotion motion;
-        const Vector3f aim = aimOfPoint[vertex];
-        motion.vertex = copy;
-        motion.base = copy < now.size() ? now[copy] : Vector3f{0.0f, 0.0f, 0.0f};
-        motion.direction = unitOr(aim, Vector3f{0.0f, 0.0f, 1.0f});
-        plan.motions.push_back(motion);
+        motions.add(copy, unitOr(aimOfPoint[vertex], Vector3f{0.0f, 0.0f, 1.0f}));
     }
     for (const auto& [copy, aim] : lift) {
-        VertexMotion motion;
-        motion.vertex = copy;
-        motion.base = now[copy];
-        motion.direction = unitOr(aim, Vector3f{0, 0, 1});
-        plan.motions.push_back(motion);
+        motions.add(copy, unitOr(aim, Vector3f{0.0f, 0.0f, 1.0f}));
     }
-    std::sort(plan.motions.begin(), plan.motions.end(),
-              [](const VertexMotion& a, const VertexMotion& b) { return a.vertex < b.vertex; });
+    motions.into(plan);
     const Topology& built = std::as_const(mesh).topology();
     const auto isCopy = [&](VertexId v) {
         return std::binary_search(copies.begin(), copies.end(), v.value());
@@ -660,15 +656,17 @@ static ModelPlan planBorderStrip(ToolScope& tool, const PointTable& points, cons
     plan.touchedEdges = sortedUnique(std::move(plan.touchedEdges));
     plan.changedFaces = sortedUnique(std::move(plan.changedFaces));
     plan.selection.normalise();
-    plan.changed = static_cast<u32>(border.size() + inner.size());
+    plan.changed = static_cast<u32>(asked.border.size() + asked.inner.size());
     // Below 0 the strip lies back over the faces it grew from (EXB-2): it
     // stops at 0, as Q4 has Inset and Chamfer do. A hinge drops the bound.
-    if (!border.empty()) {
+    if (!asked.border.empty()) {
         plan.amountMin = 0.0f;
     }
     AmountRange(mesh, plan);
     return tool.done();
 }
+
+} // namespace
 
 ModelPlan PlanExtrudeBorder(Mesh& handed, const PointTable& points, const ElementSet& edges) {
     ToolScope tool(handed);
@@ -711,23 +709,18 @@ ModelPlan PlanHingeBorder(Mesh& handed, const PointTable& points, const ElementS
         hinge.origin = hingeVertex < was.size() ? was[hingeVertex] : Vector3f{0.0f, 0.0f, 0.0f};
     }
     hinge.axis = unitOr(axis, Vector3f{0.0f, 0.0f, 1.0f});
-    // Every border vertex on the hinge's line stays, as the hinge vertex does:
-    // a copy of it would turn on the spot, a wall of no area (MTX-12).
+    // Every border vertex on the hinge's line stays, as the hinge vertex does.
     std::vector<u32> pinned{hingeVertex};
-    {
-        const std::span<const Vector3f> was = positionsOf(mesh);
-        const f32 tolerance = CoincidenceTolerance(mesh);
-        for (const u32 e : run) {
-            const HalfedgeId h = Topology::halfedge(EdgeId(e), 0);
-            for (const u32 v : {topology.from(h).value(), topology.to(h).value()}) {
-                if (v < was.size() &&
-                    cross(was[v] - hinge.origin, hinge.axis).length() <= tolerance) {
-                    pinned.push_back(v);
-                }
+    const auto onLine = onHingeLine(mesh, hinge);
+    for (const u32 e : run) {
+        const HalfedgeId h = Topology::halfedge(EdgeId(e), 0);
+        for (const u32 v : {topology.from(h).value(), topology.to(h).value()}) {
+            if (onLine(v)) {
+                pinned.push_back(v);
             }
         }
-        pinned = sortedUnique(pinned);
     }
+    pinned = sortedUnique(pinned);
     bool turns = false;
     for (const u32 e : run) {
         const HalfedgeId h = Topology::halfedge(EdgeId(e), 0);

@@ -48,8 +48,7 @@ struct CutPoint {
  *
  * Output selection: the edges of the cut, and the one vertex it ended on.
  */
-ModelPlan PlanCut(Mesh& mesh, const PointTable& points, const CutPoint& from, const CutPoint& to,
-                  const Vector3f& plane);
+ModelPlan PlanCut(Mesh& mesh, const CutPoint& from, const CutPoint& to, const Vector3f& plane);
 
 /// What Slice does with the cut it made (§3.14).
 enum class SliceMode : u8 {
@@ -82,8 +81,7 @@ struct SliceParams {
  *
  * Output selection: the edges along the cut.
  */
-ModelPlan PlanSlice(Mesh& mesh, const PointTable& points, const ElementSet& faces,
-                    const SliceParams& params);
+ModelPlan PlanSlice(Mesh& mesh, const ElementSet& faces, const SliceParams& params);
 
 } // namespace geom
 } // namespace wem

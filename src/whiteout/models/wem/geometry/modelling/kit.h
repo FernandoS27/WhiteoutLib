@@ -20,12 +20,15 @@
 #include <whiteout/models/wem/geometry/shading.h>
 #include <whiteout/models/wem/geometry/triangulation.h>
 
+#include "../modelling_common.h"
 #include "../weld.h"
 
 namespace whiteout {
 namespace models {
 namespace wem {
 namespace geom {
+
+struct SliceParams;
 
 namespace modellingdetail {
 
@@ -69,6 +72,74 @@ inline u32 pointOf(const PointTable& points, u32 v) {
     return v < points.pointOf.size() ? points.pointOf[v] : v;
 }
 
+/// A plane through `origin`, square to the unit `normal`.
+struct Plane {
+    Vector3f origin{0.0f, 0.0f, 0.0f};
+    Vector3f normal{0.0f, 0.0f, 1.0f};
+
+    /// The plane through the origin square to axis @p axis: 0 x, 1 y, 2 z.
+    static Plane fromAxis(u32 axis) {
+        return Plane{
+            Vector3f{0.0f, 0.0f, 0.0f},
+            Vector3f{axis == 0 ? 1.0f : 0.0f, axis == 1 ? 1.0f : 0.0f, axis == 2 ? 1.0f : 0.0f}};
+    }
+    /// How far @p p is off it, on the side the normal faces.
+    f32 distance(const Vector3f& p) const {
+        return (p - origin).dot(normal);
+    }
+    /// @p p moved straight onto it.
+    Vector3f snap(const Vector3f& p) const {
+        return p - normal * distance(p);
+    }
+    Vector3f reflectPoint(const Vector3f& p) const {
+        return p - normal * (2.0f * distance(p));
+    }
+    /// A direction reflected: the point's reflection with the offset left out.
+    Vector3f reflectDirection(const Vector3f& d) const {
+        return d - normal * (2.0f * d.dot(normal));
+    }
+    /// Where it crosses an edge whose ends lie @p first and @p second off it, as
+    /// a share of the way from the first; the middle for an edge along it.
+    static f32 crossing(f32 first, f32 second) {
+        const f32 span = first - second;
+        return span == 0.0f ? 0.5f : first / span;
+    }
+};
+
+/// A plan's motions as a tool lists them: each from where its vertex is now
+/// (the origin for one past the positions) unless the tool names another
+/// base, and handed to the plan sorted by vertex.
+class Motions {
+public:
+    explicit Motions(const Mesh& mesh) : places_(positionsOf(mesh)) {}
+
+    /// Where @p vertex is now.
+    Vector3f placeOf(u32 vertex) const {
+        return vertex < places_.size() ? places_[vertex] : Vector3f{0.0f, 0.0f, 0.0f};
+    }
+    /// @p vertex, from where it is now, @p direction per unit of amount.
+    void add(u32 vertex, const Vector3f& direction = Vector3f{0.0f, 0.0f, 0.0f}) {
+        addFrom(vertex, placeOf(vertex), direction);
+    }
+    void addFrom(u32 vertex, const Vector3f& base, const Vector3f& direction) {
+        list_.push_back(VertexMotion{vertex, base, direction});
+    }
+    bool empty() const {
+        return list_.empty();
+    }
+    /// Into @p plan's motions, which are then sorted by vertex.
+    void into(ModelPlan& plan) {
+        plan.motions.insert(plan.motions.end(), list_.begin(), list_.end());
+        list_.clear();
+        std::sort(plan.motions.begin(), plan.motions.end(),
+                  [](const VertexMotion& a, const VertexMotion& b) { return a.vertex < b.vertex; });
+    }
+
+private:
+    std::span<const Vector3f> places_;
+    std::vector<VertexMotion> list_;
+};
+
 // plan.cpp
 Vector3d newell(std::span<const Vector3f> loop);
 Vector3d newellUnit(std::span<const Vector3f> loop);
@@ -80,6 +151,12 @@ std::vector<u32> drawnOf(const Mesh& mesh, FaceId face);
 bool sameCorner(const Mesh& mesh, HalfedgeId a, HalfedgeId b);
 std::vector<Resample> resamplesAt(const Mesh& mesh, VertexId vertex, const Vector3f& to,
                                   std::unordered_map<u32, SourcePolygon>& captured);
+/// Whether `resampleAtHalf` reads a motion with no direction too.
+enum class StillMotions { Skip, Resample };
+void resampleAtHalf(const Mesh& mesh, ModelPlan& plan,
+                    const std::unordered_map<u32, Vector3f>& raisedBy = {},
+                    StillMotions still = StillMotions::Skip);
+void applyResamples(Mesh& mesh, std::span<const Resample> resamples);
 
 // join_dissolve.cpp
 void storeRows(Mesh& mesh, const std::unordered_map<u32, std::vector<u32>>& rows,
@@ -123,8 +200,15 @@ std::vector<u32> joinLanded(const Mesh& mesh, const FaceSet& set,
 void zipAround(const Mesh& mesh, const PointTable& points, const std::vector<u32>& members,
                std::vector<u32>& into);
 void settleChains(std::vector<u32>& into);
-void compactInto(Mesh& work, std::vector<u32>& into, std::vector<Vector3f>& places,
-                 std::vector<u32>& named);
+/// Old vertex ids onto `compactInto`'s copy: the same ids when it had no
+/// lazy deletes.
+struct Compacted {
+    std::vector<u32> vertices; ///< empty: nothing moved
+    u32 operator()(u32 v) const {
+        return vertices.empty() ? v : v < vertices.size() ? vertices[v] : kInvalidId;
+    }
+};
+Compacted compactInto(Mesh& work, std::vector<u32>& into, std::vector<Vector3f>& places);
 std::vector<u32> pointClosed(const Mesh& mesh, const PointTable& points,
                              const std::vector<u32>& vertices);
 
@@ -150,10 +234,25 @@ Vector3f unitOr(const Vector3f& v, const Vector3f& fallback);
 void touchFaces(const Mesh& mesh, ModelPlan& plan);
 void freshGroups(Mesh& mesh, const std::vector<u32>& made);
 
+// delete_flip.cpp
+bool deleteFaces(Mesh& mesh, const std::vector<u8>& gone, std::vector<u32>& reshade);
+
+// cut_slice.cpp
+ModelRefusal sliceFaces(Mesh& mesh, const ElementSet& faces, const SliceParams& params,
+                        ModelPlan& plan);
+
 // connect.cpp
 bool joined(const Topology& topology, u32 a, u32 b);
 HalfedgeId cornerAt(const Topology& topology, FaceId face, u32 vertex);
 ModelRefusal whyNotCut(const Mesh& mesh, FaceId face, u32 a, u32 b);
+FaceId faceWith(const Topology& topology, u32 a, u32 b, std::span<const u8> wanted = {});
+FaceId splitFace(Mesh& mesh, FaceId face, u32 a, u32 b);
+void countCut(const Mesh& mesh, u32 a, u32 b, ModelPlan& plan);
+
+// symmetry.cpp
+void reflectFrames(Mesh& mesh, std::span<const u32> faces, std::span<const u32> vertices,
+                   const Plane& plane);
+void reverseFrames(Mesh& mesh, std::span<const u32> faces, std::span<const u32> vertices);
 
 } // namespace modellingdetail
 

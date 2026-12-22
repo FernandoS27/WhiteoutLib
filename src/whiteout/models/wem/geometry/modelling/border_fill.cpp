@@ -36,6 +36,7 @@ namespace geom {
 namespace {
 
 using namespace welddetail;
+using modellingdetail::applyResamples;
 using modellingdetail::cornerAt;
 using modellingdetail::dotOf;
 using modellingdetail::FaceRebuild;
@@ -52,7 +53,6 @@ using modellingdetail::sortedUnique;
 using modellingdetail::toDouble;
 using modellingdetail::ToolScope;
 using modellingdetail::touchFaces;
-using modellingdetail::Twins;
 
 /// Whether a live face of @p mesh other than @p except has exactly @p corners
 /// as its vertices.
@@ -78,6 +78,105 @@ bool faceExists(const Mesh& mesh, std::vector<u32> corners, FaceId except = Face
         }
     }
     return false;
+}
+
+/// The corner each vertex of a new face round @p loop copies, as Cap's do: its
+/// own in the face across the loop's edge it leaves on (@p rim, a face id or
+/// kInvalidId), else across the edge it arrives on, else in any face round it
+/// (CP-2). An invalid id where there is none, or no vertex (kInvalidId).
+std::vector<HalfedgeId> cornersFromBeside(const Topology& topology, std::span<const u32> loop,
+                                          std::span<const u32> rim) {
+    const std::size_t n = loop.size();
+    std::vector<HalfedgeId> corners(n);
+    for (std::size_t i = 0; i < n; ++i) {
+        const u32 v = loop[i];
+        if (v == kInvalidId) {
+            continue;
+        }
+        u32 beside = rim[i] != kInvalidId ? rim[i] : rim[(i + n - 1) % n];
+        if (beside == kInvalidId && topology.outgoing(VertexId(v)).valid()) {
+            for (const HalfedgeId h : topology.voh(VertexId(v))) {
+                if (beside == kInvalidId && topology.face(h).valid()) {
+                    beside = topology.face(h).value();
+                }
+            }
+        }
+        if (beside != kInvalidId) {
+            corners[i] = cornerAt(topology, FaceId(beside), v);
+        }
+    }
+    return corners;
+}
+
+/// The lowest of the faces in @p rim, or kInvalidId: the one whose section a
+/// new face takes.
+u32 lowestOf(std::span<const u32> rim) {
+    u32 lowest = kInvalidId;
+    for (const u32 f : rim) {
+        lowest = std::min(lowest, f);
+    }
+    return lowest;
+}
+
+/// The border loop through @p edge over points (Q5), as its faceless
+/// halfedges. A border edge whose twin runs back the other way between the
+/// same two points is a crack, not the loop's, and the walk steps over it to
+/// the twin side. A crossing that does not come round gives the loop as built;
+/// a loop that does not close is empty.
+std::vector<HalfedgeId> borderLoop(const Mesh& mesh, const PointTable& points, EdgeId edge) {
+    const Topology& topology = mesh.topology();
+    const auto cracked = [&](HalfedgeId h) {
+        const u32 a = topology.from(h).value();
+        const u32 b = topology.to(h).value();
+        for (const u32 b2 : membersOfPoint(mesh, points, b)) {
+            for (const u32 a2 : membersOfPoint(mesh, points, a)) {
+                if (a2 == a && b2 == b) {
+                    continue;
+                }
+                const HalfedgeId back = topology.findHalfedge(VertexId(b2), VertexId(a2));
+                if (back.valid() && topology.isBoundary(back)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    };
+    HalfedgeId start = Topology::halfedge(edge, 0);
+    if (!topology.isBoundary(start)) {
+        start = Topology::opposite(start);
+    }
+    const bool across = !cracked(start);
+    const auto walkFrom = [&](bool crossing) {
+        std::vector<HalfedgeId> run;
+        HalfedgeId walk = start;
+        do {
+            run.push_back(walk);
+            HalfedgeId next = topology.next(walk);
+            if (crossing && cracked(next)) {
+                // The next border edge of the point that is not a crack's.
+                HalfedgeId found;
+                u32 count = 0;
+                for (const u32 m : membersOfPoint(mesh, points, topology.to(walk).value())) {
+                    for (const HalfedgeId h : topology.voh(VertexId(m))) {
+                        if (topology.isBoundary(h) && !cracked(h)) {
+                            found = h;
+                            ++count;
+                        }
+                    }
+                }
+                if (count == 1) {
+                    next = found;
+                }
+            }
+            walk = next;
+        } while (walk.valid() && walk != start && run.size() <= topology.halfedgeCount());
+        if (walk != start) {
+            run.clear();
+        }
+        return run;
+    };
+    std::vector<HalfedgeId> run = walkFrom(across);
+    return run.empty() && across ? walkFrom(false) : run;
 }
 
 } // namespace
@@ -106,64 +205,8 @@ ModelPlan PlanCap(Mesh& handed, const PointTable& given, EdgeId edge) {
         points = &compacted;
     }
     const Topology& topology = std::as_const(work).topology();
-    // The hole's loop over points (Q5): a border edge whose twin runs back the
-    // other way between the same two points is a crack, not the hole's, and
-    // the walk steps over it to the twin side, which is zipped where it does.
-    const auto cracked = [&](HalfedgeId h) {
-        const u32 a = topology.from(h).value();
-        const u32 b = topology.to(h).value();
-        for (const u32 b2 : membersOfPoint(work, *points, b)) {
-            for (const u32 a2 : membersOfPoint(work, *points, a)) {
-                if (a2 == a && b2 == b) {
-                    continue;
-                }
-                const HalfedgeId back = topology.findHalfedge(VertexId(b2), VertexId(a2));
-                if (back.valid() && topology.isBoundary(back)) {
-                    return true;
-                }
-            }
-        }
-        return false;
-    };
-    HalfedgeId start = Topology::halfedge(edge, 0);
-    if (!topology.isBoundary(start)) {
-        start = Topology::opposite(start);
-    }
-    std::vector<HalfedgeId> run;
-    {
-        bool crossed = false;
-        HalfedgeId walk = start;
-        do {
-            run.push_back(walk);
-            HalfedgeId next = topology.next(walk);
-            if (!cracked(start) && cracked(next)) {
-                // The next border edge of the point that is not a crack's.
-                HalfedgeId found;
-                u32 count = 0;
-                for (const u32 m : membersOfPoint(work, *points, topology.to(walk).value())) {
-                    for (const HalfedgeId h : topology.voh(VertexId(m))) {
-                        if (topology.isBoundary(h) && !cracked(h)) {
-                            found = h;
-                            ++count;
-                        }
-                    }
-                }
-                if (count == 1) {
-                    next = found;
-                    crossed = true;
-                }
-            }
-            walk = next;
-        } while (walk.valid() && walk != start && run.size() <= topology.halfedgeCount());
-        if (crossed && walk != start) {
-            run.clear(); // the crossing did not come round: the loop as built
-            walk = start;
-            do {
-                run.push_back(walk);
-                walk = topology.next(walk);
-            } while (walk.valid() && walk != start && run.size() <= topology.halfedgeCount());
-        }
-    }
+    // The hole's loop; where it steps over a crack, the twin side is zipped.
+    const std::vector<HalfedgeId> run = borderLoop(work, *points, edge);
     // Where the walk stepped across, the twins it joined become one vertex.
     std::vector<u32> into(topology.vertexCount());
     std::iota(into.begin(), into.end(), 0u);
@@ -273,8 +316,7 @@ ModelPlan PlanCap(Mesh& handed, const PointTable& given, EdgeId edge) {
     return tool.done();
 }
 
-ModelPlan PlanCreatePolygon(Mesh& handed, const PointTable& points, const std::vector<u32>& loop) {
-    (void)points;
+ModelPlan PlanCreatePolygon(Mesh& handed, const std::vector<u32>& loop) {
     ToolScope tool(handed);
     if (!tool.connect()) {
         return tool.done();
@@ -331,34 +373,13 @@ ModelPlan PlanCreatePolygon(Mesh& handed, const PointTable& points, const std::v
     if (faceExists(mesh, loop)) {
         return tool.refuse(ModelRefusal::WouldDuplicateFace);
     }
-    // Its corners copy the face beside each vertex, as Cap's do.
     FaceRebuild build(mesh);
+    const std::vector<HalfedgeId> beside = cornersFromBeside(topology, loop, rim);
     std::vector<FaceRebuild::Corner> corners;
-    u32 lowest = kInvalidId;
     for (std::size_t i = 0; i < loop.size(); ++i) {
-        u32 source = kInvalidId;
-        // A corner whose own edge is new reads the face beside the edge it
-        // arrives on, which holds it too, else any face round it (CP-2).
-        u32 beside = rim[i] != kInvalidId ? rim[i] : rim[(i + loop.size() - 1) % loop.size()];
-        if (beside == kInvalidId && topology.outgoing(VertexId(loop[i])).valid()) {
-            for (const HalfedgeId h : topology.voh(VertexId(loop[i]))) {
-                if (topology.face(h).valid() && beside == kInvalidId) {
-                    beside = topology.face(h).value();
-                }
-            }
-        }
-        if (beside != kInvalidId) {
-            if (rim[i] != kInvalidId) {
-                lowest = std::min(lowest, rim[i]);
-            }
-            for (const HalfedgeId h : topology.fh(FaceId(beside))) {
-                if (topology.from(h).value() == loop[i]) {
-                    source = build.ordinal(h);
-                }
-            }
-        }
-        corners.push_back({loop[i], source});
+        corners.push_back({loop[i], build.ordinal(beside[i])});
     }
+    const u32 lowest = lowestOf(rim);
     const u32 slot = build.addFace(corners, lowest == kInvalidId ? 0u : lowest);
     if (!build.commit(tool.arm())) {
         return tool.refuse(ModelRefusal::WouldFold);
@@ -370,8 +391,8 @@ ModelPlan PlanCreatePolygon(Mesh& handed, const PointTable& points, const std::v
     return tool.done();
 }
 
-ModelPlan PlanCreatePolygon(Mesh& handed, const PointTable& points,
-                            std::span<const PolygonCorner> given, const Vector3f& facing) {
+ModelPlan PlanCreatePolygon(Mesh& handed, std::span<const PolygonCorner> given,
+                            const Vector3f& facing) {
     ToolScope tool(handed);
     if (!tool.connect()) {
         return tool.done();
@@ -448,7 +469,7 @@ ModelPlan PlanCreatePolygon(Mesh& handed, const PointTable& points,
         for (const PolygonCorner& c : corners) {
             loop.push_back(c.vertex);
         }
-        return PlanCreatePolygon(tool.commit(), points, loop); // that run's scope keeps its promise
+        return PlanCreatePolygon(tool.commit(), loop); // that run's scope keeps its promise
     }
     ModelPlan& plan = tool.plan();
     {
@@ -477,27 +498,17 @@ ModelPlan PlanCreatePolygon(Mesh& handed, const PointTable& points,
         }
     }
     std::vector<u32> ids(n, kInvalidId);
+    for (std::size_t i = 0; i < n; ++i) {
+        ids[i] = corners[i].vertex;
+    }
+    const std::vector<HalfedgeId> beside = cornersFromBeside(topology, ids, rim);
     std::vector<u32> sources(n, kInvalidId);
     std::vector<u32> made;
-    u32 section = kInvalidId;
+    u32 section = lowestOf(rim);
     for (std::size_t i = 0; i < n; ++i) {
         const PolygonCorner& c = corners[i];
         if (c.vertex != kInvalidId) {
-            ids[i] = c.vertex;
-            u32 beside = rim[i] != kInvalidId ? rim[i] : rim[(i + n - 1) % n];
-            if (rim[i] != kInvalidId) {
-                section = std::min(section, rim[i]);
-            }
-            if (beside == kInvalidId && topology.outgoing(VertexId(c.vertex)).valid()) {
-                for (const HalfedgeId h : topology.voh(VertexId(c.vertex))) {
-                    if (beside == kInvalidId && topology.face(h).valid()) {
-                        beside = topology.face(h).value();
-                    }
-                }
-            }
-            if (beside != kInvalidId) {
-                sources[i] = build.ordinal(cornerAt(topology, FaceId(beside), c.vertex));
-            }
+            sources[i] = build.ordinal(beside[i]);
             continue;
         }
         u32 from = kInvalidId;
@@ -568,22 +579,18 @@ ModelPlan PlanCreatePolygon(Mesh& handed, const PointTable& points,
             }
         }
     }
+    // Sampled once, where it stands: nothing moves it after.
+    std::vector<Resample> resamples;
     const Topology& built = std::as_const(mesh).topology();
     for (const HalfedgeId h : built.fh(FaceId(slot))) {
         const u32 v = built.from(h).value();
         for (std::size_t i = 0; i < n; ++i) {
-            if (ids[i] != v || !sampled[i]) {
-                continue;
-            }
-            std::vector<f32> weights(sampled[i]->cornerCount());
-            SampleWeights(sampled[i]->positions, sampled[i]->cut, corners[i].at, weights);
-            const HalfedgeId target[1] = {h};
-            BlendCorners(mesh, *sampled[i], weights, target);
-            if (!mesh.skin.empty() && v < mesh.skin.vertexCount()) {
-                mesh.skin.assignVertex(v, BlendInfluences(*sampled[i], weights));
+            if (ids[i] == v && sampled[i]) {
+                resamples.push_back(Resample{v, {h}, std::move(*sampled[i])});
             }
         }
     }
+    applyResamples(mesh, resamples);
     plan.changed = 1;
     plan.reshade = ids;
     plan.selection.faces.push_back(slot);
@@ -692,7 +699,6 @@ bool loopsTouch(const PointTable& points, const std::vector<u32>& here,
 
 ModelPlan PlanBridge(Mesh& handed, const PointTable& points, EdgeId first, EdgeId second,
                      const BridgeParams& params) {
-    (void)points;
     ToolScope tool(handed);
     if (params.segments != 1) {
         return tool.refuse(ModelRefusal::NotBuiltYet);
@@ -703,45 +709,21 @@ ModelPlan PlanBridge(Mesh& handed, const PointTable& points, EdgeId first, EdgeI
     ModelPlan& plan = tool.plan();
     const Mesh& mesh = tool.mesh();
     const Topology& topology = tool.topology();
-    // The rim over points (Q5): where the next border edge is a crack's, the
-    // walk steps across to the twin side's border and on, as Cap's does, so a
-    // rim that crosses a crack is one loop (BRG-3).
-    const Twins twins(mesh, points);
-    const auto cracked = [&](HalfedgeId h) { return !twins.of(Topology::edge(h).value()).empty(); };
+    // The rim over points (Q5): Cap's loop, so a rim that crosses a crack is
+    // one loop (BRG-3).
     const auto loopOfEdge = [&](EdgeId edge, std::vector<u32>& vertices, std::vector<u32>& ends,
                                 std::vector<HalfedgeId>& rim) {
         if (edge.value() >= topology.edgeCount() || topology.isDeleted(edge) ||
             !topology.isBoundary(edge)) {
             return false;
         }
-        HalfedgeId start = Topology::halfedge(edge, 0);
-        if (!topology.isBoundary(start)) {
-            start = Topology::opposite(start);
-        }
-        HalfedgeId walk = start;
-        do {
+        const std::vector<HalfedgeId> run = borderLoop(mesh, points, edge);
+        for (const HalfedgeId walk : run) {
             vertices.push_back(topology.from(walk).value());
             ends.push_back(topology.to(walk).value());
             rim.push_back(Topology::opposite(walk));
-            HalfedgeId next = topology.next(walk);
-            if (!cracked(start) && cracked(next)) {
-                HalfedgeId found;
-                u32 count = 0;
-                for (const u32 member : membersOfPoint(mesh, points, topology.to(walk).value())) {
-                    for (const HalfedgeId h : topology.voh(VertexId(member))) {
-                        if (topology.isBoundary(h) && !topology.face(h).valid() && !cracked(h)) {
-                            found = h;
-                            ++count;
-                        }
-                    }
-                }
-                if (count == 1) {
-                    next = found;
-                }
-            }
-            walk = next;
-        } while (walk.valid() && walk != start && vertices.size() <= topology.halfedgeCount());
-        return walk == start && vertices.size() >= 3;
+        }
+        return run.size() >= 3;
     };
     std::vector<u32> here;
     std::vector<u32> there;
@@ -795,7 +777,6 @@ ModelPlan PlanBridge(Mesh& handed, const PointTable& points, EdgeId first, EdgeI
 
 ModelPlan PlanBridgeFaces(Mesh& handed, const PointTable& points, FaceId first, FaceId second,
                           const BridgeParams& params) {
-    (void)points;
     ToolScope tool(handed);
     if (params.segments != 1) {
         return tool.refuse(ModelRefusal::NotBuiltYet);

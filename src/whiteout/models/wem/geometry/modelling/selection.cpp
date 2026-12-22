@@ -29,7 +29,6 @@ using modellingdetail::liveEdges;
 using modellingdetail::liveFaces;
 using modellingdetail::liveVertices;
 using modellingdetail::membersOfPoint;
-using modellingdetail::pointClosed;
 using modellingdetail::sortedUnique;
 using modellingdetail::verticesOf;
 

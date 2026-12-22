@@ -52,8 +52,10 @@ ModelPlan PlanConnectVertices(Mesh& mesh, const PointTable& points, const Elemen
  *        selected edge, joined across every face that holds exactly two.
  *
  * A face with three or more selected edges gets its edge vertices only, and
- * `kept` counts it. The amount is Slide, in [-1, 1] of each new vertex's free
- * length along its own edge; 0 is the centre, not a cancel (§3.1).
+ * `kept` counts it. A crack's twin edges (Q5) are cut with each selected edge
+ * and slide with it, so the crack stays shut. The amount is Slide, in [-1, 1]
+ * of each new vertex's free length along its own edge; 0 is the centre, not a
+ * cancel (§3.1).
  *
  * Output selection: the new edges.
  */

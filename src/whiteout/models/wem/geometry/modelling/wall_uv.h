@@ -57,11 +57,8 @@ namespace modellingdetail {
 
 // wall_uv.cpp
 void layWalls(Mesh& mesh, const WallLayout& layout);
-std::shared_ptr<WallLayout> planWalls(const Mesh& mesh, const PointTable& points,
-                                      const Twins& twins,
-                                      const std::vector<std::vector<u32>>& regions,
-                                      const std::vector<Grown>& rings, u32 segments, WallUv mode,
-                                      u32 axis);
+std::shared_ptr<WallLayout> planWalls(const RegionBuild& region, const std::vector<Grown>& rings,
+                                      u32 segments, WallUv mode, u32 axis);
 
 } // namespace modellingdetail
 

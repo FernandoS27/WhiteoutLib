@@ -26,27 +26,6 @@ enum class ExtrudeType : u8 {
     ByPolygon,   ///< Each face on its own, along its own normal.
 };
 
-/**
- * @brief Extrude (§3.8): @p faces lifted, with a wall on every boundary edge.
- *
- * A region is the selected faces connected across edges *and across twin edges*
- * (§2.2), so a crease the weld kept apart extrudes as one: one direction, no
- * pair of walls back to back inside the solid, and the twins' copies stay
- * twins. A vertex inside a region moves with it; a boundary vertex is copied
- * once per fan of selected faces around it, which keeps a region that touches
- * itself manifold; and every boundary edge grows one wall quad wound to match
- * its region face, a boundary edge on a hole included.
- *
- * `Group` falls back to `LocalNormal` for a region whose mean normal is shorter
- * than 0.1 (a band, or a closed region, where the normals cancel) or one of
- * whose boundary edges lies within a degree of parallel to it (the wall would
- * have zero area at every height); `fellBack` then says so.
- *
- * The amount is the height. Output selection: the extruded faces.
- */
-ModelPlan PlanExtrudeFaces(Mesh& mesh, const PointTable& points, const ElementSet& faces,
-                           ExtrudeType type);
-
 /// How Extrude lays its walls' UVs, in every UV set.
 enum class WallUv : u8 {
     /// Each wall copies the region face's corners at its edge: a line of the
@@ -88,14 +67,29 @@ struct ExtrudeParams {
 };
 
 /**
- * @brief Extrude with @p params: `PlanExtrudeFaces`' regions, copies and
- *        walls, the walls cut into `segments` rows.
+ * @brief Extrude (§3.8): @p faces lifted, with a wall on every boundary edge,
+ *        the walls cut into `segments` rows.
+ *
+ * A region is the selected faces connected across edges *and across twin edges*
+ * (§2.2), so a crease the weld kept apart extrudes as one: one direction, no
+ * pair of walls back to back inside the solid, and the twins' copies stay
+ * twins. A vertex inside a region moves with it; a boundary vertex is copied
+ * once per fan of selected faces around it, which keeps a region that touches
+ * itself manifold; and every boundary edge grows one wall quad wound to match
+ * its region face, a boundary edge on a hole included.
+ *
+ * `Group` falls back to `LocalNormal` for a region whose mean normal is shorter
+ * than 0.1 (a band, or a closed region, where the normals cancel) or one of
+ * whose boundary edges lies within a degree of parallel to it (the wall would
+ * have zero area at every height); `fellBack` then says so.
  *
  * Each region turns about its own centre (its faces' centroid, area weighted)
  * and its own direction: row k of n is twisted by `twist·k/n`, scaled by
  * `1 + taper·k/n`, and carried along the bend's arc to `k/n` of the height. All
- * of it is linear in the height, which stays the amount. A taper, twist or bend
+ * of it is linear in the height, which is the amount. A taper, twist or bend
  * leaves the plan unbounded: its walls cross themselves near 0 by design.
+ *
+ * Output selection: the extruded faces.
  */
 ModelPlan PlanExtrudeFaces(Mesh& mesh, const PointTable& points, const ElementSet& faces,
                            const ExtrudeParams& params);

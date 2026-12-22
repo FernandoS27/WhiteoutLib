@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <numeric>
 #include <optional>
 #include <span>
 #include <unordered_map>
@@ -12,7 +13,6 @@
 #include <vector>
 
 #include <whiteout/models/wem/geometry/modelling/cut_slice.h>
-#include <whiteout/models/wem/geometry/modelling/delete_flip.h>
 #include <whiteout/models/wem/geometry/modelling/plan.h>
 #include <whiteout/models/wem/geometry/prepare.h>
 #include <whiteout/models/wem/geometry/select.h>
@@ -33,155 +33,171 @@ namespace geom {
 
 namespace {
 
+using modellingdetail::deleteFaces;
+using modellingdetail::everyFace;
 using modellingdetail::FaceRebuild;
 using modellingdetail::freshGroups;
 using modellingdetail::kNegligible;
+using modellingdetail::maskOf;
+using modellingdetail::Plane;
 using modellingdetail::positionsOf;
+using modellingdetail::reflectFrames;
+using modellingdetail::sliceFaces;
 using modellingdetail::sortedUnique;
 using modellingdetail::ToolScope;
-using modellingdetail::turned;
+
+/// @p bone's mirror through @p boneMirror; one with none keeps itself and is
+/// counted in @p kept.
+u32 mirrorBone(std::span<const u32> boneMirror, u32 bone, u32& kept) {
+    if (bone < boneMirror.size() && boneMirror[bone] != kInvalidId) {
+        return boneMirror[bone];
+    }
+    ++kept;
+    return bone;
+}
+
+/// Every influence of @p vertex through `mirrorBone`.
+void mirrorBones(SkinBinding& skin, u32 vertex, std::span<const u32> boneMirror, u32& kept) {
+    const std::span<const Influence> was = skin.forVertex(vertex);
+    if (was.empty()) {
+        return;
+    }
+    std::vector<Influence> now(was.begin(), was.end());
+    for (Influence& one : now) {
+        one.bone = mirrorBone(boneMirror, one.bone, kept);
+    }
+    skin.assignVertex(vertex, now);
+}
+
+/// The shading frames on @p faces' corners and on @p vertices: each normal
+/// through @p normal, each binormal and tangent through @p along, and each
+/// tangent's `w` negated, as a mirrored island's is.
+template <class Normal, class Along>
+void turnFrames(Mesh& mesh, std::span<const u32> faces, std::span<const u32> vertices,
+                Normal normal, Along along) {
+    const Topology& topology = std::as_const(mesh).topology();
+    std::vector<u32> corners;
+    for (const u32 f : faces) {
+        if (f < topology.faceCount() && !topology.isDeleted(FaceId(f))) {
+            for (const HalfedgeId h : topology.fh(FaceId(f))) {
+                corners.push_back(static_cast<u32>(h.index()));
+            }
+        }
+    }
+    for (const auto& [domain, at] : {std::pair{Domain::Halfedge, std::span<const u32>(corners)},
+                                     std::pair{Domain::Vertex, vertices}}) {
+        const std::span<Vector3f> normals = mesh.attributes.get<Vector3f>(names::kNormal, domain);
+        const std::span<Vector3f> binormals =
+            mesh.attributes.get<Vector3f>(names::kBinormal, domain);
+        const std::span<Vector4f> tangents = mesh.attributes.get<Vector4f>(names::kTangent, domain);
+        for (const u32 i : at) {
+            if (i < normals.size()) {
+                normals[i] = normal(normals[i]);
+            }
+            if (i < binormals.size()) {
+                binormals[i] = along(binormals[i]);
+            }
+            if (i < tangents.size()) {
+                const Vector3f t = along(Vector3f{tangents[i].x, tangents[i].y, tangents[i].z});
+                tangents[i] = {t.x, t.y, t.z, -tangents[i].w};
+            }
+        }
+    }
+}
 
 } // namespace
 
-ModelPlan PlanSymmetrize(Mesh& handed, const PointTable& points, const SymmetrizeParams& params,
-                         std::span<const u32> boneMirror) {
-    ToolScope tool(handed);
-    if (!tool.connect()) {
-        return tool.done();
-    }
-    ModelPlan& plan = tool.plan();
-    // The plane, as one point and one direction: an axis plane through the
-    // origin unless the caller named its own. Every test below is then one dot
-    // product, and for an axis normal through the origin it is the component
-    // the axis names -- which is what this read before it could be asked for a
-    // plane that is not one of the three.
-    const u32 axis = std::min(2u, params.axis);
-    Vector3f cardinal{0.0f, 0.0f, 0.0f};
-    (&cardinal.x)[axis] = 1.0f;
-    const bool placed = params.normal.length() > kNegligible;
-    // The normal points AT the source side, so the sign carries `fromPositive`.
-    const Vector3f normal =
-        (placed ? params.normal.normalized() : cardinal) * (params.fromPositive ? 1.0f : -1.0f);
-    const Vector3f seam = placed ? params.origin : Vector3f{0.0f, 0.0f, 0.0f};
-    // A reflection about it, for a point and for a direction: the direction's
-    // is the same with the offset left out.
-    const auto reflectPoint = [&](const Vector3f& p) {
-        return p - normal * (2.0f * (p - seam).dot(normal));
-    };
-    const auto reflectDirection = [&](const Vector3f& d) {
-        return d - normal * (2.0f * d.dot(normal));
-    };
-    Mesh& mesh = tool.arm();
-    // The far side goes first, and a vertex on the plane is snapped onto it so
-    // the two halves meet exactly (§3.14's own rule).
-    SliceParams cut;
-    cut.origin = seam;
-    cut.normal = normal;
-    cut.mode = SliceMode::Cut;
-    ModelPlan sliced = PlanSlice(mesh, points, ElementSet{}, cut);
-    if (sliced.refused() && sliced.refusal != ModelRefusal::NothingToSlice) {
-        plan.refusal = sliced.refusal;
-        return tool.done();
-    }
-    // The steps finish with no crease rule: it runs once, on the seam, at the
-    // caller's angle (SYM-8).
-    constexpr f32 kNoCrease = 3.14159265358979f;
-    if (!sliced.refused()) {
-        FinishTool(mesh, sliced, kNoCrease);
-    }
-    // And the far side goes, whether the plane had to cut anything or ran along
-    // edges that were already there: Slice refuses the second case, and the
-    // half still has to go. So does a face lying in the plane: the halves meet
-    // across it, so it would be inside (SYM-1).
-    {
-        mesh.ensureConnectivity();
-        const Topology& before = std::as_const(mesh).topology();
-        const std::span<const Vector3f> places = positionsOf(mesh);
-        const f32 flat = CoincidenceTolerance(mesh);
-        ElementSet gone;
-        for (u32 f = 0; f < before.faceCount(); ++f) {
-            if (before.isDeleted(FaceId(f))) {
-                continue;
-            }
-            f32 sum = 0.0f;
-            f32 farthest = 0.0f;
-            u32 corners = 0;
-            for (const HalfedgeId h : before.fh(FaceId(f))) {
-                const f32 d = (places[before.from(h).value()] - seam).dot(normal);
-                sum += d;
-                farthest = std::max(farthest, std::abs(d));
-                ++corners;
-            }
-            if (corners != 0 && (sum / static_cast<f32>(corners) < 0.0f || farthest <= flat)) {
-                gone.faces.push_back(f);
-            }
+namespace modellingdetail {
+
+/// The frames of @p faces' corners and of @p vertices reflected through
+/// @p plane.
+void reflectFrames(Mesh& mesh, std::span<const u32> faces, std::span<const u32> vertices,
+                   const Plane& plane) {
+    const auto reflect = [&](const Vector3f& d) { return plane.reflectDirection(d); };
+    turnFrames(mesh, faces, vertices, reflect, reflect);
+}
+
+/// The frames of @p faces' corners and of @p vertices on faces reversed in
+/// place: the normals turn round, and with `w` negated the bitangent
+/// `w * cross(n, t)` is kept.
+void reverseFrames(Mesh& mesh, std::span<const u32> faces, std::span<const u32> vertices) {
+    turnFrames(
+        mesh, faces, vertices, [](const Vector3f& n) { return Vector3f{-n.x, -n.y, -n.z}; },
+        [](const Vector3f& d) { return d; });
+}
+
+} // namespace modellingdetail
+
+namespace {
+
+/// The faces Symmetrize drops: those on the far side, and a face lying in the
+/// plane, since the halves meet across it and it would be inside (SYM-1).
+std::vector<u32> farSide(const Mesh& mesh, const Plane& plane) {
+    const Topology& topology = mesh.topology();
+    const std::span<const Vector3f> places = positionsOf(mesh);
+    const f32 flat = CoincidenceTolerance(mesh);
+    std::vector<u32> gone;
+    for (u32 f = 0; f < topology.faceCount(); ++f) {
+        if (topology.isDeleted(FaceId(f))) {
+            continue;
         }
-        if (!gone.faces.empty()) {
-            ModelPlan dropped = PlanDelete(mesh, gone);
-            if (dropped.refused()) {
-                plan.refusal = dropped.refusal == ModelRefusal::AllFaces
-                                   ? ModelRefusal::NoSourceSide
-                                   : dropped.refusal;
-                return tool.done();
-            }
-            FinishTool(mesh, dropped, kNoCrease);
+        f32 sum = 0.0f;
+        f32 farthest = 0.0f;
+        u32 corners = 0;
+        for (const HalfedgeId h : topology.fh(FaceId(f))) {
+            const f32 d = plane.distance(places[topology.from(h).value()]);
+            sum += d;
+            farthest = std::max(farthest, std::abs(d));
+            ++corners;
+        }
+        if (corners != 0 && (sum / static_cast<f32>(corners) < 0.0f || farthest <= flat)) {
+            gone.push_back(f);
         }
     }
-    const f32 tolerance = CoincidenceTolerance(mesh);
+    return gone;
+}
+
+/// The seam welded (§3.15 step 3): a border vertex within @p weld of the
+/// mesh's size from the plane, and not on it already, is put on it, so the
+/// halves share it (3ds Max's Weld Seam).
+void weldSeam(Mesh& mesh, const Plane& plane, f32 tolerance, f32 weld, ModelPlan& plan) {
     const Topology& topology = std::as_const(mesh).topology();
-    // The seam is welded (§3.15 step 3): a border vertex within `weld` of the
-    // plane is put on it, so the halves share it (3ds Max's Weld Seam).
-    {
-        const std::span<Vector3f> places =
-            mesh.attributes.get<Vector3f>(names::kPosition, Domain::Vertex);
-        Extent box;
-        ResetExtent(box);
-        for (u32 v = 0; v < topology.vertexCount(); ++v) {
-            if (!topology.isDeleted(VertexId(v))) {
-                GrowExtent(box, places[v]);
-            }
-        }
-        const f32 weld = params.weld * (box.maximum - box.minimum).length();
-        for (u32 v = 0; v < topology.vertexCount(); ++v) {
-            if (topology.isDeleted(VertexId(v)) || !topology.isBoundary(VertexId(v))) {
-                continue;
-            }
-            const f32 d = (places[v] - seam).dot(normal);
-            if (std::abs(d) > tolerance && std::abs(d) <= weld) {
-                places[v] = places[v] - normal * d;
-                plan.reshade.push_back(v);
-            }
+    const std::span<Vector3f> places =
+        mesh.attributes.get<Vector3f>(names::kPosition, Domain::Vertex);
+    Extent box;
+    ResetExtent(box);
+    for (u32 v = 0; v < topology.vertexCount(); ++v) {
+        if (!topology.isDeleted(VertexId(v))) {
+            GrowExtent(box, places[v]);
         }
     }
+    const f32 reach = weld * (box.maximum - box.minimum).length();
+    for (u32 v = 0; v < topology.vertexCount(); ++v) {
+        if (topology.isDeleted(VertexId(v)) || !topology.isBoundary(VertexId(v))) {
+            continue;
+        }
+        const f32 d = plane.distance(places[v]);
+        if (std::abs(d) > tolerance && std::abs(d) <= reach) {
+            places[v] = plane.snap(places[v]);
+            plan.reshade.push_back(v);
+        }
+    }
+}
+
+/// The reflected copy: every vertex off the plane gets one, and every face a
+/// reversed twin. A vertex on the plane is shared, which is the seam, where a
+/// border edge of it runs in the plane; one that touches the plane alone
+/// keeps a copy of its own, as two fans cannot meet at one vertex (SYM-11).
+/// The copy's skin goes through @p boneMirror. False when it would fold.
+bool reflectCopy(Mesh& mesh, const Plane& plane, f32 tolerance, std::span<const u32> boneMirror,
+                 ModelPlan& plan) {
+    const Topology& topology = std::as_const(mesh).topology();
     const std::span<const Vector3f> at = positionsOf(mesh);
-    bool any = false;
-    for (u32 f = 0; f < topology.faceCount() && !any; ++f) {
-        any = !topology.isDeleted(FaceId(f));
-    }
-    if (!any) {
-        return tool.refuse(ModelRefusal::NoSourceSide);
-    }
-    // A rigid section whose bone has a mirror is spelled out per vertex, so the
-    // copy's skin goes through the bone map below (SYM-5).
-    if (!boneMirror.empty()) {
-        for (u32 s = 0; s < mesh.sections.size(); ++s) {
-            const std::optional<u32>& node = mesh.sections[s].rigidNode;
-            if (node && *node < boneMirror.size() && boneMirror[*node] != kInvalidId &&
-                boneMirror[*node] != *node) {
-                BakeRigidNode(mesh, s);
-            }
-        }
-    }
-    // The reflected copy: every vertex off the plane gets one, and every face a
-    // reversed twin. A vertex on the plane is shared, which is the seam, where a
-    // border edge of it runs in the plane; one that touches the plane alone keeps
-    // a copy of its own, as two fans cannot meet at one vertex (SYM-11).
     std::vector<u8> onPlane(topology.vertexCount(), 0);
     for (u32 v = 0; v < topology.vertexCount(); ++v) {
         onPlane[v] =
-            !topology.isDeleted(VertexId(v)) && std::abs((at[v] - seam).dot(normal)) <= tolerance
-                ? 1
-                : 0;
+            !topology.isDeleted(VertexId(v)) && std::abs(plane.distance(at[v])) <= tolerance ? 1
+                                                                                             : 0;
     }
     const auto shared = [&](u32 v) {
         if (onPlane[v] == 0) {
@@ -225,7 +241,7 @@ ModelPlan PlanSymmetrize(Mesh& handed, const PointTable& points, const Symmetriz
         ++plan.changed;
     }
     if (!build.commit(mesh)) {
-        return tool.refuse(ModelRefusal::WouldFold);
+        return false;
     }
     // The copy's own places, and the attributes a reflection turns round.
     {
@@ -233,66 +249,118 @@ ModelPlan PlanSymmetrize(Mesh& handed, const PointTable& points, const Symmetriz
             mesh.attributes.get<Vector3f>(names::kPosition, Domain::Vertex);
         for (const u32 v : made) {
             if (v < places.size()) {
-                places[v] = reflectPoint(places[v]);
+                places[v] = plane.reflectPoint(places[v]);
             }
         }
     }
     freshGroups(mesh, made); // across the plane, so the halves are not one point
-    {
-        const Topology& built = std::as_const(mesh).topology();
-        const std::span<Vector3f> normals =
-            mesh.attributes.get<Vector3f>(names::kNormal, Domain::Halfedge);
-        const std::span<Vector4f> tangents =
-            mesh.attributes.get<Vector4f>(names::kTangent, Domain::Halfedge);
-        for (const u32 f : plan.changedFaces) {
-            if (f >= built.faceCount() || built.isDeleted(FaceId(f))) {
-                continue;
-            }
-            for (const HalfedgeId h : built.fh(FaceId(f))) {
-                const u32 c = static_cast<u32>(h.index());
-                if (c < normals.size()) {
-                    normals[c] = reflectDirection(normals[c]);
-                }
-                if (c < tangents.size()) {
-                    const Vector3f turned =
-                        reflectDirection(Vector3f{tangents[c].x, tangents[c].y, tangents[c].z});
-                    tangents[c] = {turned.x, turned.y, turned.z,
-                                   -tangents[c].w}; // a mirrored island
-                }
-            }
-        }
-    }
+    // The seam's vertices serve both halves, so their own frames stay.
+    reflectFrames(mesh, plan.changedFaces, made, plane);
     // The copy's skin through the bone map: a bone with no mirror keeps itself,
     // and those are what `kept` counts.
     if (!boneMirror.empty() && !mesh.skin.empty()) {
         for (const u32 v : made) {
-            const std::span<const Influence> was = mesh.skin.forVertex(v);
-            if (was.empty()) {
-                continue;
-            }
-            std::vector<Influence> now(was.begin(), was.end());
-            for (Influence& one : now) {
-                if (one.bone < boneMirror.size() && boneMirror[one.bone] != kInvalidId) {
-                    one.bone = boneMirror[one.bone];
-                } else {
-                    ++plan.kept;
-                }
-            }
-            mesh.skin.assignVertex(v, now);
+            mirrorBones(mesh.skin, v, boneMirror, plan.kept);
         }
     }
     // The crease rule and the re-shade run on the seam alone, at the caller's
     // angle: the copy's other edges keep their sources' flags (SYM-8, X8).
+    const Topology& built = std::as_const(mesh).topology();
+    const auto sharedAt = [&](u32 v) { return v < mirrorOf.size() && mirrorOf[v] == v; };
+    for (u32 e = 0; e < built.edgeCount(); ++e) {
+        const HalfedgeId h = Topology::halfedge(EdgeId(e), 0);
+        if (!built.isDeleted(EdgeId(e)) && sharedAt(built.from(h).value()) &&
+            sharedAt(built.to(h).value())) {
+            plan.touchedEdges.push_back(e);
+        }
+    }
+    return true;
+}
+
+} // namespace
+
+ModelPlan PlanSymmetrize(Mesh& handed, const SymmetrizeParams& params,
+                         std::span<const u32> boneMirror) {
+    ToolScope tool(handed);
+    if (!tool.connect()) {
+        return tool.done();
+    }
+    ModelPlan& plan = tool.plan();
+    // The plane, as one point and one direction: an axis plane through the
+    // origin unless the caller named its own. Every test below is then one dot
+    // product, and for an axis normal through the origin it is the component
+    // the axis names -- which is what this read before it could be asked for a
+    // plane that is not one of the three.
+    const bool placed = params.normal.length() > kNegligible;
+    const Vector3f cardinal = Plane::fromAxis(std::min(2u, params.axis)).normal;
+    // The normal points AT the source side, so the sign carries `fromPositive`.
+    const Plane plane{placed ? params.origin : Vector3f{0.0f, 0.0f, 0.0f},
+                      (placed ? params.normal.normalized() : cardinal) *
+                          (params.fromPositive ? 1.0f : -1.0f)};
+    Mesh& mesh = tool.arm();
+    // The steps finish with no crease rule: it runs once, on the seam, at the
+    // caller's angle (SYM-8).
+    constexpr f32 kNoCrease = 3.14159265358979f;
+    // The far side goes first, and a vertex on the plane is snapped onto it so
+    // the two halves meet exactly (§3.14's own rule).
     {
-        const Topology& built = std::as_const(mesh).topology();
-        const auto sharedAt = [&](u32 v) { return v < mirrorOf.size() && mirrorOf[v] == v; };
-        for (u32 e = 0; e < built.edgeCount(); ++e) {
-            const HalfedgeId h = Topology::halfedge(EdgeId(e), 0);
-            if (!built.isDeleted(EdgeId(e)) && sharedAt(built.from(h).value()) &&
-                sharedAt(built.to(h).value())) {
-                plan.touchedEdges.push_back(e);
+        SliceParams cut;
+        cut.origin = plane.origin;
+        cut.normal = plane.normal;
+        cut.mode = SliceMode::Cut;
+        ModelPlan sliced;
+        const ModelRefusal why = sliceFaces(mesh, ElementSet{}, cut, sliced);
+        if (why == ModelRefusal::NothingToSlice) {
+            mesh = *tool.before(); // the snaps of a slice that cut nothing go
+        } else if (why != ModelRefusal::None) {
+            return tool.refuse(why);
+        } else {
+            FinishTool(mesh, sliced, kNoCrease);
+        }
+    }
+    // And the far side goes, whether the plane had to cut anything or ran along
+    // edges that were already there: Slice refuses the second case, and the
+    // half still has to go.
+    {
+        mesh.ensureConnectivity();
+        const std::vector<u32> gone = farSide(mesh, plane);
+        if (!gone.empty()) {
+            const Topology& topology = std::as_const(mesh).topology();
+            if (everyFace(topology, gone)) {
+                return tool.refuse(ModelRefusal::NoSourceSide); // a mesh needs a polygon
+            }
+            ModelPlan dropped;
+            if (!deleteFaces(mesh, maskOf(gone, topology.faceCount()), dropped.reshade)) {
+                return tool.refuse(ModelRefusal::WouldFold);
+            }
+            FinishTool(mesh, dropped, kNoCrease);
+        }
+    }
+    const f32 tolerance = CoincidenceTolerance(mesh);
+    weldSeam(mesh, plane, tolerance, params.weld, plan);
+    {
+        const Topology& topology = std::as_const(mesh).topology();
+        bool any = false;
+        for (u32 f = 0; f < topology.faceCount() && !any; ++f) {
+            any = !topology.isDeleted(FaceId(f));
+        }
+        if (!any) {
+            return tool.refuse(ModelRefusal::NoSourceSide);
+        }
+    }
+    // A rigid section whose bone has a mirror is spelled out per vertex, so the
+    // copy's skin goes through the bone map (SYM-5).
+    if (!boneMirror.empty()) {
+        for (u32 s = 0; s < mesh.sections.size(); ++s) {
+            const std::optional<u32>& node = mesh.sections[s].rigidNode;
+            if (node && *node < boneMirror.size() && boneMirror[*node] != kInvalidId &&
+                boneMirror[*node] != *node) {
+                BakeRigidNode(mesh, s);
             }
         }
+    }
+    if (!reflectCopy(mesh, plane, tolerance, boneMirror, plan)) {
+        return tool.refuse(ModelRefusal::WouldFold);
     }
     plan.changedFaces = sortedUnique(std::move(plan.changedFaces));
     plan.selection.normalise();
@@ -310,10 +378,7 @@ ModelPlan PlanMirror(Mesh& handed, const MirrorParams& params, std::span<const u
     }
     ModelPlan& plan = tool.plan();
     Mesh& mesh = tool.arm();
-    const Vector3f normal = params.normal.normalized();
-    const auto reflectDirection = [&](const Vector3f& d) {
-        return d - normal * (2.0f * d.dot(normal));
-    };
+    const Plane plane{params.origin, params.normal.normalized()};
     // Every face reversed, its corners with it, and nothing renumbered: the
     // same vertices and faces, wound the other way.
     FaceRebuild build(mesh);
@@ -324,37 +389,21 @@ ModelPlan PlanMirror(Mesh& handed, const MirrorParams& params, std::span<const u
     if (!build.commit(mesh)) {
         return tool.refuse(ModelRefusal::WouldFold);
     }
-    for (Vector3f& place : mesh.attributes.get<Vector3f>(names::kPosition, Domain::Vertex))
-        place = place - normal * (2.0f * (place - params.origin).dot(normal));
-    for (const Domain domain : {Domain::Halfedge, Domain::Vertex}) {
-        for (Vector3f& n : mesh.attributes.get<Vector3f>(names::kNormal, domain))
-            n = reflectDirection(n);
-        for (Vector3f& b : mesh.attributes.get<Vector3f>(names::kBinormal, domain))
-            b = reflectDirection(b);
-        for (Vector4f& t : mesh.attributes.get<Vector4f>(names::kTangent, domain)) {
-            const Vector3f turned = reflectDirection(Vector3f{t.x, t.y, t.z});
-            t = {turned.x, turned.y, turned.z, -t.w}; // a mirrored island
-        }
+    for (Vector3f& place : mesh.attributes.get<Vector3f>(names::kPosition, Domain::Vertex)) {
+        place = plane.reflectPoint(place);
     }
+    std::vector<u32> everyVertex(std::as_const(mesh).topology().vertexCount());
+    std::iota(everyVertex.begin(), everyVertex.end(), 0u);
+    reflectFrames(mesh, plan.changedFaces, everyVertex, plane);
     if (!boneMirror.empty()) {
-        const auto mirrored = [&](u32 bone) {
-            if (bone < boneMirror.size() && boneMirror[bone] != kInvalidId)
-                return boneMirror[bone];
-            ++plan.kept;
-            return bone;
-        };
         for (u32 v = 0; v < mesh.skin.vertexCount(); ++v) {
-            const std::span<const Influence> was = mesh.skin.forVertex(v);
-            if (was.empty())
-                continue;
-            std::vector<Influence> now(was.begin(), was.end());
-            for (Influence& one : now)
-                one.bone = mirrored(one.bone);
-            mesh.skin.assignVertex(v, now);
+            mirrorBones(mesh.skin, v, boneMirror, plan.kept);
         }
-        for (auto& section : mesh.sections)
-            if (section.rigidNode)
-                section.rigidNode = mirrored(*section.rigidNode);
+        for (auto& section : mesh.sections) {
+            if (section.rigidNode) {
+                section.rigidNode = mirrorBone(boneMirror, *section.rigidNode, plan.kept);
+            }
+        }
     }
     plan.changed = static_cast<u32>(plan.changedFaces.size());
     mesh.recomputeBounds();

@@ -31,24 +31,17 @@ namespace geom {
 namespace {
 
 using namespace welddetail;
-using modellingdetail::copiesOf;
-using modellingdetail::cornerAngle;
-using modellingdetail::faceArea;
-using modellingdetail::freshGroups;
-using modellingdetail::Grown;
-using modellingdetail::growRegion;
-using modellingdetail::growRings;
-using modellingdetail::kNegligible;
-using modellingdetail::pairKey;
-using modellingdetail::positionsOf;
-using modellingdetail::regionsOf;
-using modellingdetail::shellFactor;
-using modellingdetail::sortedUnique;
-using modellingdetail::touchFaces;
-using modellingdetail::turned;
-using modellingdetail::Twins;
-using modellingdetail::unitOr;
-using modellingdetail::useAt;
+
+/// Per face, the index of its region in @p regions, or `kInvalidId`.
+std::vector<u32> regionIndex(const std::vector<std::vector<u32>>& regions, u32 faceCount) {
+    std::vector<u32> regionOf(faceCount, kInvalidId);
+    for (u32 r = 0; r < regions.size(); ++r) {
+        for (const u32 f : regions[r]) {
+            regionOf[f] = r;
+        }
+    }
+    return regionOf;
+}
 
 } // namespace
 
@@ -119,13 +112,22 @@ std::vector<std::vector<u32>> regionsOf(const Mesh& mesh, const Twins& twins,
     return regions;
 }
 
-/// @p region's boundary and its per-fan copies, added to @p build's
-/// vertices (§3.8). A boundary edge has exactly one side in *this* region; a
-/// twin edge with both sides in it has none. `regionOf` names every face's
-/// region, so By Polygon walls the edge between two chosen faces twice.
-Grown growRegion(const Mesh& mesh, const Twins& twins, const std::vector<u32>& region,
-                 const std::vector<u32>& regionOf, u32 index, FaceRebuild& build,
-                 const std::vector<u8>& pinned, bool borders) {
+RegionBuild::RegionBuild(const Mesh& source, const PointTable& table,
+                         const std::vector<u32>& chosen, bool perFace)
+    : mesh(source), points(table), twins(source, table),
+      regions(regionsOf(source, twins, chosen, perFace)),
+      regionOf(regionIndex(regions, source.topology().faceCount())), build(source) {}
+
+RegionBuild::RegionBuild(const Mesh& source, const PointTable& table,
+                         const std::vector<u32>& chosen)
+    : mesh(source), points(table), twins(source, table), regions{chosen},
+      regionOf(regionIndex(regions, source.topology().faceCount())), build(source) {}
+
+/// A boundary edge has exactly one side in *this* region; a twin edge with
+/// both sides in it has none. `regionOf` names every face's region, so By
+/// Polygon walls the edge between two chosen faces twice (§3.8).
+Grown RegionBuild::grow(u32 index, const std::vector<u8>& pinned, bool borders) {
+    const std::vector<u32>& region = regions[index];
     Grown grown;
     const Topology& topology = mesh.topology();
     const auto selected = [&](FaceId f) {
@@ -181,37 +183,34 @@ Grown growRegion(const Mesh& mesh, const Twins& twins, const std::vector<u32>& r
             grown.inside.push_back(v);
             continue;
         }
-        // The fan's runs, rotated so none wraps: one copy per run, which keeps
-        // a region that touches itself at a vertex manifold.
-        std::vector<u32> around;
-        for (const HalfedgeId h : topology.voh(VertexId(v))) {
-            if (!topology.isBoundary(h)) {
-                around.push_back(topology.face(h).value());
-            }
-        }
-        if (around.empty()) {
-            continue;
-        }
+        // One copy per fan of the region's faces, which keeps a region that
+        // touches itself at a vertex manifold.
+        const Fans fans = fansAt(topology, v, [&](HalfedgeId h) {
+            return selected(topology.face(h)) && selected(topology.face(Topology::opposite(h)));
+        });
+        // Made in a walk from the face after the first one outside the region.
+        const std::size_t n = fans.faces.size();
         std::size_t start = 0;
-        for (std::size_t i = 0; i < around.size(); ++i) {
-            if (!selected(FaceId(around[i]))) {
-                start = (i + 1) % around.size();
+        for (std::size_t i = 0; i < n; ++i) {
+            if (!selected(FaceId(fans.faces[i]))) {
+                start = (i + 1) % n;
                 break;
             }
         }
-        u32 current = kInvalidId;
-        for (std::size_t i = 0; i < around.size(); ++i) {
-            const u32 f = around[(start + i) % around.size()];
+        std::vector<u32> copyOf(fans.count, kInvalidId);
+        for (std::size_t k = 0; k < n; ++k) {
+            const std::size_t i = (start + k) % n;
+            const u32 f = fans.faces[i];
             if (!selected(FaceId(f))) {
-                current = kInvalidId;
                 continue;
             }
-            if (current == kInvalidId) {
-                current = build.addVertex(v);
-                grown.copies.push_back(current);
+            u32& copy = copyOf[fans.fanOf[i]];
+            if (copy == kInvalidId) {
+                copy = build.addVertex(v);
+                grown.copies.push_back(copy);
                 grown.copiedFrom.push_back(v);
             }
-            grown.copyOfFan[pairKey(v, f)] = current;
+            grown.copyOfFan[pairKey(v, f)] = copy;
         }
     }
     return grown;
@@ -224,20 +223,27 @@ u32 useAt(const Grown& grown, u32 vertex, u32 face) {
     return found == grown.copyOfFan.end() ? vertex : found->second;
 }
 
-/// The rings Extrude and Inset both build (§3.8): every region's faces moved
-/// onto their per-fan copies, and one quad on each boundary edge, wound the way
-/// the region face's own halfedge runs and taking that face's two corners at
-/// the edge (§3.12's zero-width strip). Nothing moves here: the amount does
-/// that. The regions' `Grown` come back for the caller to aim. With @p segments
+/// Row @p k's corner over @p vertex in a wall of @p segments rows: the vertex
+/// at the foot, its @p copy at the top, a rung between. A vertex that is its
+/// own copy (pinned) is every row's.
+u32 rungOf(const Grown& grown, u32 vertex, u32 copy, u32 k, u32 segments) {
+    if (k == 0 || copy == vertex) {
+        return vertex;
+    }
+    return k >= segments ? copy : grown.rungs[copy - grown.copies.front()][k - 1];
+}
+
+/// The rings Extrude and Inset both build (§3.8): each wall wound the way the
+/// region face's own halfedge runs and taking that face's two corners at the
+/// edge (§3.12's zero-width strip). Nothing moves here: the amount does that.
+/// The regions' `Grown` come back for the caller to aim. With @p segments
 /// above 1 each wall is that many rows, each copy climbing through its rungs.
-std::vector<Grown> growRings(const Mesh& mesh, const Twins& twins,
-                             const std::vector<std::vector<u32>>& regions,
-                             const std::vector<u32>& regionOf, FaceRebuild& build, ModelPlan& plan,
-                             const std::vector<u8>& pinned, u32 segments, bool borders) {
+std::vector<Grown> RegionBuild::growRings(ModelPlan& plan, const std::vector<u8>& pinned,
+                                          u32 segments, bool borders) {
     const Topology& topology = mesh.topology();
     std::vector<Grown> grown;
     for (u32 r = 0; r < regions.size(); ++r) {
-        grown.push_back(growRegion(mesh, twins, regions[r], regionOf, r, build, pinned, borders));
+        grown.push_back(grow(r, pinned, borders));
         Grown& made = grown.back();
         if (segments > 1) {
             made.rungs.resize(made.copies.size());
@@ -247,14 +253,8 @@ std::vector<Grown> growRings(const Mesh& mesh, const Twins& twins,
                 }
             }
         }
-        // Row k's corner over @p vertex: the vertex at the bottom, its copy at
-        // the top, a rung between. A vertex that is its own copy (pinned) is
-        // every row's.
         const auto rung = [&](u32 vertex, u32 copy, u32 k) {
-            if (k == 0 || copy == vertex) {
-                return vertex;
-            }
-            return k >= segments ? copy : made.rungs[copy - made.copies.front()][k - 1];
+            return rungOf(made, vertex, copy, k, segments);
         };
         for (const u32 f : regions[r]) {
             u32 corner = build.firstCorner(f);

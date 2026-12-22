@@ -38,7 +38,7 @@ bool ToolScope::connect() {
         return true;
     }
     if (!mesh_.ensureConnectivity().ok()) {
-        refuse(ModelRefusal::NotBuiltYet);
+        refuse(ModelRefusal::NoConnectivity);
         return false;
     }
 #ifndef NDEBUG

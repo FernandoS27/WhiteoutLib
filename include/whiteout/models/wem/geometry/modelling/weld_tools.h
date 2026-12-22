@@ -23,7 +23,7 @@ ModelPlan PlanTargetWeld(Mesh& mesh, const PointTable& points, VertexId source, 
 
 /// Target Weld at the Border level: border edge @p source onto border edge
 /// @p target, `from` onto `to` and `to` onto `from`.
-ModelPlan PlanTargetWeldEdges(Mesh& mesh, const PointTable& points, EdgeId source, EdgeId target);
+ModelPlan PlanTargetWeldEdges(Mesh& mesh, EdgeId source, EdgeId target);
 
 /// Weld's default threshold: `CoincidenceTolerance` x 100.
 f32 DefaultWeldThreshold(const Mesh& mesh);
@@ -39,8 +39,7 @@ ModelPlan PlanWeld(Mesh& mesh, const PointTable& points, const ElementSet& selec
 /// alike, then the nearest; never two sources together, so the twins of a crease
 /// moved as one point stay apart. Both lists are taken as given, whole points
 /// named by the caller: after a Snap the point table would make them one.
-ModelPlan PlanWeld(Mesh& mesh, const PointTable& points, const ElementSet& sources,
-                   const ElementSet& targets, f32 threshold);
+ModelPlan PlanWeld(Mesh& mesh, const ElementSet& sources, const ElementSet& targets, f32 threshold);
 
 } // namespace geom
 } // namespace wem

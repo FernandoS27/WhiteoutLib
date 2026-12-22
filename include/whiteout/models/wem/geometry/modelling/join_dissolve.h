@@ -23,15 +23,16 @@ struct JoinTrianglesParams {
     f32 faceAngle = 0.698131701f;  ///< 40 degrees: the two normals differ by at most this.
     f32 shapeAngle = 0.698131701f; ///< 40 degrees: every quad corner within this of 90.
     bool delimitFlagged = true;    ///< Never across a `seam` or `sharp` edge.
-    f32 topologyInfluence = 0.0f;  ///< Blender 4.4's grid propagation; a later phase builds it.
-    bool deselectJoined = false;   ///< Output the triangles left over instead.
+    /// Blender 4.4's grid propagation, which a later phase builds: past 0, `NotBuiltYet`.
+    f32 topologyInfluence = 0.0f;
+    bool deselectJoined = false; ///< Output the triangles left over instead.
 };
 
 /// Joins pairs of triangles among @p faces into quads, cheapest first, never
 /// across a section, smoothing group or corner-value difference (§3.2). Each
 /// quad keeps both triangles as its row, so what the file gets is unchanged.
 /// `JoinDiagonals` (`select.h`) marks, without joining, the pairs it would.
-ModelPlan PlanJoinTriangles(Mesh& mesh, const PointTable& points, const ElementSet& faces,
+ModelPlan PlanJoinTriangles(Mesh& mesh, const ElementSet& faces,
                             const JoinTrianglesParams& params = {});
 
 /// To Polygons (§3.3).
@@ -43,7 +44,7 @@ struct LimitedDissolveParams {
 /// Dissolves interior edges between faces of @p faces, flattest first, keeping
 /// every vertex; refuses each dissolve whose union row is not a valid cut or
 /// strays more than `angle` from the merged face's normal.
-ModelPlan PlanLimitedDissolve(Mesh& mesh, const PointTable& points, const ElementSet& faces,
+ModelPlan PlanLimitedDissolve(Mesh& mesh, const ElementSet& faces,
                               const LimitedDissolveParams& params = {});
 
 } // namespace geom

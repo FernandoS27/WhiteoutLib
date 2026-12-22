@@ -45,7 +45,7 @@ public:
     }
 
     /// Whether the mesh has its connectivity, built here when it has none;
-    /// refuses NotBuiltYet when it cannot be built.
+    /// refuses NoConnectivity when it cannot be built.
     bool connect();
     /// The faces of @p ids that exist, ascending and each once, once `connect`
     /// holds; refuses EmptySelection when none does.
@@ -64,6 +64,14 @@ public:
         return before_;
     }
 
+    /// One part left as it was, for @p why; the result line names the first
+    /// part's reason.
+    void keep(ModelRefusal why) {
+        ++plan_.kept;
+        if (plan_.keptBecause == ModelRefusal::None) {
+            plan_.keptBecause = why;
+        }
+    }
     /// Refuses for @p why: the plan cleared, @p why alone kept.
     ModelPlan refuse(ModelRefusal why);
     /// The plan to return; refused, its refusal alone.

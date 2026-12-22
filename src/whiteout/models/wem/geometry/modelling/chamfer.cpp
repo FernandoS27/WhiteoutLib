@@ -44,11 +44,13 @@ using modellingdetail::liveEdges;
 using modellingdetail::liveVertices;
 using modellingdetail::membersOfPoint;
 using modellingdetail::miterOf;
+using modellingdetail::Motions;
 using modellingdetail::newell;
 using modellingdetail::pairKey;
 using modellingdetail::positionsOf;
-using modellingdetail::resamplesAt;
+using modellingdetail::resampleAtHalf;
 using modellingdetail::sortedUnique;
+using modellingdetail::StillMotions;
 using modellingdetail::toDouble;
 using modellingdetail::ToolScope;
 using modellingdetail::touchFaces;
@@ -58,14 +60,10 @@ using modellingdetail::unorderedKey;
 /// The fan of outgoing halfedges at @p vertex, in order, starting after the
 /// hole at a border vertex. `face(out[i])` lies between `edge(out[i])` and
 /// `edge(out[i + 1])`.
-std::vector<HalfedgeId> fanOf(const Topology& topology, VertexId vertex, bool& border) {
+std::vector<HalfedgeId> fanOf(const Topology& topology, VertexId vertex) {
     std::vector<HalfedgeId> out;
-    border = false;
     HalfedgeId start;
     for (const HalfedgeId h : topology.voh(vertex)) {
-        if (topology.isBoundary(h)) {
-            border = true;
-        }
         if (!start.valid()) {
             start = h;
         }
@@ -123,16 +121,9 @@ std::vector<Vector3f> profileOf(const Vector3f& from, const Vector3f& to, u32 se
     return out;
 }
 
-/// One point the chamfer places: where it starts, how fast it leaves, and the
-/// vertex it became.
-struct Placed {
-    u32 from = kInvalidId; ///< The vertex it replaces.
-    Vector3f direction{0.0f, 0.0f, 0.0f};
-    u32 id = kInvalidId;
-};
-
 ModelPlan chamferAt(ToolScope& tool, const PointTable& points, const std::vector<u8>& chosen,
-                    const std::vector<u8>& touched, u32 count, const ChamferParams& params);
+                    const std::vector<u8>& touched, u32 count, const ChamferParams& params,
+                    bool patched);
 
 /// Q5: every member of a cut vertex's point is cut too, so a crack keeps a twin
 /// for every vertex the chamfer makes (CHF-4). A loose member has no edge to
@@ -192,7 +183,7 @@ ModelPlan PlanChamferEdges(Mesh& handed, const PointTable& points, const Element
         touched[topology.to(h).value()] = 1;
     }
     touchPointMembers(mesh, points, touched);
-    ModelPlan plan = chamferAt(tool, points, chosen, touched, count, params);
+    ModelPlan plan = chamferAt(tool, points, chosen, touched, count, params, true);
     if (!plan.refused() && borders != 0) {
         plan.kept += borders;
         plan.keptBecause = ModelRefusal::BorderEdgeChamfer;
@@ -226,269 +217,378 @@ ModelPlan PlanChamferVertices(Mesh& handed, const PointTable& points, const Elem
         return tool.refuse(ModelRefusal::EmptySelection);
     }
     touchPointMembers(mesh, points, touched);
-    return chamferAt(tool, points, std::vector<u8>(topology.edgeCount(), 0), touched, count,
-                     params);
+    // `open` leaves a hole where each vertex was: its ring gets no patch.
+    return chamferAt(tool, points, std::vector<u8>(topology.edgeCount(), 0), touched, count, params,
+                     !params.open);
 }
 
 namespace {
 
-/// Chamfer itself (§3.9): every vertex @p touched marks cut off, with the edges
-/// @p chosen marks replaced by strips -- none at all for the Vertex level's.
-ModelPlan chamferAt(ToolScope& tool, const PointTable& points, const std::vector<u8>& chosen,
-                    const std::vector<u8>& touched, u32 count, const ChamferParams& params) {
-    ModelPlan& plan = tool.plan();
-    Mesh& mesh = tool.arm();
-    const u32 segments = std::clamp(params.segments, 1u, kMaxSegments);
-    const Topology& topology = std::as_const(mesh).topology();
-    const std::span<const Vector3f> places = positionsOf(mesh);
-    const auto at = [&](u32 v) {
-        return v < places.size() ? places[v] : Vector3f{0.0f, 0.0f, 0.0f};
-    };
-    FaceRebuild build(mesh, FaceRebuild::Start::Empty);
-    std::vector<Placed> placed;
-    // Per (vertex, edge) and (vertex, face): the point each put there, and the
-    // ring around each vertex in fan order.
-    std::unordered_map<u64, u32> pointOfEdge; // pairKey(vertex, edge)
-    std::unordered_map<u64, u32> pointInFace; // pairKey(vertex, face): a miter or face point
-    std::unordered_map<u32, std::vector<u32>> ringOfVertex;
-    // Past one segment: the profile's interior points between two points of
-    // one ring, keyed by `unorderedKey` and stored from low to high.
-    std::unordered_map<u64, std::vector<u32>> chainOf;
-    const auto chainBetween = [&](u32 from, u32 to) {
-        std::vector<u32> out;
-        const auto found = chainOf.find(unorderedKey(from, to));
-        if (found != chainOf.end()) {
-            out = found->second;
-            if (from > to) {
-                std::reverse(out.begin(), out.end());
-            }
-        }
-        return out;
-    };
+/// One point the chamfer places: where it starts, how fast it leaves, and the
+/// vertex it became.
+struct Placed {
+    u32 from = kInvalidId; ///< The vertex it replaces.
+    Vector3f direction{0.0f, 0.0f, 0.0f};
+    u32 id = kInvalidId;
+};
+
+/// A strip or patch on a seam: its slot, the one face it reads (CHF-2,
+/// CHF-5), and the vertices of the corners re-sampled from that face.
+struct SeamRead {
+    u32 slot = kInvalidId;
+    u32 source = kInvalidId;
+    std::vector<u32> moved;
+};
+
+/// Chamfer's stages (§3.9) and what they share: the points placed round each
+/// cut vertex, keyed by the edge or face that put them, and the faces rebuilt
+/// from them. Every vertex `touched` marks is cut off, and the edges `chosen`
+/// marks are replaced by strips -- none at all for the Vertex level's.
+class ChamferBuild {
+public:
+    ChamferBuild(Mesh& mesh, const PointTable& points, const std::vector<u8>& chosen,
+                 const std::vector<u8>& touched, const ChamferParams& params);
+
+    /// Every cut vertex's points, chains and ring.
+    void placePoints();
+    /// The amount at which two points on one edge meet; FLT_MAX when none do.
+    f32 meetingAmount() const;
+    /// Every face with its cut corners replaced. False when a face is left
+    /// with fewer than three corners.
+    bool rebuildFaces(ModelPlan& plan);
+    /// One strip per selected edge. False when a side put no point.
+    bool buildStrips(ModelPlan& plan);
+    /// One patch per ring of three or more, wound with the faces around it.
+    void buildPatches(ModelPlan& plan);
+    /// The rebuild, then each placed point's merge group, motion and selection.
+    bool commit(ModelPlan& plan);
+    /// The seam strips' and patches' resamples: after the others, so they are
+    /// the ones that land.
+    void readSeams(ModelPlan& plan) const;
+
+private:
+    Vector3f at(u32 v) const {
+        return v < places_.size() ? places_[v] : Vector3f{0.0f, 0.0f, 0.0f};
+    }
+    u32 place(u32 vertex, const Vector3f& direction);
+    /// The chain of a strip end between two points of one ring, from @p from.
+    std::vector<u32> chainBetween(u32 from, u32 to) const;
+    void placeEdgePoints(u32 v, const std::vector<HalfedgeId>& fan,
+                         const std::vector<Vector3f>& along);
+    std::vector<Vector3f> askedByTwins(u32 v, const std::vector<u32>& mates, u32 end,
+                                       const Vector3f& fallback) const;
+    void placeFacePoints(u32 v, const std::vector<HalfedgeId>& fan,
+                         const std::vector<Vector3f>& along);
+    void placeChains(u32 v, const std::vector<HalfedgeId>& fan);
+    std::vector<u32> ringOf(u32 v, const std::vector<HalfedgeId>& fan) const;
+
+    Mesh& mesh_;
+    const PointTable& points_;
+    const std::vector<u8>& chosen_;
+    const std::vector<u8>& touched_;
+    const u32 segments_;
+    const f32 profile_;
+    const Topology& topology_; ///< The mesh as it was, until `commit`.
+    const std::span<const Vector3f> places_;
+    FaceRebuild build_;
+    /// Per old vertex its new id; `kInvalidId` for a cut one, which every
+    /// edge now leaves from a point instead.
+    std::vector<u32> newId_;
+    u32 firstPlaced_ = 0;
+    std::vector<Placed> placed_;
+    std::unordered_map<u64, u32> pointOfEdge_; ///< pairKey(vertex, edge)
+    std::unordered_map<u64, u32> pointInFace_; ///< pairKey(vertex, face): a miter or face point
+    std::unordered_map<u32, std::vector<u32>> ringOfVertex_; ///< The points round it in fan order.
+    /// Past one segment: the profile's interior points between two points of
+    /// one ring, keyed by `unorderedKey` and stored from low to high.
+    std::unordered_map<u64, std::vector<u32>> chainOf_;
+    std::vector<u32> strips_;
+    std::vector<u32> patches_;
+    std::vector<SeamRead> seams_;
+};
+
+ChamferBuild::ChamferBuild(Mesh& mesh, const PointTable& points, const std::vector<u8>& chosen,
+                           const std::vector<u8>& touched, const ChamferParams& params)
+    : mesh_(mesh), points_(points), chosen_(chosen), touched_(touched),
+      segments_(std::clamp(params.segments, 1u, kMaxSegments)), profile_(params.profile),
+      topology_(std::as_const(mesh).topology()), places_(positionsOf(mesh)),
+      build_(mesh, FaceRebuild::Start::Empty) {
     // A touched vertex disappears: every one of its edges now ends at a point
     // (§3.9), so it is left out of the rebuild rather than left behind with no
     // face of its own.
-    std::vector<u32> newId(topology.vertexCount(), kInvalidId);
-    for (u32 v = 0; v < topology.vertexCount(); ++v) {
-        if (!topology.isDeleted(VertexId(v)) && touched[v] == 0) {
-            newId[v] = build.addVertex(v);
+    newId_.assign(topology_.vertexCount(), kInvalidId);
+    for (u32 v = 0; v < topology_.vertexCount(); ++v) {
+        if (!topology_.isDeleted(VertexId(v)) && touched_[v] == 0) {
+            newId_[v] = build_.addVertex(v);
         }
     }
-    const u32 firstPlaced = build.vertexCount();
-    const auto place = [&](u32 vertex, const Vector3f& direction) {
-        Placed made;
-        made.from = vertex;
-        made.direction = direction;
-        made.id = build.addVertex(vertex);
-        placed.push_back(made);
-        return made.id;
-    };
-    for (u32 v = 0; v < topology.vertexCount(); ++v) {
-        if (touched[v] == 0 || topology.isDeleted(VertexId(v))) {
+    firstPlaced_ = build_.vertexCount();
+}
+
+u32 ChamferBuild::place(u32 vertex, const Vector3f& direction) {
+    Placed made;
+    made.from = vertex;
+    made.direction = direction;
+    made.id = build_.addVertex(vertex);
+    placed_.push_back(made);
+    return made.id;
+}
+
+std::vector<u32> ChamferBuild::chainBetween(u32 from, u32 to) const {
+    std::vector<u32> out;
+    const auto found = chainOf_.find(unorderedKey(from, to));
+    if (found != chainOf_.end()) {
+        out = found->second;
+        if (from > to) {
+            std::reverse(out.begin(), out.end());
+        }
+    }
+    return out;
+}
+
+void ChamferBuild::placePoints() {
+    for (u32 v = 0; v < topology_.vertexCount(); ++v) {
+        if (touched_[v] == 0 || topology_.isDeleted(VertexId(v))) {
             continue;
         }
-        bool border = false;
-        const std::vector<HalfedgeId> fan = fanOf(topology, VertexId(v), border);
+        const std::vector<HalfedgeId> fan = fanOf(topology_, VertexId(v));
         if (fan.empty()) {
             continue;
         }
-        const std::size_t n = fan.size();
-        // The angle at v inside face `fan[i]` between its two edges, and each
-        // edge's unit direction away from v.
-        std::vector<Vector3f> along(n);
-        for (std::size_t i = 0; i < n; ++i) {
-            along[i] = unitOr(at(topology.to(fan[i]).value()) - at(v), Vector3f{1.0f, 0.0f, 0.0f});
+        // Each edge's unit direction away from v.
+        std::vector<Vector3f> along(fan.size());
+        for (std::size_t i = 0; i < fan.size(); ++i) {
+            along[i] = unitOr(at(topology_.to(fan[i]).value()) - at(v), Vector3f{1.0f, 0.0f, 0.0f});
         }
-        const auto edgeAt = [&](std::size_t i) { return Topology::edge(fan[i]).value(); };
-        const auto faceAt = [&](std::size_t i) { return topology.face(fan[i]); };
-        const std::vector<u32> mates = membersOfPoint(mesh, points, v);
-        // An unselected edge's point: `amount / sin` of the sharpest offset any
-        // face beside it asks for, and plain `amount` when none does.
-        for (std::size_t i = 0; i < n; ++i) {
-            const u32 e = edgeAt(i);
-            if (chosen[e] != 0) {
-                continue; // a selected edge puts no point of its own
+        placeEdgePoints(v, fan, along);
+        placeFacePoints(v, fan, along);
+        if (segments_ > 1) {
+            placeChains(v, fan);
+        }
+        ringOfVertex_[v] = ringOf(v, fan);
+    }
+}
+
+/// An unselected edge's point: `amount / sin` of the sharpest offset any face
+/// beside it asks for, and plain `amount` when none does.
+void ChamferBuild::placeEdgePoints(u32 v, const std::vector<HalfedgeId>& fan,
+                                   const std::vector<Vector3f>& along) {
+    const std::size_t n = fan.size();
+    const auto edgeAt = [&](std::size_t i) { return Topology::edge(fan[i]).value(); };
+    const std::vector<u32> mates = membersOfPoint(mesh_, points_, v);
+    for (std::size_t i = 0; i < n; ++i) {
+        const u32 e = edgeAt(i);
+        if (chosen_[e] != 0) {
+            continue; // a selected edge puts no point of its own
+        }
+        f32 reach = 0.0f;
+        const auto ask = [&](const Vector3f& selected) {
+            const f32 cosine = std::clamp(along[i].dot(selected), -1.0f, 1.0f);
+            const f32 sine = std::sqrt(std::max(0.0f, 1.0f - cosine * cosine));
+            if (sine < kSineOfOneDegree) {
+                return; // outside [1, 179] degrees: the face gives a point instead
             }
-            f32 reach = 0.0f;
-            const auto ask = [&](const Vector3f& selected) {
-                const f32 cosine = std::clamp(along[i].dot(selected), -1.0f, 1.0f);
-                const f32 sine = std::sqrt(std::max(0.0f, 1.0f - cosine * cosine));
-                if (sine < kSineOfOneDegree) {
-                    return; // outside [1, 179] degrees: the face gives a point instead
-                }
-                // The nearer offset line wins, so two of them never put their
-                // points past each other.
-                const f32 asked = 1.0f / sine;
-                reach = reach == 0.0f ? asked : std::min(reach, asked);
-            };
-            for (const std::size_t f : {i, (i + n - 1) % n}) {
-                // The two faces beside this edge: the one after it in the fan
-                // and the one before it. A border vertex has only one of them.
-                if (!faceAt(f).valid()) {
+            // The nearer offset line wins, so two of them never put their
+            // points past each other.
+            const f32 asked = 1.0f / sine;
+            reach = reach == 0.0f ? asked : std::min(reach, asked);
+        };
+        for (const std::size_t f : {i, (i + n - 1) % n}) {
+            // The two faces beside this edge: the one after it in the fan and
+            // the one before it. A border vertex has only one of them.
+            if (!topology_.face(fan[f]).valid()) {
+                continue;
+            }
+            const std::size_t other = f == i ? (i + 1) % n : f;
+            if (chosen_[edgeAt(other)] != 0) {
+                ask(along[other]); // this face holds a selected edge at v
+            }
+        }
+        for (const Vector3f& selected :
+             askedByTwins(v, mates, topology_.to(fan[i]).value(), along[i])) {
+            ask(selected);
+        }
+        if (reach == 0.0f) {
+            reach = 1.0f; // no face asked: plain `amount` along the edge
+        }
+        pointOfEdge_[pairKey(v, e)] = place(v, along[i] * reach);
+    }
+}
+
+/// A crack: the faces beside the twins of v's edge to @p end, in the fans of
+/// v's other @p mates, ask too, so both copies of the point land together
+/// (CHF-4). Each asks with its selected edge's direction.
+std::vector<Vector3f> ChamferBuild::askedByTwins(u32 v, const std::vector<u32>& mates, u32 end,
+                                                 const Vector3f& fallback) const {
+    std::vector<Vector3f> asked;
+    if (mates.size() < 2) {
+        return asked;
+    }
+    const std::vector<u32> ends = membersOfPoint(mesh_, points_, end);
+    for (const u32 mate : mates) {
+        for (const u32 other : mate == v ? std::vector<u32>{} : ends) {
+            const HalfedgeId twin = topology_.findHalfedge(VertexId(mate), VertexId(other));
+            if (!twin.valid()) {
+                continue;
+            }
+            for (const HalfedgeId inFace : {twin, Topology::opposite(twin)}) {
+                if (!topology_.face(inFace).valid()) {
                     continue;
                 }
-                const std::size_t other = f == i ? (i + 1) % n : f;
-                if (chosen[edgeAt(other)] != 0) {
-                    ask(along[other]); // this face holds a selected edge at v
-                }
-            }
-            // A crack: the faces beside the edge's twins, in the other members'
-            // fans, ask too, so both copies of the point land together (CHF-4).
-            const std::vector<u32> ends =
-                mates.size() > 1 ? membersOfPoint(mesh, points, topology.to(fan[i]).value())
-                                 : std::vector<u32>{};
-            for (const u32 mate : mates) {
-                for (const u32 end : mate == v ? std::vector<u32>{} : ends) {
-                    const HalfedgeId twin = topology.findHalfedge(VertexId(mate), VertexId(end));
-                    if (!twin.valid()) {
-                        continue;
-                    }
-                    for (const HalfedgeId inFace : {twin, Topology::opposite(twin)}) {
-                        if (!topology.face(inFace).valid()) {
-                            continue;
-                        }
-                        // The face's other edge at `mate`: arriving before the
-                        // twin, or leaving after its opposite.
-                        const bool leaves = inFace == twin;
-                        const HalfedgeId side =
-                            leaves ? topology.prev(inFace) : topology.next(inFace);
-                        if (chosen[Topology::edge(side).value()] != 0) {
-                            const u32 far =
-                                leaves ? topology.from(side).value() : topology.to(side).value();
-                            ask(unitOr(at(far) - at(mate), along[i]));
-                        }
-                    }
-                }
-            }
-            if (reach == 0.0f) {
-                reach = 1.0f; // no face asked: plain `amount` along the edge
-            }
-            pointOfEdge[pairKey(v, e)] = place(v, along[i] * reach);
-        }
-        // Each face's own point: the miter where both its edges are selected,
-        // and a face point where one is and the corner is too straight or
-        // reflex for an offset along the other.
-        for (std::size_t i = 0; i < n; ++i) {
-            const FaceId face = faceAt(i);
-            if (!face.valid() || topology.isDeleted(face)) {
-                continue;
-            }
-            const std::size_t next = (i + 1) % n;
-            const bool first = chosen[edgeAt(i)] != 0;
-            const bool second = chosen[edgeAt(next)] != 0;
-            if (!first && !second) {
-                continue;
-            }
-            const Vector3f normal = unitOr(faceArea(mesh, face), Vector3f{0.0f, 0.0f, 1.0f});
-            // Inward perpendicular to each edge, inside this face: the face is
-            // to the left of the halfedge leaving v, and to the right of the
-            // one arriving.
-            const Vector3f fromFirst = unitOr(cross(normal, along[i]), Vector3f{0.0f, 0.0f, 0.0f});
-            const Vector3f fromSecond =
-                unitOr(cross(normal, along[next]) * -1.0f, Vector3f{0.0f, 0.0f, 0.0f});
-            if (first && second) {
-                pointInFace[pairKey(v, face.value())] =
-                    place(v, miterOf(fromFirst, fromSecond, 1e-4f)
-                                 .value_or(fromFirst)); // parallel: one line
-                continue;
-            }
-            const f32 cosine = std::clamp(along[i].dot(along[next]), -1.0f, 1.0f);
-            const f32 sine = std::sqrt(std::max(0.0f, 1.0f - cosine * cosine));
-            const bool straight = sine < kSineOfOneDegree;
-            const bool reflex = cross(along[i], along[next]).dot(normal) < 0.0f;
-            if (straight || reflex) {
-                pointInFace[pairKey(v, face.value())] = place(v, first ? fromFirst : fromSecond);
-            }
-        }
-        // Each selected edge's strip end, past one segment: a chain from what
-        // the face before it put to what the face after it did.
-        for (std::size_t i = 0; segments > 1 && i < n; ++i) {
-            if (chosen[edgeAt(i)] == 0) {
-                continue;
-            }
-            const auto beside = [&](std::size_t face, std::size_t otherEdge) {
-                if (const FaceId f = faceAt(face); f.valid()) {
-                    if (const auto inner = pointInFace.find(pairKey(v, f.value()));
-                        inner != pointInFace.end()) {
-                        return inner->second;
-                    }
-                }
-                const auto edgePoint = pointOfEdge.find(pairKey(v, edgeAt(otherEdge)));
-                return edgePoint == pointOfEdge.end() ? kInvalidId : edgePoint->second;
-            };
-            const u32 before = beside((i + n - 1) % n, (i + n - 1) % n);
-            const u32 after = beside(i, (i + 1) % n);
-            if (before == kInvalidId || after == kInvalidId || before == after) {
-                continue; // the strip below refuses
-            }
-            const u32 low = std::min(before, after);
-            const u32 high = std::max(before, after);
-            const u64 pair = pairKey(low, high);
-            if (chainOf.count(pair) != 0) {
-                continue; // a strip meeting this one put it
-            }
-            const std::vector<Vector3f> profile =
-                profileOf(placed[low - firstPlaced].direction, placed[high - firstPlaced].direction,
-                          segments, params.profile);
-            std::vector<u32> chain;
-            for (const Vector3f& direction : profile) {
-                chain.push_back(place(v, direction));
-            }
-            chainOf[pair] = std::move(chain);
-        }
-        // The ring: the points round v in fan order, each edge's then the face
-        // after it.
-        std::vector<u32> ring;
-        for (std::size_t i = 0; i < n; ++i) {
-            const auto edgePoint = pointOfEdge.find(pairKey(v, edgeAt(i)));
-            if (edgePoint != pointOfEdge.end()) {
-                ring.push_back(edgePoint->second);
-            }
-            if (const FaceId face = faceAt(i); face.valid() && !topology.isDeleted(face)) {
-                const auto inner = pointInFace.find(pairKey(v, face.value()));
-                if (inner != pointInFace.end()) {
-                    ring.push_back(inner->second);
+                // The face's other edge at `mate`: arriving before the twin,
+                // or leaving after its opposite.
+                const bool leaves = inFace == twin;
+                const HalfedgeId side = leaves ? topology_.prev(inFace) : topology_.next(inFace);
+                if (chosen_[Topology::edge(side).value()] != 0) {
+                    const u32 far =
+                        leaves ? topology_.from(side).value() : topology_.to(side).value();
+                    asked.push_back(unitOr(at(far) - at(mate), fallback));
                 }
             }
         }
-        ringOfVertex[v] = std::move(ring);
     }
-    // Two cut vertices on one edge each put a point on it, and the two run at
-    // each other: they meet before either reaches the far end, which no face's
-    // area says while the face between them is still convex. Measured here, on
-    // the edges as they were.
+    return asked;
+}
+
+/// Each face's own point: the miter where both its edges are selected, and a
+/// face point where one is and the corner is too straight or reflex for an
+/// offset along the other.
+void ChamferBuild::placeFacePoints(u32 v, const std::vector<HalfedgeId>& fan,
+                                   const std::vector<Vector3f>& along) {
+    const std::size_t n = fan.size();
+    for (std::size_t i = 0; i < n; ++i) {
+        const FaceId face = topology_.face(fan[i]);
+        if (!face.valid() || topology_.isDeleted(face)) {
+            continue;
+        }
+        const std::size_t next = (i + 1) % n;
+        const bool first = chosen_[Topology::edge(fan[i]).value()] != 0;
+        const bool second = chosen_[Topology::edge(fan[next]).value()] != 0;
+        if (!first && !second) {
+            continue;
+        }
+        const Vector3f normal = unitOr(faceArea(mesh_, face), Vector3f{0.0f, 0.0f, 1.0f});
+        // Inward perpendicular to each edge, inside this face: the face is to
+        // the left of the halfedge leaving v, and to the right of the one
+        // arriving.
+        const Vector3f fromFirst = unitOr(cross(normal, along[i]), Vector3f{0.0f, 0.0f, 0.0f});
+        const Vector3f fromSecond =
+            unitOr(cross(normal, along[next]) * -1.0f, Vector3f{0.0f, 0.0f, 0.0f});
+        if (first && second) {
+            pointInFace_[pairKey(v, face.value())] = place(
+                v, miterOf(fromFirst, fromSecond, 1e-4f).value_or(fromFirst)); // parallel: one line
+            continue;
+        }
+        const f32 cosine = std::clamp(along[i].dot(along[next]), -1.0f, 1.0f);
+        const f32 sine = std::sqrt(std::max(0.0f, 1.0f - cosine * cosine));
+        const bool straight = sine < kSineOfOneDegree;
+        const bool reflex = cross(along[i], along[next]).dot(normal) < 0.0f;
+        if (straight || reflex) {
+            pointInFace_[pairKey(v, face.value())] = place(v, first ? fromFirst : fromSecond);
+        }
+    }
+}
+
+/// Each selected edge's strip end, past one segment: a chain from what the
+/// face before it put to what the face after it did.
+void ChamferBuild::placeChains(u32 v, const std::vector<HalfedgeId>& fan) {
+    const std::size_t n = fan.size();
+    const auto edgeAt = [&](std::size_t i) { return Topology::edge(fan[i]).value(); };
+    const auto beside = [&](std::size_t face, std::size_t otherEdge) {
+        if (const FaceId f = topology_.face(fan[face]); f.valid()) {
+            if (const auto inner = pointInFace_.find(pairKey(v, f.value()));
+                inner != pointInFace_.end()) {
+                return inner->second;
+            }
+        }
+        const auto edgePoint = pointOfEdge_.find(pairKey(v, edgeAt(otherEdge)));
+        return edgePoint == pointOfEdge_.end() ? kInvalidId : edgePoint->second;
+    };
+    for (std::size_t i = 0; i < n; ++i) {
+        if (chosen_[edgeAt(i)] == 0) {
+            continue;
+        }
+        const u32 before = beside((i + n - 1) % n, (i + n - 1) % n);
+        const u32 after = beside(i, (i + 1) % n);
+        if (before == kInvalidId || after == kInvalidId || before == after) {
+            continue; // the strip below refuses
+        }
+        const u32 low = std::min(before, after);
+        const u32 high = std::max(before, after);
+        const u64 pair = pairKey(low, high);
+        if (chainOf_.count(pair) != 0) {
+            continue; // a strip meeting this one put it
+        }
+        const std::vector<Vector3f> profile =
+            profileOf(placed_[low - firstPlaced_].direction, placed_[high - firstPlaced_].direction,
+                      segments_, profile_);
+        std::vector<u32> chain;
+        for (const Vector3f& direction : profile) {
+            chain.push_back(place(v, direction));
+        }
+        chainOf_[pair] = std::move(chain);
+    }
+}
+
+/// The points round v in fan order: each edge's, then the face after it.
+std::vector<u32> ChamferBuild::ringOf(u32 v, const std::vector<HalfedgeId>& fan) const {
+    std::vector<u32> ring;
+    for (const HalfedgeId h : fan) {
+        const auto edgePoint = pointOfEdge_.find(pairKey(v, Topology::edge(h).value()));
+        if (edgePoint != pointOfEdge_.end()) {
+            ring.push_back(edgePoint->second);
+        }
+        if (const FaceId face = topology_.face(h); face.valid() && !topology_.isDeleted(face)) {
+            const auto inner = pointInFace_.find(pairKey(v, face.value()));
+            if (inner != pointInFace_.end()) {
+                ring.push_back(inner->second);
+            }
+        }
+    }
+    return ring;
+}
+
+/// Two cut vertices on one edge each put a point on it, and the two run at
+/// each other: they meet before either reaches the far end, which no face's
+/// area says while the face between them is still convex. Measured on the
+/// edges as they were.
+f32 ChamferBuild::meetingAmount() const {
     f32 meets = FLT_MAX;
-    for (const auto& [key, id] : pointOfEdge) {
+    for (const auto& [key, id] : pointOfEdge_) {
         const u32 v = static_cast<u32>(key >> 32);
         const u32 e = static_cast<u32>(key & 0xffffffffu);
         const HalfedgeId h = Topology::halfedge(EdgeId(e), 0);
         const u32 w =
-            topology.from(h).value() == v ? topology.to(h).value() : topology.from(h).value();
-        const auto other = pointOfEdge.find(pairKey(w, e));
-        if (w < v || other == pointOfEdge.end()) {
+            topology_.from(h).value() == v ? topology_.to(h).value() : topology_.from(h).value();
+        const auto other = pointOfEdge_.find(pairKey(w, e));
+        if (w < v || other == pointOfEdge_.end()) {
             continue; // each pair once, and only a pair
         }
         const Vector3f along = at(w) - at(v);
         const f32 closing =
-            (placed[other->second - firstPlaced].direction - placed[id - firstPlaced].direction)
+            (placed_[other->second - firstPlaced_].direction - placed_[id - firstPlaced_].direction)
                 .dot(along);
         if (closing < 0.0f) {
             meets = std::min(meets, -along.dot(along) / closing);
         }
     }
-    // Every face's touched corners, replaced in loop order.
+    return meets;
+}
+
+/// A cut corner becomes the points beside it, in loop order.
+bool ChamferBuild::rebuildFaces(ModelPlan& plan) {
     std::vector<FaceRebuild::Corner> corners;
-    for (u32 f = 0; f < topology.faceCount(); ++f) {
-        if (topology.isDeleted(FaceId(f))) {
+    for (u32 f = 0; f < topology_.faceCount(); ++f) {
+        if (topology_.isDeleted(FaceId(f))) {
             continue;
         }
         corners.clear();
         bool reshaped = false;
-        for (const HalfedgeId h : topology.fh(FaceId(f))) {
-            const u32 v = topology.from(h).value();
-            const u32 source = build.ordinal(h);
-            if (touched[v] == 0) {
-                corners.push_back({newId[v], source});
+        for (const HalfedgeId h : topology_.fh(FaceId(f))) {
+            const u32 v = topology_.from(h).value();
+            const u32 source = build_.ordinal(h);
+            if (touched_[v] == 0) {
+                corners.push_back({newId_[v], source});
                 continue;
             }
             reshaped = true;
@@ -496,25 +596,25 @@ ModelPlan chamferAt(ToolScope& tool, const PointTable& points, const std::vector
             // arrives on and the one it leaves on: the arriving edge's point,
             // then the face's own, then the leaving edge's.
             const u32 leaving = Topology::edge(h).value();
-            const u32 arriving = Topology::edge(topology.prev(h)).value();
-            const auto inner = pointInFace.find(pairKey(v, f));
-            const auto fromArriving = pointOfEdge.find(pairKey(v, arriving));
-            const auto fromLeaving = pointOfEdge.find(pairKey(v, leaving));
-            const bool both = chosen[leaving] != 0 && chosen[arriving] != 0;
+            const u32 arriving = Topology::edge(topology_.prev(h)).value();
+            const auto inner = pointInFace_.find(pairKey(v, f));
+            const auto fromArriving = pointOfEdge_.find(pairKey(v, arriving));
+            const auto fromLeaving = pointOfEdge_.find(pairKey(v, leaving));
+            const bool both = chosen_[leaving] != 0 && chosen_[arriving] != 0;
             u32 held[3];
             u32 heldCount = 0;
             if (both) {
-                if (inner != pointInFace.end()) {
+                if (inner != pointInFace_.end()) {
                     held[heldCount++] = inner->second;
                 }
             } else {
-                if (fromArriving != pointOfEdge.end()) {
+                if (fromArriving != pointOfEdge_.end()) {
                     held[heldCount++] = fromArriving->second;
                 }
-                if (inner != pointInFace.end()) {
+                if (inner != pointInFace_.end()) {
                     held[heldCount++] = inner->second;
                 }
-                if (fromLeaving != pointOfEdge.end()) {
+                if (fromLeaving != pointOfEdge_.end()) {
                     held[heldCount++] = fromLeaving->second;
                 }
             }
@@ -531,55 +631,52 @@ ModelPlan chamferAt(ToolScope& tool, const PointTable& points, const std::vector
             }
         }
         if (corners.size() < 3) {
-            return tool.refuse(ModelRefusal::WouldFold); // nothing left of the face
+            return false; // nothing left of the face
         }
-        const u32 slot = build.addFace(corners, f);
+        const u32 slot = build_.addFace(corners, f);
         if (reshaped) {
             // Only what the tool reshaped is re-cut and re-shaded: §3.12's
             // crease rule must not run over a mesh it never touched.
             plan.changedFaces.push_back(slot);
         }
     }
-    // One strip per selected edge: the points its two side faces put at each
-    // end, wound against both of them.
-    const std::span<const u8> seams = mesh.attributes.get<const u8>(names::kSeam, Domain::Edge);
-    std::vector<u32> strips;
-    struct SeamStrip {
-        u32 strip;              ///< The strip's slot.
-        u32 source;             ///< The face all four of its corners read.
-        std::vector<u32> moved; ///< Its corners off the seam's near side.
-    };
-    std::vector<SeamStrip> seamStrips;
-    for (u32 e = 0; e < topology.edgeCount(); ++e) {
-        if (chosen[e] == 0) {
+    return true;
+}
+
+/// A strip's corners are the points its two side faces put at each end, wound
+/// against both of them.
+bool ChamferBuild::buildStrips(ModelPlan& plan) {
+    const std::span<const u8> seams = mesh_.attributes.get<const u8>(names::kSeam, Domain::Edge);
+    for (u32 e = 0; e < topology_.edgeCount(); ++e) {
+        if (chosen_[e] == 0) {
             continue;
         }
         const HalfedgeId left = Topology::halfedge(EdgeId(e), 0);
         const HalfedgeId right = Topology::opposite(left);
-        const u32 v = topology.from(left).value();
-        const u32 w = topology.to(left).value();
-        const u32 leftFace = topology.face(left).value();
-        const u32 rightFace = topology.face(right).value();
+        const u32 v = topology_.from(left).value();
+        const u32 w = topology_.to(left).value();
+        const u32 leftFace = topology_.face(left).value();
+        const u32 rightFace = topology_.face(right).value();
         const auto put = [&](u32 vertex, u32 face, HalfedgeId here) {
             // What `face` put beside the chamfered edge at `vertex`: its own
             // point when it has one — a face point sits between the selected
             // edge and the other one, and a miter stands for both — else the
             // point on its other edge there.
-            if (const auto inner = pointInFace.find(pairKey(vertex, face));
-                inner != pointInFace.end()) {
+            if (const auto inner = pointInFace_.find(pairKey(vertex, face));
+                inner != pointInFace_.end()) {
                 return inner->second;
             }
-            const u32 other = topology.from(here).value() == vertex
-                                  ? Topology::edge(topology.prev(here)).value()
-                                  : Topology::edge(topology.next(here)).value();
-            const auto edgePoint = pointOfEdge.find(pairKey(vertex, other));
-            return edgePoint == pointOfEdge.end() ? kInvalidId : edgePoint->second;
+            const u32 other = topology_.from(here).value() == vertex
+                                  ? Topology::edge(topology_.prev(here)).value()
+                                  : Topology::edge(topology_.next(here)).value();
+            const auto edgePoint = pointOfEdge_.find(pairKey(vertex, other));
+            return edgePoint == pointOfEdge_.end() ? kInvalidId : edgePoint->second;
         };
         const u32 loop[4] = {put(w, leftFace, left), put(v, leftFace, left),
                              put(v, rightFace, right), put(w, rightFace, right)};
         for (u32 i = 0; i < 4; ++i) {
             if (loop[i] == kInvalidId) {
-                return tool.refuse(ModelRefusal::WouldFold); // a side put no point there
+                return false; // a side put no point there
             }
         }
         // Each end from the left side to the right, through its chain past one
@@ -594,65 +691,65 @@ ModelPlan chamferAt(ToolScope& tool, const PointTable& points, const std::vector
         }
         atW.push_back(loop[3]);
         atV.push_back(loop[2]);
-        if (atW.size() != segments + 1 || atV.size() != segments + 1) {
-            return tool.refuse(ModelRefusal::WouldFold); // an end put no chain
+        if (atW.size() != segments_ + 1 || atV.size() != segments_ + 1) {
+            return false; // an end put no chain
         }
         // A seam's strip samples one face on both sides, so the seam ends up on
         // its far long edge and stays crisp (§3.9). Its other corners are not in
-        // that face's fan, so they are re-sampled from it by hand below.
+        // that face's fan, so they are re-sampled from it by hand (`readSeams`).
         // That face is the lower-numbered side, for the corners copied here and
-        // the ones re-sampled below alike (CHF-2).
+        // the ones re-sampled alike (CHF-2).
         const bool seam = e < seams.size() && seams[e] != 0;
         const auto sourceAt = [&](u32 j, bool atEndW) {
-            const bool leftSide = seam ? leftFace <= rightFace : j * 2 <= segments;
+            const bool leftSide = seam ? leftFace <= rightFace : j * 2 <= segments_;
             // `left` runs v to w and `right` w to v; a corner sits at its
             // halfedge's `from`.
-            const HalfedgeId h = leftSide ? (atEndW ? topology.next(left) : left)
-                                          : (atEndW ? right : topology.next(right));
-            return build.ordinal(h);
+            const HalfedgeId h = leftSide ? (atEndW ? topology_.next(left) : left)
+                                          : (atEndW ? right : topology_.next(right));
+            return build_.ordinal(h);
         };
-        for (u32 k = 0; k < segments; ++k) {
+        for (u32 k = 0; k < segments_; ++k) {
             if (seam) {
                 // Every corner but the two the reading side put itself.
-                const u32 own = leftFace <= rightFace ? 0u : segments;
-                SeamStrip strip{build.faceCount(), std::min(leftFace, rightFace), {}};
+                const u32 own = leftFace <= rightFace ? 0u : segments_;
+                SeamRead strip{build_.faceCount(), std::min(leftFace, rightFace), {}};
                 for (const u32 j : {k, k + 1}) {
                     if (j != own) {
                         strip.moved.push_back(atV[j]);
                         strip.moved.push_back(atW[j]);
                     }
                 }
-                seamStrips.push_back(std::move(strip));
+                seams_.push_back(std::move(strip));
             }
             const FaceRebuild::Corner quad[4] = {{atW[k], sourceAt(k, true)},
                                                  {atV[k], sourceAt(k, false)},
                                                  {atV[k + 1], sourceAt(k + 1, false)},
                                                  {atW[k + 1], sourceAt(k + 1, true)}};
-            strips.push_back(build.addFace(quad, std::min(leftFace, rightFace)));
-            plan.changedFaces.push_back(strips.back());
+            strips_.push_back(build_.addFace(quad, std::min(leftFace, rightFace)));
+            plan.changedFaces.push_back(strips_.back());
         }
     }
-    // One patch per ring of three or more, wound with the faces around it --
-    // unless the vertices are to leave holes.
+    return true;
+}
+
+void ChamferBuild::buildPatches(ModelPlan& plan) {
     std::vector<u32> ringed;
-    for (const auto& entry : ringOfVertex) {
+    for (const auto& entry : ringOfVertex_) {
         ringed.push_back(entry.first);
     }
     std::sort(ringed.begin(), ringed.end());
-    std::vector<u32> patches;
-    std::vector<std::pair<u32, u32>> seamPatches; // (patch slot, the face it reads)
-    for (const u32 vertex : params.open ? std::vector<u32>{} : ringed) {
-        const std::vector<u32>& ring = ringOfVertex[vertex];
+    std::vector<FaceRebuild::Corner> corners;
+    for (const u32 vertex : ringed) {
+        const std::vector<u32>& ring = ringOfVertex_[vertex];
         if (ring.size() < 3) {
             continue;
         }
-        bool border = false;
-        const std::vector<HalfedgeId> fan = fanOf(topology, VertexId(vertex), border);
+        const std::vector<HalfedgeId> fan = fanOf(topology_, VertexId(vertex));
         Vector3f outward{0.0f, 0.0f, 0.0f};
         u32 lowest = kInvalidId;
         for (const HalfedgeId h : fan) {
-            if (const FaceId face = topology.face(h); face.valid() && !topology.isDeleted(face)) {
-                outward = outward + faceArea(mesh, face);
+            if (const FaceId face = topology_.face(h); face.valid() && !topology_.isDeleted(face)) {
+                outward = outward + faceArea(mesh_, face);
                 lowest = std::min(lowest, face.value());
             }
         }
@@ -669,7 +766,7 @@ ModelPlan chamferAt(ToolScope& tool, const PointTable& points, const std::vector
         // goes.
         std::vector<Vector3f> shape;
         for (const u32 id : loop) {
-            const Placed& point = placed[id - firstPlaced];
+            const Placed& point = placed_[id - firstPlaced_];
             shape.push_back(at(point.from) + point.direction);
         }
         if (dotOf(newell(shape), toDouble(outward)) < 0.0) {
@@ -679,25 +776,26 @@ ModelPlan chamferAt(ToolScope& tool, const PointTable& points, const std::vector
         // extrapolated where it must (§3.9).
         u32 source = kInvalidId;
         if (const HalfedgeId h =
-                lowest != kInvalidId ? cornerAt(topology, FaceId(lowest), vertex) : HalfedgeId();
+                lowest != kInvalidId ? cornerAt(topology_, FaceId(lowest), vertex) : HalfedgeId();
             h.valid()) {
-            source = build.ordinal(h);
+            source = build_.ordinal(h);
         }
         // A seam through the vertex: the patch's corners are read from that one
-        // face below, so it lies on its island whole (CHF-5).
+        // face, so it lies on its island whole (CHF-5).
         bool seamed = false;
         for (const HalfedgeId h : fan) {
-            seamed = seamed || SeamBetween(mesh, h);
+            seamed = seamed || SeamBetween(mesh_, h);
         }
         const auto patch = [&](const std::vector<u32>& ids) {
             corners.clear();
             for (const u32 id : ids) {
                 corners.push_back({id, source});
             }
-            plan.changedFaces.push_back(build.addFace(corners, lowest == kInvalidId ? 0u : lowest));
-            patches.push_back(plan.changedFaces.back());
+            plan.changedFaces.push_back(
+                build_.addFace(corners, lowest == kInvalidId ? 0u : lowest));
+            patches_.push_back(plan.changedFaces.back());
             if (seamed && lowest != kInvalidId) {
-                seamPatches.emplace_back(patches.back(), lowest);
+                seams_.push_back({patches_.back(), lowest, ids});
             }
         };
         if (loop.size() == ring.size()) {
@@ -708,67 +806,51 @@ ModelPlan chamferAt(ToolScope& tool, const PointTable& points, const std::vector
         // its points up along each side and no single face cuts that cleanly.
         Vector3f middle{0.0f, 0.0f, 0.0f};
         for (const u32 id : loop) {
-            middle = middle + placed[id - firstPlaced].direction;
+            middle = middle + placed_[id - firstPlaced_].direction;
         }
         const u32 centre = place(vertex, middle * (1.0f / static_cast<f32>(loop.size())));
         for (std::size_t i = 0; i < loop.size(); ++i) {
             patch({loop[i], loop[(i + 1) % loop.size()], centre});
         }
     }
-    build.allowZeroArea(); // the strips and patches open with the amount
-    if (!build.commit(mesh)) {
-        return tool.refuse(ModelRefusal::WouldFold);
+}
+
+bool ChamferBuild::commit(ModelPlan& plan) {
+    build_.allowZeroArea(); // the strips and patches open with the amount
+    if (!build_.commit(mesh_)) {
+        return false;
     }
     std::vector<u32> made;
-    for (const Placed& point : placed) {
+    for (const Placed& point : placed_) {
         made.push_back(point.id);
     }
-    freshGroups(mesh, sortedUnique(std::move(made))); // each placed point is its own
-    const std::span<const Vector3f> now = positionsOf(mesh);
-    for (const Placed& point : placed) {
-        VertexMotion motion;
-        motion.vertex = point.id;
-        motion.base = point.id < now.size() ? now[point.id] : Vector3f{0.0f, 0.0f, 0.0f};
-        motion.direction = point.direction;
-        plan.motions.push_back(motion);
+    freshGroups(mesh_, sortedUnique(std::move(made))); // each placed point is its own
+    Motions motions(mesh_);
+    for (const Placed& point : placed_) {
+        motions.add(point.id, point.direction);
     }
-    std::sort(plan.motions.begin(), plan.motions.end(),
-              [](const VertexMotion& a, const VertexMotion& b) { return a.vertex < b.vertex; });
+    motions.into(plan);
     // The strips; or at vertices, which have none, the points and patches made.
-    plan.selection.faces = strips.empty() ? patches : strips;
-    if (strips.empty()) {
-        for (const Placed& point : placed) {
+    plan.selection.faces = strips_.empty() ? patches_ : strips_;
+    if (strips_.empty()) {
+        for (const Placed& point : placed_) {
             plan.selection.vertices.push_back(point.id);
         }
         plan.selection.normalise();
     }
-    const Topology& built = std::as_const(mesh).topology();
-    touchFaces(mesh, plan);
-    plan.changed = count;
-    plan.amountMin = 0.0f; // Q4: a negative chamfer turns the strip inside out; Max stops at 0
-    AmountRange(mesh, plan);
-    plan.amountMax = std::min(plan.amountMax, meets * kShortOfCollapse);
-    plan.unchangedAtZero = tool.before(); // Q3: at 0 a chamfer changes nothing
-    // §2.4 for every point that moves: its corners and its skin come from the
-    // face its new place lands in.
-    const f32 sample =
-        plan.amountMax > 0.0f && plan.amountMax < FLT_MAX ? plan.amountMax * 0.5f : 1.0f;
-    std::unordered_map<u32, SourcePolygon> captured;
-    for (const VertexMotion& motion : plan.motions) {
-        std::vector<Resample> resamples = resamplesAt(
-            mesh, VertexId(motion.vertex), motion.base + motion.direction * sample, captured);
-        std::move(resamples.begin(), resamples.end(), std::back_inserter(plan.resamples));
-    }
-    // And the seam strips' far corners, from the one face the whole strip
-    // reads: after the others, so they are the ones that land.
-    for (const SeamStrip& seam : seamStrips) {
-        if (seam.strip >= built.faceCount() || built.isDeleted(FaceId(seam.strip)) ||
+    return true;
+}
+
+void ChamferBuild::readSeams(ModelPlan& plan) const {
+    const Topology& built = std::as_const(mesh_).topology();
+    for (const SeamRead& seam : seams_) {
+        if (seam.slot >= built.faceCount() || built.isDeleted(FaceId(seam.slot)) ||
             seam.source >= built.faceCount()) {
             continue;
         }
         Resample resample;
-        resample.source = CapturePolygon(mesh, FaceId(seam.source));
-        for (const HalfedgeId h : built.fh(FaceId(seam.strip))) {
+        resample.source = CapturePolygon(mesh_, FaceId(seam.source));
+        for (const HalfedgeId h : built.fh(FaceId(seam.slot))) {
             const u32 vertex = built.from(h).value();
             if (std::find(seam.moved.begin(), seam.moved.end(), vertex) != seam.moved.end()) {
                 resample.targetCorners.push_back(h);
@@ -778,18 +860,35 @@ ModelPlan chamferAt(ToolScope& tool, const PointTable& points, const std::vector
             plan.resamples.push_back(std::move(resample)); // its skin stays its point's
         }
     }
-    for (const auto& [slot, read] : seamPatches) {
-        if (slot >= built.faceCount() || built.isDeleted(FaceId(slot)) ||
-            read >= built.faceCount()) {
-            continue;
-        }
-        Resample resample;
-        resample.source = CapturePolygon(mesh, FaceId(read));
-        for (const HalfedgeId h : built.fh(FaceId(slot))) {
-            resample.targetCorners.push_back(h);
-        }
-        plan.resamples.push_back(std::move(resample));
+}
+
+/// Chamfer itself (§3.9), stage by stage; with @p patched off each cut vertex
+/// leaves a hole.
+ModelPlan chamferAt(ToolScope& tool, const PointTable& points, const std::vector<u8>& chosen,
+                    const std::vector<u8>& touched, u32 count, const ChamferParams& params,
+                    bool patched) {
+    ModelPlan& plan = tool.plan();
+    Mesh& mesh = tool.arm();
+    ChamferBuild chamfer(mesh, points, chosen, touched, params);
+    chamfer.placePoints();
+    const f32 meets = chamfer.meetingAmount();
+    if (!chamfer.rebuildFaces(plan) || !chamfer.buildStrips(plan)) {
+        return tool.refuse(ModelRefusal::WouldFold);
     }
+    if (patched) {
+        chamfer.buildPatches(plan);
+    }
+    if (!chamfer.commit(plan)) {
+        return tool.refuse(ModelRefusal::WouldFold);
+    }
+    touchFaces(mesh, plan);
+    plan.changed = count;
+    plan.amountMin = 0.0f; // Q4: a negative chamfer turns the strip inside out; Max stops at 0
+    AmountRange(mesh, plan);
+    plan.amountMax = std::min(plan.amountMax, meets * kShortOfCollapse);
+    plan.unchangedAtZero = tool.before(); // Q3: at 0 a chamfer changes nothing
+    resampleAtHalf(mesh, plan, {}, StillMotions::Resample);
+    chamfer.readSeams(plan);
     return tool.done();
 }
 

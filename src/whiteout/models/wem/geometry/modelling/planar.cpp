@@ -29,6 +29,8 @@ namespace {
 
 using modellingdetail::facesAround;
 using modellingdetail::kNegligible;
+using modellingdetail::Motions;
+using modellingdetail::Plane;
 using modellingdetail::positionsOf;
 using modellingdetail::sortedUnique;
 using modellingdetail::ToolScope;
@@ -49,42 +51,37 @@ ModelPlan planarOnto(ToolScope& tool, std::span<const PlanarPart> parts) {
     const f32 rounding = CoincidenceTolerance(mesh);
     f32 farthest = 0.0f;
     bool anyPlane = false;
+    Motions motions(mesh);
     for (const PlanarPart& part : parts) {
         if (part.normal.length() <= kNegligible) {
             // No plane to go onto: the rest go, and the result line counts it (Q2).
             if (!part.vertices.empty()) {
-                ++plan.kept;
-                plan.keptBecause = ModelRefusal::NoPlane;
+                tool.keep(ModelRefusal::NoPlane);
             }
             continue;
         }
         anyPlane = true;
-        const Vector3f normal = part.normal.normalized();
+        const Plane plane{part.origin, part.normal.normalized()};
         for (const u32 v : part.vertices) {
             if (v >= at.size() || topology.isDeleted(VertexId(v))) {
                 continue;
             }
             chosen.push_back(v);
-            const f32 distance = (at[v] - part.origin).dot(normal);
+            const f32 distance = plane.distance(at[v]);
             farthest = std::max(farthest, std::abs(distance));
             if (std::abs(distance) <= 0.0f) {
                 continue;
             }
-            VertexMotion motion;
-            motion.vertex = v;
-            motion.base = at[v];
-            motion.direction = normal * -distance; // amount 1 lands it on the plane
-            plan.motions.push_back(motion);
+            motions.add(v, plane.normal * -distance); // amount 1 lands it on the plane
         }
     }
     if (!anyPlane) {
         return tool.refuse(ModelRefusal::NoPlane);
     }
-    if (plan.motions.empty() || farthest <= rounding) {
+    if (motions.empty() || farthest <= rounding) {
         return tool.refuse(ModelRefusal::ZeroAmount); // already flat
     }
-    std::sort(plan.motions.begin(), plan.motions.end(),
-              [](const VertexMotion& a, const VertexMotion& b) { return a.vertex < b.vertex; });
+    motions.into(plan);
     plan.changed = static_cast<u32>(plan.motions.size());
     plan.amountMin = -1.0f;
     plan.amountMax = 1.0f;
@@ -121,8 +118,7 @@ ModelPlan PlanMakePlanar(Mesh& handed, const PointTable& points, const ElementSe
     centre = centre * (1.0f / static_cast<f32>(chosen.size()));
     Vector3f normal{0.0f, 0.0f, 1.0f};
     if (axis < 3) {
-        normal = {0.0f, 0.0f, 0.0f};
-        (&normal.x)[axis] = 1.0f;
+        normal = Plane::fromAxis(axis).normal;
     } else {
         // The fit, which is `FitPlane`'s: the same plane the viewer draws when
         // it offers Best fit, because it is the same code and not a second one.

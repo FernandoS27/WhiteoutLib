@@ -40,6 +40,7 @@ namespace geom {
 namespace {
 
 using namespace welddetail;
+using modellingdetail::Compacted;
 using modellingdetail::compactInto;
 using modellingdetail::dividedBy;
 using modellingdetail::dotOf;
@@ -432,10 +433,7 @@ ModelPlan PlanCollapse(Mesh& handed, const PointTable& points, const ElementSet&
     }
     for (u32 p = 0; p < parts.size(); ++p) {
         if (left[p] != ModelRefusal::None) {
-            plan.kept += 1;
-            if (plan.keptBecause == ModelRefusal::None) {
-                plan.keptBecause = left[p];
-            }
+            tool.keep(left[p]);
         }
     }
     if (!any) {
@@ -706,30 +704,21 @@ ModelPlan PlanRemove(Mesh& handed, const PointTable& points, const ElementSet& s
     }
     removing = sortedUnique(std::move(removing));
     std::vector<Vector3f> places(positionsOf(readable).begin(), positionsOf(readable).end());
-    std::vector<u32> named = removing;
-    for (const auto& [a, b] : asked) {
-        named.push_back(a);
-        named.push_back(b);
-    }
     Mesh work = readable;
-    compactInto(work, into, places, named);
-    for (u32 i = 0; i < removing.size(); ++i) {
-        removing[i] = into[named[i]];
+    const Compacted to = compactInto(work, into, places);
+    // Each as its survivor, in the compacted ids.
+    for (u32& v : removing) {
+        v = into[to(v)];
     }
-    for (u32 i = 0; i < asked.size(); ++i) {
-        asked[i] = {into[named[removing.size() + 2 * i]], into[named[removing.size() + 2 * i + 1]]};
+    for (auto& [a, b] : asked) {
+        a = into[to(a)];
+        b = into[to(b)];
     }
     const FaceSet set = work.faceSet();
     const FaceTable table = tableOf(set);
     const std::vector<u32> sections(work.faceSections().begin(), work.faceSections().end());
     const Candidate candidate = candidateOf(table, sections, into, true);
     Dissolving dissolve(candidate, places);
-    const auto refuseOne = [&](ModelRefusal why) {
-        ++plan.kept;
-        if (plan.keptBecause == ModelRefusal::None) {
-            plan.keptBecause = why;
-        }
-    };
     const auto sectionOf = [&](u32 f) {
         return f < candidate.sections.size() ? candidate.sections[f] : 0u;
     };
@@ -741,7 +730,7 @@ ModelPlan PlanRemove(Mesh& handed, const PointTable& points, const ElementSet& s
         const u32 one = dissolve.across(b, a);
         const u32 two = dissolve.across(a, b);
         if (one == kInvalidId || two == kInvalidId) {
-            refuseOne(ModelRefusal::BorderEdgeRemove);
+            tool.keep(ModelRefusal::BorderEdgeRemove);
             continue;
         }
         const u32 ra = dissolve.find(one);
@@ -751,14 +740,14 @@ ModelPlan PlanRemove(Mesh& handed, const PointTable& points, const ElementSet& s
             continue;
         }
         if (sectionOf(one) != sectionOf(two)) {
-            refuseOne(ModelRefusal::CrossesSection);
+            tool.keep(ModelRefusal::CrossesSection);
             continue;
         }
         std::vector<u32> both = dissolve.members[ra];
         both.insert(both.end(), dissolve.members[rb].begin(), dissolve.members[rb].end());
         const ModelRefusal why = dissolve.loopOf(both, loop);
         if (why != ModelRefusal::None) {
-            refuseOne(why);
+            tool.keep(why);
             continue;
         }
         dissolve.join(ra, rb);
@@ -789,7 +778,7 @@ ModelPlan PlanRemove(Mesh& handed, const PointTable& points, const ElementSet& s
                 tooShort = tooShort || candidate.faces.faceValence[f] < 4;
             }
             if (tooShort) {
-                refuseOne(ModelRefusal::DissolveVertexIllegal);
+                tool.keep(ModelRefusal::DissolveVertexIllegal);
             } else {
                 dissolve.dropped[v] = 1;
                 ++plan.changed;
@@ -808,7 +797,7 @@ ModelPlan PlanRemove(Mesh& handed, const PointTable& points, const ElementSet& s
             mixed = mixed || sectionOf(f) != sectionOf(region.front());
         }
         if (mixed) {
-            refuseOne(ModelRefusal::CrossesSection);
+            tool.keep(ModelRefusal::CrossesSection);
             continue;
         }
         dissolve.dropped[v] = 1;
@@ -823,7 +812,7 @@ ModelPlan PlanRemove(Mesh& handed, const PointTable& points, const ElementSet& s
         }
         if (why != ModelRefusal::None) {
             dissolve.dropped[v] = 0;
-            refuseOne(why);
+            tool.keep(why);
             continue;
         }
         for (const u32 f : fan) {

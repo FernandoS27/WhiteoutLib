@@ -5,8 +5,10 @@
 
 #include <algorithm>
 #include <array>
+#include <cfloat>
 #include <cmath>
 #include <cstring>
+#include <iterator>
 #include <span>
 #include <unordered_map>
 #include <utility>
@@ -29,9 +31,8 @@ namespace geom {
 namespace {
 
 using modellingdetail::angleBetween;
-using modellingdetail::dividedBy;
+using modellingdetail::applyResamples;
 using modellingdetail::dotOf;
-using modellingdetail::drawnOf;
 using modellingdetail::facesAround;
 using modellingdetail::kNegligible;
 using modellingdetail::kNegligible64;
@@ -45,7 +46,6 @@ using modellingdetail::newellUnit;
 using modellingdetail::placesOf;
 using modellingdetail::positionsOf;
 using modellingdetail::resamplesAt;
-using modellingdetail::sameCorner;
 using modellingdetail::sortedUnique;
 using modellingdetail::toDouble;
 using modellingdetail::turned;
@@ -118,6 +118,8 @@ const char* ToString(ModelRefusal refusal) {
         return "NoPlane";
     case ModelRefusal::PinnedBorders:
         return "PinnedBorders";
+    case ModelRefusal::NoConnectivity:
+        return "NoConnectivity";
     }
     return "Unknown";
 }
@@ -313,6 +315,67 @@ std::vector<Resample> resamplesAt(const Mesh& mesh, VertexId vertex, const Vecto
         out.push_back(std::move(resample));
     }
     return out;
+}
+
+/// §2.4 for every vertex @p plan moves: its corners and its skin from the face
+/// its place at half the amount the plan allows lands in, or at the whole
+/// amount when nothing bounds it. A motion with no direction keeps its own
+/// unless @p still asks; one @p raisedBy lifts is read from the surface below
+/// it.
+void resampleAtHalf(const Mesh& mesh, ModelPlan& plan,
+                    const std::unordered_map<u32, Vector3f>& raisedBy, StillMotions still) {
+    const f32 sample =
+        plan.amountMax > 0.0f && plan.amountMax < FLT_MAX ? plan.amountMax * 0.5f : 1.0f;
+    std::unordered_map<u32, SourcePolygon> captured;
+    for (const VertexMotion& motion : plan.motions) {
+        if (still == StillMotions::Skip && motion.direction.x == 0.0f &&
+            motion.direction.y == 0.0f && motion.direction.z == 0.0f) {
+            continue;
+        }
+        Vector3f from = motion.base;
+        if (const auto raised = raisedBy.find(motion.vertex); raised != raisedBy.end()) {
+            from = from - raised->second;
+        }
+        std::vector<Resample> resampled =
+            resamplesAt(mesh, VertexId(motion.vertex), from + motion.direction * sample, captured);
+        std::move(resampled.begin(), resampled.end(), std::back_inserter(plan.resamples));
+    }
+}
+
+/// Each of @p resamples written: its corners blended from its source where
+/// their vertex is now, and the skin with them when it names that vertex.
+void applyResamples(Mesh& mesh, std::span<const Resample> resamples) {
+    const std::span<const Vector3f> positions = positionsOf(mesh);
+    std::vector<HalfedgeId> corners;
+    for (const Resample& resample : resamples) {
+        // Each vertex the class's corners sit at reads its own place: a seam
+        // strip's far corners are two vertices (EXT-8).
+        std::vector<u32> at;
+        for (const HalfedgeId h : resample.targetCorners) {
+            at.push_back(mesh.topology().from(h).value());
+        }
+        at = sortedUnique(std::move(at));
+        for (const u32 vertex : at) {
+            if (vertex >= positions.size()) {
+                continue;
+            }
+            corners.clear();
+            for (const HalfedgeId h : resample.targetCorners) {
+                if (mesh.topology().from(h).value() == vertex) {
+                    corners.push_back(h);
+                }
+            }
+            std::vector<f32> weights(resample.source.cornerCount());
+            SampleWeights(resample.source.positions, resample.source.cut, positions[vertex],
+                          weights);
+            BlendCorners(mesh, resample.source, weights, corners);
+            if (resample.targetVertex == vertex && !mesh.skin.empty() &&
+                vertex < mesh.skin.vertexCount()) {
+                const std::vector<Influence> blended = BlendInfluences(resample.source, weights);
+                mesh.skin.assignVertex(vertex, blended);
+            }
+        }
+    }
 }
 
 /// The live faces around @p vertices, ascending, each once.
@@ -581,37 +644,7 @@ void ApplyAmount(Mesh& mesh, const ModelPlan& plan, f32 amount) {
     if (!mesh.hasConnectivity()) {
         return;
     }
-    const std::span<const Vector3f> positions = positionsOf(mesh);
-    std::vector<HalfedgeId> corners;
-    for (const Resample& resample : plan.resamples) {
-        // Each vertex the class's corners sit at reads its own place: a seam
-        // strip's far corners are two vertices (EXT-8).
-        std::vector<u32> at;
-        for (const HalfedgeId h : resample.targetCorners) {
-            at.push_back(mesh.topology().from(h).value());
-        }
-        at = sortedUnique(std::move(at));
-        for (const u32 vertex : at) {
-            if (vertex >= positions.size()) {
-                continue;
-            }
-            corners.clear();
-            for (const HalfedgeId h : resample.targetCorners) {
-                if (mesh.topology().from(h).value() == vertex) {
-                    corners.push_back(h);
-                }
-            }
-            std::vector<f32> weights(resample.source.cornerCount());
-            SampleWeights(resample.source.positions, resample.source.cut, positions[vertex],
-                          weights);
-            BlendCorners(mesh, resample.source, weights, corners);
-            if (resample.targetVertex == vertex && !mesh.skin.empty() &&
-                vertex < mesh.skin.vertexCount()) {
-                const std::vector<Influence> blended = BlendInfluences(resample.source, weights);
-                mesh.skin.assignVertex(vertex, blended);
-            }
-        }
-    }
+    applyResamples(mesh, plan.resamples);
     if (plan.walls) {
         layWalls(mesh, *plan.walls);
     }

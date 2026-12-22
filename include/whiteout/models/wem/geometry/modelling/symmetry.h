@@ -63,7 +63,7 @@ struct SymmetrizeParams {
  *
  * Refused with `NoSourceSide` when the source side holds no face.
  */
-ModelPlan PlanSymmetrize(Mesh& mesh, const PointTable& points, const SymmetrizeParams& params,
+ModelPlan PlanSymmetrize(Mesh& mesh, const SymmetrizeParams& params,
                          std::span<const u32> boneMirror = {});
 
 /// Mirror's plane: a point on it and its direction.

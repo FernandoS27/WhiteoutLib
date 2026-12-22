@@ -68,6 +68,8 @@ enum class ModelRefusal : u8 {
     NoPlane,
     /// Smooth: every chosen point is on a border, which Pin borders holds.
     PinnedBorders,
+    /// The mesh's half-edges cannot be built: its face set is not manifold.
+    NoConnectivity,
 };
 
 const char* ToString(ModelRefusal refusal);
