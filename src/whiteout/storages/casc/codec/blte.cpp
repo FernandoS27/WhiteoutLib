@@ -863,4 +863,13 @@ std::vector<u8> blteEncode(std::span<const u8> rawData, const BlteEncodeOptions&
     return output;
 }
 
+std::array<u8, 16> blteEKey(std::span<const u8> blteData) {
+    if (blteData.size() >= kBlteMinHeaderSize) {
+        u32 const headerSize = readBE32(blteData.data() + 4);
+        if (headerSize > 0 && headerSize <= blteData.size())
+            blteData = blteData.first(headerSize);
+    }
+    return storages::common::md5Hash(blteData);
+}
+
 } // namespace whiteout::storages::casc
