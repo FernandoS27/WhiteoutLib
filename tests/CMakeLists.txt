@@ -18,8 +18,54 @@ include(Catch)
 # so `-L ^casc/` runs an area and `-L /casc_index_test` one binary.
 # https://github.com/catchorg/Catch2/blob/v3.7.1/docs/cmake-integration.md
 # https://cmake.org/cmake/help/latest/prop_test/LABELS.html
+#
+# A test that needs something beyond the build, or takes long, has its kind as a
+# third part, <area>/<binary>/<kind>, read off its tags: network ([online] or
+# [network]), install, corpus, bench, slow. The first that applies is taken. Each
+# kind is a discovery of its own and the specs do not overlap, so no test is
+# registered twice. A kind the source does not name at configure time gets none:
+# a tag new to a file shows up as a label after the next configure.
+# https://github.com/catchorg/Catch2/blob/v3.7.1/docs/command-line.md#specifying-which-tests-to-run
 function(whiteout_discover_tests TARGET)
+    set(_text "")
+    get_target_property(_sources ${TARGET} SOURCES)
+    foreach(_source ${_sources})
+        get_filename_component(_source "${_source}" ABSOLUTE)
+        file(READ "${_source}" _content)
+        string(APPEND _text "${_content}")
+    endforeach()
+
+    # What the kinds before have taken; `~[.]` keeps hidden tests hidden, which a
+    # spec naming one of their tags would otherwise list.
+    set(_taken "")
+    foreach(_kind network install corpus bench slow)
+        set(_tags ${_kind})
+        if(_kind STREQUAL "network")
+            set(_tags online network)
+        endif()
+        set(_spec "")
+        set(_exclude "")
+        foreach(_tag ${_tags})
+            string(FIND "${_text}" "[${_tag}]" _at)
+            if(NOT _at EQUAL -1)
+                if(_spec)
+                    string(APPEND _spec ",")
+                endif()
+                string(APPEND _spec "[${_tag}]~[.]${_taken}")
+                string(APPEND _exclude "~[${_tag}]")
+            endif()
+        endforeach()
+        if(_spec)
+            catch_discover_tests(${TARGET}
+                TEST_SPEC "${_spec}"
+                WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+                PROPERTIES LABELS "${WHITEOUT_TEST_AREA}/${TARGET}/${_kind}")
+            string(APPEND _taken "${_exclude}")
+        endif()
+    endforeach()
+
     catch_discover_tests(${TARGET}
+        TEST_SPEC ${_taken}
         WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
         PROPERTIES LABELS "${WHITEOUT_TEST_AREA}/${TARGET}")
 endfunction()
