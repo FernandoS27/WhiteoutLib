@@ -7,6 +7,8 @@
 // written in the wrong order shows up immediately as a length or offset
 // mismatch, which structural comparison would miss.
 
+#include "test_data.h"
+
 #include <catch2/catch_all.hpp>
 
 #include <algorithm>
@@ -31,7 +33,7 @@ std::vector<u8> readFile(const fs::path& path) {
 }
 
 std::string corpusDir() {
-    if (const char* env = std::getenv("M2_CORPUS_DIR"); env && fs::is_directory(env)) {
+    if (const char* env = whiteout::test::pathFromEnv("M2_CORPUS_DIR"); env && fs::is_directory(env)) {
         return env;
     }
     for (auto candidate : {"Corpus/WoW", "../Corpus/WoW", "../../Corpus/WoW"}) {

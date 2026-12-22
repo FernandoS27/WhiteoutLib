@@ -97,6 +97,8 @@ places:
 | `WMO_WOW_DIR`, `WMO_LISTFILE` | a World of Warcraft install, a community listfile |
 | `WHITEOUT_MNDX_ROOT`, `WHITEOUT_MNDX_LISTING` | a BLTE-decoded StarCraft II root, a CascLib listing to check it against |
 
+A variable that names a path which does not exist fails the tests that read it.
+
 `WEM_CORPUS_LIMIT`, `M3_CORPUS_LIMIT` and `WHITEOUT_RT_LIMIT` cap the number of
 files a sweep reads. Variables for debugging one test are described in its source.
 
@@ -105,7 +107,8 @@ files a sweep reads. Variables for debugging one test are described in its sourc
 - Register it with `whiteout_add_test` in the section of its area.
 - Tag it with its kind, if it has one. A kind new to a file reaches CTest at the
   next configure.
-- If it needs game data, `SKIP` when the whole data set is absent. A file missing from
+- If it needs game data, read its path variable with `test::pathFromEnv`
+  (`test_data.h`) and `SKIP` when the whole data set is absent. A file missing from
   a data set that is there, or one that does not parse, fails the test. A test that
   also checks something without the data goes untagged, and skips after those checks.
 - Write files through `test::tempPath` (`test_helpers.h`). CTest runs the tests

@@ -19,6 +19,7 @@
 #include <whiteout/models/m3/parser.h>
 #include <whiteout/models/m3/writer.h>
 
+#include "test_data.h"
 #include "test_helpers.h"
 
 namespace fs = std::filesystem;
@@ -42,7 +43,7 @@ MaterialMap mapTo(MaterialType type, u32 index) {
 
 std::vector<fs::path> hotsCorpus() {
     std::vector<fs::path> files;
-    if (const char* env = std::getenv("M3_CORPUS_DIR"); env && fs::is_directory(env)) {
+    if (const char* env = whiteout::test::pathFromEnv("M3_CORPUS_DIR"); env && fs::is_directory(env)) {
         for (const auto& entry : fs::recursive_directory_iterator(env))
             if (entry.is_regular_file() && entry.path().extension() == ".m3")
                 files.push_back(entry.path());

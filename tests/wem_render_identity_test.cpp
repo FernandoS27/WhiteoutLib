@@ -37,6 +37,7 @@
 
 #include <whiteout/models/wem/geometry/render_view.h>
 
+#include "test_data.h"
 #include "test_helpers.h"
 #include "wem_geometry_ingest.h"
 
@@ -240,7 +241,7 @@ std::vector<fs::path> gather(const char* envVar, const char* extension,
             }
         }
     };
-    if (const char* env = std::getenv(envVar); env != nullptr && fs::is_directory(env)) {
+    if (const char* env = whiteout::test::pathFromEnv(envVar); env != nullptr && fs::is_directory(env)) {
         collect(env);
     } else {
         const std::string base = test::findCorpusBase("Corpus");

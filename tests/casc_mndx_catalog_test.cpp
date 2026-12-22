@@ -8,6 +8,8 @@
 /// WHITEOUT_MNDX_LISTING to a JSON-lines listing {CKey, EKey, Fullname, ContentSize} to
 /// cross-validate every name.
 
+#include "test_data.h"
+
 #include <whiteout/storages/casc/mndx_catalog.h>
 
 #include <catch2/catch_test_macros.hpp>
@@ -27,7 +29,7 @@ using namespace whiteout::storages::casc;
 namespace {
 
 std::vector<u8> readFile(const char* envName) {
-    const char* path = std::getenv(envName);
+    const char* path = whiteout::test::pathFromEnv(envName);
     if (!path)
         return {};
     std::ifstream f(path, std::ios::binary);

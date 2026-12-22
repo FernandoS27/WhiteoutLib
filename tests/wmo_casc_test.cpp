@@ -10,6 +10,8 @@
 /// Skips when no World of Warcraft install is found. `WMO_WOW_DIR` names one explicitly;
 /// `WMO_LISTFILE` names the listfile the census enumerates with.
 
+#include "test_data.h"
+
 #include <catch2/catch_all.hpp>
 
 #include <whiteout/models/wow/wmo/wmo.h>
@@ -34,7 +36,7 @@ namespace casc = whiteout::storages::casc;
 namespace {
 
 std::string wowInstall() {
-    if (const char* env = std::getenv("WMO_WOW_DIR"); env && std::filesystem::is_directory(env))
+    if (const char* env = whiteout::test::pathFromEnv("WMO_WOW_DIR"); env && std::filesystem::is_directory(env))
         return env;
     for (const auto& game : utils::findBlizzardGames()) {
         if (game.game == utils::BlizzardGame::WorldOfWarcraft)
@@ -44,7 +46,7 @@ std::string wowInstall() {
 }
 
 std::string listfilePath() {
-    if (const char* env = std::getenv("WMO_LISTFILE"); env && std::filesystem::exists(env))
+    if (const char* env = whiteout::test::pathFromEnv("WMO_LISTFILE"); env && std::filesystem::exists(env))
         return env;
     for (auto candidate : {"Corpus/community-listfile.csv", "../Corpus/community-listfile.csv",
                            "C:/Projects/WhiteoutLib/Corpus/community-listfile.csv"}) {

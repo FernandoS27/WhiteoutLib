@@ -10,6 +10,8 @@
 /// counts belong to one build: on another, a test prints MADE NO CLAIMS and
 /// skips (`pinned()`).
 
+#include "test_data.h"
+
 #include <whiteout/common_types.h>
 #include <whiteout/sno/d4/game.h>
 #include <whiteout/storages/casc/storage.h>
@@ -81,7 +83,7 @@ inline std::string buildOf(const std::filesystem::path& dir) {
 
 inline std::optional<Install> openInstall() {
     std::vector<std::string> dirs;
-    if (const char* env = std::getenv("WHITEOUT_CASC_D4")) {
+    if (const char* env = whiteout::test::pathFromEnv("WHITEOUT_CASC_D4")) {
         dirs.emplace_back(env);
     }
     for (const utils::BlizzardGameInfo& game : utils::findBlizzardGames()) {

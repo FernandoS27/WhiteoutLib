@@ -33,6 +33,7 @@
 
 #include "whiteout/models/wem/converters/m3_physics.h"
 #include "m3_client_chunk_table.h"
+#include "test_data.h"
 #include "test_helpers.h"
 
 namespace fs = std::filesystem;
@@ -374,7 +375,7 @@ namespace {
 
 std::vector<fs::path> PhysicsCorpus() {
     std::vector<fs::path> files;
-    if (const char* list = std::getenv("M3_PHYSICS_LIST"); list && fs::exists(list)) {
+    if (const char* list = whiteout::test::pathFromEnv("M3_PHYSICS_LIST"); list && fs::exists(list)) {
         std::ifstream in(list);
         for (std::string line; std::getline(in, line);) {
             const auto tab = line.find('\t');
