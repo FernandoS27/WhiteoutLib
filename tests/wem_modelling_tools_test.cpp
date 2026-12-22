@@ -3240,6 +3240,339 @@ TEST_CASE("wem tools symmetrize maps the copy's bones", "[wem][geometry][tools]"
     }
 }
 
+namespace {
+
+/// A closed ball standing across every axis plane, its poles on two of them.
+Mesh ball(u32 rings) {
+    geom::PrimitiveParams params;
+    params.size = {2.0f, 2.0f, 2.0f};
+    params.sides = 12;
+    params.segments = rings;
+    Mesh mesh = geom::MakeSphere(params);
+    REQUIRE(mesh.ensureConnectivity().ok());
+    return mesh;
+}
+
+/// Every copy's places and corner normals are the source's, mirrored.
+void checkMirrored(const Mesh& mesh, const geom::SymmetryLayout& layout) {
+    const auto at = mesh.attributes.get<const Vector3f>(geom::names::kPosition, Domain::Vertex);
+    for (u32 c = 1; c <= layout.copies(); ++c) {
+        for (u32 v = 0; v < layout.vertices; ++v) {
+            const Vector3f there = geom::MirroredPlace(layout.form, c, at[v]);
+            REQUIRE((there - at[layout.vertexOf[c - 1][v]]).length() < 1e-4f);
+        }
+    }
+}
+
+} // namespace
+
+TEST_CASE("wem tools symmetry finds its copies again", "[wem][geometry][tools][symmetry]") {
+    const std::vector<geom::SymmetryPlane> planes = {{{0, 0, 0}, {0, 1, 0}}, {{0, 0, 0}, {-1, 0, 0}},
+                                                     {{0, 0, 0}, {0, 0, 1}}};
+    for (std::size_t count = 1; count <= 3; ++count) {
+        INFO("planes " << count);
+        const geom::SymmetryForm chosen{.planes = {planes.begin(), planes.begin() + count}};
+        Mesh mesh = ball(7);
+        const u32 before = liveFaces(mesh);
+        CHECK_FALSE(geom::FindSymmetry(mesh, chosen)); // symmetric, and not in the copies' order
+        ModelPlan plan = geom::PlanSymmetrize(mesh, chosen, 0.005f);
+        finish(mesh, plan);
+        CHECK(borderEdges(mesh) == 0u); // closed as it was: every seam is shared
+        CHECK(liveFaces(mesh) == before); // the planes run along the ball's own edges
+        const auto layout = geom::FindSymmetry(mesh, chosen);
+        REQUIRE(layout);
+        CHECK(layout->copies() == (1u << count) - 1);
+        CHECK(layout->faces * (1u << count) == liveFaces(mesh));
+        checkMirrored(mesh, *layout);
+
+        // Made again from its own source, the mesh is the same one.
+        Mesh again = mesh;
+        ModelPlan second = geom::PlanSymmetrize(again, chosen, 0.005f, {}, /*keepSeams=*/true);
+        finish(again, second);
+        CHECK(again.vertexCount() == mesh.vertexCount());
+        CHECK(again.faceSet().cornerVertex == mesh.faceSet().cornerVertex);
+        const auto a = again.attributes.get<const Vector3f>(geom::names::kPosition, Domain::Vertex);
+        const auto b = mesh.attributes.get<const Vector3f>(geom::names::kPosition, Domain::Vertex);
+        CHECK(std::equal(a.begin(), a.end(), b.begin(), b.end()));
+
+        // Another plane is not this mesh's.
+        CHECK_FALSE(geom::FindSymmetry(mesh, {.planes = {{{0, 0.5f, 0}, {0, 1, 0}}}}));
+
+        // Moved and turned whole, its planes are found where they went; bent on
+        // one side, there are none.
+        geom::SymmetryLayout moved = *layout;
+        const std::span<Vector3f> places =
+            mesh.attributes.get<Vector3f>(geom::names::kPosition, Domain::Vertex);
+        for (Vector3f& place : places) {
+            place = Vector3f{0.6f * place.x - 0.8f * place.y + 3.0f, 0.8f * place.x + 0.6f * place.y, place.z};
+        }
+        CHECK_FALSE(geom::StandsMirrored(mesh, moved));
+        REQUIRE(geom::RefitForm(mesh, moved));
+        CHECK((moved.form.planes[0].normal - Vector3f{-0.8f, 0.6f, 0.0f}).length() < 1e-3f);
+        places[layout->vertices - 1] = places[layout->vertices - 1] + Vector3f{0.3f, 0.2f, 0.1f};
+        CHECK_FALSE(geom::RefitForm(mesh, moved));
+    }
+}
+
+TEST_CASE("wem tools symmetry follows its source", "[wem][geometry][tools][symmetry]") {
+    const std::vector<geom::SymmetryPlane> planes = {{{0.25f, 0, 0}, {1, 1, 0}}, {{0.25f, 0, 0}, {1, -1, 0}}};
+    const geom::SymmetryForm form{.planes = planes};
+    Mesh mesh = ball(8);
+    ModelPlan plan = geom::PlanSymmetrize(mesh, form, 0.005f);
+    finish(mesh, plan);
+    const auto layout = geom::FindSymmetry(mesh, form);
+    REQUIRE(layout);
+    // Untouched, nothing is held, and nothing moves.
+    const std::vector<Vector3f> began = [&] {
+        const auto at = mesh.attributes.get<const Vector3f>(geom::names::kPosition, Domain::Vertex);
+        return std::vector<Vector3f>(at.begin(), at.end());
+    }();
+    CHECK_FALSE(geom::PlaceCopies(mesh, *layout));
+    const std::span<Vector3f> at = mesh.attributes.get<Vector3f>(geom::names::kPosition, Domain::Vertex);
+    for (u32 v = 0; v < layout->vertices; ++v) {
+        REQUIRE(at[v] == began[v]);
+    }
+    // Every source point thrown past both planes is stopped at them, and one on
+    // a seam is held on it.
+    for (u32 v = 0; v < layout->vertices; ++v) {
+        at[v] = at[v] + Vector3f{-0.4f, 0.1f, 0.2f};
+    }
+    CHECK(geom::PlaceCopies(mesh, *layout));
+    checkMirrored(mesh, *layout);
+    for (u32 v = 0; v < layout->vertices; ++v) {
+        for (u32 i = 0; i < 2; ++i) {
+            const f32 d = (at[v] - planes[i].origin).dot(planes[i].normal.normalized());
+            CHECK(d > -1e-4f);
+            if (layout->onSeam(v, i)) {
+                CHECK(std::abs(d) < 1e-4f);
+            }
+        }
+    }
+    geom::RecomputeNormals(mesh, 1.0f);
+    geom::ShadeCopies(mesh, *layout);
+    CHECK(errors(mesh) == "");
+}
+
+TEST_CASE("wem tools symmetry mirrors a selection and its motions",
+          "[wem][geometry][tools][symmetry]") {
+    const geom::SymmetryForm planes{.planes = {{{0, 0, 0}, {0, 1, 0}}}};
+    Mesh mesh = ball(8);
+    ModelPlan plan = geom::PlanSymmetrize(mesh, planes, 0.005f);
+    finish(mesh, plan);
+    const auto layout = geom::FindSymmetry(mesh, planes);
+    REQUIRE(layout);
+    ElementSet one;
+    one.faces = {0u};
+    one.edges = {geom::Topology::edge(std::as_const(mesh).topology().halfedge(FaceId(0))).value()};
+    one.vertices = {std::as_const(mesh).topology().from(std::as_const(mesh).topology().halfedge(FaceId(0))).value()};
+    const ElementSet both = geom::WithCopies(mesh, *layout, one);
+    CHECK(both.faces.size() == 2u);
+    const ElementSet back = geom::SourceOnly(mesh, *layout, both);
+    CHECK(back.faces == one.faces);
+    CHECK(back.edges == one.edges);
+    CHECK(back.vertices == one.vertices);
+
+    // Aimed the same way in both halves, the copy's half is turned round.
+    geom::ExtrudeParams params;
+    params.direction = {0.0f, 1.0f, 0.0f};
+    ModelPlan extruded = geom::PlanExtrudeFaces(mesh, pointsOf(mesh), both, params);
+    REQUIRE_FALSE(extruded.refused());
+    geom::MirrorMotions(extruded, planes, geom::CoincidenceTolerance(mesh));
+    f32 up = 0.0f;
+    f32 down = 0.0f;
+    for (const geom::VertexMotion& motion : extruded.motions) {
+        (motion.base.y > 0.0f ? up : down) += motion.direction.y;
+    }
+    CHECK(up > 0.0f);
+    CHECK(down == Catch::Approx(-up));
+}
+
+TEST_CASE("wem tools symmetry turns a mirrored wedge round a line",
+          "[wem][geometry][tools][symmetry]") {
+    for (const u32 count : {2u, 3u, 5u, 6u, 12u}) {
+        INFO("wedges " << count);
+        // A line of its own, off the ball's middle and tilted.
+        const geom::SymmetryForm form{
+            .turns = geom::SymmetryTurns{.origin = {0.1f, -0.05f, 0.0f},
+                                         .axis = {0.1f, 0.2f, 1.0f},
+                                         .start = {1.0f, 0.3f, 0.0f},
+                                         .count = count}};
+        CHECK(form.copies() == 2 * count - 1);
+        Mesh mesh = ball(7);
+        ModelPlan plan = geom::PlanSymmetrize(mesh, form, 0.005f);
+        INFO("refusal " << geom::ToString(plan.refusal));
+        REQUIRE_FALSE(plan.refused());
+        finish(mesh, plan);
+        CHECK(errors(mesh) == "");
+        CHECK(borderEdges(mesh) == 0u); // every seam shared, the poles too
+        auto layout = geom::FindSymmetry(mesh, form);
+        REQUIRE(layout);
+        CHECK(layout->faces * 2 * count == liveFaces(mesh));
+        checkMirrored(mesh, *layout);
+
+        Mesh again = mesh;
+        ModelPlan second = geom::PlanSymmetrize(again, form, 0.005f, {}, /*keepSeams=*/true);
+        finish(again, second);
+        CHECK(again.faceSet().cornerVertex == mesh.faceSet().cornerVertex);
+
+        // Thrown about, the source's points are held to their wedge, and the
+        // surface stays closed.
+        const std::span<Vector3f> at =
+            mesh.attributes.get<Vector3f>(geom::names::kPosition, Domain::Vertex);
+        for (u32 v = 0; v < layout->vertices; ++v) {
+            at[v] = at[v] + Vector3f{0.3f, -0.4f, 0.2f};
+        }
+        CHECK(geom::PlaceCopies(mesh, *layout));
+        checkMirrored(mesh, *layout);
+        for (const geom::SymmetryPlane& side : geom::SymmetrySides(form)) {
+            for (u32 v = 0; v < layout->vertices; ++v) {
+                CHECK((at[v] - side.origin).dot(side.normal) > -1e-4f);
+            }
+        }
+
+        // The whole mesh turned and moved carries the line with it.
+        for (Vector3f& place : at) {
+            place = Vector3f{0.6f * place.x - 0.8f * place.y + 3.0f, 0.8f * place.x + 0.6f * place.y, place.z};
+        }
+        REQUIRE(geom::RefitForm(mesh, *layout));
+        const Vector3f axis = Vector3f{0.1f, 0.2f, 1.0f}.normalized();
+        const Vector3f went{0.6f * axis.x - 0.8f * axis.y, 0.8f * axis.x + 0.6f * axis.y, axis.z};
+        CHECK((layout->form.turns->axis - went).length() < 1e-3f);
+    }
+}
+
+TEST_CASE("wem tools symmetry turns a wedge as it is, closing the seams that meet",
+          "[wem][geometry][tools][symmetry]") {
+    // A ball of twelve sides is radial already: a quarter of it, a third of it.
+    for (const u32 count : {2u, 3u, 4u, 6u}) {
+        INFO("wedges " << count);
+        const geom::SymmetryForm form{
+            .turns = geom::SymmetryTurns{.count = count, .mirrored = false}};
+        CHECK(form.copies() == count - 1);
+        Mesh mesh = ball(7);
+        const u32 before = liveFaces(mesh);
+        ModelPlan plan = geom::PlanSymmetrize(mesh, form, 0.005f);
+        INFO("refusal " << geom::ToString(plan.refusal));
+        REQUIRE_FALSE(plan.refused());
+        finish(mesh, plan);
+        CHECK(errors(mesh) == "");
+        CHECK(borderEdges(mesh) == 0u);
+        CHECK(liveFaces(mesh) == before);
+        CHECK_FALSE(geom::FindSymmetry(mesh, form)); // no part of it is the source alone
+    }
+    // Pulled out of round, a wedge's two sides are different cuts, which stay open.
+    Mesh mesh = ball(7);
+    for (Vector3f& place : mesh.attributes.get<Vector3f>(geom::names::kPosition, Domain::Vertex)) {
+        place.x *= 2.0f;
+    }
+    const geom::SymmetryForm form{.turns = geom::SymmetryTurns{.count = 4, .mirrored = false}};
+    ModelPlan plan = geom::PlanSymmetrize(mesh, form, 0.005f);
+    REQUIRE_FALSE(plan.refused());
+    finish(mesh, plan);
+    CHECK(errors(mesh) == "");
+    CHECK(borderEdges(mesh) > 0u);
+}
+
+TEST_CASE("wem tools symmetry's weld leaves the corner that would fold", "[wem][geometry][tools][symmetry]") {
+    const geom::SymmetryForm form{.planes = {{{0, 0, 0}, {1, 0, 0}}}};
+    const auto placed = [](Mesh mesh, auto at) {
+        for (Vector3f& p : mesh.attributes.get<Vector3f>(geom::names::kPosition, Domain::Vertex)) {
+            p = at(p);
+        }
+        return mesh;
+    };
+    const auto has = [](const Mesh& mesh, const Vector3f& at) {
+        const auto places = mesh.attributes.get<const Vector3f>(geom::names::kPosition, Domain::Vertex);
+        return std::any_of(places.begin(), places.end(), [&](const Vector3f& p) { return (p - at).length() < 1e-5f; });
+    };
+    {
+        // A strip whose first cell is all within the weld: its near side goes
+        // onto the plane, and its far one stays.
+        constexpr f32 kAcross[] = {0.02f, 0.05f, 1.0f, 2.0f};
+        Mesh mesh = placed(grid(3, 1, true),
+                           [&](const Vector3f& p) { return Vector3f{kAcross[static_cast<u32>(p.x)], p.y, p.z}; });
+        ModelPlan plan = geom::PlanSymmetrize(mesh, form, 0.05f);
+        finish(mesh, plan);
+        CHECK(liveFaces(mesh) == 6);
+        CHECK(borderEdges(mesh) == 14u); // the halves are one strip
+        for (const f32 side : {1.0f, -1.0f}) {
+            CHECK(has(mesh, {0.05f * side, 0, 0}));
+            CHECK(has(mesh, {0.05f * side, 1, 0}));
+        }
+        CHECK_FALSE(has(mesh, {0.02f, 0, 0}));
+    }
+    {
+        // A triangle whose corner would land on another of its own.
+        const Vector3f kPlaces[] = {{0, 0, 0}, {0.05f, 0, 0}, {3, 2, 0}, {3, 0.5f, 0}};
+        Mesh mesh = placed(grid(1, 1), [&](const Vector3f& p) {
+            return kPlaces[static_cast<u32>(p.y) * 2 + static_cast<u32>(p.x)];
+        });
+        ModelPlan plan = geom::PlanSymmetrize(mesh, form, 0.05f);
+        finish(mesh, plan);
+        CHECK(liveFaces(mesh) == 4);
+        CHECK(has(mesh, {0.05f, 0, 0}));
+    }
+}
+
+TEST_CASE("wem tools mirror adds the reflection as a shell of its own", "[wem][geometry][tools][symmetry]") {
+    Mesh mesh = ball(6);
+    const Mesh was = mesh;
+    ModelPlan plan = geom::PlanMirror(mesh, {.origin = {1, 0, 0}, .normal = {1, 0, 0}, .copy = true});
+    REQUIRE_FALSE(plan.refused());
+    CHECK(plan.changed == liveFaces(was));
+    finish(mesh, plan);
+    CHECK(errors(mesh) == "");
+    CHECK(liveFaces(mesh) == 2 * liveFaces(was));
+    CHECK(borderEdges(mesh) == 2 * borderEdges(was)); // it touches the plane, and shares nothing
+    CHECK(mesh.bounds.minimum.x == Catch::Approx(was.bounds.minimum.x));
+    CHECK(mesh.bounds.maximum.x == Catch::Approx(2.0f - was.bounds.minimum.x));
+}
+
+TEST_CASE("wem tools symmetry gives the copies UVs of their own", "[wem][geometry][tools][symmetry]") {
+    for (const geom::CopyUvs uvs : {geom::CopyUvs::FlipU, geom::CopyUvs::FlipV, geom::CopyUvs::Offset}) {
+        Mesh mesh = ball(8);
+        const geom::SymmetryForm form{.planes = {{{0, 0, 0}, {0, 1, 0}}, {{0, 0, 0}, {1, 0, 0}}}, .uvs = uvs};
+        ModelPlan plan = geom::PlanSymmetrize(mesh, form, 0.005f);
+        REQUIRE_FALSE(plan.refused());
+        finish(mesh, plan);
+        CHECK(borderEdges(mesh) == 0u); // the surface is one, whatever the UVs do
+        const auto layout = geom::FindSymmetry(mesh, form);
+        REQUIRE(layout);
+        const auto uv = mesh.attributes.get<const Vector2f>(geom::names::uv(0), Domain::Halfedge);
+        REQUIRE_FALSE(uv.empty());
+        const geom::Topology& topology = std::as_const(mesh).topology();
+        const auto cornersOf = [&](u32 face) {
+            std::vector<Vector2f> out;
+            for (const HalfedgeId h : topology.fh(FaceId(face))) {
+                out.push_back(uv[h.index()]);
+            }
+            return out;
+        };
+        for (u32 f = 0; f < layout->faces; ++f) {
+            const std::vector<Vector2f> mine = cornersOf(f);
+            for (u32 c = 1; c <= 3; ++c) {
+                std::vector<Vector2f> its = cornersOf(layout->faceOf[c - 1][f]);
+                const bool mirrored = c != 3; // mirrored twice is turned
+                if (mirrored) {
+                    std::reverse(its.begin(), its.end());
+                }
+                REQUIRE(its.size() == mine.size());
+                for (std::size_t k = 0; k < mine.size(); ++k) {
+                    Vector2f want = mine[k];
+                    if (uvs == geom::CopyUvs::Offset) {
+                        want.x += static_cast<f32>(c);
+                    } else if (mirrored) {
+                        (uvs == geom::CopyUvs::FlipU ? want.x : want.y) =
+                            1.0f - (uvs == geom::CopyUvs::FlipU ? want.x : want.y);
+                    }
+                    CHECK(its[k].x == Catch::Approx(want.x).margin(1e-5));
+                    CHECK(its[k].y == Catch::Approx(want.y).margin(1e-5));
+                }
+            }
+        }
+    }
+}
+
 TEST_CASE("wem tools bridge joins two faces", "[wem][geometry][tools]") {
     // Â§3.16's Polygon form: two faces replaced by a band of quads between their
     // rims. Two squares facing each other and a third off on its own, so the
