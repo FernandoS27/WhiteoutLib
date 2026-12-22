@@ -81,7 +81,7 @@ TEST_CASE("MndxCatalog rejects malformed input", "[casc][mndx][catalog]") {
     CHECK_FALSE(MndxCatalog::open({}, {}).has_value());
 }
 
-TEST_CASE("MndxCatalog resolves EKeys and matches a CascLib listing", "[casc][mndx][catalog]") {
+TEST_CASE("MndxCatalog resolves EKeys and matches a CascLib listing", "[casc][mndx][catalog][corpus]") {
     auto root = readFile("WHITEOUT_MNDX_ROOT");
     auto encoding = readFile("WHITEOUT_MNDX_ENCODING");
     if (root.empty() || encoding.empty())

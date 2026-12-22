@@ -181,7 +181,7 @@ TEST_CASE("MAR stream: invariant check flags broken databases", "[casc][mndx][ma
     CHECK(why.find("power of two") != std::string::npos);
 }
 
-TEST_CASE("MAR stream: every MAR of a real MNDX root round-trips", "[casc][mndx][mar]") {
+TEST_CASE("MAR stream: every MAR of a real MNDX root round-trips", "[casc][mndx][mar][corpus]") {
     const char* env = std::getenv("WHITEOUT_MNDX_ROOT");
     if (!env)
         SKIP("WHITEOUT_MNDX_ROOT not set");

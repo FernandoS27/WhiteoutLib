@@ -64,9 +64,10 @@ std::string_view valueOf(const nat::StringList& stl, std::string_view key) {
 
 } // namespace
 
-TEST_CASE("d3_stringlist_snapshot_parses", "[d3][stringlist]") {
+TEST_CASE("d3_stringlist_snapshot_parses", "[d3][stringlist][corpus]") {
     const fs::path dir = stringListDir();
-    REQUIRE(!dir.empty());
+    if (dir.empty())
+        SKIP("no Corpus/D3/StringList");
 
     for (const auto& fx : kStls) {
         CAPTURE(fx.file);
@@ -92,9 +93,10 @@ TEST_CASE("d3_stringlist_snapshot_parses", "[d3][stringlist]") {
     }
 }
 
-TEST_CASE("d3_stringlist_display_names", "[d3][stringlist]") {
+TEST_CASE("d3_stringlist_display_names", "[d3][stringlist][corpus]") {
     const fs::path dir = stringListDir();
-    REQUIRE(!dir.empty());
+    if (dir.empty())
+        SKIP("no Corpus/D3/StringList");
 
     const auto items = nat::parseStringList(readWhole(dir / "Items.stl"));
     REQUIRE(items.has_value());

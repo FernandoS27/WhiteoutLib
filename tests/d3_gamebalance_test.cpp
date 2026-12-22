@@ -76,7 +76,7 @@ TEST_CASE("d3_gbid_hash", "[d3][gamebalance]") {
     CHECK(nat::gbidHash("dagger") == nat::gbidHash("DAGGER"));
 }
 
-TEST_CASE("d3_gamebalance_snapshot_parses", "[d3][gamebalance]") {
+TEST_CASE("d3_gamebalance_snapshot_parses", "[d3][gamebalance][corpus]") {
     const fs::path dir = gameBalanceDir();
     if (dir.empty()) {
         WARN("Corpus/D3/GameBalance not present; skipping");
@@ -104,7 +104,7 @@ TEST_CASE("d3_gamebalance_snapshot_parses", "[d3][gamebalance]") {
     CHECK(files == 20);
 }
 
-TEST_CASE("d3_gamebalance_items", "[d3][gamebalance]") {
+TEST_CASE("d3_gamebalance_items", "[d3][gamebalance][corpus]") {
     const fs::path dir = gameBalanceDir();
     if (dir.empty()) {
         WARN("Corpus/D3/GameBalance not present; skipping");
@@ -153,7 +153,7 @@ TEST_CASE("d3_gamebalance_items", "[d3][gamebalance]") {
         CHECK(typeGbids.count(nat::gbidHash(n)) == 1);
 }
 
-TEST_CASE("d3_gamebalance_item_actor_join", "[d3][gamebalance]") {
+TEST_CASE("d3_gamebalance_item_actor_join", "[d3][gamebalance][corpus]") {
     const fs::path dir = gameBalanceDir();
     if (dir.empty()) {
         WARN("Corpus/D3/GameBalance not present; skipping");

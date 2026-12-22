@@ -469,7 +469,7 @@ TEST_CASE("mdx_camera_variant_byte", "[mdx][camera]") {
 
 // Diagnostic: round-trip a single named model and dump the full detail.
 // Override the target with the WHITEOUT_RT_FILE environment variable.
-TEST_CASE("mdx_mdl_roundtrip_diagnostic", "[mdl][roundtrip][diag]") {
+TEST_CASE("mdx_mdl_roundtrip_diagnostic", "[mdl][roundtrip][diag][corpus]") {
     fs::path corpus = findCorpusDir();
     if (corpus.empty()) SKIP("Corpus/MDL directory not found");
 

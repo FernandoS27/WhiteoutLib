@@ -350,7 +350,7 @@ TEST_CASE("MNDX writer: header version 1 has no build ids", "[casc][mndx][writer
 }
 
 TEST_CASE("MNDX writer: the bit-vector index reproduces a real root's arrays",
-          "[casc][mndx][writer]") {
+          "[casc][mndx][writer][corpus]") {
     const char* env = std::getenv("WHITEOUT_MNDX_ROOT");
     if (!env)
         SKIP("WHITEOUT_MNDX_ROOT not set");
@@ -392,7 +392,7 @@ TEST_CASE("MNDX writer: the bit-vector index reproduces a real root's arrays",
     CHECK(checked == 28);
 }
 
-TEST_CASE("MNDX writer: a rebuilt real root keeps every record", "[casc][mndx][writer]") {
+TEST_CASE("MNDX writer: a rebuilt real root keeps every record", "[casc][mndx][writer][corpus]") {
     const char* env = std::getenv("WHITEOUT_MNDX_ROOT");
     if (!env)
         SKIP("WHITEOUT_MNDX_ROOT not set");
