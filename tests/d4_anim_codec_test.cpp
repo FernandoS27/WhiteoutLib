@@ -252,12 +252,10 @@ TEST_CASE("D4 animation: synthetic permutations match Diablo IV.exe", "[d4]") {
 TEST_CASE("D4 animation: shipped permutations match Diablo IV.exe", "[d4][install]") {
     auto install = test::d4::openInstall();
     if (!install) {
-        WARN("no Diablo IV install; set WHITEOUT_CASC_D4");
-        return;
+        SKIP("no Diablo IV install; set WHITEOUT_CASC_D4");
     }
     if (!install->pinned()) {
-        WARN("Diablo IV " << install->build << " is not " << test::d4::kPinnedBuild << ": MADE NO CLAIMS");
-        return;
+        SKIP("Diablo IV " << install->build << " is not " << test::d4::kPinnedBuild);
     }
     auto game = test::d4::openGame(*install);
     REQUIRE(game);

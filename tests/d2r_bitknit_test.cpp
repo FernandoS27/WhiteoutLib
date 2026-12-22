@@ -61,8 +61,7 @@ TEST_CASE("BitKnit: a stream without the magic word fails", "[d2r]") {
 TEST_CASE("BitKnit: every golden matches D2R.exe's decoder", "[d2r][install]") {
     auto storage = test::d2r::openInstall();
     if (!storage) {
-        WARN("no Diablo II Resurrected install; set WHITEOUT_CASC_D2R");
-        return;
+        SKIP("no Diablo II Resurrected install; set WHITEOUT_CASC_D2R");
     }
     auto doc = json::Parse(test::d2r::readTestData("bitknit_golden.json"));
     REQUIRE(doc.ok());
@@ -104,8 +103,7 @@ TEST_CASE("BitKnit: every golden matches D2R.exe's decoder", "[d2r][install]") {
 TEST_CASE("BitKnit: damaged files fail cleanly", "[d2r][install]") {
     auto storage = test::d2r::openInstall();
     if (!storage) {
-        WARN("no Diablo II Resurrected install; set WHITEOUT_CASC_D2R");
-        return;
+        SKIP("no Diablo II Resurrected install; set WHITEOUT_CASC_D2R");
     }
     auto doc = json::Parse(test::d2r::readTestData("bitknit_golden.json"));
     REQUIRE(doc.ok());

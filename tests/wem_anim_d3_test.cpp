@@ -439,8 +439,7 @@ TEST_CASE("wem d3 an anim set becomes one set per tag map with core as the fallb
           "[wem][anim][d3][corpus]") {
     const fs::path root = corpusRoot();
     if (!fs::is_directory(root / "AnimSet")) {
-        WARN("no D3 corpus; skipping");
-        return;
+        SKIP("no D3 corpus");
     }
     CorpusProvider provider(root);
     AssetSource assets(provider);
@@ -468,8 +467,7 @@ TEST_CASE("wem d3 an anim set becomes one set per tag map with core as the fallb
         break;
     }
     if (actor == nullptr) {
-        WARN("no corpus actor with both an appearance and an anim set");
-        return;
+        SKIP("no corpus actor with both an appearance and an anim set");
     }
 
     Document document;
@@ -497,8 +495,7 @@ TEST_CASE("wem d3 an anim set becomes one set per tag map with core as the fallb
 TEST_CASE("wem d3 animation survives the corpus", "[wem][anim][d3][corpus]") {
     const fs::path root = corpusRoot();
     if (!fs::is_directory(root / "Anim")) {
-        WARN("no D3 corpus; skipping");
-        return;
+        SKIP("no D3 corpus");
     }
     CorpusProvider provider(root);
     AssetSource assets(provider);

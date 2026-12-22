@@ -103,8 +103,7 @@ TEST_CASE("static-layout storage reads back what its content keys promise",
           "[casc][static][.corpus]") {
     std::string const path = findStaticInstall();
     if (path.empty()) {
-        WARN("No static-build-config install found — skipping.");
-        return;
+        SKIP("No static-build-config install found");
     }
     std::cout << "Static-layout install: " << path << "\n";
 
