@@ -104,7 +104,7 @@ bool results_equal(const QuantizeResult& a, const QuantizeResult& b) {
 // Tests
 // ============================================================================
 
-TEST_CASE("Wu quantizer", "[quantize]") {
+TEST_CASE("Wu quantizer", "[quantize][slow]") {
     printf("=== Wu Quantizer Test Suite ===\n\n");
 
     // ====================================================================

@@ -203,7 +203,7 @@ TEST_CASE("retopo field: a box keeps its corners", "[retopo]") {
     CHECK(result.report.irregularVertices == 8);
 }
 
-TEST_CASE("retopo field: pieces of a few cells come out whole", "[retopo]") {
+TEST_CASE("retopo field: pieces of a few cells come out whole", "[retopo][slow]") {
     // Closed pieces only a few lattice cells round -- a game model's eyes and
     // buttons -- at every count from one cell to a few dozen.
     geom::MeshBuilder builder;
