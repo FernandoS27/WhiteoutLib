@@ -120,6 +120,12 @@ const char* ToString(ModelRefusal refusal) {
         return "PinnedBorders";
     case ModelRefusal::NoConnectivity:
         return "NoConnectivity";
+    case ModelRefusal::InteriorEdges:
+        return "InteriorEdges";
+    case ModelRefusal::NeedsTwoRuns:
+        return "NeedsTwoRuns";
+    case ModelRefusal::RunsCross:
+        return "RunsCross";
     }
     return "Unknown";
 }

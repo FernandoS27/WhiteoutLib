@@ -1334,6 +1334,259 @@ TEST_CASE("audit BRG-4: Bridge joins loops of different edge counts", "[wem][aud
 }
 
 // ============================================================================
+// Bridge at the Edge level (§3.16)
+// ============================================================================
+
+namespace {
+PlanFn BridgeOf(std::vector<u32> edges, i32 twist = 0, geom::BandRungs* rungs = nullptr) {
+    return [edges, twist, rungs](Mesh& m, const PointTable& p) {
+        return geom::PlanBridgeEdges(m, p, edges, {1, twist}, rungs);
+    };
+}
+/// A strip of @p n unit quads along x with its open side at y = @p edge, its
+/// body @p depth away from it; appended to @p p and @p faces, facing +z.
+/// Returns the ids of the open side's vertices, x ascending.
+std::vector<u32> Strip(std::vector<Vector3f>& p, std::vector<std::vector<u32>>& faces, u32 n, f32 edge, f32 depth,
+                       f32 step = 1.0f, bool flipped = false) {
+    const u32 base = static_cast<u32>(p.size());
+    std::vector<u32> side;
+    for (u32 i = 0; i <= n; ++i) {
+        p.push_back(Vector3f{static_cast<f32>(i) * step, edge, 0.0f});
+        side.push_back(base + i);
+    }
+    for (u32 i = 0; i <= n; ++i) {
+        p.push_back(Vector3f{static_cast<f32>(i) * step, edge + depth, 0.0f});
+    }
+    for (u32 i = 0; i < n; ++i) {
+        std::vector<u32> face{base + i, base + i + 1, base + n + 2 + i, base + n + 1 + i};
+        if ((depth < 0.0f) != flipped) {
+            std::reverse(face.begin(), face.end());
+        }
+        faces.push_back(face);
+    }
+    return side;
+}
+std::vector<u32> EdgesAlong(const Mesh& mesh, const std::vector<u32>& side) {
+    std::vector<u32> out;
+    for (std::size_t i = 1; i < side.size(); ++i) {
+        const u32 e = EdgeOf(mesh, side[i - 1], side[i]);
+        out.push_back(e != kInvalidId ? e : EdgeOf(mesh, side[i], side[i - 1]));
+    }
+    return out;
+}
+/// Two strips facing each other across y = 0..1, @p a and @p b quads long over
+/// one length, and every edge of their facing sides.
+struct Facing {
+    Mesh mesh;
+    std::vector<u32> low, high, edges;
+};
+Facing FacingStrips(u32 a, u32 b, bool flipped = false) {
+    std::vector<Vector3f> p;
+    std::vector<std::vector<u32>> faces;
+    Facing out;
+    out.low = Strip(p, faces, a, 0.0f, -1.0f, 1.0f);
+    out.high = Strip(p, faces, b, 1.0f, 1.0f, static_cast<f32>(a) / static_cast<f32>(b), flipped);
+    out.mesh = FromFaces(faces, p);
+    out.edges = EdgesAlong(out.mesh, out.low);
+    for (const u32 e : EdgesAlong(out.mesh, out.high)) {
+        out.edges.push_back(e);
+    }
+    return out;
+}
+/// Every live face's normal points up: nothing was built inside out.
+bool AllUp(const Mesh& mesh) {
+    const auto at = mesh.attributes.get<const Vector3f>(geom::names::kPosition, Domain::Vertex);
+    const Topology& t = mesh.topology();
+    for (u32 f = 0; f < t.faceCount(); ++f) {
+        if (t.isDeleted(FaceId(f))) {
+            continue;
+        }
+        Vector3f sum{0.0f, 0.0f, 0.0f};
+        for (const HalfedgeId h : t.fh(FaceId(f))) {
+            sum = sum + cross(at[t.from(h).value()], at[t.to(h).value()]);
+        }
+        if (sum.z <= 0.0f) {
+            return false;
+        }
+    }
+    return true;
+}
+u32 Valence(const Mesh& mesh, u32 sides) {
+    u32 count = 0;
+    for (const u32 f : AllFaces(mesh).faces) {
+        count += mesh.topology().valence(FaceId(f)) == sides ? 1u : 0u;
+    }
+    return count;
+}
+} // namespace
+
+TEST_CASE("Bridge joins two border edges with one quad", "[wem][audit][bridge][bridge-edges]") {
+    const Facing strips = FacingStrips(1, 1);
+    Mesh out;
+    geom::BandRungs rungs;
+    const Verdict verdict = Run(strips.mesh, BridgeOf(strips.edges, 0, &rungs), {}, &out);
+    INFO(geom::ToString(verdict.refusal) << " " << verdict.failed);
+    REQUIRE_FALSE(verdict.refused);
+    CHECK(verdict.failed == "");
+    CHECK(LiveFaces(out) == 3u);
+    CHECK(Valence(out, 4) == 3u);
+    CHECK(AllUp(out));
+    CHECK(rungs.open);
+    CHECK(rungs.start[0] != rungs.start[1]);
+}
+
+TEST_CASE("Bridge joins two runs edge for edge, and other counts with triangles",
+          "[wem][audit][bridge][bridge-edges]") {
+    for (const auto& [a, b, quads, triangles] :
+         {std::array<u32, 4>{3, 3, 3, 0}, std::array<u32, 4>{4, 2, 2, 2}, std::array<u32, 4>{1, 3, 1, 2}}) {
+        INFO(a << " to " << b);
+        const Facing strips = FacingStrips(a, b);
+        Mesh out;
+        const Verdict verdict = Run(strips.mesh, BridgeOf(strips.edges), {}, &out);
+        INFO(geom::ToString(verdict.refusal) << " " << verdict.failed);
+        REQUIRE_FALSE(verdict.refused);
+        CHECK(verdict.failed == "");
+        CHECK(Valence(out, 4) == a + b + quads);
+        CHECK(Valence(out, 3) == triangles);
+        CHECK(AllUp(out));
+    }
+}
+
+TEST_CASE("Bridge's twist slides an open run, and turns one quad's diagonal", "[wem][audit][bridge][bridge-edges]") {
+    const Facing one = FacingStrips(1, 1);
+    for (const i32 twist : {1, -1, 5}) {
+        INFO("twist " << twist);
+        Mesh out;
+        const Verdict verdict = Run(one.mesh, BridgeOf(one.edges, twist), {}, &out);
+        REQUIRE_FALSE(verdict.refused);
+        CHECK(verdict.failed == "");
+        CHECK(Valence(out, 3) == 2u);
+        // One way or the other: the two diagonals differ.
+        const bool rising = EdgeAt(out, 0, 0, 1, 1) != kInvalidId || EdgeAt(out, 1, 1, 0, 0) != kInvalidId;
+        const bool falling = EdgeAt(out, 1, 0, 0, 1) != kInvalidId || EdgeAt(out, 0, 1, 1, 0) != kInvalidId;
+        CHECK(rising != falling);
+        CHECK(rising == (twist > 0));
+    }
+    const Facing three = FacingStrips(3, 3);
+    Mesh out;
+    const Verdict verdict = Run(three.mesh, BridgeOf(three.edges, 1), {}, &out);
+    REQUIRE_FALSE(verdict.refused);
+    CHECK(verdict.failed == "");
+    CHECK(Valence(out, 4) == 6u + 2u);
+    CHECK(Valence(out, 3) == 2u);
+}
+
+TEST_CASE("Bridge fills a notch from its corner", "[wem][audit][bridge][bridge-edges]") {
+    // Two quads sharing (0, 0), a thin wedge open between them toward +x.
+    const std::vector<Vector3f> p{{0, 0, 0},       {4, -0.15f, 0}, {4, -1, 0}, {0, -1, 0},
+                                  {4, 0.15f, 0},   {4, 1, 0},      {0, 1, 0},  {-1, 0, 0}};
+    const Mesh mesh = FromFaces({{0, 3, 2, 1}, {0, 4, 5, 6}, {0, 6, 7}, {0, 7, 3}}, p);
+    const std::vector<u32> edges{EdgeOf(mesh, 0, 1), EdgeOf(mesh, 0, 4)};
+    const geom::BridgeRuns runs = geom::FindBridgeRuns(mesh, PointsOf(mesh), edges);
+    CHECK(runs.refusal == ModelRefusal::None);
+    CHECK(runs.parted);
+    CHECK(runs.count == 1u);
+    CHECK(runs.turn > 170.0f);
+    Mesh out;
+    geom::BandRungs rungs;
+    const Verdict verdict = Run(mesh, BridgeOf(edges, 0, &rungs), {}, &out);
+    INFO(geom::ToString(verdict.refusal) << " " << verdict.failed);
+    REQUIRE_FALSE(verdict.refused);
+    CHECK(verdict.failed == "");
+    CHECK(LiveFaces(out) == 5u);
+    CHECK(rungs.start[0] == rungs.start[1]);
+    CHECK(rungs.end[0] != rungs.end[1]);
+}
+
+TEST_CASE("Bridge joins a notch whose sides meet on two vertices of one point", "[wem][audit][bridge][bridge-edges]") {
+    // The notch above with the lower side on its own copy of the corner.
+    const std::vector<Vector3f> p{{0, 0, 0}, {4, -0.15f, 0}, {4, -1, 0}, {0, -1, 0},
+                                  {4, 0.15f, 0}, {4, 1, 0},  {0, 1, 0},  {0, 0, 0}};
+    const Mesh mesh = FromFaces({{0, 3, 2, 1}, {7, 4, 5, 6}}, p);
+    Mesh out;
+    const Verdict verdict =
+        Run(mesh, BridgeOf({EdgeOf(mesh, 0, 1), EdgeOf(mesh, 7, 4)}), {}, &out);
+    INFO(geom::ToString(verdict.refusal) << " " << verdict.failed);
+    REQUIRE_FALSE(verdict.refused);
+    CHECK(LiveFaces(out) == 3u);
+    CHECK(LiveVertices(out) == 7u);
+}
+
+TEST_CASE("Bridge between two sides of a hole closes it", "[wem][audit][bridge][bridge-edges]") {
+    const Mesh grid = QuadGrid(3, 3);
+    Mesh holed = grid;
+    ElementSet middle;
+    middle.faces = {4};
+    ModelPlan gone = geom::PlanDelete(holed, middle);
+    REQUIRE_FALSE(gone.refused());
+    geom::FinishTool(holed, gone);
+    const u32 bottom = EdgeAt(holed, 1, 1, 2, 1) != kInvalidId ? EdgeAt(holed, 1, 1, 2, 1) : EdgeAt(holed, 2, 1, 1, 1);
+    const u32 top = EdgeAt(holed, 1, 2, 2, 2) != kInvalidId ? EdgeAt(holed, 1, 2, 2, 2) : EdgeAt(holed, 2, 2, 1, 2);
+    const u32 left = EdgeAt(holed, 1, 1, 1, 2) != kInvalidId ? EdgeAt(holed, 1, 1, 1, 2) : EdgeAt(holed, 1, 2, 1, 1);
+    Mesh out;
+    Verdict verdict = Run(holed, BridgeOf({bottom, top}), {}, &out);
+    INFO(geom::ToString(verdict.refusal) << " " << verdict.failed);
+    REQUIRE_FALSE(verdict.refused);
+    CHECK(verdict.failed == "");
+    CHECK(LiveFaces(out) == 9u);
+    CHECK(AllUp(out));
+    // Two sides that share a corner: half the hole.
+    verdict = Run(holed, BridgeOf({bottom, left}), {}, &out);
+    REQUIRE_FALSE(verdict.refused);
+    CHECK(Valence(out, 3) == 1u);
+    // All four sides close round: there are no two runs in them.
+    const u32 right = EdgeAt(holed, 2, 1, 2, 2) != kInvalidId ? EdgeAt(holed, 2, 1, 2, 2) : EdgeAt(holed, 2, 2, 2, 1);
+    verdict = Run(holed, BridgeOf({bottom, top, left, right}));
+    CHECK(verdict.refusal == ModelRefusal::NeedsTwoRuns);
+}
+
+TEST_CASE("Bridge takes two closed runs as loops", "[wem][audit][bridge][bridge-edges]") {
+    const Tubes tubes = TwoTubes(6, 6, false);
+    std::vector<u32> edges;
+    for (u32 s = 0; s < 6; ++s) {
+        const u32 a = EdgeOf(tubes.mesh, 6 + s, 6 + (s + 1) % 6);
+        const u32 b = EdgeOf(tubes.mesh, tubes.firstB + s, tubes.firstB + (s + 1) % 6);
+        edges.insert(edges.end(), {a, b});
+    }
+    geom::BandRungs rungs;
+    Mesh out;
+    const Verdict verdict = Run(tubes.mesh, BridgeOf(edges, 0, &rungs), {}, &out);
+    REQUIRE_FALSE(verdict.refused);
+    CHECK(verdict.failed == "");
+    CHECK(LiveFaces(out) == 18u);
+    CHECK_FALSE(rungs.open);
+}
+
+TEST_CASE("Bridge says why it cannot join these edges", "[wem][audit][bridge][bridge-edges]") {
+    const Facing strips = FacingStrips(2, 2);
+    const auto refusalOf = [](const Mesh& mesh, std::vector<u32> edges) { return Run(mesh, BridgeOf(edges)).refusal; };
+    CHECK(refusalOf(strips.mesh, {}) == ModelRefusal::EmptySelection);
+    CHECK(refusalOf(strips.mesh, {strips.edges[0]}) == ModelRefusal::NeedsTwoRuns);
+    // A straight run has no corner to part it at.
+    CHECK(refusalOf(strips.mesh, {strips.edges[0], strips.edges[1]}) == ModelRefusal::NeedsTwoRuns);
+    // Inside the lower strip, and one border edge beside it.
+    const u32 inner = EdgeOf(strips.mesh, strips.low[1], strips.low[1] + 3) != kInvalidId
+                          ? EdgeOf(strips.mesh, strips.low[1], strips.low[1] + 3)
+                          : EdgeOf(strips.mesh, strips.low[1] + 3, strips.low[1]);
+    REQUIRE(inner != kInvalidId);
+    CHECK(refusalOf(strips.mesh, {inner}) == ModelRefusal::InteriorEdges);
+    CHECK(refusalOf(strips.mesh, {inner, strips.edges[0]}) == ModelRefusal::InteriorEdges);
+    // Facing opposite ways, the band would be a bow tie.
+    const Facing opposed = FacingStrips(1, 1, true);
+    CHECK(refusalOf(opposed.mesh, opposed.edges) == ModelRefusal::RunsCross);
+    const Facing longer = FacingStrips(3, 3, true);
+    CHECK(refusalOf(longer.mesh, longer.edges) == ModelRefusal::RunsCross);
+    // A lone quad's two ends: the same four corners again.
+    const Mesh card = QuadGrid(1, 1);
+    const u32 low = EdgeOf(card, 0, 1) != kInvalidId ? EdgeOf(card, 0, 1) : EdgeOf(card, 1, 0);
+    const u32 high = EdgeOf(card, 2, 3) != kInvalidId ? EdgeOf(card, 2, 3) : EdgeOf(card, 3, 2);
+    CHECK(refusalOf(card, {low, high}) == ModelRefusal::WouldDuplicateFace);
+    // Its corner, from outside: the triangle would lie back over it.
+    const u32 side = EdgeOf(card, 0, 2) != kInvalidId ? EdgeOf(card, 0, 2) : EdgeOf(card, 2, 0);
+    CHECK(refusalOf(card, {low, side}) == ModelRefusal::WouldFold);
+}
+
+// ============================================================================
 // Create Polygon (CP-2..CP-4)
 // ============================================================================
 

@@ -70,6 +70,13 @@ enum class ModelRefusal : u8 {
     PinnedBorders,
     /// The mesh's half-edges cannot be built: its face set is not manifold.
     NoConnectivity,
+    /// Bridge's edges (§3.16): one or both sides have no border edge.
+    InteriorEdges,
+    /// Bridge's edges are not two runs, nor one that parts at a corner.
+    NeedsTwoRuns,
+    /// Bridge's two runs run the same way, their surfaces facing opposite ways:
+    /// the band between them would cross itself.
+    RunsCross,
 };
 
 const char* ToString(ModelRefusal refusal);
