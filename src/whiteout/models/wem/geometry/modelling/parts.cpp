@@ -4,6 +4,7 @@
 #include <whiteout/models/wem/geometry/modelling/parts.h>
 
 #include <algorithm>
+#include <cmath>
 #include <span>
 #include <unordered_map>
 #include <utility>
@@ -37,17 +38,104 @@ using modellingdetail::Fans;
 using modellingdetail::fansAt;
 using modellingdetail::freshGroups;
 using modellingdetail::Grown;
+using modellingdetail::kMaxSegments;
 using modellingdetail::kNegligible;
+using modellingdetail::kRadiansPerDegree;
 using modellingdetail::maskOf;
 using modellingdetail::pairKey;
 using modellingdetail::positionsOf;
 using modellingdetail::RegionBuild;
 using modellingdetail::ToolScope;
 using modellingdetail::touchFaces;
+using modellingdetail::turned;
 using modellingdetail::unitOr;
 using modellingdetail::useAt;
 
+/// A poked face's corners where they stand, from `halfedge(face)` round.
+std::vector<Vector3f> cornersOf(const Topology& topology, std::span<const Vector3f> places,
+                                FaceId face) {
+    std::vector<Vector3f> loop;
+    for (const HalfedgeId h : topology.fh(face)) {
+        const u32 v = topology.from(h).value();
+        loop.push_back(v < places.size() ? places[v] : Vector3f{0.0f, 0.0f, 0.0f});
+    }
+    return loop;
+}
+
+/// Whether every triangle of a fan about @p tip over @p loop faces @p normal's
+/// way: the tip sees every edge, so the fan does not fold.
+bool fanFaces(std::span<const Vector3f> loop, const Vector3f& normal, const Vector3f& tip) {
+    for (std::size_t i = 0; i < loop.size(); ++i) {
+        if (cross(loop[i] - tip, loop[(i + 1) % loop.size()] - tip).dot(normal) <= 0.0f) {
+            return false;
+        }
+    }
+    return true;
+}
+
+/// `PokeCentre` over a face's corners and unit normal.
+Vector3f centreOf(std::span<const Vector3f> loop, const Vector3f& normal) {
+    // The area-weighted centroid, from a fan about the corners' mean; the
+    // mean itself where that would fall outside a concave face.
+    Vector3f mean{0.0f, 0.0f, 0.0f};
+    for (const Vector3f& p : loop) {
+        mean = mean + p;
+    }
+    mean = mean * (1.0f / static_cast<f32>(std::max<std::size_t>(loop.size(), 1)));
+    Vector3f weighted{0.0f, 0.0f, 0.0f};
+    f32 total = 0.0f;
+    for (std::size_t i = 0; i < loop.size(); ++i) {
+        const Vector3f& a = loop[i];
+        const Vector3f& b = loop[(i + 1) % loop.size()];
+        const f32 size = cross(a - mean, b - mean).dot(normal);
+        weighted = weighted + (mean + a + b) * (size / 3.0f);
+        total += size;
+    }
+    const Vector3f centroid = total > kNegligible ? weighted * (1.0f / total) : mean;
+    return fanFaces(loop, normal, centroid) ? centroid : mean;
+}
+
+/// `PokePoint` over a face's corners and unit normal.
+Vector3f pointOf(std::span<const Vector3f> loop, const Vector3f& normal, const Vector3f& offset) {
+    const Vector3f centre = centreOf(loop, normal);
+    const Vector3f along = offset - normal * offset.dot(normal);
+    // A face so concave its centre folds the fan takes no offset at all.
+    if (!fanFaces(loop, normal, centre)) {
+        return centre;
+    }
+    if (fanFaces(loop, normal, centre + along)) {
+        return centre + along;
+    }
+    // What a tip sees is convex, so the way out of it is one crossing: found
+    // by halving, and stopped a tenth short of it.
+    f32 in = 0.0f;
+    f32 out = 1.0f;
+    for (int i = 0; i < 24; ++i) {
+        const f32 mid = (in + out) * 0.5f;
+        (fanFaces(loop, normal, centre + along * mid) ? in : out) = mid;
+    }
+    return centre + along * (in * 0.9f);
+}
+
 } // namespace
+
+Vector3f PokeCentre(const Mesh& mesh, FaceId face) {
+    const Topology& topology = mesh.topology();
+    if (!face.valid() || face.value() >= topology.faceCount() || topology.isDeleted(face)) {
+        return {0.0f, 0.0f, 0.0f};
+    }
+    return centreOf(cornersOf(topology, positionsOf(mesh), face),
+                    unitOr(faceArea(mesh, face), Vector3f{0.0f, 0.0f, 1.0f}));
+}
+
+Vector3f PokePoint(const Mesh& mesh, FaceId face, const Vector3f& offset) {
+    const Topology& topology = mesh.topology();
+    if (!face.valid() || face.value() >= topology.faceCount() || topology.isDeleted(face)) {
+        return {0.0f, 0.0f, 0.0f};
+    }
+    return pointOf(cornersOf(topology, positionsOf(mesh), face),
+                   unitOr(faceArea(mesh, face), Vector3f{0.0f, 0.0f, 1.0f}), offset);
+}
 
 ModelPlan PlanDuplicate(Mesh& handed, const ElementSet& faces) {
     ToolScope tool(handed);
@@ -199,7 +287,11 @@ ModelPlan PlanDetachToElement(Mesh& handed, const ElementSet& faces) {
     return tool.done();
 }
 
-ModelPlan PlanPoke(Mesh& handed, const ElementSet& faces) {
+ModelPlan PlanPoke(Mesh& handed, const ElementSet& faces, const PokeParams& params) {
+    const u32 segments = std::clamp(params.segments, 1u, kMaxSegments);
+    const f32 taper = std::max(params.taper, -0.95f);
+    const f32 twist = params.twist * kRadiansPerDegree;
+    const f32 bend = params.bend * kRadiansPerDegree;
     ToolScope tool(handed);
     const std::vector<u32> chosen = tool.faces(faces.faces);
     if (tool.refused()) {
@@ -229,92 +321,113 @@ ModelPlan PlanPoke(Mesh& handed, const ElementSet& faces) {
         }
         build.addFace(corners, f);
     }
-    struct Centre {
-        u32 vertex = kInvalidId; ///< New id.
-        Vector3f at{0.0f, 0.0f, 0.0f};
-        Vector3f normal{0.0f, 0.0f, 1.0f};
+    // One per poked face: its rings' and its tip's ways per unit of height,
+    // ring by ring and the tip last, and the faces they make.
+    struct Spike {
+        std::vector<VertexMotion> made;
         SourcePolygon source;
-        std::vector<u32> fan; ///< The triangles' slots.
+        std::vector<u32> faces;
     };
-    std::vector<Centre> centres;
+    std::vector<Spike> spikes;
+    std::vector<HalfedgeId> loop;
+    std::vector<FaceRebuild::Corner> wall;
     for (const u32 f : chosen) {
-        std::vector<HalfedgeId> loop;
+        loop.clear();
         for (const HalfedgeId h : topology.fh(FaceId(f))) {
             loop.push_back(h);
         }
-        const auto place = [&](HalfedgeId h) {
-            const u32 v = topology.from(h).value();
-            return v < places.size() ? places[v] : Vector3f{0.0f, 0.0f, 0.0f};
-        };
-        // The area-weighted centroid, from a fan about the corners' mean; the
-        // mean itself where that would fall outside a concave face.
-        Vector3f mean{0.0f, 0.0f, 0.0f};
-        for (const HalfedgeId h : loop) {
-            mean = mean + place(h);
-        }
-        mean = mean * (1.0f / static_cast<f32>(loop.size()));
-        Centre centre;
-        centre.normal = unitOr(faceArea(mesh, FaceId(f)), Vector3f{0.0f, 0.0f, 1.0f});
-        Vector3f weighted{0.0f, 0.0f, 0.0f};
-        f32 total = 0.0f;
-        for (std::size_t i = 0; i < loop.size(); ++i) {
-            const Vector3f a = place(loop[i]);
-            const Vector3f b = place(loop[(i + 1) % loop.size()]);
-            const f32 size = cross(a - mean, b - mean).dot(centre.normal);
-            weighted = weighted + (mean + a + b) * (size / 3.0f);
-            total += size;
-        }
-        centre.at = total > kNegligible ? weighted * (1.0f / total) : mean;
-        for (std::size_t i = 0; i < loop.size(); ++i) {
-            const Vector3f a = place(loop[i]);
-            const Vector3f b = place(loop[(i + 1) % loop.size()]);
-            if (cross(a - centre.at, b - centre.at).dot(centre.normal) <= 0.0f) {
-                centre.at = mean;
-                break;
+        const std::vector<Vector3f> at = cornersOf(topology, places, FaceId(f));
+        const Vector3f normal = unitOr(faceArea(mesh, FaceId(f)), Vector3f{0.0f, 0.0f, 1.0f});
+        const Vector3f tip = pointOf(at, normal, params.offset);
+        // Extrude's frame (extrude.cpp), about the tip: ring k of n turned by
+        // k/n of the twist, sized by the profile and carried k/n along the arc.
+        const Vector3f across = params.bendToward - normal * params.bendToward.dot(normal);
+        const Vector3f toward =
+            bend != 0.0f ? unitOr(across, Vector3f{0.0f, 0.0f, 0.0f}) : Vector3f{0.0f, 0.0f, 0.0f};
+        const bool bends = toward.length() > 0.5f;
+        const Vector3f axis = cross(normal, toward);
+        const auto motionOf = [&](u32 vertex, const Vector3f& from, f32 t) {
+            Vector3f offset = from - tip;
+            if (twist != 0.0f) {
+                offset = turned(offset, normal, twist * t);
             }
-        }
-        centre.source = CapturePolygon(mesh, FaceId(f));
-        centre.vertex = build.addVertex(topology.from(loop.front()).value());
+            offset = offset * ((1.0f - t) * (1.0f + taper * t));
+            Vector3f path = normal * t;
+            if (bends) {
+                const f32 angle = bend * t;
+                offset = turned(offset, axis, angle);
+                path =
+                    (normal * std::sin(angle) + toward * (1.0f - std::cos(angle))) * (1.0f / bend);
+            }
+            return VertexMotion{vertex, tip + offset, path};
+        };
+        Spike spike;
+        spike.source = CapturePolygon(mesh, FaceId(f));
+        // Ring 0 is the face's own corners. Each ring after it copies them and
+        // the tip copies the first, their corners standing in until re-sampled.
+        std::vector<u32> outer(loop.size());
         for (std::size_t i = 0; i < loop.size(); ++i) {
-            const HalfedgeId a = loop[i];
-            const HalfedgeId b = loop[(i + 1) % loop.size()];
-            // The centre's corner copies the first's: a stand-in, re-sampled below.
-            const FaceRebuild::Corner fan[3] = {
-                {centre.vertex, build.ordinal(loop.front())},
-                {newId[topology.from(a).value()], build.ordinal(a)},
-                {newId[topology.from(b).value()], build.ordinal(b)}};
-            centre.fan.push_back(build.addFace(fan, f));
+            outer[i] = newId[topology.from(loop[i]).value()];
         }
-        centres.push_back(std::move(centre));
+        for (u32 k = 1; k <= segments; ++k) {
+            const f32 t = static_cast<f32>(k) / static_cast<f32>(segments);
+            const bool last = k == segments;
+            std::vector<u32> inner(last ? 1 : loop.size());
+            for (std::size_t i = 0; i < inner.size(); ++i) {
+                inner[i] = build.addVertex(topology.from(loop[i]).value());
+                spike.made.push_back(motionOf(inner[i], last ? tip : at[i], t));
+            }
+            for (std::size_t i = 0; i < loop.size(); ++i) {
+                const std::size_t j = (i + 1) % loop.size();
+                if (last) {
+                    const FaceRebuild::Corner fan[3] = {{inner[0], build.ordinal(loop.front())},
+                                                        {outer[i], build.ordinal(loop[i])},
+                                                        {outer[j], build.ordinal(loop[j])}};
+                    spike.faces.push_back(build.addFace(fan, f));
+                } else {
+                    wall = {{outer[i], build.ordinal(loop[i])},
+                            {outer[j], build.ordinal(loop[j])},
+                            {inner[j], build.ordinal(loop[j])},
+                            {inner[i], build.ordinal(loop[i])}};
+                    spike.faces.push_back(build.addFace(wall, f));
+                }
+            }
+            outer = std::move(inner);
+        }
+        spikes.push_back(std::move(spike));
     }
-    build.allowZeroArea(); // each centre sits on a corner until placed
+    build.allowZeroArea(); // each ring and tip sits on a corner until placed
     if (!build.commit(mesh)) {
         return tool.refuse(ModelRefusal::WouldFold);
     }
     std::vector<u32> made;
     const Topology& built = std::as_const(mesh).topology();
-    for (Centre& centre : centres) {
-        made.push_back(centre.vertex);
-        Resample resample;
-        resample.targetVertex = centre.vertex;
-        for (const u32 t : centre.fan) {
+    for (Spike& spike : spikes) {
+        std::unordered_map<u32, std::size_t> resampleOf;
+        for (const VertexMotion& motion : spike.made) {
+            made.push_back(motion.vertex);
+            resampleOf.emplace(motion.vertex, plan.resamples.size());
+            Resample resample;
+            resample.targetVertex = motion.vertex;
+            resample.source = spike.source;
+            plan.resamples.push_back(std::move(resample));
+            plan.motions.push_back(motion);
+        }
+        for (const u32 t : spike.faces) {
             for (const HalfedgeId h : built.fh(FaceId(t))) {
-                if (built.from(h).value() == centre.vertex) {
-                    resample.targetCorners.push_back(h);
+                const auto found = resampleOf.find(built.from(h).value());
+                if (found != resampleOf.end()) {
+                    plan.resamples[found->second].targetCorners.push_back(h);
                 }
             }
             plan.selection.faces.push_back(t);
             plan.changedFaces.push_back(t);
         }
-        resample.source = std::move(centre.source);
-        plan.resamples.push_back(std::move(resample));
-        plan.motions.push_back({centre.vertex, centre.at, centre.normal});
     }
     freshGroups(mesh, made);
     plan.changed = static_cast<u32>(chosen.size());
     touchFaces(mesh, plan);
     ApplyAmount(mesh, plan, 0.0f);
-    AmountRange(mesh, plan);
     return tool.done();
 }
 

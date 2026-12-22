@@ -3791,6 +3791,74 @@ TEST_CASE("wem tools poke fans each face about a lifted centre", "[wem][geometry
     CHECK(geom::PlanPoke(mesh, ElementSet{}).refusal == ModelRefusal::EmptySelection);
 }
 
+TEST_CASE("wem tools poke grows a spike in rings, off its centre", "[wem][geometry][tools]") {
+    // Two rows: a ring of the face at half its size halfway up, then the tip.
+    // Nothing bounds the height: a spike's faces are its own.
+    Mesh mesh = grid(1, 1, /*quads=*/true);
+    mapUvs(mesh);
+    geom::PokeParams rows;
+    rows.segments = 2;
+    ModelPlan plan = geom::PlanPoke(mesh, allFaces(mesh), rows);
+    INFO("refusal " << geom::ToString(plan.refusal));
+    REQUIRE_FALSE(plan.refused());
+    CHECK(plan.motions.size() == 5u);
+    CHECK(plan.selection.faces.size() == 8u);
+    CHECK(plan.amountMin == -FLT_MAX);
+    CHECK(plan.amountMax == FLT_MAX);
+    geom::ApplyAmount(mesh, plan, 2.0f);
+    finish(mesh, plan);
+    CHECK(liveFaces(mesh) == 8u);
+    CHECK(borderEdges(mesh) == 4u);
+    CHECK(hasVertexNear(mesh, {0.5f, 0.5f, 2.0f}));
+    CHECK(hasVertexNear(mesh, {0.25f, 0.25f, 1.0f}));
+    CHECK(hasVertexNear(mesh, {0.75f, 0.75f, 1.0f}));
+    // A ring's corners sample the face where they stand over it.
+    const std::optional<Vector2f> uv = uvAtCorner(mesh, {0.25f, 0.25f, 1.0f}, {0.0f, 0.0f, 0.0f});
+    REQUIRE(uv);
+    CHECK(uv->x == Catch::Approx(0.25f).margin(1e-4));
+    CHECK(uv->y == Catch::Approx(0.25f).margin(1e-4));
+
+    // Turned a quarter by the tip and swollen by the profile: halfway up, the
+    // corner from (0, 0) is 45 degrees round and (1 - 1/2)(1 + 1/2) its size.
+    Mesh twisted = grid(1, 1, /*quads=*/true);
+    geom::PokeParams shaped;
+    shaped.segments = 2;
+    shaped.twist = 90.0f;
+    shaped.taper = 1.0f;
+    ModelPlan turn = geom::PlanPoke(twisted, allFaces(twisted), shaped);
+    geom::ApplyAmount(twisted, turn, 2.0f);
+    finish(twisted, turn);
+    CHECK(hasVertexNear(twisted, {0.5f, 0.5f - 0.75f * std::sqrt(0.5f), 1.0f}));
+
+    // Bent a right angle toward +x: the tip ends where an arc the height long does.
+    Mesh bent = grid(1, 1, /*quads=*/true);
+    geom::PokeParams arc;
+    arc.bend = 90.0f;
+    arc.bendToward = {1.0f, 0.0f, 0.0f};
+    ModelPlan lean = geom::PlanPoke(bent, allFaces(bent), arc);
+    geom::ApplyAmount(bent, lean, 1.0f);
+    finish(bent, lean);
+    const f32 radius = 2.0f / 3.14159265f;
+    CHECK(hasVertexNear(bent, {0.5f + radius, 0.5f, radius}));
+
+    // The tip stands where it was sent, in the face's plane, and one sent past
+    // an edge stops short of it.
+    const Mesh square = grid(1, 1, /*quads=*/true);
+    CHECK((geom::PokeCentre(square, FaceId(0)) - Vector3f{0.5f, 0.5f, 0.0f}).length() < 1e-6f);
+    CHECK((geom::PokePoint(square, FaceId(0), {0.2f, 0.0f, 5.0f}) - Vector3f{0.7f, 0.5f, 0.0f}).length() <
+          1e-6f);
+    const Vector3f held = geom::PokePoint(square, FaceId(0), {3.0f, 0.0f, 0.0f});
+    CHECK(held.x > 0.9f);
+    CHECK(held.x < 1.0f);
+    CHECK(held.y == Catch::Approx(0.5f));
+    Mesh aside = grid(1, 1, /*quads=*/true);
+    geom::PokeParams off;
+    off.offset = {0.2f, 0.0f, 0.0f};
+    ModelPlan moved = geom::PlanPoke(aside, allFaces(aside), off);
+    REQUIRE(moved.motions.size() == 1u);
+    CHECK((moved.motions[0].base - Vector3f{0.7f, 0.5f, 0.0f}).length() < 1e-6f);
+}
+
 TEST_CASE("wem tools create polygon takes new points and finds its winding", "[wem][geometry][tools]") {
     // A triangle off a quad's border edge with one new point: the border edge
     // decides the winding, whichever way round the points came.

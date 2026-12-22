@@ -10,6 +10,7 @@
  */
 
 #include <whiteout/common_types.h>
+#include <whiteout/vector_types.h>
 
 #include "../select.h"
 #include "plan.h"
@@ -59,16 +60,46 @@ ModelPlan PlanDetach(Mesh& mesh, const ElementSet& faces, Mesh& made, bool keep)
  */
 ModelPlan PlanDetachToElement(Mesh& mesh, const ElementSet& faces);
 
+/// Poke's spike past its fan: Extrude's shape (§3.8), ending in a point, and
+/// where on each face it stands.
+struct PokeParams {
+    u32 segments = 1; ///< Rings up the spike, 1 to 64; 1 is the plain fan.
+    /// The profile: ring k of n is the face at `(1 - k/n)(1 + taper·k/n)` of
+    /// its size, so 0 is a straight cone, above it swells toward a dome and
+    /// below it pinches toward a thorn. Held above -0.95.
+    f32 taper = 0.0f;
+    f32 twist = 0.0f; ///< Degrees the rings turn by the tip, about the normal, right-handed.
+    /// Degrees the spike turns toward `bendToward` by its tip, along an arc the
+    /// height long.
+    f32 bend = 0.0f;
+    Vector3f bendToward{1.0f, 0.0f, 0.0f}; ///< Its part along each face's normal is dropped.
+    /// Each tip this far from `PokeCentre`, in its face's plane: `PokePoint`.
+    Vector3f offset{0.0f, 0.0f, 0.0f};
+};
+
+/// Where Poke stands @p face's tip with no offset: its area-weighted
+/// centroid, or its corners' mean where that would fall outside a concave
+/// face. Needs connectivity.
+Vector3f PokeCentre(const Mesh& mesh, FaceId face);
+
+/// `PokeCentre` moved by @p offset's part in the face's plane, and held inside
+/// the face: an offset that would leave it stops short of the edge it would
+/// cross. Needs connectivity.
+Vector3f PokePoint(const Mesh& mesh, FaceId face, const Vector3f& offset);
+
 /**
- * @brief Poke (Blender's Poke Faces): each of @p faces a fan of triangles about
- *        a new vertex at its centre.
+ * @brief Poke (Blender's Poke Faces, 3ds Max's Insert Vertex on a polygon): each
+ *        of @p faces a fan of triangles about a new vertex, its tip.
  *
- * The centre is the face's area-weighted centroid, its corners and skin sampled
- * from the face there. The amount lifts each centre along its face's normal: a
- * spike, a stud or a gem's facet up, a dent down. Output selection: the
- * triangles.
+ * The tip stands at `PokePoint`, its corners and skin sampled from the face
+ * there. The amount lifts it along its face's normal: a spike, a stud or a
+ * gem's facet up, a dent down. With segments, rings of quads climb to it, each
+ * a copy of the face shrunk by the profile, turned by its share of the twist
+ * and carried along the bend's arc, every corner sampled where it stands over
+ * the face. All of it is linear in the height, which is the amount, and nothing
+ * bounds it: a spike's faces are its own. Output selection: the faces made.
  */
-ModelPlan PlanPoke(Mesh& mesh, const ElementSet& faces);
+ModelPlan PlanPoke(Mesh& mesh, const ElementSet& faces, const PokeParams& params = {});
 
 } // namespace geom
 } // namespace wem
