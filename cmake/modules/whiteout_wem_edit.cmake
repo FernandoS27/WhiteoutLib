@@ -48,6 +48,7 @@ set(_whiteout_wem_edit_sources
     src/whiteout/models/wem/geometry/modelling/regions.cpp
     src/whiteout/models/wem/geometry/modelling/retriangulate.cpp
     src/whiteout/models/wem/geometry/modelling/selection.cpp
+    src/whiteout/models/wem/geometry/modelling/strip_slide.cpp
     src/whiteout/models/wem/geometry/modelling/symmetry.cpp
     src/whiteout/models/wem/geometry/modelling/tool_scope.cpp
     src/whiteout/models/wem/geometry/modelling/wall_uv.cpp

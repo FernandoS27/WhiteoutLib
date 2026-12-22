@@ -41,5 +41,6 @@
 #include "modelling/planar.h"
 #include "modelling/retriangulate.h"
 #include "modelling/selection.h"
+#include "modelling/strip_slide.h"
 #include "modelling/symmetry.h"
 #include "modelling/weld_tools.h"

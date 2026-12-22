@@ -22,6 +22,7 @@
  * ~52 B/triangle.
  */
 
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -35,6 +36,7 @@
 #include "attributes.h"
 #include "repair.h"
 #include "skin.h"
+#include "symmetry_form.h"
 #include "topology.h"
 #include "triangulation.h"
 
@@ -167,6 +169,14 @@ public:
     /// culls it by and their AnimRef. `nodeIndex` names a node -- a §10.6
     /// referencer, the bone's own index on import. `MESH` v3.
     std::vector<native::M3MeshSection> sc2Bounds;
+    /// The symmetry the editor keeps this mesh in while it is edited
+    /// (EDIT_MODE_SYMMETRY_DESIGN.md §5); none with the mode off. Authoring
+    /// state, written to no game's file. The copies are found by the mesh's
+    /// numbering (`geom::FindCopies`), so one that another program edited may
+    /// not have them, and one it moved has its form read again
+    /// (`geom::RefitForm`). `MESH` v4.
+    /// @bind skip — the editor's own state, of types no binding has.
+    std::optional<geom::SymmetrySetting> symmetry;
 
     // --- geometry ------------------------------------------------------------
 
@@ -267,6 +277,7 @@ public:
         v.field("bounds", bounds);
         v.since(2).field("triangulation", triangulation);
         v.since(3).inlineList("sc2Bounds", sc2Bounds);
+        v.since(4).optional("symmetry", symmetry);
     }
 
 private:

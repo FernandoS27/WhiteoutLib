@@ -484,6 +484,111 @@ void reshade(Mesh& mesh, const std::vector<u32>& faces) {
     }
 }
 
+/// The edges of @p edges the mesh still has.
+std::vector<u32> liveOf(const Topology& topology, const std::vector<u32>& edges) {
+    std::vector<u32> out;
+    for (const u32 e : edges) {
+        if (e < topology.edgeCount() && !topology.isDeleted(EdgeId(e))) {
+            out.push_back(e);
+        }
+    }
+    return out;
+}
+
+/// §3.12's crease rule: the edges of @p edges it hardens where the mesh stands.
+/// Q7: the rule acts on what the tool made or bent. Where the motions began, a
+/// made face has no area yet; an edge whose two faces both had area there and
+/// already met over the angle existed so, and keeps its own flag (a soft
+/// upright inside an extruded region, EXT-3).
+std::vector<u32> hardOf(const Mesh& mesh, const ModelPlan& plan, const std::vector<u32>& edges,
+                        f32 creaseAngle) {
+    const Topology& topology = mesh.topology();
+    const std::span<const Vector3f> positions = positionsOf(mesh);
+    std::vector<Vector3f> base;
+    if (!plan.touchedAreNew && !plan.motions.empty()) {
+        base.assign(positions.begin(), positions.end());
+        for (const VertexMotion& m : plan.motions) {
+            if (m.vertex < base.size()) {
+                base[m.vertex] = m.base;
+            }
+        }
+    }
+    const auto facing = [](std::span<const Vector3f> loop) {
+        f64 longest = 0.0;
+        for (std::size_t i = 0; i < loop.size(); ++i) {
+            const Vector3d side = toDouble(loop[i]) - toDouble(loop[(i + 1) % loop.size()]);
+            longest = std::max(longest, dotOf(side, side));
+        }
+        return lengthOf(newell(loop)) > 1e-9 * longest;
+    };
+    // A face's normal now, and where the motions began if it had area there.
+    // Each worked out once, with nothing allocated: a preview asks for every
+    // edge of a tool's at every frame.
+    struct Facing {
+        Vector3d now, before;
+        bool known = false;
+        bool had = false;
+    };
+    std::vector<Facing> held(topology.faceCount());
+    std::vector<Vector3f> places;
+    const auto place = [&](std::span<const Vector3f> from, FaceId face) {
+        places.clear();
+        for (const HalfedgeId h : topology.fh(face)) {
+            places.push_back(from[topology.from(h).index()]);
+        }
+    };
+    const auto facingOf = [&](FaceId face) -> const Facing& {
+        Facing& entry = held[face.index()];
+        if (!entry.known) {
+            entry.known = true;
+            place(positions, face);
+            entry.now = newellUnit(places);
+            if (!base.empty()) {
+                place(base, face);
+                entry.had = facing(places);
+                entry.before = newellUnit(places);
+            }
+        }
+        return entry;
+    };
+    std::vector<u32> hard;
+    for (const u32 e : edges) {
+        const HalfedgeId h = Topology::halfedge(EdgeId(e), 0);
+        const FaceId a = topology.face(h);
+        const FaceId b = topology.face(Topology::opposite(h));
+        if (!a.valid() || !b.valid()) {
+            continue;
+        }
+        const Facing& fa = facingOf(a);
+        const Facing& fb = facingOf(b);
+        const bool existed =
+            fa.had && fb.had && angleBetween(fa.before, fb.before) > creaseAngle;
+        if (!existed && angleBetween(fa.now, fb.now) > creaseAngle) {
+            hard.push_back(e);
+        }
+    }
+    return hard;
+}
+
+/// What `PreviewCreases` wrote, taken back.
+void releaseSharp(Mesh& mesh, ModelPlan& plan) {
+    if (!plan.sharpHeld) {
+        return;
+    }
+    if (plan.sharpMade) {
+        mesh.attributes.remove(names::kSharp, Domain::Edge);
+    } else {
+        const std::span<u8> sharp = mesh.attributes.get<u8>(names::kSharp, Domain::Edge);
+        for (std::size_t i = 0; i < plan.touchedEdges.size(); ++i) {
+            if (plan.touchedEdges[i] < sharp.size()) {
+                sharp[plan.touchedEdges[i]] = plan.heldSharp[i];
+            }
+        }
+    }
+    plan.heldSharp.clear();
+    plan.sharpHeld = false;
+}
+
 std::vector<u32> remapList(const std::vector<u32>& list, const std::vector<u32>& table) {
     if (table.empty()) {
         return list;
@@ -657,6 +762,46 @@ void ApplyAmount(Mesh& mesh, const ModelPlan& plan, f32 amount) {
     reshade(mesh, around);
 }
 
+void PreviewCreases(Mesh& mesh, const ModelPlan& plan, f32 creaseAngle) {
+    if (plan.refused() || !mesh.hasConnectivity()) {
+        return;
+    }
+    const Topology& topology = std::as_const(mesh).topology();
+    const std::vector<u32> hard =
+        hardOf(mesh, plan, liveOf(topology, plan.touchedEdges), creaseAngle);
+    if (hard.empty() && !plan.sharpHeld) {
+        return;
+    }
+    if (!plan.sharpHeld) {
+        plan.sharpHeld = true;
+        plan.sharpMade = !mesh.attributes.has(names::kSharp, Domain::Edge);
+        const std::span<const u8> sharp =
+            mesh.attributes.getOrCreate<u8>(names::kSharp, Domain::Edge, AttrType::Bool);
+        for (const u32 e : plan.touchedEdges) {
+            plan.heldSharp.push_back(e < sharp.size() ? sharp[e] : u8{0});
+        }
+    }
+    const std::span<u8> sharp = mesh.attributes.get<u8>(names::kSharp, Domain::Edge);
+    std::size_t next = 0; // `hard` is in the order of `touchedEdges`
+    std::vector<u32> around;
+    for (std::size_t i = 0; i < plan.touchedEdges.size(); ++i) {
+        const u32 e = plan.touchedEdges[i];
+        if (e >= sharp.size() || topology.isDeleted(EdgeId(e))) {
+            continue;
+        }
+        const bool over = next < hard.size() && hard[next] == e;
+        next += over ? 1 : 0;
+        const u8 now = over ? u8{1} : plan.heldSharp[i];
+        if (now != sharp[e]) {
+            sharp[e] = now;
+            const HalfedgeId h = Topology::halfedge(EdgeId(e), 0);
+            around.push_back(topology.from(h).value());
+            around.push_back(topology.to(h).value());
+        }
+    }
+    reshade(mesh, facesAround(mesh, sortedUnique(std::move(around))));
+}
+
 void FinishTool(Mesh& mesh, ModelPlan& plan, f32 creaseAngle) {
     if (plan.refused()) {
         return;
@@ -676,59 +821,15 @@ void FinishTool(Mesh& mesh, ModelPlan& plan, f32 creaseAngle) {
     }
     if (mesh.hasConnectivity()) {
         const Topology& topology = std::as_const(mesh).topology();
-        const std::span<const Vector3f> positions = positionsOf(mesh);
-        std::vector<u32> live;
-        for (const u32 e : plan.touchedEdges) {
-            if (e < topology.edgeCount() && !topology.isDeleted(EdgeId(e))) {
-                live.push_back(e);
-            }
-        }
+        releaseSharp(mesh, plan);
+        const std::vector<u32> live = liveOf(topology, plan.touchedEdges);
         if (!live.empty()) {
-            // The crease rule, then the seam derivation (§3.12). Q7: the rule acts
-            // on what the tool made or bent. Where the motions began, a made face
-            // has no area yet; an edge whose two faces both had area there and
-            // already met over the angle existed so, and keeps its own flag (a
-            // soft upright inside an extruded region, EXT-3).
-            std::vector<Vector3f> base;
-            if (!plan.motions.empty()) {
-                base.assign(positions.begin(), positions.end());
-                for (const VertexMotion& m : plan.motions) {
-                    if (m.vertex < base.size()) {
-                        base[m.vertex] = m.base;
-                    }
-                }
-            }
-            const auto facing = [](std::span<const Vector3f> loop) {
-                f64 longest = 0.0;
-                for (std::size_t i = 0; i < loop.size(); ++i) {
-                    const Vector3d side = toDouble(loop[i]) - toDouble(loop[(i + 1) % loop.size()]);
-                    longest = std::max(longest, dotOf(side, side));
-                }
-                return lengthOf(newell(loop)) > 1e-9 * longest;
-            };
-            std::vector<u32> hard;
+            // The crease rule, then the seam derivation (§3.12).
+            const std::vector<u32> hard = hardOf(mesh, plan, live, creaseAngle);
             std::vector<std::pair<u32, u8>> seams;
             for (const u32 e : live) {
-                const HalfedgeId h = Topology::halfedge(EdgeId(e), 0);
-                const FaceId a = topology.face(h);
-                const FaceId b = topology.face(Topology::opposite(h));
-                if (a.valid() && b.valid()) {
-                    const std::vector<u32> la = loopOf(topology, a);
-                    const std::vector<u32> lb = loopOf(topology, b);
-                    bool existed = false;
-                    if (!base.empty()) {
-                        const std::vector<Vector3f> ba = placesOf(base, la);
-                        const std::vector<Vector3f> bb = placesOf(base, lb);
-                        existed = facing(ba) && facing(bb) &&
-                                  angleBetween(newellUnit(ba), newellUnit(bb)) > creaseAngle;
-                    }
-                    if (!existed &&
-                        angleBetween(newellUnit(placesOf(positions, la)),
-                                     newellUnit(placesOf(positions, lb))) > creaseAngle) {
-                        hard.push_back(e);
-                    }
-                }
-                seams.push_back({e, SeamBetween(mesh, h) ? u8{1} : u8{0}});
+                seams.push_back(
+                    {e, SeamBetween(mesh, Topology::halfedge(EdgeId(e), 0)) ? u8{1} : u8{0}});
             }
             if (!hard.empty()) {
                 const std::span<u8> sharp =
@@ -762,7 +863,14 @@ void FinishTool(Mesh& mesh, ModelPlan& plan, f32 creaseAngle) {
         }
         around.insert(around.end(), plan.reshade.begin(), plan.reshade.end());
         reshade(mesh, facesAround(mesh, sortedUnique(std::move(around))));
+        for (const u32 v : plan.loose) {
+            if (v < topology.vertexCount() && !topology.isDeleted(VertexId(v)) &&
+                !topology.outgoing(VertexId(v)).valid()) {
+                mesh.topology().deleteVertex(VertexId(v));
+            }
+        }
     }
+    plan.loose.clear();
     const CanonicalRemap remap = Canonicalize(mesh);
     plan.walls.reset(); // in the ids Canonicalize just renumbered
     if (!remap.identity()) {

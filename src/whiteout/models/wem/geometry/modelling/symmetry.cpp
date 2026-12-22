@@ -121,6 +121,8 @@ std::vector<Plane> unitPlanes(std::span<const SymmetryPlane> planes) {
 
 /// The most planes: three square to each other.
 constexpr std::size_t kMaxPlanes = 3;
+/// The most wedges: a form may come from a file, whose count can be any number.
+constexpr u32 kMaxWedges = 4096;
 constexpr f64 kTurn = 6.283185307179586;
 
 /// A `SymmetryForm` worked out: what bounds the source, and where each copy puts
@@ -141,7 +143,7 @@ public:
         }
         const SymmetryTurns& turns = *form.turns;
         const f32 length = turns.axis.length();
-        if (turns.count < 2 || !(length > kNegligible)) {
+        if (turns.count < 2 || turns.count > kMaxWedges || !(length > kNegligible)) {
             return;
         }
         origin_ = turns.origin;

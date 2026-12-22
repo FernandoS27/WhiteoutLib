@@ -217,8 +217,9 @@ struct ChunkTagTraits<SlotBinding> {
 template <>
 struct ChunkTagTraits<Mesh> {
     static constexpr u32 value = kTag("MESH");
-    // v3: StarCraft II's `MSEC` records (EDIT_MODE_SC2_PROFILE_PLAN.md S1.5).
-    static constexpr u32 max_version = 3;
+    // v3: StarCraft II's `MSEC` records (EDIT_MODE_SC2_PROFILE_PLAN.md S1.5). v4: the
+    // symmetry the mesh is kept in (EDIT_MODE_SYMMETRY_DESIGN.md).
+    static constexpr u32 max_version = 4;
     static constexpr bool is_trivial = false;
 };
 

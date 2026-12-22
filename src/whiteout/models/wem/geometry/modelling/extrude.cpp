@@ -49,6 +49,7 @@ using modellingdetail::liveEdges;
 using modellingdetail::maskOf;
 using modellingdetail::membersOfPoint;
 using modellingdetail::Motions;
+using modellingdetail::outwardOf;
 using modellingdetail::planWalls;
 using modellingdetail::pointOf;
 using modellingdetail::positionsOf;
@@ -386,6 +387,40 @@ ModelPlan PlanHingeFaces(Mesh& handed, const PointTable& points, const ElementSe
     return tool.done(); // unbounded: `AmountRange` leaves a hinge alone
 }
 
+namespace modellingdetail {
+
+Vector3f outwardOf(const Mesh& mesh, HalfedgeId inside) {
+    const Topology& topology = mesh.topology();
+    const std::span<const Vector3f> placed = positionsOf(mesh);
+    const FaceId face = topology.face(inside);
+    const u32 from = topology.to(inside).value();
+    const u32 to = topology.from(inside).value();
+    // A face with no area (corners in line) has no plane of its own: it takes
+    // its neighbours', never a world axis, so the strip turns with the mesh
+    // (EXB-3, P15).
+    Vector3f area = faceArea(mesh, face);
+    const Vector3f span = placed[to] - placed[from];
+    if (!(area.length() > kFlatRatio * span.dot(span))) {
+        for (const HalfedgeId c : topology.fh(face)) {
+            if (const FaceId beside = topology.face(Topology::opposite(c));
+                beside.valid() && beside != face) {
+                area = area + faceArea(mesh, beside);
+            }
+        }
+    }
+    const Vector3f normal = unitOr(area, Vector3f{0.0f, 0.0f, 1.0f});
+    // In the face's plane, so a bowed n-gon's strip still lies in the surface,
+    // and square to the edge, so a run of triangles grows a strip and not a
+    // sawtooth: the left of the border halfedge, which runs against its face.
+    // Taken from the face's centre instead (until 2026-11-12), a concave face's
+    // centre could lie on the edge's line and the aim was rounding (MTX-11,
+    // EXB-3).
+    const Vector3f along = unitOr(span, Vector3f{0.0f, 0.0f, 0.0f});
+    return unitOr(cross(normal, along), normal);
+}
+
+} // namespace modellingdetail
+
 namespace {
 
 /// The edges a strip grows from: the border halfedges asked for, each the side
@@ -526,40 +561,13 @@ ModelPlan planBorderStrip(ToolScope& tool, const PointTable& points, const Eleme
     // the surface, which is what extruding a border is for: a plane gets
     // wider, a tube's rim runs on along the tube (the face behind that rim is
     // behind it in exactly that sense), and a hole's border closes inward.
-    const std::span<const Vector3f> placed = positionsOf(mesh);
     FaceRebuild build(mesh);
     std::unordered_map<u32, u32> copyOf;
     std::unordered_map<u32, Vector3f> aimOf;
     for (const HalfedgeId h : asked.border) {
-        const HalfedgeId inside = Topology::opposite(h);
-        const FaceId face = topology.face(inside);
-        // A face with no area (corners in line) has no plane of its own: it
-        // takes its neighbours', never a world axis, so the strip turns with
-        // the mesh (EXB-3, P15).
-        Vector3f area = faceArea(mesh, face);
-        const Vector3f span = placed[topology.to(h).value()] - placed[topology.from(h).value()];
-        if (!(area.length() > kFlatRatio * span.dot(span))) {
-            for (const HalfedgeId c : topology.fh(face)) {
-                if (const FaceId beside = topology.face(Topology::opposite(c));
-                    beside.valid() && beside != face) {
-                    area = area + faceArea(mesh, beside);
-                }
-            }
-        }
-        const Vector3f normal = unitOr(area, Vector3f{0.0f, 0.0f, 1.0f});
         const u32 from = topology.from(h).value();
         const u32 to = topology.to(h).value();
-        Vector3f outward = normal; // an edge of no length
-        if (from < placed.size() && to < placed.size()) {
-            // In the face's plane, so a bowed n-gon's strip still lies in the
-            // surface, and square to the edge, so a run of triangles grows a
-            // strip and not a sawtooth: the left of the border halfedge, which
-            // runs against its face. Taken from the face's centre instead (until
-            // 2026-11-12), a concave face's centre could lie on the edge's line
-            // and the aim was rounding (MTX-11, EXB-3).
-            const Vector3f along = unitOr(placed[to] - placed[from], Vector3f{0.0f, 0.0f, 0.0f});
-            outward = unitOr(cross(normal, along), normal);
-        }
+        const Vector3f outward = outwardOf(mesh, Topology::opposite(h));
         for (const u32 v : {from, to}) {
             if (isPinned(v)) {
                 continue; // the hinge: its own copy, and it goes nowhere

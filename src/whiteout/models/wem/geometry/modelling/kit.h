@@ -234,6 +234,11 @@ Vector3f unitOr(const Vector3f& v, const Vector3f& fallback);
 void touchFaces(const Mesh& mesh, ModelPlan& plan);
 void freshGroups(Mesh& mesh, const std::vector<u32>& made);
 
+// extrude.cpp
+/// Away from the face @p inside runs along, square to its edge and in that
+/// face's plane; along the face's normal for an edge of no length.
+Vector3f outwardOf(const Mesh& mesh, HalfedgeId inside);
+
 // delete_flip.cpp
 bool deleteFaces(Mesh& mesh, const std::vector<u8>& gone, std::vector<u32>& reshade);
 

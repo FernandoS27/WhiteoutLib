@@ -411,6 +411,64 @@ TEST_CASE("wem a v3 document survives write and read", "[wem][format][v3]") {
     CHECK(writeDocument(reread) == bytes);
 }
 
+TEST_CASE("wem the symmetry a mesh is kept in survives write and read", "[wem][format][symmetry]") {
+    Document original = makeDocument();
+    Mesh& mesh = original.models[0].meshes[0];
+    geom::SymmetrySetting planes;
+    planes.form.planes = {{{0, 1, 0}, {0, -1, 0}}, {{2, 0, 0}, {1, 0, 0}}};
+    planes.form.uvs = geom::CopyUvs::FlipV;
+    planes.axes = {1, 0};
+    planes.bones = false;
+    planes.weld = 0.0125f;
+    geom::SymmetrySetting turns;
+    turns.form.turns = geom::SymmetryTurns{{1, 2, 3}, {0, 1, 0}, {0, 0, 1}, 5, false};
+    for (const geom::SymmetrySetting& setting : {planes, turns}) {
+        mesh.symmetry = setting;
+        std::vector<std::string> issues;
+        const Document reread = readDocument(writeDocument(original), issues);
+        CHECK(issues.empty());
+        CHECK(dump(original) == dump(reread));
+        const std::optional<geom::SymmetrySetting>& read = reread.models[0].meshes[0].symmetry;
+        REQUIRE(read.has_value());
+        CHECK(read->form.planes.size() == setting.form.planes.size());
+        CHECK(read->form.turns.has_value() == setting.form.turns.has_value());
+        CHECK(read->form.uvs == setting.form.uvs);
+        CHECK(read->axes == setting.axes);
+        CHECK(read->bones == setting.bones);
+        CHECK(read->weld == setting.weld);
+    }
+}
+
+TEST_CASE("wem a mesh written before it could be kept symmetric reads with no symmetry", "[wem][format][symmetry]") {
+    // One mesh, its chunk stamped v3: the reader stops before the field.
+    Document original = makeDocument();
+    original.models.resize(1);
+    original.models[0].meshes.resize(1);
+    original.models[0].meshes[0].symmetry = geom::SymmetrySetting{};
+    std::vector<u8> bytes = writeDocument(original);
+    WEMHeader header{};
+    std::memcpy(&header, bytes.data(), sizeof(header));
+    u32 stamped = 0;
+    for (u32 i = 0; i < header.indexCount; ++i) {
+        IndexEntry entry{};
+        u8* at = bytes.data() + header.indexOffset + i * sizeof(IndexEntry);
+        std::memcpy(&entry, at, sizeof(entry));
+        if (entry.tag == ChunkTagTraits<Mesh>::value) {
+            CHECK(entry.version == 4u);
+            entry.version = 3;
+            std::memcpy(at, &entry, sizeof(entry));
+            ++stamped;
+        }
+    }
+    REQUIRE(stamped == 1u);
+    std::vector<std::string> issues;
+    const Document reread = readDocument(bytes, issues);
+    CHECK(issues.empty());
+    CHECK_FALSE(reread.models[0].meshes[0].symmetry.has_value());
+    original.models[0].meshes[0].symmetry.reset();
+    CHECK(dump(original) == dump(reread));
+}
+
 TEST_CASE("wem a camera's target and depth of field survive write and read", "[wem][format][nodes]") {
     Document original = makeDocument();
     NodeTree& nodes = original.models.front().nodes;

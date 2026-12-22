@@ -16,6 +16,7 @@
 #include <whiteout/models/wem/geometry/modelling.h>
 #include <whiteout/models/wem/geometry/primitives.h>
 #include <whiteout/models/wem/geometry/triangulation.h>
+#include <whiteout/models/wem/reflect_bytes.h>
 #include <whiteout/models/wem/skinning/points.h>
 
 #include <algorithm>
@@ -24,6 +25,7 @@
 #include <cmath>
 #include <filesystem>
 #include <iostream>
+#include <map>
 #include <optional>
 #include <set>
 #include <string>
@@ -4245,4 +4247,336 @@ TEST_CASE("wem tools create polygon takes new points and finds its winding", "[w
     both[4].vertex = vertexAt(twice, 1.0f, 1.0f).value();
     CHECK(geom::PlanCreatePolygon(twice, both, Vector3f{0.0f, 0.0f, 1.0f}).refusal ==
           ModelRefusal::WindingDisagrees);
+}
+
+// ============================================================================
+// Concave corners of a dragged border (§3.8)
+// ============================================================================
+
+namespace {
+
+/// A run of five cells with a tooth on the second and the fourth, @p rows quads
+/// high, whose tops are @p flare wider on both sides: y = 0..1, the teeth to
+/// y = 2.
+Mesh battlement(u32 rows = 1, f32 flare = 0.0f) {
+    std::vector<Vector3f> at;
+    std::vector<std::vector<u32>> faces;
+    for (u32 y = 0; y < 2; ++y) {
+        for (u32 x = 0; x <= 5; ++x) {
+            at.push_back(Vector3f{static_cast<f32>(x), static_cast<f32>(y), 0.0f});
+        }
+    }
+    for (u32 x = 0; x < 5; ++x) {
+        faces.push_back({x, x + 1, x + 7, x + 6});
+    }
+    for (const u32 x : {1u, 3u}) {
+        u32 left = x + 6;
+        u32 right = x + 7;
+        for (u32 r = 1; r <= rows; ++r) {
+            const f32 up = static_cast<f32>(r) / static_cast<f32>(rows);
+            const u32 next = static_cast<u32>(at.size());
+            at.push_back(Vector3f{static_cast<f32>(x) - flare * up, 1.0f + up, 0.0f});
+            at.push_back(Vector3f{static_cast<f32>(x + 1) + flare * up, 1.0f + up, 0.0f});
+            faces.push_back({left, right, next + 1, next});
+            left = next;
+            right = next + 1;
+        }
+    }
+    return fromFaces(faces, at);
+}
+
+/// The border edges of @p mesh above y = 0, end to end.
+ElementSet rimOf(const Mesh& mesh) {
+    ElementSet out;
+    const auto at = mesh.attributes.get<const Vector3f>(geom::names::kPosition, Domain::Vertex);
+    const Topology& topology = mesh.topology();
+    for (u32 e = 0; e < topology.edgeCount(); ++e) {
+        const HalfedgeId h = Topology::halfedge(EdgeId(e), 0);
+        if (topology.isBoundary(EdgeId(e)) && at[topology.from(h).value()].y > 0.5f &&
+            at[topology.to(h).value()].y > 0.5f) {
+            out.edges.push_back(e);
+        }
+    }
+    return out;
+}
+
+/// @p mesh's rim pulled by @p drag as the gizmo pulls it, not yet finished.
+struct Pulled {
+    ModelPlan plan;
+    geom::StripSlides slides;
+    bool slid = false;
+};
+Pulled pull(Mesh& mesh, const ElementSet& rim, const Vector3f& drag,
+            std::span<const u32> pinned = {}) {
+    Pulled out;
+    out.plan = geom::PlanExtrudeEdges(mesh, pointsOf(mesh), rim);
+    REQUIRE_FALSE(out.plan.refused());
+    const auto at = mesh.attributes.get<Vector3f>(geom::names::kPosition, Domain::Vertex);
+    for (const geom::VertexMotion& motion : out.plan.motions) {
+        at[motion.vertex] = motion.base + drag;
+    }
+    out.slides = geom::SlidesOf(mesh, out.plan, at, pinned);
+    const u32 before = mesh.vertexCount();
+    out.slid = geom::SlideStrip(mesh, out.plan, out.slides);
+    CHECK(out.slid == !out.slides.empty());
+    CHECK(mesh.vertexCount() == before); // the drag's ids stay good
+    if (out.slid) {
+        geom::PlaceSlides(mesh, out.plan, out.slides);
+    }
+    return out;
+}
+
+/// The smallest signed area of @p mesh's faces along z, and their sum.
+std::pair<f32, f32> areasOf(const Mesh& mesh) {
+    f32 least = 1e30f;
+    f32 sum = 0.0f;
+    for (const u32 f : allFaces(mesh).faces) {
+        const f32 z = newellNormal(mesh, f).z;
+        least = std::min(least, z);
+        sum += z;
+    }
+    return {least, sum};
+}
+
+/// How far the nearest vertex of @p mesh is from @p to.
+f32 nearestGap(const Mesh& mesh, const Vector3f& to) {
+    f32 least = 1e30f;
+    for (const Vector3f& at :
+         mesh.attributes.get<const Vector3f>(geom::names::kPosition, Domain::Vertex)) {
+        least = std::min(least, (at - to).length());
+    }
+    return least;
+}
+
+u32 facesOfValence(const Mesh& mesh, u32 corners) {
+    u32 n = 0;
+    for (const u32 f : allFaces(mesh).faces) {
+        n += mesh.topology().valence(FaceId(f)) == corners ? 1u : 0u;
+    }
+    return n;
+}
+
+/// Whether @p plan selects one unbroken run of border edges.
+bool selectsOneRun(const Mesh& mesh, const ModelPlan& plan) {
+    std::map<u32, u32> ends;
+    for (const u32 e : plan.selection.edges) {
+        const HalfedgeId h = Topology::halfedge(EdgeId(e), 0);
+        if (!mesh.topology().isBoundary(EdgeId(e))) {
+            return false;
+        }
+        ++ends[mesh.topology().from(h).value()];
+        ++ends[mesh.topology().to(h).value()];
+    }
+    return std::count_if(ends.begin(), ends.end(), [](const auto& v) { return v.second == 1; }) ==
+               2 &&
+           std::all_of(ends.begin(), ends.end(), [](const auto& v) { return v.second <= 2; });
+}
+
+} // namespace
+
+TEST_CASE("wem tools a border pulled past its teeth fills between them",
+          "[wem][geometry][tools][slide]") {
+    // Straight, and undercut: an undercut flank's wall used to fold back over
+    // its tooth.
+    for (const f32 flare : {0.0f, 0.2f}) {
+        INFO("flare " << flare);
+        Mesh mesh = battlement(1, flare);
+        mapUvs(mesh);
+        Pulled pulled = pull(mesh, rimOf(mesh), {0.0f, 3.0f, 0.0f});
+        CHECK(pulled.slides.slides.size() == 4u);
+        CHECK(pulled.plan.loose.empty());
+        finish(mesh, pulled.plan);
+        // The three recesses' walls and the teeth's two, cut where both ends
+        // pass a vertex; none on the flanks.
+        CHECK(liveFaces(mesh) == 7u + 2u + 2u + 2u * 2u);
+        CHECK(facesOfValence(mesh, 5) == 2u); // the end cells, a tooth on one side
+        CHECK(mesh.vertexCount() == 26u);
+        const auto [least, sum] = areasOf(mesh);
+        CHECK(least > 0.1f);
+        CHECK(sum == Catch::Approx(7.0f + 15.0f + 4.0f * flare).margin(1e-3));
+        // The corner's copy is past the tip, along the drag.
+        CHECK(nearestGap(mesh, {1.0f - flare, 4.0f, 0.0f}) < 1e-5f);
+        CHECK(pulled.plan.selection.edges.size() == 9u);
+        CHECK(selectsOneRun(mesh, pulled.plan));
+    }
+}
+
+TEST_CASE("wem tools a border pulled short of its teeth stops on them",
+          "[wem][geometry][tools][slide]") {
+    Mesh mesh = battlement(1, 0.4f);
+    mapUvs(mesh);
+    Pulled pulled = pull(mesh, rimOf(mesh), {0.0f, 0.5f, 0.0f});
+    REQUIRE(pulled.slides.slides.size() == 4u);
+    finish(mesh, pulled.plan);
+    CHECK(liveFaces(mesh) == 7u + 5u);
+    CHECK(facesOfValence(mesh, 6) == 2u); // each tooth, a corner on both flanks
+    CHECK(areasOf(mesh).first > 0.1f);
+    CHECK(selectsOneRun(mesh, pulled.plan));
+    // The corner has the tooth's own texture there.
+    const VertexId on = nearest(mesh, 0.8f, 1.5f);
+    const auto at = mesh.attributes.get<const Vector3f>(geom::names::kPosition, Domain::Vertex);
+    const auto uv = mesh.attributes.get<const Vector2f>(geom::names::uv(0), Domain::Halfedge);
+    CHECK((at[on.value()] - Vector3f{0.8f, 1.5f, 0.0f}).length() < 1e-5f);
+    u32 corners = 0;
+    for (const HalfedgeId h : std::as_const(mesh).topology().voh(on)) {
+        const FaceId face = std::as_const(mesh).topology().face(h);
+        if (face.valid() && mesh.topology().valence(face) == 6) {
+            ++corners;
+            CHECK(uv[h.index()].x == Catch::Approx(0.8f).margin(1e-4));
+            CHECK(uv[h.index()].y == Catch::Approx(1.5f).margin(1e-4));
+        }
+    }
+    CHECK(corners == 1u);
+}
+
+TEST_CASE("wem tools a border pulled level with its teeth ends on their corners",
+          "[wem][geometry][tools][slide]") {
+    Mesh mesh = battlement(1, 0.3f);
+    Pulled pulled = pull(mesh, rimOf(mesh), {0.0f, 1.0f, 0.0f});
+    REQUIRE(pulled.slides.slides.size() == 4u);
+    CHECK(pulled.plan.loose.size() == 4u);
+    finish(mesh, pulled.plan);
+    CHECK(mesh.vertexCount() == 26u - 4u); // no vertex left with no face
+    for (u32 v = 0; v < mesh.vertexCount(); ++v) {
+        CHECK(std::as_const(mesh).topology().outgoing(VertexId(v)).valid());
+    }
+    CHECK(liveFaces(mesh) == 7u + 5u);
+    CHECK(facesOfValence(mesh, 4) == 12u);
+    CHECK(areasOf(mesh).first > 0.1f);
+    CHECK(selectsOneRun(mesh, pulled.plan));
+}
+
+TEST_CASE("wem tools a border slides up a flank of several edges",
+          "[wem][geometry][tools][slide]") {
+    {
+        Mesh mesh = battlement(2, 0.3f);
+        Pulled pulled = pull(mesh, rimOf(mesh), {0.0f, 3.0f, 0.0f});
+        REQUIRE(pulled.slides.slides.size() == 4u);
+        finish(mesh, pulled.plan);
+        CHECK(liveFaces(mesh) == 9u + 1u + 3u + 1u + 3u + 3u);
+        CHECK(areasOf(mesh).first > 0.05f);
+        CHECK(selectsOneRun(mesh, pulled.plan));
+    }
+    // Between the flank's middle vertex and its tip: the corner is on the
+    // upper face, and the middle's own copy already past the tooth.
+    Mesh mesh = battlement(2, 0.3f);
+    Pulled pulled = pull(mesh, rimOf(mesh), {0.0f, 0.75f, 0.0f});
+    REQUIRE(pulled.slides.slides.size() == 4u);
+    CHECK(pulled.slides.slides.front().passed == 2u);
+    finish(mesh, pulled.plan);
+    CHECK(facesOfValence(mesh, 6) == 2u);
+    CHECK(areasOf(mesh).first > 0.05f);
+    CHECK(selectsOneRun(mesh, pulled.plan));
+}
+
+TEST_CASE("wem tools a border slides only where the drag runs along a tooth",
+          "[wem][geometry][tools][slide]") {
+    const auto slidesFor = [](const Vector3f& drag, auto&& keep, f32 flare = 0.2f) {
+        Mesh mesh = battlement(1, flare);
+        const auto at = mesh.attributes.get<const Vector3f>(geom::names::kPosition, Domain::Vertex);
+        ElementSet rim;
+        for (const u32 e : rimOf(mesh).edges) {
+            const HalfedgeId h = Topology::halfedge(EdgeId(e), 0);
+            if (keep(at[std::as_const(mesh).topology().from(h).value()],
+                     at[std::as_const(mesh).topology().to(h).value()])) {
+                rim.edges.push_back(e);
+            }
+        }
+        const u32 faces = liveFaces(mesh);
+        Pulled pulled = pull(mesh, rim, drag);
+        if (!pulled.slid) {
+            CHECK(liveFaces(mesh) == faces + rim.edges.size()); // the strip as it was
+        }
+        finish(mesh, pulled.plan);
+        return pulled.slides.slides.size();
+    };
+    const auto all = [](const Vector3f&, const Vector3f&) { return true; };
+    CHECK(slidesFor({0.0f, 3.0f, 0.0f}, all) == 4u);
+    CHECK(slidesFor({0.0f, -0.5f, 0.0f}, all) == 0u); // back over the faces
+    CHECK(slidesFor({0.0f, 0.0f, 2.0f}, all) == 0u);  // off the surface
+    CHECK(slidesFor({0.0f, 1.0f, 1.5f}, all) == 0u);  // steep: the flank's wall is a riser
+    CHECK(slidesFor({0.0f, 0.0f, 0.0f}, all) == 0u);
+    // Teeth narrow at the top: every wall is new ground, and none folds.
+    CHECK(slidesFor({0.0f, 3.0f, 0.0f}, all, -0.3f) == 0u);
+    // The teeth's tops not taken along: nothing to go on past them.
+    CHECK(slidesFor({0.0f, 3.0f, 0.0f}, [](const Vector3f& a, const Vector3f& b) {
+              return a.y < 1.5f || b.y < 1.5f;
+          }) == 0u);
+}
+
+TEST_CASE("wem tools a slide leaves a pinned copy and an uneven drag alone",
+          "[wem][geometry][tools][slide]") {
+    Mesh probe = battlement();
+    const ElementSet rim = rimOf(probe);
+    const u32 foot = vertexAt(probe, 1.0f, 1.0f).value();
+    const ModelPlan plan = geom::PlanExtrudeEdges(probe, pointsOf(probe), rim);
+    const auto at = std::as_const(probe).attributes.get<const Vector3f>(geom::names::kPosition,
+                                                                       Domain::Vertex);
+    u32 copy = kInvalidId;
+    for (const geom::VertexMotion& motion : plan.motions) {
+        copy = motion.base == at[foot] ? motion.vertex : copy;
+    }
+    REQUIRE(copy != kInvalidId);
+    Mesh mesh = battlement();
+    Pulled pulled = pull(mesh, rim, {0.0f, 3.0f, 0.0f}, std::array<u32, 1>{copy});
+    CHECK(pulled.slides.slides.size() == 3u);
+    CHECK(mesh.attributes.get<const Vector3f>(geom::names::kPosition, Domain::Vertex)[copy] ==
+          Vector3f{1.0f, 4.0f, 0.0f});
+    finish(mesh, pulled.plan);
+
+    // One copy the drag took elsewhere, as a seam holds its points.
+    std::vector<Vector3f> uneven(at.begin(), at.end());
+    for (const geom::VertexMotion& motion : plan.motions) {
+        uneven[motion.vertex] = motion.base + Vector3f{0.0f, 3.0f, 0.0f};
+    }
+    CHECK(geom::SlidesOf(probe, plan, uneven).slides.size() == 4u);
+    uneven[copy].x += 0.5f;
+    CHECK(geom::SlidesOf(probe, plan, uneven).slides.size() == 3u);
+}
+
+TEST_CASE("wem tools the crease preview shades as the finish does and leaves no trace",
+          "[wem][geometry][tools][slide]") {
+    const auto made = [](std::initializer_list<f32> previews) {
+        Mesh mesh = grid(2, 1, /*quads=*/true);
+        mesh.attributes.getOrCreate<Vector3f>(geom::names::kNormal, Domain::Halfedge,
+                                              geom::AttrType::F32x3);
+        ElementSet one;
+        one.faces = {0};
+        ModelPlan plan = geom::PlanExtrudeFaces(mesh, pointsOf(mesh), one,
+                                                {.type = geom::ExtrudeType::Group});
+        REQUIRE_FALSE(plan.refused());
+        for (const f32 amount : previews) {
+            geom::ApplyAmount(mesh, plan, amount);
+            geom::PreviewCreases(mesh, plan);
+        }
+        geom::ApplyAmount(mesh, plan, 1.0f);
+        const bool previewed = previews.size() != 0;
+        if (previewed) {
+            geom::PreviewCreases(mesh, plan);
+        }
+        const auto normal =
+            std::as_const(mesh).attributes.get<const Vector3f>(geom::names::kNormal, Domain::Halfedge);
+        const std::vector<Vector3f> shown(normal.begin(), normal.end());
+        finish(mesh, plan);
+        if (previewed) {
+            const auto now = std::as_const(mesh).attributes.get<const Vector3f>(geom::names::kNormal,
+                                                                               Domain::Halfedge);
+            // A corner's id may change; the set of what is drawn does not.
+            const auto sorted = [](std::span<const Vector3f> list) {
+                std::vector<std::array<i32, 3>> out;
+                for (const Vector3f& n : list) {
+                    out.push_back({static_cast<i32>(std::lround(n.x * 1000.0f)),
+                                   static_cast<i32>(std::lround(n.y * 1000.0f)),
+                                   static_cast<i32>(std::lround(n.z * 1000.0f))});
+                }
+                std::sort(out.begin(), out.end());
+                return out;
+            };
+            CHECK(sorted(shown) == sorted(now));
+        }
+        return mesh;
+    };
+    const Mesh direct = made({});
+    CHECK(SameReflected(direct, made({1.0f})));
+    CHECK(SameReflected(direct, made({0.0f, 2.0f, 0.0f, 0.001f})));
 }

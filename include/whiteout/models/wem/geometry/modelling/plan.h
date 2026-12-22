@@ -129,6 +129,15 @@ struct ModelPlan {
     /// apply of the last does (EDIT_MODE_NORMALS_DESIGN.md §5.3).
     mutable std::vector<std::pair<u32, Vector3f>> customNormals;
     mutable bool customNormalsHeld = false;
+    /// `sharp` on `touchedEdges` as it stood before `PreviewCreases` first wrote
+    /// it, in their order: what an edge that is no crease now goes back to.
+    mutable std::vector<u8> heldSharp;
+    mutable bool sharpHeld = false;
+    mutable bool sharpMade = false; ///< The mesh had no `sharp` layer before it.
+    /// No edge in `touchedEdges` lies between two faces the mesh had before: the
+    /// crease rule then has no earlier angle to keep. A strip that slid sets it,
+    /// its walls having area where the motions began.
+    bool touchedAreNew = false;
     bool renumbers = true; ///< False for the row-only tools: no element moved id.
     bool fellBack = false; ///< Extrude's Group fell back to Local Normal (§3.8).
     u32 kept = 0;          ///< What the tool left as it was, for the result line.
@@ -140,6 +149,8 @@ struct ModelPlan {
     /// edge -- a removal's survivors, a hole's rim: `FinishTool` re-shades the
     /// faces round them (X10). In the ids Plan left.
     std::vector<u32> reshade;
+    /// Vertices the tool left with no face: `FinishTool` takes them away.
+    std::vector<u32> loose;
     /// Chamfer's (Q3): the mesh as Plan found it. Finished with every motion
     /// still at its base, the tool changed nothing: `FinishTool` puts this back
     /// and refuses `ZeroAmount`, as Blender's Bevel at 0 does.
@@ -176,6 +187,11 @@ void AmountRange(const Mesh& mesh, ModelPlan& plan);
 /// the topology is Plan's. With a `hinge`, the amount is degrees and every
 /// motion turns about it; at exactly 0 each base is written back untouched.
 void ApplyAmount(Mesh& mesh, const ModelPlan& plan, f32 amount);
+
+/// §3.12's crease rule while a tool is still open: `sharp` on `touchedEdges` as
+/// `FinishTool` would leave it from here, and the corners at each edge that
+/// changed shaded again. So the preview's shading is the result's.
+void PreviewCreases(Mesh& mesh, const ModelPlan& plan, f32 creaseAngle = kDefaultShadingAngle);
 
 /// The end of every tool, in order: §3.12's crease rule (`sharp` on every edge
 /// in `touchedEdges` whose dihedral exceeds @p creaseAngle) and `seam`
