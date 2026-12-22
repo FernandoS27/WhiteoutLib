@@ -41,6 +41,9 @@ constexpr f32 kCosineOfOneDegree = 0.9998477f;
 /// The most segments Extrude and Chamfer take, and Inset's corner segments.
 constexpr u32 kMaxSegments = 64u;
 constexpr u32 kMaxCornerSegments = 16u;
+/// How far an inset corner may reach per unit of amount: past this the two
+/// edges have folded back on each other and the miter is meaningless.
+constexpr f32 kInsetReach = 50.0f;
 /// The UV and colour sets a tool carries across: `names::uv(0)` to `names::uv(7)`.
 constexpr u32 kMaxUvSets = 8;
 /// A length, area or weight this small is zero: nothing to normalise or divide by.

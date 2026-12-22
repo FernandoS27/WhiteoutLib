@@ -35,6 +35,7 @@
 #include <iterator>
 #include <map>
 #include <set>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -923,6 +924,46 @@ TEST_CASE("Fracture G-F2: Thicken makes a sheet a slab of closed pieces", "[frac
         CHECK(o.open == 0);
         CHECK(o.repeated == 0);
     }
+}
+
+TEST_CASE("Fracture G-F2: Thicken takes the parts named and says where each vertex came from",
+          "[fracture][g-f2]") {
+    // Two squares apart from each other, one thickened by a face of it.
+    geom::MeshBuilder b;
+    b.addSection(MeshSection{});
+    for (const f32 x : {0.0f, 3.0f}) {
+        const std::array<geom::VertexId, 4> ids = {
+            b.addVertex(Vector3f(x, 0, 0)), b.addVertex(Vector3f(x + 1, 0, 0)),
+            b.addVertex(Vector3f(x + 1, 1, 0)), b.addVertex(Vector3f(x, 1, 0))};
+        b.addFace(ids, 0);
+    }
+    const Mesh source = b.build().mesh;
+    const auto was = source.attributes.get<const Vector3f>(geom::names::kPosition, Domain::Vertex);
+    Mesh mesh = source;
+    const u32 second = 1;
+    std::vector<fr::ThickenedVertex> made;
+    REQUIRE(fr::ThickenOpen(mesh, 0.25, std::span(&second, 1), &made) == 1);
+    CHECK(mesh.faceCount() == 7);
+    const auto now = std::as_const(mesh).attributes.get<const Vector3f>(geom::names::kPosition,
+                                                                       Domain::Vertex);
+    REQUIRE(made.size() == now.size());
+    u32 inner = 0;
+    for (std::size_t v = 0; v < made.size(); ++v) {
+        const bool untouched = now[v].x < 2.0f;
+        CHECK(untouched == (made[v].from == geom::kInvalidId));
+        if (untouched) {
+            continue;
+        }
+        inner += made[v].inner ? 1 : 0;
+        const Vector3f from = was[made[v].from];
+        CHECK(std::fabs(now[v].x - from.x) < 1e-6f);
+        CHECK(std::fabs(now[v].z - (made[v].inner ? -0.25f : 0.0f)) < 1e-6f);
+    }
+    CHECK(inner >= 4);
+    // A face past the end names no part.
+    const u32 none = 99;
+    Mesh again = source;
+    CHECK(fr::ThickenOpen(again, 0.25, std::span(&none, 1)) == 0);
 }
 
 TEST_CASE("Fracture timing on 20k triangles", "[.fracture-timing]") {

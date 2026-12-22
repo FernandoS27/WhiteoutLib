@@ -40,6 +40,7 @@ using modellingdetail::faceArea;
 using modellingdetail::FaceRebuild;
 using modellingdetail::freshGroups;
 using modellingdetail::Grown;
+using modellingdetail::kInsetReach;
 using modellingdetail::kMaxCornerSegments;
 using modellingdetail::membersOfPoint;
 using modellingdetail::miterOf;
@@ -55,10 +56,6 @@ using modellingdetail::ToolScope;
 using modellingdetail::touchFaces;
 using modellingdetail::unitOr;
 using modellingdetail::useAt;
-
-/// How far an inset corner may reach per unit of amount: past this the two
-/// edges have folded back on each other and the miter is meaningless.
-constexpr f32 kInsetReach = 50.0f;
 
 /// Inset's stages (§3.8) and what they share: the regions' rings, and one
 /// corner per copy -- an inner vertex of a ring -- that its motion is aimed

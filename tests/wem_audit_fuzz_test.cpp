@@ -642,6 +642,20 @@ const std::vector<Op>& Ops() {
              Amount(m, plan, c, false);
              return plan;
          }},
+        {"InsetEdges",
+         +[](Mesh& m, const PointTable& pt, Ctx& c) {
+             const ElementSet s = Sel(m, c, {Kind::E, Kind::B});
+             geom::EdgeInsetParams params;
+             params.side = static_cast<geom::InsetSide>(Pick(c.rng, 3));
+             params.even = Pick(c.rng, 3) != 0;
+             params.relative = Pick(c.rng, 3) == 0;
+             params.segments = 1 + Pick(c.rng, 3);
+             c.note += " side " + std::to_string(static_cast<u32>(params.side)) + (params.even ? " even" : "") +
+                       (params.relative ? " relative" : "") + " rows " + std::to_string(params.segments);
+             ModelPlan plan = geom::PlanInsetEdges(m, pt, s, params);
+             Amount(m, plan, c, false);
+             return plan;
+         }},
         {"Hinge",
          +[](Mesh& m, const PointTable& pt, Ctx& c) {
              const ElementSet s = Sel(m, c, {Kind::F});

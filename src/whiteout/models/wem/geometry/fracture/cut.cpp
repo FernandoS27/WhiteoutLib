@@ -2803,7 +2803,8 @@ CutResult CutPieces(std::span<const CutTarget> inputs, const CellComplex& diagra
 // Thicken (§5.7)
 // ============================================================================
 
-u32 ThickenOpen(Mesh& mesh, f64 thickness) {
+u32 ThickenOpen(Mesh& mesh, f64 thickness, std::span<const u32> chosen,
+                std::vector<ThickenedVertex>* made) {
     if (!(thickness > 0.0)) {
         return 0;
     }
@@ -2849,10 +2850,16 @@ u32 ThickenOpen(Mesh& mesh, f64 thickness) {
             ++uses[{std::min(a, b), std::max(a, b)}];
         }
     }
+    std::vector<bool> wanted(pointCount, chosen.empty());
+    for (const u32 f : chosen) {
+        if (f < faceCount) {
+            wanted[parts.find(point[faces.cornerVertex[offset[f]]])] = true;
+        }
+    }
     std::vector<bool> open(pointCount, false);
     u32 thickened = 0;
     for (const auto& [edge, count] : uses) {
-        if (count == 1 && !open[parts.find(edge.first)]) {
+        if (count == 1 && wanted[parts.find(edge.first)] && !open[parts.find(edge.first)]) {
             open[parts.find(edge.first)] = true;
             ++thickened;
         }
@@ -3087,11 +3094,11 @@ u32 ThickenOpen(Mesh& mesh, f64 thickness) {
             }
         }
     }
-    auto made = result.attributes.get<u8>(names::kFractureMade, Domain::Face);
+    auto added = result.attributes.get<u8>(names::kFractureMade, Domain::Face);
     auto normal = result.attributes.get<Vector3f>(names::kNormal, Domain::Halfedge);
     for (u32 f = 0; f < survivor.size(); ++f) {
         const u32 was = survivor[f];
-        made[f] = was >= faceCount ? 1 : 0;
+        added[f] = was >= faceCount ? 1 : 0;
         if (was < faceCount || normal.empty()) {
             continue;
         }
@@ -3138,6 +3145,14 @@ u32 ThickenOpen(Mesh& mesh, f64 thickness) {
     }
     MaterialiseRows(result);
     result.recomputeBounds();
+    if (made != nullptr) {
+        made->assign(vertexFrom.size(), {});
+        for (u32 v = 0; v < vertexFrom.size(); ++v) {
+            if (open[parts.find(point[vertexFrom[v]])]) {
+                (*made)[v] = ThickenedVertex{vertexFrom[v], isCopy[v]};
+            }
+        }
+    }
     mesh = std::move(result);
     return thickened;
 }

@@ -1452,6 +1452,20 @@ const std::vector<Op>& Ops() {
              3,
              false,
              {S::F}});
+        add({"InsetEdges",
+             'B',
+             Sets({S::E, S::B}),
+             [](Mesh& m, const PointTable& p, const Input& in, u32 k, f32, Mesh*) {
+                 geom::EdgeInsetParams params;
+                 params.side = static_cast<geom::InsetSide>(k);
+                 return geom::PlanInsetEdges(m, p, in.set, params);
+             },
+             {"Inside", "Outside", "Both"},
+             Amt::Ladder,
+             0.5f,
+             3,
+             false,
+             {S::E}});
         add({"HingeFaces", 'B', HingeFaceInputs,
              [](Mesh& m, const PointTable& p, const Input& in, u32, f32, Mesh*) {
                  return geom::PlanHingeFaces(m, p, in.set, in.ids.empty() ? 0u : in.ids[0]);
@@ -2246,6 +2260,7 @@ MESH_AUDIT_OP("TurnEdge")
 MESH_AUDIT_OP("Extrude")
 MESH_AUDIT_OP("ExtrudeBorder")
 MESH_AUDIT_OP("Inset")
+MESH_AUDIT_OP("InsetEdges")
 MESH_AUDIT_OP("HingeFaces")
 MESH_AUDIT_OP("HingeBorder")
 MESH_AUDIT_OP("ChamferEdges")

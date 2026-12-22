@@ -68,6 +68,47 @@ struct InsetParams {
 ModelPlan PlanInset(Mesh& mesh, const PointTable& points, const ElementSet& faces,
                     const InsetParams& params);
 
+/// Which side of its edges an edge inset goes to. An open border has one side
+/// alone, so this asks nothing of it.
+enum class InsetSide : u8 { Inside, Outside, Both };
+
+/// Inset's options at edges (§3.8). The defaults are one even rim.
+struct EdgeInsetParams {
+    InsetSide side = InsetSide::Inside;
+    /// As `InsetParams`: every point of the new edges the amount from the edge
+    /// it came from; the amount a share of the edges there; no fold.
+    bool even = true;
+    bool relative = false;
+    bool clamp = true;
+    /// The new edges raised off the surface by this much, or sunk below 0. The
+    /// faces past them follow at those edges alone.
+    f32 depth = 0.0f;
+    /// Rows the rim is cut into, 1 to 64.
+    u32 segments = 1;
+};
+
+/**
+ * @brief Inset along edges (§3.8): a rim of faces beside each run of @p edges,
+ *        in the surface, the faces there giving way to it.
+ *
+ * Where two edges meet, the corner is `PlanInset`'s even miter, laid back on
+ * the surface when the faces there are not flat. Where a run ends, the new
+ * edge ends on the next edge round, which it is slid along: the face past it
+ * takes the new corner, so nothing opens. At the corner of a sheet that next
+ * edge is the sheet's own border.
+ *
+ * `Inside`, for a run with a face on either side: away from an open border the
+ * run lies along, else into what a closed run encloses (the smaller side),
+ * else into the bend of an open one, else to the larger faces. A net, where
+ * three edges meet at a point, has no one inside: it gets a rim on every side,
+ * whatever @p params says. A crack's twins are one edge with two sides (Q5).
+ *
+ * Output selection: the new edges, those furthest from @p edges. Refuses
+ * `EmptySelection` with no edge beside a face, and `WouldFold` when no rim fits.
+ */
+ModelPlan PlanInsetEdges(Mesh& mesh, const PointTable& points, const ElementSet& edges,
+                         const EdgeInsetParams& params);
+
 } // namespace geom
 } // namespace wem
 } // namespace models
