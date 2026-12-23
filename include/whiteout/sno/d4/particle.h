@@ -72,6 +72,7 @@ struct ParticleSystem {
     i32 physics = -1;
     i32 spawnOnCollision = -1;
     i32 vectorField = -1;
+    f32 collisionRadius = 0.f; ///< unk_471cfa5: the sphere a physics particle (eType 2) meets the world as
     f32 normalBias = 0.f, windFactor = 0.f, explosionFactor = 0.f, explosionFriction = 0.f, mass = 0.f;
     u32 maxSystems = 0;
     f32 lowFxMultiplier = 1.f;

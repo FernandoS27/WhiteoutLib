@@ -65,6 +65,7 @@ std::optional<ParticleSystem> readParticleSystem(const Game&, std::shared_ptr<co
     out.spawnOnCollision = root.sno("snoSpawnOnCollision");
     out.vectorField = root.sno("snoVectorField");
     out.normalBias = root.f("flNormalBias");
+    out.collisionRadius = root.f("unk_471cfa5");
     out.windFactor = root.f("flWindFactor");
     out.explosionFactor = root.f("flExplosionFactor");
     out.explosionFriction = root.f("flExplosionFriction");
