@@ -27,6 +27,10 @@ constexpr size_t kOffPatch = 0x3C;
 constexpr size_t kOffGraphBytes = 0x40;
 constexpr size_t kOffMagic = 0x50;
 
+/// The graph versions that carry this header.
+constexpr u32 kFirstVersion = 13;
+constexpr u32 kLastVersion = 14;
+
 u16 readLE16(const u8* p) {
     return u16(u16(p[0]) | (u16(p[1]) << 8));
 }
@@ -58,7 +62,8 @@ bool parseTrgHeader(std::span<const u8> data, TrgHeader& out) {
     h.magic = readLE32(p + kOffMagic);
 
     u32 const plain = trgNonEncryptedMagic(h.magic);
-    if (plain != 0x0D747267u)
+    u32 const version = plain >> 24;
+    if ((plain & 0xFFFFFFu) != 0x747267u || version < kFirstVersion || version > kLastVersion)
         return false;
     h.encrypted = h.magic != plain;
 

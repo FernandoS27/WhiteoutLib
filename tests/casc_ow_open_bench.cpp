@@ -50,6 +50,7 @@
 #include <fstream>
 #include <iomanip>
 #include <iostream>
+#include <optional>
 #include <string>
 #include <thread>
 #include <unordered_map>
@@ -171,17 +172,11 @@ std::string configPath(const std::string& dataPath, const std::array<u8, 16>& ke
 }
 
 // ---------------------------------------------------------------------------
-// CMF layout, duplicated from ow_root.cpp
+// CMF header, duplicated from ow_root.cpp
 //
-// The parser keeps these in an anonymous namespace, and exporting them just to
-// benchmark them would widen the interface for one caller. The three constants
-// and the header read below are the whole of what is copied.
+// The parser keeps this in an anonymous namespace, and exporting it just to
+// benchmark it would widen the interface for one caller.
 // ---------------------------------------------------------------------------
-
-constexpr size_t kCmfEntrySize = 20;
-constexpr size_t kHashDataOldSize = 28;
-constexpr size_t kHashDataSize = 29;
-constexpr u32 kBuildHashData135 = 57230;
 
 size_t cmfHeaderSize(u32 build) {
     if (build > 68309)
@@ -600,15 +595,14 @@ int main(int argc, char* argv[]) {
     for (size_t i = 0; i < cmfBlobs.size(); ++i) {
         if (infos[i].encrypted || infos[i].dataCount <= 0)
             continue;
-        size_t const recSize =
-            (infos[i].build >= kBuildHashData135) ? kHashDataSize : kHashDataOldSize;
-        size_t const skip = infos[i].headerSize + size_t(infos[i].entryCount) * kCmfEntrySize;
+        size_t const recSize = ow::cmfRecordSize(infos[i].build);
+        size_t const skip = infos[i].headerSize + size_t(infos[i].entryCount) * ow::kCmfEntrySize;
         if (skip + size_t(infos[i].dataCount) * recSize > cmfBlobs[i].size())
             continue;
         const u8* p = cmfBlobs[i].data() + skip;
         for (i32 k = 0; k < infos[i].dataCount; ++k, p += recSize) {
             records.push_back({storages::common::readLE64(p), storages::common::readLE32(p + 8),
-                               p + (recSize == kHashDataSize ? 13 : 12)});
+                               p + (recSize - 16)});
         }
     }
 
@@ -880,6 +874,30 @@ int main(int argc, char* argv[]) {
         });
         table.add("7. OwRoot::parse (CMFs from memory)", ms, 0, entries,
                   "decrypt + records + paths + index");
+
+        // Placing bundled assets reads every bundle, so this one is I/O. Once
+        // only: a second pass would find everything placed and the files warm.
+        auto const locate = [&](std::span<const u8, 16> cKey) -> std::optional<std::array<u8, 16>> {
+            auto const* e = encodingTable.findByCKey(cKey, 9);
+            auto const loc = e ? dataSource.findInIndex(e->eKey) : std::nullopt;
+            if (!loc || loc->directBLTE) // the CDN's archives are indexed here too
+                return std::nullopt;
+            return e->eKey;
+        };
+        std::atomic<u64> bundles{0}, bundleBytes{0};
+        CKeyResolver const countingResolver = [&](std::span<const u8, 16> cKey) {
+            auto data = resolveCKey(cKey);
+            ++bundles;
+            bundleBytes += data.size();
+            return data;
+        };
+        if (auto r = OwRoot::parse(rootData, memResolver, &pool)) {
+            t = Clock::now();
+            size_t const placed = r->attachBundles(locate, countingResolver, &pool);
+            double const placeMs = msSince(t);
+            table.add("7b. OwRoot::attachBundles", placeMs, bundleBytes, placed,
+                      std::to_string(bundles) + " bundles read");
+        }
     }
 
     // --- 8. What the open does after the root: one encoding lookup per entry,

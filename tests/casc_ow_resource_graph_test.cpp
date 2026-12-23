@@ -119,6 +119,17 @@ TEST_CASE("TRG header rejects a foreign magic", "[casc][ow_trg]") {
     CHECK_FALSE(ow::parseTrgHeader(truncated, header));
 }
 
+// Overwatch raised the version once without touching anything this reads. The
+// versions before 13 have a shorter header, so guessing at those would misread.
+TEST_CASE("TRG header reads versions 13 and 14 only", "[casc][ow_trg]") {
+    for (u32 version : {12u, 13u, 14u, 15u}) {
+        INFO("version " << version);
+        auto data = buildTrg({0x0250000000001111ULL}, {});
+        put32(data, 0x50, (version << 24) | 0x747267);
+        CHECK(ow::parseResourceGraph(data, "x.trg").has_value() == (version == 13 || version == 14));
+    }
+}
+
 TEST_CASE("TRG parses packages and skins", "[casc][ow_trg]") {
     std::vector<Skin> skins = {
         {0x0968000000000ABCULL, {{0x0300000000002860ULL, 0x03000000000047FFULL}}},

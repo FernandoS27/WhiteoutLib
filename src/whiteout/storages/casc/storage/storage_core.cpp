@@ -726,7 +726,20 @@ bool Storage::Impl::loadEncodingAndRoot(std::span<const u8> prefetchedEncodingBl
                 CKeyResolver const owResolver = [this](std::span<const u8, 16> cKey) {
                     return resolveCKey(cKey, nullptr);
                 };
-                root = OwRoot::parse(rootData, owResolver, pool);
+                auto owRoot = OwRoot::parse(rootData, owResolver, pool);
+                if (owRoot && isLocal()) {
+                    // A bundle stands in for a file that was never downloaded
+                    // as well as for one that does not exist.
+                    owRoot->attachBundles(
+                        [this](std::span<const u8, 16> cKey) -> std::optional<std::array<u8, 16>> {
+                            auto const* enc = encodingTable.findByCKey(cKey, kEKeyTruncSize);
+                            if (!enc || !isEKeyAvailableLocally(enc->eKey))
+                                return std::nullopt;
+                            return enc->eKey;
+                        },
+                        owResolver, pool);
+                }
+                root = std::move(owRoot);
             }
 
             // S1 / Agent text root (pipe-delimited path|ckey lines).
@@ -810,7 +823,10 @@ bool Storage::Impl::loadEncodingAndRoot(std::span<const u8> prefetchedEncodingBl
                 if (!enc && !isZeroKey(e.eKey))
                     enc = encodingTable.findByEKey(e.eKey, kEKeyTruncSize);
                 if (enc) {
-                    e.fileSize = enc->fileSize;
+                    // A slice of a container found its container, and already
+                    // knows its own size.
+                    if (e.containerOffset == 0)
+                        e.fileSize = enc->fileSize;
                     if (isZeroKey(e.cKey))
                         e.cKey = enc->cKey;
                     markReferenced(m_encodingReferenced[static_cast<size_t>(enc - encBase)]);

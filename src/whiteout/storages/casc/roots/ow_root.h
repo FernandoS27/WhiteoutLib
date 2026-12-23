@@ -14,6 +14,7 @@
 #include "common/entry_index.h"
 #include "root.h"
 
+#include <optional>
 #include <span>
 #include <vector>
 
@@ -54,6 +55,11 @@ struct CmfHashData {
 
 class OwRoot final : public RootManifest {
 public:
+    /// The encoding key a content key's own file can be read under, or nullopt
+    /// when it has none to read.
+    using CKeyLocator =
+        std::function<std::optional<std::array<u8, 16>>(std::span<const u8, 16> cKey)>;
+
     /// Parse an Overwatch text root file.
     /// @param data     Raw (BLTE-decoded) root file bytes (text format).
     /// @param resolver Callback that resolves CKey → file data (for CMF files).
@@ -71,6 +77,22 @@ public:
     static std::unique_ptr<OwRoot> fromManifestEntries(std::vector<OwRootFileEntry> manifestEntries,
                                                        CKeyResolver resolver = nullptr,
                                                        interfaces::WorkerPool* pool = nullptr);
+
+    /// Point every asset without a file of its own at a bundle holding its
+    /// content, as a container slice, so that it reads like any other. That is
+    /// about two assets in five; until this runs they are listed but
+    /// unreadable. The bundle may be another region's: the content key says it
+    /// is the same content.
+    ///
+    /// Nothing says which bundle an asset is in short of the resource graph's
+    /// undeciphered block, so this reads every bundle there is — tens of
+    /// thousands of small files. Fine from disk, not over a network.
+    ///
+    /// @param locate Called from several threads at once with a @p pool.
+    /// @param read   As the resolver @ref parse takes, with the same limits.
+    /// @return How many assets were placed.
+    size_t attachBundles(const CKeyLocator& locate, const CKeyResolver& read,
+                         interfaces::WorkerPool* pool = nullptr);
 
     // --- RootManifest interface ---
     std::vector<const RootEntry*> findByPath(const std::string& path) const override;
