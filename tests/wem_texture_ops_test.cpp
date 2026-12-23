@@ -10,6 +10,7 @@
 /// Two rows are traps and each has a case: the native block renumbers too, and
 /// a ribbon's `KRTX` is a `TextureIndex` that is not a texture.
 
+#include <algorithm>
 #include <string>
 #include <vector>
 
@@ -235,6 +236,17 @@ TEST_CASE("wem texture referencers are counted once each, by what they are",
     CHECK(two.materialLayers == 1u);
     CHECK(two.payloadLinks == 1u);
     CHECK(two.flipbookKeys == 2u);
+
+    // The same two as a list: a material once however many of its layers draw
+    // it, a flipbook once however many of its keys name it.
+    const std::vector<TextureUser> users = FindTextureUsers(document, 2);
+    const auto countOf = [&](TextureUser::Kind kind) {
+        return std::count_if(users.begin(), users.end(), [&](const TextureUser& user) { return user.kind == kind; });
+    };
+    CHECK(countOf(TextureUser::Kind::Material) == 1);
+    CHECK(countOf(TextureUser::Kind::Node) == 1);
+    CHECK(countOf(TextureUser::Kind::Flipbook) == 2);
+    CHECK(FindTextureUsers(document, 9999).empty());
 }
 
 TEST_CASE("wem remove texture: refused while used and unnamed, immediate when unused",

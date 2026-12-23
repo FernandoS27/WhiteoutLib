@@ -613,6 +613,8 @@ struct TextureReferencer {
     TextureRow row;
     ElementRef where;
     bool mirrored = false;
+    u32 model = 0;
+    ProfileId profile = ProfileId::Generic;
 };
 
 /// The document texture an `.m3` layer names by @p path, or `kInvalidIndex`.
@@ -656,6 +658,7 @@ template <class DocumentT, class F>
 void forEachTextureReferencer(DocumentT& document, F&& f) {
     for (std::size_t m = 0; m < document.models.size(); ++m) {
         auto& model = document.models[m];
+        const u32 modelIndex = static_cast<u32>(m);
         for (auto& set : model.profileSets) {
             for (auto& material : set.materials) {
                 // Through `InitCommon` on the mutable walk: the removal renumbers
@@ -680,13 +683,14 @@ void forEachTextureReferencer(DocumentT& document, F&& f) {
                         f(input->texture,
                           TextureReferencer{TextureRow::CommonInput,
                                             ElementRef(ElementKind::Layer, index, ordinal),
-                                            block != nullptr || m3 != nullptr});
+                                            block != nullptr || m3 != nullptr, modelIndex, set.profile});
                     }
                 }
                 if (m3 != nullptr) {
                     if constexpr (std::is_const_v<DocumentT>) {
                         const TextureReferencer where{TextureRow::NativePath,
-                                                      ElementRef(ElementKind::Material, index)};
+                                                      ElementRef(ElementKind::Material, index), false,
+                                                      modelIndex, set.profile};
                         forEachM3TexturePath(*m3, [&](const std::string& path) {
                             if (const u32 texture = textureByPath(document, path); texture != kInvalidIndex) {
                                 f(texture, where);
@@ -699,7 +703,8 @@ void forEachTextureReferencer(DocumentT& document, F&& f) {
                     continue;
                 }
                 const TextureReferencer where{TextureRow::NativeLayer,
-                                              ElementRef(ElementKind::Material, index)};
+                                              ElementRef(ElementKind::Material, index), false, modelIndex,
+                                              set.profile};
                 if constexpr (std::is_const_v<DocumentT>) {
                     for (const native::MdxLayer& layer : block->layers) {
                         if (layer.subTextures.empty()) {
@@ -736,7 +741,8 @@ void forEachTextureReferencer(DocumentT& document, F&& f) {
         for (std::size_t n = 0; n < model.nodes.nodes.size(); ++n) {
             ForEachTextureLink(model.nodes.nodes[n].payload, [&](auto& texture) {
                 f(texture, TextureReferencer{TextureRow::PayloadLink,
-                                             ElementRef(ElementKind::Node, static_cast<u32>(n))});
+                                             ElementRef(ElementKind::Node, static_cast<u32>(n)), false,
+                                             modelIndex});
             });
         }
         // KMTF: a Warcraft III flipbook's keys are texture indices, on the
@@ -753,7 +759,8 @@ void forEachTextureReferencer(DocumentT& document, F&& f) {
                 continue;
             }
             const TextureReferencer where{TextureRow::FlipbookKey,
-                                          ElementRef(ElementKind::Channel, channel.id)};
+                                          ElementRef(ElementKind::Channel, channel.id), false, modelIndex,
+                                          profile};
             const auto each = [&](auto& bytes) {
                 for (std::size_t at = 0; at + sizeof(u32) <= bytes.size(); at += sizeof(u32)) {
                     u32 value = 0;
@@ -1001,6 +1008,26 @@ TextureReferencerCount CountTextureReferencers(const Document& document, u32 tex
         }
     });
     return count;
+}
+
+std::vector<TextureUser> FindTextureUsers(const Document& document, u32 texture) {
+    std::vector<TextureUser> users;
+    forEachTextureReferencer(document, [&](const u32& index, const TextureReferencer& ref) {
+        if (index != texture || ref.mirrored) {
+            return;
+        }
+        TextureUser user;
+        user.kind = ref.row == TextureRow::PayloadLink   ? TextureUser::Kind::Node
+                    : ref.row == TextureRow::FlipbookKey ? TextureUser::Kind::Flipbook
+                                                         : TextureUser::Kind::Material;
+        user.model = ref.model;
+        user.profile = ref.profile;
+        user.index = ref.where.index;
+        if (std::find(users.begin(), users.end(), user) == users.end()) {
+            users.push_back(user);
+        }
+    });
+    return users;
 }
 
 // ============================================================================
