@@ -1053,6 +1053,50 @@ TEST_CASE("tolerance: the search finds no more keys than it needs", "[wem][keys]
     CHECK(kept[1] <= kept[0]);
 }
 
+TEST_CASE("tolerance: a long clip reduces the same on one thread and on many", "[wem][keys]") {
+    // Past the stretches the search splits a clip into, and past the parts the
+    // check measures it in.
+    const auto reduced = [](u32 threads, KeyReduceReport& report, Document& before) {
+        Arm arm;
+        const u32 hipTurn = arm.channel(arm.hip, Channel::Rotation, geom::AttrType::Quat);
+        const u32 fingerTurn = arm.channel(arm.finger, Channel::Rotation, geom::AttrType::Quat);
+        const u32 clip = arm.clip(60.0f);
+        std::vector<f32> times;
+        std::vector<Quaternion> slow;
+        std::vector<Quaternion> fast;
+        for (int i = 0; i <= 3000; ++i) {
+            const f32 t = static_cast<f32>(i) / 50.0f;
+            times.push_back(t);
+            slow.push_back(About(20.0f * std::sin(t * 1.3f), Vector3f{1, 0, 0}));
+            fast.push_back(About(15.0f * std::sin(t * 7.0f), Vector3f{0, 1, 0}));
+        }
+        arm.key<Quaternion>(clip, hipTurn, times, slow);
+        arm.key<Quaternion>(clip, fingerTurn, times, fast);
+        before = arm.document;
+        KeyReduceOptions options;
+        options.threads = threads;
+        report = ReduceKeys(arm.document, 0, options);
+        return arm;
+    };
+    KeyReduceReport one;
+    KeyReduceReport many;
+    Document before;
+    const Arm alone = reduced(1, one, before);
+    const Arm crowd = reduced(8, many, before);
+    CHECK(one.keysAfter < one.keysBefore / 2);
+    CHECK(one.maxError <= one.tolerance * 1.001f);
+    CHECK(many.keysAfter == one.keysAfter);
+    CHECK(many.maxError == one.maxError);
+    CHECK(MeasureKeyError(before, crowd.document, 0).maxError <= many.tolerance * 1.001f);
+    const auto& a = alone.document.clips[0].containers[0].subTracks;
+    const auto& b = crowd.document.clips[0].containers[0].subTracks;
+    REQUIRE(a.size() == b.size());
+    for (std::size_t i = 0; i < a.size(); ++i) {
+        CHECK(a[i].times == b[i].times);
+        CHECK(a[i].values == b[i].values);
+    }
+}
+
 TEST_CASE("tolerance: channels that move nothing keep their companions", "[wem][keys]") {
     Arm arm;
     AnimChannel alpha;

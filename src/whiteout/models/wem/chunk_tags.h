@@ -569,8 +569,9 @@ struct ChunkTagTraits<PoseStage> {
     // v5: `restWeight` and `jointStiffness` (EDIT_MODE_LIMB_IK_DESIGN.md §8);
     // v6: a Spline's `holds` and an Aim's `aimLimit` (EDIT_MODE_IK_SOLVERS_DESIGN.md §7);
     // v7: a Spline's `alongCurve`, and an `NChainIk` is a `ChainIk` (§15);
-    // v8: an IK chain's `give`, whether it stretches or springs (§17, §19).
-    static constexpr u32 max_version = 8;
+    // v8: an IK chain's `give`, whether it stretches or springs (§17, §19);
+    // v9: a limb's `steadyFacing` (EDIT_MODE_LIMB_IK_DESIGN.md §14).
+    static constexpr u32 max_version = 9;
     static constexpr bool is_trivial = false;
 };
 

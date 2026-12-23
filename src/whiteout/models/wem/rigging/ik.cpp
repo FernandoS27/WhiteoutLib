@@ -542,16 +542,24 @@ ChainSolve SolveBend(std::span<const Vector3f> press, const BendSetup& setup, co
             xs[i] = x;
         }
     };
-    // Which side of the plane faces `side`: the profile's farthest joint off
-    // its line. Taken from the profile, not the solved shape, so a zigzag whose
-    // farthest joint changes as s moves does not flip over.
+    // Which side of the plane faces `side`: the way the limb rests, else the
+    // profile's farthest joint off its line. Taken from the profile, not the
+    // solved shape, so a zigzag whose farthest joint changes as s moves does
+    // not flip over.
     lay(1.0);
     level();
-    std::size_t knee = 1;
-    for (std::size_t i = 2; i + 1 < count; ++i)
-        if (std::abs(ys[i]) > std::abs(ys[knee]))
-            knee = i;
-    const f64 flip = ys[knee] < 0.0 ? -1.0 : 1.0;
+    f64 leans = 0.0;
+    if (setup.facing.size() == inner) {
+        for (std::size_t j = 0; j < inner; ++j)
+            leans += setup.facing[j] * ys[j + 1];
+    } else {
+        std::size_t knee = 1;
+        for (std::size_t i = 2; i + 1 < count; ++i)
+            if (std::abs(ys[i]) > std::abs(ys[knee]))
+                knee = i;
+        leans = ys[knee];
+    }
+    const f64 flip = leans < 0.0 ? -1.0 : 1.0;
     const f64 tip = lay(s);
     level();
 

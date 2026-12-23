@@ -518,11 +518,21 @@ void PushVec3(std::vector<f32>& into, const Vector3f& v) {
     into.push_back(v.z);
 }
 
+/// Signed to follow the key before it: a factored rotation comes back with
+/// either sign, and a line between two keys of opposite sign, which `Sc2`'s
+/// lerp draws, runs through zero.
 void PushQuat(std::vector<f32>& into, const Quaternion& q) {
-    into.push_back(q.x);
-    into.push_back(q.y);
-    into.push_back(q.z);
-    into.push_back(q.w);
+    f32 sign = 1.0f;
+    if (into.size() >= 4) {
+        const f32* last = into.data() + into.size() - 4;
+        if (last[0] * q.x + last[1] * q.y + last[2] * q.z + last[3] * q.w < 0.0f) {
+            sign = -1.0f;
+        }
+    }
+    into.push_back(sign * q.x);
+    into.push_back(sign * q.y);
+    into.push_back(sign * q.z);
+    into.push_back(sign * q.w);
 }
 
 SubTrack MakeTrack(u32 channel, Interpolation interp, const std::vector<f32>& times,

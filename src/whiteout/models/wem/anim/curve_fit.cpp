@@ -34,6 +34,9 @@ constexpr f64 kSplitCost = 0.5; // §5.2: half a key's stored values.
 constexpr u32 kHealPasses = 2;  // §5.5
 constexpr f64 kRefineReach = 2.5; // §5.6: the misses Refine tries.
 constexpr u32 kRefineRounds = 3;
+/// The most times a span's solve compares at. A cubic's two slopes read no
+/// more out of the hundreds a long span has; the span is judged at them all.
+constexpr std::size_t kSolveSamples = 32;
 // §6: the screen's bounds, as shares of `worthShare`. A split on central
 // slopes past the first, in keys, or a search on data slopes past the second,
 // in stored values, ends a track before its full fit.
@@ -183,7 +186,27 @@ struct Fit {
     /// Warcraft III (§5.10): keys at or past the window's edge, a bracket or
     /// one the window does not read. A span touching one stays on its chord.
     const std::vector<u8>* edge = nullptr;
+    bool cancelled = false; ///< Stopped part way: its track is as it was.
 };
+
+/// @p t's fit, @p shares each node's share of ε (§4.4).
+Fit FitOf(ClipWork& w, const Context& base, const std::vector<f64>& shares, Track& t, bool refine,
+          const std::vector<u8>* edge = nullptr) {
+    Fit f{w, base, t, {}, {}, refine, edge};
+    if (t.kind == Kind::Node && t.node < shares.size()) {
+        f.ctx.epsilon = base.epsilon * shares[t.node];
+    }
+    f.v.reserve(t.orig.size());
+    for (const FKey& key : t.orig) {
+        f.v.push_back(ToD(key.value));
+    }
+    return f;
+}
+
+bool Stopped(Fit& f) {
+    f.cancelled = f.cancelled || Cancelled(f.ctx);
+    return f.cancelled;
+}
 
 bool AtEdge(const Fit& f, u32 a, u32 c) {
     return f.edge != nullptr && ((*f.edge)[a] != 0 || (*f.edge)[c] != 0);
@@ -219,15 +242,19 @@ bool Fits(Fit& f, u32 a, u32 c, const D4& wa, const D4& wc) {
     return Cost(f, a, c, wa, wc) <= 1.0;
 }
 
-/// The times a span's solve compares at: the checks it is judged at.
+/// The times a span's solve compares at: the checks it is judged at, or
+/// `kSolveSamples` of them spread evenly.
 std::vector<i32> Samples(const Fit& f, i32 from, i32 to) {
-    if (f.t.kind != Kind::Node) {
-        return ChannelSamples(f.t, from, to);
-    }
+    const bool node = f.t.kind == Kind::Node;
+    const std::vector<i32> channel = node ? std::vector<i32>{} : ChannelSamples(f.t, from, to);
+    const auto [lo, hi] = node ? CheckRange(f.w, from, to) : std::pair<std::size_t, std::size_t>{0, channel.size()};
+    const std::size_t count = hi - lo;
+    const std::size_t used = std::min(count, kSolveSamples);
     std::vector<i32> out;
-    const auto [lo, hi] = CheckRange(f.w, from, to);
-    for (std::size_t i = lo; i < hi; ++i) {
-        out.push_back(f.w.checkMs[i] + f.w.origin);
+    out.reserve(used);
+    for (std::size_t k = 0; k < used; ++k) {
+        const std::size_t i = lo + (used < count ? k * (count - 1) / (used - 1) : k);
+        out.push_back(node ? f.w.checkMs[i] + f.w.origin : channel[i]);
     }
     return out;
 }
@@ -240,15 +267,24 @@ struct SolveSpan {
     u32 in = 0;
 };
 
+/// What a solve compares each of its spans with.
+using SolveSamples = std::vector<std::vector<SolveSample>>;
+
+SolveSamples SamplesOf(const Fit& f, const std::vector<SolveSpan>& spans) {
+    SolveSamples out;
+    for (const SolveSpan& s : spans) {
+        const i32 from = f.t.orig[s.a].ms;
+        const i32 to = f.t.orig[s.c].ms;
+        out.push_back(ReadOriginal(f.t, from, to, Samples(f, from, to)));
+    }
+    return out;
+}
+
 /// The slopes @p free of @p slopes by least squares over @p spans (§5.3),
 /// each residual scaled by the root of its weight in @p weights where given.
 void Solve(const Fit& f, std::vector<D4>& slopes, const std::vector<u32>& free, const std::vector<SolveSpan>& spans,
-           const std::vector<f64>* weights = nullptr) {
+           const SolveSamples& samples, const std::vector<f64>* weights = nullptr) {
     const std::size_t comps = f.t.quat ? 3 : kFloatsOf(f.t.type);
-    std::vector<std::vector<i32>> samples;
-    for (const SolveSpan& s : spans) {
-        samples.push_back(Samples(f, f.t.orig[s.a].ms, f.t.orig[s.c].ms));
-    }
     std::vector<f64> x;
     for (const u32 v : free) {
         for (std::size_t c = 0; c < comps; ++c) {
@@ -295,17 +331,14 @@ f64 WorstCost(Fit& f, const std::vector<D4>& slopes, const std::vector<SolveSpan
 /// size, toward the smallest worst error. The best round stands.
 void SolveRefined(Fit& f, std::vector<D4>& slopes, const std::vector<u32>& free,
                   const std::vector<SolveSpan>& spans) {
-    Solve(f, slopes, free, spans);
+    const SolveSamples samples = SamplesOf(f, spans);
+    Solve(f, slopes, free, spans, samples);
     if (!f.refine) {
         return;
     }
     f64 best = WorstCost(f, slopes, spans);
     if (best <= 1.0 || best > kRefineReach) {
         return;
-    }
-    std::vector<std::vector<i32>> samples;
-    for (const SolveSpan& s : spans) {
-        samples.push_back(Samples(f, f.t.orig[s.a].ms, f.t.orig[s.c].ms));
     }
     std::vector<D4> kept = slopes;
     std::vector<f64> weights;
@@ -330,7 +363,7 @@ void SolveRefined(Fit& f, std::vector<D4>& slopes, const std::vector<u32>& free,
         for (f64& w : weights) {
             w = w * static_cast<f64>(weights.size()) / sum + 1e-12;
         }
-        Solve(f, slopes, free, spans, &weights);
+        Solve(f, slopes, free, spans, samples, &weights);
         const f64 cost = WorstCost(f, slopes, spans);
         if (cost < best) {
             best = cost;
@@ -351,12 +384,27 @@ struct Edge {
     D4 in{};
 };
 
-/// The ways span @p a to @p c fits; with @p solve off, on the data's slopes
-/// and chords alone (§6, step 2).
-std::vector<Edge> Edges(Fit& f, u32 a, u32 c, bool solve) {
+/// The kinds of span that could still shorten the path into its end (§5.2):
+/// the rest are not worth fitting. A span on both central slopes always is.
+struct Wanted {
+    bool splitEnd = true;   ///< Central out of `a`, `c` split.
+    bool splitStart = true; ///< `a` split, central into `c`.
+    bool splitBoth = true;
+
+    bool all() const {
+        return splitEnd && splitStart && splitBoth;
+    }
+};
+
+/// The ways span @p a to @p c fits, of the kinds @p wanted; with @p solve off,
+/// on the data's slopes and chords alone (§6, step 2).
+std::vector<Edge> Edges(Fit& f, u32 a, u32 c, bool solve, const Wanted& wanted) {
     const DataSlopes& s = f.slopes;
     std::vector<Edge> out;
     if (AtEdge(f, a, c)) {
+        if (!wanted.splitBoth) {
+            return out;
+        }
         const D4 chord = Chord(f.t.quat, f.v[a], f.v[c], SpanSeconds(f, a, c));
         if (Fits(f, a, c, chord, chord)) {
             out.push_back(Edge{false, false, chord, chord});
@@ -370,12 +418,12 @@ std::vector<Edge> Edges(Fit& f, u32 a, u32 c, bool solve) {
     const D4 chord = Chord(f.t.quat, f.v[a], f.v[c], SpanSeconds(f, a, c));
     // `c` split: the central slope out of `a`.
     for (const D4& wc : {s.oneIn[c], chord}) {
-        if (Fits(f, a, c, s.central[a], wc)) {
+        if (wanted.splitEnd && Fits(f, a, c, s.central[a], wc)) {
             out.push_back(Edge{true, false, s.central[a], wc});
             break;
         }
     }
-    if (out.empty() && solve) {
+    if (out.empty() && solve && wanted.splitEnd) {
         std::vector<D4> solved{s.central[a], s.central[c]};
         SolveRefined(f, solved, {1}, {SolveSpan{a, c, 0, 1}});
         if (Fits(f, a, c, solved[0], solved[1])) {
@@ -385,19 +433,19 @@ std::vector<Edge> Edges(Fit& f, u32 a, u32 c, bool solve) {
     // `a` split: the central slope into `c`.
     const std::size_t before = out.size();
     for (const D4& wa : {s.oneOut[a], chord}) {
-        if (Fits(f, a, c, wa, s.central[c])) {
+        if (wanted.splitStart && Fits(f, a, c, wa, s.central[c])) {
             out.push_back(Edge{false, true, wa, s.central[c]});
             break;
         }
     }
-    if (out.size() == before && solve) {
+    if (out.size() == before && solve && wanted.splitStart) {
         std::vector<D4> solved{s.central[a], s.central[c]};
         SolveRefined(f, solved, {0}, {SolveSpan{a, c, 0, 1}});
         if (Fits(f, a, c, solved[0], solved[1])) {
             out.push_back(Edge{false, true, solved[0], solved[1]});
         }
     }
-    if (!out.empty()) {
+    if (!out.empty() || !wanted.splitBoth) {
         return out;
     }
     // Both split, only when no kind above fits.
@@ -441,20 +489,34 @@ struct Step {
 /// The shortest path over the track's keys (§5.2): a key costs 1 and a split
 /// one 0.5 more; the first and last are never split. False when some span
 /// fits in no kind, or the run is cancelled.
-bool Search(Fit& f, std::vector<PathKey>& path, u64& steps, bool solve = true) {
+///
+/// A span is fitted only where it could shorten the path into its end. On a
+/// track whose long spans all fit, a still one or any at a wide tolerance,
+/// every pair of keys would be fitted over every check between them, which
+/// grows with the cube of the keys. Arriving split is no use at the price of
+/// arriving whole: every way on costs at least as much.
+bool Search(Fit& f, std::vector<PathKey>& path, bool solve = true) {
     const u32 n = static_cast<u32>(f.t.orig.size());
     std::vector<std::array<Step, 2>> best(n);
     best[0][0].cost = 1.0;
     for (u32 j = 1; j < n; ++j) {
-        if (Cancelled(f.w, f.ctx, steps)) {
-            return false;
-        }
         u32 misses = 0;
         for (u32 i = j; i-- > 0;) {
+            if (Stopped(f)) {
+                return false;
+            }
             const bool reached = best[i][0].cost < kInfeasible || best[i][1].cost < kInfeasible;
-            const std::vector<Edge> edges = reached ? Edges(f, i, j, solve) : std::vector<Edge>{};
+            const f64 splitCost = i != 0 ? kSplitCost : 0.0;
+            const f64 leastWhole = std::min(best[i][0].cost, best[i][1].cost + splitCost) + 1.0;
+            const f64 leastSplit = std::min(best[i][0].cost, best[i][1].cost) + splitCost + 1.0;
+            const f64 intoWhole = best[j][0].cost;
+            const f64 intoSplit = std::min(best[j][0].cost, best[j][1].cost);
+            const Wanted wanted{leastWhole < intoSplit, leastSplit < intoWhole, leastSplit < intoSplit};
+            const bool useful = leastWhole < intoWhole;
+            const std::vector<Edge> edges = reached && useful ? Edges(f, i, j, solve, wanted) : std::vector<Edge>{};
             if (edges.empty()) {
-                if (++misses >= kMisses) {
+                // Only a span no kind fits is a miss, not one left unfitted.
+                if ((!reached || (useful && wanted.all())) && ++misses >= kMisses) {
                     break;
                 }
             } else {
@@ -480,7 +542,7 @@ bool Search(Fit& f, std::vector<PathKey>& path, u64& steps, bool solve = true) {
         }
     }
     u8 s = best[n - 1][0].cost <= best[n - 1][1].cost ? 0 : 1;
-    if (!(best[n - 1][s].cost < kInfeasible)) {
+    if (Stopped(f) || !(best[n - 1][s].cost < kInfeasible)) {
         return false;
     }
     path.clear();
@@ -522,6 +584,9 @@ void Heal(Fit& f, std::vector<PathKey>& path) {
             PathKey& key = path[k];
             if (key.whole) {
                 continue;
+            }
+            if (Stopped(f)) {
+                return;
             }
             PathKey& p = path[k - 1];
             PathKey& n = path[k + 1];
@@ -624,19 +689,19 @@ u32 WorstKey(const Fit& f, u32 a, u32 c) {
 /// split on central slopes, a key added where a span misses, past
 /// `kScreenKeys` of the worth in keys; or the search on data slopes alone past
 /// `kScreenValues` of it in stored values.
-bool Promising(Fit& f, f64 worth, u64& steps) {
+bool Promising(Fit& f, f64 worth) {
     const u32 n = static_cast<u32>(f.t.orig.size());
     const f64 keys = kScreenKeys * worth * static_cast<f64>(n);
     std::vector<u32> kept{0, n - 1};
     for (bool missed = true; missed;) {
-        if (Cancelled(f.w, f.ctx, steps)) {
-            return false;
-        }
         missed = false;
         std::vector<u32> next{kept.front()};
         for (std::size_t k = 0; k + 1 < kept.size(); ++k) {
             const u32 a = kept[k];
             const u32 c = kept[k + 1];
+            if (Stopped(f)) {
+                return false;
+            }
             if (c - a > 1 && !Fits(f, a, c, f.slopes.central[a], f.slopes.central[c])) {
                 next.push_back(WorstKey(f, a, c));
                 missed = true;
@@ -649,7 +714,7 @@ bool Promising(Fit& f, f64 worth, u64& steps) {
         }
     }
     std::vector<PathKey> path;
-    if (!Search(f, path, steps, false)) {
+    if (!Search(f, path, false)) {
         return false;
     }
     u64 split = 0;
@@ -798,6 +863,8 @@ struct Shared {
 /// One track tried: what it stored, and whether it was lifted.
 struct Tally {
     u32 node = kInvalidNode;
+    u32 container = 0;
+    u32 track = 0; ///< Of `container`'s sub-tracks.
     bool lifted = false;
     u64 split = 0;
     u64 valuesBefore = 0;
@@ -831,9 +898,13 @@ std::vector<f64> Shares(const Skeleton& sk, const std::vector<u8>& scoped) {
     return out;
 }
 
+/// Told a track's keys as each is done with.
+using KeysDone = std::function<void(u64)>;
+
 /// Fits clip @p clip's tracks at @p share of ε and writes the lifted ones to
 /// @p own; false when cancelled, @p own then as it was.
-bool FitClip(const Shared& shared, Clip& own, u32 clip, f64 share, std::vector<Tally>& tallies) {
+bool FitClip(const Shared& shared, Clip& own, u32 clip, f64 share, std::vector<Tally>& tallies,
+             const KeysDone& keysDone) {
     const CurveFitOptions& options = shared.options;
     Animator animator(shared.document, shared.model, shared.rests);
     animator.keepTracksPrepared();
@@ -875,27 +946,22 @@ bool FitClip(const Shared& shared, Clip& own, u32 clip, f64 share, std::vector<T
         return rx < ry;
     });
 
-    u64 steps = 0;
     std::vector<u32> lifted;
     for (const u32 index : order) {
         Track& t = w.tracks[index];
         Tally tally;
         tally.node = t.kind == Kind::Node ? t.node : kInvalidNode;
+        tally.container = t.container;
+        tally.track = t.index;
         tally.valuesBefore = t.orig.size();
         tally.valuesAfter = tally.valuesBefore;
-        Fit f{w, base, t, {}, {}, options.refine};
-        if (t.kind == Kind::Node && t.node < count) {
-            f.ctx.epsilon = base.epsilon * shares[t.node];
-        }
-        for (const FKey& key : t.orig) {
-            f.v.push_back(ToD(key.value));
-        }
+        Fit f = FitOf(w, base, shares, t, options.refine);
         f.slopes = ReadSlopes(t, f.v);
         t.interp = Interpolation::Hermite;
         t.refit = true;
         std::vector<PathKey> path;
-        bool pays = (!options.screen || Promising(f, options.worthShare, steps)) && Search(f, path, steps);
-        if (w.cancelled) {
+        bool pays = (!options.screen || Promising(f, options.worthShare)) && Search(f, path);
+        if (f.cancelled) {
             return false;
         }
         if (pays) {
@@ -919,11 +985,78 @@ bool FitClip(const Shared& shared, Clip& own, u32 clip, f64 share, std::vector<T
             t.refit = false;
         }
         tallies.push_back(tally);
+        keysDone(t.orig.size());
     }
     for (const u32 index : lifted) {
         WriteLifted(own, w.tracks[index], options.vectors);
     }
     return true;
+}
+
+/// The nodes that feed the stages standing a node over @p limit in
+/// @p measured: what each reads and what it turns, and with @p above every
+/// node over those, which makes what the stages read the clip's own. A stage
+/// magnifies what its nodes move: a leg all but straight turns over for a
+/// hair at its goal, so its tracks have to be exact where the rest need not.
+std::vector<u8> FeedsOver(const Model& owner, const Skeleton& sk, const Measured& measured, f64 limit, bool above) {
+    const std::size_t count = sk.order.parent.size();
+    std::vector<u8> out(count, 0);
+    std::vector<u8> over(count, 0);
+    for (std::size_t n = 0; n < count && n < measured.nodeMax.size(); ++n) {
+        over[n] = measured.nodeMax[n] > limit ? 1 : 0;
+    }
+    for (std::size_t i = sk.order.order.size(); i-- > 0;) {
+        const u32 n = sk.order.order[i];
+        const u32 parent = sk.order.parent[n];
+        if (parent < count && over[n] != 0) {
+            over[parent] = 1;
+        }
+    }
+    const auto anyOf = [&](const PoseStage& stage, const std::vector<u8>& marked) {
+        return std::any_of(stage.driven.begin(), stage.driven.end(),
+                           [&](u32 node) { return node < count && marked[node] != 0; });
+    };
+    // A stage may turn what another is fed by: until none adds one.
+    std::vector<u8> taken(owner.poseStages.size(), 0);
+    for (bool added = true; added;) {
+        added = false;
+        for (std::size_t s = 0; s < owner.poseStages.size(); ++s) {
+            const PoseStage& stage = owner.poseStages[s];
+            const std::vector<u32> read = StageReadNodes(owner, stage);
+            if (taken[s] != 0 || !stage.enabled || read.empty() || !(anyOf(stage, over) || anyOf(stage, out))) {
+                continue;
+            }
+            taken[s] = 1;
+            added = true;
+            for (const std::vector<u32>* nodes : {&stage.driven, &read}) {
+                for (const u32 node : *nodes) {
+                    for (u32 n = node; n < count && out[n] == 0; n = above ? sk.order.parent[n] : kInvalidNode) {
+                        out[n] = 1;
+                    }
+                }
+            }
+        }
+    }
+    return out;
+}
+
+/// Those of @p tallies whose tracks are on @p nodes no longer lifted; false
+/// where none was. @p clip holds their sub-tracks.
+bool LeaveLines(const Model& owner, const std::vector<u8>& nodes, const std::vector<SubTrackContainer>& clip,
+                std::vector<Tally>& tallies) {
+    bool any = false;
+    for (Tally& tally : tallies) {
+        const AnimChannel* channel =
+            owner.animChannels.find(clip[tally.container].subTracks[tally.track].channel);
+        if (tally.lifted && channel != nullptr && channel->target.kind == TrackTarget::Kind::Node &&
+            channel->target.node < nodes.size() && nodes[channel->target.node] != 0) {
+            tally.lifted = false;
+            tally.split = 0;
+            tally.valuesAfter = tally.valuesBefore;
+            any = true;
+        }
+    }
+    return any;
 }
 
 struct ClipOutcome {
@@ -934,9 +1067,12 @@ struct ClipOutcome {
 };
 
 /// One clip fitted and checked against the skinned mesh, posed through the
-/// stages where any runs (§4.5); at ε/2 again where it is over, and left
-/// linear where that is over too (§4.2).
-ClipOutcome FitCheckedClip(const Shared& shared, Clip& own, u32 c) {
+/// stages where any runs (§4.5). Where it is over, what feeds a stage that
+/// stands a node over keeps its lines (§15.7); then the clip again at ε/2, and
+/// left linear where that is over too (§4.2).
+/// @p again is told before the second fit: its keys are all to do once more.
+ClipOutcome FitCheckedClip(const Shared& shared, Clip& own, u32 c, const KeysDone& keysDone,
+                           const std::function<void()>& again) {
     ClipOutcome out;
     const std::vector<i32> dense = DenseTimes(own);
     const StageRunner runner(shared.document, shared.model);
@@ -953,9 +1089,10 @@ ClipOutcome FitCheckedClip(const Shared& shared, Clip& own, u32 c) {
     for (const f64 share : {1.0, 0.5}) {
         if (share != 1.0) {
             own.containers = original;
+            again();
         }
         std::vector<Tally> tallies;
-        if (!FitClip(shared, own, c, share, tallies)) {
+        if (!FitClip(shared, own, c, share, tallies, keysDone)) {
             own.containers = original;
             out.kept = true;
             return out;
@@ -964,6 +1101,24 @@ ClipOutcome FitCheckedClip(const Shared& shared, Clip& own, u32 c) {
         out.measured = Compare(shared.meshes, shared.nodes, was, palettes());
         if (out.measured.maxError <= slack) {
             return out;
+        }
+        if (stages != nullptr) {
+            const Model& owner = shared.document.models[shared.model];
+            const Measured over = out.measured;
+            for (const bool above : {false, true}) {
+                if (LeaveLines(owner, FeedsOver(owner, shared.sk, over, slack, above), original, out.tallies)) {
+                    for (const Tally& tally : out.tallies) {
+                        if (!tally.lifted) {
+                            own.containers[tally.container].subTracks[tally.track] =
+                                original[tally.container].subTracks[tally.track];
+                        }
+                    }
+                    out.measured = Compare(shared.meshes, shared.nodes, was, palettes());
+                }
+                if (out.measured.maxError <= slack) {
+                    return out;
+                }
+            }
         }
         out.repaired = true;
     }
@@ -1068,6 +1223,14 @@ struct Tried {
     u64 stored = 0;
     u64 split = 0;
     bool found = false;
+    bool lifted = false;
+};
+
+/// One clip's tracks on one channel, tried and written together.
+struct Trial {
+    u32 fit = 0; ///< Of the clips in hand.
+    u64 keys = 0;
+    std::vector<Tried> tracks;
 };
 
 /// One clip's side of the Warcraft III fit, kept from node to node.
@@ -1077,9 +1240,7 @@ struct Wc3Clip {
     ClipWork w;
     Context base;
     std::vector<f64> shares;
-    std::vector<std::vector<u32>> groups; ///< Liftable tracks, by the rank of their node; non-node ones last.
-    std::vector<std::vector<u8>> edges;   ///< Per track.
-    std::vector<Tried> tried;             ///< The group in hand.
+    std::vector<std::vector<u8>> edges; ///< Per track.
     std::vector<u32> lifted;
     std::vector<Tally> tallies;
 };
@@ -1088,20 +1249,25 @@ u32 ChannelOf(const Document& document, const Wc3Clip& c, const Track& t) {
     return document.clips[c.clip].containers[t.container].subTracks[t.index].channel;
 }
 
-/// The Warcraft III fit (§5.10): down the tree a node at a time, that node's
-/// tracks fitted in every clip, its channels each lifted in every clip or in
-/// none, and only then its children. A lifted channel's tracks that are not
-/// lifted are restated on their chords; a Step track blocks its channel.
+/// The Warcraft III fit (§5.10): down the tree a level at a time, a node's
+/// tracks fitted in every clip, its channels one after another, each lifted in
+/// every clip or in none, and only then its children. The nodes of a level
+/// carry none of each other, so they are fitted side by side. A lifted
+/// channel's tracks that are not lifted are restated on their chords; a Step
+/// track blocks its channel.
 std::vector<ClipOutcome> FitWc3(const Shared& shared, Document& document, const std::vector<u32>& clips) {
     const CurveFitOptions& options = shared.options;
     const Skeleton& sk = shared.sk;
     const std::size_t count = sk.order.parent.size();
-    std::vector<u32> rank(count, 0);
-    for (std::size_t i = 0; i < sk.order.order.size(); ++i) {
-        rank[sk.order.order[i]] = static_cast<u32>(i);
-    }
-    std::vector<std::unique_ptr<Wc3Clip>> fits;
-    for (const u32 c : clips) {
+    std::vector<ClipOutcome> outcomes(clips.size());
+    std::vector<std::unique_ptr<Wc3Clip>> fits(clips.size());
+    std::atomic<bool> cancelled{false};
+    Parallel(clips.size(), options.threads, [&](std::size_t at) {
+        if (cancelled || (options.cancelled && options.cancelled())) {
+            cancelled = true;
+            return;
+        }
+        const u32 c = clips[at];
         auto fit = std::make_unique<Wc3Clip>();
         fit->clip = c;
         fit->animator = std::make_unique<Animator>(shared.document, shared.model, shared.rests);
@@ -1114,7 +1280,6 @@ std::vector<ClipOutcome> FitWc3(const Shared& shared, Document& document, const 
         fit->base.epsilon = shared.epsilon;
         fit->base.measure = KeyReduceOptions::Measure::Skeleton;
         fit->base.cancelled = &options.cancelled;
-        fit->groups.resize(count + 1);
         fit->edges.resize(fit->w.tracks.size());
         const SampleWindow window = ClipWindow(document.clips[c], 0, -1);
         std::vector<u8> scoped(count, 0);
@@ -1123,18 +1288,64 @@ std::vector<ClipOutcome> FitWc3(const Shared& shared, Document& document, const 
             if (!Liftable(t)) {
                 continue;
             }
-            const bool node = t.kind == Kind::Node && t.node < count;
-            fit->groups[node ? rank[t.node] : count].push_back(i);
-            scoped[node ? t.node : 0] |= node ? 1 : 0;
+            if (t.kind == Kind::Node && t.node < count) {
+                scoped[t.node] = 1;
+            }
             std::vector<u8>& edge = fit->edges[i];
             for (const FKey& key : t.orig) {
                 edge.push_back(key.source < 0 || key.ms < window.startMs || key.ms > window.endMs ? 1 : 0);
             }
         }
         fit->shares = Shares(sk, scoped);
-        fits.push_back(std::move(fit));
+        fits[at] = std::move(fit);
+    });
+    const auto leaveAll = [&] {
+        for (ClipOutcome& outcome : outcomes) {
+            outcome.kept = true;
+        }
+        return outcomes;
+    };
+    if (cancelled) {
+        return leaveAll();
     }
-    std::vector<ClipOutcome> outcomes(clips.size());
+    // Every channel's trials, and the channels in lanes: a node's go one after
+    // another, each decided and committed before the next is fitted against it,
+    // as the StarCraft II fit commits a node's tracks in turn. Any other
+    // channel moves no node, and has a lane of its own.
+    std::map<u32, std::vector<Trial>> trials;
+    std::map<u32, std::set<u32>> nodeChannels;
+    std::vector<std::vector<std::vector<u32>>> levels(1);
+    u32 total = 0;
+    for (u32 i = 0; i < fits.size(); ++i) {
+        for (u32 index = 0; index < fits[i]->w.tracks.size(); ++index) {
+            const Track& t = fits[i]->w.tracks[index];
+            if (!Liftable(t)) {
+                continue;
+            }
+            const u32 channel = ChannelOf(document, *fits[i], t);
+            std::vector<Trial>& of = trials[channel];
+            if (t.kind == Kind::Node && t.node < count) {
+                nodeChannels[t.node].insert(channel);
+            } else if (of.empty()) {
+                levels[0].push_back({channel});
+            }
+            if (of.empty() || of.back().fit != i) {
+                of.push_back(Trial{i, 0, {}});
+            }
+            of.back().tracks.push_back(Tried{index, {}, 0, 0, false, false});
+            of.back().keys += t.orig.size();
+            total += static_cast<u32>(t.orig.size());
+        }
+    }
+    std::vector<std::size_t> depth(count, 0);
+    for (const u32 n : sk.order.order) {
+        const u32 parent = sk.order.parent[n];
+        depth[n] = parent < count ? depth[parent] + 1 : 0;
+        if (const auto found = nodeChannels.find(n); found != nodeChannels.end()) {
+            levels.resize(std::max(levels.size(), depth[n] + 1));
+            levels[depth[n]].emplace_back(found->second.begin(), found->second.end());
+        }
+    }
     // Channels a Step sub-track holds in any clip: no curve plays a hold.
     std::set<u32> stepped;
     for (const u32 c : clips) {
@@ -1147,108 +1358,112 @@ std::vector<ClipOutcome> FitWc3(const Shared& shared, Document& document, const 
         }
     }
     std::set<u32> liftedChannels;
-    std::atomic<bool> cancelled{false};
-    for (std::size_t g = 0; g <= count && !cancelled; ++g) {
-        // A node's channels one after another, each decided and committed
-        // before the next is fitted against it, as the StarCraft II fit
-        // commits a node's tracks in turn.
-        std::set<u32> channels;
-        for (const auto& fit : fits) {
-            for (const u32 index : fit->groups[g]) {
-                channels.insert(ChannelOf(document, *fit, fit->w.tracks[index]));
+    std::mutex progressLock;
+    u32 done = 0;
+    const auto attempt = [&](Trial& trial) {
+        Wc3Clip& c = *fits[trial.fit];
+        for (Tried& tried : trial.tracks) {
+            Track& t = c.w.tracks[tried.index];
+            Fit f = FitOf(c.w, c.base, c.shares, t, options.refine, &c.edges[tried.index]);
+            f.slopes = ReadSlopes(t, f.v);
+            t.interp = Interpolation::Hermite;
+            t.refit = true;
+            tried.found = (!options.screen || Promising(f, options.worthShare)) && Search(f, tried.path);
+            if (tried.found) {
+                Heal(f, tried.path);
+                tried.stored = Stored(tried.path, tried.split);
+            }
+            if (Stopped(f)) {
+                cancelled = true;
+                return;
             }
         }
-        for (const u32 channel : channels) {
-            Parallel(fits.size(), options.threads, [&](std::size_t i) {
-                Wc3Clip& c = *fits[i];
-                c.tried.clear();
-                u64 steps = 0;
-                for (const u32 index : c.groups[g]) {
-                    Track& t = c.w.tracks[index];
-                    if (ChannelOf(document, c, t) != channel) {
-                        continue;
+        if (options.progress) {
+            const std::lock_guard<std::mutex> lock(progressLock);
+            done += static_cast<u32>(trial.keys);
+            options.progress(done, total);
+        }
+    };
+    const auto settle = [&](Trial& trial, bool channelLifted) {
+        Wc3Clip& c = *fits[trial.fit];
+        for (Tried& tried : trial.tracks) {
+            Track& t = c.w.tracks[tried.index];
+            tried.lifted = channelLifted && tried.found && tried.stored < t.orig.size();
+            if (!tried.lifted) {
+                t.interp = t.origInterp;
+                t.refit = false;
+                continue;
+            }
+            Fit f = FitOf(c.w, c.base, c.shares, t, options.refine, &c.edges[tried.index]);
+            Commit(f, tried.path);
+            WrapChords(t, c.edges[tried.index]);
+        }
+    };
+    for (const std::vector<std::vector<u32>>& lanes : levels) {
+        for (std::size_t round = 0;; ++round) {
+            std::vector<std::pair<u32, Trial*>> now;
+            for (const std::vector<u32>& lane : lanes) {
+                if (round < lane.size()) {
+                    for (Trial& trial : trials[lane[round]]) {
+                        now.push_back({lane[round], &trial});
                     }
-                    Fit f{c.w, c.base, t, {}, {}, options.refine, &c.edges[index]};
-                    if (t.kind == Kind::Node && t.node < count) {
-                        f.ctx.epsilon = c.base.epsilon * c.shares[t.node];
-                    }
-                    for (const FKey& key : t.orig) {
-                        f.v.push_back(ToD(key.value));
-                    }
-                    f.slopes = ReadSlopes(t, f.v);
-                    t.interp = Interpolation::Hermite;
-                    t.refit = true;
-                    Tried tried;
-                    tried.index = index;
-                    tried.found = (!options.screen || Promising(f, options.worthShare, steps)) && Search(f, tried.path, steps);
-                    if (c.w.cancelled) {
-                        cancelled = true;
-                        return;
-                    }
-                    if (tried.found) {
-                        Heal(f, tried.path);
-                        tried.stored = Stored(tried.path, tried.split);
-                    }
-                    c.tried.push_back(std::move(tried));
+                }
+            }
+            if (now.empty()) {
+                break;
+            }
+            // The longest first, so none is left to run on alone.
+            std::stable_sort(now.begin(), now.end(),
+                             [](const auto& a, const auto& b) { return a.second->keys > b.second->keys; });
+            Parallel(now.size(), options.threads, [&](std::size_t i) {
+                if (!cancelled) {
+                    attempt(*now[i].second);
                 }
             });
             if (cancelled) {
-                break;
+                return leaveAll();
             }
-            // The channel's total, each track at the better of its lift and its keys.
-            f64 stored = 0.0;
-            f64 linear = 0.0;
-            for (const auto& fit : fits) {
-                for (const Tried& tried : fit->tried) {
-                    const f64 keys = static_cast<f64>(fit->w.tracks[tried.index].orig.size());
-                    stored += tried.found ? std::min(static_cast<f64>(tried.stored), keys) : keys;
-                    linear += keys;
+            // A channel's total, each track at the better of its lift and its keys.
+            for (const std::vector<u32>& lane : lanes) {
+                if (round >= lane.size() || stepped.count(lane[round]) != 0) {
+                    continue;
                 }
-            }
-            if (stepped.count(channel) == 0 && linear > 0.0 && stored <= options.worthShare * linear) {
-                liftedChannels.insert(channel);
-            }
-            Parallel(fits.size(), options.threads, [&](std::size_t i) {
-                Wc3Clip& c = *fits[i];
-                for (Tried& tried : c.tried) {
-                    Track& t = c.w.tracks[tried.index];
-                    Tally tally;
-                    tally.node = t.kind == Kind::Node ? t.node : kInvalidNode;
-                    tally.valuesBefore = t.orig.size();
-                    tally.valuesAfter = tally.valuesBefore;
-                    const bool lift = liftedChannels.count(ChannelOf(document, c, t)) != 0 && tried.found &&
-                                      tried.stored < t.orig.size();
-                    if (lift) {
-                        Fit f{c.w, c.base, t, {}, {}, options.refine, &c.edges[tried.index]};
-                        if (t.kind == Kind::Node && t.node < count) {
-                            f.ctx.epsilon = c.base.epsilon * c.shares[t.node];
-                        }
-                        for (const FKey& key : t.orig) {
-                            f.v.push_back(ToD(key.value));
-                        }
-                        Commit(f, tried.path);
-                        WrapChords(t, c.edges[tried.index]);
-                        tally.lifted = true;
-                        tally.split = tried.split;
-                        tally.valuesAfter = tried.stored;
-                        c.lifted.push_back(tried.index);
-                    } else {
-                        t.interp = t.origInterp;
-                        t.refit = false;
+                f64 stored = 0.0;
+                f64 linear = 0.0;
+                for (const Trial& trial : trials[lane[round]]) {
+                    for (const Tried& tried : trial.tracks) {
+                        const f64 keys = static_cast<f64>(fits[trial.fit]->w.tracks[tried.index].orig.size());
+                        stored += tried.found ? std::min(static_cast<f64>(tried.stored), keys) : keys;
+                        linear += keys;
                     }
-                    c.tallies.push_back(tally);
                 }
-            });
-        }
-        if (options.progress && !cancelled) {
-            options.progress(static_cast<u32>(g + 1), static_cast<u32>(count + 1));
+                if (linear > 0.0 && stored <= options.worthShare * linear) {
+                    liftedChannels.insert(lane[round]);
+                }
+            }
+            Parallel(now.size(), options.threads,
+                     [&](std::size_t i) { settle(*now[i].second, liftedChannels.count(now[i].first) != 0); });
         }
     }
-    if (cancelled) {
-        for (ClipOutcome& outcome : outcomes) {
-            outcome.kept = true;
+    for (const auto& [channel, of] : trials) {
+        for (const Trial& trial : of) {
+            Wc3Clip& c = *fits[trial.fit];
+            for (const Tried& tried : trial.tracks) {
+                const Track& t = c.w.tracks[tried.index];
+                Tally tally;
+                tally.node = t.kind == Kind::Node ? t.node : kInvalidNode;
+                tally.container = t.container;
+                tally.track = t.index;
+                tally.lifted = tried.lifted;
+                tally.split = tried.lifted ? tried.split : 0;
+                tally.valuesBefore = t.orig.size();
+                tally.valuesAfter = tried.lifted ? tried.stored : tally.valuesBefore;
+                c.tallies.push_back(tally);
+                if (tried.lifted) {
+                    c.lifted.push_back(tried.index);
+                }
+            }
         }
-        return outcomes;
     }
     // Written, and checked against the skinned mesh; a clip over ε keeps its
     // lines, restated on their chords where its channel was lifted.
@@ -1283,13 +1498,33 @@ std::vector<ClipOutcome> FitWc3(const Shared& shared, Document& document, const 
                 }
             }
         };
-        for (const u32 index : c.lifted) {
-            WriteLifted(own, c.w.tracks[index], options.vectors);
-        }
-        restate(c.lifted);
         ClipOutcome& out = outcomes[i];
         out.tallies = std::move(c.tallies);
-        out.measured = Compare(shared.meshes, shared.nodes, was, palettes());
+        const auto write = [&] {
+            own.containers = original;
+            std::vector<u32> keep;
+            for (const u32 index : c.lifted) {
+                const Track& t = c.w.tracks[index];
+                if (std::any_of(out.tallies.begin(), out.tallies.end(), [&](const Tally& tally) {
+                        return tally.lifted && tally.container == t.container && tally.track == t.index;
+                    })) {
+                    WriteLifted(own, t, options.vectors);
+                    keep.push_back(index);
+                }
+            }
+            restate(keep);
+            out.measured = Compare(shared.meshes, shared.nodes, was, palettes());
+        };
+        write();
+        // What feeds a stage that stands a node over, as `FitCheckedClip`.
+        const Model& owner = shared.document.models[shared.model];
+        const Measured over = out.measured;
+        for (const bool above : {false, true}) {
+            if (stages != nullptr && out.measured.maxError > slack &&
+                LeaveLines(owner, FeedsOver(owner, shared.sk, over, slack, above), original, out.tallies)) {
+                write();
+            }
+        }
         if (out.measured.maxError > slack) {
             own.containers = original;
             restate({});
@@ -1356,7 +1591,9 @@ CurveFitReport FitCurves(Document& document, u32 model, const CurveFitOptions& o
 
     std::vector<ClipOutcome> outcomes(clips.size());
     std::mutex progressLock;
-    u32 done = 0;
+    // In keys, as they go: one long animation can be most of the work.
+    u64 total = std::max<u64>(1, std::accumulate(before.clips.begin(), before.clips.end(), u64{0}));
+    u64 done = 0;
     std::vector<std::size_t> order(clips.size());
     std::iota(order.begin(), order.end(), std::size_t{0});
     std::stable_sort(order.begin(), order.end(),
@@ -1371,11 +1608,24 @@ CurveFitReport FitCurves(Document& document, u32 model, const CurveFitOptions& o
             outcomes[i].kept = true;
             return;
         }
-        outcomes[i] = FitCheckedClip(shared, document.clips[clips[i]], clips[i]);
-        if (options.progress) {
+        u64 left = before.clips[i];
+        const KeysDone keysDone = [&](u64 keys) {
+            const u64 told = std::min(keys, left);
+            left -= told;
+            if (options.progress && told > 0) {
+                const std::lock_guard<std::mutex> lock(progressLock);
+                done += told;
+                options.progress(static_cast<u32>(done), static_cast<u32>(total));
+            }
+        };
+        const auto again = [&] {
+            keysDone(left);
+            left = before.clips[i];
             const std::lock_guard<std::mutex> lock(progressLock);
-            options.progress(++done, static_cast<u32>(clips.size()));
-        }
+            total += left;
+        };
+        outcomes[i] = FitCheckedClip(shared, document.clips[clips[i]], clips[i], keysDone, again);
+        keysDone(left);
     });
 
     const KeyCounts after = CountsOf(document, model, clips);

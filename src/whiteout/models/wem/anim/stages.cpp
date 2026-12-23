@@ -864,17 +864,20 @@ std::vector<u32> ReadBy(const PoseStage& stage) {
 
 } // namespace
 
+std::vector<u32> StageReadNodes(const Model& model, const PoseStage& stage) {
+    std::vector<u32> out;
+    if (!IsPhysicsStage(stage.kind) && !IsGameStage(stage.kind)) {
+        out = ReadBy(stage);
+        std::erase_if(out, [&](u32 node) { return !ValidNode(model.nodes, node); });
+    }
+    return out;
+}
+
 std::vector<u32> StageReadNodes(const Model& model) {
     std::vector<u32> out;
     for (const PoseStage& stage : model.poseStages) {
-        if (IsPhysicsStage(stage.kind) || IsGameStage(stage.kind)) {
-            continue;
-        }
-        for (const u32 node : ReadBy(stage)) {
-            if (ValidNode(model.nodes, node)) {
-                out.push_back(node);
-            }
-        }
+        const std::vector<u32> read = StageReadNodes(model, stage);
+        out.insert(out.end(), read.begin(), read.end());
     }
     std::sort(out.begin(), out.end());
     out.erase(std::unique(out.begin(), out.end()), out.end());

@@ -83,6 +83,24 @@ Vector3f BendNormal(std::span<const Vector3f> points) {
     return sum;
 }
 
+/// The normal of the plane a limb's joints bend in, signed as its sharpest
+/// corner turns. The corners are added each on that one's side: a zigzag's
+/// knee and hock turn against each other, and where they balance the sum of
+/// them as they are says nothing.
+Vector3f LimbNormal(std::span<const Vector3f> points) {
+    std::vector<Vector3f> corners;
+    Vector3f sharpest{0, 0, 0};
+    for (std::size_t i = 0; i + 2 < points.size(); ++i) {
+        corners.push_back(::whiteout::cross(points[i + 1] - points[i], points[i + 2] - points[i + 1]));
+        if (corners.back().length() > sharpest.length())
+            sharpest = corners.back();
+    }
+    Vector3f sum{0, 0, 0};
+    for (const Vector3f& corner : corners)
+        sum = corner.dot(sharpest) < 0.0f ? sum - corner : sum + corner;
+    return sum;
+}
+
 constexpr f32 kDegToRad = 3.14159265358979323846f / 180.0f;
 
 /// Under a whole bend of @ref kShapeBend a chain has no shape to read (§6.2
@@ -111,6 +129,75 @@ std::vector<f32> TurnsAbout(std::span<const Vector3f> points, const Vector3f& no
         out.push_back(std::atan2(::whiteout::cross(u, v).dot(normal), u.dot(v)));
     }
     return out;
+}
+
+/// @p point's place off the line through @p points' first and last.
+Vector3f OffLine(std::span<const Vector3f> points, const Vector3f& point) {
+    const Vector3f line = points.back() - points.front();
+    if (line.length() < 1e-6f)
+        return Vector3f{0, 0, 0};
+    const Vector3f axis = line.normalized();
+    const Vector3f d = point - points.front();
+    return d - axis * d.dot(axis);
+}
+
+/// How a limb past two bones stands at rest, one entry per inner joint; both
+/// empty for a shorter limb, one that rests straight, or a stage that does not
+/// face as it rests.
+struct RestShape {
+    /// How far it stands off the top-to-End line, positive on the side the
+    /// farthest does.
+    std::vector<f32> facing;
+    /// Its turn, signed about the plane the limb bends in.
+    std::vector<f32> turns;
+};
+
+RestShape RestShapeOf(const NodeTree& tree, const PoseStage& stage) {
+    if (stage.kind != StageKind::LimbIk || stage.driven.size() < 4 || !stage.steadyFacing)
+        return {};
+    std::vector<Vector3f> resting;
+    for (const u32 joint : stage.driven)
+        resting.push_back(tree.rig == RigConvention::PivotRelative ? tree.nodes[joint].pivot
+                                                                   : Origin(ToMatrix(tree.worldBind(joint))));
+    Vector3f farthest{0, 0, 0};
+    std::vector<Vector3f> off;
+    for (std::size_t i = 1; i + 1 < resting.size(); ++i) {
+        off.push_back(OffLine(resting, resting[i]));
+        if (off.back().length() > farthest.length())
+            farthest = off.back();
+    }
+    if (farthest.length() < kPoleStraight * (resting.back() - resting.front()).length() || farthest.length() < 1e-6f)
+        return {};
+    RestShape out;
+    for (const Vector3f& each : off)
+        out.facing.push_back(each.dot(farthest.normalized()));
+    out.turns = TurnsAbout(resting, LimbNormal(resting).normalized());
+    return out;
+}
+
+/// @p turns of a pose, its plane's normal signed so they run as @p rest's do,
+/// and a joint folded past half a circle the way it rests read on past it
+/// instead of from the other side.
+void ReadAsRest(std::vector<f32>& turns, Vector3f& normal, const std::vector<f32>& rest) {
+    constexpr f32 kHalfTurn = 180.0f * kDegToRad;
+    constexpr f32 kPast = 45.0f * kDegToRad;
+    if (rest.size() != turns.size())
+        return;
+    f32 alike = 0.0f;
+    for (std::size_t j = 0; j < turns.size(); ++j)
+        alike += std::sin(turns[j]) * rest[j]; // A fold near half a circle has no side.
+    if (alike < 0.0f) {
+        normal = normal * -1.0f;
+        for (f32& turn : turns)
+            turn = -turn;
+    }
+    for (std::size_t j = 0; j < turns.size(); ++j) {
+        const f32 middle = std::clamp(rest[j], -kPast, kPast);
+        if (turns[j] < middle - kHalfTurn)
+            turns[j] += 2.0f * kHalfTurn;
+        else if (turns[j] > middle + kHalfTurn)
+            turns[j] -= 2.0f * kHalfTurn;
+    }
 }
 
 /// @p solve's turns for a chain of @p n joints, the End's last, and where a
@@ -142,7 +229,8 @@ IkTurns SolveBendStage(const NodeTree& tree, std::span<const Matrix44f> frames, 
         points.push_back(Origin(frames[joint]));
 
     const f32 shaped = std::clamp((WholeBend(points) - kNoShapeBend) / (kShapeBend - kNoShapeBend), 0.0f, 1.0f);
-    Vector3f normal = BendNormal(points);
+    const auto normalOf = stage.steadyFacing ? LimbNormal : BendNormal;
+    Vector3f normal = normalOf(points);
     normal = normal.length() > 1e-12f ? normal.normalized() : Vector3f{0, 0, 0};
     std::vector<f32> fallback;
     if (shaped < 1.0f) {
@@ -151,7 +239,7 @@ IkTurns SolveBendStage(const NodeTree& tree, std::span<const Matrix44f> frames, 
         std::vector<Vector3f> resting;
         for (const u32 joint : stage.driven)
             resting.push_back(Origin(rest[joint]));
-        const Vector3f restNormal = BendNormal(resting);
+        const Vector3f restNormal = normalOf(resting);
         if (WholeBend(resting) > 1e-3f && restNormal.length() > 1e-12f) {
             fallback = TurnsAbout(resting, restNormal.normalized());
             // Carried by the top joint's turn since rest, as IkControlsFor does.
@@ -180,7 +268,10 @@ IkTurns SolveBendStage(const NodeTree& tree, std::span<const Matrix44f> frames, 
             return out;
         normal = normal.normalized();
     }
-    const std::vector<f32> fk = TurnsAbout(points, normal);
+    const RestShape resting = RestShapeOf(tree, stage);
+    std::vector<f32> fk = TurnsAbout(points, normal);
+    if (shaped >= 1.0f)
+        ReadAsRest(fk, normal, resting.turns);
     f32 fallbackSum = 0.0f;
     for (const f32 turn : fallback)
         fallbackSum += std::fabs(turn);
@@ -217,6 +308,7 @@ IkTurns SolveBendStage(const NodeTree& tree, std::span<const Matrix44f> frames, 
         toward = IkControlsFor(tree, frames, stage).pole;
     if (toward.has_value())
         setup.side = *toward - points.front();
+    setup.facing = resting.facing;
     setup.stretch = IkStretchOf(stage);
 
     const ChainSolve solve =
@@ -600,21 +692,34 @@ IkControls IkControlsFor(const NodeTree& tree, std::span<const Matrix44f> frames
     if (line.length() < 1e-6f)
         return out;
     const Vector3f axis = line.normalized();
-    const auto across = [&](const Vector3f& p) {
-        const Vector3f d = p - points.front();
-        return d - axis * d.dot(axis);
-    };
-    // The knee: the inner joint farthest off the line.
+    const auto across = [&](const Vector3f& p) { return OffLine(points, p); };
+    // The knee: the inner joint farthest off the line as the limb rests, and
+    // the side it faces the one the joints lean to as they do there; the
+    // farthest in this pose where the rest says nothing.
+    const std::vector<f32> facing = RestShapeOf(tree, stage).facing;
     std::size_t knee = 1;
-    for (std::size_t i = 2; i + 1 < points.size(); ++i)
-        if (across(points[i]).length() > across(points[knee]).length())
-            knee = i;
-    Vector3f toward = across(points[knee]);
+    Vector3f toward{0, 0, 0};
+    if (facing.empty()) {
+        for (std::size_t i = 2; i + 1 < points.size(); ++i)
+            if (across(points[i]).length() > across(points[knee]).length())
+                knee = i;
+        toward = across(points[knee]);
+    } else {
+        f32 whole = 0.0f;
+        for (std::size_t j = 0; j < facing.size(); ++j) {
+            toward = toward + across(points[j + 1]) * facing[j];
+            whole += std::fabs(facing[j]);
+            if (std::fabs(facing[j]) > std::fabs(facing[knee - 1]))
+                knee = j + 1;
+        }
+        toward = toward * (1.0f / whole);
+    }
     if (toward.length() < kPoleStraight * line.length()) {
         // Straight: the side the chain bends to about its hinge, the knee's
         // side of the line in the plane the hinge's axis spans.
         Vector3f axisOfBend{0, 0, 0};
-        if (hinge.has_value()) {
+        const bool zigzag = std::any_of(facing.begin(), facing.end(), [](f32 off) { return off < 0.0f; });
+        if (hinge.has_value() && !zigzag) {
             axisOfBend = Rotation(frames[top]).rotate_vector(*hinge);
         } else if (stage.driven.size() == 3) {
             const Limb limb = IkLimbOf(tree, stage);
@@ -625,11 +730,16 @@ IkControls IkControlsFor(const NodeTree& tree, std::span<const Matrix44f> frames
             std::vector<Vector3f> resting;
             for (const u32 joint : stage.driven)
                 resting.push_back(Origin(rest[joint]));
-            const Vector3f normal = BendNormal(resting);
+            const Vector3f normal = stage.steadyFacing ? LimbNormal(resting) : BendNormal(resting);
             if (normal.length() > 1e-9f) {
                 // Carried by the top joint's turn since rest.
                 const Quaternion turned = Rotation(frames[top]) * Rotation(rest[top]).inverse();
                 axisOfBend = turned.normalized().rotate_vector(normal.normalized());
+                // A zigzag's knee and hock turn against each other: its side is
+                // the one the farther of them rests on, whichever is sharper.
+                const Vector3f side = ::whiteout::cross(resting.back() - resting.front(), normal);
+                if (zigzag && side.dot(OffLine(resting, resting[knee])) < 0.0f)
+                    axisOfBend = axisOfBend * -1.0f;
             }
         }
         toward = ::whiteout::cross(axis, axisOfBend);
@@ -708,7 +818,8 @@ IkTurns SolveIk(const NodeTree& tree, std::span<const Matrix44f> frames, const P
         // record names this limb whole.
         const Limb limb = IkLimbOf(tree, stage);
         const LimbPress press = LimbPressOf(frames, limb);
-        LimbSetup setup = LimbSetupOf(tree, frames, limb, press);
+        LimbSetup setup =
+            LimbSetupOf(tree, frames, limb, press, stage.steadyFacing ? pole : std::optional<Vector3f>{});
         if (setup.hinge.length() < 0.5f)
             return out;
         setup.stretch = IkStretchOf(stage);

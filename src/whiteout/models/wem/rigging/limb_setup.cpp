@@ -75,6 +75,20 @@ Vector3f LeanedHinge(const LimbPress& press, const Vector3f& settled) {
     return mixed.length() > 1e-6f ? mixed.normalized() : settled;
 }
 
+/// The hinge a limb all but straight bends about to put its knee on @p pole's
+/// side of @p press's line; none for a pole on the line.
+std::optional<Vector3f> HingeToward(const LimbPress& press, const Vector3f& pole) {
+    const Vector3f line = press.end - press.upper;
+    if (line.length() < 1e-6f)
+        return std::nullopt;
+    const Vector3f axis = line.normalized();
+    const Vector3f d = pole - press.upper;
+    const Vector3f side = d - axis * d.dot(axis);
+    if (side.length() < 1e-3f * line.length())
+        return std::nullopt;
+    return ::whiteout::cross(side, axis).normalized();
+}
+
 /// @p node's turn from bind at @p frames: its frame's rotation, the identity
 /// at rest. The identity for no node, so a root's parent turns by nothing.
 Quaternion MotionOf(const NodeTree& tree, std::span<const Matrix44f> frames, u32 node) {
@@ -144,7 +158,7 @@ LimbPress LimbPressOf(std::span<const Matrix44f> frames, const Limb& limb) {
 }
 
 LimbSetup LimbSetupOf(const NodeTree& tree, std::span<const Matrix44f> frames, const Limb& limb,
-                      const LimbPress& press) {
+                      const LimbPress& press, const std::optional<Vector3f>& pole) {
     LimbPress rest;
     rest.upper = RestPoint(tree, limb.upper);
     rest.lower = RestPoint(tree, limb.lower);
@@ -157,7 +171,10 @@ LimbSetup LimbSetupOf(const NodeTree& tree, std::span<const Matrix44f> frames, c
     LimbPress unbentRest = rest;
     unbentRest.lower = rest.upper;
     const Vector3f forward = FallbackHinge(unbent, unbentRest, kForward, leg);
-    const Vector3f fallback = LeanedHinge(press, LeanedHinge(rest, forward));
+    Vector3f settled = LeanedHinge(rest, forward);
+    if (pole.has_value())
+        settled = HingeToward(press, *pole).value_or(settled);
+    const Vector3f fallback = LeanedHinge(press, settled);
     LimbSetup setup;
     setup.sideFromSetup = true;
     setup.hinge = fallback;

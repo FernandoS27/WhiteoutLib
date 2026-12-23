@@ -14,6 +14,7 @@
 /// only self-consistency.
 
 #include <cmath>
+#include <cstring>
 #include <vector>
 
 #include <catch2/catch_all.hpp>
@@ -384,6 +385,42 @@ TEST_CASE("skeleton retarget splits a bone whose bind frame shears") {
     CHECK(result.diagnostics.countOf(DiagCode::BoneShearSplit) == 1);
 
     CHECK(WorstSkinError(before, after, kProbeTimes) < 1e-3f);
+}
+
+TEST_CASE("a rewritten turn's keys never change sign") {
+    // The middle bone turned once about X. A quaternion read out of a matrix
+    // comes back with either sign, and `Sc2` blends the two keys as they stand:
+    // of opposite sign, the bone shrinks to nothing between them. The evaluator
+    // here takes the shortest arc and cannot see it, so the keys are asked.
+    for (const Vector3f& middleScale : {Vector3f{1.5f, 1.5f, 1.5f}, Vector3f{2.0f, 1.0f, 0.5f}}) {
+        Document document = MakeExplicitRig(middleScale);
+        SubTrack& turn = document.clips[0].containers[0].subTracks[0];
+        std::vector<f32> values;
+        turn.times.clear();
+        for (u32 k = 0; k <= 12; ++k) {
+            const f32 half = 3.14159265f * static_cast<f32>(k) / 12.0f;
+            turn.times.push_back(static_cast<f32>(k) / 12.0f);
+            values.insert(values.end(), {std::sin(half), 0.0f, 0.0f, std::cos(half)});
+        }
+        turn.values.resize(values.size() * sizeof(f32));
+        std::memcpy(turn.values.data(), values.data(), turn.values.size());
+        REQUIRE(RetargetSkeleton(document, ProfileId::Wc3Classic).ok);
+
+        u32 pairs = 0;
+        for (const SubTrack& track : document.clips[0].containers[0].subTracks) {
+            if (document.models[0].animChannels.find(track.channel)->target.channel !=
+                Channel::Rotation) {
+                continue;
+            }
+            const f32* keys = reinterpret_cast<const f32*>(track.values.data());
+            for (std::size_t k = 4; k + 4 <= track.values.size() / sizeof(f32); k += 4, ++pairs) {
+                CHECK(keys[k] * keys[k - 4] + keys[k + 1] * keys[k - 3] + keys[k + 2] * keys[k - 2] +
+                          keys[k + 3] * keys[k - 1] >
+                      0.0f);
+            }
+        }
+        CHECK(pairs >= 12u);
+    }
 }
 
 TEST_CASE("a split non-bone stays where it sits") {

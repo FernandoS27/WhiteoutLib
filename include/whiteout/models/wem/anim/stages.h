@@ -73,6 +73,8 @@ std::vector<std::size_t> StageRunOrder(const Model& model);
 /// Every node a constraint or IK stage of @p model reads where it stands, on
 /// or off, ascending: what a stage answers for when a node's keys change.
 std::vector<u32> StageReadNodes(const Model& model);
+/// The same of one of them, @p stage; empty for a physics stage or a game's own.
+std::vector<u32> StageReadNodes(const Model& model, const PoseStage& stage);
 
 /// @p source's share of @p stage in @p pose: its channel's value, its own
 /// `weight` where it has none.
