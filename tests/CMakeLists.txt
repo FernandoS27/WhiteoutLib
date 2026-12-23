@@ -425,6 +425,13 @@ if(WHITEOUT_ENABLE_CASC)
     whiteout_add_test(casc_static_layout_test casc_static_layout_test.cpp LINK whiteout_casc)
     whiteout_add_test(casc_index_test casc_index_test.cpp LINK whiteout_casc)
     whiteout_add_test(casc_encoding_test casc_encoding_test.cpp LINK whiteout_casc)
+    # The fixtures in tests/data/casc_encoding come from an independent Python writer.
+    whiteout_add_test(casc_encoding_editor_test casc_encoding_editor_test.cpp LINK whiteout_casc)
+    whiteout_test_src(casc_encoding_editor_test)
+    if(TARGET casc_encoding_editor_test)
+        target_compile_definitions(casc_encoding_editor_test PRIVATE
+            WHITEOUT_ENCODING_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data/casc_encoding")
+    endif()
     whiteout_add_test(casc_wow_root_test casc_wow_root_test.cpp LINK whiteout_casc)
     whiteout_add_test(casc_d3_root_test casc_d3_root_test.cpp LINK whiteout_casc)
     whiteout_add_test(casc_tvfs_root_test casc_tvfs_root_test.cpp LINK whiteout_casc)
