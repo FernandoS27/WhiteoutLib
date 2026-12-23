@@ -39,6 +39,9 @@ constexpr f32 kBakeRate = 60.0f;
 /// origin or the ends of its axes at a tenth of the height, or any node's
 /// origin.
 constexpr f32 kSplitShare = 0.001f;
+/// The least a split leaves on either side, in seconds: a millisecond, less
+/// what a float loses of one.
+constexpr f32 kFinestSplit = 0.0009f;
 constexpr f32 kSeamSeconds = 0.1f;
 
 Vector3f Origin(const Matrix44f& m) {
@@ -265,6 +268,71 @@ void Converge(const Animator& animator, const NodeTree& tree, Pose& pose, std::s
     }
     for (std::size_t i = 0; i < nodes.size(); ++i) {
         pose.local[nodes[i]].rotation = Blend(before[i], pose.local[nodes[i]], weight).rotation;
+    }
+    animator.compose(pose);
+}
+
+/// The widest turn @p stage asks of its chain as @p pose has it, radians.
+f32 Asked(const NodeTree& tree, const Pose& pose, const PoseStage& stage) {
+    f32 widest = 0.0f;
+    for (const Quaternion& turn : SolveIk(tree, pose.frame, stage, IkAskAt(tree, pose.frame, stage)).deltas) {
+        const f32 sine = std::sqrt(turn.x * turn.x + turn.y * turn.y + turn.z * turn.z);
+        widest = std::max(widest, 2.0f * std::atan2(sine, std::fabs(turn.w)));
+    }
+    return widest;
+}
+
+/// How far short of unit length a turn is taken as whole: a lerp's between two
+/// keys a degree apart.
+constexpr f32 kWholeTurn = 1e-5f;
+
+/// A stage's nodes where StarCraft II's lerp between two far keys leaves their
+/// turns short of unit length, which shrinks the bones under them.
+struct Sag {
+    std::vector<std::pair<u32, Quaternion>> own; ///< Each node's turn as the clip has it; empty where all are whole.
+    /// How much of the solve they take. The turns a stage writes are whole, so
+    /// it solves from whole ones: from a skewed frame an aim landed 16 degrees
+    /// elsewhere. But a goal set on the limb as it sags asks nothing of it, and
+    /// a turn of nothing moves nothing: only from halfway to the whole limb on
+    /// does a goal take all of the solve, and one beyond both always does.
+    f32 share = 1.0f;
+};
+
+/// The turns of @p written made whole in @p pose, and what they were.
+Sag Straighten(const Animator& animator, const NodeTree& tree, Pose& pose, const PoseStage& stage,
+               std::span<const u32> written) {
+    Sag out;
+    const auto shortTurn = [&](u32 node) {
+        const f32 length = pose.local[node].rotation.length();
+        return length > 1e-6f && std::fabs(length - 1.0f) > kWholeTurn;
+    };
+    if (tree.rig == RigConvention::PivotRelative || std::none_of(written.begin(), written.end(), shortTurn)) {
+        return out;
+    }
+    const f32 sagging = Asked(tree, pose, stage);
+    for (const u32 node : written) {
+        Quaternion& turn = pose.local[node].rotation;
+        out.own.emplace_back(node, turn);
+        if (turn.length() > 1e-6f) {
+            turn = turn.normalized();
+        }
+    }
+    animator.compose(pose);
+    const f32 whole = Asked(tree, pose, stage);
+    out.share = 2.0f * sagging < whole ? 2.0f * sagging / whole : 1.0f;
+    return out;
+}
+
+/// @p sag's turns given back the length they fall short of by what they did not
+/// take of the solve, at @p weight.
+void Resag(const Animator& animator, Pose& pose, const Sag& sag, f32 weight) {
+    if (sag.own.empty() || weight >= 1.0f) {
+        return;
+    }
+    for (const auto& [node, own] : sag.own) {
+        Quaternion& turn = pose.local[node].rotation;
+        const f32 length = own.length() + (1.0f - own.length()) * weight;
+        turn = Quaternion{turn.x * length, turn.y * length, turn.z * length, turn.w * length};
     }
     animator.compose(pose);
 }
@@ -1297,6 +1365,8 @@ void StageRunner::constrainOne(const Animator& animator, const Mix& mix, Pose& p
         const std::vector<u32> twists = IkRiders(tree, stage);
         const std::vector<u32> written = IkWrittenNodes(tree, stage);
         const std::vector<Matrix44f> rest = twists.empty() ? std::vector<Matrix44f>{} : RestFrames(tree);
+        const Sag sag = Straighten(animator, tree, pose, stage, written);
+        const f32 taken = weight * sag.share;
         // A chain that stretched (EDIT_MODE_IK_SOLVERS_DESIGN.md §17, §19) is
         // solved once, from the pose it was handed: solved again from its own
         // stretched pose, it would stretch once more. Its bones grow; the first
@@ -1317,11 +1387,11 @@ void StageRunner::constrainOne(const Animator& animator, const Mix& mix, Pose& p
                 }
                 once = solved.deltas;
                 keptGoal = ask.goal;
-                Grow(animator, tree, pose, stage, solved.places, weight);
+                Grow(animator, tree, pose, stage, solved.places, taken);
             }
         }
         bool first = true;
-        Converge(animator, tree, pose, written, weight, [&](f32 w) {
+        Converge(animator, tree, pose, written, taken, [&](f32 w) {
             IkAsk ask;
             IkTurns solve;
             if (kept.empty()) {
@@ -1356,6 +1426,18 @@ void StageRunner::constrainOne(const Animator& animator, const Mix& mix, Pose& p
             }
             return widest;
         });
+        Resag(animator, pose, sag, taken);
+        if (sag.share < 1.0f && !twists.empty()) {
+            // The twist bones follow the limb where it came to stand, whole.
+            for (const auto& [twist, own] : sag.own) {
+                if (std::find(twists.begin(), twists.end(), twist) != twists.end()) {
+                    pose.local[twist].rotation = own;
+                }
+            }
+            animator.compose(pose);
+            FollowTwists(animator, tree, pose, stage, twists, rest, IkAskAt(tree, pose.frame, stage).goal.orientation,
+                         weight);
+        }
         // A goal that turns with its curve shows the turn it gives the End
         // (EDIT_MODE_IK_SOLVERS_DESIGN.md §15.2), as `followIk` stands it on
         // the chain: no key of its own says it.
@@ -2415,7 +2497,10 @@ u32 BakeStageKeys(Document& document, ProfileId target, const StageHooks* hooks,
                 const u32 count = std::max<u32>(1, static_cast<u32>(std::ceil(clip.duration * kBakeRate)));
                 const auto sample = [&](f32 at) {
                     Mix mix;
-                    mix.plays.push_back(Play{c, at, 1.0f, clip.looping});
+                    // The last key is the clip's end: a loop read by StarCraft II's
+                    // rule wraps its duration to 0, and the span before it would
+                    // slide to the first pose.
+                    mix.plays.push_back(Play{c, at, 1.0f, clip.looping && at < clip.duration});
                     mix.worldSeconds = at;
                     Pose pose;
                     animator.evaluate(mix, pose);
@@ -2459,9 +2544,10 @@ u32 BakeStageKeys(Document& document, ProfileId target, const StageHooks* hooks,
                     // A limb stage is a turn, not a line: where the key times
                     // leave a span the keys would play otherwise than the stage
                     // does, its middle is kept, and each half looked at again,
-                    // never finer than `kBakeRate`. Limb stages hold no state, so
-                    // a sample taken late, or again for the next limb, reads as one
-                    // taken in order.
+                    // down to the millisecond the game reads: a leg that comes
+                    // straight and bends again does both inside a frame. Limb
+                    // stages hold no state, so a sample taken late, or again for
+                    // the next limb, reads as one taken in order.
                     if (!group.line.empty()) {
                         const f32 height = ModelHeight(model);
                         const f32 reach = kSplitShare * height;
@@ -2477,21 +2563,21 @@ u32 BakeStageKeys(Document& document, ProfileId target, const StageHooks* hooks,
                             }
                             return worst;
                         };
-                        // What the written tracks play halfway between @p from and
-                        // @p to, everything else as @p mid has it.
-                        const auto parts = [&](const Pose& from, const Pose& to, const Pose& mid) {
+                        // What the written tracks play @p at of the way from @p from
+                        // to @p to, everything else as @p mid has it.
+                        const auto parts = [&](const Pose& from, const Pose& to, const Pose& mid, f32 at) {
                             Pose played = mid;
                             for (const auto& [node, channel] : group.written) {
                                 if (node >= played.local.size()) {
                                     continue;
                                 }
-                                const Transform halfway = Blend(from.local[node], to.local[node], 0.5f);
+                                const Transform between = Blend(from.local[node], to.local[node], at);
                                 if (channel == Channel::Rotation) {
-                                    played.local[node].rotation = halfway.rotation;
+                                    played.local[node].rotation = between.rotation;
                                 } else if (channel == Channel::Translation) {
-                                    played.local[node].translation = halfway.translation;
+                                    played.local[node].translation = between.translation;
                                 } else if (channel == Channel::Scale) {
-                                    played.local[node].scale = halfway.scale;
+                                    played.local[node].scale = between.scale;
                                 }
                             }
                             animator.compose(played);
@@ -2512,12 +2598,13 @@ u32 BakeStageKeys(Document& document, ProfileId target, const StageHooks* hooks,
                         std::vector<std::pair<f32, Pose>> kept;
                         const std::function<void(f32, const Pose&, f32, const Pose&)> refine =
                             [&](f32 t0, const Pose& p0, f32 t1, const Pose& p1) {
-                                if (t1 - t0 <= 1.0f / kBakeRate) {
+                                // On a whole millisecond, the clock a pose is read by.
+                                const f32 half = std::round(500.0f * (t0 + t1)) * 1e-3f;
+                                if (half - t0 < kFinestSplit || t1 - half < kFinestSplit) {
                                     return;
                                 }
-                                const f32 half = 0.5f * (t0 + t1);
                                 Pose mid = sample(half);
-                                if (!parts(p0, p1, mid)) {
+                                if (!parts(p0, p1, mid, (half - t0) / (t1 - t0))) {
                                     return;
                                 }
                                 // `mid` stays here while both halves read it: `kept`

@@ -266,14 +266,20 @@ TEST_CASE("S1 setup: an older node chunk reads with an empty setup", "[wem][skin
         }
         REQUIRE(starts.size() == model.nodes.size());
 
+        // What later versions put after the setup goes with it. Nothing here
+        // has any of it, so it is one length: the last record's, up to the fill.
+        u32 last = end;
+        while (last > starts.back() + kSetupBytes && bytes[last - 1] == 0xAA) {
+            --last;
+        }
+        const u32 tail = last - starts.back();
+
         // Cut them back to front, so the offsets found above stay valid, and
         // refill the chunk's tail so nothing outside it moves.
         for (auto start = starts.rbegin(); start != starts.rend(); ++start) {
-            std::memmove(bytes.data() + *start, bytes.data() + *start + kSetupBytes,
-                         end - *start - kSetupBytes);
+            std::memmove(bytes.data() + *start, bytes.data() + *start + tail, end - *start - tail);
         }
-        std::memset(bytes.data() + end - kSetupBytes * starts.size(), 0xAA,
-                    kSetupBytes * starts.size());
+        std::memset(bytes.data() + end - tail * starts.size(), 0xAA, tail * starts.size());
         entry.version = 5;
         std::memcpy(bytes.data() + header.indexOffset + i * sizeof(IndexEntry), &entry,
                     sizeof(IndexEntry));
@@ -410,7 +416,7 @@ TEST_CASE("P3 poses: a wem round trip keeps the saved poses, and a MODL v9 reads
         if (entry.tag != ChunkTagTraits<Model>::value) {
             continue;
         }
-        REQUIRE(entry.version == 10u);
+        REQUIRE(entry.version == 11u);
         u32 end = header.indexOffset > entry.offset ? header.indexOffset : static_cast<u32>(old.size());
         for (u32 j = 0; j < header.indexCount; ++j) {
             IndexEntry other{};
@@ -428,6 +434,14 @@ TEST_CASE("P3 poses: a wem round trip keeps the saved poses, and a MODL v9 reads
         std::memcpy(&none, old.data() + last - sizeof(Reference), sizeof(none));
         REQUIRE(none.entries == 0u);
         std::memmove(old.data() + last - sizeof(Reference), old.data() + last, end - last);
+        std::memset(old.data() + end - sizeof(Reference), 0xAA, sizeof(Reference));
+        // The node groups' too (v11): they close the tree, which sits inline
+        // behind the name and the meshes and before the slots' count.
+        const u32 groups = entry.offset + 4 * sizeof(Reference) + sizeof(NodeTree::authoritativePose) +
+                           sizeof(NodeTree::rig);
+        std::memcpy(&none, old.data() + groups, sizeof(none));
+        REQUIRE(none.entries == 0u);
+        std::memmove(old.data() + groups, old.data() + groups + sizeof(Reference), end - groups - sizeof(Reference));
         std::memset(old.data() + end - sizeof(Reference), 0xAA, sizeof(Reference));
         entry.version = 9;
         std::memcpy(old.data() + at, &entry, sizeof(entry));

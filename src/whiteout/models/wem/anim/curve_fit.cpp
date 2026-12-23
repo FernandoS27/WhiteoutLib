@@ -1066,6 +1066,39 @@ struct ClipOutcome {
     std::vector<Tally> tallies;
 };
 
+/// The times a clip is checked at, and its poses there as @p pose gives them
+/// before the fit: @p times, and every millisecond between two of them across
+/// which something a stage turns moves by more than ε. A leg coming straight
+/// can turn over and back between two samples that show nothing of it.
+template <class PoseAtTimes>
+std::vector<std::vector<Matrix44f>> CheckedPoses(const Shared& shared, bool staged, std::vector<i32>& times,
+                                                 const PoseAtTimes& pose) {
+    std::vector<std::vector<Matrix44f>> was = pose(times);
+    std::vector<u32> turned;
+    for (const PoseStage& stage : shared.document.models[shared.model].poseStages) {
+        if (staged && stage.enabled) {
+            turned.insert(turned.end(), stage.driven.begin(), stage.driven.end());
+        }
+    }
+    std::vector<i32> added;
+    for (std::size_t i = 0; i + 1 < times.size(); ++i) {
+        if (std::any_of(turned.begin(), turned.end(), [&](u32 node) {
+                return node < was[i].size() && node < was[i + 1].size() &&
+                       BoundError(shared.sk, node, was[i][node], was[i + 1][node]) > shared.epsilon;
+            })) {
+            for (i32 ms = times[i] + 1; ms < times[i + 1]; ++ms) {
+                added.push_back(ms);
+            }
+        }
+    }
+    std::vector<std::vector<Matrix44f>> between = pose(added);
+    for (std::size_t i = 0; i < added.size(); ++i) {
+        times.push_back(added[i]);
+        was.push_back(std::move(between[i]));
+    }
+    return was;
+}
+
 /// One clip fitted and checked against the skinned mesh, posed through the
 /// stages where any runs (§4.5). Where it is over, what feeds a stage that
 /// stands a node over keeps its lines (§15.7); then the clip again at ε/2, and
@@ -1074,16 +1107,17 @@ struct ClipOutcome {
 ClipOutcome FitCheckedClip(const Shared& shared, Clip& own, u32 c, const KeysDone& keysDone,
                            const std::function<void()>& again) {
     ClipOutcome out;
-    const std::vector<i32> dense = DenseTimes(own);
+    std::vector<i32> dense = DenseTimes(own);
     const StageRunner runner(shared.document, shared.model);
     const StageRunner* stages = runner.empty() ? nullptr : &runner;
-    const auto palettes = [&] {
+    const auto posed = [&](const std::vector<i32>& times) {
         Animator animator(shared.document, shared.model, shared.rests);
         animator.keepTracksPrepared();
         animator.normaliseRotations();
-        return Palettes(animator, c, dense, stages);
+        return Palettes(animator, c, times, stages);
     };
-    const std::vector<std::vector<Matrix44f>> was = palettes();
+    const std::vector<std::vector<Matrix44f>> was = CheckedPoses(shared, stages != nullptr, dense, posed);
+    const auto palettes = [&] { return posed(dense); };
     const std::vector<SubTrackContainer> original = own.containers;
     const f64 slack = shared.epsilon * (1.0 + 1e-3) + 1e-6 * shared.height;
     for (const f64 share : {1.0, 0.5}) {
@@ -1473,13 +1507,14 @@ std::vector<ClipOutcome> FitWc3(const Shared& shared, Document& document, const 
     Parallel(fits.size(), options.threads, [&](std::size_t i) {
         Wc3Clip& c = *fits[i];
         Clip& own = document.clips[c.clip];
-        const std::vector<i32> dense = DenseTimes(own);
-        const auto palettes = [&] {
+        std::vector<i32> dense = DenseTimes(own);
+        const auto posed = [&](const std::vector<i32>& times) {
             Animator animator(shared.document, shared.model, shared.rests);
             animator.keepTracksPrepared();
-            return Palettes(animator, c.clip, dense, stages);
+            return Palettes(animator, c.clip, times, stages);
         };
-        const std::vector<std::vector<Matrix44f>> was = palettes();
+        const std::vector<std::vector<Matrix44f>> was = CheckedPoses(shared, stages != nullptr, dense, posed);
+        const auto palettes = [&] { return posed(dense); };
         const std::vector<SubTrackContainer> original = own.containers;
         const SampleWindow window = ClipWindow(own, 0, -1);
         const auto restate = [&](const std::vector<u32>& keep) {

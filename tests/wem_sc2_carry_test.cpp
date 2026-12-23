@@ -405,6 +405,48 @@ std::vector<u8> bytesOf(const T& value) {
     return out;
 }
 
+/// Values no node has, so `forgeNodes` finds each record's group (v28) and
+/// each event's id.
+constexpr u32 kGroupMarker = 0x7E576709u;
+constexpr u32 kEventMarker = 0x7E57E7E7u;
+
+void markForForging(Document& document) {
+    for (Model& model : document.models) {
+        for (Node& node : model.nodes.nodes) {
+            node.group = kGroupMarker;
+            if (auto* event = std::get_if<EventPayload>(&node.payload)) {
+                event->id = kEventMarker;
+            }
+        }
+    }
+}
+
+/// The `NODE` a writer of @p version (22 to 26) made, of a document
+/// `markForForging` marked: no group, and no StarCraft II event or option (v27).
+void forgeNodes(std::vector<u8>& bytes, u32 version) {
+    const auto copiesOf = [&](const Chunk& chunk, u32 marker) {
+        std::vector<u32> at;
+        for (u32 p = chunk.entry.offset; p + sizeof(marker) <= chunk.end; ++p) {
+            if (std::memcmp(bytes.data() + p, &marker, sizeof(marker)) == 0) {
+                at.push_back(p);
+            }
+        }
+        return at;
+    };
+    for (const Chunk& chunk : chunksTagged(bytes, ChunkTagTraits<Node>::value)) {
+        const std::vector<u32> groups = copiesOf(chunk, kGroupMarker);
+        REQUIRE(groups.size() == chunk.entry.count);
+        cutChunk(bytes, chunk, groups, bytesOf(kGroupMarker), version);
+        // The pair, two references, follows the id, the category and the code.
+        std::vector<u32> events = copiesOf(chunk, kEventMarker);
+        for (auto at = events.rbegin(); at != events.rend(); ++at) {
+            const u32 pair = *at + 4 + 1 + 12;
+            const std::vector<u8> cut(bytes.begin() + pair, bytes.begin() + pair + 2 * 12);
+            cutChunk(bytes, chunk, {pair}, cut, version);
+        }
+    }
+}
+
 } // namespace
 
 TEST_CASE("wem m3 every record S1 carries comes back as it was read", "[wem][m3][s1]") {
@@ -924,9 +966,12 @@ TEST_CASE("wem a .wem written before S1 reads with none of its blocks", "[wem][f
     std::vector<u8> bytes = writeWem(document);
     // Two empty optionals, then v4's `orient` off.
     const std::vector<u8> twoEmptyOptionals(3, 0);
-    // NODE v21: no billboards (an empty list's count), no shadow box, after
-    // the helper's gizmo.
-    CHECK(forgeAfter(bytes, ChunkTagTraits<Node>::value, kNodeMarker, std::vector<u8>(5, 0), 21) == 2u);
+    // NODE v21: no billboards (an empty list's count), no shadow box and, since
+    // v28, no group, after the helper's gizmo.
+    std::vector<u8> nodeTail(5, 0);
+    const std::vector<u8> noGroup = bytesOf(kInvalidIndex);
+    nodeTail.insert(nodeTail.end(), noGroup.begin(), noGroup.end());
+    CHECK(forgeAfter(bytes, ChunkTagTraits<Node>::value, kNodeMarker, nodeTail, 21) == 2u);
     // PSTG v2: no leg IK, no turret, no orient, after `cloth`.
     CHECK(forgeAfter(bytes, ChunkTagTraits<PoseStage>::value, kStageMarker, twoEmptyOptionals, 2) == 1u);
     // CTSU v1: no opacity, after the priority.
@@ -1163,6 +1208,7 @@ TEST_CASE("wem m3 a bone's scale crosses into WEM's axes and back, and an older 
     clip.containers.emplace_back().subTracks.push_back(track);
     document.clips.push_back(clip);
 
+    markForForging(document);
     std::vector<u8> bytes = writeWem(document);
     const auto reread = [&] {
         std::optional<Document> parsed = Parser().parse(std::span<const u8>(bytes.data(), bytes.size()));
@@ -1182,13 +1228,7 @@ TEST_CASE("wem m3 a bone's scale crosses into WEM's axes and back, and an older 
         CHECK(keyOf(now).x == 6.0f);
     }
     // Stamped v22, it was the file's: traded, rest, channel rest and key.
-    for (const Chunk& chunk : chunksTagged(bytes, ChunkTagTraits<Node>::value)) {
-        IndexEntry entry = chunk.entry;
-        entry.version = 22;
-        WEMHeader header{};
-        std::memcpy(&header, bytes.data(), sizeof(header));
-        std::memcpy(bytes.data() + header.indexOffset + chunk.slot * sizeof(IndexEntry), &entry, sizeof(entry));
-    }
+    forgeNodes(bytes, 22);
     const Document old = reread();
     CHECK(scaleOf(old).x == 2.0f);
     CHECK(scaleOf(old).y == 3.0f);
@@ -1230,6 +1270,7 @@ TEST_CASE("wem m3 a light's kind is its LITE type, and an older file's is re-typ
     // The kinds the old reading made, beside the records as the file wrote them.
     lights[0]->kind = LightKind::Spot;
     lights[1]->kind = LightKind::Directional;
+    markForForging(document);
     std::vector<u8> bytes = writeWem(document);
     const auto reread = [&] {
         std::optional<Document> parsed = Parser().parse(std::span<const u8>(bytes.data(), bytes.size()));
@@ -1243,13 +1284,7 @@ TEST_CASE("wem m3 a light's kind is its LITE type, and an older file's is re-typ
         CHECK(lightsOf(now)[1]->kind == LightKind::Directional);
     }
     // Stamped v24, they were the old reading's: re-typed.
-    for (const Chunk& chunk : chunksTagged(bytes, ChunkTagTraits<Node>::value)) {
-        IndexEntry entry = chunk.entry;
-        entry.version = 24;
-        WEMHeader header{};
-        std::memcpy(&header, bytes.data(), sizeof(header));
-        std::memcpy(bytes.data() + header.indexOffset + chunk.slot * sizeof(IndexEntry), &entry, sizeof(entry));
-    }
+    forgeNodes(bytes, 24);
     Document old = reread();
     CHECK(lightsOf(old)[0]->kind == LightKind::Omni);
     CHECK(lightsOf(old)[1]->kind == LightKind::Spot);
@@ -1595,12 +1630,14 @@ TEST_CASE("wem m3 a model particle's orientation words cross raw, and an older f
     constexpr i32 kCut = 3;
     first.noiseSmoothness = second.noiseSmoothness = kMarker;
     first.modelOrientationVariant = second.modelOrientationVariant = kCut;
+    markForForging(document);
     std::vector<u8> bytes = writeWem(document);
     // Both of v26's fields go: the variant, then the splat's projector (L4).
     std::vector<u8> cut = bytesOf(kCut);
     const std::vector<u8> projector = bytesOf(kInvalidNode);
     cut.insert(cut.end(), projector.begin(), projector.end());
     REQUIRE(forgeAfter(bytes, ChunkTagTraits<Node>::value, kMarker, cut, 25) == 2u);
+    forgeNodes(bytes, 25);
     const std::optional<Document> old = Parser().parse(std::span<const u8>(bytes.data(), bytes.size()));
     REQUIRE(old);
     const auto& oldFirst = std::get<Sc2ParticleEmitterPayload>(old->models[0].nodes.nodes[particles[0]].payload);
@@ -1732,11 +1769,13 @@ TEST_CASE("wem m3 a splat's projector is a node link, and an older file's index 
     first.splatProjector = second.splatProjector = kInvalidNode;
     first.splatProjectionIndex = 1;
     second.splatProjectionIndex = 9;
+    markForForging(document);
     std::vector<u8> bytes = writeWem(document);
     std::vector<u8> cut = bytesOf(kVariant);
     const std::vector<u8> none = bytesOf(kInvalidNode);
     cut.insert(cut.end(), none.begin(), none.end());
     REQUIRE(forgeAfter(bytes, ChunkTagTraits<Node>::value, kMarker, cut, 25) == 2u);
+    forgeNodes(bytes, 25);
     const std::optional<Document> old = Parser().parse(std::span<const u8>(bytes.data(), bytes.size()));
     REQUIRE(old);
     const auto& oldFirst = std::get<Sc2ParticleEmitterPayload>(old->models[0].nodes.nodes[particles[0]].payload);

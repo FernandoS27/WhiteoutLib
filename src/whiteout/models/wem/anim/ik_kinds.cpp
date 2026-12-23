@@ -83,10 +83,15 @@ Vector3f BendNormal(std::span<const Vector3f> points) {
     return sum;
 }
 
+/// The cosine off the sharpest corner's normal from which another counts whole.
+constexpr f32 kSidedCorner = 0.25f;
+
 /// The normal of the plane a limb's joints bend in, signed as its sharpest
 /// corner turns. The corners are added each on that one's side: a zigzag's
 /// knee and hock turn against each other, and where they balance the sum of
-/// them as they are says nothing.
+/// them as they are says nothing. One all but square to the sharpest, a hock
+/// folded nearly shut, has no side of it: its share fades out there, for
+/// changing sides at once rolled the whole limb by 3 degrees.
 Vector3f LimbNormal(std::span<const Vector3f> points) {
     std::vector<Vector3f> corners;
     Vector3f sharpest{0, 0, 0};
@@ -96,8 +101,11 @@ Vector3f LimbNormal(std::span<const Vector3f> points) {
             sharpest = corners.back();
     }
     Vector3f sum{0, 0, 0};
-    for (const Vector3f& corner : corners)
-        sum = corner.dot(sharpest) < 0.0f ? sum - corner : sum + corner;
+    for (const Vector3f& corner : corners) {
+        const f32 whole = corner.length() * sharpest.length() * kSidedCorner;
+        if (whole > 0.0f)
+            sum = sum + corner * std::clamp(corner.dot(sharpest) / whole, -1.0f, 1.0f);
+    }
     return sum;
 }
 

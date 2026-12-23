@@ -230,6 +230,34 @@ TEST_CASE("wem a Look At turns its node toward the source and bakes to the same 
     CheckBake(rig.document, rig.head, ProfileId::Sc2, 0.02f);
 }
 
+TEST_CASE("wem a loop that ends elsewhere than it starts is baked to its own end", "[wem][anim][stages]") {
+    // The target goes half round: at the end the head looks the other way from
+    // the start. A clip read by StarCraft II's rule plays its first pose at its
+    // duration, and the bake's last key took that (the zergling's scythes, over
+    // the last 16 ms of Flail).
+    for (const ReadRule rule : {ReadRule::Wc3, ReadRule::Sc2}) {
+        Rig rig;
+        Clip& clip = rig.document.clips[0];
+        clip.readRule = rule;
+        SubTrack& half = clip.containers[0].subTracks.back();
+        half.values.clear();
+        for (int k = 0; k <= 8; ++k) {
+            const f32 a = static_cast<f32>(k) / 8.0f * 3.14159265f;
+            Append(half.values, Vector3f{30.0f * std::cos(a), 30.0f * std::sin(a), 12.0f});
+        }
+        rig.stage(StageKind::LookAt, {rig.head}, {rig.target});
+        INFO("rule " << static_cast<int>(rule));
+        CheckBake(rig.document, rig.head, ProfileId::Sc2, 0.02f, false);
+        Document baked = rig.document;
+        Diagnostics report;
+        BakeStages(baked, ProfileId::Sc2, nullptr, report);
+        for (const f32 at : {1.985f, 1.991f, 1.996f, 1.999f}) {
+            INFO("at " << at);
+            CHECK(Worst(Frames(rig.document, at, true)[rig.head], Frames(baked, at, false)[rig.head]) < 0.02f);
+        }
+    }
+}
+
 TEST_CASE("wem a Look At keeps its up axis toward the up node", "[wem][anim][stages]") {
     Rig rig;
     PoseStage& look = rig.stage(StageKind::LookAt, {rig.head}, {rig.target});
@@ -510,6 +538,136 @@ TEST_CASE("wem a Limb stage bends a knee the way it rests, whichever way a clip 
     // that side.
     const ExplicitLeg reverse(Vector3f{1, 1, 1}, 25.0f, -30.0f, StageKind::LimbIk, Vector3f{0, 0, 0.3f});
     CHECK(reverse.kneeForward(reverse.posed(true)) < -0.3f);
+}
+
+namespace {
+
+/// @p leg given a fifth of a second read by StarCraft II's rule, @p node's
+/// @p kind keyed at @p times.
+template <class T>
+void KeyLeg(ExplicitLeg& leg, u32 node, Channel kind, const std::vector<f32>& times, const std::vector<T>& values) {
+    Model& model = leg.document.models[0];
+    if (leg.document.clips.empty()) {
+        Clip clip;
+        clip.name = "Walk";
+        clip.model = 0;
+        clip.duration = 0.2f;
+        clip.readRule = ReadRule::Sc2;
+        clip.containers.emplace_back();
+        leg.document.clips.push_back(clip);
+    }
+    AnimChannel entry;
+    entry.id = model.animChannels.nextFreeId();
+    entry.target.kind = TrackTarget::Kind::Node;
+    entry.target.node = node;
+    entry.target.channel = kind;
+    entry.valueType = kind == Channel::Rotation ? geom::AttrType::Quat : geom::AttrType::F32x3;
+    SubTrack track;
+    track.channel = model.animChannels.add(entry);
+    track.interp = Interpolation::Linear;
+    track.times = times;
+    for (const T& value : values)
+        Append(track.values, value);
+    leg.document.clips[0].containers[0].subTracks.push_back(std::move(track));
+}
+
+} // namespace
+
+TEST_CASE("wem a leg that comes straight and bends again inside a frame is baked as it plays",
+          "[wem][anim][stages]") {
+    // SC2_CURVE_LIFT_DESIGN.md §15.8: the zergling's rear leg in Walk. The knee
+    // leaves the line by the square root of what the goal is short of the reach,
+    // so a line across the last sixtieth of a second before straight cuts it off.
+    ExplicitLeg leg(Vector3f{1, 1, 1}, 25.0f, 1.0f, StageKind::LimbIk, Vector3f{0, 0, 0});
+    const Vector3f down = leg.document.models[0].nodes.nodes[leg.goal].local.translation;
+    const Vector3f lifted = down + Vector3f{0, 0, 0.6f};
+    KeyLeg<Vector3f>(leg, leg.goal, Channel::Translation, {0.0f, 0.1f, 0.2f}, {lifted, down, lifted});
+    Document baked = leg.document;
+    Diagnostics report;
+    BakeStages(baked, ProfileId::Sc2, nullptr, report);
+    REQUIRE(baked.models[0].poseStages.empty());
+    f32 worst = 0.0f;
+    for (int ms = 0; ms <= 200; ++ms) {
+        const f32 at = static_cast<f32>(ms) / 1000.0f;
+        worst = std::max(worst, (ExplicitLeg::Origin(Frames(leg.document, at, true)[leg.knee]) -
+                                 ExplicitLeg::Origin(Frames(baked, at, false)[leg.knee]))
+                                    .length());
+    }
+    INFO("knee off by " << worst);
+    CHECK(worst < 0.01f);
+}
+
+TEST_CASE("wem an IK stage solves a joint lerped short of unit length as it writes it", "[wem][anim][stages]") {
+    // StarCraft II's lerp between two far keys shrinks the turn and skews the
+    // joint; the turn written is whole. The zergling's claw, its target beside
+    // it, aimed 16 degrees elsewhere.
+    for (const StageKind kind : {StageKind::AimIk, StageKind::LimbIk}) {
+        INFO("kind " << static_cast<int>(kind));
+        ExplicitLeg leg(Vector3f{1, 1, 1}, 25.0f, 25.0f, kind, Vector3f{0.3f, 0.2f, 0.3f});
+        KeyLeg<Quaternion>(leg, leg.hip, Channel::Rotation, {0.0f, 0.2f}, {AboutZ(20), AboutZ(20) * AboutY(70)});
+        for (const f32 at : {0.03f, 0.05f, 0.15f}) {
+            Mix mix;
+            mix.plays.push_back(Play{0, at, 1.0f, false});
+            Pose solved[2];
+            for (int unit = 0; unit < 2; ++unit) {
+                Animator animator(leg.document, 0);
+                if (unit != 0)
+                    animator.normaliseRotations();
+                animator.evaluate(mix, solved[unit]);
+                if (unit == 0)
+                    CHECK(solved[unit].local[leg.hip].rotation.length() < 0.9999f);
+                StageRunner(leg.document, 0).constrain(animator, mix, solved[unit]);
+            }
+            INFO("at " << at);
+            for (const u32 node : {leg.hip, leg.knee, leg.foot})
+                CHECK(Worst(solved[0].frame[node], solved[1].frame[node]) < 1e-3f);
+        }
+    }
+}
+
+TEST_CASE("wem a leg whose goal stands on it as a lerp sags it plays as its clip has it", "[wem][anim][stages]") {
+    // A rebuilt StarCraft II leg's goal is keyed where the shipped keys stand
+    // the foot, bones shrunk between two far ones and all: whole, Thor's knee
+    // stood 12 % of the height from it.
+    ExplicitLeg leg(Vector3f{1, 1, 1}, 25.0f, 25.0f, StageKind::LimbIk, Vector3f{0, 0, 0});
+    KeyLeg<Quaternion>(leg, leg.hip, Channel::Rotation, {0.0f, 0.2f}, {AboutZ(20), AboutZ(20) * AboutY(28)});
+    KeyLeg<Quaternion>(leg, leg.knee, Channel::Rotation, {0.0f, 0.2f}, {AboutY(25), AboutY(53)});
+    Mix mix;
+    mix.plays.push_back(Play{0, 0.1f, 1.0f, false});
+    const auto played = [&](bool whole, bool staged) {
+        Animator animator(leg.document, 0);
+        if (whole)
+            animator.normaliseRotations();
+        Pose pose;
+        animator.evaluate(mix, pose);
+        if (staged)
+            StageRunner(leg.document, 0).constrain(animator, mix, pose);
+        return pose;
+    };
+    const Vector3f own = ExplicitLeg::Origin(played(false, false).frame[leg.foot]);
+    const Vector3f whole = ExplicitLeg::Origin(played(true, false).frame[leg.foot]);
+    const f32 sag = (whole - own).length();
+    REQUIRE(sag > 0.02f);
+    std::vector<Pose> along;
+    for (int step = 0; step <= 40; ++step) {
+        const f32 at = 0.05f * static_cast<f32>(step);
+        const Vector3f goal = own + (whole - own) * at;
+        leg.document.models[0].nodes.nodes[leg.goal].local.translation = goal;
+        along.push_back(played(false, true));
+        INFO("goal " << at << " of the way to the whole leg's foot");
+        const f32 miss = (ExplicitLeg::Origin(along.back().frame[leg.foot]) - goal).length();
+        CHECK(miss < 0.3f * sag);
+        if (at > 0.4f)
+            CHECK(miss < 1e-3f);
+        // Eased from the one to the other, not switched.
+        if (step > 0)
+            for (const u32 node : {leg.knee, leg.foot})
+                CHECK((ExplicitLeg::Origin(along[step].frame[node]) - ExplicitLeg::Origin(along[step - 1].frame[node]))
+                          .length() < 0.4f * sag);
+    }
+    const Pose clip = played(false, false);
+    for (const u32 node : {leg.hip, leg.knee, leg.foot})
+        CHECK(Worst(along[0].frame[node], clip.frame[node]) < 1e-4f);
 }
 
 namespace {
