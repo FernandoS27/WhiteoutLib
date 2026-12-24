@@ -255,15 +255,16 @@ void Converge(const Animator& animator, const NodeTree& tree, Pose& pose, std::s
         pass(weight);
         return;
     }
+    const bool partial = weight < 1.0f;
     std::vector<Transform> before;
-    if (weight < 1.0f) {
+    if (partial) {
         for (const u32 node : nodes) {
             before.push_back(pose.local[node]);
         }
     }
     for (int k = 0; k < kTurnPasses && pass(1.0f) > kTurnSettled; ++k) {
     }
-    if (weight >= 1.0f) {
+    if (!partial) {
         return;
     }
     for (std::size_t i = 0; i < nodes.size(); ++i) {
@@ -1140,7 +1141,10 @@ const AnimChannel* StageWeightChannel(const Model& model, const PoseStage& stage
 }
 
 f32 StageWeight(const Model& model, const PoseStage& stage, const Pose& pose) {
-    const f32 rest = std::clamp(stage.restWeight, 0.0f, 1.0f);
+    // Here a weight enters the solve, so nothing after has to ask whether it
+    // is a number: a file's or a script's `nan` carries nothing.
+    const auto taken = [](f32 weight) { return std::isfinite(weight) ? std::clamp(weight, 0.0f, 1.0f) : 0.0f; };
+    const f32 rest = taken(stage.restWeight);
     const AnimChannel* channel = StageWeightChannel(model, stage);
     if (channel == nullptr) {
         return rest;
@@ -1151,21 +1155,22 @@ f32 StageWeight(const Model& model, const PoseStage& stage, const Pose& pose) {
     }
     f32 weight = rest;
     std::memcpy(&weight, pose.channelValues[index].data(), sizeof(f32));
-    return std::clamp(weight, 0.0f, 1.0f);
+    return taken(weight);
 }
 
 f32 SourceWeight(const Model& model, const PoseStage& stage, const StageSource& source, const Pose& pose) {
+    const f32 rest = std::isfinite(source.weight) ? source.weight : 0.0f;
     if (stage.driven.empty()) {
-        return source.weight;
+        return rest;
     }
     const Channel channel = stage.kind == StageKind::Link ? Channel::StageSourceEnabled : Channel::StageSourceWeight;
     const std::vector<u8>* value = ChannelValue(model, pose, stage.driven.front(), channel, StageSub(stage.id, source.id));
     if (value == nullptr || value->size() != sizeof(f32)) {
-        return source.weight;
+        return rest;
     }
-    f32 weight = source.weight;
+    f32 weight = rest;
     std::memcpy(&weight, value->data(), sizeof(f32));
-    return weight;
+    return std::isfinite(weight) ? weight : 0.0f;
 }
 
 std::vector<f32> LinkShares(const Model& model, const PoseStage& stage, const Pose& pose) {

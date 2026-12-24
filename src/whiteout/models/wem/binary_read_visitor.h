@@ -13,11 +13,18 @@
  * trailing fields are actually in the stream. `currentVersion_` is that decision,
  * and it is per chunk rather than per file because a v3.1 writer stamps each
  * chunk with its own `max_version` — an old chunk inside a new file stays old.
+ *
+ * Nothing the file says is trusted with memory or time: a reference has to name a
+ * chunk that holds that many elements, a list grows only as its elements are
+ * read, and every chunk visited is charged to one budget (`spend`), so references
+ * that lead to each other end too. What breaks those rules makes the file
+ * `damaged()`, and nothing more is read.
  */
 
 #include <whiteout/models/wem/document.h>
 #include <whiteout/models/wem/reflect.h>
 #include "../../common/binary_reader.h"
+#include "../../common/issue_log.h"
 #include "chunk_tags.h"
 
 #include <algorithm>
@@ -45,7 +52,13 @@ public:
     void read(Root& root, u32 maxVersion);
 
     const std::vector<std::string>& issues() const {
-        return issues_;
+        return issues_.lines();
+    }
+
+    /// Something in the file points outside it, or names more than it holds. What
+    /// was read is not the document that was written, and is not to be used.
+    bool damaged() const {
+        return damaged_;
     }
 
     /// Chunks this build did not recognise, plus any whose tag the caller asked
@@ -118,9 +131,8 @@ public:
     void inlineList(const char* name, std::vector<T>& value) {
         const u32 count = reader_.read<u32>();
         value.clear();
-        value.resize(count);
-        for (u32 i = 0; i < count; ++i) {
-            field(name, value[i]);
+        for (u32 i = 0; i < count && !stopped(); ++i) {
+            field(name, value.emplace_back());
         }
     }
 
@@ -129,8 +141,10 @@ public:
     template <class T>
     void chunk(const char* name, T& value) {
         u32 slot = 0;
-        if (openChunk<T>(name, slot)) {
-            readChunkBody(index_[slot], value);
+        Place back;
+        if (openChunk<T>(name, slot, back)) {
+            value.reflect(*this);
+            leave(back);
         }
     }
 
@@ -144,10 +158,12 @@ public:
     /// puts it where the real one was.
     template <class Alt, class Variant>
     void chunkAlternative(const char* name, Variant& value, u32& slot) {
-        if (!openChunk<Alt>(name, slot)) {
+        Place back;
+        if (!openChunk<Alt>(name, slot, back)) {
             return;
         }
-        readChunkBody(index_[slot], VariantAs<Alt>(value));
+        VariantAs<Alt>(value).reflect(*this);
+        leave(back);
     }
 
     /// Reads an inline element count and sizes @p container to it, ready for the
@@ -156,6 +172,11 @@ public:
     void count(const char*, C& container) {
         const u32 size = reader_.read<u32>();
         container.clear();
+        // Sized before its elements are read, so by the least each takes.
+        if (size > reader_.getRemainingBytes() / kLeastCounted) {
+            damage("a list of " + std::to_string(size) + " runs past the end of the file");
+            return;
+        }
         container.resize(size);
     }
 
@@ -208,39 +229,47 @@ public:
     }
 
 private:
-    /// Resolves a chunk reference, reporting the ways it can fail to resolve,
-    /// and always leaving @p slot as the referenced index so a caller that
-    /// declines can still put the reference back.
+    /// The least bytes one element of a `count()` list takes: a slot and a
+    /// texture input.
+    static constexpr u32 kLeastCounted = 8;
+    /// How far a list is reserved ahead of being read; a longer one grows.
+    static constexpr u32 kReserved = 4096;
+
+    /// Where the record that holds a reference goes on, and its version.
+    struct Place {
+        u32 position = 0;
+        u32 version = 0;
+        u32 start = 0; ///< Where the chunk entered begins.
+    };
+
+    /// Moves to the chunk @p ref names, to be left with `leave(back)`. False,
+    /// with nothing moved, for a null reference and for one that names no chunk
+    /// of @p tag.
+    bool enter(const Reference& ref, u32 tag, const char* name, Place& back);
+    void leave(const Place& back);
+
+    /// Resolves a chunk reference as `enter` does, and always leaves @p slot as
+    /// the referenced index so a caller that declines can still put the
+    /// reference back.
     template <class T>
-    bool openChunk(const char* name, u32& slot) {
+    bool openChunk(const char* name, u32& slot, Place& back) {
         const Reference ref = reader_.read<Reference>();
         slot = ref.index;
-        if (ref.entries == 0) {
-            return false;
-        }
-        if (ref.index >= index_.size()) {
-            issues_.push_back(std::string("Chunk reference out of bounds for ") + name);
-            return false;
-        }
-        const IndexEntry& entry = index_[ref.index];
-        if (entry.tag != ChunkTagTraits<T>::value) {
-            issues_.push_back(std::string("Tag mismatch for chunk ") + name);
-            return false;
-        }
         // Not an error and not a loss: the chunk is already in `unknown_`, and
         // the reference to it is re-emitted pointing at the same slot.
-        return !isSkipped(entry.tag);
+        if (ref.index < index_.size() && index_[ref.index].tag == ChunkTagTraits<T>::value &&
+            isSkipped(ChunkTagTraits<T>::value)) {
+            return false;
+        }
+        return enter(ref, ChunkTagTraits<T>::value, name, back);
     }
 
-    template <class T>
-    void readChunkBody(const IndexEntry& entry, T& value) {
-        const auto savedPos = reader_.getPosition();
-        const u32 savedVersion = currentVersion_;
-        currentVersion_ = entry.version;
-        reader_.setPosition(entry.offset);
-        value.reflect(*this);
-        currentVersion_ = savedVersion;
-        reader_.setPosition(savedPos);
+    /// Ends the reading: @p why is the one line that says so.
+    void damage(std::string why);
+    /// Charges @p bytes of the file to the budget.
+    void spend(u64 bytes);
+    bool stopped() const {
+        return damaged_ || !reader_.isValid();
     }
 
     template <class T>
@@ -251,24 +280,36 @@ private:
 
     std::vector<IndexEntry> index_;
     common::BinaryReader& reader_;
-    std::vector<std::string> issues_;
+    common::IssueLog issues_;
     std::vector<UnknownChunk> unknown_;
     std::vector<u32> skipped_;
     u32 currentVersion_ = 0;
+    u32 fileSize_ = 0;
+    /// Bytes of the file still to be read, several times over: the writer gives
+    /// every list a chunk of its own, so a sound file is read once.
+    u64 budget_ = 0;
+    bool damaged_ = false;
 };
 
 template <class Root>
 void BinaryReadVisitor::read(Root& root, u32 maxVersion) {
     issues_.clear();
+    damaged_ = false;
+    fileSize_ = reader_.getRemainingBytes();
+    budget_ = 4 * static_cast<u64>(fileSize_);
 
     const WEMHeader header = reader_.read<WEMHeader>();
     if (header.magic != kWoemMagic) {
-        issues_.push_back("Invalid WEM file: expected magic 'WOEM'");
+        damage("Invalid WEM file: expected magic 'WOEM'");
         return;
     }
     if (header.version > maxVersion) {
-        issues_.push_back("WEM version " + std::to_string(header.version) +
-                          " is newer than supported version " + std::to_string(maxVersion));
+        issues_.add("WEM version " + std::to_string(header.version) +
+                    " is newer than supported version " + std::to_string(maxVersion));
+    }
+    if (header.indexOffset + static_cast<u64>(header.indexCount) * sizeof(IndexEntry) > fileSize_) {
+        damage("the index runs past the end of the file");
+        return;
     }
 
     reader_.setPosition(header.indexOffset);
@@ -278,59 +319,38 @@ void BinaryReadVisitor::read(Root& root, u32 maxVersion) {
     // take the chunks around it down with it.
     collectUnknownChunks(header.indexOffset);
 
-    if (header.documentRef.entries == 0) {
-        issues_.push_back("WEM file has no model data");
-        return;
+    Place back;
+    if (enter(header.documentRef, ChunkTagTraits<Root>::value, "document", back)) {
+        root.reflect(*this);
+        leave(back);
+    } else {
+        damage("WEM file has no model data");
     }
-    if (header.documentRef.index >= index_.size()) {
-        issues_.push_back("WEM model reference index out of bounds");
-        return;
+    if (!reader_.isValid()) {
+        damage("the file ends inside a record");
     }
-
-    const IndexEntry& entry = index_[header.documentRef.index];
-    currentVersion_ = entry.version;
-    reader_.setPosition(entry.offset);
-    root.reflect(*this);
+    issues_.close();
 }
 
 template <class T>
 void BinaryReadVisitor::readVector(std::vector<T>& container) {
     const Reference ref = reader_.read<Reference>();
-    if (ref.entries == 0) {
-        container.clear();
+    container.clear();
+    Place back;
+    if (!enter(ref, ChunkTagTraits<T>::value, "list", back)) {
         return;
     }
-
-    if (ref.index >= index_.size()) {
-        issues_.push_back("Reference index out of bounds: " + std::to_string(ref.index));
-        container.clear();
-        return;
-    }
-
-    const IndexEntry& entry = index_[ref.index];
-    if (entry.tag != ChunkTagTraits<T>::value) {
-        issues_.push_back("Tag mismatch in reference: expected " +
-                          std::to_string(ChunkTagTraits<T>::value) + " got " +
-                          std::to_string(entry.tag));
-    }
-
-    const auto savedPos = reader_.getPosition();
-    const u32 savedVersion = currentVersion_;
-    currentVersion_ = entry.version;
-    reader_.setPosition(entry.offset);
 
     if constexpr (ChunkTagTraits<T>::is_trivial) {
         container = reader_.read<std::vector<T>>(ref.entries);
     } else {
-        container.clear();
-        container.resize(ref.entries);
-        for (u32 i = 0; i < ref.entries; ++i) {
-            container[i].reflect(*this);
+        container.reserve(std::min(ref.entries, kReserved));
+        for (u32 i = 0; i < ref.entries && !stopped(); ++i) {
+            container.emplace_back().reflect(*this);
         }
     }
 
-    currentVersion_ = savedVersion;
-    reader_.setPosition(savedPos);
+    leave(back);
 }
 
 } // namespace wem

@@ -540,6 +540,72 @@ TEST_CASE("wem a Limb stage bends a knee the way it rests, whichever way a clip 
     CHECK(reverse.kneeForward(reverse.posed(true)) < -0.3f);
 }
 
+TEST_CASE("wem a stage's weight may be any number a file or a script holds", "[wem][anim][stages]") {
+    const f32 nan = std::nanf("");
+    const f32 inf = HUGE_VALF;
+    const auto finite = [](const Pose& pose) {
+        return std::all_of(pose.frame.begin(), pose.frame.end(), [](const Matrix44f& m) {
+            for (int r = 0; r < 4; ++r)
+                for (int c = 0; c < 4; ++c)
+                    if (!std::isfinite(m.data[r][c]))
+                        return false;
+            return true;
+        });
+    };
+    const auto same = [](const Pose& a, const Pose& b) {
+        f32 worst = 0;
+        for (std::size_t i = 0; i < a.frame.size(); ++i)
+            worst = std::max(worst, Worst(a.frame[i], b.frame[i]));
+        return worst == 0.0f;
+    };
+    for (const RigConvention rig : {RigConvention::ExplicitBind, RigConvention::PivotRelative}) {
+        for (u32 k = 0; k < static_cast<u32>(StageKind::Count); ++k) {
+            const StageKind kind = static_cast<StageKind>(k);
+            if (IsPhysicsStage(kind))
+                continue;
+            INFO("kind " << ToString(kind) << ", rig " << static_cast<int>(rig));
+            // As the stage's own weight, then keyed over it by a clip or a host.
+            for (const bool keyed : {false, true}) {
+                const auto posed = [&](f32 weight, f32 source) {
+                    ExplicitLeg leg(Vector3f{1, 1.25f, 0.8f}, 25.0f, 25.0f, kind, Vector3f{0.3f, 0.2f, 0.5f});
+                    Model& model = leg.document.models[0];
+                    model.nodes.rig = rig;
+                    PoseStage& stage = model.poseStages[0];
+                    if (IsConstraint(kind)) {
+                        stage.driven = {leg.knee};
+                        stage.targets.clear();
+                        stage.sources = {StageSource{1, leg.goal, source}};
+                    }
+                    if (!keyed) {
+                        stage.restWeight = weight;
+                        return leg.posed(true);
+                    }
+                    AnimChannel entry;
+                    entry.id = model.animChannels.nextFreeId();
+                    entry.target.kind = TrackTarget::Kind::Node;
+                    entry.target.node = stage.driven.front();
+                    entry.target.channel = Channel::StageWeight;
+                    entry.target.sub = stage.id;
+                    entry.valueType = geom::AttrType::F32;
+                    Append(entry.initValue, weight);
+                    model.animChannels.add(entry);
+                    return leg.posed(true);
+                };
+                const Pose none = posed(0.0f, 1.0f);
+                const Pose whole = posed(1.0f, 1.0f);
+                CHECK(finite(none));
+                CHECK(finite(whole));
+                CHECK(finite(posed(0.5f, 1.0f)));
+                for (const f32 weight : {nan, inf, -inf, -1.0f})
+                    CHECK(same(posed(weight, 1.0f), none));
+                CHECK(same(posed(2.0f, 1.0f), whole));
+                for (const f32 source : {nan, inf, -1.0f})
+                    CHECK(finite(posed(0.5f, source)));
+            }
+        }
+    }
+}
+
 namespace {
 
 /// @p leg given a fifth of a second read by StarCraft II's rule, @p node's

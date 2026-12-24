@@ -251,7 +251,8 @@ public:
     Importer(const fbx::Scene& scene, const FbxReadOptions& options, Diagnostics& diagnostics)
         : scene_(scene), options_(options), diagnostics_(diagnostics) {}
 
-    FbxImport run() {
+    /// Nothing once cancelled.
+    std::optional<FbxImport> run() {
         setUpSpace();
         document_.declare(ProfileId::Generic);
         document_.defaultProfile = ProfileId::Generic;
@@ -264,7 +265,13 @@ public:
         collectModels();
         buildNodes();
         importMeshes();
+        if (cancelled()) {
+            return std::nullopt;
+        }
         importAnimation();
+        if (cancelled()) {
+            return std::nullopt;
+        }
 
         set_.resizeBindings(model_.materialSlots.size());
         for (std::size_t slot = 0; slot < model_.materialSlots.size(); ++slot) {
@@ -284,7 +291,10 @@ public:
         document_.bounds = model_.bounds;
         document_.models.push_back(std::move(model_));
         if (!document_.clips.empty()) {
-            ReduceKeysExactly(document_, 0);
+            ReduceKeysExactly(document_, 0, options_.cancelled);
+        }
+        if (cancelled()) {
+            return std::nullopt;
         }
         FbxImport out;
         out.document = std::move(document_);
@@ -295,6 +305,10 @@ public:
     }
 
 private:
+    bool cancelled() const {
+        return options_.cancelled && options_.cancelled();
+    }
+
     // ---- space ---------------------------------------------------------------
 
     void setUpSpace() {

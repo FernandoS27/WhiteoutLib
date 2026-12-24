@@ -32,6 +32,7 @@ set(_whiteout_wem_sources
     src/whiteout/models/wem/binary_write_visitor.cpp
     src/whiteout/models/wem/diagnostics.cpp
     src/whiteout/models/wem/document_io.cpp
+    src/whiteout/models/wem/index_check.cpp
 
     src/whiteout/models/wem/geometry/attributes.cpp
     src/whiteout/models/wem/geometry/builder.cpp

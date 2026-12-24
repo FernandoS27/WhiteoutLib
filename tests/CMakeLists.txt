@@ -154,6 +154,8 @@ whiteout_add_test(wem_optimize_test wem_optimize_test.cpp LINK whiteout_wem_conv
 # The key reducer (EDIT_MODE_KEY_OPTIMIZE_DESIGN.md §8): every channel read the
 # same, directly and through the written file.
 whiteout_add_test(wem_key_reduce_test wem_key_reduce_test.cpp LINK whiteout_wem_convert whiteout_wem_edit)
+whiteout_add_test(wem_key_exact_test wem_key_exact_test.cpp LINK whiteout_wem_convert)
+whiteout_test_src(wem_key_exact_test)
 whiteout_add_test(wem_curve_fit_test wem_curve_fit_test.cpp LINK whiteout_wem_convert whiteout_wem_edit)
 # G29's drop arm (EDIT_MODE_MODELLING_PLAN.md MX1): a document holds LOD 0 and
 # every-level meshes only, and every mesh referencer follows the drop.
@@ -246,6 +248,10 @@ whiteout_add_test(wem_v3_roundtrip_test wem_v3_roundtrip_test.cpp)
 whiteout_test_src(wem_v3_roundtrip_test)
 whiteout_add_test(wem_unknown_chunk_test wem_unknown_chunk_test.cpp)
 whiteout_test_src(wem_unknown_chunk_test)
+# Every word of a small .mdx and .wem replaced in turn: no crash, hang or
+# runaway memory in the readers and in what converts the result.
+whiteout_add_test(damaged_file_test damaged_file_test.cpp LINK whiteout_wem_convert)
+whiteout_test_src(damaged_file_test)
 whiteout_add_test(wem_convert_mdx_test wem_convert_mdx_test.cpp LINK whiteout_wem_convert whiteout_wem_edit)
 whiteout_test_src(wem_convert_mdx_test)
 whiteout_add_test(wem_convert_m2_test wem_convert_m2_test.cpp LINK whiteout_wem_convert)
