@@ -20,11 +20,11 @@ using namespace whiteout::textures;
 
 namespace {
 
-// Locate Corpus/TIFF/ref/<name> relative to the working directory CMake set
-// via catch_discover_tests (CMAKE_SOURCE_DIR). The same approach the BLP and
-// MDL corpus tests use.
+// Locate tests/data/tiff/<name> relative to the working directory CMake set
+// via catch_discover_tests (CMAKE_SOURCE_DIR). The files are written by
+// tools/regen_tiff_corpus.py.
 std::vector<u8> readFixture(const std::string& name) {
-    const std::string path = "Corpus/TIFF/ref/" + name;
+    const std::string path = "tests/data/tiff/" + name;
     std::ifstream f(path, std::ios::binary | std::ios::ate);
     REQUIRE(f.is_open());
     const auto end = f.tellg();
@@ -119,7 +119,7 @@ TEST_CASE("tiff_test::rejects_buffer_smaller_than_header", "[tiff][phase1]") {
 // ============================================================================
 // Phase 1.3 — uncompressed RGB, little-endian
 // ============================================================================
-// Spots taken from Corpus/TIFF/ref/uncompressed_rgb_le_32.golden.json
+// Spots taken from tests/data/tiff/uncompressed_rgb_le_32.golden.json
 TEST_CASE("tiff_test::parses_uncompressed_rgb_le_32", "[tiff][phase1]") {
     auto buf = readFixture("uncompressed_rgb_le_32.tif");
     tiff::Parser parser;

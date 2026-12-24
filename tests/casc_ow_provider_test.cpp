@@ -19,6 +19,7 @@
 
 #include <algorithm>
 #include <array>
+#include <filesystem>
 #include <fstream>
 #include <sstream>
 #include <string>
@@ -91,6 +92,9 @@ Fixture load() {
 } // namespace
 
 TEST_CASE("Overwatch manifest providers match TACTLib", "[casc][ow_root][crypto]") {
+    if (!std::filesystem::exists(kFixture))
+        SKIP("ow_manifest_providers.fixture not found");
+
     auto const fixture = load();
     REQUIRE(fixture.rows.size() > 3000);
     REQUIRE(fixture.names.size() >= 2);

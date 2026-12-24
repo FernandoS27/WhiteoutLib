@@ -86,8 +86,10 @@ Document RotationDocument(ReadRule rule, std::vector<f32> times, std::vector<Qua
 TEST_CASE("wem crossing leaves a document that does not cross as it was",
           "[wem][anim][crossing][corpus]") {
     u32 compared = 0;
+    std::size_t found = 0;
     {
         const auto files = test::gather("WEM_MDX_CORPUS_DIR", ".mdx", {"MDL", "Wc3Mdx"});
+        found += files.size();
         const std::size_t limit = test::sweepLimit(files.size(), 12);
         const MdxConverter converter;
         for (std::size_t i = 0; i < limit; ++i) {
@@ -117,6 +119,7 @@ TEST_CASE("wem crossing leaves a document that does not cross as it was",
     {
         const auto files =
             test::gather("WEM_M3_CORPUS_DIR", ".m3", {"Sc2M3", "Sc2BetaM3", "HotSM3", "StarM3"});
+        found += files.size();
         const std::size_t limit = test::sweepLimit(files.size(), 12);
         const M3Converter converter;
         for (std::size_t i = 0; i < limit; ++i) {
@@ -142,6 +145,8 @@ TEST_CASE("wem crossing leaves a document that does not cross as it was",
             ++compared;
         }
     }
+    if (found == 0)
+        SKIP("MDX and M3 corpora not found");
     CHECK(compared > 0);
 }
 

@@ -13,6 +13,7 @@
 #include "whiteout/models/mdx/mdl_converter.h"
 
 #include <cmath>
+#include <filesystem>
 #include <fstream>
 #include <sstream>
 #include <string>
@@ -528,6 +529,9 @@ static const char* CORPUS_DEMONHUNTER =
     "Corpus/MDL/Hero Female Demon Hunter Dominated/HeroFemaleDemonHunterDominated.mdl";
 
 TEST_CASE("corpus_v800_model", "[mdl_converter][corpus]") {
+    if (!std::filesystem::exists(CORPUS_V800))
+        SKIP("Corpus/MDL file not found");
+
     auto source = readFile(CORPUS_V800);
     REQUIRE(!source.empty());
 
@@ -556,6 +560,9 @@ TEST_CASE("corpus_v800_model", "[mdl_converter][corpus]") {
 }
 
 TEST_CASE("corpus_zovaal", "[mdl_converter][corpus]") {
+    if (!std::filesystem::exists(CORPUS_ZOVAAL))
+        SKIP("Corpus/MDL file not found");
+
     auto source = readFile(CORPUS_ZOVAAL);
     REQUIRE(!source.empty());
 
@@ -582,6 +589,9 @@ TEST_CASE("corpus_zovaal", "[mdl_converter][corpus]") {
 }
 
 TEST_CASE("corpus_arthas", "[mdl_converter][corpus]") {
+    if (!std::filesystem::exists(CORPUS_ARTHAS))
+        SKIP("Corpus/MDL file not found");
+
     auto source = readFile(CORPUS_ARTHAS);
     REQUIRE(!source.empty());
 
@@ -595,6 +605,9 @@ TEST_CASE("corpus_arthas", "[mdl_converter][corpus]") {
 }
 
 TEST_CASE("corpus_demonhunter", "[mdl_converter][corpus]") {
+    if (!std::filesystem::exists(CORPUS_DEMONHUNTER))
+        SKIP("Corpus/MDL file not found");
+
     auto source = readFile(CORPUS_DEMONHUNTER);
     REQUIRE(!source.empty());
 
@@ -613,6 +626,9 @@ TEST_CASE("corpus_demonhunter", "[mdl_converter][corpus]") {
 
 TEST_CASE("parser_file_extension_detection", "[mdl_converter]") {
     // Test the file-path parse method with a real .mdl file
+    if (!std::filesystem::exists(CORPUS_V800))
+        SKIP("Corpus/MDL file not found");
+
     Parser parser;
     Model model = parser.parse(std::string(CORPUS_V800));
     CHECK(model.version == 800);
