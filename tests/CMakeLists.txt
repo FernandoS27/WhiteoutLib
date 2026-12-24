@@ -378,6 +378,13 @@ whiteout_add_d2r_test(d2r_curve_test)
 whiteout_add_d2r_test(d2r_install_sweep_test)
 whiteout_add_d2r_test(d2r_model_test)
 whiteout_add_d2r_test(d2r_unit_test)
+# Overwatch, the same way (ow_install.h).
+function(whiteout_add_ow_test TARGET)
+    whiteout_add_test(${TARGET} ${TARGET}.cpp LINK whiteout_models whiteout_casc)
+    whiteout_test_src(${TARGET})
+endfunction()
+whiteout_add_ow_test(ow_format_test)
+whiteout_add_ow_test(ow_install_sweep_test)
 whiteout_add_test(d4_sno_diag_test d4_sno_diag_test.cpp)
 whiteout_test_src(d4_sno_diag_test)
 # Diablo IV over the install: the [install] arms read the game through CASC (d4_install.h).

@@ -230,6 +230,35 @@ TEST_CASE("OW root keeps bundles to their own region", "[casc][ow_root][ow_bundl
     CHECK(found[1]->eKey == FakeArchive::encodingKey(keyOf(krBundle)));
 }
 
+// One region's index is what a viewer wants, and what it keeps still has to read
+// out of whichever region's bundle holds it.
+TEST_CASE("OW root keeps one region", "[casc][ow_root][ow_bundle]") {
+    auto const shared = text("text both regions have"), other = text("text one region has");
+    auto const cnBundle = buildBundle({{kModel, shared}});
+    FakeArchive archive;
+    archive.add(cnBundle);
+    archive.add(other);
+    std::map<std::string, Assets> const manifests = {
+        {"WinPrism_SPWin_RCN_EExt.cmf", {{kBundleA, cnBundle}, {kModel, shared}, {kAnim, other}}},
+        {"WinPrism_SPWin_RDEV_EExt.cmf", {{kModel, shared}, {kTexture, other}}},
+        {"WinPrism_SPWin_RDEV_LenUS_Text_EExt.cmf", {{kBundleB, other}}}};
+    auto root = openRoot(archive, manifests);
+    REQUIRE(root != nullptr);
+    root->attachBundles(archive.locator(), archive.reader());
+
+    CHECK(root->keepRegion("rzz") == 0); // no such region: nothing is lost
+    REQUIRE(root->findByGuid(kModel).size() == 2);
+    CHECK(root->keepRegion("RDEV") == 3);
+    CHECK(root->keepRegion("rdev") == 0);
+
+    CHECK(only(*root, kModel).eKey == FakeArchive::encodingKey(keyOf(cnBundle)));
+    CHECK(root->findByGuid(kAnim).empty());
+    CHECK(root->assetPath(only(*root, kTexture)).starts_with("contentmanifestfiles\\windows-rdev\\0c"));
+    CHECK(root->assetPath(only(*root, kBundleB))
+              .starts_with("contentmanifestfiles\\windows-rdev\\enus\\text\\"));
+    CHECK(root->findByPath("WinPrism_SPWin_RCN_EExt.cmf").size() == 1); // the manifests stay
+}
+
 // An install lists every region but holds only its own region's bundles. The
 // same content under another region's entry is still the same content.
 TEST_CASE("OW root serves an asset from another region's bundle", "[casc][ow_root][ow_bundle]") {

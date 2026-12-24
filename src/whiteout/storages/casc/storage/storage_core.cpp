@@ -739,6 +739,9 @@ bool Storage::Impl::loadEncodingAndRoot(std::span<const u8> prefetchedEncodingBl
                         },
                         owResolver, pool);
                 }
+                // Last: an asset may sit in a bundle only another region lists.
+                if (owRoot && !region.empty())
+                    owRoot->keepRegion(region, pool);
                 root = std::move(owRoot);
             }
 

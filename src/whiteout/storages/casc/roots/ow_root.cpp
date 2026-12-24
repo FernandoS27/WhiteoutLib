@@ -857,6 +857,50 @@ size_t OwRoot::attachBundles(const CKeyLocator& locate, const CKeyResolver& read
     return attached;
 }
 
+size_t OwRoot::keepRegion(std::string_view region, interfaces::WorkerPool* pool) {
+    std::string folder = "windows-" + std::string(region) + "\\";
+    toLowerInPlace(folder);
+
+    std::vector<size_t> kept;
+    size_t total = m_manifestRowCount;
+    for (size_t cmf = 0; cmf < m_cmfPrefix.size(); ++cmf) {
+        if (m_cmfPrefix[cmf].find(folder) == std::string::npos)
+            continue;
+        kept.push_back(cmf);
+        total += m_cmfEntryStart[cmf + 1] - m_cmfEntryStart[cmf];
+    }
+    size_t const dropped = m_entries.size() - total;
+    if (kept.empty() || dropped == 0)
+        return 0;
+
+    // Into a vector of the final size: erasing in place would keep the memory
+    // this is here to give back.
+    std::vector<RootEntry> entries;
+    entries.reserve(total);
+    auto const take = [&](size_t begin, size_t end) {
+        entries.insert(entries.end(),
+                       std::make_move_iterator(m_entries.begin() + std::ptrdiff_t(begin)),
+                       std::make_move_iterator(m_entries.begin() + std::ptrdiff_t(end)));
+    };
+    take(0, m_manifestRowCount);
+    std::vector<std::string> prefixes;
+    std::vector<u32> starts;
+    for (size_t cmf : kept) {
+        starts.push_back(u32(entries.size()));
+        prefixes.push_back(std::move(m_cmfPrefix[cmf]));
+        take(m_cmfEntryStart[cmf], m_cmfEntryStart[cmf + 1]);
+    }
+    starts.push_back(u32(entries.size()));
+
+    m_entries = std::move(entries);
+    m_cmfPrefix = std::move(prefixes);
+    m_cmfEntryStart = std::move(starts);
+    m_byManifestPath = {};
+    m_byGuid = {};
+    buildIndices(pool);
+    return dropped;
+}
+
 size_t OwRoot::cmfForEntry(size_t index) const {
     if (index < m_manifestRowCount || m_cmfPrefix.empty())
         return m_cmfPrefix.size();

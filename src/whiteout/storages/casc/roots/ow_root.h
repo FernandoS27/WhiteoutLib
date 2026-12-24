@@ -94,6 +94,15 @@ public:
     size_t attachBundles(const CKeyLocator& locate, const CKeyResolver& read,
                          interfaces::WorkerPool* pool = nullptr);
 
+    /// Drop the assets of every region but @p region ("rdev", "rcn", "rkr",
+    /// any case), keeping the manifest rows. The regions ship nearly the same
+    /// assets, so this is most of the index's memory. Call it after
+    /// @ref attachBundles, which needs every region's bundles.
+    ///
+    /// @return How many assets were dropped; 0, with nothing changed, when no
+    ///         manifest is of that region.
+    size_t keepRegion(std::string_view region, interfaces::WorkerPool* pool = nullptr);
+
     // --- RootManifest interface ---
     std::vector<const RootEntry*> findByPath(const std::string& path) const override;
     std::vector<const RootEntry*> findByNormalizedPath(
