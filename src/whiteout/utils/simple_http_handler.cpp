@@ -46,8 +46,10 @@ SimpleHttpHandler::SimpleHttpHandler(size_t nThreads)
 
 #include <atomic>
 #include <condition_variable>
+#include <cwchar>
 #include <deque>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <thread>
 #include <vector>
@@ -116,6 +118,23 @@ struct HttpJob {
 // ============================================================================
 // Impl
 // ============================================================================
+
+/// The size of the body as its Content-Length header gives it; none if the
+/// response has no such header, as with a chunked body.
+static std::optional<u64> contentLength(HINTERNET hRequest) {
+    // Read as text: WINHTTP_QUERY_FLAG_NUMBER gives 32 bits only.
+    // https://learn.microsoft.com/windows/win32/api/winhttp/nf-winhttp-winhttpqueryheaders
+    wchar_t text[32] = {};
+    DWORD size = sizeof(text) - sizeof(wchar_t);
+    if (!WinHttpQueryHeaders(hRequest, WINHTTP_QUERY_CONTENT_LENGTH, WINHTTP_HEADER_NAME_BY_INDEX,
+                             text, &size, WINHTTP_NO_HEADER_INDEX))
+        return std::nullopt;
+    wchar_t* end = nullptr;
+    u64 const length = std::wcstoull(text, &end, 10);
+    if (end == text)
+        return std::nullopt;
+    return length;
+}
 
 struct SimpleHttpHandler::Impl {
     HINTERNET hSession = nullptr;
@@ -276,6 +295,12 @@ struct SimpleHttpHandler::Impl {
             body.resize(prevSize + bytesRead);
             if (bytesRead == 0)
                 break;
+        }
+        // WinHTTP takes a connection that closes early for the end of the body.
+        auto const expected = contentLength(hRequest);
+        if (resp.error.empty() && expected && body.size() < *expected) {
+            resp.error = "connection closed after " + std::to_string(body.size()) + " of " +
+                         std::to_string(*expected) + " bytes";
         }
         // As after the failures above and in the libcurl backend: no status, no body.
         if (resp.error.empty())
