@@ -390,6 +390,7 @@ whiteout_test_src(d4_sno_diag_test)
 # Diablo IV over the install: the [install] arms read the game through CASC (d4_install.h).
 if(WHITEOUT_ENABLE_CASC)
     whiteout_add_test(d4_game_test d4_game_test.cpp LINK whiteout_sno whiteout_casc)
+    whiteout_add_test(d4_wardrobe_test d4_wardrobe_test.cpp LINK whiteout_sno whiteout_casc)
     whiteout_add_test(d4_appearance_test d4_appearance_test.cpp LINK whiteout_sno whiteout_casc)
     whiteout_add_test(d4_install_sweep_test d4_install_sweep_test.cpp LINK whiteout_sno whiteout_casc)
     whiteout_add_test(d4_material_test d4_material_test.cpp LINK whiteout_sno whiteout_casc)

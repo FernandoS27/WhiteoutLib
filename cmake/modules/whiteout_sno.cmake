@@ -23,6 +23,7 @@ set(_whiteout_sno_sources
     src/whiteout/sno/d4/views/animation.cpp
     src/whiteout/sno/d4/views/appearance.cpp
     src/whiteout/sno/d4/views/effect.cpp
+    src/whiteout/sno/d4/views/interface.cpp
     src/whiteout/sno/d4/views/interp_path.cpp
     src/whiteout/sno/d4/views/material.cpp
     src/whiteout/sno/d4/views/particle.cpp

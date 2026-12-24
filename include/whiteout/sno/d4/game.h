@@ -43,6 +43,12 @@ struct ItemType;
 struct AppearanceSet;
 struct Dye;
 struct Customization;
+struct HairColor;
+struct EyeColor;
+struct MarkingColor;
+struct MarkingShape;
+struct Makeup;
+struct StoreProduct;
 struct NpcComponentSet;
 struct VectorField;
 
@@ -120,6 +126,11 @@ public:
     std::optional<Dye> dye(i32 snoId, std::vector<std::string>* issues = nullptr) const;
     /// Face, HairStyle, FacialHair or Jewelry.
     std::optional<Customization> customization(i32 snoId, std::vector<std::string>* issues = nullptr) const;
+    std::optional<HairColor> hairColor(i32 snoId, std::vector<std::string>* issues = nullptr) const;
+    std::optional<EyeColor> eyeColor(i32 snoId, std::vector<std::string>* issues = nullptr) const;
+    std::optional<MarkingColor> markingColor(i32 snoId, std::vector<std::string>* issues = nullptr) const;
+    std::optional<MarkingShape> markingShape(i32 snoId, std::vector<std::string>* issues = nullptr) const;
+    std::optional<Makeup> makeup(i32 snoId, std::vector<std::string>* issues = nullptr) const;
     std::optional<NpcComponentSet> npcComponentSet(i32 snoId, std::vector<std::string>* issues = nullptr) const;
     std::optional<VectorField> vectorField(i32 snoId, std::vector<std::string>* issues = nullptr) const;
 
