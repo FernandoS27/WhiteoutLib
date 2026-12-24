@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <unordered_map>
 #include <utility>
 
 namespace whiteout {
@@ -380,50 +381,102 @@ CutNote clipEars(const Plane& plane, u32 n, std::vector<u32>& out) {
     // Lawson flips across interior diagonals, each on a strict gain only: above
     // 1e-6 rad, since a cocircular polygon's f32 corners tie only to within
     // their rounding, and flipping on that noise is flipping on a tie.
+    // The first flip in the list's order each time, so what comes back does not
+    // depend on how it is found: a triangle none of whose sides flips is passed
+    // over until it or one beside it changes. Beginning again at the first after
+    // every flip took minutes on the hundreds of corners a divided edge leaves.
     const std::size_t cap = static_cast<std::size_t>(4) * n * n;
-    bool changed = true;
-    for (std::size_t round = 0; changed && round < cap; ++round) {
-        changed = false;
-        for (std::size_t i = 0; i < triangles.size() && !changed; ++i) {
-            for (u32 side = 0; side < 3 && !changed; ++side) {
-                const u32 a = triangles[i][side];
-                const u32 b = triangles[i][(side + 1) % 3];
-                const u32 c = triangles[i][(side + 2) % 3];
-                // A loop edge has no triangle beyond it.
-                if ((a + 1) % n == b || (b + 1) % n == a) {
-                    continue;
-                }
-                for (std::size_t j = i + 1; j < triangles.size() && !changed; ++j) {
-                    for (u32 s = 0; s < 3; ++s) {
-                        if (triangles[j][s] != b || triangles[j][(s + 1) % 3] != a) {
-                            continue;
-                        }
-                        const u32 d = triangles[j][(s + 2) % 3];
-                        // The quad a, d, b, c must be strictly convex.
-                        const Vec2& pa = plane.points[a];
-                        const Vec2& pb = plane.points[b];
-                        const Vec2& pc = plane.points[c];
-                        const Vec2& pd = plane.points[d];
-                        const bool convex = 0.5 * area2(pa, pd, pb) > plane.facing &&
-                                            0.5 * area2(pd, pb, pc) > plane.facing &&
-                                            0.5 * area2(pb, pc, pa) > plane.facing &&
-                                            0.5 * area2(pc, pa, pd) > plane.facing;
-                        if (!convex) {
-                            break;
-                        }
-                        const f64 before =
-                            std::min(minAngle(plane, {a, b, c}), minAngle(plane, {b, a, d}));
-                        const f64 after =
-                            std::min(minAngle(plane, {c, a, d}), minAngle(plane, {d, b, c}));
-                        if (after > before + 1e-6) {
-                            triangles[i] = {c, a, d};
-                            triangles[j] = {d, b, c};
-                            changed = true;
-                        }
-                        break;
-                    }
+    const auto sideKey = [n](u32 from, u32 to) { return static_cast<u64>(from) * n + to; };
+    // A triangle's side, as it runs -> the triangle: looked up where looking
+    // through the few there are takes longer.
+    const bool listed = triangles.size() > 32;
+    std::unordered_map<u64, u32> owner;
+    const auto own = [&](u32 t) {
+        for (u32 s = 0; listed && s < 3; ++s) {
+            owner[sideKey(triangles[t][s], triangles[t][(s + 1) % 3])] = t;
+        }
+    };
+    for (u32 t = 0; t < triangles.size(); ++t) {
+        own(t);
+    }
+    const auto running = [&](u32 from, u32 to) {
+        if (listed) {
+            const auto found = owner.find(sideKey(from, to));
+            return found != owner.end() ? found->second : kInvalidId;
+        }
+        for (u32 t = 0; t < triangles.size(); ++t) {
+            for (u32 s = 0; s < 3; ++s) {
+                if (triangles[t][s] == from && triangles[t][(s + 1) % 3] == to) {
+                    return t;
                 }
             }
+        }
+        return kInvalidId;
+    };
+    std::vector<u8> settled(triangles.size(), 0);
+    std::size_t from = 0;
+    const auto unsettle = [&](u32 t) {
+        settled[t] = 0;
+        from = std::min<std::size_t>(from, t);
+    };
+    // Flips the first side of triangle @p i that gains by it.
+    const auto flip = [&](u32 i) {
+        for (u32 side = 0; side < 3; ++side) {
+            const u32 a = triangles[i][side];
+            const u32 b = triangles[i][(side + 1) % 3];
+            const u32 c = triangles[i][(side + 2) % 3];
+            // A loop edge has no triangle beyond it.
+            if ((a + 1) % n == b || (b + 1) % n == a) {
+                continue;
+            }
+            const u32 j = running(b, a);
+            if (j == kInvalidId || j <= i) {
+                continue; // the one before it in the list asks for the two
+            }
+            const u32 d = triangles[j][0] + triangles[j][1] + triangles[j][2] - a - b;
+            // The quad a, d, b, c must be strictly convex.
+            const Vec2& pa = plane.points[a];
+            const Vec2& pb = plane.points[b];
+            const Vec2& pc = plane.points[c];
+            const Vec2& pd = plane.points[d];
+            const bool convex = 0.5 * area2(pa, pd, pb) > plane.facing &&
+                                0.5 * area2(pd, pb, pc) > plane.facing &&
+                                0.5 * area2(pb, pc, pa) > plane.facing &&
+                                0.5 * area2(pc, pa, pd) > plane.facing;
+            if (!convex) {
+                continue;
+            }
+            const f64 before = std::min(minAngle(plane, {a, b, c}), minAngle(plane, {b, a, d}));
+            const f64 after = std::min(minAngle(plane, {c, a, d}), minAngle(plane, {d, b, c}));
+            if (!(after > before + 1e-6)) {
+                continue;
+            }
+            if (listed) {
+                owner.erase(sideKey(a, b));
+                owner.erase(sideKey(b, a));
+            }
+            triangles[i] = {c, a, d};
+            triangles[j] = {d, b, c};
+            own(i);
+            own(j);
+            unsettle(i);
+            unsettle(j);
+            for (const auto& [x, y] : {std::pair{c, a}, std::pair{a, d}, std::pair{d, b}, std::pair{b, c}}) {
+                if (const u32 beside = running(y, x); beside != kInvalidId) {
+                    unsettle(beside);
+                }
+            }
+            return true;
+        }
+        return false;
+    };
+    for (std::size_t round = 0; round < cap; ++round) {
+        while (from < triangles.size() && (settled[from] != 0 || !flip(static_cast<u32>(from)))) {
+            settled[from] = 1;
+            ++from;
+        }
+        if (from >= triangles.size()) {
+            break;
         }
     }
     for (const std::array<u32, 3>& t : triangles) {
