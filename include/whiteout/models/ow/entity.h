@@ -1,0 +1,54 @@
+// SPDX-License-Identifier: BSD-3-Clause
+// Copyright (c) 2026 Fernando Sahmkow
+
+#pragma once
+
+/**
+ * @file entity.h
+ * @brief What ties Overwatch's files together: heroes, entities and the sets
+ *        that name an entity's clips.
+ */
+
+#include <vector>
+
+#include <whiteout/common_types.h>
+#include <whiteout/models/ow/guid.h>
+
+namespace whiteout::models::ow {
+
+/// An entity carried by another, such as a hero's weapon.
+struct ChildEntity {
+    Guid entity = 0;
+    Guid hardpoint = 0;  ///< A Hardpoint::id of the parent's model; 0 on its root.
+    Guid identifier = 0; ///< What a clip's commands call it by; type `01C`.
+    /// Not to be seen until something shows it. In a match that is every one, and
+    /// a script shows them; in the gallery the weapons of the usual loadout are not.
+    bool startsHidden = false;
+};
+
+struct Entity {
+    /// Types `00C` and `01A`, or `118` and `119` on an entity that has no such
+    /// pair. 0 on one that draws nothing.
+    Guid model = 0;
+    Guid look = 0;
+    Guid blendTreeSet = 0;
+    Guid animation = 0; ///< A single clip, on entities without a set.
+    std::vector<ChildEntity> children;
+};
+
+struct BlendTreeSet {
+    std::vector<Guid> clips; ///< Each once, in stored order.
+};
+
+struct Hero {
+    Guid name = 0;   ///< A `07C` text.
+    Guid entity = 0; ///< The one played in a match.
+    /// The same hero in the gallery, menus and so on: the same model and look,
+    /// each with clips of its own.
+    std::vector<Guid> otherEntities;
+    /// Has unlocks and levels, which only the playable roster does; the other
+    /// heroes are bosses and test files.
+    bool playable = false;
+};
+
+} // namespace whiteout::models::ow
