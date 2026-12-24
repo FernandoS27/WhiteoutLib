@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include <chrono>
 #include <cstddef>
 #include <memory>
 
@@ -24,6 +25,12 @@ class SimpleHttpHandler : public interfaces::HttpHandler {
 public:
     /// Create a handler with @p nThreads I/O worker threads (default: 4).
     explicit SimpleHttpHandler(size_t nThreads = 4);
+
+    /// As above, with the time a transfer may go without receiving anything
+    /// before it fails (default: 60 seconds; at least 1 second, at most a day).
+    /// There is no limit on how long a transfer that makes progress may take.
+    /// @bind skip — std::chrono::seconds isn't auto-bindable
+    SimpleHttpHandler(size_t nThreads, std::chrono::seconds stallTime);
 
     ~SimpleHttpHandler() override;
 

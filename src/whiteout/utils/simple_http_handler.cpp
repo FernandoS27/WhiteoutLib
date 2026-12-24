@@ -3,6 +3,27 @@
 
 #include <whiteout/utils/simple_http_handler.h>
 
+#include <algorithm>
+
+namespace whiteout::utils {
+
+namespace {
+
+constexpr std::chrono::seconds kDefaultStallTime{60};
+
+// Zero would mean "no limit" to both backends, and WinHTTP takes milliseconds
+// as an int.
+[[maybe_unused]] long stallSeconds(std::chrono::seconds time) {
+    return static_cast<long>(std::clamp<std::chrono::seconds::rep>(time.count(), 1, 24 * 60 * 60));
+}
+
+} // namespace
+
+SimpleHttpHandler::SimpleHttpHandler(size_t nThreads)
+    : SimpleHttpHandler(nThreads, kDefaultStallTime) {}
+
+} // namespace whiteout::utils
+
 #ifdef _WIN32
 
 #ifndef WIN32_LEAN_AND_MEAN
@@ -104,7 +125,7 @@ struct SimpleHttpHandler::Impl {
     std::condition_variable cv;
     std::atomic<bool> shutdown{false};
 
-    Impl(size_t nThreads) {
+    Impl(size_t nThreads, long stallTime) {
         hSession = WinHttpOpen(L"WhiteoutLib/1.0", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
                                WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
         if (hSession) {
@@ -113,8 +134,10 @@ struct SimpleHttpHandler::Impl {
             WinHttpSetOption(hSession, WINHTTP_OPTION_ENABLE_HTTP_PROTOCOL, &option,
                              sizeof(option));
 
-            // Set reasonable timeouts (connect=15s, send=30s, receive=60s).
-            WinHttpSetTimeouts(hSession, 0, 15000, 30000, 60000);
+            // Set reasonable timeouts (connect=15s, send=30s). The receive timeout is
+            // for each wait for data, not for the whole transfer.
+            // https://learn.microsoft.com/windows/win32/api/winhttp/nf-winhttp-winhttpsettimeouts
+            WinHttpSetTimeouts(hSession, 0, 15000, 30000, static_cast<int>(stallTime * 1000));
         }
 
         workers.reserve(nThreads);
@@ -229,23 +252,36 @@ struct SimpleHttpHandler::Impl {
                             WINHTTP_NO_HEADER_INDEX);
         resp.statusCode = static_cast<i32>(statusCode);
 
-        // Read body.
+        // Read body. Both calls succeed with zero bytes at its end; a failure means
+        // that the rest did not arrive.
+        // https://learn.microsoft.com/windows/win32/api/winhttp/nf-winhttp-winhttpreaddata
         std::vector<u8> body;
-        DWORD bytesAvailable = 0;
-        while (WinHttpQueryDataAvailable(hRequest, &bytesAvailable) && bytesAvailable > 0) {
+        while (true) {
+            DWORD bytesAvailable = 0;
+            if (!WinHttpQueryDataAvailable(hRequest, &bytesAvailable)) {
+                resp.error = "WinHttpQueryDataAvailable failed (error " +
+                             std::to_string(GetLastError()) + ")";
+                break;
+            }
+            if (bytesAvailable == 0)
+                break;
             size_t const prevSize = body.size();
             body.resize(prevSize + bytesAvailable);
             DWORD bytesRead = 0;
             if (!WinHttpReadData(hRequest, body.data() + prevSize, bytesAvailable, &bytesRead)) {
-                body.resize(prevSize);
+                resp.error =
+                    "WinHttpReadData failed (error " + std::to_string(GetLastError()) + ")";
                 break;
             }
             body.resize(prevSize + bytesRead);
             if (bytesRead == 0)
                 break;
-            bytesAvailable = 0;
         }
-        resp.body = std::move(body);
+        // As after the failures above and in the libcurl backend: no status, no body.
+        if (resp.error.empty())
+            resp.body = std::move(body);
+        else
+            resp.statusCode = 0;
 
         WinHttpCloseHandle(hRequest);
         WinHttpCloseHandle(hConnect);
@@ -258,7 +294,8 @@ struct SimpleHttpHandler::Impl {
 // Public API
 // ============================================================================
 
-SimpleHttpHandler::SimpleHttpHandler(size_t nThreads) : m_impl(std::make_unique<Impl>(nThreads)) {}
+SimpleHttpHandler::SimpleHttpHandler(size_t nThreads, std::chrono::seconds stallTime)
+    : m_impl(std::make_unique<Impl>(nThreads, stallSeconds(stallTime))) {}
 
 SimpleHttpHandler::~SimpleHttpHandler() = default;
 
@@ -404,7 +441,9 @@ struct SimpleHttpHandler::Impl {
     std::condition_variable cv;
     std::atomic<bool> shutdown{false};
 
-    explicit Impl(size_t nThreads) {
+    const long stallTime; // seconds
+
+    Impl(size_t nThreads, long stallSecs) : stallTime(stallSecs) {
         ensureCurlInit();
         workers.reserve(nThreads);
         for (size_t i = 0; i < nThreads; ++i) {
@@ -494,7 +533,11 @@ struct SimpleHttpHandler::Impl {
         // the threaded resolver path (built in by default on modern libcurl).
         api.easySetopt(curl, CURLOPT_NOSIGNAL, 1L);
         api.easySetopt(curl, CURLOPT_CONNECTTIMEOUT_MS, 15000L);
-        api.easySetopt(curl, CURLOPT_TIMEOUT_MS, 60000L);
+        // Less than one byte per second for that long: the transfer has stalled. No
+        // CURLOPT_TIMEOUT, which would limit a transfer that is only slow.
+        // https://curl.se/libcurl/c/CURLOPT_LOW_SPEED_TIME.html
+        api.easySetopt(curl, CURLOPT_LOW_SPEED_LIMIT, 1L);
+        api.easySetopt(curl, CURLOPT_LOW_SPEED_TIME, stallTime);
         api.easySetopt(curl, CURLOPT_HTTP_VERSION, static_cast<long>(CURL_HTTP_VERSION_2TLS));
         api.easySetopt(curl, CURLOPT_WRITEFUNCTION, &writeCb);
         api.easySetopt(curl, CURLOPT_WRITEDATA, &resp.body);
@@ -521,7 +564,8 @@ struct SimpleHttpHandler::Impl {
     }
 };
 
-SimpleHttpHandler::SimpleHttpHandler(size_t nThreads) : m_impl(std::make_unique<Impl>(nThreads)) {}
+SimpleHttpHandler::SimpleHttpHandler(size_t nThreads, std::chrono::seconds stallTime)
+    : m_impl(std::make_unique<Impl>(nThreads, stallSeconds(stallTime))) {}
 
 SimpleHttpHandler::~SimpleHttpHandler() = default;
 
@@ -560,7 +604,8 @@ namespace whiteout::utils {
 
 struct SimpleHttpHandler::Impl {};
 
-SimpleHttpHandler::SimpleHttpHandler(size_t /*nThreads*/) : m_impl(std::make_unique<Impl>()) {}
+SimpleHttpHandler::SimpleHttpHandler(size_t /*nThreads*/, std::chrono::seconds /*stallTime*/)
+    : m_impl(std::make_unique<Impl>()) {}
 
 SimpleHttpHandler::~SimpleHttpHandler() = default;
 
