@@ -411,6 +411,30 @@ TEST_CASE("fbx animation survives the bake and the resample", "[fbx][wem]") {
     }
 }
 
+TEST_CASE("fbx export writes a turning bone's still place before a sliding one", "[fbx][wem]") {
+    // Blender 5's reader gives a node with no translation curve the next
+    // node's, when that is the first the next one has.
+    Document source = makeRig();
+    const auto curves = [&] {
+        Result<FbxExport> exported = FbxConverter().toFbx(source, ProfileId::Generic, {});
+        REQUIRE(exported.ok());
+        std::string names;
+        for (const fbx::Node& root : exported->file.nodes) {
+            if (root.name != "Objects")
+                continue;
+            for (const fbx::Node& object : root.children) {
+                if (object.name == "AnimationCurveNode")
+                    names += object.properties[1].text.substr(0, 1);
+            }
+        }
+        return names;
+    };
+    CHECK(curves() == "TR"); // the first slides, the second turns
+    std::swap(source.models[0].animChannels.channels[0].target.node,
+              source.models[0].animChannels.channels[1].target.node);
+    CHECK(curves() == "TRT"); // the first turns: its place goes with it
+}
+
 TEST_CASE("fbx export is deterministic and refuses honestly", "[fbx][wem]") {
     const Document source = makeRig();
     std::vector<u8> first;

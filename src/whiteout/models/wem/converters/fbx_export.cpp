@@ -1107,6 +1107,14 @@ private:
 
     // ---- animation -------------------------------------------------------------------
 
+    /// A node's local through a clip, and which of T / R / S leave its static value.
+    struct Baked {
+        u32 node = kInvalidNode;
+        std::array<std::vector<f64>, 9> channels{}; ///< T xyz, R xyz, S xyz
+        std::array<bool, 3> moves{};
+    };
+    static constexpr std::array<f64, 3> kTolerance = {1e-4, 1e-3, 1e-5};
+
     void exportAnimation() {
         u32 dropped = 0;
         for (u32 c = 0; c < document_.clips.size(); ++c) {
@@ -1172,10 +1180,34 @@ private:
                 pose.framesAt(times[k], frames[k]);
             }
             const ModelIds& ids = modelIds_[clip.model];
+            // Blender 5's reader (ufbx) looks for a node's rotation, scale and
+            // translation in that order and, past the last curve the node has,
+            // takes the next animated node's first one for its own. So a node
+            // that only turns writes its still translation too, unless the
+            // next one starts with a rotation: each waits to be written until
+            // the next is known.
+            Baked waiting;
+            const auto write = [&](bool nextTurns) {
+                if (waiting.node == kInvalidNode) {
+                    return;
+                }
+                const auto& c = waiting.channels;
+                const i64 id = ids.nodes[waiting.node];
+                if (waiting.moves[0] || !nextTurns) {
+                    writeCurveNode(layer, id, "T", "Lcl Translation", seconds, {&c[0], &c[1], &c[2]}, kTolerance[0]);
+                }
+                if (waiting.moves[1]) {
+                    writeCurveNode(layer, id, "R", "Lcl Rotation", seconds, {&c[3], &c[4], &c[5]}, kTolerance[1]);
+                }
+                if (waiting.moves[2]) {
+                    writeCurveNode(layer, id, "S", "Lcl Scaling", seconds, {&c[6], &c[7], &c[8]}, kTolerance[2]);
+                }
+            };
             for (u32 node = 0; node < model.nodes.size(); ++node) {
                 const u32 parent = model.nodes.nodes[node].parent;
                 const bool rooted = parent != kInvalidNode && parent < model.nodes.size();
-                std::array<std::vector<f64>, 9> channels; // T xyz, R xyz, S xyz
+                Baked baked{node};
+                auto& channels = baked.channels;
                 std::array<f64, 3> previous = ids.rest[node].r;
                 for (std::size_t k = 0; k < times.size(); ++k) {
                     const Matrix44f local =
@@ -1189,14 +1221,20 @@ private:
                         channels[6 + a].push_back(trs.s[a]);
                     }
                 }
+                // A channel that holds the model's static value through the clip is left to it.
                 const FileTrs& rest = ids.rest[node];
-                writeCurveNode(layer, ids.nodes[node], "T", "Lcl Translation", seconds,
-                               {&channels[0], &channels[1], &channels[2]}, rest.t, 1e-4);
-                writeCurveNode(layer, ids.nodes[node], "R", "Lcl Rotation", seconds,
-                               {&channels[3], &channels[4], &channels[5]}, rest.r, 1e-3);
-                writeCurveNode(layer, ids.nodes[node], "S", "Lcl Scaling", seconds,
-                               {&channels[6], &channels[7], &channels[8]}, rest.s, 1e-5);
+                const std::array<const std::array<f64, 3>*, 3> still = {&rest.t, &rest.r, &rest.s};
+                for (std::size_t a = 0; a < channels.size(); ++a) {
+                    const f64 tolerance = kTolerance[a / 3];
+                    baked.moves[a / 3] = baked.moves[a / 3] || !Constant(channels[a], tolerance) ||
+                                         !(std::fabs(channels[a].front() - (*still[a / 3])[a % 3]) <= tolerance);
+                }
+                if (baked.moves[0] || baked.moves[1] || baked.moves[2]) {
+                    write(baked.moves[1]);
+                    waiting = std::move(baked);
+                }
             }
+            write(true);
         }
         if (dropped != 0) {
             diagnostics_.info(DiagCode::AnimTrackDropped,
@@ -1208,16 +1246,7 @@ private:
 
     void writeCurveNode(i64 layer, i64 model, const char* name, const char* property,
                         const std::vector<f64>& seconds, std::array<const std::vector<f64>*, 3> values,
-                        const std::array<f64, 3>& rest, f64 tolerance) {
-        // A channel that holds the model's static value through the clip is left to it.
-        bool still = true;
-        for (std::size_t a = 0; a < 3; ++a) {
-            still = still && Constant(*values[a], tolerance) &&
-                    std::fabs(values[a]->front() - rest[a]) <= tolerance;
-        }
-        if (still) {
-            return;
-        }
+                        f64 tolerance) {
         const i64 id = nextId();
         Node& curveNode = object("AnimationCurveNode", id, name, "AnimCurveNode", "");
         Node& p = curveNode.add("Properties70");
