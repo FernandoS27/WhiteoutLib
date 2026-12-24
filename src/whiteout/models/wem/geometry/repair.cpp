@@ -74,7 +74,9 @@ bool hasRepeatedCorner(std::span<const u32> corners) {
 /// the area squared against the coordinates squared and dropped every face under
 /// ~1.4e-6 units² three units from the origin — the ear screws of
 /// SM_ArmorySpectreCrate's helmets, 271 faces of one region.
-bool isZeroArea(std::span<const u32> corners, std::span<const Vector3f> positions) {
+} // namespace
+
+bool HasNoArea(std::span<const u32> corners, std::span<const Vector3f> positions) {
     if (positions.empty() || corners.empty()) {
         return false;
     }
@@ -118,8 +120,6 @@ bool isZeroArea(std::span<const u32> corners, std::span<const Vector3f> position
     return twiceArea <= noise;
 }
 
-} // namespace
-
 // ============================================================================
 
 RepairResult Repair(const FaceSet& faces, std::span<const u32> sections,
@@ -154,7 +154,7 @@ RepairResult Repair(const FaceSet& faces, std::span<const u32> sections,
         cursor += valence;
 
         // Degenerate: a repeated corner, too few corners, or no area at all.
-        if (valence < 3 || hasRepeatedCorner(corners) || isZeroArea(corners, positions)) {
+        if (valence < 3 || hasRepeatedCorner(corners) || HasNoArea(corners, positions)) {
             FaceRecord dropped;
             dropped.corners = corners;
             dropped.section = section;

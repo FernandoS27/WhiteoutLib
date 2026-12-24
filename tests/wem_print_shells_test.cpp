@@ -278,6 +278,159 @@ TEST_CASE("unite: two overlapping cubes become one closed shell", "[print][shell
     CHECK(both); // the faces keep the part they came from
 }
 
+namespace {
+
+/// A square tube along a path that comes back through itself at the origin.
+void AddLoopingTube(Surface& s, u32 part) {
+    const Vector3f path[] = {{-2, 0, 0}, {3, 0, 0}, {3, 3, 0}, {0, 3, 0.2f}, {0, -3, 0.2f}};
+    const Vector3f across[] = {{0, 1, 0}, {-1, 1, 0}, {-1, -1, 0}, {1, -1, 0}, {1, 0, 0}};
+    const u32 base = static_cast<u32>(s.points.size());
+    for (u32 i = 0; i < 5; ++i) {
+        const Vector3f u = across[i] * 0.5f;
+        const Vector3f up{0.0f, 0.0f, 0.5f};
+        for (const Vector3f& p : {path[i] - u - up, path[i] + u - up, path[i] + u + up, path[i] - u + up}) {
+            s.points.push_back(p);
+        }
+    }
+    const auto quad = [&](u32 a, u32 b, u32 c, u32 d) {
+        AddTriangle(s, {base + a, base + b, base + c}, part);
+        AddTriangle(s, {base + a, base + c, base + d}, part);
+    };
+    for (u32 i = 0; i < 4; ++i) {
+        for (u32 k = 0; k < 4; ++k) {
+            const u32 n = (k + 1) % 4;
+            quad(i * 4 + k, i * 4 + n, i * 4 + 4 + n, i * 4 + 4 + k);
+        }
+    }
+    quad(3, 2, 1, 0);
+    quad(16, 17, 18, 19);
+}
+
+} // namespace
+
+TEST_CASE("unite: a shell that crosses itself is left out, the rest joined", "[print][shells]") {
+    Surface s;
+    AddLoopingTube(s, 0);
+    OrientOutward(s, FindIslands(s));
+    REQUIRE(BadEdges(s) == 0);
+    AddCube(s, 0.8f, {0.9f, 0.07f, 0.04f}, 1); // One side runs through where the tube crosses itself.
+    AddCube(s, 0.4f, {0.95f, 0.1f, 1.0f}, 2);
+    const Surface before = s;
+
+    SECTION("by name") {
+        std::vector<u32> told;
+        u32 total = 0;
+        UniteWatch watch;
+        watch.progress = [&](u32 done, u32 all) {
+            told.push_back(done);
+            total = all;
+        };
+        const UniteResult unite = Unite(s, &watch);
+        CHECK(unite.inputs == 3);
+        CHECK(unite.merged == 2);
+        CHECK(unite.keptApart == 1);
+        CHECK_FALSE(unite.ok);
+        CHECK(unite.openEdges > 0);
+        CHECK(BadEdges(s) == 0);
+        CHECK(FindIslands(s).count == 2);
+        CHECK(std::is_sorted(told.begin(), told.end()));
+        CHECK(total == 3);
+        REQUIRE_FALSE(told.empty());
+        CHECK(told.back() == 3);
+    }
+    SECTION("cancelled, the surface stays") {
+        UniteWatch watch;
+        watch.cancelled = [] { return true; };
+        const UniteResult unite = Unite(s, &watch);
+        CHECK(unite.cancelled);
+        CHECK(s.triangles == before.triangles);
+        CHECK(s.points.size() == before.points.size());
+    }
+    SECTION("the kernel says whose edges are open") {
+        const auto partOf = [&](u32 part) {
+            Surface one = before;
+            std::vector<u8> keep(one.triangleCount());
+            for (u32 t = 0; t < one.triangleCount(); ++t) {
+                keep[t] = one.part[t] == part ? 1 : 0;
+            }
+            one.keepTriangles(keep);
+            one.dropUnusedPoints();
+            return ToMesh(one);
+        };
+        const Mesh tube = partOf(0);
+        const Mesh cube = partOf(1);
+        const Mesh other = partOf(2);
+        BooleanOptions options;
+        options.op = BooleanOp::Union;
+        options.closedOnly = true;
+        const BooleanInput crossed[2] = {{&cube, false}, {&tube, true}};
+        const BooleanResult open = BooleanMeshes(crossed, options);
+        CHECK(open.ok());
+        CHECK(open.openInputs == std::vector<u32>{1});
+        CHECK(open.openEdges > 0);
+        options.countOnly = true;
+        const BooleanInput plain[2] = {{&cube, false}, {&other, true}};
+        const BooleanResult closed = BooleanMeshes(plain, options);
+        CHECK(closed.ok());
+        CHECK(closed.met);
+        CHECK(closed.openInputs.empty());
+        CHECK(closed.meshes.front().faceSet().faceCount() == 0);
+    }
+}
+
+TEST_CASE("mend slivers: a shell keeps its closed skin as a mesh", "[print][shells]") {
+    SECTION("a point on a side: the side is flipped") {
+        Surface s;
+        AddCube(s, 1.0f);
+        // The first triangle's long side gets a point, and a flat triangle to match its neighbour.
+        const std::array<u32, 3> v = s.triangles[0];
+        u32 k = 0;
+        for (u32 i = 1; i < 3; ++i) {
+            const auto length = [&](u32 e) {
+                const Vector3f d = s.points[v[(e + 1) % 3]] - s.points[v[e]];
+                return d.x * d.x + d.y * d.y + d.z * d.z;
+            };
+            k = length(i) > length(k) ? i : k;
+        }
+        const u32 a = v[k];
+        const u32 b = v[(k + 1) % 3];
+        const u32 c = v[(k + 2) % 3];
+        const u32 m = static_cast<u32>(s.points.size());
+        s.points.push_back(s.points[a] * 0.5f + s.points[b] * 0.5f);
+        s.triangles[0] = {a, m, c};
+        AddTriangle(s, {m, b, c}, 0);
+        AddTriangle(s, {a, b, m}, 0);
+        REQUIRE(BadEdges(s) == 0);
+        REQUIRE(BadEdges(FromMesh(ToMesh(s))) != 0); // What the mending is for.
+        CHECK(MendSlivers(s) == 1);
+        CHECK(BadEdges(s) == 0);
+        CHECK(BadEdges(FromMesh(ToMesh(s))) == 0);
+        CHECK(s.triangleCount() == 14);
+        CHECK(Volume(s) == Approx(8.0).epsilon(1e-5));
+    }
+    SECTION("two points all but one: made one") {
+        Surface s;
+        s.points = {{0, 0, 0}, {1, 0, 0}, {0.99999f, 0, 0}, {2, 1e-3f, 0}, {0.5f, 0, 1}};
+        AddTriangle(s, {0, 1, 2});
+        AddTriangle(s, {1, 0, 3});
+        for (const auto& [x, y] : {std::pair<u32, u32>{2, 0}, {0, 3}, {3, 1}, {1, 2}}) {
+            AddTriangle(s, {y, x, 4});
+        }
+        REQUIRE(BadEdges(s) == 0);
+        CHECK(MendSlivers(s) == 1);
+        CHECK(BadEdges(s) == 0);
+        CHECK(BadEdges(FromMesh(ToMesh(s))) == 0);
+        CHECK(s.triangleCount() == 4);
+    }
+    SECTION("a shell without one is left alone") {
+        Surface s;
+        AddCube(s, 1.0f);
+        const auto before = s.triangles;
+        CHECK(MendSlivers(s) == 0);
+        CHECK(s.triangles == before);
+    }
+}
+
 TEST_CASE("make shells: a box with a fin and a loose card", "[print][shells]") {
     Surface s;
     AddCube(s, 1.0f);

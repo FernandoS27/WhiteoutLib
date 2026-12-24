@@ -16,10 +16,11 @@ namespace wem {
  *        model. An error in @p out for each that points outside; such a document
  *        is not to be opened.
  *
- * Not `Validate`, which also reports what files that open and work have. Two of
- * those are settled here, each with a warning: a reference to a node past the
- * tree is cleared as a removed node's is (`RemapNodeReferencers`), and a node
- * whose payload is another kind's gets its own kind's default.
+ * Not `Validate`, which also reports what files that open and work have. Three
+ * of those are settled here, each with a warning: a reference to a node past the
+ * tree is cleared as a removed node's is (`RemapNodeReferencers`), rides in a
+ * loop lose a link (`BreakRideLoops`), and a node whose payload is another
+ * kind's gets its own kind's default.
  */
 void CheckIndices(Document& document, Diagnostics& out);
 

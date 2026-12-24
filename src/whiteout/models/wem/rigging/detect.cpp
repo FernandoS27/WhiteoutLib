@@ -679,8 +679,15 @@ u32 NearestWithRole(const Work& work, std::initializer_list<RigRole> roles, bool
 }
 
 void Ride(Work& work, u32 rider, u32 host, RigSource source) {
-    if (host == kInvalidNode || host == rider) {
+    if (host == kInvalidNode) {
         return;
+    }
+    // Two that ride each other would be carried by nothing: the first keeps it.
+    const u32 count = static_cast<u32>(work.rig.size());
+    for (u32 at = host, steps = 0; at < count && steps <= count; at = work.rig[at].ridesWith, ++steps) {
+        if (at == rider) {
+            return;
+        }
     }
     work.rig[rider].ridesWith = host;
     work.rig[rider].ridesSource = source;

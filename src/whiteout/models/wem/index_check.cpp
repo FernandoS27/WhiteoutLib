@@ -89,6 +89,7 @@ void settleNodes(Document& document, u32 index, Diagnostics& out) {
         settled.physics != nullptr || settled.poses != nullptr) {
         RemapNodeReferencers(model.nodes, same, settled, said);
     }
+    BreakRideLoops(model.nodes, said);
     for (Clip& clip : document.clips) {
         if (clip.model == index && RemapClipNodes(clip, same) != 0) {
             said.warn(DiagCode::DanglingNodeReference,

@@ -71,6 +71,7 @@ set(_whiteout_wem_edit_sources
     src/whiteout/models/wem/geometry/print/check.cpp
     src/whiteout/models/wem/geometry/print/place.cpp
     src/whiteout/models/wem/geometry/print/shells.cpp
+    src/whiteout/models/wem/geometry/print/slivers.cpp
     src/whiteout/models/wem/geometry/print/surface.cpp
 
     src/whiteout/models/wem/geometry/select.cpp

@@ -5,7 +5,6 @@
 
 #include <algorithm>
 #include <cmath>
-#include <numeric>
 #include <optional>
 #include <unordered_map>
 #include <utility>
@@ -13,6 +12,8 @@
 #include "whiteout/models/wem/geometry/boolean.h"
 
 #include "../disjoint_set.h"
+#include "../fracture/parallel.h"
+#include "surface_edges.h"
 
 namespace whiteout {
 namespace models {
@@ -21,50 +22,6 @@ namespace geom {
 namespace print {
 
 namespace {
-
-Vector3f Cross(const Vector3f& a, const Vector3f& b) {
-    return {a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x};
-}
-
-f32 Dot(const Vector3f& a, const Vector3f& b) {
-    return a.x * b.x + a.y * b.y + a.z * b.z;
-}
-
-f32 Length(const Vector3f& v) {
-    return std::sqrt(Dot(v, v));
-}
-
-Vector3f Unit(const Vector3f& v) {
-    const f32 length = Length(v);
-    return length > 0.0f ? v * (1.0f / length) : Vector3f{0.0f, 0.0f, 0.0f};
-}
-
-u64 EdgeKey(u32 a, u32 b) {
-    return a < b ? (static_cast<u64>(a) << 32) | b : (static_cast<u64>(b) << 32) | a;
-}
-
-/// One side of a triangle: triangle `t`'s edge from corner `k` to corner `k + 1`.
-struct Use {
-    u32 t;
-    u32 k;
-};
-
-/// Every edge's uses, by its points.
-std::unordered_map<u64, std::vector<Use>> EdgeUses(const Surface& surface) {
-    std::unordered_map<u64, std::vector<Use>> uses;
-    uses.reserve(surface.triangles.size() * 2);
-    for (u32 t = 0; t < surface.triangleCount(); ++t) {
-        const std::array<u32, 3>& v = surface.triangles[t];
-        for (u32 k = 0; k < 3; ++k) {
-            uses[EdgeKey(v[k], v[(k + 1) % 3])].push_back({t, k});
-        }
-    }
-    return uses;
-}
-
-u32 From(const Surface& surface, const Use& use) {
-    return surface.triangles[use.t][use.k];
-}
 
 /// Turns triangle @p t round, its corner values with it.
 void Flip(Surface& surface, u32 t) {
@@ -804,14 +761,219 @@ OpenResult CloseOpenParts(Surface& surface, const Islands& islands, const Shells
 
 // --- step 9 ----------------------------------------------------------------------
 
-UniteResult Unite(Surface& surface) {
+namespace {
+
+/// Unions asked about at once: each holds the body again.
+constexpr u32 kSideBySide = 8;
+
+struct Body {
+    Mesh mesh;
+    Surface surface;         ///< Of a union alone.
+    std::vector<u32> shells; ///< Places in the shells given.
+};
+
+/// A union that closed, or the places of the inputs its open edges are on.
+struct Attempt {
+    std::optional<Body> body;
+    std::vector<u32> open;
+    u32 openEdges = 0;
+    u32 failedFaces = 0;
+    const char* refusal = nullptr;
+};
+
+BooleanResult UnionOf(std::span<const Mesh* const> meshes, bool countOnly) {
+    std::vector<BooleanInput> inputs;
+    for (const Mesh* mesh : meshes) {
+        inputs.push_back({mesh, !inputs.empty()});
+    }
+    BooleanOptions options;
+    options.op = BooleanOp::Union;
+    options.faces = OperandFaces::JoinTarget;
+    options.closedOnly = true;
+    options.countOnly = countOnly;
+    return BooleanMeshes(inputs, options);
+}
+
+bool Closes(const Mesh& body, const Mesh& shell) {
+    const Mesh* const pair[2] = {&body, &shell};
+    const BooleanResult united = UnionOf(pair, true);
+    return united.ok() && united.openInputs.empty();
+}
+
+Attempt Join(std::span<const Mesh* const> meshes, bool normals) {
+    BooleanResult united = UnionOf(meshes, false);
+    Attempt out;
+    out.open = std::move(united.openInputs);
+    out.openEdges = united.openEdges;
+    out.failedFaces = united.failedFaces;
+    if (!united.ok()) {
+        out.refusal = ToString(united.refusal);
+        return out;
+    }
+    if (!out.open.empty() || united.meshes.empty()) {
+        return out;
+    }
+    Body body;
+    body.mesh = std::move(united.meshes.front());
+    body.surface = FromMesh(body.mesh, normals);
+    for (const auto& [key, list] : EdgeUses(body.surface)) {
+        out.openEdges += list.size() != 2 ? 1u : 0u;
+    }
+    if (out.openEdges == 0 && !body.surface.triangles.empty()) {
+        out.body = std::move(body);
+    }
+    return out;
+}
+
+/// Takes out of @p shells, inputs from place @p from on, those @p open names;
+/// all but the first where it names none of them or every one.
+std::vector<u32> TakeOut(std::vector<u32>& shells, const std::vector<u32>& open, u32 from) {
+    std::vector<u32> in;
+    std::vector<u32> out;
+    for (u32 i = 0; i < shells.size(); ++i) {
+        (std::binary_search(open.begin(), open.end(), i + from) ? out : in).push_back(shells[i]);
+    }
+    if (in.empty() || out.empty()) {
+        in.assign(1, shells.front());
+        out.assign(shells.begin() + 1, shells.end());
+    }
+    shells = std::move(in);
+    return out;
+}
+
+/// The shells of a group in one body, as many as close; none where no two do.
+/// @p settle counts shells done and says whether to stop.
+std::optional<Body> UniteGroup(std::span<const Mesh> meshes, std::vector<u32> shells, bool normals,
+                               const std::function<bool(std::size_t)>& settle, UniteResult& result) {
+    std::optional<Body> body;
+    std::vector<u32> rest;
+    std::vector<const Mesh*> inputs;
+    while (shells.size() > 1) {
+        if (settle(0)) {
+            return std::nullopt;
+        }
+        inputs.clear();
+        for (u32 i : shells) {
+            inputs.push_back(&meshes[i]);
+        }
+        Attempt joined = Join(inputs, normals);
+        if (joined.body) {
+            body = std::move(joined.body);
+            break;
+        }
+        if (rest.empty()) {
+            result.openEdges += joined.openEdges;
+            result.failedFaces += joined.failedFaces;
+            result.refusal = joined.refusal != nullptr ? joined.refusal : result.refusal;
+            if (shells.size() == 2) {
+                ++result.keptApart;
+                settle(2);
+                return std::nullopt;
+            }
+        }
+        const std::vector<u32> out = TakeOut(shells, joined.open, 0);
+        rest.insert(rest.end(), out.begin(), out.end());
+    }
+    if (!body) {
+        body.emplace().mesh = meshes[shells.front()];
+    }
+    body->shells = std::move(shells);
+    bool stop = settle(body->shells.size());
+    while (!rest.empty() && !stop) {
+        std::sort(rest.begin(), rest.end());
+        body->mesh.faceSet(); // Settled here, for the threads to copy.
+        std::vector<u8> closes(rest.size(), 0);
+        fracture::Parallel(rest.size(), kSideBySide, [&](std::size_t i) {
+            closes[i] = !settle(0) && Closes(body->mesh, meshes[rest[i]]) ? 1 : 0;
+        });
+        std::vector<u32> fits;
+        for (std::size_t i = 0; i < rest.size(); ++i) {
+            if (closes[i] != 0) {
+                fits.push_back(rest[i]);
+            }
+        }
+        const std::size_t apart = rest.size() - fits.size();
+        result.keptApart += static_cast<u32>(apart);
+        rest.clear();
+        stop = settle(apart);
+        // Two that each fit the body may open an edge between them: then those
+        // named wait for the next round.
+        while (!fits.empty() && !stop) {
+            inputs.assign(1, &body->mesh);
+            for (u32 i : fits) {
+                inputs.push_back(&meshes[i]);
+            }
+            Attempt joined = Join(inputs, normals);
+            if (joined.body) {
+                joined.body->shells = std::move(body->shells);
+                joined.body->shells.insert(joined.body->shells.end(), fits.begin(), fits.end());
+                body = std::move(joined.body);
+                stop = settle(fits.size());
+                break;
+            }
+            if (fits.size() == 1) {
+                ++result.keptApart;
+                stop = settle(1);
+                break;
+            }
+            const std::vector<u32> out = TakeOut(fits, joined.open, 1);
+            rest.insert(rest.end(), out.begin(), out.end());
+            stop = settle(0);
+        }
+    }
+    if (stop || body->shells.size() < 2) {
+        return std::nullopt;
+    }
+    return body;
+}
+
+/// The places of @p islands whose boxes meet, each group in the order given.
+std::vector<std::vector<u32>> MeetingGroups(const Surface& surface, std::span<const std::vector<u32>* const> islands) {
+    const u32 count = static_cast<u32>(islands.size());
+    struct Box {
+        Vector3f lo;
+        Vector3f hi;
+    };
+    std::vector<Box> box(count);
+    for (u32 i = 0; i < count; ++i) {
+        const Vector3f& start = surface.points[surface.triangles[islands[i]->front()][0]];
+        Box& b = box[i] = {start, start};
+        for (u32 t : *islands[i]) {
+            for (u32 v : surface.triangles[t]) {
+                const Vector3f& p = surface.points[v];
+                b.lo = {std::min(b.lo.x, p.x), std::min(b.lo.y, p.y), std::min(b.lo.z, p.z)};
+                b.hi = {std::max(b.hi.x, p.x), std::max(b.hi.y, p.y), std::max(b.hi.z, p.z)};
+            }
+        }
+    }
+    DisjointSet sets(count);
+    for (u32 i = 0; i < count; ++i) {
+        for (u32 j = i + 1; j < count; ++j) {
+            const Box& a = box[i];
+            const Box& b = box[j];
+            if (a.lo.x <= b.hi.x && b.lo.x <= a.hi.x && a.lo.y <= b.hi.y && b.lo.y <= a.hi.y && a.lo.z <= b.hi.z &&
+                b.lo.z <= a.hi.z) {
+                sets.unite(i, j);
+            }
+        }
+    }
+    std::vector<std::vector<u32>> groups(count);
+    for (u32 i = 0; i < count; ++i) {
+        groups[sets.find(i)].push_back(i);
+    }
+    return groups;
+}
+
+} // namespace
+
+UniteResult Unite(Surface& surface, const UniteWatch* watch) {
     UniteResult result;
     const Islands islands = FindIslands(surface);
     const auto byIsland = TrianglesByIsland(islands);
-    std::vector<u32> closed;
+    std::vector<const std::vector<u32>*> closed;
     for (u32 island = 0; island < islands.count; ++island) {
         if (islands.closed[island] != 0) {
-            closed.push_back(island);
+            closed.push_back(&byIsland[island]);
         }
     }
     result.inputs = static_cast<u32>(closed.size());
@@ -821,97 +983,53 @@ UniteResult Unite(Surface& surface) {
     }
     result.ran = true;
     // Largest first: the body is the target the rest join.
-    std::stable_sort(closed.begin(), closed.end(), [&](u32 a, u32 b) {
-        return byIsland[a].size() > byIsland[b].size();
-    });
+    std::stable_sort(closed.begin(), closed.end(),
+                     [](const auto* a, const auto* b) { return a->size() > b->size(); });
     std::vector<Mesh> meshes;
     meshes.reserve(closed.size());
-    for (u32 island : closed) {
-        meshes.push_back(ToMesh(Extract(surface, byIsland[island])));
+    for (const std::vector<u32>* triangles : closed) {
+        meshes.push_back(ToMesh(Extract(surface, *triangles)));
     }
-    const bool normals = !surface.normal.empty();
-    BooleanOptions options;
-    options.op = BooleanOp::Union;
-    options.faces = OperandFaces::JoinTarget;
-    const auto openEdgesOf = [](const Surface& s) {
-        u32 open = 0;
-        for (const auto& [key, list] : EdgeUses(s)) {
-            open += list.size() != 2 ? 1u : 0u;
+
+    u32 settled = 0;
+    const std::function<bool(std::size_t)> settle = [&](std::size_t shells) {
+        if (shells != 0 && watch != nullptr && watch->progress) {
+            settled += static_cast<u32>(shells);
+            watch->progress(settled, result.inputs);
         }
-        return open;
+        return watch != nullptr && watch->cancelled && watch->cancelled();
     };
-
-    // One union of every shell, as the kernel treats its inputs alike.
-    std::vector<BooleanInput> inputs;
-    for (std::size_t i = 0; i < meshes.size(); ++i) {
-        inputs.push_back({&meshes[i], i != 0});
-    }
-    BooleanResult united = BooleanMeshes(inputs, options);
-    result.failedFaces = united.failedFaces;
-    if (!united.ok()) {
-        result.refusal = ToString(united.refusal);
-    }
-    std::optional<Surface> joined;
-    std::vector<u32> merged(closed.begin(), closed.end());
-    if (united.ok() && !united.meshes.empty()) {
-        Surface all = FromMesh(united.meshes.front(), normals);
-        result.openEdges = openEdgesOf(all);
-        if (result.openEdges == 0 && !all.triangles.empty()) {
-            joined = std::move(all);
+    std::vector<u8> keep(surface.triangleCount(), 1);
+    Surface joined;
+    for (const std::vector<u32>& group : MeetingGroups(surface, closed)) {
+        if (group.size() < 2) {
+            settle(group.size());
+            continue;
         }
-    }
-
-    // Where that came back open, shell by shell into the largest: a shell
-    // whose union opens an edge stays apart, overlapping as modelled.
-    if (!joined) {
-        merged.assign(1, closed.front());
-        Mesh body = meshes.front();
-        std::vector<u32> waiting(meshes.size() - 1);
-        std::iota(waiting.begin(), waiting.end(), 1u);
-        // A shell that meets nothing yet may meet a shell merged after it.
-        for (bool progress = true; progress && !waiting.empty();) {
-            progress = false;
-            std::vector<u32> still;
-            for (u32 i : waiting) {
-                const BooleanInput pair[2] = {{&body, false}, {&meshes[i], true}};
-                BooleanResult step = BooleanMeshes(pair, options);
-                if (step.ok() && !step.met) {
-                    still.push_back(i);
-                    continue;
-                }
-                std::optional<Surface> candidate;
-                if (step.ok() && !step.meshes.empty()) {
-                    candidate = FromMesh(step.meshes.front(), normals);
-                }
-                if (!candidate || candidate->triangles.empty() || openEdgesOf(*candidate) != 0) {
-                    ++result.keptApart;
-                    continue;
-                }
-                body = std::move(step.meshes.front());
-                merged.push_back(closed[i]);
-                progress = true;
+        const std::optional<Body> body = UniteGroup(meshes, group, !surface.normal.empty(), settle, result);
+        if (settle(0)) {
+            result.cancelled = true;
+            return result;
+        }
+        if (!body) {
+            continue;
+        }
+        result.merged += static_cast<u32>(body->shells.size());
+        for (u32 shell : body->shells) {
+            for (u32 t : *closed[shell]) {
+                keep[t] = 0;
             }
-            waiting = std::move(still);
         }
-        if (merged.size() > 1) {
-            joined = FromMesh(body, normals);
-        }
+        joined.append(body->surface);
     }
-    if (!joined) {
+    result.ok = result.keptApart == 0;
+    if (joined.triangles.empty()) {
         return result;
     }
-    result.merged = static_cast<u32>(merged.size());
-    // The union replaces the shells it took; anything else stays as it was.
-    std::vector<u8> keep(surface.triangleCount(), 1);
-    for (u32 island : merged) {
-        for (u32 t : byIsland[island]) {
-            keep[t] = 0;
-        }
-    }
+    // The bodies replace the shells they took; anything else stays as it was.
     surface.keepTriangles(keep);
     surface.dropUnusedPoints();
-    surface.append(*joined);
-    result.ok = result.keptApart == 0;
+    surface.append(joined);
     return result;
 }
 
@@ -927,8 +1045,9 @@ ShellsResult MakeShells(Surface& surface, const ShellsOptions& options) {
     result.islands = islands.count;
     result.orient = OrientOutward(surface, islands);
     result.open = CloseOpenParts(surface, islands, options);
+    result.mended = MendSlivers(surface);
     if (options.unite) {
-        result.unite = Unite(surface);
+        result.unite = Unite(surface, options.watch);
     }
     return result;
 }
