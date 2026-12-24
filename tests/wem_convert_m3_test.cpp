@@ -376,7 +376,7 @@ TEST_CASE("wem m3 an exported file leaves the client nothing null to walk",
         // A slot the material does not use is still an empty layer, not one
         // pointing at a texture it never had.
         CHECK((reparsed.standardMaterials[0].normalBlend2Layer->texturePath.empty() ||
-               reparsed.standardMaterials[0].normalBlend2Layer->texturePath == std::string(1, ' ')));
+               reparsed.standardMaterials[0].normalBlend2Layer->texturePath == std::string(1, '\0')));
     }
 }
 

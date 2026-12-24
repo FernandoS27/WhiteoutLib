@@ -163,7 +163,9 @@ namespace {
 // "光模型", the directory a user installed Warcraft III under. The paths the
 // library takes are UTF-8; handed to std::filesystem as a plain std::string,
 // Windows decodes them in the ANSI code page and the directory does not exist.
-constexpr const char8_t* kUnicodeDir = u8"test_casc_open_光模型";
+// One directory per test: ctest -j runs them at the same time.
+constexpr const char8_t* kUnicodeOpenDir = u8"test_casc_open_光模型";
+constexpr const char8_t* kUnicodeSaveDir = u8"test_casc_save_光模型";
 
 std::string utf8(const std::filesystem::path& p) {
     const std::u8string s = p.u8string();
@@ -178,7 +180,7 @@ TEST_CASE("Open a storage under a non-ASCII directory", "[casc][open][unicode]")
     REQUIRE(buildStorage(staging));
 
     // Written under an ASCII name and moved, so this measures the reader alone.
-    const fs::path parent(kUnicodeDir);
+    const fs::path parent(kUnicodeOpenDir);
     const fs::path install = parent / "Warcraft III";
     std::error_code ec;
     fs::remove_all(parent, ec);
@@ -201,7 +203,7 @@ TEST_CASE("Open a storage under a non-ASCII directory", "[casc][open][unicode]")
 
 TEST_CASE("Save a storage into a non-ASCII directory", "[casc][write][unicode]") {
     namespace fs = std::filesystem;
-    const fs::path parent(kUnicodeDir);
+    const fs::path parent(kUnicodeSaveDir);
     std::error_code ec;
     fs::remove_all(parent, ec);
     fs::create_directories(parent, ec);
