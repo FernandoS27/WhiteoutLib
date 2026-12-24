@@ -663,6 +663,68 @@ TEST_CASE("wem a leg that comes straight and bends again inside a frame is baked
     CHECK(worst < 0.01f);
 }
 
+TEST_CASE("wem many clips baked side by side are each clip baked alone", "[wem][anim][stages]") {
+    Rig rig;
+    rig.stage(StageKind::LookAt, {rig.head}, {rig.target});
+    rig.stage(StageKind::Position, {rig.tip}, {rig.target});
+    for (int k = 1; k < 9; ++k) {
+        Clip more = rig.document.clips[rig.clip];
+        const f32 slower = 1.0f + 0.15f * static_cast<f32>(k);
+        more.name += std::to_string(k);
+        more.duration *= slower;
+        for (SubTrack& track : more.containers[0].subTracks) {
+            for (f32& t : track.times) {
+                t *= slower;
+            }
+        }
+        rig.document.clips.push_back(std::move(more));
+    }
+    const u32 clips = static_cast<u32>(rig.document.clips.size());
+    for (const ProfileId target : {ProfileId::Wc3Reforged, ProfileId::Wow}) {
+        INFO("target " << static_cast<int>(target));
+        StageBakeWatch watch;
+        std::vector<u32> told;
+        watch.progress = [&](u32 done, u32 total) {
+            told.push_back(done);
+            CHECK(total == clips);
+        };
+        Document all = rig.document;
+        Diagnostics report;
+        CHECK(BakeStages(all, target, nullptr, report, &watch) == clips);
+        REQUIRE(told.size() == clips);
+        CHECK(std::is_sorted(told.begin(), told.end()));
+        CHECK(told.back() == clips);
+        for (u32 c = 0; c < clips; ++c) {
+            INFO("clip " << c);
+            Document one = rig.document;
+            for (u32 other = 0; other < clips; ++other) {
+                if (other != c) {
+                    one.clips[other].containers.clear();
+                }
+            }
+            Diagnostics ignored;
+            CHECK(BakeStages(one, target, nullptr, ignored) == 1u);
+            const std::vector<SubTrack>& mine = all.clips[c].containers[0].subTracks;
+            const std::vector<SubTrack>& alone = one.clips[c].containers[0].subTracks;
+            REQUIRE(mine.size() == alone.size());
+            for (std::size_t t = 0; t < mine.size(); ++t) {
+                CHECK(mine[t].channel == alone[t].channel);
+                CHECK(mine[t].times == alone[t].times);
+                CHECK(mine[t].values == alone[t].values);
+            }
+        }
+    }
+    // Told to stop, it runs no clip.
+    StageBakeWatch halt;
+    bool ran = false;
+    halt.progress = [&](u32, u32) { ran = true; };
+    halt.cancelled = [] { return true; };
+    Document stopped = rig.document;
+    Diagnostics ignored;
+    BakeStages(stopped, ProfileId::Wc3Reforged, nullptr, ignored, &halt);
+    CHECK_FALSE(ran);
+}
+
 TEST_CASE("wem an IK stage solves a joint lerped short of unit length as it writes it", "[wem][anim][stages]") {
     // StarCraft II's lerp between two far keys shrinks the turn and skews the
     // joint; the turn written is whole. The zergling's claw, its target beside

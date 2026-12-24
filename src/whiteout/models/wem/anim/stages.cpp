@@ -7,6 +7,8 @@
 #include <cmath>
 #include <cstring>
 #include <functional>
+#include <map>
+#include <memory>
 #include <optional>
 #include <set>
 
@@ -19,6 +21,8 @@
 #include "whiteout/models/wem/rigging/followers.h"
 #include "whiteout/models/wem/rigging/ik.h"
 #include "whiteout/models/wem/rigging/limb_setup.h"
+
+#include "key_reduce_work.h"
 
 namespace whiteout {
 namespace models {
@@ -2337,9 +2341,320 @@ void RemoveStages(Document& document, u32 model, ProfileId target) {
     std::erase_if(owner.poseStages, [&](const PoseStage& stage) { return !kept(stage); });
 }
 
+/// What of a bake is written at one set of times. Under StarCraft II, where
+/// every stage to bake is IK, each chain is, at the times its joints, their
+/// lines and its goal are keyed rather than at `kBakeRate`: a limb rebuilt from
+/// a 3ds Max export goes out about as densely as it moves
+/// (EDIT_MODE_SC2_RIG_REBUILD_PLAN.md Q9).
+struct BakeGroup {
+    std::vector<std::pair<u32, Channel>> written;
+    std::vector<u8> line; ///< The nodes whose keys give the times; empty: `kBakeRate`.
+};
+
+/// One node channel of a clip as the stages leave it, for whoever declares its
+/// channel and writes it.
+struct BakedTrack {
+    u32 node = kInvalidNode;
+    Channel channel = Channel::Rotation;
+    SubTrack track;
+};
+
+/// The poses of a clip under its stages, each moment solved once whichever
+/// chain asks: every chain is in every pose, and a bake that ran the clip again
+/// for each grew with the square of their number.
+class StagedPoses {
+public:
+    StagedPoses(const Document& source, u32 model, u32 clip, const Animator::Rests& rests, const StageHooks* hooks)
+        : clip_(source.clips[clip]), index_(clip), animator_(source, model, rests), runner_(source, model),
+          hooks_(hooks) {
+        // Each clip starts from rest, whatever the host kept from the last.
+        runner_.reset(hooks_);
+        const std::size_t one = source.models[model].nodes.size() * (sizeof(Transform) + sizeof(Matrix44f));
+        room_ = std::max<std::size_t>(64, kKeptBytes / std::max<std::size_t>(one, 1));
+    }
+
+    const Animator& animator() const {
+        return animator_;
+    }
+
+    std::shared_ptr<const Pose> at(f32 seconds) {
+        if (const auto found = kept_.find(seconds); found != kept_.end()) {
+            return found->second;
+        }
+        Mix mix;
+        // The last key is the clip's end: a loop read by StarCraft II's rule
+        // wraps its duration to 0, and the span before it would slide to the
+        // first pose.
+        mix.plays.push_back(Play{index_, seconds, 1.0f, clip_.looping && seconds < clip_.duration});
+        mix.worldSeconds = seconds;
+        const auto pose = std::make_shared<Pose>();
+        animator_.evaluate(mix, *pose);
+        runner_.run(animator_, mix, *pose, seconds, clip_.looping ? clip_.duration : 0.0f, hooks_);
+        // Read by nothing here, and the most of what a pose weighs.
+        pose->channelValues = {};
+        pose->skinning = {};
+        if (kept_.size() >= room_) {
+            kept_.clear();
+        }
+        kept_.emplace(seconds, pose);
+        return pose;
+    }
+
+private:
+    static constexpr std::size_t kKeptBytes = std::size_t{16} << 20;
+
+    const Clip& clip_;
+    u32 index_ = 0;
+    Animator animator_;
+    StageRunner runner_;
+    const StageHooks* hooks_ = nullptr;
+    std::map<f32, std::shared_ptr<const Pose>> kept_;
+    std::size_t room_ = 0;
+};
+
+/// What a clip's bake keeps of its poses: the written nodes' transforms at
+/// each time.
+struct BakedSamples {
+    std::vector<f32> times;
+    std::vector<Transform> locals; ///< Per time, one for each written channel.
+};
+
+/// The times of @p clip the nodes on @p line are keyed at, and its two ends.
+std::vector<f32> KeyedTimes(const Model& model, const Clip& clip, const std::vector<u8>& line) {
+    std::set<f32> keyed{0.0f, clip.duration};
+    for (const SubTrackContainer& container : clip.containers) {
+        for (const SubTrack& track : container.subTracks) {
+            const AnimChannel* channel = model.animChannels.find(track.channel);
+            if (channel == nullptr || channel->target.kind != TrackTarget::Kind::Node ||
+                channel->target.node >= line.size() || !line[channel->target.node]) {
+                continue;
+            }
+            for (const f32 t : track.times) {
+                if (t > 0.0f && t < clip.duration) {
+                    keyed.insert(t);
+                }
+            }
+        }
+    }
+    return {keyed.begin(), keyed.end()};
+}
+
+/// A limb's bake at the times its line is keyed, and between them.
+///
+/// A limb stage is a turn, not a line: where the key times leave a span the
+/// keys would play otherwise than the stage does, its middle is kept, and each
+/// half looked at again, down to the millisecond the game reads: a leg that
+/// comes straight and bends again does both inside a frame. Limb stages hold no
+/// state, so a sample taken late reads as one taken in order.
+class LimbSamples {
+public:
+    LimbSamples(const Model& model, const BakeGroup& group, StagedPoses& poses)
+        : group_(group), poses_(poses), reach_(kSplitShare * ModelHeight(model)), probe_(0.1f * ModelHeight(model)) {}
+
+    BakedSamples take(const std::vector<f32>& grid, const std::function<bool()>& stopped) {
+        std::shared_ptr<const Pose> from = poses_.at(grid.front());
+        add(grid.front(), *from);
+        for (std::size_t k = 1; k < grid.size() && !stopped(); ++k) {
+            const std::shared_ptr<const Pose> to = poses_.at(grid[k]);
+            refine(grid[k - 1], *from, grid[k], *to);
+            add(grid[k], *to);
+            from = to;
+        }
+        return std::move(out_);
+    }
+
+private:
+    void add(f32 seconds, const Pose& pose) {
+        out_.times.push_back(seconds);
+        for (const auto& [node, channel] : group_.written) {
+            out_.locals.push_back(node < pose.local.size() ? pose.local[node] : Transform{});
+        }
+    }
+
+    f32 apart(const Matrix44f& x, const Matrix44f& y) const {
+        f32 worst = (Origin(x) - Origin(y)).length();
+        for (int row = 0; row < 3; ++row) {
+            const Vector3f ax{x.data[row][0], x.data[row][1], x.data[row][2]};
+            const Vector3f ay{y.data[row][0], y.data[row][1], y.data[row][2]};
+            worst = std::max(worst, (Origin(x) + Normalized(ax) * probe_ - Origin(y) - Normalized(ay) * probe_).length());
+        }
+        return worst;
+    }
+
+    /// Whether what the written tracks play @p at of the way from @p from to
+    /// @p to, everything else as @p mid has it, parts from @p mid.
+    bool parts(const Pose& from, const Pose& to, const Pose& mid, f32 at) const {
+        Pose played = mid;
+        for (const auto& [node, channel] : group_.written) {
+            if (node >= played.local.size()) {
+                continue;
+            }
+            const Transform between = Blend(from.local[node], to.local[node], at);
+            if (channel == Channel::Rotation) {
+                played.local[node].rotation = between.rotation;
+            } else if (channel == Channel::Translation) {
+                played.local[node].translation = between.translation;
+            } else if (channel == Channel::Scale) {
+                played.local[node].scale = between.scale;
+            }
+        }
+        poses_.animator().compose(played);
+        for (const auto& [node, channel] : group_.written) {
+            if (node < played.frame.size() && apart(played.frame[node], mid.frame[node]) > reach_) {
+                return true;
+            }
+        }
+        // And everything they carry: a toe at the end of a foot moves further
+        // than the foot's own frame shows.
+        for (std::size_t n = 0; n < played.frame.size() && n < mid.frame.size(); ++n) {
+            if ((Origin(played.frame[n]) - Origin(mid.frame[n])).length() > reach_) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    void refine(f32 t0, const Pose& p0, f32 t1, const Pose& p1) {
+        // On a whole millisecond, the clock a pose is read by.
+        const f32 half = std::round(500.0f * (t0 + t1)) * 1e-3f;
+        if (half - t0 < kFinestSplit || t1 - half < kFinestSplit) {
+            return;
+        }
+        const std::shared_ptr<const Pose> mid = poses_.at(half);
+        if (!parts(p0, p1, *mid, (half - t0) / (t1 - t0))) {
+            return;
+        }
+        refine(t0, p0, half, *mid);
+        add(half, *mid);
+        refine(half, *mid, t1, p1);
+    }
+
+    const BakeGroup& group_;
+    StagedPoses& poses_;
+    f32 reach_ = 0.0f;
+    f32 probe_ = 0.0f;
+    BakedSamples out_;
+};
+
+/// @p clip of @p source with @p model's stages run over it: the channels they
+/// write there, sampled. Reads @p source alone, so clips go side by side.
+/// Empty for a clip no stage plays in, and where @p stopped says to stop.
+std::vector<BakedTrack> BakeClipStages(const Document& source, u32 m, u32 c, const std::vector<BakeGroup>& groups,
+                                       const Animator::Rests& rests, const StageHooks* hooks,
+                                       const std::function<bool()>& stopped) {
+    const Model& model = source.models[m];
+    const Clip& clip = source.clips[c];
+    std::vector<BakedTrack> out;
+    // What a stage on somewhere in this clip writes. A stage whose weight is 0
+    // from end to end plays nothing here, and the clip's own keys stand.
+    std::set<std::pair<u32, Channel>> live;
+    bool physical = false;
+    for (const PoseStage& stage : model.poseStages) {
+        physical = physical || (stage.enabled && IsSteppedStage(stage));
+        if (stage.enabled && !IsGameStage(stage.kind) && !OffThroughout(model, stage, clip)) {
+            for (const auto& entry : WritesOf(model.nodes, stage)) {
+                live.insert(entry);
+            }
+        }
+    }
+    if (live.empty()) {
+        return out;
+    }
+    StagedPoses poses(source, m, c, rests, hooks);
+    for (const BakeGroup& group : groups) {
+        if (std::none_of(group.written.begin(), group.written.end(),
+                         [&](const auto& entry) { return live.contains(entry); })) {
+            continue;
+        }
+        BakedSamples samples;
+        const std::size_t width = group.written.size();
+        if (!group.line.empty()) {
+            samples = LimbSamples(model, group, poses).take(KeyedTimes(model, clip, group.line), stopped);
+        } else {
+            const u32 count = std::max<u32>(1, static_cast<u32>(std::ceil(clip.duration * kBakeRate)));
+            for (u32 k = 0; k <= count && !stopped(); ++k) {
+                const f32 at = std::min(static_cast<f32>(k) / kBakeRate, clip.duration);
+                const std::shared_ptr<const Pose> pose = poses.at(at);
+                samples.times.push_back(at);
+                for (const auto& [node, channel] : group.written) {
+                    samples.locals.push_back(node < pose->local.size() ? pose->local[node] : Transform{});
+                }
+            }
+        }
+        // A physics loop's seam, blended over its last tenth of a second back
+        // into the first frame.
+        if (physical && clip.looping && clip.duration > 0.0f) {
+            for (std::size_t k = 0; k < samples.times.size(); ++k) {
+                const f32 into = samples.times[k] - (clip.duration - kSeamSeconds);
+                if (into <= 0.0f) {
+                    continue;
+                }
+                const f32 w = std::min(into / kSeamSeconds, 1.0f);
+                for (std::size_t n = 0; n < width; ++n) {
+                    Transform& local = samples.locals[k * width + n];
+                    local = Blend(local, samples.locals[n], w);
+                }
+            }
+        }
+        for (std::size_t n = 0; n < width; ++n) {
+            const auto& [node, channel] = group.written[n];
+            if (node >= model.nodes.size() || !live.contains({node, channel})) {
+                continue;
+            }
+            BakedTrack& baked = out.emplace_back();
+            baked.node = node;
+            baked.channel = channel;
+            SubTrack& track = baked.track;
+            track.interp = channel == Channel::Rotation ? Interpolation::Slerp : Interpolation::Linear;
+            // Every key in the hemisphere of the one before: a clip read by
+            // StarCraft II's rule lerps a rotation's components raw, and a sign
+            // the stage's solve flipped between two keys would turn the limb
+            // through nothing.
+            Quaternion last{0, 0, 0, 1};
+            for (std::size_t k = 0; k < samples.times.size(); ++k) {
+                track.times.push_back(samples.times[k]);
+                const Transform& local = samples.locals[k * width + n];
+                if (channel == Channel::Rotation) {
+                    Quaternion q = local.rotation;
+                    if (k > 0 && q.dot(last) < 0.0f) {
+                        q = Quaternion{-q.x, -q.y, -q.z, -q.w};
+                    }
+                    last = q;
+                    Append(track.values, q);
+                } else if (channel == Channel::Translation) {
+                    Append(track.values, local.translation);
+                } else {
+                    Append(track.values, local.scale);
+                }
+            }
+        }
+    }
+    return out;
+}
+
+/// @p baked onto @p clip of @p owner. The stage's output is what plays, over
+/// every layer: in the one StarCraft II's blend spends its weight on first, the
+/// highest priority, so no opaque layer under it plays the channel's rest
+/// instead. Anything else is one layer by now.
+void WriteBaked(Model& owner, Clip& clip, std::vector<BakedTrack> baked) {
+    for (BakedTrack& each : baked) {
+        const u32 id = NodeChannel(owner, each.node, each.channel);
+        each.track.channel = id;
+        std::size_t top = 0;
+        for (std::size_t l = 0; l < clip.containers.size(); ++l) {
+            std::erase_if(clip.containers[l].subTracks, [&](const SubTrack& t) { return t.channel == id; });
+            if (clip.containers[l].priority > clip.containers[top].priority) {
+                top = l;
+            }
+        }
+        clip.containers[top].subTracks.push_back(std::move(each.track));
+    }
+}
+
 } // namespace
 
-u32 BakeStageKeys(Document& document, ProfileId target, const StageHooks* hooks, Diagnostics& diagnostics) {
+u32 BakeStageKeys(Document& document, ProfileId target, const StageHooks* hooks, Diagnostics& diagnostics,
+                  const StageBakeWatch* watch) {
     u32 rewritten = 0;
     // StarCraft II plays every layer itself (§4): its clips go out as
     // authored. Anything else has one layer, flattened first so the stages
@@ -2423,16 +2738,7 @@ u32 BakeStageKeys(Document& document, ProfileId target, const StageHooks* hooks,
                 written.insert(entry);
             }
         }
-        // What is written at one set of times. Under StarCraft II, where every
-        // stage to bake is IK, each chain is, at the times its joints, their
-        // lines and its goal are keyed rather than at `kBakeRate`: a limb
-        // rebuilt from a 3ds Max export goes out about as densely as it moves
-        // (EDIT_MODE_SC2_RIG_REBUILD_PLAN.md Q9).
-        struct Group {
-            std::vector<std::pair<u32, Channel>> written;
-            std::vector<u8> line; ///< The nodes whose keys give the times; empty: `kBakeRate`.
-        };
-        std::vector<Group> groups;
+        std::vector<BakeGroup> groups;
         if (GameOf(target) == Game::StarCraft &&
             std::all_of(model.poseStages.begin(), model.poseStages.end(), [](const PoseStage& s) {
                 return !s.enabled || IsGameStage(s.kind) || IsIkStage(s.kind);
@@ -2442,7 +2748,7 @@ u32 BakeStageKeys(Document& document, ProfileId target, const StageHooks* hooks,
                 if (!stage.enabled || !IsIkStage(stage.kind)) {
                     continue;
                 }
-                Group group;
+                BakeGroup group;
                 group.line.assign(model.nodes.size(), 0);
                 std::vector<u32> from = stage.driven;
                 from.insert(from.end(), stage.targets.begin(), stage.targets.end());
@@ -2470,236 +2776,46 @@ u32 BakeStageKeys(Document& document, ProfileId target, const StageHooks* hooks,
                 }
             }
         } else if (!written.empty()) {
-            groups.push_back(Group{std::vector<std::pair<u32, Channel>>(written.begin(), written.end()), {}});
+            groups.push_back(BakeGroup{std::vector<std::pair<u32, Channel>>(written.begin(), written.end()), {}});
         }
         if (!groups.empty()) {
             // Sampled on the document as it stands, then written.
             const Document source = document;
-            const Animator animator(source, m);
+            std::vector<u32> clips;
             for (u32 c = 0; c < source.clips.size(); ++c) {
                 const Clip& clip = source.clips[c];
-                if (clip.model != m || IsGlobalLoop(clip) || clip.containers.empty()) {
-                    continue;
+                if (clip.model == m && !IsGlobalLoop(clip) && !clip.containers.empty()) {
+                    clips.push_back(c);
                 }
-                // What a stage on somewhere in this clip writes. A stage whose
-                // weight is 0 from end to end plays nothing here, and the
-                // clip's own keys stand.
-                std::set<std::pair<u32, Channel>> live;
-                for (const PoseStage& stage : model.poseStages) {
-                    if (stage.enabled && !IsGameStage(stage.kind) && !OffThroughout(model, stage, clip)) {
-                        for (const auto& entry : WritesOf(model.nodes, stage)) {
-                            live.insert(entry);
-                        }
-                    }
+            }
+            // The host steps one clip's bodies at a time; without them the
+            // clips go side by side, and the hooks have nothing to do.
+            const bool host = std::any_of(model.poseStages.begin(), model.poseStages.end(), [](const PoseStage& s) {
+                return s.enabled && (s.kind == StageKind::Ragdoll || s.kind == StageKind::Cloth);
+            });
+            const Animator::Rests rests = Animator(source, m).resolveRests();
+            const std::function<bool()> stopped = [&] {
+                return watch != nullptr && watch->cancelled && watch->cancelled();
+            };
+            std::vector<std::vector<BakedTrack>> baked(clips.size());
+            std::mutex telling;
+            u32 done = 0;
+            keys::Parallel(clips.size(), host ? 1 : 0, [&](std::size_t i) {
+                if (stopped()) {
+                    return;
                 }
-                if (live.empty()) {
-                    continue;
+                baked[i] = BakeClipStages(source, m, clips[i], groups, rests, host ? hooks : nullptr, stopped);
+                if (watch != nullptr && watch->progress) {
+                    const std::lock_guard<std::mutex> lock(telling);
+                    watch->progress(++done, static_cast<u32>(clips.size()));
                 }
-                // Each clip starts from rest, whatever the host kept from the last.
-                StageRunner runner(source, m);
-                runner.reset(hooks);
-                const f32 loop = clip.looping ? clip.duration : 0.0f;
-                const u32 count = std::max<u32>(1, static_cast<u32>(std::ceil(clip.duration * kBakeRate)));
-                const auto sample = [&](f32 at) {
-                    Mix mix;
-                    // The last key is the clip's end: a loop read by StarCraft II's
-                    // rule wraps its duration to 0, and the span before it would
-                    // slide to the first pose.
-                    mix.plays.push_back(Play{c, at, 1.0f, clip.looping && at < clip.duration});
-                    mix.worldSeconds = at;
-                    Pose pose;
-                    animator.evaluate(mix, pose);
-                    runner.run(animator, mix, pose, at, loop, hooks);
-                    return pose;
-                };
-                for (const Group& group : groups) {
-                    if (std::none_of(group.written.begin(), group.written.end(),
-                                     [&](const auto& entry) { return live.contains(entry); })) {
-                        continue;
-                    }
-                    std::vector<f32> grid;
-                    if (!group.line.empty()) {
-                        std::set<f32> keyed{0.0f, clip.duration};
-                        for (const SubTrackContainer& container : clip.containers) {
-                            for (const SubTrack& track : container.subTracks) {
-                                const AnimChannel* channel = model.animChannels.find(track.channel);
-                                if (channel == nullptr || channel->target.kind != TrackTarget::Kind::Node ||
-                                    channel->target.node >= group.line.size() || !group.line[channel->target.node]) {
-                                    continue;
-                                }
-                                for (const f32 t : track.times) {
-                                    if (t > 0.0f && t < clip.duration) {
-                                        keyed.insert(t);
-                                    }
-                                }
-                            }
-                        }
-                        grid.assign(keyed.begin(), keyed.end());
-                    } else {
-                        for (u32 k = 0; k <= count; ++k) {
-                            grid.push_back(std::min(static_cast<f32>(k) / kBakeRate, clip.duration));
-                        }
-                    }
-                    std::vector<f32> times;
-                    std::vector<Pose> poses;
-                    for (const f32 at : grid) {
-                        times.push_back(at);
-                        poses.push_back(sample(at));
-                    }
-                    // A limb stage is a turn, not a line: where the key times
-                    // leave a span the keys would play otherwise than the stage
-                    // does, its middle is kept, and each half looked at again,
-                    // down to the millisecond the game reads: a leg that comes
-                    // straight and bends again does both inside a frame. Limb
-                    // stages hold no state, so a sample taken late, or again for
-                    // the next limb, reads as one taken in order.
-                    if (!group.line.empty()) {
-                        const f32 height = ModelHeight(model);
-                        const f32 reach = kSplitShare * height;
-                        const f32 probe = 0.1f * height;
-                        const auto stands = [&](const Matrix44f& x, const Matrix44f& y) {
-                            f32 worst = (Origin(x) - Origin(y)).length();
-                            for (int row = 0; row < 3; ++row) {
-                                const Vector3f ax{x.data[row][0], x.data[row][1], x.data[row][2]};
-                                const Vector3f ay{y.data[row][0], y.data[row][1], y.data[row][2]};
-                                worst = std::max(worst, (Origin(x) + Normalized(ax) * probe - Origin(y) -
-                                                         Normalized(ay) * probe)
-                                                            .length());
-                            }
-                            return worst;
-                        };
-                        // What the written tracks play @p at of the way from @p from
-                        // to @p to, everything else as @p mid has it.
-                        const auto parts = [&](const Pose& from, const Pose& to, const Pose& mid, f32 at) {
-                            Pose played = mid;
-                            for (const auto& [node, channel] : group.written) {
-                                if (node >= played.local.size()) {
-                                    continue;
-                                }
-                                const Transform between = Blend(from.local[node], to.local[node], at);
-                                if (channel == Channel::Rotation) {
-                                    played.local[node].rotation = between.rotation;
-                                } else if (channel == Channel::Translation) {
-                                    played.local[node].translation = between.translation;
-                                } else if (channel == Channel::Scale) {
-                                    played.local[node].scale = between.scale;
-                                }
-                            }
-                            animator.compose(played);
-                            for (const auto& [node, channel] : group.written) {
-                                if (node < played.frame.size() && stands(played.frame[node], mid.frame[node]) > reach) {
-                                    return true;
-                                }
-                            }
-                            // And everything they carry: a toe at the end of a foot
-                            // moves further than the foot's own frame shows.
-                            for (std::size_t n = 0; n < played.frame.size() && n < mid.frame.size(); ++n) {
-                                if ((Origin(played.frame[n]) - Origin(mid.frame[n])).length() > reach) {
-                                    return true;
-                                }
-                            }
-                            return false;
-                        };
-                        std::vector<std::pair<f32, Pose>> kept;
-                        const std::function<void(f32, const Pose&, f32, const Pose&)> refine =
-                            [&](f32 t0, const Pose& p0, f32 t1, const Pose& p1) {
-                                // On a whole millisecond, the clock a pose is read by.
-                                const f32 half = std::round(500.0f * (t0 + t1)) * 1e-3f;
-                                if (half - t0 < kFinestSplit || t1 - half < kFinestSplit) {
-                                    return;
-                                }
-                                Pose mid = sample(half);
-                                if (!parts(p0, p1, mid, (half - t0) / (t1 - t0))) {
-                                    return;
-                                }
-                                // `mid` stays here while both halves read it: `kept`
-                                // grows under them.
-                                refine(t0, p0, half, mid);
-                                refine(half, mid, t1, p1);
-                                kept.emplace_back(half, std::move(mid));
-                            };
-                        std::vector<f32> nextTimes;
-                        std::vector<Pose> nextPoses;
-                        for (std::size_t k = 0; k < times.size(); ++k) {
-                            nextTimes.push_back(times[k]);
-                            nextPoses.push_back(poses[k]);
-                            if (k + 1 == times.size()) {
-                                break;
-                            }
-                            kept.clear();
-                            refine(times[k], poses[k], times[k + 1], poses[k + 1]);
-                            std::sort(kept.begin(), kept.end(),
-                                      [](const auto& x, const auto& y) { return x.first < y.first; });
-                            for (auto& [t, pose] : kept) {
-                                nextTimes.push_back(t);
-                                nextPoses.push_back(std::move(pose));
-                            }
-                        }
-                        times = std::move(nextTimes);
-                        poses = std::move(nextPoses);
-                    }
-                    // A physics loop's seam, blended over its last tenth of a
-                    // second back into the first frame.
-                    const bool physical = std::any_of(model.poseStages.begin(), model.poseStages.end(),
-                                                      [](const PoseStage& s) { return s.enabled && IsSteppedStage(s); });
-                    if (physical && loop > 0.0f) {
-                        for (std::size_t k = 0; k < times.size(); ++k) {
-                            const f32 into = times[k] - (clip.duration - kSeamSeconds);
-                            if (into <= 0.0f) {
-                                continue;
-                            }
-                            const f32 w = std::min(into / kSeamSeconds, 1.0f);
-                            for (u32 n = 0; n < poses[k].local.size(); ++n) {
-                                poses[k].local[n] = Blend(poses[k].local[n], poses.front().local[n], w);
-                            }
-                        }
-                    }
-                    Model& owner = document.models[m];
-                    Clip& out = document.clips[c];
-                    for (const auto& [node, channel] : group.written) {
-                        if (node >= owner.nodes.size() || !live.contains({node, channel})) {
-                            continue;
-                        }
-                        const u32 id = NodeChannel(owner, node, channel);
-                        SubTrack track;
-                        track.channel = id;
-                        track.interp = channel == Channel::Rotation ? Interpolation::Slerp : Interpolation::Linear;
-                        // Every key in the hemisphere of the one before: a clip read
-                        // by StarCraft II's rule lerps a rotation's components raw,
-                        // and a sign the stage's solve flipped between two keys
-                        // would turn the limb through nothing.
-                        Quaternion last{0, 0, 0, 1};
-                        for (std::size_t k = 0; k < times.size(); ++k) {
-                            track.times.push_back(times[k]);
-                            const Transform& local = poses[k].local[node];
-                            if (channel == Channel::Rotation) {
-                                Quaternion q = local.rotation;
-                                if (k > 0 && q.dot(last) < 0.0f) {
-                                    q = Quaternion{-q.x, -q.y, -q.z, -q.w};
-                                }
-                                last = q;
-                                Append(track.values, q);
-                            } else if (channel == Channel::Translation) {
-                                Append(track.values, local.translation);
-                            } else {
-                                Append(track.values, local.scale);
-                            }
-                        }
-                        // The stage's output is what plays, over every layer: in the
-                        // one StarCraft II's blend spends its weight on first, the
-                        // highest priority, so no opaque layer under it plays the
-                        // channel's rest instead. Anything else is one layer by now.
-                        std::size_t top = 0;
-                        for (std::size_t l = 0; l < out.containers.size(); ++l) {
-                            std::erase_if(out.containers[l].subTracks, [&](const SubTrack& t) { return t.channel == id; });
-                            if (out.containers[l].priority > out.containers[top].priority) {
-                                top = l;
-                            }
-                        }
-                        out.containers[top].subTracks.push_back(std::move(track));
-                    }
+            });
+            // In the clips' order: the channels are declared as they come.
+            for (std::size_t i = 0; i < clips.size(); ++i) {
+                if (!baked[i].empty()) {
+                    WriteBaked(document.models[m], document.clips[clips[i]], std::move(baked[i]));
+                    ++rewritten;
                 }
-                ++rewritten;
             }
         }
         for (const PoseStage& stage : document.models[m].poseStages) {
