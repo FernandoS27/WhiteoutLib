@@ -12,6 +12,7 @@
 #include <whiteout/sno/d4/physics.h>
 #include <whiteout/sno/d4/player.h>
 #include <whiteout/sno/d4/shader.h>
+#include <whiteout/sno/d4/weather.h>
 
 #include <cctype>
 #include <mutex>
@@ -209,6 +210,7 @@ WHITEOUT_D4_VIEW(MarkingShape, markingShape, readMarkingShape)
 WHITEOUT_D4_VIEW(Makeup, makeup, readMakeup)
 WHITEOUT_D4_VIEW(NpcComponentSet, npcComponentSet, readNpcComponentSet)
 WHITEOUT_D4_VIEW(VectorField, vectorField, readVectorField)
+WHITEOUT_D4_VIEW(Weather, weather, readWeather)
 
 #undef WHITEOUT_D4_VIEW
 

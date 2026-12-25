@@ -228,6 +228,8 @@ void BinaryParseVisitor::visit(const layout::Surface& src, Surface& dst) {
 void BinaryParseVisitor::visit(const layout::WeatherStateParams& src, WeatherStateParams& dst) {
     dst.snoSunLightScene = AssetRef{src.snoSunLightScene, Group::Light};
     dst.snoSunLightActor = AssetRef{src.snoSunLightActor, Group::Light};
+    dst.flSunZenith = src.flSunZenith;
+    dst.flSunAzimuth = src.flSunAzimuth;
     dst.snoPlayerLightScene = AssetRef{src.snoPlayerLightScene, Group::Light};
     dst.snoPlayerLightActor = AssetRef{src.snoPlayerLightActor, Group::Light};
     dst.snoHeadLight = AssetRef{src.snoHeadLight, Group::Light};

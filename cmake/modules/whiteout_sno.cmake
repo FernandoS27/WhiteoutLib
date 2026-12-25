@@ -33,6 +33,7 @@ set(_whiteout_sno_sources
     src/whiteout/sno/d4/views/trigger.cpp
     src/whiteout/sno/d4/views/vertex_decode.cpp
     src/whiteout/sno/d4/views/view_util.cpp
+    src/whiteout/sno/d4/views/weather.cpp
 
     src/whiteout/sno/sno_reader.cpp
     src/whiteout/sno/sno_types.cpp

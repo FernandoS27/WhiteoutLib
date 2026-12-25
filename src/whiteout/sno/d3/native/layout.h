@@ -2409,13 +2409,16 @@ struct WeatherStateParams {
     u8 _pad0[40];
     i32 snoSunLightScene;
     i32 snoSunLightActor;
-    u8 _pad1[8];
+    f32 flSunZenith;
+    f32 flSunAzimuth;
     i32 snoPlayerLightScene;
     i32 snoPlayerLightActor;
     i32 snoHeadLight;
 };
 static_assert(offsetof(WeatherStateParams, snoSunLightScene) == 40, "WeatherStateParams.snoSunLightScene moved");
 static_assert(offsetof(WeatherStateParams, snoSunLightActor) == 44, "WeatherStateParams.snoSunLightActor moved");
+static_assert(offsetof(WeatherStateParams, flSunZenith) == 48, "WeatherStateParams.flSunZenith moved");
+static_assert(offsetof(WeatherStateParams, flSunAzimuth) == 52, "WeatherStateParams.flSunAzimuth moved");
 static_assert(offsetof(WeatherStateParams, snoPlayerLightScene) == 56, "WeatherStateParams.snoPlayerLightScene moved");
 static_assert(offsetof(WeatherStateParams, snoPlayerLightActor) == 60, "WeatherStateParams.snoPlayerLightActor moved");
 static_assert(offsetof(WeatherStateParams, snoHeadLight) == 64, "WeatherStateParams.snoHeadLight moved");

@@ -51,6 +51,7 @@ struct Makeup;
 struct StoreProduct;
 struct NpcComponentSet;
 struct VectorField;
+struct Weather;
 
 /// Reads a file by its CASC path; nullopt when the storage has no such file.
 /// Called from several threads at once when adapters share one Game.
@@ -133,6 +134,8 @@ public:
     std::optional<Makeup> makeup(i32 snoId, std::vector<std::string>* issues = nullptr) const;
     std::optional<NpcComponentSet> npcComponentSet(i32 snoId, std::vector<std::string>* issues = nullptr) const;
     std::optional<VectorField> vectorField(i32 snoId, std::vector<std::string>* issues = nullptr) const;
+    /// As stored: `resolveWeather` puts its parents' fields under it.
+    std::optional<Weather> weather(i32 snoId, std::vector<std::string>* issues = nullptr) const;
 
 private:
     struct Impl;
