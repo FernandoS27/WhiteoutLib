@@ -1689,6 +1689,15 @@ private:
         return kInvalidIndex;
     }
 
+    /// The bone that moves @p node: its own, else its nearest ancestor's, for
+    /// what rides a hardpoint.
+    u32 boneMoving(u32 node) const {
+        if (node >= boneOf_.size()) {
+            return kInvalidIndex;
+        }
+        return boneOf_[node] != kInvalidIndex ? boneOf_[node] : nearestBone(node);
+    }
+
     static bool Uniform(const Vector3f& scale) {
         const f32 tolerance = 1e-5f;
         return std::fabs(scale.x - scale.y) <= tolerance &&
@@ -1814,12 +1823,14 @@ private:
                 }
 
                 d3n::SubObject sub;
-                sub.szName = section != nullptr ? section->name : std::string();
-                // The join key is `szName` and the descriptor is
-                // `szMaterialName`, and the two are different strings — see the
-                // import. A section that lost the second gets one built from the
+                // The join key is `szName`, so it is the slot's name whatever the
+                // section has come to be called, and the descriptor is
+                // `szMaterialName`: two different strings, see the import. A section that lost the second gets one built from the
                 // first, which parses to "no slot" and therefore always draws.
                 if (section != nullptr) {
+                    sub.szName = section->materialSlot < model_.materialSlots.size()
+                                     ? model_.materialSlots[section->materialSlot]
+                                     : section->name;
                     sub.szMaterialName = section->native.text("materialName");
                     if (sub.szMaterialName.empty()) {
                         sub.szMaterialName = sub.szName + "Shape_" + sub.szName + "_001";
@@ -1945,9 +1956,8 @@ private:
             rigid ? *section->rigidNode
                   : (section != nullptr ? static_cast<u32>(section->native.value("boneNode", -1))
                                         : kInvalidIndex);
-        sub.nBoneIndex = node < boneOf_.size() && boneOf_[node] != kInvalidIndex
-                             ? static_cast<i32>(boneOf_[node])
-                             : -1;
+        // kInvalidIndex is the client's own -1.
+        sub.nBoneIndex = static_cast<i32>(boneMoving(node));
 
         // `UInt8` is an integer encoding, so a colour comes back 0..255 and the
         // components already are the bytes the blob wants. A mesh with no colour
@@ -1998,9 +2008,7 @@ private:
                         boneWeights[source][k] <= 0.0f) {
                         continue;
                     }
-                    const u32 influenceNode = boneIndices[source][k];
-                    const u32 bone =
-                        influenceNode < boneOf_.size() ? boneOf_[influenceNode] : kInvalidIndex;
+                    const u32 bone = boneMoving(boneIndices[source][k]);
                     if (bone == kInvalidIndex) {
                         continue;
                     }

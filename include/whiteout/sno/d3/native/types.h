@@ -1240,6 +1240,12 @@ struct Item {
     /// carries hash("Dagger"). 131 distinct values across the shipped
     /// tables; the ItemType records themselves are server-side in 2.8.
     u32 gbidItemType{};
+    /// Bit 0: legendary. 0x2000: one the client lists nowhere (sub_B73080 puts
+    /// it after any other of its look). Bit 31: a season's reward.
+    u32 dwFlags{};
+    i32 nLevel{};
+    /// Which of the items of one look, and one level, names it: the lowest.
+    i32 nLookOrder{};
     /// The item's set, as gbidHash of the ItemSets.stl KEY it belongs to
     /// (Corpus/D3/StringList); 0xFFFFFFFF = not part of a set. Measured over
     /// the snapshot: 127 distinct non-sentinel values, every one cracking

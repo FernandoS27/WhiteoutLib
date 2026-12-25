@@ -682,6 +682,8 @@ TEST_CASE("an attached model goes into the model where it stands, keyed on a glo
     CHECK(loop.model == 0);
     CHECK(IsGlobalLoop(loop));
     CHECK(loop.duration == 2.0f);
+    // It plays over whatever clip does, and leaves what it does not key alone.
+    CHECK(loop.containers[0].concurrent);
     Quaternion turned{0.0f, 0.0f, 0.0f, 1.0f};
     Vector3f moved{0.0f, 0.0f, 0.0f};
     std::optional<Quaternion> frameKey;

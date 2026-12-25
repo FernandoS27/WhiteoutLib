@@ -1330,6 +1330,7 @@ MergeResult MergeModel(Document& into, u32 model, Document donor, u32 from, cons
     // 5. In as a model of its own, every texture index rebased.
     const u32 clipBase = static_cast<u32>(into.clips.size());
     const u32 textureBase = static_cast<u32>(into.textures.size());
+    RenumberM2Tracks(donor, into);
     const u32 appended = AppendDocument(into, std::move(donor), result.diagnostics);
     if (appended == kInvalidIndex) {
         result.diagnostics.error(DiagCode::OperationUnsupported, "the model's materials cannot be merged");

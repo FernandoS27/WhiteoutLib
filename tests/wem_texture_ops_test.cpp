@@ -271,14 +271,32 @@ TEST_CASE("wem remove texture: refused while used and unnamed, immediate when un
 TEST_CASE("wem remove texture: a native kind with no rows in the table is refused",
           "[wem][materials][textures]") {
     Document document = convert();
-    // An M2 block in a Warcraft III set is not a document anyone makes; it
-    // stands for any kind whose texture references were never audited.
-    document.models[0].profileSets[0].materials[0].SetNativeInSync(native::M2Material{});
+    // A Diablo III block in a Warcraft III set is not a document anyone makes;
+    // it stands for any kind whose texture references were never audited.
+    document.models[0].profileSets[0].materials[0].SetNativeInSync(native::D3Material{});
     const Document before = document;
     const RemovalResult result = RemoveTexture(document, 5);
     CHECK_FALSE(result.removed);
     CHECK(result.diagnostics.countOf(DiagCode::OperationUnsupported) == 1u);
     CHECK(SameReflected(document, before));
+}
+
+TEST_CASE("wem remove texture: a World of Warcraft material's units are renumbered",
+          "[wem][materials][textures]") {
+    Document document = convert();
+    native::M2Material block;
+    for (const u16 texture : {u16{1}, u16{5}, u16{0xFFFF}, u16{0}}) {
+        block.units.emplace_back().texture = texture;
+    }
+    document.models[0].profileSets[0].materials[0].SetNativeInSync(block);
+    CHECK(CountTextureReferencers(document, 5).materialLayers >= 1u);
+    REQUIRE(RemoveTexture(document, 1, 3).removed);
+    const auto& units =
+        std::get<native::M2Material>(document.models[0].profileSets[0].materials[0].Native()).units;
+    CHECK(units[0].texture == 2);
+    CHECK(units[1].texture == 4);
+    CHECK(units[2].texture == 0xFFFF);
+    CHECK(units[3].texture == 0);
 }
 
 TEST_CASE("wem check texture referencers names each row out of range",

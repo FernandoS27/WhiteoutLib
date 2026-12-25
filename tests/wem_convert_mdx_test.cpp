@@ -268,6 +268,34 @@ TEST_CASE("wem mdx writes no inheritance a node did not claim", "[wem][convert][
     CHECK(exported->bones[0].node.flags == mdx::Node::NodeFlag::CollisionShape);
 }
 
+TEST_CASE("wem mdx lights a chain's seed and not what multiplies it", "[wem][convert][mdx][materials]") {
+    Document document = makeSectionedDocument(1);
+    CombinersBody body;
+    for (const CombinerOp op : {CombinerOp::Opaque, CombinerOp::Mod2x, CombinerOp::Add}) {
+        CombinerStage stage;
+        stage.input.texture = 0;
+        stage.rgb = op;
+        body.stages.push_back(stage);
+    }
+    document.models[0].profileSets[0].materials[0].InitCommon().body = body;
+
+    const MdxConverter converter;
+    const Result<mdx::Model> exported = converter.toMdx(document, ProfileId::Wc3Classic, 800);
+    REQUIRE(exported.ok());
+    REQUIRE(exported->materials.size() >= 1);
+    const std::vector<mdx::Layer>& layers = exported->materials[0].layers;
+    REQUIRE(layers.size() == 3);
+    const auto unshaded = [&](std::size_t i) {
+        return (static_cast<u32>(layers[i].shadingFlags) &
+                static_cast<u32>(mdx::Layer::ShadingFlag::Unshaded)) != 0;
+    };
+    // The light is in the seed's pass; multiplied in again, a blade goes dark.
+    CHECK_FALSE(unshaded(0));
+    CHECK(layers[1].filterMode == mdx::Layer::FilterMode::Modulate2x);
+    CHECK(unshaded(1));
+    CHECK_FALSE(unshaded(2));
+}
+
 TEST_CASE("wem mdx keeps only a replaceable id MDX numbers", "[wem][convert][mdx][textures]") {
     Document document = makeSectionedDocument(1);
     document.textures.clear();

@@ -104,7 +104,9 @@ void PlaceValues(Channel channel, geom::AttrType type, bool frame, const Placeme
 bool Spreads(NodeKind kind, const char* field) {
     const std::string_view name = field;
     return (kind == NodeKind::Wc3ParticleEmitter2 && (name == "speed" || name == "width" || name == "length")) ||
-           (kind == NodeKind::Wc3ParticleEmitter1 && name == "speed");
+           (kind == NodeKind::Wc3ParticleEmitter1 && name == "speed") ||
+           (kind == NodeKind::M2ParticleEmitter &&
+            (name == "speed" || name == "width" || name == "length" || name == "zSource"));
 }
 
 void ScaleFloats(std::vector<u8>& bytes, f32 factor) {
@@ -283,6 +285,19 @@ void CopyTracks(Document& document, const Adopted& adopted, Rename rename, Touch
     }
 }
 
+/// What no node moves would stay behind when its attachment goes: a mesh
+/// without a skin rides @p node whole.
+void RideWhereUnskinned(Mesh& mesh, u32 node) {
+    if (!mesh.skin.empty()) {
+        return;
+    }
+    for (MeshSection& section : mesh.sections) {
+        if (!section.rigidNode.has_value()) {
+            section.rigidNode = node;
+        }
+    }
+}
+
 Adopted Adopt(Document& document, u32 into, u32 from, u32& nextChannel, InlineReport& report,
               const std::vector<ShownSpan>* spans) {
     Model& host = document.models[into];
@@ -351,6 +366,9 @@ Adopted Adopt(Document& document, u32 into, u32 from, u32& nextChannel, InlineRe
         loop.physics.reset();
         for (SubTrackContainer& container : loop.containers) {
             container.subTracks.clear();
+            // It plays over the host's clips, which key none of its channels:
+            // opaque, it would lose them to a clip that rests what it leaves out.
+            container.concurrent = true;
         }
         adopted.routes.push_back(Route{c, static_cast<u32>(document.clips.size()), false, ShownSpan{}});
         if (c == played || adopted.frameLoop == kInvalidIndex) {
@@ -460,6 +478,14 @@ void Place(Document& document, u32 into, u32 attachment, u32 from, Adopted& adop
             pe2->length *= placement.scale;
         } else if (auto* pe1 = std::get_if<Wc3ParticleEmitter1Payload>(&node.payload)) {
             pe1->speed *= placement.scale;
+        } else if (auto* m2 = std::get_if<M2ParticleEmitterPayload>(&node.payload)) {
+            m2->speed *= placement.scale;
+            m2->width *= placement.scale;
+            m2->length *= placement.scale;
+            m2->zSource *= placement.scale;
+            for (Vector3f& point : m2->splinePoints) {
+                point = point * placement.scale;
+            }
         }
         host.nodes.add(std::move(node));
     }
@@ -490,6 +516,7 @@ void Place(Document& document, u32 into, u32 attachment, u32 from, Adopted& adop
                 section.native.set(kSectionVisibilityNode, static_cast<i64>(gate));
             }
         }
+        RideWhereUnskinned(mesh, hang);
         mesh.recomputeBounds();
         host.meshes.push_back(std::move(mesh));
     }
@@ -708,6 +735,7 @@ void PlaceExplicit(Document& document, u32 into, u32 attachment, u32 from, Adopt
                 section.native.set(kSectionVisibilityNode, static_cast<i64>(gate));
             }
         }
+        RideWhereUnskinned(mesh, hang);
         mesh.recomputeBounds();
         host.meshes.push_back(std::move(mesh));
     }

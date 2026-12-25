@@ -239,6 +239,12 @@ std::vector<TextureUser> FindTextureUsers(const Document& document, u32 texture)
  */
 u32 AppendDocument(Document& into, Document&& from, Diagnostics& out);
 
+/// Moves the track numbers of @p donor's `.m2` blocks (texture weights, texture
+/// transforms, colours) past @p host's. A block names its tracks by the arrays
+/// of the file it came from, so two files' materials in one model need it, or
+/// `toM2` writes one's fade over the other's.
+void RenumberM2Tracks(Document& donor, const Document& host);
+
 } // namespace wem
 } // namespace models
 } // namespace whiteout

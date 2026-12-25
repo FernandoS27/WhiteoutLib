@@ -552,6 +552,42 @@ TEST_CASE("an explicit bind states the pivot rig's bind as T(-pivot)") {
     }
 }
 
+TEST_CASE("a bone rests where a global loop holds it still") {
+    Document document = MakePivotRig();
+    CHECK(RestStillLoops(document) == 0);
+    CHECK(document.models[0].nodes.rig == RigConvention::PivotRelative);
+
+    Clip loop;
+    loop.name = "globalLoop_0";
+    loop.model = 0;
+    loop.duration = 1.0f;
+    loop.flags = ClipFlags::AutoPlay | ClipFlags::WorldClocked;
+    loop.containers.emplace_back();
+    Model& model = document.models[0];
+    const u32 held = DeclareChannel(model, 2, Channel::Rotation, geom::AttrType::Quat);
+    const u32 size = DeclareChannel(model, 2, Channel::Scale, geom::AttrType::F32x3);
+    const u32 turning = DeclareChannel(model, 3, Channel::Rotation, geom::AttrType::Quat);
+    // The same turn twice, the second time by its negative.
+    AddTrack(loop.containers[0], held, {0.0f, 1.0f}, {0, 0, 0.6f, 0.8f, 0, 0, -0.6f, -0.8f});
+    AddTrack(loop.containers[0], size, {0.0f, 1.0f}, {0.9f, 0.9f, 0.9f, 0.9f, 0.9f, 0.9f});
+    AddTrack(loop.containers[0], turning, {0.0f, 1.0f}, {0, 0, 0, 1, 0, 0, 0.6f, 0.8f});
+    document.clips.push_back(std::move(loop));
+    const Vector3f pivot = model.nodes.nodes[2].pivot;
+
+    CHECK(RestStillLoops(document) == 1);
+    const NodeTree& tree = document.models[0].nodes;
+    REQUIRE(tree.rig == RigConvention::ExplicitBind);
+    CHECK(tree.nodes[2].local.rotation.z == Catch::Approx(0.6f));
+    CHECK(tree.nodes[2].local.rotation.w == Catch::Approx(0.8f));
+    CHECK(tree.nodes[2].local.scale.x == Catch::Approx(0.9f));
+    CHECK(tree.nodes[3].local.rotation.z == Catch::Approx(0.0f).margin(1e-6f));
+    // It stands where it stood, and its bind is still the pivot's.
+    const Vector3f stands = tree.worldBind(2).translation;
+    CHECK(Distance(stands, pivot) < 1e-4f);
+    CHECK(tree.inverseBindMatrix(2).data[3][0] == Catch::Approx(-pivot.x).margin(1e-4f));
+    CHECK(tree.inverseBindMatrix(2).data[0][0] == Catch::Approx(1.0f).margin(1e-6f));
+}
+
 TEST_CASE("skeleton retarget round trips through both conventions") {
     const Document before = MakePivotRig();
     Document round = before;

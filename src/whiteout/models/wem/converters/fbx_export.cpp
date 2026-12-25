@@ -436,11 +436,27 @@ private:
             }
         }
         const NodeTree& tree = model.nodes;
+        // What moves vertices is a joint whatever kind it is: a file's skin
+        // names joints alone.
+        std::vector<bool> skins(tree.size(), false);
+        const auto skinnedBy = [&](u32 node) {
+            if (node < skins.size()) {
+                skins[node] = true;
+            }
+        };
+        for (const Mesh& mesh : model.meshes) {
+            for (const geom::Influence& influence : mesh.skin.influences) {
+                skinnedBy(influence.bone);
+            }
+            for (const MeshSection& section : mesh.sections) {
+                skinnedBy(section.rigidNode.value_or(kInvalidNode));
+            }
+        }
         ids.nodes.resize(tree.size());
         for (u32 i = 0; i < tree.size(); ++i) {
             const wem::Node& node = tree.nodes[i];
             ids.nodes[i] = nextId();
-            const bool bone = node.kind == NodeKind::Bone;
+            const bool bone = node.kind == NodeKind::Bone || skins[i];
             Node& out = object("Model", ids.nodes[i], node.name.empty() ? "node" + std::to_string(i) : node.name,
                                "Model", bone ? "LimbNode" : "Null");
             Transform local = node.local;
@@ -453,7 +469,8 @@ private:
                 local = Compose(Inverse(tree.worldBind(node.parent)), tree.worldBind(i));
                 ++recomposed_;
             }
-            const char* kind = bone || node.kind == NodeKind::Helper ? nullptr : ToString(node.kind);
+            const char* kind =
+                node.kind == NodeKind::Bone || node.kind == NodeKind::Helper ? nullptr : ToString(node.kind);
             ids.rest.push_back(TrsOf(ToMatrix(local), basis_));
             writeModelBody(out, ids.rest.back(), false, kind);
             if (bone) {
@@ -688,6 +705,23 @@ private:
             if (polygonIndex.empty()) {
                 continue;
             }
+            // The vertices no written face has, a hidden section's, stay out:
+            // a reader would show them as loose points.
+            std::vector<i32> written; // per vertex, its place in the file; empty when all are there
+            if (skipped.any()) {
+                written.assign(positions.size(), -1);
+                for (const i32 corner : polygonIndex) {
+                    written[static_cast<std::size_t>(corner < 0 ? ~corner : corner)] = 0;
+                }
+                i32 next = 0;
+                for (i32& place : written) {
+                    place = place < 0 ? -1 : next++;
+                }
+                for (i32& corner : polygonIndex) {
+                    corner = corner < 0 ? ~written[static_cast<std::size_t>(~corner)]
+                                        : written[static_cast<std::size_t>(corner)];
+                }
+            }
             // Faces with no material get the default one, after the others.
             bool anyUnbound = false;
             for (i32& material : polygonMaterial) {
@@ -708,8 +742,11 @@ private:
             Node& g = object("Geometry", geometry, meshName, "Geometry", "Mesh");
             std::vector<f64> vertices;
             vertices.reserve(positions.size() * 3);
-            for (const Vector3f& p : positions) {
-                const Vector3f f = basis_.toFile(p);
+            for (std::size_t v = 0; v < positions.size(); ++v) {
+                if (!written.empty() && written[v] < 0) {
+                    continue;
+                }
+                const Vector3f f = basis_.toFile(positions[v]);
                 vertices.insert(vertices.end(), {f.x, f.y, f.z});
             }
             g.add("Vertices", {Property::Doubles(std::move(vertices))});
@@ -782,7 +819,7 @@ private:
             if (anyUnbound) {
                 connect(defaultMaterial(), meshModel);
             }
-            exportSkin(m, mesh, geometry, meshModel);
+            exportSkin(m, mesh, written, geometry, meshModel);
         }
     }
 
@@ -985,7 +1022,8 @@ private:
 
     // ---- skins -----------------------------------------------------------------------
 
-    void exportSkin(u32 m, const Mesh& mesh, i64 geometry, i64 meshModel) {
+    /// @p written as exportMeshes has it: where each vertex stands in the file.
+    void exportSkin(u32 m, const Mesh& mesh, const std::vector<i32>& written, i64 geometry, i64 meshModel) {
         const Model& model = document_.models[m];
         const u32 vertexCount = static_cast<u32>(
             mesh.attributes.get<Vector3f>(geom::names::kPosition, geom::Domain::Vertex).size());
@@ -1034,8 +1072,11 @@ private:
         std::vector<std::vector<i32>> indexes(model.nodes.size());
         std::vector<std::vector<f64>> weights(model.nodes.size());
         for (u32 v = 0; v < vertexCount; ++v) {
+            if (!written.empty() && written[v] < 0) {
+                continue;
+            }
             for (const auto& [bone, weight] : influences[v]) {
-                indexes[bone].push_back(static_cast<i32>(v));
+                indexes[bone].push_back(written.empty() ? static_cast<i32>(v) : written[v]);
                 weights[bone].push_back(weight);
             }
         }

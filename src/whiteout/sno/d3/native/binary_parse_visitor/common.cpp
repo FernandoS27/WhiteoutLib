@@ -38,6 +38,9 @@ void BinaryParseVisitor::visit(const layout::Item& src, Item& dst) {
     dst.szName = readChars(reinterpret_cast<const char*>(src.szName), 256);
     dst.snoActor = AssetRef{src.snoActor, Group::Actor};
     dst.gbidItemType = src.gbidItemType;
+    dst.dwFlags = src.dwFlags;
+    dst.nLevel = src.nLevel;
+    dst.nLookOrder = src.nLookOrder;
     dst.gbidSet = src.gbidSet;
     dst.snoEquipEffectGroup = AssetRef{src.snoEquipEffectGroup, Group::EffectGroup};
     dst.snoUnequipEffectGroup = AssetRef{src.snoUnequipEffectGroup, Group::EffectGroup};

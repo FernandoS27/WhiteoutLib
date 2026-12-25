@@ -385,6 +385,68 @@ TEST_CASE("fbx export and import keep the skin and its binds", "[fbx][wem]") {
     CHECK(sawShared);
 }
 
+TEST_CASE("fbx export makes a joint of whatever moves vertices", "[fbx][wem]") {
+    Document source = makeRig();
+    Model& model = source.models[0];
+    Node& tip = model.nodes.nodes[NodeNamed(model, "tip")];
+    tip.kind = NodeKind::Attachment;
+    tip.resetPayloadForKind();
+    model.meshes[0].skin = {};
+    for (MeshSection& section : model.meshes[0].sections) {
+        section.rigidNode = NodeNamed(model, "tip");
+    }
+    Result<FbxImport> back = RoundTrip(source, FbxWriteOptions{});
+    REQUIRE(back.ok());
+    const Model& read = back->document.models[0];
+    CHECK(read.nodes.nodes[NodeNamed(read, "tip")].kind == NodeKind::Bone);
+}
+
+TEST_CASE("fbx export leaves out the vertices of what it skips", "[fbx][wem]") {
+    Document source = makeRig();
+    geom::MeshBuilder builder;
+    std::vector<Vector3f> drawn;
+    for (u32 s = 0; s < 3; ++s) {
+        MeshSection section;
+        section.name = "part" + std::to_string(s);
+        section.materialSlot = 0;
+        section.flags = s == 1 ? SectionFlags::None : SectionFlags::Hidden;
+        builder.addSection(section);
+        geom::VertexId corners[4];
+        for (u32 k = 0; k < 4; ++k) {
+            const Vector3f p{static_cast<f32>(s) * 5.0f + (k == 1 || k == 2 ? 1.0f : 0.0f), k < 2 ? 0.0f : 1.0f, 0};
+            corners[k] = builder.addVertex(p);
+            builder.addInfluence(corners[k], k < 2 ? 0u : 1u, 1.0f);
+            if (s == 1) {
+                drawn.push_back(p);
+            }
+        }
+        const geom::FaceId face = builder.addFace(corners, s);
+        for (u32 k = 0; k < 4; ++k) {
+            builder.setCornerAttr(face, k, geom::names::kNormal, Vector3f{0, 0, 1});
+        }
+    }
+    source.models[0].meshes[0] = std::move(builder.build().mesh);
+
+    Result<FbxImport> back = RoundTrip(source, FbxWriteOptions{});
+    REQUIRE(back.ok());
+    const Model& model = back->document.models[0];
+    REQUIRE(model.meshes.size() == 1);
+    const Mesh& mesh = model.meshes[0];
+    CHECK(mesh.faceCount() == 1);
+    const auto positions = mesh.attributes.get<Vector3f>(geom::names::kPosition, geom::Domain::Vertex);
+    REQUIRE(positions.size() == drawn.size());
+    const u32 root = NodeNamed(model, "root");
+    const u32 tip = NodeNamed(model, "tip");
+    for (u32 v = 0; v < positions.size(); ++v) {
+        CHECK(std::any_of(drawn.begin(), drawn.end(), [&](const Vector3f& p) {
+            return p.x == Catch::Approx(positions[v].x) && p.y == Catch::Approx(positions[v].y);
+        }));
+        const auto influences = mesh.skin.forVertex(v);
+        REQUIRE(influences.size() == 1);
+        CHECK(influences[0].bone == (positions[v].y < 0.5f ? root : tip));
+    }
+}
+
 TEST_CASE("fbx animation survives the bake and the resample", "[fbx][wem]") {
     const Document source = makeRig();
     Result<FbxImport> back = RoundTrip(source, FbxWriteOptions{});

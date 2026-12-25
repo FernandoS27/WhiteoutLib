@@ -1223,6 +1223,8 @@ Result<gltf::Asset> GltfConverter::toGltf(const Document& document, ProfileId pr
     // meshes (glTF index, skinned).
     std::vector<u32> modelSkins(document.models.size(), gltf::kNone);
     std::vector<std::vector<std::pair<u32, bool>>> modelMeshes(document.models.size());
+    // The holders of its unskinned meshes: nothing but their node moves those.
+    std::vector<std::vector<u32>> unskinnedHolders(document.models.size());
 
     for (std::size_t m = 0; m < document.models.size(); ++m) {
         const Model& model = document.models[m];
@@ -1302,6 +1304,8 @@ Result<gltf::Asset> GltfConverter::toGltf(const Document& document, ProfileId pr
             const bool skinned = context.skinned && !model.nodes.empty();
             if (skinned) {
                 holder.skin = ensureSkin();
+            } else {
+                unskinnedHolders[m].push_back(static_cast<u32>(asset.nodes.size()));
             }
             asset.nodes.push_back(std::move(holder));
             modelMeshes[m].emplace_back(exported, skinned);
@@ -1333,6 +1337,9 @@ Result<gltf::Asset> GltfConverter::toGltf(const Document& document, ProfileId pr
                     claimed[child] = true;
                     // The child model's synthetic root is the one node to claim.
                     asset.nodes[modelNodeBase[m] + i].children.push_back(modelNodeBase[child] - 1);
+                    for (const u32 holder : unskinnedHolders[child]) {
+                        asset.nodes[modelNodeBase[child] - 1].children.push_back(holder);
+                    }
                     continue;
                 }
                 const u32 base = ExportNodes(asset, document.models[child], result.diagnostics, child);
@@ -1352,6 +1359,8 @@ Result<gltf::Asset> GltfConverter::toGltf(const Document& document, ProfileId pr
                     holder.mesh = mesh;
                     if (skinned) {
                         holder.skin = skin;
+                    } else {
+                        asset.nodes[base - 1].children.push_back(static_cast<u32>(asset.nodes.size()));
                     }
                     asset.nodes.push_back(std::move(holder));
                 }
