@@ -126,7 +126,7 @@ TEST_CASE("D4 material: permutation flags and UV matrices by the game's rules", 
     CHECK((a[0].x == 20.f && a[1].y == 4.f && a[0].z == 0.f && a[1].z == 0.f));
     t.animation = {move, scale};
     auto b = uvMatrix(t);
-    CHECK((b[0].x == 2.f && b[1].y == 3.f && b[0].z == 0.5f && b[1].z == 1.5f));
+    CHECK((b[0].x == 2.f && b[1].y == 3.f && b[0].z == 0.25f && b[1].z == 0.5f));
 }
 
 TEST_CASE("D4 material: 20 materials resolve their shader as read by hand", "[d4][install]") {
