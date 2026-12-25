@@ -102,6 +102,12 @@ public:
         }
         return out;
     }
+    /// One object, likewise.
+    Bytes object(const Object& item) {
+        Bytes out;
+        write(out, item);
+        return out;
+    }
     void add(u32 type, const Object& object) {
         Bytes data;
         write(data, object);
@@ -568,7 +574,8 @@ void parseEverything(const Bytes& bytes) {
         (void)parser.parseClip(bytes);
     (void)parser.parseEntity(bytes), (void)parser.parseBlendTreeSet(bytes),
         (void)parser.parseHero(bytes);
-    (void)parser.parseUnlock(bytes), (void)parser.parseMapHeader(bytes);
+    (void)parser.parseSkin(bytes), (void)parser.parseUnlock(bytes);
+    (void)parser.parseMapHeader(bytes);
     (void)parser.parseClipEffect(bytes), (void)parser.parseClothSettings(bytes);
     (void)parser.parseMap(bytes), (void)parser.parseEnvironment(bytes);
     (void)parser.parseShaderGroup(bytes), (void)parser.parseShaderUvSets(bytes);
@@ -705,6 +712,13 @@ TEST_CASE("OW structured data finds fields by hash", "[ow]") {
     CHECK(unlock->theme == 8);
     CHECK(unlock->charm == 0);
     CHECK(unlock->souvenir == 0x0400000000000009ull);
+
+    StructuredBuilder t;
+    t.add(0x05050505, {Field{0x16051DC7, bytes64(0x02E000000000013Bull)}, reference(0x02F889AE, 0x0A500000000049A7ull)});
+    const auto skin = parser.parseSkin(t.build());
+    REQUIRE(skin);
+    CHECK(skin->hero == 0x02E000000000013Bull);
+    CHECK(skin->base == 0x0A500000000049A7ull);
 
     StructuredBuilder m;
     const Bytes variants = m.array({{reference(0x364ADD04, 0x0800010000000011ull)},
@@ -1102,23 +1116,38 @@ TEST_CASE("OW maps name what lights them", "[ow]") {
     StructuredBuilder b;
     b.add(0x01010101, {});
     b.add(0xDABD6A9B, {{0xC3E03C7F, color}, {0xA1C4B45C, number(4.0f)}});
-    b.add(0xBE191792, {{0x15B2A706, number(3.0f)}, {0xF8EEA2EE, number(0.2f)}});
-    b.add(0x8DF2DB03, {{0x42A91A5C, number(1.1f)}});
+    b.add(0xBE191792, {{0x15B2A706, number(3.0f)}, {0x7BB043F1, number(0.2f)}});
+    b.add(0x8DF2DB03, {{0x42A91A5C, number(1.1f)}, {0xC82EC3B4, number(0.52f)}});
+    b.add(0xA6B0A9FC, {{0x4AE1EDFB, number(0.2f)}});
+    b.add(0xB786B5F3, {{0x25274294, b.object({{0x1DEBAB65, number(0.5f)},
+                                              {0x4042339B, number(1.25f)}})}});
     b.add(0x40181BF1, {reference(0x450286A4, kCube)});
     const auto environment = parser.parseEnvironment(b.build());
     REQUIRE(environment);
     CHECK(environment->sun.x == 4.0f);
     CHECK(environment->sun.z == 1.0f);
     CHECK(environment->tone.a == 0.2f);
-    CHECK(environment->tone.b == 0.1f); // the game's own, where the file has none
+    CHECK(environment->tone.b == 0.3f); // the game's own, where the file has none
     CHECK(environment->tone.white == 3.0f);
     CHECK(environment->exposure == 1.1f);
+    CHECK(environment->contrast == 0.52f);
+    CHECK(environment->ambient == 1.2f);
     CHECK(environment->grading == kCube);
+
+    // By half of 2^ev over the luminance, as far as the two limits.
+    const Adaptation& eye = environment->adaptation;
+    CHECK(eye.darkEv == -0.5f);
+    CHECK(eye.exposure(1.0f) == 0.8f);
+    CHECK(eye.exposure(0.01f) == 2.0f);
+    CHECK(std::abs(eye.exposure(0.5f) - 0.8409f) < 1e-3f);
+    CHECK(std::abs(eye.exposure(0.325f) - 0.5f * std::exp2(-0.375f) / 0.325f) < 1e-3f);
 
     const auto plain = parser.parseEnvironment(lookFile());
     REQUIRE(plain);
     CHECK(plain->sun.x == 0.0f);
     CHECK(plain->exposure == 1.0f);
+    CHECK(plain->contrast == 0.5f);
+    CHECK(plain->ambient == 1.0f);
 }
 
 TEST_CASE("OW broken files are refused, not followed", "[ow]") {

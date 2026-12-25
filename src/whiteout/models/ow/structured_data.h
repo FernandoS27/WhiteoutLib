@@ -51,7 +51,9 @@ public:
     std::vector<Guid> references(u32 field) const;
     /// An array of plain 64-bit values, which the game does not scramble.
     std::vector<u64> rawArray(u32 field) const;
-    /// An array of instances stored inside this one.
+    /// An instance stored inside this one.
+    Instance object(u32 field) const;
+    /// An array of them.
     std::vector<Instance> inlineArray(u32 field) const;
 
 private:

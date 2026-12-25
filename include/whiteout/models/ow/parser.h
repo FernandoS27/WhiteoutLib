@@ -66,6 +66,7 @@ public:
     std::optional<Entity> parseEntity(std::span<const u8> bytes);
     std::optional<BlendTreeSet> parseBlendTreeSet(std::span<const u8> bytes);
     std::optional<Hero> parseHero(std::span<const u8> bytes);
+    std::optional<Skin> parseSkin(std::span<const u8> bytes);
     std::optional<Unlock> parseUnlock(std::span<const u8> bytes);
     std::optional<MapHeader> parseMapHeader(std::span<const u8> bytes);
     std::optional<Map> parseMap(std::span<const u8> bytes);

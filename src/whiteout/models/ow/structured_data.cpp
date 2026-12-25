@@ -232,6 +232,11 @@ std::vector<u64> Instance::values(u32 field, u32 stride, u32 offset) const {
     return values;
 }
 
+Instance Instance::object(u32 field) const {
+    const auto f = find(field);
+    return f ? Instance(file_, f->offset, 0) : Instance();
+}
+
 std::vector<Instance> Instance::inlineArray(u32 field) const {
     std::vector<Instance> items;
     const auto f = find(field);

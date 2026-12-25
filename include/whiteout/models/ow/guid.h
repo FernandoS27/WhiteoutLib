@@ -37,6 +37,7 @@ enum class AssetType : u16 {
     ShaderGroup = 0x085,
     Shader = 0x087,
     ClipEffect = 0x08F,
+    Skin = 0x0A6,
     MaterialData = 0x0B3,
     Environment = 0x117,
     HeroModel = 0x118, ///< What heroes since Overwatch 2 have in place of a Model.

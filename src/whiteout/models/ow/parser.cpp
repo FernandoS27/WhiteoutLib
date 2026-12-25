@@ -55,6 +55,10 @@ constexpr u32 kOtherEntities[] = {0x322C521A, 0x26D71549, 0x8125713E,
                                   0xAC91BECC, 0xC837EB47, 0xD207D258};
 constexpr u32 kProgression = 0x485AA39C;
 } // namespace hero
+namespace skin {
+constexpr u32 kHero = 0x16051DC7;
+constexpr u32 kBase = 0x02F889AE;
+} // namespace skin
 namespace unlock {
 constexpr u32 kName = 0xB48F1D22;
 constexpr u32 kTheme = 0x4C167404;
@@ -71,15 +75,26 @@ constexpr u32 kSun = 0xDABD6A9B;
 constexpr u32 kSunColor = 0xC3E03C7F;
 constexpr u32 kSunIntensity = 0xA1C4B45C;
 constexpr u32 kToneCurve = 0xBE191792;
-constexpr u32 kShoulder = 0xF8EEA2EE;
-constexpr u32 kLinear = 0x930B1A44;
-constexpr u32 kLinearAngle = 0x7BB043F1;
+constexpr u32 kShoulder = 0x7BB043F1;
+constexpr u32 kLinear = 0xF8EEA2EE;
+constexpr u32 kLinearAngle = 0x930B1A44;
 constexpr u32 kToe = 0xF0E591AA;
 constexpr u32 kToeNumerator = 0xCF83D401;
 constexpr u32 kToeDenominator = 0x2B467FAD;
 constexpr u32 kWhite = 0x15B2A706;
 constexpr u32 kExposure = 0x8DF2DB03;
 constexpr u32 kExposureScale = 0x42A91A5C;
+constexpr u32 kContrast = 0xC82EC3B4;
+constexpr u32 kAdaptation = 0xB786B5F3;
+constexpr u32 kAdaptationValues = 0x25274294;
+constexpr u32 kDarkEv = 0x879DFBC4;
+constexpr u32 kBrightEv = 0x160346B0;
+constexpr u32 kDark = 0x79E3352C;
+constexpr u32 kBright = 0xF986CA67;
+constexpr u32 kDarkest = 0x1DEBAB65;
+constexpr u32 kBrightest = 0x4042339B;
+constexpr u32 kAmbient = 0xA6B0A9FC;
+constexpr u32 kAmbientMore = 0x4AE1EDFB;
 constexpr u32 kGrading = 0x40181BF1;
 constexpr u32 kGradingTable = 0x450286A4;
 } // namespace environment
@@ -416,6 +431,23 @@ std::optional<Hero> Parser::parseHero(std::span<const u8> bytes) {
     return impl_->result(read, std::move(result), why);
 }
 
+std::optional<Skin> Parser::parseSkin(std::span<const u8> bytes) {
+    impl_->issues.clear();
+    detail::StructuredData data;
+    Skin result;
+    std::string why;
+    const bool read = impl_->readObject(bytes, data, &why);
+    if (read) {
+        const detail::Instance object = data.root();
+        // The one reference here that the game does not scramble.
+        if (const Guid hero = object.raw(skin::kHero); assetType(hero) == AssetType::Hero) {
+            result.hero = hero;
+        }
+        result.base = object.reference(skin::kBase);
+    }
+    return impl_->result(read, std::move(result), why);
+}
+
 std::optional<Unlock> Parser::parseUnlock(std::span<const u8> bytes) {
     impl_->issues.clear();
     detail::StructuredData data;
@@ -501,8 +533,22 @@ std::optional<Environment> Parser::parseEnvironment(std::span<const u8> bytes) {
               std::pair(environment::kWhite, &tone.white)}) {
             *value = curve.f32At(field).value_or(*value);
         }
-        result.exposure =
-            first(environment::kExposure).f32At(environment::kExposureScale).value_or(1.0f);
+        const detail::Instance exposure = first(environment::kExposure);
+        result.exposure = exposure.f32At(environment::kExposureScale).value_or(1.0f);
+        result.contrast = exposure.f32At(environment::kContrast).value_or(result.contrast);
+        const detail::Instance adaptation =
+            first(environment::kAdaptation).object(environment::kAdaptationValues);
+        for (const auto& [field, value] :
+             {std::pair(environment::kDarkEv, &result.adaptation.darkEv),
+              std::pair(environment::kBrightEv, &result.adaptation.brightEv),
+              std::pair(environment::kDark, &result.adaptation.dark),
+              std::pair(environment::kBright, &result.adaptation.bright),
+              std::pair(environment::kDarkest, &result.adaptation.darkest),
+              std::pair(environment::kBrightest, &result.adaptation.brightest)}) {
+            *value = adaptation.f32At(field).value_or(*value);
+        }
+        result.ambient = std::max(
+            0.0f, 1.0f + first(environment::kAmbient).f32At(environment::kAmbientMore).value_or(0.0f));
         result.grading = first(environment::kGrading).reference(environment::kGradingTable);
     }
     return impl_->result(read, std::move(result), why);

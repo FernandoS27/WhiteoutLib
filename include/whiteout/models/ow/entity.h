@@ -51,10 +51,18 @@ struct Hero {
     bool playable = false;
 };
 
+/// What a hero can be dressed in. The file says whose it is and not what it changes:
+/// that is in the install's resource graph, by this file's GUID (casc::parseOwSkins).
+/// Nothing of the hero's changes but which files its entities' references stand for.
+struct Skin {
+    Guid hero = 0;
+    Guid base = 0; ///< The skin this is a variant of; 0 on most.
+};
+
 /// Something a player can unlock and put on: a skin, a charm, a souvenir. Type `0A5`.
 struct Unlock {
     Guid name = 0;     ///< A `07C` text.
-    Guid theme = 0;    ///< Of a skin, type `0A6`: casc::OwSkin::theme.
+    Guid theme = 0;    ///< Of a skin, its Skin file: casc::OwSkin::theme.
     Guid charm = 0;    ///< The entity a weapon charm is.
     Guid souvenir = 0; ///< The entity a souvenir is.
 };
