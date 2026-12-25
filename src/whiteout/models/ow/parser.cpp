@@ -55,6 +55,17 @@ constexpr u32 kOtherEntities[] = {0x322C521A, 0x26D71549, 0x8125713E,
                                   0xAC91BECC, 0xC837EB47, 0xD207D258};
 constexpr u32 kProgression = 0x485AA39C;
 } // namespace hero
+namespace unlock {
+constexpr u32 kName = 0xB48F1D22;
+constexpr u32 kTheme = 0x4C167404;
+constexpr u32 kCharm = 0xF1F888F9;
+constexpr u32 kSouvenir = 0xF76EE871;
+} // namespace unlock
+namespace map_header {
+constexpr u32 kName = 0x5DB91CE2;
+constexpr u32 kMap = 0x364ADD04; ///< On the object, and on each of its variants.
+constexpr u32 kVariants = 0x78715D57;
+} // namespace map_header
 namespace environment {
 constexpr u32 kSun = 0xDABD6A9B;
 constexpr u32 kSunColor = 0xC3E03C7F;
@@ -400,6 +411,45 @@ std::optional<Hero> Parser::parseHero(std::span<const u8> bytes) {
             if (const Guid other = object.reference(field); other != 0) {
                 result.otherEntities.push_back(other);
             }
+        }
+    }
+    return impl_->result(read, std::move(result), why);
+}
+
+std::optional<Unlock> Parser::parseUnlock(std::span<const u8> bytes) {
+    impl_->issues.clear();
+    detail::StructuredData data;
+    Unlock result;
+    std::string why;
+    const bool read = impl_->readObject(bytes, data, &why);
+    if (read) {
+        const detail::Instance object = data.root();
+        result.name = object.reference(unlock::kName);
+        result.theme = object.reference(unlock::kTheme);
+        result.charm = object.reference(unlock::kCharm);
+        result.souvenir = object.reference(unlock::kSouvenir);
+    }
+    return impl_->result(read, std::move(result), why);
+}
+
+std::optional<MapHeader> Parser::parseMapHeader(std::span<const u8> bytes) {
+    impl_->issues.clear();
+    detail::StructuredData data;
+    MapHeader result;
+    std::string why;
+    const bool read = impl_->readObject(bytes, data, &why);
+    if (read) {
+        const detail::Instance object = data.root();
+        result.name = object.reference(map_header::kName);
+        const auto add = [&](const detail::Instance& in) {
+            const Guid map = in.reference(map_header::kMap);
+            if (map != 0 && std::find(result.maps.begin(), result.maps.end(), map) == result.maps.end()) {
+                result.maps.push_back(map);
+            }
+        };
+        add(object);
+        for (const detail::Instance& variant : object.inlineArray(map_header::kVariants)) {
+            add(variant);
         }
     }
     return impl_->result(read, std::move(result), why);

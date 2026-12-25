@@ -568,6 +568,7 @@ void parseEverything(const Bytes& bytes) {
         (void)parser.parseClip(bytes);
     (void)parser.parseEntity(bytes), (void)parser.parseBlendTreeSet(bytes),
         (void)parser.parseHero(bytes);
+    (void)parser.parseUnlock(bytes), (void)parser.parseMapHeader(bytes);
     (void)parser.parseClipEffect(bytes), (void)parser.parseClothSettings(bytes);
     (void)parser.parseMap(bytes), (void)parser.parseEnvironment(bytes);
     (void)parser.parseShaderGroup(bytes), (void)parser.parseShaderUvSets(bytes);
@@ -694,6 +695,27 @@ TEST_CASE("OW structured data finds fields by hash", "[ow]") {
     CHECK(hero->entity == 5);
     CHECK(hero->otherEntities == std::vector<Guid>{6});
     CHECK(hero->playable);
+
+    StructuredBuilder u;
+    u.add(0x04040404, {reference(0xB48F1D22, 0x0DE0000000000002ull), reference(0x4C167404, 8),
+                       reference(0xF76EE871, 0x0400000000000009ull)});
+    const auto unlock = parser.parseUnlock(u.build());
+    REQUIRE(unlock);
+    CHECK(unlock->name == 0x0DE0000000000002ull);
+    CHECK(unlock->theme == 8);
+    CHECK(unlock->charm == 0);
+    CHECK(unlock->souvenir == 0x0400000000000009ull);
+
+    StructuredBuilder m;
+    const Bytes variants = m.array({{reference(0x364ADD04, 0x0800010000000011ull)},
+                                    {},
+                                    {reference(0x364ADD04, 0x0800010000000010ull)}});
+    m.add(0x02514B6A, {reference(0x5DB91CE2, 0x0DE0000000000003ull),
+                       reference(0x364ADD04, 0x0800010000000010ull), Field{0x78715D57, variants, true}});
+    const auto header = parser.parseMapHeader(m.build());
+    REQUIRE(header);
+    CHECK(header->name == 0x0DE0000000000003ull);
+    CHECK(header->maps == std::vector<Guid>{0x0800010000000010ull, 0x0800010000000011ull});
 }
 
 TEST_CASE("OW models decode to the vertices they draw", "[ow]") {

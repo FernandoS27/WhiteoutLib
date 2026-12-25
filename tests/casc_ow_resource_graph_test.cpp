@@ -10,6 +10,8 @@
 
 #include "../src/whiteout/storages/casc/roots/ow/ow_resource_graph.h"
 
+#include <whiteout/storages/casc/ow_skins.h>
+
 #include <catch2/catch_test_macros.hpp>
 
 #include <cstring>
@@ -164,6 +166,15 @@ TEST_CASE("TRG parses packages and skins", "[casc][ow_trg]") {
     // An empty skin is a real thing and must not end the block early.
     CHECK(graph->skins[2].entries.empty());
     CHECK(graph->skins[2].guid == 0x0A50000000005678ULL);
+
+    const auto swaps = whiteout::storages::casc::parseOwSkins(data, "win_spwin_rcn_eext.trg");
+    REQUIRE(swaps.has_value());
+    REQUIRE(swaps->size() == 3);
+    CHECK((*swaps)[1].theme == 0x0A50000000001234ULL);
+    REQUIRE((*swaps)[1].swaps.size() == 3);
+    CHECK((*swaps)[1].swaps[2].source == 0x0300000000002862ULL);
+    CHECK((*swaps)[1].swaps[2].target == 0x0300000000004E05ULL);
+    CHECK_FALSE(whiteout::storages::casc::parseOwSkins(std::span(data).first(40), "x.trg"));
 }
 
 TEST_CASE("TRG rejects a skin block that does not close", "[casc][ow_trg]") {

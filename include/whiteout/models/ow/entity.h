@@ -51,4 +51,19 @@ struct Hero {
     bool playable = false;
 };
 
+/// Something a player can unlock and put on: a skin, a charm, a souvenir. Type `0A5`.
+struct Unlock {
+    Guid name = 0;     ///< A `07C` text.
+    Guid theme = 0;    ///< Of a skin, type `0A6`: casc::OwSkin::theme.
+    Guid charm = 0;    ///< The entity a weapon charm is.
+    Guid souvenir = 0; ///< The entity a souvenir is.
+};
+
+/// What a place is called, and the maps made for it: one for each mode and time of
+/// day. Type `09F`.
+struct MapHeader {
+    Guid name = 0;          ///< A `07C` text.
+    std::vector<Guid> maps; ///< Type `002`, in stored order, each once.
+};
+
 } // namespace whiteout::models::ow

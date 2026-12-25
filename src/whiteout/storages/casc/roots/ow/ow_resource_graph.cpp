@@ -5,6 +5,8 @@
 
 #include "ow_resource_graph.h"
 
+#include <whiteout/storages/casc/ow_skins.h>
+
 #include "ow_asset_types.h"
 #include "ow_manifest_crypto.h"
 
@@ -151,3 +153,21 @@ std::optional<ResourceGraph> parseResourceGraph(std::span<u8> data, std::string_
 }
 
 } // namespace whiteout::storages::casc::ow
+
+namespace whiteout::storages::casc {
+
+std::optional<std::vector<OwSkin>> parseOwSkins(std::span<u8> file, std::string_view name) {
+    std::optional<ow::ResourceGraph> graph = ow::parseResourceGraph(file, name);
+    if (!graph)
+        return std::nullopt;
+    std::vector<OwSkin> skins(graph->skins.size());
+    for (size_t i = 0; i < skins.size(); ++i) {
+        skins[i].theme = graph->skins[i].guid;
+        skins[i].swaps.reserve(graph->skins[i].entries.size());
+        for (const ow::TrgSkinEntry& entry : graph->skins[i].entries)
+            skins[i].swaps.push_back({entry.source, entry.target});
+    }
+    return skins;
+}
+
+} // namespace whiteout::storages::casc

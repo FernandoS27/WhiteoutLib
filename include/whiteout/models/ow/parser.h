@@ -6,7 +6,7 @@
 /**
  * @file parser.h
  * @brief Reads Overwatch's model, skeleton, look, material, clip, cloth,
- *        entity, hero, map, environment and text files.
+ *        entity, hero, unlock, map, environment and text files.
  *
  * Only what the live game ships is accepted: a chunk of another version fails
  * with an issue that names it. Parsing is non-throwing: issues are collected
@@ -66,6 +66,8 @@ public:
     std::optional<Entity> parseEntity(std::span<const u8> bytes);
     std::optional<BlendTreeSet> parseBlendTreeSet(std::span<const u8> bytes);
     std::optional<Hero> parseHero(std::span<const u8> bytes);
+    std::optional<Unlock> parseUnlock(std::span<const u8> bytes);
+    std::optional<MapHeader> parseMapHeader(std::span<const u8> bytes);
     std::optional<Map> parseMap(std::span<const u8> bytes);
     std::optional<Environment> parseEnvironment(std::span<const u8> bytes);
     std::optional<std::string> parseText(std::span<const u8> bytes); ///< UTF-8.
