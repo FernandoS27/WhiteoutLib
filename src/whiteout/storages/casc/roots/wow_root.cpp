@@ -259,6 +259,7 @@ std::unique_ptr<WowRoot> WowRoot::parse(std::span<const u8> data, interfaces::Wo
         auto pathMap = parseListfile(listfile, pool);
         if (!pathMap.empty()) {
             root->m_byListfilePath.reserve(pathMap.size());
+            PathWriter paths(root->m_text);
             for (size_t i = 0; i < root->m_entries.size(); ++i) {
                 auto& entry = root->m_entries[i];
                 if (entry.fileDataId == kInvalidFileDataId)
@@ -266,8 +267,8 @@ std::unique_ptr<WowRoot> WowRoot::parse(std::span<const u8> data, interfaces::Wo
                 auto found = pathMap.find(entry.fileDataId);
                 if (found.empty())
                     continue;
-                entry.path.assign(found);
-                auto h = common::jenkinsHash(entry.path);
+                entry.path = paths.add(found);
+                auto h = common::jenkinsHash(std::string(found));
                 root->m_byListfilePath.emplace(u64(h.pc) | (u64(h.pb) << 32), i);
             }
         }

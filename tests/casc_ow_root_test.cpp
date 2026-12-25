@@ -704,12 +704,12 @@ TEST_CASE("OW root enumerate all entries", "[casc][ow_root]") {
 
     // 1 manifest + 3 CMF = 4.
     size_t count = 0;
-    root->enumerate([&](const RootEntry&) { ++count; return true; });
+    root->enumerate([&](const RootEntry&, std::string_view) { ++count; return true; });
     CHECK(count == 4);
 
     // Early termination.
     size_t partial = 0;
-    root->enumerate([&](const RootEntry&) { ++partial; return partial < 2; });
+    root->enumerate([&](const RootEntry&, std::string_view) { ++partial; return partial < 2; });
     CHECK(partial == 2);
 }
 
@@ -1291,8 +1291,8 @@ TEST_CASE("OW root enumerate names every asset", "[casc][ow_root]") {
     REQUIRE(root != nullptr);
 
     std::vector<std::string> paths;
-    root->enumerate([&](const RootEntry& e) {
-        paths.push_back(e.path);
+    root->enumerate([&](const RootEntry&, std::string_view path) {
+        paths.emplace_back(path);
         return true;
     });
 

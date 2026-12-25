@@ -319,8 +319,8 @@ UvFirstVisit EnsureUvSet(Mesh& mesh, u32 set) {
         // The same bits again as the file's: what tells a mark the artist
         // made from one the file brought (EDIT_MODE_UV_AUDIT.md §4.3).
         mesh.attributes.getOrCreate<u8>(names::uvFileSeam(set), Domain::Edge, AttrType::Bool);
-        const std::span<u8> marks = mesh.attributes.get<u8>(seamName, Domain::Edge);
-        const std::span<u8> file = mesh.attributes.get<u8>(names::uvFileSeam(set), Domain::Edge);
+        const auto marks = mesh.attributes.edit<u8>(seamName, Domain::Edge);
+        const auto file = mesh.attributes.edit<u8>(names::uvFileSeam(set), Domain::Edge);
         const std::size_t n = std::min({marks.size(), file.size(), cuts.size()});
         for (std::size_t e = 0; e < n; ++e) {
             // A mesh border needs no mark: it cuts by being a border, and
@@ -337,7 +337,7 @@ UvFirstVisit EnsureUvSet(Mesh& mesh, u32 set) {
     const std::string freeName = names::uvFree(set);
     out.wroteFree = !mesh.attributes.has(freeName, Domain::Face);
     if (out.wroteFree) {
-        const std::span<u8> free =
+        const auto free =
             mesh.attributes.getOrCreate<u8>(freeName, Domain::Face, AttrType::Bool);
         if (out.bornFree) {
             std::fill(free.begin(), free.end(), static_cast<u8>(1));

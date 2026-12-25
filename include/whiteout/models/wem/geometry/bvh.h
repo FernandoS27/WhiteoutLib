@@ -87,7 +87,8 @@ public:
 
     /// The nearest triangle @p origin + t * @p direction meets, for
     /// `t` in `[tMin, tMax]`. @p direction need not be normalised; `distance` is
-    /// in units of it.
+    /// in units of it. Of two met at the same distance, as the sides of a face
+    /// listed twice are, the first in the list.
     RayHit raycast(const Vector3f& origin, const Vector3f& direction, f32 tMin = 0.0f,
                    f32 tMax = std::numeric_limits<f32>::max()) const;
 

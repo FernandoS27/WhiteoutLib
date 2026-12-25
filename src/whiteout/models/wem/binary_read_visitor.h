@@ -274,6 +274,12 @@ private:
 
     template <class T>
     void readVector(std::vector<T>& container);
+    template <class T>
+    void readVector(utils::SharedArray<T>& container) {
+        std::vector<T> values;
+        readVector(values);
+        container = std::move(values);
+    }
     void readString(std::string& text);
 
     void collectUnknownChunks(u32 indexOffset);

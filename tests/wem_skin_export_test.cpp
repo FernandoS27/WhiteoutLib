@@ -996,7 +996,7 @@ TEST_CASE("S1 Validate says what a skin may hold", "[wem][skin][validate]") {
     // One outside the tree is an error.
     {
         Document document = SkinDocument(3, 0, skin, {ProfileId::Wc3Classic});
-        document.models[0].meshes[0].skin.influences[0].bone = 40;
+        document.models[0].meshes[0].skin.influences.write()[0].bone = 40;
         const Diagnostics report = Validate(document, ValidateLevel::Structural);
         CHECK(errorsOf(report, DiagCode::DanglingNodeReference) == 1u);
     }
@@ -1017,7 +1017,7 @@ TEST_CASE("S1 Validate says what a skin may hold", "[wem][skin][validate]") {
         CHECK(errorsOf(report, DiagCode::SkinInfluencesUnsorted) == 0u);
         CHECK(errorsOf(report, DiagCode::SkinInfluenceDuplicated) == 0u);
 
-        binding.forVertex(1)[0].weight = std::nanf("");
+        binding.influences.write()[binding.offsets[1]].weight = std::nanf("");
         CHECK(errorsOf(Validate(document, ValidateLevel::Structural),
                        DiagCode::SkinWeightInvalid) == 1u);
     }

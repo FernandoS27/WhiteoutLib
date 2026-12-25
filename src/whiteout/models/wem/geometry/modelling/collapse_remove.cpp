@@ -183,7 +183,8 @@ void averageIslands(Mesh& mesh, const std::vector<u32>& vertices) {
             }
             const std::size_t stride = AttrTypeSize(layer->type);
             const u32 components = AttrTypeComponents(layer->type);
-            u8* data = layer->data.data();
+            const auto written = layer->data.write();
+            u8* data = written.data();
             const auto has = [&](u32 corner) {
                 return stride * (static_cast<std::size_t>(corner) + 1) <= layer->data.size();
             };
@@ -908,8 +909,8 @@ ModelPlan PlanRemove(Mesh& handed, const PointTable& points, const ElementSet& s
         build.addFace(emitted, sourceFace);
     }
     {
-        const std::span<Vector3f> written =
-            work.attributes.get<Vector3f>(names::kPosition, Domain::Vertex);
+        const auto written =
+            work.attributes.edit<Vector3f>(names::kPosition, Domain::Vertex);
         for (u32 v = 0; v < places.size() && v < written.size(); ++v) {
             written[v] = places[v];
         }

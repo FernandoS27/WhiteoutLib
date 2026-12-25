@@ -494,14 +494,14 @@ void Place(Document& document, u32 into, u32 attachment, u32 from, Adopted& adop
         mesh.name = Behind(prefix, mesh.name);
         // Its model's soft bodies stay behind with the rest of its physics.
         DropSoftLayers(mesh);
-        for (Vector3f& p : mesh.attributes.get<Vector3f>(geom::names::kPosition, geom::Domain::Vertex)) {
+        for (Vector3f& p : mesh.attributes.edit<Vector3f>(geom::names::kPosition, geom::Domain::Vertex)) {
             p = placement.point(p);
         }
         for (const geom::Domain domain : {geom::Domain::Vertex, geom::Domain::Halfedge}) {
-            for (Vector3f& n : mesh.attributes.get<Vector3f>(geom::names::kNormal, domain)) {
+            for (Vector3f& n : mesh.attributes.edit<Vector3f>(geom::names::kNormal, domain)) {
                 n = placement.rotation.rotate_vector(n);
             }
-            for (std::array<f32, 4>& t : mesh.attributes.get<std::array<f32, 4>>(geom::names::kTangent, domain)) {
+            for (std::array<f32, 4>& t : mesh.attributes.edit<std::array<f32, 4>>(geom::names::kTangent, domain)) {
                 const Vector3f axis = placement.rotation.rotate_vector(Vector3f{t[0], t[1], t[2]});
                 t = {axis.x, axis.y, axis.z, t[3]};
             }
@@ -713,14 +713,14 @@ void PlaceExplicit(Document& document, u32 into, u32 attachment, u32 from, Adopt
     for (Mesh& mesh : meshes) {
         mesh.name = Behind(prefix, mesh.name);
         DropSoftLayers(mesh);
-        for (Vector3f& p : mesh.attributes.get<Vector3f>(geom::names::kPosition, geom::Domain::Vertex)) {
+        for (Vector3f& p : mesh.attributes.edit<Vector3f>(geom::names::kPosition, geom::Domain::Vertex)) {
             p = whiteout::transform_point(p, placed);
         }
         for (const geom::Domain domain : {geom::Domain::Vertex, geom::Domain::Halfedge}) {
-            for (Vector3f& n : mesh.attributes.get<Vector3f>(geom::names::kNormal, domain)) {
+            for (Vector3f& n : mesh.attributes.edit<Vector3f>(geom::names::kNormal, domain)) {
                 n = turn.rotate_vector(n);
             }
-            for (std::array<f32, 4>& t : mesh.attributes.get<std::array<f32, 4>>(geom::names::kTangent, domain)) {
+            for (std::array<f32, 4>& t : mesh.attributes.edit<std::array<f32, 4>>(geom::names::kTangent, domain)) {
                 const Vector3f axis = turn.rotate_vector(Vector3f{t[0], t[1], t[2]});
                 t = {axis.x, axis.y, axis.z, t[3]};
             }

@@ -480,8 +480,8 @@ bool SlideStrip(Mesh& strip, ModelPlan& plan, const StripSlides& slides) {
 }
 
 void PlaceSlides(Mesh& strip, const ModelPlan& plan, const StripSlides& slides) {
-    const std::span<Vector3f> positions =
-        strip.attributes.get<Vector3f>(names::kPosition, Domain::Vertex);
+    const auto positions =
+        strip.attributes.edit<Vector3f>(names::kPosition, Domain::Vertex);
     for (const auto& [vertex, place] : slides.places) {
         if (vertex < positions.size()) {
             positions[vertex] = place;

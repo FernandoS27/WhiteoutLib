@@ -360,8 +360,8 @@ public:
     void classify() {
         const Topology& topology = this->topology();
         {
-            const std::span<Vector3f> at =
-                mesh_.attributes.get<Vector3f>(names::kPosition, Domain::Vertex);
+            const auto at =
+                mesh_.attributes.edit<Vector3f>(names::kPosition, Domain::Vertex);
             for (u32 v = 0; v < at.size() && v < topology.vertexCount(); ++v) {
                 if (topology.isDeleted(VertexId(v)) || !topology.outgoing(VertexId(v)).valid()) {
                     continue;
@@ -432,8 +432,8 @@ public:
             }
             // The lerp lands it on the plane to the float's own precision; the
             // distance it has left is taken off, so the cut is exactly flat.
-            const std::span<Vector3f> places =
-                mesh_.attributes.get<Vector3f>(names::kPosition, Domain::Vertex);
+            const auto places =
+                mesh_.attributes.edit<Vector3f>(names::kPosition, Domain::Vertex);
             places[made.value()] = plane_.snap(places[made.value()]);
             onPlane_.push_back(made.value());
         }

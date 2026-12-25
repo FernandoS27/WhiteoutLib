@@ -33,6 +33,9 @@
 #include "skinning/quantize.h"
 
 namespace whiteout {
+namespace interfaces {
+class WorkerPool;
+}
 namespace models {
 namespace wem {
 
@@ -68,6 +71,16 @@ struct MaterialBlockDraft {
     u32 texturesAppended = 0;
 };
 
+/// One geoset `toMdx` writes, by the WEM elements it came from
+/// (EDIT_MODE_MODELLING_DESIGN.md §2.3): what a host needs to reach a drawn
+/// vertex or triangle from the WEM, and back.
+struct DrawnElements {
+    std::vector<u32> vertices;               ///< Per geoset vertex: its WEM vertex.
+    std::vector<geom::HalfedgeId> halfedges; ///< Per geoset vertex: the corner its attributes came from.
+    std::vector<u32> triangles;              ///< The geoset's triangle list, three per triangle, as written.
+    std::vector<u32> triangleFaces;          ///< Per geoset triangle: its WEM face slot.
+};
+
 /// Where `toMdx` puts what the document names, for a caller that has to find a
 /// document node or clip in the `.mdx` it built (EDIT_MODE_ANIMATIONS_DESIGN.md
 /// §4.1). `toMdx` numbers from this same answer, so the two cannot disagree.
@@ -91,7 +104,16 @@ struct MdxExportMap {
     /// Parallel to @ref geosetsOfMesh: the section each of those geosets is.
     /// A section the profile does not draw has no entry in either.
     std::vector<std::vector<u32>> sectionsOfMesh;
+    /// Per geoset, its elements: `MdxGeosetElements`' answer. Only of a map
+    /// `toMdx` filled as it wrote; `MdxExportMapOf` leaves it empty.
+    std::vector<DrawnElements> geosetElements;
 };
+
+/// @ref MdxExportMap::nodeObjectId alone, which reads no mesh.
+std::vector<u32> MdxObjectIdsOf(const NodeTree& nodes, ProfileId profile);
+
+/// @ref MdxExportMap::clipSequence alone, which reads no mesh.
+std::vector<u32> MdxClipSequencesOf(const Document& document, u32 model);
 
 /// @ref MdxExportMap for `document.models[model]` written as @p profile,
 /// computed without exporting. Empty when the document has no such model.
@@ -133,16 +155,6 @@ struct MdxLayerMap {
 /// the function the export numbers with (`mdx_core::ExportMaterial`).
 MdxLayerMap MdxLayerMapOf(const Document& document, u32 model, ProfileId profile,
                           u32 targetVersion = 0);
-
-/// One geoset `toMdx` writes, by the WEM elements it came from
-/// (EDIT_MODE_MODELLING_DESIGN.md §2.3): what a host needs to reach a drawn
-/// vertex or triangle from the WEM, and back.
-struct DrawnElements {
-    std::vector<u32> vertices;               ///< Per geoset vertex: its WEM vertex.
-    std::vector<geom::HalfedgeId> halfedges; ///< Per geoset vertex: the corner its attributes came from.
-    std::vector<u32> triangles;              ///< The geoset's triangle list, three per triangle, as written.
-    std::vector<u32> triangleFaces;          ///< Per geoset triangle: its WEM face slot.
-};
 
 /// Per geoset `toMdx` writes for `document.models[model]` (numbered as
 /// `MdxExportMap::geosetsOfMesh` numbers them), its @ref DrawnElements. Built by
@@ -297,10 +309,16 @@ public:
     /// rule answers, which is set 1 where the profile holds two and the mesh's
     /// varies. Naming set 0 is naming the slot it already fills, so it writes
     /// one set.
+    /// @p map takes the numbering written, each geoset's elements with it: what
+    /// a host that draws the result asks of it later, without building every
+    /// mesh's render view again. Untouched when the export fails.
+    /// @p pool makes the meshes' geosets side by side; the result is the same.
     Result<mdx::Model> toMdx(const Document& document, ProfileId profile,
                              u32 targetVersion = 0,
                              std::optional<ProfileId> skinAs = std::nullopt,
-                             std::optional<u32> drawnSecondUvSet = std::nullopt) const;
+                             std::optional<u32> drawnSecondUvSet = std::nullopt,
+                             MdxExportMap* map = nullptr,
+                             interfaces::WorkerPool* pool = nullptr) const;
 
     /**
      * @brief What the file holds for each vertex of @p mesh (EDIT_MODE_SKIN_DESIGN.md

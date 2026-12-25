@@ -233,6 +233,11 @@ bool IsUvPin(const std::string& name) {
     return isIndexedFamily(name, "uvPin");
 }
 
+bool IsUvMark(const std::string& name) {
+    return name == kSeam || IsUvPin(name) || isIndexedFamily(name, "uvSeam") ||
+           isIndexedFamily(name, "uvFree") || isIndexedFamily(name, "uvFileSeam");
+}
+
 bool IsCornerMark(const std::string& name) {
     return IsUvPin(name) || name == kNormalCustom;
 }
@@ -379,7 +384,8 @@ void AttributeSet::copyElement(Domain domain, u32 from, u32 to) {
         if (src + stride > layer.data.size() || dst + stride > layer.data.size()) {
             continue;
         }
-        std::memcpy(layer.data.data() + dst, layer.data.data() + src, stride);
+        const auto bytes = layer.data.write();
+        std::memcpy(bytes.data() + dst, bytes.data() + src, stride);
     }
 }
 
@@ -406,12 +412,8 @@ void AttributeSet::remapDomain(Domain domain, std::span<const u32> remap, u32 ne
             if (!IsVertexReferenceLayer(layer)) {
                 continue;
             }
-            const std::size_t lanes = layer.data.size() / sizeof(u32);
-            for (std::size_t i = 0; i < lanes; ++i) {
-                u32 value = 0;
-                std::memcpy(&value, layer.data.data() + i * sizeof(u32), sizeof(u32));
+            for (u32& value : LayerWriter<u32>(layer.data.write())) {
                 value = value < remap.size() ? remap[value] : kInvalidId;
-                std::memcpy(layer.data.data() + i * sizeof(u32), &value, sizeof(u32));
             }
         }
     }

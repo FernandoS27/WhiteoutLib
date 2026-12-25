@@ -317,8 +317,8 @@ void CollapseConstants(Document& document, u32 model, const std::vector<u32>& sc
 
 // ---- Step 4: keys the game reproduces --------------------------------------------------
 
-/// What a track reads with all its keys, each millisecond computed once: a span
-/// a key longer is checked from its start again.
+/// What a track reads with all its keys, each millisecond computed once: the
+/// search for a span reads the same stretch several times.
 template <class T>
 class OriginalCurve {
 public:
@@ -396,6 +396,29 @@ bool Reproduced(const PreparedTrack<T>& p, OriginalCurve<T>& curve, std::size_t 
     return true;
 }
 
+/// The farthest key, no farther than @p limit, that @p reproduced allows after
+/// @p a with none kept between. The span doubles until one fails, then halves
+/// in on it: every span taken has passed whole, at some 2 log2 K checks for one
+/// of K keys. A longer one past a failure is not looked for.
+template <class Reproduced>
+std::size_t LongestSpan(std::size_t a, std::size_t limit, Reproduced&& reproduced) {
+    std::size_t good = a + 1;
+    std::size_t bad = limit + 1;
+    for (std::size_t length = 2; good < limit; length *= 2) {
+        const std::size_t c = std::min(a + length, limit);
+        if (!reproduced(c)) {
+            bad = c;
+            break;
+        }
+        good = c;
+    }
+    while (bad - good > 1) {
+        const std::size_t c = good + (bad - good) / 2;
+        (reproduced(c) ? good : bad) = c;
+    }
+    return good;
+}
+
 /// Clears @p keep for every stored key the rule reproduces from its
 /// neighbours; the first and last key read, and every key the export makes
 /// up or does not read, stay.
@@ -431,13 +454,18 @@ void ReproducedKeys(const Clip& clip, const PreparedTrack<T>& p, bool quat, std:
                         interp == Interpolation::Bezier;
     const f64 noise = Noise(Magnitude(p.keys));
     OriginalCurve<T> curve(p);
-    std::size_t a = 0;
-    for (std::size_t k = 1; k + 1 < n; ++k) {
-        if (fixed[k] == 0 && Reproduced(p, curve, a, k + 1, curved, noise)) {
-            keep[static_cast<std::size_t>(p.keys[k].source)] = 0;
-        } else {
-            a = k;
+    for (std::size_t a = 0; a + 1 < n;) {
+        std::size_t limit = a + 1;
+        while (fixed[limit] == 0) {
+            ++limit;
         }
+        const std::size_t c = LongestSpan(a, limit, [&](std::size_t end) {
+            return Reproduced(p, curve, a, end, curved, noise);
+        });
+        for (std::size_t k = a + 1; k < c; ++k) {
+            keep[static_cast<std::size_t>(p.keys[k].source)] = 0;
+        }
+        a = c;
     }
 }
 

@@ -433,8 +433,8 @@ namespace {
 void turnCustomNormals(Mesh& mesh, const ModelPlan& plan, const std::vector<u32>& faces) {
     const std::span<const u8> custom =
         std::as_const(mesh).attributes.get<const u8>(names::kNormalCustom, Domain::Halfedge);
-    const std::span<Vector3f> normals =
-        mesh.attributes.get<Vector3f>(names::kNormal, Domain::Halfedge);
+    const auto normals =
+        mesh.attributes.edit<Vector3f>(names::kNormal, Domain::Halfedge);
     if (custom.empty() || normals.empty() || faces.empty()) {
         return;
     }
@@ -584,7 +584,7 @@ void releaseSharp(Mesh& mesh, ModelPlan& plan) {
     if (plan.sharpMade) {
         mesh.attributes.remove(names::kSharp, Domain::Edge);
     } else {
-        const std::span<u8> sharp = mesh.attributes.get<u8>(names::kSharp, Domain::Edge);
+        const auto sharp = mesh.attributes.edit<u8>(names::kSharp, Domain::Edge);
         for (std::size_t i = 0; i < plan.touchedEdges.size(); ++i) {
             if (plan.touchedEdges[i] < sharp.size()) {
                 sharp[plan.touchedEdges[i]] = plan.heldSharp[i];
@@ -718,8 +718,8 @@ void ApplyAmount(Mesh& mesh, const ModelPlan& plan, f32 amount) {
     }
     amount = std::clamp(amount, plan.amountMin, plan.amountMax);
     {
-        const std::span<Vector3f> positions =
-            mesh.attributes.get<Vector3f>(names::kPosition, Domain::Vertex);
+        const auto positions =
+            mesh.attributes.edit<Vector3f>(names::kPosition, Domain::Vertex);
         if (plan.hinge) {
             // An angle, in degrees (§3.8): every motion turned about the hinge
             // by Rodrigues' formula. At exactly 0 the base goes back untouched,
@@ -787,7 +787,7 @@ void PreviewCreases(Mesh& mesh, const ModelPlan& plan, f32 creaseAngle) {
             plan.heldSharp.push_back(e < sharp.size() ? sharp[e] : u8{0});
         }
     }
-    const std::span<u8> sharp = mesh.attributes.get<u8>(names::kSharp, Domain::Edge);
+    const auto sharp = mesh.attributes.edit<u8>(names::kSharp, Domain::Edge);
     std::size_t next = 0; // `hard` is in the order of `touchedEdges`
     std::vector<u32> around;
     for (std::size_t i = 0; i < plan.touchedEdges.size(); ++i) {
@@ -838,7 +838,7 @@ void FinishTool(Mesh& mesh, ModelPlan& plan, f32 creaseAngle) {
                     {e, SeamBetween(mesh, Topology::halfedge(EdgeId(e), 0)) ? u8{1} : u8{0}});
             }
             if (!hard.empty()) {
-                const std::span<u8> sharp =
+                const auto sharp =
                     mesh.attributes.getOrCreate<u8>(names::kSharp, Domain::Edge, AttrType::Bool);
                 for (const u32 e : hard) {
                     sharp[e] = 1;
@@ -851,7 +851,7 @@ void FinishTool(Mesh& mesh, ModelPlan& plan, f32 creaseAngle) {
             if (anySeam) {
                 // Added where the corners now split, never cleared: a seam marked
                 // by hand ahead of an unwrap has no split to derive it from.
-                const std::span<u8> seam =
+                const auto seam =
                     mesh.attributes.getOrCreate<u8>(names::kSeam, Domain::Edge, AttrType::Bool);
                 for (const auto& [e, value] : seams) {
                     seam[e] = seam[e] != 0 || value != 0 ? 1 : 0;

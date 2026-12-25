@@ -228,9 +228,12 @@ public:
 
     // --- sections -------------------------------------------------------------
 
-    /// The `section` Face layer, created if absent. Faces default to section 0.
-    std::span<u32> faceSections();
+    /// Each face's section, from the `section` Face layer. Empty when the mesh
+    /// has none; its faces are in section 0 then.
     std::span<const u32> faceSections() const;
+    /// The same to write, the layer made if absent.
+    /// @bind skip — a writer is C++'s; a host sets the layer through the mesh.
+    geom::LayerWriter<u32> editFaceSections();
 
     /// Faces belonging to @p section, in face order. A bucket pass at the point
     /// of use, which is what replaces the old sorted-range invariant.

@@ -318,7 +318,7 @@ ModelPlan PlanSharpen(Mesh& handed, const ElementSet& edges, bool hard) {
         return tool.refuse(ModelRefusal::EmptySelection);
     }
     ModelPlan& plan = tool.plan();
-    const std::span<u8> sharp =
+    const auto sharp =
         tool.commit().attributes.getOrCreate<u8>(names::kSharp, Domain::Edge, AttrType::Bool);
     const Topology& topology = tool.topology();
     const std::span<const Vector3f> places = positionsOf(tool.mesh());

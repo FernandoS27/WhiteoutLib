@@ -82,11 +82,15 @@ void FaceTriangulation::rewriteRow(u32 face, std::span<const u32> from, std::spa
     if (face + 1 >= offsets.size()) {
         return;
     }
+    if (row(face).empty()) {
+        return;
+    }
     const std::size_t count = std::min(from.size(), to.size());
-    for (u32 i = offsets[face]; i < offsets[face + 1] && i < vertices.size(); ++i) {
+    const auto all = vertices.write();
+    for (u32 i = offsets[face]; i < offsets[face + 1] && i < all.size(); ++i) {
         for (std::size_t k = 0; k < count; ++k) {
-            if (vertices[i] == from[k]) {
-                vertices[i] = to[k];
+            if (all[i] == from[k]) {
+                all[i] = to[k];
                 break;
             }
         }
@@ -97,9 +101,13 @@ void FaceTriangulation::reverseRow(u32 face) {
     if (face + 1 >= offsets.size()) {
         return;
     }
-    const u32 end = std::min<u32>(offsets[face + 1], static_cast<u32>(vertices.size()));
+    if (row(face).empty()) {
+        return;
+    }
+    const auto all = vertices.write();
+    const u32 end = std::min<u32>(offsets[face + 1], static_cast<u32>(all.size()));
     for (u32 i = offsets[face]; i + 3 <= end; i += 3) {
-        std::swap(vertices[i + 1], vertices[i + 2]);
+        std::swap(all[i + 1], all[i + 2]);
     }
 }
 
@@ -116,10 +124,20 @@ void FaceTriangulation::setRow(u32 face, std::span<const u32> triangles, u32 slo
     const u32 begin = offsets[face];
     const u32 end = offsets[face + 1];
     const i64 delta = static_cast<i64>(triangles.size()) - static_cast<i64>(end - begin);
-    vertices.erase(vertices.begin() + begin, vertices.begin() + end);
-    vertices.insert(vertices.begin() + begin, triangles.begin(), triangles.end());
-    for (std::size_t f = face + 1; f < offsets.size(); ++f) {
-        offsets[f] = static_cast<u32>(static_cast<i64>(offsets[f]) + delta);
+    {
+        // `triangles` may be a row of this very table, so it is read before the
+        // rows after it move.
+        const std::vector<u32> row(triangles.begin(), triangles.end());
+        const auto all = vertices.write();
+        all->erase(all->begin() + begin, all->begin() + end);
+        all->insert(all->begin() + begin, row.begin(), row.end());
+    }
+    if (delta == 0) {
+        return;
+    }
+    const auto starts = offsets.write();
+    for (std::size_t f = face + 1; f < starts.size(); ++f) {
+        starts[f] = static_cast<u32>(static_cast<i64>(starts[f]) + delta);
     }
 }
 
@@ -138,11 +156,13 @@ FaceTriangulation FaceTriangulationBuilder::build() const {
     if (!any) {
         return out;
     }
-    out.offsets.reserve(rows_.size() + 1);
-    out.offsets.push_back(0);
+    const auto offsets = out.offsets.write();
+    const auto vertices = out.vertices.write();
+    offsets->reserve(rows_.size() + 1);
+    offsets->push_back(0);
     for (const std::vector<u32>& r : rows_) {
-        out.vertices.insert(out.vertices.end(), r.begin(), r.end());
-        out.offsets.push_back(static_cast<u32>(out.vertices.size()));
+        vertices->insert(vertices->end(), r.begin(), r.end());
+        offsets->push_back(static_cast<u32>(vertices.size()));
     }
     return out;
 }

@@ -86,7 +86,7 @@ public:
     void repack(const std::vector<Loop>& loops, std::span<const u32> sources);
     /// A mesh face moved onto another vertex at one of its corners.
     void setCorner(u32 corner, u32 vertex) {
-        mapping_.faces.cornerVertex[corner] = vertex;
+        mapping_.faces.cornerVertex.set(corner, vertex);
     }
     /// A mesh face wound the other way, each corner with its own vertex and source.
     void reverseFace(u32 face);

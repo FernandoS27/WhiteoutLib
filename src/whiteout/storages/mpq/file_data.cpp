@@ -5,14 +5,13 @@
 #include "codecs/pkware.h"
 #include "crypto.h"
 #include "file_data.h"
-#include "job_board.h"
 
 #include "../../common/checksum.h"
 #include "../../common/output_reserve.h"
 #include "../common/md5.h"
 
 #include <whiteout/interfaces.h>
-#include <whiteout/utils/job_group.h>
+#include <whiteout/utils/task_chain.h>
 
 #include <algorithm>
 #include <array>
@@ -403,7 +402,7 @@ bool decodeSectors(const SectorFile& f, u32 first, u32 last, u8* file, interface
     u32 const runs = (last - first + perRun - 1) / perRun;
     std::vector<std::string> errors(error ? runs : 0);
     std::atomic<bool> failed{false};
-    runJobs(pool, runs, [&](size_t run) {
+    utils::parallelFor(pool, runs, [&](size_t run) {
         if (failed.load(std::memory_order_acquire))
             return;
         u32 const from = first + static_cast<u32>(run) * perRun;
@@ -733,7 +732,7 @@ EncodedFile encodeFileData(std::span<const u8> rawData, const EncodeOptions& opt
     size_t const threads = pool ? pool->threadCount() : 0;
     if (threads != 0 && splitsForEncode(rawData, opts)) {
         SplitEncode split(rawData, opts, threads);
-        runJobs(pool, split.jobs(), [&](size_t job) { split.run(job); });
+        utils::parallelFor(pool, split.jobs(), [&](size_t job) { split.run(job); });
         return split.finish();
     }
 
@@ -826,7 +825,7 @@ BatchEncodeResult encodeBatch(std::span<const std::pair<std::span<const u8>, Enc
     }
     closeGroup(items.size());
 
-    runJobs(pool, jobs.size(), [&](size_t index) {
+    utils::parallelFor(pool, jobs.size(), [&](size_t index) {
         const Job& job = jobs[index];
         if (job.split) {
             job.split->run(job.piece);
@@ -918,7 +917,7 @@ std::vector<std::optional<std::vector<u8>>> extractBatch(std::span<const u8> arc
     }
     closeGroup(files.size());
 
-    runJobs(pool, jobs.size(), [&](size_t index) {
+    utils::parallelFor(pool, jobs.size(), [&](size_t index) {
         const Job& job = jobs[index];
         if (!job.split) {
             for (size_t i = job.firstFile; i < job.lastFile; ++i)

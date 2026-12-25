@@ -1864,7 +1864,7 @@ void CopyElement(const AttrLayer& s, AttrLayer& o, u32 from, u32 to) {
     const u32 stride = AttrTypeSize(s.type);
     if ((from + 1) * static_cast<std::size_t>(stride) <= s.data.size() &&
         (to + 1) * static_cast<std::size_t>(stride) <= o.data.size()) {
-        std::memcpy(o.data.data() + static_cast<std::size_t>(to) * stride,
+        std::memcpy(o.data.write().data() + static_cast<std::size_t>(to) * stride,
                     s.data.data() + static_cast<std::size_t>(from) * stride, stride);
     }
 }
@@ -1880,7 +1880,8 @@ void BlendVertexLayer(const AttrLayer& s, AttrLayer& o, const std::array<u32, 3>
     if (stride == 0 || (to + 1) * static_cast<std::size_t>(stride) > o.data.size()) {
         return;
     }
-    u8* target = o.data.data() + static_cast<std::size_t>(to) * stride;
+    const auto out = o.data.write();
+    u8* target = out.data() + static_cast<std::size_t>(to) * stride;
     const auto at = [&](u32 vertex) { return s.data.data() + static_cast<std::size_t>(vertex) * stride; };
     const auto valid = [&](u32 vertex) {
         return vertex != kNone && (vertex + 1) * static_cast<std::size_t>(stride) <= s.data.size();
@@ -2255,7 +2256,7 @@ Mesh Assembler::build(std::span<const Contribution> contributions, u32 wallSecti
         if (!IsVertexReferenceLayer(layer)) {
             continue;
         }
-        const auto lanes = mesh.attributes.get<std::array<u32, 4>>(layer.name, Domain::Vertex);
+        const auto lanes = mesh.attributes.edit<std::array<u32, 4>>(layer.name, Domain::Vertex);
         for (u32 v = 0; v < vertexCount && v < lanes.size(); ++v) {
             const auto& map = sourceMap_[vertices_[v].part];
             for (u32& named : lanes[v]) {
@@ -2372,9 +2373,9 @@ Mesh Assembler::build(std::span<const Contribution> contributions, u32 wallSecti
 
     // --- faces and corners ---
     const Topology& topology = std::as_const(mesh).topology();
-    auto sectionsOut = mesh.faceSections();
-    auto normal = mesh.attributes.get<Vector3f>(names::kNormal, Domain::Halfedge);
-    auto tangent = mesh.attributes.get<Vector4f>(names::kTangent, Domain::Halfedge);
+    const auto sectionsOut = mesh.editFaceSections();
+    auto normal = mesh.attributes.edit<Vector3f>(names::kNormal, Domain::Halfedge);
+    auto tangent = mesh.attributes.edit<Vector4f>(names::kTangent, Domain::Halfedge);
     std::unordered_map<u64, SourcePolygon> captured;
     FaceTriangulationBuilder rows(static_cast<u32>(survivor.size()));
     bool anyRow = false;
@@ -2397,7 +2398,7 @@ Mesh Assembler::build(std::span<const Contribution> contributions, u32 wallSecti
             if (part.mesh.attributes.layer(name, Domain::Halfedge) != nullptr) {
                 continue;
             }
-            const auto white = mesh.attributes.get<std::array<u8, 4>>(name, Domain::Halfedge);
+            const auto white = mesh.attributes.edit<std::array<u8, 4>>(name, Domain::Halfedge);
             for (const HalfedgeId c : topology.fh(FaceId(outFace))) {
                 if (c.index() < white.size()) {
                     white[c.index()] = {255, 255, 255, 255};
@@ -2794,7 +2795,7 @@ BooleanResult BooleanMeshes(std::span<const BooleanInput> inputs, const BooleanO
                 merged.sc2Bounds = first.sc2Bounds;
                 const u32 own = static_cast<u32>(first.sections.size());
                 if (own > 0 && merged.sections.size() > own) {
-                    for (u32& s : merged.faceSections()) {
+                    for (u32& s : merged.editFaceSections()) {
                         s %= own;
                     }
                     merged.sections.erase(merged.sections.begin() + own, merged.sections.end());

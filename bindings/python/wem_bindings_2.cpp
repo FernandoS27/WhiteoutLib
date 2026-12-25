@@ -505,7 +505,7 @@ The importer's path, and only the importer's: this is the call that says "I am d
 
 `offsets` is `vertexCount + 1` entries; vertex `v` owns `influences[offsets[v] .. offsets[v + 1])`, sorted by descending weight. An empty binding (`offsets.empty()`) means the mesh is not skinned at all, which is different from every vertex having zero influences.)doc")
         .def(py::init<>())
-        .def_readwrite("offsets", &whiteout::models::wem::geom::SkinBinding::offsets)
+        .def_property("offsets", [](const whiteout::models::wem::geom::SkinBinding& self) { return self.offsets.vector(); }, [](whiteout::models::wem::geom::SkinBinding& self, const std::vector<whiteout::u32>& v) { self.offsets = v; })
         .def("empty", &whiteout::models::wem::geom::SkinBinding::empty)
         .def("vertex_count", &whiteout::models::wem::geom::SkinBinding::vertexCount)
         .def("max_influences", &whiteout::models::wem::geom::SkinBinding::maxInfluences, R"doc(Widest influence count over all vertices — what an exporter compares against `ProfileDesc::maxBoneInfluences`.)doc")
@@ -559,7 +559,7 @@ The vertex is left sorted heaviest first, with ties by bone, which is the order 
                 auto __r = self.faceSections();
                 using __T = std::remove_cv_t<typename decltype(__r)::element_type>;
                 return py::array_t<__T>(static_cast<py::ssize_t>(__r.size()), __r.data());
-            })
+            }, R"doc(Each face's section, from the `section` Face layer. Empty when the mesh has none; its faces are in section 0 then.)doc")
         .def("faces_of_section", &whiteout::models::wem::Mesh::facesOfSection, py::arg("section"), R"doc(Faces belonging to ``section``, in face order. A bucket pass at the point of use, which is what replaces the old sorted-range invariant.)doc")
         .def("recompute_bounds", &whiteout::models::wem::Mesh::recomputeBounds, R"doc(Recomputes `bounds` and every section's `bounds` from `position`.)doc")
     ;

@@ -785,7 +785,7 @@ void ToPivotRelative(Model& model, std::vector<Clip*>& clips, const ElementRef& 
     // The §10.6 referencer table — the same four rows `CompactNodes` walks.
     if (grew) {
         for (Mesh& mesh : model.meshes) {
-            for (geom::Influence& influence : mesh.skin.influences) {
+            for (geom::Influence& influence : mesh.skin.influences.write()) {
                 if (influence.bone < remap.size()) {
                     influence.bone = remap[influence.bone];
                 }

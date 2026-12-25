@@ -1164,8 +1164,8 @@ SoftBindReport BindLumps(Model& model, SoftBody& body, u32 cap, bool equalShares
 
     // The layers, cleared for this body's points.
     struct Written {
-        std::span<std::array<u32, 4>> lumps;
-        std::span<std::array<f32, 4>> weights;
+        geom::LayerWriter<std::array<u32, 4>> lumps;
+        geom::LayerWriter<std::array<f32, 4>> weights;
         skinning::PointTable table;
     };
     std::vector<Written> written(model.meshes.size());
@@ -1490,7 +1490,7 @@ std::vector<SoftInside> SoftPartsInside(const Model& model, const SoftPoints& po
         Mesh& made = own.emplace_back();
         made.setFaceSet(std::move(kept));
         const std::span<const Vector3f> from = PositionsOf(mesh);
-        const std::span<Vector3f> to =
+        const auto to =
             made.attributes.getOrCreate<Vector3f>(geom::names::kPosition, geom::Domain::Vertex, geom::AttrType::F32x3);
         std::copy(from.begin(), from.begin() + static_cast<std::ptrdiff_t>(std::min(from.size(), to.size())), to.begin());
     }

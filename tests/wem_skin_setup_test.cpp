@@ -147,7 +147,7 @@ NodeSkinSetup makeSetup(u32 mirror, u32 poses) {
 
 /// A mesh's `classicBones` layer, created and filled.
 void pin(Mesh& mesh, u32 vertex, u16 count) {
-    std::span<u16> pins = mesh.attributes.getOrCreate<u16>(geom::names::kClassicBones,
+    auto pins = mesh.attributes.getOrCreate<u16>(geom::names::kClassicBones,
                                                            geom::Domain::Vertex, geom::AttrType::U16);
     if (vertex < pins.size()) {
         pins[vertex] = count;
@@ -172,10 +172,10 @@ TEST_CASE("S1 setup: a wem round trip keeps every field", "[wem][skin][setup]") 
     model.nodes.nodes[1].skin = makeSetup(2, 2);
     model.nodes.nodes[2].skin.locked = true;
     pin(model.meshes[0], 1, 3);
-    std::span<u8> locks = model.meshes[0].attributes.getOrCreate<u8>(
+    auto locks = model.meshes[0].attributes.getOrCreate<u8>(
         geom::names::kSkinLocked, geom::Domain::Vertex, geom::AttrType::Bool);
     locks[2] = 1;
-    std::span<u8> set = model.meshes[0].attributes.getOrCreate<u8>(
+    auto set = model.meshes[0].attributes.getOrCreate<u8>(
         geom::selectionLayer("Turret"), geom::Domain::Vertex, geom::AttrType::Bool);
     set[3] = 1;
 
@@ -542,10 +542,10 @@ TEST_CASE("S1 setup: a merge keeps locks, pins and sets on the right vertices",
     Document document = makeDocument(2);
     Model& model = document.models.front();
     pin(model.meshes[0], 1, 2);
-    std::span<u8> locks = model.meshes[0].attributes.getOrCreate<u8>(
+    auto locks = model.meshes[0].attributes.getOrCreate<u8>(
         geom::names::kSkinLocked, geom::Domain::Vertex, geom::AttrType::Bool);
     locks[0] = 1;
-    std::span<u8> set = model.meshes[1].attributes.getOrCreate<u8>(
+    auto set = model.meshes[1].attributes.getOrCreate<u8>(
         geom::selectionLayer("Arm"), geom::Domain::Vertex, geom::AttrType::Bool);
     set[2] = 1;
     const Vector3f pinned = model.meshes[0].attributes.get<Vector3f>(
@@ -594,10 +594,10 @@ TEST_CASE("S1 setup: no file carries the setup, and a pin changes only the group
     Model& model = dressed.models.front();
     model.testPoses.push_back(TestPose{"pose", kInvalidIndex, 0.0f});
     model.nodes.nodes[1].skin = makeSetup(2, 1);
-    std::span<u8> locks = model.meshes[0].attributes.getOrCreate<u8>(
+    auto locks = model.meshes[0].attributes.getOrCreate<u8>(
         geom::names::kSkinLocked, geom::Domain::Vertex, geom::AttrType::Bool);
     locks[0] = 1;
-    std::span<u8> set = model.meshes[0].attributes.getOrCreate<u8>(
+    auto set = model.meshes[0].attributes.getOrCreate<u8>(
         geom::selectionLayer("Arm"), geom::Domain::Vertex, geom::AttrType::Bool);
     set[1] = 1;
 

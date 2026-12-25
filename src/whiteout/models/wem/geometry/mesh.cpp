@@ -113,7 +113,7 @@ u32 Mesh::faceCount() const {
     return connectivity_ ? topology_.faceCount() : static_cast<u32>(faces_.faceCount());
 }
 
-std::span<u32> Mesh::faceSections() {
+geom::LayerWriter<u32> Mesh::editFaceSections() {
     return attributes.getOrCreate<u32>(geom::names::kSection, geom::Domain::Face,
                                        geom::AttrType::U32);
 }
@@ -155,7 +155,10 @@ void Mesh::recomputeBounds() {
 
     // Section bounds follow the faces that name the section, which is the only
     // definition that survives editing: a section is a face set, not a range.
-    const auto sectionOf = faceSections();
+    if (!attributes.has(geom::names::kSection, geom::Domain::Face)) {
+        editFaceSections();
+    }
+    const std::span<const u32> sectionOf = faceSections();
     const geom::FaceSet& faces = faceSet();
     std::size_t cursor = 0;
     for (std::size_t f = 0; f < faces.faceCount(); ++f) {

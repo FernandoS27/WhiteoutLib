@@ -26,6 +26,7 @@
 
 #include <whiteout/common_types.h>
 #include <whiteout/compatibility.h>
+#include <whiteout/utils/shared_array.h>
 #include <whiteout/utils/vertex_buffer.h>
 #include <whiteout/vector_types.h>
 
@@ -98,7 +99,7 @@ struct AttrLayer {
     Domain domain = Domain::Vertex;
     AttrType type = AttrType::F32;
     utils::AttributeEncoding storage = utils::AttributeEncoding::Float32;
-    std::vector<u8> data;
+    utils::SharedArray<u8> data;
 
     std::size_t count() const {
         const u32 stride = AttrTypeSize(type);
@@ -245,6 +246,11 @@ bool IsUvPin(const std::string& name);
 /// "do these two corners hold the same thing" skips a layer through this, so
 /// a mark never makes a seam, splits a weld, parts a vertex or stops a merge.
 bool IsCornerMark(const std::string& name);
+
+/// True for what the UV workspace writes beside the UVs: a `uvSeamN`, `uvPinN`,
+/// `uvFreeN` or `uvFileSeamN`, and `seam`, which follows the cuts. No file holds
+/// one, so a mesh drawn from another's file is drawn the same whatever they say.
+bool IsUvMark(const std::string& name);
 } // namespace names
 
 /// What a reserved name requires. `domain`/`type` are `Count` for a free name.
@@ -271,6 +277,37 @@ std::string selectionSetOf(const std::string& layer);
 // ============================================================================
 // AttributeSet
 // ============================================================================
+
+/// The elements of one layer, to write them: a `utils::ArrayWriter` of the
+/// layer's type. Empty when the layer is absent or of another type.
+template <class T>
+class LayerWriter {
+public:
+    LayerWriter() = default;
+    explicit LayerWriter(utils::ArrayWriter<u8> bytes) : bytes_(std::move(bytes)) {}
+
+    std::size_t size() const {
+        return bytes_.size() / sizeof(T);
+    }
+    bool empty() const {
+        return size() == 0;
+    }
+    T* data() const {
+        return reinterpret_cast<T*>(bytes_.data());
+    }
+    T* begin() const {
+        return data();
+    }
+    T* end() const {
+        return data() + size();
+    }
+    T& operator[](std::size_t i) const {
+        return data()[i];
+    }
+
+private:
+    utils::ArrayWriter<u8> bytes_;
+};
 
 /**
  * @brief The layers of one mesh, addressed by `(domain, name)` — C9.
@@ -339,17 +376,10 @@ public:
 
     // --- typed views ---
 
-    /// Typed view over a layer's data, or an empty span when the layer is absent
-    /// or `sizeof(T)` disagrees with its type.
-    template <class T>
-    std::span<T> get(const std::string& name, Domain domain) {
-        AttrLayer* found = layer(name, domain);
-        if (found == nullptr || AttrTypeSize(found->type) != sizeof(T)) {
-            return std::span<T>();
-        }
-        return std::span<T>(reinterpret_cast<T*>(found->data.data()), found->count());
-    }
-
+    /// A layer's values, or an empty span when the layer is absent or
+    /// `sizeof(T)` disagrees with its type. Copies of a mesh share them, so they
+    /// are written through `edit`; a view taken before that may show them as
+    /// they were.
     template <class T>
     std::span<const T> get(const std::string& name, Domain domain) const {
         const AttrLayer* found = layer(name, domain);
@@ -359,11 +389,21 @@ public:
         return std::span<const T>(reinterpret_cast<const T*>(found->data.data()), found->count());
     }
 
-    /// `create` then `get`. The layer is sized to its domain's current count.
+    /// The same values, to write them. Keep the writer while its elements are used.
     template <class T>
-    std::span<T> getOrCreate(const std::string& name, Domain domain, AttrType type) {
+    LayerWriter<T> edit(const std::string& name, Domain domain) {
+        AttrLayer* found = layer(name, domain);
+        if (found == nullptr || AttrTypeSize(found->type) != sizeof(T)) {
+            return {};
+        }
+        return LayerWriter<T>(found->data.write());
+    }
+
+    /// `create` then `edit`. The layer is sized to its domain's current count.
+    template <class T>
+    LayerWriter<T> getOrCreate(const std::string& name, Domain domain, AttrType type) {
         create(name, domain, type);
-        return get<T>(name, domain);
+        return edit<T>(name, domain);
     }
 
     // --- bulk operations, used by GarbageCollection and the repair ---

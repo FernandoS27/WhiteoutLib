@@ -231,7 +231,8 @@ void writeFolds(Mesh& mesh, const Folds& folds, const std::vector<u32>& newId) {
                 value.size() * (e + 1) > target.data.size()) {
                 continue;
             }
-            u8* out = target.data.data() + value.size() * e;
+            const auto written = target.data.write();
+            u8* out = written.data() + value.size() * e;
             if (target.type == AttrType::Bool) {
                 out[0] = out[0] != 0 || value[0] != 0 ? 1 : 0;
             } else if (target.type == AttrType::F32) {

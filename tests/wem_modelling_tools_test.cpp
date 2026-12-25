@@ -57,7 +57,7 @@ Mesh fromFaces(const std::vector<std::vector<u32>>& corners, const std::vector<V
     }
     Mesh mesh;
     mesh.setFaceSet(faces);
-    const std::span<Vector3f> written = mesh.attributes.getOrCreate<Vector3f>(
+    const auto written = mesh.attributes.getOrCreate<Vector3f>(
         geom::names::kPosition, Domain::Vertex, geom::AttrType::F32x3);
     std::copy(positions.begin(), positions.end(), written.begin());
     mesh.attributes.getOrCreate<u32>(geom::names::kSection, Domain::Face, geom::AttrType::U32);
@@ -221,7 +221,7 @@ TEST_CASE("wem tools to quads never crosses a delimit", "[wem][geometry][tools]"
     SECTION("a section") {
         Mesh mesh = grid(1, 1);
         mesh.sections.emplace_back();
-        mesh.faceSections()[1] = 1;
+        mesh.editFaceSections()[1] = 1;
         CHECK(joinsOf(mesh) == 0u);
     }
     SECTION("a smoothing group") {
@@ -231,7 +231,7 @@ TEST_CASE("wem tools to quads never crosses a delimit", "[wem][geometry][tools]"
     }
     SECTION("a corner value at one end") {
         Mesh mesh = grid(1, 1);
-        const std::span<Vector2f> uv = mesh.attributes.getOrCreate<Vector2f>(
+        const auto uv = mesh.attributes.getOrCreate<Vector2f>(
             geom::names::uv(0), Domain::Halfedge, geom::AttrType::F32x2);
         // The corner of face 1 at vertex 0 differs from face 0's.
         for (const HalfedgeId h : std::as_const(mesh).topology().fh(FaceId(1))) {
@@ -269,7 +269,7 @@ TEST_CASE("wem tools to quads selects the joined faces or the triangles left", "
         Mesh mesh = fromFaces({{0, 1, 4}, {0, 4, 3}, {1, 2, 5}, {1, 5, 4}, {3, 4, 6}},
                               {{0, 0, 0}, {1, 0, 0}, {2, 0, 0}, {0, 1, 0}, {1, 1, 0}, {2, 1, 0}, {0.5f, 2, 0}});
         mesh.sections.emplace_back();
-        mesh.faceSections()[4] = 1;
+        mesh.editFaceSections()[4] = 1;
         return mesh;
     };
     Mesh joined = build();
@@ -653,7 +653,7 @@ TEST_CASE("wem tools weld merges a point's members, and onto keeps a moved creas
         // The crease (2 and 7) moved as one point onto vertex 1, snapped there:
         // one twin merges onto it, the one bound alike; the other stays apart.
         Mesh mesh = build();
-        mesh.attributes.get<Vector3f>(geom::names::kPosition, Domain::Vertex)[1] = Vector3f{1, 1, 0};
+        mesh.attributes.edit<Vector3f>(geom::names::kPosition, Domain::Vertex)[1] = Vector3f{1, 1, 0};
         ElementSet sources;
         sources.vertices = {2, 7};
         ElementSet targets;
@@ -892,7 +892,7 @@ void bindMesh(Mesh& mesh, const std::vector<u32>& second) {
 /// A UV set over @p mesh: each corner takes its vertex's x,y, with @p shifted
 /// corners moved by (10, 0) -- a second island.
 void mapUvs(Mesh& mesh, const std::vector<u32>& shiftedFaces = {}) {
-    const std::span<Vector2f> uv =
+    const auto uv =
         mesh.attributes.getOrCreate<Vector2f>(geom::names::uv(0), Domain::Halfedge, geom::AttrType::F32x2);
     const auto p = mesh.attributes.get<const Vector3f>(geom::names::kPosition, Domain::Vertex);
     const Topology& topology = mesh.topology();
@@ -1014,7 +1014,7 @@ TEST_CASE("wem tools remove refuses a border edge and a section crossing", "[wem
     }
     SECTION("two sections") {
         mesh.sections.emplace_back();
-        mesh.faceSections()[1] = 1;
+        mesh.editFaceSections()[1] = 1;
         ElementSet selection;
         selection.edges = {edgeBetween(mesh, vertexAt(mesh, 1, 0), vertexAt(mesh, 1, 1)).value()};
         const ModelPlan plan = geom::PlanRemove(mesh, pointsOf(mesh), selection);
@@ -1029,7 +1029,7 @@ TEST_CASE("wem tools delete splits the vertex it pinched", "[wem][geometry][tool
     // the twins keep the original's merge group.
     Mesh mesh = grid(2, 2, /*quads=*/true);
     const u32 at = vertexAt(mesh, 1, 1).value();
-    const std::span<u32> groups =
+    const auto groups =
         mesh.attributes.getOrCreate<u32>(geom::names::kMergeGroup, Domain::Vertex, geom::AttrType::U32);
     for (u32 v = 0; v < mesh.vertexCount(); ++v) {
         groups[v] = v;
@@ -1213,12 +1213,12 @@ TEST_CASE("wem tools cap refuses a card and a short loop", "[wem][geometry][tool
 
 TEST_CASE("wem tools flip reverses a region and detaches it cleanly", "[wem][geometry][tools]") {
     Mesh mesh = grid(2, 1, /*quads=*/true);
-    const std::span<Vector3f> normals =
+    const auto normals =
         mesh.attributes.getOrCreate<Vector3f>(geom::names::kNormal, Domain::Halfedge, geom::AttrType::F32x3);
     for (Vector3f& n : normals) {
         n = Vector3f{0, 0, 1};
     }
-    const std::span<Vector4f> tangents =
+    const auto tangents =
         mesh.attributes.getOrCreate<Vector4f>(geom::names::kTangent, Domain::Halfedge, geom::AttrType::F32x4);
     for (Vector4f& t : tangents) {
         t = Vector4f{1, 0, 0, 1};
@@ -3159,8 +3159,8 @@ TEST_CASE("wem tools symmetrize mirrors one side onto the other", "[wem][geometr
     // vertices on the plane are shared rather than doubled.
     Mesh mesh = grid(2, 3, /*quads=*/true);
     {
-        const std::span<Vector3f> at =
-            mesh.attributes.get<Vector3f>(geom::names::kPosition, Domain::Vertex);
+        const auto at =
+            mesh.attributes.edit<Vector3f>(geom::names::kPosition, Domain::Vertex);
         for (Vector3f& place : at) {
             place.y -= 1.0f; // y now runs -1 .. 2
         }
@@ -3210,8 +3210,8 @@ TEST_CASE("wem tools symmetrize mirrors one side onto the other", "[wem][geometr
 TEST_CASE("wem tools symmetrize maps the copy's bones", "[wem][geometry][tools]") {
     Mesh mesh = grid(1, 2, /*quads=*/true);
     {
-        const std::span<Vector3f> at =
-            mesh.attributes.get<Vector3f>(geom::names::kPosition, Domain::Vertex);
+        const auto at =
+            mesh.attributes.edit<Vector3f>(geom::names::kPosition, Domain::Vertex);
         for (Vector3f& place : at) {
             place.y -= 1.0f;
         }
@@ -3303,8 +3303,8 @@ TEST_CASE("wem tools symmetry finds its copies again", "[wem][geometry][tools][s
         // Moved and turned whole, its planes are found where they went; bent on
         // one side, there are none.
         geom::SymmetryLayout moved = *layout;
-        const std::span<Vector3f> places =
-            mesh.attributes.get<Vector3f>(geom::names::kPosition, Domain::Vertex);
+        const auto places =
+            mesh.attributes.edit<Vector3f>(geom::names::kPosition, Domain::Vertex);
         for (Vector3f& place : places) {
             place = Vector3f{0.6f * place.x - 0.8f * place.y + 3.0f, 0.8f * place.x + 0.6f * place.y, place.z};
         }
@@ -3330,7 +3330,7 @@ TEST_CASE("wem tools symmetry follows its source", "[wem][geometry][tools][symme
         return std::vector<Vector3f>(at.begin(), at.end());
     }();
     CHECK_FALSE(geom::PlaceCopies(mesh, *layout));
-    const std::span<Vector3f> at = mesh.attributes.get<Vector3f>(geom::names::kPosition, Domain::Vertex);
+    const auto at = mesh.attributes.edit<Vector3f>(geom::names::kPosition, Domain::Vertex);
     for (u32 v = 0; v < layout->vertices; ++v) {
         REQUIRE(at[v] == began[v]);
     }
@@ -3443,8 +3443,8 @@ TEST_CASE("wem tools symmetry turns a mirrored wedge round a line",
 
         // Thrown about, the source's points are held to their wedge, and the
         // surface stays closed.
-        const std::span<Vector3f> at =
-            mesh.attributes.get<Vector3f>(geom::names::kPosition, Domain::Vertex);
+        const auto at =
+            mesh.attributes.edit<Vector3f>(geom::names::kPosition, Domain::Vertex);
         for (u32 v = 0; v < layout->vertices; ++v) {
             at[v] = at[v] + Vector3f{0.3f, -0.4f, 0.2f};
         }
@@ -3488,7 +3488,7 @@ TEST_CASE("wem tools symmetry turns a wedge as it is, closing the seams that mee
     }
     // Pulled out of round, a wedge's two sides are different cuts, which stay open.
     Mesh mesh = ball(7);
-    for (Vector3f& place : mesh.attributes.get<Vector3f>(geom::names::kPosition, Domain::Vertex)) {
+    for (Vector3f& place : mesh.attributes.edit<Vector3f>(geom::names::kPosition, Domain::Vertex)) {
         place.x *= 2.0f;
     }
     const geom::SymmetryForm form{.turns = geom::SymmetryTurns{.count = 4, .mirrored = false}};
@@ -3502,7 +3502,7 @@ TEST_CASE("wem tools symmetry turns a wedge as it is, closing the seams that mee
 TEST_CASE("wem tools symmetry's weld leaves the corner that would fold", "[wem][geometry][tools][symmetry]") {
     const geom::SymmetryForm form{.planes = {{{0, 0, 0}, {1, 0, 0}}}};
     const auto placed = [](Mesh mesh, auto at) {
-        for (Vector3f& p : mesh.attributes.get<Vector3f>(geom::names::kPosition, Domain::Vertex)) {
+        for (Vector3f& p : mesh.attributes.edit<Vector3f>(geom::names::kPosition, Domain::Vertex)) {
             p = at(p);
         }
         return mesh;
@@ -3726,8 +3726,8 @@ TEST_CASE("wem tools symmetrize mirrors about a plane it is given", "[wem][geome
     // and the axis form cannot say it at all.
     Mesh mesh = grid(2, 3, /*quads=*/true);
     {
-        const std::span<Vector3f> at =
-            mesh.attributes.get<Vector3f>(geom::names::kPosition, Domain::Vertex);
+        const auto at =
+            mesh.attributes.edit<Vector3f>(geom::names::kPosition, Domain::Vertex);
         for (Vector3f& place : at) {
             place.y -= 1.0f; // y now runs -1 .. 2
         }
@@ -3828,7 +3828,7 @@ TEST_CASE("wem tools make planar takes a plane per part, and a plane for one poi
     // a plane of its own, and the quad between them is left alone.
     Mesh mesh = grid(5, 1, /*quads=*/true);
     {
-        const auto places = mesh.attributes.get<Vector3f>(geom::names::kPosition, Domain::Vertex);
+        const auto places = mesh.attributes.edit<Vector3f>(geom::names::kPosition, Domain::Vertex);
         places[vertexAt(mesh, 1, 1).value()].z = 0.4f;
         places[vertexAt(mesh, 4, 1).value()].z = -0.2f;
     }
@@ -4594,7 +4594,7 @@ Pulled pull(Mesh& mesh, const ElementSet& rim, const Vector3f& drag,
     Pulled out;
     out.plan = geom::PlanExtrudeEdges(mesh, pointsOf(mesh), rim);
     REQUIRE_FALSE(out.plan.refused());
-    const auto at = mesh.attributes.get<Vector3f>(geom::names::kPosition, Domain::Vertex);
+    const auto at = mesh.attributes.edit<Vector3f>(geom::names::kPosition, Domain::Vertex);
     for (const geom::VertexMotion& motion : out.plan.motions) {
         at[motion.vertex] = motion.base + drag;
     }

@@ -48,7 +48,7 @@ Figure MakeLog() {
         node.pivot = Vector3f{node.pivot.z, node.pivot.y, 2.0f};
         node.local.translation = node.parent == kInvalidNode ? node.pivot : Vector3f{2.0f, 0, 0};
     }
-    const std::span<Vector3f> positions =
+    const auto positions =
         model.meshes[0].attributes.getOrCreate<Vector3f>(geom::names::kPosition, geom::Domain::Vertex, geom::AttrType::F32x3);
     for (Vector3f& p : positions) {
         p = Vector3f{p.z, p.y, p.x + 2.0f};
@@ -79,7 +79,7 @@ void GiveUv(Figure& f) {
             } while (h.index() != first.index());
         }
     }
-    const std::span<Vector2f> uv =
+    const auto uv =
         mesh.attributes.getOrCreate<Vector2f>(geom::names::uv(0), geom::Domain::Halfedge, geom::AttrType::F32x2);
     REQUIRE(uv.size() == made.size());
     std::copy(made.begin(), made.end(), uv.begin());

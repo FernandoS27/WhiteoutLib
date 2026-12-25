@@ -21,12 +21,10 @@ void ApplyMarks(Mesh& mesh, u32 set, std::span<const EdgeId> edges, bool mark) {
     if (edges.empty()) {
         return;
     }
-    const std::span<u8> marks =
+    const auto marks =
         mesh.attributes.getOrCreate<u8>(names::uvSeam(set), Domain::Edge, AttrType::Bool);
     // An edge written here is the user's from now on, marked or cleared.
-    const std::span<u8> file = mesh.attributes.has(names::uvFileSeam(set), Domain::Edge)
-                                   ? mesh.attributes.get<u8>(names::uvFileSeam(set), Domain::Edge)
-                                   : std::span<u8>{};
+    const auto file = mesh.attributes.edit<u8>(names::uvFileSeam(set), Domain::Edge);
     for (const EdgeId edge : edges) {
         if (edge.index() < marks.size()) {
             marks[edge.index()] = mark ? 1 : 0;

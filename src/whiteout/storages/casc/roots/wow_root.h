@@ -55,6 +55,7 @@ protected:
 
 private:
     std::vector<RootEntry> m_entries;
+    TextPool m_text;
 
     /// Always-eager: FileDataId → entry indices. Cheap; the primary lookup.
     EntryIndex<u32> m_byFileDataId;

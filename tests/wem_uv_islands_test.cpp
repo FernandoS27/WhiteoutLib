@@ -59,11 +59,11 @@ Mesh meshOf(const Fixture& fixture) {
     }
     Mesh mesh;
     mesh.setFaceSet(set);
-    const std::span<Vector3f> positions = mesh.attributes.getOrCreate<Vector3f>(
+    const auto positions = mesh.attributes.getOrCreate<Vector3f>(
         geom::names::kPosition, Domain::Vertex, geom::AttrType::F32x3);
     std::copy(fixture.positions.begin(), fixture.positions.end(), positions.begin());
     REQUIRE(mesh.ensureConnectivity().ok());
-    const std::span<u32> sections = mesh.faceSections();
+    const auto sections = mesh.editFaceSections();
     std::copy(fixture.sections.begin(), fixture.sections.end(), sections.begin());
     u32 highest = 0;
     for (const u32 s : fixture.sections) {
@@ -72,7 +72,7 @@ Mesh meshOf(const Fixture& fixture) {
     for (u32 s = 0; s <= highest; ++s) {
         mesh.sections.emplace_back();
     }
-    const std::span<Vector2f> uv = mesh.attributes.getOrCreate<Vector2f>(
+    const auto uv = mesh.attributes.getOrCreate<Vector2f>(
         geom::names::uv(0), Domain::Halfedge, geom::AttrType::F32x2);
     const Topology& topology = std::as_const(mesh).topology();
     for (u32 f = 0; f < fixture.faces.size(); ++f) {
@@ -240,7 +240,7 @@ TEST_CASE("UV islands: a closed surface has no boundary", "[wem][uv]") {
     // Flattened to one value everywhere, nothing disagrees and the whole cube
     // is one island with no boundary at all -- what no flattener can lay out.
     {
-        const std::span<Vector2f> uvs =
+        const auto uvs =
             box.attributes.getOrCreate<Vector2f>(geom::names::uv(0), Domain::Halfedge,
                                                  geom::AttrType::F32x2);
         std::fill(uvs.begin(), uvs.end(), Vector2f{0.0f, 0.0f});
@@ -358,7 +358,7 @@ TEST_CASE("UV seams: the delimit is re-derived both ways", "[wem][uv]") {
     // Bring the corners back together and the delimit goes: a walk that stopped
     // there would be stopping at history.
     {
-        const std::span<Vector2f> uvs = mesh.attributes.getOrCreate<Vector2f>(
+        const auto uvs = mesh.attributes.getOrCreate<Vector2f>(
             geom::names::uv(0), Domain::Halfedge, geom::AttrType::F32x2);
         const Topology& topology = std::as_const(mesh).topology();
         u32 corner = 0;

@@ -1246,7 +1246,7 @@ private:
             geom::RecomputeNormals(mesh);
             return;
         }
-        std::span<u8> sharp =
+        auto sharp =
             mesh.attributes.getOrCreate<u8>(geom::names::kSharp, geom::Domain::Edge, geom::AttrType::Bool);
         if (smoothing.mapping == Mapping::ByPolygon) {
             // The polygon index the layer reads counts every FBX polygon, kept or not.

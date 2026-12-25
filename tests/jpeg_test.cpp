@@ -579,16 +579,12 @@ TEST_CASE("JPEG encode decode", "[jpeg]") {
             FAIL("JPEG test failed");
         }
 
-        // Parallel encode via JpegContext
-        auto sem = pool.createTimelineSemaphore();
-        jpeg::JpegContext ctx;
-        ctx.pool = &pool;
-        ctx.sem = sem.get();
-        ctx.currentValue = sem->value();
+        // Parallel encode via a TaskChain
+        utils::TaskChain ctx(&pool);
 
         std::vector<u8> parallelEncoded;
         jpeg::encode_raw(img, 75, &err, false, &ctx, &parallelEncoded);
-        sem->wait(ctx.currentValue);
+        ctx.wait();
 
         if (parallelEncoded.empty()) {
             printf("TEST 25 FAIL: parallel encode produced empty output\n");
@@ -641,16 +637,12 @@ TEST_CASE("JPEG encode decode", "[jpeg]") {
             FAIL("JPEG test failed");
         }
 
-        // Parallel decode via JpegContext
-        auto sem = pool.createTimelineSemaphore();
-        jpeg::JpegContext ctx;
-        ctx.pool = &pool;
-        ctx.sem = sem.get();
-        ctx.currentValue = sem->value();
+        // Parallel decode via a TaskChain
+        utils::TaskChain ctx(&pool);
 
         jpeg::Image parallelDecoded;
         jpeg::decode_raw(std::span<const u8>{encoded}, &err, &ctx, &parallelDecoded);
-        sem->wait(ctx.currentValue);
+        ctx.wait();
 
         if (parallelDecoded.width == 0) {
             printf("TEST 26 FAIL: parallel decode produced empty output\n");
@@ -683,15 +675,11 @@ TEST_CASE("JPEG encode decode", "[jpeg]") {
             FAIL("JPEG test failed");
         }
 
-        auto sem = pool.createTimelineSemaphore();
-        jpeg::JpegContext ctx;
-        ctx.pool = &pool;
-        ctx.sem = sem.get();
-        ctx.currentValue = sem->value();
+        utils::TaskChain ctx(&pool);
 
         std::vector<u8> parallelEncoded;
         jpeg::encode_raw(img, 85, &err, true, &ctx, &parallelEncoded);
-        sem->wait(ctx.currentValue);
+        ctx.wait();
 
         // Decode both and compare pixels.
         auto serialDecoded = jpeg::decode_raw(std::span<const u8>{serialEncoded}, &err);
@@ -731,15 +719,11 @@ TEST_CASE("JPEG encode decode", "[jpeg]") {
             FAIL("JPEG test failed");
         }
 
-        auto sem = pool.createTimelineSemaphore();
-        jpeg::JpegContext ctx;
-        ctx.pool = &pool;
-        ctx.sem = sem.get();
-        ctx.currentValue = sem->value();
+        utils::TaskChain ctx(&pool);
 
         jpeg::Image parallelDecoded;
         jpeg::decode_raw(std::span<const u8>{encoded}, &err, &ctx, &parallelDecoded);
-        sem->wait(ctx.currentValue);
+        ctx.wait();
 
         if (serialDecoded->pixels.size() != parallelDecoded.pixels.size() ||
             memcmp(serialDecoded->pixels.data(), parallelDecoded.pixels.data(),
@@ -921,15 +905,11 @@ TEST_CASE("JPEG encode decode", "[jpeg]") {
         std::string err;
 
         // Parallel encode
-        auto sem1 = pool.createTimelineSemaphore();
-        jpeg::JpegContext encCtx;
-        encCtx.pool = &pool;
-        encCtx.sem = sem1.get();
-        encCtx.currentValue = sem1->value();
+        utils::TaskChain encCtx(&pool);
 
         std::vector<u8> encoded;
         jpeg::encode_raw(img, 80, &err, false, &encCtx, &encoded);
-        sem1->wait(encCtx.currentValue);
+        encCtx.wait();
 
         if (encoded.empty()) {
             printf("TEST 32 FAIL: parallel encode 512x512 produced empty output\n");
@@ -937,15 +917,11 @@ TEST_CASE("JPEG encode decode", "[jpeg]") {
         }
 
         // Parallel decode
-        auto sem2 = pool.createTimelineSemaphore();
-        jpeg::JpegContext decCtx;
-        decCtx.pool = &pool;
-        decCtx.sem = sem2.get();
-        decCtx.currentValue = sem2->value();
+        utils::TaskChain decCtx(&pool);
 
         jpeg::Image decoded;
         jpeg::decode_raw(std::span<const u8>{encoded}, &err, &decCtx, &decoded);
-        sem2->wait(decCtx.currentValue);
+        decCtx.wait();
 
         if (decoded.width != 512 || decoded.height != 512 || decoded.components != 3) {
             printf("TEST 32 FAIL: decoded dimensions wrong (%ux%ux%u)\n",
@@ -978,15 +954,11 @@ TEST_CASE("JPEG encode decode", "[jpeg]") {
         std::string err;
         auto serialEncoded = jpeg::encode_raw(img, 75, &err, false);
 
-        auto sem = pool.createTimelineSemaphore();
-        jpeg::JpegContext ctx;
-        ctx.pool = &pool;
-        ctx.sem = sem.get();
-        ctx.currentValue = sem->value();
+        utils::TaskChain ctx(&pool);
 
         std::vector<u8> parallelEncoded;
         jpeg::encode_raw(img, 75, &err, false, &ctx, &parallelEncoded);
-        sem->wait(ctx.currentValue);
+        ctx.wait();
 
         auto serialDecoded = jpeg::decode_raw(std::span<const u8>{serialEncoded}, &err);
         auto parallelDecoded = jpeg::decode_raw(std::span<const u8>{parallelEncoded}, &err);
@@ -1015,15 +987,11 @@ TEST_CASE("JPEG encode decode", "[jpeg]") {
             std::string err;
             auto serialEncoded = jpeg::encode_raw(img, 75, &err, false);
 
-            auto sem = pool.createTimelineSemaphore();
-            jpeg::JpegContext ctx;
-            ctx.pool = &pool;
-            ctx.sem = sem.get();
-            ctx.currentValue = sem->value();
+            utils::TaskChain ctx(&pool);
 
             std::vector<u8> parallelEncoded;
             jpeg::encode_raw(img, 75, &err, false, &ctx, &parallelEncoded);
-            sem->wait(ctx.currentValue);
+            ctx.wait();
 
             auto sd = jpeg::decode_raw(std::span<const u8>{serialEncoded}, &err);
             auto pd = jpeg::decode_raw(std::span<const u8>{parallelEncoded}, &err);
@@ -1060,15 +1028,11 @@ TEST_CASE("JPEG encode decode", "[jpeg]") {
             FAIL("JPEG test failed");
         }
 
-        auto sem = pool.createTimelineSemaphore();
-        jpeg::JpegContext ctx;
-        ctx.pool = &pool;
-        ctx.sem = sem.get();
-        ctx.currentValue = sem->value();
+        utils::TaskChain ctx(&pool);
 
         std::vector<u8> parallelEncoded;
         jpeg::encode_raw(img, 75, &err, false, &ctx, &parallelEncoded);
-        sem->wait(ctx.currentValue);
+        ctx.wait();
 
         auto sd = jpeg::decode_raw(std::span<const u8>{serialEncoded}, &err);
         auto pd = jpeg::decode_raw(std::span<const u8>{parallelEncoded}, &err);
@@ -1101,15 +1065,11 @@ TEST_CASE("JPEG encode decode", "[jpeg]") {
             FAIL("JPEG test failed");
         }
 
-        auto sem = pool.createTimelineSemaphore();
-        jpeg::JpegContext ctx;
-        ctx.pool = &pool;
-        ctx.sem = sem.get();
-        ctx.currentValue = sem->value();
+        utils::TaskChain ctx(&pool);
 
         jpeg::Image parallelDecoded;
         jpeg::decode_raw(std::span<const u8>{encoded}, &err, &ctx, &parallelDecoded);
-        sem->wait(ctx.currentValue);
+        ctx.wait();
 
         if (serialDecoded->pixels.size() != parallelDecoded.pixels.size() ||
             memcmp(serialDecoded->pixels.data(), parallelDecoded.pixels.data(),
@@ -1137,15 +1097,11 @@ TEST_CASE("JPEG encode decode", "[jpeg]") {
             FAIL("JPEG test failed");
         }
 
-        auto sem = pool.createTimelineSemaphore();
-        jpeg::JpegContext ctx;
-        ctx.pool = &pool;
-        ctx.sem = sem.get();
-        ctx.currentValue = sem->value();
+        utils::TaskChain ctx(&pool);
 
         std::vector<u8> parallelEncoded;
         jpeg::encode_raw(img, 85, &err, true, &ctx, &parallelEncoded);
-        sem->wait(ctx.currentValue);
+        ctx.wait();
 
         auto sd = jpeg::decode_raw(std::span<const u8>{serialEncoded}, &err);
         auto pd = jpeg::decode_raw(std::span<const u8>{parallelEncoded}, &err);
@@ -1178,15 +1134,11 @@ TEST_CASE("JPEG encode decode", "[jpeg]") {
             FAIL("JPEG test failed");
         }
 
-        auto sem = pool.createTimelineSemaphore();
-        jpeg::JpegContext ctx;
-        ctx.pool = &pool;
-        ctx.sem = sem.get();
-        ctx.currentValue = sem->value();
+        utils::TaskChain ctx(&pool);
 
         jpeg::Image parallelDecoded;
         jpeg::decode_raw(std::span<const u8>{encoded}, &err, &ctx, &parallelDecoded);
-        sem->wait(ctx.currentValue);
+        ctx.wait();
 
         if (serialDecoded->pixels.size() != parallelDecoded.pixels.size() ||
             memcmp(serialDecoded->pixels.data(), parallelDecoded.pixels.data(),
@@ -1269,15 +1221,11 @@ TEST_CASE("JPEG encode decode", "[jpeg]") {
         }
 
         // Parallel encode
-        auto sem1 = pool.createTimelineSemaphore();
-        jpeg::JpegContext encCtx;
-        encCtx.pool = &pool;
-        encCtx.sem = sem1.get();
-        encCtx.currentValue = sem1->value();
+        utils::TaskChain encCtx(&pool);
 
         std::vector<u8> parallelEncoded;
         jpeg::encode_raw(img, 90, &err, false, &encCtx, &parallelEncoded);
-        sem1->wait(encCtx.currentValue);
+        encCtx.wait();
 
         if (parallelEncoded.empty()) {
             printf("TEST 40 FAIL: 4K grayscale parallel encode empty\n");
@@ -1287,15 +1235,11 @@ TEST_CASE("JPEG encode decode", "[jpeg]") {
         // Parallel decode
         auto serialDecoded = jpeg::decode_raw(std::span<const u8>{serialEncoded}, &err);
 
-        auto sem2 = pool.createTimelineSemaphore();
-        jpeg::JpegContext decCtx;
-        decCtx.pool = &pool;
-        decCtx.sem = sem2.get();
-        decCtx.currentValue = sem2->value();
+        utils::TaskChain decCtx(&pool);
 
         jpeg::Image parallelDecoded;
         jpeg::decode_raw(std::span<const u8>{parallelEncoded}, &err, &decCtx, &parallelDecoded);
-        sem2->wait(decCtx.currentValue);
+        decCtx.wait();
 
         // Verify pixel-exact: decode both encode outputs and compare
         auto parallelEncodedDecoded = jpeg::decode_raw(std::span<const u8>{parallelEncoded}, &err);
@@ -1333,15 +1277,11 @@ TEST_CASE("JPEG encode decode", "[jpeg]") {
             FAIL("JPEG test failed");
         }
 
-        auto sem = pool.createTimelineSemaphore();
-        jpeg::JpegContext ctx;
-        ctx.pool = &pool;
-        ctx.sem = sem.get();
-        ctx.currentValue = sem->value();
+        utils::TaskChain ctx(&pool);
 
         std::vector<u8> parallelEncoded;
         jpeg::encode_raw(img, 75, &err, true, &ctx, &parallelEncoded);
-        sem->wait(ctx.currentValue);
+        ctx.wait();
 
         if (parallelEncoded.empty()) {
             printf("TEST 41 FAIL: parallel encode empty\n");
@@ -1361,15 +1301,11 @@ TEST_CASE("JPEG encode decode", "[jpeg]") {
         // Also verify decode
         auto serialDecoded = jpeg::decode_raw(std::span<const u8>{serialEncoded}, &err);
 
-        auto sem2 = pool.createTimelineSemaphore();
-        jpeg::JpegContext ctx2;
-        ctx2.pool = &pool;
-        ctx2.sem = sem2.get();
-        ctx2.currentValue = sem2->value();
+        utils::TaskChain ctx2(&pool);
 
         jpeg::Image parallelDecoded;
         jpeg::decode_raw(std::span<const u8>{parallelEncoded}, &err, &ctx2, &parallelDecoded);
-        sem2->wait(ctx2.currentValue);
+        ctx2.wait();
 
         if (serialDecoded->pixels.size() != parallelDecoded.pixels.size() ||
             memcmp(serialDecoded->pixels.data(), parallelDecoded.pixels.data(),
@@ -1408,12 +1344,11 @@ TEST_CASE("JPEG encode decode", "[jpeg]") {
         auto serialEnc = jpeg::encode_raw(benchImg, 80, &err, false);
         auto t1 = Clock::now();
 
-        auto sem = pool.createTimelineSemaphore();
-        jpeg::JpegContext ctx{ &pool, sem.get(), sem->value() };
+        utils::TaskChain ctx(&pool);
         std::vector<u8> parallelEnc;
         auto t2 = Clock::now();
         jpeg::encode_raw(benchImg, 80, &err, false, &ctx, &parallelEnc);
-        sem->wait(ctx.currentValue);
+        ctx.wait();
         auto t3 = Clock::now();
 
         printf("  encode_raw 4096x4096x3 baseline q80:\n");
@@ -1429,12 +1364,11 @@ TEST_CASE("JPEG encode decode", "[jpeg]") {
         auto serialEnc = jpeg::encode_raw(benchImg, 80, &err, true);
         auto t1 = Clock::now();
 
-        auto sem = pool.createTimelineSemaphore();
-        jpeg::JpegContext ctx{ &pool, sem.get(), sem->value() };
+        utils::TaskChain ctx(&pool);
         std::vector<u8> parallelEnc;
         auto t2 = Clock::now();
         jpeg::encode_raw(benchImg, 80, &err, true, &ctx, &parallelEnc);
-        sem->wait(ctx.currentValue);
+        ctx.wait();
         auto t3 = Clock::now();
 
         printf("  encode_raw 4096x4096x3 progressive q80:\n");
@@ -1451,10 +1385,9 @@ TEST_CASE("JPEG encode decode", "[jpeg]") {
 
         // Also produce a baseline stream with DRI markers (from the parallel
         // encoder) to benchmark the fully-parallel decode path.
-        auto sem = pool.createTimelineSemaphore();
-        jpeg::JpegContext ctx{ &pool, sem.get(), sem->value() };
+        utils::TaskChain ctx(&pool);
         jpeg::encode_raw(benchImg, 80, &err, false, &ctx, &benchBaselineDRI);
-        sem->wait(ctx.currentValue);
+        ctx.wait();
     }
 
     // ----- Low-level decode_raw baseline (no DRI — serial entropy) -----
@@ -1465,12 +1398,11 @@ TEST_CASE("JPEG encode decode", "[jpeg]") {
         auto serialDec = jpeg::decode_raw(std::span<const u8>{benchBaseline}, &err);
         auto t1 = Clock::now();
 
-        auto sem = pool.createTimelineSemaphore();
-        jpeg::JpegContext ctx{ &pool, sem.get(), sem->value() };
+        utils::TaskChain ctx(&pool);
         jpeg::Image parallelDec;
         auto t2 = Clock::now();
         jpeg::decode_raw(std::span<const u8>{benchBaseline}, &err, &ctx, &parallelDec);
-        sem->wait(ctx.currentValue);
+        ctx.wait();
         auto t3 = Clock::now();
 
         printf("  decode_raw 4096x4096x3 baseline (no DRI):\n");
@@ -1486,12 +1418,11 @@ TEST_CASE("JPEG encode decode", "[jpeg]") {
         auto serialDec = jpeg::decode_raw(std::span<const u8>{benchBaselineDRI}, &err);
         auto t1 = Clock::now();
 
-        auto sem = pool.createTimelineSemaphore();
-        jpeg::JpegContext ctx{ &pool, sem.get(), sem->value() };
+        utils::TaskChain ctx(&pool);
         jpeg::Image parallelDec;
         auto t2 = Clock::now();
         jpeg::decode_raw(std::span<const u8>{benchBaselineDRI}, &err, &ctx, &parallelDec);
-        sem->wait(ctx.currentValue);
+        ctx.wait();
         auto t3 = Clock::now();
 
         printf("  decode_raw 4096x4096x3 baseline (DRI):\n");
@@ -1507,12 +1438,11 @@ TEST_CASE("JPEG encode decode", "[jpeg]") {
         auto serialDec = jpeg::decode_raw(std::span<const u8>{benchProgressive}, &err);
         auto t1 = Clock::now();
 
-        auto sem = pool.createTimelineSemaphore();
-        jpeg::JpegContext ctx{ &pool, sem.get(), sem->value() };
+        utils::TaskChain ctx(&pool);
         jpeg::Image parallelDec;
         auto t2 = Clock::now();
         jpeg::decode_raw(std::span<const u8>{benchProgressive}, &err, &ctx, &parallelDec);
-        sem->wait(ctx.currentValue);
+        ctx.wait();
         auto t3 = Clock::now();
 
         printf("  decode_raw 4096x4096x3 progressive:\n");

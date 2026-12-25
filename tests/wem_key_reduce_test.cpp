@@ -900,7 +900,7 @@ struct Arm {
         faces.addTriangle(4, 5, 6);
         Mesh mesh;
         mesh.setFaceSet(faces);
-        const std::span<Vector3f> written = mesh.attributes.getOrCreate<Vector3f>(
+        const auto written = mesh.attributes.getOrCreate<Vector3f>(
             geom::names::kPosition, geom::Domain::Vertex, geom::AttrType::F32x3);
         for (std::size_t i = 0; i < points.size(); ++i) {
             written[i] = points[i];
@@ -1346,7 +1346,7 @@ TEST_CASE("tolerance: a node answers for what its descendants carry", "[wem][key
     faces.addTriangle(3, 4, 5);
     Mesh mesh;
     mesh.setFaceSet(faces);
-    const std::span<Vector3f> written = mesh.attributes.getOrCreate<Vector3f>(
+    const auto written = mesh.attributes.getOrCreate<Vector3f>(
         geom::names::kPosition, geom::Domain::Vertex, geom::AttrType::F32x3);
     for (std::size_t i = 0; i < points.size(); ++i) {
         written[i] = points[i];

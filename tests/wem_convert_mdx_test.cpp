@@ -21,6 +21,7 @@
 #include <whiteout/models/wem/writer.h>
 #include <whiteout/models/mdx/writer.h>
 #include <whiteout/models/wem/geometry/uv/islands.h>
+#include <whiteout/utils/simple_thread_pool.h>
 
 using namespace whiteout;
 using namespace whiteout::models::wem;
@@ -489,7 +490,7 @@ TEST_CASE("wem mdx numbers object ids by chunk, not by node order",
     model.nodes.nodes.insert(model.nodes.nodes.begin() + 1, std::move(helper));
     model.nodes.nodes[2].parent = 1;
     model.nodes.invalidateHierarchy();
-    for (geom::Influence& influence : model.meshes.front().skin.influences) {
+    for (geom::Influence& influence : model.meshes.front().skin.influences.write()) {
         if (influence.bone >= 1) {
             ++influence.bone;
         }
@@ -1953,13 +1954,81 @@ TEST_CASE("wem mdx a host can name the set that fills the second slot",
     CHECK(writer.write(*plain) == writer.write(*explicitly));
 }
 
+namespace {
+
+/// A strip of more vertices than one geoset holds, then a small mesh.
+Document makeWideDocument() {
+    Document document = makeSectionedDocument(1);
+    geom::MeshBuilder builder;
+    builder.addSection(document.models[0].meshes[0].sections[0]);
+    constexpr u32 kVertices = 70000;
+    for (u32 v = 0; v < kVertices; ++v) {
+        builder.addInfluence(
+            builder.addVertex(Vector3f{static_cast<f32>(v / 2), static_cast<f32>(v % 2), 0}), 0, 1.0f);
+    }
+    for (u32 v = 0; v + 2 < kVertices; ++v) {
+        const u32 odd = v % 2;
+        builder.addTriangle(geom::VertexId{v}, geom::VertexId{v + 1 + odd}, geom::VertexId{v + 2 - odd}, 0);
+    }
+    document.models[0].meshes.insert(document.models[0].meshes.begin(), builder.build().mesh);
+    return document;
+}
+
+/// The map `toMdx` hands back is the one a caller asks for on its own, element
+/// for element, with a pool and without.
+void CheckMapOfExport(const Document& document, ProfileId profile, std::optional<u32> secondUvSet) {
+    const MdxExportMap asked = MdxExportMapOf(document, 0, profile, secondUvSet);
+    const std::vector<DrawnElements> elements = MdxGeosetElements(document, 0, profile, secondUvSet);
+    utils::SimpleThreadPool workers(3);
+    for (interfaces::WorkerPool* pool :
+         {static_cast<interfaces::WorkerPool*>(nullptr), static_cast<interfaces::WorkerPool*>(&workers)}) {
+        CAPTURE(pool != nullptr);
+        MdxExportMap map;
+        const Result<mdx::Model> exported =
+            MdxConverter{}.toMdx(document, profile, 0, std::nullopt, secondUvSet, &map, pool);
+        REQUIRE(exported.ok());
+        CHECK(map.nodeObjectId == asked.nodeObjectId);
+        CHECK(map.clipSequence == asked.clipSequence);
+        CHECK(map.geosetsOfMesh == asked.geosetsOfMesh);
+        CHECK(map.sectionsOfMesh == asked.sectionsOfMesh);
+        REQUIRE(map.geosetElements.size() == exported->geosets.size());
+        REQUIRE(map.geosetElements.size() == elements.size());
+        for (std::size_t g = 0; g < elements.size(); ++g) {
+            CAPTURE(g);
+            CHECK(map.geosetElements[g].vertices == elements[g].vertices);
+            CHECK(map.geosetElements[g].halfedges == elements[g].halfedges);
+            CHECK(map.geosetElements[g].triangles == elements[g].triangles);
+            CHECK(map.geosetElements[g].triangleFaces == elements[g].triangleFaces);
+        }
+    }
+}
+
+} // namespace
+
+TEST_CASE("wem mdx an export hands back the map of what it wrote", "[wem][convert][mdx][geometry]") {
+    Document sections = makeSectionedDocument(3);
+    sections.models[0].meshes.push_back(sections.models[0].meshes[0]);
+    CheckMapOfExport(sections, ProfileId::Wc3Classic, std::nullopt);
+    const Document sets = makeTwoUvDocument(false);
+    for (const ProfileId profile : {ProfileId::Wc3Classic, ProfileId::Wc3Reforged}) {
+        CAPTURE(static_cast<int>(profile));
+        CheckMapOfExport(sets, profile, std::nullopt);
+        // The set a host draws splits vertices the file would keep whole.
+        CheckMapOfExport(sets, profile, 1u);
+    }
+    // A section too wide for one geoset, and a mesh after it.
+    const Document wide = makeWideDocument();
+    REQUIRE(MdxExportMapOf(wide, 0, ProfileId::Wc3Classic).geosetsOfMesh[0].size() == 2);
+    CheckMapOfExport(wide, ProfileId::Wc3Classic, std::nullopt);
+}
+
 TEST_CASE("wem mdx an authoring set past the second rides the slot",
           "[wem][convert][mdx][geometry][uv]") {
     // Generic holds eight, so a third set is a set a document may really carry.
     Document document = makeTwoUvDocument(false);
     Mesh& mesh = document.models[0].meshes[0];
     REQUIRE(mesh.ensureConnectivity().ok());
-    const std::span<Vector2f> third = mesh.attributes.getOrCreate<Vector2f>(
+    const auto third = mesh.attributes.getOrCreate<Vector2f>(
         geom::names::uv(2), geom::Domain::Halfedge, geom::AttrType::F32x2);
     const std::span<const Vector2f> first =
         std::as_const(mesh).attributes.get<const Vector2f>(geom::names::uv(0), geom::Domain::Halfedge);
@@ -1998,13 +2067,13 @@ TEST_CASE("wem mdx the UV workspace's own layers reach no file",
     REQUIRE(mesh.ensureConnectivity().ok());
     geom::uv::EnsureUvSet(mesh, 0);
     geom::uv::EnsureUvSet(mesh, 1);
-    const std::span<u8> marks =
+    const auto marks =
         mesh.attributes.getOrCreate<u8>(geom::names::uvSeam(0), geom::Domain::Edge, geom::AttrType::Bool);
     std::fill(marks.begin(), marks.end(), static_cast<u8>(1));
     // Pinned on one face and not the other, so a weld or a split that saw the
     // layer would have to part the diagonal's corners: the mutant that lets one
     // of these into the render view moves the bytes.
-    const std::span<u8> pins = mesh.attributes.getOrCreate<u8>(geom::names::uvPin(0),
+    const auto pins = mesh.attributes.getOrCreate<u8>(geom::names::uvPin(0),
                                                                geom::Domain::Halfedge, geom::AttrType::Bool);
     {
         const geom::Topology& topology = std::as_const(mesh).topology();

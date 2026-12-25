@@ -776,7 +776,7 @@ TEST_CASE("an attached model goes under the attachment of an explicit bind, its 
     faces.vertexCount = 3;
     faces.addTriangle(0, 1, 2);
     mesh.setFaceSet(faces);
-    const std::span<Vector3f> points =
+    const auto points =
         mesh.attributes.getOrCreate<Vector3f>(geom::names::kPosition, geom::Domain::Vertex, geom::AttrType::F32x3);
     REQUIRE(points.size() == 3);
     points[0] = {0.0f, 2.0f, 0.0f};

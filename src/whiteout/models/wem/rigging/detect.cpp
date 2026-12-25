@@ -716,8 +716,9 @@ void RidesByClips(Work& work, const RigPoses& poses, const std::vector<u32>& rid
             }
             times = std::move(kept);
         }
+        const RigPoses::Sampler worldAt = poses.sampler(clip);
         for (const f32 ms : times) {
-            const std::vector<Matrix44f> frames = poses.worldAt(clip, ms);
+            const std::vector<Matrix44f> frames = worldAt(ms);
             if (frames.size() < count) {
                 continue;
             }

@@ -1032,7 +1032,7 @@ TEST_CASE("wem a .wem written before S1 reads with none of its blocks", "[wem][f
 TEST_CASE("wem m3 a region whose UVs pass 16 states its own pair", "[wem][m3][s3]") {
     Document document = wemfix::makeDocument(ProfileId::Sc2);
     Mesh& mesh = document.models[0].meshes[0];
-    std::span<Vector2f> uv =
+    auto uv =
         mesh.attributes.getOrCreate<Vector2f>(geom::names::uv(0), geom::Domain::Halfedge, geom::AttrType::F32x2);
     // The first face's corners tile 40 times across; every other sits in [0, 1].
     const geom::Topology& topology = mesh.topology();

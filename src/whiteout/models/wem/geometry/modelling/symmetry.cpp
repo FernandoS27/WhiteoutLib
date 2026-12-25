@@ -88,10 +88,10 @@ void turnFrames(Mesh& mesh, std::span<const u32> faces, std::span<const u32> ver
     }
     for (const auto& [domain, at] : {std::pair{Domain::Halfedge, std::span<const u32>(corners)},
                                      std::pair{Domain::Vertex, vertices}}) {
-        const std::span<Vector3f> normals = mesh.attributes.get<Vector3f>(names::kNormal, domain);
-        const std::span<Vector3f> binormals =
-            mesh.attributes.get<Vector3f>(names::kBinormal, domain);
-        const std::span<Vector4f> tangents = mesh.attributes.get<Vector4f>(names::kTangent, domain);
+        const auto normals = mesh.attributes.edit<Vector3f>(names::kNormal, domain);
+        const auto binormals =
+            mesh.attributes.edit<Vector3f>(names::kBinormal, domain);
+        const auto tangents = mesh.attributes.edit<Vector4f>(names::kTangent, domain);
         for (const u32 i : at) {
             if (i < normals.size()) {
                 normals[i] = normal(normals[i]);
@@ -372,8 +372,8 @@ f32 diagonalOf(const Mesh& mesh) {
 /// vertex at its place.
 void weldSeam(Mesh& mesh, const Plane& plane, f32 tolerance, f32 weld, ModelPlan& plan) {
     const Topology& topology = std::as_const(mesh).topology();
-    const std::span<Vector3f> places =
-        mesh.attributes.get<Vector3f>(names::kPosition, Domain::Vertex);
+    const auto places =
+        mesh.attributes.edit<Vector3f>(names::kPosition, Domain::Vertex);
     const f32 reach = weld * diagonalOf(mesh);
     enum : u8 { kOff, kOn, kPulled };
     std::vector<u8> state(topology.vertexCount(), kOff);
@@ -484,8 +484,8 @@ void setCopyUvs(Mesh& mesh, std::span<const u32> faces, CopyUvs uvs, bool mirror
     }
     const Topology& topology = std::as_const(mesh).topology();
     for (u32 set = 0;; ++set) {
-        const std::span<Vector2f> uv =
-            mesh.attributes.get<Vector2f>(names::uv(set), Domain::Halfedge);
+        const auto uv =
+            mesh.attributes.edit<Vector2f>(names::uv(set), Domain::Halfedge);
         if (uv.empty()) {
             return;
         }
@@ -589,8 +589,8 @@ std::optional<std::vector<u32>> reflectCopy(Mesh& mesh, const Plane& plane, f32 
     plan.changedFaces.insert(plan.changedFaces.end(), copied.begin(), copied.end());
     // The copy's own places, and the attributes a reflection turns round.
     {
-        const std::span<Vector3f> places =
-            mesh.attributes.get<Vector3f>(names::kPosition, Domain::Vertex);
+        const auto places =
+            mesh.attributes.edit<Vector3f>(names::kPosition, Domain::Vertex);
         for (const u32 v : made) {
             if (v < places.size()) {
                 places[v] = plane.reflectPoint(places[v]);
@@ -753,8 +753,8 @@ bool turnCopies(Mesh& mesh, const Copies& copies, std::span<const u32> partner, 
     if (!build.commit(mesh)) {
         return false;
     }
-    const std::span<Vector3f> places =
-        mesh.attributes.get<Vector3f>(names::kPosition, Domain::Vertex);
+    const auto places =
+        mesh.attributes.edit<Vector3f>(names::kPosition, Domain::Vertex);
     std::vector<u8> placed(places.size(), 0);
     std::fill_n(placed.begin(), std::min<std::size_t>(vertices, placed.size()), u8{1});
     const std::size_t before = seams.size();
@@ -914,8 +914,8 @@ ModelPlan PlanSymmetrize(Mesh& handed, const SymmetryForm& form, f32 weld,
         const f32 reach =
             std::max(4.0f * tolerance, copies.mirrored() ? 0.0f : weld * diagonalOf(mesh));
         std::vector<u32> partner = matchSides(mesh, copies, 4.0f * tolerance, reach);
-        const std::span<Vector3f> places =
-            mesh.attributes.get<Vector3f>(names::kPosition, Domain::Vertex);
+        const auto places =
+            mesh.attributes.edit<Vector3f>(names::kPosition, Domain::Vertex);
         for (u32 v = 0; v < partner.size(); ++v) {
             if (partner[v] != kInvalidId && partner[v] != v) {
                 places[partner[v]] = copies.place(copies.mirrored() ? 2u : 1u, places[v]);
@@ -1211,8 +1211,8 @@ std::optional<SymmetryLayout> FindCopies(const Mesh& mesh, const SymmetryForm& f
 
 bool PlaceCopies(Mesh& mesh, const SymmetryLayout& layout) {
     const Copies copies(layout.form);
-    const std::span<Vector3f> places =
-        mesh.attributes.get<Vector3f>(names::kPosition, Domain::Vertex);
+    const auto places =
+        mesh.attributes.edit<Vector3f>(names::kPosition, Domain::Vertex);
     // On a plane off the axes a point put on it still rounds a little off it.
     const f32 on = 0.1f * CoincidenceTolerance(mesh);
     bool held = false;
@@ -1241,10 +1241,10 @@ void ShadeCopies(Mesh& mesh, const SymmetryLayout& layout) {
     const Topology& topology = std::as_const(mesh).topology();
     // Which corner or vertex each copy's frame is the mirror of.
     const auto turn = [&](Domain domain, u32 copy, std::span<const std::pair<u32, u32>> pairs) {
-        const std::span<Vector3f> normals = mesh.attributes.get<Vector3f>(names::kNormal, domain);
-        const std::span<Vector3f> binormals =
-            mesh.attributes.get<Vector3f>(names::kBinormal, domain);
-        const std::span<Vector4f> tangents = mesh.attributes.get<Vector4f>(names::kTangent, domain);
+        const auto normals = mesh.attributes.edit<Vector3f>(names::kNormal, domain);
+        const auto binormals =
+            mesh.attributes.edit<Vector3f>(names::kBinormal, domain);
+        const auto tangents = mesh.attributes.edit<Vector4f>(names::kTangent, domain);
         const f32 hand = copies.reversed(copy) ? -1.0f : 1.0f;
         for (const auto& [from, to] : pairs) {
             const u32 last = std::max(from, to);
@@ -1474,7 +1474,7 @@ ModelPlan PlanMirror(Mesh& handed, const MirrorParams& params, std::span<const u
     if (!build.commit(mesh)) {
         return tool.refuse(ModelRefusal::WouldFold);
     }
-    for (Vector3f& place : mesh.attributes.get<Vector3f>(names::kPosition, Domain::Vertex)) {
+    for (Vector3f& place : mesh.attributes.edit<Vector3f>(names::kPosition, Domain::Vertex)) {
         place = plane.reflectPoint(place);
     }
     std::vector<u32> everyVertex(std::as_const(mesh).topology().vertexCount());

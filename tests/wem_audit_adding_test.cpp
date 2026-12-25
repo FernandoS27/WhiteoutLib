@@ -678,7 +678,7 @@ TEST_CASE("audit INS-4: Inset's inner corners interpolate their face, far past h
     Mesh mesh = FromFaces({{0, 1, 2}}, {{0, 0, 0}, {2, 0, 0}, {0, 2, 0}});
     const std::array<Vector2f, 3> at = {Vector2f{0.1f, 0.7f}, Vector2f{0.9f, 0.2f}, Vector2f{0.3f, 0.95f}};
     {
-        std::span<Vector2f> uv =
+        auto uv =
             mesh.attributes.getOrCreate<Vector2f>(geom::names::uv(0), Domain::Halfedge, geom::AttrType::F32x2);
         for (const HalfedgeId h : mesh.topology().fh(FaceId(0))) {
             uv[h.index()] = at[mesh.topology().from(h).value()];

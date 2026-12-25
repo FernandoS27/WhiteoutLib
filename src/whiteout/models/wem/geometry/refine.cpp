@@ -321,7 +321,7 @@ std::vector<u32> SubdivideOnce(Mesh& mesh, const std::vector<u32>& chosen, const
         BlendVertex(mesh, record.corners, vertexWeights, centre.value());
         centres.emplace_back(centre.value(), record.centre);
     }
-    const std::span<Vector3f> positions = mesh.attributes.get<Vector3f>(names::kPosition, Domain::Vertex);
+    const auto positions = mesh.attributes.edit<Vector3f>(names::kPosition, Domain::Vertex);
     for (const auto& [v, at] : centres) {
         positions[v] = at;
     }
@@ -464,7 +464,7 @@ ModelPlan PlanSmooth(Mesh& mesh, const ElementSet& elements, const SmoothParams&
             ring[p] = SortedUnique(std::move(ring[p]));
         }
     }
-    const std::span<Vector3f> positions = mesh.attributes.get<Vector3f>(names::kPosition, Domain::Vertex);
+    const auto positions = mesh.attributes.edit<Vector3f>(names::kPosition, Domain::Vertex);
     std::vector<Vector3f> at(pointCount, Vector3f{0, 0, 0});
     for (u32 p = 0; p < pointCount; ++p) {
         const std::span<const u32> members = points.membersOf(p);
@@ -618,14 +618,15 @@ ModelPlan PlanOrientOutward(Mesh& mesh, const ElementSet& faces) {
     for (u32 f = 0; f < mapping.faces.faceValence.size(); ++f) {
         const u32 valence = mapping.faces.faceValence[f];
         if (f < faceCount && flip[f]) {
-            std::reverse(mapping.faces.cornerVertex.begin() + base, mapping.faces.cornerVertex.begin() + base + valence);
+            const auto turned = mapping.faces.cornerVertex.write();
+            std::reverse(turned.begin() + base, turned.begin() + base + valence);
             std::reverse(mapping.cornerSource.begin() + base, mapping.cornerSource.begin() + base + valence);
         }
         base += valence;
     }
     detail::rebuild(mesh, std::move(mapping), snapshot);
     // Corner normals turn with their faces.
-    const std::span<Vector3f> normals = mesh.attributes.get<Vector3f>(names::kNormal, Domain::Halfedge);
+    const auto normals = mesh.attributes.edit<Vector3f>(names::kNormal, Domain::Halfedge);
     const Topology& rebuilt = std::as_const(mesh).topology();
     for (const u32 f : plan.selection.faces) {
         if (f >= rebuilt.faceCount()) {

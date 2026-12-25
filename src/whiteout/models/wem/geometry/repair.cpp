@@ -313,7 +313,7 @@ RepairResult Repair(const FaceSet& faces, std::span<const u32> sections,
     result.faces.faceValence.reserve(outFaces.size());
     for (const auto& face : outFaces) {
         result.faces.faceValence.push_back(static_cast<u32>(face.size()));
-        result.faces.cornerVertex.insert(result.faces.cornerVertex.end(), face.begin(), face.end());
+        result.faces.cornerVertex.append(face.begin(), face.end());
     }
     return result;
 }
@@ -356,7 +356,7 @@ FaceSet Unrepair(const FaceSet& faces, const RepairLog& log) {
             log.droppedFaces[droppedCursor].index == index) {
             const FaceRecord& record = log.droppedFaces[droppedCursor++];
             out.faceValence.push_back(static_cast<u32>(record.corners.size()));
-            out.cornerVertex.insert(out.cornerVertex.end(), record.corners.begin(),
+            out.cornerVertex.append(record.corners.begin(),
                                     record.corners.end());
             continue;
         }

@@ -217,7 +217,7 @@ Mesh fromFaces(const std::vector<std::vector<u32>>& corners, const std::vector<V
     }
     Mesh mesh;
     mesh.setFaceSet(faces);
-    const std::span<Vector3f> written = mesh.attributes.getOrCreate<Vector3f>(
+    const auto written = mesh.attributes.getOrCreate<Vector3f>(
         geom::names::kPosition, Domain::Vertex, geom::AttrType::F32x3);
     std::copy(positions.begin(), positions.end(), written.begin());
     mesh.attributes.getOrCreate<u32>(geom::names::kSection, Domain::Face, geom::AttrType::U32);
@@ -861,8 +861,8 @@ TEST_CASE("wem triangulation MaterialiseRows replaces a row a move made invalid"
         storeLongerCuts(mesh);
         // Face 0 is (0, 1, 4, 3) cut 0-4. Pull 1 across the 0-4 diagonal: the
         // stored (0, 1, 4) turns against the loop, while 1-3 still cuts.
-        const std::span<Vector3f> p =
-            mesh.attributes.get<Vector3f>(geom::names::kPosition, Domain::Vertex);
+        const auto p =
+            mesh.attributes.edit<Vector3f>(geom::names::kPosition, Domain::Vertex);
         p[1] = Vector3f{1.3f, 0.95f, 0.0f};
         REQUIRE(storedAndNot(mesh) == std::pair<u32, u32>{1, 1});
         CHECK(geom::MaterialiseRows(mesh) == 1u);

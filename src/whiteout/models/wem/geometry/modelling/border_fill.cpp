@@ -581,8 +581,8 @@ ModelPlan PlanCreatePolygon(Mesh& handed, std::span<const PolygonCorner> given,
     }
     freshGroups(mesh, made);
     {
-        const std::span<Vector3f> positions =
-            mesh.attributes.get<Vector3f>(names::kPosition, Domain::Vertex);
+        const auto positions =
+            mesh.attributes.edit<Vector3f>(names::kPosition, Domain::Vertex);
         for (std::size_t i = 0; i < n; ++i) {
             if (corners[i].vertex == kInvalidId && ids[i] < positions.size()) {
                 positions[ids[i]] = corners[i].at;

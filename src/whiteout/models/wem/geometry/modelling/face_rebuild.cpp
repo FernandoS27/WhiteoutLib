@@ -66,14 +66,14 @@ u32 FaceRebuild::addFace(std::span<const Corner> corners, u32 sourceFace) {
 void FaceRebuild::reverseFace(u32 face) {
     const auto first = static_cast<std::ptrdiff_t>(bases_[face]);
     const auto last = static_cast<std::ptrdiff_t>(bases_[face + 1]);
-    std::reverse(mapping_.faces.cornerVertex.begin() + first,
-                 mapping_.faces.cornerVertex.begin() + last);
+    const auto corners = mapping_.faces.cornerVertex.write();
+    std::reverse(corners.begin() + first, corners.begin() + last);
     std::reverse(mapping_.cornerSource.begin() + first, mapping_.cornerSource.begin() + last);
 }
 
 void FaceRebuild::setFace(u32 face, std::span<const Corner> corners) {
     for (u32 k = 0; k < corners.size(); ++k) {
-        mapping_.faces.cornerVertex[bases_[face] + k] = corners[k].vertex;
+        mapping_.faces.cornerVertex.set(bases_[face] + k, corners[k].vertex);
         mapping_.cornerSource[bases_[face] + k] = corners[k].source;
     }
 }

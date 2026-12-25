@@ -92,7 +92,7 @@ Mesh Transformed(const Mesh& mesh, const Xf& xf) {
     for (Vector3f& p : Positions(out)) {
         p = xf.point(p);
     }
-    for (Vector3f& n : out.attributes.get<Vector3f>(geom::names::kNormal, Domain::Halfedge)) {
+    for (Vector3f& n : out.attributes.edit<Vector3f>(geom::names::kNormal, Domain::Halfedge)) {
         n = Unit(xf.turn(n));
     }
     out.recomputeBounds();
@@ -1766,7 +1766,7 @@ Mesh Assemble(const Mesh& src, const std::vector<Copy>& copies, u32 vertexCount)
     Mesh out = FromFaces(faces, places, sections, std::max<u32>(1, static_cast<u32>(src.sections.size())));
     const auto sharp = src.attributes.get<const u8>(geom::names::kSharp, Domain::Edge);
     if (!sharp.empty()) {
-        std::span<u8> put = out.attributes.getOrCreate<u8>(geom::names::kSharp, Domain::Edge, geom::AttrType::Bool);
+        auto put = out.attributes.getOrCreate<u8>(geom::names::kSharp, Domain::Edge, geom::AttrType::Bool);
         for (u32 e = 0; e < sharp.size(); ++e) {
             if (sharp[e] == 0 || src.topology().isDeleted(EdgeId(e))) {
                 continue;

@@ -200,8 +200,8 @@ void layWalls(Mesh& mesh, const WallLayout& layout) {
         capAt.push_back(flatCap(places, layout, cap));
     }
     for (std::size_t s = 0; s < layout.sets.size(); ++s) {
-        const std::span<Vector2f> uv =
-            mesh.attributes.get<Vector2f>(names::uv(layout.sets[s]), Domain::Halfedge);
+        const auto uv =
+            mesh.attributes.edit<Vector2f>(names::uv(layout.sets[s]), Domain::Halfedge);
         if (uv.empty()) {
             continue;
         }

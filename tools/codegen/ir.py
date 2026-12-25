@@ -47,6 +47,9 @@ class TypeRef:
     # spelling, which has `to_float()` and `from_float()`. A float round-trips
     # all of them exactly.
     wrapper: str = ''
+    # A `utils::SharedArray<T>`: `cpp_text` is then the `std::vector<T>` it
+    # reads as and is assigned from. A field of one is read and set whole.
+    shared: bool = False
 
 
 @dataclass

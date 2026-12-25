@@ -668,16 +668,19 @@ int main(int argc, char* argv[]) {
         double ms = 0;
         {
             std::vector<RootEntry> out;
+            std::vector<std::string> paths;
             ms = bestOf(reps, [&] {
                 out.clear();
                 out.shrink_to_fit();
                 out.reserve(records.size());
+                paths = {};
+                paths.reserve(records.size());
                 for (auto& r : records) {
                     RootEntry e;
                     std::memcpy(e.cKey.data(), r.cKey, 16);
                     e.fileNameHash = r.guid;
                     e.fileSize = r.size;
-                    e.path = prefix + guidHex(r.guid) + assetExtension(r.guid);
+                    paths.push_back(prefix + guidHex(r.guid) + assetExtension(r.guid));
                     out.push_back(std::move(e));
                 }
             });
@@ -706,11 +709,14 @@ int main(int argc, char* argv[]) {
             // instead of the three the `a + b + c` expression costs.
             static const char hexDigits[] = "0123456789abcdef";
             std::vector<RootEntry> out;
+            std::vector<std::string> paths;
             u64 pathBytes = 0;
             double const ms3 = bestOf(reps, [&] {
                 out.clear();
                 out.shrink_to_fit();
                 out.reserve(records.size());
+                paths = {};
+                paths.reserve(records.size());
                 pathBytes = 0;
                 for (auto& r : records) {
                     RootEntry e;
@@ -720,21 +726,22 @@ int main(int argc, char* argv[]) {
 
                     auto const typeId = ow::assetTypeId(r.guid);
                     auto const ext = typeId ? ow::assetTypeName(typeId) : std::string_view{};
-                    e.path.reserve(prefix.size() + 16 + (ext.empty() ? 5 : ext.size() + 1));
-                    e.path.assign(prefix);
+                    std::string& path = paths.emplace_back();
+                    path.reserve(prefix.size() + 16 + (ext.empty() ? 5 : ext.size() + 1));
+                    path.assign(prefix);
                     for (int s = 60; s >= 0; s -= 4)
-                        e.path.push_back(hexDigits[(r.guid >> s) & 0xF]);
-                    e.path.push_back('.');
+                        path.push_back(hexDigits[(r.guid >> s) & 0xF]);
+                    path.push_back('.');
                     if (!ext.empty()) {
-                        e.path.append(ext);
+                        path.append(ext);
                     } else {
                         u32 const field = typeId ? typeId : ow::assetTypeField(r.guid);
                         if (!typeId)
-                            e.path.push_back('x');
+                            path.push_back('x');
                         for (int s = 8; s >= 0; s -= 4)
-                            e.path.push_back(hexDigits[(field >> s) & 0xF]);
+                            path.push_back(hexDigits[(field >> s) & 0xF]);
                     }
-                    pathBytes += e.path.capacity();
+                    pathBytes += path.capacity();
                     out.push_back(std::move(e));
                 }
             });

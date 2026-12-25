@@ -127,9 +127,9 @@ public:
     /// an entry this root does not own.
     std::string assetPath(const RootEntry& entry) const;
 
-    void enumerateIndexed(std::function<bool(const RootEntry&, size_t)> callback) const override;
-    void enumerateUnder(const std::string& normalizedPrefix,
-                        std::function<bool(const RootEntry&)> callback) const override;
+    void enumerateIndexed(
+        const std::function<bool(const RootEntry&, size_t, std::string_view path)>& callback)
+        const override;
 
     RootFormat format() const override {
         return RootFormat::Overwatch;
@@ -151,6 +151,9 @@ protected:
 private:
     /// All entries from parsed CMF files.
     std::vector<RootEntry> m_entries;
+
+    /// The paths of the manifest rows.
+    TextPool m_text;
 
     /// Text root manifest entries.
     std::vector<OwRootFileEntry> m_manifestEntries;

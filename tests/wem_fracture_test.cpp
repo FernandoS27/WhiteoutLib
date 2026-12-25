@@ -2241,10 +2241,8 @@ TEST_CASE("Fracture: the skeleton cut on a tree that lists a bone before its par
     model.nodes.nodes[0].parent = 1;
     model.nodes.nodes[1].parent = kInvalidNode;
     model.nodes.invalidateHierarchy();
-    for (u32 v = 0; v < model.meshes[0].skin.vertexCount(); ++v) {
-        for (geom::Influence& influence : model.meshes[0].skin.forVertex(v)) {
-            influence.bone = 1 - influence.bone;
-        }
+    for (geom::Influence& influence : model.meshes[0].skin.influences.write()) {
+        influence.bone = 1 - influence.bone;
     }
     REQUIRE_FALSE(model.nodes.parentsPrecedeChildren());
 

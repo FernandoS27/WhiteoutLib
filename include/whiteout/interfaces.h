@@ -31,6 +31,13 @@ public:
 
     // Allocate the next timeline value
     virtual Value next() noexcept = 0;
+
+    // Run fn once the timeline has reached v: on the thread that signals it, or
+    // at once when it already has. fn must be short and must not wait. False
+    // when this semaphore cannot do that; fn is then dropped.
+    virtual bool notifyAt(Value /*v*/, std::function<void()> /*fn*/) {
+        return false;
+    }
 };
 
 struct WorkerTask {
@@ -41,6 +48,10 @@ struct WorkerTask {
 
     TimelineSemaphore* signalSemaphore = nullptr;
     TimelineSemaphore::Value signalValue = 0;
+
+    // Long work that no frame waits for. A pool runs it when nothing else is
+    // ready, and never on every worker at once.
+    bool background = false;
 };
 
 /// Abstract opaque base. Concrete impl: utils::SimpleThreadPool.
@@ -60,6 +71,12 @@ public:
 
     /// @bind — Number of worker threads in this pool.
     virtual size_t threadCount() const noexcept = 0;
+
+    /// @bind skip — Whether the calling thread is one of this pool's workers. Such a thread must
+    /// not wait for other tasks of the pool.
+    virtual bool onWorkerThread() const noexcept {
+        return false;
+    }
 
     /// @bind skip — JNI bridge's stub override returns a real `utils::TimelineSemaphore`
     /// rather than nullptr so library callers always get a working semaphore even on

@@ -1565,7 +1565,8 @@ void BlendVertexLayer(const AttrLayer& source, AttrLayer& out, const OutVertex& 
             heaviest = i;
         }
     }
-    u8* target = out.data.data() + static_cast<std::size_t>(to) * stride;
+    const auto written = out.data.write();
+    u8* target = written.data() + static_cast<std::size_t>(to) * stride;
     const auto at = [&](u32 vertex) {
         return source.data.data() + static_cast<std::size_t>(vertex) * stride;
     };
@@ -1733,11 +1734,11 @@ Mesh Assemble(const Target& t, std::vector<OutVertex>& vertices, std::vector<Out
     // --- faces and corners ---
     const Topology& topology = std::as_const(mesh).topology();
     const Topology& sourceTopology = source.topology();
-    auto sections = mesh.faceSections();
+    const auto sections = mesh.editFaceSections();
     auto made = mesh.attributes.getOrCreate<u8>(names::kFractureMade, Domain::Face, AttrType::Bool);
     auto from = mesh.attributes.getOrCreate<u32>(names::kFractureSource, Domain::Face,
                                                  AttrType::U32);
-    auto normal = mesh.attributes.get<Vector3f>(names::kNormal, Domain::Halfedge);
+    auto normal = mesh.attributes.edit<Vector3f>(names::kNormal, Domain::Halfedge);
     // Every layer is made by now, so these pointers hold.
     using LayerPair = std::pair<const AttrLayer*, AttrLayer*>;
     std::vector<LayerPair> faceLayers;
@@ -1766,7 +1767,7 @@ Mesh Assemble(const Target& t, std::vector<OutVertex>& vertices, std::vector<Out
         const u32 stride = AttrTypeSize(s.type);
         if ((fromIndex + 1) * static_cast<std::size_t>(stride) <= s.data.size() &&
             (toIndex + 1) * static_cast<std::size_t>(stride) <= o.data.size()) {
-            std::memcpy(o.data.data() + static_cast<std::size_t>(toIndex) * stride,
+            std::memcpy(o.data.write().data() + static_cast<std::size_t>(toIndex) * stride,
                         s.data.data() + static_cast<std::size_t>(fromIndex) * stride, stride);
         }
     };
@@ -3032,7 +3033,7 @@ u32 ThickenOpen(Mesh& mesh, f64 thickness, std::span<const u32> chosen,
         const u32 stride = AttrTypeSize(s.type);
         if ((from + 1) * static_cast<std::size_t>(stride) <= s.data.size() &&
             (to + 1) * static_cast<std::size_t>(stride) <= o.data.size()) {
-            std::memcpy(o.data.data() + static_cast<std::size_t>(to) * stride,
+            std::memcpy(o.data.write().data() + static_cast<std::size_t>(to) * stride,
                         s.data.data() + static_cast<std::size_t>(from) * stride, stride);
         }
     };
@@ -3076,8 +3077,8 @@ u32 ThickenOpen(Mesh& mesh, f64 thickness, std::span<const u32> chosen,
         }
     }
     {
-        auto position = result.attributes.get<Vector3f>(names::kPosition, Domain::Vertex);
-        auto groups = result.attributes.get<u32>(names::kMergeGroup, Domain::Vertex);
+        auto position = result.attributes.edit<Vector3f>(names::kPosition, Domain::Vertex);
+        auto groups = result.attributes.edit<u32>(names::kMergeGroup, Domain::Vertex);
         // The copies are points of their own, one group per welded point.
         std::vector<u32> pointGroup(pointCount, kNone);
         u32 fresh = FreshMergeGroup(source);
@@ -3094,8 +3095,8 @@ u32 ThickenOpen(Mesh& mesh, f64 thickness, std::span<const u32> chosen,
             }
         }
     }
-    auto added = result.attributes.get<u8>(names::kFractureMade, Domain::Face);
-    auto normal = result.attributes.get<Vector3f>(names::kNormal, Domain::Halfedge);
+    auto added = result.attributes.edit<u8>(names::kFractureMade, Domain::Face);
+    auto normal = result.attributes.edit<Vector3f>(names::kNormal, Domain::Halfedge);
     for (u32 f = 0; f < survivor.size(); ++f) {
         const u32 was = survivor[f];
         added[f] = was >= faceCount ? 1 : 0;

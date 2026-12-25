@@ -82,10 +82,10 @@ std::vector<Similarity> P15Transforms() {
 /// @p mesh with every position through @p t, its normals turned with it, re-shaded.
 Mesh Transformed(const Mesh& mesh, const Similarity& t) {
     Mesh out = mesh;
-    for (Vector3f& p : out.attributes.get<Vector3f>(geom::names::kPosition, Domain::Vertex)) {
+    for (Vector3f& p : out.attributes.edit<Vector3f>(geom::names::kPosition, Domain::Vertex)) {
         p = t.point(p);
     }
-    for (Vector3f& n : out.attributes.get<Vector3f>(geom::names::kNormal, Domain::Halfedge)) {
+    for (Vector3f& n : out.attributes.edit<Vector3f>(geom::names::kNormal, Domain::Halfedge)) {
         n = t.turn(n);
     }
     out.recomputeBounds();
@@ -145,7 +145,7 @@ Mesh Cube(f32 half, const Vector3f& at = {0, 0, 0}, const Vector3f& halves = {0,
     geom::PrimitiveParams p;
     p.size = halves.x > 0.0f ? halves : Vector3f{half, half, half};
     Mesh mesh = geom::MakeBox(p);
-    for (Vector3f& v : mesh.attributes.get<Vector3f>(geom::names::kPosition, Domain::Vertex)) {
+    for (Vector3f& v : mesh.attributes.edit<Vector3f>(geom::names::kPosition, Domain::Vertex)) {
         v = Vector3f{v.x + at.x, v.y + at.y, v.z + at.z};
     }
     mesh.recomputeBounds();
@@ -238,7 +238,7 @@ TEST_CASE("audit BOO-2: a Union joined into the target maps the operand's sectio
     operand.sections.push_back(operand.sections.front());
     operand.sections.back().materialSlot = 7;
     {
-        const std::span<u32> sections = operand.faceSections();
+        const auto sections = operand.editFaceSections();
         for (u32 f = 0; f < sections.size(); ++f) {
             sections[f] = f >= 3 ? 1u : 0u;
         }
@@ -261,7 +261,7 @@ TEST_CASE("audit BOO-2 case: a Subtract joined into the target puts a two-sectio
     Mesh operand = Cube(0.5f, {1.0f, 0.0f, 0.0f});
     operand.sections.push_back(operand.sections.front());
     {
-        const std::span<u32> sections = operand.faceSections();
+        const auto sections = operand.editFaceSections();
         for (u32 f = 0; f < sections.size(); ++f) {
             sections[f] = f >= 3 ? 1u : 0u;
         }

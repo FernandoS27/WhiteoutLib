@@ -452,7 +452,7 @@ TEST_CASE("wem attribute layers live on their domain", "[wem][attributes]") {
 
     // Growing a domain grows its layers and zero-fills.
     attrs.setDomainCount(geom::Domain::Vertex, 6);
-    positions = attrs.get<Vector3f>(geom::names::kPosition, geom::Domain::Vertex);
+    positions = attrs.edit<Vector3f>(geom::names::kPosition, geom::Domain::Vertex);
     REQUIRE(positions.size() == 6);
     CHECK(positions[0].x == 1.0f);
     CHECK(positions[5].x == 0.0f);
@@ -502,7 +502,7 @@ TEST_CASE("wem attribute remap drops and moves elements together", "[wem][attrib
     attrs.remapDomain(geom::Domain::Vertex, std::span<const u32>(remap, 4), 3);
 
     CHECK(attrs.domainCount(geom::Domain::Vertex) == 3);
-    values = attrs.get<u32>("scratch", geom::Domain::Vertex);
+    values = attrs.edit<u32>("scratch", geom::Domain::Vertex);
     REQUIRE(values.size() == 3);
     CHECK(values[0] == 100);
     CHECK(values[1] == 102);

@@ -301,8 +301,8 @@ TEST_CASE("a .wem whose own indices point outside is refused", "[damaged][wem]")
     CHECK_FALSE(refused([](Document&) {}));
     CHECK(refused([](Document& d) { d.models[0].nodes.nodes[1].parent = 500; }));
     CHECK(refused([](Document& d) { d.clips.at(0).model = 3; }));
-    CHECK(refused([](Document& d) { d.models[0].meshes[0].skin.offsets[1] = 5000; }));
-    CHECK(refused([](Document& d) { d.models[0].meshes[0].skin.offsets.pop_back(); }));
+    CHECK(refused([](Document& d) { d.models[0].meshes[0].skin.offsets.set(1, 5000); }));
+    CHECK(refused([](Document& d) { d.models[0].meshes[0].skin.offsets.write()->pop_back(); }));
 }
 
 TEST_CASE("a .wem that names a node it does not have opens without it", "[damaged][wem]") {

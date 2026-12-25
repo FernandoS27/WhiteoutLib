@@ -624,11 +624,12 @@ std::unique_ptr<OwRoot> OwRoot::fromManifestEntries(std::vector<OwRootFileEntry>
     root->m_manifestEntries = std::move(manifestEntries);
 
     // For each manifest entry, create a root entry for the manifest file itself.
+    PathWriter paths(root->m_text);
     for (auto& mf : root->m_manifestEntries) {
         RootEntry re;
         re.cKey = mf.md5;
-        re.path = storages::common::normalizeCascPath(mf.fileName);
-        root->m_entries.push_back(std::move(re));
+        re.path = paths.add(storages::common::normalizeCascPath(mf.fileName));
+        root->m_entries.push_back(re);
     }
     root->m_manifestRowCount = root->m_entries.size();
 
@@ -878,9 +879,8 @@ size_t OwRoot::keepRegion(std::string_view region, interfaces::WorkerPool* pool)
     std::vector<RootEntry> entries;
     entries.reserve(total);
     auto const take = [&](size_t begin, size_t end) {
-        entries.insert(entries.end(),
-                       std::make_move_iterator(m_entries.begin() + std::ptrdiff_t(begin)),
-                       std::make_move_iterator(m_entries.begin() + std::ptrdiff_t(end)));
+        entries.insert(entries.end(), m_entries.begin() + std::ptrdiff_t(begin),
+                       m_entries.begin() + std::ptrdiff_t(end));
     };
     take(0, m_manifestRowCount);
     std::vector<std::string> prefixes;
@@ -913,7 +913,7 @@ size_t OwRoot::cmfForEntry(size_t index) const {
 void OwRoot::buildAssetPath(size_t index, std::string& out) const {
     size_t const cmf = cmfForEntry(index);
     if (cmf >= m_cmfPrefix.size()) {
-        out.assign(m_entries[index].path);
+        m_entries[index].path.into(out);
         return;
     }
     appendAssetPath(m_cmfPrefix[cmf], m_entries[index].fileNameHash, out);
@@ -928,50 +928,30 @@ std::string OwRoot::assetPath(const RootEntry& entry) const {
     return out;
 }
 
-void OwRoot::enumerateIndexed(std::function<bool(const RootEntry&, size_t)> callback) const {
+void OwRoot::enumerateIndexed(
+    const std::function<bool(const RootEntry&, size_t, std::string_view path)>& callback) const {
     if (!callback)
         return;
+    std::string path;
     for (size_t i = 0; i < m_manifestRowCount; ++i) {
-        if (!callback(m_entries[i], i))
+        if (!callback(m_entries[i], i, m_entries[i].path.into(path)))
             return;
     }
 
-    // Assets carry no path of their own, so each is handed over as a copy with
-    // one filled in. Two things keep that from costing what storing the paths
-    // did: the path buffer is moved in and back out rather than assigned, so
-    // the walk allocates once rather than twenty-four million times, and the
-    // manifest a path belongs to is tracked as a cursor rather than looked up
-    // per entry — the walk is in entry order, so it only ever moves forward.
-    RootEntry scratch;
-    std::string buf;
+    // Assets carry no path of their own. The manifest a path belongs to is
+    // tracked as a cursor rather than looked up per entry — the walk is in
+    // entry order, so it only ever moves forward.
     size_t cmf = 0;
     for (size_t i = m_manifestRowCount; i < m_entries.size(); ++i) {
         while (cmf + 1 < m_cmfEntryStart.size() && m_cmfEntryStart[cmf + 1] <= i)
             ++cmf;
-
-        scratch = m_entries[i]; // its path is empty, so this allocates nothing
         if (cmf < m_cmfPrefix.size())
-            appendAssetPath(m_cmfPrefix[cmf], m_entries[i].fileNameHash, buf);
+            appendAssetPath(m_cmfPrefix[cmf], m_entries[i].fileNameHash, path);
         else
-            buf.clear();
-        scratch.path = std::move(buf);
-        bool const keepGoing = callback(scratch, i);
-        buf = std::move(scratch.path);
-        if (!keepGoing)
+            path.clear();
+        if (!callback(m_entries[i], i, path))
             return;
     }
-}
-
-void OwRoot::enumerateUnder(const std::string& normalizedPrefix,
-                            std::function<bool(const RootEntry&)> callback) const {
-    if (!callback)
-        return;
-    enumerate([&](const RootEntry& e) {
-        if (e.path.size() >= normalizedPrefix.size() &&
-            e.path.compare(0, normalizedPrefix.size(), normalizedPrefix) == 0)
-            return callback(e);
-        return true;
-    });
 }
 
 std::vector<const RootEntry*> OwRoot::findByPath(const std::string& path) const {
@@ -1018,7 +998,7 @@ void OwRoot::buildIndices(interfaces::WorkerPool* pool) {
     m_byManifestPath.reserve(m_manifestRowCount);
     for (size_t i = 0; i < m_manifestRowCount; ++i) {
         if (!m_entries[i].path.empty())
-            m_byManifestPath.emplace(m_entries[i].path, i);
+            m_byManifestPath.emplace(m_entries[i].path.str(), i);
     }
 
     m_byGuid.reserve(m_entries.size() - m_manifestRowCount);
