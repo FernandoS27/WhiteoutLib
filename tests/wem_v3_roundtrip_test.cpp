@@ -469,6 +469,96 @@ TEST_CASE("wem a mesh written before it could be kept symmetric reads with no sy
     CHECK(dump(original) == dump(reread));
 }
 
+namespace {
+
+/// Every field of a plane off its default.
+ReferencePlane MakePlane() {
+    ReferencePlane plane;
+    plane.image = "../sheets/ship \xC3\xA9.png";
+    plane.relative = true;
+    plane.view = ReferenceView::Top;
+    plane.shown = false;
+    plane.cropX = 1.0f;
+    plane.cropY = 2.0f;
+    plane.cropW = 300.0f;
+    plane.cropH = 400.0f;
+    plane.width = 123.5f;
+    plane.height = 67.25f;
+    plane.keepAspect = false;
+    plane.turns = 3;
+    plane.mirror = true;
+    plane.anchor = ReferenceAnchor::TopRight;
+    plane.right = -7.0f;
+    plane.up = 8.0f;
+    plane.distance = 9.0f;
+    plane.opacity = 0.25f;
+    plane.draw = ReferenceDraw::Over;
+    plane.grid = true;
+    plane.gridStep = 2.5f;
+    plane.gridMajor = 4;
+    plane.gridColor = {0.1f, 0.2f, 0.3f, 0.4f};
+    plane.boxX = 5.0f;
+    plane.boxY = 6.0f;
+    plane.boxW = 70.0f;
+    plane.boxH = 80.0f;
+    plane.fitBox = true;
+    return plane;
+}
+
+} // namespace
+
+TEST_CASE("wem the reference planes survive write and read", "[wem][format][references]") {
+    Document original = makeDocument();
+    original.references.stated = true;
+    original.references.planes = {MakePlane(), ReferencePlane{}};
+    original.references.object = {{150.0f, 90.5f, 42.25f}, false, 2};
+    const std::vector<u8> bytes = writeDocument(original);
+    std::vector<std::string> issues;
+    const Document reread = readDocument(bytes, issues);
+    CHECK(issues.empty());
+    CHECK(dump(original) == dump(reread));
+    REQUIRE(reread.references.planes.size() == 2u);
+    CHECK(reread.references.planes[0].image == original.references.planes[0].image);
+    CHECK(reread.references.object.size.z == 42.25f);
+    CHECK(writeDocument(reread) == bytes);
+
+    // None on purpose is not the same as never asked.
+    original.references.planes.clear();
+    const Document emptied = readDocument(writeDocument(original), issues);
+    CHECK(emptied.references.stated);
+    CHECK(emptied.references.planes.empty());
+}
+
+TEST_CASE("wem a document written before it held reference planes states none", "[wem][format][references]") {
+    // Its root stamped v2: the reader stops before the setup.
+    Document original = makeDocument();
+    original.references.stated = true;
+    original.references.planes = {MakePlane()};
+    std::vector<u8> bytes = writeDocument(original);
+    WEMHeader header{};
+    std::memcpy(&header, bytes.data(), sizeof(header));
+    u32 stamped = 0;
+    for (u32 i = 0; i < header.indexCount; ++i) {
+        IndexEntry entry{};
+        u8* at = bytes.data() + header.indexOffset + i * sizeof(IndexEntry);
+        std::memcpy(&entry, at, sizeof(entry));
+        if (entry.tag == ChunkTagTraits<Document>::value) {
+            CHECK(entry.version == 3u);
+            entry.version = 2;
+            std::memcpy(at, &entry, sizeof(entry));
+            ++stamped;
+        }
+    }
+    REQUIRE(stamped == 1u);
+    std::vector<std::string> issues;
+    const Document reread = readDocument(bytes, issues);
+    CHECK(issues.empty());
+    CHECK_FALSE(reread.references.stated);
+    CHECK(reread.references.planes.empty());
+    original.references = {};
+    CHECK(dump(original) == dump(reread));
+}
+
 TEST_CASE("wem a camera's target and depth of field survive write and read", "[wem][format][nodes]") {
     Document original = makeDocument();
     NodeTree& nodes = original.models.front().nodes;

@@ -62,3 +62,4 @@ parser wem Model.poseStages -- its type is not bound (std::vector<whiteout::mode
 parser wem Model.poses -- its type is not bound (std::vector<whiteout::models::wem::SavedPose>)
 parser wem Model.setFor_profile -- returns a pointer (const ProfileMaterialSet *)
 java m3 VertexBuffer.getColors -- returns a vector of classes, which Java has no wrapper for
+parser wem Document.references -- its type is not bound (whiteout::models::wem::ReferenceSetup)

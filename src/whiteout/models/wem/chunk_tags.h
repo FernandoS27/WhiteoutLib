@@ -177,11 +177,11 @@ struct ChunkTagTraits<std::array<u8, 4>> {
 /// one of these. The field exists so a later build can add a `v.since(2)` field
 /// and bump exactly the chunk it changed.
 
-/// v2 adds `assetProfile`.
+/// v2 adds `assetProfile`; v3 the reference planes, their setup inline.
 template <>
 struct ChunkTagTraits<Document> {
     static constexpr u32 value = kTag("WDOC");
-    static constexpr u32 max_version = 2;
+    static constexpr u32 max_version = 3;
     static constexpr bool is_trivial = false;
 };
 
@@ -600,6 +600,14 @@ struct ChunkTagTraits<SavedPose> {
     static constexpr bool is_trivial = false;
 };
 
+/// One of the pictures the model is made over (`Document::references`).
+template <>
+struct ChunkTagTraits<ReferencePlane> {
+    static constexpr u32 value = kTag("RPLN");
+    static constexpr u32 max_version = 1;
+    static constexpr bool is_trivial = false;
+};
+
 // --- Physics (WEM_PHYSICS_DESIGN.md §3) ---
 
 template <>
@@ -792,6 +800,7 @@ inline constexpr u32 kKnownChunkTags[] = {
     ChunkTagTraits<PoseStage>::value,
     ChunkTagTraits<StageSource>::value,
     ChunkTagTraits<SavedPose>::value,
+    ChunkTagTraits<ReferencePlane>::value,
     ChunkTagTraits<ClipTrackSet>::value,
     ChunkTagTraits<PhysicsBody>::value,
     ChunkTagTraits<PhysicsShape>::value,
