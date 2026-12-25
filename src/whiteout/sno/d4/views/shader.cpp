@@ -190,6 +190,30 @@ std::vector<ScalarFormula> readScalarFormulas(const Game& game, std::vector<std:
     return out;
 }
 
+std::optional<AvRenderSettings> readAvRenderSettings(const Game& game, std::vector<std::string>* issueList) {
+    views::Issues issues(issueList);
+    const TocEntry* entry = game.find(SnoGroup::Global, "av");
+    std::shared_ptr<const SnoFile> file = entry ? game.parse(entry->snoId, issueList) : nullptr;
+    Obj root = views::rootOf(file.get(), "GlobalDefinition", issues);
+    if (root.valid()) {
+        for (const SnoValue& c : root.list("ptContent")) {
+            if (Obj(&c, "GlobalBase", issues).u("dwType") != hashTypeName("GlobalAVData"))
+                continue;
+            Obj av(&c, "GlobalAVData", issues);
+            AvRenderSettings out;
+            out.taaOpaque = av.f("unk_25055f1");
+            out.taaTransparent = av.f("unk_808753f");
+            out.hairAlbedo = {av.f("unk_c393e43"), av.f("unk_5149854"), av.f("unk_83c9b2a"), av.f("unk_8e6396a")};
+            out.hairRim = {av.f("unk_922b1da"), av.f("unk_b08e030"), av.f("unk_26ab22f"), av.f("unk_55f065")};
+            out.hairScatter = {av.f("unk_c8a3761"), av.f("unk_e661bd7")};
+            out.translucencyNormalOffset = av.f("flTranslucencyNormalOffset");
+            return out;
+        }
+    }
+    issues.add("the globals hold no GlobalAVData");
+    return std::nullopt;
+}
+
 std::vector<ShaderMapOverrideDef> readShaderMapOverrides(const Game& game, std::vector<std::string>* issueList) {
     views::Issues issues(issueList);
     const TocEntry* entry = game.find(SnoGroup::Global, "globals");
