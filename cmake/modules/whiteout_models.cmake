@@ -14,6 +14,7 @@ set(_whiteout_models_sources
     src/whiteout/models/d2r/curves.cpp
     src/whiteout/models/d2r/granny_file.cpp
     src/whiteout/models/d2r/granny_views.cpp
+    src/whiteout/models/d2r/item_colour.cpp
     src/whiteout/models/d2r/parser.cpp
     src/whiteout/models/d2r/state_machine_json.cpp
     src/whiteout/models/d2r/timeline_json.cpp
