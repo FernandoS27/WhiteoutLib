@@ -275,7 +275,7 @@ ModelPlan PlanFlip(Mesh& handed, const ElementSet& faces) {
     // stay one point with their sources, as a flipped face stays attached in
     // Max and Blender (a split the kernel needs, like a crack's, not a copy).
     if (!freshOf.empty()) {
-        const std::span<u32> groups = MergeGroupsOf(work);
+        const auto groups = MergeGroupsOf(work);
         u32 next = fresh;
         for (const u32 v : freshOf) {
             if (v < groups.size()) {

@@ -526,9 +526,9 @@ u32 FreshMergeGroup(const Mesh& mesh) {
     return next;
 }
 
-std::span<u32> MergeGroupsOf(Mesh& mesh) {
+LayerWriter<u32> MergeGroupsOf(Mesh& mesh) {
     const bool had = mesh.attributes.has(names::kMergeGroup, Domain::Vertex);
-    const auto groups =
+    auto groups =
         mesh.attributes.getOrCreate<u32>(names::kMergeGroup, Domain::Vertex, AttrType::U32);
     if (!had) {
         for (u32 v = 0; v < groups.size(); ++v) {

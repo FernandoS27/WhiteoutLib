@@ -311,7 +311,7 @@ void freshGroups(Mesh& mesh, const std::vector<u32>& made) {
     if (made.empty()) {
         return;
     }
-    const std::span<u32> groups = MergeGroupsOf(mesh);
+    const auto groups = MergeGroupsOf(mesh);
     u32 next = FreshMergeGroup(mesh);
     for (const u32 v : made) {
         if (v < groups.size()) {
