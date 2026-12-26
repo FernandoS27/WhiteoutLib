@@ -1327,7 +1327,7 @@ void QuantizeResult::mapPixels(const u8* rgba, u32 pixel_count, u8* out_indices)
 }
 
 void QuantizeResult::mapPixelsDithered(const u8* rgba, u32 width, u32 height, f32 strength,
-                                       u8* out_indices) const {
+                                       u8* out_indices, interfaces::WorkerPool* pool) const {
     if (color_count <= 1 || width == 0 || height == 0) {
         mapPixels(rgba, width * height, out_indices);
         return;
@@ -1338,11 +1338,13 @@ void QuantizeResult::mapPixelsDithered(const u8* rgba, u32 width, u32 height, f3
     const auto dp = make_dither_params(strength);
 
     const u32 pixel_count = width * height;
-    for (u32 i = 0; i < pixel_count; ++i) {
-        const f64 d = dither_offset(i % width, i / width, noise, dp);
-        const auto dithered = clamp_color(read_pixel_rgb(rgba, i) + ColorF{d, d, d});
-        out_indices[i] = static_cast<u8>(pal.findNearest(colorf_to_lab(dithered, srgb_)));
-    }
+    utils::parallelForRanges(pool, pixel_count, kMinItemsToSplit, [&](size_t begin, size_t end) {
+        for (u32 i = static_cast<u32>(begin); i < end; ++i) {
+            const f64 d = dither_offset(i % width, i / width, noise, dp);
+            const auto dithered = clamp_color(read_pixel_rgb(rgba, i) + ColorF{d, d, d});
+            out_indices[i] = static_cast<u8>(pal.findNearest(colorf_to_lab(dithered, srgb_)));
+        }
+    });
 }
 
 // ============================================================================
