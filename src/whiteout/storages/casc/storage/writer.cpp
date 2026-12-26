@@ -625,8 +625,8 @@ bool writeStorage(const std::string& outputDir, std::vector<WriteEntry>& entries
         entryOpts.compress = entry.compress;
         entry.encodedBlob = blteEncode(entry.rawData, entryOpts, nullptr);
 
-        // Compute EKey = MD5(encodedBlob).
-        entry.eKey = storages::common::md5Hash(entry.encodedBlob);
+        // The EKey covers the BLTE header only, when the blob has one.
+        entry.eKey = blteEKey(entry.encodedBlob);
     };
 
     if (pool && toEncode.size() > 1) {
@@ -684,13 +684,13 @@ bool writeStorage(const std::string& outputDir, std::vector<WriteEntry>& entries
     blteOpts.frameSize = opts.blteFrameSize;
     blteOpts.compress = true;
     auto rootBlte = blteEncode(rootRaw, blteOpts, pool);
-    auto rootEKey = storages::common::md5Hash(rootBlte);
+    auto rootEKey = blteEKey(rootBlte);
 
     // BLTE-encode D3 subdirectory blob if present.
     if (!d3SubdirRaw.empty()) {
         [[maybe_unused]] auto d3SubdirCKey = storages::common::md5Hash(d3SubdirRaw);
         d3SubdirBlte = blteEncode(d3SubdirRaw, blteOpts, pool);
-        d3SubdirEKey = storages::common::md5Hash(d3SubdirBlte);
+        d3SubdirEKey = blteEKey(d3SubdirBlte);
     }
 
     // -----------------------------------------------------------------------
@@ -737,7 +737,7 @@ bool writeStorage(const std::string& outputDir, std::vector<WriteEntry>& entries
 
     auto downloadCKey = storages::common::md5Hash(downloadRaw);
     auto downloadBlte = blteEncode(downloadRaw, blteOpts, pool);
-    auto downloadEKey = storages::common::md5Hash(downloadBlte);
+    auto downloadEKey = blteEKey(downloadBlte);
     u64 const downloadEncodedSize = downloadBlte.size();
 
     // Add download manifest to encoding table.
@@ -754,7 +754,7 @@ bool writeStorage(const std::string& outputDir, std::vector<WriteEntry>& entries
     auto encodingCKey = storages::common::md5Hash(encodingRaw);
 
     auto encodingBlte = blteEncode(encodingRaw, blteOpts, pool);
-    auto encodingEKey = storages::common::md5Hash(encodingBlte);
+    auto encodingEKey = blteEKey(encodingBlte);
     u64 const encodingEncodedSize = encodingBlte.size();
 
     // -----------------------------------------------------------------------

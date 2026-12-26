@@ -437,6 +437,8 @@ if(WHITEOUT_ENABLE_CASC)
 
     whiteout_add_test(casc_crypto_test casc_crypto_test.cpp LINK whiteout_casc)
     whiteout_add_test(casc_blte_test casc_blte_test.cpp LINK whiteout_casc)
+    whiteout_add_test(casc_blte_ekey_test casc_blte_ekey_test.cpp LINK whiteout_casc)
+    whiteout_test_src(casc_blte_ekey_test)
     whiteout_add_test(casc_config_test casc_config_test.cpp LINK whiteout_casc)
     whiteout_add_test(casc_static_layout_test casc_static_layout_test.cpp LINK whiteout_casc)
     whiteout_add_test(casc_index_test casc_index_test.cpp LINK whiteout_casc)
