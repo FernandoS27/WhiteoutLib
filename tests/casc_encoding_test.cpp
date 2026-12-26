@@ -4,14 +4,18 @@
 /// casc_encoding_test: Validates CASC ENCODING table parse/serialize round-trip.
 
 #include "../src/whiteout/storages/casc/tables/encoding.h"
+#include "../src/whiteout/storages/common/md5.h"
 #include "casc_encoding_test_http.h"
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
 #include <array>
 #include <cstring>
 #include <numeric>
+#include <set>
 #include <string>
+#include <string_view>
 #include <vector>
 
 using namespace whiteout;
@@ -117,6 +121,138 @@ TEST_CASE("Encoding lookup not found", "[casc][encoding]") {
     std::array<u8, 16> fakeEKey{};
     fakeEKey.fill(0xEE);
     CHECK(table.findByEKey(fakeEKey) == nullptr);
+}
+
+namespace {
+
+u64 readBE(const u8* p, int n) {
+    u64 v = 0;
+    for (int i = 0; i < n; ++i)
+        v = (v << 8) | p[i];
+    return v;
+}
+
+/// Checks a serialized table against the rules Blizzard's clients apply when loading ENCODING, plus
+/// Blizzard's page layout. Returns an empty string if every rule holds, else the first violation.
+/// Client rules: page indexes sorted with first keys matching their pages, page MD5s, CKey entries
+/// sorted; EKey pages read as 25-byte slots while one fits, a slot with ESpec index 0xFFFFFFFF ends
+/// its page, any other slot needs an ESpec index below the ESpec count and the next EKey of the
+/// CKey pages in sorted order. Layout: only the last EKey page is partial. @p trailer must be the
+/// rest of the file.
+std::string clientRuleViolation(const std::vector<u8>& d, std::string_view trailer) {
+    if (d.size() < 22 || d[0] != 'E' || d[1] != 'N' || d[2] != 1 || d[3] != 16 || d[4] != 16)
+        return "header";
+    size_t const cPage = readBE(&d[5], 2) * 1024, ePage = readBE(&d[7], 2) * 1024;
+    size_t const cCount = readBE(&d[9], 4), eCount = readBE(&d[13], 4),
+                 poolSize = readBE(&d[18], 4);
+    size_t pos = 22;
+    size_t especs = 0;
+    for (size_t i = 0; i < poolSize; ++i)
+        especs += d[pos + i] == 0;
+    pos += poolSize;
+    // keyAt: where a page's first key sits (CKey entries start with count and size, 6 bytes).
+    auto checkIndex = [&](size_t count, size_t pageSize, size_t pagesAt,
+                          size_t keyAt) -> std::string {
+        for (size_t i = 0; i < count; ++i) {
+            const u8* entry = &d[pos + i * 32];
+            const u8* page = &d[pagesAt + i * pageSize];
+            if (i && std::memcmp(entry - 32, entry, 16) >= 0)
+                return "page index not strictly increasing";
+            if (std::memcmp(entry, page + keyAt, 16) != 0)
+                return "page index first key differs from its page";
+            if (std::memcmp(storages::common::md5Hash(std::span(page, pageSize)).data(), entry + 16,
+                            16) != 0)
+                return "page MD5";
+        }
+        return {};
+    };
+    size_t const cPagesAt = pos + cCount * 32;
+    if (auto e = checkIndex(cCount, cPage, cPagesAt, 6); !e.empty())
+        return "CKey " + e;
+    std::vector<std::array<u8, 16>> eKeys;
+    const u8* prevCKey = nullptr;
+    for (size_t pg = 0; pg < cCount; ++pg) {
+        const u8* page = &d[cPagesAt + pg * cPage];
+        for (size_t off = 0; off + 6 + 16 <= cPage && page[off] != 0;) {
+            const u8* cKey = page + off + 6;
+            if (prevCKey && std::memcmp(prevCKey, cKey, 16) >= 0)
+                return "CKey entries not sorted";
+            prevCKey = cKey;
+            for (u8 k = 0; k < page[off]; ++k) {
+                std::array<u8, 16> ek;
+                std::memcpy(ek.data(), cKey + 16 + 16 * k, 16);
+                eKeys.push_back(ek);
+            }
+            off += 6 + 16 + 16 * size_t(page[off]);
+        }
+    }
+    std::sort(eKeys.begin(), eKeys.end());
+    pos = cPagesAt + cCount * cPage;
+    size_t const ePagesAt = pos + eCount * 32;
+    if (auto e = checkIndex(eCount, ePage, ePagesAt, 0); !e.empty())
+        return "EKey " + e;
+    size_t next = 0;
+    for (size_t pg = 0; pg < eCount; ++pg) {
+        const u8* page = &d[ePagesAt + pg * ePage];
+        size_t off = 0;
+        bool ended = false;
+        for (; off + 25 <= ePage; off += 25) {
+            if (readBE(page + off + 16, 4) == 0xFFFFFFFFu) {
+                ended = true;
+                break;
+            }
+            if (readBE(page + off + 16, 4) >= especs)
+                return "ESpec index out of range";
+            if (next >= eKeys.size() || std::memcmp(page + off, eKeys[next].data(), 16) != 0)
+                return "EKey slot is not the next expected EKey";
+            ++next;
+        }
+        if (ended && pg + 1 != eCount)
+            return "partial EKey page before the last";
+    }
+    if (next != eKeys.size())
+        return "EKey pages miss EKeys";
+    size_t const end = ePagesAt + eCount * ePage;
+    if (std::string_view(reinterpret_cast<const char*>(d.data()) + end, d.size() - end) != trailer)
+        return "trailing ESpec";
+    return {};
+}
+
+} // namespace
+
+TEST_CASE("Encoding serialize meets the client's EKey page rules", "[casc][encoding]") {
+    // 163 slots fit a 4 KiB EKey page; the counts straddle one and two pages.
+    for (size_t n : {1u, 162u, 163u, 164u, 325u, 326u, 327u, 1000u}) {
+        INFO("entries: " << n);
+        EncodingTable table;
+        for (size_t i = 0; i < n; ++i) {
+            EncodingEntry e;
+            for (int b = 0; b < 4; ++b) {
+                e.cKey[b] = u8(i >> (8 * b));
+                e.eKey[15 - b] = u8((i * 2654435761u) >> (8 * b));
+            }
+            e.cKey[15] = 0xC0;
+            e.eKey[0] = u8(i * 7);
+            e.fileSize = 1000 + i;
+            e.encodedSize = 500 + i;
+            table.insert(e, i % 3 ? "z" : "b:{65536*=z}");
+        }
+        std::string const trailer = "b:{65536*=z}";
+        auto bytes = table.serialize(trailer);
+        CHECK(clientRuleViolation(bytes, trailer) == "");
+        CHECK(clientRuleViolation(table.serialize(), "") == "");
+
+        // The EKey page size field holds the encoded size, not the content size.
+        size_t const eCount = readBE(&bytes[13], 4);
+        size_t const firstEPage = bytes.size() - trailer.size() - eCount * 4096;
+        u64 const size0 = readBE(&bytes[firstEPage + 20], 5);
+        CHECK(size0 >= 500);
+        CHECK(size0 < 500 + n);
+
+        auto reparsed = EncodingTable::parse(bytes);
+        REQUIRE(reparsed.entryCount() == n);
+        CHECK(EncodingTable::openLazy(bytes).isValid());
+    }
 }
 
 TEST_CASE("Encoding serialize round-trip", "[casc][encoding]") {

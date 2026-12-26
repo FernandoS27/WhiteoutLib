@@ -13,6 +13,7 @@
 #include <memory>
 #include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "../storage/key_utils.h"
@@ -27,6 +28,9 @@ struct EncodingEntry {
     std::array<u8, 16> cKey{};
     std::array<u8, 16> eKey{}; ///< Primary EKey (first encoding key).
     u64 fileSize = 0;          ///< Uncompressed file size.
+    /// Size of the BLTE blob stored under eKey, written to the EKey pages by serialize().
+    /// Set by writers; parsing does not read the EKey pages, so parsed entries leave it 0.
+    u64 encodedSize = 0;
 };
 
 class EncodingTable {
@@ -76,7 +80,11 @@ public:
     /// specification ("z", "n", "b:{65536*=z}"). Parsing a table leaves the
     /// specifications out: only a writer needs them.
     void insert(const EncodingEntry& entry, std::string eSpec = "n");
-    std::vector<u8> serialize() const;
+    /// Serialize in Blizzard's layout: CKey and EKey pages filled greedily, the last EKey page,
+    /// unless full, ended by an end-marker slot (Blizzard's clients reject an EKey page that is
+    /// neither full nor ended by one), and @p trailingESpec (the ESpec the table itself will be
+    /// BLTE-encoded with) appended after the EKey pages, not NUL-terminated.
+    std::vector<u8> serialize(std::string_view trailingESpec = {}) const;
     size_t entryCount() const;
 
     /// Forces ensureFullyParsed() in lazy mode.

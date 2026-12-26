@@ -31,6 +31,7 @@ struct WriteEntry {
     // Pre-encoded data from source (raw-copy path).
     std::vector<u8> encodedBlob;
     bool hasPreEncoded = false; // If true, skip encode — copy blob directly.
+    bool sharesBlob = false;    // Set by writeStorage: an earlier entry holds this content's blob.
 
     // Keys (filled during source raw-copy, or computed during write).
     std::array<u8, 16> cKey{};

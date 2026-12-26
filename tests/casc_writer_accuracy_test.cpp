@@ -23,6 +23,8 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <optional>
+#include <set>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -33,6 +35,9 @@
 #include "../src/whiteout/storages/common/hex.h"
 #include "../src/whiteout/storages/common/jenkins.h"
 #include "../src/whiteout/storages/common/md5.h"
+#include "../src/whiteout/storages/casc/codec/blte.h"
+#include "../src/whiteout/storages/casc/tables/encoding.h"
+#include "../src/whiteout/storages/casc/tables/index.h"
 
 using namespace whiteout;
 using namespace whiteout::storages::casc;
@@ -535,6 +540,64 @@ TEST_CASE("Build config encoding-size has two values", "[casc][writer_accuracy]"
         // For most cases they won't be equal.
         // At minimum, both should be valid numbers.
     }
+
+    cleanDir(testDir);
+}
+
+// ============================================================================
+// Files with the same content share one blob
+// ============================================================================
+
+TEST_CASE("Files with the same content share one blob", "[casc][writer_accuracy]") {
+    const std::string testDir = "test_writer_accuracy_same_content";
+    cleanDir(testDir);
+
+    auto const same = makeTestData(300, 0x07);
+    auto const other = makeTestData(300, 0x08);
+    WriteOptions stored;
+    stored.compress = false; // Another encoding of the same content, so another EKey.
+
+    auto storage = StorageWritable::create();
+    storage.writeFile("a/x.bin", same);
+    storage.writeFile("b/y.bin", same);
+    storage.writeFile("c/z.bin", same, stored);
+    storage.writeFile("d/w.bin", other);
+    REQUIRE(storage.save(testDir));
+
+    // The ENCODING table as written: the client wants its CKeys, and its EKeys, strictly increasing.
+    auto const keys = parseBuildInfoKeys(testDir + "/.build.info");
+    auto const config =
+        parseBuildConfig(readAllBytes(findConfigFile(testDir + "/Data", keys.buildKey)));
+    auto const index = IndexTable::load(testDir + "/Data");
+    auto const* loc = index.find(std::span<const u8>(config.encodingEKey).first(9));
+    REQUIRE(loc != nullptr);
+    REQUIRE(loc->archiveIndex == 0);
+    auto const archive = readAllBytes(testDir + "/Data/data/data.000");
+    REQUIRE(archive.size() >= size_t(loc->archiveOffset) + loc->encodedSize);
+    auto const decoded = blteDecode(
+        std::span<const u8>(archive).subspan(loc->archiveOffset + 30, loc->encodedSize - 30));
+    auto const table = EncodingTable::parse(decoded.data);
+
+    std::set<std::array<u8, 16>> cKeys, eKeys;
+    for (auto const& e : table.entries()) {
+        cKeys.insert(e.cKey);
+        eKeys.insert(e.eKey);
+    }
+    // Two contents, the root manifest and the download manifest.
+    CHECK(table.entryCount() == 4);
+    CHECK(cKeys.size() == table.entryCount());
+    CHECK(eKeys.size() == table.entryCount());
+    // Each is stored once; ENCODING itself is only in the index.
+    CHECK(index.entryCount() == table.entryCount() + 1);
+
+    auto reopened = Storage::open(testDir);
+    REQUIRE(reopened.has_value());
+    for (const char* path : {"a/x.bin", "b/y.bin", "c/z.bin"}) {
+        INFO(path);
+        CHECK(reopened->readFile(path) == std::optional(same));
+        CHECK(reopened->fileSize(path) == std::optional<u64>(same.size()));
+    }
+    CHECK(reopened->readFile("d/w.bin") == std::optional(other));
 
     cleanDir(testDir);
 }

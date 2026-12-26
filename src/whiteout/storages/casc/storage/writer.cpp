@@ -12,6 +12,7 @@
 #include "../tables/encoding.h"
 #include "../tables/index.h"
 #include "constants.h"
+#include "key_utils.h"
 #include "writer.h"
 
 #include <whiteout/common_types.h>
@@ -21,6 +22,7 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <map>
 #include <numeric>
 
 namespace whiteout::storages::casc {
@@ -646,6 +648,17 @@ bool writeStorage(const std::string& outputDir, std::vector<WriteEntry>& entries
             encodeEntry(idx);
     }
 
+    // Entries with the same content share the first one's blob: ENCODING may list a CKey only once.
+    std::map<std::array<u8, 16>, size_t> firstWithContent;
+    for (size_t i = 0; i < entries.size(); ++i) {
+        auto const [it, isFirst] = firstWithContent.try_emplace(entries[i].cKey, i);
+        if (isFirst || isZeroKey(entries[i].cKey))
+            continue;
+        entries[i].eKey = entries[it->second].eKey;
+        entries[i].encodedBlob.clear();
+        entries[i].sharesBlob = true;
+    }
+
     // -----------------------------------------------------------------------
     // Step 2: Build root manifest (before encoding, since root entry goes into encoding table).
     // -----------------------------------------------------------------------
@@ -701,10 +714,13 @@ bool writeStorage(const std::string& outputDir, std::vector<WriteEntry>& entries
 
     EncodingTable encodingTable;
     for (auto& entry : entries) {
+        if (entry.sharesBlob)
+            continue;
         EncodingEntry ee;
         ee.cKey = entry.cKey;
         ee.eKey = entry.eKey;
         ee.fileSize = entry.fileSize;
+        ee.encodedSize = entry.encodedBlob.size();
         encodingTable.insert(ee, buildESpec(entry.compress, entry.fileSize, opts.blteFrameSize));
     }
 
@@ -714,6 +730,7 @@ bool writeStorage(const std::string& outputDir, std::vector<WriteEntry>& entries
         subdirEnc.cKey = storages::common::md5Hash(d3SubdirRaw);
         subdirEnc.eKey = d3SubdirEKey;
         subdirEnc.fileSize = d3SubdirRaw.size();
+        subdirEnc.encodedSize = d3SubdirBlte.size();
         encodingTable.insert(subdirEnc, buildESpec(true, d3SubdirRaw.size(), opts.blteFrameSize));
     }
 
@@ -723,6 +740,7 @@ bool writeStorage(const std::string& outputDir, std::vector<WriteEntry>& entries
         rootEnc.cKey = rootCKey;
         rootEnc.eKey = rootEKey;
         rootEnc.fileSize = rootRaw.size();
+        rootEnc.encodedSize = rootBlte.size();
         encodingTable.insert(rootEnc, buildESpec(true, rootRaw.size(), opts.blteFrameSize));
     }
 
@@ -746,11 +764,16 @@ bool writeStorage(const std::string& outputDir, std::vector<WriteEntry>& entries
         dlEnc.cKey = downloadCKey;
         dlEnc.eKey = downloadEKey;
         dlEnc.fileSize = downloadRaw.size();
+        dlEnc.encodedSize = downloadBlte.size();
         encodingTable.insert(dlEnc, buildESpec(true, downloadRaw.size(), opts.blteFrameSize));
     }
 
-    // Serialize encoding table → BLTE-encode → get encoding CKey/EKey.
-    auto encodingRaw = encodingTable.serialize();
+    // Serialize encoding table → BLTE-encode → get encoding CKey/EKey. The table ends with the
+    // ESpec it is encoded with (blteOpts below); a table that fits one frame says so.
+    auto encodingRaw =
+        encodingTable.serialize(buildESpec(true, opts.blteFrameSize + 1u, opts.blteFrameSize));
+    if (encodingRaw.size() <= opts.blteFrameSize)
+        encodingRaw = encodingTable.serialize(buildESpec(true, 0, opts.blteFrameSize));
     auto encodingCKey = storages::common::md5Hash(encodingRaw);
 
     auto encodingBlte = blteEncode(encodingRaw, blteOpts, pool);
@@ -771,6 +794,8 @@ bool writeStorage(const std::string& outputDir, std::vector<WriteEntry>& entries
     blobs.reserve(entries.size() + 2);
 
     for (auto& entry : entries) {
+        if (entry.sharesBlob)
+            continue;
         ArchiveBlob ab;
         ab.eKey = entry.eKey;
         ab.encodedData = std::move(entry.encodedBlob);
