@@ -15,6 +15,8 @@
 #include <whiteout/textures/dds/dds.h>
 #include <whiteout/textures/texture.h>
 
+#include "test_helpers.h"
+
 using namespace whiteout;
 using namespace whiteout::textures;
 
@@ -126,7 +128,7 @@ TEST_CASE("Array layer byte offsets are distinct and well-ordered",
 // ============================================================================
 
 TEST_CASE("DDS round-trip: Texture2DArray uncompressed", "[texture][array][dds]") {
-    const std::string path = "test_tex2darray.dds";
+    const std::string path = test::tempPath("test_tex2darray.dds");
 
     Texture src = Texture::create2DArray(PixelFormat::RGBA8, 16, 8, 5);
     fill_texture(src);
@@ -150,7 +152,7 @@ TEST_CASE("DDS round-trip: Texture2DArray uncompressed", "[texture][array][dds]"
 }
 
 TEST_CASE("DDS round-trip: Texture2DArray BC3", "[texture][array][dds]") {
-    const std::string path = "test_tex2darray_bc3.dds";
+    const std::string path = test::tempPath("test_tex2darray_bc3.dds");
 
     // Construct BC3 array manually (no encode needed — opaque blob).
     Texture src = Texture::create2DArray(PixelFormat::BC3, 16, 16, 3, 2);
@@ -173,7 +175,7 @@ TEST_CASE("DDS round-trip: Texture2DArray BC3", "[texture][array][dds]") {
 
 TEST_CASE("DDS round-trip: TextureCubeArray uncompressed",
           "[texture][array][dds]") {
-    const std::string path = "test_texcubearray.dds";
+    const std::string path = test::tempPath("test_texcubearray.dds");
 
     Texture src = Texture::createCubeArray(PixelFormat::RGBA8, 8, 2);
     fill_texture(src);
@@ -196,7 +198,7 @@ TEST_CASE("DDS round-trip: TextureCubeArray uncompressed",
 
 TEST_CASE("DDS round-trip: TextureCubeArray BC7 sRGB",
           "[texture][array][dds]") {
-    const std::string path = "test_texcubearray_bc7_srgb.dds";
+    const std::string path = test::tempPath("test_texcubearray_bc7_srgb.dds");
 
     Texture src = Texture::createCubeArray(PixelFormat::BC7, 8, 2, 1);
     src.setSrgb(true);
@@ -220,7 +222,7 @@ TEST_CASE("DDS round-trip: TextureCubeArray BC7 sRGB",
 
 TEST_CASE("DDS round-trip: 2D (non-array) preserves arraySize == 1",
           "[texture][array][dds]") {
-    const std::string path = "test_tex2d_single.dds";
+    const std::string path = test::tempPath("test_tex2d_single.dds");
 
     Texture src = Texture::create2D(PixelFormat::RGBA8, 16, 16, 1);
     fill_texture(src);
@@ -245,7 +247,7 @@ TEST_CASE("DDS round-trip: 2D (non-array) preserves arraySize == 1",
 
 TEST_CASE("Array layers hold independent data after DDS round-trip",
           "[texture][array][dds]") {
-    const std::string path = "test_tex2darray_perlayer.dds";
+    const std::string path = test::tempPath("test_tex2darray_perlayer.dds");
 
     Texture src = Texture::create2DArray(PixelFormat::RGBA8, 4, 4, 3, 1);
 
@@ -321,7 +323,7 @@ TEST_CASE("TextureCubeArray copyAsFormat preserves array layout",
 
 TEST_CASE("DDS round-trip: 1024x1024 Texture2DArray RGBA8 full mip chain",
           "[texture][array][dds][large]") {
-    const std::string path = "test_tex2darray_1024_rgba8.dds";
+    const std::string path = test::tempPath("test_tex2darray_1024_rgba8.dds");
     constexpr u32 kSize = 1024;
     constexpr u32 kSlices = 4;
 
@@ -365,7 +367,7 @@ TEST_CASE("DDS round-trip: 1024x1024 Texture2DArray RGBA8 full mip chain",
 
 TEST_CASE("DDS round-trip: 1024x1024 Texture2DArray BC3 full mip chain",
           "[texture][array][dds][large]") {
-    const std::string path = "test_tex2darray_1024_bc3.dds";
+    const std::string path = test::tempPath("test_tex2darray_1024_bc3.dds");
     constexpr u32 kSize = 1024;
     constexpr u32 kSlices = 6;
 
@@ -395,7 +397,7 @@ TEST_CASE("DDS round-trip: 1024x1024 TextureCube BC7 sRGB full mip chain",
           "[texture][dds][large]") {
     // Single cubemap — not an array — but exercises the large multi-face
     // BCn + sRGB path that array tests also rely on.
-    const std::string path = "test_texcube_1024_bc7.dds";
+    const std::string path = test::tempPath("test_texcube_1024_bc7.dds");
     constexpr u32 kSize = 1024;
 
     Texture src = Texture::createCube(PixelFormat::BC7, kSize);
@@ -425,7 +427,7 @@ TEST_CASE("DDS round-trip: 1024x1024 TextureCube BC7 sRGB full mip chain",
 
 TEST_CASE("DDS round-trip: 512x512 TextureCubeArray RGBA8 full mip chain",
           "[texture][array][dds][large]") {
-    const std::string path = "test_texcubearray_512_rgba8.dds";
+    const std::string path = test::tempPath("test_texcubearray_512_rgba8.dds");
     constexpr u32 kFace = 512;
     constexpr u32 kCubes = 3;
 
@@ -470,7 +472,7 @@ TEST_CASE("DDS round-trip: 512x512 TextureCubeArray RGBA8 full mip chain",
 
 TEST_CASE("DDS round-trip: 512x512 TextureCubeArray BC3 full mip chain",
           "[texture][array][dds][large]") {
-    const std::string path = "test_texcubearray_512_bc3.dds";
+    const std::string path = test::tempPath("test_texcubearray_512_bc3.dds");
     constexpr u32 kFace = 512;
     constexpr u32 kCubes = 2;
 

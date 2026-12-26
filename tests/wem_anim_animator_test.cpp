@@ -462,8 +462,7 @@ TEST_CASE("wem track sets above their clip leave corpus .m3 clips unchanged",
     const auto files =
         test::gather("WEM_M3_CORPUS_DIR", ".m3", {"Sc2M3", "Sc2BetaM3", "HotSM3", "StarM3"});
     if (files.empty()) {
-        WARN("no .m3 corpus found; set WEM_M3_CORPUS_DIR");
-        return;
+        SKIP("no .m3 corpus found; set WEM_M3_CORPUS_DIR");
     }
     const std::size_t limit = test::sweepLimit(files.size(), 20);
     const M3Converter converter;

@@ -3,6 +3,8 @@
 
 // MPQ functionality test suite.
 
+#include "test_helpers.h"
+
 #include <catch2/catch_all.hpp>
 
 #include <whiteout/storages/mpq/storage.h>
@@ -124,7 +126,7 @@ TEST_CASE("MPQ storage operations", "[mpq]") {
     const std::vector<u8> encryptedData = makePatternData(512, 0x77);
     const std::vector<u8> localizedData{'g', 'u', 't', 'e', 'n', ' ', 't', 'a', 'g', '\n'};
 
-    fs::path tempDir = fs::temp_directory_path() / "whiteout_mpq_test";
+    fs::path tempDir = whiteout::test::tempRoot() / "mpq";
     fs::path archivePath = tempDir / "functionality.mpq";
     cleanup(tempDir);
     fs::create_directories(tempDir);

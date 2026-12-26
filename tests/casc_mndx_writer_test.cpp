@@ -11,6 +11,7 @@
 #include "../src/whiteout/storages/casc/roots/mar_stream.h"
 #include "../src/whiteout/storages/casc/roots/mndx_root.h"
 #include "../src/whiteout/storages/casc/roots/mndx_writer.h"
+#include "test_data.h"
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -350,8 +351,8 @@ TEST_CASE("MNDX writer: header version 1 has no build ids", "[casc][mndx][writer
 }
 
 TEST_CASE("MNDX writer: the bit-vector index reproduces a real root's arrays",
-          "[casc][mndx][writer]") {
-    const char* env = std::getenv("WHITEOUT_MNDX_ROOT");
+          "[casc][mndx][writer][corpus]") {
+    const char* env = whiteout::test::pathFromEnv("WHITEOUT_MNDX_ROOT");
     if (!env)
         SKIP("WHITEOUT_MNDX_ROOT not set");
     std::vector<u8> root;
@@ -392,8 +393,8 @@ TEST_CASE("MNDX writer: the bit-vector index reproduces a real root's arrays",
     CHECK(checked == 28);
 }
 
-TEST_CASE("MNDX writer: a rebuilt real root keeps every record", "[casc][mndx][writer]") {
-    const char* env = std::getenv("WHITEOUT_MNDX_ROOT");
+TEST_CASE("MNDX writer: a rebuilt real root keeps every record", "[casc][mndx][writer][corpus]") {
+    const char* env = whiteout::test::pathFromEnv("WHITEOUT_MNDX_ROOT");
     if (!env)
         SKIP("WHITEOUT_MNDX_ROOT not set");
     std::vector<u8> original;

@@ -39,17 +39,13 @@ const d4::Game* game() {
     return g ? &*g : nullptr;
 }
 
-bool skip() {
+void skipUnlessPinned() {
     if (!install()) {
-        WARN("no Diablo IV install (set WHITEOUT_CASC_D4): MADE NO CLAIMS");
-        return true;
+        SKIP("no Diablo IV install (set WHITEOUT_CASC_D4)");
     }
     if (!install()->pinned()) {
-        WARN("Diablo IV build " << install()->build << " is not " << test::d4::kPinnedBuild
-                                << ": MADE NO CLAIMS");
-        return true;
+        SKIP("Diablo IV build " << install()->build << " is not " << test::d4::kPinnedBuild);
     }
-    return false;
 }
 
 } // namespace
@@ -69,9 +65,7 @@ TEST_CASE("d4 Game refuses a storage with no CoreTOC", "[sno][d4]") {
 }
 
 TEST_CASE("d4 Game opens the install", "[sno][d4][install]") {
-    if (skip()) {
-        return;
-    }
+    skipUnlessPinned();
     std::vector<std::string> issues;
     auto g = test::d4::openGame(*install(), &issues);
     REQUIRE(g.has_value());
@@ -95,9 +89,7 @@ TEST_CASE("d4 Game opens the install", "[sno][d4][install]") {
 }
 
 TEST_CASE("d4 Game finds and reads the Fallen Shaman", "[sno][d4][install]") {
-    if (skip()) {
-        return;
-    }
+    skipUnlessPinned();
     REQUIRE(game());
     const TocEntry* e = game()->find(SnoGroup::Actor, "fallen_shaman");
     REQUIRE(e);
@@ -128,9 +120,7 @@ TEST_CASE("d4 Game finds and reads the Fallen Shaman", "[sno][d4][install]") {
 }
 
 TEST_CASE("d4 Game shares one parsed file per id", "[sno][d4][install]") {
-    if (skip()) {
-        return;
-    }
+    skipUnlessPinned();
     REQUIRE(game());
     const TocEntry* e = game()->find(SnoGroup::Actor, "fallen_shaman");
     REQUIRE(e);
@@ -146,9 +136,7 @@ TEST_CASE("d4 Game shares one parsed file per id", "[sno][d4][install]") {
 }
 
 TEST_CASE("d4 Game reads a vector field", "[sno][d4][install]") {
-    if (skip()) {
-        return;
-    }
+    skipUnlessPinned();
     REQUIRE(game());
     const TocEntry* e = game()->find(SnoGroup::VectorField, "genericVectorField_5_5_5");
     REQUIRE(e);

@@ -9,6 +9,8 @@
 /// honest way to see a flag's effect on a real file. The parent skeleton is named by FileDataID,
 /// so a map-backed CascFileSystem stands in for the install.
 
+#include "test_data.h"
+
 #include <catch2/catch_all.hpp>
 
 #include <cstdlib>
@@ -38,7 +40,7 @@ void writeFile(const fs::path& path, const std::vector<u8>& bytes) {
 }
 
 std::string corpusDir() {
-    if (const char* env = std::getenv("M2_CORPUS_DIR"); env && fs::is_directory(env)) {
+    if (const char* env = whiteout::test::pathFromEnv("M2_CORPUS_DIR"); env && fs::is_directory(env)) {
         return env;
     }
     for (auto candidate : {"Corpus/WoW", "../Corpus/WoW", "../../Corpus/WoW"}) {

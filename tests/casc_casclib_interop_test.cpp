@@ -31,6 +31,8 @@
 #include <unordered_map>
 #include <vector>
 
+#include "test_helpers.h"
+
 using namespace whiteout;
 using namespace whiteout::storages::casc;
 
@@ -286,7 +288,7 @@ TEST_CASE("CascLib reads TVFS storage", "[casc][casclib_interop]") {
     SKIP("CascLib cross-validation not enabled (pass -DWHITEOUT_ENABLE_CASCLIB_CROSSVAL=ON)");
 #else
     auto files = buildTestFiles();
-    validateWithCascLib("test_casclib_tvfs", RootFormat::Tvfs, files, false);
+    validateWithCascLib(test::tempPath("test_casclib_tvfs"), RootFormat::Tvfs, files, false);
 #endif
 }
 
@@ -295,7 +297,7 @@ TEST_CASE("CascLib reads WoW MFST storage", "[casc][casclib_interop]") {
     SKIP("CascLib cross-validation not enabled (pass -DWHITEOUT_ENABLE_CASCLIB_CROSSVAL=ON)");
 #else
     auto files = buildTestFiles();
-    const std::string testDir = "test_casclib_wow";
+    const std::string testDir = test::tempPath("test_casclib_wow");
     cleanDir(testDir);
 
     CreateOptions opts;
@@ -369,7 +371,7 @@ TEST_CASE("CascLib reads Diablo 3 storage", "[casc][casclib_interop]") {
     std::vector<u8> coreTocData(844, 0);
 
     auto files = buildTestFiles();
-    const std::string testDir = "test_casclib_d3";
+    const std::string testDir = test::tempPath("test_casclib_d3");
     cleanDir(testDir);
 
     CreateOptions opts;
@@ -443,7 +445,7 @@ TEST_CASE("CascLib reads storage with many files", "[casc][casclib_interop]") {
     SKIP("CascLib cross-validation not enabled (pass -DWHITEOUT_ENABLE_CASCLIB_CROSSVAL=ON)");
 #else
     // Stress test: 100 files across different directories.
-    const std::string testDir = "test_casclib_stress";
+    const std::string testDir = test::tempPath("test_casclib_stress");
     cleanDir(testDir);
 
     std::vector<TestFile> files;
@@ -462,7 +464,7 @@ TEST_CASE("CascLib reads storage with empty file", "[casc][casclib_interop]") {
 #if !defined(WHITEOUT_HAS_CASCLIB_CROSSVAL)
     SKIP("CascLib cross-validation not enabled (pass -DWHITEOUT_ENABLE_CASCLIB_CROSSVAL=ON)");
 #else
-    const std::string testDir = "test_casclib_empty";
+    const std::string testDir = test::tempPath("test_casclib_empty");
     cleanDir(testDir);
 
     std::vector<TestFile> files = {
@@ -480,7 +482,7 @@ TEST_CASE("CascLib reads storage with large file", "[casc][casclib_interop]") {
     SKIP("CascLib cross-validation not enabled (pass -DWHITEOUT_ENABLE_CASCLIB_CROSSVAL=ON)");
 #else
     // A file larger than the BLTE frame size (64KB) to test multi-frame BLTE.
-    const std::string testDir = "test_casclib_large";
+    const std::string testDir = test::tempPath("test_casclib_large");
     cleanDir(testDir);
 
     std::vector<TestFile> files = {
@@ -510,6 +512,6 @@ TEST_CASE("CascLib reads Overwatch storage", "[casc][casclib_interop]") {
     // File paths must NOT start with "Manifest/" or "TactManifest/" to avoid
     // triggering CascLib's CMF/APM sub-parsing on our synthetic test data.
     auto files = buildTestFiles();
-    validateWithCascLib("test_casclib_ow", RootFormat::Overwatch, files, false);
+    validateWithCascLib(test::tempPath("test_casclib_ow"), RootFormat::Overwatch, files, false);
 #endif
 }

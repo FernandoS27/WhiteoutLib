@@ -20,6 +20,7 @@
 #include "../src/whiteout/storages/casc/roots/ow/ow_asset_types.h"
 #include "../src/whiteout/storages/casc/roots/ow/ow_manifest_crypto.h"
 #include "../src/whiteout/storages/casc/roots/ow/ow_resource_graph.h"
+#include "test_data.h"
 
 #include <whiteout/storages/casc/storage.h>
 #include <whiteout/utils/simple_thread_pool.h>
@@ -184,7 +185,7 @@ std::vector<std::string> rootSpellings(std::string_view normalised) {
 } // namespace
 
 TEST_CASE("OW asset type table matches file contents", "[casc][overwatch][.survey]") {
-    const char* installPath = std::getenv("WHITEOUT_OW_PATH");
+    const char* installPath = whiteout::test::pathFromEnv("WHITEOUT_OW_PATH");
     if (installPath == nullptr)
         SKIP("set WHITEOUT_OW_PATH to an Overwatch install");
 
@@ -296,7 +297,7 @@ TEST_CASE("OW asset type table matches file contents", "[casc][overwatch][.surve
 // be a rare asset — a registry is one file, not a million — and it would carry
 // the names as readable strings. This looks for one.
 TEST_CASE("OW type registry hunt", "[casc][overwatch][.survey]") {
-    const char* installPath = std::getenv("WHITEOUT_OW_PATH");
+    const char* installPath = whiteout::test::pathFromEnv("WHITEOUT_OW_PATH");
     if (installPath == nullptr)
         SKIP("set WHITEOUT_OW_PATH to an Overwatch install");
 
@@ -382,7 +383,7 @@ TEST_CASE("OW type registry hunt", "[casc][overwatch][.survey]") {
 // map paths. If Overwatch has an in-archive equivalent of Diablo IV's CoreTOC
 // this is where it is, so dump enough to tell what these actually index.
 TEST_CASE("OW string asset dump", "[casc][overwatch][.survey]") {
-    const char* installPath = std::getenv("WHITEOUT_OW_PATH");
+    const char* installPath = whiteout::test::pathFromEnv("WHITEOUT_OW_PATH");
     if (installPath == nullptr)
         SKIP("set WHITEOUT_OW_PATH to an Overwatch install");
     const char* wantType = std::getenv("WHITEOUT_OW_TYPE");
@@ -437,7 +438,7 @@ TEST_CASE("OW string asset dump", "[casc][overwatch][.survey]") {
 }
 
 TEST_CASE("OW resource graphs parse", "[casc][overwatch][.survey]") {
-    const char* installPath = std::getenv("WHITEOUT_OW_PATH");
+    const char* installPath = whiteout::test::pathFromEnv("WHITEOUT_OW_PATH");
     if (installPath == nullptr)
         SKIP("set WHITEOUT_OW_PATH to an Overwatch install");
 
@@ -593,7 +594,7 @@ TEST_CASE("OW resource graphs parse", "[casc][overwatch][.survey]") {
 // on whether the path can be told apart from the other strings beside it, so
 // this samples every type and counts.
 TEST_CASE("OW embedded authoring paths", "[casc][overwatch][.survey]") {
-    const char* installPath = std::getenv("WHITEOUT_OW_PATH");
+    const char* installPath = whiteout::test::pathFromEnv("WHITEOUT_OW_PATH");
     if (installPath == nullptr)
         SKIP("set WHITEOUT_OW_PATH to an Overwatch install");
 

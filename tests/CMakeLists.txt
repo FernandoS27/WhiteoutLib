@@ -12,6 +12,64 @@ FetchContent_MakeAvailable(Catch2)
 list(APPEND CMAKE_MODULE_PATH ${catch2_SOURCE_DIR}/extras)
 include(Catch)
 
+# Register TARGET's test cases with CTest, labelled <area>/<binary>: the area is
+# WHITEOUT_TEST_AREA, set per section below. One label rather than two, because
+# catch_discover_tests' PROPERTIES cannot carry a list. `ctest -L` takes a regex,
+# so `-L ^casc/` runs an area and `-L /casc_index_test` one binary.
+# https://github.com/catchorg/Catch2/blob/v3.7.1/docs/cmake-integration.md
+# https://cmake.org/cmake/help/latest/prop_test/LABELS.html
+#
+# A test that needs something beyond the build, or takes long, has its kind as a
+# third part, <area>/<binary>/<kind>, read off its tags: network ([online] or
+# [network]), install, corpus, bench, slow. The first that applies is taken. Each
+# kind is a discovery of its own and the specs do not overlap, so no test is
+# registered twice. A kind the source does not name at configure time gets none:
+# a tag new to a file shows up as a label after the next configure.
+# https://github.com/catchorg/Catch2/blob/v3.7.1/docs/command-line.md#specifying-which-tests-to-run
+function(whiteout_discover_tests TARGET)
+    set(_text "")
+    get_target_property(_sources ${TARGET} SOURCES)
+    foreach(_source ${_sources})
+        get_filename_component(_source "${_source}" ABSOLUTE)
+        file(READ "${_source}" _content)
+        string(APPEND _text "${_content}")
+    endforeach()
+
+    # What the kinds before have taken; `~[.]` keeps hidden tests hidden, which a
+    # spec naming one of their tags would otherwise list.
+    set(_taken "")
+    foreach(_kind network install corpus bench slow)
+        set(_tags ${_kind})
+        if(_kind STREQUAL "network")
+            set(_tags online network)
+        endif()
+        set(_spec "")
+        set(_exclude "")
+        foreach(_tag ${_tags})
+            string(FIND "${_text}" "[${_tag}]" _at)
+            if(NOT _at EQUAL -1)
+                if(_spec)
+                    string(APPEND _spec ",")
+                endif()
+                string(APPEND _spec "[${_tag}]~[.]${_taken}")
+                string(APPEND _exclude "~[${_tag}]")
+            endif()
+        endforeach()
+        if(_spec)
+            catch_discover_tests(${TARGET}
+                TEST_SPEC "${_spec}"
+                WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+                PROPERTIES LABELS "${WHITEOUT_TEST_AREA}/${TARGET}/${_kind}")
+            string(APPEND _taken "${_exclude}")
+        endif()
+    endforeach()
+
+    catch_discover_tests(${TARGET}
+        TEST_SPEC ${_taken}
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+        PROPERTIES LABELS "${WHITEOUT_TEST_AREA}/${TARGET}")
+endfunction()
+
 # Helper: define a test executable linked to Catch2 + the whiteout modules it
 # tests, and auto-register it with CTest. LINK defaults to the section's
 # WHITEOUT_TEST_LINK; a test whose module this configure does not build is left
@@ -29,7 +87,7 @@ function(whiteout_add_test TARGET SOURCE)
     endforeach()
     add_executable(${TARGET} ${SOURCE})
     target_link_libraries(${TARGET} PRIVATE ${ARG_LINK} Catch2::Catch2WithMain)
-    catch_discover_tests(${TARGET} WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
+    whiteout_discover_tests(${TARGET})
 endfunction()
 
 # A white-box test reaches build-internal headers through src/. One that
@@ -46,6 +104,7 @@ find_package(Python3 COMPONENTS Interpreter)
 if(Python3_Interpreter_FOUND)
     add_test(NAME module_graph
              COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/module_graph.py check)
+    set_tests_properties(module_graph PROPERTIES LABELS tools/module_graph)
 
     # The binding generator's tests (tools/codegen/tests): every backend's output
     # for a fixture header, and every native declaration against the C headers.
@@ -55,12 +114,14 @@ if(Python3_Interpreter_FOUND)
         add_test(NAME codegen_tests
                  COMMAND ${Python3_EXECUTABLE} -m unittest discover -s tools/codegen/tests -t .
                  WORKING_DIRECTORY ${PROJECT_SOURCE_DIR})
+        set_tests_properties(codegen_tests PROPERTIES LABELS tools/codegen_tests)
     endif()
 endif()
 
 # =============================================================================
 # Core Tests
 # =============================================================================
+set(WHITEOUT_TEST_AREA core)
 set(WHITEOUT_TEST_LINK whiteout_core)
 
 whiteout_add_test(matrix_inverse_test matrix_inverse_test.cpp)
@@ -86,9 +147,10 @@ add_executable(mapped_file_test
     ${CMAKE_SOURCE_DIR}/src/whiteout/storages/common/mapped_file.cpp
 )
 target_link_libraries(mapped_file_test PRIVATE whiteout_core Catch2::Catch2WithMain)
-catch_discover_tests(mapped_file_test WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
+whiteout_discover_tests(mapped_file_test)
 
 # Texture Tests
+set(WHITEOUT_TEST_AREA textures)
 set(WHITEOUT_TEST_LINK whiteout_textures)
 whiteout_add_test(bc1_test bc1_test.cpp)
 whiteout_add_test(bc2_test bc2_test.cpp)
@@ -115,6 +177,7 @@ whiteout_add_test(pbr_bake_test pbr_bake_test.cpp)
 whiteout_add_test(environment_map_test environment_map_test.cpp)
 
 # Model Tests
+set(WHITEOUT_TEST_AREA models)
 set(WHITEOUT_TEST_LINK whiteout_models)
 whiteout_add_test(m3_upgrade_corpus_test m3_upgrade_corpus_test.cpp)
 whiteout_add_test(m3_physics_cook_test m3_physics_cook_test.cpp)
@@ -136,6 +199,7 @@ whiteout_add_test(wmo_runtime_test wmo_runtime_test.cpp)
 whiteout_add_test(wmo_cull_test wmo_cull_test.cpp)
 
 # WEM Tests
+set(WHITEOUT_TEST_AREA wem)
 set(WHITEOUT_TEST_LINK whiteout_wem)
 whiteout_add_test(gltf_json_test gltf_json_test.cpp LINK whiteout_wem_convert)
 whiteout_add_test(wem_profile_test wem_profile_test.cpp)
@@ -341,6 +405,7 @@ if(TARGET wem_convert_corpus_test)
 endif()
 
 # SNO / Diablo Tests
+set(WHITEOUT_TEST_AREA sno)
 set(WHITEOUT_TEST_LINK whiteout_sno)
 # The D3 [install] arms read the game through CASC (d3_install.h); without it
 # they compile out and the synthetic cases still run.
@@ -413,6 +478,7 @@ whiteout_test_src(d3_tex_test)
 whiteout_add_test(d3_light_test d3_light_test.cpp LINK whiteout_models ${WHITEOUT_D3_INSTALL_LINK})
 
 # MDL Tests
+set(WHITEOUT_TEST_AREA mdl)
 set(WHITEOUT_TEST_LINK whiteout_models)
 whiteout_add_test(mdl_parser_test mdl_parser_test.cpp)
 whiteout_test_src(mdl_parser_test)
@@ -434,6 +500,7 @@ whiteout_test_src(mdx_loadable_test)
 # CASC Tests
 # =============================================================================
 if(WHITEOUT_ENABLE_CASC)
+    set(WHITEOUT_TEST_AREA casc)
 
     whiteout_add_test(casc_crypto_test casc_crypto_test.cpp LINK whiteout_casc)
     whiteout_add_test(casc_blte_test casc_blte_test.cpp LINK whiteout_casc)
@@ -486,12 +553,12 @@ if(WHITEOUT_ENABLE_CASC)
     add_executable(online_cross_validate_test online_cross_validate_test.cpp)
     target_link_libraries(online_cross_validate_test PRIVATE whiteout_casc Catch2::Catch2WithMain)
     target_include_directories(online_cross_validate_test PRIVATE ${CMAKE_SOURCE_DIR}/src)
-    catch_discover_tests(online_cross_validate_test WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
+    whiteout_discover_tests(online_cross_validate_test)
 
     add_executable(casc_race_test casc_race_test.cpp)
     target_link_libraries(casc_race_test PRIVATE whiteout_casc Catch2::Catch2WithMain)
     target_include_directories(casc_race_test PRIVATE ${CMAKE_SOURCE_DIR}/src)
-    catch_discover_tests(casc_race_test WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
+    whiteout_discover_tests(casc_race_test)
 
     # Performance heatmap test — standalone executable with custom main().
     # Usage: casc_perf_heatmap_test <casc_path> [output_dir]
@@ -512,6 +579,8 @@ if(WHITEOUT_ENABLE_CASC)
 
     # Overwatch root-open profiler — standalone executable with custom main().
     # Usage: casc_ow_open_bench <ow_path> [--reps N] [--threads N] [--no-e2e]
+    # TODO: its std::execution::par_unseq needs TBB with libstdc++, which nothing links here,
+    # so this target fails to link on Linux where TBB's headers are installed.
     add_executable(casc_ow_open_bench casc_ow_open_bench.cpp)
     target_link_libraries(casc_ow_open_bench PRIVATE whiteout_casc)
     target_include_directories(casc_ow_open_bench PRIVATE ${CMAKE_SOURCE_DIR}/src)
@@ -567,20 +636,20 @@ if(WHITEOUT_ENABLE_CASC)
         add_executable(casc_cross_validate_test casc_cross_validate_test.cpp)
         target_link_libraries(casc_cross_validate_test PRIVATE whiteout_casc casc_static Catch2::Catch2WithMain)
         target_compile_definitions(casc_cross_validate_test PRIVATE WHITEOUT_HAS_CASCLIB_CROSSVAL=1)
-        catch_discover_tests(casc_cross_validate_test WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
+        whiteout_discover_tests(casc_cross_validate_test)
 
         # CascLib interop test: write with WhiteoutLib, read with CascLib.
         add_executable(casc_casclib_interop_test casc_casclib_interop_test.cpp)
         target_link_libraries(casc_casclib_interop_test PRIVATE whiteout_casc casc_static Catch2::Catch2WithMain)
         target_compile_definitions(casc_casclib_interop_test PRIVATE WHITEOUT_HAS_CASCLIB_CROSSVAL=1)
-        catch_discover_tests(casc_casclib_interop_test WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
+        whiteout_discover_tests(casc_casclib_interop_test)
 
         # Overwatch online cross-validation: compare enumerated paths from
         # WhiteoutLib (Storage::openOnline) vs CascLib (CascOpenOnlineStorage).
         add_executable(casc_ow_online_crossval_test casc_ow_online_crossval_test.cpp)
         target_link_libraries(casc_ow_online_crossval_test PRIVATE whiteout_casc casc_static Catch2::Catch2WithMain)
         target_compile_definitions(casc_ow_online_crossval_test PRIVATE WHITEOUT_HAS_CASCLIB_CROSSVAL=1)
-        catch_discover_tests(casc_ow_online_crossval_test WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
+        whiteout_discover_tests(casc_ow_online_crossval_test)
 
         # Performance cross-reference with CascLib comparison.
         target_link_libraries(casc_perf_crossref_test PRIVATE casc_static)
@@ -594,7 +663,7 @@ if(WHITEOUT_ENABLE_CASC)
         # Build the cross-validate test without CascLib (internal consistency only).
         add_executable(casc_cross_validate_test casc_cross_validate_test.cpp)
         target_link_libraries(casc_cross_validate_test PRIVATE whiteout_casc Catch2::Catch2WithMain)
-        catch_discover_tests(casc_cross_validate_test WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
+        whiteout_discover_tests(casc_cross_validate_test)
 
     endif()
 
@@ -604,11 +673,12 @@ endif() # WHITEOUT_ENABLE_CASC
 # MPQ Tests
 # =============================================================================
 if(WHITEOUT_ENABLE_MPQ)
+    set(WHITEOUT_TEST_AREA mpq)
 
     add_executable(mpq_race_test mpq_race_test.cpp)
     target_link_libraries(mpq_race_test PRIVATE whiteout_mpq Catch2::Catch2WithMain)
     target_include_directories(mpq_race_test PRIVATE ${CMAKE_SOURCE_DIR}/src)
-    catch_discover_tests(mpq_race_test WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
+    whiteout_discover_tests(mpq_race_test)
 
     whiteout_add_test(mpq_corpus_test mpq_corpus_test.cpp LINK whiteout_mpq)
     whiteout_add_test(mpq_test mpq_test.cpp LINK whiteout_mpq)
@@ -631,12 +701,12 @@ if(WHITEOUT_ENABLE_MPQ)
     add_executable(mpq_codec_test mpq_codec_test.cpp)
     target_link_libraries(mpq_codec_test PRIVATE whiteout_mpq Catch2::Catch2WithMain)
     target_include_directories(mpq_codec_test PRIVATE ${CMAKE_SOURCE_DIR}/src)
-    catch_discover_tests(mpq_codec_test WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
+    whiteout_discover_tests(mpq_codec_test)
 
     add_executable(mpq_parallel_test mpq_parallel_test.cpp)
     target_link_libraries(mpq_parallel_test PRIVATE whiteout_mpq Catch2::Catch2WithMain)
     target_include_directories(mpq_parallel_test PRIVATE ${CMAKE_SOURCE_DIR}/src)
-    catch_discover_tests(mpq_parallel_test WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
+    whiteout_discover_tests(mpq_parallel_test)
 
     # MPQ benchmarks -- standalone executable with custom main(), run by hand.
     # Measures this library and, given its DLL, StormLib, which is loaded at run
@@ -655,6 +725,7 @@ endif() # WHITEOUT_ENABLE_MPQ
 # Database (DBC / DB2) Tests
 # =============================================================================
 if(WHITEOUT_ENABLE_DATABASE)
+    set(WHITEOUT_TEST_AREA database)
 
     whiteout_add_test(db2_test db2_test.cpp LINK whiteout_database)
     whiteout_add_test(db2_corpus_test db2_corpus_test.cpp LINK whiteout_database)

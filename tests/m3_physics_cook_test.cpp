@@ -28,6 +28,7 @@
 #include <whiteout/models/m3/writer.h>
 
 #include "m3_client_chunk_table.h"
+#include "test_data.h"
 #include "test_helpers.h"
 
 namespace fs = std::filesystem;
@@ -125,7 +126,7 @@ TEST_CASE("m3 cook a flat or tiny point set gives no hull", "[m3][physics][cook]
     CHECK_FALSE(CookHull(shape, three).ok);
 }
 
-TEST_CASE("m3 cook a round point cloud fits the u8 limits", "[m3][physics][cook]") {
+TEST_CASE("m3 cook a round point cloud fits the u8 limits", "[m3][physics][cook][slow]") {
     std::vector<Vector3f> sphere;
     for (int i = 0; i < 2000; ++i) {
         const f32 z = 1.0f - 2.0f * (static_cast<f32>(i) + 0.5f) / 2000.0f;
@@ -331,7 +332,7 @@ namespace {
 /// anything after a tab ignored), else every `.m3` under the corpus.
 std::vector<fs::path> PhysicsCorpus() {
     std::vector<fs::path> files;
-    if (const char* list = std::getenv("M3_PHYSICS_LIST"); list && fs::exists(list)) {
+    if (const char* list = whiteout::test::pathFromEnv("M3_PHYSICS_LIST"); list && fs::exists(list)) {
         std::ifstream in(list);
         for (std::string line; std::getline(in, line);) {
             const auto tab = line.find('\t');

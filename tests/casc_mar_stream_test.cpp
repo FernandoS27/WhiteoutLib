@@ -7,6 +7,7 @@
 /// BLTE-decoded SC2 MNDX root and every MAR in it must round-trip byte-identically.
 
 #include "../src/whiteout/storages/casc/roots/mar_stream.h"
+#include "test_data.h"
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -181,8 +182,8 @@ TEST_CASE("MAR stream: invariant check flags broken databases", "[casc][mndx][ma
     CHECK(why.find("power of two") != std::string::npos);
 }
 
-TEST_CASE("MAR stream: every MAR of a real MNDX root round-trips", "[casc][mndx][mar]") {
-    const char* env = std::getenv("WHITEOUT_MNDX_ROOT");
+TEST_CASE("MAR stream: every MAR of a real MNDX root round-trips", "[casc][mndx][mar][corpus]") {
+    const char* env = whiteout::test::pathFromEnv("WHITEOUT_MNDX_ROOT");
     if (!env)
         SKIP("WHITEOUT_MNDX_ROOT not set");
     std::ifstream f(env, std::ios::binary);

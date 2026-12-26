@@ -5,6 +5,8 @@
 // parses each, and reports success/failure/issue statistics.
 // Optionally performs round-trip (parse → write → re-parse) validation.
 
+#include "test_data.h"
+
 #include <catch2/catch_all.hpp>
 
 #include <algorithm>
@@ -158,7 +160,7 @@ TEST_CASE("M2 corpus parse", "[m2][corpus]") {
 
     // Corpus directory: M2_CORPUS_DIR env var, else auto-discover
     std::string corpusDir;
-    if (const char* env = std::getenv("M2_CORPUS_DIR"); env && fs::is_directory(env)) {
+    if (const char* env = whiteout::test::pathFromEnv("M2_CORPUS_DIR"); env && fs::is_directory(env)) {
         corpusDir = env;
     }
     if (corpusDir.empty()) {

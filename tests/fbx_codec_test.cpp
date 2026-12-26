@@ -9,6 +9,8 @@
 /// hostile arm holds the bounds: nothing a file claims is allocated before it
 /// is checked against what the bytes can hold.
 
+#include "test_data.h"
+
 #include <algorithm>
 #include <cstdlib>
 #include <cstring>
@@ -255,7 +257,7 @@ TEST_CASE("fbx binary refuses hostile records without allocating them", "[fbx]")
 }
 
 TEST_CASE("fbx corpus files read, re-write and read back unchanged", "[fbx][corpus]") {
-    const char* root = std::getenv("WEM_FBX_CORPUS_DIR");
+    const char* root = whiteout::test::pathFromEnv("WEM_FBX_CORPUS_DIR");
     if (root == nullptr || !fs::is_directory(root)) {
         SKIP("set WEM_FBX_CORPUS_DIR to a folder of .fbx files");
     }

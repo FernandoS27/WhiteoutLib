@@ -33,6 +33,7 @@
 #include "../src/whiteout/storages/common/hex.h"
 #include "../src/whiteout/storages/common/jenkins.h"
 #include "../src/whiteout/storages/common/md5.h"
+#include "test_helpers.h"
 
 using namespace whiteout;
 using namespace whiteout::storages::casc;
@@ -140,7 +141,7 @@ static BuildInfoKeys parseBuildInfoKeys(const std::string& buildInfoPath) {
 // ============================================================================
 
 TEST_CASE("Build info has distinct CDN key", "[casc][writer_accuracy]") {
-    const std::string testDir = "test_writer_accuracy_cdn_key";
+    const std::string testDir = test::tempPath("test_writer_accuracy_cdn_key");
     cleanDir(testDir);
 
     auto storage = StorageWritable::create();
@@ -186,7 +187,7 @@ TEST_CASE("Build info has distinct CDN key", "[casc][writer_accuracy]") {
 // ============================================================================
 
 TEST_CASE("CDN config loadable from build info key", "[casc][writer_accuracy]") {
-    const std::string testDir = "test_writer_accuracy_cdn_load";
+    const std::string testDir = test::tempPath("test_writer_accuracy_cdn_load");
     cleanDir(testDir);
 
     auto storage = StorageWritable::create();
@@ -215,7 +216,7 @@ TEST_CASE("CDN config loadable from build info key", "[casc][writer_accuracy]") 
 // ============================================================================
 
 TEST_CASE("Shmem round-trip", "[casc][writer_accuracy]") {
-    const std::string testDir = "test_writer_accuracy_shmem";
+    const std::string testDir = test::tempPath("test_writer_accuracy_shmem");
     cleanDir(testDir);
 
     auto storage = StorageWritable::create();
@@ -257,7 +258,7 @@ TEST_CASE("Shmem round-trip", "[casc][writer_accuracy]") {
 // ============================================================================
 
 TEST_CASE("Archive entry header has checksum", "[casc][writer_accuracy]") {
-    const std::string testDir = "test_writer_accuracy_header";
+    const std::string testDir = test::tempPath("test_writer_accuracy_header");
     cleanDir(testDir);
 
     auto storage = StorageWritable::create();
@@ -306,7 +307,7 @@ TEST_CASE("Archive entry header has checksum", "[casc][writer_accuracy]") {
 // ============================================================================
 
 TEST_CASE("Archive header checksum at non-zero offset", "[casc][writer_accuracy]") {
-    const std::string testDir = "test_writer_accuracy_header_offset";
+    const std::string testDir = test::tempPath("test_writer_accuracy_header_offset");
     cleanDir(testDir);
 
     auto storage = StorageWritable::create();
@@ -348,7 +349,7 @@ TEST_CASE("Archive header checksum at non-zero offset", "[casc][writer_accuracy]
 // ============================================================================
 
 TEST_CASE("Full round-trip post accuracy changes", "[casc][writer_accuracy]") {
-    const std::string testDir = "test_writer_accuracy_roundtrip";
+    const std::string testDir = test::tempPath("test_writer_accuracy_roundtrip");
     cleanDir(testDir);
 
     auto storage = StorageWritable::create();
@@ -384,7 +385,7 @@ TEST_CASE("Full round-trip post accuracy changes", "[casc][writer_accuracy]") {
 // ============================================================================
 
 TEST_CASE("Archive header stores reversed EKey", "[casc][writer_accuracy]") {
-    const std::string testDir = "test_writer_accuracy_ekey_rev";
+    const std::string testDir = test::tempPath("test_writer_accuracy_ekey_rev");
     cleanDir(testDir);
 
     auto storage = StorageWritable::create();
@@ -422,7 +423,7 @@ TEST_CASE("Archive header stores reversed EKey", "[casc][writer_accuracy]") {
 // ============================================================================
 
 TEST_CASE("Archive header encoded size is LE32", "[casc][writer_accuracy]") {
-    const std::string testDir = "test_writer_accuracy_le32";
+    const std::string testDir = test::tempPath("test_writer_accuracy_le32");
     cleanDir(testDir);
 
     auto storage = StorageWritable::create();
@@ -476,7 +477,7 @@ TEST_CASE("Archive header encoded size is LE32", "[casc][writer_accuracy]") {
 // ============================================================================
 
 TEST_CASE("Build config encoding-size has two values", "[casc][writer_accuracy]") {
-    const std::string testDir = "test_writer_accuracy_encsize";
+    const std::string testDir = test::tempPath("test_writer_accuracy_encsize");
     cleanDir(testDir);
 
     auto storage = StorageWritable::create();
@@ -544,7 +545,7 @@ TEST_CASE("Build config encoding-size has two values", "[casc][writer_accuracy]"
 // ============================================================================
 
 TEST_CASE("Index header checksum covers full block", "[casc][writer_accuracy]") {
-    const std::string testDir = "test_writer_accuracy_idx_hash";
+    const std::string testDir = test::tempPath("test_writer_accuracy_idx_hash");
     cleanDir(testDir);
 
     auto storage = StorageWritable::create();

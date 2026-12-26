@@ -14,6 +14,7 @@
 #include <whiteout/textures/blp/blp.h>
 #include "../src/whiteout/textures/bcn.h"
 #include "../src/whiteout/textures/bcn/bc2.h"
+#include "test_helpers.h"
 
 using namespace whiteout;
 using namespace whiteout::textures;
@@ -298,14 +299,14 @@ bool test_bc2_dds_roundtrip() {
     }
 
     // Save as DDS
-    bool save_ok = save_dds_file(*bc2, "test_bc2.dds", &err);
+    bool save_ok = save_dds_file(*bc2, test::tempPath("test_bc2.dds"), &err);
     if (!save_ok) {
         printf("dds_roundtrip: DDS save failed: %s\n", err.c_str());
         return false;
     }
 
     // Load the DDS back
-    auto loaded = load_dds_file("test_bc2.dds", &err);
+    auto loaded = load_dds_file(test::tempPath("test_bc2.dds"), &err);
     if (!loaded) {
         printf("dds_roundtrip: DDS load failed: %s\n", err.c_str());
         return false;
@@ -370,14 +371,14 @@ bool test_bc2_blp_roundtrip() {
     // Save as BLP
     blp::SaveOptions opts;
     opts.version = blp::BlpVersion::BLP2;
-    bool save_ok = save_blp_file(*bc2, "test_bc2.blp", opts, &err);
+    bool save_ok = save_blp_file(*bc2, test::tempPath("test_bc2.blp"), opts, &err);
     if (!save_ok) {
         printf("blp_roundtrip: BLP save failed: %s\n", err.c_str());
         return false;
     }
 
     // Load back
-    auto loaded = load_blp_file("test_bc2.blp", &err);
+    auto loaded = load_blp_file(test::tempPath("test_bc2.blp"), &err);
     if (!loaded) {
         printf("blp_roundtrip: BLP load failed: %s\n", err.c_str());
         return false;
@@ -468,14 +469,14 @@ bool test_bc2_blp_from_rgba8() {
     blp::SaveOptions opts;
     opts.version = blp::BlpVersion::BLP2;
     opts.encoding = blp::BlpEncoding::DXT;
-    bool save_ok = save_blp_file(bc2, "test_bc2_from_rgba.blp", opts, &err);
+    bool save_ok = save_blp_file(bc2, test::tempPath("test_bc2_from_rgba.blp"), opts, &err);
     if (!save_ok) {
         printf("blp_from_rgba8: BLP save failed: %s\n", err.c_str());
         return false;
     }
 
     // Step 3: Load back as BC2
-    auto loaded = load_blp_file("test_bc2_from_rgba.blp", &err);
+    auto loaded = load_blp_file(test::tempPath("test_bc2_from_rgba.blp"), &err);
     if (!loaded) {
         printf("blp_from_rgba8: BLP load failed: %s\n", err.c_str());
         return false;
@@ -530,13 +531,13 @@ bool test_bc2_blp_infer_encoding() {
     blp::SaveOptions opts;
     opts.version = blp::BlpVersion::BLP2;
     // encoding defaults to Infer
-    bool save_ok = save_blp_file(bc2, "test_bc2_infer.blp", opts, &err);
+    bool save_ok = save_blp_file(bc2, test::tempPath("test_bc2_infer.blp"), opts, &err);
     if (!save_ok) {
         printf("blp_infer: BLP save failed: %s\n", err.c_str());
         return false;
     }
 
-    auto loaded = load_blp_file("test_bc2_infer.blp", &err);
+    auto loaded = load_blp_file(test::tempPath("test_bc2_infer.blp"), &err);
     if (!loaded) {
         printf("blp_infer: BLP load failed: %s\n", err.c_str());
         return false;
@@ -651,14 +652,14 @@ bool test_bc2_blp_mipmaps() {
     blp::SaveOptions opts;
     opts.version = blp::BlpVersion::BLP2;
     opts.encoding = blp::BlpEncoding::DXT;
-    bool saved = save_blp_file(*bc2_opt, "test_bc2_mipmaps.blp", opts, &err);
+    bool saved = save_blp_file(*bc2_opt, test::tempPath("test_bc2_mipmaps.blp"), opts, &err);
     if (!saved) {
         printf("blp_mipmaps: BLP save failed: %s\n", err.c_str());
         return false;
     }
 
     // Load back
-    auto loaded = load_blp_file("test_bc2_mipmaps.blp", &err);
+    auto loaded = load_blp_file(test::tempPath("test_bc2_mipmaps.blp"), &err);
     if (!loaded) {
         printf("blp_mipmaps: BLP load failed: %s\n", err.c_str());
         return false;
@@ -713,9 +714,9 @@ TEST_CASE("BC2 real DDS file", "[bc2][corpus]") {
     blp::SaveOptions blp_opts;
     blp_opts.version = blp::BlpVersion::BLP2;
     blp_opts.encoding = blp::BlpEncoding::DXT;
-    REQUIRE(save_blp_file(bc2, "test_real_bc2.blp", blp_opts, &err));
+    REQUIRE(save_blp_file(bc2, test::tempPath("test_real_bc2.blp"), blp_opts, &err));
 
-    auto loaded = load_blp_file("test_real_bc2.blp", &err);
+    auto loaded = load_blp_file(test::tempPath("test_real_bc2.blp"), &err);
     REQUIRE(loaded.has_value());
 
     auto orig = bc2.mipData(0);

@@ -15,6 +15,8 @@
 //   6.  Edge cases:    Thresholds, single-unit, encrypted, small files
 //   7.  Correctness:   Pool actually executes tasks on worker threads (parallel run only)
 
+#include "test_helpers.h"
+
 #include <catch2/catch_all.hpp>
 
 #include <whiteout/storages/mpq/storage.h>
@@ -916,7 +918,7 @@ bool test16_incompressible_data(TestWorkerPool* pool) {
 // ============================================================================
 
 TEST_CASE("test1 plumbing open create serial", "[mpq][parallel]") {
-    auto tempDir = std::filesystem::temp_directory_path() / "whiteout_mpq_test";
+    auto tempDir = whiteout::test::tempRoot() / "mpq";
     std::filesystem::create_directories(tempDir);
     REQUIRE(test1_plumbing_open_create(tempDir, nullptr));
     std::filesystem::remove_all(tempDir);
@@ -951,21 +953,21 @@ TEST_CASE("test8 extract below threshold", "[mpq][parallel]") {
 }
 
 TEST_CASE("test9 write archive parallel serial", "[mpq][parallel]") {
-    auto tempDir = std::filesystem::temp_directory_path() / "whiteout_mpq_test";
+    auto tempDir = whiteout::test::tempRoot() / "mpq";
     std::filesystem::create_directories(tempDir);
     REQUIRE(test9_write_archive_parallel(tempDir, nullptr));
     std::filesystem::remove_all(tempDir);
 }
 
 TEST_CASE("test10 write archive single file fallback serial", "[mpq][parallel]") {
-    auto tempDir = std::filesystem::temp_directory_path() / "whiteout_mpq_test";
+    auto tempDir = whiteout::test::tempRoot() / "mpq";
     std::filesystem::create_directories(tempDir);
     REQUIRE(test10_write_archive_single_file_fallback(tempDir, nullptr));
     std::filesystem::remove_all(tempDir);
 }
 
 TEST_CASE("test11 end to end with pool serial", "[mpq][parallel]") {
-    auto tempDir = std::filesystem::temp_directory_path() / "whiteout_mpq_test";
+    auto tempDir = whiteout::test::tempRoot() / "mpq";
     std::filesystem::create_directories(tempDir);
     REQUIRE(test11_end_to_end_with_pool(tempDir, nullptr));
     std::filesystem::remove_all(tempDir);
@@ -980,14 +982,14 @@ TEST_CASE("test13 tasks run on worker threads", "[mpq][parallel]") {
 }
 
 TEST_CASE("test14 overwrite save with pool serial", "[mpq][parallel]") {
-    auto tempDir = std::filesystem::temp_directory_path() / "whiteout_mpq_test";
+    auto tempDir = whiteout::test::tempRoot() / "mpq";
     std::filesystem::create_directories(tempDir);
     REQUIRE(test14_overwrite_save_with_pool(tempDir, nullptr));
     std::filesystem::remove_all(tempDir);
 }
 
 TEST_CASE("test15 many small files serial", "[mpq][parallel]") {
-    auto tempDir = std::filesystem::temp_directory_path() / "whiteout_mpq_test";
+    auto tempDir = whiteout::test::tempRoot() / "mpq";
     std::filesystem::create_directories(tempDir);
     REQUIRE(test15_many_small_files(tempDir, nullptr));
     std::filesystem::remove_all(tempDir);

@@ -24,6 +24,7 @@
 
 // Internal helper for MD5 verification.
 #include "../src/whiteout/storages/common/md5.h"
+#include "test_data.h"
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -104,7 +105,7 @@ static std::vector<CorpusEntry> findStorages() {
                               "C:/Program Files (x86)/StarCraft II"},
                     Installed{"Heroes of the Storm", "WHITEOUT_CASC_HOTS",
                               "C:/Program Files (x86)/Heroes of the Storm"}}) {
-        const char* override_ = std::getenv(p.env);
+        const char* override_ = whiteout::test::pathFromEnv(p.env);
         std::string const dir = override_ ? override_ : p.fallback;
         bool const already = std::any_of(entries.begin(), entries.end(), [&](const CorpusEntry& e) {
             return e.label == p.label;
