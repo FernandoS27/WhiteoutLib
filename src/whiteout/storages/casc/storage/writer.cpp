@@ -590,6 +590,23 @@ static std::vector<u8> serializeOwRoot(const std::vector<WriteEntry>& entries) {
 // writeStorage
 // ============================================================================
 
+bool canWriteRoot(RootFormat format) {
+    switch (format) {
+    case RootFormat::Tvfs:
+    case RootFormat::WowTvfs: // Written as TVFS.
+    case RootFormat::Diablo4: // Written as TVFS.
+    case RootFormat::Diablo3:
+    case RootFormat::Wow:
+    case RootFormat::Overwatch:
+        return true;
+    case RootFormat::Mndx:
+    case RootFormat::Agent:
+    case RootFormat::Unknown:
+        return false;
+    }
+    return false;
+}
+
 bool writeStorage(const std::string& outputDir, std::vector<WriteEntry>& entries,
                   const WriterOptions& opts, interfaces::WorkerPool* pool) {
     namespace fs = std::filesystem;

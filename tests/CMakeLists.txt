@@ -480,6 +480,11 @@ if(WHITEOUT_ENABLE_CASC)
     whiteout_add_test(casc_round_trip_test casc_round_trip_test.cpp LINK whiteout_casc)
     whiteout_add_test(casc_reserve_file_id_test casc_reserve_file_id_test.cpp LINK whiteout_casc)
     whiteout_add_test(casc_write_health_test casc_write_health_test.cpp LINK whiteout_casc)
+    whiteout_add_test(casc_save_refuse_test casc_save_refuse_test.cpp LINK whiteout_casc)
+    if(TARGET casc_save_refuse_test)
+        target_compile_definitions(casc_save_refuse_test PRIVATE
+            WHITEOUT_MNDX_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data/mndx")
+    endif()
     whiteout_add_test(casc_writer_accuracy_test casc_writer_accuracy_test.cpp LINK whiteout_casc)
     whiteout_add_test(online_storage_test online_storage_test.cpp LINK whiteout_casc)
 
