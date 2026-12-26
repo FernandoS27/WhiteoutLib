@@ -141,7 +141,7 @@ TEST_CASE("MNDX root: nested packages collapse onto the full-name set", "[casc][
     // packages (outer "a/b" + "c/d" vs inner "a/b/c" + "d") share one name, and so one MAR2 item.
     std::unordered_map<std::string, std::vector<u32>> byName;
     for (size_t i = 0; i < root->recordCount(); ++i)
-        byName[lower(root->entryAt(i).path)].push_back(static_cast<u32>(i));
+        byName[lower(root->entryAt(i).path.str())].push_back(static_cast<u32>(i));
     INFO(root->recordCount() << " records, " << byName.size() << " distinct names");
     CHECK(byName.size() <= root->recordCount());
 

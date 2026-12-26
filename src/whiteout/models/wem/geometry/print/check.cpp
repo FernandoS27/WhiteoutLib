@@ -7,11 +7,12 @@
 #include <cmath>
 #include <limits>
 #include <map>
-#include <numeric>
 #include <unordered_map>
 
 #include "whiteout/models/wem/geometry/bvh.h"
 #include "whiteout/models/wem/geometry/print/shells.h"
+
+#include "../disjoint_set.h"
 
 namespace whiteout {
 namespace models {
@@ -74,27 +75,6 @@ bool TrianglesCross(const Surface& s, u32 x, u32 y) {
     }
     return false;
 }
-
-struct UnionFind {
-    std::vector<u32> parent;
-    explicit UnionFind(std::size_t n) : parent(n) {
-        std::iota(parent.begin(), parent.end(), 0u);
-    }
-    u32 find(u32 x) {
-        while (parent[x] != x) {
-            parent[x] = parent[parent[x]];
-            x = parent[x];
-        }
-        return x;
-    }
-    void join(u32 a, u32 b) {
-        a = find(a);
-        b = find(b);
-        if (a != b) {
-            parent[std::max(a, b)] = std::min(a, b);
-        }
-    }
-};
 
 } // namespace
 
@@ -172,7 +152,7 @@ PrintReport CheckSolid(const Surface& surface, const CheckOptions& options) {
     }
     TriangleBvh tree;
     tree.build(indices, surface.points);
-    UnionFind touching(islands.count);
+    DisjointSet touching(islands.count);
     std::vector<u32> near;
     for (u32 t = 0; t < count; ++t) {
         const auto& v = surface.triangles[t];
@@ -201,7 +181,7 @@ PrintReport CheckSolid(const Surface& surface, const CheckOptions& options) {
                 ++report.crossingWithin;
             } else {
                 ++report.crossingBetween;
-                touching.join(islands.islandOf[t], islands.islandOf[u]);
+                touching.unite(islands.islandOf[t], islands.islandOf[u]);
             }
         }
     }
@@ -231,7 +211,7 @@ PrintReport CheckSolid(const Surface& surface, const CheckOptions& options) {
             }
             for (u32 o = 0; o < islands.count; ++o) {
                 if (o != i && (hits[o] & 1u) != 0) {
-                    touching.join(i, o);
+                    touching.unite(i, o);
                     nested[i] = 1;
                 }
             }

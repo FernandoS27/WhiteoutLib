@@ -40,6 +40,17 @@ namespace geom {
 void CheckStructural(const Mesh& mesh, u32 meshIndex, Diagnostics& out);
 
 /**
+ * @brief The part of `CheckStructural` that every later step relies on without
+ *        asking: layers as long as their domain, and every vertex, section,
+ *        influence and triangle offset inside its table.
+ *
+ * What a `.wem` is held to before it is opened: a mesh that fails it cannot be
+ * drawn or edited, only read past the end of. It reads nothing it has not
+ * checked. True when the mesh holds.
+ */
+bool CheckBounds(const Mesh& mesh, u32 meshIndex, Diagnostics& out);
+
+/**
  * @brief The §5.10 contract: C4 (2-manifold edges), C5 (one fan per vertex),
  *        C6 (no repeated or duplicated face vertex sets), and no two edges
  *        between one pair of vertices.

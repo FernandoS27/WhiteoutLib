@@ -43,8 +43,15 @@ struct ItemType;
 struct AppearanceSet;
 struct Dye;
 struct Customization;
+struct HairColor;
+struct EyeColor;
+struct MarkingColor;
+struct MarkingShape;
+struct Makeup;
+struct StoreProduct;
 struct NpcComponentSet;
 struct VectorField;
+struct Weather;
 
 /// Reads a file by its CASC path; nullopt when the storage has no such file.
 /// Called from several threads at once when adapters share one Game.
@@ -120,8 +127,15 @@ public:
     std::optional<Dye> dye(i32 snoId, std::vector<std::string>* issues = nullptr) const;
     /// Face, HairStyle, FacialHair or Jewelry.
     std::optional<Customization> customization(i32 snoId, std::vector<std::string>* issues = nullptr) const;
+    std::optional<HairColor> hairColor(i32 snoId, std::vector<std::string>* issues = nullptr) const;
+    std::optional<EyeColor> eyeColor(i32 snoId, std::vector<std::string>* issues = nullptr) const;
+    std::optional<MarkingColor> markingColor(i32 snoId, std::vector<std::string>* issues = nullptr) const;
+    std::optional<MarkingShape> markingShape(i32 snoId, std::vector<std::string>* issues = nullptr) const;
+    std::optional<Makeup> makeup(i32 snoId, std::vector<std::string>* issues = nullptr) const;
     std::optional<NpcComponentSet> npcComponentSet(i32 snoId, std::vector<std::string>* issues = nullptr) const;
     std::optional<VectorField> vectorField(i32 snoId, std::vector<std::string>* issues = nullptr) const;
+    /// As stored: `resolveWeather` puts its parents' fields under it.
+    std::optional<Weather> weather(i32 snoId, std::vector<std::string>* issues = nullptr) const;
 
 private:
     struct Impl;

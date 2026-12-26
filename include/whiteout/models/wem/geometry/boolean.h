@@ -72,6 +72,11 @@ struct BooleanOptions {
     bool closeCut = true;
     /// The crease rule along the cut (EDIT_MODE_MODELLING_DESIGN.md §3.12).
     f32 creaseAngle = kDefaultShadingAngle;
+    /// Union of closed inputs: where the kept faces would leave an edge open,
+    /// nothing is put together and `BooleanResult::openInputs` says whose they are.
+    bool closedOnly = false;
+    /// Union: stop before anything is put together, with the counts and no mesh.
+    bool countOnly = false;
 };
 
 struct BooleanResult {
@@ -89,6 +94,9 @@ struct BooleanResult {
     std::vector<u8> holds;
     /// The cut, two points per segment, for a preview to draw.
     std::vector<Vector3f> cutLines;
+    /// `closedOnly`: the inputs with a kept face on an open edge, ascending; `meshes` are then empty.
+    std::vector<u32> openInputs;
+    u32 openEdges = 0;   ///< `closedOnly`: the edges `openInputs` left open.
     u32 cutFaces = 0;    ///< Source faces a cut passed through.
     u32 patches = 0;
     u32 coplanar = 0;    ///< Patches lying on another mesh.

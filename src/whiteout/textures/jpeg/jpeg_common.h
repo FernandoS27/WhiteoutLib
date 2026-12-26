@@ -13,7 +13,7 @@
 
 #include <whiteout/common_types.h>
 #include <whiteout/interfaces.h>
-#include <whiteout/utils/job_group.h>
+#include <whiteout/utils/task_chain.h>
 
 namespace whiteout::textures::jpeg {
 
@@ -207,160 +207,45 @@ inline constexpr u8 MARKER_RST0 = 0xD0; // Restart marker base (RST0–RST7)
 // Parallel Dispatch Infrastructure
 // ============================================================================
 
-/// Carries a pool + optional timeline semaphore through the JPEG pipeline.
-/// When sem is non-null, parallel_for_blocks operates in async (non-blocking)
-/// mode.  When sem is null, falls back to blocking JobGroup::wait().
-struct JpegContext {
-    interfaces::WorkerPool* pool = nullptr;
-    interfaces::TimelineSemaphore* sem = nullptr;
-    interfaces::TimelineSemaphore::Value currentValue = 0;
-};
+/// Whether @p chain spreads its stages over several workers.
+inline bool isParallel(const utils::TaskChain* chain) {
+    return chain && chain->pool() && chain->pool()->threadCount() > 1;
+}
 
-/// Submit a single function as a task chained through the timeline.
-/// In synchronous mode (no timeline), runs the function directly.
-inline void submitSingleTask(JpegContext* ctx, std::function<void()> fn) {
-    if (!ctx || !ctx->sem) {
+/// Run @p fn as the chain's next stage, or at once without a chain.
+inline void submitSingleTask(utils::TaskChain* chain, std::function<void()> fn) {
+    if (chain)
+        chain->then(std::move(fn));
+    else
         fn();
-        return;
-    }
-    const auto waitVal = ctx->currentValue;
-    ctx->currentValue = ctx->sem->next();
-    interfaces::WorkerTask task;
-    task.fn = std::move(fn);
-    task.waitSemaphore = ctx->sem;
-    task.waitValue = waitVal;
-    task.signalSemaphore = ctx->sem;
-    task.signalValue = ctx->currentValue;
-    ctx->pool->submit(task);
 }
 
-/// Minimum items per work tile to avoid excessive dispatch overhead.
-inline constexpr u32 kMinItemsPerTile = 64;
+/// Fewer items than this are not split.
+inline constexpr u32 kMinItemsToSplit = 64;
 
-/// Invoke fn(begin, end) for each chunk of [0, count).
-/// In async mode (ctx->sem set), tiles are chained through the timeline and
-/// the call returns immediately.  In blocking mode, uses JobGroup::wait().
-/// No task submitted here ever creates sub-tasks — all nodes are flat.
+/// Invoke fn(begin, end) for each piece of [0, count) as the chain's next stage.
 template <typename Fn>
-void parallel_for_blocks(u32 count, JpegContext* ctx, Fn&& fn) {
-    if (!ctx || !ctx->pool || ctx->pool->threadCount() <= 1 || count < kMinItemsPerTile) {
-        if (ctx && ctx->sem) {
-            submitSingleTask(ctx, [count, fn = std::forward<Fn>(fn)]() { fn(0u, count); });
-        } else {
-            fn(0u, count);
-        }
+void parallel_for_blocks(u32 count, utils::TaskChain* chain, Fn&& fn) {
+    if (!chain) {
+        fn(0u, count);
         return;
     }
-
-    const u32 nThreads = static_cast<u32>(ctx->pool->threadCount());
-    const u32 tilesWanted = std::min(nThreads * 2, count);
-    const u32 itemsPerTile = std::max(count / tilesWanted, 1u);
-    const u32 tileCount = (count + itemsPerTile - 1) / itemsPerTile;
-
-    if (tileCount <= 1) {
-        if (ctx->sem) {
-            submitSingleTask(ctx, [count, fn = std::forward<Fn>(fn)]() { fn(0u, count); });
-        } else {
-            fn(0u, count);
-        }
-        return;
-    }
-
-    if (ctx->sem) {
-        // Async (non-blocking) path — no thread blocks.
-        const auto waitVal = ctx->currentValue;
-        ctx->currentValue = ctx->sem->next();
-        const auto signalVal = ctx->currentValue;
-
-        auto jobGroup = std::make_shared<utils::JobGroup>();
-        jobGroup->add(tileCount);
-        jobGroup->signalOnComplete(ctx->sem, signalVal);
-
-        for (u32 t = 0; t < tileCount; ++t) {
-            const u32 begin = t * itemsPerTile;
-            const u32 end = std::min(begin + itemsPerTile, count);
-            interfaces::WorkerTask task;
-            task.fn = [begin, end, fn, jg = jobGroup]() {
-                fn(begin, end);
-                jg->done();
-            };
-            task.waitSemaphore = ctx->sem;
-            task.waitValue = waitVal;
-            ctx->pool->submit(task);
-        }
-    } else {
-        // Blocking path — caller waits for all tiles.
-        const u32 chunk = (count + nThreads - 1) / nThreads;
-        utils::JobGroup group;
-        for (u32 t = 0; t < nThreads; ++t) {
-            const u32 begin = t * chunk;
-            const u32 end = std::min(begin + chunk, count);
-            if (begin >= end)
-                break;
-            group.add(1);
-            interfaces::WorkerTask task{[begin, end, &fn, &group]() {
-                fn(begin, end);
-                group.done();
-            }};
-            ctx->pool->submit(task);
-        }
-        group.wait();
-    }
+    chain->thenRanges(count, kMinItemsToSplit,
+                      [fn = std::forward<Fn>(fn)](size_t begin, size_t end) {
+                          fn(static_cast<u32>(begin), static_cast<u32>(end));
+                      });
 }
 
-/// Dispatch fn(index) for each item in [0, count), one task per item.
-/// Designed for coarse-grained work items where each item is expensive.
-/// No minimum threshold — uses the full pool even for small counts.
-/// In async mode (ctx->sem set), tasks are chained through the timeline.
-/// In blocking mode, uses JobGroup::wait().
+/// Invoke fn(index) for each item of [0, count) as the chain's next stage, one task per item:
+/// for items that are expensive each.
 template <typename Fn>
-void parallel_for_tasks(u32 count, JpegContext* ctx, Fn&& fn) {
-    if (!ctx || !ctx->pool || ctx->pool->threadCount() <= 1 || count <= 1) {
-        if (ctx && ctx->sem) {
-            submitSingleTask(ctx, [count, fn = std::forward<Fn>(fn)]() {
-                for (u32 i = 0; i < count; ++i)
-                    fn(i);
-            });
-        } else {
-            for (u32 i = 0; i < count; ++i)
-                fn(i);
-        }
+void parallel_for_tasks(u32 count, utils::TaskChain* chain, Fn&& fn) {
+    if (!chain) {
+        for (u32 i = 0; i < count; ++i)
+            fn(i);
         return;
     }
-
-    if (ctx->sem) {
-        // Async (non-blocking) path — chained through timeline.
-        const auto waitVal = ctx->currentValue;
-        ctx->currentValue = ctx->sem->next();
-        const auto signalVal = ctx->currentValue;
-
-        auto jobGroup = std::make_shared<utils::JobGroup>();
-        jobGroup->add(count);
-        jobGroup->signalOnComplete(ctx->sem, signalVal);
-
-        for (u32 i = 0; i < count; ++i) {
-            interfaces::WorkerTask task;
-            task.fn = [i, fn, jg = jobGroup]() {
-                fn(i);
-                jg->done();
-            };
-            task.waitSemaphore = ctx->sem;
-            task.waitValue = waitVal;
-            ctx->pool->submit(task);
-        }
-    } else {
-        // Blocking path — caller waits for all tasks.
-        utils::JobGroup group;
-        for (u32 i = 0; i < count; ++i) {
-            group.add(1);
-            interfaces::WorkerTask task{[i, &fn, &group]() {
-                fn(i);
-                group.done();
-            }};
-            ctx->pool->submit(task);
-        }
-        group.wait();
-    }
+    chain->thenEach(count, [fn = std::forward<Fn>(fn)](size_t i) { fn(static_cast<u32>(i)); });
 }
 
 } // namespace whiteout::textures::jpeg

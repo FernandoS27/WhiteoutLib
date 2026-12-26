@@ -15,9 +15,11 @@
 
 #include <whiteout/common_types.h>
 
-namespace whiteout::textures::jpeg {
+namespace whiteout::utils {
+class TaskChain;
+}
 
-struct JpegContext;
+namespace whiteout::textures::jpeg {
 
 /// Decoded image returned by the JPEG decoder.
 struct Image {
@@ -44,6 +46,6 @@ struct Image {
 ///          When ctx is non-null and parsing succeeds, returns std::nullopt
 ///          (the result will arrive in *asyncOutput after DAG completion).
 std::optional<Image> decode_raw(std::span<const u8> data, std::string* out_error = nullptr,
-                                JpegContext* ctx = nullptr, Image* asyncOutput = nullptr);
+                                utils::TaskChain* ctx = nullptr, Image* asyncOutput = nullptr);
 
 } // namespace whiteout::textures::jpeg

@@ -46,6 +46,7 @@
 #include "whiteout/models/wem/nodes/remove.h"
 #include "whiteout/models/wem/optimize.h"
 #include "whiteout/models/wem/skinning/quantize.h"
+#include "whiteout/utils/task_chain.h"
 
 #include "../materials/mdx_core.h"
 #include "../native/mdx_copy.h"
@@ -1617,6 +1618,29 @@ std::vector<u32> WemVerticesOf(const geom::RenderMesh& render, const GeosetSlice
     return vertices;
 }
 
+/// The WEM elements of @p slice, cut from @p range.
+DrawnElements ElementsOf(const geom::RenderMesh& render, const geom::RenderRange& range,
+                         const GeosetSlice& slice) {
+    DrawnElements drawn;
+    drawn.vertices = WemVerticesOf(render, slice);
+    drawn.halfedges.reserve(slice.sourceOf.size());
+    for (const u32 source : slice.sourceOf) {
+        drawn.halfedges.push_back(source < render.vertexToWemHalfedge.size()
+                                      ? render.vertexToWemHalfedge[source]
+                                      : geom::HalfedgeId());
+    }
+    const u32 first = range.firstIndex / 3;
+    const u32 count = range.indexCount / 3;
+    drawn.triangleFaces.reserve(count);
+    for (u32 t = 0; t < count; ++t) {
+        drawn.triangleFaces.push_back(first + t < render.triangleFace.size()
+                                          ? render.triangleFace[first + t]
+                                          : kUnmappedVertex);
+    }
+    drawn.triangles = slice.faces;
+    return drawn;
+}
+
 /// What one mesh's geosets need to say what they bind.
 struct SkinContext {
     const Mesh& mesh;
@@ -1919,13 +1943,14 @@ std::span<const u16> ClassicPinsOf(const Mesh& mesh) {
  *
  * Shared by the export and by `checkGeoset`, so what the check refuses is what
  * the export would have said. @p refused is set when the skin cannot be
- * written as asked. @p range is one of `CutToGeosetWidth`'s pieces.
+ * written as asked. @p range is one of `CutToGeosetWidth`'s pieces. @p elements
+ * takes the WEM elements of the slice.
  */
 mdx::Geoset BuildGeosetFromRange(const Mesh& mesh, u32 meshIndex, const geom::RenderMesh& render,
                                  const GeosetStreams& streams, const geom::RenderRange& range,
                                  std::vector<u32>& localOf, const SkinContext& skin,
                                  u32 targetVersion, u32& overLimit, bool& refused,
-                                 Diagnostics& diagnostics) {
+                                 Diagnostics& diagnostics, DrawnElements* elements = nullptr) {
     const MeshSection* section =
         range.section < mesh.sections.size() ? &mesh.sections[range.section] : nullptr;
 
@@ -1934,6 +1959,9 @@ mdx::Geoset BuildGeosetFromRange(const Mesh& mesh, u32 meshIndex, const geom::Re
     geoset.lodName = section != nullptr && !section->name.empty() ? section->name : mesh.name;
 
     const GeosetSlice slice = SliceRange(render, range, localOf);
+    if (elements != nullptr) {
+        *elements = ElementsOf(render, range, slice);
+    }
     const std::vector<u32>& sourceOf = slice.sourceOf;
     geoset.faces.reserve(slice.faces.size());
     // A range from `CutToGeosetWidth` holds no index a `u16` cannot.
@@ -2051,23 +2079,15 @@ std::vector<u32> DrawnSectionsOf(const Mesh& mesh, ProfileId profile) {
     return drawn;
 }
 
-} // namespace
-
-// ============================================================================
-// What the file holds for each vertex (EDIT_MODE_SKIN_DESIGN.md §12.3-12.4)
-// ============================================================================
-
-MdxExportMap MdxExportMapOf(const Document& document, u32 model, ProfileId profile,
-                            std::optional<u32> secondUvSet) {
+/// `MdxExportMapOf` but for the further pieces of a cut section, which take a
+/// render view to count: `toMdx` numbers from this and counts them as it cuts.
+MdxExportMap NumberingOf(const Document& document, u32 model, ProfileId profile) {
     MdxExportMap map;
-    if (model >= document.models.size()) {
-        return map;
-    }
     map.nodeObjectId = ObjectIdsOf(document.models[model].nodes, profile);
     map.clipSequence = mdx_anim::ClipSequences(document, model);
 
     // One geoset per section the profile draws, in mesh order, and one for a
-    // mesh with none. `toMdx` numbers from this, so the two cannot disagree.
+    // mesh with none.
     const auto& meshes = document.models[model].meshes;
     map.geosetsOfMesh.resize(meshes.size());
     map.sectionsOfMesh.resize(meshes.size());
@@ -2077,6 +2097,35 @@ MdxExportMap MdxExportMapOf(const Document& document, u32 model, ProfileId profi
         for (std::size_t k = 0; k < map.sectionsOfMesh[m].size(); ++k) {
             map.geosetsOfMesh[m].push_back(geoset++);
         }
+    }
+    return map;
+}
+
+} // namespace
+
+// ============================================================================
+// What the file holds for each vertex (EDIT_MODE_SKIN_DESIGN.md §12.3-12.4)
+// ============================================================================
+
+std::vector<u32> MdxObjectIdsOf(const NodeTree& nodes, ProfileId profile) {
+    return ObjectIdsOf(nodes, profile);
+}
+
+std::vector<u32> MdxClipSequencesOf(const Document& document, u32 model) {
+    return model < document.models.size() ? mdx_anim::ClipSequences(document, model)
+                                          : std::vector<u32>{};
+}
+
+MdxExportMap MdxExportMapOf(const Document& document, u32 model, ProfileId profile,
+                            std::optional<u32> secondUvSet) {
+    if (model >= document.models.size()) {
+        return {};
+    }
+    MdxExportMap map = NumberingOf(document, model, profile);
+    const auto& meshes = document.models[model].meshes;
+    u32 geoset = 0;
+    for (const std::vector<u32>& of : map.geosetsOfMesh) {
+        geoset += static_cast<u32>(of.size());
     }
     // And, after all of those, the further pieces of a section that holds
     // more vertices than one geoset can: `toMdx` cuts it (`CutToGeosetWidth`).
@@ -2124,22 +2173,8 @@ void AppendMeshElements(const Mesh& mesh, ProfileId profile, std::optional<u32> 
         }
         const std::vector<geom::RenderRange> pieces = CutToGeosetWidth(render, range);
         for (std::size_t p = 0; p < pieces.size(); ++p) {
-            GeosetSlice slice = SliceRange(render, pieces[p], localOf);
-            DrawnElements& drawn = (p == 0 ? firsts : late).emplace_back();
-            drawn.vertices = WemVerticesOf(render, slice);
-            drawn.halfedges.reserve(slice.sourceOf.size());
-            for (const u32 source : slice.sourceOf) {
-                drawn.halfedges.push_back(source < render.vertexToWemHalfedge.size()
-                                              ? render.vertexToWemHalfedge[source]
-                                              : geom::HalfedgeId());
-            }
-            const u32 first = pieces[p].firstIndex / 3;
-            for (u32 t = 0; t < pieces[p].indexCount / 3; ++t) {
-                drawn.triangleFaces.push_back(first + t < render.triangleFace.size()
-                                                  ? render.triangleFace[first + t]
-                                                  : kUnmappedVertex);
-            }
-            drawn.triangles = std::move(slice.faces);
+            (p == 0 ? firsts : late)
+                .push_back(ElementsOf(render, pieces[p], SliceRange(render, pieces[p], localOf)));
         }
     }
 }
@@ -2499,7 +2534,8 @@ u32 DropUnfiredEvents(Document& document, Diagnostics& out) {
 
 Result<mdx::Model> MdxConverter::toMdx(const Document& document, ProfileId profile,
                                        u32 targetVersion, std::optional<ProfileId> skinAs,
-                                       std::optional<u32> drawnSecondUvSet) const {
+                                       std::optional<u32> drawnSecondUvSet, MdxExportMap* map,
+                                       interfaces::WorkerPool* pool) const {
     if (targetVersion == 0) {
         targetVersion = MdxFileVersion(profile);
     }
@@ -2610,7 +2646,7 @@ Result<mdx::Model> MdxConverter::toMdx(const Document& document, ProfileId profi
     // The numbering, and the sequence each clip becomes, are `MdxExportMap`'s,
     // so a caller that asks where a node or clip went gets this export's answer.
     // A camera has no id (`kInvalidIndex`, which is also `NO_PARENT`).
-    const MdxExportMap exportMap = MdxExportMapOf(document, 0, profile, drawnSecondUvSet);
+    const MdxExportMap exportMap = NumberingOf(document, 0, profile);
     const std::vector<u32>& objectIdOf = exportMap.nodeObjectId;
     animContext.clipSequence = exportMap.clipSequence;
     // What the profile's masks leave of each node: the map numbered from the
@@ -3219,8 +3255,11 @@ Result<mdx::Model> MdxConverter::toMdx(const Document& document, ProfileId profi
         mdx::Geoset geoset;
         std::size_t mesh = 0;
         u32 section = 0;
+        DrawnElements elements;
     };
     std::vector<LatePiece> latePieces;
+    // Per geoset, for a caller that asked for the map.
+    std::vector<DrawnElements> elements;
     // The geosets a hidden or tinted section produced, turned into geoset
     // animations once every geoset exists.
     std::vector<u32> hiddenGeosets;
@@ -3251,27 +3290,30 @@ Result<mdx::Model> MdxConverter::toMdx(const Document& document, ProfileId profi
         }
     };
 
-    for (std::size_t m = 0; m < model.meshes.size(); ++m) {
+    // What each mesh writes, made apart from every other mesh's and landed below
+    // in mesh order: the file is the same however many are made at once.
+    struct MadeGeoset {
+        mdx::Geoset geoset;
+        u32 section = 0;
+        bool late = false; ///< Past its section's first (`latePieces`).
+        DrawnElements elements;
+    };
+    struct MadeMesh {
+        std::vector<MadeGeoset> geosets;
+        bool drawn = false; ///< The render view was built.
+        bool refused = false;
+        Diagnostics diagnostics;
+    };
+    std::vector<MadeMesh> made(model.meshes.size());
+    utils::parallelFor(pool, made.size(), [&](std::size_t m) {
         const Mesh& mesh = model.meshes[m];
+        MadeMesh& own = made[m];
         const std::optional<u32> secondUvSet = SecondUvSetOf(mesh, profile, drawnSecondUvSet);
         const geom::RenderMesh render = geom::BuildRenderMesh(mesh, GeosetRenderDesc(secondUvSet));
-        diagnostics.append(render.diagnostics);
-        if (render.ranges.empty()) {
-            // The render view failed and said why. The map promised this mesh
-            // its geosets, so they are written empty rather than renumbering
-            // every geoset after them.
-            for (const u32 k : exportMap.sectionsOfMesh[m]) {
-                const MeshSection* section = k < mesh.sections.size() ? &mesh.sections[k] : nullptr;
-                mdx::Geoset geoset;
-                geoset.lod = mesh.lodLevel;
-                geoset.lodName =
-                    section != nullptr && !section->name.empty() ? section->name : mesh.name;
-                geoset.extent = FromExtent(mesh.bounds);
-                takeSection(geoset, section);
-                animContext.sectionOfGeoset[m].push_back(k);
-                out.geosets.push_back(std::move(geoset));
-            }
-            continue;
+        own.diagnostics.append(render.diagnostics);
+        own.drawn = !render.ranges.empty();
+        if (!own.drawn) {
+            return;
         }
 
         const GeosetStreams streams(render, mesh, targetVersion, secondUvSet.has_value());
@@ -3286,28 +3328,61 @@ Result<mdx::Model> MdxConverter::toMdx(const Document& document, ProfileId profi
         std::vector<u32> localOf(render.vertexCount(), kUnmappedVertex);
         u32 overLimit = 0;
         for (const geom::RenderRange& range : render.ranges) {
-            const MeshSection* section =
-                range.section < mesh.sections.size() ? &mesh.sections[range.section] : nullptr;
             // Not this profile's (`MdxExportMapOf` gave it no number).
-            if (section != nullptr && !SectionDrawnIn(*section, profile)) {
+            if (range.section < mesh.sections.size() &&
+                !SectionDrawnIn(mesh.sections[range.section], profile)) {
                 continue;
             }
             const std::vector<geom::RenderRange> pieces =
-                GeosetPiecesOf(render, range, static_cast<u32>(m), diagnostics);
+                GeosetPiecesOf(render, range, static_cast<u32>(m), own.diagnostics);
             for (std::size_t p = 0; p < pieces.size(); ++p) {
-                mdx::Geoset geoset = BuildGeosetFromRange(
+                MadeGeoset one;
+                one.section = range.section;
+                one.late = p != 0;
+                one.geoset = BuildGeosetFromRange(
                     mesh, static_cast<u32>(m), render, streams, pieces[p], localOf, skin,
-                    targetVersion, overLimit, refused, diagnostics);
-                if (p != 0) {
-                    latePieces.push_back({std::move(geoset), m, range.section});
-                    continue;
-                }
-                takeSection(geoset, section);
-                animContext.sectionOfGeoset[m].push_back(range.section);
-                out.geosets.push_back(std::move(geoset));
+                    targetVersion, overLimit, own.refused, own.diagnostics,
+                    map ? &one.elements : nullptr);
+                own.geosets.push_back(std::move(one));
             }
         }
-        ReportInfluenceLimit(overLimit, classic, static_cast<u32>(m), diagnostics);
+        ReportInfluenceLimit(overLimit, classic, static_cast<u32>(m), own.diagnostics);
+    });
+
+    for (std::size_t m = 0; m < made.size(); ++m) {
+        const Mesh& mesh = model.meshes[m];
+        MadeMesh& own = made[m];
+        diagnostics.append(own.diagnostics);
+        refused = refused || own.refused;
+        if (!own.drawn) {
+            // The render view failed and said why. The map promised this mesh
+            // its geosets, so they are written empty rather than renumbering
+            // every geoset after them.
+            for (const u32 k : exportMap.sectionsOfMesh[m]) {
+                const MeshSection* section = k < mesh.sections.size() ? &mesh.sections[k] : nullptr;
+                mdx::Geoset geoset;
+                geoset.lod = mesh.lodLevel;
+                geoset.lodName =
+                    section != nullptr && !section->name.empty() ? section->name : mesh.name;
+                geoset.extent = FromExtent(mesh.bounds);
+                takeSection(geoset, section);
+                animContext.sectionOfGeoset[m].push_back(k);
+                out.geosets.push_back(std::move(geoset));
+                elements.emplace_back();
+            }
+            continue;
+        }
+        for (MadeGeoset& one : own.geosets) {
+            if (one.late) {
+                latePieces.push_back({std::move(one.geoset), m, one.section, std::move(one.elements)});
+                continue;
+            }
+            takeSection(one.geoset,
+                        one.section < mesh.sections.size() ? &mesh.sections[one.section] : nullptr);
+            animContext.sectionOfGeoset[m].push_back(one.section);
+            out.geosets.push_back(std::move(one.geoset));
+            elements.push_back(std::move(one.elements));
+        }
     }
     // A geoset whose skin cannot be written as asked fails the export, named;
     // a file that binds the wrong bones is worse than none.
@@ -3318,9 +3393,6 @@ Result<mdx::Model> MdxConverter::toMdx(const Document& document, ProfileId profi
     // much as the first: the section's material, tint and tracks are its own,
     // which its place in the mesh's list is what gives it (`mdx_anim`). The
     // bone gate stays on the first (`LinkGeosetAnimations`).
-    for (std::size_t m = 0; m < model.meshes.size(); ++m) {
-        animContext.geosetsOfMesh[m].resize(animContext.sectionOfGeoset[m].size());
-    }
     for (LatePiece& piece : latePieces) {
         const Mesh& mesh = model.meshes[piece.mesh];
         animContext.geosetsOfMesh[piece.mesh].push_back(static_cast<u32>(out.geosets.size()));
@@ -3328,6 +3400,7 @@ Result<mdx::Model> MdxConverter::toMdx(const Document& document, ProfileId profi
         takeSection(piece.geoset,
                     piece.section < mesh.sections.size() ? &mesh.sections[piece.section] : nullptr);
         out.geosets.push_back(std::move(piece.geoset));
+        elements.push_back(std::move(piece.elements));
     }
 
     // A model whose own extent says nothing -- all zero, inside out, or not a
@@ -3390,6 +3463,10 @@ Result<mdx::Model> MdxConverter::toMdx(const Document& document, ProfileId profi
     LinkGeosetAnimations(model, animContext, out, diagnostics);
     KeyCameraRests(model, animContext, out);
 
+    if (map != nullptr) {
+        *map = {exportMap.nodeObjectId, exportMap.clipSequence, std::move(animContext.geosetsOfMesh),
+                std::move(animContext.sectionOfGeoset), std::move(elements)};
+    }
     result.value = std::move(out);
     return result;
 }

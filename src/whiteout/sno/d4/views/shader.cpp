@@ -87,6 +87,7 @@ static RenderState readState(const Obj& p) {
 static ShaderPass readPass(const Game& game, const Obj& p) {
     ShaderPass out;
     out.layer = static_cast<i32>(p.i("eRenderLayer"));
+    out.shaderEffect = p.sno("snoShaderEffect");
     out.state = readState(p.obj("tRenderParams", "RenderParams"));
     out.flags = p.u("dwFlags");
     std::vector<u32> const flags = p.uints("dwShaderPermFlags");
@@ -187,6 +188,30 @@ std::vector<ScalarFormula> readScalarFormulas(const Game& game, std::vector<std:
     if (out.empty())
         issues.add("the globals hold no scalar formulas");
     return out;
+}
+
+std::optional<AvRenderSettings> readAvRenderSettings(const Game& game, std::vector<std::string>* issueList) {
+    views::Issues issues(issueList);
+    const TocEntry* entry = game.find(SnoGroup::Global, "av");
+    std::shared_ptr<const SnoFile> file = entry ? game.parse(entry->snoId, issueList) : nullptr;
+    Obj root = views::rootOf(file.get(), "GlobalDefinition", issues);
+    if (root.valid()) {
+        for (const SnoValue& c : root.list("ptContent")) {
+            if (Obj(&c, "GlobalBase", issues).u("dwType") != hashTypeName("GlobalAVData"))
+                continue;
+            Obj av(&c, "GlobalAVData", issues);
+            AvRenderSettings out;
+            out.taaOpaque = av.f("unk_25055f1");
+            out.taaTransparent = av.f("unk_808753f");
+            out.hairAlbedo = {av.f("unk_c393e43"), av.f("unk_5149854"), av.f("unk_83c9b2a"), av.f("unk_8e6396a")};
+            out.hairRim = {av.f("unk_922b1da"), av.f("unk_b08e030"), av.f("unk_26ab22f"), av.f("unk_55f065")};
+            out.hairScatter = {av.f("unk_c8a3761"), av.f("unk_e661bd7")};
+            out.translucencyNormalOffset = av.f("flTranslucencyNormalOffset");
+            return out;
+        }
+    }
+    issues.add("the globals hold no GlobalAVData");
+    return std::nullopt;
 }
 
 std::vector<ShaderMapOverrideDef> readShaderMapOverrides(const Game& game, std::vector<std::string>* issueList) {
@@ -321,7 +346,7 @@ u32 permutationFlags(const Material& material, const ShaderPass& pass, u32 engin
 
 std::array<Vector3f, 2> uvMatrix(const MaterialTexture& texture) {
     // sub_140D56E20, at rest: the first layer's scale, and a translation
-    // layer's initial offset in scaled units.
+    // layer's initial offset, which sub_140D55F20 divides by the scale first.
     std::array<Vector3f, 2> m{Vector3f{1.f, 0.f, 0.f}, Vector3f{0.f, 1.f, 0.f}};
     if (texture.animation.empty())
         return m;
@@ -332,8 +357,8 @@ std::array<Vector3f, 2> uvMatrix(const MaterialTexture& texture) {
         m[1].y = a.vScale;
         break;
     case TexAnimKind::Translation:
-        m[0] = {a.uScale, 0.f, a.uScale * a.uInitial};
-        m[1] = {0.f, a.vScale, a.vScale * a.vInitial};
+        m[0] = {a.uScale, 0.f, a.uInitial};
+        m[1] = {0.f, a.vScale, a.vInitial};
         break;
     case TexAnimKind::TranslationCurve:
         m[0].x = a.uScale;

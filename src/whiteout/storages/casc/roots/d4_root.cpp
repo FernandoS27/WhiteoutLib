@@ -26,18 +26,18 @@ using storages::common::normalizeCascPath;
 /// End-of-chain marker for the index chains.
 static constexpr u32 kNoChain = 0xFFFFFFFFu;
 
-/// Run @p fn over 0..@p count on @p pool, or on this thread without one.
+/// Run @p fn over stretches [begin, end) of 0..@p count on @p pool, or over all
+/// of it on this thread without one.
 /// @p fn must not itself put work on the pool — waiting on pool tasks from
 /// inside a pool task deadlocks once the workers are all held here.
 /// @param minParallel Below this many items the pool is not worth its
 ///        bookkeeping. The default suits per-entry work; a caller whose items
 ///        are each worth milliseconds should lower it.
 template <typename Fn>
-static void runOverEntries(size_t count, interfaces::WorkerPool* pool, Fn&& fn,
-                           size_t minParallel = 2000) {
+static void runOverRanges(size_t count, interfaces::WorkerPool* pool, Fn&& fn,
+                          size_t minParallel = 2000) {
     if (pool == nullptr || count < minParallel) {
-        for (size_t i = 0; i < count; ++i)
-            fn(i);
+        fn(size_t(0), count);
         return;
     }
     // Four chunks per thread rather than one: the combined-meta containers
@@ -53,14 +53,25 @@ static void runOverEntries(size_t count, interfaces::WorkerPool* pool, Fn&& fn,
         interfaces::WorkerTask task;
         task.fn = [&fn, &jobGroup, c, chunk, count]() {
             size_t const begin = c * chunk;
-            size_t const end = std::min(begin + chunk, count);
-            for (size_t i = begin; i < end; ++i)
-                fn(i);
+            fn(begin, std::min(begin + chunk, count));
             jobGroup.done();
         };
         pool->submit(task);
     }
     jobGroup.wait();
+}
+
+/// The same with @p fn called for each index.
+template <typename Fn>
+static void runOverEntries(size_t count, interfaces::WorkerPool* pool, Fn&& fn,
+                           size_t minParallel = 2000) {
+    runOverRanges(
+        count, pool,
+        [&fn](size_t begin, size_t end) {
+            for (size_t i = begin; i < end; ++i)
+                fn(i);
+        },
+        minParallel);
 }
 
 // ============================================================================
@@ -471,12 +482,12 @@ std::unique_ptr<D4Root> D4Root::create(std::unique_ptr<TvfsRoot> tvfs, const EKe
     static constexpr std::string_view kEncryptedSnosPath = "base:encryptedsnos.dat";
 
     std::array<u8, 16> tocEKey{}, sharedEKey{}, encryptedEKey{};
-    tvfs->enumerate([&](const RootEntry& e) {
-        if (e.path == kTocPath)
+    tvfs->enumerate([&](const RootEntry& e, std::string_view path) {
+        if (path == kTocPath)
             tocEKey = e.eKey;
-        else if (e.path == kSharedPayloadsPath)
+        else if (path == kSharedPayloadsPath)
             sharedEKey = e.eKey;
-        else if (e.path == kEncryptedSnosPath)
+        else if (path == kEncryptedSnosPath)
             encryptedEKey = e.eKey;
         return true;
     });
@@ -525,7 +536,9 @@ std::unique_ptr<D4Root> D4Root::create(std::unique_ptr<TvfsRoot> tvfs, const EKe
     // The TVFS entries become ours: every field except the path survives
     // enrichment unchanged, so copying them would be 1.6 M entries of pure
     // duplication with the originals kept alive for nothing.
-    result->m_entries = result->m_tvfs->takeEntries();
+    // Its text goes once every path has been written anew.
+    EntryTable table = result->m_tvfs->takeEntries();
+    result->m_entries = std::move(table.entries);
     const size_t entryCount = result->m_entries.size();
 
     // Phase 4 needs each entry's classification and phase 3 is the only pass
@@ -533,42 +546,49 @@ std::unique_ptr<D4Root> D4Root::create(std::unique_ptr<TvfsRoot> tvfs, const EKe
     std::vector<u8> subFolderTag(entryCount, 0); // 0 = not an SNO path
     std::vector<i32> subIds(entryCount, -1);
 
-    runOverEntries(
-        entryCount, pool,
-        [&](size_t i) {
-            auto& e = result->m_entries[i];
-            if (e.path.empty())
-                return;
+    // The enriched path of entry @p i, or @p path itself where there is none.
+    auto enriched = [&](size_t i, std::string_view path) -> std::string {
+        auto parsed = classifySnoPath(path);
+        if (!parsed.valid)
+            return std::string(path); // Not an SNO entry — keep the TVFS path.
 
-            auto parsed = classifySnoPath(e.path);
-            if (!parsed.valid)
-                return; // Not an SNO entry — keep the TVFS path.
-
-            for (size_t sf = 0; sf < std::size(kSubFolders); ++sf) {
-                if (parsed.subfolder == kSubFolders[sf]) {
-                    subFolderTag[i] = static_cast<u8>(sf + 1);
-                    break;
-                }
+        for (size_t sf = 0; sf < std::size(kSubFolders); ++sf) {
+            if (parsed.subfolder == kSubFolders[sf]) {
+                subFolderTag[i] = static_cast<u8>(sf + 1);
+                break;
             }
-            subIds[i] = parsed.subId;
+        }
+        subIds[i] = parsed.subId;
 
-            // In D4, the snoId serves as the fileDataId.
-            e.fileDataId = static_cast<u32>(parsed.snoId);
+        // In D4, the snoId serves as the fileDataId.
+        result->m_entries[i].fileDataId = static_cast<u32>(parsed.snoId);
 
-            const sno::TocEntry* toc = coreToc.findById(parsed.snoId);
-            if (!toc || toc->name.empty())
-                return; // Unknown SNO — keep the TVFS path.
+        const sno::TocEntry* toc = coreToc.findById(parsed.snoId);
+        if (!toc || toc->name.empty())
+            return std::string(path); // Unknown SNO — keep the TVFS path.
 
-            const char* nameOverride = nullptr;
-            auto encIt = encryptedNames.find(parsed.snoId);
-            if (encIt != encryptedNames.end())
-                nameOverride = encIt->second.c_str();
+        const char* nameOverride = nullptr;
+        auto encIt = encryptedNames.find(parsed.snoId);
+        if (encIt != encryptedNames.end())
+            nameOverride = encIt->second.c_str();
+        return buildEnrichedPath(parsed.folder, parsed.subfolder, *toc, parsed.subId, nameOverride);
+    };
 
-            // parsed's views point into e.path; the replacement is fully built
-            // before the assignment frees the buffer under them.
-            e.path = buildEnrichedPath(parsed.folder, parsed.subfolder, *toc, parsed.subId,
-                                       nameOverride);
-        });
+    // Each stretch of entries writes into text of its own, handed over at its end.
+    std::mutex textMutex;
+    runOverRanges(entryCount, pool, [&](size_t begin, size_t end) {
+        TextPool text;
+        PathWriter paths(text);
+        std::string path;
+        for (size_t i = begin; i < end; ++i) {
+            EntryPath& own = result->m_entries[i].path;
+            if (!own.empty())
+                own = paths.add(enriched(i, own.into(path)));
+        }
+        std::lock_guard const lock(textMutex);
+        result->m_text.absorb(std::move(text));
+    });
+    table.text = {};
 
     // --- Phase 4: Create shared-payload aliases ---
     // For each shared payload mapping (snoId → sharedSnoId), find the shared
@@ -591,6 +611,7 @@ std::unique_ptr<D4Root> D4Root::create(std::unique_ptr<TvfsRoot> tvfs, const EKe
                 payloadBySnoId.emplace(snoId, i);
         }
 
+        PathWriter paths(result->m_text);
         for (auto& [snoId, sharedSnoId] : sharedPayloads.mapping) {
             const sno::TocEntry* toc = coreToc.findById(snoId);
             if (!toc || toc->name.empty())
@@ -599,9 +620,9 @@ std::unique_ptr<D4Root> D4Root::create(std::unique_ptr<TvfsRoot> tvfs, const EKe
             auto range = payloadBySnoId.equal_range(sharedSnoId);
             for (auto it = range.first; it != range.second; ++it) {
                 const auto& sharedEntry = result->m_entries[it->second];
-                std::string_view const sharedPath(sharedEntry.path);
+                std::string const sharedPath = sharedEntry.path.str();
                 auto const colon = sharedPath.find(':');
-                if (colon == std::string_view::npos)
+                if (colon == std::string::npos)
                     continue;
 
                 RootEntry alias;
@@ -612,10 +633,10 @@ std::unique_ptr<D4Root> D4Root::create(std::unique_ptr<TvfsRoot> tvfs, const EKe
                 alias.localeFlags = sharedEntry.localeFlags;
                 alias.contentFlags = sharedEntry.contentFlags;
                 alias.fileSize = sharedEntry.fileSize;
-                alias.path = buildEnrichedPath(sharedPath.substr(0, colon),
-                                               kSubFolders[subFolderTag[it->second] - 1], *toc,
-                                               subIds[it->second]);
-                result->m_entries.push_back(std::move(alias));
+                alias.path = paths.add(buildEnrichedPath(
+                    std::string_view(sharedPath).substr(0, colon),
+                    kSubFolders[subFolderTag[it->second] - 1], *toc, subIds[it->second]));
+                result->m_entries.push_back(alias);
             }
         }
     }
@@ -628,7 +649,7 @@ std::unique_ptr<D4Root> D4Root::create(std::unique_ptr<TvfsRoot> tvfs, const EKe
     //
     // Virtual entries set containerOffset/containerSize so that readFile()
     // extracts just the individual SNO from the decoded container, and
-    // headerPrefix prepends the 16-byte synthetic SNO header (DEADBEEF).
+    // snoFormat so that it prepends the SNO header a file of its own would have.
     {
         // Collect combined meta file candidates first (before mutating m_entries).
         struct CombinedMetaCandidate {
@@ -649,23 +670,21 @@ std::unique_ptr<D4Root> D4Root::create(std::unique_ptr<TvfsRoot> tvfs, const EKe
         std::mutex candidatesMutex;
         runOverEntries(entryCount, pool, [&](size_t i) {
             const auto& entry = result->m_entries[i];
-            if (entry.path.empty())
-                return;
-
-            auto group = groupFromCombinedFileName(entry.path);
+            auto group = groupFromCombinedFileName(entry.path.name());
             if (group == sno::SnoGroup::None)
                 return;
 
-            auto colonPos = entry.path.find(':');
+            std::string const path = entry.path.str();
+            auto colonPos = path.find(':');
             CombinedMetaCandidate cand;
             cand.sourceIndex = i;
-            cand.folder = (colonPos != std::string::npos) ? entry.path.substr(0, colonPos) : "base";
+            cand.folder = (colonPos != std::string::npos) ? path.substr(0, colonPos) : "base";
             cand.group = group;
             cand.eKey = entry.eKey;
             cand.cKey = entry.cKey;
             cand.fileDataId = entry.fileDataId;
             cand.fileNameHash = static_cast<u32>(entry.fileNameHash);
-            cand.localeFlags = localeFromCombinedFileName(entry.path);
+            cand.localeFlags = localeFromCombinedFileName(path);
             cand.contentFlags = entry.contentFlags;
 
             std::lock_guard<std::mutex> const lk(candidatesMutex);
@@ -683,7 +702,7 @@ std::unique_ptr<D4Root> D4Root::create(std::unique_ptr<TvfsRoot> tvfs, const EKe
         // thousands of entries to build, and there are dozens of them. The
         // reader must stay off the pool for this: an outer task waiting on
         // frame tasks that no worker is free to run would deadlock the open.
-        std::vector<std::vector<RootEntry>> synthesized(candidates.size());
+        std::vector<EntryTable> synthesized(candidates.size());
         runOverEntries(candidates.size(), pool, [&](size_t c) {
             const auto& cand = candidates[c];
             if (cand.eKey == std::array<u8, 16>{})
@@ -704,19 +723,9 @@ std::unique_ptr<D4Root> D4Root::create(std::unique_ptr<TvfsRoot> tvfs, const EKe
             if (fhIt != coreToc.formatHashes().end())
                 fmtHash = fhIt->second;
 
-            // Build a 16-byte synthetic SNO header: DEADBEEF + formatHash + 0 + 0.
-            std::array<u8, 16> hdrPrefix{};
-            {
-                u32 magic = sno::kSnoMagic;
-                u32 zero = 0;
-                std::memcpy(hdrPrefix.data() + 0, &magic, 4);
-                std::memcpy(hdrPrefix.data() + 4, &fmtHash, 4);
-                std::memcpy(hdrPrefix.data() + 8, &zero, 4);
-                std::memcpy(hdrPrefix.data() + 12, &zero, 4);
-            }
-
             auto& out = synthesized[c];
-            out.reserve(cmEntries.size());
+            out.entries.reserve(cmEntries.size());
+            PathWriter paths(out.text);
             for (auto& cm : cmEntries) {
                 const sno::TocEntry* toc = coreToc.findById(cm.snoId);
                 if (!toc || toc->name.empty())
@@ -730,22 +739,23 @@ std::unique_ptr<D4Root> D4Root::create(std::unique_ptr<TvfsRoot> tvfs, const EKe
                 virtEntry.localeFlags = cand.localeFlags;
                 virtEntry.contentFlags = cand.contentFlags;
                 virtEntry.fileSize = 16 + cm.size; // header + entry data
-                virtEntry.containerOffset = static_cast<u64>(cm.offset);
+                virtEntry.containerOffset = static_cast<u32>(cm.offset);
                 virtEntry.containerSize = cm.size;
-                virtEntry.headerSize = 16;
-                virtEntry.headerPrefix = hdrPrefix;
-                virtEntry.path = buildEnrichedPath(cand.folder, "meta", *toc, -1);
-                out.push_back(std::move(virtEntry));
+                virtEntry.snoFormat = fmtHash;
+                virtEntry.path = paths.add(buildEnrichedPath(cand.folder, "meta", *toc, -1));
+                out.entries.push_back(virtEntry);
             }
         }, /*minParallel=*/2);
 
         size_t total = result->m_entries.size();
         for (auto& out : synthesized)
-            total += out.size();
+            total += out.entries.size();
         result->m_entries.reserve(total);
-        for (auto& out : synthesized)
-            result->m_entries.insert(result->m_entries.end(), std::make_move_iterator(out.begin()),
-                                     std::make_move_iterator(out.end()));
+        for (auto& out : synthesized) {
+            result->m_entries.insert(result->m_entries.end(), out.entries.begin(),
+                                     out.entries.end());
+            result->m_text.absorb(std::move(out.text));
+        }
     }
 
     // --- Phase 6: Build lookup index ---
@@ -760,29 +770,13 @@ std::unique_ptr<D4Root> D4Root::create(std::unique_ptr<TvfsRoot> tvfs, const EKe
 
 void D4Root::buildIndex(interfaces::WorkerPool* pool) {
     size_t const n = m_entries.size();
-    m_pathChain.assign(n, kNoChain);
-    m_snoChain.assign(n, kNoChain);
-    m_byPathMap.reserve(n);
-    m_bySnoMap.reserve(n);
-
-    std::vector<u64> hashes(n);
-    runOverEntries(n, pool, [&](size_t i) {
-        hashes[i] = m_entries[i].path.empty()
-                        ? 0
-                        : storages::common::normalizedCascPathHash64(m_entries[i].path);
-    });
+    m_byPath.build(m_entries, pool);
 
     // Filled back to front so each chain comes out in ascending entry order,
     // which is the order the root lists its entries in.
+    m_snoChain.assign(n, kNoChain);
+    m_bySnoMap.reserve(n);
     for (size_t i = n; i-- > 0;) {
-        if (hashes[i] != 0) {
-            if (auto* head = m_byPathMap.find(hashes[i])) {
-                m_pathChain[i] = *head;
-                m_byPathMap.insertOrAssign(hashes[i], static_cast<u32>(i));
-            } else {
-                m_byPathMap.emplace(hashes[i], static_cast<u32>(i));
-            }
-        }
         u32 const snoId = m_entries[i].fileDataId;
         if (snoId != kInvalidFileDataId) {
             if (auto* head = m_bySnoMap.find(snoId)) {
@@ -806,26 +800,11 @@ std::vector<const RootEntry*> D4Root::findByPath(const std::string& path) const 
 
 std::vector<const RootEntry*> D4Root::findByNormalizedPath(
     const std::string& normalizedPath) const {
-    std::vector<const RootEntry*> results;
-    auto* head = m_byPathMap.find(storages::common::cascPathHash64(normalizedPath));
-    if (!head)
-        return results;
-    for (u32 idx = *head; idx != kNoChain; idx = m_pathChain[idx]) {
-        if (storages::common::normalizedCascPathEquals(m_entries[idx].path, normalizedPath))
-            results.push_back(&m_entries[idx]);
-    }
-    return results;
+    return m_byPath.findAll(m_entries, normalizedPath);
 }
 
 bool D4Root::hasPath(const std::string& normalizedPath) const {
-    auto* head = m_byPathMap.find(storages::common::cascPathHash64(normalizedPath));
-    if (!head)
-        return false;
-    for (u32 idx = *head; idx != kNoChain; idx = m_pathChain[idx]) {
-        if (storages::common::normalizedCascPathEquals(m_entries[idx].path, normalizedPath))
-            return true;
-    }
-    return false;
+    return m_byPath.contains(m_entries, normalizedPath);
 }
 
 /// Map a FileIdHint to the expected D4 subfolder name.
@@ -875,26 +854,10 @@ std::vector<const RootEntry*> D4Root::findByFileDataId(u32 fileDataId, FileIdHin
     auto targetSub = hintToSubfolder(hint);
     std::vector<const RootEntry*> filtered;
     for (auto* e : all) {
-        if (extractSubfolder(e->path) == targetSub)
+        if (extractSubfolder(e->path.folder()) == targetSub)
             filtered.push_back(e);
     }
     return filtered;
-}
-
-void D4Root::enumerateUnder(const std::string& normalizedPrefix,
-                            std::function<bool(const RootEntry&)> callback) const {
-    if (!callback)
-        return;
-    // Linear scan over our entries — could be optimized with a trie if needed,
-    // but D4Root is a wrapper and the common case is full enumeration or
-    // lookup by exact path.
-    for (auto& e : m_entries) {
-        if (e.path.size() >= normalizedPrefix.size() &&
-            e.path.compare(0, normalizedPrefix.size(), normalizedPrefix) == 0) {
-            if (!callback(e))
-                break;
-        }
-    }
 }
 
 const std::vector<RootEntry>& D4Root::entries() const {

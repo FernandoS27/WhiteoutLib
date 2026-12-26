@@ -162,6 +162,16 @@ NodeRemaps CompactNodes(NodeTree& tree, NodeReferencers referencers, Diagnostics
 void RemapNodeReferencers(NodeTree& tree, std::span<const u32> remap, NodeReferencers referencers,
                           Diagnostics& out);
 
+/// Whether @p host is @p rider, or rides it through any number of others: with
+/// that host the rider would ride in a loop.
+bool RidesOn(const NodeTree& tree, u32 host, u32 rider);
+
+/// Clears one link of every loop in `rig.ridesWith`, one the user did not set
+/// where there is one, and says so in @p out. A loop is nothing a pose can
+/// carry; two riders whose hosts were merged into each other make one. Returns
+/// how many it cleared.
+u32 BreakRideLoops(NodeTree& tree, Diagnostics& out);
+
 /// Every row of the table @p referencers holds, and @p tree's own links, as
 /// `nodes/references.h` walks them.
 template <class F>

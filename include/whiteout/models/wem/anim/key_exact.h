@@ -10,6 +10,7 @@
  *        within a tolerance, is `key_reduce.h`.
  */
 
+#include <functional>
 #include <vector>
 
 #include <whiteout/common_types.h>
@@ -48,8 +49,12 @@ struct ExactKeyReport {
  * with TCB parameters, a sub-track's presence in a transparent layer, an empty
  * `Sc2` sub-track, the first and last key a rule reads, and the sub-track of
  * the clip whose clock a written track runs on (`ClockOwner`).
+ *
+ * @p cancelled is asked before each sub-track of step 4, nearly all of the
+ * work, from several threads: once true, the keys of the rest stay.
  */
-ExactKeyReport ReduceKeysExactly(Document& document, u32 model);
+ExactKeyReport ReduceKeysExactly(Document& document, u32 model,
+                                 const std::function<bool()>& cancelled = {});
 
 /**
  * @brief Step 2 of `ReduceKeysExactly` alone: the sub-tracks that play, every

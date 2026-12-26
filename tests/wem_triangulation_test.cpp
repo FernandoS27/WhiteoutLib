@@ -19,6 +19,7 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cmath>
 #include <cstring>
 #include <iostream>
@@ -216,7 +217,7 @@ Mesh fromFaces(const std::vector<std::vector<u32>>& corners, const std::vector<V
     }
     Mesh mesh;
     mesh.setFaceSet(faces);
-    const std::span<Vector3f> written = mesh.attributes.getOrCreate<Vector3f>(
+    const auto written = mesh.attributes.getOrCreate<Vector3f>(
         geom::names::kPosition, Domain::Vertex, geom::AttrType::F32x3);
     std::copy(positions.begin(), positions.end(), written.begin());
     mesh.attributes.getOrCreate<u32>(geom::names::kSection, Domain::Face, geom::AttrType::U32);
@@ -807,6 +808,47 @@ TEST_CASE("wem triangulation a join stores the union, lower face first",
     CHECK(errors(mesh) == "");
 }
 
+TEST_CASE("wem triangulation a face with its sides divided is cut whole and soon",
+          "[wem][geometry][triangulation]") {
+    // What Connect leaves beside its cut (EDIT_MODE_MODELLING_DESIGN.md): a
+    // face of few sides, each with its new vertices along it. At 64 a side the
+    // cut once took minutes over a selection.
+    std::vector<Vector3f> positions;
+    const std::vector<Vector3f> corners = {{0, 0, 0}, {3, 0, 0}, {4, 2, 0}, {1, 3, 0}};
+    constexpr u32 kPieces = 65;
+    for (std::size_t c = 0; c < corners.size(); ++c) {
+        const Vector3f& a = corners[c];
+        const Vector3f& b = corners[(c + 1) % corners.size()];
+        for (u32 k = 0; k < kPieces; ++k) {
+            positions.push_back(a + (b - a) * (static_cast<f32>(k) / static_cast<f32>(kPieces)));
+        }
+    }
+    std::vector<u32> loop(positions.size());
+    for (u32 i = 0; i < loop.size(); ++i) {
+        loop[i] = i;
+    }
+    const auto started = std::chrono::steady_clock::now();
+    std::vector<u32> cut;
+    geom::TriangulateFace(loop, positions, {}, cut);
+    CHECK(std::chrono::steady_clock::now() - started < std::chrono::seconds(1));
+    REQUIRE(cut.size() == 3 * (loop.size() - 2));
+    f64 area = 0;
+    std::vector<u8> used(loop.size(), 0);
+    for (std::size_t t = 0; t < cut.size(); t += 3) {
+        const Vector3f a = positions[cut[t]];
+        const Vector3f b = positions[cut[t + 1]];
+        const Vector3f c = positions[cut[t + 2]];
+        const f64 twice = static_cast<f64>(b.x - a.x) * (c.y - a.y) - static_cast<f64>(b.y - a.y) * (c.x - a.x);
+        CHECK(twice > -1e-5);
+        area += 0.5 * twice;
+        for (std::size_t k = 0; k < 3; ++k) {
+            used[cut[t + k]] = 1;
+        }
+    }
+    CHECK(std::abs(area - 8.0) < 1e-3);
+    CHECK(std::count(used.begin(), used.end(), 1) == static_cast<std::ptrdiff_t>(loop.size()));
+}
+
 TEST_CASE("wem triangulation MaterialiseRows replaces a row a move made invalid",
           "[wem][geometry][triangulation]") {
     Mesh mesh = shearedQuads(2, 1);
@@ -819,8 +861,8 @@ TEST_CASE("wem triangulation MaterialiseRows replaces a row a move made invalid"
         storeLongerCuts(mesh);
         // Face 0 is (0, 1, 4, 3) cut 0-4. Pull 1 across the 0-4 diagonal: the
         // stored (0, 1, 4) turns against the loop, while 1-3 still cuts.
-        const std::span<Vector3f> p =
-            mesh.attributes.get<Vector3f>(geom::names::kPosition, Domain::Vertex);
+        const auto p =
+            mesh.attributes.edit<Vector3f>(geom::names::kPosition, Domain::Vertex);
         p[1] = Vector3f{1.3f, 0.95f, 0.0f};
         REQUIRE(storedAndNot(mesh) == std::pair<u32, u32>{1, 1});
         CHECK(geom::MaterialiseRows(mesh) == 1u);

@@ -78,7 +78,7 @@ struct Leg {
         set.vertexCount = 3;
         set.addFace(std::vector<u32>{0, 1, 2});
         mesh.setFaceSet(set);
-        const std::span<Vector3f> at =
+        const auto at =
             mesh.attributes.getOrCreate<Vector3f>(geom::names::kPosition, geom::Domain::Vertex, geom::AttrType::F32x3);
         at[0] = Vector3f{0, 0, 0};
         at[1] = Vector3f{1, 0, 0};

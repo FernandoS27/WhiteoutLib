@@ -53,9 +53,12 @@ LimbPress LimbPressOf(std::span<const Matrix44f> frames, const Limb& limb);
 /// forward (a leg bends forward). A straight press bends the way the fallback says, so a joint whose
 /// axis points the other way is turned round with its limits. The side is the
 /// setup's (`sideFromSetup`): a clip passing its knee through straight does
-/// not flip the solve.
+/// not flip the solve. With @p pole, a point the knee is to face, the press
+/// near straight is blended toward the plane that puts it on that side instead:
+/// one that bends on past straight to a pole there is not solved to the other
+/// side and swung half round.
 LimbSetup LimbSetupOf(const NodeTree& tree, std::span<const Matrix44f> frames, const Limb& limb,
-                      const LimbPress& press);
+                      const LimbPress& press, const std::optional<Vector3f>& pole = std::nullopt);
 
 /// The turn about the Upper-to-End line that swings the Lower toward @p pole,
 /// radians, for `SwivelLimb`. None when the Lower or the pole is on the line:

@@ -16,9 +16,11 @@
 
 #include "jpeg_decode.h" // For jpeg::Image
 
-namespace whiteout::textures::jpeg {
+namespace whiteout::utils {
+class TaskChain;
+}
 
-struct JpegContext;
+namespace whiteout::textures::jpeg {
 
 /// Encode an image as a JPEG WITHOUT applying colourspace conversion.
 /// Component sample values are stored directly into the DCT data, matching
@@ -40,7 +42,7 @@ struct JpegContext;
 /// @return  The encoded JPEG byte stream when ctx is null, or an empty vector
 ///          when ctx is non-null (result is in *asyncOutput after DAG completes).
 std::vector<u8> encode_raw(const Image& image, i32 quality = 75, std::string* out_error = nullptr,
-                           bool progressive = false, JpegContext* ctx = nullptr,
+                           bool progressive = false, utils::TaskChain* ctx = nullptr,
                            std::vector<u8>* asyncOutput = nullptr);
 
 } // namespace whiteout::textures::jpeg

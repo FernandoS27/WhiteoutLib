@@ -74,6 +74,26 @@ bool Same(geom::AttrType type, const TrackTarget& target, const u8* a, const u8*
     return true;
 }
 
+/// Of the rotations in @p values, each that is short made the unit turn it
+/// stands for, for a clip of rule @p to. StarCraft II's raw lerp sags between
+/// two keys far apart, and its bone shrinks by it; the other games play the unit
+/// turn, and no key shortens it, so a track for them chasing the sag would
+/// end keyed at every millisecond. One within @p tolerance keeps its bits.
+void AsRuleTurns(ReadRule to, geom::AttrType type, std::vector<u8>& values, const CrossingTolerance& tolerance) {
+    if (to == ReadRule::Sc2 || type != geom::AttrType::Quat) {
+        return;
+    }
+    for (std::size_t at = 0; at + sizeof(Quaternion) <= values.size(); at += sizeof(Quaternion)) {
+        Quaternion turn;
+        std::memcpy(&turn, values.data() + at, sizeof(turn));
+        const f32 length = std::sqrt(turn.dot(turn));
+        if (length > 0.0f && std::fabs(length - 1.0f) > tolerance.length) {
+            turn = turn.normalized();
+            std::memcpy(values.data() + at, &turn, sizeof(turn));
+        }
+    }
+}
+
 /// Drops the MDX window markers from @p bag.
 void DropWindow(NativeBag& bag) {
     std::vector<NativeBag::Entry> kept;
@@ -298,7 +318,8 @@ SubTrack RestateTrack(const Clip& clip, const SubTrack& track, geom::AttrType ty
         seed.insert(duration);
     }
     std::vector<i32> at(seed.begin(), seed.end());
-    const std::vector<u8> first = ReadAt(clip, track, type, at, rest);
+    std::vector<u8> first = ReadAt(clip, track, type, at, rest);
+    AsRuleTurns(to, type, first, tolerance);
     std::map<i32, std::vector<u8>> keys;
     for (std::size_t i = 0; i < at.size(); ++i) {
         keys[at[i]].assign(first.begin() + i * size, first.begin() + (i + 1) * size);
@@ -314,7 +335,8 @@ SubTrack RestateTrack(const Clip& clip, const SubTrack& track, geom::AttrType ty
             break;
         }
         const SubTrack candidate = FromSamples(track, type, keys, step);
-        const std::vector<u8> want = ReadAt(clip, track, type, points, rest);
+        std::vector<u8> want = ReadAt(clip, track, type, points, rest);
+        AsRuleTurns(to, type, want, tolerance);
         const std::vector<u8> have = ReadAt(view, candidate, type, points, rest);
         bool added = false;
         for (std::size_t i = 0; i < points.size(); ++i) {
@@ -493,9 +515,14 @@ SubTrackContainer BakeSampled(const Model& model, const Clip& view, std::map<u32
         }
         const bool step = channel.valueType == geom::AttrType::U32 ||
                           channel.target.channel == Channel::Visibility;
+        const auto shown = [&](i32 ms) {
+            std::vector<u8> value = at(ms)[index];
+            AsRuleTurns(view.readRule, channel.valueType, value, tolerance);
+            return value;
+        };
         std::map<i32, std::vector<u8>> keys;
         for (const i32 ms : seed) {
-            keys[ms] = at(ms)[index];
+            keys[ms] = shown(ms);
         }
         SubTrack like;
         like.channel = channelId;
@@ -505,7 +532,7 @@ SubTrackContainer BakeSampled(const Model& model, const Clip& view, std::map<u32
             const std::vector<u8> have = ReadAt(view, candidate, channel.valueType, points, at(0)[index]);
             bool added = false;
             for (std::size_t i = 0; i < points.size(); ++i) {
-                const std::vector<u8>& want = at(points[i])[index];
+                const std::vector<u8> want = shown(points[i]);
                 if (want.size() == size &&
                     !Same(channel.valueType, channel.target, want.data(), have.data() + i * size, tolerance)) {
                     keys[points[i]] = want;

@@ -11,6 +11,8 @@
 #include <array>
 #include <cctype>
 #include <cstring>
+#include <iterator>
+#include <utility>
 
 namespace whiteout {
 namespace mdx {
@@ -80,7 +82,7 @@ f32 floatProp(const MdlNode& node, std::string_view name, f32 def = 0.0f) {
 u32 u32Prop(const MdlNode& node, std::string_view name, u32 def = 0) {
     if (auto* p = findProp(node, name)) {
         if (!p->values.empty() && p->values[0].isNumber())
-            return static_cast<u32>(p->values[0].asNumber());
+            return mdlInteger<u32>(p->values[0].asNumber());
     }
     return def;
 }
@@ -91,7 +93,7 @@ u32 u32Prop(const MdlNode& node, std::string_view name, u32 def = 0) {
 i32 i32Prop(const MdlNode& node, std::string_view name, i32 def = 0) {
     if (auto* p = findProp(node, name)) {
         if (!p->values.empty() && p->values[0].isNumber())
-            return static_cast<i32>(p->values[0].asNumber());
+            return mdlInteger<i32>(p->values[0].asNumber());
     }
     return def;
 }
@@ -168,7 +170,7 @@ f32 valueToFloat(const MdlValue& v) {
 // Extract a u32 value from an MdlValue
 u32 valueToU32(const MdlValue& v) {
     if (v.isNumber())
-        return static_cast<u32>(v.asNumber());
+        return mdlInteger<u32>(v.asNumber());
     return 0;
 }
 
@@ -329,7 +331,7 @@ Node parseNodeFields(const MdlNode& block, Node::NodeType type) {
     // Parent: can be "Parent N, // comment"
     if (auto* p = findProp(block, "Parent")) {
         if (!p->values.empty() && p->values[0].isNumber())
-            node.parentId = static_cast<u32>(p->values[0].asNumber());
+            node.parentId = mdlInteger<u32>(p->values[0].asNumber());
     } else {
         node.parentId = Node::NO_PARENT;
     }
@@ -449,8 +451,8 @@ void convertSequences(const MdlNode& block, Model& model) {
                 if (!p->values.empty() && p->values[0].isArray()) {
                     auto& arr = p->values[0].asArray();
                     if (arr.size() >= 2) {
-                        seq.intervalStart = static_cast<u32>(arr[0].asNumber());
-                        seq.intervalEnd = static_cast<u32>(arr[1].asNumber());
+                        seq.intervalStart = mdlInteger<u32>(arr[0].asNumber());
+                        seq.intervalEnd = mdlInteger<u32>(arr[1].asNumber());
                     }
                 }
             }
@@ -473,10 +475,10 @@ void convertGlobalSequences(const MdlNode& block, Model& model) {
     for (auto& child : block.children) {
         if (auto* p = std::get_if<MdlProperty>(&child)) {
             if (p->name == "Duration" && !p->values.empty() && p->values[0].isNumber()) {
-                model.globalSequences.push_back(static_cast<u32>(p->values[0].asNumber()));
+                model.globalSequences.push_back(mdlInteger<u32>(p->values[0].asNumber()));
             } else if (p->name.empty() && !p->values.empty() && p->values[0].isNumber()) {
                 // Anonymous bare number value
-                model.globalSequences.push_back(static_cast<u32>(p->values[0].asNumber()));
+                model.globalSequences.push_back(mdlInteger<u32>(p->values[0].asNumber()));
             }
         }
     }
@@ -596,7 +598,7 @@ void convertMaterials(const MdlNode& block, Model& model) {
                     // HiveWorkshop fallback: `ShaderTypeId 1,` for HD detection
                     if (auto* p = findProp(*layerNode, "ShaderTypeId")) {
                         if (!p->values.empty() && p->values[0].isNumber()) {
-                            layer.shader = static_cast<Layer::ShaderType>(p->values[0].asNumber());
+                            layer.shader = static_cast<Layer::ShaderType>(mdlInteger<u32>(p->values[0].asNumber()));
                         }
                     }
                     layer.is_hd = (layer.shader == Layer::ShaderType::HD ||
@@ -638,7 +640,7 @@ void convertMaterials(const MdlNode& block, Model& model) {
                         if (model.version < 1100) {
                             if (prop->name == "TextureID") {
                                 if (!prop->values.empty() && prop->values[0].isNumber()) {
-                                    layer.textureId = static_cast<u32>(prop->values[0].asNumber());
+                                    layer.textureId = mdlInteger<u32>(prop->values[0].asNumber());
                                 }
                                 continue;
                             }
@@ -651,7 +653,7 @@ void convertMaterials(const MdlNode& block, Model& model) {
                             Layer::SubTexture sub;
                             sub.slot = slot;
                             if (!prop->values.empty() && prop->values[0].isNumber())
-                                sub.textureId = static_cast<u32>(prop->values[0].asNumber());
+                                sub.textureId = mdlInteger<u32>(prop->values[0].asNumber());
                             layer.subTextures.push_back(std::move(sub));
                             continue;
                         }
@@ -660,7 +662,8 @@ void convertMaterials(const MdlNode& block, Model& model) {
                         if (namedSlot != Layer::SlotType::Unknown) {
                             Layer::SubTexture sub;
                             sub.slot = slot;
-                            sub.textureId = static_cast<u32>(prop->values[0].asNumber());
+                            if (!prop->values.empty())
+                                sub.textureId = mdlInteger<u32>(prop->values[0].asNumber());
                             layer.subTextures.push_back(std::move(sub));
                         }
                     }
@@ -799,7 +802,7 @@ void convertGeoset(const MdlNode& block, Model& model) {
                 for (auto& vc : sub->children) {
                     if (auto* vp = std::get_if<MdlProperty>(&vc)) {
                         if (!vp->values.empty() && vp->values[0].isNumber()) {
-                            geo.vertexGroups.push_back(static_cast<u8>(vp->values[0].asNumber()));
+                            geo.vertexGroups.push_back(mdlInteger<u8>(vp->values[0].asNumber()));
                         }
                     }
                 }
@@ -814,7 +817,7 @@ void convertGeoset(const MdlNode& block, Model& model) {
                                         for (auto& idx : tp->values[0].asArray()) {
                                             if (idx.isNumber())
                                                 geo.faces.push_back(
-                                                    static_cast<u16>(idx.asNumber()));
+                                                    mdlInteger<u16>(idx.asNumber()));
                                         }
                                     }
                                 }
@@ -837,7 +840,7 @@ void convertGeoset(const MdlNode& block, Model& model) {
                             auto& arr = mp->values[0].asArray();
                             for (auto& v : arr) {
                                 if (v.isNumber())
-                                    geo.matrixIndices.push_back(static_cast<u32>(v.asNumber()));
+                                    geo.matrixIndices.push_back(mdlInteger<u32>(v.asNumber()));
                             }
                             geo.matrixGroups.push_back(static_cast<u32>(arr.size()));
                         }
@@ -866,10 +869,10 @@ void convertGeoset(const MdlNode& block, Model& model) {
                     if (v.isArray()) {
                         for (auto& elem : v.asArray()) {
                             if (elem.isNumber())
-                                geo.skinData.push_back(static_cast<u16>(elem.asNumber()));
+                                geo.skinData.push_back(mdlInteger<u16>(elem.asNumber()));
                         }
                     } else if (v.isNumber()) {
-                        geo.skinData.push_back(static_cast<u16>(v.asNumber()));
+                        geo.skinData.push_back(mdlInteger<u16>(v.asNumber()));
                     }
                 }
             } else if (sub->name == "Anim") {
@@ -882,19 +885,19 @@ void convertGeoset(const MdlNode& block, Model& model) {
                 if (!prop->values.empty() && prop->values[0].isArray()) {
                     for (auto& v : prop->values[0].asArray()) {
                         if (v.isNumber())
-                            geo.vertexGroups.push_back(static_cast<u8>(v.asNumber()));
+                            geo.vertexGroups.push_back(mdlInteger<u8>(v.asNumber()));
                     }
                 }
             } else if (prop->name == "MaterialID" && !prop->values.empty())
-                geo.materialId = static_cast<u32>(prop->values[0].asNumber());
+                geo.materialId = mdlInteger<u32>(prop->values[0].asNumber());
             else if (prop->name == "SelectionGroup" && !prop->values.empty())
-                geo.selectionGroup = static_cast<u32>(prop->values[0].asNumber());
+                geo.selectionGroup = mdlInteger<u32>(prop->values[0].asNumber());
             else if (prop->name == "SelectionFlags" && !prop->values.empty())
-                geo.selectionFlags = static_cast<u32>(prop->values[0].asNumber());
+                geo.selectionFlags = mdlInteger<u32>(prop->values[0].asNumber());
             else if (prop->name == "Unselectable")
                 geo.selectionFlags = 4;
             else if (prop->name == "LevelOfDetail" && !prop->values.empty())
-                geo.lod = static_cast<u32>(prop->values[0].asNumber());
+                geo.lod = mdlInteger<u32>(prop->values[0].asNumber());
             else if (prop->name == "LevelOfDetailName" && !prop->values.empty())
                 geo.lodName = prop->values[0].asString();
             else if (prop->name == "Name" && !prop->values.empty())
@@ -946,7 +949,7 @@ void convertBone(const MdlNode& block, Model& model) {
             if (p->values[0].isString() && p->values[0].asString() == "Multiple") {
                 bone.geosetId = Bone::MULTIPLE_GEOSETS;
             } else if (p->values[0].isNumber()) {
-                bone.geosetId = static_cast<u32>(p->values[0].asNumber());
+                bone.geosetId = mdlInteger<u32>(p->values[0].asNumber());
             }
         }
     }
@@ -957,7 +960,7 @@ void convertBone(const MdlNode& block, Model& model) {
             if (p->values[0].isString() && p->values[0].asString() == "None") {
                 bone.geosetAnimationId = 0xFFFFFFFF;
             } else if (p->values[0].isNumber()) {
-                bone.geosetAnimationId = static_cast<u32>(p->values[0].asNumber());
+                bone.geosetAnimationId = mdlInteger<u32>(p->values[0].asNumber());
             }
         }
     }
@@ -1159,7 +1162,7 @@ void convertParticleEmitter2(const MdlNode& block, Model& model) {
         if (!p->values.empty() && p->values[0].isArray()) {
             auto& arr = p->values[0].asArray();
             for (size_t i = 0; i < std::min(arr.size(), size_t(3)); ++i) {
-                pe2.segmentAlpha[i] = static_cast<u8>(arr[i].asNumber());
+                pe2.segmentAlpha[i] = mdlInteger<u8>(arr[i].asNumber());
             }
         }
     }
@@ -1180,7 +1183,7 @@ void convertParticleEmitter2(const MdlNode& block, Model& model) {
             if (!p->values.empty() && p->values[0].isArray()) {
                 auto& arr = p->values[0].asArray();
                 for (size_t i = 0; i < std::min(arr.size(), size_t(3)); ++i) {
-                    out[i] = static_cast<u32>(arr[i].asNumber());
+                    out[i] = mdlInteger<u32>(arr[i].asNumber());
                 }
             }
         }
@@ -1389,6 +1392,161 @@ void convertBindPose(const MdlNode& block, Model& model) {
     }
 }
 
+// ============================================================================
+// Values of the wrong kind
+// ============================================================================
+
+enum class Reads { Number, List, NumberOrList, Text };
+
+// How the functions above read each property and track by name. One missing
+// here is never reported.
+constexpr std::pair<std::string_view, Reads> kReads[] = {
+    {"Alpha", Reads::NumberOrList},
+    {"AmbColor", Reads::List},
+    {"AmbIntensity", Reads::Number},
+    {"AnimVisibilityGuide", Reads::Text},
+    {"AnimationFileName", Reads::Text},
+    {"AttachmentID", Reads::Number},
+    {"AttenuationEnd", Reads::Number},
+    {"AttenuationStart", Reads::Number},
+    {"BlendTime", Reads::Number},
+    {"BoundsRadius", Reads::Number},
+    {"Color", Reads::List},
+    {"Columns", Reads::Number},
+    {"CoordId", Reads::Number},
+    {"Damping", Reads::Number},
+    {"DecayUVAnim", Reads::List},
+    {"Duration", Reads::Number},
+    {"EmissionRate", Reads::Number},
+    {"EmissiveGain", Reads::Number},
+    {"EmissiveTextureID", Reads::Number},
+    {"FarClip", Reads::Number},
+    {"FieldOfView", Reads::Number},
+    {"FilterMode", Reads::Text},
+    {"Flags", Reads::Number},
+    {"FormatVersion", Reads::Number},
+    {"FresnelColor", Reads::List},
+    {"FresnelOpacity", Reads::Number},
+    {"FresnelTeamColor", Reads::Number},
+    {"GeosetAnimId", Reads::Number},
+    {"GeosetId", Reads::Number},
+    {"Gravity", Reads::Number},
+    {"HeightAbove", Reads::Number},
+    {"HeightBelow", Reads::Number},
+    {"Image", Reads::Text},
+    {"InitVelocity", Reads::Number},
+    {"Intensity", Reads::Number},
+    {"Interval", Reads::List},
+    {"Latitude", Reads::Number},
+    {"Length", Reads::Number},
+    {"LevelOfDetail", Reads::Number},
+    {"LevelOfDetailName", Reads::Text},
+    {"LifeSpan", Reads::Number},
+    {"LifeSpanUVAnim", Reads::List},
+    {"LinearFalloff", Reads::Number},
+    {"Longitude", Reads::Number},
+    {"MaterialID", Reads::Number},
+    {"Matrices", Reads::List},
+    {"MaximumExtent", Reads::List},
+    {"MinimumExtent", Reads::List},
+    {"MoveSpeed", Reads::Number},
+    {"Name", Reads::Text},
+    {"NearClip", Reads::Number},
+    {"NormalTextureID", Reads::Number},
+    {"ORMTextureID", Reads::Number},
+    {"ObjectId", Reads::Number},
+    {"Parent", Reads::Number},
+    {"ParticleScaling", Reads::List},
+    {"Path", Reads::Text},
+    {"Position", Reads::List},
+    {"PriorityPlane", Reads::Number},
+    {"QuadraticFalloff", Reads::Number},
+    {"Rarity", Reads::Number},
+    {"ReflectionsTextureID", Reads::Number},
+    {"ReplaceableId", Reads::Number},
+    {"Rotation", Reads::NumberOrList},
+    {"Rows", Reads::Number},
+    {"Scaling", Reads::List},
+    {"SelectionFlags", Reads::Number},
+    {"SelectionGroup", Reads::Number},
+    {"Shader", Reads::Text},
+    {"ShaderTypeId", Reads::Number},
+    {"ShadowCastingEnd", Reads::Number},
+    {"ShadowCastingStart", Reads::Number},
+    {"ShadowIntensity", Reads::Number},
+    {"Speed", Reads::Number},
+    {"TVertexAnimId", Reads::Number},
+    {"TailDecayUVAnim", Reads::List},
+    {"TailLength", Reads::Number},
+    {"TailUVAnim", Reads::List},
+    {"TeamColorTextureID", Reads::Number},
+    {"TextureID", Reads::Number},
+    {"TextureSlot", Reads::Number},
+    {"Time", Reads::Number},
+    {"Translation", Reads::List},
+    {"Variation", Reads::Number},
+    {"VertexGroup", Reads::List},
+    {"Visibility", Reads::Number},
+    {"Width", Reads::Number},
+};
+
+// What @p value should have been, or null where it is what @p name reads.
+const char* wrongKind(std::string_view name, const MdlValue& value) {
+    for (const MdlValue& element : value.asArray()) {
+        if (!element.isNumber())
+            return "a list of numbers";
+    }
+    const auto* reads =
+        std::find_if(std::begin(kReads), std::end(kReads), [&](auto& r) { return r.first == name; });
+    if (reads == std::end(kReads))
+        return nullptr;
+    switch (reads->second) {
+    case Reads::Number:
+        // A bone's `GeosetId Multiple` and `GeosetAnimId None` are words the
+        // game writes itself.
+        if (value.asString() == "Multiple" || value.asString() == "None")
+            return nullptr;
+        return value.isNumber() ? nullptr : "a number";
+    case Reads::List:
+        return value.isArray() ? nullptr : "a list of numbers";
+    case Reads::NumberOrList:
+        return value.isString() ? "a number" : nullptr;
+    case Reads::Text:
+        return value.isString() ? nullptr : "text";
+    }
+    return nullptr;
+}
+
+// Reports each property and track of @p node, and of the blocks in it, whose
+// value is of a kind the converter does not read, once for each name.
+void reportWrongKinds(const MdlNode& node, std::vector<std::string>& issues) {
+    const auto check = [&](const std::string& name, const MdlValue& value) {
+        const char* expected = wrongKind(name, value);
+        if (!expected)
+            return;
+        std::string issue =
+            "MDL " + node.name + (name.empty() ? "" : " " + name) + ": expected " + expected;
+        if (std::find(issues.begin(), issues.end(), issue) == issues.end())
+            issues.push_back(std::move(issue));
+    };
+    for (const MdlChild& child : node.children) {
+        if (const auto* block = std::get_if<MdlNode>(&child)) {
+            reportWrongKinds(*block, issues);
+        } else if (const auto* property = std::get_if<MdlProperty>(&child)) {
+            if (!property->values.empty())
+                check(property->name, property->values[0]);
+        } else if (const auto* track = std::get_if<MdlAnimTrack>(&child)) {
+            for (const MdlKeyframe& key : track->keyframes) {
+                check(track->name, key.value);
+                if (key.hasTangents) {
+                    check(track->name, key.inTan);
+                    check(track->name, key.outTan);
+                }
+            }
+        }
+    }
+}
+
 } // anonymous namespace
 
 // ============================================================================
@@ -1407,6 +1565,7 @@ Model convertMdlToModel(std::string_view source, std::vector<std::string>& issue
     Model model;
 
     for (auto& root : doc.roots) {
+        reportWrongKinds(root, issues);
         if (root.name == "Version") {
             convertVersion(root, model);
         } else if (root.name == "Model") {

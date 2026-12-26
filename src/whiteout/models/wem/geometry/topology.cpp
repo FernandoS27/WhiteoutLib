@@ -34,14 +34,13 @@ const char* ToString(BuildError error) {
 
 void FaceSet::addTriangle(u32 a, u32 b, u32 c) {
     faceValence.push_back(3);
-    cornerVertex.push_back(a);
-    cornerVertex.push_back(b);
-    cornerVertex.push_back(c);
+    const u32 corners[] = {a, b, c};
+    cornerVertex.append(corners, corners + 3);
 }
 
 void FaceSet::addFace(std::span<const u32> corners) {
     faceValence.push_back(static_cast<u32>(corners.size()));
-    cornerVertex.insert(cornerVertex.end(), corners.begin(), corners.end());
+    cornerVertex.append(corners.begin(), corners.end());
 }
 
 void FaceSet::clear() {
@@ -178,27 +177,36 @@ BuildResult Topology::build(const FaceSet& faces) {
     edgeStatus_.assign(edgeTotal, Status::None);
     faceStatus_.assign(faceCountIn, Status::None);
 
-    // `to` is known from the key alone: the even halfedge of edge e points at the
-    // higher-numbered endpoint.
-    for (std::size_t k = 0; k < keys.size(); ++k) {
-        const u32 h = cornerHalfedge[keys[k].corner];
-        halfedgeTo_[h] = VertexId((h & 1u) == 0 ? keys[k].high : keys[k].low);
-        halfedgeTo_[h ^ 1u] = VertexId((h & 1u) == 0 ? keys[k].low : keys[k].high);
-    }
+    {
+        const auto to = halfedgeTo_.write();
+        const auto face = halfedgeFace_.write();
+        const auto next = halfedgeNext_.write();
+        const auto prev = halfedgePrev_.write();
+        const auto outgoing = vertexOutgoing_.write();
+        const auto first = faceHalfedge_.write();
 
-    for (std::size_t f = 0; f < faceCountIn; ++f) {
-        const u32 valence = faces.faceValence[f];
-        const u32 base = faceCornerBase[f];
-        faceHalfedge_[f] = HalfedgeId(cornerHalfedge[base]);
-        for (u32 i = 0; i < valence; ++i) {
-            const u32 h = cornerHalfedge[base + i];
-            const u32 hNext = cornerHalfedge[base + ((i + 1) % valence)];
-            halfedgeFace_[h] = FaceId(static_cast<u32>(f));
-            halfedgeNext_[h] = HalfedgeId(hNext);
-            halfedgePrev_[hNext] = HalfedgeId(h);
-            // Any outgoing halfedge will do for now; `linkBoundaryLoops` moves
-            // the entry point onto a boundary halfedge where one exists.
-            vertexOutgoing_[halfedgeTo_[h ^ 1u].index()] = HalfedgeId(h);
+        // `to` is known from the key alone: the even halfedge of edge e points at the
+        // higher-numbered endpoint.
+        for (std::size_t k = 0; k < keys.size(); ++k) {
+            const u32 h = cornerHalfedge[keys[k].corner];
+            to[h] = VertexId((h & 1u) == 0 ? keys[k].high : keys[k].low);
+            to[h ^ 1u] = VertexId((h & 1u) == 0 ? keys[k].low : keys[k].high);
+        }
+
+        for (std::size_t f = 0; f < faceCountIn; ++f) {
+            const u32 valence = faces.faceValence[f];
+            const u32 base = faceCornerBase[f];
+            first[f] = HalfedgeId(cornerHalfedge[base]);
+            for (u32 i = 0; i < valence; ++i) {
+                const u32 h = cornerHalfedge[base + i];
+                const u32 hNext = cornerHalfedge[base + ((i + 1) % valence)];
+                face[h] = FaceId(static_cast<u32>(f));
+                next[h] = HalfedgeId(hNext);
+                prev[hNext] = HalfedgeId(h);
+                // Any outgoing halfedge will do for now; `linkBoundaryLoops` moves
+                // the entry point onto a boundary halfedge where one exists.
+                outgoing[to[h ^ 1u].index()] = HalfedgeId(h);
+            }
         }
     }
 
@@ -234,6 +242,9 @@ BuildResult Topology::linkBoundaryLoops() {
         incomingBoundary[toVertex] = h;
     }
 
+    const auto nextOf = halfedgeNext_.write();
+    const auto prevOf = halfedgePrev_.write();
+    const auto outgoingOf = vertexOutgoing_.write();
     for (u32 v = 0; v < vertices; ++v) {
         const u32 out = outgoingBoundary[v];
         const u32 in = incomingBoundary[v];
@@ -245,12 +256,12 @@ BuildResult Topology::linkBoundaryLoops() {
             // close: the vertex's fan is broken.
             return BuildResult{BuildError::NonManifoldVertex, kInvalidId, v};
         }
-        halfedgeNext_[in] = HalfedgeId(out);
-        halfedgePrev_[out] = HalfedgeId(in);
+        nextOf[in] = HalfedgeId(out);
+        prevOf[out] = HalfedgeId(in);
         // C3's entry point: a boundary vertex's outgoing halfedge is the boundary
         // one, so `isBoundary(v)` is a single lookup and a fan circulation that
         // starts there covers the whole fan.
-        vertexOutgoing_[v] = HalfedgeId(out);
+        outgoingOf[v] = HalfedgeId(out);
     }
 
     // An interior vertex whose fan is more than one cycle is the other bowtie
@@ -299,7 +310,9 @@ void Topology::clear() {
 FaceSet Topology::toFaceSet() const {
     FaceSet out;
     out.vertexCount = vertexCount();
-    out.faceValence.reserve(faceCount());
+    const auto valences = out.faceValence.write();
+    const auto corners = out.cornerVertex.write();
+    valences->reserve(faceCount());
     for (u32 f = 0; f < faceCount(); ++f) {
         const FaceId face(f);
         if (isDeleted(face) || !faceHalfedge_[f].valid()) {
@@ -310,10 +323,10 @@ FaceSet Topology::toFaceSet() const {
         // while `fv()` (which yields `to`, as OpenMesh does) rotates it by one.
         u32 valence = 0;
         for (HalfedgeId h : fh(face)) {
-            out.cornerVertex.push_back(from(h).value());
+            corners->push_back(from(h).value());
             ++valence;
         }
-        out.faceValence.push_back(valence);
+        valences->push_back(valence);
     }
     return out;
 }
@@ -416,7 +429,7 @@ void Topology::adjustOutgoing(VertexId v) {
     HalfedgeId h = start;
     do {
         if (isBoundary(h)) {
-            vertexOutgoing_[v.index()] = h;
+            vertexOutgoing_.set(v.index(), h);
             return;
         }
         h = opposite(prev(h));
@@ -431,7 +444,7 @@ void Topology::deleteFace(FaceId f, bool deleteIsolatedVertices) {
     if (isDeleted(f)) {
         return;
     }
-    faceStatus_[f.index()] |= Status::Deleted;
+    faceStatus_.set(f.index(), faceStatus_[f.index()] | Status::Deleted);
 
     // The loop's halfedges become boundary halfedges. Their `next` chains are
     // then rebuilt for the vertices involved, which is the only part of the
@@ -441,16 +454,16 @@ void Topology::deleteFace(FaceId f, bool deleteIsolatedVertices) {
         loop.push_back(h);
     }
     for (HalfedgeId h : loop) {
-        halfedgeFace_[h.index()] = FaceId();
+        halfedgeFace_.set(h.index(), FaceId());
     }
 
     for (HalfedgeId h : loop) {
         const EdgeId e = edge(h);
         if (isBoundary(opposite(h))) {
             // Both sides free: the edge is gone.
-            edgeStatus_[e.index()] |= Status::Deleted;
-            halfedgeStatus_[h.index()] |= Status::Deleted;
-            halfedgeStatus_[opposite(h).index()] |= Status::Deleted;
+            edgeStatus_.set(e.index(), edgeStatus_[e.index()] | Status::Deleted);
+            halfedgeStatus_.set(h.index(), halfedgeStatus_[h.index()] | Status::Deleted);
+            halfedgeStatus_.set(opposite(h).index(), halfedgeStatus_[opposite(h).index()] | Status::Deleted);
         }
     }
 
@@ -474,13 +487,13 @@ void Topology::deleteFace(FaceId f, bool deleteIsolatedVertices) {
             }
         }
         if (incoming.valid() && outgoing.valid()) {
-            halfedgeNext_[incoming.index()] = outgoing;
-            halfedgePrev_[outgoing.index()] = incoming;
-            vertexOutgoing_[v.index()] = outgoing;
+            halfedgeNext_.set(incoming.index(), outgoing);
+            halfedgePrev_.set(outgoing.index(), incoming);
+            vertexOutgoing_.set(v.index(), outgoing);
         } else if (!incoming.valid() && !outgoing.valid()) {
-            vertexOutgoing_[v.index()] = HalfedgeId();
+            vertexOutgoing_.set(v.index(), HalfedgeId());
             if (deleteIsolatedVertices) {
-                vertexStatus_[v.index()] |= Status::Deleted;
+                vertexStatus_.set(v.index(), vertexStatus_[v.index()] | Status::Deleted);
             }
         }
     }
@@ -495,9 +508,9 @@ void Topology::deleteEdge(EdgeId e, bool deleteIsolatedVertices) {
     if (face(h1).valid()) {
         deleteFace(face(h1), deleteIsolatedVertices);
     }
-    edgeStatus_[e.index()] |= Status::Deleted;
-    halfedgeStatus_[h0.index()] |= Status::Deleted;
-    halfedgeStatus_[h1.index()] |= Status::Deleted;
+    edgeStatus_.set(e.index(), edgeStatus_[e.index()] | Status::Deleted);
+    halfedgeStatus_.set(h0.index(), halfedgeStatus_[h0.index()] | Status::Deleted);
+    halfedgeStatus_.set(h1.index(), halfedgeStatus_[h1.index()] | Status::Deleted);
 }
 
 void Topology::deleteVertex(VertexId v) {
@@ -510,8 +523,8 @@ void Topology::deleteVertex(VertexId v) {
     for (FaceId f : faces) {
         deleteFace(f, false);
     }
-    vertexStatus_[v.index()] |= Status::Deleted;
-    vertexOutgoing_[v.index()] = HalfedgeId();
+    vertexStatus_.set(v.index(), vertexStatus_[v.index()] | Status::Deleted);
+    vertexOutgoing_.set(v.index(), HalfedgeId());
 }
 
 bool Topology::hasDeleted() const {

@@ -85,6 +85,9 @@ struct SectionSkipCounts {
     u32 restHidden = 0;
 
     void count(SectionSkip skip);
+    bool any() const {
+        return (undrawn | invisible | composited | restHidden) != 0;
+    }
     void report(Diagnostics& diagnostics, const std::string& meshName, u32 meshOrdinal,
                 ProfileId profile) const;
 };

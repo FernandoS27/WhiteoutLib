@@ -9,6 +9,8 @@
 #include <unordered_map>
 #include <unordered_set>
 
+#include "disjoint_set.h"
+
 namespace whiteout {
 namespace models {
 namespace wem {
@@ -72,7 +74,9 @@ bool hasRepeatedCorner(std::span<const u32> corners) {
 /// the area squared against the coordinates squared and dropped every face under
 /// ~1.4e-6 units² three units from the origin — the ear screws of
 /// SM_ArmorySpectreCrate's helmets, 271 faces of one region.
-bool isZeroArea(std::span<const u32> corners, std::span<const Vector3f> positions) {
+} // namespace
+
+bool HasNoArea(std::span<const u32> corners, std::span<const Vector3f> positions) {
     if (positions.empty() || corners.empty()) {
         return false;
     }
@@ -116,42 +120,6 @@ bool isZeroArea(std::span<const u32> corners, std::span<const Vector3f> position
     return twiceArea <= noise;
 }
 
-/// Union-find over global corner indices, for the bowtie pass.
-class DisjointSet {
-public:
-    explicit DisjointSet(std::size_t count) : parent_(count) {
-        for (std::size_t i = 0; i < count; ++i) {
-            parent_[i] = static_cast<u32>(i);
-        }
-    }
-    u32 find(u32 x) {
-        while (parent_[x] != x) {
-            parent_[x] = parent_[parent_[x]];
-            x = parent_[x];
-        }
-        return x;
-    }
-    void unite(u32 a, u32 b) {
-        a = find(a);
-        b = find(b);
-        if (a != b) {
-            // Always attach the higher root to the lower one, so the surviving
-            // root of a group is its smallest member and the choice of "which
-            // fan keeps the original vertex" is deterministic.
-            if (a < b) {
-                parent_[b] = a;
-            } else {
-                parent_[a] = b;
-            }
-        }
-    }
-
-private:
-    std::vector<u32> parent_;
-};
-
-} // namespace
-
 // ============================================================================
 
 RepairResult Repair(const FaceSet& faces, std::span<const u32> sections,
@@ -186,7 +154,7 @@ RepairResult Repair(const FaceSet& faces, std::span<const u32> sections,
         cursor += valence;
 
         // Degenerate: a repeated corner, too few corners, or no area at all.
-        if (valence < 3 || hasRepeatedCorner(corners) || isZeroArea(corners, positions)) {
+        if (valence < 3 || hasRepeatedCorner(corners) || HasNoArea(corners, positions)) {
             FaceRecord dropped;
             dropped.corners = corners;
             dropped.section = section;
@@ -268,6 +236,7 @@ RepairResult Repair(const FaceSet& faces, std::span<const u32> sections,
             }
         }
 
+        // `unite` keeps the smaller root: a fan's smallest corner keeps the original vertex.
         DisjointSet fans(cornerTotal);
 
         // Keyed by the *directed* pair (thisEndpoint, otherEndpoint), so the two
@@ -344,7 +313,7 @@ RepairResult Repair(const FaceSet& faces, std::span<const u32> sections,
     result.faces.faceValence.reserve(outFaces.size());
     for (const auto& face : outFaces) {
         result.faces.faceValence.push_back(static_cast<u32>(face.size()));
-        result.faces.cornerVertex.insert(result.faces.cornerVertex.end(), face.begin(), face.end());
+        result.faces.cornerVertex.append(face.begin(), face.end());
     }
     return result;
 }
@@ -387,7 +356,7 @@ FaceSet Unrepair(const FaceSet& faces, const RepairLog& log) {
             log.droppedFaces[droppedCursor].index == index) {
             const FaceRecord& record = log.droppedFaces[droppedCursor++];
             out.faceValence.push_back(static_cast<u32>(record.corners.size()));
-            out.cornerVertex.insert(out.cornerVertex.end(), record.corners.begin(),
+            out.cornerVertex.append(record.corners.begin(),
                                     record.corners.end());
             continue;
         }

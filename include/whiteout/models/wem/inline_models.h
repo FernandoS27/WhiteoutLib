@@ -29,6 +29,8 @@
  * (its `Stand`, else its first) and its global loops become global loops of the
  * model, one each per attached model, which every placement keys.
  *
+ * A mesh without a skin rides the node it was placed at.
+ *
  * Or, as Warcraft III plays a building's birth and death, it plays where its
  * attachment shows (`InlineClock::ShownSpans`): its first clip from the start
  * of each span the attachment is visible in, inside the model's own clips, and

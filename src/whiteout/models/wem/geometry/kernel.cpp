@@ -441,7 +441,7 @@ void RecomputeNormals(Mesh& mesh, f32 angleThreshold) {
         return;
     }
     const std::vector<Vector3f> faceNormals = allFaceNormals(mesh);
-    const std::span<Vector3f> normals =
+    const auto normals =
         mesh.attributes.getOrCreate<Vector3f>(names::kNormal, Domain::Halfedge, AttrType::F32x3);
     if (normals.empty()) {
         return;
@@ -540,7 +540,7 @@ u32 markSharpByAngle(Mesh& mesh, std::span<const EdgeId> edges, bool every, f32 
     const Topology& topology = std::as_const(mesh).topology();
     const f32 cosAngle = std::cos(angle);
     // Made only when there is a hard edge to hold: a sphere gains no layer.
-    std::span<u8> sharp = mesh.attributes.get<u8>(names::kSharp, Domain::Edge);
+    auto sharp = mesh.attributes.edit<u8>(names::kSharp, Domain::Edge);
     u32 changed = 0;
     const auto mark = [&](u32 e) {
         if (e >= topology.edgeCount() || topology.isDeleted(EdgeId(e))) {
@@ -600,7 +600,7 @@ void RecomputeNormalsAt(Mesh& mesh, std::span<const VertexId> vertices, f32 angl
         return;
     }
     const std::vector<Vector3f> faceNormals = ringFaceNormals(mesh, vertices);
-    const std::span<Vector3f> normals =
+    const auto normals =
         mesh.attributes.getOrCreate<Vector3f>(names::kNormal, Domain::Halfedge, AttrType::F32x3);
     if (normals.empty()) {
         return;
@@ -708,7 +708,7 @@ void recomputeTangents(Mesh& mesh, std::span<const VertexId> vertices, std::span
         winding[f] = area > 0.0f ? 1.0f : (area < 0.0f ? -1.0f : 0.0f);
     };
 
-    const std::span<Vector4f> tangents =
+    const auto tangents =
         mesh.attributes.getOrCreate<Vector4f>(names::kTangent, Domain::Halfedge, AttrType::F32x4);
     std::vector<HalfedgeId> ring;
     std::vector<HalfedgeId> members;

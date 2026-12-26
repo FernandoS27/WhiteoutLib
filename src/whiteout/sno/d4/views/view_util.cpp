@@ -205,6 +205,17 @@ std::vector<i32> Obj::ints(const char* field) const {
     return intsOf(get(field));
 }
 
+std::array<u8, 4> rgbaOf(const SnoValue* v) {
+    if (!v || !v->isColor())
+        return {};
+    const SnoColor& c = v->asColor();
+    return {c.r, c.g, c.b, c.a};
+}
+
+std::string textOf(const SnoValue* v) {
+    return v && v->isString() ? v->asString() : std::string{};
+}
+
 std::vector<i32> intsOf(const SnoValue* v) {
     std::vector<i32> out;
     if (!v || !v->isArray())

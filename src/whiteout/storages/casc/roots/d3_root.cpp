@@ -3,7 +3,6 @@
 
 #include "../../common/byte_order.h"
 #include "../../common/string_utils.h"
-#include "common/root_build_utils.h"
 #include "d3_root.h"
 #include "root.h"
 
@@ -252,6 +251,7 @@ std::unique_ptr<D3Root> D3Root::parse(std::span<const u8> data, CKeyResolver res
         return nullptr;
 
     auto root = std::make_unique<D3Root>();
+    PathWriter paths(root->m_text);
 
     // Phase 1: Parse the root directory for named entries (sub-dir CKeys).
     std::vector<AssetEntry> assetEntries;
@@ -338,8 +338,8 @@ std::unique_ptr<D3Root> D3Root::parse(std::span<const u8> data, CKeyResolver res
 
                     RootEntry re;
                     re.cKey = sn.cKey;
-                    re.path = prefix + sn.name;
-                    root->m_entries.push_back(std::move(re));
+                    re.path = paths.add(prefix + sn.name);
+                    root->m_entries.push_back(re);
                 }
             }
         }
@@ -364,8 +364,8 @@ std::unique_ptr<D3Root> D3Root::parse(std::span<const u8> data, CKeyResolver res
 
         auto path = buildAssetPath(pa.prefix, pa.ae.fileIndex, tocPtr);
         re.path =
-            path.empty() ? buildFallbackAssetPath(pa.prefix, pa.ae.fileIndex) : std::move(path);
-        root->m_entries.push_back(std::move(re));
+            paths.add(path.empty() ? buildFallbackAssetPath(pa.prefix, pa.ae.fileIndex) : path);
+        root->m_entries.push_back(re);
     }
 
     for (auto& pia : pendingAssetIdx) {
@@ -374,10 +374,11 @@ std::unique_ptr<D3Root> D3Root::parse(std::span<const u8> data, CKeyResolver res
         re.fileDataId = pia.aie.fileIndex;
 
         auto path = buildAssetIdxPath(pia.prefix, pia.aie.fileIndex, pia.aie.subIndex, tocPtr);
-        re.path = path.empty()
-                      ? buildFallbackAssetIdxPath(pia.prefix, pia.aie.fileIndex, pia.aie.subIndex)
-                      : std::move(path);
-        root->m_entries.push_back(std::move(re));
+        re.path = paths.add(
+            path.empty()
+                ? buildFallbackAssetIdxPath(pia.prefix, pia.aie.fileIndex, pia.aie.subIndex)
+                : path);
+        root->m_entries.push_back(re);
     }
 
     if (!root->m_entries.empty())
@@ -396,7 +397,7 @@ std::vector<const RootEntry*> D3Root::findByNormalizedPath(
 }
 
 bool D3Root::hasPath(const std::string& normalizedPath) const {
-    return m_byPath.contains(normalizedPath);
+    return m_byPath.contains(m_entries, normalizedPath);
 }
 
 std::vector<const RootEntry*> D3Root::findByFileDataId(u32 fileDataId, FileIdHint /*hint*/) const {
@@ -410,13 +411,10 @@ bool D3Root::hasFileDataId(u32 fileDataId, FileIdHint /*hint*/) const {
 void D3Root::buildIndices(interfaces::WorkerPool* pool) {
     size_t const n = m_entries.size();
 
-    auto lowerPaths = normalizeEntryPaths(m_entries, pool);
+    m_byPath.build(m_entries, pool);
 
-    m_byPath.reserve(n);
     m_byFileDataId.reserve(n);
     for (size_t i = 0; i < n; ++i) {
-        if (!lowerPaths[i].empty())
-            m_byPath.emplace(std::move(lowerPaths[i]), i);
         if (m_entries[i].fileDataId != kInvalidFileDataId)
             m_byFileDataId.emplace(m_entries[i].fileDataId, i);
     }

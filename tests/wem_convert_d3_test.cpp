@@ -26,6 +26,7 @@
 #include <catch2/catch_all.hpp>
 
 #include <whiteout/models/wem/d3_converter.h>
+#include <whiteout/models/wem/inline_models.h>
 #include <whiteout/models/wem/validate.h>
 #include <whiteout/sno/d3/native/character.h>
 
@@ -37,6 +38,7 @@
 // document rather than to one appearance.
 #include "whiteout/models/wem/converters/d3_anim.h"
 
+#include <algorithm>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
@@ -716,6 +718,49 @@ TEST_CASE("wem d3 a section is a sub-object that owns its vertices", "[wem][conv
     REQUIRE(exported.value->sourceSections.size() == 2);
     CHECK(exported.value->sourceSections[0] == std::pair<u32, u32>{0, 0});
     CHECK(exported.value->sourceSections[1] == std::pair<u32, u32>{0, 1});
+}
+
+TEST_CASE("wem d3 an item written into its wearer keeps its material and rides its hardpoint", "[wem][convert][d3]") {
+    D3Converter converter;
+    Result<Document> body = converter.fromAppearance(makeAppearance());
+    REQUIRE(body.ok());
+    Document& document = *body.value;
+
+    // A helm: no influences and no bone, so only its hardpoint moves it.
+    d3n::Appearances helm = makeAppearance();
+    helm.dwSnoId = 77;
+    helm.arMaterials.resize(1);
+    helm.arMaterials[0].szName = "helm_mat";
+    helm.tGeoSet0.arSubObjects = {makeSubObject("helm_mat", "helmShape_helm_mat_001", -1)};
+    Result<Document> item = converter.fromAppearance(helm);
+    REQUIRE(item.ok());
+    document.models.push_back(item.value->models.front());
+
+    NodeTree& tree = document.models.front().nodes;
+    Node worn;
+    worn.name = "helm";
+    worn.kind = NodeKind::Attachment;
+    worn.resetPayloadForKind();
+    std::get<AttachmentPayload>(worn.payload).model = 1;
+    for (u32 n = 0; n < tree.size(); ++n) {
+        if (tree.nodes[n].name == "HP_head") {
+            worn.parent = n;
+        }
+    }
+    REQUIRE(worn.parent != kInvalidNode);
+    tree.add(std::move(worn));
+    InlineAttachedModels(document, 0);
+
+    Result<D3AppearanceExport> exported = converter.toAppearance(document);
+    REQUIRE(exported.ok());
+    const d3n::Appearances& back = exported.value->appearance;
+    REQUIRE(back.tGeoSet0.arSubObjects.size() == 3);
+    const d3n::SubObject& sub = back.tGeoSet0.arSubObjects[2];
+    CHECK(sub.nBoneIndex == 1);
+    const auto material = std::find_if(back.arMaterials.begin(), back.arMaterials.end(),
+                                       [&](const d3n::AppearanceMaterial& m) { return m.szName == sub.szName; });
+    REQUIRE(material != back.arMaterials.end());
+    CHECK(material - back.arMaterials.begin() == 2);
 }
 
 TEST_CASE("wem d3 both UV sets come back bit for bit", "[wem][convert][d3]") {

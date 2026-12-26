@@ -21,6 +21,7 @@
 
 #include <whiteout/common_types.h>
 #include <whiteout/compatibility.h>
+#include <whiteout/utils/shared_array.h>
 #include <whiteout/vector_types.h>
 
 namespace whiteout {
@@ -41,8 +42,8 @@ namespace geom {
  * is cut by the automatic rule. A triangle's row is always empty.
  */
 struct FaceTriangulation {
-    std::vector<u32> offsets;  ///< Exactly slotCount + 1, or empty: no face stores one.
-    std::vector<u32> vertices; ///< 3 per triangle.
+    utils::SharedArray<u32> offsets;  ///< Exactly slotCount + 1, or empty: no face stores one.
+    utils::SharedArray<u32> vertices; ///< 3 per triangle.
 
     template <class V>
     void reflect(V& v) {

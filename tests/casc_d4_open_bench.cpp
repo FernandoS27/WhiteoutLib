@@ -661,13 +661,13 @@ int main(int argc, char* argv[]) {
     double const collectMs = bestOf(reps, [&] {
         ptrs.clear();
         ptrs.reserve(tvfs->entryCount());
-        tvfs->enumerate([&](const RootEntry& e) {
+        tvfs->enumerate([&](const RootEntry& e, std::string_view) {
             ptrs.push_back(&e);
             return true;
         });
     });
     for (auto* p : ptrs)
-        tvfsPathBytes += p->path.size();
+        tvfsPathBytes += p->path.str().size();
     table.add("5a. collect entry pointers", collectMs, tvfsPathBytes, ptrs.size(),
               "was the first half of copying them out");
 
@@ -731,11 +731,13 @@ int main(int argc, char* argv[]) {
               "pooled");
 
     std::vector<RootEntry> enriched(n);
+    std::vector<std::string> enrichedPaths(n);
     size_t snoCount = 0, unknownSno = 0;
     double const enrichMs = bestOf(reps, [&] {
         runChunked(n, pool, [&](size_t i) {
             auto& dst = enriched[i];
             const auto& src = *ptrs[i];
+            std::string const path = src.path.str();
             dst.cKey = src.cKey;
             dst.eKey = src.eKey;
             dst.fileDataId = src.fileDataId;
@@ -743,24 +745,20 @@ int main(int argc, char* argv[]) {
             dst.localeFlags = src.localeFlags;
             dst.contentFlags = src.contentFlags;
             dst.fileSize = src.fileSize;
-            if (src.path.empty())
+            enrichedPaths[i] = path;
+            auto parsed = classifySnoPath(path);
+            if (!parsed.valid)
                 return;
-            auto parsed = classifySnoPath(src.path);
-            if (!parsed.valid) {
-                dst.path = src.path;
-                return;
-            }
             dst.fileDataId = u32(parsed.snoId);
             const sno::TocEntry* toc = coreToc.findById(parsed.snoId);
-            if (!toc || toc->name.empty()) {
-                dst.path = src.path;
+            if (!toc || toc->name.empty())
                 return;
-            }
-            dst.path = buildEnrichedPath(parsed.folder, parsed.subfolder, *toc, parsed.subId);
+            enrichedPaths[i] = buildEnrichedPath(parsed.folder, parsed.subfolder, *toc, parsed.subId);
         });
     });
     for (size_t i = 0; i < n; ++i) {
-        auto p = classifySnoPath(ptrs[i]->path);
+        std::string const path = ptrs[i]->path.str();
+        auto p = classifySnoPath(path);
         if (p.valid) {
             ++snoCount;
             if (!coreToc.findById(p.snoId))
@@ -768,8 +766,8 @@ int main(int argc, char* argv[]) {
         }
     }
     u64 enrichedBytes = 0;
-    for (auto& e : enriched)
-        enrichedBytes += e.path.size();
+    for (auto& path : enrichedPaths)
+        enrichedBytes += path.size();
     table.add("5d. enrich entries (pooled)", enrichMs, enrichedBytes, snoCount,
               "items = SNO paths rewritten");
 
@@ -777,11 +775,12 @@ int main(int argc, char* argv[]) {
     // Picked by the same shape D4Root looks for: a ".dat" whose stem is
     // Group-Category-Language and whose last segment is not an encryption key.
     std::vector<std::array<u8, 16>> metaKeys;
-    for (auto& e : enriched) {
-        if (e.path.size() < 5 || e.path.compare(e.path.size() - 4, 4, ".dat") != 0)
+    for (size_t i = 0; i < n; ++i) {
+        auto const& e = enriched[i];
+        std::string_view stem(enrichedPaths[i]);
+        if (stem.size() < 5 || !stem.ends_with(".dat"))
             continue;
-        auto sep = e.path.find_last_of("\\/:");
-        std::string_view stem(e.path);
+        auto sep = stem.find_last_of("\\/:");
         if (sep != std::string_view::npos)
             stem = stem.substr(sep + 1);
         stem = stem.substr(0, stem.size() - 4);
@@ -814,11 +813,16 @@ int main(int argc, char* argv[]) {
 
     // --- 6. The index, as it is built today and as a flat alternative. ---
     std::vector<std::string> normalized;
-    double const normMs = bestOf(reps, [&] { normalized = normalizeEntryPaths(enriched, &pool); });
+    double const normMs = bestOf(reps, [&] {
+        normalized.assign(n, {});
+        runChunked(n, pool, [&](size_t i) {
+            normalized[i] = storages::common::normalizeCascPath(enrichedPaths[i]);
+        });
+    });
     u64 normBytes = 0;
     for (auto& s : normalized)
         normBytes += s.capacity();
-    table.add("6a. normalizeEntryPaths", normMs, normBytes, normalized.size(),
+    table.add("6a. every path normalized", normMs, normBytes, normalized.size(),
               "a second copy of every path, no longer built");
 
     double const mapMs = bestOf(reps, [&] {

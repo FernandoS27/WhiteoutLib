@@ -82,6 +82,9 @@ void Import(const m2::Model& source, const Context& context, Document& document,
 /// magnitude into the float's bits (`CM2Shared::DecompressParticleSequence`).
 Vector3f ParticleGravity(f32 key, bool compressed);
 
+/// The inverse of @ref ParticleGravity, to the packed form's own precision.
+f32 PackParticleGravity(const Vector3f& gravity, bool compressed);
+
 /// Where each WEM node landed in the `.m2` being written.
 ///
 /// The satellite arrays are not addressable by a base offset on the way out the
@@ -90,7 +93,7 @@ Vector3f ParticleGravity(f32 key, bool compressed);
 /// every later base would be wrong. The map is the honest form of the same
 /// join.
 struct ExportContext {
-    enum class Slot : u8 { None = 0, Bone, Attachment, Light, Event, Camera };
+    enum class Slot : u8 { None = 0, Bone, Attachment, Light, Event, Camera, Particle };
 
     struct NodeSlot {
         Slot slot = Slot::None;

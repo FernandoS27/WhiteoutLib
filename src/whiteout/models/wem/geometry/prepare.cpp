@@ -53,7 +53,7 @@ void MarkApart(Mesh& mesh, std::span<const u32> copies) {
     if (copies.empty()) {
         return;
     }
-    const std::span<u32> stamps = mesh.attributes.getOrCreate<u32>(names::kApart, Domain::Vertex, AttrType::U32);
+    const auto stamps = mesh.attributes.getOrCreate<u32>(names::kApart, Domain::Vertex, AttrType::U32);
     u32 fresh = 1;
     for (const u32 stamp : stamps) {
         fresh = std::max(fresh, stamp + 1);
@@ -79,7 +79,7 @@ using detail::snapshotCornersBuilt;
 using modellingdetail::angleBetween;
 using modellingdetail::positionsOf;
 using modellingdetail::sortedUnique;
-using modellingdetail::toArray;
+using modellingdetail::toDouble;
 
 // ============================================================================
 // Seams and sharp edges
@@ -164,7 +164,7 @@ bool NormalsBreakAcross(const Mesh& mesh, HalfedgeId h, f32 angle) {
         if (a.index() >= normals.size() || b.index() >= normals.size()) {
             continue;
         }
-        if (angleBetween(toArray(normals[a.index()]), toArray(normals[b.index()])) > angle) {
+        if (angleBetween(toDouble(normals[a.index()]), toDouble(normals[b.index()])) > angle) {
             return true;
         }
     }
@@ -392,7 +392,7 @@ detail::RebuildResult commit(Mesh& mesh, const Settled& settled, u32 faceCount, 
     const std::vector<u32> snapshot = detail::snapshotCornersBuilt(mesh);
     const u32 vertexCount = static_cast<u32>(settled.survivorOf.size());
     {
-        const std::span<Vector3f> positions = mesh.attributes.get<Vector3f>(names::kPosition, Domain::Vertex);
+        const auto positions = mesh.attributes.edit<Vector3f>(names::kPosition, Domain::Vertex);
         for (u32 v = 0; v < vertexCount && v < positions.size() && v < settled.places.size(); ++v) {
             positions[v] = settled.places[v];
         }
@@ -525,7 +525,7 @@ std::vector<std::vector<u32>> greedy(const std::vector<u32>& members,
 }
 
 void setMarker(Mesh& mesh) {
-    const std::span<u8> marker =
+    const auto marker =
         mesh.attributes.getOrCreate<u8>(names::kModelled, Domain::Mesh, AttrType::Bool);
     if (!marker.empty()) {
         marker[0] = 1;
@@ -573,7 +573,7 @@ u32 markNormalBreaks(Mesh& mesh) {
         }
     }
     if (!sharps.empty()) {
-        const std::span<u8> sharp = mesh.attributes.getOrCreate<u8>(names::kSharp, Domain::Edge, AttrType::Bool);
+        const auto sharp = mesh.attributes.getOrCreate<u8>(names::kSharp, Domain::Edge, AttrType::Bool);
         for (const u32 e : sharps) {
             sharp[e] = 1;
         }
@@ -685,7 +685,7 @@ PrepareReport PrepareForModelling(Mesh& mesh) {
     if (!mergesAny(partition)) {
         // Nothing merges; the snap still lands, so the point table sees the
         // same points after as the weld did.
-        const std::span<Vector3f> written = mesh.attributes.get<Vector3f>(names::kPosition, Domain::Vertex);
+        const auto written = mesh.attributes.edit<Vector3f>(names::kPosition, Domain::Vertex);
         for (u32 v = 0; v < vertexCount; ++v) {
             written[v] = settled.places[v];
         }
@@ -727,7 +727,7 @@ u32 MarkDelimitSeams(Mesh& mesh) {
     if (edgeCount == 0) {
         return 0;
     }
-    const std::span<u8> seam =
+    const auto seam =
         mesh.attributes.getOrCreate<u8>(names::kSeam, Domain::Edge, AttrType::Bool);
     u32 marked = 0;
     for (u32 e = 0; e < edgeCount && e < seam.size(); ++e) {
@@ -757,7 +757,7 @@ u32 MarkDelimitSeams(Mesh& mesh, std::span<const u32> edges) {
     if (marked.empty()) {
         return 0;
     }
-    const std::span<u8> seam =
+    const auto seam =
         mesh.attributes.getOrCreate<u8>(names::kSeam, Domain::Edge, AttrType::Bool);
     for (const u32 e : marked) {
         if (e < seam.size()) {

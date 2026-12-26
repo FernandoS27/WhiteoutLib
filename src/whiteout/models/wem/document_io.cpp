@@ -15,6 +15,7 @@
 
 #include "binary_read_visitor.h"
 #include "binary_write_visitor.h"
+#include "index_check.h"
 
 #include <algorithm>
 #include <fstream>
@@ -312,7 +313,16 @@ public:
                                  std::to_string(chunk.data.size()) + " bytes)");
         }
 
+        if (visitor.damaged()) {
+            diagnostics.error(DiagCode::ConnectivityCorrupt, "a part of the file ends early, or says it holds more than it does");
+            return std::nullopt;
+        }
         if (document.models.empty() && !visitor.issues().empty()) {
+            diagnostics.error(DiagCode::ConnectivityCorrupt, "no model in the file could be read");
+            return std::nullopt;
+        }
+        CheckIndices(document, diagnostics);
+        if (diagnostics.hasErrors()) {
             return std::nullopt;
         }
         KeyLegacySets(document);

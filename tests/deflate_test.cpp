@@ -142,6 +142,91 @@ TEST_CASE("deflate round-trip short repeating patterns", "[deflate]") {
     }
 }
 
+/// The two tables a stream's first block describes, if it is a dynamic one:
+/// whether a repeat runs from the literals' lengths into the distances', and
+/// whether four equal lengths lie across the border, where one could.
+struct TableBorder {
+    bool dynamic = false;
+    bool crossed = false;
+    bool tempting = false;
+};
+static TableBorder tableBorder(const std::vector<u8>& stream) {
+    size_t at = 16; // past the zlib header
+    auto bits = [&](u32 count) {
+        u32 value = 0;
+        for (u32 i = 0; i < count; ++i, ++at)
+            value |= static_cast<u32>(stream[at / 8] >> (at % 8) & 1) << i;
+        return value;
+    };
+    TableBorder out;
+    bits(1);
+    if (bits(2) != 2)
+        return out;
+    out.dynamic = true;
+    size_t const literals = bits(5) + 257;
+    size_t const total = literals + bits(5) + 1;
+    u32 const codes = bits(4) + 4;
+    static constexpr u8 kOrder[19] = {16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15};
+    u32 length[19] = {};
+    for (u32 i = 0; i < codes; ++i)
+        length[kOrder[i]] = bits(3);
+    auto symbol = [&] {
+        // Canonical: the codes of a length follow on from those of the last.
+        u32 code = 0, first = 0;
+        for (u32 n = 1; n <= 7; ++n) {
+            code = code << 1 | bits(1);
+            u32 index = 0;
+            for (u32 s = 0; s < 19; ++s) {
+                if (length[s] == n && first + index++ == code)
+                    return s;
+            }
+            first = (first + index) << 1;
+        }
+        FAIL("no such code");
+        return 0u;
+    };
+    std::vector<u32> lengths;
+    while (lengths.size() < total) {
+        size_t const from = lengths.size();
+        u32 const s = symbol();
+        if (s < 16)
+            lengths.push_back(s);
+        else if (s == 16)
+            lengths.insert(lengths.end(), 3 + bits(2), u32{lengths.back()});
+        else
+            lengths.insert(lengths.end(), s == 17 ? 3 + bits(3) : 11 + bits(7), 0u);
+        out.crossed = out.crossed || (from < literals && lengths.size() > literals);
+    }
+    for (size_t i = literals - 3; i < literals; ++i) {
+        out.tempting = out.tempting || (i + 4 <= total && lengths[i] == lengths[i + 1] &&
+                                        lengths[i] == lengths[i + 2] && lengths[i] == lengths[i + 3]);
+    }
+    return out;
+}
+
+TEST_CASE("deflate keeps the runs of its two tables apart, as zlib does", "[deflate]") {
+    // A skin's weights, bytes over 255, some as the one before: short streams
+    // with many distances.
+    u32 tempting = 0;
+    for (u32 seed = 0; seed < 2000; ++seed) {
+        std::mt19937 rng(seed);
+        std::vector<f64> weights(100 + rng() % 200);
+        const u32 values = 4 + seed % 60;
+        for (size_t i = 0; i < weights.size(); ++i)
+            weights[i] = i > 0 && rng() % 3 == 0 ? weights[i - 1] : static_cast<f32>(rng() % values) / 255.0f;
+        std::vector<u8> raw(weights.size() * sizeof(f64));
+        std::memcpy(raw.data(), weights.data(), raw.size());
+        const std::vector<u8> stream = zlib_compress(raw);
+        const TableBorder border = tableBorder(stream);
+        INFO("seed " << seed);
+        CHECK_FALSE(border.crossed);
+        tempting += border.dynamic && border.tempting;
+        CHECK(zlib_decompress(stream) == raw);
+    }
+    INFO(tempting << " streams where a run could cross");
+    CHECK(tempting > 5);
+}
+
 TEST_CASE("deflate round-trip with expectedSize hint", "[deflate]") {
     auto data = randomData(8192);
     auto compressed = zlib_compress(data);

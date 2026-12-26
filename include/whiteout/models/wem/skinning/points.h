@@ -65,11 +65,58 @@ struct PointTable {
 
     /// The point @p vertex belongs to, or `kInvalidIndex` past the mesh.
     u32 pointOfVertex(u32 vertex) const;
+
+    bool operator==(const PointTable&) const = default;
 };
 
+class PointJoins;
+
 /// Builds @p mesh's table (§3.2). Reads the face set, so it needs no half-edge
-/// connectivity; a caller caches the result against its own mesh revision.
-PointTable BuildPointTable(const Mesh& mesh);
+/// connectivity; a caller caches the result against its own mesh revision, or
+/// takes @p joins with it to ask whether a move left the table standing.
+PointTable BuildPointTable(const Mesh& mesh, PointJoins* joins = nullptr);
+
+/**
+ * @brief Where the vertices of a table's mesh lie, so that a move is asked about
+ *        the moved vertices alone.
+ *
+ * A move almost never joins or parts a point. The table then stands, and is not
+ * built again; there is no table repaired in part, whose numbering could differ
+ * from a fresh one's.
+ */
+class PointJoins {
+public:
+    /// Whether @p table, built together with this and followed since, is
+    /// @p mesh's too: exactly what @ref BuildPointTable would make of it. Both
+    /// are @p mesh's from here on. False where a join, a face or a polygon's cut
+    /// may have changed: the table is then to be built again, with this.
+    bool follow(PointTable& table, const Mesh& mesh);
+
+private:
+    friend PointTable BuildPointTable(const Mesh& mesh, PointJoins* joins);
+
+    void lay(std::span<const Vector3f> positions, f32 tolerance);
+    u32 bucketOf(i64 x, i64 y, i64 z) const;
+    u32 bucketAt(const Vector3f& p) const;
+    void put(u32 vertex, const Vector3f& p);
+    void take(u32 vertex, const Vector3f& p);
+    /// @p visit(other, distance squared) for every vertex laid within twice the
+    /// tolerance of @p p, and for some that are farther; one may come twice.
+    template <class Visit>
+    void visitNear(std::span<const Vector3f> positions, const Vector3f& p, Visit&& visit) const;
+    /// Notes a pair @p apart2 from each other, squared, that @p joined or not.
+    void note(f32 apart2, bool joined);
+
+    Mesh of_; ///< The mesh the table is of; its arrays are shared, not copied.
+    f64 cell_ = 0.0;
+    std::vector<u32> first_; ///< Per bucket of the grid: a vertex in it.
+    std::vector<u32> next_;  ///< Per vertex: another of its bucket.
+    /// The joins are the same for every tolerance between the farthest pair
+    /// joined and the nearest one not: a move changes the mesh's size a little,
+    /// and with it the tolerance. Squared.
+    f32 farthestJoined_ = 0.0f;
+    f32 nearestApart_ = 0.0f;
+};
 
 /// The points whose members do not all hold the same influences (§3.2): 0.4 % of
 /// shipped co-located sets, and what the Problems view flags. Sorted.

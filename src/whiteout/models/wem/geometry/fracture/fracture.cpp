@@ -230,7 +230,7 @@ f64 InsideArea(const Mesh& mesh, std::span<const u64> facePlane) {
 void LevelTangents(Mesh& mesh, std::span<const FaceId> faces) {
     const auto positions = std::as_const(mesh).attributes.get<Vector3f>(names::kPosition, Domain::Vertex);
     const auto normals = std::as_const(mesh).attributes.get<Vector3f>(names::kNormal, Domain::Halfedge);
-    const auto tangents = mesh.attributes.get<Vector4f>(names::kTangent, Domain::Halfedge);
+    const auto tangents = mesh.attributes.edit<Vector4f>(names::kTangent, Domain::Halfedge);
     if (tangents.empty() || normals.empty() || faces.empty()) {
         return;
     }
@@ -381,7 +381,7 @@ void DressInside(Mesh& mesh, std::span<const u32> facePiece, std::span<const u64
         }
         const auto uv0 = mesh.attributes.get<Vector2f>(names::uv(0), Domain::Halfedge);
         for (u32 s = 1; s < sets; ++s) {
-            auto uvs = mesh.attributes.get<Vector2f>(names::uv(s), Domain::Halfedge);
+            auto uvs = mesh.attributes.edit<Vector2f>(names::uv(s), Domain::Halfedge);
             for (FaceId f : inside) {
                 for (HalfedgeId h : LoopOf(mesh, f.value()).halfedges) {
                     if (h.index() < uvs.size() && h.index() < uv0.size()) {
@@ -424,6 +424,7 @@ void DressInside(Mesh& mesh, std::span<const u32> facePiece, std::span<const u64
                 ++count;
             }
         }
+        const auto written = layer->data.write();
         for (FaceId f : inside) {
             const auto found = mean.find(facePiece[f.value()]);
             if (found == mean.end() || found->second.second == 0) {
@@ -431,7 +432,7 @@ void DressInside(Mesh& mesh, std::span<const u32> facePiece, std::span<const u64
             }
             const auto& [sum, count] = found->second;
             for (HalfedgeId h : LoopOf(mesh, f.value()).halfedges) {
-                u8* at = layer->data.data() + static_cast<std::size_t>(h.value()) * stride;
+                u8* at = written.data() + static_cast<std::size_t>(h.value()) * stride;
                 for (u32 k = 0; k < components; ++k) {
                     const f64 value = sum[k] / count;
                     if (bytes) {
@@ -535,7 +536,7 @@ f32 PackFilling(std::vector<std::pair<u32, Mesh>>& meshes, u32 mapSize, u32& pla
         const u32 sets = UvSetCount(mesh.attributes);
         const auto uv0 = mesh.attributes.get<Vector2f>(names::uv(0), Domain::Halfedge);
         for (u32 s = 1; s < sets; ++s) {
-            auto uvs = mesh.attributes.get<Vector2f>(names::uv(s), Domain::Halfedge);
+            auto uvs = mesh.attributes.edit<Vector2f>(names::uv(s), Domain::Halfedge);
             for (std::size_t h = 0; h < uvs.size() && h < uv0.size(); ++h) {
                 uvs[h] = uv0[h];
             }
@@ -571,7 +572,7 @@ std::vector<std::pair<u32, u32>> DivideSections(Mesh& mesh, u32 most, std::span<
         return added;
     }
     // Before the layers are listed: it makes the layer when there is none.
-    std::span<u32> sectionOf = mesh.faceSections();
+    auto sectionOf = mesh.editFaceSections();
     std::vector<const AttrLayer*> layers;
     for (const AttrLayer& layer : std::as_const(mesh).attributes.layers()) {
         // A mark is not a value: it parts no vertex in any file.
@@ -660,7 +661,6 @@ std::vector<std::pair<u32, u32>> DivideSections(Mesh& mesh, u32 most, std::span<
     }
     if (!added.empty()) {
         const auto origin = mesh.attributes.getOrCreate<u32>(names::kFractureSection, Domain::Face, AttrType::U32);
-        sectionOf = mesh.faceSections();
         for (u32 f = 0; f < faceCount && f < sectionOf.size() && f < origin.size(); ++f) {
             const auto to = moved.find(Part(sectionOf[f], pieceOf[f]));
             if (to != moved.end()) {
@@ -1892,7 +1892,7 @@ RejoinReport RejoinPieces(Mesh& mesh, std::span<const u32> skinNodes) {
         const u32 stride = AttrTypeSize(s.type);
         if ((from + 1) * static_cast<std::size_t>(stride) <= s.data.size() &&
             (to + 1) * static_cast<std::size_t>(stride) <= o.data.size()) {
-            std::memcpy(o.data.data() + static_cast<std::size_t>(to) * stride,
+            std::memcpy(o.data.write().data() + static_cast<std::size_t>(to) * stride,
                         s.data.data() + static_cast<std::size_t>(from) * stride, stride);
         }
     };
@@ -1941,7 +1941,7 @@ RejoinReport RejoinPieces(Mesh& mesh, std::span<const u32> skinNodes) {
     // The sections divided for a file's index width are one again.
     if (const auto origin = m.attributes.get<u32>(names::kFractureSection, Domain::Face); !origin.empty()) {
         const std::vector<u32> before = SectionsBefore(m);
-        const std::span<u32> sectionOf = out.faceSections();
+        const auto sectionOf = out.editFaceSections();
         for (u32 f = 0; f < survivor.size() && f < sectionOf.size(); ++f) {
             const u32 from = faces[survivor[f]].from;
             const u32 was = from < origin.size() && origin[from] != 0 ? origin[from] - 1 : sectionOf[f];

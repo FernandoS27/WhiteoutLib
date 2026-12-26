@@ -418,8 +418,8 @@ TEST_CASE("WowTvfsRoot::create surfaces only listfile-matched entries",
 
     // listFiles-equivalent: enumerate all entries, collect non-empty paths.
     std::vector<std::string> visiblePaths;
-    wow->enumerate([&](const RootEntry& e) {
-        if (!e.path.empty()) visiblePaths.push_back(e.path);
+    wow->enumerate([&](const RootEntry&, std::string_view path) {
+        if (!path.empty()) visiblePaths.emplace_back(path);
         return true;
     });
 
@@ -477,8 +477,8 @@ TEST_CASE("WowTvfsRoot::create without listfile keeps the encoded paths",
     REQUIRE(wow);
 
     size_t visible = 0;
-    wow->enumerate([&](const RootEntry& e) {
-        if (!e.path.empty()) ++visible;
+    wow->enumerate([&](const RootEntry&, std::string_view path) {
+        if (!path.empty()) ++visible;
         return true;
     });
     CHECK(visible == tvfsPaths.size());
@@ -529,15 +529,15 @@ TEST_CASE("TvfsLeafDecode decodes WoW leaves during the traversal",
             CHECK(hits[0]->localeFlags == s.locale);
             CHECK(hits[0]->contentFlags == s.content);
             CHECK(hits[0]->cKey == s.cKey);
-            CHECK(wow_tvfs_path::matches(hits[0]->path));
+            CHECK(wow_tvfs_path::matches(hits[0]->path.str()));
         }
     }
 
     SECTION("WowDropPath never materialises the encoded name") {
         auto tvfs = TvfsRoot::parse(blob, nullptr, /*buildIdx=*/false, TvfsLeafDecode::WowDropPath);
         REQUIRE(tvfs);
-        tvfs->enumerate([](const RootEntry& e) {
-            CHECK(e.path.empty());
+        tvfs->enumerate([](const RootEntry&, std::string_view path) {
+            CHECK(path.empty());
             return true;
         });
         // Detection has to survive the name being gone.
@@ -570,8 +570,8 @@ TEST_CASE("TvfsLeafDecode decodes WoW leaves during the traversal",
         REQUIRE(tvfs);
         CHECK_FALSE(WowTvfsRoot::looksLikeWowTvfs(*tvfs));
         size_t visible = 0;
-        tvfs->enumerate([&](const RootEntry& e) {
-            if (!e.path.empty())
+        tvfs->enumerate([&](const RootEntry&, std::string_view path) {
+            if (!path.empty())
                 ++visible;
             return true;
         });
@@ -647,8 +647,8 @@ TEST_CASE("WowTvfsRoot path lookups ignore case and separator style with a listf
 
     SECTION("enumerated paths keep the listfile's original spelling") {
         std::vector<std::string> seen;
-        wow->enumerate([&](const RootEntry& e) {
-            if (!e.path.empty()) seen.push_back(e.path);
+        wow->enumerate([&](const RootEntry&, std::string_view path) {
+            if (!path.empty()) seen.emplace_back(path);
             return true;
         });
         std::vector<std::string> expected;

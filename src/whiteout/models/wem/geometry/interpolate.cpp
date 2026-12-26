@@ -405,7 +405,7 @@ void BlendCorners(Mesh& mesh, const SourcePolygon& source, std::span<const f32> 
         for (const HalfedgeId target : targets) {
             const std::size_t at = std::size_t{stride} * target.index();
             if (at + stride <= layer->data.size()) {
-                std::memcpy(layer->data.data() + at, blended.data(), stride);
+                std::memcpy(layer->data.write().data() + at, blended.data(), stride);
             }
         }
     }
@@ -499,7 +499,7 @@ void BlendVertex(Mesh& mesh, std::span<const u32> vertices, std::span<const f32>
         blended.assign(stride, 0);
         blendValue(layer.name, layer.type, gathered.data(), count, weights, blended.data());
         AttrLayer& written = *mesh.attributes.layer(layer.name, Domain::Vertex);
-        std::memcpy(written.data.data() + std::size_t{stride} * target, blended.data(), stride);
+        std::memcpy(written.data.write().data() + std::size_t{stride} * target, blended.data(), stride);
     }
 
     if (!mesh.skin.empty() && target < mesh.skin.vertexCount()) {
@@ -526,9 +526,9 @@ u32 FreshMergeGroup(const Mesh& mesh) {
     return next;
 }
 
-std::span<u32> MergeGroupsOf(Mesh& mesh) {
+LayerWriter<u32> MergeGroupsOf(Mesh& mesh) {
     const bool had = mesh.attributes.has(names::kMergeGroup, Domain::Vertex);
-    const std::span<u32> groups =
+    auto groups =
         mesh.attributes.getOrCreate<u32>(names::kMergeGroup, Domain::Vertex, AttrType::U32);
     if (!had) {
         for (u32 v = 0; v < groups.size(); ++v) {

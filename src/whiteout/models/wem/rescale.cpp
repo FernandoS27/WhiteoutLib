@@ -712,8 +712,8 @@ RescaleResult RescaleDocument(Document& document, f32 factor, f32 moveSpeedFacto
             for (MeshSection& section : mesh.sections) {
                 scale(section.bounds, factor);
             }
-            const std::span<Vector3f> positions =
-                mesh.attributes.get<Vector3f>(geom::names::kPosition, geom::Domain::Vertex);
+            const auto positions =
+                mesh.attributes.edit<Vector3f>(geom::names::kPosition, geom::Domain::Vertex);
             for (Vector3f& position : positions) {
                 scale(position, factor);
             }

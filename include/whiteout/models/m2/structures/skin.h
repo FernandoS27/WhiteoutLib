@@ -17,8 +17,8 @@ struct SkinSection {
     u16 boneComboIndex = 0;
     u16 boneInfluences = 0;
     u16 centerBoneIndex = 0;
-    Vector3f centerPosition;
-    Vector3f sortCenterPosition;
+    Vector3f centerPosition = Vector3f(0.0f, 0.0f, 0.0f);
+    Vector3f sortCenterPosition = Vector3f(0.0f, 0.0f, 0.0f);
     f32 sortRadius = 0.0f;
 };
 

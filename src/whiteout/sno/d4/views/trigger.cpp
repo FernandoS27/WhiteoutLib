@@ -62,6 +62,9 @@ TriggerEventData readData(const Obj& e, u32 type) {
         o.appearanceOverride = e.sno("snoAppearanceOverride");
         o.animSetOverride = e.sno("snoAnimSetOverride");
         o.shaderMapOverride = e.u("dwShaderMapOverride", 0xFFFFFFFFu);
+        o.attractorVolume = static_cast<i32>(e.i("eAttractorVolume"));
+        o.attractorRadius = e.f("flAttractorVolumeRadius");
+        o.attractorHeight = e.f("flAttractorVolumeHeight");
         return o;
     }
     case hashTypeName("TriggerEventSpawnObject"): {

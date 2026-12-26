@@ -31,6 +31,7 @@
 #include <whiteout/sno/d3/native/types.h>
 
 #include "wem_d3_corpus.h"
+#include "whiteout/models/wem/converters/m3_physics.h"
 
 namespace fs = std::filesystem;
 using namespace whiteout;
@@ -291,6 +292,22 @@ TEST_CASE("wem physics two D3 cloths in one geoset each keep their drawn vertice
         }
         CHECK(wem::ClothDriversOf(model, cloth).vertices.size() == 2);
     }
+
+    // An `.m3` has the cloth of what is worn alone: a drape of an armour that is
+    // not on has neither its cage nor its cloth there.
+    wem::Document dressed = *imported;
+    const wem::Cloth& off = dressed.models[0].physics.cloths[0];
+    const wem::Cloth& on = dressed.models[0].physics.cloths[1];
+    for (const wem::ClothBinding& binding : off.bindings) {
+        dressed.models[0].meshes[binding.section.mesh].sections[binding.section.section].flags |=
+            wem::SectionFlags::Hidden;
+    }
+    const wem::m3_physics::ClothEmission plan = wem::m3_physics::PlanClothEmission(dressed.models[0]);
+    CHECK(plan.unworn.count(off.id) == 1);
+    CHECK_FALSE(plan.isCage(off.cage.mesh, off.cage.section));
+    CHECK_FALSE(plan.isBound(off.bindings[0].section.mesh, off.bindings[0].section.section));
+    CHECK(plan.isCage(on.cage.mesh, on.cage.section));
+    CHECK(plan.isBound(on.bindings[0].section.mesh, on.bindings[0].section.section));
 }
 
 TEST_CASE("wem physics G-D1 every D3 appearance's rigs come in", "[wem][physics][d3][corpus]") {

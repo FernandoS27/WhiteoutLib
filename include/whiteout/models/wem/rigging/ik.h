@@ -173,6 +173,12 @@ struct BendSetup {
     Vector3f normal{0, 0, 0};
     /// A world direction off the top-to-goal line: the side the bend faces.
     Vector3f side{0, 0, 0};
+    /// How far off the top-to-tip line each inner joint stands as the limb
+    /// rests, against where the farthest does. The shape faces `side` as it
+    /// leans with these, one answer for every pose of a zigzag whose farthest
+    /// joint is now its knee and now its hock. Empty: the profile's farthest
+    /// joint faces it.
+    std::vector<f32> facing;
     /// The longest a bone may grow, a share of its length (§19).
     f32 stretch = 1.0f;
 };
@@ -185,7 +191,7 @@ struct BendSetup {
 /// meets its limit, or the chain's heading turns half a circle; the tip falls
 /// steadily toward the top over that range, so one goal has one shape. The
 /// planar chain is then turned so its tip points at the goal and its farthest
-/// joint off that line faces `side`. The top takes the turn that carries the
+/// joint off that line (or `facing`) faces `side`. The top takes the turn that carries the
 /// press's bend plane (@ref BendSetup::normal) onto that one, a swivel, so
 /// every joint below bends the way it bent; each of them reaches its segment
 /// by one shortest-arc turn, as @ref SolveChain does. Lengths never change,

@@ -67,8 +67,9 @@ struct QuantizeResult {
     /// @param height       Image height in pixels.
     /// @param strength     Dither strength in [0, 1]. 0 = no dithering, 1 = full.
     /// @param out_indices  Output buffer of at least width*height bytes.
-    void mapPixelsDithered(const u8* rgba, u32 width, u32 height, f32 strength,
-                           u8* out_indices) const;
+    /// @param pool         Optional WorkerPool; the indices are the same with one.
+    void mapPixelsDithered(const u8* rgba, u32 width, u32 height, f32 strength, u8* out_indices,
+                           interfaces::WorkerPool* pool = nullptr) const;
 
     /// Refine the palette using gradient descent to minimize reconstruction
     /// error under blue-noise ordered dithering.  Each iteration simulates the

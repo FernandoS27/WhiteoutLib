@@ -34,8 +34,11 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <cmath>
 #include <cstring>
+#include <string>
+#include <unordered_map>
 
 #include "whiteout/models/gltf/parser.h"
 #include "whiteout/models/gltf/writer.h"
@@ -952,31 +955,24 @@ Result<Document> GltfConverter::fromGltf(const gltf::Asset& source) const {
         // attributes keep the seam values, which is what halfedge-domain
         // attributes are for (§4). Skin data joins the key: two vertices that
         // deform differently are different vertices, wherever they sit.
-        std::vector<u64> weldKeys;
-        std::vector<geom::VertexId> weldVertices;
-        const auto weld = [&](const Vector3f& position, std::span<const u8> skinBytes,
+        // The key is the position's bits, then the joints.
+        std::unordered_map<std::u32string, geom::VertexId> welded;
+        std::u32string key;
+        const auto weld = [&](const Vector3f& position, std::span<const u32> joints,
                               std::span<const geom::Influence> influences) {
-            u64 hash = 1469598103934665603ull;
-            const auto mix = [&hash](const void* data, std::size_t size) {
-                const u8* bytes = static_cast<const u8*>(data);
-                for (std::size_t i = 0; i < size; ++i) {
-                    hash = (hash ^ bytes[i]) * 1099511628211ull;
-                }
-            };
-            mix(&position, sizeof(position));
-            mix(skinBytes.data(), skinBytes.size());
-            for (std::size_t i = 0; i < weldKeys.size(); ++i) {
-                if (weldKeys[i] == hash) {
-                    return weldVertices[i];
+            key.clear();
+            for (const f32 value : {position.x, position.y, position.z}) {
+                key.push_back(std::bit_cast<char32_t>(value));
+            }
+            key.append(joints.begin(), joints.end());
+            const auto [at, fresh] = welded.try_emplace(key);
+            if (fresh) {
+                at->second = builder.addVertex(position);
+                for (const geom::Influence& influence : influences) {
+                    builder.addInfluence(at->second, influence.bone, influence.weight);
                 }
             }
-            const geom::VertexId vertex = builder.addVertex(position);
-            for (const geom::Influence& influence : influences) {
-                builder.addInfluence(vertex, influence.bone, influence.weight);
-            }
-            weldKeys.push_back(hash);
-            weldVertices.push_back(vertex);
-            return vertex;
+            return at->second;
         };
 
         for (std::size_t p = 0; p < sourceMesh.primitives.size(); ++p) {
@@ -1052,12 +1048,10 @@ Result<Document> GltfConverter::fromGltf(const gltf::Asset& source) const {
                 }
                 position = PermuteFromGltf(position);
                 influences.clear();
-                std::span<const u8> skinBytes;
+                std::span<const u32> joints;
                 if (primitiveSkin.lanes != 0) {
                     const std::size_t base = v * primitiveSkin.lanes;
-                    skinBytes = std::span<const u8>(
-                        reinterpret_cast<const u8*>(primitiveSkin.joints.data() + base),
-                        primitiveSkin.lanes * sizeof(u32));
+                    joints = std::span<const u32>(primitiveSkin.joints).subspan(base, primitiveSkin.lanes);
                     for (u32 lane = 0; lane < primitiveSkin.lanes; ++lane) {
                         const f32 weight = primitiveSkin.weights[base + lane];
                         const u32 joint = primitiveSkin.joints[base + lane];
@@ -1069,7 +1063,7 @@ Result<Document> GltfConverter::fromGltf(const gltf::Asset& source) const {
                         }
                     }
                 }
-                vertexOf[v] = weld(position, skinBytes, influences);
+                vertexOf[v] = weld(position, joints, influences);
             }
 
             for (std::size_t i = 0; i + 2 < indices.size(); i += 3) {
@@ -1223,6 +1217,8 @@ Result<gltf::Asset> GltfConverter::toGltf(const Document& document, ProfileId pr
     // meshes (glTF index, skinned).
     std::vector<u32> modelSkins(document.models.size(), gltf::kNone);
     std::vector<std::vector<std::pair<u32, bool>>> modelMeshes(document.models.size());
+    // The holders of its unskinned meshes: nothing but their node moves those.
+    std::vector<std::vector<u32>> unskinnedHolders(document.models.size());
 
     for (std::size_t m = 0; m < document.models.size(); ++m) {
         const Model& model = document.models[m];
@@ -1302,6 +1298,8 @@ Result<gltf::Asset> GltfConverter::toGltf(const Document& document, ProfileId pr
             const bool skinned = context.skinned && !model.nodes.empty();
             if (skinned) {
                 holder.skin = ensureSkin();
+            } else {
+                unskinnedHolders[m].push_back(static_cast<u32>(asset.nodes.size()));
             }
             asset.nodes.push_back(std::move(holder));
             modelMeshes[m].emplace_back(exported, skinned);
@@ -1333,6 +1331,9 @@ Result<gltf::Asset> GltfConverter::toGltf(const Document& document, ProfileId pr
                     claimed[child] = true;
                     // The child model's synthetic root is the one node to claim.
                     asset.nodes[modelNodeBase[m] + i].children.push_back(modelNodeBase[child] - 1);
+                    for (const u32 holder : unskinnedHolders[child]) {
+                        asset.nodes[modelNodeBase[child] - 1].children.push_back(holder);
+                    }
                     continue;
                 }
                 const u32 base = ExportNodes(asset, document.models[child], result.diagnostics, child);
@@ -1352,6 +1353,8 @@ Result<gltf::Asset> GltfConverter::toGltf(const Document& document, ProfileId pr
                     holder.mesh = mesh;
                     if (skinned) {
                         holder.skin = skin;
+                    } else {
+                        asset.nodes[base - 1].children.push_back(static_cast<u32>(asset.nodes.size()));
                     }
                     asset.nodes.push_back(std::move(holder));
                 }

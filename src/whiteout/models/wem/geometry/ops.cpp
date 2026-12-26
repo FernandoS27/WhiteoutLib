@@ -106,8 +106,9 @@ void combineEdgeInto(AttributeSet& attributes, u32 from, u32 into) {
         if (stride * (std::max(from, into) + 1) > target.data.size()) {
             continue;
         }
-        u8* out = target.data.data() + stride * into;
-        const u8* in = target.data.data() + stride * from;
+        const auto written = target.data.write();
+        u8* out = written.data() + stride * into;
+        const u8* in = written.data() + stride * from;
         if (target.type == AttrType::Bool) {
             out[0] = (out[0] != 0 || in[0] != 0) ? 1 : 0;
         } else if (target.type == AttrType::F32) {
@@ -167,8 +168,8 @@ VertexId SplitEdge(Mesh& mesh, EdgeId edge, f32 t) {
     {
         const std::array<u32, 2> ends{static_cast<u32>(a.index()), static_cast<u32>(b.index())};
         BlendVertex(mesh, ends, weights, static_cast<u32>(v.index()));
-        const std::span<Vector3f> positions =
-            mesh.attributes.get<Vector3f>(names::kPosition, Domain::Vertex);
+        const auto positions =
+            mesh.attributes.edit<Vector3f>(names::kPosition, Domain::Vertex);
         if (v.index() < positions.size() && a.index() < positions.size() &&
             b.index() < positions.size()) {
             const Vector3f& pa = positions[a.index()];
@@ -176,7 +177,7 @@ VertexId SplitEdge(Mesh& mesh, EdgeId edge, f32 t) {
             positions[v.index()] = Vector3f{pa.x + (pb.x - pa.x) * t, pa.y + (pb.y - pa.y) * t,
                                             pa.z + (pb.z - pa.z) * t};
         }
-        const std::span<u32> groups = mesh.attributes.get<u32>(names::kMergeGroup, Domain::Vertex);
+        const auto groups = mesh.attributes.edit<u32>(names::kMergeGroup, Domain::Vertex);
         if (v.index() < groups.size()) {
             groups[v.index()] = group;
         }
@@ -1100,7 +1101,7 @@ u32 SplitVertexByHalfedgeAttr(Mesh& mesh, std::span<const std::string> layers) {
         mapping.vertexSource[i] = vertexSource[order[i]];
     }
     for (std::size_t c = 0; c < provisional.size(); ++c) {
-        mapping.faces.cornerVertex[c] = finalOf[provisional[c]];
+        mapping.faces.cornerVertex.set(c, finalOf[provisional[c]]);
     }
 
     mapping.faces.vertexCount = static_cast<u32>(mapping.vertexSource.size());
@@ -1205,14 +1206,14 @@ u32 UnifyWinding(Mesh& mesh) {
     }
 
     RebuildMapping mapping = identityMapping(mesh);
+    const auto turned = mapping.faces.cornerVertex.write();
     for (std::size_t f = 0; f < faceCount; ++f) {
         if (orientation[f] >= 0) {
             continue;
         }
         const u32 valence = faces.faceValence[f];
         for (u32 i = 0; i < valence / 2; ++i) {
-            std::swap(mapping.faces.cornerVertex[base[f] + i],
-                      mapping.faces.cornerVertex[base[f] + valence - 1 - i]);
+            std::swap(turned[base[f] + i], turned[base[f] + valence - 1 - i]);
             std::swap(mapping.cornerSource[base[f] + i],
                       mapping.cornerSource[base[f] + valence - 1 - i]);
         }

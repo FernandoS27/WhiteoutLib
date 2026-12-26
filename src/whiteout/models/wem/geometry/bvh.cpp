@@ -307,7 +307,7 @@ RayHit TriangleBvh::raycast(const Vector3f& origin, const Vector3f& direction, f
                 if (RayTriangle(origin, direction, positions_[indices_[triangle * 3]],
                                 positions_[indices_[triangle * 3 + 1]],
                                 positions_[indices_[triangle * 3 + 2]], t, u, v) &&
-                    t >= tMin && t <= best) {
+                    t >= tMin && (t < best || (t == best && triangle < hit.triangle))) {
                     best = t;
                     hit.triangle = triangle;
                     hit.distance = t;

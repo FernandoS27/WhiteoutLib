@@ -528,7 +528,7 @@ TEST_CASE("wem MergeMeshesInto carries Edge layers", "[wem][mesh][merge]") {
         Model& model = document.models[0];
         const auto markFirstEdge = [](Mesh& mesh) {
             REQUIRE(mesh.ensureConnectivity().ok());
-            const std::span<u8> sharp = mesh.attributes.getOrCreate<u8>(
+            const auto sharp = mesh.attributes.getOrCreate<u8>(
                 geom::names::kSharp, geom::Domain::Edge, geom::AttrType::Bool);
             REQUIRE_FALSE(sharp.empty());
             sharp[0] = 1;

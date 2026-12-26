@@ -27,6 +27,7 @@ set(_whiteout_textures_sources
     src/whiteout/textures/bmp/writer.cpp
 
     src/whiteout/textures/d2r_texture/parser.cpp
+    src/whiteout/textures/d2r_texture/sprite.cpp
     src/whiteout/textures/d2r_texture/writer.cpp
 
     src/whiteout/textures/dds/parser.cpp

@@ -60,7 +60,7 @@ Mesh finish(const Build& build, bool sharp) {
     }
     Mesh mesh;
     mesh.setFaceSet(set);
-    const std::span<Vector3f> positions =
+    const auto positions =
         mesh.attributes.getOrCreate<Vector3f>(names::kPosition, Domain::Vertex, AttrType::F32x3);
     std::copy(build.places.begin(), build.places.end(), positions.begin());
     mesh.attributes.getOrCreate<u32>(names::kSection, Domain::Face, AttrType::U32);
@@ -70,7 +70,7 @@ Mesh finish(const Build& build, bool sharp) {
     }
     // The UVs go on by corner, in the order the faces were given.
     {
-        const std::span<Vector2f> uv =
+        const auto uv =
             mesh.attributes.getOrCreate<Vector2f>(names::uv(0), Domain::Halfedge, AttrType::F32x2);
         const Topology& topology = std::as_const(mesh).topology();
         for (u32 f = 0; f < build.faces.size() && f < topology.faceCount(); ++f) {
@@ -85,7 +85,7 @@ Mesh finish(const Build& build, bool sharp) {
     }
     if (sharp) {
         // A box's edges are its shape; the round ones shade smooth (§3.16).
-        const std::span<u8> flags =
+        const auto flags =
             mesh.attributes.getOrCreate<u8>(names::kSharp, Domain::Edge, AttrType::Bool);
         std::fill(flags.begin(), flags.end(), static_cast<u8>(1));
     }

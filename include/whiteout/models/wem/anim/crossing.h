@@ -53,7 +53,9 @@ CrossingTolerance TolerancesOf(const Model& model);
 /// @p track of @p clip restated so a clip of rule @p to reads what @p clip
 /// reads, where @p rest is what either shows where it reads nothing. Its keys
 /// sit on whole milliseconds inside the clip. @p resampled says whether keys
-/// beyond the ones read at the source's keys and edges were needed.
+/// beyond the ones read at the source's keys and edges were needed. A turn
+/// StarCraft II reads short is the unit turn under any other rule, which plays
+/// no other.
 SubTrack RestateTrack(const Clip& clip, const SubTrack& track, geom::AttrType type,
                       const TrackTarget& target, ReadRule to, const CrossingTolerance& tolerance,
                       std::span<const u8> rest, bool* resampled = nullptr);

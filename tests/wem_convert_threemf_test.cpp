@@ -527,7 +527,7 @@ TEST_CASE("3mf converter: a document crosses as one closed object with its colou
     write.filaments = {{255, 255, 255, 255}, {0, 0, 0, 255}};
     Document striped = cube;
     Mesh& source = striped.models[0].meshes[0];
-    std::span<u32> layer =
+    auto layer =
         source.attributes.getOrCreate<u32>(kPrintFilamentLayer, geom::Domain::Face, geom::AttrType::U32);
     for (std::size_t f = 0; f < layer.size(); ++f) {
         layer[f] = static_cast<u32>(f % 2);

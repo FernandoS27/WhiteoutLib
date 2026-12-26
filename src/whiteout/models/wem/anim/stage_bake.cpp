@@ -9,11 +9,12 @@ namespace whiteout {
 namespace models {
 namespace wem {
 
-u32 BakeStages(Document& document, ProfileId target, const StageHooks* hooks, Diagnostics& diagnostics) {
+u32 BakeStages(Document& document, ProfileId target, const StageHooks* hooks, Diagnostics& diagnostics,
+               const StageBakeWatch* watch) {
     u32 rewritten = 0;
     // The rigs and cages first, so a stage over a rig overrides its start.
     rewritten += FitPhysicsToProfile(document, target, diagnostics);
-    return rewritten + BakeStageKeys(document, target, hooks, diagnostics);
+    return rewritten + BakeStageKeys(document, target, hooks, diagnostics, watch);
 }
 
 } // namespace wem

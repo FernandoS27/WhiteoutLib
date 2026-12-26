@@ -1240,6 +1240,12 @@ struct Item {
     /// carries hash("Dagger"). 131 distinct values across the shipped
     /// tables; the ItemType records themselves are server-side in 2.8.
     u32 gbidItemType{};
+    /// Bit 0: legendary. 0x2000: one the client lists nowhere (sub_B73080 puts
+    /// it after any other of its look). Bit 31: a season's reward.
+    u32 dwFlags{};
+    i32 nLevel{};
+    /// Which of the items of one look, and one level, names it: the lowest.
+    i32 nLookOrder{};
     /// The item's set, as gbidHash of the ItemSets.stl KEY it belongs to
     /// (Corpus/D3/StringList); 0xFFFFFFFF = not part of a set. Measured over
     /// the snapshot: 127 distinct non-sentinel values, every one cracking
@@ -1663,6 +1669,11 @@ struct Texture {
 struct WeatherStateParams {
     AssetRef snoSunLightScene;
     AssetRef snoSunLightActor;
+    /// Which way the slot lights travel, in degrees: down and `flSunZenith` off
+    /// the vertical, toward `flSunAzimuth` about +Z. The engine's defaults are
+    /// these (S:0x71001C47E0), and it holds the zenith to 0..75.
+    f32 flSunZenith{45.0f};
+    f32 flSunAzimuth{50.0f};
     AssetRef snoPlayerLightScene;
     /// The hero light. Where it is -1 (41 of 1366 shipped states) the
     /// engine's default is `D3PlayerLight_Actor` (S:0x71001C46B0).
@@ -1674,7 +1685,7 @@ struct WeatherStateParams {
 ///
 /// The Weather root (group 47, .wth): 416 bytes in the PC files where the
 /// reflection registers 432, because each WeatherStateParams is 68 bytes
-/// here, not 76 (all 683 .wth). Only the light references are named.
+/// here, not 76 (all 683 .wth). Only the lights and their direction are named.
 struct Weather {
     i32 dwSnoId{};
     WeatherStateParams tState0{};

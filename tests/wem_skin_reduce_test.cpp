@@ -61,7 +61,7 @@ struct Body {
         }
         Mesh mesh;
         mesh.setFaceSet(faces);
-        const std::span<Vector3f> written = mesh.attributes.getOrCreate<Vector3f>(
+        const auto written = mesh.attributes.getOrCreate<Vector3f>(
             geom::names::kPosition, geom::Domain::Vertex, geom::AttrType::F32x3);
         std::copy(points.begin(), points.end(), written.begin());
         mesh.attributes.getOrCreate<u32>(geom::names::kSection, geom::Domain::Face, geom::AttrType::U32);

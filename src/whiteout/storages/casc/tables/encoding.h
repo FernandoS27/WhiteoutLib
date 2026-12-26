@@ -15,7 +15,8 @@
 #include <string>
 #include <vector>
 
-#include "flat_hash_map.h"
+#include "../storage/key_utils.h"
+#include "row_index.h"
 
 namespace whiteout::storages::casc {
 
@@ -26,7 +27,6 @@ struct EncodingEntry {
     std::array<u8, 16> cKey{};
     std::array<u8, 16> eKey{}; ///< Primary EKey (first encoding key).
     u64 fileSize = 0;          ///< Uncompressed file size.
-    std::string eSpec;         ///< BLTE encoding specification (e.g. "z", "n", "b:{65536*=z}").
 };
 
 class EncodingTable {
@@ -72,7 +72,10 @@ public:
 
     const EncodingEntry* findByEKey(std::span<const u8, 16> eKey, size_t matchBytes = 0) const;
 
-    void insert(const EncodingEntry& entry);
+    /// Add @p entry for @ref serialize to write, with its BLTE encoding
+    /// specification ("z", "n", "b:{65536*=z}"). Parsing a table leaves the
+    /// specifications out: only a writer needs them.
+    void insert(const EncodingEntry& entry, std::string eSpec = "n");
     std::vector<u8> serialize() const;
     size_t entryCount() const;
 
@@ -80,9 +83,17 @@ public:
     const std::vector<EncodingEntry>& entries() const;
 
 private:
+    static u64 cKeyOf(const EncodingEntry& entry) {
+        return keyHash64(entry.cKey);
+    }
+    static u64 eKeyOf(const EncodingEntry& entry) {
+        return keyHash64(entry.eKey);
+    }
+
     mutable std::vector<EncodingEntry> m_entries;
-    mutable FlatHashMap<size_t> m_cKeyIndex;
-    mutable FlatHashMap<size_t> m_eKeyIndex;
+    mutable RowIndex<EncodingEntry, cKeyOf> m_byCKey;
+    mutable RowIndex<EncodingEntry, eKeyOf> m_byEKey;
+    std::vector<std::string> m_eSpecs; ///< Of the first entries, as inserted.
 
     struct LazyState;
     mutable std::unique_ptr<LazyState> m_lazy;

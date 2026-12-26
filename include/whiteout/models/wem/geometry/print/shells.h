@@ -14,6 +14,7 @@
  * how they were made (`Made`), which is the colour rule they take.
  */
 
+#include <functional>
 #include <span>
 #include <vector>
 
@@ -28,6 +29,13 @@ namespace print {
 /// What an open part is closed as. `Auto` decides by the loop measure.
 enum class OpenRule : u8 { Auto, Fill, Thicken };
 
+struct UniteWatch {
+    /// The shells settled so far, of all the union was given.
+    std::function<void(u32 done, u32 total)> progress;
+    /// True stops at the next union. Asked from any of its threads.
+    std::function<bool()> cancelled;
+};
+
 struct ShellsOptions {
     /// The minimum wall, in the surface's units.
     f32 wall = 1.0f;
@@ -36,6 +44,7 @@ struct ShellsOptions {
     f32 socketMeasure = 8.0f;
     /// Per part (index = `Surface::part`), its rule; parts past the end `Auto`.
     std::vector<OpenRule> rules;
+    const UniteWatch* watch = nullptr;
 };
 
 struct CleanResult {
@@ -97,22 +106,31 @@ struct OpenResult {
 /// capped, a sheet thickened by the wall, inward, its back and rim marked.
 OpenResult CloseOpenParts(Surface& surface, const Islands& islands, const ShellsOptions& options);
 
+/// Step 8: every triangle whose area a mesh reads as none mended rather than
+/// dropped, since a closed shell that loses one is open and no union takes it.
+/// Its long side is flipped over to its neighbour, or two points closer than a
+/// hundred welds are made one. Returns the triangles mended.
+u32 MendSlivers(Surface& surface);
+
 struct UniteResult {
     bool ran = false;
     bool ok = false;      ///< Every shell that meets another is in the union.
+    bool cancelled = false; ///< The surface is then as it was.
     u32 inputs = 0;
     u32 merged = 0;       ///< Shells the union took.
     /// Shells whose union with the rest would open an edge, left apart as modelled.
     u32 keptApart = 0;
     u32 failedFaces = 0;  ///< The kernel's own count.
-    u32 openEdges = 0;    ///< Left open by the union; it then keeps the shells.
+    u32 openEdges = 0;    ///< Left open by the first union of every shell that may meet.
     /// Why the kernel refused, when it did (`ToString(BooleanRefusal)`), else null.
     const char* refusal = nullptr;
 };
 
-/// Step 9: every closed island an input of one union. Where that comes back
-/// open, shell by shell into the largest, each kept apart whose union opens an edge.
-UniteResult Unite(Surface& surface);
+/// Step 9: the closed islands whose boxes meet are the inputs of one union.
+/// Where that comes back open, the shells its open edges are on (each crosses
+/// itself, which the kernel does not cut) are left out and the rest united;
+/// then each of them joins that body unless the two alone open an edge.
+UniteResult Unite(Surface& surface, const UniteWatch* watch = nullptr);
 
 struct ShellsResult {
     CleanResult clean;
@@ -121,6 +139,7 @@ struct ShellsResult {
     u32 islands = 0;
     OrientResult orient;
     OpenResult open;
+    u32 mended = 0; ///< `MendSlivers`.
     UniteResult unite;
 };
 

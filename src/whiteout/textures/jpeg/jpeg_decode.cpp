@@ -233,7 +233,7 @@ struct JpegDecoder {
     std::vector<u32> scanComponentIndices;
 
     std::string* errorOutput = nullptr;
-    JpegContext* ctx = nullptr;
+    utils::TaskChain* ctx = nullptr;
 
     // -- Helpers --
 
@@ -1743,8 +1743,7 @@ bool JpegDecoder::decode(const u8* data, size_t size, Image& outputImage) {
             if (!seenFirstSos) {
                 seenFirstSos = true;
                 // Decide whether to collect progressive scans for parallel decode.
-                collectProgressiveScans =
-                    isProgressive && ctx && ctx->pool && ctx->pool->threadCount() > 1;
+                collectProgressiveScans = isProgressive && isParallel(ctx);
             }
 
             if (isProgressive) {
@@ -1782,8 +1781,7 @@ bool JpegDecoder::decode(const u8* data, size_t size, Image& outputImage) {
                 }
             } else {
                 // Baseline: choose parallel or serial path.
-                bool const canParallelDecode =
-                    ctx && ctx->pool && ctx->pool->threadCount() > 1 && restartInterval > 0;
+                bool const canParallelDecode = isParallel(ctx) && restartInterval > 0;
                 if (canParallelDecode) {
                     bitstream.init(data, size, scanDataPosition);
                     // Check no-subsampling for fused direct output.
@@ -1801,7 +1799,7 @@ bool JpegDecoder::decode(const u8* data, size_t size, Image& outputImage) {
                     parallelBaselineDone = true;
                 } else {
                     bitstream.init(data, size, scanDataPosition);
-                    bool const useParallelIdct = ctx && ctx->pool && ctx->pool->threadCount() > 1;
+                    bool const useParallelIdct = isParallel(ctx);
                     if (useParallelIdct) {
                         if (!decodeScanDataToCoefficients()) {
                             return false;
@@ -1897,7 +1895,7 @@ bool JpegDecoder::decode(const u8* data, size_t size, Image& outputImage) {
 
         // Process each wave — parallel when multiple scans, serial otherwise.
         for (auto& wave : waves) {
-            if (wave.size() == 1 || !ctx || !ctx->pool) {
+            if (wave.size() == 1 || !ctx || !ctx->pool()) {
                 for (size_t const idx : wave) {
                     auto& scan = collectedScans[idx];
                     scanComponentIndices = scan.componentIndices;
@@ -1916,14 +1914,9 @@ bool JpegDecoder::decode(const u8* data, size_t size, Image& outputImage) {
                 }
             } else {
                 // Parallel: each scan in its own task.
-                // Use a blocking context (no timeline) so that decode() doesn't
-                // return before the lambda captures of local data are consumed.
-                JpegContext blockingCtx;
-                blockingCtx.pool = ctx->pool;
-                blockingCtx.sem = nullptr;
-                blockingCtx.currentValue = 0;
-
-                parallel_for_tasks(static_cast<u32>(wave.size()), &blockingCtx, [&](u32 taskIdx) {
+                // Not a stage of the chain: the next wave and the code below need the
+                // coefficients now.
+                utils::parallelFor(ctx->pool(), wave.size(), [&](size_t taskIdx) {
                     auto& scan = collectedScans[wave[taskIdx]];
                     u32 const ci = scan.componentIndices[0];
                     auto& comp = components[ci];
@@ -1966,7 +1959,7 @@ bool JpegDecoder::decode(const u8* data, size_t size, Image& outputImage) {
         if (!finalizeProgressiveImage()) {
             return false;
         }
-    } else if (isProgressive || (ctx && ctx->pool && ctx->pool->threadCount() > 1)) {
+    } else if (isProgressive || isParallel(ctx)) {
         // Serial progressive (DHT-between-SOS fallback) or
         // baseline with pool (serial entropy → parallel IDCT).
         if (noSubsampling) {
@@ -1986,8 +1979,8 @@ bool JpegDecoder::decode(const u8* data, size_t size, Image& outputImage) {
 // Public API
 // ============================================================================
 
-std::optional<Image> decode_raw(std::span<const u8> data, std::string* out_error, JpegContext* ctx,
-                                Image* asyncOutput) {
+std::optional<Image> decode_raw(std::span<const u8> data, std::string* out_error,
+                                utils::TaskChain* ctx, Image* asyncOutput) {
     auto decoder = std::make_shared<JpegDecoder>();
     decoder->errorOutput = out_error;
     decoder->ctx = ctx;
@@ -2003,7 +1996,7 @@ std::optional<Image> decode_raw(std::span<const u8> data, std::string* out_error
         return std::nullopt;
     }
 
-    if (!ctx || !ctx->sem) {
+    if (!ctx || !ctx->deferred()) {
         // Serial path — everything already completed in decode().
         return std::move(*outputImage);
     }

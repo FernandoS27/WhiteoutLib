@@ -103,6 +103,28 @@ TEST_CASE("D2R texture rejects unsupported pixel format", "[d2r][texture]") {
     CHECK(writer.hasIssues());
 }
 
+TEST_CASE("D2R sprite: a strip of frames", "[d2r][texture]") {
+    // Two frames of 2x1 pixels, side by side.
+    std::vector<u8> file(40 + 4 * 1 * 4);
+    const u32 words[] = {0x31417053u, 31u | (2u << 16), 4, 1, 0, 2, 0, 0, 16, 4};
+    std::memcpy(file.data(), words, sizeof(words));
+    for (size_t i = 0; i < 16; ++i) {
+        file[40 + i] = static_cast<u8>(i * 3);
+    }
+    const auto sprite = d2r_texture::parseSprite(file);
+    REQUIRE(sprite.has_value());
+    CHECK(sprite->frameWidth == 2);
+    CHECK(sprite->frameCount == 2);
+    CHECK(sprite->sheet.width() == 4);
+    CHECK(sprite->sheet.height() == 1);
+    CHECK(sprite->sheet.format() == PixelFormat::RGBA8);
+    CHECK(std::memcmp(sprite->sheet.dataPtr(), file.data() + 40, 16) == 0);
+
+    CHECK_FALSE(d2r_texture::parseSprite(std::span<const u8>{file}.first(55)));
+    file[0] = 'x';
+    CHECK_FALSE(d2r_texture::parseSprite(file));
+}
+
 TEST_CASE("D2R texture corpus byte-exact round-trip", "[d2r][texture][corpus]") {
     const fs::path corpusRoot = fs::path("Corpus/data/hd/vfx/textures");
     if (!fs::exists(corpusRoot) || !fs::is_directory(corpusRoot))

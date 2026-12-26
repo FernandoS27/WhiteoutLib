@@ -49,6 +49,18 @@ struct ActorItemData {
     bool visualOverride = false;
     std::array<i32, 16> drawn{};
     std::array<i32, 16> sheathed{};
+    u32 icon = 0; ///< `hDefaultImage` (interface.h): what an item with no icon of its own shows
+    HardpointLink attachHardpoint; ///< `tAttachmentHardpointLink`: where a mount's trophy hangs
+    /// `tHardpointOffsetsForMounts`, by `eMountType`: what a trophy moves that mount's hardpoints by.
+    std::array<std::vector<HardpointOffset>, 4> mountOffsets{};
+};
+
+/// `ptPlayerData[0].arSkinColorChoices`: what a player's skin is turned by.
+struct SkinColor {
+    i32 base = 0; ///< `eBase`
+    f32 hue = 0.f, saturation = 0.f, value = 0.f, darken = 0.f;
+    std::array<u8, 4> display{}; ///< `rgbaUIDisplayColor`: its swatch
+    std::string label;           ///< The game's working name ("0-dead"); never shown in the game
 };
 
 /// `tGeneratedLooks`: one look an NPC built from components can take.
@@ -106,6 +118,8 @@ struct Actor {
     std::vector<MsgEvent> events; ///< `ptMsgTriggeredEvents`
     i32 gender = -1;              ///< `ptPlayerData[0].eGender`, -1 when not a player
     i32 playerClass = -1;
+    std::vector<SkinColor> skinColors; ///< A player's; a persona names one by its place
+    f32 irisSize = 0.f;                ///< `ptPlayerData[0].flIrisSize`, a player's
     std::optional<ActorItemData> item;
     std::optional<ActorNpcData> npc;
     i32 mountType = -1; ///< `ptMountData[0].eMountType`, -1 when not a mount

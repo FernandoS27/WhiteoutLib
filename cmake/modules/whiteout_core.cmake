@@ -16,6 +16,7 @@ set(_whiteout_core_sources
     src/whiteout/common_types.cpp
 
     src/whiteout/utils/job_group.cpp
+    src/whiteout/utils/task_chain.cpp
     src/whiteout/utils/timeline_semaphore.cpp
     src/whiteout/utils/vertex_buffer.cpp
 

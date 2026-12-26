@@ -340,7 +340,7 @@ private:
         if (m_ts.check(MdlTokenType::LessEqual)) {
             m_ts.advance(); // consume "<="
             if (m_ts.check(MdlTokenType::Number)) {
-                prop.slot = static_cast<i32>(toNumber(m_ts.advance().text));
+                prop.slot = mdlInteger<i32>(toNumber(m_ts.advance().text));
             } else {
                 auto& t = m_ts.peek();
                 m_errors.push_back(
@@ -412,14 +412,14 @@ private:
 
         // Parse count
         if (m_ts.check(MdlTokenType::Number)) {
-            track.count = static_cast<u32>(toNumber(m_ts.advance().text));
+            track.count = mdlInteger<u32>(toNumber(m_ts.advance().text));
         }
 
         // Optional engine HD-texture slot suffix: `TextureID 3 <= 2 { ... }`.
         if (m_ts.check(MdlTokenType::LessEqual)) {
             m_ts.advance(); // consume "<="
             if (m_ts.check(MdlTokenType::Number)) {
-                track.slot = static_cast<i32>(toNumber(m_ts.advance().text));
+                track.slot = mdlInteger<i32>(toNumber(m_ts.advance().text));
             } else {
                 auto& t = m_ts.peek();
                 m_errors.push_back(

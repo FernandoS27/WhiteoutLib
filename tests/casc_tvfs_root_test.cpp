@@ -215,7 +215,7 @@ TEST_CASE("Tvfs Root", "[casc][tvfs_root][corpus]") {
 
     // Step 7: Enumerate.
     size_t enumCount = 0;
-    root->enumerate([&](const RootEntry& e) {
+    root->enumerate([&](const RootEntry&, std::string_view) {
         ++enumCount;
         return true;
     });
@@ -223,9 +223,9 @@ TEST_CASE("Tvfs Root", "[casc][tvfs_root][corpus]") {
 
     // Step 8: Print some sample paths.
     int printed = 0;
-    root->enumerate([&](const RootEntry& e) {
-        if (printed < 10 && !e.path.empty()) {
-            std::cout << "    [" << printed << "] " << e.path << "\n";
+    root->enumerate([&](const RootEntry&, std::string_view path) {
+        if (printed < 10 && !path.empty()) {
+            std::cout << "    [" << printed << "] " << path << "\n";
             ++printed;
         }
         return printed < 10;

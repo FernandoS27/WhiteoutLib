@@ -61,13 +61,13 @@ Mesh sheet(u32 sx, u32 sy, Place&& place) {
     }
     Mesh mesh;
     mesh.setFaceSet(set);
-    const std::span<Vector3f> out = mesh.attributes.getOrCreate<Vector3f>(
+    const auto out = mesh.attributes.getOrCreate<Vector3f>(
         geom::names::kPosition, Domain::Vertex, geom::AttrType::F32x3);
     std::copy(positions.begin(), positions.end(), out.begin());
     REQUIRE(mesh.ensureConnectivity().ok());
     mesh.faceSections();
     mesh.sections.emplace_back();
-    const std::span<Vector2f> uvs = mesh.attributes.getOrCreate<Vector2f>(
+    const auto uvs = mesh.attributes.getOrCreate<Vector2f>(
         geom::names::uv(0), Domain::Halfedge, geom::AttrType::F32x2);
     const Topology& topology = std::as_const(mesh).topology();
     for (u32 h = 0; h < topology.halfedgeCount(); ++h) {
@@ -103,7 +103,7 @@ Mesh tube(u32 around, u32 rings) {
     }
     Mesh mesh;
     mesh.setFaceSet(set);
-    const std::span<Vector3f> out = mesh.attributes.getOrCreate<Vector3f>(
+    const auto out = mesh.attributes.getOrCreate<Vector3f>(
         geom::names::kPosition, Domain::Vertex, geom::AttrType::F32x3);
     std::copy(positions.begin(), positions.end(), out.begin());
     REQUIRE(mesh.ensureConnectivity().ok());
@@ -235,7 +235,7 @@ TEST_CASE("UV flatten: a scrambled sheet comes back a similarity", "[wem][uv][fl
     Mesh mesh = flatSheet(4, 3);
     {
         // Thrown about, so the solve has somewhere to come from.
-        const std::span<Vector2f> uvs = mesh.attributes.getOrCreate<Vector2f>(
+        const auto uvs = mesh.attributes.getOrCreate<Vector2f>(
             geom::names::uv(0), Domain::Halfedge, geom::AttrType::F32x2);
         for (std::size_t i = 0; i < uvs.size(); ++i) {
             uvs[i] = Vector2f{static_cast<f32>((i * 37) % 11) * 0.3f,
@@ -257,7 +257,7 @@ TEST_CASE("UV flatten: a solve cut short at its cap says it did not settle", "[w
     // residual it reports is the one it stops on, so the two agree.
     // Scrambled by vertex, so it stays one island of 169 wedges.
     Mesh mesh = flatSheet(12, 12);
-    const std::span<Vector2f> uvs =
+    const auto uvs =
         mesh.attributes.getOrCreate<Vector2f>(geom::names::uv(0), Domain::Halfedge, geom::AttrType::F32x2);
     const Topology& topology = std::as_const(mesh).topology();
     for (u32 h = 0; h < topology.halfedgeCount(); ++h) {
@@ -403,9 +403,9 @@ TEST_CASE("UV minimum stretch: a fold pins hold keeps LSCM's map to the bit", "[
     const uv::UvIslands islands = uv::BuildUvIslands(conformal, 0);
     const std::vector<u32> wedges = uv::IslandWedges(islands, conformal, 0);
     REQUIRE(wedges.size() > 2);
-    const std::span<u8> pins =
+    const auto pins =
         conformal.attributes.getOrCreate<u8>(geom::names::uvPin(0), Domain::Halfedge, geom::AttrType::Bool);
-    const std::span<Vector2f> uvs =
+    const auto uvs =
         conformal.attributes.getOrCreate<Vector2f>(geom::names::uv(0), Domain::Halfedge, geom::AttrType::F32x2);
     for (const u32 corner : islands.cornersOf(wedges.front())) {
         pins[corner] = 1;
@@ -432,7 +432,7 @@ TEST_CASE("UV minimum stretch: a pin is held to the bit", "[wem][uv][flatten][st
         return Vector3f{std::sin(a), static_cast<f32>(y) * 0.3f, std::cos(a) + 0.1f * static_cast<f32>(y * y)};
     });
     const uv::UvIslands islands = uv::BuildUvIslands(mesh, 0);
-    const std::span<u8> pins = mesh.attributes.getOrCreate<u8>(geom::names::uvPin(0), Domain::Halfedge, geom::AttrType::Bool);
+    const auto pins = mesh.attributes.getOrCreate<u8>(geom::names::uvPin(0), Domain::Halfedge, geom::AttrType::Bool);
     // A corner, not a border halfedge: the first one with a face.
     u32 first = 0;
     while (!mesh.topology().face(HalfedgeId(first)).valid()) {
@@ -459,9 +459,9 @@ TEST_CASE("UV flatten: a pin is held to the bit", "[wem][uv][flatten]") {
 
     const Vector2f placed[3] = {{-3.0f, 7.0f}, {5.5f, -1.25f}, {0.75f, 0.5f}};
     {
-        const std::span<u8> pins = mesh.attributes.getOrCreate<u8>(
+        const auto pins = mesh.attributes.getOrCreate<u8>(
             geom::names::uvPin(0), Domain::Halfedge, geom::AttrType::Bool);
-        const std::span<Vector2f> uvs = mesh.attributes.getOrCreate<Vector2f>(
+        const auto uvs = mesh.attributes.getOrCreate<Vector2f>(
             geom::names::uv(0), Domain::Halfedge, geom::AttrType::F32x2);
         for (u32 k = 0; k < 3; ++k) {
             for (const u32 corner : islands.cornersOf(wedges[k])) {
@@ -487,7 +487,7 @@ TEST_CASE("UV flatten: a closed island is refused, not solved", "[wem][uv][flatt
     Mesh box = geom::MakeBox(params);
     REQUIRE(box.ensureConnectivity().ok());
     {
-        const std::span<Vector2f> uvs = box.attributes.getOrCreate<Vector2f>(
+        const auto uvs = box.attributes.getOrCreate<Vector2f>(
             geom::names::uv(0), Domain::Halfedge, geom::AttrType::F32x2);
         std::fill(uvs.begin(), uvs.end(), Vector2f{0.0f, 0.0f});
     }
@@ -507,7 +507,7 @@ TEST_CASE("UV flatten: a triangle with no area is counted and skipped",
     {
         // Two vertices of one quad brought together: the quad's first triangle
         // has no area left.
-        const std::span<Vector3f> positions = mesh.attributes.getOrCreate<Vector3f>(
+        const auto positions = mesh.attributes.getOrCreate<Vector3f>(
             geom::names::kPosition, Domain::Vertex, geom::AttrType::F32x3);
         positions[1] = positions[0];
     }
@@ -521,7 +521,7 @@ TEST_CASE("UV flatten: two runs are the same bytes", "[wem][uv][flatten]") {
     const auto solve = []() {
         Mesh mesh = flatSheet(5, 4);
         {
-            const std::span<Vector2f> uvs = mesh.attributes.getOrCreate<Vector2f>(
+            const auto uvs = mesh.attributes.getOrCreate<Vector2f>(
                 geom::names::uv(0), Domain::Halfedge, geom::AttrType::F32x2);
             for (std::size_t i = 0; i < uvs.size(); ++i) {
                 uvs[i] = Vector2f{static_cast<f32>((i * 13) % 9) * 0.2f,
@@ -546,7 +546,7 @@ TEST_CASE("UV flatten: the automatic pins are the two farthest apart",
     // them is what fixes place, turn and scale.
     Mesh mesh = flatSheet(8, 1);
     {
-        const std::span<Vector2f> uvs = mesh.attributes.getOrCreate<Vector2f>(
+        const auto uvs = mesh.attributes.getOrCreate<Vector2f>(
             geom::names::uv(0), Domain::Halfedge, geom::AttrType::F32x2);
         std::fill(uvs.begin(), uvs.end(), Vector2f{0.0f, 0.0f});
     }
@@ -568,7 +568,7 @@ TEST_CASE("UV stretch: a squashed sheet reads above one", "[wem][uv][flatten]") 
     {
         // The first column squeezed in UV: it has to cover the same surface
         // with less room, which is what stretch means.
-        const std::span<Vector2f> uvs = mesh.attributes.getOrCreate<Vector2f>(
+        const auto uvs = mesh.attributes.getOrCreate<Vector2f>(
             geom::names::uv(0), Domain::Halfedge, geom::AttrType::F32x2);
         for (Vector2f& value : uvs) {
             if (value.x <= 1.0f) {
@@ -629,7 +629,7 @@ Mesh grid(u32 sx, u32 sy, Place&& place, Keep&& keep) {
     }
     Mesh mesh;
     mesh.setFaceSet(set);
-    const std::span<Vector3f> positions = mesh.attributes.getOrCreate<Vector3f>(
+    const auto positions = mesh.attributes.getOrCreate<Vector3f>(
         geom::names::kPosition, Domain::Vertex, geom::AttrType::F32x3);
     for (u32 x = 0; x <= sx; ++x) {
         for (u32 y = 0; y < ny; ++y) {
@@ -639,7 +639,7 @@ Mesh grid(u32 sx, u32 sy, Place&& place, Keep&& keep) {
     REQUIRE(mesh.ensureConnectivity().ok());
     mesh.faceSections();
     mesh.sections.emplace_back();
-    const std::span<Vector2f> uvs = mesh.attributes.getOrCreate<Vector2f>(
+    const auto uvs = mesh.attributes.getOrCreate<Vector2f>(
         geom::names::uv(0), Domain::Halfedge, geom::AttrType::F32x2);
     const Topology& topology = std::as_const(mesh).topology();
     for (u32 h = 0; h < topology.halfedgeCount(); ++h) {
@@ -681,7 +681,7 @@ TEST_CASE("UV relax: stretch falls and nothing turns over", "[wem][uv][relax]") 
     {
         // The inside pulled about, the boundary left where it was: a patch that
         // is badly laid out inside a frame that is not.
-        const std::span<Vector2f> uvs = mesh.attributes.getOrCreate<Vector2f>(
+        const auto uvs = mesh.attributes.getOrCreate<Vector2f>(
             geom::names::uv(0), Domain::Halfedge, geom::AttrType::F32x2);
         const Topology& topology = std::as_const(mesh).topology();
         for (u32 h = 0; h < topology.halfedgeCount(); ++h) {
@@ -722,7 +722,7 @@ TEST_CASE("UV relax: stretch falls and nothing turns over", "[wem][uv][relax]") 
 TEST_CASE("UV relax: the boundary stands unless it is asked for", "[wem][uv][relax]") {
     Mesh mesh = flatSheet(4, 4);
     {
-        const std::span<Vector2f> uvs = mesh.attributes.getOrCreate<Vector2f>(
+        const auto uvs = mesh.attributes.getOrCreate<Vector2f>(
             geom::names::uv(0), Domain::Halfedge, geom::AttrType::F32x2);
         for (Vector2f& value : uvs) {
             value.x *= 1.6f;
@@ -743,7 +743,7 @@ TEST_CASE("UV straighten: a wavy run comes out a line", "[wem][uv][straighten]")
     const auto at = [](u32 x, u32 y) { return x * 3 + y; };
     {
         // The middle row made wavy in the map alone; the surface is still flat.
-        const std::span<Vector2f> uvs = mesh.attributes.getOrCreate<Vector2f>(
+        const auto uvs = mesh.attributes.getOrCreate<Vector2f>(
             geom::names::uv(0), Domain::Halfedge, geom::AttrType::F32x2);
         const Topology& topology = std::as_const(mesh).topology();
         for (u32 h = 0; h < topology.halfedgeCount(); ++h) {

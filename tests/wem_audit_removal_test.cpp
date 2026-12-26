@@ -889,7 +889,9 @@ TEST_CASE("audit WLD-4: Weld onto targets matches every source it can", "[wem][a
     Mesh out;
     const Verdict verdict = Run(
         mesh,
-        [&](Mesh& m, const PointTable& pt) { return geom::PlanWeld(m, pt, Vertices({4, 5}), Vertices({2, 3}), 0.35f); },
+        [&](Mesh& m, const PointTable& pt) {
+            return geom::PlanWeld(m, Vertices({4, 5}), Vertices({2, 3}), 0.35f);
+        },
         Welding(), &out);
     INFO(geom::ToString(verdict.refusal) << " " << verdict.failed << " live " << LiveVertices(out));
     REQUIRE_FALSE(verdict.refused);
@@ -1019,7 +1021,8 @@ TEST_CASE("audit TWL-2: border edges facing apart do not weld into a fold", "[we
     const EdgeId target(EdgeOf(mesh, 5, 6));
     Mesh out;
     const Verdict verdict = Run(
-        mesh, [&](Mesh& m, const PointTable& pt) { return geom::PlanTargetWeldEdges(m, pt, source, target); },
+        mesh,
+        [&](Mesh& m, const PointTable& pt) { return geom::PlanTargetWeldEdges(m, source, target); },
         Welding(), &out);
     INFO(geom::ToString(verdict.refusal) << " " << verdict.failed << " sig " << FaceSignature(out).size());
     CHECK(verdict.refused);
@@ -1027,9 +1030,8 @@ TEST_CASE("audit TWL-2: border edges facing apart do not weld into a fold", "[we
 
 TEST_CASE("audit TWL-2: an edge target weld selects the welded edge", "[wem][audit][targetweld]") {
     Mesh work = Crack(2, 2, 1);
-    const PointTable points = PointsOf(work);
     ModelPlan plan =
-        geom::PlanTargetWeldEdges(work, points, EdgeId(EdgeOf(work, 1, 4)), EdgeId(EdgeOf(work, 9, 10)));
+        geom::PlanTargetWeldEdges(work, EdgeId(EdgeOf(work, 1, 4)), EdgeId(EdgeOf(work, 9, 10)));
     INFO(geom::ToString(plan.refusal));
     REQUIRE_FALSE(plan.refused());
     geom::FinishTool(work, plan);
@@ -1143,7 +1145,7 @@ TEST_CASE("audit FUZ-13: an edge Target Weld onto a coincident card's other edge
     const Verdict verdict = Run(
         mesh,
         [&](Mesh& m, const PointTable& pt) {
-            return geom::PlanTargetWeldEdges(m, pt, EdgeId(EdgeOf(m, 0, 1)), EdgeId(EdgeOf(m, 6, 5)));
+            return geom::PlanTargetWeldEdges(m, EdgeId(EdgeOf(m, 0, 1)), EdgeId(EdgeOf(m, 6, 5)));
         },
         {}, &out);
     INFO(geom::ToString(verdict.refusal) << " " << verdict.failed);
@@ -1415,9 +1417,8 @@ TEST_CASE("audit JQ-2: To Quads and To Polygons on a mesh with no faces is a no-
     Mesh empty;
     empty.name = "empty";
     (void)empty.ensureConnectivity();
-    const PointTable points = PointsOf(empty);
-    const ModelPlan quads = geom::PlanJoinTriangles(empty, points, AllFaces(empty));
-    const ModelPlan polygons = geom::PlanLimitedDissolve(empty, points, AllFaces(empty));
+    const ModelPlan quads = geom::PlanJoinTriangles(empty, AllFaces(empty));
+    const ModelPlan polygons = geom::PlanLimitedDissolve(empty, AllFaces(empty));
     INFO(geom::ToString(quads.refusal) << " / " << geom::ToString(polygons.refusal));
     CHECK_FALSE(quads.refused());
     CHECK_FALSE(polygons.refused());
@@ -1426,8 +1427,7 @@ TEST_CASE("audit JQ-2: To Quads and To Polygons on a mesh with no faces is a no-
 TEST_CASE("audit JQ-case: To Quads on an all-quad selection is a no-op", "[wem][audit][joinquads]") {
     const Mesh mesh = QuadGrid(2, 2);
     Mesh work = mesh;
-    const PointTable points = PointsOf(work);
-    ModelPlan plan = geom::PlanJoinTriangles(work, points, AllFaces(work));
+    ModelPlan plan = geom::PlanJoinTriangles(work, AllFaces(work));
     CHECK_FALSE(plan.refused());
     CHECK(plan.changed == 0u);
     geom::FinishTool(work, plan);
@@ -1448,9 +1448,8 @@ TEST_CASE("audit JP-1: To Polygons on a flat triangulated grid is near linear", 
             break;
         }
         Mesh mesh = TriGrid(n, n);
-        const PointTable points = PointsOf(mesh);
         const auto start = std::chrono::steady_clock::now();
-        ModelPlan plan = geom::PlanLimitedDissolve(mesh, points, AllFaces(mesh));
+        ModelPlan plan = geom::PlanLimitedDissolve(mesh, AllFaces(mesh));
         const f64 ms =
             std::chrono::duration<f64, std::milli>(std::chrono::steady_clock::now() - start).count();
         times.push_back({n, ms});

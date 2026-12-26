@@ -384,6 +384,19 @@ bool HoldsBindTurns(const Document& document);
 SkeletonRetargetResult RetargetSkeleton(Document& document, ProfileId to,
                                         const SkeletonRetargetOptions& options = {});
 
+/**
+ * @brief Rests every bone where a global loop holds it still.
+ *
+ * World of Warcraft turns a sheathed weapon's bone with a loop that never
+ * moves. A format that plays one clip at a time does not run that loop, so for
+ * one the value has to be the bone's rest. The bind stays, which only an
+ * explicit bind can say: a model with such a loop is restated as one.
+ *
+ * @return how many bones it moved.
+ */
+/// @bind skip
+u32 RestStillLoops(Document& document);
+
 } // namespace wem
 } // namespace models
 } // namespace whiteout

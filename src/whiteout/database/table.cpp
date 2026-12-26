@@ -173,13 +173,37 @@ std::span<const u8> TableData::recordBytes(const RowEntry& row) const {
                                std::min<size_t>(row.dataSize, available));
 }
 
-u32 TableData::fieldByteOffset(u32 fieldIndex, u32 arrayIndex) const {
+u32 TableData::fieldByteOffset(const RowEntry& row, u32 fieldIndex, u32 arrayIndex) const {
     if (fieldIndex >= fields.size()) {
         return 0;
     }
     const FieldInfo& field = fields[fieldIndex];
     const u32 elementSize = field.elementSize != 0 ? field.elementSize : 4;
-    return field.offsetBits / 8 + arrayIndex * elementSize;
+    if (!row.sparse || textFields.empty() || textFields.front() > fieldIndex) {
+        return field.offsetBits / 8 + arrayIndex * elementSize;
+    }
+
+    // Everything before it, one after the other: text takes what it takes.
+    const auto isText = [&](u32 f) {
+        return std::binary_search(textFields.begin(), textFields.end(), f);
+    };
+    u32 offset = 0;
+    for (u32 f = 0; f < fieldIndex; ++f) {
+        if (!isText(f)) {
+            offset += fields[f].sizeBits / 8;
+            continue;
+        }
+        for (u32 e = 0; e < std::max<u32>(fields[f].arrayCount, 1); ++e) {
+            offset = pastInlineString(row, offset);
+        }
+    }
+    if (!isText(fieldIndex)) {
+        return offset + arrayIndex * elementSize;
+    }
+    for (u32 e = 0; e < arrayIndex; ++e) {
+        offset = pastInlineString(row, offset);
+    }
+    return offset;
 }
 
 u64 TableData::commonDataValue(u32 fieldIndex, u32 id, u32 defaultValue) const {
@@ -221,7 +245,7 @@ u64 TableData::fieldValue(const RowEntry& row, u32 fieldIndex, u32 arrayIndex,
     switch (field.storage) {
     case FieldStorage::None: {
         const u32 elementSize = field.elementSize != 0 ? field.elementSize : 4;
-        const u32 offset = field.offsetBits / 8 + arrayIndex * elementSize;
+        const u32 offset = fieldByteOffset(row, fieldIndex, arrayIndex);
         u64 value = 0;
         for (u32 i = 0; i < elementSize && i < 8; ++i) {
             if (offset + i < data.size()) {
@@ -275,6 +299,11 @@ std::string_view TableData::inlineString(const RowEntry& row, u32 byteOffsetInRe
     const u64 start = static_cast<u64>(row.dataOffset) + byteOffsetInRecord;
     const u64 limit = static_cast<u64>(row.dataOffset) + row.dataSize;
     return cstringAt(buffer, start, limit);
+}
+
+u32 TableData::pastInlineString(const RowEntry& row, u32 byteOffsetInRecord) const {
+    const size_t length = inlineString(row, byteOffsetInRecord).size();
+    return static_cast<u32>(std::min<size_t>(byteOffsetInRecord + length + 1, row.dataSize + size_t{1}));
 }
 
 std::string_view TableData::resolveString(const RowEntry& row, u32 byteOffsetInRecord,
@@ -374,6 +403,14 @@ std::optional<Row> Table::findById(u32 id) const {
 const std::vector<u32>& Table::ids() const {
     static const std::vector<u32> empty;
     return data_ ? data_->rowIds : empty;
+}
+
+void Table::setTextFields(std::vector<u32> fields) {
+    if (!data_) {
+        return;
+    }
+    std::sort(fields.begin(), fields.end());
+    data_->textFields = std::move(fields);
 }
 
 bool Table::bind(const Schema& schema, std::vector<std::string>* issues) {

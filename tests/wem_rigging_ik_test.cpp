@@ -418,7 +418,7 @@ std::vector<u8> OlderStageChunk(const std::vector<u8>& bytes, u32 version, u32 c
             continue;
         }
         REQUIRE(entry.count == 1u);
-        REQUIRE(entry.version == 8u);
+        REQUIRE(entry.version == 9u);
         u32 end = header.indexOffset > entry.offset ? header.indexOffset : static_cast<u32>(old.size());
         for (u32 j = 0; j < header.indexCount; ++j) {
             IndexEntry other{};
@@ -445,9 +445,12 @@ std::vector<u8> OlderStageChunk(const std::vector<u8>& bytes, u32 version, u32 c
     return old;
 }
 
-/// The tail a v8 stage writes after `alongCurve`: `rope`, its mode and four
-/// values.
-constexpr u32 kV8Tail = 1 + 4 * sizeof(f32);
+/// The tail a v9 stage writes after `give`: `steadyFacing`.
+constexpr u32 kV9Tail = 1;
+
+/// The tail a v8 stage writes after `alongCurve`: `give`, its mode and four
+/// values, then v9's.
+constexpr u32 kV8Tail = 1 + 4 * sizeof(f32) + kV9Tail;
 
 /// The tail a v7 stage writes after `aimLimit`: `alongCurve`, then v8's.
 constexpr u32 kV7Tail = 1 + kV8Tail;
@@ -1162,6 +1165,31 @@ TEST_CASE("wem SolveBend moves a little for a goal that moves a little", "[wem][
         WARN("Swept from full reach to a tenth: at most " << worst << " deg in a step");
         CHECK(worst < 5.0f);
     }
+}
+
+TEST_CASE("wem SolveBend folded as far as it goes moves a little for a shape that moves a little",
+          "[wem][rigging][ik][bend]") {
+    // The tightest fold was the nearest of 64 steps over the bend's range, and
+    // hopped to the next one as the shape changed. A zigzag's lies inside the range.
+    const f32 lengths[] = {4, 4, 4, 3};
+    std::vector<Vector3f> last;
+    f32 worst = 0.0f;
+    for (int step = 0; step <= 200; ++step) {
+        const std::vector<f32> turns{40.0f + 0.05f * static_cast<f32>(step), 20.0f, -15.0f};
+        const std::vector<Vector3f> press = PlanarChain(lengths, turns);
+        IkGoal goal;
+        goal.position = press.back().normalized() * 0.05f;
+        const ChainSolve solve = SolveBend(press, Profile(turns, Vector3f{0, 1, 0}), Quaternion{0, 0, 0, 1}, goal);
+        REQUIRE(solve.ok);
+        for (std::size_t k = 0; !last.empty() && k + 1 < press.size(); ++k) {
+            const Vector3f a = (solve.points[k + 1] - solve.points[k]).normalized();
+            const Vector3f b = (last[k + 1] - last[k]).normalized();
+            worst = std::max(worst, std::atan2(cross(a, b).length(), a.dot(b)) / kRad);
+        }
+        last = solve.points;
+    }
+    INFO("at most " << worst << " degrees in a step");
+    CHECK(worst < 0.5f);
 }
 
 TEST_CASE("wem a limb stage over a chain within a degree of straight solves to one shape, however its angles fall",
@@ -3706,4 +3734,151 @@ TEST_CASE("wem a chain that springs under another that springs hangs from where 
         }
         CHECK(worst < 1e-2f);
     }
+}
+
+namespace {
+
+/// A leg of three bones whose knee and hock turn against each other, its foot
+/// on a goal under its hip and its pole ahead; the clip turns the joints, one
+/// key at each end.
+struct Zigzag {
+    Held held{4, 1, 0.0f, StageKind::LimbIk};
+
+    explicit Zigzag(bool steadyFacing) {
+        Model& model = held.document.models[0];
+        const Vector3f rest[] = {{0, 0, 20}, {4, 0, 14}, {-3, 0, 6}, {0, 0, 0}};
+        for (std::size_t i = 0; i < std::size(rest); ++i)
+            model.nodes.nodes[held.joints[i]].pivot = rest[i];
+        Node made;
+        made.name = "pole";
+        made.parent = kInvalidNode;
+        made.kind = NodeKind::Helper;
+        made.pivot = Vector3f{30, 0, 12};
+        made.rig.role = RigRole::Pole;
+        const u32 pole = model.nodes.add(made);
+        model.nodes.nodes[held.goal].pivot = Vector3f{0, 0, 2};
+        held.stage().targets.push_back(pole);
+        held.stage().steadyFacing = steadyFacing;
+    }
+
+    void turn(std::size_t joint, f32 from, f32 to) {
+        const auto aboutY = [](f32 degrees) {
+            const f32 half = degrees * 3.14159265f / 360.0f;
+            return Quaternion{0, std::sin(half), 0, std::cos(half)};
+        };
+        held.hold(held.joints[joint], Channel::Rotation, aboutY(from));
+        SubTrack& track = held.document.clips[0].containers[0].subTracks.back();
+        track.times.clear();
+        track.values.clear();
+        for (int i = 0; i <= 20; ++i) {
+            track.times.push_back(static_cast<f32>(i) / 20.0f);
+            Append(track.values, aboutY(from + (to - from) * static_cast<f32>(i) / 20.0f));
+        }
+    }
+
+    /// The most a joint of the solved leg moves in a hundredth of the clip.
+    f32 most() const {
+        const Animator animator(held.document, 0);
+        std::vector<Vector3f> last;
+        f32 out = 0.0f;
+        for (int i = 0; i <= 100; ++i) {
+            Mix mix;
+            mix.plays.push_back(Play{0, static_cast<f32>(i) / 100.0f, 1.0f, true});
+            Pose pose;
+            animator.evaluate(mix, pose);
+            StageRunner(held.document, 0).constrain(animator, mix, pose);
+            std::vector<Vector3f> now;
+            for (const u32 joint : held.joints)
+                now.push_back(OriginOf(pose.frame[joint]));
+            CHECK(Distance(now.back(), Vector3f{0, 0, 2}) < 0.02f);
+            for (std::size_t j = 0; j < last.size(); ++j)
+                out = std::max(out, Distance(now[j], last[j]));
+            last = std::move(now);
+        }
+        return out;
+    }
+};
+
+} // namespace
+
+TEST_CASE("wem a zigzag leg that faces as it rests does not turn over as its hock passes its knee",
+          "[wem][anim][stages][ik][bend]") {
+    // EDIT_MODE_LIMB_IK_DESIGN.md §14. The knee opens while the hock closes, so
+    // the joint farther off the line is the knee at one end, the hock at the other.
+    const auto swap = [](bool steadyFacing) {
+        Zigzag leg(steadyFacing);
+        leg.turn(1, 0.0f, -35.0f);
+        leg.turn(2, 0.0f, -20.0f);
+        return leg.most();
+    };
+    CHECK(swap(false) > 3.0f);
+    CHECK(swap(true) < 0.5f);
+
+    // The hock folded through half a circle.
+    const auto fold = [](bool steadyFacing) {
+        Zigzag leg(steadyFacing);
+        leg.turn(2, 0.0f, -150.0f);
+        return leg.most();
+    };
+    CHECK(fold(false) > 3.0f);
+    CHECK(fold(true) < 1.0f);
+}
+
+TEST_CASE("wem a leg whose hock is folded nearly shut does not roll as the fold changes sides",
+          "[wem][anim][stages][ik][bend]") {
+    // The hock leans 3 degrees out of the leg's plane while its fold passes half
+    // a circle: there its corner is square to the knee's and has no side to add
+    // to the plane, which took it whole on one side, then whole on the other.
+    Zigzag leg(true);
+    const Vector3f lower = leg.held.document.models[0].nodes.nodes[leg.held.joints[2]].pivot -
+                           leg.held.document.models[0].nodes.nodes[leg.held.joints[1]].pivot;
+    const Vector3f foot = leg.held.document.models[0].nodes.nodes[leg.held.joints[3]].pivot -
+                          leg.held.document.models[0].nodes.nodes[leg.held.joints[2]].pivot;
+    const Vector3f back = lower.normalized() * -1.0f;
+    const Vector3f ahead = cross(Vector3f{0, 1, 0}, back);
+    leg.turn(2, 0.0f, 0.0f);
+    SubTrack& track = leg.held.document.clips[0].containers[0].subTracks.back();
+    track.values.clear();
+    for (std::size_t i = 0; i < track.times.size(); ++i) {
+        const f32 fold = (static_cast<f32>(i) / static_cast<f32>(track.times.size() - 1) - 0.5f) * 20.0f / 57.29578f;
+        const Vector3f to = (back + ahead * std::tan(fold) + Vector3f{0, std::tan(3.0f / 57.29578f), 0}).normalized();
+        const Vector3f from = foot.normalized();
+        const Vector3f axis = cross(from, to);
+        Append(track.values, Quaternion{axis.x, axis.y, axis.z, 1.0f + from.dot(to)}.normalized());
+    }
+    const Animator animator(leg.held.document, 0);
+    f32 worst = 0.0f;
+    std::vector<Quaternion> last;
+    for (int i = 0; i <= 500; ++i) {
+        Mix mix;
+        mix.plays.push_back(Play{0, static_cast<f32>(i) / 500.0f, 1.0f, false});
+        Pose pose;
+        animator.evaluate(mix, pose);
+        StageRunner(leg.held.document, 0).constrain(animator, mix, pose);
+        std::vector<Quaternion> now;
+        for (const u32 joint : leg.held.joints)
+            now.push_back(pose.local[joint].rotation);
+        for (std::size_t j = 0; j < last.size(); ++j)
+            worst = std::max(worst, Apart(now[j], last[j]));
+        last = std::move(now);
+    }
+    INFO("at most " << worst << " degrees in 2 ms");
+    CHECK(worst < 0.5f);
+}
+
+TEST_CASE("wem a limb stage written as PSTG v8 does not face as it rests, and v9 keeps it",
+          "[wem][anim][stages][ik][bend]") {
+    Zigzag leg(true);
+    const std::vector<u8> bytes = Writer().write(leg.held.document);
+    const std::optional<Document> read = Parser().parse(std::span<const u8>(bytes.data(), bytes.size()));
+    REQUIRE(read.has_value());
+    CHECK(read->models[0].poseStages[0].steadyFacing);
+
+    const u8 on[] = {1};
+    const std::vector<u8> old = OlderStageChunk(bytes, 8, kV9Tail, on);
+    const std::optional<Document> older = Parser().parse(std::span<const u8>(old.data(), old.size()));
+    REQUIRE(older.has_value());
+    REQUIRE(older->models[0].poseStages.size() == 1u);
+    CHECK_FALSE(older->models[0].poseStages[0].steadyFacing);
+    CHECK(older->models[0].poseStages[0].driven == leg.held.stage().driven);
 }

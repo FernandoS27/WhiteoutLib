@@ -923,7 +923,7 @@ u32 SetPointsLocked(Mesh& mesh, const PointTable& points, std::span<const u32> s
     if (scope.empty()) {
         return 0;
     }
-    std::span<u8> layer = mesh.attributes.get<u8>(geom::names::kSkinLocked, geom::Domain::Vertex);
+    auto layer = mesh.attributes.edit<u8>(geom::names::kSkinLocked, geom::Domain::Vertex);
     if (layer.empty()) {
         if (!locked) {
             return 0; // Clearing where nothing is locked writes no layer.

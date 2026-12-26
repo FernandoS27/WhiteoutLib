@@ -93,7 +93,7 @@ Mesh meshOf(const Fixture& fixture, f32 scale = 1.0f) {
     }
     Mesh mesh;
     mesh.setFaceSet(set);
-    const std::span<Vector3f> positions = mesh.attributes.getOrCreate<Vector3f>(
+    const auto positions = mesh.attributes.getOrCreate<Vector3f>(
         geom::names::kPosition, Domain::Vertex, geom::AttrType::F32x3);
     for (std::size_t v = 0; v < fixture.positions.size(); ++v) {
         const Vector3f& p = fixture.positions[v];
@@ -102,11 +102,11 @@ Mesh meshOf(const Fixture& fixture, f32 scale = 1.0f) {
     mesh.attributes.getOrCreate<u32>(geom::names::kSection, Domain::Face, geom::AttrType::U32);
     mesh.sections.emplace_back();
     REQUIRE(mesh.ensureConnectivity().ok());
-    const std::span<Vector2f> uvs = mesh.attributes.getOrCreate<Vector2f>(
+    const auto uvs = mesh.attributes.getOrCreate<Vector2f>(
         geom::names::uv(0), Domain::Halfedge, geom::AttrType::F32x2);
-    const std::span<Vector3f> normals = mesh.attributes.getOrCreate<Vector3f>(
+    const auto normals = mesh.attributes.getOrCreate<Vector3f>(
         geom::names::kNormal, Domain::Halfedge, geom::AttrType::F32x3);
-    const std::span<Vector4f> tangents = mesh.attributes.getOrCreate<Vector4f>(
+    const auto tangents = mesh.attributes.getOrCreate<Vector4f>(
         geom::names::kTangent, Domain::Halfedge, geom::AttrType::F32x4);
     const Topology& topology = std::as_const(mesh).topology();
     for (u32 f = 0; f < fixture.faces.size(); ++f) {
@@ -317,7 +317,7 @@ TEST_CASE("wem prepare a pin neither splits a weld nor marks a seam",
     {
         // One side of every twin pinned and the other not: were the layer
         // compared, not one of the three pairs could weld.
-        const std::span<u8> pins = pinned.attributes.getOrCreate<u8>(
+        const auto pins = pinned.attributes.getOrCreate<u8>(
             geom::names::uvPin(0), Domain::Halfedge, geom::AttrType::Bool);
         const Topology& topology = std::as_const(pinned).topology();
         for (u32 face = 0; face < 4 && face < topology.faceCount(); ++face) {
@@ -542,17 +542,17 @@ TEST_CASE("wem prepare is idempotent and the marker makes it identity", "[wem][g
         CHECK(stateOf(mesh) == once);
     }
     SECTION("a second run with the marker cleared changes nothing") {
-        mesh.attributes.get<u8>(geom::names::kModelled, Domain::Mesh)[0] = 0;
+        mesh.attributes.edit<u8>(geom::names::kModelled, Domain::Mesh)[0] = 0;
         const geom::PrepareReport again = geom::PrepareForModelling(mesh);
         CHECK(again.verticesWelded == 0u);
         CHECK(stateOf(mesh) == once);
     }
     SECTION("nor after a hand edit of sharp") {
-        const std::span<u8> sharp = mesh.attributes.getOrCreate<u8>(geom::names::kSharp, Domain::Edge,
+        const auto sharp = mesh.attributes.getOrCreate<u8>(geom::names::kSharp, Domain::Edge,
                                                                     geom::AttrType::Bool);
         sharp[0] = 1;
         const State edited = stateOf(mesh);
-        mesh.attributes.get<u8>(geom::names::kModelled, Domain::Mesh)[0] = 0;
+        mesh.attributes.edit<u8>(geom::names::kModelled, Domain::Mesh)[0] = 0;
         geom::PrepareForModelling(mesh);
         CHECK(stateOf(mesh) == edited);
     }

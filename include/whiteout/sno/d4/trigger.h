@@ -51,6 +51,10 @@ struct AddObjectEvent {
     i32 appearanceOverride = -1;
     i32 animSetOverride = -1;
     u32 shaderMapOverride = 0xFFFFFFFFu;
+    /// Where around `links[1]` a particle system's attractor draws each
+    /// particle: 0 the point itself, 1 a ball, 2 a cylinder standing on it.
+    i32 attractorVolume = 0;
+    f32 attractorRadius = 0.f, attractorHeight = 0.f;
 };
 
 /// Place an object once, unparented.

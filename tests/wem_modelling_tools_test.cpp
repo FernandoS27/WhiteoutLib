@@ -16,6 +16,7 @@
 #include <whiteout/models/wem/geometry/modelling.h>
 #include <whiteout/models/wem/geometry/primitives.h>
 #include <whiteout/models/wem/geometry/triangulation.h>
+#include <whiteout/models/wem/reflect_bytes.h>
 #include <whiteout/models/wem/skinning/points.h>
 
 #include <algorithm>
@@ -24,6 +25,7 @@
 #include <cmath>
 #include <filesystem>
 #include <iostream>
+#include <map>
 #include <optional>
 #include <set>
 #include <string>
@@ -55,7 +57,7 @@ Mesh fromFaces(const std::vector<std::vector<u32>>& corners, const std::vector<V
     }
     Mesh mesh;
     mesh.setFaceSet(faces);
-    const std::span<Vector3f> written = mesh.attributes.getOrCreate<Vector3f>(
+    const auto written = mesh.attributes.getOrCreate<Vector3f>(
         geom::names::kPosition, Domain::Vertex, geom::AttrType::F32x3);
     std::copy(positions.begin(), positions.end(), written.begin());
     mesh.attributes.getOrCreate<u32>(geom::names::kSection, Domain::Face, geom::AttrType::U32);
@@ -197,7 +199,7 @@ skinning::PointTable pointsOf(const Mesh& mesh) {
 TEST_CASE("wem tools to quads joins pairs and keeps the file's triangles", "[wem][geometry][tools]") {
     Mesh mesh = grid(2, 2);
     const std::vector<Triangle> before = drawn(mesh);
-    ModelPlan plan = geom::PlanJoinTriangles(mesh, pointsOf(mesh), allFaces(mesh));
+    ModelPlan plan = geom::PlanJoinTriangles(mesh, allFaces(mesh));
     CHECK(plan.changed == 4u);
     finish(mesh, plan);
     CHECK(liveFaces(mesh) == 4u);
@@ -212,14 +214,14 @@ TEST_CASE("wem tools to quads never crosses a delimit", "[wem][geometry][tools]"
     const auto joinsOf = [](Mesh mesh, bool flagged = true) {
         geom::JoinTrianglesParams params;
         params.delimitFlagged = flagged;
-        ModelPlan plan = geom::PlanJoinTriangles(mesh, pointsOf(mesh), allFaces(mesh), params);
+        ModelPlan plan = geom::PlanJoinTriangles(mesh, allFaces(mesh), params);
         geom::FinishTool(mesh, plan);
         return plan.changed;
     };
     SECTION("a section") {
         Mesh mesh = grid(1, 1);
         mesh.sections.emplace_back();
-        mesh.faceSections()[1] = 1;
+        mesh.editFaceSections()[1] = 1;
         CHECK(joinsOf(mesh) == 0u);
     }
     SECTION("a smoothing group") {
@@ -229,7 +231,7 @@ TEST_CASE("wem tools to quads never crosses a delimit", "[wem][geometry][tools]"
     }
     SECTION("a corner value at one end") {
         Mesh mesh = grid(1, 1);
-        const std::span<Vector2f> uv = mesh.attributes.getOrCreate<Vector2f>(
+        const auto uv = mesh.attributes.getOrCreate<Vector2f>(
             geom::names::uv(0), Domain::Halfedge, geom::AttrType::F32x2);
         // The corner of face 1 at vertex 0 differs from face 0's.
         for (const HalfedgeId h : std::as_const(mesh).topology().fh(FaceId(1))) {
@@ -255,7 +257,7 @@ TEST_CASE("wem tools to quads skips a pair that would copy a face", "[wem][geome
     // Two triangles capped by the quad they would make.
     Mesh mesh = fromFaces({{0, 1, 2}, {0, 2, 3}, {0, 3, 2, 1}},
                           {{0, 0, 0}, {1, 0, 0}, {1, 1, 0}, {0, 1, 0}});
-    ModelPlan plan = geom::PlanJoinTriangles(mesh, pointsOf(mesh), allFaces(mesh));
+    ModelPlan plan = geom::PlanJoinTriangles(mesh, allFaces(mesh));
     CHECK(plan.changed == 0u);
     finish(mesh, plan);
     CHECK(liveFaces(mesh) == 3u);
@@ -267,11 +269,11 @@ TEST_CASE("wem tools to quads selects the joined faces or the triangles left", "
         Mesh mesh = fromFaces({{0, 1, 4}, {0, 4, 3}, {1, 2, 5}, {1, 5, 4}, {3, 4, 6}},
                               {{0, 0, 0}, {1, 0, 0}, {2, 0, 0}, {0, 1, 0}, {1, 1, 0}, {2, 1, 0}, {0.5f, 2, 0}});
         mesh.sections.emplace_back();
-        mesh.faceSections()[4] = 1;
+        mesh.editFaceSections()[4] = 1;
         return mesh;
     };
     Mesh joined = build();
-    ModelPlan plan = geom::PlanJoinTriangles(joined, pointsOf(joined), allFaces(joined));
+    ModelPlan plan = geom::PlanJoinTriangles(joined, allFaces(joined));
     finish(joined, plan);
     CHECK(plan.selection.faces.size() == 2u);
     for (const u32 f : plan.selection.faces) {
@@ -280,7 +282,7 @@ TEST_CASE("wem tools to quads selects the joined faces or the triangles left", "
     Mesh left = build();
     geom::JoinTrianglesParams params;
     params.deselectJoined = true;
-    ModelPlan rest = geom::PlanJoinTriangles(left, pointsOf(left), allFaces(left), params);
+    ModelPlan rest = geom::PlanJoinTriangles(left, allFaces(left), params);
     finish(left, rest);
     REQUIRE(rest.selection.faces.size() == 1u);
     CHECK(left.topology().valence(FaceId(rest.selection.faces[0])) == 3u);
@@ -288,7 +290,7 @@ TEST_CASE("wem tools to quads selects the joined faces or the triangles left", "
 
 TEST_CASE("wem tools to quads refuses an empty selection", "[wem][geometry][tools]") {
     Mesh mesh = grid(1, 1);
-    CHECK(geom::PlanJoinTriangles(mesh, pointsOf(mesh), {}).refusal == ModelRefusal::EmptySelection);
+    CHECK(geom::PlanJoinTriangles(mesh, {}).refusal == ModelRefusal::EmptySelection);
 }
 
 // ============================================================================
@@ -297,7 +299,7 @@ TEST_CASE("wem tools to quads refuses an empty selection", "[wem][geometry][tool
 
 TEST_CASE("wem tools to polygons makes a flat 2x2 grid two rectangles", "[wem][geometry][tools]") {
     Mesh mesh = grid(2, 2, true);
-    ModelPlan plan = geom::PlanLimitedDissolve(mesh, pointsOf(mesh), allFaces(mesh));
+    ModelPlan plan = geom::PlanLimitedDissolve(mesh, allFaces(mesh));
     finish(mesh, plan);
     REQUIRE(liveFaces(mesh) == 2u);
     // Each is a 2 x 1 rectangle: all its corners on two lines one apart.
@@ -338,7 +340,7 @@ TEST_CASE("wem tools to polygons stops curvature at the flatness cap", "[wem][ge
         faces.push_back({2 * i, 2 * i + 2, 2 * i + 3, 2 * i + 1});
     }
     Mesh mesh = fromFaces(faces, positions);
-    ModelPlan plan = geom::PlanLimitedDissolve(mesh, pointsOf(mesh), allFaces(mesh));
+    ModelPlan plan = geom::PlanLimitedDissolve(mesh, allFaces(mesh));
     finish(mesh, plan);
     CHECK(liveFaces(mesh) > 1u);
     CHECK(liveFaces(mesh) < 6u);
@@ -348,7 +350,7 @@ TEST_CASE("wem tools to polygons refuses a union that is no valid cut", "[wem][g
     // A sliver under a triangle, coplanar: within the angle, but in the merged
     // face the sliver's triangle has no area worth drawing.
     Mesh mesh = fromFaces({{0, 1, 2}, {1, 0, 3}}, {{0, 0, 0}, {10, 0, 0}, {5, 5, 0}, {5, -1e-6f, 0}});
-    ModelPlan plan = geom::PlanLimitedDissolve(mesh, pointsOf(mesh), allFaces(mesh));
+    ModelPlan plan = geom::PlanLimitedDissolve(mesh, allFaces(mesh));
     CHECK(plan.changed == 0u);
     finish(mesh, plan);
     CHECK(liveFaces(mesh) == 2u);
@@ -548,7 +550,7 @@ TEST_CASE("wem tools target weld pairs two border edges across a crack", "[wem][
     Mesh mesh = fromFaces({{0, 1, 2, 3}, {4, 5, 6, 7}},
                           {{0, 0, 0}, {1, 0, 0}, {1, 1, 0}, {0, 1, 0},
                            {1, 0, 0}, {2, 0, 0}, {2, 1, 0}, {1, 1, 0}});
-    ModelPlan plan = geom::PlanTargetWeldEdges(mesh, pointsOf(mesh), edgeBetween(mesh, VertexId(1), VertexId(2)),
+    ModelPlan plan = geom::PlanTargetWeldEdges(mesh, edgeBetween(mesh, VertexId(1), VertexId(2)),
                                                edgeBetween(mesh, VertexId(4), VertexId(7)));
     finish(mesh, plan);
     CHECK(mesh.vertexCount() == 6u);
@@ -567,7 +569,7 @@ TEST_CASE("wem tools target weld closes a slit's last edge", "[wem][geometry][to
     Mesh mesh = fromFaces({{0, 1, 4, 3}, {1, 2, 5, 4}, {3, 4, 7, 6}, {4, 5, 8, 9}},
                           {{0, 0, 0}, {1, 0, 0}, {2, 0, 0}, {0, 1, 0}, {1, 1, 0}, {2, 1, 0},
                            {0, 2, 0}, {1, 2, 0}, {2, 2, 0}, {1, 2, 0}});
-    ModelPlan plan = geom::PlanTargetWeldEdges(mesh, pointsOf(mesh), edgeBetween(mesh, VertexId(4), VertexId(7)),
+    ModelPlan plan = geom::PlanTargetWeldEdges(mesh, edgeBetween(mesh, VertexId(4), VertexId(7)),
                                                edgeBetween(mesh, VertexId(4), VertexId(9)));
     finish(mesh, plan);
     CHECK(mesh.vertexCount() == 9u);
@@ -651,12 +653,12 @@ TEST_CASE("wem tools weld merges a point's members, and onto keeps a moved creas
         // The crease (2 and 7) moved as one point onto vertex 1, snapped there:
         // one twin merges onto it, the one bound alike; the other stays apart.
         Mesh mesh = build();
-        mesh.attributes.get<Vector3f>(geom::names::kPosition, Domain::Vertex)[1] = Vector3f{1, 1, 0};
+        mesh.attributes.edit<Vector3f>(geom::names::kPosition, Domain::Vertex)[1] = Vector3f{1, 1, 0};
         ElementSet sources;
         sources.vertices = {2, 7};
         ElementSet targets;
         targets.vertices = {1};
-        ModelPlan plan = geom::PlanWeld(mesh, pointsOf(mesh), sources, targets, 0.01f);
+        ModelPlan plan = geom::PlanWeld(mesh, sources, targets, 0.01f);
         finish(mesh, plan);
         CHECK(plan.changed == 1u);
         CHECK(mesh.vertexCount() == 7u);
@@ -791,7 +793,7 @@ TEST_CASE("wem tools to quads over the corpus sets keeps every drawn triangle",
             for (Mesh& mesh : document->models[0].meshes) {
                 geom::PrepareForModelling(mesh);
                 const std::vector<std::vector<u8>> before = drawnCorners(mesh);
-                ModelPlan plan = geom::PlanJoinTriangles(mesh, pointsOf(mesh), allFaces(mesh));
+                ModelPlan plan = geom::PlanJoinTriangles(mesh, allFaces(mesh));
                 if (plan.refused()) {
                     continue;
                 }
@@ -853,7 +855,7 @@ TEST_CASE("wem tools to quads on the HD footman exports the file's triangles",
         for (const u32 valence : mesh.faceSet().faceValence) {
             triangles += valence - 2;
         }
-        ModelPlan plan = geom::PlanJoinTriangles(mesh, pointsOf(mesh), allFaces(mesh));
+        ModelPlan plan = geom::PlanJoinTriangles(mesh, allFaces(mesh));
         REQUIRE_FALSE(plan.refused());
         geom::FinishTool(mesh, plan);
         joined += 2 * plan.changed;
@@ -890,7 +892,7 @@ void bindMesh(Mesh& mesh, const std::vector<u32>& second) {
 /// A UV set over @p mesh: each corner takes its vertex's x,y, with @p shifted
 /// corners moved by (10, 0) -- a second island.
 void mapUvs(Mesh& mesh, const std::vector<u32>& shiftedFaces = {}) {
-    const std::span<Vector2f> uv =
+    const auto uv =
         mesh.attributes.getOrCreate<Vector2f>(geom::names::uv(0), Domain::Halfedge, geom::AttrType::F32x2);
     const auto p = mesh.attributes.get<const Vector3f>(geom::names::kPosition, Domain::Vertex);
     const Topology& topology = mesh.topology();
@@ -1012,7 +1014,7 @@ TEST_CASE("wem tools remove refuses a border edge and a section crossing", "[wem
     }
     SECTION("two sections") {
         mesh.sections.emplace_back();
-        mesh.faceSections()[1] = 1;
+        mesh.editFaceSections()[1] = 1;
         ElementSet selection;
         selection.edges = {edgeBetween(mesh, vertexAt(mesh, 1, 0), vertexAt(mesh, 1, 1)).value()};
         const ModelPlan plan = geom::PlanRemove(mesh, pointsOf(mesh), selection);
@@ -1027,7 +1029,7 @@ TEST_CASE("wem tools delete splits the vertex it pinched", "[wem][geometry][tool
     // the twins keep the original's merge group.
     Mesh mesh = grid(2, 2, /*quads=*/true);
     const u32 at = vertexAt(mesh, 1, 1).value();
-    const std::span<u32> groups =
+    const auto groups =
         mesh.attributes.getOrCreate<u32>(geom::names::kMergeGroup, Domain::Vertex, geom::AttrType::U32);
     for (u32 v = 0; v < mesh.vertexCount(); ++v) {
         groups[v] = v;
@@ -1211,12 +1213,12 @@ TEST_CASE("wem tools cap refuses a card and a short loop", "[wem][geometry][tool
 
 TEST_CASE("wem tools flip reverses a region and detaches it cleanly", "[wem][geometry][tools]") {
     Mesh mesh = grid(2, 1, /*quads=*/true);
-    const std::span<Vector3f> normals =
+    const auto normals =
         mesh.attributes.getOrCreate<Vector3f>(geom::names::kNormal, Domain::Halfedge, geom::AttrType::F32x3);
     for (Vector3f& n : normals) {
         n = Vector3f{0, 0, 1};
     }
-    const std::span<Vector4f> tangents =
+    const auto tangents =
         mesh.attributes.getOrCreate<Vector4f>(geom::names::kTangent, Domain::Halfedge, geom::AttrType::F32x4);
     for (Vector4f& t : tangents) {
         t = Vector4f{1, 0, 0, 1};
@@ -1324,7 +1326,8 @@ TEST_CASE("wem tools extrude lifts a region and walls it", "[wem][geometry][tool
     Mesh mesh = grid(3, 3, /*quads=*/true);
     ElementSet selection;
     selection.faces = {faceCentred(mesh, {1.5f, 1.5f, 0.0f})};
-    ModelPlan plan = geom::PlanExtrudeFaces(mesh, pointsOf(mesh), selection, geom::ExtrudeType::Group);
+    ModelPlan plan =
+        geom::PlanExtrudeFaces(mesh, pointsOf(mesh), selection, {.type = geom::ExtrudeType::Group});
     INFO("refusal " << geom::ToString(plan.refusal));
     REQUIRE_FALSE(plan.refused());
     CHECK_FALSE(plan.fellBack);
@@ -1356,7 +1359,8 @@ TEST_CASE("wem tools extrude group falls back where its normals cancel", "[wem][
                                Vector3f{0.5f, 1.0f, 0.5f}, Vector3f{0.0f, 0.5f, 0.5f}}) {
         band.faces.push_back(faceCentred(mesh, at));
     }
-    ModelPlan plan = geom::PlanExtrudeFaces(mesh, pointsOf(mesh), band, geom::ExtrudeType::Group);
+    ModelPlan plan =
+        geom::PlanExtrudeFaces(mesh, pointsOf(mesh), band, {.type = geom::ExtrudeType::Group});
     INFO("refusal " << geom::ToString(plan.refusal));
     REQUIRE_FALSE(plan.refused());
     CHECK(plan.fellBack);
@@ -1372,7 +1376,8 @@ TEST_CASE("wem tools extrude group falls back on a flat wall", "[wem][geometry][
                                Vector3f{0.0f, 0.5f, 0.5f}}) {
         three.faces.push_back(faceCentred(mesh, at));
     }
-    ModelPlan plan = geom::PlanExtrudeFaces(mesh, pointsOf(mesh), three, geom::ExtrudeType::Group);
+    ModelPlan plan =
+        geom::PlanExtrudeFaces(mesh, pointsOf(mesh), three, {.type = geom::ExtrudeType::Group});
     INFO("refusal " << geom::ToString(plan.refusal));
     REQUIRE_FALSE(plan.refused());
     CHECK(plan.fellBack);
@@ -1382,8 +1387,8 @@ TEST_CASE("wem tools extrude by polygon lifts each face on its own", "[wem][geom
     // Two quads side by side: each is its own region, so the edge between them
     // grows a wall on both sides and the two rise apart.
     Mesh mesh = grid(2, 1, /*quads=*/true);
-    ModelPlan plan =
-        geom::PlanExtrudeFaces(mesh, pointsOf(mesh), allFaces(mesh), geom::ExtrudeType::ByPolygon);
+    ModelPlan plan = geom::PlanExtrudeFaces(mesh, pointsOf(mesh), allFaces(mesh),
+                                            {.type = geom::ExtrudeType::ByPolygon});
     INFO("refusal " << geom::ToString(plan.refusal));
     REQUIRE_FALSE(plan.refused());
     CHECK(plan.motions.size() == 8u); // four copies each
@@ -1399,8 +1404,8 @@ TEST_CASE("wem tools extrude local normal averages the faces at a vertex", "[wem
     const std::vector<Vector3f> places = {{0, 0, 0}, {1, 0, 0}, {1, 1, 0}, {0, 1, 0},
                                           {1, 0, 1}, {1, 1, 1}};
     Mesh mesh = fromFaces({{0, 1, 2, 3}, {1, 4, 5, 2}}, places);
-    ModelPlan plan =
-        geom::PlanExtrudeFaces(mesh, pointsOf(mesh), allFaces(mesh), geom::ExtrudeType::LocalNormal);
+    ModelPlan plan = geom::PlanExtrudeFaces(mesh, pointsOf(mesh), allFaces(mesh),
+                                            {.type = geom::ExtrudeType::LocalNormal});
     INFO("refusal " << geom::ToString(plan.refusal));
     REQUIRE_FALSE(plan.refused());
     // The two faces look +Z and -X, so the shared edge's vertices aim between
@@ -1630,7 +1635,8 @@ TEST_CASE("wem tools inset rings a face and offsets it evenly", "[wem][geometry]
     // quarter in on every side, which is Blender's even offset.
     Mesh mesh = grid(1, 1, /*quads=*/true);
     mapUvs(mesh);
-    ModelPlan plan = geom::PlanInset(mesh, pointsOf(mesh), allFaces(mesh), geom::InsetType::Group);
+    ModelPlan plan =
+        geom::PlanInset(mesh, pointsOf(mesh), allFaces(mesh), {.type = geom::InsetType::Group});
     INFO("refusal " << geom::ToString(plan.refusal));
     REQUIRE_FALSE(plan.refused());
     REQUIRE(plan.motions.size() == 4u);
@@ -1665,7 +1671,8 @@ TEST_CASE("wem tools inset rings a face and offsets it evenly", "[wem][geometry]
 
 TEST_CASE("wem tools inset by polygon rings each face on its own", "[wem][geometry][tools]") {
     Mesh mesh = grid(2, 1, /*quads=*/true);
-    ModelPlan plan = geom::PlanInset(mesh, pointsOf(mesh), allFaces(mesh), geom::InsetType::ByPolygon);
+    ModelPlan plan =
+        geom::PlanInset(mesh, pointsOf(mesh), allFaces(mesh), {.type = geom::InsetType::ByPolygon});
     INFO("refusal " << geom::ToString(plan.refusal));
     REQUIRE_FALSE(plan.refused());
     geom::ApplyAmount(mesh, plan, 0.2f);
@@ -1683,7 +1690,8 @@ TEST_CASE("wem tools inset clamps at a notch's split event", "[wem][geometry][to
         {2.0f, 0.6f, 0.0f}, {1.8f, 3.0f, 0.0f}, {0.0f, 3.0f, 0.0f},
     };
     Mesh mesh = fromFaces({{0, 1, 2, 3, 4, 5, 6}}, places);
-    ModelPlan plan = geom::PlanInset(mesh, pointsOf(mesh), allFaces(mesh), geom::InsetType::Group);
+    ModelPlan plan =
+        geom::PlanInset(mesh, pointsOf(mesh), allFaces(mesh), {.type = geom::InsetType::Group});
     INFO("refusal " << geom::ToString(plan.refusal));
     REQUIRE_FALSE(plan.refused());
     // The notch's tip is the fast one: its two edges are 9.5 degrees apart, so
@@ -1721,7 +1729,8 @@ TEST_CASE("wem tools extrude keeps a region that touches itself manifold", "[wem
     }
     region.normalise();
     const u32 corner = vertexAt(mesh, 2, 2).value();
-    ModelPlan plan = geom::PlanExtrudeFaces(mesh, pointsOf(mesh), region, geom::ExtrudeType::Group);
+    ModelPlan plan =
+        geom::PlanExtrudeFaces(mesh, pointsOf(mesh), region, {.type = geom::ExtrudeType::Group});
     INFO("refusal " << geom::ToString(plan.refusal));
     REQUIRE_FALSE(plan.refused());
     geom::ApplyAmount(mesh, plan, 0.5f);
@@ -1739,6 +1748,222 @@ TEST_CASE("wem tools extrude keeps a region that touches itself manifold", "[wem
     }
     CHECK(lifted == 2u);
     CHECK(places[corner].z == 0.0f);
+}
+
+namespace {
+
+/// Whether a live vertex of @p mesh sits within 1e-4 of @p at.
+bool hasVertexNear(const Mesh& mesh, Vector3f at) {
+    const auto places = mesh.attributes.get<const Vector3f>(geom::names::kPosition, Domain::Vertex);
+    for (u32 v = 0; v < places.size(); ++v) {
+        if (!mesh.topology().isDeleted(VertexId(v)) && (places[v] - at).length() < 1e-4f) {
+            return true;
+        }
+    }
+    return false;
+}
+
+} // namespace
+
+TEST_CASE("wem tools extrude with segments cuts the walls into rows", "[wem][geometry][tools]") {
+    Mesh mesh = grid(3, 3, /*quads=*/true);
+    ElementSet selection;
+    selection.faces = {faceCentred(mesh, {1.5f, 1.5f, 0.0f})};
+    geom::ExtrudeParams params;
+    params.segments = 3;
+    ModelPlan plan = geom::PlanExtrudeFaces(mesh, pointsOf(mesh), selection, params);
+    INFO("refusal " << geom::ToString(plan.refusal));
+    REQUIRE_FALSE(plan.refused());
+    CHECK(plan.motions.size() == 12u); // four copies and two rungs under each
+    geom::ApplyAmount(mesh, plan, 1.5f);
+    finish(mesh, plan);
+    CHECK(liveFaces(mesh) == 21u);    // the grid, and four walls of three rows
+    CHECK(mesh.vertexCount() == 28u);
+    CHECK(hasVertexNear(mesh, {1.0f, 1.0f, 0.5f}));
+    CHECK(hasVertexNear(mesh, {2.0f, 2.0f, 1.0f}));
+    CHECK(hasVertexNear(mesh, {2.0f, 1.0f, 1.5f}));
+}
+
+TEST_CASE("wem tools extrude tapers and twists about the region's centre", "[wem][geometry][tools]") {
+    Mesh mesh = grid(1, 1, /*quads=*/true);
+    geom::ExtrudeParams params;
+    params.taper = -0.5f;
+    params.twist = 90.0f;
+    ModelPlan plan = geom::PlanExtrudeFaces(mesh, pointsOf(mesh), allFaces(mesh), params);
+    INFO("refusal " << geom::ToString(plan.refusal));
+    REQUIRE_FALSE(plan.refused());
+    geom::ApplyAmount(mesh, plan, 2.0f);
+    finish(mesh, plan);
+    // Half the size, a quarter turn about +Z: (0,0) goes to (0.75, 0.25).
+    CHECK(hasVertexNear(mesh, {0.75f, 0.25f, 2.0f}));
+    CHECK(hasVertexNear(mesh, {0.75f, 0.75f, 2.0f}));
+    CHECK(hasVertexNear(mesh, {0.25f, 0.75f, 2.0f}));
+    CHECK(hasVertexNear(mesh, {0.25f, 0.25f, 2.0f}));
+}
+
+TEST_CASE("wem tools extrude bends along an arc the height long", "[wem][geometry][tools]") {
+    // A quarter turn toward +X over a height of pi/2: an arc of radius 1, so
+    // the top faces +X, its centre at (1.5, 0.5, 1).
+    Mesh mesh = grid(1, 1, /*quads=*/true);
+    geom::ExtrudeParams params;
+    params.bend = 90.0f;
+    params.bendToward = {1.0f, 0.0f, 0.0f};
+    params.segments = 4;
+    ModelPlan plan = geom::PlanExtrudeFaces(mesh, pointsOf(mesh), allFaces(mesh), params);
+    INFO("refusal " << geom::ToString(plan.refusal));
+    REQUIRE_FALSE(plan.refused());
+    geom::ApplyAmount(mesh, plan, 1.5707964f);
+    finish(mesh, plan);
+    CHECK(hasVertexNear(mesh, {1.5f, 0.0f, 1.5f}));
+    CHECK(hasVertexNear(mesh, {1.5f, 1.0f, 1.5f}));
+    CHECK(hasVertexNear(mesh, {1.5f, 0.0f, 0.5f}));
+    CHECK(hasVertexNear(mesh, {1.5f, 1.0f, 0.5f}));
+}
+
+TEST_CASE("wem tools extrude takes the caller's direction", "[wem][geometry][tools]") {
+    Mesh mesh = grid(1, 1, /*quads=*/true);
+    geom::ExtrudeParams params;
+    params.direction = {1.0f, 0.0f, 1.0f};
+    ModelPlan plan = geom::PlanExtrudeFaces(mesh, pointsOf(mesh), allFaces(mesh), params);
+    INFO("refusal " << geom::ToString(plan.refusal));
+    REQUIRE_FALSE(plan.refused());
+    for (const geom::VertexMotion& motion : plan.motions) {
+        CHECK(motion.direction.x == Catch::Approx(0.7071068f).margin(1e-5));
+        CHECK(motion.direction.z == Catch::Approx(0.7071068f).margin(1e-5));
+    }
+}
+
+TEST_CASE("wem tools extrude local normal keeps an even thickness", "[wem][geometry][tools]") {
+    // The bend of two quads: the shared edge's vertices go 1 / cos 45 as far,
+    // so both faces stand the full height off their planes.
+    const std::vector<Vector3f> places = {{0, 0, 0}, {1, 0, 0}, {1, 1, 0}, {0, 1, 0},
+                                          {1, 0, 1}, {1, 1, 1}};
+    Mesh mesh = fromFaces({{0, 1, 2, 3}, {1, 4, 5, 2}}, places);
+    geom::ExtrudeParams params;
+    params.type = geom::ExtrudeType::LocalNormal;
+    params.evenThickness = true;
+    ModelPlan plan = geom::PlanExtrudeFaces(mesh, pointsOf(mesh), allFaces(mesh), params);
+    INFO("refusal " << geom::ToString(plan.refusal));
+    REQUIRE_FALSE(plan.refused());
+    u32 shelled = 0;
+    for (const geom::VertexMotion& motion : plan.motions) {
+        if (std::abs(motion.direction.length() - 1.4142136f) < 1e-4f) {
+            ++shelled;
+        }
+    }
+    CHECK(shelled == 2u);
+}
+
+TEST_CASE("wem tools inset without even moves each corner the amount", "[wem][geometry][tools]") {
+    Mesh mesh = grid(1, 1, /*quads=*/true);
+    geom::InsetParams params;
+    params.even = false;
+    ModelPlan plan = geom::PlanInset(mesh, pointsOf(mesh), allFaces(mesh), params);
+    INFO("refusal " << geom::ToString(plan.refusal));
+    REQUIRE_FALSE(plan.refused());
+    REQUIRE(plan.motions.size() == 4u);
+    for (const geom::VertexMotion& motion : plan.motions) {
+        CHECK(motion.direction.length() == Catch::Approx(1.0f).margin(1e-5));
+    }
+}
+
+TEST_CASE("wem tools inset relative scales by the corner's edges", "[wem][geometry][tools]") {
+    const std::vector<Vector3f> places = {{0, 0, 0}, {2, 0, 0}, {2, 1, 0}, {0, 1, 0}};
+    Mesh mesh = fromFaces({{0, 1, 2, 3}}, places);
+    geom::InsetParams params;
+    params.relative = true;
+    ModelPlan plan = geom::PlanInset(mesh, pointsOf(mesh), allFaces(mesh), params);
+    INFO("refusal " << geom::ToString(plan.refusal));
+    REQUIRE_FALSE(plan.refused());
+    for (const geom::VertexMotion& motion : plan.motions) {
+        CHECK(motion.direction.length() == Catch::Approx(1.4142136f * 1.5f).margin(1e-4));
+    }
+}
+
+TEST_CASE("wem tools outset rings the faces from outside", "[wem][geometry][tools]") {
+    Mesh mesh = grid(3, 3, /*quads=*/true);
+    ElementSet selection;
+    selection.faces = {faceCentred(mesh, {1.5f, 1.5f, 0.0f})};
+    geom::InsetParams params;
+    params.outset = true;
+    ModelPlan plan = geom::PlanInset(mesh, pointsOf(mesh), selection, params);
+    INFO("refusal " << geom::ToString(plan.refusal));
+    REQUIRE_FALSE(plan.refused());
+    CHECK(plan.motions.size() == 4u);
+    geom::ApplyAmount(mesh, plan, 0.25f);
+    finish(mesh, plan);
+    CHECK(liveFaces(mesh) == 13u);
+    CHECK(mesh.vertexCount() == 20u);
+    // The face keeps its size; the old ring moved out round it.
+    CHECK(hasVertexNear(mesh, {1.0f, 1.0f, 0.0f}));
+    CHECK(hasVertexNear(mesh, {0.75f, 0.75f, 0.0f}));
+    CHECK(hasVertexNear(mesh, {2.25f, 2.25f, 0.0f}));
+    REQUIRE(plan.selection.faces.size() == 1u);
+}
+
+TEST_CASE("wem tools inset keeps a hole's edge with borders off", "[wem][geometry][tools]") {
+    // The middle of three quads in a row: its top and bottom are on the hole,
+    // so only its two sides are ringed and its corners slide along the hole.
+    Mesh mesh = grid(3, 1, /*quads=*/true);
+    ElementSet selection;
+    selection.faces = {faceCentred(mesh, {1.5f, 0.5f, 0.0f})};
+    geom::InsetParams params;
+    params.borders = false;
+    ModelPlan plan = geom::PlanInset(mesh, pointsOf(mesh), selection, params);
+    INFO("refusal " << geom::ToString(plan.refusal));
+    REQUIRE_FALSE(plan.refused());
+    geom::ApplyAmount(mesh, plan, 0.25f);
+    finish(mesh, plan);
+    CHECK(liveFaces(mesh) == 5u); // three, and a wall on each side
+    CHECK(mesh.vertexCount() == 12u);
+    CHECK(hasVertexNear(mesh, {1.25f, 0.0f, 0.0f}));
+    CHECK(hasVertexNear(mesh, {1.75f, 1.0f, 0.0f}));
+}
+
+TEST_CASE("wem tools inset with depth sinks the inner face", "[wem][geometry][tools]") {
+    Mesh mesh = grid(1, 1, /*quads=*/true);
+    geom::InsetParams params;
+    params.depth = -0.5f;
+    ModelPlan plan = geom::PlanInset(mesh, pointsOf(mesh), allFaces(mesh), params);
+    INFO("refusal " << geom::ToString(plan.refusal));
+    REQUIRE_FALSE(plan.refused());
+    CHECK(hasVertexNear(mesh, {1.0f, 1.0f, -0.5f})); // planned at 0: already down
+    geom::ApplyAmount(mesh, plan, 0.25f);
+    finish(mesh, plan);
+    CHECK(liveFaces(mesh) == 5u);
+    CHECK(hasVertexNear(mesh, {0.25f, 0.25f, -0.5f}));
+    CHECK(hasVertexNear(mesh, {0.75f, 0.75f, -0.5f}));
+    CHECK(hasVertexNear(mesh, {1.0f, 1.0f, 0.0f}));
+}
+
+TEST_CASE("wem tools inset without clamp lets the amount past a fold", "[wem][geometry][tools]") {
+    Mesh mesh = grid(1, 1, /*quads=*/true);
+    geom::InsetParams params;
+    params.clamp = false;
+    ModelPlan plan = geom::PlanInset(mesh, pointsOf(mesh), allFaces(mesh), params);
+    INFO("refusal " << geom::ToString(plan.refusal));
+    REQUIRE_FALSE(plan.refused());
+    CHECK(plan.amountMin == 0.0f);
+    CHECK(plan.amountMax == FLT_MAX);
+}
+
+TEST_CASE("wem tools inset rounds a face's corners", "[wem][geometry][tools]") {
+    Mesh mesh = grid(1, 1, /*quads=*/true);
+    mapUvs(mesh);
+    geom::InsetParams params;
+    params.cornerSegments = 2;
+    ModelPlan plan = geom::PlanInset(mesh, pointsOf(mesh), allFaces(mesh), params);
+    INFO("refusal " << geom::ToString(plan.refusal));
+    REQUIRE_FALSE(plan.refused());
+    CHECK(plan.motions.size() == 12u); // three on each corner's arc
+    geom::ApplyAmount(mesh, plan, 0.1f);
+    finish(mesh, plan);
+    CHECK(liveFaces(mesh) == 13u); // the inner face, four walls, two triangles a corner
+    CHECK(mesh.vertexCount() == 16u);
+    // The corner at (1, 0): an arc of radius 0.1 about (0.8, 0.2).
+    CHECK(hasVertexNear(mesh, {0.8f, 0.1f, 0.0f}));
+    CHECK(hasVertexNear(mesh, {0.8707107f, 0.1292893f, 0.0f}));
+    CHECK(hasVertexNear(mesh, {0.9f, 0.2f, 0.0f}));
 }
 // ============================================================================
 // Chamfer (Â§3.9)
@@ -2465,7 +2690,7 @@ TEST_CASE("wem tools slice cuts the faces its plane crosses", "[wem][geometry][t
     geom::SliceParams params;
     params.origin = {0.5f, 0.0f, 0.0f};
     params.normal = {1.0f, 0.0f, 0.0f};
-    ModelPlan plan = geom::PlanSlice(mesh, pointsOf(mesh), ElementSet{}, params);
+    ModelPlan plan = geom::PlanSlice(mesh, ElementSet{}, params);
     INFO("refusal " << geom::ToString(plan.refusal));
     REQUIRE_FALSE(plan.refused());
     finish(mesh, plan);
@@ -2479,8 +2704,7 @@ TEST_CASE("wem tools slice cuts the faces its plane crosses", "[wem][geometry][t
     geom::SliceParams away = params;
     away.origin = {5.0f, 0.0f, 0.0f};
     const u32 before = clear.vertexCount();
-    CHECK(geom::PlanSlice(clear, pointsOf(clear), ElementSet{}, away).refusal ==
-          ModelRefusal::NothingToSlice);
+    CHECK(geom::PlanSlice(clear, ElementSet{}, away).refusal == ModelRefusal::NothingToSlice);
     CHECK(clear.vertexCount() == before);
 }
 
@@ -2493,7 +2717,7 @@ TEST_CASE("wem tools slice snaps a corner instead of cutting a sliver", "[wem][g
     geom::SliceParams params;
     params.origin = {1e-6f, 0.0f, 0.0f};
     params.normal = {0.7071068f, -0.7071068f, 0.0f};
-    ModelPlan plan = geom::PlanSlice(mesh, pointsOf(mesh), ElementSet{}, params);
+    ModelPlan plan = geom::PlanSlice(mesh, ElementSet{}, params);
     INFO("refusal " << geom::ToString(plan.refusal));
     REQUIRE_FALSE(plan.refused());
     finish(mesh, plan);
@@ -2510,13 +2734,13 @@ TEST_CASE("wem tools slice parts the two sides and drops one", "[wem][geometry][
     params.normal = {1.0f, 0.0f, 0.0f};
     params.mode = geom::SliceMode::Split;
     const u32 before = split.vertexCount();
-    ModelPlan plan = geom::PlanSlice(split, pointsOf(split), ElementSet{}, params);
+    ModelPlan plan = geom::PlanSlice(split, ElementSet{}, params);
     INFO("refusal " << geom::ToString(plan.refusal));
     // The plane runs along the grid's own middle edges, so there is nothing to
     // cut there; the halves are parted at x = 0.5 instead.
     params.origin = {0.5f, 0.0f, 0.0f};
     Mesh parted = grid(2, 1, /*quads=*/true);
-    ModelPlan apart = geom::PlanSlice(parted, pointsOf(parted), ElementSet{}, params);
+    ModelPlan apart = geom::PlanSlice(parted, ElementSet{}, params);
     INFO("refusal " << geom::ToString(apart.refusal));
     REQUIRE_FALSE(apart.refused());
     finish(parted, apart);
@@ -2528,7 +2752,7 @@ TEST_CASE("wem tools slice parts the two sides and drops one", "[wem][geometry][
     Mesh dropped = grid(2, 1, /*quads=*/true);
     geom::SliceParams cut = params;
     cut.mode = geom::SliceMode::Remove;
-    ModelPlan gone = geom::PlanSlice(dropped, pointsOf(dropped), ElementSet{}, cut);
+    ModelPlan gone = geom::PlanSlice(dropped, ElementSet{}, cut);
     INFO("refusal " << geom::ToString(gone.refusal));
     REQUIRE_FALSE(gone.refused());
     finish(dropped, gone);
@@ -2552,7 +2776,7 @@ TEST_CASE("wem tools slice cuts a concave face in two places", "[wem][geometry][
     geom::SliceParams params;
     params.origin = {2.0f, 0.0f, 0.0f};
     params.normal = {1.0f, 0.0f, 0.0f};
-    ModelPlan plan = geom::PlanSlice(mesh, pointsOf(mesh), ElementSet{}, params);
+    ModelPlan plan = geom::PlanSlice(mesh, ElementSet{}, params);
     INFO("refusal " << geom::ToString(plan.refusal));
     REQUIRE_FALSE(plan.refused());
     CHECK(plan.changed == 2u); // two cuts, not one across the notch
@@ -2573,7 +2797,7 @@ TEST_CASE("wem tools cut walks the surface between two clicks", "[wem][geometry]
     to.edge = edgeBetween(mesh, vertexAt(mesh, 2, 0), vertexAt(mesh, 2, 1)).value();
     to.t = 0.5f;
     // Seen from +Z, the plane through both clicks and the view is y = 0.5.
-    ModelPlan plan = geom::PlanCut(mesh, pointsOf(mesh), from, to, Vector3f{0.0f, 1.0f, 0.0f});
+    ModelPlan plan = geom::PlanCut(mesh, from, to, Vector3f{0.0f, 1.0f, 0.0f});
     INFO("refusal " << geom::ToString(plan.refusal));
     REQUIRE_FALSE(plan.refused());
     finish(mesh, plan);
@@ -2594,7 +2818,7 @@ TEST_CASE("wem tools cut between two corners of one face", "[wem][geometry][tool
     from.vertex = vertexAt(mesh, 0, 0).value();
     geom::CutPoint to;
     to.vertex = vertexAt(mesh, 1, 1).value();
-    ModelPlan plan = geom::PlanCut(mesh, pointsOf(mesh), from, to, Vector3f{0.7071068f, -0.7071068f, 0.0f});
+    ModelPlan plan = geom::PlanCut(mesh, from, to, Vector3f{0.7071068f, -0.7071068f, 0.0f});
     INFO("refusal " << geom::ToString(plan.refusal));
     REQUIRE_FALSE(plan.refused());
     finish(mesh, plan);
@@ -2605,7 +2829,7 @@ TEST_CASE("wem tools cut between two corners of one face", "[wem][geometry][tool
     Mesh again = grid(1, 1, /*quads=*/true);
     geom::CutPoint one;
     one.vertex = vertexAt(again, 0, 0).value();
-    CHECK(geom::PlanCut(again, pointsOf(again), one, one, Vector3f{0.0f, 1.0f, 0.0f}).refusal ==
+    CHECK(geom::PlanCut(again, one, one, Vector3f{0.0f, 1.0f, 0.0f}).refusal ==
           ModelRefusal::NothingToSlice);
 }
 TEST_CASE("wem tools loop cut stops at a cylinder's cap", "[wem][geometry][tools]") {
@@ -2657,7 +2881,7 @@ TEST_CASE("wem tools cut takes the plane it is given", "[wem][geometry][tools]")
         from.vertex = vertexAt(mesh, 0, 0).value();
         geom::CutPoint to;
         to.vertex = vertexAt(mesh, 2, 2).value();
-        ModelPlan plan = geom::PlanCut(mesh, pointsOf(mesh), from, to, plane);
+        ModelPlan plan = geom::PlanCut(mesh, from, to, plane);
         changed = plan.changed;
         if (!plan.refused()) {
             finish(mesh, plan);
@@ -2737,7 +2961,7 @@ TEST_CASE("wem tools create polygon closes a border loop by hand", "[wem][geomet
     const std::vector<Vector3f> places = {{0, 0, 0}, {1, 0, 0}, {2, 0, 0}, {0, 1, 0}, {1, 1, 0},
                                           {2, 1, 0}, {0, 2, 0}, {1, 2, 0}, {2, 2, 0}};
     Mesh mesh = fromFaces({{0, 1, 4, 3}, {1, 2, 5, 4}, {3, 4, 7, 6}}, places);
-    ModelPlan plan = geom::PlanCreatePolygon(mesh, pointsOf(mesh), {4, 5, 8, 7});
+    ModelPlan plan = geom::PlanCreatePolygon(mesh, {4, 5, 8, 7});
     INFO("refusal " << geom::ToString(plan.refusal));
     REQUIRE_FALSE(plan.refused());
     finish(mesh, plan);
@@ -2747,11 +2971,9 @@ TEST_CASE("wem tools create polygon closes a border loop by hand", "[wem][geomet
     // second face on that side, wound alike: that is what it refuses, whether
     // the loop is an existing face or the hole taken backwards.
     Mesh again = fromFaces({{0, 1, 4, 3}, {1, 2, 5, 4}, {3, 4, 7, 6}}, places);
-    CHECK(geom::PlanCreatePolygon(again, pointsOf(again), {0, 1, 4, 3}).refusal ==
-          ModelRefusal::WindingDisagrees);
-    CHECK(geom::PlanCreatePolygon(again, pointsOf(again), {7, 8, 5, 4}).refusal ==
-          ModelRefusal::WindingDisagrees);
-    CHECK(geom::PlanCreatePolygon(again, pointsOf(again), {4, 5}).refusal == ModelRefusal::CapTooShort);
+    CHECK(geom::PlanCreatePolygon(again, {0, 1, 4, 3}).refusal == ModelRefusal::WindingDisagrees);
+    CHECK(geom::PlanCreatePolygon(again, {7, 8, 5, 4}).refusal == ModelRefusal::WindingDisagrees);
+    CHECK(geom::PlanCreatePolygon(again, {4, 5}).refusal == ModelRefusal::CapTooShort);
 }
 
 TEST_CASE("wem tools bridge joins two border loops", "[wem][geometry][tools]") {
@@ -2937,8 +3159,8 @@ TEST_CASE("wem tools symmetrize mirrors one side onto the other", "[wem][geometr
     // vertices on the plane are shared rather than doubled.
     Mesh mesh = grid(2, 3, /*quads=*/true);
     {
-        const std::span<Vector3f> at =
-            mesh.attributes.get<Vector3f>(geom::names::kPosition, Domain::Vertex);
+        const auto at =
+            mesh.attributes.edit<Vector3f>(geom::names::kPosition, Domain::Vertex);
         for (Vector3f& place : at) {
             place.y -= 1.0f; // y now runs -1 .. 2
         }
@@ -2947,7 +3169,7 @@ TEST_CASE("wem tools symmetrize mirrors one side onto the other", "[wem][geometr
     geom::SymmetrizeParams params;
     params.axis = 1; // Y
     params.fromPositive = true;
-    ModelPlan plan = geom::PlanSymmetrize(mesh, pointsOf(mesh), params);
+    ModelPlan plan = geom::PlanSymmetrize(mesh, params);
     INFO("refusal " << geom::ToString(plan.refusal));
     REQUIRE_FALSE(plan.refused());
     finish(mesh, plan);
@@ -2988,8 +3210,8 @@ TEST_CASE("wem tools symmetrize mirrors one side onto the other", "[wem][geometr
 TEST_CASE("wem tools symmetrize maps the copy's bones", "[wem][geometry][tools]") {
     Mesh mesh = grid(1, 2, /*quads=*/true);
     {
-        const std::span<Vector3f> at =
-            mesh.attributes.get<Vector3f>(geom::names::kPosition, Domain::Vertex);
+        const auto at =
+            mesh.attributes.edit<Vector3f>(geom::names::kPosition, Domain::Vertex);
         for (Vector3f& place : at) {
             place.y -= 1.0f;
         }
@@ -3003,7 +3225,7 @@ TEST_CASE("wem tools symmetrize maps the copy's bones", "[wem][geometry][tools]"
     const std::vector<u32> mirror = {0u, 2u, 1u};
     geom::SymmetrizeParams params;
     params.axis = 1;
-    ModelPlan plan = geom::PlanSymmetrize(mesh, pointsOf(mesh), params, mirror);
+    ModelPlan plan = geom::PlanSymmetrize(mesh, params, mirror);
     INFO("refusal " << geom::ToString(plan.refusal));
     REQUIRE_FALSE(plan.refused());
     finish(mesh, plan);
@@ -3017,6 +3239,363 @@ TEST_CASE("wem tools symmetrize maps the copy's bones", "[wem][geometry][tools]"
         REQUIRE(skin.size() == 1u);
         // Below the plane is the mirrored bone; on it and above, the original.
         CHECK(skin[0].bone == (at[v].y < -1e-4f ? 2u : 1u));
+    }
+}
+
+namespace {
+
+/// A closed ball standing across every axis plane, its poles on two of them.
+Mesh ball(u32 rings) {
+    geom::PrimitiveParams params;
+    params.size = {2.0f, 2.0f, 2.0f};
+    params.sides = 12;
+    params.segments = rings;
+    Mesh mesh = geom::MakeSphere(params);
+    REQUIRE(mesh.ensureConnectivity().ok());
+    return mesh;
+}
+
+/// Every copy's places and corner normals are the source's, mirrored.
+void checkMirrored(const Mesh& mesh, const geom::SymmetryLayout& layout) {
+    const auto at = mesh.attributes.get<const Vector3f>(geom::names::kPosition, Domain::Vertex);
+    for (u32 c = 1; c <= layout.copies(); ++c) {
+        for (u32 v = 0; v < layout.vertices; ++v) {
+            const Vector3f there = geom::MirroredPlace(layout.form, c, at[v]);
+            REQUIRE((there - at[layout.vertexOf[c - 1][v]]).length() < 1e-4f);
+        }
+    }
+}
+
+} // namespace
+
+TEST_CASE("wem tools symmetry finds its copies again", "[wem][geometry][tools][symmetry]") {
+    const std::vector<geom::SymmetryPlane> planes = {{{0, 0, 0}, {0, 1, 0}}, {{0, 0, 0}, {-1, 0, 0}},
+                                                     {{0, 0, 0}, {0, 0, 1}}};
+    for (std::size_t count = 1; count <= 3; ++count) {
+        INFO("planes " << count);
+        const geom::SymmetryForm chosen{.planes = {planes.begin(), planes.begin() + count}};
+        Mesh mesh = ball(7);
+        const u32 before = liveFaces(mesh);
+        CHECK_FALSE(geom::FindSymmetry(mesh, chosen)); // symmetric, and not in the copies' order
+        ModelPlan plan = geom::PlanSymmetrize(mesh, chosen, 0.005f);
+        finish(mesh, plan);
+        CHECK(borderEdges(mesh) == 0u); // closed as it was: every seam is shared
+        CHECK(liveFaces(mesh) == before); // the planes run along the ball's own edges
+        const auto layout = geom::FindSymmetry(mesh, chosen);
+        REQUIRE(layout);
+        CHECK(layout->copies() == (1u << count) - 1);
+        CHECK(layout->faces * (1u << count) == liveFaces(mesh));
+        checkMirrored(mesh, *layout);
+
+        // Made again from its own source, the mesh is the same one.
+        Mesh again = mesh;
+        ModelPlan second = geom::PlanSymmetrize(again, chosen, 0.005f, {}, /*keepSeams=*/true);
+        finish(again, second);
+        CHECK(again.vertexCount() == mesh.vertexCount());
+        CHECK(again.faceSet().cornerVertex == mesh.faceSet().cornerVertex);
+        const auto a = again.attributes.get<const Vector3f>(geom::names::kPosition, Domain::Vertex);
+        const auto b = mesh.attributes.get<const Vector3f>(geom::names::kPosition, Domain::Vertex);
+        CHECK(std::equal(a.begin(), a.end(), b.begin(), b.end()));
+
+        // Another plane is not this mesh's.
+        CHECK_FALSE(geom::FindSymmetry(mesh, {.planes = {{{0, 0.5f, 0}, {0, 1, 0}}}}));
+
+        // Moved and turned whole, its planes are found where they went; bent on
+        // one side, there are none.
+        geom::SymmetryLayout moved = *layout;
+        const auto places =
+            mesh.attributes.edit<Vector3f>(geom::names::kPosition, Domain::Vertex);
+        for (Vector3f& place : places) {
+            place = Vector3f{0.6f * place.x - 0.8f * place.y + 3.0f, 0.8f * place.x + 0.6f * place.y, place.z};
+        }
+        CHECK_FALSE(geom::StandsMirrored(mesh, moved));
+        REQUIRE(geom::RefitForm(mesh, moved));
+        CHECK((moved.form.planes[0].normal - Vector3f{-0.8f, 0.6f, 0.0f}).length() < 1e-3f);
+        places[layout->vertices - 1] = places[layout->vertices - 1] + Vector3f{0.3f, 0.2f, 0.1f};
+        CHECK_FALSE(geom::RefitForm(mesh, moved));
+    }
+}
+
+TEST_CASE("wem tools symmetry follows its source", "[wem][geometry][tools][symmetry]") {
+    const std::vector<geom::SymmetryPlane> planes = {{{0.25f, 0, 0}, {1, 1, 0}}, {{0.25f, 0, 0}, {1, -1, 0}}};
+    const geom::SymmetryForm form{.planes = planes};
+    Mesh mesh = ball(8);
+    ModelPlan plan = geom::PlanSymmetrize(mesh, form, 0.005f);
+    finish(mesh, plan);
+    const auto layout = geom::FindSymmetry(mesh, form);
+    REQUIRE(layout);
+    // Untouched, nothing is held, and nothing moves.
+    const std::vector<Vector3f> began = [&] {
+        const auto at = mesh.attributes.get<const Vector3f>(geom::names::kPosition, Domain::Vertex);
+        return std::vector<Vector3f>(at.begin(), at.end());
+    }();
+    CHECK_FALSE(geom::PlaceCopies(mesh, *layout));
+    const auto at = mesh.attributes.edit<Vector3f>(geom::names::kPosition, Domain::Vertex);
+    for (u32 v = 0; v < layout->vertices; ++v) {
+        REQUIRE(at[v] == began[v]);
+    }
+    // Every source point thrown past both planes is stopped at them, and one on
+    // a seam is held on it.
+    for (u32 v = 0; v < layout->vertices; ++v) {
+        at[v] = at[v] + Vector3f{-0.4f, 0.1f, 0.2f};
+    }
+    CHECK(geom::PlaceCopies(mesh, *layout));
+    checkMirrored(mesh, *layout);
+    for (u32 v = 0; v < layout->vertices; ++v) {
+        for (u32 i = 0; i < 2; ++i) {
+            const f32 d = (at[v] - planes[i].origin).dot(planes[i].normal.normalized());
+            CHECK(d > -1e-4f);
+            if (layout->onSeam(v, i)) {
+                CHECK(std::abs(d) < 1e-4f);
+            }
+        }
+    }
+    geom::RecomputeNormals(mesh, 1.0f);
+    geom::ShadeCopies(mesh, *layout);
+    CHECK(errors(mesh) == "");
+}
+
+TEST_CASE("wem tools symmetry mirrors a selection and its motions",
+          "[wem][geometry][tools][symmetry]") {
+    const geom::SymmetryForm planes{.planes = {{{0, 0, 0}, {0, 1, 0}}}};
+    Mesh mesh = ball(8);
+    ModelPlan plan = geom::PlanSymmetrize(mesh, planes, 0.005f);
+    finish(mesh, plan);
+    const auto layout = geom::FindSymmetry(mesh, planes);
+    REQUIRE(layout);
+    ElementSet one;
+    one.faces = {0u};
+    one.edges = {geom::Topology::edge(std::as_const(mesh).topology().halfedge(FaceId(0))).value()};
+    one.vertices = {std::as_const(mesh).topology().from(std::as_const(mesh).topology().halfedge(FaceId(0))).value()};
+    const ElementSet both = geom::WithCopies(mesh, *layout, one);
+    CHECK(both.faces.size() == 2u);
+    const ElementSet back = geom::SourceOnly(mesh, *layout, both);
+    CHECK(back.faces == one.faces);
+    CHECK(back.edges == one.edges);
+    CHECK(back.vertices == one.vertices);
+
+    // Aimed the same way in both halves, the copy's half is turned round.
+    geom::ExtrudeParams params;
+    params.direction = {0.0f, 1.0f, 0.0f};
+    ModelPlan extruded = geom::PlanExtrudeFaces(mesh, pointsOf(mesh), both, params);
+    REQUIRE_FALSE(extruded.refused());
+    geom::MirrorMotions(extruded, planes, geom::CoincidenceTolerance(mesh));
+    f32 up = 0.0f;
+    f32 down = 0.0f;
+    for (const geom::VertexMotion& motion : extruded.motions) {
+        (motion.base.y > 0.0f ? up : down) += motion.direction.y;
+    }
+    CHECK(up > 0.0f);
+    CHECK(down == Catch::Approx(-up));
+}
+
+TEST_CASE("wem tools symmetry mirrors motions that begin at a middle",
+          "[wem][geometry][tools][symmetry]") {
+    // A ring about a middle in the mirror's plane: none of its points is on the
+    // seam but the two that stand there.
+    const geom::SymmetryForm planes{.planes = {{{0, 0, 0}, {0, 1, 0}}}};
+    const Vector3f middle{0.25f, 0.0f, 0.0f};
+    ModelPlan ring;
+    for (u32 i = 0; i < 8; ++i) {
+        const f32 a = static_cast<f32>(i) * 0.785398163f;
+        const Vector3f way{std::cos(a), std::sin(a), 0.0f};
+        ring.motions.push_back({.vertex = i, .base = middle, .direction = way});
+        ring.stood.push_back(middle + way * 2.0f);
+    }
+    // The copy's half was sent elsewhere, and a seam's point off the seam.
+    ring.motions[6].base = {5.0f, 5.0f, 5.0f};
+    ring.motions[0].base.y = 0.5f;
+    geom::MirrorMotions(ring, planes, 1e-4f);
+    for (u32 i = 0; i < 8; ++i) {
+        INFO("point " << i);
+        const Vector3f to = ring.motions[i].base + ring.motions[i].direction * 2.0f;
+        CHECK((to - ring.stood[i]).length() < 1e-5f);
+    }
+}
+
+TEST_CASE("wem tools symmetry turns a mirrored wedge round a line",
+          "[wem][geometry][tools][symmetry]") {
+    for (const u32 count : {2u, 3u, 5u, 6u, 12u}) {
+        INFO("wedges " << count);
+        // A line of its own, off the ball's middle and tilted.
+        const geom::SymmetryForm form{
+            .turns = geom::SymmetryTurns{.origin = {0.1f, -0.05f, 0.0f},
+                                         .axis = {0.1f, 0.2f, 1.0f},
+                                         .start = {1.0f, 0.3f, 0.0f},
+                                         .count = count}};
+        CHECK(form.copies() == 2 * count - 1);
+        Mesh mesh = ball(7);
+        ModelPlan plan = geom::PlanSymmetrize(mesh, form, 0.005f);
+        INFO("refusal " << geom::ToString(plan.refusal));
+        REQUIRE_FALSE(plan.refused());
+        finish(mesh, plan);
+        CHECK(errors(mesh) == "");
+        CHECK(borderEdges(mesh) == 0u); // every seam shared, the poles too
+        auto layout = geom::FindSymmetry(mesh, form);
+        REQUIRE(layout);
+        CHECK(layout->faces * 2 * count == liveFaces(mesh));
+        checkMirrored(mesh, *layout);
+
+        Mesh again = mesh;
+        ModelPlan second = geom::PlanSymmetrize(again, form, 0.005f, {}, /*keepSeams=*/true);
+        finish(again, second);
+        CHECK(again.faceSet().cornerVertex == mesh.faceSet().cornerVertex);
+
+        // Thrown about, the source's points are held to their wedge, and the
+        // surface stays closed.
+        const auto at =
+            mesh.attributes.edit<Vector3f>(geom::names::kPosition, Domain::Vertex);
+        for (u32 v = 0; v < layout->vertices; ++v) {
+            at[v] = at[v] + Vector3f{0.3f, -0.4f, 0.2f};
+        }
+        CHECK(geom::PlaceCopies(mesh, *layout));
+        checkMirrored(mesh, *layout);
+        for (const geom::SymmetryPlane& side : geom::SymmetrySides(form)) {
+            for (u32 v = 0; v < layout->vertices; ++v) {
+                CHECK((at[v] - side.origin).dot(side.normal) > -1e-4f);
+            }
+        }
+
+        // The whole mesh turned and moved carries the line with it.
+        for (Vector3f& place : at) {
+            place = Vector3f{0.6f * place.x - 0.8f * place.y + 3.0f, 0.8f * place.x + 0.6f * place.y, place.z};
+        }
+        REQUIRE(geom::RefitForm(mesh, *layout));
+        const Vector3f axis = Vector3f{0.1f, 0.2f, 1.0f}.normalized();
+        const Vector3f went{0.6f * axis.x - 0.8f * axis.y, 0.8f * axis.x + 0.6f * axis.y, axis.z};
+        CHECK((layout->form.turns->axis - went).length() < 1e-3f);
+    }
+}
+
+TEST_CASE("wem tools symmetry turns a wedge as it is, closing the seams that meet",
+          "[wem][geometry][tools][symmetry]") {
+    // A ball of twelve sides is radial already: a quarter of it, a third of it.
+    for (const u32 count : {2u, 3u, 4u, 6u}) {
+        INFO("wedges " << count);
+        const geom::SymmetryForm form{
+            .turns = geom::SymmetryTurns{.count = count, .mirrored = false}};
+        CHECK(form.copies() == count - 1);
+        Mesh mesh = ball(7);
+        const u32 before = liveFaces(mesh);
+        ModelPlan plan = geom::PlanSymmetrize(mesh, form, 0.005f);
+        INFO("refusal " << geom::ToString(plan.refusal));
+        REQUIRE_FALSE(plan.refused());
+        finish(mesh, plan);
+        CHECK(errors(mesh) == "");
+        CHECK(borderEdges(mesh) == 0u);
+        CHECK(liveFaces(mesh) == before);
+        CHECK_FALSE(geom::FindSymmetry(mesh, form)); // no part of it is the source alone
+    }
+    // Pulled out of round, a wedge's two sides are different cuts, which stay open.
+    Mesh mesh = ball(7);
+    for (Vector3f& place : mesh.attributes.edit<Vector3f>(geom::names::kPosition, Domain::Vertex)) {
+        place.x *= 2.0f;
+    }
+    const geom::SymmetryForm form{.turns = geom::SymmetryTurns{.count = 4, .mirrored = false}};
+    ModelPlan plan = geom::PlanSymmetrize(mesh, form, 0.005f);
+    REQUIRE_FALSE(plan.refused());
+    finish(mesh, plan);
+    CHECK(errors(mesh) == "");
+    CHECK(borderEdges(mesh) > 0u);
+}
+
+TEST_CASE("wem tools symmetry's weld leaves the corner that would fold", "[wem][geometry][tools][symmetry]") {
+    const geom::SymmetryForm form{.planes = {{{0, 0, 0}, {1, 0, 0}}}};
+    const auto placed = [](Mesh mesh, auto at) {
+        for (Vector3f& p : mesh.attributes.edit<Vector3f>(geom::names::kPosition, Domain::Vertex)) {
+            p = at(p);
+        }
+        return mesh;
+    };
+    const auto has = [](const Mesh& mesh, const Vector3f& at) {
+        const auto places = mesh.attributes.get<const Vector3f>(geom::names::kPosition, Domain::Vertex);
+        return std::any_of(places.begin(), places.end(), [&](const Vector3f& p) { return (p - at).length() < 1e-5f; });
+    };
+    {
+        // A strip whose first cell is all within the weld: its near side goes
+        // onto the plane, and its far one stays.
+        constexpr f32 kAcross[] = {0.02f, 0.05f, 1.0f, 2.0f};
+        Mesh mesh = placed(grid(3, 1, true),
+                           [&](const Vector3f& p) { return Vector3f{kAcross[static_cast<u32>(p.x)], p.y, p.z}; });
+        ModelPlan plan = geom::PlanSymmetrize(mesh, form, 0.05f);
+        finish(mesh, plan);
+        CHECK(liveFaces(mesh) == 6);
+        CHECK(borderEdges(mesh) == 14u); // the halves are one strip
+        for (const f32 side : {1.0f, -1.0f}) {
+            CHECK(has(mesh, {0.05f * side, 0, 0}));
+            CHECK(has(mesh, {0.05f * side, 1, 0}));
+        }
+        CHECK_FALSE(has(mesh, {0.02f, 0, 0}));
+    }
+    {
+        // A triangle whose corner would land on another of its own.
+        const Vector3f kPlaces[] = {{0, 0, 0}, {0.05f, 0, 0}, {3, 2, 0}, {3, 0.5f, 0}};
+        Mesh mesh = placed(grid(1, 1), [&](const Vector3f& p) {
+            return kPlaces[static_cast<u32>(p.y) * 2 + static_cast<u32>(p.x)];
+        });
+        ModelPlan plan = geom::PlanSymmetrize(mesh, form, 0.05f);
+        finish(mesh, plan);
+        CHECK(liveFaces(mesh) == 4);
+        CHECK(has(mesh, {0.05f, 0, 0}));
+    }
+}
+
+TEST_CASE("wem tools mirror adds the reflection as a shell of its own", "[wem][geometry][tools][symmetry]") {
+    Mesh mesh = ball(6);
+    const Mesh was = mesh;
+    ModelPlan plan = geom::PlanMirror(mesh, {.origin = {1, 0, 0}, .normal = {1, 0, 0}, .copy = true});
+    REQUIRE_FALSE(plan.refused());
+    CHECK(plan.changed == liveFaces(was));
+    finish(mesh, plan);
+    CHECK(errors(mesh) == "");
+    CHECK(liveFaces(mesh) == 2 * liveFaces(was));
+    CHECK(borderEdges(mesh) == 2 * borderEdges(was)); // it touches the plane, and shares nothing
+    CHECK(mesh.bounds.minimum.x == Catch::Approx(was.bounds.minimum.x));
+    CHECK(mesh.bounds.maximum.x == Catch::Approx(2.0f - was.bounds.minimum.x));
+}
+
+TEST_CASE("wem tools symmetry gives the copies UVs of their own", "[wem][geometry][tools][symmetry]") {
+    for (const geom::CopyUvs uvs : {geom::CopyUvs::FlipU, geom::CopyUvs::FlipV, geom::CopyUvs::Offset}) {
+        Mesh mesh = ball(8);
+        const geom::SymmetryForm form{.planes = {{{0, 0, 0}, {0, 1, 0}}, {{0, 0, 0}, {1, 0, 0}}}, .uvs = uvs};
+        ModelPlan plan = geom::PlanSymmetrize(mesh, form, 0.005f);
+        REQUIRE_FALSE(plan.refused());
+        finish(mesh, plan);
+        CHECK(borderEdges(mesh) == 0u); // the surface is one, whatever the UVs do
+        const auto layout = geom::FindSymmetry(mesh, form);
+        REQUIRE(layout);
+        const auto uv = mesh.attributes.get<const Vector2f>(geom::names::uv(0), Domain::Halfedge);
+        REQUIRE_FALSE(uv.empty());
+        const geom::Topology& topology = std::as_const(mesh).topology();
+        const auto cornersOf = [&](u32 face) {
+            std::vector<Vector2f> out;
+            for (const HalfedgeId h : topology.fh(FaceId(face))) {
+                out.push_back(uv[h.index()]);
+            }
+            return out;
+        };
+        for (u32 f = 0; f < layout->faces; ++f) {
+            const std::vector<Vector2f> mine = cornersOf(f);
+            for (u32 c = 1; c <= 3; ++c) {
+                std::vector<Vector2f> its = cornersOf(layout->faceOf[c - 1][f]);
+                const bool mirrored = c != 3; // mirrored twice is turned
+                if (mirrored) {
+                    std::reverse(its.begin(), its.end());
+                }
+                REQUIRE(its.size() == mine.size());
+                for (std::size_t k = 0; k < mine.size(); ++k) {
+                    Vector2f want = mine[k];
+                    if (uvs == geom::CopyUvs::Offset) {
+                        want.x += static_cast<f32>(c);
+                    } else if (mirrored) {
+                        (uvs == geom::CopyUvs::FlipU ? want.x : want.y) =
+                            1.0f - (uvs == geom::CopyUvs::FlipU ? want.x : want.y);
+                    }
+                    CHECK(its[k].x == Catch::Approx(want.x).margin(1e-5));
+                    CHECK(its[k].y == Catch::Approx(want.y).margin(1e-5));
+                }
+            }
+        }
     }
 }
 
@@ -3147,8 +3726,8 @@ TEST_CASE("wem tools symmetrize mirrors about a plane it is given", "[wem][geome
     // and the axis form cannot say it at all.
     Mesh mesh = grid(2, 3, /*quads=*/true);
     {
-        const std::span<Vector3f> at =
-            mesh.attributes.get<Vector3f>(geom::names::kPosition, Domain::Vertex);
+        const auto at =
+            mesh.attributes.edit<Vector3f>(geom::names::kPosition, Domain::Vertex);
         for (Vector3f& place : at) {
             place.y -= 1.0f; // y now runs -1 .. 2
         }
@@ -3159,7 +3738,7 @@ TEST_CASE("wem tools symmetrize mirrors about a plane it is given", "[wem][geome
     params.fromPositive = true;
     params.origin = {0.0f, 1.0f, 0.0f};
     params.normal = {0.0f, 1.0f, 0.0f};
-    ModelPlan plan = geom::PlanSymmetrize(mesh, pointsOf(mesh), params);
+    ModelPlan plan = geom::PlanSymmetrize(mesh, params);
     INFO("refusal " << geom::ToString(plan.refusal));
     REQUIRE_FALSE(plan.refused());
     finish(mesh, plan);
@@ -3190,7 +3769,7 @@ TEST_CASE("wem tools symmetrize mirrors about a plane it is given", "[wem][geome
     slanted.axis = 0;
     slanted.origin = {1.0f, 1.0f, 0.0f};
     slanted.normal = {1.0f, 1.0f, 0.0f};
-    ModelPlan across = geom::PlanSymmetrize(tilted, pointsOf(tilted), slanted);
+    ModelPlan across = geom::PlanSymmetrize(tilted, slanted);
     INFO("refusal " << geom::ToString(across.refusal));
     REQUIRE_FALSE(across.refused());
     finish(tilted, across);
@@ -3249,7 +3828,7 @@ TEST_CASE("wem tools make planar takes a plane per part, and a plane for one poi
     // a plane of its own, and the quad between them is left alone.
     Mesh mesh = grid(5, 1, /*quads=*/true);
     {
-        const auto places = mesh.attributes.get<Vector3f>(geom::names::kPosition, Domain::Vertex);
+        const auto places = mesh.attributes.edit<Vector3f>(geom::names::kPosition, Domain::Vertex);
         places[vertexAt(mesh, 1, 1).value()].z = 0.4f;
         places[vertexAt(mesh, 4, 1).value()].z = -0.2f;
     }
@@ -3296,7 +3875,7 @@ TEST_CASE("wem tools to quads and to polygons say which edges went", "[wem][geom
     // the numbering the mesh came in with, so a preview planned on a copy can
     // light exactly the edges the press would take away (UX Â§7.5).
     Mesh triangles = grid(3, 3);
-    ModelPlan joined = geom::PlanJoinTriangles(triangles, pointsOf(triangles), allFaces(triangles));
+    ModelPlan joined = geom::PlanJoinTriangles(triangles, allFaces(triangles));
     INFO("refusal " << geom::ToString(joined.refusal));
     REQUIRE_FALSE(joined.refused());
     CHECK(joined.changed == 9u); // nine cells, each a pair
@@ -3315,7 +3894,7 @@ TEST_CASE("wem tools to quads and to polygons say which edges went", "[wem][geom
     Mesh quads = grid(3, 3, /*quads=*/true);
     geom::LimitedDissolveParams loose;
     loose.angle = 1.0f; // every interior edge of a flat grid is flat enough
-    ModelPlan dissolved = geom::PlanLimitedDissolve(quads, pointsOf(quads), allFaces(quads), loose);
+    ModelPlan dissolved = geom::PlanLimitedDissolve(quads, allFaces(quads), loose);
     INFO("refusal " << geom::ToString(dissolved.refusal));
     REQUIRE_FALSE(dissolved.refused());
     CHECK(dissolved.changed > 0u);
@@ -3332,7 +3911,7 @@ TEST_CASE("wem tools to quads and to polygons say which edges went", "[wem][geom
     Mesh fold = fromFaces({{0, 1, 2, 3}, {1, 4, 5, 2}}, bent);
     geom::LimitedDissolveParams none;
     none.angle = 0.0f;
-    const ModelPlan nothing = geom::PlanLimitedDissolve(fold, pointsOf(fold), allFaces(fold), none);
+    const ModelPlan nothing = geom::PlanLimitedDissolve(fold, allFaces(fold), none);
     CHECK(nothing.changed == 0u);
     CHECK(nothing.dissolvedEdges.empty());
 }
@@ -3369,4 +3948,918 @@ TEST_CASE("wem tools make planar flattens what it is given", "[wem][geometry][to
     for (u32 v = 0; v < 4; ++v) {
         CHECK(after[v].z == Catch::Approx(0.1f).margin(1e-4));
     }
+}
+
+// ============================================================================
+// Extrude's wall UVs, Poke, and Create Polygon a point at a time
+// ============================================================================
+
+namespace {
+
+Vector3f newellNormal(const Mesh& mesh, u32 face) {
+    const auto p = mesh.attributes.get<const Vector3f>(geom::names::kPosition, Domain::Vertex);
+    Vector3f n{0.0f, 0.0f, 0.0f};
+    for (const HalfedgeId h : mesh.topology().fh(FaceId(face))) {
+        n = n + cross(p[mesh.topology().from(h).value()], p[mesh.topology().to(h).value()]);
+    }
+    return n * 0.5f;
+}
+
+f32 uvAreaOf(const Mesh& mesh, u32 face) {
+    const auto uv = mesh.attributes.get<const Vector2f>(geom::names::uv(0), Domain::Halfedge);
+    f32 twice = 0.0f;
+    for (const HalfedgeId h : mesh.topology().fh(FaceId(face))) {
+        const Vector2f a = uv[h.index()];
+        const Vector2f b = uv[mesh.topology().next(h).index()];
+        twice += a.x * b.y - a.y * b.x;
+    }
+    return std::abs(twice) * 0.5f;
+}
+
+/// The walls an extrude stood up off a grid in z = 0.
+std::vector<u32> uprights(const Mesh& mesh) {
+    std::vector<u32> out;
+    for (u32 f = 0; f < mesh.topology().faceCount(); ++f) {
+        const Vector3f n = newellNormal(mesh, f);
+        if (!mesh.topology().isDeleted(FaceId(f)) && n.length() > 1e-6f && std::abs(n.z) < 1e-4f * n.length()) {
+            out.push_back(f);
+        }
+    }
+    return out;
+}
+
+/// The set-0 UV of the corner of a face holding both @p at and @p with, at @p at.
+std::optional<Vector2f> uvAtCorner(const Mesh& mesh, Vector3f at, Vector3f with) {
+    const auto p = mesh.attributes.get<const Vector3f>(geom::names::kPosition, Domain::Vertex);
+    const auto uv = mesh.attributes.get<const Vector2f>(geom::names::uv(0), Domain::Halfedge);
+    const Topology& topology = mesh.topology();
+    for (u32 f = 0; f < topology.faceCount(); ++f) {
+        if (topology.isDeleted(FaceId(f))) {
+            continue;
+        }
+        HalfedgeId corner;
+        bool both = false;
+        for (const HalfedgeId h : topology.fh(FaceId(f))) {
+            const Vector3f q = p[topology.from(h).value()];
+            corner = (q - at).length() < 1e-4f ? h : corner;
+            both = both || (q - with).length() < 1e-4f;
+        }
+        if (corner.valid() && both) {
+            return uv[corner.index()];
+        }
+    }
+    return std::nullopt;
+}
+
+ModelPlan extrudeCentre(Mesh& mesh, geom::WallUv mode, u32 axis = 2) {
+    ElementSet selection;
+    selection.faces = {faceCentred(mesh, {1.5f, 1.5f, 0.0f})};
+    geom::ExtrudeParams params;
+    params.wallUv = mode;
+    params.projectAxis = axis;
+    return geom::PlanExtrudeFaces(mesh, pointsOf(mesh), selection, params);
+}
+
+} // namespace
+
+TEST_CASE("wem tools extrude strip lays each wall true to its size", "[wem][geometry][tools]") {
+    Mesh mesh = grid(3, 3, /*quads=*/true);
+    mapUvs(mesh); // one UV unit per model unit
+    ModelPlan plan = extrudeCentre(mesh, geom::WallUv::Strip);
+    INFO("refusal " << geom::ToString(plan.refusal));
+    REQUIRE_FALSE(plan.refused());
+    // Laid again at every amount, so a drag ends where one apply of it does.
+    geom::ApplyAmount(mesh, plan, 1.0f);
+    geom::ApplyAmount(mesh, plan, 2.0f);
+    finish(mesh, plan);
+    const std::vector<u32> walls = uprights(mesh);
+    REQUIRE(walls.size() == 4u);
+    for (const u32 f : walls) {
+        CHECK(uvAreaOf(mesh, f) == Catch::Approx(2.0f).margin(1e-4));
+    }
+    // The strip hangs from the region face's corner, which keeps its own UVs.
+    const std::optional<Vector2f> top = uvAtCorner(mesh, {1.0f, 1.0f, 2.0f}, {2.0f, 2.0f, 2.0f});
+    REQUIRE(top);
+    CHECK(top->x == Catch::Approx(1.0f));
+    CHECK(top->y == Catch::Approx(1.0f));
+
+    // Preserve, the default, is a line of the texture.
+    Mesh plain = grid(3, 3, /*quads=*/true);
+    mapUvs(plain);
+    ModelPlan line = extrudeCentre(plain, geom::WallUv::Preserve);
+    REQUIRE_FALSE(line.refused());
+    geom::ApplyAmount(plain, line, 2.0f);
+    finish(plain, line);
+    for (const u32 f : uprights(plain)) {
+        CHECK(uvAreaOf(plain, f) == Catch::Approx(0.0f).margin(1e-6));
+    }
+}
+
+TEST_CASE("wem tools extrude extend folds the outside face up the wall", "[wem][geometry][tools]") {
+    Mesh mesh = grid(3, 3, /*quads=*/true);
+    mapUvs(mesh);
+    ModelPlan plan = extrudeCentre(mesh, geom::WallUv::Extend);
+    INFO("refusal " << geom::ToString(plan.refusal));
+    REQUIRE_FALSE(plan.refused());
+    geom::ApplyAmount(mesh, plan, 1.0f);
+    finish(mesh, plan);
+    // The wall over y = 1 runs on from the face below it: (x, y) carries on
+    // up as (x, 1 + z), with no seam at the foot.
+    const std::optional<Vector2f> foot = uvAtCorner(mesh, {1.0f, 1.0f, 0.0f}, {2.0f, 1.0f, 1.0f});
+    const std::optional<Vector2f> high = uvAtCorner(mesh, {2.0f, 1.0f, 1.0f}, {1.0f, 1.0f, 0.0f});
+    REQUIRE(foot);
+    REQUIRE(high);
+    CHECK(foot->x == Catch::Approx(1.0f));
+    CHECK(foot->y == Catch::Approx(1.0f));
+    CHECK(high->x == Catch::Approx(2.0f));
+    CHECK(high->y == Catch::Approx(2.0f));
+    for (const u32 f : uprights(mesh)) {
+        CHECK(uvAreaOf(mesh, f) == Catch::Approx(1.0f).margin(1e-4));
+    }
+}
+
+TEST_CASE("wem tools extrude automatic extends a running texture and strips at a seam",
+          "[wem][geometry][tools]") {
+    Mesh running = grid(3, 3, /*quads=*/true);
+    mapUvs(running);
+    ModelPlan plan = extrudeCentre(running, geom::WallUv::Automatic);
+    REQUIRE_FALSE(plan.refused());
+    geom::ApplyAmount(running, plan, 1.0f);
+    finish(running, plan);
+    const std::optional<Vector2f> high = uvAtCorner(running, {2.0f, 1.0f, 1.0f}, {1.0f, 1.0f, 0.0f});
+    REQUIRE(high);
+    CHECK(high->x == Catch::Approx(2.0f));
+    CHECK(high->y == Catch::Approx(2.0f));
+
+    // The region its own island: the outside's texture stops at the edge, so
+    // the walls are one strip at the region's density instead.
+    Mesh seamed = grid(3, 3, /*quads=*/true);
+    mapUvs(seamed, {faceCentred(seamed, {1.5f, 1.5f, 0.0f})});
+    ModelPlan strip = extrudeCentre(seamed, geom::WallUv::Automatic);
+    REQUIRE_FALSE(strip.refused());
+    geom::ApplyAmount(seamed, strip, 1.0f);
+    finish(seamed, strip);
+    for (const u32 f : uprights(seamed)) {
+        CHECK(uvAreaOf(seamed, f) == Catch::Approx(1.0f).margin(1e-4));
+    }
+    const std::optional<Vector2f> foot = uvAtCorner(seamed, {1.0f, 1.0f, 0.0f}, {2.0f, 1.0f, 1.0f});
+    REQUIRE(foot);
+    CHECK(foot->x > 5.0f); // off the region's island, not the outside's
+}
+
+TEST_CASE("wem tools extrude project maps the walls seen along an axis", "[wem][geometry][tools]") {
+    Mesh mesh = grid(3, 3, /*quads=*/true);
+    mapUvs(mesh);
+    ModelPlan plan = extrudeCentre(mesh, geom::WallUv::Project, 0);
+    REQUIRE_FALSE(plan.refused());
+    geom::ApplyAmount(mesh, plan, 1.0f);
+    finish(mesh, plan);
+    const std::vector<u32> walls = uprights(mesh);
+    REQUIRE(walls.size() == 4u);
+    for (const u32 f : walls) {
+        const Vector3f n = newellNormal(mesh, f);
+        const bool facesX = std::abs(n.x) > std::abs(n.y);
+        CHECK(uvAreaOf(mesh, f) == Catch::Approx(facesX ? 1.0f : 0.0f).margin(1e-4));
+    }
+}
+
+// ============================================================================
+// Edge Extrude's options
+// ============================================================================
+
+namespace {
+
+/// Every edge of @p mesh whose two ends @p at takes; border edges alone unless
+/// @p interiors.
+template <class At>
+ElementSet edgesWhere(const Mesh& mesh, At&& at, bool interiors = false) {
+    const auto p = mesh.attributes.get<const Vector3f>(geom::names::kPosition, Domain::Vertex);
+    ElementSet out;
+    for (const u32 e : allEdges(mesh).edges) {
+        const HalfedgeId h = Topology::halfedge(EdgeId(e), 0);
+        if ((interiors || mesh.topology().isBoundary(EdgeId(e))) && at(p[mesh.topology().from(h).value()]) &&
+            at(p[mesh.topology().to(h).value()])) {
+            out.edges.push_back(e);
+        }
+    }
+    return out;
+}
+
+ElementSet allBorder(const Mesh& mesh) {
+    return edgesWhere(mesh, [](const Vector3f&) { return true; });
+}
+
+/// The border edges on y = 0.
+ElementSet frontOf(const Mesh& mesh) {
+    return edgesWhere(mesh, [](const Vector3f& p) { return p.y == 0.0f; });
+}
+
+/// @p edges grown @p amount with @p params, and finished.
+ModelPlan grow(Mesh& mesh, const ElementSet& edges, const geom::EdgeExtrudeParams& params, f32 amount) {
+    ModelPlan plan = geom::PlanExtrudeEdges(mesh, pointsOf(mesh), edges, params);
+    INFO("refusal " << geom::ToString(plan.refusal));
+    REQUIRE_FALSE(plan.refused());
+    geom::ApplyAmount(mesh, plan, amount * 0.5f); // a drag ends where one apply of its last does
+    geom::ApplyAmount(mesh, plan, amount);
+    finish(mesh, plan);
+    return plan;
+}
+
+using geom::EdgeExtrudeEnd;
+using geom::EdgeExtrudeParams;
+using geom::EdgeExtrudeType;
+
+} // namespace
+
+TEST_CASE("wem tools edge extrude turns its strip about the edge", "[wem][geometry][tools]") {
+    const f32 half = std::sqrt(0.5f);
+    for (const auto& [angle, y, z] : std::vector<std::array<f32, 3>>{
+             {0.0f, -1.0f, 0.0f}, {45.0f, -half, half}, {90.0f, 0.0f, 1.0f}, {-90.0f, 0.0f, -1.0f}}) {
+        INFO("angle " << angle);
+        Mesh mesh = grid(1, 1, /*quads=*/true);
+        const ModelPlan plan = grow(mesh, frontOf(mesh), {.angle = angle}, 2.0f);
+        CHECK(hasVertexNear(mesh, {0.0f, 2.0f * y, 2.0f * z}));
+        CHECK(hasVertexNear(mesh, {1.0f, 2.0f * y, 2.0f * z}));
+        CHECK(plan.selection.edges.size() == 1u);
+        // Along the surface it would lie back over its face below 0.
+        CHECK((plan.amountMin == 0.0f) == (angle == 0.0f));
+    }
+    // An interior edge's stands along the normal, and leans to a side.
+    Mesh mesh = grid(2, 1, /*quads=*/true);
+    const ElementSet middle = edgesWhere(mesh, [](const Vector3f& p) { return p.x == 1.0f; }, true);
+    REQUIRE(middle.edges.size() == 1u);
+    Mesh leaning = mesh;
+    grow(mesh, middle, {}, 1.0f);
+    CHECK(hasVertexNear(mesh, {1.0f, 0.0f, 1.0f}));
+    grow(leaning, middle, {.angle = 90.0f}, 0.5f);
+    CHECK((hasVertexNear(leaning, {0.5f, 0.0f, 0.0f}) || hasVertexNear(leaning, {1.5f, 0.0f, 0.0f})));
+}
+
+TEST_CASE("wem tools edge extrude aims by vertex, by run or by edge", "[wem][geometry][tools]") {
+    // The front and the right side of a quad: an open run round one corner.
+    const auto corner = [](const Mesh& mesh) {
+        ElementSet run = frontOf(mesh);
+        const ElementSet side = edgesWhere(mesh, [](const Vector3f& p) { return p.x == 1.0f; });
+        run.edges.insert(run.edges.end(), side.edges.begin(), side.edges.end());
+        run.normalise();
+        return run;
+    };
+    const f32 half = std::sqrt(0.5f);
+    Mesh local = grid(1, 1, /*quads=*/true);
+    grow(local, corner(local), {}, 1.0f);
+    CHECK(hasVertexNear(local, {0.0f, -1.0f, 0.0f}));
+    CHECK(hasVertexNear(local, {1.0f + half, -half, 0.0f}));
+    CHECK(hasVertexNear(local, {2.0f, 1.0f, 0.0f}));
+
+    Mesh group = grid(1, 1, /*quads=*/true);
+    const ModelPlan one = grow(group, corner(group), {.type = EdgeExtrudeType::Group}, 1.0f);
+    CHECK_FALSE(one.fellBack);
+    CHECK(hasVertexNear(group, {half, -half, 0.0f}));
+    CHECK(hasVertexNear(group, {1.0f + half, -half, 0.0f}));
+    CHECK(hasVertexNear(group, {1.0f + half, 1.0f - half, 0.0f}));
+
+    Mesh apart = grid(1, 1, /*quads=*/true);
+    const ModelPlan flaps = grow(apart, corner(apart), {.type = EdgeExtrudeType::ByEdge}, 1.0f);
+    CHECK(flaps.selection.edges.size() == 2u);
+    CHECK(apart.vertexCount() == 8u);
+    CHECK(hasVertexNear(apart, {1.0f, -1.0f, 0.0f}));
+    CHECK(hasVertexNear(apart, {2.0f, 0.0f, 0.0f}));
+
+    // Round the whole quad the ways cancel: Local, and it says so.
+    Mesh ring = grid(1, 1, /*quads=*/true);
+    const ModelPlan round = grow(ring, allBorder(ring), {.type = EdgeExtrudeType::Group}, 1.0f);
+    CHECK(round.fellBack);
+    CHECK(hasVertexNear(ring, {-half, -half, 0.0f}));
+
+    // One way of the caller's, whatever the type.
+    Mesh given = grid(1, 1, /*quads=*/true);
+    grow(given, allBorder(given), {.direction = {0.0f, 0.0f, 3.0f}}, 1.0f);
+    CHECK(hasVertexNear(given, {0.0f, 0.0f, 1.0f}));
+    CHECK(hasVertexNear(given, {1.0f, 1.0f, 1.0f}));
+}
+
+TEST_CASE("wem tools edge extrude keeps an even width round a corner", "[wem][geometry][tools]") {
+    Mesh mesh = grid(1, 1, /*quads=*/true);
+    grow(mesh, allBorder(mesh), {.evenWidth = true}, 1.0f);
+    CHECK(hasVertexNear(mesh, {-1.0f, -1.0f, 0.0f}));
+    CHECK(hasVertexNear(mesh, {2.0f, 2.0f, 0.0f}));
+    // A collar has no corner to turn: every one goes the distance.
+    Mesh collar = grid(1, 1, /*quads=*/true);
+    grow(collar, allBorder(collar), {.angle = 90.0f, .evenWidth = true}, 1.0f);
+    CHECK(hasVertexNear(collar, {0.0f, 0.0f, 1.0f}));
+}
+
+TEST_CASE("wem tools edge extrude cuts rows and curls them round the edge", "[wem][geometry][tools]") {
+    Mesh rows = grid(1, 1, /*quads=*/true);
+    const ModelPlan plain = grow(rows, frontOf(rows), {.segments = 4}, 2.0f);
+    CHECK(liveFaces(rows) == 5u);
+    CHECK(plain.selection.edges.size() == 1u); // the far row's edge alone
+    CHECK(hasVertexNear(rows, {0.0f, -0.5f, 0.0f}));
+    CHECK(hasVertexNear(rows, {1.0f, -2.0f, 0.0f}));
+
+    // A quarter turn along an arc 1 long: its radius is 2 / pi.
+    const f32 radius = 2.0f / 3.14159265f;
+    Mesh curled = grid(1, 1, /*quads=*/true);
+    grow(curled, allBorder(curled), {.type = EdgeExtrudeType::ByEdge, .segments = 6, .curl = 90.0f}, 1.0f);
+    CHECK(hasVertexNear(curled, {0.0f, -radius, radius}));
+    CHECK(hasVertexNear(curled, {1.0f + radius, 1.0f, radius}));
+    CHECK(liveFaces(curled) == 25u);
+}
+
+TEST_CASE("wem tools edge extrude sizes, turns and bends a run about its centre",
+          "[wem][geometry][tools]") {
+    // A collar round a unit quad: its run's direction is up.
+    const auto collar = [](EdgeExtrudeParams params, f32 amount) {
+        params.angle = 90.0f;
+        Mesh mesh = grid(1, 1, /*quads=*/true);
+        grow(mesh, allBorder(mesh), params, amount);
+        return mesh;
+    };
+    CHECK(hasVertexNear(collar({.taper = -0.5f}, 2.0f), {0.25f, 0.25f, 2.0f}));
+    CHECK(hasVertexNear(collar({.twist = 45.0f}, 2.0f), {0.5f, 0.5f - std::sqrt(0.5f), 2.0f}));
+    const f32 radius = 2.0f / 3.14159265f;
+    const Mesh bent = collar({.segments = 3, .bend = 90.0f, .bendToward = {1.0f, 0.0f, 0.0f}}, 1.0f);
+    CHECK(hasVertexNear(bent, {0.5f + radius, 0.0f, 0.5f + radius}));
+    CHECK(hasVertexNear(bent, {0.5f + radius, 0.0f, radius - 0.5f}));
+    // Flat, the same run turns in its plane and its strip with it.
+    Mesh flat = grid(1, 1, /*quads=*/true);
+    grow(flat, allBorder(flat), {.twist = 90.0f, .evenWidth = true}, 1.0f);
+    CHECK(hasVertexNear(flat, {-1.0f, -1.0f, 0.0f}));
+    CHECK(hasVertexNear(flat, {2.0f, -1.0f, 0.0f}));
+}
+
+TEST_CASE("wem tools edge extrude levels its far side", "[wem][geometry][tools]") {
+    // A border that runs in and out: its far side ends on one line, the distance
+    // past where the border reaches furthest.
+    Mesh mesh = fromFaces({{0, 1, 4, 3}, {1, 2, 5, 4}},
+                          {{0, 0, 0}, {1, -0.5f, 0}, {2, 0, 0}, {0, 1, 0}, {1, 1, 0}, {2, 1, 0}});
+    const ElementSet front = edgesWhere(mesh, [](const Vector3f& p) { return p.y <= 0.0f; });
+    REQUIRE(front.edges.size() == 2u);
+    const ModelPlan plan =
+        grow(mesh, front, {.type = EdgeExtrudeType::Group, .levelEnd = true}, 1.0f);
+    CHECK(plan.selection.edges.size() == 2u);
+    CHECK(hasVertexNear(mesh, {0.0f, -1.5f, 0.0f}));
+    CHECK(hasVertexNear(mesh, {1.0f, -1.5f, 0.0f}));
+    CHECK(hasVertexNear(mesh, {2.0f, -1.5f, 0.0f}));
+}
+
+TEST_CASE("wem tools edge extrude caps a closed run", "[wem][geometry][tools]") {
+    Mesh mesh = grid(1, 1, /*quads=*/true);
+    mapUvs(mesh);
+    const ModelPlan plan = grow(mesh, allBorder(mesh),
+                                {.angle = -90.0f, .end = EdgeExtrudeEnd::Cap, .wallUv = geom::WallUv::Strip}, 1.0f);
+    CHECK(liveFaces(mesh) == 6u); // a box, every face its own way out
+    CHECK(borderEdges(mesh) == 0u);
+    CHECK(plan.selection.edges.size() == 4u);
+    CHECK(plan.kept == 0u);
+    Vector3f middle{0.5f, 0.5f, -0.5f};
+    const auto p = mesh.attributes.get<const Vector3f>(geom::names::kPosition, Domain::Vertex);
+    for (const u32 f : allFaces(mesh).faces) {
+        const Vector3f corner = p[mesh.topology().from(mesh.topology().halfedge(FaceId(f))).value()];
+        CHECK(newellNormal(mesh, f).dot(corner - middle) > 0.0f);
+        CHECK(uvAreaOf(mesh, f) == Catch::Approx(1.0f).margin(1e-4)); // the walls and the cap to scale
+    }
+    // An open run has no loop to close.
+    Mesh open = grid(1, 1, /*quads=*/true);
+    grow(open, frontOf(open), {.end = EdgeExtrudeEnd::Cap}, 1.0f);
+    CHECK(liveFaces(open) == 2u);
+}
+
+TEST_CASE("wem tools edge extrude ends in a point", "[wem][geometry][tools]") {
+    Mesh mesh = grid(1, 1, /*quads=*/true);
+    mapUvs(mesh);
+    bindMesh(mesh, {0, 2}); // the x = 0 side on bone 1
+    const ModelPlan plan =
+        grow(mesh, allBorder(mesh), {.end = EdgeExtrudeEnd::Point, .wallUv = geom::WallUv::Strip}, 2.0f);
+    CHECK(liveFaces(mesh) == 5u);
+    CHECK(borderEdges(mesh) == 0u);
+    CHECK(mesh.vertexCount() == 5u);
+    REQUIRE(plan.selection.vertices.size() == 1u);
+    CHECK(hasVertexNear(mesh, {0.5f, 0.5f, 2.0f}));
+    // The tip hangs between the bones of the points under it.
+    const auto held = mesh.skin.forVertex(plan.selection.vertices[0]);
+    REQUIRE(held.size() == 2u);
+    CHECK(held[0].weight == Catch::Approx(0.5f).margin(1e-4));
+    for (const u32 f : allFaces(mesh).faces) {
+        CHECK(uvAreaOf(mesh, f) == Catch::Approx(newellNormal(mesh, f).length()).margin(1e-4));
+    }
+
+    // By edge, a tooth on each; in rows, with sides that bulge.
+    Mesh teeth = grid(3, 1, /*quads=*/true);
+    const ModelPlan row = grow(teeth, frontOf(teeth),
+                               {.type = EdgeExtrudeType::ByEdge, .segments = 2, .taper = 0.5f, .end = EdgeExtrudeEnd::Point},
+                               1.0f);
+    CHECK(row.selection.vertices.size() == 3u);
+    CHECK(hasVertexNear(teeth, {0.5f, -1.0f, 0.0f}));
+    CHECK(hasVertexNear(teeth, {2.5f, -1.0f, 0.0f}));
+    CHECK(hasVertexNear(teeth, {0.5f - 0.5f * 0.625f, -0.5f, 0.0f})); // (1 - 1/2)(1 + 1/4) of the half width
+}
+
+TEST_CASE("wem tools edge extrude lays its strip's texture", "[wem][geometry][tools]") {
+    const auto front = [](geom::WallUv mode, u32 segments = 1) {
+        Mesh mesh = grid(2, 1, /*quads=*/true);
+        mapUvs(mesh); // one UV unit per model unit
+        grow(mesh, frontOf(mesh), {.segments = segments, .wallUv = mode}, 1.0f);
+        return mesh;
+    };
+    for (const geom::WallUv mode : {geom::WallUv::Extend, geom::WallUv::Automatic}) {
+        const Mesh mesh = front(mode, 2);
+        const std::optional<Vector2f> far = uvAtCorner(mesh, {1.0f, -1.0f, 0.0f}, {0.0f, -0.5f, 0.0f});
+        REQUIRE(far);
+        CHECK(far->x == Catch::Approx(1.0f).margin(1e-4)); // the border's face, run on
+        CHECK(far->y == Catch::Approx(-1.0f).margin(1e-4));
+    }
+    const Mesh strip = front(geom::WallUv::Strip);
+    const std::optional<Vector2f> foot = uvAtCorner(strip, {1.0f, 0.0f, 0.0f}, {0.0f, -1.0f, 0.0f});
+    REQUIRE(foot);
+    CHECK(foot->y == Catch::Approx(0.0f).margin(1e-4)); // it stands on the edge's own row
+    for (const u32 f : allFaces(strip).faces) {
+        CHECK(uvAreaOf(strip, f) == Catch::Approx(1.0f).margin(1e-4));
+    }
+    const Mesh kept = front(geom::WallUv::Preserve);
+    const std::optional<Vector2f> line = uvAtCorner(kept, {1.0f, -1.0f, 0.0f}, {0.0f, 0.0f, 0.0f});
+    REQUIRE(line);
+    CHECK(line->y == Catch::Approx(0.0f).margin(1e-6));
+}
+
+TEST_CASE("wem tools poke fans each face about a lifted centre", "[wem][geometry][tools]") {
+    Mesh mesh = grid(2, 1, /*quads=*/true);
+    mapUvs(mesh);
+    bindMesh(mesh, {0, 3}); // the x = 0 side on bone 1
+    ModelPlan plan = geom::PlanPoke(mesh, allFaces(mesh));
+    INFO("refusal " << geom::ToString(plan.refusal));
+    REQUIRE_FALSE(plan.refused());
+    CHECK(plan.motions.size() == 2u);
+    CHECK(plan.selection.faces.size() == 8u);
+    geom::ApplyAmount(mesh, plan, 0.5f);
+    finish(mesh, plan);
+    CHECK(liveFaces(mesh) == 8u);
+    CHECK(mesh.vertexCount() == 8u);
+    CHECK(hasVertexNear(mesh, {0.5f, 0.5f, 0.5f}));
+    CHECK(hasVertexNear(mesh, {1.5f, 0.5f, 0.5f}));
+    // The centre samples its face where it stands: its UV, and half of each bone.
+    const std::optional<Vector2f> uv = uvAtCorner(mesh, {0.5f, 0.5f, 0.5f}, {0.0f, 0.0f, 0.0f});
+    REQUIRE(uv);
+    CHECK(uv->x == Catch::Approx(0.5f));
+    CHECK(uv->y == Catch::Approx(0.5f));
+    const VertexId centre = vertexAt(mesh, 0.5f, 0.5f, 0.5f);
+    const std::span<const geom::Influence> influences = mesh.skin.forVertex(centre.value());
+    REQUIRE(influences.size() == 2u);
+    CHECK(influences[0].weight == Catch::Approx(0.5f).margin(1e-4));
+    CHECK(geom::PlanPoke(mesh, ElementSet{}).refusal == ModelRefusal::EmptySelection);
+}
+
+TEST_CASE("wem tools poke grows a spike in rings, off its centre", "[wem][geometry][tools]") {
+    // Two rows: a ring of the face at half its size halfway up, then the tip.
+    // Nothing bounds the height: a spike's faces are its own.
+    Mesh mesh = grid(1, 1, /*quads=*/true);
+    mapUvs(mesh);
+    geom::PokeParams rows;
+    rows.segments = 2;
+    ModelPlan plan = geom::PlanPoke(mesh, allFaces(mesh), rows);
+    INFO("refusal " << geom::ToString(plan.refusal));
+    REQUIRE_FALSE(plan.refused());
+    CHECK(plan.motions.size() == 5u);
+    CHECK(plan.selection.faces.size() == 8u);
+    CHECK(plan.amountMin == -FLT_MAX);
+    CHECK(plan.amountMax == FLT_MAX);
+    geom::ApplyAmount(mesh, plan, 2.0f);
+    finish(mesh, plan);
+    CHECK(liveFaces(mesh) == 8u);
+    CHECK(borderEdges(mesh) == 4u);
+    CHECK(hasVertexNear(mesh, {0.5f, 0.5f, 2.0f}));
+    CHECK(hasVertexNear(mesh, {0.25f, 0.25f, 1.0f}));
+    CHECK(hasVertexNear(mesh, {0.75f, 0.75f, 1.0f}));
+    // A ring's corners sample the face where they stand over it.
+    const std::optional<Vector2f> uv = uvAtCorner(mesh, {0.25f, 0.25f, 1.0f}, {0.0f, 0.0f, 0.0f});
+    REQUIRE(uv);
+    CHECK(uv->x == Catch::Approx(0.25f).margin(1e-4));
+    CHECK(uv->y == Catch::Approx(0.25f).margin(1e-4));
+
+    // Turned a quarter by the tip and swollen by the profile: halfway up, the
+    // corner from (0, 0) is 45 degrees round and (1 - 1/2)(1 + 1/2) its size.
+    Mesh twisted = grid(1, 1, /*quads=*/true);
+    geom::PokeParams shaped;
+    shaped.segments = 2;
+    shaped.twist = 90.0f;
+    shaped.taper = 1.0f;
+    ModelPlan turn = geom::PlanPoke(twisted, allFaces(twisted), shaped);
+    geom::ApplyAmount(twisted, turn, 2.0f);
+    finish(twisted, turn);
+    CHECK(hasVertexNear(twisted, {0.5f, 0.5f - 0.75f * std::sqrt(0.5f), 1.0f}));
+
+    // Bent a right angle toward +x: the tip ends where an arc the height long does.
+    Mesh bent = grid(1, 1, /*quads=*/true);
+    geom::PokeParams arc;
+    arc.bend = 90.0f;
+    arc.bendToward = {1.0f, 0.0f, 0.0f};
+    ModelPlan lean = geom::PlanPoke(bent, allFaces(bent), arc);
+    geom::ApplyAmount(bent, lean, 1.0f);
+    finish(bent, lean);
+    const f32 radius = 2.0f / 3.14159265f;
+    CHECK(hasVertexNear(bent, {0.5f + radius, 0.5f, radius}));
+
+    // The tip stands where it was sent, in the face's plane, and one sent past
+    // an edge stops short of it.
+    const Mesh square = grid(1, 1, /*quads=*/true);
+    CHECK((geom::PokeCentre(square, FaceId(0)) - Vector3f{0.5f, 0.5f, 0.0f}).length() < 1e-6f);
+    CHECK((geom::PokePoint(square, FaceId(0), {0.2f, 0.0f, 5.0f}) - Vector3f{0.7f, 0.5f, 0.0f}).length() <
+          1e-6f);
+    const Vector3f held = geom::PokePoint(square, FaceId(0), {3.0f, 0.0f, 0.0f});
+    CHECK(held.x > 0.9f);
+    CHECK(held.x < 1.0f);
+    CHECK(held.y == Catch::Approx(0.5f));
+    Mesh aside = grid(1, 1, /*quads=*/true);
+    geom::PokeParams off;
+    off.offset = {0.2f, 0.0f, 0.0f};
+    ModelPlan moved = geom::PlanPoke(aside, allFaces(aside), off);
+    REQUIRE(moved.motions.size() == 1u);
+    CHECK((moved.motions[0].base - Vector3f{0.7f, 0.5f, 0.0f}).length() < 1e-6f);
+}
+
+TEST_CASE("wem tools create polygon takes new points and finds its winding", "[wem][geometry][tools]") {
+    // A triangle off a quad's border edge with one new point: the border edge
+    // decides the winding, whichever way round the points came.
+    Mesh mesh = grid(1, 1, /*quads=*/true);
+    mapUvs(mesh);
+    geom::PolygonCorner corners[3];
+    corners[0].vertex = vertexAt(mesh, 1.0f, 0.0f).value();
+    corners[1].vertex = vertexAt(mesh, 1.0f, 1.0f).value();
+    corners[2].at = {2.0f, 0.5f, 0.0f};
+    corners[2].face = 0;
+    ModelPlan plan = geom::PlanCreatePolygon(mesh, corners, Vector3f{0.0f, 0.0f, -1.0f});
+    INFO("refusal " << geom::ToString(plan.refusal));
+    REQUIRE_FALSE(plan.refused());
+    finish(mesh, plan);
+    CHECK(liveFaces(mesh) == 2u);
+    CHECK(mesh.vertexCount() == 5u);
+    REQUIRE(plan.selection.faces.size() == 1u);
+    CHECK(newellNormal(mesh, plan.selection.faces.front()).z > 0.0f);
+    // Its new corner is sampled off the face it named, carried on past it.
+    const std::optional<Vector2f> uv = uvAtCorner(mesh, {2.0f, 0.5f, 0.0f}, {1.0f, 0.0f, 0.0f});
+    REQUIRE(uv);
+    CHECK(uv->x == Catch::Approx(2.0f).margin(1e-4));
+    CHECK(uv->y == Catch::Approx(0.5f).margin(1e-4));
+
+    // Points in space alone have nothing to copy; on a face, with no border
+    // edge to vote, the polygon turns toward the eye.
+    Mesh lone = grid(1, 1, /*quads=*/true);
+    geom::PolygonCorner loose[3];
+    loose[0].at = {0.0f, 0.0f, 1.0f};
+    loose[1].at = {1.0f, 0.0f, 1.0f};
+    loose[2].at = {0.0f, 1.0f, 1.0f};
+    CHECK(geom::PlanCreatePolygon(lone, loose, Vector3f{0.0f, 0.0f, 1.0f}).refusal ==
+          ModelRefusal::NoSourceSide);
+    for (geom::PolygonCorner& c : loose) {
+        c.face = 0;
+    }
+    ModelPlan facing = geom::PlanCreatePolygon(lone, loose, Vector3f{0.0f, 0.0f, -1.0f});
+    REQUIRE_FALSE(facing.refused());
+    finish(lone, facing);
+    REQUIRE(facing.selection.faces.size() == 1u);
+    CHECK(newellNormal(lone, facing.selection.faces.front()).z < 0.0f);
+
+    // Two border edges that would have it wound both ways.
+    Mesh twice = grid(1, 1, /*quads=*/true);
+    geom::PolygonCorner both[5];
+    both[0].vertex = vertexAt(twice, 0.0f, 0.0f).value();
+    both[1].vertex = vertexAt(twice, 1.0f, 0.0f).value();
+    both[2].at = {2.0f, 2.0f, 0.0f};
+    both[2].face = 0;
+    both[3].vertex = vertexAt(twice, 0.0f, 1.0f).value();
+    both[4].vertex = vertexAt(twice, 1.0f, 1.0f).value();
+    CHECK(geom::PlanCreatePolygon(twice, both, Vector3f{0.0f, 0.0f, 1.0f}).refusal ==
+          ModelRefusal::WindingDisagrees);
+}
+
+// ============================================================================
+// Concave corners of a dragged border (§3.8)
+// ============================================================================
+
+namespace {
+
+/// A run of five cells with a tooth on the second and the fourth, @p rows quads
+/// high, whose tops are @p flare wider on both sides: y = 0..1, the teeth to
+/// y = 2.
+Mesh battlement(u32 rows = 1, f32 flare = 0.0f) {
+    std::vector<Vector3f> at;
+    std::vector<std::vector<u32>> faces;
+    for (u32 y = 0; y < 2; ++y) {
+        for (u32 x = 0; x <= 5; ++x) {
+            at.push_back(Vector3f{static_cast<f32>(x), static_cast<f32>(y), 0.0f});
+        }
+    }
+    for (u32 x = 0; x < 5; ++x) {
+        faces.push_back({x, x + 1, x + 7, x + 6});
+    }
+    for (const u32 x : {1u, 3u}) {
+        u32 left = x + 6;
+        u32 right = x + 7;
+        for (u32 r = 1; r <= rows; ++r) {
+            const f32 up = static_cast<f32>(r) / static_cast<f32>(rows);
+            const u32 next = static_cast<u32>(at.size());
+            at.push_back(Vector3f{static_cast<f32>(x) - flare * up, 1.0f + up, 0.0f});
+            at.push_back(Vector3f{static_cast<f32>(x + 1) + flare * up, 1.0f + up, 0.0f});
+            faces.push_back({left, right, next + 1, next});
+            left = next;
+            right = next + 1;
+        }
+    }
+    return fromFaces(faces, at);
+}
+
+/// The border edges of @p mesh above y = 0, end to end.
+ElementSet rimOf(const Mesh& mesh) {
+    ElementSet out;
+    const auto at = mesh.attributes.get<const Vector3f>(geom::names::kPosition, Domain::Vertex);
+    const Topology& topology = mesh.topology();
+    for (u32 e = 0; e < topology.edgeCount(); ++e) {
+        const HalfedgeId h = Topology::halfedge(EdgeId(e), 0);
+        if (topology.isBoundary(EdgeId(e)) && at[topology.from(h).value()].y > 0.5f &&
+            at[topology.to(h).value()].y > 0.5f) {
+            out.edges.push_back(e);
+        }
+    }
+    return out;
+}
+
+/// @p mesh's rim pulled by @p drag as the gizmo pulls it, not yet finished.
+struct Pulled {
+    ModelPlan plan;
+    geom::StripSlides slides;
+    bool slid = false;
+};
+Pulled pull(Mesh& mesh, const ElementSet& rim, const Vector3f& drag,
+            std::span<const u32> pinned = {}) {
+    Pulled out;
+    out.plan = geom::PlanExtrudeEdges(mesh, pointsOf(mesh), rim);
+    REQUIRE_FALSE(out.plan.refused());
+    const auto at = mesh.attributes.edit<Vector3f>(geom::names::kPosition, Domain::Vertex);
+    for (const geom::VertexMotion& motion : out.plan.motions) {
+        at[motion.vertex] = motion.base + drag;
+    }
+    out.slides = geom::SlidesOf(mesh, out.plan, at, pinned);
+    const u32 before = mesh.vertexCount();
+    out.slid = geom::SlideStrip(mesh, out.plan, out.slides);
+    CHECK(out.slid == !out.slides.empty());
+    CHECK(mesh.vertexCount() == before); // the drag's ids stay good
+    if (out.slid) {
+        geom::PlaceSlides(mesh, out.plan, out.slides);
+    }
+    return out;
+}
+
+/// The smallest signed area of @p mesh's faces along z, and their sum.
+std::pair<f32, f32> areasOf(const Mesh& mesh) {
+    f32 least = 1e30f;
+    f32 sum = 0.0f;
+    for (const u32 f : allFaces(mesh).faces) {
+        const f32 z = newellNormal(mesh, f).z;
+        least = std::min(least, z);
+        sum += z;
+    }
+    return {least, sum};
+}
+
+/// How far the nearest vertex of @p mesh is from @p to.
+f32 nearestGap(const Mesh& mesh, const Vector3f& to) {
+    f32 least = 1e30f;
+    for (const Vector3f& at :
+         mesh.attributes.get<const Vector3f>(geom::names::kPosition, Domain::Vertex)) {
+        least = std::min(least, (at - to).length());
+    }
+    return least;
+}
+
+u32 facesOfValence(const Mesh& mesh, u32 corners) {
+    u32 n = 0;
+    for (const u32 f : allFaces(mesh).faces) {
+        n += mesh.topology().valence(FaceId(f)) == corners ? 1u : 0u;
+    }
+    return n;
+}
+
+/// Whether @p plan selects one unbroken run of border edges.
+bool selectsOneRun(const Mesh& mesh, const ModelPlan& plan) {
+    std::map<u32, u32> ends;
+    for (const u32 e : plan.selection.edges) {
+        const HalfedgeId h = Topology::halfedge(EdgeId(e), 0);
+        if (!mesh.topology().isBoundary(EdgeId(e))) {
+            return false;
+        }
+        ++ends[mesh.topology().from(h).value()];
+        ++ends[mesh.topology().to(h).value()];
+    }
+    return std::count_if(ends.begin(), ends.end(), [](const auto& v) { return v.second == 1; }) ==
+               2 &&
+           std::all_of(ends.begin(), ends.end(), [](const auto& v) { return v.second <= 2; });
+}
+
+} // namespace
+
+TEST_CASE("wem tools a border pulled past its teeth fills between them",
+          "[wem][geometry][tools][slide]") {
+    // Straight, and undercut: an undercut flank's wall used to fold back over
+    // its tooth.
+    for (const f32 flare : {0.0f, 0.2f}) {
+        INFO("flare " << flare);
+        Mesh mesh = battlement(1, flare);
+        mapUvs(mesh);
+        Pulled pulled = pull(mesh, rimOf(mesh), {0.0f, 3.0f, 0.0f});
+        CHECK(pulled.slides.slides.size() == 4u);
+        CHECK(pulled.plan.loose.empty());
+        finish(mesh, pulled.plan);
+        // The three recesses' walls and the teeth's two, cut where both ends
+        // pass a vertex; none on the flanks.
+        CHECK(liveFaces(mesh) == 7u + 2u + 2u + 2u * 2u);
+        CHECK(facesOfValence(mesh, 5) == 2u); // the end cells, a tooth on one side
+        CHECK(mesh.vertexCount() == 26u);
+        const auto [least, sum] = areasOf(mesh);
+        CHECK(least > 0.1f);
+        CHECK(sum == Catch::Approx(7.0f + 15.0f + 4.0f * flare).margin(1e-3));
+        // The corner's copy is past the tip, along the drag.
+        CHECK(nearestGap(mesh, {1.0f - flare, 4.0f, 0.0f}) < 1e-5f);
+        CHECK(pulled.plan.selection.edges.size() == 9u);
+        CHECK(selectsOneRun(mesh, pulled.plan));
+    }
+}
+
+TEST_CASE("wem tools a border pulled short of its teeth stops on them",
+          "[wem][geometry][tools][slide]") {
+    Mesh mesh = battlement(1, 0.4f);
+    mapUvs(mesh);
+    Pulled pulled = pull(mesh, rimOf(mesh), {0.0f, 0.5f, 0.0f});
+    REQUIRE(pulled.slides.slides.size() == 4u);
+    finish(mesh, pulled.plan);
+    CHECK(liveFaces(mesh) == 7u + 5u);
+    CHECK(facesOfValence(mesh, 6) == 2u); // each tooth, a corner on both flanks
+    CHECK(areasOf(mesh).first > 0.1f);
+    CHECK(selectsOneRun(mesh, pulled.plan));
+    // The corner has the tooth's own texture there.
+    const VertexId on = nearest(mesh, 0.8f, 1.5f);
+    const auto at = mesh.attributes.get<const Vector3f>(geom::names::kPosition, Domain::Vertex);
+    const auto uv = mesh.attributes.get<const Vector2f>(geom::names::uv(0), Domain::Halfedge);
+    CHECK((at[on.value()] - Vector3f{0.8f, 1.5f, 0.0f}).length() < 1e-5f);
+    u32 corners = 0;
+    for (const HalfedgeId h : std::as_const(mesh).topology().voh(on)) {
+        const FaceId face = std::as_const(mesh).topology().face(h);
+        if (face.valid() && mesh.topology().valence(face) == 6) {
+            ++corners;
+            CHECK(uv[h.index()].x == Catch::Approx(0.8f).margin(1e-4));
+            CHECK(uv[h.index()].y == Catch::Approx(1.5f).margin(1e-4));
+        }
+    }
+    CHECK(corners == 1u);
+}
+
+TEST_CASE("wem tools a border pulled level with its teeth ends on their corners",
+          "[wem][geometry][tools][slide]") {
+    Mesh mesh = battlement(1, 0.3f);
+    Pulled pulled = pull(mesh, rimOf(mesh), {0.0f, 1.0f, 0.0f});
+    REQUIRE(pulled.slides.slides.size() == 4u);
+    CHECK(pulled.plan.loose.size() == 4u);
+    finish(mesh, pulled.plan);
+    CHECK(mesh.vertexCount() == 26u - 4u); // no vertex left with no face
+    for (u32 v = 0; v < mesh.vertexCount(); ++v) {
+        CHECK(std::as_const(mesh).topology().outgoing(VertexId(v)).valid());
+    }
+    CHECK(liveFaces(mesh) == 7u + 5u);
+    CHECK(facesOfValence(mesh, 4) == 12u);
+    CHECK(areasOf(mesh).first > 0.1f);
+    CHECK(selectsOneRun(mesh, pulled.plan));
+}
+
+TEST_CASE("wem tools a border slides up a flank of several edges",
+          "[wem][geometry][tools][slide]") {
+    {
+        Mesh mesh = battlement(2, 0.3f);
+        Pulled pulled = pull(mesh, rimOf(mesh), {0.0f, 3.0f, 0.0f});
+        REQUIRE(pulled.slides.slides.size() == 4u);
+        finish(mesh, pulled.plan);
+        CHECK(liveFaces(mesh) == 9u + 1u + 3u + 1u + 3u + 3u);
+        CHECK(areasOf(mesh).first > 0.05f);
+        CHECK(selectsOneRun(mesh, pulled.plan));
+    }
+    // Between the flank's middle vertex and its tip: the corner is on the
+    // upper face, and the middle's own copy already past the tooth.
+    Mesh mesh = battlement(2, 0.3f);
+    Pulled pulled = pull(mesh, rimOf(mesh), {0.0f, 0.75f, 0.0f});
+    REQUIRE(pulled.slides.slides.size() == 4u);
+    CHECK(pulled.slides.slides.front().passed == 2u);
+    finish(mesh, pulled.plan);
+    CHECK(facesOfValence(mesh, 6) == 2u);
+    CHECK(areasOf(mesh).first > 0.05f);
+    CHECK(selectsOneRun(mesh, pulled.plan));
+}
+
+TEST_CASE("wem tools a border slides only where the drag runs along a tooth",
+          "[wem][geometry][tools][slide]") {
+    const auto slidesFor = [](const Vector3f& drag, auto&& keep, f32 flare = 0.2f) {
+        Mesh mesh = battlement(1, flare);
+        const auto at = mesh.attributes.get<const Vector3f>(geom::names::kPosition, Domain::Vertex);
+        ElementSet rim;
+        for (const u32 e : rimOf(mesh).edges) {
+            const HalfedgeId h = Topology::halfedge(EdgeId(e), 0);
+            if (keep(at[std::as_const(mesh).topology().from(h).value()],
+                     at[std::as_const(mesh).topology().to(h).value()])) {
+                rim.edges.push_back(e);
+            }
+        }
+        const u32 faces = liveFaces(mesh);
+        Pulled pulled = pull(mesh, rim, drag);
+        if (!pulled.slid) {
+            CHECK(liveFaces(mesh) == faces + rim.edges.size()); // the strip as it was
+        }
+        finish(mesh, pulled.plan);
+        return pulled.slides.slides.size();
+    };
+    const auto all = [](const Vector3f&, const Vector3f&) { return true; };
+    CHECK(slidesFor({0.0f, 3.0f, 0.0f}, all) == 4u);
+    CHECK(slidesFor({0.0f, -0.5f, 0.0f}, all) == 0u); // back over the faces
+    CHECK(slidesFor({0.0f, 0.0f, 2.0f}, all) == 0u);  // off the surface
+    CHECK(slidesFor({0.0f, 1.0f, 1.5f}, all) == 0u);  // steep: the flank's wall is a riser
+    CHECK(slidesFor({0.0f, 0.0f, 0.0f}, all) == 0u);
+    // Teeth narrow at the top: every wall is new ground, and none folds.
+    CHECK(slidesFor({0.0f, 3.0f, 0.0f}, all, -0.3f) == 0u);
+    // The teeth's tops not taken along: nothing to go on past them.
+    CHECK(slidesFor({0.0f, 3.0f, 0.0f}, [](const Vector3f& a, const Vector3f& b) {
+              return a.y < 1.5f || b.y < 1.5f;
+          }) == 0u);
+}
+
+TEST_CASE("wem tools a slide leaves a pinned copy and an uneven drag alone",
+          "[wem][geometry][tools][slide]") {
+    Mesh probe = battlement();
+    const ElementSet rim = rimOf(probe);
+    const u32 foot = vertexAt(probe, 1.0f, 1.0f).value();
+    const ModelPlan plan = geom::PlanExtrudeEdges(probe, pointsOf(probe), rim);
+    const auto at = std::as_const(probe).attributes.get<const Vector3f>(geom::names::kPosition,
+                                                                       Domain::Vertex);
+    u32 copy = kInvalidId;
+    for (const geom::VertexMotion& motion : plan.motions) {
+        copy = motion.base == at[foot] ? motion.vertex : copy;
+    }
+    REQUIRE(copy != kInvalidId);
+    Mesh mesh = battlement();
+    Pulled pulled = pull(mesh, rim, {0.0f, 3.0f, 0.0f}, std::array<u32, 1>{copy});
+    CHECK(pulled.slides.slides.size() == 3u);
+    CHECK(mesh.attributes.get<const Vector3f>(geom::names::kPosition, Domain::Vertex)[copy] ==
+          Vector3f{1.0f, 4.0f, 0.0f});
+    finish(mesh, pulled.plan);
+
+    // One copy the drag took elsewhere, as a seam holds its points.
+    std::vector<Vector3f> uneven(at.begin(), at.end());
+    for (const geom::VertexMotion& motion : plan.motions) {
+        uneven[motion.vertex] = motion.base + Vector3f{0.0f, 3.0f, 0.0f};
+    }
+    CHECK(geom::SlidesOf(probe, plan, uneven).slides.size() == 4u);
+    uneven[copy].x += 0.5f;
+    CHECK(geom::SlidesOf(probe, plan, uneven).slides.size() == 3u);
+}
+
+TEST_CASE("wem tools the crease preview shades as the finish does and leaves no trace",
+          "[wem][geometry][tools][slide]") {
+    const auto made = [](std::initializer_list<f32> previews) {
+        Mesh mesh = grid(2, 1, /*quads=*/true);
+        mesh.attributes.getOrCreate<Vector3f>(geom::names::kNormal, Domain::Halfedge,
+                                              geom::AttrType::F32x3);
+        ElementSet one;
+        one.faces = {0};
+        ModelPlan plan = geom::PlanExtrudeFaces(mesh, pointsOf(mesh), one,
+                                                {.type = geom::ExtrudeType::Group});
+        REQUIRE_FALSE(plan.refused());
+        for (const f32 amount : previews) {
+            geom::ApplyAmount(mesh, plan, amount);
+            geom::PreviewCreases(mesh, plan);
+        }
+        geom::ApplyAmount(mesh, plan, 1.0f);
+        const bool previewed = previews.size() != 0;
+        if (previewed) {
+            geom::PreviewCreases(mesh, plan);
+        }
+        const auto normal =
+            std::as_const(mesh).attributes.get<const Vector3f>(geom::names::kNormal, Domain::Halfedge);
+        const std::vector<Vector3f> shown(normal.begin(), normal.end());
+        finish(mesh, plan);
+        if (previewed) {
+            const auto now = std::as_const(mesh).attributes.get<const Vector3f>(geom::names::kNormal,
+                                                                               Domain::Halfedge);
+            // A corner's id may change; the set of what is drawn does not.
+            const auto sorted = [](std::span<const Vector3f> list) {
+                std::vector<std::array<i32, 3>> out;
+                for (const Vector3f& n : list) {
+                    out.push_back({static_cast<i32>(std::lround(n.x * 1000.0f)),
+                                   static_cast<i32>(std::lround(n.y * 1000.0f)),
+                                   static_cast<i32>(std::lround(n.z * 1000.0f))});
+                }
+                std::sort(out.begin(), out.end());
+                return out;
+            };
+            CHECK(sorted(shown) == sorted(now));
+        }
+        return mesh;
+    };
+    const Mesh direct = made({});
+    CHECK(SameReflected(direct, made({1.0f})));
+    CHECK(SameReflected(direct, made({0.0f, 2.0f, 0.0f, 0.001f})));
 }

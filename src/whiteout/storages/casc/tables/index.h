@@ -17,16 +17,16 @@
 #include <vector>
 
 #include "../progress_sink.h"
-#include "flat_hash_map.h"
+#include "row_index.h"
 
 namespace whiteout::storages::casc {
 
 struct IndexEntry {
-    std::array<u8, 16> eKey{}; ///< Full or prefix EKey (only first EntrySizeEKey bytes valid).
-    u32 archiveIndex = 0;      ///< Archive number (from shmem/CDN config).
-    u32 archiveOffset = 0;     ///< Byte offset within data.XXX.
-    u32 encodedSize = 0;       ///< BLTE-encoded size.
-    bool directBLTE = false;   ///< True for .index entries: offset points directly to BLTE data.
+    std::array<u8, 9> eKey{}; ///< The EKey's first bytes, all that an .idx file keeps.
+    bool directBLTE = false;  ///< True for .index entries: offset points directly to BLTE data.
+    u32 archiveIndex = 0;     ///< Archive number (from shmem/CDN config).
+    u32 archiveOffset = 0;    ///< Byte offset within data.XXX.
+    u32 encodedSize = 0;      ///< BLTE-encoded size.
 };
 
 class IndexTable {
@@ -78,11 +78,20 @@ public:
 
 private:
     static u64 eKeyHash(std::span<const u8> eKey);
+    static u64 eKeyOf(const IndexEntry& entry) {
+        return eKeyHash(entry.eKey);
+    }
+
+    /// Which entry stays when two have one key.
+    enum class Twice : u8 { KeepFirst, KeepLast };
+    void put(const IndexEntry& entry, Twice twice);
+    void putAll(const std::vector<std::vector<IndexEntry>>& lists, Twice twice);
 
     void loadArchive(u32 archiveIdx) const;
     void loadBucket(u8 bucket) const;
 
-    FlatHashMap<IndexEntry> m_entries;
+    std::vector<IndexEntry> m_entries; ///< One a key.
+    RowIndex<IndexEntry, eKeyOf> m_byEKey;
 
     struct LazyArchives;
     mutable std::unique_ptr<LazyArchives> m_lazyArchives;

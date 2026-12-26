@@ -39,7 +39,7 @@ Mesh Box(f32 half, const Vector3f& at = {0, 0, 0}) {
     PrimitiveParams p;
     p.size = Vector3f(half, half, half);
     Mesh mesh = MakeBox(p);
-    for (Vector3f& v : mesh.attributes.get<Vector3f>(names::kPosition, Domain::Vertex)) {
+    for (Vector3f& v : mesh.attributes.edit<Vector3f>(names::kPosition, Domain::Vertex)) {
         v = Vector3f(v.x + at.x, v.y + at.y, v.z + at.z);
     }
     mesh.recomputeBounds();
@@ -50,7 +50,7 @@ Mesh BoxXYZ(const Vector3f& half, const Vector3f& at) {
     PrimitiveParams p;
     p.size = half;
     Mesh mesh = MakeBox(p);
-    for (Vector3f& v : mesh.attributes.get<Vector3f>(names::kPosition, Domain::Vertex)) {
+    for (Vector3f& v : mesh.attributes.edit<Vector3f>(names::kPosition, Domain::Vertex)) {
         v = Vector3f(v.x + at.x, v.y + at.y, v.z + at.z);
     }
     mesh.recomputeBounds();
@@ -63,7 +63,7 @@ void Turn(Mesh& mesh, Vector3d axis, f64 angle) {
     axis = Vector3d(axis.x / len, axis.y / len, axis.z / len);
     const f64 c = std::cos(angle);
     const f64 s = std::sin(angle);
-    for (Vector3f& v : mesh.attributes.get<Vector3f>(names::kPosition, Domain::Vertex)) {
+    for (Vector3f& v : mesh.attributes.edit<Vector3f>(names::kPosition, Domain::Vertex)) {
         const Vector3d p(v.x, v.y, v.z);
         const f64 d = axis.x * p.x + axis.y * p.y + axis.z * p.z;
         const Vector3d k(axis.y * p.z - axis.z * p.y, axis.z * p.x - axis.x * p.z, axis.x * p.y - axis.y * p.x);
@@ -182,7 +182,8 @@ Mesh Inward(const Mesh& mesh) {
     u32 base = 0;
     for (u32 f = 0; f < faces.faceCount(); ++f) {
         const u32 n = faces.faceValence[f];
-        std::reverse(faces.cornerVertex.begin() + base, faces.cornerVertex.begin() + base + n);
+        const auto corners = faces.cornerVertex.write();
+        std::reverse(corners.begin() + base, corners.begin() + base + n);
         base += n;
     }
     Mesh out;
@@ -467,7 +468,7 @@ TEST_CASE("Booleans over corpus meshes", "[.boolean-corpus]") {
                               (lo.z + hi.z) * 0.5f + half.z * 0.05f);
             Mesh box = BoxXYZ(half, Vector3f(0, 0, 0));
             Turn(box, Vector3d(0.2, 0.5, 1.0), 0.3);
-            for (Vector3f& v : box.attributes.get<Vector3f>(names::kPosition, Domain::Vertex)) {
+            for (Vector3f& v : box.attributes.edit<Vector3f>(names::kPosition, Domain::Vertex)) {
                 v = Vector3f(v.x + at.x, v.y + at.y, v.z + at.z);
             }
             ++meshes;
@@ -550,7 +551,7 @@ TEST_CASE("Boolean probe", "[.boolean-probe]") {
                           (lo.z + hi.z) * 0.5f + half.z * 0.05f);
         Mesh box = BoxXYZ(half, Vector3f(0, 0, 0));
         Turn(box, Vector3d(0.2, 0.5, 1.0), 0.3);
-        for (Vector3f& v : box.attributes.get<Vector3f>(names::kPosition, Domain::Vertex)) {
+        for (Vector3f& v : box.attributes.edit<Vector3f>(names::kPosition, Domain::Vertex)) {
             v = Vector3f(v.x + at.x, v.y + at.y, v.z + at.z);
         }
         const BooleanResult r = Run(target, box, BooleanOp::Subtract);

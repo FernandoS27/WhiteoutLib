@@ -71,8 +71,7 @@ std::vector<u8> encodingBlte() {
         e.cKey = keyFor(k);
         e.eKey = keyFor(k + 100);
         e.fileSize = 100;
-        e.eSpec = "z";
-        table.insert(e);
+        table.insert(e, "z");
     }
     return blteEncode(table.serialize());
 }

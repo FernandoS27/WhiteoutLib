@@ -682,6 +682,8 @@ TEST_CASE("an attached model goes into the model where it stands, keyed on a glo
     CHECK(loop.model == 0);
     CHECK(IsGlobalLoop(loop));
     CHECK(loop.duration == 2.0f);
+    // It plays over whatever clip does, and leaves what it does not key alone.
+    CHECK(loop.containers[0].concurrent);
     Quaternion turned{0.0f, 0.0f, 0.0f, 1.0f};
     Vector3f moved{0.0f, 0.0f, 0.0f};
     std::optional<Quaternion> frameKey;
@@ -774,7 +776,7 @@ TEST_CASE("an attached model goes under the attachment of an explicit bind, its 
     faces.vertexCount = 3;
     faces.addTriangle(0, 1, 2);
     mesh.setFaceSet(faces);
-    const std::span<Vector3f> points =
+    const auto points =
         mesh.attributes.getOrCreate<Vector3f>(geom::names::kPosition, geom::Domain::Vertex, geom::AttrType::F32x3);
     REQUIRE(points.size() == 3);
     points[0] = {0.0f, 2.0f, 0.0f};

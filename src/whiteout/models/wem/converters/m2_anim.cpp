@@ -3,9 +3,12 @@
 
 #include "m2_anim.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <set>
 #include <string>
+#include <utility>
 #include <variant>
 
 #include <whiteout/models/m2/animation_names.h>
@@ -623,6 +626,30 @@ Vector3f ParticleGravity(f32 key, bool compressed) {
     return {dx * magnitude, dy * magnitude, dz * magnitude};
 }
 
+f32 PackParticleGravity(const Vector3f& gravity, bool compressed) {
+    if (!compressed) {
+        return -gravity.z;
+    }
+    const f32 length = std::sqrt(gravity.x * gravity.x + gravity.y * gravity.y + gravity.z * gravity.z);
+    if (length <= 0.0f) {
+        return 0.0f;
+    }
+    const auto direction = [&](f32 value) {
+        return static_cast<i8>(std::clamp(std::round(value / length * 128.0f), -128.0f, 127.0f));
+    };
+    const i8 dx = direction(gravity.x), dy = direction(gravity.y);
+    // A magnitude of zero would lose the hemisphere, and the pull with it.
+    const f32 steps = std::clamp(std::round(length / 0.042385526f), 1.0f, 32767.0f);
+    const i16 magnitude = static_cast<i16>(gravity.z < 0.0f ? -steps : steps);
+    u8 raw[4];
+    std::memcpy(raw, &dx, 1);
+    std::memcpy(raw + 1, &dy, 1);
+    std::memcpy(raw + 2, &magnitude, 2);
+    f32 key = 0.0f;
+    std::memcpy(&key, raw, 4);
+    return key;
+}
+
 void Import(const m2::Model& source, const Context& context, Document& document, u32 model,
             Diagnostics& out) {
     if (model >= document.models.size()) {
@@ -779,6 +806,30 @@ private:
     }
 
     void buildSequences() {
+        // Models put together may each count their loops from 0, and a loop from
+        // elsewhere has no number: one apiece, the first keeping its own.
+        std::vector<i64> loopOf(document_.clips.size(), -1);
+        std::set<i64> taken;
+        for (const bool numbered : {true, false}) {
+            i64 next = 0;
+            for (std::size_t c = 0; c < document_.clips.size(); ++c) {
+                const Clip& clip = document_.clips[c];
+                if (clip.model != modelIndex_ || !IsGlobalClip(clip) || loopOf[c] >= 0) {
+                    continue;
+                }
+                const i64 stored = clip.native.value("globalLoop", -1);
+                if (numbered) {
+                    if (stored >= 0 && taken.insert(stored).second) {
+                        loopOf[c] = stored;
+                    }
+                    continue;
+                }
+                while (!taken.insert(next).second) {
+                    ++next;
+                }
+                loopOf[c] = next;
+            }
+        }
         for (std::size_t c = 0; c < document_.clips.size(); ++c) {
             const Clip& clip = document_.clips[c];
             if (clip.model != modelIndex_) {
@@ -788,9 +839,7 @@ private:
             slot.clip = static_cast<u32>(c);
 
             if (IsGlobalClip(clip)) {
-                const i64 stored = clip.native.value("globalLoop", -1);
-                const u32 index = stored >= 0 ? static_cast<u32>(stored)
-                                              : static_cast<u32>(out_.globalLoops.size());
+                const u32 index = static_cast<u32>(loopOf[c]);
                 if (out_.globalLoops.size() <= index) {
                     out_.globalLoops.resize(index + 1);
                 }
@@ -948,6 +997,51 @@ private:
         }
     }
 
+    bool emitParticleChannel(const AnimChannel& channel, m2::ParticleEmitter& emitter) {
+        using P = M2ParticleProperty;
+        if (channel.target.channel == Channel::Visibility) {
+            emit(channel, emitter.enabledIn);
+            return true;
+        }
+        if (channel.target.channel != Channel::EmitterProperty) {
+            return false;
+        }
+        const auto is = [&](P p) { return channel.target.sub == EmitterPropertySub(static_cast<u32>(p)); };
+        const std::pair<P, m2::AnimationTrack<f32>*> plain[] = {
+            {P::Speed, &emitter.emissionSpeed},           {P::SpeedVariation, &emitter.speedVariation},
+            {P::VerticalRange, &emitter.verticalRange},   {P::HorizontalRange, &emitter.horizontalRange},
+            {P::Lifespan, &emitter.lifespan},             {P::EmissionRate, &emitter.emissionRate},
+            {P::Width, &emitter.emissionAreaWidth},       {P::Length, &emitter.emissionAreaLength},
+            {P::ZSource, &emitter.zSource},
+        };
+        for (const auto& [property, track] : plain) {
+            if (is(property)) {
+                emit(channel, *track);
+                // The extension's constant would win over the keys.
+                if (property == P::ZSource && emitter.extension) {
+                    emitter.extension.reset();
+                }
+                return true;
+            }
+        }
+        m2::AnimationTrack<Vector3f> gravity;
+        if (is(P::Gravity) && build(channel, gravity)) {
+            const bool compressed = (static_cast<u32>(emitter.flags) &
+                                     static_cast<u32>(m2::ParticleFlag::CompressedGravity)) != 0;
+            emitter.gravity = {};
+            emitter.gravity.interpolationType = gravity.interpolationType;
+            emitter.gravity.globalSequenceId = gravity.globalSequenceId;
+            emitter.gravity.timestamps = std::move(gravity.timestamps);
+            for (const std::vector<Vector3f>& keys : gravity.values) {
+                std::vector<f32>& out = emitter.gravity.values.emplace_back();
+                for (const Vector3f& key : keys) {
+                    out.push_back(PackParticleGravity(key, compressed));
+                }
+            }
+        }
+        return true;
+    }
+
     void emitNodeChannel(const AnimChannel& channel) {
         const u32 node = channel.target.node;
         if (node >= context_.nodeSlots.size()) {
@@ -1027,11 +1121,17 @@ private:
                 break;
             }
             break;
+        case ExportContext::Slot::Particle:
+            if (slot.index < out_.particleEmitters.size() &&
+                emitParticleChannel(channel, out_.particleEmitters[slot.index])) {
+                return;
+            }
+            break;
         default:
             break;
         }
-        // An emitter system's own property: WoW carries none of them, and
-        // `checkNodeKinds` reported the node once rather than once a track.
+        // Another game's emitter property: `checkNodeKinds` reported the node
+        // once rather than once a track.
         if (channel.target.channel == Channel::EmitterProperty) {
             return;
         }

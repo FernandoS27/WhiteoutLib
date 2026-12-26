@@ -32,15 +32,36 @@ struct ItemTier {
     u32 name = 0;
 };
 
+/// `tIconicLooks`: a whole character the game's artists made, body and outfit.
+/// References are SNO ids, -1 for none.
+struct IconicLook {
+    ItemTier tier;
+    bool female = false;
+    i32 face = -1, hairStyle = -1, facialHair = -1, jewelry = -1;
+    i32 makeup = -1, markingShape = -1, markingColor = -1;
+    i32 hairColor = -1, eyeColor = -1;
+    i32 skin = 0; ///< An index of Actor::skinColors
+};
+
 struct PlayerClass {
     i32 snoId = -1;
     i32 actorMale = -1;
     i32 actorFemale = -1;
     std::vector<ItemTier> tiers;
+    std::vector<IconicLook> iconicLooks;
 };
 
 std::optional<PlayerClass> readPlayerClass(const Game& game, std::shared_ptr<const SnoFile> file,
                                            std::vector<std::string>* issues = nullptr);
+
+/// Two images by gender, as frame handles (interface.h); 0 for none.
+struct GenderIcon {
+    u32 male = 0;
+    u32 female = 0;
+    u32 of(bool isFemale) const {
+        return isFemale && female ? female : male;
+    }
+};
 
 struct Item {
     i32 snoId = -1;
@@ -53,10 +74,30 @@ struct Item {
     u32 componentStyle = 0; ///< The style the item shows in its slot
     i32 baseItem = -1;
     std::array<bool, 8> usableByClass{};
+    bool transmog = false;             ///< `bIsTransmog`: the item its look is listed under
+    std::array<GenderIcon, 8> icons{}; ///< `tInvImages`, by player class
+    u32 icon = 0;                      ///< `unk_75d565b`, one image for every class
 };
 
 std::optional<Item> readItem(const Game& game, std::shared_ptr<const SnoFile> file,
                              std::vector<std::string>* issues = nullptr);
+
+/// What a store or season product unlocks, and where the game says it is from.
+struct StoreProduct {
+    i32 snoId = -1;
+    i32 item = -1; ///< `snoItemTransmog`
+    i32 markingShape = -1;
+    i32 jewelry = -1;
+    i32 hairStyle = -1;
+    i32 facialHair = -1;
+    i32 origin = 0; ///< `ePointOfOrigin`
+    i32 season = -1;
+    i32 catalog = -1;
+    i32 expansion = -1;
+};
+
+std::optional<StoreProduct> readStoreProduct(const Game& game, std::shared_ptr<const SnoFile> file,
+                                             std::vector<std::string>* issues = nullptr);
 
 struct ItemType {
     i32 snoId = -1;
@@ -102,6 +143,7 @@ struct Customization {
     bool hideable = false;               ///< Jewelry's `unk_59b49ef`: a helm's state may hide it
     i32 shellMaterialMale = -1;          ///< FacialHair
     i32 shellMaterialFemale = -1;
+    std::array<GenderIcon, 8> icons{}; ///< HairStyle and FacialHair, by player class; Jewelry repeats its one
 };
 
 std::optional<Customization> readCustomization(const Game& game, std::shared_ptr<const SnoFile> file,
@@ -120,28 +162,108 @@ struct NpcComponentSet {
 std::optional<NpcComponentSet> readNpcComponentSet(const Game& game, std::shared_ptr<const SnoFile> file,
                                                    std::vector<std::string>* issues = nullptr);
 
+/// HairColorDefinition: `rgbaColors`, `rgbaColors2` (RGBA bytes) and
+/// `flHairColorInfluence`.
+struct HairColor {
+    i32 snoId = -1;
+    i32 order = 0; ///< `nSortOrder`
+    std::array<bool, 8> usableByClass{};
+    std::array<std::array<u8, 4>, 3> colors{}, colors2{};
+    f32 influence = 0.f;
+};
+
+std::optional<HairColor> readHairColor(const Game& game, std::shared_ptr<const SnoFile> file,
+                                       std::vector<std::string>* issues = nullptr);
+
+/// What an EyeColorDefinition draws, each float field under its name.
+struct EyeLook {
+    std::array<u8, 4> irisInner{}, irisOuter{};
+    f32 irisBrightness = 0.f, irisRotation = 0.f, irisRoughness = 0.f, irisShadowIntensity = 0.f;
+    f32 irisEmissiveStrength = 0.f, limbusBlur = 0.f, limbusBrightness = 0.f, limbusThickness = 0.f;
+    f32 pupilSize = 0.f, scleraRednessAmount = 0.f, scleraRednessRotation = 0.f, scleraBrightness = 0.f;
+    f32 scleraRoughness = 0.f, scleraEmissiveStrength = 0.f;
+};
+
+struct EyeColor {
+    i32 snoId = -1;
+    i32 order = 0; ///< `nSortOrder`
+    std::array<bool, 8> usableByClass{};
+    std::array<u8, 4> display{}; ///< `rgbaUIDisplayColor`: its swatch
+    EyeLook look;
+    i32 emissiveMask = -1; ///< `snoEmissiveMask`, a Texture; -1 for eyes that do not glow
+};
+
+std::optional<EyeColor> readEyeColor(const Game& game, std::shared_ptr<const SnoFile> file,
+                                     std::vector<std::string>* issues = nullptr);
+
+/// What a MarkingColorDefinition paints with: `fIsTattoo`, `arPaintColorSamples`
+/// (linear RGBA), `flPaintRoughness` and `flPaintMetalness`.
+struct MarkingPaint {
+    bool tattoo = false;
+    std::array<Vector4f, 3> paint{};
+    f32 roughness = 0.f, metalness = 0.f;
+};
+
+struct MarkingColor {
+    i32 snoId = -1;
+    i32 order = 0; ///< `nSortOrder`
+    MarkingPaint look;
+};
+
+std::optional<MarkingColor> readMarkingColor(const Game& game, std::shared_ptr<const SnoFile> file,
+                                             std::vector<std::string>* issues = nullptr);
+
+struct MarkingShape {
+    i32 snoId = -1;
+    i32 classRestriction = -1;
+    i32 maskFace = -1;     ///< `snoMaskFace`, a Texture
+    i32 maskBody = -1;     ///< `snoMaskBody`, a Texture
+    i32 defaultColor = -1; ///< A MarkingColor
+    f32 emissiveStrength = 0.f;
+    /// `unk_8da03ab` and `unk_2ad0099`: written to CBActor[20].w as a number and
+    /// to [24].x as bits (CBActor_WriteActorParams, 0x140C91A70).
+    i32 unk8da03ab = 0;
+    i32 unk2ad0099 = 0;
+    u32 icon = 0;
+};
+
+std::optional<MarkingShape> readMarkingShape(const Game& game, std::shared_ptr<const SnoFile> file,
+                                             std::vector<std::string>* issues = nullptr);
+
+struct Makeup {
+    i32 snoId = -1;
+    std::array<bool, 8> usableByClass{};
+    i32 texture = -1; ///< `snoMakeup`; -1 for none
+    f32 intensity = 0.f, roughness = 0.f, metalness = 0.f;
+    u32 icon = 0;
+};
+
+std::optional<Makeup> readMakeup(const Game& game, std::shared_ptr<const SnoFile> file,
+                                 std::vector<std::string>* issues = nullptr);
+
+/// What a new character may pick, in the game's order: the lists of the Global
+/// "customization" file, as SNO ids.
+struct CustomizationChoices {
+    std::vector<i32> dyes, faces, hairStyles, facialHairs, hairColors;
+    std::vector<i32> markingShapes, markingColors, jewelry, eyeColors, makeups;
+    i32 fallbackFace = -1, fallbackHairStyle = -1;
+    i32 fallbackHairColor = -1, fallbackEyeColor = -1, fallbackMarkingColor = -1;
+};
+
+/// nullopt, with an issue, when the customization file is missing.
+std::optional<CustomizationChoices> readCustomizationChoices(const Game& game,
+                                                             std::vector<std::string>* issues = nullptr);
+
 /// The look of an actor with no persona: the Global "customization" file's
 /// fallback hair, eye and marking colours.
 struct CustomizationFallbacks {
-    /// HairColorDefinition: `rgbaColors`, `rgbaColors2` (RGBA bytes) and
-    /// `flHairColorInfluence`.
+    /// The fallback HairColor's colours.
     std::array<std::array<u8, 4>, 3> hairColors{}, hairColors2{};
     f32 hairInfluence = 0.f;
-    /// EyeColorDefinition, each float field under its name.
-    struct Eye {
-        std::array<u8, 4> irisInner{}, irisOuter{};
-        f32 irisBrightness = 0.f, irisRotation = 0.f, irisRoughness = 0.f, irisShadowIntensity = 0.f;
-        f32 irisEmissiveStrength = 0.f, limbusBlur = 0.f, limbusBrightness = 0.f, limbusThickness = 0.f;
-        f32 pupilSize = 0.f, scleraRednessAmount = 0.f, scleraRednessRotation = 0.f, scleraBrightness = 0.f;
-        f32 scleraRoughness = 0.f, scleraEmissiveStrength = 0.f;
-    } eye;
-    /// MarkingColorDefinition: `fIsTattoo`, `arPaintColorSamples` (linear
-    /// RGBA), `flPaintRoughness` and `flPaintMetalness`.
-    struct Marking {
-        bool tattoo = false;
-        std::array<Vector4f, 3> paint{};
-        f32 roughness = 0.f, metalness = 0.f;
-    } marking;
+    using Eye = EyeLook;
+    using Marking = MarkingPaint;
+    Eye eye;
+    Marking marking;
 };
 
 /// nullopt, with an issue, when the customization file or a fallback is missing.

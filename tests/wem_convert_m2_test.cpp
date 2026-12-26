@@ -12,11 +12,15 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <whiteout/models/wem/converters.h>
+#include <whiteout/models/wem/materials/ops.h>
 #include <whiteout/models/wem/parser.h>
 #include <whiteout/models/wem/writer.h>
 
 #include <algorithm>
+#include <cmath>
+#include <cstring>
 #include <optional>
+#include <string>
 #include <vector>
 
 using namespace whiteout;
@@ -361,4 +365,203 @@ TEST_CASE("wem m2 toM2 writes one profile's meshes as one skin's submeshes",
         }
         CHECK(skin.batches[i].skinSectionIndex == i);
     }
+}
+
+// ============================================================================
+// What a model put together from others asks of the writer
+// ============================================================================
+
+TEST_CASE("wem m2 a bone under a helper follows it", "[wem][convert][m2][nodes]") {
+    const M2Converter converter;
+    Result<Document> imported = converter.fromM2(makeModel());
+    REQUIRE(imported.ok());
+    NodeTree& tree = imported->models[0].nodes;
+
+    Node point;
+    point.name = "hand";
+    point.kind = NodeKind::Helper;
+    point.resetPayloadForKind();
+    point.parent = 2; // the attachment, which sits on bone 1
+    point.pivot = Vector3f{0, 0, 8};
+    const u32 helper = tree.add(std::move(point));
+    Node blade;
+    blade.name = "blade";
+    blade.kind = NodeKind::Bone;
+    blade.resetPayloadForKind();
+    blade.parent = helper;
+    blade.pivot = Vector3f{0, 0, 9};
+    tree.add(std::move(blade));
+
+    const Result<m2::Model> exported = converter.toM2(*imported, ProfileId::Wow);
+    REQUIRE(exported.ok());
+    REQUIRE(exported->bones.size() == 4);
+    CHECK(exported->bones[2].parentBoneId == 1);
+    CHECK(exported->bones[2].pivot.z == 8.0f);
+    CHECK(exported->bones[3].parentBoneId == 2);
+}
+
+TEST_CASE("wem m2 past 256 bones the skinned ones come first", "[wem][convert][m2][nodes]") {
+    const M2Converter converter;
+    Result<Document> imported = converter.fromM2(makeModel());
+    REQUIRE(imported.ok());
+    Model& model = imported->models[0];
+    const auto add = [&](u32 parent) {
+        Node bone;
+        bone.name = "extra_" + std::to_string(model.nodes.size());
+        bone.kind = NodeKind::Bone;
+        bone.resetPayloadForKind();
+        bone.parent = parent;
+        bone.pivot = Vector3f{0, 0, static_cast<f32>(model.nodes.size())};
+        return model.nodes.add(std::move(bone));
+    };
+    for (int i = 0; i < 300; ++i) {
+        add(0);
+    }
+    const u32 arm = add(0), hand = add(arm);
+    const std::vector<geom::Influence> onHand = {{hand, 1.0f}};
+    model.meshes[0].skin.assignVertex(0, onHand);
+
+    const Result<m2::Model> exported = converter.toM2(*imported, ProfileId::Wow);
+    REQUIRE(exported.ok());
+    CHECK(exported.diagnostics.countOf(DiagCode::IndexWidthExceeded) == 0u);
+    REQUIRE(exported->bones.size() == 304);
+    // Every parent is before its bone, as the client asserts.
+    for (std::size_t b = 0; b < exported->bones.size(); ++b) {
+        CHECK(exported->bones[b].parentBoneId < static_cast<i16>(b));
+    }
+    const m2::Vertex& vertex = exported->vertices[0];
+    REQUIRE(vertex.boneWeights[0] == 255);
+    const m2::Bone& read = exported->bones[vertex.boneIndices[0]];
+    CHECK(read.pivot.z == static_cast<f32>(hand));
+    CHECK(exported->bones[static_cast<std::size_t>(read.parentBoneId)].pivot.z == static_cast<f32>(arm));
+}
+
+TEST_CASE("wem m2 a hidden section is written and drawn by nothing", "[wem][convert][m2]") {
+    const M2Converter converter;
+    Result<Document> imported = converter.fromM2(makeModel());
+    REQUIRE(imported.ok());
+    imported->models[0].meshes[0].sections[0].flags |= SectionFlags::Hidden;
+    const Result<m2::Model> exported = converter.toM2(*imported, ProfileId::Wow);
+    REQUIRE(exported.ok());
+    REQUIRE(exported->skinProfiles.size() == 1);
+    CHECK(exported->skinProfiles[0].submeshes.size() == 1);
+    CHECK(exported->skinProfiles[0].batches.empty());
+}
+
+TEST_CASE("wem m2 a particle emitter goes out as it came in", "[wem][convert][m2][particles]") {
+    m2::Model source = makeModel();
+    source.sequences.resize(2);
+    source.sequences[0].duration = 1000;
+    source.sequences[1].duration = 500;
+    source.sequences[1].id = 4;
+    const auto share = [](u16 raw) {
+        unorm16 value;
+        value.value = raw;
+        return value;
+    };
+    const auto constant = [](f32 value) {
+        m2::AnimationTrack<f32> track;
+        track.timestamps = {{0}};
+        track.values = {{value}};
+        return track;
+    };
+    m2::ParticleEmitter emitter;
+    emitter.particleId = 0xFFFFFFFFu;
+    emitter.flags = static_cast<m2::ParticleFlag>(static_cast<u32>(m2::ParticleFlag::CompressedGravity) |
+                                                  static_cast<u32>(m2::ParticleFlag::HeadStyle));
+    emitter.boneId = 1;
+    emitter.position = Vector3f{1, 2, 7};
+    emitter.textureId = 0;
+    emitter.blendingType = static_cast<m2::ParticleBlending>(4);
+    emitter.emitterType = m2::ParticleEmitterType::Sphere;
+    emitter.textureTilerotation = 3;
+    emitter.rows = 4;
+    emitter.columns = 2;
+    emitter.emissionSpeed = constant(2.5f);
+    emitter.lifespan = constant(1.5f);
+    emitter.emissionRate.timestamps = {{0, 400}, {0}};
+    emitter.emissionRate.values = {{10.0f, 0.0f}, {4.0f}};
+    // Down and to one side: x 32/128, y -16/128, 100 steps, below.
+    const i8 way[2] = {32, -16};
+    const i16 steps = -100;
+    f32 gravity = 0.0f;
+    std::memcpy(&gravity, way, 2);
+    std::memcpy(reinterpret_cast<u8*>(&gravity) + 2, &steps, 2);
+    emitter.gravity = constant(gravity);
+    emitter.colorTrack.timestamps = {share(0), share(16384), share(32767)};
+    emitter.colorTrack.values = {{255, 128, 0}, {10, 20, 30}, {0, 0, 0}};
+    emitter.alphaTrack.timestamps = {share(0), share(32767)};
+    emitter.alphaTrack.values = {share(32767), share(0)};
+    emitter.scaleTrack.timestamps = {share(0)};
+    emitter.scaleTrack.values = {{0.25f, 0.5f}};
+    emitter.headUVScroll.timestamps = {share(0), share(32767)};
+    emitter.headUVScroll.values = {share(0), share(7)};
+    emitter.multiTexScale[0] = fixed8_5::from_raw(static_cast<i8>(200));
+    emitter.multiTexScrollMid[1][0] = fixed16_9::from_raw(static_cast<u16>(0x8000u | 77u));
+    emitter.drag = 0.5f;
+    emitter.enabledIn.timestamps = {{0, 100}, {}};
+    emitter.enabledIn.values = {{1, 0}, {}};
+    emitter.extension = m2::ParticleEmitterExtension{};
+    emitter.extension->zSource = 4.0f;
+    emitter.extension->colorMult = 2.0f;
+    emitter.extension->alphaMult = 0.75f;
+    source.particleEmitters.push_back(emitter);
+    source.geometryParticleModelIds = {1234};
+
+    const M2Converter converter;
+    const Result<Document> imported = converter.fromM2(source);
+    REQUIRE(imported.ok());
+    const Result<m2::Model> exported = converter.toM2(viaWem(*imported), ProfileId::Wow);
+    REQUIRE(exported.ok());
+    REQUIRE(exported->particleEmitters.size() == 1);
+    const m2::ParticleEmitter& out = exported->particleEmitters[0];
+
+    CHECK(out.particleId == emitter.particleId);
+    CHECK(out.flags == emitter.flags);
+    CHECK(out.boneId == 1);
+    CHECK(out.position.z == 7.0f);
+    CHECK(out.textureId == 0);
+    CHECK(out.blendingType == emitter.blendingType);
+    CHECK(out.emitterType == emitter.emitterType);
+    CHECK(out.textureTilerotation == 3);
+    CHECK(out.rows == 4);
+    CHECK(out.columns == 2);
+    CHECK(out.emissionSpeed.values[0][0] == 2.5f);
+    CHECK(out.lifespan.values[0][0] == 1.5f);
+    REQUIRE(out.emissionRate.values.size() == 2);
+    CHECK(out.emissionRate.timestamps[0] == std::vector<u32>{0, 400});
+    CHECK(out.emissionRate.values[0] == std::vector<f32>{10.0f, 0.0f});
+    CHECK(out.emissionRate.values[1] == std::vector<f32>{4.0f});
+    // The packed key bit for bit, which a float compare of a NaN would miss.
+    CHECK(std::memcmp(&out.gravity.values[0][0], &gravity, 4) == 0);
+    REQUIRE(out.colorTrack.values.size() == 3);
+    CHECK(out.colorTrack.timestamps[1].value == 16384);
+    CHECK(std::abs(out.colorTrack.values[0].y - 128.0f) < 1e-3f);
+    CHECK(out.alphaTrack.values[0].value == 32767);
+    CHECK(out.scaleTrack.values[0].y == 0.5f);
+    CHECK(out.headUVScroll.values[1].value == 7);
+    CHECK(out.multiTexScale[0].raw == static_cast<i8>(200));
+    CHECK(out.multiTexScrollMid[1][0].raw == (0x8000u | 77u));
+    CHECK(out.drag == 0.5f);
+    CHECK(out.enabledIn.values[0] == std::vector<u8>{1, 0});
+    REQUIRE(out.extension.has_value());
+    CHECK(out.extension->zSource == 4.0f);
+    CHECK(out.extension->colorMult == 2.0f);
+    CHECK(out.extension->alphaMult == 0.75f);
+    CHECK(exported->geometryParticleModelIds == std::vector<u32>{1234});
+    CHECK(exported->recursiveParticleModelIds.empty());
+}
+
+TEST_CASE("wem m2 two files' tracks stay apart in one model", "[wem][convert][m2][materials]") {
+    const M2Converter converter;
+    Result<Document> host = converter.fromM2(makeModel()), donor = converter.fromM2(makeModel());
+    REQUIRE(host.ok());
+    REQUIRE(donor.ok());
+    RenumberM2Tracks(*donor, *host);
+    const auto unitOf = [](const Document& document) {
+        return std::get<native::M2Material>(document.models[0].profileSets[0].materials[0].Native()).units[0];
+    };
+    CHECK(unitOf(*host).weight == 0);
+    CHECK(unitOf(*donor).weight == 1);
+    CHECK(unitOf(*donor).transform == unitOf(*host).transform + 1);
 }

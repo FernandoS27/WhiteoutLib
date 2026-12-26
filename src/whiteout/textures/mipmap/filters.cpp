@@ -17,7 +17,7 @@ namespace whiteout::textures::mipmap {
 // Box filter
 // ============================================================================
 
-void boxFilter(const MipImage& src, MipImage& dst, PipelineContext* ctx) {
+void boxFilter(const MipImage& src, MipImage& dst, utils::TaskChain* ctx) {
     const u32 dstWidth = dst.width;
     const u32 dstHeight = dst.height;
     const u32 numChannels = src.channels;
@@ -243,7 +243,7 @@ WeightTable precomputeWeights(u32 dstSize, u32 srcSize, f64 ratio, WeightFn buil
 /// NC == 0 is the dynamic fallback for exotic channel counts.
 template <u32 NC, typename WeightFn>
 void separableDownsampleImpl(const MipImage& src, MipImage& dst, WeightFn buildWeights,
-                             PipelineContext* ctx) {
+                             utils::TaskChain* ctx) {
     const u32 dstWidth = dst.width;
     const u32 dstHeight = dst.height;
     const u32 numChannels = NC != 0 ? NC : src.channels;
@@ -324,7 +324,7 @@ void separableDownsampleImpl(const MipImage& src, MipImage& dst, WeightFn buildW
 /// compile-time loop bounds for the 1–4 channel cases.
 template <typename WeightFn>
 void separableDownsample(const MipImage& src, MipImage& dst, WeightFn buildWeights,
-                         PipelineContext* ctx) {
+                         utils::TaskChain* ctx) {
     switch (src.channels) {
     case 1:
         separableDownsampleImpl<1>(src, dst, buildWeights, ctx);
@@ -352,7 +352,7 @@ void separableDownsample(const MipImage& src, MipImage& dst, WeightFn buildWeigh
 
 constexpr f64 DEFAULT_KAISER_BETA = 4.0;
 
-void kaiserFilter(const MipImage& src, MipImage& dst, f64 beta, PipelineContext* ctx) {
+void kaiserFilter(const MipImage& src, MipImage& dst, f64 beta, utils::TaskChain* ctx) {
     separableDownsample(
         src, dst,
         [beta](f64 center, u32 srcSize, f32* tapWeights, i32* tapIndices, f64 ratio) {
@@ -361,7 +361,7 @@ void kaiserFilter(const MipImage& src, MipImage& dst, f64 beta, PipelineContext*
         ctx);
 }
 
-void kaiserFilter(const MipImage& src, MipImage& dst, PipelineContext* ctx) {
+void kaiserFilter(const MipImage& src, MipImage& dst, utils::TaskChain* ctx) {
     kaiserFilter(src, dst, DEFAULT_KAISER_BETA, ctx);
 }
 
@@ -375,7 +375,7 @@ MipImage kaiserFilter(const MipImage& src) {
     return kaiserFilter(src, DEFAULT_KAISER_BETA);
 }
 
-void lanczos3Filter(const MipImage& src, MipImage& dst, PipelineContext* ctx) {
+void lanczos3Filter(const MipImage& src, MipImage& dst, utils::TaskChain* ctx) {
     separableDownsample(src, dst, buildLanczos3Weights, ctx);
 }
 
@@ -492,7 +492,7 @@ void sampleBilinear(const MipImage& img, f32 u, f32 v, f32* result, u32 channels
 // reference binds to the *referent*, not the parameter's stack slot.  In the
 // async path the referent is `state->input` (owned by the shared_ptr<State>
 // in executeAsync), which outlives all tile tasks via the timeline chain.
-void environmentPrefilterGGX(const MipImage& src, MipImage& dst, PipelineContext* ctx) {
+void environmentPrefilterGGX(const MipImage& src, MipImage& dst, utils::TaskChain* ctx) {
     const u32 dstW = dst.width;
     const u32 dstH = dst.height;
     // Derive roughness from the mip level implied by the downsample ratio.
@@ -572,7 +572,7 @@ void environmentPrefilterGGX(const MipImage& src, MipImage& dst, PipelineContext
 
 // Safety: same `&src` capture reasoning as environmentPrefilterGGX above —
 // the referent is the caller's stable MipImage, not a transient stack slot.
-void sphericalKaiserFilter(const MipImage& src, MipImage& dst, PipelineContext* ctx) {
+void sphericalKaiserFilter(const MipImage& src, MipImage& dst, utils::TaskChain* ctx) {
     const u32 dstW = dst.width;
     const u32 dstH = dst.height;
     constexpr f64 SKAISER_BETA = 6.0;
@@ -669,7 +669,7 @@ void sphericalKaiserFilter(const MipImage& src, MipImage& dst, PipelineContext* 
 // Max-pool filter (binary mask downsample)
 // ============================================================================
 
-void maxPoolFilter(const MipImage& src, MipImage& dst, PipelineContext* ctx) {
+void maxPoolFilter(const MipImage& src, MipImage& dst, utils::TaskChain* ctx) {
     const u32 dstWidth = dst.width;
     const u32 dstHeight = dst.height;
     const u32 numChannels = src.channels;

@@ -173,7 +173,8 @@ struct IkControls {
  *        line of sight, as far out as it rests.
  *
  * The knee is the inner joint farthest off the top-to-End line, the Lower of
- * a two-bone limb. A straight chain's bend side comes from @p hinge, an axis
+ * a two-bone limb; past two bones with `steadyFacing`, the farthest at rest, and
+ * the pole on the side the limb faces as it rests. A straight chain's bend side comes from @p hinge, an axis
  * in the top joint's frame (the side an animation bends it), else from the
  * limb's own hinge (`LimbSetupOf`) or, past two bones, the plane it bends in
  * at rest.

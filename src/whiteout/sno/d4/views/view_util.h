@@ -13,6 +13,7 @@
 #include <whiteout/sno/sno_reader.h>
 #include <whiteout/sno/sno_value.h>
 
+#include <array>
 #include <memory>
 #include <optional>
 #include <span>
@@ -55,6 +56,11 @@ std::optional<i64> integral(const SnoValue& v);
 
 /// A typed or generic array of integers, enums or references (-1 for none) as ints.
 std::vector<i32> intsOf(const SnoValue* v);
+
+/// A DT_RGBACOLOR value as RGBA bytes, zero for any other.
+std::array<u8, 4> rgbaOf(const SnoValue* v);
+/// A string value, "" for any other.
+std::string textOf(const SnoValue* v);
 
 /// One object of the tree, read by field name.
 class Obj {

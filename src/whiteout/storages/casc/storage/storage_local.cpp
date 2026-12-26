@@ -654,6 +654,7 @@ std::optional<Storage> Storage::open(const OpenOptions& opts) {
     auto& impl = *implPtr;
     impl.pool = opts.pool;
     impl.localeMask = opts.localeMask;
+    impl.region = opts.region;
     impl.featureFlags = opts.flags;
     impl.listfileData = opts.listfile;
 
@@ -872,6 +873,7 @@ std::optional<Storage> Storage::Impl::openStatic(const OpenOptions& opts,
     auto& impl = *implPtr;
     impl.pool = opts.pool;
     impl.localeMask = opts.localeMask;
+    impl.region = opts.region;
     impl.featureFlags = opts.flags;
     impl.listfileData = opts.listfile;
     impl.buildConfig = std::move(buildConfig);

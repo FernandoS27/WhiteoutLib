@@ -313,7 +313,8 @@ TEST_CASE("wem a chunk with a tag from the future survives a round trip",
     REQUIRE(slot < table.size());
     CHECK(table[slot].tag == futureTag);
 
-    const IndexEntry* forgedEntry = entryWithTag(indexTableOf(forged), futureTag);
+    const std::vector<IndexEntry> forgedTable = indexTableOf(forged);
+    const IndexEntry* forgedEntry = entryWithTag(forgedTable, futureTag);
     REQUIRE(forgedEntry != nullptr);
     CHECK(std::memcmp(forged.data() + forgedEntry->offset, rewritten.data() + table[slot].offset,
                       result.unknown[0].data.size()) == 0);

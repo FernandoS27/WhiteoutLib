@@ -411,6 +411,154 @@ TEST_CASE("wem a v3 document survives write and read", "[wem][format][v3]") {
     CHECK(writeDocument(reread) == bytes);
 }
 
+TEST_CASE("wem the symmetry a mesh is kept in survives write and read", "[wem][format][symmetry]") {
+    Document original = makeDocument();
+    Mesh& mesh = original.models[0].meshes[0];
+    geom::SymmetrySetting planes;
+    planes.form.planes = {{{0, 1, 0}, {0, -1, 0}}, {{2, 0, 0}, {1, 0, 0}}};
+    planes.form.uvs = geom::CopyUvs::FlipV;
+    planes.axes = {1, 0};
+    planes.bones = false;
+    planes.weld = 0.0125f;
+    geom::SymmetrySetting turns;
+    turns.form.turns = geom::SymmetryTurns{{1, 2, 3}, {0, 1, 0}, {0, 0, 1}, 5, false};
+    for (const geom::SymmetrySetting& setting : {planes, turns}) {
+        mesh.symmetry = setting;
+        std::vector<std::string> issues;
+        const Document reread = readDocument(writeDocument(original), issues);
+        CHECK(issues.empty());
+        CHECK(dump(original) == dump(reread));
+        const std::optional<geom::SymmetrySetting>& read = reread.models[0].meshes[0].symmetry;
+        REQUIRE(read.has_value());
+        CHECK(read->form.planes.size() == setting.form.planes.size());
+        CHECK(read->form.turns.has_value() == setting.form.turns.has_value());
+        CHECK(read->form.uvs == setting.form.uvs);
+        CHECK(read->axes == setting.axes);
+        CHECK(read->bones == setting.bones);
+        CHECK(read->weld == setting.weld);
+    }
+}
+
+TEST_CASE("wem a mesh written before it could be kept symmetric reads with no symmetry", "[wem][format][symmetry]") {
+    // One mesh, its chunk stamped v3: the reader stops before the field.
+    Document original = makeDocument();
+    original.models.resize(1);
+    original.models[0].meshes.resize(1);
+    original.models[0].meshes[0].symmetry = geom::SymmetrySetting{};
+    std::vector<u8> bytes = writeDocument(original);
+    WEMHeader header{};
+    std::memcpy(&header, bytes.data(), sizeof(header));
+    u32 stamped = 0;
+    for (u32 i = 0; i < header.indexCount; ++i) {
+        IndexEntry entry{};
+        u8* at = bytes.data() + header.indexOffset + i * sizeof(IndexEntry);
+        std::memcpy(&entry, at, sizeof(entry));
+        if (entry.tag == ChunkTagTraits<Mesh>::value) {
+            CHECK(entry.version == 4u);
+            entry.version = 3;
+            std::memcpy(at, &entry, sizeof(entry));
+            ++stamped;
+        }
+    }
+    REQUIRE(stamped == 1u);
+    std::vector<std::string> issues;
+    const Document reread = readDocument(bytes, issues);
+    CHECK(issues.empty());
+    CHECK_FALSE(reread.models[0].meshes[0].symmetry.has_value());
+    original.models[0].meshes[0].symmetry.reset();
+    CHECK(dump(original) == dump(reread));
+}
+
+namespace {
+
+/// Every field of a plane off its default.
+ReferencePlane MakePlane() {
+    ReferencePlane plane;
+    plane.image = "../sheets/ship \xC3\xA9.png";
+    plane.relative = true;
+    plane.view = ReferenceView::Top;
+    plane.shown = false;
+    plane.cropX = 1.0f;
+    plane.cropY = 2.0f;
+    plane.cropW = 300.0f;
+    plane.cropH = 400.0f;
+    plane.width = 123.5f;
+    plane.height = 67.25f;
+    plane.keepAspect = false;
+    plane.turns = 3;
+    plane.mirror = true;
+    plane.anchor = ReferenceAnchor::TopRight;
+    plane.right = -7.0f;
+    plane.up = 8.0f;
+    plane.distance = 9.0f;
+    plane.opacity = 0.25f;
+    plane.draw = ReferenceDraw::Over;
+    plane.grid = true;
+    plane.gridStep = 2.5f;
+    plane.gridMajor = 4;
+    plane.gridColor = {0.1f, 0.2f, 0.3f, 0.4f};
+    plane.boxX = 5.0f;
+    plane.boxY = 6.0f;
+    plane.boxW = 70.0f;
+    plane.boxH = 80.0f;
+    plane.fitBox = true;
+    return plane;
+}
+
+} // namespace
+
+TEST_CASE("wem the reference planes survive write and read", "[wem][format][references]") {
+    Document original = makeDocument();
+    original.references.stated = true;
+    original.references.planes = {MakePlane(), ReferencePlane{}};
+    original.references.object = {{150.0f, 90.5f, 42.25f}, false, 2};
+    const std::vector<u8> bytes = writeDocument(original);
+    std::vector<std::string> issues;
+    const Document reread = readDocument(bytes, issues);
+    CHECK(issues.empty());
+    CHECK(dump(original) == dump(reread));
+    REQUIRE(reread.references.planes.size() == 2u);
+    CHECK(reread.references.planes[0].image == original.references.planes[0].image);
+    CHECK(reread.references.object.size.z == 42.25f);
+    CHECK(writeDocument(reread) == bytes);
+
+    // None on purpose is not the same as never asked.
+    original.references.planes.clear();
+    const Document emptied = readDocument(writeDocument(original), issues);
+    CHECK(emptied.references.stated);
+    CHECK(emptied.references.planes.empty());
+}
+
+TEST_CASE("wem a document written before it held reference planes states none", "[wem][format][references]") {
+    // Its root stamped v2: the reader stops before the setup.
+    Document original = makeDocument();
+    original.references.stated = true;
+    original.references.planes = {MakePlane()};
+    std::vector<u8> bytes = writeDocument(original);
+    WEMHeader header{};
+    std::memcpy(&header, bytes.data(), sizeof(header));
+    u32 stamped = 0;
+    for (u32 i = 0; i < header.indexCount; ++i) {
+        IndexEntry entry{};
+        u8* at = bytes.data() + header.indexOffset + i * sizeof(IndexEntry);
+        std::memcpy(&entry, at, sizeof(entry));
+        if (entry.tag == ChunkTagTraits<Document>::value) {
+            CHECK(entry.version == 3u);
+            entry.version = 2;
+            std::memcpy(at, &entry, sizeof(entry));
+            ++stamped;
+        }
+    }
+    REQUIRE(stamped == 1u);
+    std::vector<std::string> issues;
+    const Document reread = readDocument(bytes, issues);
+    CHECK(issues.empty());
+    CHECK_FALSE(reread.references.stated);
+    CHECK(reread.references.planes.empty());
+    original.references = {};
+    CHECK(dump(original) == dump(reread));
+}
+
 TEST_CASE("wem a camera's target and depth of field survive write and read", "[wem][format][nodes]") {
     Document original = makeDocument();
     NodeTree& nodes = original.models.front().nodes;
@@ -556,14 +704,11 @@ void cutGateFromNodeChunk(std::vector<u8>& bytes, u32 pattern) {
     FAIL("no NODE chunk holds the pattern");
 }
 
-/// The other half of an older `NODE`: every record's empty skin setup (v6,
-/// EDIT_MODE_SKIN_DESIGN.md §13.4) cut out, so what is left is the record a
-/// build before it wrote. The setup is the record's last field and an empty one
-/// is a known 19 bytes -- `locked`, two empty optionals, an invalid `mirror` and
-/// the null reference of an empty vector -- so it can be found and cut whole.
-void cutSkinFromNodeChunk(std::vector<u8>& bytes) {
-    constexpr u8 kEmptySetup[19] = {0, 0, 0, 0xFF, 0xFF, 0xFF, 0xFF, 0, 0, 0,
-                                    0, 0, 0, 0,    0,    0,    0,    0, 0};
+/// What an older `NODE` has no word of inside a payload: @p size bytes cut out
+/// from right after each of the @p count copies of @p marker, the value the
+/// caller put in the field before them.
+template <class T>
+void cutAfterInNodeChunk(std::vector<u8>& bytes, const T& marker, u32 size, u32 count) {
     WEMHeader header{};
     std::memcpy(&header, bytes.data(), sizeof(header));
     std::vector<IndexEntry> entries(header.indexCount);
@@ -581,76 +726,34 @@ void cutSkinFromNodeChunk(std::vector<u8>& bytes) {
             }
         }
         std::vector<u32> found;
-        for (u32 at = entry.offset; at + sizeof(kEmptySetup) <= end; ++at) {
-            if (std::memcmp(bytes.data() + at, kEmptySetup, sizeof(kEmptySetup)) == 0) {
-                found.push_back(at);
-                at += static_cast<u32>(sizeof(kEmptySetup)) - 1;
+        for (u32 at = entry.offset; at + sizeof(marker) <= end; ++at) {
+            if (std::memcmp(bytes.data() + at, &marker, sizeof(marker)) == 0) {
+                found.push_back(at + static_cast<u32>(sizeof(marker)));
+                at += static_cast<u32>(sizeof(marker)) - 1;
             }
         }
-        REQUIRE(found.size() == entry.count);
+        REQUIRE(found.size() == count);
         for (auto at = found.rbegin(); at != found.rend(); ++at) {
-            std::memmove(bytes.data() + *at, bytes.data() + *at + sizeof(kEmptySetup),
-                         end - *at - sizeof(kEmptySetup));
+            std::memmove(bytes.data() + *at, bytes.data() + *at + size, end - *at - size);
         }
-        std::memset(bytes.data() + end - sizeof(kEmptySetup) * found.size(), 0xAA,
-                    sizeof(kEmptySetup) * found.size());
+        std::memset(bytes.data() + end - size * count, 0xAA, size * count);
         return;
     }
-    FAIL("no NODE chunk to cut the setup from");
+    FAIL("no NODE chunk to cut from");
 }
 
-/// The third half of an older `NODE`: every default light's 3.0 terms (v7) cut
-/// out -- `shadowCasting` as one byte, then the shadow range and the three
-/// falloff floats. A default light's are the game's substitutes, 0.0005 and
-/// 1e-5, which no other field of the fixture holds, so the run can be found
-/// and cut whole.
-void cutLightTermsFromNodeChunk(std::vector<u8>& bytes, u32 lights) {
-    u8 terms[21] = {};
-    const f32 quadratic = 0.0005f;
-    const f32 damping = 0.00001f;
-    std::memcpy(terms + 9, &quadratic, sizeof(f32));
-    std::memcpy(terms + 17, &damping, sizeof(f32));
-
-    WEMHeader header{};
-    std::memcpy(&header, bytes.data(), sizeof(header));
-    std::vector<IndexEntry> entries(header.indexCount);
-    std::memcpy(entries.data(), bytes.data() + header.indexOffset,
-                entries.size() * sizeof(IndexEntry));
-
-    for (const IndexEntry& entry : entries) {
-        if (entry.tag != ChunkTagTraits<Node>::value) {
-            continue;
-        }
-        u32 end = header.indexOffset > entry.offset ? header.indexOffset : u32(bytes.size());
-        for (const IndexEntry& other : entries) {
-            if (other.offset > entry.offset && other.offset < end) {
-                end = other.offset;
-            }
-        }
-        std::vector<u32> found;
-        for (u32 at = entry.offset; at + sizeof(terms) <= end; ++at) {
-            if (std::memcmp(bytes.data() + at, terms, sizeof(terms)) == 0) {
-                found.push_back(at);
-                at += static_cast<u32>(sizeof(terms)) - 1;
-            }
-        }
-        REQUIRE(found.size() == lights);
-        for (auto at = found.rbegin(); at != found.rend(); ++at) {
-            std::memmove(bytes.data() + *at, bytes.data() + *at + sizeof(terms),
-                         end - *at - sizeof(terms));
-        }
-        std::memset(bytes.data() + end - sizeof(terms) * found.size(), 0xAA,
-                    sizeof(terms) * found.size());
-        return;
-    }
-    FAIL("no NODE chunk to cut the light terms from");
-}
-
-/// The fifth: every node's profile mask (v16), the record's last field, set by
-/// the caller to `kProfilesMarker` so it can be found and cut.
+/// Everything an older `NODE` has no word of at a record's end: the empty skin
+/// setup (v6, EDIT_MODE_SKIN_DESIGN.md §13.4), a known 19 bytes -- `locked`, two
+/// empty optionals, an invalid `mirror` and the null reference of an empty
+/// vector -- then the rig record, the profile mask (v16), set by the caller to
+/// `kProfilesMarker` so it can be found, and what later versions put after it.
+/// Past the mask that is one length on nodes nobody gave any of it: the last
+/// record's, up to the alignment fill.
 constexpr u32 kProfilesMarker = 0x7E57AB1Eu;
 
-void cutProfilesFromNodeChunk(std::vector<u8>& bytes) {
+void cutTailFromNodeChunk(std::vector<u8>& bytes) {
+    constexpr u8 kEmptySetup[19] = {0, 0, 0, 0xFF, 0xFF, 0xFF, 0xFF, 0, 0, 0,
+                                    0, 0, 0, 0,    0,    0,    0,    0, 0};
     u8 mask[sizeof(kProfilesMarker)];
     std::memcpy(mask, &kProfilesMarker, sizeof(mask));
 
@@ -670,63 +773,43 @@ void cutProfilesFromNodeChunk(std::vector<u8>& bytes) {
                 end = other.offset;
             }
         }
-        std::vector<u32> found;
+        // Each mask, and the setup nearest before it.
+        std::vector<std::pair<u32, u32>> found;
         for (u32 at = entry.offset; at + sizeof(mask) <= end; ++at) {
-            if (std::memcmp(bytes.data() + at, mask, sizeof(mask)) == 0) {
-                found.push_back(at);
-                at += static_cast<u32>(sizeof(mask)) - 1;
+            if (std::memcmp(bytes.data() + at, mask, sizeof(mask)) != 0) {
+                continue;
             }
+            u32 setup = at - static_cast<u32>(sizeof(kEmptySetup));
+            while (setup > entry.offset &&
+                   std::memcmp(bytes.data() + setup, kEmptySetup, sizeof(kEmptySetup)) != 0) {
+                --setup;
+            }
+            found.emplace_back(setup, at);
         }
         REQUIRE(found.size() == entry.count);
-        for (auto at = found.rbegin(); at != found.rend(); ++at) {
-            std::memmove(bytes.data() + *at, bytes.data() + *at + sizeof(mask), end - *at - sizeof(mask));
+        u32 last = end;
+        while (last > found.back().second + sizeof(mask) && bytes[last - 1] == 0xAA) {
+            --last;
         }
-        std::memset(bytes.data() + end - sizeof(mask) * found.size(), 0xAA, sizeof(mask) * found.size());
+        const u32 past = last - found.back().second;
+        u32 gone = 0;
+        for (auto cut = found.rbegin(); cut != found.rend(); ++cut) {
+            const u32 to = cut->second + past;
+            std::memmove(bytes.data() + cut->first, bytes.data() + to, end - to);
+            gone += to - cut->first;
+        }
+        std::memset(bytes.data() + end - gone, 0xAA, gone);
         return;
     }
-    FAIL("no NODE chunk to cut the profile masks from");
+    FAIL("no NODE chunk to cut the tails from");
 }
 
-/// The fourth: every camera's depth of field (v13), its three floats set by
-/// the caller to `kLensMarker` so the run can be found and cut whole.
-constexpr f32 kLensMarker[3] = {1234.5f, 67.25f, 3.125f};
-
-void cutCameraLensFromNodeChunk(std::vector<u8>& bytes, u32 cameras) {
-    u8 lens[sizeof(kLensMarker)];
-    std::memcpy(lens, kLensMarker, sizeof(lens));
-
-    WEMHeader header{};
-    std::memcpy(&header, bytes.data(), sizeof(header));
-    std::vector<IndexEntry> entries(header.indexCount);
-    std::memcpy(entries.data(), bytes.data() + header.indexOffset,
-                entries.size() * sizeof(IndexEntry));
-
-    for (const IndexEntry& entry : entries) {
-        if (entry.tag != ChunkTagTraits<Node>::value) {
-            continue;
-        }
-        u32 end = header.indexOffset > entry.offset ? header.indexOffset : u32(bytes.size());
-        for (const IndexEntry& other : entries) {
-            if (other.offset > entry.offset && other.offset < end) {
-                end = other.offset;
-            }
-        }
-        std::vector<u32> found;
-        for (u32 at = entry.offset; at + sizeof(lens) <= end; ++at) {
-            if (std::memcmp(bytes.data() + at, lens, sizeof(lens)) == 0) {
-                found.push_back(at);
-                at += static_cast<u32>(sizeof(lens)) - 1;
-            }
-        }
-        REQUIRE(found.size() == cameras);
-        for (auto at = found.rbegin(); at != found.rend(); ++at) {
-            std::memmove(bytes.data() + *at, bytes.data() + *at + sizeof(lens), end - *at - sizeof(lens));
-        }
-        std::memset(bytes.data() + end - sizeof(lens) * found.size(), 0xAA, sizeof(lens) * found.size());
-        return;
-    }
-    FAIL("no NODE chunk to cut the camera lens from");
-}
+/// The values the caller sets for `cutAfterInNodeChunk` to find.
+constexpr Vector3f kTargetMarker{1234.5f, 67.25f, 3.125f};
+constexpr f32 kFalloffMarker = 4321.75f;
+constexpr f32 kHeightMarker = 4322.75f;
+constexpr u32 kModelMarker = 0x7E57AB1Du;
+constexpr u32 kEventMarker = 0x7E57AB1Cu;
 
 } // namespace
 
@@ -745,23 +828,34 @@ TEST_CASE("wem a v4 bone reads its gate from the MDX bag pair", "[wem][format][n
     seed(gated, 0x5EA7C0DE, 2, 7);
     seed(ungated, 0x5EA7C0DF, 3, 0xFFFFFFFF);
     seed(unlinked, 0x5EA7C0E0, 0xFFFFFFFF, 0xFFFFFFFF);
-    for (const u32 camera : nodes.ofKind(NodeKind::Camera)) {
-        auto& lens = std::get<CameraPayload>(nodes.nodes[camera].payload);
-        lens.focusDistance = kLensMarker[0];
-        lens.focalLength = kLensMarker[1];
-        lens.fStop = kLensMarker[2];
-    }
     for (Node& node : nodes.nodes) {
         node.profiles = kProfilesMarker;
+        if (auto* light = std::get_if<LightPayload>(&node.payload)) {
+            light->falloff = kFalloffMarker;
+        } else if (auto* camera = std::get_if<CameraPayload>(&node.payload)) {
+            camera->target = kTargetMarker;
+        } else if (auto* point = std::get_if<AttachmentPayload>(&node.payload)) {
+            point->model = kModelMarker;
+        } else if (auto* event = std::get_if<EventPayload>(&node.payload)) {
+            event->id = kEventMarker;
+        } else if (auto* hull = std::get_if<CollisionPayload>(&node.payload)) {
+            hull->shape.height = kHeightMarker;
+        }
     }
 
     std::vector<u8> bytes = writeDocument(original);
-    // A v4 record holds neither the gate (v5), the skin setup (v6), a light's
-    // 3.0 terms (v7), a camera's depth of field (v13) nor a profile mask (v16).
-    cutProfilesFromNodeChunk(bytes);
-    cutCameraLensFromNodeChunk(bytes, static_cast<u32>(nodes.ofKind(NodeKind::Camera).size()));
-    cutLightTermsFromNodeChunk(bytes, static_cast<u32>(nodes.ofKind(NodeKind::Light).size()));
-    cutSkinFromNodeChunk(bytes);
+    // A v4 record holds neither the gate (v5), the skin setup (v6) and what
+    // follows it, a light's 3.0 terms (v7) and `LITE` (v22), a camera's depth
+    // of field (v13) and `CAM_` (v22), an event's category and code (v19) and
+    // its StarCraft II pair (v27), an attachment's volumes nor a shape's hit
+    // test (v22). A reference is 12 bytes, an absent optional one.
+    cutTailFromNodeChunk(bytes);
+    const auto countOf = [&](NodeKind kind) { return static_cast<u32>(nodes.ofKind(kind).size()); };
+    cutAfterInNodeChunk(bytes, kFalloffMarker, 1 + 5 * 4 + 1, countOf(NodeKind::Light));
+    cutAfterInNodeChunk(bytes, kTargetMarker, 3 * 4 + 1, countOf(NodeKind::Camera));
+    cutAfterInNodeChunk(bytes, kEventMarker, 1 + 3 * 12, countOf(NodeKind::Event));
+    cutAfterInNodeChunk(bytes, kModelMarker, 4 + 12, countOf(NodeKind::Attachment));
+    cutAfterInNodeChunk(bytes, kHeightMarker, 1 + 1, countOf(NodeKind::CollisionShape));
     for (const u32 pattern : {0x5EA7C0DEu, 0x5EA7C0DFu, 0x5EA7C0E0u}) {
         cutGateFromNodeChunk(bytes, pattern);
     }

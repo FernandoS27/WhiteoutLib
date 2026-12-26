@@ -464,7 +464,7 @@ TEST_CASE("wem node referencer check catches a bad bind", "[wem][nodes]") {
     CHECK_FALSE(clean.hasErrors());
 
     SECTION("an influence outside the tree") {
-        meshes[0].skin.influences[0].bone = 99;
+        meshes[0].skin.influences.write()[0].bone = 99;
         Diagnostics diagnostics;
         CheckNodeReferencers(tree, std::span<const Mesh>(meshes.data(), meshes.size()),
                              diagnostics);
@@ -473,7 +473,7 @@ TEST_CASE("wem node referencer check catches a bad bind", "[wem][nodes]") {
 
     SECTION("an influence on a node that is not a bone") {
         // §5.6: indices are global node indices and must land on Bone nodes.
-        meshes[0].skin.influences[0].bone = 4; // the light
+        meshes[0].skin.influences.write()[0].bone = 4; // the light
         Diagnostics diagnostics;
         CheckNodeReferencers(tree, std::span<const Mesh>(meshes.data(), meshes.size()),
                              diagnostics);

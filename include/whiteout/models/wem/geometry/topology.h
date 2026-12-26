@@ -34,6 +34,7 @@
 
 #include <whiteout/common_types.h>
 #include <whiteout/compatibility.h>
+#include <whiteout/utils/shared_array.h>
 
 #include "ids.h"
 
@@ -72,8 +73,8 @@ struct BuildResult {
 /// The indexed face set the kernel is built from — the on-disk form (§5.9).
 struct FaceSet {
     u32 vertexCount = 0;
-    std::vector<u32> faceValence;  ///< Corners per face; all 3 for a triangle mesh.
-    std::vector<u32> cornerVertex; ///< Concatenated corner lists, in face order.
+    utils::SharedArray<u32> faceValence;  ///< Corners per face; all 3 for a triangle mesh.
+    utils::SharedArray<u32> cornerVertex; ///< Concatenated corner lists, in face order.
 
     template <class V>
     void reflect(V& v) {
@@ -203,16 +204,16 @@ public:
     }
 
     void setStatus(VertexId v, Status s) {
-        vertexStatus_[v.index()] = s;
+        vertexStatus_.set(v.index(), s);
     }
     void setStatus(HalfedgeId h, Status s) {
-        halfedgeStatus_[h.index()] = s;
+        halfedgeStatus_.set(h.index(), s);
     }
     void setStatus(EdgeId e, Status s) {
-        edgeStatus_[e.index()] = s;
+        edgeStatus_.set(e.index(), s);
     }
     void setStatus(FaceId f, Status s) {
-        faceStatus_[f.index()] = s;
+        faceStatus_.set(f.index(), s);
     }
 
     bool isDeleted(VertexId v) const {
@@ -318,20 +319,20 @@ public:
     // own; `ops.h` composes them into operations that do.
 
     void setTo(HalfedgeId h, VertexId v) {
-        halfedgeTo_[h.index()] = v;
+        halfedgeTo_.set(h.index(), v);
     }
     void setFace(HalfedgeId h, FaceId f) {
-        halfedgeFace_[h.index()] = f;
+        halfedgeFace_.set(h.index(), f);
     }
     void setNext(HalfedgeId h, HalfedgeId n) {
-        halfedgeNext_[h.index()] = n;
-        halfedgePrev_[n.index()] = h;
+        halfedgeNext_.set(h.index(), n);
+        halfedgePrev_.set(n.index(), h);
     }
     void setOutgoing(VertexId v, HalfedgeId h) {
-        vertexOutgoing_[v.index()] = h;
+        vertexOutgoing_.set(v.index(), h);
     }
     void setFaceHalfedge(FaceId f, HalfedgeId h) {
-        faceHalfedge_[f.index()] = h;
+        faceHalfedge_.set(f.index(), h);
     }
 
     VertexId addVertex();
@@ -343,21 +344,36 @@ public:
     /// invariant `isBoundary(VertexId)` and the circulators both rely on.
     void adjustOutgoing(VertexId v);
 
+    /// Every array it holds, for a count of the memory they take.
+    template <class F>
+    void forEachArray(F&& f) const {
+        f(vertexOutgoing_);
+        f(halfedgeTo_);
+        f(halfedgeFace_);
+        f(halfedgeNext_);
+        f(halfedgePrev_);
+        f(faceHalfedge_);
+        f(vertexStatus_);
+        f(halfedgeStatus_);
+        f(edgeStatus_);
+        f(faceStatus_);
+    }
+
 private:
     /// Rebuilds the boundary `next`/`prev` chains after the face loops are set.
     BuildResult linkBoundaryLoops();
 
-    std::vector<HalfedgeId> vertexOutgoing_;
-    std::vector<VertexId> halfedgeTo_;
-    std::vector<FaceId> halfedgeFace_;
-    std::vector<HalfedgeId> halfedgeNext_;
-    std::vector<HalfedgeId> halfedgePrev_;
-    std::vector<HalfedgeId> faceHalfedge_;
+    utils::SharedArray<HalfedgeId> vertexOutgoing_;
+    utils::SharedArray<VertexId> halfedgeTo_;
+    utils::SharedArray<FaceId> halfedgeFace_;
+    utils::SharedArray<HalfedgeId> halfedgeNext_;
+    utils::SharedArray<HalfedgeId> halfedgePrev_;
+    utils::SharedArray<HalfedgeId> faceHalfedge_;
 
-    std::vector<Status> vertexStatus_;
-    std::vector<Status> halfedgeStatus_;
-    std::vector<Status> edgeStatus_;
-    std::vector<Status> faceStatus_;
+    utils::SharedArray<Status> vertexStatus_;
+    utils::SharedArray<Status> halfedgeStatus_;
+    utils::SharedArray<Status> edgeStatus_;
+    utils::SharedArray<Status> faceStatus_;
 };
 
 // ============================================================================

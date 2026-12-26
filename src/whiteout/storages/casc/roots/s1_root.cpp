@@ -134,6 +134,7 @@ std::unique_ptr<S1Root> S1Root::parse(std::span<const u8> data, interfaces::Work
         text.remove_prefix(3);
 
     auto root = std::make_unique<S1Root>();
+    PathWriter paths(root->m_text);
 
     // Parse line by line.
     size_t pos = 0;
@@ -194,7 +195,7 @@ std::unique_ptr<S1Root> S1Root::parse(std::span<const u8> data, interfaces::Work
         entry.localeFlags = localeFlags;
         entry.contentFlags = 0;
         entry.fileDataId = kInvalidFileDataId;
-        entry.path = std::move(filePath);
+        entry.path = paths.add(filePath);
 
         root->m_entries.push_back(std::move(entry));
     }

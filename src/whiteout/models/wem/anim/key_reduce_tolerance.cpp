@@ -362,11 +362,8 @@ Vector3f Skin(const Rep& rep, std::span<const Matrix44f> palette) {
 
 /// Asked every so many removals: a clip of a long cloth takes minutes, and a
 /// Cancel waits no longer than this.
-bool Cancelled(ClipWork& w, const Context& ctx, u64& steps) {
-    if (ctx.cancelled != nullptr && *ctx.cancelled && ++steps % 4096 == 0 && (*ctx.cancelled)()) {
-        w.cancelled = true;
-    }
-    return w.cancelled;
+bool Cancelled(const Context& ctx) {
+    return ctx.cancelled != nullptr && *ctx.cancelled && (*ctx.cancelled)();
 }
 
 void SetLocal(Transform& local, const Track& t, const FValue& v) {
@@ -391,6 +388,94 @@ std::pair<std::size_t, std::size_t> CheckRange(const ClipWork& w, i32 from, i32 
             static_cast<std::size_t>(hi - w.checkMs.begin())};
 }
 
+namespace {
+
+/// The most @p m stretches a direction, from above.
+f32 StretchOf(const Matrix44f& m) {
+    f32 worst = 0.0f;
+    for (int i = 0; i < 3; ++i) {
+        f32 row = 0.0f;
+        for (int j = 0; j < 3; ++j) {
+            row += std::fabs(m.data[i][0] * m.data[j][0] + m.data[i][1] * m.data[j][1] + m.data[i][2] * m.data[j][2]);
+        }
+        worst = std::max(worst, row);
+    }
+    return std::sqrt(worst);
+}
+
+/// What a matrix product's rounding is allowed for, as a share of its terms.
+constexpr f32 kRounding = 1e-6f;
+/// A share of ε too small to tell removals apart by: about what the poses' own
+/// rounding comes to, and where most of a baked clip's keys are.
+constexpr f64 kNegligible = 0.01;
+
+Standing StandingOf(const Skeleton& sk, u32 node, const Matrix44f& was, const Matrix44f& now) {
+    const Vector3f& c = sk.centre[node];
+    const f32 stretch = StretchOf(now);
+    Standing out;
+    f32 terms = 0.0f;
+    f32 at[3];
+    for (int j = 0; j < 3; ++j) {
+        at[j] = c.x * now.data[0][j] + c.y * now.data[1][j] + c.z * now.data[2][j] + now.data[3][j];
+        terms += std::fabs(now.data[3][j]);
+    }
+    out.centre = Vector3f{at[0], at[1], at[2]};
+    out.reach = static_cast<f32>(sk.reach[node]) * stretch * (1.0f + kRounding);
+    terms += (std::fabs(c.x) + std::fabs(c.y) + std::fabs(c.z)) * stretch * 2.0f + out.reach;
+    out.error = static_cast<f32>(BoundError(sk, node, was, now)) * (1.0f + kRounding) + terms * kRounding;
+    return out;
+}
+
+/// A change of a frame, taken apart for the nodes that move by it.
+struct Change {
+    f32 linear[3][3]; ///< Less the identity.
+    f32 step[3];
+    f32 turned = 0.0f; ///< The linear part's size.
+    f32 slack = 0.0f;
+    bool small = false;
+
+    explicit Change(const Matrix44f& m) {
+        f32 squares = 0.0f;
+        for (int i = 0; i < 3; ++i) {
+            for (int j = 0; j < 3; ++j) {
+                linear[i][j] = m.data[i][j] - (i == j ? 1.0f : 0.0f);
+                squares += linear[i][j] * linear[i][j];
+            }
+            step[i] = m.data[3][i];
+        }
+        turned = std::sqrt(squares) * (1.0f + kRounding);
+        slack = kRounding * (std::fabs(step[0]) + std::fabs(step[1]) + std::fabs(step[2]));
+        // Past this the rounding allowed for is no longer enough.
+        small = turned < 4.0f;
+    }
+
+    /// Whether what @p at stands for is surely within @p limit after it.
+    bool Within(const Standing& at, f64 limit) const {
+        const f32 room = static_cast<f32>(limit) * (1.0f - kRounding) - at.error - slack - at.reach * turned;
+        if (!(small && room > 0.0f)) {
+            return false;
+        }
+        const Vector3f& c = at.centre;
+        const f32 x = c.x * linear[0][0] + c.y * linear[1][0] + c.z * linear[2][0] + step[0];
+        const f32 y = c.x * linear[0][1] + c.y * linear[1][1] + c.z * linear[2][1] + step[1];
+        const f32 z = c.x * linear[0][2] + c.y * linear[1][2] + c.z * linear[2][2] + step[2];
+        return x * x + y * y + z * z < room * room;
+    }
+};
+
+} // namespace
+
+void Stand(ClipWork& w, const Skeleton& sk) {
+    w.standing.resize(w.cur.size());
+    for (std::size_t i = 0; i < w.cur.size(); ++i) {
+        const std::vector<Matrix44f>& now = w.cur[i].skinning;
+        w.standing[i].resize(now.size());
+        for (u32 n = 0; n < now.size(); ++n) {
+            w.standing[i][n] = StandingOf(sk, n, w.origSkin[i][n], now[n]);
+        }
+    }
+}
+
 /// The worst share of its ε any node under @p t's node uses at the check
 /// times in `[a, c)`, with @p t read as @p a then @p c. With @p commit the
 /// poses keep the change.
@@ -399,27 +484,46 @@ f64 NodeCost(ClipWork& w, const Context& ctx, const Track& t, const FKey& a, con
     const std::vector<u32>& under = sk.subtree[t.node];
     const auto [lo, hi] = CheckRange(w, a.ms, c.ms);
     f64 cost = 0.0;
+    const bool standing = !w.standing.empty();
+    // A long span over a large skeleton is a second's work: a stopped run
+    // leaves it as one that does not fit.
+    const auto stopped = [&, from = lo](std::size_t i) { return !commit && (i - from) % 64 == 63 && Cancelled(ctx); };
     // Under a node that carries its descendants whole, each moves by the
     // node's own change, rather than being composed again: a cloth strand is
     // every bone of it under its first.
     if (ctx.measure == KeyReduceOptions::Measure::Skeleton && sk.carries[t.node] != 0) {
         const u32 n = t.node;
         for (std::size_t i = lo; i < hi; ++i) {
+            if (stopped(i)) {
+                return kInfeasible;
+            }
             Pose& pose = w.cur[i];
             const Transform savedLocal = pose.local[n];
             const Matrix44f savedFrame = pose.frame[n];
             const Matrix44f savedSkin = pose.skinning[n];
             SetLocal(pose.local[n], t, PairF(t, a, c, w.checkMs[i] + w.origin));
             ctx.animator->composeNode(pose, n, sk.order.parent[n]);
-            const Matrix44f change = Matrix44f::inverse(savedFrame) * pose.frame[n];
             cost = std::max(cost, BoundError(sk, n, w.origSkin[i][n], pose.skinning[n]) / (ctx.epsilon * sk.share[n]));
+            const Matrix44f change =
+                under.size() > 1 ? Matrix44f::inverse(savedFrame) * pose.frame[n] : Matrix44f::identity();
+            const Change moves(change);
             for (std::size_t k = 1; k < under.size(); ++k) {
                 const u32 d = under[k];
+                // Most stay under the worst so far, and need no composing.
+                if (standing && !commit &&
+                    moves.Within(w.standing[i][d], std::max(cost, kNegligible) * ctx.epsilon * sk.share[d])) {
+                    continue;
+                }
                 const Matrix44f moved = pose.skinning[d] * change;
                 cost = std::max(cost, BoundError(sk, d, w.origSkin[i][d], moved) / (ctx.epsilon * sk.share[d]));
                 if (commit) {
                     pose.frame[d] = pose.frame[d] * change;
                     pose.skinning[d] = moved;
+                }
+            }
+            if (commit && standing) {
+                for (const u32 d : under) {
+                    w.standing[i][d] = StandingOf(sk, d, w.origSkin[i][d], pose.skinning[d]);
                 }
             }
             if (!commit) {
@@ -433,15 +537,21 @@ f64 NodeCost(ClipWork& w, const Context& ctx, const Track& t, const FKey& a, con
         }
         return cost;
     }
-    w.savedFrame.resize(under.size());
-    w.savedSkin.resize(under.size());
+    // Scratch for the trial composition, kept from span to span.
+    thread_local std::vector<Matrix44f> oldFrame;
+    thread_local std::vector<Matrix44f> oldSkin;
+    oldFrame.resize(under.size());
+    oldSkin.resize(under.size());
     for (std::size_t i = lo; i < hi; ++i) {
+        if (stopped(i)) {
+            return kInfeasible;
+        }
         Pose& pose = w.cur[i];
         const Transform savedLocal = pose.local[t.node];
         if (!commit) {
             for (std::size_t k = 0; k < under.size(); ++k) {
-                w.savedFrame[k] = pose.frame[under[k]];
-                w.savedSkin[k] = pose.skinning[under[k]];
+                oldFrame[k] = pose.frame[under[k]];
+                oldSkin[k] = pose.skinning[under[k]];
             }
         }
         SetLocal(pose.local[t.node], t, PairF(t, a, c, w.checkMs[i] + w.origin));
@@ -463,12 +573,15 @@ f64 NodeCost(ClipWork& w, const Context& ctx, const Track& t, const FKey& a, con
                 error = BoundError(sk, d, w.origSkin[i][d], pose.skinning[d]);
             }
             cost = std::max(cost, error / (ctx.epsilon * sk.share[d]));
+            if (commit && standing) {
+                w.standing[i][d] = StandingOf(sk, d, w.origSkin[i][d], pose.skinning[d]);
+            }
         }
         if (!commit) {
             pose.local[t.node] = savedLocal;
             for (std::size_t k = 0; k < under.size(); ++k) {
-                pose.frame[under[k]] = w.savedFrame[k];
-                pose.skinning[under[k]] = w.savedSkin[k];
+                pose.frame[under[k]] = oldFrame[k];
+                pose.skinning[under[k]] = oldSkin[k];
             }
             if (cost > 1.0) {
                 return cost; // Over already: how far over no queue needs.
@@ -657,51 +770,128 @@ bool Removable(const Track& t, u32 k) {
     return t.reducible && t.kept[k] != 0 && t.fixed[k] == 0;
 }
 
-void Push(Queue& queue, ClipWork& w, const Context& ctx, u32 index, u32 k) {
-    Track& t = w.tracks[index];
-    if (!Removable(t, k)) {
-        return;
-    }
-    const f64 cost = SpanCost(w, ctx, t, t.prev[k], t.next[k]);
-    if (cost <= 1.0) {
-        queue.push(Entry{cost, index, k, ++t.version[k]});
-    }
+/// Whether @p w is to stop, remembered: a clip stopped part way is not written.
+bool Stopped(ClipWork& w, const Context& ctx) {
+    w.cancelled = w.cancelled || Cancelled(ctx);
+    return w.cancelled;
 }
 
-/// Balanced: the cheapest removal anywhere first, re-costed when popped.
-void Balanced(ClipWork& w, const Context& ctx) {
-    Queue queue;
-    u64 steps = 0;
-    for (u32 i = 0; i < w.tracks.size(); ++i) {
-        for (u32 k = 0; k < w.tracks[i].kept.size(); ++k) {
-            if (Cancelled(w, ctx, steps)) {
-                return;
+/// One stretch of a clip, searched by one thread. A key's cost is read between
+/// its neighbours, so stretches with none in common are searched at once and
+/// come to what one search over them all would.
+class Stretch {
+public:
+    /// The keys strictly between @p from and @p to, on the tracks' own clock.
+    /// @p waiting marks, per track, the keys no stretch has reached around yet.
+    Stretch(ClipWork& w, const Context& ctx, i32 from, i32 to, std::vector<std::vector<u8>>& waiting)
+        : w_(w), ctx_(ctx), from_(from), to_(to), waiting_(waiting) {}
+
+    /// The cheapest removal of the stretch first, re-costed when its turn
+    /// comes; false when stopped.
+    bool Search(const std::atomic<bool>& stop) {
+        const auto after = [](i32 ms, const FKey& k) { return ms < k.ms; };
+        for (u32 i = 0; i < w_.tracks.size(); ++i) {
+            const Track& t = w_.tracks[i];
+            for (auto k = std::upper_bound(t.cur.begin(), t.cur.end(), from_, after);
+                 k != t.cur.end() && k->ms < to_; ++k) {
+                const u32 at = static_cast<u32>(k - t.cur.begin());
+                if (waiting_[i][at] == 0) {
+                    continue;
+                }
+                if (stop || Cancelled(ctx_)) {
+                    return false;
+                }
+                Push(i, at);
             }
-            Push(queue, w, ctx, i, k);
+        }
+        while (!queue_.empty()) {
+            if (stop || Cancelled(ctx_)) {
+                return false;
+            }
+            const Entry top = queue_.top();
+            queue_.pop();
+            Track& t = w_.tracks[top.track];
+            if (!Removable(t, top.key) || top.version != t.version[top.key]) {
+                continue;
+            }
+            const f64 cost = SpanCost(w_, ctx_, t, t.prev[top.key], t.next[top.key]);
+            if (cost > 1.0) {
+                continue;
+            }
+            // Dearer than it was and than the next: back in line.
+            if (cost > top.cost + 1e-12 && !queue_.empty() && cost > queue_.top().cost) {
+                queue_.push(Entry{cost, top.track, top.key, ++t.version[top.key]});
+                continue;
+            }
+            const u32 a = t.prev[top.key];
+            const u32 c = t.next[top.key];
+            CommitSpan(w_, ctx_, t, a, c);
+            Push(top.track, a);
+            Push(top.track, c);
+        }
+        return true;
+    }
+
+private:
+    void Push(u32 index, u32 k) {
+        Track& t = w_.tracks[index];
+        // At its ends or past them, the key is another stretch's too.
+        if (t.cur[k].ms <= from_ || t.cur[k].ms >= to_ || !Removable(t, k)) {
+            return;
+        }
+        const bool reaches = t.cur[t.prev[k]].ms < from_ || t.cur[t.next[k]].ms > to_;
+        waiting_[index][k] = reaches ? 1 : 0;
+        if (reaches) {
+            return;
+        }
+        const f64 cost = SpanCost(w_, ctx_, t, t.prev[k], t.next[k]);
+        if (cost <= 1.0) {
+            queue_.push(Entry{cost, index, k, ++t.version[k]});
         }
     }
-    while (!queue.empty() && !Cancelled(w, ctx, steps)) {
-        const Entry top = queue.top();
-        queue.pop();
-        Track& t = w.tracks[top.track];
-        if (!Removable(t, top.key) || top.version != t.version[top.key]) {
-            continue;
-        }
-        const f64 cost = SpanCost(w, ctx, t, t.prev[top.key], t.next[top.key]);
-        if (cost > 1.0) {
-            continue;
-        }
-        // Dearer than it was and than the next: back in line.
-        if (cost > top.cost + 1e-12 && !queue.empty() && cost > queue.top().cost) {
-            queue.push(Entry{cost, top.track, top.key, ++t.version[top.key]});
-            continue;
-        }
-        const u32 a = t.prev[top.key];
-        const u32 c = t.next[top.key];
-        CommitSpan(w, ctx, t, a, c);
-        Push(queue, w, ctx, top.track, a);
-        Push(queue, w, ctx, top.track, c);
+
+    ClipWork& w_;
+    const Context& ctx_;
+    i32 from_;
+    i32 to_;
+    std::vector<std::vector<u8>>& waiting_;
+    Queue queue_;
+};
+
+/// Balanced: the cheapest removal first. A long clip is searched in stretches
+/// of this many check times, then in stretches of two of those, up to the
+/// whole: what each round leaves is the keys whose neighbours stand apart.
+constexpr std::size_t kStretch = 256;
+
+void Balanced(ClipWork& w, const Context& ctx) {
+    std::vector<std::vector<u8>> waiting(w.tracks.size());
+    for (u32 i = 0; i < w.tracks.size(); ++i) {
+        waiting[i].assign(w.tracks[i].kept.size(), 1);
     }
+    const std::size_t checks = w.checkMs.size();
+    std::atomic<bool> stop{false};
+    for (std::size_t length = kStretch; !stop; length *= 2) {
+        const std::size_t count = std::max<std::size_t>(1, (checks + length - 1) / length);
+        const auto search = [&](std::size_t s) {
+            const i32 from = s == 0 ? std::numeric_limits<i32>::min() : w.checkMs[s * length] + w.origin;
+            const i32 to =
+                s + 1 == count ? std::numeric_limits<i32>::max() : w.checkMs[(s + 1) * length] + w.origin;
+            if (!Stretch(w, ctx, from, to, waiting).Search(stop)) {
+                stop = true;
+            }
+        };
+        if (ctx.crew != nullptr) {
+            ctx.crew->Run(count, search);
+        } else {
+            for (std::size_t s = 0; s < count; ++s) {
+                search(s);
+            }
+        }
+        if (count == 1) {
+            break;
+        }
+    }
+    w.cancelled = w.cancelled || stop;
 }
 
 /// Maximum: per track, nodes parents first, the fewest keys whose spans all
@@ -724,7 +914,6 @@ void Maximum(ClipWork& w, const Context& ctx) {
         const u32 ry = y.kind == Kind::Node ? rank[y.node] : ~0u;
         return rx < ry;
     });
-    u64 steps = 0;
     for (const u32 index : order) {
         Track& t = w.tracks[index];
         std::vector<u32> alive;
@@ -741,7 +930,7 @@ void Maximum(ClipWork& w, const Context& ctx) {
         std::vector<std::size_t> from(n, 0);
         best[0] = 0;
         for (std::size_t j = 1; j < n; ++j) {
-            if (Cancelled(w, ctx, steps)) {
+            if (Stopped(w, ctx)) {
                 return;
             }
             u32 misses = 0;
@@ -1371,17 +1560,21 @@ using namespace keys;
 /// False when cancelled part way, the clip left as it was.
 bool ReduceClip(const Document& document, Clip& own, u32 model, u32 clip,
                 const Animator::Rests& rests, const Skeleton& sk, f64 epsilon,
-                const std::set<u32>& agreeing, const KeyReduceOptions& options) {
+                const std::set<u32>& agreeing, const KeyReduceOptions& options, Crew& crew) {
     // The clip stands until `WriteBack`, past the last read.
     Animator animator(document, model, rests);
     animator.keepTracksPrepared();
     ClipWork w = BuildClip(document, model, clip, animator, agreeing, options);
+    if (options.measure == KeyReduceOptions::Measure::Skeleton) {
+        Stand(w, sk);
+    }
     Context ctx;
     ctx.sk = &sk;
     ctx.animator = &animator;
     ctx.epsilon = epsilon;
     ctx.measure = options.measure;
     ctx.cancelled = &options.cancelled;
+    ctx.crew = &crew;
     if (options.alignPoses) {
         AlignPoses(w, ctx);
     }
@@ -1397,6 +1590,23 @@ bool ReduceClip(const Document& document, Clip& own, u32 model, u32 clip,
     return true;
 }
 
+/// @p part, measured over other times of the same clip, added to @p to.
+void Add(Measured& to, const Measured& part) {
+    to.maxError = std::max(to.maxError, part.maxError);
+    to.squared += part.squared;
+    to.weight += part.weight;
+    for (std::size_t n = 0; n < to.nodeMax.size(); ++n) {
+        to.nodeMax[n] = std::max(to.nodeMax[n], part.nodeMax[n]);
+        to.nodeSquared[n] += part.nodeSquared[n];
+        to.nodeWeight[n] += part.nodeWeight[n];
+    }
+    for (std::size_t m = 0; m < to.vertexMax.size(); ++m) {
+        for (std::size_t v = 0; v < to.vertexMax[m].size(); ++v) {
+            to.vertexMax[m][v] = std::max(to.vertexMax[m][v], part.vertexMax[m][v]);
+        }
+    }
+}
+
 /// What every clip's reduction reads and none writes.
 struct Shared {
     const Document& document;
@@ -1409,6 +1619,7 @@ struct Shared {
     f64 height;
     const std::set<u32>& agreeing;
     const KeyReduceOptions& options;
+    Crew& crew;
 };
 
 struct ClipOutcome {
@@ -1424,14 +1635,30 @@ ClipOutcome ReduceCheckedClip(const Shared& shared, Clip& own, u32 c) {
     const KeyReduceOptions& options = shared.options;
     ClipOutcome out;
     const std::vector<i32> dense = DenseTimes(own);
-    const auto palettes = [&] {
+    // The measuring grid in parts, each posed and compared on its own.
+    using Poses = std::vector<std::vector<Matrix44f>>;
+    constexpr std::size_t kPart = 512;
+    const std::size_t parts = (dense.size() + kPart - 1) / kPart;
+    const auto palettes = [&](std::size_t part) {
+        const auto first = dense.begin() + static_cast<std::ptrdiff_t>(part * kPart);
+        const std::size_t length = std::min(kPart, dense.size() - part * kPart);
         Animator animator(shared.document, shared.model, shared.rests);
         animator.keepTracksPrepared();
-        return Palettes(animator, c, dense);
+        return Palettes(animator, c, std::vector<i32>(first, first + static_cast<std::ptrdiff_t>(length)));
     };
-    const std::vector<std::vector<Matrix44f>> was = palettes();
+    std::vector<Poses> was(parts);
+    shared.crew.Run(parts, [&](std::size_t part) { was[part] = palettes(part); });
     const std::vector<SubTrackContainer> original = own.containers;
-    const auto measure = [&] { return Compare(shared.meshes, shared.nodes, was, palettes()); };
+    const auto measure = [&] {
+        std::vector<Measured> each(parts);
+        shared.crew.Run(parts, [&](std::size_t part) {
+            each[part] = Compare(shared.meshes, shared.nodes, was[part], palettes(part));
+        });
+        for (std::size_t part = 1; part < parts; ++part) {
+            Add(each.front(), each[part]);
+        }
+        return std::move(each.front());
+    };
     const f64 slack = shared.epsilon * (1.0 + 1e-3) + 1e-6 * shared.height;
     const auto stopped = [&] {
         own.containers = original;
@@ -1439,7 +1666,7 @@ ClipOutcome ReduceCheckedClip(const Shared& shared, Clip& own, u32 c) {
         return out;
     };
     if (!ReduceClip(shared.document, own, shared.model, c, shared.rests, shared.sk, shared.epsilon,
-                    shared.agreeing, options)) {
+                    shared.agreeing, options, shared.crew)) {
         return stopped();
     }
     out.measured = measure();
@@ -1454,7 +1681,7 @@ ClipOutcome ReduceCheckedClip(const Shared& shared, Clip& own, u32 c) {
         }
         own.containers = original;
         if (!ReduceClip(shared.document, own, shared.model, c, shared.rests, shared.sk,
-                        shared.epsilon * share, shared.agreeing, retry)) {
+                        shared.epsilon * share, shared.agreeing, retry, shared.crew)) {
             return stopped();
         }
         out.measured = measure();
@@ -1516,7 +1743,10 @@ KeyReduceReport ReduceKeys(Document& document, u32 model, const KeyReduceOptions
     // other threads among them. The reduction never changes the answer -- it
     // empties no sub-track -- so it is found once, here.
     const Animator::Rests rests = shape.resolveRests();
-    const Shared shared{document, model, rests, meshes, nodes, sk, epsilon, height, agreeing, options};
+    // No more threads than there is work for: a clip, or some thousand keys.
+    const u64 pieces = clips.size() + std::accumulate(before.clips.begin(), before.clips.end(), u64{0}) / 4096;
+    Crew crew(static_cast<u32>(std::min<u64>(HandsFor(options.threads), pieces)));
+    const Shared shared{document, model, rests, meshes, nodes, sk, epsilon, height, agreeing, options, crew};
 
     std::vector<Measured> measured(clips.size());
     std::vector<u8> repaired(clips.size(), 0);
@@ -1529,7 +1759,7 @@ KeyReduceReport ReduceKeys(Document& document, u32 model, const KeyReduceOptions
     std::iota(order.begin(), order.end(), std::size_t{0});
     std::stable_sort(order.begin(), order.end(),
                      [&](std::size_t a, std::size_t b) { return before.clips[a] > before.clips[b]; });
-    Parallel(clips.size(), options.threads, [&](std::size_t at) {
+    crew.Run(clips.size(), [&](std::size_t at) {
         const std::size_t i = order[at];
         if (options.cancelled && options.cancelled()) {
             kept[i] = 1;

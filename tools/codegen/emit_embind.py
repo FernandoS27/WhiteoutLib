@@ -570,6 +570,12 @@ def _emit_class(out: StringIO, c: BindClass, ns: str):
             mptr = f'&{cpp_qual}::{f.cpp_name}'
         if f.accessors:
             mptr = f'&{cpp_qual}::{f.accessors[0]}, &{cpp_qual}::{f.accessors[1]}'
+        if f.type.shared:
+            held = _cpp_type(f.type, ns)
+            mptr = (f'optional_override([](const {cpp_qual}& self) {{ '
+                    f'return self.{f.cpp_name}.vector(); }}), '
+                    f'optional_override([]({cpp_qual}& self, const {held}& v) {{ '
+                    f'self.{f.cpp_name} = v; }})')
         tag = _data_tag(f.type)
         if tag:
             # A service's data field: a copy out, a copy in.

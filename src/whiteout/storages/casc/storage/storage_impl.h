@@ -184,6 +184,7 @@ struct WriteOverlay {
 struct Storage::Impl {
     interfaces::WorkerPool* pool = nullptr;
     u32 localeMask = 0;
+    std::string region; ///< From OpenOptions::region.
     u32 featureFlags =
         StorageFeatureFlags::None; ///< From OpenOptions::flags / OnlineOpenOptions::flags.
 

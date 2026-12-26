@@ -39,20 +39,9 @@ std::optional<Texture> Parser::Impl::parse(std::span<const u8> buffer) {
 
     // --- Decode JPEG data (optionally with parallelised IDCT / assembly) ---
 
-    std::unique_ptr<interfaces::TimelineSemaphore> sem;
-    JpegContext jctx;
-    JpegContext* ctxPtr = nullptr;
+    utils::TaskChain chain(pool && pool->threadCount() > 1 ? pool : nullptr);
+    utils::TaskChain* const ctxPtr = chain.deferred() ? &chain : nullptr;
     Image asyncImage;
-
-    if (pool && pool->threadCount() > 1) {
-        sem = pool->createTimelineSemaphore();
-        if (sem) {
-            jctx.pool = pool;
-            jctx.sem = sem.get();
-            jctx.currentValue = sem->value();
-            ctxPtr = &jctx;
-        }
-    }
 
     if (ctxPtr) {
         // Async path: decode_raw blocks during parsing + entropy, then builds
@@ -131,7 +120,7 @@ std::optional<Texture> Parser::Impl::parse(std::span<const u8> buffer) {
             });
 
         // Wait for the entire DAG to complete.
-        jctx.sem->wait(jctx.currentValue);
+        chain.wait();
     } else {
         // Serial colour conversion.
         const u8* src = asyncImage.pixels.data();

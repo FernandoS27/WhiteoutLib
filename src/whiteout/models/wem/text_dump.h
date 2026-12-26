@@ -115,6 +115,10 @@ public:
 
 private:
     template <class T>
+    void dumpVector(const char* name, const utils::SharedArray<T>& value) {
+        dumpVector(name, const_cast<std::vector<T>&>(value.vector())); // Only read, as everything here.
+    }
+    template <class T>
     void dumpVector(const char* name, std::vector<T>& value) {
         if constexpr (kHasReflect<T>) {
             open(name, "[" + std::to_string(value.size()) + "]");

@@ -279,9 +279,9 @@ TEST_CASE("G-S1b a lump its points hardly hold is not sent far, nor thrown from 
     const u32 lane = static_cast<u32>(body.lumps.size()); // A layer names a lump from 1.
     const std::span<const Vector3f> positions =
         mesh.attributes.get<Vector3f>(geom::names::kPosition, geom::Domain::Vertex);
-    const std::span<std::array<u32, 4>> lumps = mesh.attributes.getOrCreate<std::array<u32, 4>>(
+    const auto lumps = mesh.attributes.getOrCreate<std::array<u32, 4>>(
         geom::names::kSoftBindLump, geom::Domain::Vertex, geom::AttrType::U32x4);
-    const std::span<std::array<f32, 4>> weights = mesh.attributes.getOrCreate<std::array<f32, 4>>(
+    const auto weights = mesh.attributes.getOrCreate<std::array<f32, 4>>(
         geom::names::kSoftBindWeight, geom::Domain::Vertex, geom::AttrType::F32x4);
     u32 held = 0;
     for (u32 v = 0; v < positions.size() && v < lumps.size(); ++v) {

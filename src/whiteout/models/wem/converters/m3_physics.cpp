@@ -515,17 +515,31 @@ ImportedIds Import(const m3::Model& source, Model& model, Diagnostics& out) {
 
 ClothEmission PlanClothEmission(const Model& model) {
     ClothEmission emission;
+    // Hidden without region flags of its own, a section is a variant that is
+    // not worn, not a cloth pair's half.
+    const auto worn = [&](const SectionRef& ref) {
+        const MeshSection& section = model.meshes[ref.mesh].sections[ref.section];
+        return !hasFlag(section.flags, SectionFlags::Hidden) || section.native.find("regionFlags") != nullptr;
+    };
     for (const Cloth& cloth : model.physics.cloths) {
         if (!cloth.cage.valid() || cloth.cage.mesh >= model.meshes.size() ||
             cloth.cage.section >= model.meshes[cloth.cage.mesh].sections.size()) {
             continue;
         }
-        emission.cageOf.emplace(std::make_pair(cloth.cage.mesh, cloth.cage.section), cloth.id);
+        std::vector<SectionRef> bound;
         for (const ClothBinding& binding : cloth.bindings) {
             if (binding.section.valid() && binding.section.mesh == cloth.cage.mesh &&
                 binding.section.section < model.meshes[binding.section.mesh].sections.size()) {
-                emission.boundBy[{binding.section.mesh, binding.section.section}].push_back(cloth.id);
+                bound.push_back(binding.section);
             }
+        }
+        if (!bound.empty() && std::none_of(bound.begin(), bound.end(), worn)) {
+            emission.unworn.insert(cloth.id);
+            continue;
+        }
+        emission.cageOf.emplace(std::make_pair(cloth.cage.mesh, cloth.cage.section), cloth.id);
+        for (const SectionRef& ref : bound) {
+            emission.boundBy[{ref.mesh, ref.section}].push_back(cloth.id);
         }
     }
     return emission;
@@ -811,6 +825,9 @@ ExportRecords Export(const Model& model, ProfileId profile, const ClothEmission&
     };
     std::set<u32> usedColliders;
     for (const Cloth& cloth : physics.cloths) {
+        if (emission.unworn.count(cloth.id) != 0) {
+            continue;
+        }
         const auto cage = emission.cages.find({cloth.cage.mesh, cloth.cage.section});
         if (!caps.cloth || cage == emission.cages.end() || cage->second.region == kInvalidIndex) {
             diagnostics.warn(DiagCode::ClothTopologyInvalid,

@@ -4,6 +4,7 @@
 /// @brief Template method bodies + explicit instantiations for StorageBackendImpl.
 
 #include "constants.h"
+#include "container_slice.h"
 #include "storage_backend_impl.h"
 #include "storage_impl.h"
 
@@ -15,30 +16,6 @@
 #include <cstring>
 
 namespace whiteout::storages::casc {
-
-// ============================================================================
-// Container slicing helper (shared by resolve methods)
-// ============================================================================
-
-namespace {
-
-/// Slice a container sub-entry from decoded data, prepending header bytes.
-inline std::optional<std::vector<u8>> sliceContainer(const std::vector<u8>& data,
-                                                     const RootEntry& entry) {
-    auto off = static_cast<size_t>(entry.containerOffset);
-    auto sz = static_cast<size_t>(entry.containerSize);
-    if (off + sz > data.size())
-        return std::nullopt;
-
-    size_t const hdrSz = entry.headerSize;
-    std::vector<u8> result(hdrSz + sz);
-    if (hdrSz > 0)
-        std::memcpy(result.data(), entry.headerPrefix.data(), hdrSz);
-    std::memcpy(result.data() + hdrSz, data.data() + off, sz);
-    return result;
-}
-
-} // anonymous namespace
 
 // ============================================================================
 // resolveCKey
@@ -142,18 +119,9 @@ std::optional<std::vector<u8>> StorageBackendImpl<DT, CT>::resolveRootEntry(
 
     // Container sub-entry: try cache first (no-op for NoCachePolicy).
     if (best->containerOffset != 0) {
-        std::array<u8, 16> const cacheKey = !isZeroKey(best->eKey) ? best->eKey : best->cKey;
-        if (auto cached = m_cache.view(cacheKey)) {
-            auto off = static_cast<size_t>(best->containerOffset);
-            auto sz = static_cast<size_t>(best->containerSize);
-            if (off + sz <= cached->size()) {
-                size_t const hdrSz = best->headerSize;
-                std::vector<u8> result(hdrSz + sz);
-                if (hdrSz > 0)
-                    std::memcpy(result.data(), best->headerPrefix.data(), hdrSz);
-                std::memcpy(result.data() + hdrSz, cached->data().data() + off, sz);
-                return result;
-            }
+        if (auto cached = m_cache.view(containerKey(*best))) {
+            if (auto slice = sliceContainer(cached->data(), *best))
+                return slice;
         }
     }
 
@@ -196,8 +164,7 @@ std::optional<std::vector<u8>> StorageBackendImpl<DT, CT>::resolveRootEntry(
             return std::nullopt;
 
         if (best->containerOffset != 0) {
-            std::array<u8, 16> const cacheKey = !isZeroKey(best->eKey) ? best->eKey : best->cKey;
-            m_cache.put(cacheKey, decoded.data);
+            m_cache.put(containerKey(*best), decoded.data);
             return sliceContainer(decoded.data, *best);
         }
         return std::move(decoded.data);
@@ -210,9 +177,7 @@ std::optional<std::vector<u8>> StorageBackendImpl<DT, CT>::resolveRootEntry(
             auto data = resolveEKey(best->eKey);
             if (!data.empty()) {
                 if (best->containerOffset != 0) {
-                    std::array<u8, 16> const cacheKey =
-                        !isZeroKey(best->eKey) ? best->eKey : best->cKey;
-                    m_cache.put(cacheKey, data);
+                    m_cache.put(containerKey(*best), data);
                     return sliceContainer(data, *best);
                 }
                 return data;
@@ -222,9 +187,7 @@ std::optional<std::vector<u8>> StorageBackendImpl<DT, CT>::resolveRootEntry(
             auto data = resolveCKey(best->cKey);
             if (!data.empty()) {
                 if (best->containerOffset != 0) {
-                    std::array<u8, 16> const cacheKey =
-                        !isZeroKey(best->eKey) ? best->eKey : best->cKey;
-                    m_cache.put(cacheKey, data);
+                    m_cache.put(containerKey(*best), data);
                     return sliceContainer(data, *best);
                 }
                 return data;
@@ -250,24 +213,15 @@ void StorageBackendImpl<DT, CT>::resolveBatch(std::span<ResolveWork> work,
             if (!best || best->containerOffset == 0)
                 continue;
 
-            std::array<u8, 16> const cacheKey = !isZeroKey(best->eKey) ? best->eKey : best->cKey;
-            auto cached = m_cache.view(cacheKey);
+            auto cached = m_cache.view(containerKey(*best));
             if (!cached)
                 continue;
-
-            auto off = static_cast<size_t>(best->containerOffset);
-            auto sz = static_cast<size_t>(best->containerSize);
-            if (off + sz > cached->size())
+            auto slice = sliceContainer(cached->data(), *best);
+            if (!slice)
                 continue;
 
-            size_t const hdrSz = best->headerSize;
-            std::vector<u8> sliced(hdrSz + sz);
-            if (hdrSz > 0)
-                std::memcpy(sliced.data(), best->headerPrefix.data(), hdrSz);
-            std::memcpy(sliced.data() + hdrSz, cached->data().data() + off, sz);
-
             // Signal cached result (storage_core will handle setting it on BatchReadResult).
-            blobs[i].blteData = std::move(sliced);
+            blobs[i].blteData = std::move(*slice);
             blobs[i].resolved = true;
             work[i].cachedResult = true;
         }

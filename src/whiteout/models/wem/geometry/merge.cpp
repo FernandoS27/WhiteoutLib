@@ -176,7 +176,7 @@ Mesh MergeMeshes(std::span<const Mesh> inputs) {
                 const std::size_t offFrom = stride * source[i];
                 const std::size_t offTo = stride * i;
                 if (offFrom + stride <= from->data.size() && offTo + stride <= target.data.size()) {
-                    std::memcpy(target.data.data() + offTo, from->data.data() + offFrom, stride);
+                    std::memcpy(target.data.write().data() + offTo, from->data.data() + offFrom, stride);
                 }
             }
         }
@@ -188,12 +188,12 @@ Mesh MergeMeshes(std::span<const Mesh> inputs) {
     // combined space or the result draws the wrong material and welds the wrong
     // vertices.
     {
-        const std::span<u32> sectionValues = out.faceSections();
+        const auto sectionValues = out.editFaceSections();
         for (std::size_t i = 0; i < sectionValues.size() && i < faceOwner.size(); ++i) {
             sectionValues[i] += sectionOffsets[faceOwner[i]];
         }
-        const std::span<u32> groupValues =
-            out.attributes.get<u32>(names::kMergeGroup, Domain::Vertex);
+        const auto groupValues =
+            out.attributes.edit<u32>(names::kMergeGroup, Domain::Vertex);
         for (std::size_t i = 0; i < groupValues.size() && i < vertexOwner.size(); ++i) {
             // An input with no layer of its own would otherwise contribute every
             // vertex to one group, and the render view would weld the lot.
@@ -250,7 +250,7 @@ Mesh MergeMeshes(std::span<const Mesh> inputs) {
                     const std::size_t offTo = stride * h.index();
                     if (offFrom + stride <= sourceLayer->data.size() &&
                         offTo + stride <= target.data.size()) {
-                        std::memcpy(target.data.data() + offTo, sourceLayer->data.data() + offFrom,
+                        std::memcpy(target.data.write().data() + offTo, sourceLayer->data.data() + offFrom,
                                     stride);
                     }
                 }
@@ -288,7 +288,7 @@ Mesh MergeMeshes(std::span<const Mesh> inputs) {
             const std::size_t offFrom = stride * Topology::edge(found).index();
             const std::size_t offTo = stride * e;
             if (offFrom + stride <= from->data.size() && offTo + stride <= target.data.size()) {
-                std::memcpy(target.data.data() + offTo, from->data.data() + offFrom, stride);
+                std::memcpy(target.data.write().data() + offTo, from->data.data() + offFrom, stride);
             }
         }
     }
@@ -308,7 +308,7 @@ Mesh MergeMeshes(std::span<const Mesh> inputs) {
                 all = all && !value.empty() && value[0] != 0;
             }
             if (!target.data.empty()) {
-                target.data[0] = all ? 1 : 0;
+                target.data.set(0, all ? 1 : 0);
             }
             continue;
         }
@@ -368,7 +368,7 @@ std::vector<Mesh> SplitMesh(const Mesh& input) {
         mapping.faces.vertexCount = static_cast<u32>(mapping.vertexSource.size());
         rebuild(part, std::move(mapping), snapshot);
         // One section per part, so every face names section 0.
-        for (u32& value : part.faceSections()) {
+        for (u32& value : part.editFaceSections()) {
             value = 0;
         }
         part.recomputeBounds();
@@ -416,7 +416,7 @@ std::vector<u32> MergeSections(Mesh& mesh, std::span<const u32> sections, u32 ke
     const auto target = [&](u32 s) {
         return s < count ? (merging[s] != 0 ? into : remap[s]) : s;
     };
-    for (u32& s : mesh.faceSections()) {
+    for (u32& s : mesh.editFaceSections()) {
         s = target(s);
     }
     for (FaceRecord& record : mesh.repairLog.droppedFaces) {

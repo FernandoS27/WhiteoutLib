@@ -263,6 +263,9 @@ public:
     std::optional<Schema> schema;
     std::vector<BoundColumn> bound;
 
+    /// The fields that hold text, sorted; Table::setTextFields.
+    std::vector<u32> textFields;
+
     // -- Construction helpers (used by the readers) --
 
     /// Fill sectionInfos, the virtual blob bases and the row list.
@@ -280,14 +283,18 @@ public:
     /// for bitpacked fields that carry it.
     u64 fieldValue(const RowEntry& row, u32 fieldIndex, u32 arrayIndex, bool signedValue) const;
 
-    /// Byte offset of a field element within the record, for the fixed layout.
-    u32 fieldByteOffset(u32 fieldIndex, u32 arrayIndex) const;
+    /// Byte offset of a field element within @p row: its fixed place, or in a
+    /// variable-length record whose text fields are known, behind their text.
+    u32 fieldByteOffset(const RowEntry& row, u32 fieldIndex, u32 arrayIndex) const;
 
     /// Resolve a string reference read from `fieldByteOffset` of `row`.
     std::string_view resolveString(const RowEntry& row, u32 byteOffsetInRecord, u32 rawValue) const;
 
     /// Read a NUL-terminated string embedded in a record.
     std::string_view inlineString(const RowEntry& row, u32 byteOffsetInRecord) const;
+
+    /// Where the string at @p byteOffsetInRecord ends: past its terminator.
+    u32 pastInlineString(const RowEntry& row, u32 byteOffsetInRecord) const;
 
     /// Byte offset of a bound column's element in a variable-length record,
     /// walking every preceding column. Returns false past the record's end.

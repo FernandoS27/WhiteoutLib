@@ -436,11 +436,27 @@ private:
             }
         }
         const NodeTree& tree = model.nodes;
+        // What moves vertices is a joint whatever kind it is: a file's skin
+        // names joints alone.
+        std::vector<bool> skins(tree.size(), false);
+        const auto skinnedBy = [&](u32 node) {
+            if (node < skins.size()) {
+                skins[node] = true;
+            }
+        };
+        for (const Mesh& mesh : model.meshes) {
+            for (const geom::Influence& influence : mesh.skin.influences) {
+                skinnedBy(influence.bone);
+            }
+            for (const MeshSection& section : mesh.sections) {
+                skinnedBy(section.rigidNode.value_or(kInvalidNode));
+            }
+        }
         ids.nodes.resize(tree.size());
         for (u32 i = 0; i < tree.size(); ++i) {
             const wem::Node& node = tree.nodes[i];
             ids.nodes[i] = nextId();
-            const bool bone = node.kind == NodeKind::Bone;
+            const bool bone = node.kind == NodeKind::Bone || skins[i];
             Node& out = object("Model", ids.nodes[i], node.name.empty() ? "node" + std::to_string(i) : node.name,
                                "Model", bone ? "LimbNode" : "Null");
             Transform local = node.local;
@@ -453,7 +469,8 @@ private:
                 local = Compose(Inverse(tree.worldBind(node.parent)), tree.worldBind(i));
                 ++recomposed_;
             }
-            const char* kind = bone || node.kind == NodeKind::Helper ? nullptr : ToString(node.kind);
+            const char* kind =
+                node.kind == NodeKind::Bone || node.kind == NodeKind::Helper ? nullptr : ToString(node.kind);
             ids.rest.push_back(TrsOf(ToMatrix(local), basis_));
             writeModelBody(out, ids.rest.back(), false, kind);
             if (bone) {
@@ -688,6 +705,23 @@ private:
             if (polygonIndex.empty()) {
                 continue;
             }
+            // The vertices no written face has, a hidden section's, stay out:
+            // a reader would show them as loose points.
+            std::vector<i32> written; // per vertex, its place in the file; empty when all are there
+            if (skipped.any()) {
+                written.assign(positions.size(), -1);
+                for (const i32 corner : polygonIndex) {
+                    written[static_cast<std::size_t>(corner < 0 ? ~corner : corner)] = 0;
+                }
+                i32 next = 0;
+                for (i32& place : written) {
+                    place = place < 0 ? -1 : next++;
+                }
+                for (i32& corner : polygonIndex) {
+                    corner = corner < 0 ? ~written[static_cast<std::size_t>(~corner)]
+                                        : written[static_cast<std::size_t>(corner)];
+                }
+            }
             // Faces with no material get the default one, after the others.
             bool anyUnbound = false;
             for (i32& material : polygonMaterial) {
@@ -708,8 +742,11 @@ private:
             Node& g = object("Geometry", geometry, meshName, "Geometry", "Mesh");
             std::vector<f64> vertices;
             vertices.reserve(positions.size() * 3);
-            for (const Vector3f& p : positions) {
-                const Vector3f f = basis_.toFile(p);
+            for (std::size_t v = 0; v < positions.size(); ++v) {
+                if (!written.empty() && written[v] < 0) {
+                    continue;
+                }
+                const Vector3f f = basis_.toFile(positions[v]);
                 vertices.insert(vertices.end(), {f.x, f.y, f.z});
             }
             g.add("Vertices", {Property::Doubles(std::move(vertices))});
@@ -782,7 +819,7 @@ private:
             if (anyUnbound) {
                 connect(defaultMaterial(), meshModel);
             }
-            exportSkin(m, mesh, geometry, meshModel);
+            exportSkin(m, mesh, written, geometry, meshModel);
         }
     }
 
@@ -985,7 +1022,8 @@ private:
 
     // ---- skins -----------------------------------------------------------------------
 
-    void exportSkin(u32 m, const Mesh& mesh, i64 geometry, i64 meshModel) {
+    /// @p written as exportMeshes has it: where each vertex stands in the file.
+    void exportSkin(u32 m, const Mesh& mesh, const std::vector<i32>& written, i64 geometry, i64 meshModel) {
         const Model& model = document_.models[m];
         const u32 vertexCount = static_cast<u32>(
             mesh.attributes.get<Vector3f>(geom::names::kPosition, geom::Domain::Vertex).size());
@@ -1034,8 +1072,11 @@ private:
         std::vector<std::vector<i32>> indexes(model.nodes.size());
         std::vector<std::vector<f64>> weights(model.nodes.size());
         for (u32 v = 0; v < vertexCount; ++v) {
+            if (!written.empty() && written[v] < 0) {
+                continue;
+            }
             for (const auto& [bone, weight] : influences[v]) {
-                indexes[bone].push_back(static_cast<i32>(v));
+                indexes[bone].push_back(written.empty() ? static_cast<i32>(v) : written[v]);
                 weights[bone].push_back(weight);
             }
         }
@@ -1107,6 +1148,14 @@ private:
 
     // ---- animation -------------------------------------------------------------------
 
+    /// A node's local through a clip, and which of T / R / S leave its static value.
+    struct Baked {
+        u32 node = kInvalidNode;
+        std::array<std::vector<f64>, 9> channels{}; ///< T xyz, R xyz, S xyz
+        std::array<bool, 3> moves{};
+    };
+    static constexpr std::array<f64, 3> kTolerance = {1e-4, 1e-3, 1e-5};
+
     void exportAnimation() {
         u32 dropped = 0;
         for (u32 c = 0; c < document_.clips.size(); ++c) {
@@ -1172,10 +1221,34 @@ private:
                 pose.framesAt(times[k], frames[k]);
             }
             const ModelIds& ids = modelIds_[clip.model];
+            // Blender 5's reader (ufbx) looks for a node's rotation, scale and
+            // translation in that order and, past the last curve the node has,
+            // takes the next animated node's first one for its own. So a node
+            // that only turns writes its still translation too, unless the
+            // next one starts with a rotation: each waits to be written until
+            // the next is known.
+            Baked waiting;
+            const auto write = [&](bool nextTurns) {
+                if (waiting.node == kInvalidNode) {
+                    return;
+                }
+                const auto& c = waiting.channels;
+                const i64 id = ids.nodes[waiting.node];
+                if (waiting.moves[0] || !nextTurns) {
+                    writeCurveNode(layer, id, "T", "Lcl Translation", seconds, {&c[0], &c[1], &c[2]}, kTolerance[0]);
+                }
+                if (waiting.moves[1]) {
+                    writeCurveNode(layer, id, "R", "Lcl Rotation", seconds, {&c[3], &c[4], &c[5]}, kTolerance[1]);
+                }
+                if (waiting.moves[2]) {
+                    writeCurveNode(layer, id, "S", "Lcl Scaling", seconds, {&c[6], &c[7], &c[8]}, kTolerance[2]);
+                }
+            };
             for (u32 node = 0; node < model.nodes.size(); ++node) {
                 const u32 parent = model.nodes.nodes[node].parent;
                 const bool rooted = parent != kInvalidNode && parent < model.nodes.size();
-                std::array<std::vector<f64>, 9> channels; // T xyz, R xyz, S xyz
+                Baked baked{node};
+                auto& channels = baked.channels;
                 std::array<f64, 3> previous = ids.rest[node].r;
                 for (std::size_t k = 0; k < times.size(); ++k) {
                     const Matrix44f local =
@@ -1189,14 +1262,20 @@ private:
                         channels[6 + a].push_back(trs.s[a]);
                     }
                 }
+                // A channel that holds the model's static value through the clip is left to it.
                 const FileTrs& rest = ids.rest[node];
-                writeCurveNode(layer, ids.nodes[node], "T", "Lcl Translation", seconds,
-                               {&channels[0], &channels[1], &channels[2]}, rest.t, 1e-4);
-                writeCurveNode(layer, ids.nodes[node], "R", "Lcl Rotation", seconds,
-                               {&channels[3], &channels[4], &channels[5]}, rest.r, 1e-3);
-                writeCurveNode(layer, ids.nodes[node], "S", "Lcl Scaling", seconds,
-                               {&channels[6], &channels[7], &channels[8]}, rest.s, 1e-5);
+                const std::array<const std::array<f64, 3>*, 3> still = {&rest.t, &rest.r, &rest.s};
+                for (std::size_t a = 0; a < channels.size(); ++a) {
+                    const f64 tolerance = kTolerance[a / 3];
+                    baked.moves[a / 3] = baked.moves[a / 3] || !Constant(channels[a], tolerance) ||
+                                         !(std::fabs(channels[a].front() - (*still[a / 3])[a % 3]) <= tolerance);
+                }
+                if (baked.moves[0] || baked.moves[1] || baked.moves[2]) {
+                    write(baked.moves[1]);
+                    waiting = std::move(baked);
+                }
             }
+            write(true);
         }
         if (dropped != 0) {
             diagnostics_.info(DiagCode::AnimTrackDropped,
@@ -1208,16 +1287,7 @@ private:
 
     void writeCurveNode(i64 layer, i64 model, const char* name, const char* property,
                         const std::vector<f64>& seconds, std::array<const std::vector<f64>*, 3> values,
-                        const std::array<f64, 3>& rest, f64 tolerance) {
-        // A channel that holds the model's static value through the clip is left to it.
-        bool still = true;
-        for (std::size_t a = 0; a < 3; ++a) {
-            still = still && Constant(*values[a], tolerance) &&
-                    std::fabs(values[a]->front() - rest[a]) <= tolerance;
-        }
-        if (still) {
-            return;
-        }
+                        f64 tolerance) {
         const i64 id = nextId();
         Node& curveNode = object("AnimationCurveNode", id, name, "AnimCurveNode", "");
         Node& p = curveNode.add("Properties70");

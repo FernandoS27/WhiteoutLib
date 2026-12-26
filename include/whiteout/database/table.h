@@ -137,6 +137,14 @@ public:
     /// Every record id, in row order.
     const std::vector<u32>& ids() const;
 
+    /// Say which fields hold text, for the raw accessors of a table with an
+    /// offset map. Such a table keeps text inside each record, so whatever
+    /// stands behind it lies further on in every record, and the file does not
+    /// say which fields those are. Without this the raw accessors read every
+    /// field at its fixed place. No effect on any other table, nor on a bound
+    /// schema, which says it itself.
+    void setTextFields(std::vector<u32> fields);
+
     /// Attach a column layout for typed access.
     /// @param issues  If non-null, receives a description of every mismatch.
     /// @return True when the schema is consistent with the file's layout.

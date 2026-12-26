@@ -36,7 +36,7 @@ Mesh fromFaces(const std::vector<std::vector<u32>>& corners, const std::vector<V
     }
     Mesh mesh;
     mesh.setFaceSet(faces);
-    const std::span<Vector3f> written = mesh.attributes.getOrCreate<Vector3f>(
+    const auto written = mesh.attributes.getOrCreate<Vector3f>(
         geom::names::kPosition, Domain::Vertex, geom::AttrType::F32x3);
     std::copy(positions.begin(), positions.end(), written.begin());
     mesh.attributes.getOrCreate<u32>(geom::names::kSection, Domain::Face, geom::AttrType::U32);
@@ -386,13 +386,13 @@ TEST_CASE("wem select convert touching and enclosed", "[wem][geometry][select]")
 TEST_CASE("wem select linked stops at the delimits asked for", "[wem][geometry][select]") {
     Mesh mesh = grid(4, 4);
     // A seam and a section border down x = 2.
-    const std::span<u8> seam = mesh.attributes.getOrCreate<u8>(geom::names::kSeam, Domain::Edge,
+    const auto seam = mesh.attributes.getOrCreate<u8>(geom::names::kSeam, Domain::Edge,
                                                                geom::AttrType::Bool);
     for (u32 y = 0; y < 4; ++y) {
         seam[edgeAt(mesh, 2, static_cast<f32>(y), 2, static_cast<f32>(y + 1)).value()] = 1;
     }
     mesh.sections.emplace_back();
-    const std::span<u32> sections = mesh.faceSections();
+    const auto sections = mesh.editFaceSections();
     for (u32 y = 0; y < 4; ++y) {
         sections[cellAt(mesh, 2, static_cast<f32>(y))] = 1;
         sections[cellAt(mesh, 3, static_cast<f32>(y))] = 1;
@@ -417,7 +417,7 @@ TEST_CASE("wem select by material takes the faces of every section that draws wi
     mesh.sections[0].materialSlot = 5;
     mesh.sections.emplace_back().materialSlot = 2;
     mesh.sections.emplace_back().materialSlot = 5;
-    const std::span<u32> sections = mesh.faceSections();
+    const auto sections = mesh.editFaceSections();
     for (u32 y = 0; y < 4; ++y) {
         sections[cellAt(mesh, 2, static_cast<f32>(y))] = 1;
         sections[cellAt(mesh, 3, static_cast<f32>(y))] = 2;

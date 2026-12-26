@@ -126,6 +126,10 @@ struct BbeFormula {
 
 struct ShaderPass {
     i32 layer = 0; ///< `eRenderLayer`: 14 G-buffer, 1 transparent
+    /// `snoShaderEffect`: the ShaderFX this pass draws for, -1 for none. The
+    /// game draws every pass of -1, each in its own layer, and the others only
+    /// under their effect.
+    i32 shaderEffect = -1;
     RenderState state;
     u32 flags = 0;
     std::vector<ShaderPerm> perms;
@@ -169,6 +173,24 @@ struct ScalarFormula {
 
 /// The Global "globals" file's scalar formulas; empty, with an issue, when it is missing.
 std::vector<ScalarFormula> readScalarFormulas(const Game& game, std::vector<std::string>* issues = nullptr);
+
+/// What the renderer reads of the Global "av" file (`GlobalAVData`): the
+/// temporal anti-aliasing's weights and the hair light's constants.
+struct AvRenderSettings {
+    f32 taaOpaque = 0.f;      ///< `unk_25055f1`: this frame's share where an opaque prop drew
+    f32 taaTransparent = 0.f; ///< `unk_808753f`: where an actor or a transparent did
+    /// `unk_c393e43` .. `unk_8e6396a`: the albedo's power, the luma range and
+    /// the rim's floor (CBStatic 7).
+    std::array<f32, 4> hairAlbedo{};
+    /// `unk_922b1da` .. `unk_55f065`: the rim light (CBStatic 8).
+    std::array<f32, 4> hairRim{};
+    /// `unk_c8a3761`, `unk_e661bd7`: the scatter over dark and bright hair (CBStatic 9).
+    std::array<f32, 2> hairScatter{};
+    f32 translucencyNormalOffset = 0.f; ///< `flTranslucencyNormalOffset` (CBStatic 0.z), metres
+};
+
+/// The Global "av" file's; nullopt, with an issue, when it holds no `GlobalAVData`.
+std::optional<AvRenderSettings> readAvRenderSettings(const Game& game, std::vector<std::string>* issues = nullptr);
 
 /// A GlobalData `arShaderMapOverrides` entry: a gameplay state an actor's
 /// shader maps can take (`dwShaderMapOverride` names it by `value`).

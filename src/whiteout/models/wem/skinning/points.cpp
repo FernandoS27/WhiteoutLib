@@ -7,7 +7,9 @@
 #include <whiteout/models/wem/geometry/triangulation.h>
 
 #include <algorithm>
+#include <bit>
 #include <cmath>
+#include <cstring>
 #include <unordered_map>
 
 namespace whiteout {
@@ -43,30 +45,6 @@ struct Unions {
         }
     }
 };
-
-/// A hash grid cell, keyed by the quantised position.
-struct CellKey {
-    i64 x = 0;
-    i64 y = 0;
-    i64 z = 0;
-
-    bool operator==(const CellKey&) const = default;
-};
-
-struct CellHash {
-    std::size_t operator()(const CellKey& key) const {
-        u64 h = 1469598103934665603ull;
-        for (const i64 word : {key.x, key.y, key.z}) {
-            h = (h ^ static_cast<u64>(word)) * 1099511628211ull;
-        }
-        return static_cast<std::size_t>(h);
-    }
-};
-
-CellKey CellOf(const Vector3f& p, f32 cell) {
-    return CellKey{static_cast<i64>(std::floor(p.x / cell)), static_cast<i64>(std::floor(p.y / cell)),
-                   static_cast<i64>(std::floor(p.z / cell))};
-}
 
 /// The CSR of a set of (key, value) pairs, sorted and de-duplicated per key.
 void BuildCsr(u32 keys, std::vector<std::pair<u32, u32>>& pairs, std::vector<u32>& offsets,
@@ -108,7 +86,192 @@ u32 PointTable::pointOfVertex(u32 vertex) const {
     return vertex < pointOf.size() ? pointOf[vertex] : kInvalidIndex;
 }
 
-PointTable BuildPointTable(const Mesh& mesh) {
+// --- the grid ----------------------------------------------------------------
+//
+// Cells four tolerances wide, chained through two flat arrays. A vertex within
+// two tolerances of another is then in its cell or in the neighbour on the side
+// it lies nearer to: eight cells instead of twenty-seven.
+
+void PointJoins::lay(std::span<const Vector3f> positions, f32 tolerance) {
+    cell_ = static_cast<f64>(tolerance) * 4.0;
+    first_.assign(std::bit_ceil(positions.size()), kInvalidIndex);
+    next_.assign(positions.size(), kInvalidIndex);
+    farthestJoined_ = 0.0f;
+    // Pairs past twice the tolerance are not looked at, so nothing is known of them.
+    nearestApart_ = tolerance * tolerance * 3.9f;
+}
+
+u32 PointJoins::bucketOf(i64 x, i64 y, i64 z) const {
+    u64 h = 1469598103934665603ull;
+    for (const i64 word : {x, y, z}) {
+        h = (h ^ static_cast<u64>(word)) * 0x9E3779B97F4A7C15ull;
+        h ^= h >> 32;
+    }
+    return static_cast<u32>(h & (first_.size() - 1));
+}
+
+u32 PointJoins::bucketAt(const Vector3f& p) const {
+    const auto cell = [&](f32 value) { return static_cast<i64>(std::floor(value / cell_)); };
+    return bucketOf(cell(p.x), cell(p.y), cell(p.z));
+}
+
+void PointJoins::put(u32 vertex, const Vector3f& p) {
+    u32& first = first_[bucketAt(p)];
+    next_[vertex] = first;
+    first = vertex;
+}
+
+void PointJoins::take(u32 vertex, const Vector3f& p) {
+    u32* at = &first_[bucketAt(p)];
+    while (*at != vertex) {
+        at = &next_[*at];
+    }
+    *at = next_[vertex];
+}
+
+template <class Visit>
+void PointJoins::visitNear(std::span<const Vector3f> positions, const Vector3f& p, Visit&& visit) const {
+    i64 base[3];
+    i64 side[3];
+    const f32 at[3] = {p.x, p.y, p.z};
+    for (int axis = 0; axis < 3; ++axis) {
+        const f64 scaled = at[axis] / cell_;
+        const f64 floor = std::floor(scaled);
+        base[axis] = static_cast<i64>(floor);
+        side[axis] = scaled - floor < 0.5 ? -1 : 1;
+    }
+    for (u32 corner = 0; corner < 8; ++corner) {
+        const u32 bucket = bucketOf(base[0] + ((corner & 1) != 0 ? side[0] : 0), base[1] + ((corner & 2) != 0 ? side[1] : 0),
+                                    base[2] + ((corner & 4) != 0 ? side[2] : 0));
+        for (u32 other = first_[bucket]; other != kInvalidIndex; other = next_[other]) {
+            const f32 dx = p.x - positions[other].x;
+            const f32 dy = p.y - positions[other].y;
+            const f32 dz = p.z - positions[other].z;
+            visit(other, dx * dx + dy * dy + dz * dz);
+        }
+    }
+}
+
+void PointJoins::note(f32 apart2, bool joined) {
+    if (joined) {
+        farthestJoined_ = std::max(farthestJoined_, apart2);
+    } else {
+        nearestApart_ = std::min(nearestApart_, apart2);
+    }
+}
+
+bool PointJoins::follow(PointTable& table, const Mesh& mesh) {
+    const auto positionsOf = [](const Mesh& of) {
+        return of.attributes.get<const Vector3f>(geom::names::kPosition, geom::Domain::Vertex);
+    };
+    const std::span<const Vector3f> was = positionsOf(of_);
+    const std::span<const Vector3f> now = positionsOf(mesh);
+    if (now.empty() || now.size() != was.size() || next_.size() != now.size()) {
+        return false;
+    }
+    // --- the joins at another tolerance ---
+    const f32 tolerance = geom::CoincidenceTolerance(now);
+    const f32 reach = tolerance * tolerance;
+    if (!(tolerance > 0.0f) || !(farthestJoined_ <= reach && reach < nearestApart_)) {
+        return false;
+    }
+    // --- everything else a table is made of ---
+    const auto sameLayer = [&](const char* name) {
+        const geom::AttrLayer* a = of_.attributes.layer(name, geom::Domain::Vertex);
+        const geom::AttrLayer* b = mesh.attributes.layer(name, geom::Domain::Vertex);
+        return (a == nullptr) == (b == nullptr) && (a == nullptr || (a->type == b->type && a->data == b->data));
+    };
+    const geom::FaceSet& faces = mesh.faceSet();
+    if (!sameLayer(geom::names::kApart) || !sameLayer(geom::names::kMergeGroup) ||
+        !(faces.faceValence == of_.faceSet().faceValence) || !(faces.cornerVertex == of_.faceSet().cornerVertex) ||
+        !(mesh.triangulation.offsets == of_.triangulation.offsets) ||
+        !(mesh.triangulation.vertices == of_.triangulation.vertices)) {
+        return false;
+    }
+    std::vector<u32> moved;
+    std::vector<u8> isMoved(now.size(), 0);
+    for (u32 v = 0; v < now.size(); ++v) {
+        if (std::memcmp(&was[v], &now[v], sizeof(Vector3f)) != 0) {
+            moved.push_back(v);
+            isMoved[v] = 1;
+        }
+    }
+    // Asking of every vertex costs what building does.
+    if (moved.size() > now.size() / 2) {
+        return false;
+    }
+    // --- the cuts of the polygons that moved: their diagonals are ring edges ---
+    const std::vector<u32> slots = geom::FaceSetSlots(mesh);
+    if (!mesh.triangulation.empty() && slots != geom::FaceSetSlots(of_)) {
+        return false;
+    }
+    std::vector<u32> cutWas;
+    std::vector<u32> cutNow;
+    u32 corner = 0;
+    for (u32 f = 0; f < faces.faceCount() && !moved.empty(); ++f) {
+        const u32 valence = faces.faceValence[f];
+        const std::span<const u32> loop(faces.cornerVertex.data() + corner, valence);
+        corner += valence;
+        if (valence <= 3 || std::none_of(loop.begin(), loop.end(),
+                                         [&](u32 v) { return v < isMoved.size() && isMoved[v] != 0; })) {
+            continue;
+        }
+        const std::span<const u32> row = mesh.triangulation.row(f < slots.size() ? slots[f] : f);
+        cutWas.clear();
+        cutNow.clear();
+        geom::TriangulateFace(loop, was, row, cutWas);
+        geom::TriangulateFace(loop, now, row, cutNow);
+        if (cutWas != cutNow) {
+            return false;
+        }
+    }
+    // --- do the moved vertices still join the same ones? ---
+    const std::span<const u32> apart = mesh.attributes.get<const u32>(geom::names::kApart, geom::Domain::Vertex);
+    const auto together = [&](u32 a, u32 b) { return apart.size() != now.size() || apart[a] == apart[b]; };
+    std::vector<u32> joined;
+    std::vector<u32> firstJoined{0};
+    const auto gather = [&](std::span<const Vector3f> positions, u32 v, std::vector<u32>& into, bool noted) {
+        const std::size_t from = into.size();
+        visitNear(positions, positions[v], [&](u32 other, f32 apart2) {
+            if (other == v || !together(v, other)) {
+                return;
+            }
+            if (noted) {
+                note(apart2, apart2 <= reach);
+            }
+            if (apart2 <= reach) {
+                into.push_back(other);
+            }
+        });
+        std::sort(into.begin() + static_cast<std::ptrdiff_t>(from), into.end());
+        into.erase(std::unique(into.begin() + static_cast<std::ptrdiff_t>(from), into.end()), into.end());
+    };
+    for (const u32 v : moved) {
+        gather(was, v, joined, false);
+        firstJoined.push_back(static_cast<u32>(joined.size()));
+    }
+    for (const u32 v : moved) {
+        take(v, was[v]);
+        put(v, now[v]);
+    }
+    std::vector<u32> joins;
+    for (std::size_t i = 0; i < moved.size(); ++i) {
+        joins.clear();
+        gather(now, moved[i], joins, true);
+        if (!std::equal(joins.begin(), joins.end(), joined.begin() + firstJoined[i], joined.begin() + firstJoined[i + 1])) {
+            next_.clear(); // what is laid is neither mesh's: only a build uses this again
+            return false;
+        }
+    }
+    table.weldTolerance = tolerance;
+    of_ = mesh;
+    return true;
+}
+
+PointTable BuildPointTable(const Mesh& mesh, PointJoins* joins) {
+    PointJoins own;
+    PointJoins& grid = joins != nullptr ? *joins : own;
+    grid = PointJoins{};
     PointTable table;
     const std::span<const Vector3f> positions =
         mesh.attributes.get<Vector3f>(geom::names::kPosition, geom::Domain::Vertex);
@@ -128,36 +291,22 @@ PointTable BuildPointTable(const Mesh& mesh) {
         return apart.size() != table.vertexCount || apart[a] == apart[b];
     };
     if (table.weldTolerance > 0.0f) {
-        const f32 cell = table.weldTolerance * 2.0f;
-        const f32 tolerance = table.weldTolerance;
-        std::unordered_map<CellKey, std::vector<u32>, CellHash> grid;
-        grid.reserve(table.vertexCount);
+        const f32 reach = table.weldTolerance * table.weldTolerance;
+        grid.lay(positions, table.weldTolerance);
         for (u32 v = 0; v < table.vertexCount; ++v) {
-            const CellKey key = CellOf(positions[v], cell);
-            // The 27 neighbouring cells, because two positions a hair apart can
-            // sit either side of a cell boundary.
-            for (i64 dx = -1; dx <= 1; ++dx) {
-                for (i64 dy = -1; dy <= 1; ++dy) {
-                    for (i64 dz = -1; dz <= 1; ++dz) {
-                        const auto found =
-                            grid.find(CellKey{key.x + dx, key.y + dy, key.z + dz});
-                        if (found == grid.end()) {
-                            continue;
-                        }
-                        for (const u32 other : found->second) {
-                            const Vector3f& a = positions[v];
-                            const Vector3f& b = positions[other];
-                            const f32 dxp = a.x - b.x;
-                            const f32 dyp = a.y - b.y;
-                            const f32 dzp = a.z - b.z;
-                            if (dxp * dxp + dyp * dyp + dzp * dzp <= tolerance * tolerance && together(v, other)) {
-                                unions.join(v, other);
-                            }
-                        }
-                    }
+            grid.visitNear(positions, positions[v], [&](u32 other, f32 apart2) {
+                if (!together(v, other)) {
+                    return;
                 }
-            }
-            grid[key].push_back(v);
+                grid.note(apart2, apart2 <= reach);
+                if (apart2 <= reach) {
+                    unions.join(v, other);
+                }
+            });
+            grid.put(v, positions[v]);
+        }
+        if (joins != nullptr) {
+            joins->of_ = mesh;
         }
     }
     const std::span<const u32> mergeGroups =

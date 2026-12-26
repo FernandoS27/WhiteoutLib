@@ -47,12 +47,15 @@ struct RigPoses {
     /// The times worth looking at in @p clip, in milliseconds: its roots' keys.
     /// At most `kRigSamplesPerClip` of them are read.
     std::function<std::vector<f32>(u32 clip)> keyTimes;
-    /// Every node's frame at @p ms of @p clip, in the model's space, row
-    /// vectors: what a marker stands on.
-    std::function<std::vector<Matrix44f>(u32 clip, f32 ms)> worldAt;
+    /// One clip's poses: every node's frame at @p ms, in the model's space, row
+    /// vectors, which is what a marker stands on.
+    using Sampler = std::function<std::vector<Matrix44f>(f32 ms)>;
+    /// @p clip's sampler. What reading a clip takes is prepared here, once, and
+    /// goes with the sampler: detection reads one clip after another.
+    std::function<Sampler(u32 clip)> sampler;
 
     bool empty() const {
-        return !clipCount || !keyTimes || !worldAt;
+        return !clipCount || !keyTimes || !sampler;
     }
 };
 

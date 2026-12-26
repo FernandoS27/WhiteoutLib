@@ -9,6 +9,8 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
+#include <cctype>
 #include <cstring>
 #include <string>
 #include <vector>
@@ -702,12 +704,12 @@ TEST_CASE("OW root enumerate all entries", "[casc][ow_root]") {
 
     // 1 manifest + 3 CMF = 4.
     size_t count = 0;
-    root->enumerate([&](const RootEntry&) { ++count; return true; });
+    root->enumerate([&](const RootEntry&, std::string_view) { ++count; return true; });
     CHECK(count == 4);
 
     // Early termination.
     size_t partial = 0;
-    root->enumerate([&](const RootEntry&) { ++partial; return partial < 2; });
+    root->enumerate([&](const RootEntry&, std::string_view) { ++partial; return partial < 2; });
     CHECK(partial == 2);
 }
 
@@ -967,7 +969,7 @@ TEST_CASE("OW root handles truncated CMF data gracefully", "[casc][ow_root]") {
 // A real encrypted manifest, produced out of band by tools/ow_make_test_cmf.py
 // so the encryptor is not our own decryptor run backwards. Build 152736, keyed
 // on the manifest name below.
-// 160 bytes: 48-byte header + 112 encrypted (98 meaningful)
+// 160 bytes: 48-byte header + 112 encrypted (98 meaningful, 14 of padding)
 // build 152736, name 'Win_SPWin_RDEV_LesMX_EXWin_RCN.cmf'
 // key 7dcb7dcb7dcb7dcb7dcb7dcb7dcb7dcb7dcb7dcb7dcb7dcb7dcb7dcb7dcb7dcb
 // iv  f0d671e9f0d671e9f0d671e9f0d671e9
@@ -985,8 +987,8 @@ static const u8 kEncryptedCmf[] = {
     0x3D, 0x23, 0x6F, 0x66, 0x8F, 0x61, 0xDD, 0xF0, 0x99, 0x61, 0x73, 0x98,
     0xA9, 0x01, 0xC9, 0x9A, 0x67, 0xD3, 0x1C, 0xDA, 0x4E, 0xDF, 0xDE, 0x79,
     0xC4, 0x33, 0xCA, 0x72, 0xD7, 0xAB, 0xA1, 0x8A, 0x6B, 0x7F, 0x6F, 0x5B,
-    0x70, 0x8E, 0x05, 0x1B, 0xBE, 0x5B, 0x3E, 0xA2, 0x9C, 0x03, 0x29, 0xB5,
-    0xE4, 0x38, 0x8C, 0x9A,
+    0xE3, 0xDD, 0xC7, 0x35, 0x80, 0x91, 0x2A, 0x5C, 0x9C, 0x29, 0x40, 0xAA,
+    0x7D, 0xB9, 0xE7, 0x05,
 };
 // clang-format on
 
@@ -1036,6 +1038,140 @@ TEST_CASE("OW root rejects an encrypted CMF under the wrong name", "[casc][ow_ro
     REQUIRE(root != nullptr);
     CHECK(root->entryCount() == 1);
     CHECK(root->findByGuid(0x1111ULL).empty());
+}
+
+// Most locale manifests list no entries, so there is no entry index to check
+// and nothing but the records and the padding says whether a key was right.
+// Same origin as kEncryptedCmf.
+// 144 bytes: 48-byte header + 96 encrypted (87 meaningful, 9 of padding)
+// build 152736, name 'Win_SPWin_RCN_LenUS_text_EExt.cmf'
+// key cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd
+// iv  d9c59b10ec54b7123560d9c59b10ec54
+// clang-format off
+static const u8 kEncryptedLocaleCmf[] = {
+    0xA0, 0x54, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x03, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x1A, 0x66, 0x6D, 0x63,
+    0xC7, 0xAF, 0x5F, 0x7C, 0xD2, 0x24, 0x02, 0xDE, 0x8B, 0x5E, 0xD6, 0x39,
+    0x8F, 0x69, 0xE0, 0xEF, 0xAB, 0x97, 0x87, 0xCB, 0x31, 0x58, 0xFF, 0x96,
+    0xF7, 0xAD, 0x79, 0x7B, 0x6F, 0xAE, 0x6C, 0xE6, 0x89, 0x30, 0xD8, 0x15,
+    0x97, 0x53, 0x11, 0x42, 0x00, 0xFA, 0xDB, 0xD2, 0xA9, 0x8E, 0x77, 0x3C,
+    0x6E, 0x6F, 0xEF, 0xF4, 0x49, 0x4D, 0xA6, 0x91, 0x46, 0xE9, 0x6F, 0xA2,
+    0x48, 0xAC, 0x04, 0x8B, 0x7C, 0x02, 0xBE, 0xBF, 0x1A, 0x81, 0x83, 0xD8,
+    0x68, 0x9E, 0x08, 0xEC, 0xD0, 0x2D, 0x22, 0xDF, 0x46, 0xE4, 0x68, 0x46,
+    0x72, 0x17, 0x1C, 0xD3, 0xE3, 0x3F, 0xCB, 0x1C, 0x84, 0x73, 0x3F, 0x89,
+};
+// clang-format on
+
+static std::unique_ptr<OwRoot> openLocaleCmf(const std::string& name, u32 build) {
+    std::vector<u8> cmf(std::begin(kEncryptedLocaleCmf), std::end(kEncryptedLocaleCmf));
+    for (int i = 0; i < 4; ++i)
+        cmf[size_t(i)] = u8(build >> (8 * i));
+    CKeyResolver resolver = [cmf](std::span<const u8, 16>) { return cmf; };
+    return OwRoot::fromManifestEntries({{"1", makeCKey(0x30), 0, 1, 0, name, ""}}, resolver);
+}
+
+TEST_CASE("OW root decrypts an encrypted CMF with no entries", "[casc][ow_root][crypto]") {
+    auto root = openLocaleCmf("Win_SPWin_RCN_LenUS_text_EExt.cmf", 152736);
+    REQUIRE(root != nullptr);
+    CHECK(root->entryCount() == 4);
+
+    auto found = root->findByGuid(0x00E0000000000C0BULL);
+    REQUIRE(found.size() == 1);
+    CHECK(found[0]->cKey[0] == 0xC2);
+}
+
+// A build nobody has ported falls back to the closest generator below it. That
+// guess is nearly always wrong, and used to be taken at its word here: on
+// 156318 it put 8.7 million junk records in the index.
+TEST_CASE("OW root rejects a wrong key for a CMF with no entries", "[casc][ow_root][crypto]") {
+    auto unported = openLocaleCmf("Win_SPWin_RCN_LenUS_text_EExt.cmf", 156318);
+    REQUIRE(unported != nullptr);
+    CHECK(unported->entryCount() == 1);
+
+    // The right key under the wrong name spoils only the first block, which
+    // here is the first record.
+    auto misnamed = openLocaleCmf("Win_SPWin_RCN_LenUS_text_EExx.cmf", 152736);
+    REQUIRE(misnamed != nullptr);
+    CHECK(misnamed->entryCount() == 1);
+}
+
+// ============================================================================
+// Win and WinPrism manifests
+// ============================================================================
+
+namespace {
+
+struct TwinRun {
+    std::unique_ptr<OwRoot> root;
+    std::vector<u8> fetched; ///< First key byte of every manifest asked for.
+};
+
+/// Open a root over @p manifests, whose key bytes pick the asset each manifest
+/// contributes. A key in @p unreadable resolves to nothing.
+TwinRun openTwins(std::vector<std::pair<std::string, u8>> manifests,
+                  std::vector<u8> unreadable = {}) {
+    TwinRun run;
+    CKeyResolver resolver = [&](std::span<const u8, 16> cKey) -> std::vector<u8> {
+        run.fetched.push_back(cKey[0]);
+        if (std::find(unreadable.begin(), unreadable.end(), cKey[0]) != unreadable.end())
+            return {};
+        return buildCmfV26({{0x0D0000000000001DULL, makeCKey(u8(cKey[0] + 0x80))}});
+    };
+    std::vector<OwRootFileEntry> entries;
+    for (auto const& [name, key] : manifests)
+        entries.push_back({"1", makeCKey(key), 0, 1, 0, name, ""});
+    run.root = OwRoot::fromManifestEntries(std::move(entries), resolver);
+    std::sort(run.fetched.begin(), run.fetched.end());
+    return run;
+}
+
+} // namespace
+
+TEST_CASE("OW root reads the Prism twin of a manifest", "[casc][ow_root]") {
+    // Both spellings, and the Win one listed first as the real root has it.
+    for (bool lower : {false, true}) {
+        INFO("lowercase " << lower);
+        std::string win = "TactManifest/Win_SPWin_RCN_EExt.cmf";
+        std::string prism = "TactManifest/WinPrism_SPWin_RCN_EExt.cmf";
+        if (lower) {
+            for (auto* s : {&win, &prism})
+                std::transform(s->begin(), s->end(), s->begin(),
+                               [](unsigned char c) { return char(std::tolower(c)); });
+        }
+        auto run = openTwins({{win, 0x10}, {prism, 0x20}});
+        REQUIRE(run.root != nullptr);
+
+        CHECK(run.fetched == std::vector<u8>{0x20});
+        auto found = run.root->findByGuid(0x0D0000000000001DULL);
+        REQUIRE(found.size() == 1);
+        CHECK(found[0]->cKey == makeCKey(0xA0));
+
+        // Not read is not hidden: the manifest itself is still a file.
+        CHECK_FALSE(run.root->findByPath(win).empty());
+    }
+}
+
+TEST_CASE("OW root falls back to Win when Prism does not load", "[casc][ow_root]") {
+    auto run = openTwins({{"Win_SPWin_RCN_EExt.cmf", 0x10}, {"WinPrism_SPWin_RCN_EExt.cmf", 0x20}},
+                         {0x20});
+    REQUIRE(run.root != nullptr);
+    CHECK(run.fetched == std::vector<u8>{0x10, 0x20});
+    auto found = run.root->findByGuid(0x0D0000000000001DULL);
+    REQUIRE(found.size() == 1);
+    CHECK(found[0]->cKey == makeCKey(0x90));
+}
+
+TEST_CASE("OW root pairs manifests by region and locale", "[casc][ow_root]") {
+    // Only RCN has a twin. The other region and the locale keep their own.
+    auto run = openTwins({{"Win_SPWin_RCN_EExt.cmf", 0x10},
+                          {"Win_SPWin_RDEV_EExt.cmf", 0x11},
+                          {"Win_SPWin_RCN_LenUS_text_EExt.cmf", 0x12},
+                          {"WinPrism_SPWin_RCN_EExt.cmf", 0x20}});
+    REQUIRE(run.root != nullptr);
+    CHECK(run.fetched == std::vector<u8>{0x11, 0x12, 0x20});
+    CHECK(run.root->findByGuid(0x0D0000000000001DULL).size() == 3);
 }
 
 // Overwatch stores no filenames, so a GUID's 12-bit type is the only thing that
@@ -1155,8 +1291,8 @@ TEST_CASE("OW root enumerate names every asset", "[casc][ow_root]") {
     REQUIRE(root != nullptr);
 
     std::vector<std::string> paths;
-    root->enumerate([&](const RootEntry& e) {
-        paths.push_back(e.path);
+    root->enumerate([&](const RootEntry&, std::string_view path) {
+        paths.emplace_back(path);
         return true;
     });
 

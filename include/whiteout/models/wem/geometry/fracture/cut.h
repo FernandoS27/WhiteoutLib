@@ -124,6 +124,12 @@ struct CutResult {
 CutResult CutPieces(std::span<const CutTarget> targets, const CellComplex& complex,
                     const CutOptions& options);
 
+/// Where a vertex of a thickened mesh came from.
+struct ThickenedVertex {
+    u32 from = kInvalidId; ///< The source's vertex; invalid in a part left alone.
+    bool inner = false;    ///< The copy that moved inward.
+};
+
 /**
  * @brief *Open parts: Thicken* (§5.7): every open part of @p mesh made a slab.
  *
@@ -132,9 +138,12 @@ CutResult CutPieces(std::span<const CutTarget> targets, const CellComplex& compl
  * loop is closed by a strip of quads. The faces it adds carry
  * `fracture.made`. Closed parts are left alone.
  *
+ * @param faces the parts to thicken, by any face of each; empty for every one.
+ * @param made  when given, where each vertex of the result came from.
  * @return how many parts it thickened.
  */
-u32 ThickenOpen(Mesh& mesh, f64 thickness);
+u32 ThickenOpen(Mesh& mesh, f64 thickness, std::span<const u32> faces = {},
+                std::vector<ThickenedVertex>* made = nullptr);
 
 } // namespace fracture
 } // namespace geom

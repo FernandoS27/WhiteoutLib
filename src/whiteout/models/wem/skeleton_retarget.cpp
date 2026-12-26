@@ -25,12 +25,15 @@
 #include <whiteout/models/wem/retarget.h>
 
 #include <whiteout/models/wem/anim/pose.h>
+#include <whiteout/models/wem/anim/track_read.h>
 #include <whiteout/models/wem/nodes/remove.h>
 #include <whiteout/models/wem/physics/references.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstring>
+#include <set>
 #include <string>
 #include <utility>
 #include <vector>
@@ -518,11 +521,21 @@ void PushVec3(std::vector<f32>& into, const Vector3f& v) {
     into.push_back(v.z);
 }
 
+/// Signed to follow the key before it: a factored rotation comes back with
+/// either sign, and a line between two keys of opposite sign, which `Sc2`'s
+/// lerp draws, runs through zero.
 void PushQuat(std::vector<f32>& into, const Quaternion& q) {
-    into.push_back(q.x);
-    into.push_back(q.y);
-    into.push_back(q.z);
-    into.push_back(q.w);
+    f32 sign = 1.0f;
+    if (into.size() >= 4) {
+        const f32* last = into.data() + into.size() - 4;
+        if (last[0] * q.x + last[1] * q.y + last[2] * q.z + last[3] * q.w < 0.0f) {
+            sign = -1.0f;
+        }
+    }
+    into.push_back(sign * q.x);
+    into.push_back(sign * q.y);
+    into.push_back(sign * q.z);
+    into.push_back(sign * q.w);
 }
 
 SubTrack MakeTrack(u32 channel, Interpolation interp, const std::vector<f32>& times,
@@ -772,7 +785,7 @@ void ToPivotRelative(Model& model, std::vector<Clip*>& clips, const ElementRef& 
     // The §10.6 referencer table — the same four rows `CompactNodes` walks.
     if (grew) {
         for (Mesh& mesh : model.meshes) {
-            for (geom::Influence& influence : mesh.skin.influences) {
+            for (geom::Influence& influence : mesh.skin.influences.write()) {
                 if (influence.bone < remap.size()) {
                     influence.bone = remap[influence.bone];
                 }
@@ -1418,6 +1431,85 @@ SkeletonRetargetResult RetargetSkeleton(Document& document, ProfileId to,
     }
 
     return result;
+}
+
+namespace {
+
+/// The one value @p track holds, as its channel's floats; false where it moves.
+bool StillValue(const SubTrack& track, geom::AttrType type, std::array<f32, 4>& out) {
+    const std::size_t components = geom::AttrTypeComponents(type);
+    if (track.times.empty() || components > out.size() || !track.wellSized(type)) {
+        return false;
+    }
+    const std::size_t stride = ValuesPerKey(track.interp) * components;
+    std::memcpy(out.data(), track.values.data(), components * sizeof(f32));
+    for (std::size_t key = 1; key < track.times.size(); ++key) {
+        std::array<f32, 4> value{};
+        std::memcpy(value.data(), track.values.data() + key * stride * sizeof(f32), components * sizeof(f32));
+        // A turn and its negative are one turn.
+        f32 dot = 0.0f;
+        for (std::size_t c = 0; c < components; ++c) {
+            dot += value[c] * out[c];
+        }
+        const f32 sign = type == geom::AttrType::Quat && dot < 0.0f ? -1.0f : 1.0f;
+        for (std::size_t c = 0; c < components; ++c) {
+            if (std::fabs(sign * value[c] - out[c]) > 1e-5f) {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+/// Hands @p visit every node, channel and value a global loop holds still.
+template <class Visit>
+void ForEachStillLoop(const Document& document, Visit&& visit) {
+    for (const Clip& clip : document.clips) {
+        if (!IsGlobalLoop(clip) || clip.model >= document.models.size()) {
+            continue;
+        }
+        const Model& model = document.models[clip.model];
+        for (const SubTrackContainer& container : clip.containers) {
+            for (const SubTrack& track : container.subTracks) {
+                const AnimChannel* channel = model.animChannels.find(track.channel);
+                if (channel == nullptr || channel->target.kind != TrackTarget::Kind::Node ||
+                    channel->target.sub != 0 || channel->target.node >= model.nodes.size()) {
+                    continue;
+                }
+                const Channel kind = channel->target.channel;
+                const bool vector = channel->valueType == geom::AttrType::F32x3 &&
+                                    (kind == Channel::Translation || kind == Channel::Scale);
+                const bool turn = channel->valueType == geom::AttrType::Quat && kind == Channel::Rotation;
+                std::array<f32, 4> value{};
+                if ((vector || turn) && StillValue(track, channel->valueType, value)) {
+                    visit(clip.model, channel->target.node, kind, value);
+                }
+            }
+        }
+    }
+}
+
+} // namespace
+
+u32 RestStillLoops(Document& document) {
+    bool any = false;
+    ForEachStillLoop(document, [&](u32, u32, Channel, const std::array<f32, 4>&) { any = true; });
+    if (!any) {
+        return 0;
+    }
+    // A pivot rig's keys are offsets from its pivots; an explicit bind's are locals.
+    RetargetSkeleton(document, ProfileId::Generic);
+    std::set<std::pair<u32, u32>> rested;
+    ForEachStillLoop(document, [&](u32 m, u32 node, Channel kind, const std::array<f32, 4>& value) {
+        Transform& local = document.models[m].nodes.nodes[node].local;
+        if (kind == Channel::Rotation) {
+            local.rotation = Quaternion{value[0], value[1], value[2], value[3]};
+        } else {
+            (kind == Channel::Scale ? local.scale : local.translation) = Vector3f{value[0], value[1], value[2]};
+        }
+        rested.emplace(m, node);
+    });
+    return static_cast<u32>(rested.size());
 }
 
 } // namespace wem

@@ -830,6 +830,13 @@ def _emit_class(out: StringIO, c: BindClass, ns: str, prefix: str, module: BindM
             out.write(f'        .def_property("{py_field}", &{cpp_qual}::{getter}, '
                       f'&{cpp_qual}::{setter}, {_cpp_string_lit(f.doc)})\n')
             continue
+        if f.type.shared:
+            held = _cpp_type(f.type, ns)
+            doc = f', {_cpp_string_lit(f.doc)}' if f.doc else ''
+            out.write(f'        .def_property("{py_field}", '
+                      f'[](const {cpp_qual}& self) {{ return self.{f.cpp_name}.vector(); }}, '
+                      f'[]({cpp_qual}& self, const {held}& v) {{ self.{f.cpp_name} = v; }}{doc})\n')
+            continue
         if f.doc:
             out.write(f'        .def_readwrite("{py_field}", '
                       f'&{cpp_qual}::{f.cpp_name}, '

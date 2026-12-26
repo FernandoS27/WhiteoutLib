@@ -8,6 +8,7 @@
 #include <limits>
 #include <unordered_map>
 
+#include "../disjoint_set.h"
 #include "patch_map.h"
 
 namespace whiteout {
@@ -69,34 +70,6 @@ QuantizeProblem BuildQuantizeProblem(const Layout& layout, const std::vector<f64
 
 namespace {
 
-class UnionFind {
-public:
-    u32 add() {
-        parent_.push_back(static_cast<u32>(parent_.size()));
-        return parent_.back();
-    }
-    u32 find(u32 x) {
-        while (parent_[x] != x) {
-            parent_[x] = parent_[parent_[x]];
-            x = parent_[x];
-        }
-        return x;
-    }
-    /// Joins @p other's set to @p keep's, whose root stays the root.
-    bool join(u32 keep, u32 other) {
-        keep = find(keep);
-        other = find(other);
-        if (keep == other) {
-            return false;
-        }
-        parent_[other] = keep;
-        return true;
-    }
-
-private:
-    std::vector<u32> parent_;
-};
-
 class Extractor {
 public:
     Extractor(const WorkMesh& mesh, const Surface& surface, const Layout& layout, const std::vector<i32>& lengths,
@@ -144,7 +117,7 @@ private:
     const std::vector<i32>& lengths_;
     ExtractStats& stats_;
     QuadMesh out_;
-    UnionFind merge_;
+    DisjointSet merge_;
     std::vector<u8> node_; ///< Per output vertex: a layout node's.
     std::unordered_map<u32, u32> nodeOut_; ///< Work vertex -> output vertex.
     std::unordered_map<u64, std::pair<u32, bool>> arcOfEdge_;
@@ -173,7 +146,7 @@ bool Extractor::merge(u32 a, u32 b) {
         return 2 * kind + node_[v];
     };
     const bool keepA = rank(a) != rank(b) ? rank(a) > rank(b) : a < b;
-    return keepA ? merge_.join(a, b) : merge_.join(b, a);
+    return keepA ? merge_.attach(a, b) : merge_.attach(b, a);
 }
 
 const std::unordered_map<u64, std::pair<u32, bool>>& Extractor::arcOfEdge() {

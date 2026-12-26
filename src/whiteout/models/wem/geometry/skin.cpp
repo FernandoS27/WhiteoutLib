@@ -20,15 +20,6 @@ std::span<const Influence> SkinBinding::forVertex(u32 vertex) const {
     return std::span<const Influence>(influences.data() + begin, end - begin);
 }
 
-std::span<Influence> SkinBinding::forVertex(u32 vertex) {
-    if (vertex + 1 >= offsets.size()) {
-        return {};
-    }
-    const u32 begin = offsets[vertex];
-    const u32 end = offsets[vertex + 1];
-    return std::span<Influence>(influences.data() + begin, end - begin);
-}
-
 u32 SkinBinding::maxInfluences() const {
     u32 widest = 0;
     for (std::size_t v = 0; v + 1 < offsets.size(); ++v) {
@@ -46,7 +37,7 @@ void SkinBinding::appendVertex(std::span<const Influence> values) {
     if (offsets.empty()) {
         offsets.push_back(0);
     }
-    influences.insert(influences.end(), values.begin(), values.end());
+    influences.append(values.begin(), values.end());
     offsets.push_back(static_cast<u32>(influences.size()));
 }
 
@@ -67,12 +58,17 @@ void SkinBinding::assignVertex(u32 vertex, std::span<const Influence> values) {
         return a.bone < b.bone;
     });
 
-    influences.erase(influences.begin() + begin, influences.begin() + end);
-    influences.insert(influences.begin() + begin, sorted.begin(), sorted.end());
-
+    const auto all = influences.write();
     const i64 shift = static_cast<i64>(sorted.size()) - static_cast<i64>(end - begin);
-    for (std::size_t v = vertex + 1; v < offsets.size(); ++v) {
-        offsets[v] = static_cast<u32>(static_cast<i64>(offsets[v]) + shift);
+    if (shift == 0) {
+        std::copy(sorted.begin(), sorted.end(), all.begin() + begin);
+        return;
+    }
+    all->erase(all->begin() + begin, all->begin() + end);
+    all->insert(all->begin() + begin, sorted.begin(), sorted.end());
+    const auto starts = offsets.write();
+    for (std::size_t v = vertex + 1; v < starts.size(); ++v) {
+        starts[v] = static_cast<u32>(static_cast<i64>(starts[v]) + shift);
     }
 }
 
@@ -119,19 +115,20 @@ void SkinBinding::remapVertices(std::span<const u32> remap, u32 newCount) {
 }
 
 void SkinBinding::normalize() {
+    const auto all = influences.write();
     for (std::size_t v = 0; v + 1 < offsets.size(); ++v) {
         const u32 begin = offsets[v];
         const u32 end = offsets[v + 1];
         f32 total = 0;
         for (u32 i = begin; i < end; ++i) {
-            total += influences[i].weight;
+            total += all[i].weight;
         }
         if (total <= 0.0f) {
             continue;
         }
         const f32 scale = 1.0f / total;
         for (u32 i = begin; i < end; ++i) {
-            influences[i].weight *= scale;
+            all[i].weight *= scale;
         }
     }
 }
@@ -155,9 +152,10 @@ bool SkinBinding::isNormalized(f32 tolerance) const {
 }
 
 void SkinBinding::sortByWeight() {
+    const auto all = influences.write();
     for (std::size_t v = 0; v + 1 < offsets.size(); ++v) {
-        const auto begin = influences.begin() + offsets[v];
-        const auto end = influences.begin() + offsets[v + 1];
+        const auto begin = all.begin() + offsets[v];
+        const auto end = all.begin() + offsets[v + 1];
         // Stable, and the bone index breaks ties, so equal weights keep a
         // deterministic order rather than one that depends on the sort.
         std::stable_sort(begin, end, [](const Influence& a, const Influence& b) {

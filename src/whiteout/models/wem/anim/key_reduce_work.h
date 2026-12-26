@@ -14,9 +14,11 @@
 
 #include <array>
 #include <atomic>
+#include <condition_variable>
 #include <cstring>
 #include <functional>
 #include <limits>
+#include <mutex>
 #include <set>
 #include <span>
 #include <thread>
@@ -161,12 +163,23 @@ f64 BoundError(const Skeleton& sk, u32 node, const Matrix44f& was, const Matrix4
 
 // ---- One clip ------------------------------------------------------------------------
 
+class Crew;
+
 struct Context {
     const Skeleton* sk = nullptr;
     const Animator* animator = nullptr;
     f64 epsilon = 0.0;
     KeyReduceOptions::Measure measure = KeyReduceOptions::Measure::Skeleton;
     const std::function<bool()>* cancelled = nullptr;
+    Crew* crew = nullptr; ///< Who else may take part of the clip; null: no one.
+};
+
+/// Where one node stands at one check time: enough to bound how far a change
+/// above it moves what it carries, for less than composing it (`NodeCost`).
+struct Standing {
+    Vector3f centre;  ///< The middle of what it carries, as `cur` places it.
+    f32 reach = 0.0f; ///< How far from there anything it carries can be.
+    f32 error = 0.0f; ///< `BoundError` from where it was, with room for rounding.
 };
 
 struct ClipWork {
@@ -176,9 +189,7 @@ struct ClipWork {
     std::vector<i32> checkMs; ///< Clip-local.
     std::vector<std::vector<Matrix44f>> origSkin;
     std::vector<Pose> cur;
-    // Scratch for a candidate's trial composition.
-    std::vector<Matrix44f> savedFrame;
-    std::vector<Matrix44f> savedSkin;
+    std::vector<std::vector<Standing>> standing; ///< Of `cur`, per check time and node; empty until `Stand`.
     bool cancelled = false; ///< Stopped part way: the clip stays as it was.
 };
 
@@ -192,17 +203,24 @@ struct BuildFlags {
     bool turns = false;
 };
 
-/// Asked every so many removals: true once the clip is to stop.
-bool Cancelled(ClipWork& w, const Context& ctx, u64& steps);
+/// True once the run is to stop. Asked ahead of every span: one can take
+/// longer to judge than a stopped run may go on.
+bool Cancelled(const Context& ctx);
 
 void SetLocal(Transform& local, const Track& t, const FValue& v);
 
 /// The check times inside `[from, to)` on the track's own clock.
 std::pair<std::size_t, std::size_t> CheckRange(const ClipWork& w, i32 from, i32 to);
 
+/// Finds @p w's `standing`, which `NodeCost` then keeps up. Without it every
+/// node under a changed one is composed and measured.
+void Stand(ClipWork& w, const Skeleton& sk);
+
 /// The worst share of its ε any node under @p t's node uses at the check
-/// times in `[a, c)`, with @p t read as @p a then @p c. With @p commit the
-/// poses keep the change.
+/// times in `[a, c)`, with @p t read as @p a then @p c; on a `Stand`ing clip,
+/// one that uses under a hundredth may be passed over. With @p commit the
+/// poses keep the change. Two nodes neither of which carries the other may be
+/// costed at once: each writes what is under it and no more.
 f64 NodeCost(ClipWork& w, const Context& ctx, const Track& t, const FKey& a, const FKey& c, bool commit);
 
 /// @p knots and, between each two, samples at 120 Hz, at most 16 of them.
@@ -274,10 +292,14 @@ void Rows(const KeyCounts& before, const KeyCounts& after, const std::vector<u32
 
 std::vector<u32> ClipsOf(const Document& document, u32 model, const std::vector<u32>& wanted);
 
+/// The threads @p asked for: 0 is as many as the hardware runs.
+inline u32 HandsFor(u32 asked) {
+    return asked != 0 ? asked : std::max(1u, std::thread::hardware_concurrency());
+}
+
 template <class F>
 void Parallel(std::size_t count, u32 threads, F&& work) {
-    const u32 wanted = threads != 0 ? threads : std::max(1u, std::thread::hardware_concurrency());
-    const u32 used = static_cast<u32>(std::min<std::size_t>(wanted, count));
+    const u32 used = static_cast<u32>(std::min<std::size_t>(HandsFor(threads), count));
     std::atomic<std::size_t> nextItem{0};
     const auto run = [&] {
         for (std::size_t i = nextItem++; i < count; i = nextItem++) {
@@ -296,6 +318,92 @@ void Parallel(std::size_t count, u32 threads, F&& work) {
         thread.join();
     }
 }
+
+/// `Parallel` whose items may themselves be split: a thread with nothing left
+/// to begin takes part in what the others are still at, so the longest clip is
+/// not the work of one thread while the rest stand by.
+class Crew {
+public:
+    using Work = std::function<void(std::size_t)>;
+
+    /// @p threads in all, the one that calls `Run` among them.
+    explicit Crew(u32 threads) {
+        for (u32 t = 1; t < threads; ++t) {
+            hands_.emplace_back([this] { Serve(); });
+        }
+    }
+    ~Crew() {
+        {
+            const std::lock_guard<std::mutex> lock(mutex_);
+            closing_ = true;
+        }
+        posted_.notify_all();
+        for (std::thread& hand : hands_) {
+            hand.join();
+        }
+    }
+    Crew(const Crew&) = delete;
+    Crew& operator=(const Crew&) = delete;
+
+    /// @p work on 0 to @p count, back once all are done. Callable from @p work.
+    void Run(std::size_t count, const Work& work) {
+        if (count < 2 || hands_.empty()) {
+            for (std::size_t i = 0; i < count; ++i) {
+                work(i);
+            }
+            return;
+        }
+        Job job{&work, count, 0, count};
+        std::unique_lock<std::mutex> lock(mutex_);
+        jobs_.push_back(&job);
+        posted_.notify_all();
+        while (job.next < job.count) {
+            Take(job, lock);
+        }
+        finished_.wait(lock, [&job] { return job.left == 0; });
+    }
+
+private:
+    struct Job {
+        const Work* work;
+        std::size_t count;
+        std::size_t next;
+        std::size_t left;
+    };
+
+    /// One item of @p job, which has one, with the lock down meanwhile. The
+    /// job is off the list once its last item is begun, and gone once done.
+    void Take(Job& job, std::unique_lock<std::mutex>& lock) {
+        const std::size_t item = job.next++;
+        if (job.next == job.count) {
+            std::erase(jobs_, &job);
+        }
+        lock.unlock();
+        (*job.work)(item);
+        lock.lock();
+        if (--job.left == 0) {
+            finished_.notify_all();
+        }
+    }
+
+    void Serve() {
+        std::unique_lock<std::mutex> lock(mutex_);
+        while (true) {
+            posted_.wait(lock, [this] { return closing_ || !jobs_.empty(); });
+            if (jobs_.empty()) {
+                return;
+            }
+            Take(*jobs_.back(), lock); // The newest: part of what is under way.
+        }
+    }
+
+    std::mutex mutex_;
+    std::condition_variable posted_;
+    std::condition_variable finished_;
+    std::vector<Job*> jobs_;
+    bool closing_ = false;
+    std::vector<std::thread> hands_;
+};
 
 } // namespace keys
 } // namespace wem

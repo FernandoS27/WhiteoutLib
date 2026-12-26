@@ -79,7 +79,9 @@ inline Quaternion Wc3Squad(const Quaternion& start, const Quaternion& outTan,
 /// normalised lerp for a rotation) stay within 0.1 degree, or 0.1% of the
 /// span's size, of what Warcraft III plays. Only spans with both keys inside
 /// `[from, to]` are subdivided, so a clip window's bracketing keys, which the
-/// game never reads, add nothing. Any other track is returned as it is.
+/// game never reads, add nothing. Any other track is returned as it is. The
+/// added keys stand on whole milliseconds, as the games stamp every key, with
+/// the value the curve plays there between its own keys' stamps.
 ///
 /// With @p grid above 0 each such span is first cut at the multiples of
 /// @p grid seconds inside it, none within 2 ms of a key: the frame grid a

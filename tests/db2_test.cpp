@@ -342,16 +342,22 @@ std::vector<u8> buildWdc2() {
 // WDC3 — sparse (offset map) records with inline strings
 // ============================================================================
 
-std::vector<u8> buildWdc3Sparse() {
+/// @p fields: each one's size in bytes and its elements'. @p records: each one's bytes.
+std::vector<u8> buildSparse(const std::vector<std::pair<u16, u16>>& fields,
+                            const std::vector<Blob>& records) {
     Blob fieldInfo;
-    fieldInfo.u16v(0).u16v(32).u32v(0).u32v(0).u32v(0).u32v(0).u32v(0);
-    fieldInfo.u16v(32).u16v(32).u32v(0).u32v(0).u32v(0).u32v(0).u32v(0);
+    u16 place = 0;
+    for (const auto& [size, element] : fields) {
+        fieldInfo.u16v(static_cast<u16>(place * 8)).u16v(static_cast<u16>(size * 8));
+        fieldInfo.u32v(0).u32v(0).u32v(0).u32v(0).u32v(0);
+        place = static_cast<u16>(place + size);
+    }
 
     Blob f;
     f.tag("WDC3")
-        .u32v(2)          // record_count
-        .u32v(2)          // field_count
-        .u32v(8)          // record_size
+        .u32v(static_cast<u32>(records.size()))
+        .u32v(static_cast<u32>(fields.size()))
+        .u32v(place)      // record_size
         .u32v(0)          // string_table_size
         .u32v(0xAABBCCDD) // table_hash
         .u32v(0x11223344) // layout_hash
@@ -360,7 +366,7 @@ std::vector<u8> buildWdc3Sparse() {
         .u32v(0)          // locale
         .u16v(0x01 | 0x04)
         .u16v(0)
-        .u32v(2)
+        .u32v(static_cast<u32>(fields.size()))
         .u32v(0)
         .u32v(0)
         .u32v(static_cast<u32>(fieldInfo.size()))
@@ -371,32 +377,53 @@ std::vector<u8> buildWdc3Sparse() {
     const size_t sectionHeaderAt = f.size();
     f.u64v(0)     // tact_key_hash
         .u32v(0)  // file_offset — patched
-        .u32v(2)  // record_count
+        .u32v(static_cast<u32>(records.size()))
         .u32v(0)  // string_table_size
         .u32v(0)  // offset_records_end — patched
         .u32v(0)  // id_list_size
         .u32v(0)  // relationship_data_size
-        .u32v(2)  // offset_map_id_count
-        .u32v(0); // copy_table_count
+        .u32v(static_cast<u32>(records.size())) // offset_map_id_count
+        .u32v(0);                               // copy_table_count
 
-    f.i16v(0).u16v(0);
-    f.i16v(0).u16v(4);
+    place = 0;
+    for (const auto& [size, element] : fields) {
+        f.i16v(static_cast<i16>(32 - element * 8)).u16v(place);
+        place = static_cast<u16>(place + size);
+    }
     f.append(fieldInfo);
 
     const u32 sectionStart = static_cast<u32>(f.size());
     f.patch32(sectionHeaderAt + 8, sectionStart);
 
-    const u32 rec0 = static_cast<u32>(f.size());
-    f.u32v(42).cstr("Alpha");
-    const u32 rec1 = static_cast<u32>(f.size());
-    f.u32v(43).cstr("Beta");
-    const u32 recordsEnd = static_cast<u32>(f.size());
-    f.patch32(sectionHeaderAt + 8 + 12, recordsEnd);
+    std::vector<u32> places;
+    for (const Blob& record : records) {
+        places.push_back(static_cast<u32>(f.size()));
+        f.append(record);
+    }
+    f.patch32(sectionHeaderAt + 8 + 12, static_cast<u32>(f.size()));
 
-    f.u32v(rec0).u16v(static_cast<u16>(rec1 - rec0));
-    f.u32v(rec1).u16v(static_cast<u16>(recordsEnd - rec1));
-    f.u32v(7).u32v(8); // offset_map_id_list
+    for (size_t r = 0; r < records.size(); ++r) {
+        f.u32v(places[r]).u16v(static_cast<u16>(records[r].size()));
+    }
+    for (size_t r = 0; r < records.size(); ++r) {
+        f.u32v(static_cast<u32>(7 + r)); // offset_map_id_list
+    }
     return f.bytes;
+}
+
+std::vector<u8> buildWdc3Sparse() {
+    Blob first, second;
+    first.u32v(42).cstr("Alpha");
+    second.u32v(43).cstr("Beta");
+    return buildSparse({{4, 4}, {4, 4}}, {first, second});
+}
+
+/// As ItemSparse: the text first, then a number and two short ones.
+std::vector<u8> buildWdc3SparseTextFirst() {
+    Blob first, second;
+    first.cstr("Alpha Centauri").cstr("One").u32v(42).u16v(7).u16v(8);
+    second.cstr("").cstr("Two").u32v(43).u16v(7).u16v(0xFFFF);
+    return buildSparse({{4, 4}, {4, 4}, {4, 4}, {4, 2}}, {first, second});
 }
 
 // ============================================================================
@@ -708,6 +735,27 @@ TEST_CASE("WDC3 reads sparse records with inline strings", "[database][wdc3]") {
     CHECK(table->row(0).value("Name").asString() == "Alpha");
     CHECK(table->row(1).value("Value").asInt() == 43);
     CHECK(table->row(1).value("Name").asString() == "Beta");
+}
+
+TEST_CASE("Raw access walks the text of sparse records once told where it is", "[database][wdc3]") {
+    Parser parser;
+    auto table = parser.parse(buildWdc3SparseTextFirst());
+    REQUIRE(table.has_value());
+    REQUIRE(table->rowCount() == 2);
+
+    // At their fixed places: the second name's middle, and what is behind it.
+    CHECK(table->row(0).getString(1) != "One");
+
+    table->setTextFields({1, 0});
+    CHECK(table->row(0).getString(0) == "Alpha Centauri");
+    CHECK(table->row(0).getString(1) == "One");
+    CHECK(table->row(0).getUInt(2) == 42);
+    CHECK(table->row(0).getUInt(3, 0) == 7);
+    CHECK(table->row(0).getUInt(3, 1) == 8);
+    CHECK(table->row(1).getString(0) == "");
+    CHECK(table->row(1).getString(1) == "Two");
+    CHECK(table->row(1).getUInt(2) == 43);
+    CHECK(table->row(1).getInt(3, 1) == -1);
 }
 
 TEST_CASE("WDC5 reads the versioned header and flags encrypted sections", "[database][wdc5]") {

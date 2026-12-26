@@ -11,7 +11,10 @@
 #include <whiteout/models/mdx/types.h>
 
 #include "whiteout/models/mdx/mdl_converter.h"
+#include "whiteout/models/mdx/mdl_parser.h"
 
+#include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <fstream>
 #include <sstream>
@@ -605,6 +608,131 @@ TEST_CASE("corpus_demonhunter", "[mdl_converter][corpus]") {
     CHECK(model.geosets.size() > 0);
     CHECK(model.bones.size() > 0);
     CHECK(model.cornEmitters.size() >= 1); // DemonHunter has ParticleEmitterPopcorn
+}
+
+// ============================================================================
+// Values of the wrong kind
+// ============================================================================
+
+// Every value of a small model, replaced in turn by each other kind: the text
+// still converts, and says what it misread.
+TEST_CASE("a_value_of_the_wrong_kind_is_reported", "[mdl_converter]") {
+    const std::string source = R"(
+Version { FormatVersion 1200, }
+Model "M" { BlendTime 150, MinimumExtent { -1, -1, -1 }, BoundsRadius 2, }
+Sequences 1 { Anim "Stand" { Interval { 0, 1000 }, MoveSpeed 3, } }
+GlobalSequences 1 { Duration 500, }
+Textures 1 { Bitmap { Image "a.blp", ReplaceableId 0, } }
+Materials 1 {
+    Material {
+        PriorityPlane -1,
+        Layer {
+            FilterMode Blend,
+            Shader "Shader_HD_DefaultUnit",
+            static TextureID 0 <= 1,
+            NormalTextureID 0,
+            Alpha 2 { Hermite, 0: 1, InTan 0, OutTan 0, 9: 0, InTan 0, OutTan 0, }
+        }
+    }
+}
+Geoset {
+    Vertices 1 { { 1, 2, 3 }, }
+    Normals 1 { { 0, 0, 1 }, }
+    TVertices 1 { { 0, 1 }, }
+    VertexGroup { 0 },
+    Faces 1 3 { Triangles { { 0, 0, 0 }, } }
+    Groups 1 1 { Matrices { 0 }, }
+    SkinWeights 1 { 0, 0, 0, 0, 255, 0, 0, 0, }
+    MaterialID 0,
+    SelectionGroup 1,
+    LevelOfDetail 0,
+    LevelOfDetailName "high",
+}
+GeosetAnim { static Alpha 1, static Color { 1, 1, 1 }, GeosetId 0, }
+Bone "root" {
+    ObjectId 0,
+    Parent 5,
+    GeosetId Multiple,
+    GeosetAnimId None,
+    Translation 1 { Linear, 0: { 1, 2, 3 }, }
+    Rotation 1 { Linear, 0: { 0, 0, 0, 1 }, }
+}
+ParticleEmitter2 "p" {
+    ObjectId 1,
+    static Speed 4,
+    SegmentColor { Color { 1, 1, 1 }, Color { 1, 1, 1 }, Color { 1, 1, 1 }, },
+    Alpha { 255, 255, 0 },
+    ParticleScaling { 1, 2, 3 },
+    LifeSpanUVAnim { 0, 1, 2 },
+}
+Camera "c" { Position { 1, 2, 3 }, FieldOfView 0.7, }
+BindPose { Matrices 1 { { 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0 }, } }
+)";
+    std::vector<std::string> clean;
+    const Model whole = convertMdlToModel(source, clean);
+    CHECK(clean == std::vector<std::string>{});
+    CHECK(whole.bones.size() == 1);
+
+    // A value follows a name, a comma, a brace or a key's colon; a name does
+    // not, nor a count, which a brace follows.
+    std::size_t tried = 0;
+    std::size_t silent = 0;
+    for (std::size_t at = 0; at < source.size();) {
+        const char c = source[at];
+        std::size_t end = at + 1;
+        const bool number = std::isdigit(static_cast<unsigned char>(c)) || c == '-';
+        if (number)
+            end = source.find_first_not_of("-.0123456789", at);
+        else if (c == '"')
+            end = source.find('"', at + 1) + 1;
+        else if (std::isalpha(static_cast<unsigned char>(c)))
+            end = source.find_first_of(" ,{}\n", at);
+        const bool list = c == '{' && source.find('}', at) < source.find('{', at + 1);
+        if (list)
+            end = source.find('}', at) + 1;
+        if (number || c == '"' || list) {
+            for (const char* other : {"7", "\"text\"", "word", "{ 1, 2 }", "{ word, 2, 3, 4 }", "{ }", "-1e300"}) {
+                const std::string changed = source.substr(0, at) + other + source.substr(end);
+                std::vector<std::string> issues;
+                (void)convertMdlToModel(changed, issues);
+                ++tried;
+                silent += issues.empty() ? 1 : 0;
+            }
+        }
+        // Into a list, for its elements.
+        at = list ? at + 1 : end;
+    }
+    CHECK(tried > 500);
+    INFO("silent " << silent << " of " << tried);
+    CHECK(silent < tried);
+
+    // What the user reads, for the fields the crash was found in.
+    const auto said = [&](std::string_view from, std::string_view to, const std::string& issue) {
+        INFO(from << " -> " << to);
+        std::string changed = source;
+        const std::size_t at = changed.find(from);
+        REQUIRE(at != std::string::npos);
+        changed.replace(at, from.size(), to);
+        std::vector<std::string> issues;
+        (void)convertMdlToModel(changed, issues);
+        CHECK(std::find(issues.begin(), issues.end(), issue) != issues.end());
+    };
+    said("MaterialID 0", "MaterialID x", "MDL Geoset MaterialID: expected a number");
+    said("{ 1, 2, 3 }, }\n    Normals", "{ 1, x, 3 }, }\n    Normals",
+         "MDL Vertices: expected a list of numbers");
+    said("LevelOfDetailName \"high\"", "LevelOfDetailName 3", "MDL Geoset LevelOfDetailName: expected text");
+    said("0: { 0, 0, 0, 1 }", "0: { 0, 0, x, 1 }", "MDL Bone Rotation: expected a list of numbers");
+    said("NormalTextureID 0", "NormalTextureID x", "MDL Layer NormalTextureID: expected a number");
+}
+
+TEST_CASE("an_integer_field_takes_any_number", "[mdl_converter]") {
+    CHECK(mdlInteger<u32>(-1.0) == 0xFFFFFFFFu);
+    CHECK(mdlInteger<u32>(4294967295.0) == 0xFFFFFFFFu);
+    CHECK(mdlInteger<i32>(-3.7) == -3);
+    CHECK(mdlInteger<u8>(256.0) == 0);
+    CHECK(mdlInteger<u32>(1e300) == 0);
+    CHECK(mdlInteger<u32>(-1e300) == 0);
+    CHECK(mdlInteger<u32>(std::nan("")) == 0);
 }
 
 // ============================================================================

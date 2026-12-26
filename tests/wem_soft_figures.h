@@ -213,9 +213,9 @@ inline SoftBody& Soften(Figure& f, f32 soft, u32 detail, bool copyAll, u32 cap =
     made.copyAll = copyAll;
     const std::span<const Vector3f> positions =
         mesh.attributes.get<Vector3f>(geom::names::kPosition, geom::Domain::Vertex);
-    const std::span<u32> bodyOf =
+    const auto bodyOf =
         mesh.attributes.getOrCreate<u32>(geom::names::kSoftBody, geom::Domain::Vertex, geom::AttrType::U32);
-    const std::span<f32> softness =
+    const auto softness =
         mesh.attributes.getOrCreate<f32>(geom::names::kSoftSoftness, geom::Domain::Vertex, geom::AttrType::F32);
     for (u32 v = 0; v < positions.size(); ++v) {
         if (positions[v].z >= 1.0f - 1e-4f) {
@@ -239,9 +239,9 @@ inline SoftBody& SoftenAll(Figure& f, u32 detail, bool copyAll, u32 cap = 4) {
     made.meshes = {0};
     made.detail = detail;
     made.copyAll = copyAll;
-    const std::span<u32> bodyOf =
+    const auto bodyOf =
         mesh.attributes.getOrCreate<u32>(geom::names::kSoftBody, geom::Domain::Vertex, geom::AttrType::U32);
-    const std::span<f32> softness =
+    const auto softness =
         mesh.attributes.getOrCreate<f32>(geom::names::kSoftSoftness, geom::Domain::Vertex, geom::AttrType::F32);
     for (u32 v = 0; v < bodyOf.size(); ++v) {
         bodyOf[v] = made.id;

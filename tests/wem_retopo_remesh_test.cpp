@@ -130,7 +130,7 @@ TEST_CASE("retopo surface: a sharp edge is a feature only where the shading brea
         const geom::Topology& topology = mesh.topology();
         const std::span<const Vector3f> positions =
             mesh.attributes.get<const Vector3f>(geom::names::kPosition, geom::Domain::Vertex);
-        const std::span<Vector3f> normals =
+        const auto normals =
             mesh.attributes.getOrCreate<Vector3f>(geom::names::kNormal, geom::Domain::Halfedge, geom::AttrType::F32x3);
         for (u32 f = 0; f < topology.faceCount(); ++f) {
             std::vector<V3> corners;

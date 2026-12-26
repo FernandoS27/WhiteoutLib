@@ -6,13 +6,11 @@
 /// Internal header — not part of the public include path.
 #pragma once
 
-#include "../tables/flat_hash_map.h"
-#include "common/path_trie.h"
+#include "common/path_index.h"
 #include "root.h"
 
 #include <array>
 #include <functional>
-#include <mutex>
 #include <span>
 #include <string>
 #include <vector>
@@ -84,10 +82,7 @@ public:
     /// Move the entry table out, leaving this root empty. Used by decorators
     /// (WowTvfsRoot) that transform the entries in place — avoids a second
     /// allocation + copy of a multi-million-element vector.
-    std::vector<RootEntry> takeEntries();
-
-    /// Merge entries from another TvfsRoot into this one.
-    void merge(const TvfsRoot& other);
+    EntryTable takeEntries();
 
     // --- RootManifest interface ---
     std::vector<const RootEntry*> findByPath(const std::string& path) const override;
@@ -103,39 +98,22 @@ public:
         return RootFormat::Tvfs;
     }
 
-    /// Enumerate all entries whose path starts with @p normalizedPrefix (directory-scoped).
-    /// The prefix should be a normalized path (lowercase, backslash-separated).
-    /// Use an empty prefix to enumerate everything.  Callback returns false to stop.
-    void enumerateUnder(const std::string& normalizedPrefix,
-                        std::function<bool(const RootEntry&)> callback) const override;
-
 protected:
     const std::vector<RootEntry>& entries() const override {
-        return m_entries;
+        return m_table.entries;
     }
     std::vector<RootEntry>& mutableEntries() override {
-        return m_entries;
+        return m_table.entries;
     }
 
 private:
-    std::vector<RootEntry> m_entries;
+    EntryTable m_table;
     TvfsLeafDecode m_leafDecode = TvfsLeafDecode::None;
 
-    /// Hash-map index for O(1) exact path lookup.
-    /// Keys are FNV-1a hashes of normalized paths; values are head indices
-    /// into m_entries.  Entries sharing the same path hash are chained via
-    /// m_chainNext (singly-linked list, UINT32_MAX = end).
-    FlatHashMap<u32> m_byPathMap;
-    std::vector<u32> m_chainNext; ///< Parallel to m_entries; links same-hash entries.
+    /// Exact path lookup. Of entries with one path the last listed comes first.
+    PathIndex m_byPath;
 
-    /// Flat-array trie for prefix enumeration (lazy-built on first use).
-    /// enumerateUnder() is const and callable from several threads at once, so
-    /// the build has to be gated rather than guessed at from m_trie's state.
-    mutable std::vector<PathTrieNode> m_trie;
-    mutable std::once_flag m_trieOnce;
-
-    void buildIndices(interfaces::WorkerPool* pool = nullptr, bool preNormalized = false);
-    void ensureTrie() const;
+    void buildIndex(interfaces::WorkerPool* pool);
 };
 
 } // namespace whiteout::storages::casc

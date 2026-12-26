@@ -508,91 +508,156 @@ struct Op {
 
 const std::vector<Op>& Ops() {
     static const std::vector<Op> ops = {
-        {"Collapse", +[](Mesh& m, const PointTable& pt, Ctx& c) {
+        {"Collapse",
+         +[](Mesh& m, const PointTable& pt, Ctx& c) {
              return geom::PlanCollapse(m, pt, Sel(m, c, {Kind::V, Kind::E, Kind::F}));
          }},
-        {"Weld", +[](Mesh& m, const PointTable& pt, Ctx& c) {
+        {"Weld",
+         +[](Mesh& m, const PointTable& pt, Ctx& c) {
              const ElementSet s = Sel(m, c, {Kind::V, Kind::B});
              const f32 options[] = {geom::DefaultWeldThreshold(m), 0.05f * c.diag, 0.3f * c.diag};
              const f32 threshold = options[Pick(c.rng, 3)];
              c.note += " threshold " + std::to_string(threshold);
              return geom::PlanWeld(m, pt, Vertices(Convert(m, s, Kind::V)), threshold);
-         }, kWelds},
-        {"TargetWeld", +[](Mesh& m, const PointTable& pt, Ctx& c) {
+         },
+         kWelds},
+        {"TargetWeld",
+         +[](Mesh& m, const PointTable& pt, Ctx& c) {
              const std::vector<u32> vs = FacedVertices(m);
-             if (vs.empty()) return Skip(c);
+             if (vs.empty())
+                 return Skip(c);
              const u32 source = vs[Pick(c.rng, vs.size())];
              u32 target = vs[Pick(c.rng, vs.size())];
              if (c.rng() & 1u) {
                  std::vector<u32> near;
-                 for (const HalfedgeId h : m.topology().voh(VertexId(source))) near.push_back(m.topology().to(h).value());
-                 if (!near.empty()) target = near[Pick(c.rng, near.size())];
+                 for (const HalfedgeId h : m.topology().voh(VertexId(source)))
+                     near.push_back(m.topology().to(h).value());
+                 if (!near.empty())
+                     target = near[Pick(c.rng, near.size())];
              }
              c.note += "v" + std::to_string(source) + "->v" + std::to_string(target);
              return geom::PlanTargetWeld(m, pt, VertexId(source), VertexId(target));
-         }, kWelds},
-        {"TargetWeldEdges", +[](Mesh& m, const PointTable& pt, Ctx& c) {
+         },
+         kWelds},
+        {"TargetWeldEdges",
+         +[](Mesh& m, const PointTable& pt, Ctx& c) {
              const u32 a = RandomBorderEdge(m, c), b = RandomBorderEdge(m, c);
-             if (a == kInvalidId) return Skip(c);
+             if (a == kInvalidId)
+                 return Skip(c);
              c.note += "e" + std::to_string(a) + "->e" + std::to_string(b);
-             return geom::PlanTargetWeldEdges(m, pt, EdgeId(a), EdgeId(b));
-         }, kWelds},
-        {"Remove", +[](Mesh& m, const PointTable& pt, Ctx& c) {
+             return geom::PlanTargetWeldEdges(m, EdgeId(a), EdgeId(b));
+         },
+         kWelds},
+        {"Remove",
+         +[](Mesh& m, const PointTable& pt, Ctx& c) {
              ElementSet s = Sel(m, c, {Kind::V, Kind::E});
              // REM-1 (confirmed, a crash): no border vertex, no crack twin.
              std::vector<u32> kept;
              for (const u32 v : s.vertices) {
-                 if (!m.topology().isBoundary(VertexId(v)) && pt.membersOf(pt.pointOf[v]).size() == 1) kept.push_back(v);
+                 if (!m.topology().isBoundary(VertexId(v)) &&
+                     pt.membersOf(pt.pointOf[v]).size() == 1)
+                     kept.push_back(v);
              }
-             if (kept.size() != s.vertices.size()) c.note += " (REM-1 filter)";
+             if (kept.size() != s.vertices.size())
+                 c.note += " (REM-1 filter)";
              s.vertices = kept;
-             if (s.vertices.empty() && s.edges.empty()) return Skip(c);
+             if (s.vertices.empty() && s.edges.empty())
+                 return Skip(c);
              return geom::PlanRemove(m, pt, s);
          }},
-        {"Delete", +[](Mesh& m, const PointTable&, Ctx& c) {
+        {"Delete",
+         +[](Mesh& m, const PointTable&, Ctx& c) {
              return geom::PlanDelete(m, Sel(m, c, {Kind::V, Kind::E, Kind::B, Kind::F}));
          }},
-        {"Cap", +[](Mesh& m, const PointTable& pt, Ctx& c) {
+        {"Cap",
+         +[](Mesh& m, const PointTable& pt, Ctx& c) {
              const u32 e = RandomBorderEdge(m, c);
-             if (e == kInvalidId) return Skip(c);
+             if (e == kInvalidId)
+                 return Skip(c);
              c.note += "e" + std::to_string(e);
              return geom::PlanCap(m, pt, EdgeId(e));
          }},
-        {"Flip", +[](Mesh& m, const PointTable&, Ctx& c) { return geom::PlanFlip(m, Sel(m, c, {Kind::F})); }},
-        {"ToQuads", +[](Mesh& m, const PointTable& pt, Ctx& c) {
-             return geom::PlanJoinTriangles(m, pt, Sel(m, c, {Kind::F}));
-         }},
-        {"ToPolygons", +[](Mesh& m, const PointTable& pt, Ctx& c) {
-             return geom::PlanLimitedDissolve(m, pt, Sel(m, c, {Kind::F}));
-         }},
-        {"Retriangulate", +[](Mesh& m, const PointTable&, Ctx& c) {
-             return geom::PlanRetriangulate(m, Sel(m, c, {Kind::F}));
-         }},
-        {"Triangulate", +[](Mesh& m, const PointTable&, Ctx& c) {
-             return geom::PlanTriangulate(m, Sel(m, c, {Kind::F}));
-         }},
-        {"Extrude", +[](Mesh& m, const PointTable& pt, Ctx& c) {
+        {"Flip", +[](Mesh& m, const PointTable&,
+                     Ctx& c) { return geom::PlanFlip(m, Sel(m, c, {Kind::F})); }},
+        {"ToQuads", +[](Mesh& m, const PointTable& pt,
+                        Ctx& c) { return geom::PlanJoinTriangles(m, Sel(m, c, {Kind::F})); }},
+        {"ToPolygons", +[](Mesh& m, const PointTable& pt,
+                           Ctx& c) { return geom::PlanLimitedDissolve(m, Sel(m, c, {Kind::F})); }},
+        {"Retriangulate", +[](Mesh& m, const PointTable&,
+                              Ctx& c) { return geom::PlanRetriangulate(m, Sel(m, c, {Kind::F})); }},
+        {"Triangulate", +[](Mesh& m, const PointTable&,
+                            Ctx& c) { return geom::PlanTriangulate(m, Sel(m, c, {Kind::F})); }},
+        {"Extrude",
+         +[](Mesh& m, const PointTable& pt, Ctx& c) {
              const ElementSet s = Sel(m, c, {Kind::F});
              const geom::ExtrudeType type = static_cast<geom::ExtrudeType>(Pick(c.rng, 3));
              c.note += " type " + std::to_string(static_cast<u32>(type));
-             ModelPlan plan = geom::PlanExtrudeFaces(m, pt, s, type);
+             ModelPlan plan = geom::PlanExtrudeFaces(m, pt, s, {.type = type});
              Amount(m, plan, c, true);
              return plan;
-         }, kMoves},
-        {"ExtrudeBorder", +[](Mesh& m, const PointTable& pt, Ctx& c) {
+         },
+         kMoves},
+        {"ExtrudeBorder",
+         +[](Mesh& m, const PointTable& pt, Ctx& c) {
              ModelPlan plan = geom::PlanExtrudeBorder(m, pt, Sel(m, c, {Kind::B}));
              Amount(m, plan, c, false);
              return plan;
-         }, kMoves},
-        {"Inset", +[](Mesh& m, const PointTable& pt, Ctx& c) {
+         },
+         kMoves},
+        {"ExtrudeEdges",
+         +[](Mesh& m, const PointTable& pt, Ctx& c) {
+             const ElementSet s = Sel(m, c, {Kind::E, Kind::B});
+             // Any of its shapes, each about half the time.
+             const auto maybe = [&](f32 most) { return Pick(c.rng, 2) != 0 ? Uniform(c.rng, -most, most) : 0.0f; };
+             geom::EdgeExtrudeParams params;
+             params.type = static_cast<geom::EdgeExtrudeType>(Pick(c.rng, 3));
+             params.end = static_cast<geom::EdgeExtrudeEnd>(Pick(c.rng, 3));
+             params.segments = 1 + Pick(c.rng, 4);
+             params.angle = maybe(120.0f);
+             params.curl = maybe(200.0f);
+             params.taper = maybe(0.9f);
+             params.twist = maybe(180.0f);
+             params.bend = maybe(120.0f);
+             params.direction = Pick(c.rng, 4) == 0 ? Vector3f{0.2f, 0.3f, 0.9f} : Vector3f{0.0f, 0.0f, 0.0f};
+             params.evenWidth = Pick(c.rng, 2) != 0;
+             params.levelEnd = Pick(c.rng, 2) != 0;
+             params.wallUv = static_cast<geom::WallUv>(Pick(c.rng, 5));
+             c.note += " type " + std::to_string(static_cast<u32>(params.type)) + " end " +
+                       std::to_string(static_cast<u32>(params.end)) + " rows " + std::to_string(params.segments) +
+                       " angle " + std::to_string(params.angle) + " curl " + std::to_string(params.curl) + " taper " +
+                       std::to_string(params.taper) + " twist " + std::to_string(params.twist) + " bend " +
+                       std::to_string(params.bend) + (params.evenWidth ? " even" : "") +
+                       (params.levelEnd ? " level" : "") + " uv " + std::to_string(static_cast<u32>(params.wallUv));
+             ModelPlan plan = geom::PlanExtrudeEdges(m, pt, s, params);
+             Amount(m, plan, c, false);
+             return plan;
+         },
+         kMoves},
+        {"Inset",
+         +[](Mesh& m, const PointTable& pt, Ctx& c) {
              const ElementSet s = Sel(m, c, {Kind::F});
              const geom::InsetType type = static_cast<geom::InsetType>(Pick(c.rng, 2));
              c.note += " type " + std::to_string(static_cast<u32>(type));
-             ModelPlan plan = geom::PlanInset(m, pt, s, type);
+             ModelPlan plan = geom::PlanInset(m, pt, s, {.type = type});
              Amount(m, plan, c, false);
              return plan;
          }},
-        {"Hinge", +[](Mesh& m, const PointTable& pt, Ctx& c) {
+        {"InsetEdges",
+         +[](Mesh& m, const PointTable& pt, Ctx& c) {
+             const ElementSet s = Sel(m, c, {Kind::E, Kind::B});
+             geom::EdgeInsetParams params;
+             params.side = static_cast<geom::InsetSide>(Pick(c.rng, 3));
+             params.even = Pick(c.rng, 3) != 0;
+             params.relative = Pick(c.rng, 3) == 0;
+             params.segments = 1 + Pick(c.rng, 3);
+             c.note += " side " + std::to_string(static_cast<u32>(params.side)) + (params.even ? " even" : "") +
+                       (params.relative ? " relative" : "") + " rows " + std::to_string(params.segments);
+             ModelPlan plan = geom::PlanInsetEdges(m, pt, s, params);
+             Amount(m, plan, c, false);
+             return plan;
+         }},
+        {"Hinge",
+         +[](Mesh& m, const PointTable& pt, Ctx& c) {
              const ElementSet s = Sel(m, c, {Kind::F});
              const Topology& t = m.topology();
              std::vector<u32> hinges;
@@ -603,20 +668,25 @@ const std::vector<Op>& Ops() {
                          hinges.push_back(Topology::edge(h).value());
                  }
              }
-             if (hinges.empty()) return Skip(c);
+             if (hinges.empty())
+                 return Skip(c);
              const u32 hinge = hinges[Pick(c.rng, hinges.size())];
              const f32 angle = Uniform(c.rng, 15.0f, 75.0f) * ((c.rng() & 1u) ? 1.0f : -1.0f);
              c.note += " hinge e" + std::to_string(hinge);
              ModelPlan plan = geom::PlanHingeFaces(m, pt, s, hinge);
              Fixed(m, plan, c, angle);
              return plan;
-         }, kMoves},
-        {"HingeBorder", +[](Mesh& m, const PointTable& pt, Ctx& c) {
+         },
+         kMoves},
+        {"HingeBorder",
+         +[](Mesh& m, const PointTable& pt, Ctx& c) {
              const ElementSet s = Sel(m, c, {Kind::B});
-             if (s.edges.empty()) return Skip(c);
+             if (s.edges.empty())
+                 return Skip(c);
              const Topology& t = m.topology();
              HalfedgeId h = Topology::halfedge(EdgeId(s.edges[Pick(c.rng, s.edges.size())]), 0);
-             if (t.isBoundary(h)) h = Topology::opposite(h);
+             if (t.isBoundary(h))
+                 h = Topology::opposite(h);
              const u32 vertex = (c.rng() & 1u) ? t.from(h).value() : t.to(h).value();
              const Vector3f axis = FaceNormal(m, t.face(h).value());
              const f32 angle = Uniform(c.rng, 15.0f, 75.0f) * ((c.rng() & 1u) ? 1.0f : -1.0f);
@@ -624,8 +694,10 @@ const std::vector<Op>& Ops() {
              ModelPlan plan = geom::PlanHingeBorder(m, pt, s, vertex, axis);
              Fixed(m, plan, c, angle);
              return plan;
-         }, kMoves},
-        {"ChamferEdges", +[](Mesh& m, const PointTable& pt, Ctx& c) {
+         },
+         kMoves},
+        {"ChamferEdges",
+         +[](Mesh& m, const PointTable& pt, Ctx& c) {
              const ElementSet s = Sel(m, c, {Kind::E});
              geom::ChamferParams params;
              const u32 segments[] = {1, 1, 2, 3};
@@ -635,7 +707,8 @@ const std::vector<Op>& Ops() {
              Amount(m, plan, c, false);
              return plan;
          }},
-        {"ChamferVertices", +[](Mesh& m, const PointTable& pt, Ctx& c) {
+        {"ChamferVertices",
+         +[](Mesh& m, const PointTable& pt, Ctx& c) {
              const ElementSet s = Sel(m, c, {Kind::V});
              geom::ChamferParams params;
              params.open = Pick(c.rng, 4) == 0;
@@ -644,24 +717,29 @@ const std::vector<Op>& Ops() {
              Amount(m, plan, c, false);
              return plan;
          }},
-        {"InsertVertex", +[](Mesh& m, const PointTable&, Ctx& c) {
+        {"InsertVertex",
+         +[](Mesh& m, const PointTable&, Ctx& c) {
              const std::vector<u32> edges = AllEdges(m).edges;
-             if (edges.empty()) return Skip(c);
+             if (edges.empty())
+                 return Skip(c);
              const u32 e = edges[Pick(c.rng, edges.size())];
              const f32 at = Uniform(c.rng, 0.1f, 0.9f);
              c.note += "e" + std::to_string(e) + " t " + std::to_string(at);
              return geom::PlanInsertVertex(m, EdgeId(e), at);
          }},
-        {"Divide", +[](Mesh& m, const PointTable&, Ctx& c) {
+        {"Divide",
+         +[](Mesh& m, const PointTable&, Ctx& c) {
              const ElementSet s = Sel(m, c, {Kind::E});
              const u32 segments = 2 + Pick(c.rng, 3);
              c.note += " segments " + std::to_string(segments);
              return geom::PlanDivide(m, s, segments);
          }},
-        {"ConnectVertices", +[](Mesh& m, const PointTable& pt, Ctx& c) {
+        {"ConnectVertices",
+         +[](Mesh& m, const PointTable& pt, Ctx& c) {
              return geom::PlanConnectVertices(m, pt, Sel(m, c, {Kind::V}));
          }},
-        {"ConnectEdges", +[](Mesh& m, const PointTable& pt, Ctx& c) {
+        {"ConnectEdges",
+         +[](Mesh& m, const PointTable& pt, Ctx& c) {
              const ElementSet s = Sel(m, c, {Kind::E});
              geom::ConnectParams params;
              params.segments = 1 + Pick(c.rng, 3);
@@ -670,10 +748,12 @@ const std::vector<Op>& Ops() {
              Fixed(m, plan, c, Uniform(c.rng, -0.8f, 0.8f));
              return plan;
          }},
-        {"Cut", +[](Mesh& m, const PointTable& pt, Ctx& c) {
+        {"Cut",
+         +[](Mesh& m, const PointTable& pt, Ctx& c) {
              const Topology& t = m.topology();
              const std::vector<u32> faces = AllFaces(m).faces;
-             if (faces.size() < 2) return Skip(c);
+             if (faces.size() < 2)
+                 return Skip(c);
              const auto p = Positions(std::as_const(m));
              // A click on one of @p face's corners, or along one of its edges.
              const auto click = [&](u32 face, Vector3f& at) {
@@ -697,18 +777,22 @@ const std::vector<Op>& Ops() {
              };
              const u32 start = faces[Pick(c.rng, faces.size())];
              const std::vector<u32> patch = PatchFrom(m, c.rng, start, 2 + Pick(c.rng, 5));
-             if (patch.size() < 2) return Skip(c);
+             if (patch.size() < 2)
+                 return Skip(c);
              Vector3f a, b;
              const geom::CutPoint from = click(start, a);
              const geom::CutPoint to = click(patch[1 + Pick(c.rng, patch.size() - 1)], b);
              const Vector3f plane = Unit(Cross(Sub(b, a), FaceNormal(m, start)));
-             if (Length(plane) < 0.5f) return Skip(c);
-             return geom::PlanCut(m, pt, from, to, plane);
+             if (Length(plane) < 0.5f)
+                 return Skip(c);
+             return geom::PlanCut(m, from, to, plane);
          }},
-        {"Slice", +[](Mesh& m, const PointTable& pt, Ctx& c) {
+        {"Slice",
+         +[](Mesh& m, const PointTable& pt, Ctx& c) {
              const ElementSet s = Sel(m, c, {Kind::F});
              const std::vector<u32> faces = AllFaces(m).faces;
-             if (faces.empty()) return Skip(c);
+             if (faces.empty())
+                 return Skip(c);
              geom::SliceParams params;
              params.origin = FaceCentre(m, faces[Pick(c.rng, faces.size())]);
              std::normal_distribution<f32> gauss;
@@ -717,16 +801,20 @@ const std::vector<Op>& Ops() {
              params.mode = static_cast<geom::SliceMode>(Pick(c.rng, 3));
              params.keepPositive = (c.rng() & 1u) != 0;
              c.note += " mode " + std::to_string(static_cast<u32>(params.mode));
-             return geom::PlanSlice(m, pt, s, params);
+             return geom::PlanSlice(m, s, params);
          }},
-        {"Bridge", +[](Mesh& m, const PointTable& pt, Ctx& c) {
+        {"Bridge",
+         +[](Mesh& m, const PointTable& pt, Ctx& c) {
              const u32 a = RandomBorderEdge(m, c);
-             if (a == kInvalidId) return Skip(c);
+             if (a == kInvalidId)
+                 return Skip(c);
              std::set<u32> same;
-             for (const HalfedgeId h : BorderLoop(m, a)) same.insert(Topology::edge(h).value());
+             for (const HalfedgeId h : BorderLoop(m, a))
+                 same.insert(Topology::edge(h).value());
              std::vector<u32> other;
              for (const u32 e : BorderEdges(m).edges) {
-                 if (!same.count(e)) other.push_back(e);
+                 if (!same.count(e))
+                     other.push_back(e);
              }
              const u32 b = other.empty() ? RandomBorderEdge(m, c) : other[Pick(c.rng, other.size())];
              geom::BridgeParams params;
@@ -734,30 +822,37 @@ const std::vector<Op>& Ops() {
              c.note += "e" + std::to_string(a) + " e" + std::to_string(b);
              return geom::PlanBridge(m, pt, EdgeId(a), EdgeId(b), params);
          }},
-        {"BridgeFaces", +[](Mesh& m, const PointTable& pt, Ctx& c) {
+        {"BridgeFaces",
+         +[](Mesh& m, const PointTable& pt, Ctx& c) {
              const std::vector<u32> faces = AllFaces(m).faces;
-             if (faces.size() < 2) return Skip(c);
+             if (faces.size() < 2)
+                 return Skip(c);
              const u32 a = faces[Pick(c.rng, faces.size())], b = faces[Pick(c.rng, faces.size())];
              c.note += "f" + std::to_string(a) + " f" + std::to_string(b);
              return geom::PlanBridgeFaces(m, pt, FaceId(a), FaceId(b));
          }},
-        {"CreatePolygon", +[](Mesh& m, const PointTable& pt, Ctx& c) {
+        {"CreatePolygon",
+         +[](Mesh& m, const PointTable& pt, Ctx& c) {
              const u32 e = RandomBorderEdge(m, c);
-             if (e == kInvalidId) return Skip(c);
+             if (e == kInvalidId)
+                 return Skip(c);
              const std::vector<HalfedgeId> loop = BorderLoop(m, e);
              std::vector<u32> vs;
-             for (const HalfedgeId h : loop) vs.push_back(m.topology().from(h).value());
+             for (const HalfedgeId h : loop)
+                 vs.push_back(m.topology().from(h).value());
              if ((c.rng() & 1u) && vs.size() > 3) {
                  const u32 start = Pick(c.rng, vs.size());
                  const u32 length = 3 + Pick(c.rng, std::min<std::size_t>(vs.size() - 2, 4));
                  std::vector<u32> run;
-                 for (u32 k = 0; k < length && k < vs.size(); ++k) run.push_back(vs[(start + k) % vs.size()]);
+                 for (u32 k = 0; k < length && k < vs.size(); ++k)
+                     run.push_back(vs[(start + k) % vs.size()]);
                  vs = run;
              }
              c.note += "loop of " + std::to_string(vs.size());
-             return geom::PlanCreatePolygon(m, pt, vs);
+             return geom::PlanCreatePolygon(m, vs);
          }},
-        {"Symmetrize", +[](Mesh& m, const PointTable& pt, Ctx& c) {
+        {"Symmetrize",
+         +[](Mesh& m, const PointTable& pt, Ctx& c) {
              geom::SymmetrizeParams params;
              params.axis = Pick(c.rng, 3);
              params.fromPositive = (c.rng() & 1u) != 0;
@@ -768,54 +863,65 @@ const std::vector<Op>& Ops() {
                  c.note += "centre ";
              }
              c.note += "axis " + std::to_string(params.axis) + (params.fromPositive ? " +" : " -");
-             return geom::PlanSymmetrize(m, pt, params);
-         }, kMoves},
-        {"Mirror", +[](Mesh& m, const PointTable&, Ctx& c) {
+             return geom::PlanSymmetrize(m, params);
+         },
+         kMoves},
+        {"Mirror",
+         +[](Mesh& m, const PointTable&, Ctx& c) {
              geom::MirrorParams params;
              params.origin = Centre(m);
              const u32 axis = Pick(c.rng, 3);
              params.normal = Vector3f{axis == 0 ? 1.0f : 0.0f, axis == 1 ? 1.0f : 0.0f, axis == 2 ? 1.0f : 0.0f};
              c.note += "axis " + std::to_string(axis);
              return geom::PlanMirror(m, params);
-         }, kMoves},
-        {"MakePlanar", +[](Mesh& m, const PointTable& pt, Ctx& c) {
+         },
+         kMoves},
+        {"MakePlanar",
+         +[](Mesh& m, const PointTable& pt, Ctx& c) {
              const ElementSet s = Sel(m, c, {Kind::V, Kind::E, Kind::F});
              const u32 axis = Pick(c.rng, 4);
              c.note += " axis " + std::to_string(axis);
              ModelPlan plan = geom::PlanMakePlanar(m, pt, s, axis);
              Fixed(m, plan, c, 1.0f);
              return plan;
-         }, kMoves},
-        {"Duplicate", +[](Mesh& m, const PointTable&, Ctx& c) { return geom::PlanDuplicate(m, Sel(m, c, {Kind::F})); }},
-        {"DetachToElement", +[](Mesh& m, const PointTable&, Ctx& c) {
+         },
+         kMoves},
+        {"Duplicate", +[](Mesh& m, const PointTable&,
+                          Ctx& c) { return geom::PlanDuplicate(m, Sel(m, c, {Kind::F})); }},
+        {"DetachToElement",
+         +[](Mesh& m, const PointTable&, Ctx& c) {
              return geom::PlanDetachToElement(m, Sel(m, c, {Kind::F}));
          }},
-        {"Detach", +[](Mesh& m, const PointTable&, Ctx& c) {
+        {"Detach",
+         +[](Mesh& m, const PointTable&, Ctx& c) {
              const ElementSet s = Sel(m, c, {Kind::F});
              const bool keep = (c.rng() & 1u) != 0;
              c.note += keep ? " clone" : "";
              Mesh made;
              return geom::PlanDetach(m, s, made, keep);
          }},
-        {"Subdivide", +[](Mesh& m, const PointTable&, Ctx& c) {
+        {"Subdivide",
+         +[](Mesh& m, const PointTable&, Ctx& c) {
              const ElementSet s = Sel(m, c, {Kind::F});
              geom::SubdivideParams params;
              params.scheme = static_cast<geom::SubdivideScheme>(Pick(c.rng, 2));
              params.creases = (c.rng() & 1u) != 0;
              c.note += params.scheme == geom::SubdivideScheme::Linear ? " linear" : " cc";
              return geom::PlanSubdivide(m, s, params);
-         }, kMoves, 600},
-        {"Smooth", +[](Mesh& m, const PointTable&, Ctx& c) {
+         },
+         kMoves, 600},
+        {"Smooth",
+         +[](Mesh& m, const PointTable&, Ctx& c) {
              const ElementSet s = Sel(m, c, {Kind::V, Kind::F});
              geom::SmoothParams params;
              params.iterations = 1 + Pick(c.rng, 3);
              params.scheme = static_cast<geom::SmoothScheme>(Pick(c.rng, 2));
              params.pinBorders = (c.rng() & 1u) != 0;
              return geom::PlanSmooth(m, s, params);
-         }, kMoves},
-        {"OrientOutward", +[](Mesh& m, const PointTable&, Ctx& c) {
-             return geom::PlanOrientOutward(m, Sel(m, c, {Kind::F}));
-         }},
+         },
+         kMoves},
+        {"OrientOutward", +[](Mesh& m, const PointTable&,
+                              Ctx& c) { return geom::PlanOrientOutward(m, Sel(m, c, {Kind::F})); }},
     };
     return ops;
 }

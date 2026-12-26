@@ -172,6 +172,8 @@ TEST_CASE("d3_gamebalance_item_actor_join", "[d3][gamebalance]") {
     REQUIRE(dagger != nullptr);
     CHECK(dagger->snoActor.id == 195174);
     CHECK(dagger->gbidItemType == nat::gbidHash("Dagger"));
+    CHECK((dagger->dwFlags & 1u) != 0u); // legendary
+    CHECK(dagger->nLevel > 0);
 
     fs::path actorDir;
     for (auto c : {"Corpus/D3/Actor", "../Corpus/D3/Actor", "../../Corpus/D3/Actor"})

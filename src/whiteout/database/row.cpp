@@ -90,7 +90,7 @@ std::string_view Row::getString(u32 field, u32 arrayIndex) const {
         return {};
     }
     const u32 raw = static_cast<u32>(data_->fieldValue(*entry, field, arrayIndex, false));
-    return data_->resolveString(*entry, data_->fieldByteOffset(field, arrayIndex), raw);
+    return data_->resolveString(*entry, data_->fieldByteOffset(*entry, field, arrayIndex), raw);
 }
 
 Value Row::value(u32 column, u32 arrayIndex) const {

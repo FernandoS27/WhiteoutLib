@@ -6,7 +6,7 @@
 /// Internal header — not part of the public include path.
 #pragma once
 
-#include "../tables/flat_hash_map.h"
+#include "common/path_index.h"
 #include "root.h"
 
 #include <whiteout/storages/casc/types.h>
@@ -41,7 +41,6 @@ struct MndxRecordInfo {
     u32 contentSize = 0;   ///< Decoded size in bytes.
     u32 recordIndex = 0;   ///< Position in the on-disk record table.
     u32 groupIndex = 0;    ///< MAR1 item that owns the record.
-    u32 relPathOffset = 0; ///< Offset of the package-relative MAR1 path inside RootEntry::path.
     u8 tier = 0;           ///< Record bits 24-29 (0..63).
 };
 
@@ -141,9 +140,10 @@ public:
     const MndxRecordInfo& recordInfo(size_t i) const {
         return m_info[i];
     }
-    /// Package-relative (MAR1) path of entry i.
+    /// Package-relative (MAR1) path of entry i. The package is the folder an
+    /// entry's path is held under, and the files of one name share the rest.
     std::string relativePath(size_t i) const {
-        return m_entries[i].path.substr(m_info[i].relPathOffset);
+        return std::string(m_entries[i].path.name());
     }
 
 protected:
@@ -155,10 +155,8 @@ protected:
     }
 
 private:
-    /// Sentinel terminating a path-collision chain.
-    static constexpr u32 kNoPathChain = 0xFFFFFFFFu;
-
     std::vector<RootEntry> m_entries;
+    TextPool m_text;
     std::vector<MndxRecordInfo> m_info; ///< Parallel to m_entries.
     std::vector<std::string> m_packages;
     MndxHeaderInfo m_header;
@@ -178,10 +176,9 @@ private:
     /// Group g owns records [m_groupFirstRecord[g], m_groupFirstRecord[g + 1]).
     std::vector<u32> m_groupFirstRecord;
 
-    /// Path index: normalized-path hash → head entry, chained through
-    /// m_pathChain in ascending entry order. Same layout as WowTvfsRoot's.
-    mutable FlatHashMap<u32> m_byPathHead;
-    mutable std::vector<u32> m_pathChain;
+    /// Path index, in entry order — manifest order, which is what
+    /// selectBestEntry's first-match rule sees.
+    mutable PathIndex m_byPath;
     mutable std::once_flag m_pathIndexOnce;
 
     /// Build the path index now, fanning the hashing out over @p pool. Only
@@ -191,10 +188,6 @@ private:
 
     /// Build the path index on the calling thread if it hasn't been built yet.
     void ensurePathIndex() const;
-
-    void buildPathIndexImpl(interfaces::WorkerPool* pool) const;
-
-    std::vector<const RootEntry*> findByPathKey(const std::string& normalizedKey) const;
 };
 
 } // namespace whiteout::storages::casc

@@ -443,41 +443,44 @@ EncodingTable EncodingTable::parse(std::span<const u8> data, interfaces::WorkerP
         parseCKeyPageInto(data, hdr, page, table.m_entries);
 
     // --- Phase 2: Build hash indices ---
-    size_t n = table.m_entries.size();
-    table.m_cKeyIndex.reserve(n);
-    table.m_eKeyIndex.reserve(n);
+    auto& entries = table.m_entries;
+    u32 const n = static_cast<u32>(entries.size());
+    table.m_byCKey.reserve(entries, n);
+    table.m_byEKey.reserve(entries, n);
+    auto const fillCKeys = [&] {
+        for (u32 i = 0; i < n; ++i)
+            table.m_byCKey.add(entries, i);
+    };
+    // The entries come in content key order, so only this fill leaps about, and
+    // knowing where it will go keeps several of its misses in flight at once.
+    auto const fillEKeys = [&] {
+        constexpr u32 kAhead = 8;
+        for (u32 i = 0; i < n; ++i) {
+            if (i + kAhead < n)
+                table.m_byEKey.prefetch(eKeyOf(entries[i + kAhead]));
+            table.m_byEKey.add(entries, i);
+        }
+    };
 
     if (pool) {
         utils::JobGroup jobGroup;
         jobGroup.add(2);
         interfaces::WorkerTask ckeyTask;
         ckeyTask.fn = [&]() {
-            for (size_t i = 0; i < n; ++i)
-                table.m_cKeyIndex.emplace(keyHash64(table.m_entries[i].cKey), i);
+            fillCKeys();
             jobGroup.done();
         };
         interfaces::WorkerTask ekeyTask;
         ekeyTask.fn = [&]() {
-            for (size_t i = 0; i < n; ++i)
-                table.m_eKeyIndex.emplace(keyHash64(table.m_entries[i].eKey), i);
+            fillEKeys();
             jobGroup.done();
         };
         pool->submit(ckeyTask);
         pool->submit(ekeyTask);
         jobGroup.wait();
     } else {
-        // Both maps are far larger than cache, so each insert is a DRAM miss.
-        // Interleaving the two builds and warming a few entries ahead keeps
-        // several of those misses in flight at once.
-        constexpr size_t kAhead = 8;
-        for (size_t i = 0; i < n; ++i) {
-            if (i + kAhead < n) {
-                table.m_cKeyIndex.prefetch(keyHash64(table.m_entries[i + kAhead].cKey));
-                table.m_eKeyIndex.prefetch(keyHash64(table.m_entries[i + kAhead].eKey));
-            }
-            table.m_cKeyIndex.emplace(keyHash64(table.m_entries[i].cKey), i);
-            table.m_eKeyIndex.emplace(keyHash64(table.m_entries[i].eKey), i);
-        }
+        fillCKeys();
+        fillEKeys();
     }
 
     return table;
@@ -540,7 +543,7 @@ EncodingTable EncodingTable::openLazy(std::span<const u8> data, interfaces::Work
         size_t(state->cKeyPageCount) *
         maxEntriesPerCKeyPage(state->cKeyPageSize, state->cKeySize, state->eKeySize);
     table.m_entries.reserve(maxEntries);
-    table.m_cKeyIndex.reserve(maxEntries);
+    table.m_byCKey.reserve(table.m_entries, maxEntries);
     table.m_lazy = std::move(state);
     return table;
 }
@@ -561,7 +564,7 @@ EncodingTable EncodingTable::openLazyOnline(CdnFetcher* fetcher, const std::stri
         size_t(state->cKeyPageCount) *
         maxEntriesPerCKeyPage(state->cKeyPageSize, state->cKeySize, state->eKeySize);
     table.m_entries.reserve(maxEntries);
-    table.m_cKeyIndex.reserve(maxEntries);
+    table.m_byCKey.reserve(table.m_entries, maxEntries);
     table.m_lazy = std::move(state);
     return table;
 }
@@ -595,9 +598,8 @@ void EncodingTable::parseCKeyPage(u32 pageIdx) const {
 
         std::unique_lock<std::shared_mutex> const lk(m_lazy->mutex);
         for (auto& e : pageEntries) {
-            size_t const idx = m_entries.size();
-            m_entries.push_back(std::move(e));
-            m_cKeyIndex.emplace(keyHash64(m_entries[idx].cKey), idx);
+            m_entries.push_back(e);
+            m_byCKey.add(m_entries, static_cast<u32>(m_entries.size() - 1));
         }
     });
 }
@@ -610,13 +612,13 @@ void EncodingTable::ensureFullyParsed() const {
     for (u32 p = 0; p < N; ++p)
         parseCKeyPage(p);
 
-    // page-by-page parsing only fills m_cKeyIndex; m_eKeyIndex needs a
+    // page-by-page parsing only fills m_byCKey; m_byEKey needs a
     // second pass once every entry is known.
     std::call_once(m_lazy->eKeyIndexFlag, [this]() {
         std::unique_lock<std::shared_mutex> const lk(m_lazy->mutex);
-        m_eKeyIndex.reserve(m_entries.size());
+        m_byEKey.reserve(m_entries, m_entries.size());
         for (size_t i = 0; i < m_entries.size(); ++i)
-            m_eKeyIndex.emplace(keyHash64(m_entries[i].eKey), i);
+            m_byEKey.add(m_entries, static_cast<u32>(i));
         m_lazy->eKeyIndexBuilt = true;
     });
 }
@@ -626,14 +628,13 @@ void EncodingTable::ensureFullyParsed() const {
 // ============================================================================
 
 void EncodingTable::prefetchCKey(std::span<const u8, 16> cKey) const {
-    m_cKeyIndex.prefetch(keyHash64(cKey.data()));
+    m_byCKey.prefetch(keyHash64(cKey.data()));
 }
 
 void EncodingTable::prefetchCKeyEntry(std::span<const u8, 16> cKey) const {
     if (m_lazy)
         return; // A miss here would fault in a page; that is not a prefetch.
-    if (auto* idx = m_cKeyIndex.find(keyHash64(cKey.data())))
-        prefetchAddress(&m_entries[*idx]);
+    m_byCKey.prefetchRow(m_entries, keyHash64(cKey.data()));
 }
 
 const EncodingEntry* EncodingTable::findByCKey(std::span<const u8, 16> cKey,
@@ -645,11 +646,8 @@ const EncodingEntry* EncodingTable::findByCKey(std::span<const u8, 16> cKey,
     u64 h = keyHash64(cKey.data());
 
     auto checkHit = [&]() -> const EncodingEntry* {
-        auto* idxPtr = m_cKeyIndex.find(h);
-        if (!idxPtr)
-            return nullptr;
-        auto& e = m_entries[*idxPtr];
-        return (std::memcmp(e.cKey.data(), cKey.data(), matchBytes) == 0) ? &e : nullptr;
+        const EncodingEntry* const e = m_byCKey.find(m_entries, h);
+        return e && std::memcmp(e->cKey.data(), cKey.data(), matchBytes) == 0 ? e : nullptr;
     };
 
     if (!m_lazy)
@@ -696,15 +694,8 @@ const EncodingEntry* EncodingTable::findByEKey(std::span<const u8, 16> eKey,
     if (m_lazy)
         ensureFullyParsed();
 
-    auto* idxPtr = m_eKeyIndex.find(keyHash64(eKey.data()));
-    if (!idxPtr)
-        return nullptr;
-
-    auto& e = m_entries[*idxPtr];
-    if (std::memcmp(e.eKey.data(), eKey.data(), matchBytes) == 0)
-        return &e;
-
-    return nullptr;
+    const EncodingEntry* const e = m_byEKey.find(m_entries, keyHash64(eKey.data()));
+    return e && std::memcmp(e->eKey.data(), eKey.data(), matchBytes) == 0 ? e : nullptr;
 }
 
 // ============================================================================
@@ -733,12 +724,13 @@ const std::vector<EncodingEntry>& EncodingTable::entries() const {
     return m_entries;
 }
 
-void EncodingTable::insert(const EncodingEntry& entry) {
-    size_t const idx = m_entries.size();
+void EncodingTable::insert(const EncodingEntry& entry, std::string eSpec) {
+    u32 const row = static_cast<u32>(m_entries.size());
+    m_eSpecs.resize(row, "n");
+    m_eSpecs.push_back(std::move(eSpec));
     m_entries.push_back(entry);
-
-    m_cKeyIndex.emplace(keyHash64(entry.cKey), idx);
-    m_eKeyIndex.emplace(keyHash64(entry.eKey), idx);
+    m_byCKey.add(m_entries, row);
+    m_byEKey.add(m_entries, row);
 }
 
 // ============================================================================
@@ -746,10 +738,11 @@ void EncodingTable::insert(const EncodingEntry& entry) {
 // ============================================================================
 
 std::vector<u8> EncodingTable::serialize() const {
-    // Create a sorted copy for serialization (CKey pages require CKey order).
-    auto sorted = m_entries;
-    std::sort(sorted.begin(), sorted.end(), [](const EncodingEntry& a, const EncodingEntry& b) {
-        return cmpKey16(a.cKey, b.cKey) < 0;
+    // CKey pages require CKey order.
+    std::vector<size_t> sorted(m_entries.size());
+    std::iota(sorted.begin(), sorted.end(), 0);
+    std::sort(sorted.begin(), sorted.end(), [this](size_t a, size_t b) {
+        return cmpKey16(m_entries[a].cKey, m_entries[b].cKey) < 0;
     });
 
     constexpr u16 kPageSizeKB = kEncodingPageSizeKB;
@@ -776,10 +769,8 @@ std::vector<u8> EncodingTable::serialize() const {
     // Pre-populate indices for all entries.
     std::vector<u32> sortedESpecIndices;
     sortedESpecIndices.reserve(sorted.size());
-    for (auto& entry : sorted) {
-        sortedESpecIndices.push_back(entry.eSpec.empty() ? getESpecIndex("n")
-                                                         : getESpecIndex(entry.eSpec));
-    }
+    for (size_t const row : sorted)
+        sortedESpecIndices.push_back(getESpecIndex(row < m_eSpecs.size() ? m_eSpecs[row] : "n"));
     u32 const eSpecBlockSize = static_cast<u32>(eSpecPool.size());
 
     // --- Build CKey pages (CEKeyPageTable) ---
@@ -790,7 +781,8 @@ std::vector<u8> EncodingTable::serialize() const {
     std::vector<PageData> cKeyPages;
     {
         PageData current;
-        for (auto& entry : sorted) {
+        for (size_t const row : sorted) {
+            const EncodingEntry& entry = m_entries[row];
             // Entry: keyCount(1) + fileSize(5) + CKey(16) + EKey(16) = 38 bytes.
             constexpr size_t kEntrySize = 1 + 5 + kCKeySize + kEKeySize;
 
@@ -822,13 +814,15 @@ std::vector<u8> EncodingTable::serialize() const {
     std::vector<size_t> eKeySortOrder(sorted.size());
     std::iota(eKeySortOrder.begin(), eKeySortOrder.end(), 0);
     std::sort(eKeySortOrder.begin(), eKeySortOrder.end(),
-              [&](size_t a, size_t b) { return cmpKey16(sorted[a].eKey, sorted[b].eKey) < 0; });
+              [&](size_t a, size_t b) {
+                  return cmpKey16(m_entries[sorted[a]].eKey, m_entries[sorted[b]].eKey) < 0;
+              });
 
     std::vector<PageData> eKeyPages;
     {
         PageData current;
         for (size_t const idx : eKeySortOrder) {
-            auto& entry = sorted[idx];
+            const EncodingEntry& entry = m_entries[sorted[idx]];
             u32 const specIdx = sortedESpecIndices[idx];
 
             // EKey page entry: eKey(16) + espec_index(4 BE) + file_size(5 BE) = 25 bytes.

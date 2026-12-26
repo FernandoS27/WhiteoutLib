@@ -49,6 +49,15 @@ public:
     /// @return A unique monotonically increasing value.
     Value next() noexcept override;
 
+    /// Run @p fn once the completed value has reached @p v.
+    ///
+    /// Runs on the thread that signals the value, after the semaphore's lock is
+    /// released, or on the calling thread when the value is already reached.
+    /// What still waits when the semaphore is destroyed never runs.
+    ///
+    /// @return Always true.
+    bool notifyAt(Value v, std::function<void()> fn) override;
+
 private:
     struct Impl;
     std::unique_ptr<Impl> m_impl;

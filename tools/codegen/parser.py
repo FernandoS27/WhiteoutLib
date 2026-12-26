@@ -373,6 +373,11 @@ def classify_type(cpp_text: str, known_classes: set[str], known_enums: set[str],
             inner = classify_type(args[0], known_classes, known_enums, known_templates)
             kind = TypeKind.NESTED_VEC if inner.kind == TypeKind.VECTOR else TypeKind.VECTOR
             return TypeRef(cpp_text=t, kind=kind, element=inner)
+        # utils::SharedArray<X>: the vector it holds
+        if _short_name(base) == 'SharedArray':
+            vector = classify_type(f'std::vector<{args[0]}>', known_classes, known_enums, known_templates)
+            vector.shared = True
+            return vector
         # std::array<X, N>
         if base in ('std::array', 'array'):
             inner = classify_type(args[0], known_classes, known_enums, known_templates)

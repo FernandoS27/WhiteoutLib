@@ -126,7 +126,7 @@ TEST_CASE("D4 material: permutation flags and UV matrices by the game's rules", 
     CHECK((a[0].x == 20.f && a[1].y == 4.f && a[0].z == 0.f && a[1].z == 0.f));
     t.animation = {move, scale};
     auto b = uvMatrix(t);
-    CHECK((b[0].x == 2.f && b[1].y == 3.f && b[0].z == 0.5f && b[1].z == 1.5f));
+    CHECK((b[0].x == 2.f && b[1].y == 3.f && b[0].z == 0.25f && b[1].z == 0.5f));
 }
 
 TEST_CASE("D4 material: 20 materials resolve their shader as read by hand", "[d4][install]") {
@@ -217,6 +217,22 @@ TEST_CASE("D4 material: every sampled material's permutation exists in its shade
     CHECK(flagged > 1000);
     CHECK(missing == 0);
     WARN(materials << " materials, " << passes << " passes, " << flagged << " with flags set");
+}
+
+TEST_CASE("D4 shader: the passes a shader always draws come before its effects'", "[d4][install]") {
+    if (skip())
+        return;
+    const TocEntry* e = game()->find(SnoGroup::Shader, "monster_ghost2");
+    REQUIRE(e);
+    auto ghost = game()->shader(e->snoId);
+    REQUIRE((ghost && ghost->passes.size() > 4));
+    // Its depth, its colour at that depth, its motion blur, its shadow; then an effect each.
+    const std::array<i32, 4> layers = {1, 1, 23, 34};
+    for (size_t i = 0; i < ghost->passes.size(); ++i) {
+        CHECK((ghost->passes[i].shaderEffect == -1) == (i < layers.size()));
+        if (i < layers.size())
+            CHECK(ghost->passes[i].layer == layers[i]);
+    }
 }
 
 TEST_CASE("D4 shader: a pass's BBE formulas, their defaults and the customization fallbacks", "[d4][install]") {

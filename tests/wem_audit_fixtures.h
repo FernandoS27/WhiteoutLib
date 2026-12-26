@@ -48,7 +48,7 @@ using skinning::PointTable;
 // Building
 // ============================================================================
 
-inline std::span<Vector3f> Positions(Mesh& mesh) {
+inline geom::LayerWriter<Vector3f> Positions(Mesh& mesh) {
     return mesh.attributes.getOrCreate<Vector3f>(geom::names::kPosition, Domain::Vertex, geom::AttrType::F32x3);
 }
 inline std::span<const Vector3f> Positions(const Mesh& mesh) {
@@ -72,9 +72,9 @@ inline Mesh FromFaces(const std::vector<std::vector<u32>>& corners, const std::v
     Mesh mesh;
     mesh.name = "audit";
     mesh.setFaceSet(faces);
-    std::span<Vector3f> written = Positions(mesh);
+    const auto written = Positions(mesh);
     std::copy(positions.begin(), positions.end(), written.begin());
-    std::span<u32> section =
+    auto section =
         mesh.attributes.getOrCreate<u32>(geom::names::kSection, Domain::Face, geom::AttrType::U32);
     for (u32 f = 0; f < section.size(); ++f) {
         section[f] = f < sectionOf.size() ? sectionOf[f] : 0u;
@@ -313,7 +313,7 @@ inline Mesh TouchingQuads() {
 /// cap rims sharp.
 inline Mesh SmoothPrism(u32 sides = 5) {
     Mesh mesh = Cylinder(sides, 2, Caps::Ngon);
-    std::span<u8> sharp = mesh.attributes.getOrCreate<u8>(geom::names::kSharp, Domain::Edge, geom::AttrType::Bool);
+    auto sharp = mesh.attributes.getOrCreate<u8>(geom::names::kSharp, Domain::Edge, geom::AttrType::Bool);
     const Topology& t = std::as_const(mesh).topology();
     const auto p = Positions(std::as_const(mesh));
     for (u32 e = 0; e < t.edgeCount(); ++e) {
@@ -394,11 +394,11 @@ inline f32 SkinField(const Vector3f& p, f32 width) {
 /// position (the shifted faces' `uv0` + (10, 0): a second island), and a two-
 /// bone skin whose weight follows x across @p width.
 inline void Fields(Mesh& mesh, f32 width, const std::vector<u32>& shiftedFaces = {}) {
-    std::span<Vector2f> uv0 =
+    auto uv0 =
         mesh.attributes.getOrCreate<Vector2f>(geom::names::uv(0), Domain::Halfedge, geom::AttrType::F32x2);
-    std::span<Vector2f> uv1 =
+    auto uv1 =
         mesh.attributes.getOrCreate<Vector2f>(geom::names::uv(1), Domain::Halfedge, geom::AttrType::F32x2);
-    std::span<std::array<u8, 4>> color = mesh.attributes.getOrCreate<std::array<u8, 4>>(
+    auto color = mesh.attributes.getOrCreate<std::array<u8, 4>>(
         geom::names::color(0), Domain::Halfedge, geom::AttrType::U8x4);
     const auto p = Positions(std::as_const(mesh));
     const Topology& t = std::as_const(mesh).topology();

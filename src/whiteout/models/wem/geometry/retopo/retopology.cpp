@@ -916,7 +916,7 @@ Mesh Retopology::build() {
             const u32 stride = AttrTypeSize(layer.type);
             if (target != nullptr && (heaviest + 1) * stride <= layer.data.size() &&
                 (v + 1) * stride <= target->data.size()) {
-                std::memcpy(target->data.data() + v * stride, layer.data.data() + heaviest * stride, stride);
+                std::memcpy(target->data.write().data() + v * stride, layer.data.data() + heaviest * stride, stride);
             }
         }
     }
@@ -936,7 +936,7 @@ Mesh Retopology::build() {
             const u32 stride = AttrTypeSize(layer.type);
             if (target != nullptr && (sourceFace + 1) * stride <= layer.data.size() &&
                 (slot + 1) * stride <= target->data.size()) {
-                std::memcpy(target->data.data() + slot * stride, layer.data.data() + sourceFace * stride, stride);
+                std::memcpy(target->data.write().data() + slot * stride, layer.data.data() + sourceFace * stride, stride);
             }
         }
     }
@@ -984,7 +984,7 @@ Mesh Retopology::build() {
             const u32 stride = AttrTypeSize(layer.type);
             if (target != nullptr && (sourceEdge + 1) * stride <= layer.data.size() &&
                 (e + 1) * stride <= target->data.size()) {
-                std::memcpy(target->data.data() + e * stride, layer.data.data() + sourceEdge * stride, stride);
+                std::memcpy(target->data.write().data() + e * stride, layer.data.data() + sourceEdge * stride, stride);
             }
         }
     }

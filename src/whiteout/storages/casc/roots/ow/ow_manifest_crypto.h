@@ -22,6 +22,15 @@ namespace whiteout::storages::casc::ow {
 /// SHA-1 of the manifest name, which is what the IV generators index into.
 inline constexpr size_t kDigestSize = 20;
 
+/// CMF entry size: index(4) + hashA(8) + hashB(8) = 20.
+inline constexpr size_t kCmfEntrySize = 20;
+
+/// Size of one CMF hash record. It leads with the GUID, then the size, and
+/// Overwatch 1.35 added an unknown byte ahead of the content key.
+constexpr size_t cmfRecordSize(u32 buildVersion) {
+    return buildVersion >= 57230 ? 29 : 28;
+}
+
 /// The only CMF header fields any generator reads. Passing these rather than
 /// the parsed header keeps the generated file independent of ow_root.h.
 struct CmfCryptoHeader {
@@ -71,14 +80,15 @@ const ManifestProvider<TrgCryptoHeader>* findTrgProvider(u32 build);
 
 /// Decrypt a CMF body in place.
 ///
-/// @param body   Everything after the header; whole 16-byte blocks are
-///               decrypted and any trailing partial block is left alone.
+/// @param body   Everything after the header, padding included.
 /// @param header The plaintext header — only the body is ever encrypted.
 /// @param name   Manifest file name as the root lists it, with extension and
 ///               without any directory. Its SHA-1 is the IV material, so the
 ///               exact spelling matters.
-/// @return false if no provider covers the build or the result fails the
-///         plausibility check, in which case @p body is left unusable.
+/// @return false if no provider covers the build or what comes out is not a
+///         manifest, in which case @p body is left unusable. The provider
+///         lookup guesses downward for a build nobody has ported, so this is
+///         the ordinary outcome on a new patch, not a corner case.
 bool decryptCmfBody(std::span<u8> body, const CmfCryptoHeader& header, std::string_view name);
 
 /// Decrypt a resource graph body in place, as decryptCmfBody does for a CMF.

@@ -72,6 +72,7 @@ protected:
 
 private:
     std::vector<RootEntry> m_entries;
+    TextPool m_text;
     std::vector<InstallTag> m_tags;
 
     /// Jenkins hash → entry index.

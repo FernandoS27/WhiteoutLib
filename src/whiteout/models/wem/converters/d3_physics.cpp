@@ -583,9 +583,9 @@ void ImportCloths(const d3n::Appearances& source, std::span<const ClothSite> sit
                 corner += faces.faceValence[f];
             }
         }
-        const std::span<std::array<u32, 4>> lanes = mesh.attributes.getOrCreate<std::array<u32, 4>>(
+        const auto lanes = mesh.attributes.getOrCreate<std::array<u32, 4>>(
             geom::names::kClothBindVertex, geom::Domain::Vertex, geom::AttrType::U32x4);
-        const std::span<std::array<f32, 4>> weights = mesh.attributes.getOrCreate<std::array<f32, 4>>(
+        const auto weights = mesh.attributes.getOrCreate<std::array<f32, 4>>(
             geom::names::kClothBindWeight, geom::Domain::Vertex, geom::AttrType::F32x4);
         for (std::size_t v = 0; v < lanes.size(); ++v) {
             for (std::size_t k = 0; k < 4; ++k) {
