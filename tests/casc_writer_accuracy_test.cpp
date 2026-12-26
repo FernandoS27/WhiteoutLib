@@ -8,7 +8,8 @@
 /// Validates:
 ///   1. .build.info CDN Key field uses the actual CDN config hash
 ///   2. Shmem field order: archiveCount(4) + version(4) per reference
-///   3. Archive entry header format: EKey(16 reversed) + size(4 LE) + flags(2) + checksum(8)
+///   3. Archive entry header format: EKey(16 reversed) + size incl. header(4 LE) + flags(2)
+///      + Jenkins hash(4) + offset-salted fold(4), as Blizzard's clients write it
 ///   4. Archive entry header key bytes are reversed per MakeFileHeader convention
 ///   5. Archive entry header encoded size is stored as LE32
 ///   6. Build config encoding-size line has both decoded and encoded sizes
@@ -28,6 +29,7 @@
 #include <vector>
 
 // Internal headers needed for low-level validation.
+#include "../src/whiteout/storages/casc/storage/writer.h"
 #include "../src/whiteout/storages/casc/tables/config.h"
 #include "../src/whiteout/storages/common/byte_order.h"
 #include "../src/whiteout/storages/common/hex.h"
@@ -269,7 +271,7 @@ TEST_CASE("Archive entry header has checksum", "[casc][writer_accuracy]") {
     REQUIRE(archiveData.size() >= 30);
 
     // The first 30 bytes are the first file's entry header.
-    // Layout: EKey(16 reversed) + encodedSize(4 LE) + flags(2) + checksum(8)
+    // Layout: EKey(16 reversed) + size incl. header(4 LE) + flags(2) + hash(4) + fold(4)
 
     // EKey (first 16 bytes) must be non-zero.
     bool ekeyZero = true;
@@ -277,9 +279,9 @@ TEST_CASE("Archive entry header has checksum", "[casc][writer_accuracy]") {
         if (archiveData[i] != 0) { ekeyZero = false; break; }
     CHECK_FALSE(ekeyZero);
 
-    // Encoded size at offset 16 (4 bytes LE per reference) must be > 0.
+    // Size at offset 16 (LE32) counts the 30-byte header too.
     u32 encodedSize = storages::common::readLE32(archiveData.data() + 16);
-    CHECK(encodedSize > 0);
+    CHECK(encodedSize > 30);
 
     // Flags at offset 20 (2 bytes) — typically 0 for data channel.
     // Just verify those two bytes exist; value depends on implementation.
@@ -290,13 +292,10 @@ TEST_CASE("Archive entry header has checksum", "[casc][writer_accuracy]") {
         if (archiveData[i] != 0) { checksumZero = false; break; }
     CHECK_FALSE(checksumZero);
 
-    // Verify checksum matches expected value: MD5(header[0:22] + LE32(offset=0))[0:8].
-    storages::common::MD5 hasher;
-    hasher.update(archiveData.data(), 22);
-    u8 offsetLE[4] = {0, 0, 0, 0}; // First entry is at offset 0.
-    hasher.update(offsetLE, 4);
-    auto expectedHash = hasher.finalize();
-    CHECK(std::memcmp(archiveData.data() + 22, expectedHash.data(), 8) == 0);
+    // +22 is hashlittle(header[0:22], 0x3D6BE971).
+    u32 pc = 0x3D6BE971, pb = 0;
+    storages::common::jenkinsHashlittle2(archiveData.data(), 22, pc, pb);
+    CHECK(storages::common::readLE32(archiveData.data() + 22) == pc);
 
     cleanDir(testDir);
 }
@@ -321,26 +320,54 @@ TEST_CASE("Archive header checksum at non-zero offset", "[casc][writer_accuracy]
     u32 firstEncodedSize = storages::common::readLE32(archiveData.data() + 16);
     REQUIRE(firstEncodedSize > 0);
 
-    // Second entry starts after first header (30) + first BLTE data (firstEncodedSize).
-    u32 secondOffset = 30 + firstEncodedSize;
+    // The first entry's size includes its header, so the second entry starts there.
+    u32 secondOffset = firstEncodedSize;
     REQUIRE(archiveData.size() >= secondOffset + 30);
 
     // Verify second entry checksum.
     const u8* secondHeader = archiveData.data() + secondOffset;
 
-    storages::common::MD5 hasher;
-    hasher.update(secondHeader, 22);
-    u8 offsetLE[4];
-    offsetLE[0] = static_cast<u8>(secondOffset & 0xFF);
-    offsetLE[1] = static_cast<u8>((secondOffset >> 8) & 0xFF);
-    offsetLE[2] = static_cast<u8>((secondOffset >> 16) & 0xFF);
-    offsetLE[3] = static_cast<u8>((secondOffset >> 24) & 0xFF);
-    hasher.update(offsetLE, 4);
-    auto expectedHash = hasher.finalize();
-
-    CHECK(std::memcmp(secondHeader + 22, expectedHash.data(), 8) == 0);
+    // The +26 fold is salted with the header's own offset: rebuilding the header from its fields
+    // at that offset must give the same 30 bytes.
+    std::array<u8, 16> eKey;
+    for (int i = 0; i < 16; ++i)
+        eKey[i] = secondHeader[15 - i];
+    u32 const blobSize = storages::common::readLE32(secondHeader + 16) - 30;
+    auto expected = makeLocalEntryHeader(eKey, blobSize, 0, secondOffset);
+    CHECK(std::memcmp(secondHeader, expected.data(), 30) == 0);
 
     cleanDir(testDir);
+}
+
+// ============================================================================
+// Test 5b: Header bytes match headers Blizzard's client wrote
+// ============================================================================
+
+TEST_CASE("Archive header matches client-written headers", "[casc][writer_accuracy]") {
+    // Data-entry headers the StarCraft II client (build 98370) wrote into a local store while
+    // downloading, with the segment and offset each one sits at. Three are in data.001, where the
+    // archive number enters the +26 fold.
+    struct Case {
+        u32 archive;
+        u32 offset;
+        const char* hex;
+    };
+    const Case cases[] = {
+        {1, 1073536247, "2b65389d94b15c694ce6ef17cf9e70018b07000000009dae83a01218bea8"},
+        {1, 1073543752, "6324d88eafa0fda2d86903851ab9bf19d00500000000e6dcc1039d510704"},
+        {1, 1073531594, "48171ddb45e9b6deccb29422296a7822230800000000f65b95e55540dd85"},
+        {0, 1073645411, "07b9ec799006cd8218eb0981dd5bd84e5304000000005ca7279001c56b81"},
+    };
+    for (const auto& c : cases) {
+        std::array<u8, 30> want{};
+        for (size_t i = 0; i < 30; ++i)
+            want[i] = u8(std::stoul(std::string(c.hex + 2 * i, 2), nullptr, 16));
+        std::array<u8, 16> eKey;
+        for (int i = 0; i < 16; ++i)
+            eKey[i] = want[15 - i];
+        u32 const blobSize = storages::common::readLE32(want.data() + 16) - 30;
+        CHECK(makeLocalEntryHeader(eKey, blobSize, c.archive, c.offset) == want);
+    }
 }
 
 // ============================================================================
@@ -394,9 +421,8 @@ TEST_CASE("Archive header stores reversed EKey", "[casc][writer_accuracy]") {
     auto archiveData = readAllBytes(testDir + "/Data/data/data.000");
     REQUIRE(archiveData.size() >= 60); // At least one entry with header + data.
 
-    // First entry: header(30) + BLTE data.
-    // Encoded size at offset 16 (LE32) tells us the BLTE blob size.
-    u32 blteSize = storages::common::readLE32(archiveData.data() + 16);
+    // First entry: header(30) + BLTE data; the size at offset 16 (LE32) counts both.
+    u32 blteSize = storages::common::readLE32(archiveData.data() + 16) - 30;
     REQUIRE(blteSize > 0);
     REQUIRE(archiveData.size() >= 30u + blteSize);
 
@@ -458,11 +484,11 @@ TEST_CASE("Archive header encoded size is LE32", "[casc][writer_accuracy]") {
     CHECK(archiveData[32] == 0x54); // 'T'
     CHECK(archiveData[33] == 0x45); // 'E'
 
-    // Verify: offset 30 + sizeLE should be the start of the next entry
+    // Verify: sizeLE (header included) should be the start of the next entry
     // (or the end of the archive for the last entry).
     // We verify that if there's a next entry, it also starts with
     // a valid pattern (non-zero EKey + BLTE after its header).
-    u32 nextOffset = 30 + sizeLE;
+    u32 nextOffset = sizeLE;
     if (nextOffset + 30 < archiveData.size()) {
         // Another entry follows; verify BLTE magic after its 30-byte header.
         CHECK(archiveData[nextOffset + 30] == 0x42); // 'B'

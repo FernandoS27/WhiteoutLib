@@ -10,6 +10,8 @@
 #include <whiteout/interfaces.h>
 #include <whiteout/storages/casc/types.h>
 
+#include "constants.h"
+
 #include <array>
 #include <string>
 #include <vector>
@@ -46,6 +48,13 @@ struct WriterOptions {
     std::string product = "custom";
     std::string version = "1.0.0";
 };
+
+/// The 30-byte header that precedes each blob in a local data.NNN: reversed EKey, LE32 size
+/// including this header, two zero flag bytes, a Jenkins hash at +22 and an offset-salted fold
+/// at +26. @p archiveOffset is where the header itself starts in data.@p archiveIndex.
+std::array<u8, kArchiveEntryHeaderSize> makeLocalEntryHeader(const std::array<u8, 16>& eKey,
+                                                             u32 blobSize, u32 archiveIndex,
+                                                             u32 archiveOffset);
 
 /// Build and persist a complete CASC storage to disk.
 /// @param outputDir  Directory to write the storage into.
