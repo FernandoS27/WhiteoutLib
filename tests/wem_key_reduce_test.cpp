@@ -1248,7 +1248,7 @@ struct ToleranceSweep {
 
 } // namespace
 
-TEST_CASE("tolerance sweep: every corpus mdx stays within ε, by its mesh",
+TEST_CASE("tolerance sweep: every corpus mdx stays within epsilon, by its mesh",
           "[wem][keys][corpus]") {
     const auto files = test::gather("WEM_MDX_CORPUS_DIR", ".mdx", {"MDL", "Wc3Mdx"});
     if (files.empty()) {
@@ -1271,7 +1271,7 @@ TEST_CASE("tolerance sweep: every corpus mdx stays within ε, by its mesh",
     sweep.finish("mdx");
 }
 
-TEST_CASE("tolerance sweep: every corpus m3 stays within ε, by its mesh",
+TEST_CASE("tolerance sweep: every corpus m3 stays within epsilon, by its mesh",
           "[wem][keys][corpus]") {
     const auto files = test::gather("WEM_M3_CORPUS_DIR", ".m3", {"Sc2M3", "Sc2BetaM3", "HotSM3", "StarM3"});
     if (files.empty()) {
@@ -1294,7 +1294,7 @@ TEST_CASE("tolerance sweep: every corpus m3 stays within ε, by its mesh",
     sweep.finish("m3");
 }
 
-TEST_CASE("tolerance sweep: every corpus m2 stays within ε, by its mesh",
+TEST_CASE("tolerance sweep: every corpus m2 stays within epsilon, by its mesh",
           "[wem][keys][corpus][.m2slow]") {
     const auto files = test::gather("WEM_M2_CORPUS_DIR", ".m2", {"WoW", "WowM2"});
     if (files.empty()) {

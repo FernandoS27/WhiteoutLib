@@ -1174,7 +1174,7 @@ TEST_CASE("wem m3 a CORN node's placed records read back as the PAR_ they were g
     const m3::StandardMaterial& glow = materialOf(read, read.particleEmitters[2].materialIndex);
     // Every slot reads back; the diffuse is one with no texture.
     CHECK((!glow.diffuseLayer.has_value() ||
-           glow.diffuseLayer->texturePath.find_first_not_of(' ') == std::string::npos));
+           glow.diffuseLayer->texturePath.find_first_not_of('\0') == std::string::npos));
     REQUIRE(glow.emissiveLayer1.has_value());
     CHECK(glow.emissiveBlendMode1 == m3::LayerBlendOp::TeamColorEmissiveAdd);
     CHECK(glow.emissiveLayer1->colorType == m3::ColorChannelSelect::Red);
