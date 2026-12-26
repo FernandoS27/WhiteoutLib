@@ -134,6 +134,40 @@ u32 ExportLinks::bone(u32 node) const {
 // Import
 // ============================================================================
 
+namespace {
+
+/// What the client does at load to the values of a `PAR_` older than version 24
+/// (4.8 `sub_102A4C3A0`). A document keeps no record version and an export
+/// writes a current one, which the client leaves alone, so it is done here.
+void UpgradeParticle(i32 version, Sc2ParticleEmitterPayload& w) {
+    // No version stated: a record made here, and current.
+    if (version < 0 || version >= 24) {
+        return;
+    }
+    const auto raise = [&w](m3::ParticleRotationFlag flag) { w.rotationFlags |= static_cast<u32>(flag); };
+    if (version <= 19) {
+        w.instanceDistance = 1.0f;
+    }
+    if (version <= 18 && w.rotationRandomEnable != 0) {
+        raise(m3::ParticleRotationFlag::Relative);
+    }
+    if (version <= 20) {
+        raise(m3::ParticleRotationFlag::Unknown6);
+    }
+    if (version == 23) {
+        // Its last 8 bytes are skipped, and the remap below never reached.
+        w.modelOrientation = 0.0f;
+        w.modelOrientationVariant = 0;
+        return;
+    }
+    // A model particle's old instance type, which the reader keeps here.
+    if ((w.flags & static_cast<u32>(m3::ParticleFlag::ModelParticles)) != 0 && w.modelOrientationVariant == 0) {
+        raise(m3::ParticleRotationFlag::Unknown7);
+    }
+}
+
+} // namespace
+
 Sc2ParticleEmitterPayload ImportParticle(const m3::ParticleEmitter& p, const ImportLinks& links) {
     Sc2ParticleEmitterPayload w;
     ZipParticle(p, w, kImport);
@@ -231,6 +265,7 @@ Sc2ParticleEmitterPayload ImportParticle(const m3::ParticleEmitter& p, const Imp
     w.modelOrientation = p.spawnRibbonOnBounceChance;
     w.modelOrientationVariant = p.ribbonLinkIndex;
     w.noiseSmoothness = p.deprecated.noiseSmoothness;
+    UpgradeParticle(p.getVersion(), w);
     return w;
 }
 

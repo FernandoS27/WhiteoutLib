@@ -1086,6 +1086,34 @@ TEST_CASE("wem a PopcornFX emitter crosses to StarCraft II as its placement",
 // StarCraft II
 // ============================================================================
 
+TEST_CASE("wem an older PAR_ comes in as the client upgrades it", "[wem][node][emitter]") {
+    using RF = m3::ParticleRotationFlag;
+    const auto read = [](i32 version, bool random) {
+        m3::Model source = makeM3();
+        m3::ParticleEmitter& p = source.particleEmitters.at(0);
+        p.setVersion(version);
+        p.rotationRandomEnable = random ? 1u : 0u;
+        p.rotationFlags = RF::None;
+        p.instanceDistance = 3.0f;
+        const Document document = fromM3(source);
+        const Model& model = document.models[0];
+        return std::get<Sc2ParticleEmitterPayload>(model.nodes.nodes[nodeNamed(model, "particle_0")].payload);
+    };
+    const auto has = [](const Sc2ParticleEmitterPayload& p, RF flag) {
+        return (p.rotationFlags & static_cast<u32>(flag)) != 0;
+    };
+    CHECK(has(read(18, true), RF::Relative));
+    CHECK_FALSE(has(read(18, false), RF::Relative));
+    CHECK_FALSE(has(read(19, true), RF::Relative));
+    CHECK(read(19, true).instanceDistance == 1.0f);
+    CHECK(read(20, true).instanceDistance == 3.0f);
+    CHECK(has(read(20, true), RF::Unknown6));
+    CHECK_FALSE(has(read(21, true), RF::Unknown6));
+    // Current, or of no stated version: left alone.
+    CHECK(read(24, true).rotationFlags == 0u);
+    CHECK(read(-1, true).rotationFlags == 0u);
+}
+
 TEST_CASE("wem m3 carries PAR_, PARC and RIB_ both ways", "[wem][node][emitter]") {
     const m3::Model source = makeM3();
     const Document document = fromM3(source);
