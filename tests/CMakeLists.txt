@@ -462,6 +462,13 @@ if(WHITEOUT_ENABLE_CASC)
         target_compile_definitions(casc_mndx_synthetic_test PRIVATE
             WHITEOUT_MNDX_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data/mndx")
     endif()
+    # src/ only to check on a real root that records() keeps a file's records in table order.
+    whiteout_add_test(casc_mndx_builder_test casc_mndx_builder_test.cpp LINK whiteout_casc)
+    whiteout_test_src(casc_mndx_builder_test)
+    if(TARGET casc_mndx_builder_test)
+        target_compile_definitions(casc_mndx_builder_test PRIVATE
+            WHITEOUT_MNDX_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data/mndx")
+    endif()
     whiteout_add_test(casc_mar_stream_test casc_mar_stream_test.cpp LINK whiteout_casc)
     whiteout_add_test(casc_mndx_writer_test casc_mndx_writer_test.cpp LINK whiteout_casc)
     whiteout_add_test(wmo_casc_test wmo_casc_test.cpp LINK whiteout_models whiteout_casc)
