@@ -29,6 +29,7 @@
  */
 
 #include <whiteout/common_types.h>
+#include <whiteout/utils/shared_array.h>
 
 #include <optional>
 #include <string>
@@ -87,6 +88,10 @@ inline constexpr bool kIsVector = false;
 
 template <class T, class A>
 inline constexpr bool kIsVector<std::vector<T, A>> = true;
+
+/// A shared array is a vector in every encoding: the sharing is not stored.
+template <class T>
+inline constexpr bool kIsVector<utils::SharedArray<T>> = true;
 
 template <class T>
 inline constexpr bool kIsOptional = false;

@@ -679,8 +679,15 @@ u32 NearestWithRole(const Work& work, std::initializer_list<RigRole> roles, bool
 }
 
 void Ride(Work& work, u32 rider, u32 host, RigSource source) {
-    if (host == kInvalidNode || host == rider) {
+    if (host == kInvalidNode) {
         return;
+    }
+    // Two that ride each other would be carried by nothing: the first keeps it.
+    const u32 count = static_cast<u32>(work.rig.size());
+    for (u32 at = host, steps = 0; at < count && steps <= count; at = work.rig[at].ridesWith, ++steps) {
+        if (at == rider) {
+            return;
+        }
     }
     work.rig[rider].ridesWith = host;
     work.rig[rider].ridesSource = source;
@@ -692,15 +699,55 @@ void Ride(Work& work, u32 rider, u32 host, RigSource source) {
 void RidesByClips(Work& work, const RigPoses& poses, const std::vector<u32>& riders) {
     const u32 count = work.tree.size();
     const u32 clips = poses.clipCount();
-    struct Seen {
-        bool first = true;
-        Matrix44f reference = Matrix44f::identity();
+    const f32 still = 0.01f * work.height;
+    constexpr f32 kStillTurn = 2.0f;
+    /// A node a rider may ride: how far its offset has strayed from the first.
+    struct Host {
+        u32 node = kInvalidNode;
+        Vector3f at{0, 0, 0};
+        Quaternion turn;
         f32 moved = 0.0f;
         f32 turned = 0.0f;
     };
-    std::vector<std::vector<Seen>> seen(riders.size(), std::vector<Seen>(count));
-    bool sampled = false;
-    for (u32 clip = 0; clip < clips; ++clip) {
+    std::vector<std::vector<Host>> hosts(riders.size());
+    for (std::size_t r = 0; r < riders.size(); ++r) {
+        for (u32 host = 0; host < count; ++host) {
+            if (work.IsJoint(host) && !work.stage[host] && !work.Under(host, riders[r])) {
+                hosts[r].push_back({.node = host});
+            }
+        }
+    }
+    // The rider's frame in the host's: what riding holds still.
+    std::vector<Matrix44f> inverse(count);
+    std::vector<u32> inverted(count, 0);
+    u32 sample = 0;
+    // A stray only grows, so a host past either bound is dropped at once: over
+    // a model of many clips nearly all go in the first few poses.
+    const auto strays = [&](const Matrix44f& rider, const std::vector<Matrix44f>& frames, Host& host) {
+        if (inverted[host.node] != sample) {
+            inverted[host.node] = sample;
+            inverse[host.node] = Matrix44f::inverse(frames[host.node]);
+        }
+        const Matrix44f offset = rider * inverse[host.node];
+        const Vector3f at{offset.data[3][0], offset.data[3][1], offset.data[3][2]};
+        if (sample == 1) {
+            host.at = at;
+            host.turn = FromMatrix(offset).rotation.normalized();
+        } else {
+            host.moved = std::max(host.moved, (host.at - at).length());
+            if (host.moved < still) {
+                const Quaternion turn = FromMatrix(offset).rotation.normalized();
+                const f32 dot = std::min(1.0f, std::abs(host.turn.x * turn.x + host.turn.y * turn.y +
+                                                        host.turn.z * turn.z + host.turn.w * turn.w));
+                host.turned = std::max(host.turned, 2.0f * std::acos(dot) * 57.29577951308232f);
+            }
+        }
+        return host.moved >= still || host.turned >= kStillTurn;
+    };
+    const auto undecided = [&] {
+        return std::any_of(hosts.begin(), hosts.end(), [](const auto& of) { return !of.empty(); });
+    };
+    for (u32 clip = 0; clip < clips && undecided(); ++clip) {
         std::vector<f32> times = poses.keyTimes(clip);
         if (times.size() > kRigSamplesPerClip) {
             std::vector<f32> kept;
@@ -709,54 +756,34 @@ void RidesByClips(Work& work, const RigPoses& poses, const std::vector<u32>& rid
             }
             times = std::move(kept);
         }
+        const RigPoses::Sampler worldAt = poses.sampler(clip);
         for (const f32 ms : times) {
-            const std::vector<Matrix44f> frames = poses.worldAt(clip, ms);
+            const std::vector<Matrix44f> frames = worldAt(ms);
             if (frames.size() < count) {
                 continue;
             }
-            sampled = true;
+            ++sample;
             for (std::size_t r = 0; r < riders.size(); ++r) {
-                const u32 rider = riders[r];
-                for (u32 host = 0; host < count; ++host) {
-                    if (!work.IsJoint(host) || work.stage[host] || work.Under(host, rider)) {
-                        continue;
+                std::size_t left = 0;
+                for (Host& host : hosts[r]) {
+                    if (!strays(frames[riders[r]], frames, host)) {
+                        hosts[r][left++] = host;
                     }
-                    // The rider's frame in the host's: what riding holds still.
-                    const Matrix44f offset = frames[rider] * Matrix44f::inverse(frames[host]);
-                    Seen& s = seen[r][host];
-                    if (s.first) {
-                        s.first = false;
-                        s.reference = offset;
-                        continue;
-                    }
-                    const Vector3f a{s.reference.data[3][0], s.reference.data[3][1],
-                                     s.reference.data[3][2]};
-                    const Vector3f b{offset.data[3][0], offset.data[3][1], offset.data[3][2]};
-                    s.moved = std::max(s.moved, (a - b).length());
-                    const Quaternion qa = FromMatrix(s.reference).rotation.normalized();
-                    const Quaternion qb = FromMatrix(offset).rotation.normalized();
-                    const f32 dot = std::min(1.0f, std::abs(qa.x * qb.x + qa.y * qb.y +
-                                                            qa.z * qb.z + qa.w * qb.w));
-                    s.turned = std::max(s.turned, 2.0f * std::acos(dot) * 57.29577951308232f);
                 }
+                hosts[r].resize(left);
             }
         }
     }
-    if (!sampled) {
+    if (sample == 0) {
         return;
     }
-    const f32 still = 0.01f * work.height;
     for (std::size_t r = 0; r < riders.size(); ++r) {
         u32 best = kInvalidNode;
         f32 bestScore = std::numeric_limits<f32>::max();
-        for (u32 host = 0; host < count; ++host) {
-            const Seen& s = seen[r][host];
-            if (s.first || s.moved >= still || s.turned >= 2.0f) {
-                continue;
-            }
-            const f32 score = s.moved / std::max(still, 1e-6f) + s.turned / 2.0f;
+        for (const Host& host : hosts[r]) {
+            const f32 score = host.moved / std::max(still, 1e-6f) + host.turned / kStillTurn;
             if (score < bestScore) {
-                best = host;
+                best = host.node;
                 bestScore = score;
             }
         }

@@ -176,17 +176,6 @@ public:
 #endif
     }
 
-    /// Iterate over all entries. Callback signature: void(u64 key, const Value& value).
-    template <typename Fn>
-    void forEach(Fn&& fn) const {
-        if (m_hasZero)
-            fn(u64(0), m_zeroValue);
-        for (auto& b : m_buckets) {
-            if (b.key != kEmpty)
-                fn(b.key, b.value);
-        }
-    }
-
 private:
     static constexpr u64 kEmpty = 0;
     static constexpr size_t kInitialCapacity = 16;

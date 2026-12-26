@@ -286,15 +286,7 @@ bool TableData::sparseColumnOffset(const RowEntry& row, u32 column, u32 arrayInd
     u32 offset = 0;
     const u32 limit = row.dataSize;
 
-    auto skipString = [&]() {
-        const u64 start = static_cast<u64>(row.dataOffset) + offset;
-        u64 length = 0;
-        while (offset + length < limit && start + length < buffer.size() &&
-               buffer[static_cast<size_t>(start + length)] != '\0') {
-            ++length;
-        }
-        offset += static_cast<u32>(length) + 1;
-    };
+    auto skipString = [&]() { offset = pastInlineString(row, offset); };
 
     auto widthOf = [&](const BoundColumn& boundColumn) -> u32 {
         if (boundColumn.viaField && boundColumn.fieldIndex < fields.size()) {
@@ -421,7 +413,7 @@ Value TableData::columnValue(const RowEntry& row, u32 column, u32 arrayIndex) co
         if (columnTypeIsString(boundColumn.type)) {
             const u32 raw = static_cast<u32>(fieldValue(row, fieldIndex, arrayIndex, false));
             return Value::makeString(
-                resolveString(row, fieldByteOffset(fieldIndex, arrayIndex), raw));
+                resolveString(row, fieldByteOffset(row, fieldIndex, arrayIndex), raw));
         }
         const bool wantSigned = columnTypeIsSigned(boundColumn.type);
         const u64 raw = fieldValue(row, fieldIndex, arrayIndex, wantSigned);

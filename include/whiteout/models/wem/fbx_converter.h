@@ -22,6 +22,7 @@
  * the evaluator the editor plays, at a frame rate, and reduced.
  */
 
+#include <functional>
 #include <optional>
 #include <span>
 #include <string>
@@ -45,6 +46,9 @@ struct FbxReadOptions {
     bool normaliseUnits = true;
     /// Samples per second for the animation resample; 0 takes the file's.
     f32 sampleRate = 0.0f;
+    /// Asked between the steps and all through the last, from several threads:
+    /// once true, `fromFbx` gives up and returns no document.
+    std::function<bool()> cancelled;
 };
 
 struct FbxWriteOptions {

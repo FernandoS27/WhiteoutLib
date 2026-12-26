@@ -35,9 +35,9 @@ bool WowTvfsRoot::looksLikeWowTvfs(const TvfsRoot& tvfs) {
     bool const preDecoded = tvfs.leafDecode() != TvfsLeafDecode::None;
     size_t matched = 0;
     size_t nonMatches = 0;
-    tvfs.enumerate([&](const RootEntry& e) {
+    tvfs.enumerate([&](const RootEntry& e, std::string_view path) {
         bool const isWowLeaf =
-            preDecoded ? (e.fileDataId != kInvalidFileDataId) : wow_tvfs_path::matches(e.path);
+            preDecoded ? (e.fileDataId != kInvalidFileDataId) : wow_tvfs_path::matches(path);
         if (isWowLeaf) {
             if (++matched >= kRequiredMatches)
                 return false; // confirmed
@@ -70,7 +70,8 @@ std::unique_ptr<WowTvfsRoot> WowTvfsRoot::create(std::unique_ptr<TvfsRoot> tvfs,
     auto result = std::unique_ptr<WowTvfsRoot>(new WowTvfsRoot());
     // Move the TVFS entry table in and transform it in place — avoids a second
     // multi-million-element allocation + copy.
-    result->m_entries = tvfs->takeEntries();
+    EntryTable table = tvfs->takeEntries();
+    result->m_entries = std::move(table.entries);
     result->m_tvfs = std::move(tvfs);
 
     const size_t entryCount = result->m_entries.size();
@@ -87,12 +88,12 @@ std::unique_ptr<WowTvfsRoot> WowTvfsRoot::create(std::unique_ptr<TvfsRoot> tvfs,
     //     the user expectation that a listfile-loaded session only surfaces
     //     human-readable filenames, not the raw 53-char hex encoding.
     //   - Without a listfile: keep the encoded TVFS form so it stays queryable.
-    auto enrichEntry = [&](size_t i) {
+    auto enrichEntry = [&](size_t i, PathWriter& paths, std::string& encoded) {
         auto& e = result->m_entries[i];
 
         if (!preDecoded) {
             wow_tvfs_path::Info info;
-            if (wow_tvfs_path::tryDecode(e.path, info)) {
+            if (wow_tvfs_path::tryDecode(e.path.into(encoded), info)) {
                 e.cKey = info.cKey;
                 e.localeFlags = info.localeFlags;
                 e.contentFlags = info.contentFlags;
@@ -105,12 +106,21 @@ std::unique_ptr<WowTvfsRoot> WowTvfsRoot::create(std::unique_ptr<TvfsRoot> tvfs,
             std::string_view const found = e.fileDataId != kInvalidFileDataId
                                                ? listfilePaths.find(e.fileDataId)
                                                : std::string_view{};
-            if (found.empty())
-                e.path = std::string(); // release the encoded form, if still held
-            else
-                e.path.assign(found); // reuses the encoded form's buffer
+            e.path = found.empty() ? EntryPath() : paths.add(found);
         }
         // else: keep e.path (the encoded TVFS form).
+    };
+
+    // Each stretch of entries writes into text of its own, handed over at its end.
+    std::mutex textMutex;
+    auto enrichRange = [&](size_t begin, size_t end) {
+        TextPool text;
+        PathWriter paths(text);
+        std::string encoded;
+        for (size_t i = begin; i < end; ++i)
+            enrichEntry(i, paths, encoded);
+        std::lock_guard const lock(textMutex);
+        result->m_text.absorb(std::move(text));
     };
 
     // Parallel entry processing.
@@ -125,18 +135,18 @@ std::unique_ptr<WowTvfsRoot> WowTvfsRoot::create(std::unique_ptr<TvfsRoot> tvfs,
             interfaces::WorkerTask task;
             task.fn = [&, c]() {
                 size_t const begin = c * chunkSize;
-                size_t const end = std::min(begin + chunkSize, entryCount);
-                for (size_t i = begin; i < end; ++i)
-                    enrichEntry(i);
+                enrichRange(begin, std::min(begin + chunkSize, entryCount));
                 jobGroup.done();
             };
             pool->submit(task);
         }
         jobGroup.wait();
     } else {
-        for (size_t i = 0; i < entryCount; ++i)
-            enrichEntry(i);
+        enrichRange(0, entryCount);
     }
+    // Without a listfile the paths still point into the encoded names.
+    if (!haveListfile)
+        result->m_text.absorb(std::move(table.text));
 
     result->buildFileDataIdIndex();
     // A listfile is the only reason to carry human-readable paths, so treat it
@@ -155,17 +165,7 @@ std::unique_ptr<WowTvfsRoot> WowTvfsRoot::create(std::unique_ptr<TvfsRoot> tvfs,
 std::vector<const RootEntry*> WowTvfsRoot::findByPath(const std::string& path) const {
     ensurePathIndex();
 
-    auto key = storages::common::normalizeCascPath(path);
-    auto* head = m_byPathHead.find(storages::common::cascPathHash64(key));
-    if (!head)
-        return {};
-
-    std::vector<const RootEntry*> results;
-    for (u32 i = *head; i != kNoPathChain; i = m_pathChain[i]) {
-        if (storages::common::normalizedCascPathEquals(m_entries[i].path, key))
-            results.push_back(&m_entries[i]);
-    }
-    return results;
+    return m_byPath.findAll(m_entries, storages::common::normalizeCascPath(path));
 }
 
 namespace {
@@ -247,71 +247,14 @@ void WowTvfsRoot::buildFileDataIdIndex() {
 }
 
 void WowTvfsRoot::buildPathIndex(interfaces::WorkerPool* pool) {
-    std::call_once(m_pathIndexOnce, [&]() { buildPathIndexImpl(pool); });
+    std::call_once(m_pathIndexOnce, [&]() { m_byPath.build(m_entries, pool); });
 }
 
 void WowTvfsRoot::ensurePathIndex() const {
     // No pool here: this runs on whichever thread first calls findByPath, which
     // may itself be one of the pool's workers — fanning out and waiting would
     // deadlock once the other workers block on this same call_once.
-    std::call_once(m_pathIndexOnce, [this]() { buildPathIndexImpl(nullptr); });
-}
-
-void WowTvfsRoot::buildPathIndexImpl(interfaces::WorkerPool* pool) const {
-    size_t const n = m_entries.size();
-
-    // Hashing normalises on the fly, so no per-entry string is materialised.
-    // A zero hash means "no path" — cascPathHash64 never returns 0.
-    std::vector<u64> hashes(n, 0);
-    auto hashRange = [&](size_t begin, size_t end) {
-        for (size_t i = begin; i < end; ++i) {
-            if (!m_entries[i].path.empty())
-                hashes[i] = storages::common::normalizedCascPathHash64(m_entries[i].path);
-        }
-    };
-
-    if (pool && n > 10000) {
-        size_t const numThreads = std::max<size_t>(pool->threadCount(), 1);
-        size_t const chunkSize = (n + numThreads - 1) / numThreads;
-        size_t const chunks = (n + chunkSize - 1) / chunkSize;
-
-        utils::JobGroup jobGroup;
-        jobGroup.add(chunks);
-        for (size_t c = 0; c < chunks; ++c) {
-            interfaces::WorkerTask task;
-            task.fn = [&, c]() {
-                hashRange(c * chunkSize, std::min((c + 1) * chunkSize, n));
-                jobGroup.done();
-            };
-            pool->submit(task);
-        }
-        jobGroup.wait();
-    } else {
-        hashRange(0, n);
-    }
-
-    // Chained back to front so each chain reads out in ascending entry order,
-    // matching how findByFileDataId orders its ties.
-    m_pathChain.assign(n, kNoPathChain);
-    m_byPathHead.reserve(n);
-
-    // findOrInsert rather than find + insertOrAssign: the head is needed before
-    // it is overwritten, and probing twice doubles the DRAM misses over a table
-    // far too big to cache. Every hash is known up front, so the miss for the
-    // bucket a few iterations out can be issued now. The reserve above rules
-    // out a rehash, which would invalidate those addresses.
-    constexpr size_t kInsertPrefetchAhead = 8;
-    for (size_t i = n; i-- > 0;) {
-        if (i >= kInsertPrefetchAhead && hashes[i - kInsertPrefetchAhead] != 0)
-            m_byPathHead.prefetch(hashes[i - kInsertPrefetchAhead]);
-        if (hashes[i] == 0)
-            continue;
-        u32& head = m_byPathHead.findOrInsert(hashes[i], u32(i));
-        if (head != u32(i)) {
-            m_pathChain[i] = head;
-            head = u32(i);
-        }
-    }
+    std::call_once(m_pathIndexOnce, [this]() { m_byPath.build(m_entries, nullptr); });
 }
 
 } // namespace whiteout::storages::casc

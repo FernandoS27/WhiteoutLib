@@ -208,6 +208,24 @@ struct TextureReferencerCount {
 };
 TextureReferencerCount CountTextureReferencers(const Document& document, u32 texture);
 
+/// One thing that names a texture, once however many of its layers or keys do.
+struct TextureUser {
+    enum class Kind : u8 {
+        Material, ///< `index` a material of the model's @ref profile set.
+        Node,     ///< `index` an emitter's node; no profile.
+        Flipbook, ///< `index` the id of a `KMTF` channel, which targets @ref profile.
+    };
+    Kind kind = Kind::Material;
+    u32 model = 0;
+    ProfileId profile = ProfileId::Generic;
+    u32 index = kInvalidIndex;
+
+    bool operator==(const TextureUser&) const = default;
+};
+/// The users @ref CountTextureReferencers counts, as what they are: a caller's
+/// "used by" list.
+std::vector<TextureUser> FindTextureUsers(const Document& document, u32 texture);
+
 /**
  * @brief Moves @p from's models in after @p into's own, every index they hold
  *        re-based: the §7.4 texture rows and an `.m2` block's units (document
@@ -220,6 +238,12 @@ TextureReferencerCount CountTextureReferencers(const Document& document, u32 tex
  * names its textures by path and moves as it is.
  */
 u32 AppendDocument(Document& into, Document&& from, Diagnostics& out);
+
+/// Moves the track numbers of @p donor's `.m2` blocks (texture weights, texture
+/// transforms, colours) past @p host's. A block names its tracks by the arrays
+/// of the file it came from, so two files' materials in one model need it, or
+/// `toM2` writes one's fade over the other's.
+void RenumberM2Tracks(Document& donor, const Document& host);
 
 } // namespace wem
 } // namespace models

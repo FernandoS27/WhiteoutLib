@@ -424,7 +424,7 @@ TEST_CASE("retopo: a piece too small for a patch is kept as it was", "[retopo]")
     geom::PrimitiveParams small;
     small.size = Vector3f{0.05f, 0.05f, 0.05f};
     Mesh tiny = geom::MakeBox(small);
-    std::span<Vector3f> p = tiny.attributes.get<Vector3f>(geom::names::kPosition, geom::Domain::Vertex);
+    auto p = tiny.attributes.edit<Vector3f>(geom::names::kPosition, geom::Domain::Vertex);
     for (Vector3f& q : p) {
         q.x += 5.0f;
     }

@@ -21,16 +21,78 @@ std::string number(u64 value) {
     return std::to_string(value);
 }
 
-/// The stored triangulation (EDIT_MODE_MODELLING_DESIGN.md §2.3): the table's
-/// shape as an error, as the skin's is, then each row against its face.
-void checkTriangulation(const Mesh& mesh, const ElementRef& meshRef, Diagnostics& out) {
+/// The face set's own shape: its valences add up to its corners, and each
+/// corner names a vertex.
+bool faceSetHolds(const Mesh& mesh, const ElementRef& meshRef, Diagnostics& out) {
+    const FaceSet& faces = mesh.faceSet();
+    u64 corners = 0;
+    for (const u32 valence : faces.faceValence) {
+        corners += valence;
+    }
+    if (corners != faces.cornerVertex.size()) {
+        out.error(DiagCode::IndexOutOfRange,
+                  "the faces take " + number(corners) + " corners of the " +
+                      number(faces.cornerVertex.size()) + " there are",
+                  meshRef);
+        return false;
+    }
+    if (mesh.attributes.domainCount(Domain::Face) != faces.faceCount()) {
+        out.error(DiagCode::AttributeCountMismatch,
+                  "the face layers are sized for " +
+                      number(mesh.attributes.domainCount(Domain::Face)) + " faces, not " +
+                      number(faces.faceCount()),
+                  meshRef);
+        return false;
+    }
+    for (const u32 v : faces.cornerVertex) {
+        if (v >= faces.vertexCount) {
+            out.error(DiagCode::IndexOutOfRange,
+                      "a corner names vertex " + number(v) + " of " + number(faces.vertexCount),
+                      meshRef);
+            return false;
+        }
+    }
+    return true;
+}
+
+/// The skin binding's CSR shape.
+bool skinHolds(const Mesh& mesh, const ElementRef& meshRef, Diagnostics& out) {
+    const std::vector<u32>& offsets = mesh.skin.offsets;
+    if (offsets.size() != static_cast<std::size_t>(mesh.vertexCount()) + 1) {
+        out.error(DiagCode::SkinBindingMalformed,
+                  "offsets holds " + number(offsets.size()) + " entries, not " +
+                      number(static_cast<std::size_t>(mesh.vertexCount()) + 1),
+                  meshRef);
+        return false;
+    }
+    bool holds = true;
+    for (std::size_t v = 0; v + 1 < offsets.size(); ++v) {
+        if (offsets[v] > offsets[v + 1]) {
+            out.error(DiagCode::SkinBindingMalformed,
+                      "offsets are not monotonic at vertex " + number(v),
+                      ElementRef(ElementKind::Vertex, static_cast<u32>(v)));
+            holds = false;
+            break;
+        }
+    }
+    if (offsets.back() != mesh.skin.influences.size()) {
+        out.error(DiagCode::SkinBindingMalformed,
+                  "the final offset does not equal the influence count", meshRef);
+        holds = false;
+    }
+    return holds;
+}
+
+/// The stored triangulation's shape (EDIT_MODE_MODELLING_DESIGN.md §2.3): its
+/// offsets and the vertices its rows name.
+bool triangulationHolds(const Mesh& mesh, const ElementRef& meshRef, Diagnostics& out) {
     const FaceTriangulation& table = mesh.triangulation;
     if (table.empty()) {
         if (!table.vertices.empty()) {
             out.error(DiagCode::TriangulationMalformed, "the table holds rows but no offsets",
                       meshRef);
         }
-        return;
+        return table.vertices.empty();
     }
     const u32 slots = mesh.hasConnectivity() ? mesh.topology().faceCount()
                                              : static_cast<u32>(mesh.faceSet().faceCount());
@@ -39,12 +101,12 @@ void checkTriangulation(const Mesh& mesh, const ElementRef& meshRef, Diagnostics
                   "offsets holds " + number(table.offsets.size()) + " entries, not " +
                       number(static_cast<std::size_t>(slots) + 1),
                   meshRef);
-        return;
+        return false;
     }
     if (table.offsets.front() != 0 || table.offsets.back() != table.vertices.size()) {
         out.error(DiagCode::TriangulationMalformed,
                   "the offsets do not span the rows from 0 to their size", meshRef);
-        return;
+        return false;
     }
     for (u32 f = 0; f < slots; ++f) {
         if (table.offsets[f] > table.offsets[f + 1] ||
@@ -52,7 +114,7 @@ void checkTriangulation(const Mesh& mesh, const ElementRef& meshRef, Diagnostics
             out.error(DiagCode::TriangulationMalformed,
                       "the face's row is not a run of whole triangles",
                       ElementRef(ElementKind::Face, f));
-            return;
+            return false;
         }
     }
     const u32 vertexCount = mesh.vertexCount();
@@ -60,10 +122,18 @@ void checkTriangulation(const Mesh& mesh, const ElementRef& meshRef, Diagnostics
         if (v >= vertexCount) {
             out.error(DiagCode::TriangulationMalformed,
                       "a row names vertex " + number(v) + " of " + number(vertexCount), meshRef);
-            return;
+            return false;
         }
     }
+    return true;
+}
 
+/// Each stored row against its face, once the table's shape holds.
+void checkRows(const Mesh& mesh, Diagnostics& out) {
+    const FaceTriangulation& table = mesh.triangulation;
+    if (table.empty()) {
+        return;
+    }
     const FaceSet& faces = mesh.faceSet();
     const std::vector<u32> slotOf = FaceSetSlots(mesh);
     const auto positions = mesh.attributes.get<const Vector3f>(names::kPosition, Domain::Vertex);
@@ -89,8 +159,9 @@ void checkTriangulation(const Mesh& mesh, const ElementRef& meshRef, Diagnostics
 
 } // namespace
 
-void CheckStructural(const Mesh& mesh, u32 meshIndex, Diagnostics& out) {
+bool CheckBounds(const Mesh& mesh, u32 meshIndex, Diagnostics& out) {
     const ElementRef meshRef(ElementKind::Mesh, meshIndex);
+    bool holds = mesh.hasConnectivity() || faceSetHolds(mesh, meshRef, out);
 
     // --- C9: layer sizes agree with their domain ------------------------------
     for (const AttrLayer& layer : mesh.attributes.layers()) {
@@ -101,6 +172,7 @@ void CheckStructural(const Mesh& mesh, u32 meshIndex, Diagnostics& out) {
                           " domain holds " + number(layer.count()) + " elements, not " +
                           number(expected),
                       meshRef);
+            holds = false;
         }
     }
 
@@ -114,6 +186,7 @@ void CheckStructural(const Mesh& mesh, u32 meshIndex, Diagnostics& out) {
                           ToString(layer.type) + "; the name is reserved for " +
                           ToString(reserved.domain) + " " + ToString(reserved.type),
                       meshRef);
+            holds = false;
         }
     }
 
@@ -121,6 +194,7 @@ void CheckStructural(const Mesh& mesh, u32 meshIndex, Diagnostics& out) {
     if (positions.size() != mesh.vertexCount()) {
         out.error(DiagCode::AttributeCountMismatch,
                   "the required 'position' layer is absent or mis-sized", meshRef);
+        holds = false;
     }
 
     // --- section values are in range ------------------------------------------
@@ -131,39 +205,29 @@ void CheckStructural(const Mesh& mesh, u32 meshIndex, Diagnostics& out) {
                       "face names section " + number(sectionOf[f]) + " of " +
                           number(mesh.sections.size()),
                       ElementRef(ElementKind::Face, f));
+            holds = false;
         }
     }
 
-    // --- the skin binding's CSR shape ------------------------------------------
+    // --- the skin binding, then the stored triangles -------------------------
     if (!mesh.skin.empty()) {
-        if (mesh.skin.offsets.size() != static_cast<std::size_t>(mesh.vertexCount()) + 1) {
-            out.error(DiagCode::SkinBindingMalformed,
-                      "offsets holds " + number(mesh.skin.offsets.size()) + " entries, not " +
-                          number(static_cast<std::size_t>(mesh.vertexCount()) + 1),
-                      meshRef);
-        } else {
-            for (std::size_t v = 0; v + 1 < mesh.skin.offsets.size(); ++v) {
-                if (mesh.skin.offsets[v] > mesh.skin.offsets[v + 1]) {
-                    out.error(DiagCode::SkinBindingMalformed,
-                              "offsets are not monotonic at vertex " + number(v),
-                              ElementRef(ElementKind::Vertex, static_cast<u32>(v)));
-                    break;
-                }
-            }
-            if (mesh.skin.offsets.back() != mesh.skin.influences.size()) {
-                out.error(DiagCode::SkinBindingMalformed,
-                          "the final offset does not equal the influence count", meshRef);
-            }
-        }
-        if (!mesh.skin.isNormalized()) {
+        holds = skinHolds(mesh, meshRef, out) && holds;
+    }
+    // Not `&&` first: both are worth saying of one mesh.
+    return triangulationHolds(mesh, meshRef, out) && holds;
+}
+
+void CheckStructural(const Mesh& mesh, u32 meshIndex, Diagnostics& out) {
+    const ElementRef meshRef(ElementKind::Mesh, meshIndex);
+    if (CheckBounds(mesh, meshIndex, out)) {
+        if (!mesh.skin.empty() && !mesh.skin.isNormalized()) {
             // Not an error: a file that ships weights summing to 0.998 keeps them
             // (§5.6). The caller decides whether to `normalize()`.
             out.info(DiagCode::SkinBindingMalformed, "some vertices' weights do not sum to 1",
                      meshRef);
         }
+        checkRows(mesh, out);
     }
-
-    checkTriangulation(mesh, meshRef, out);
 
     if (!mesh.hasConnectivity()) {
         return;

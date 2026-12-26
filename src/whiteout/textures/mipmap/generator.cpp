@@ -18,7 +18,7 @@
 #include <cstring>
 #include <mutex>
 
-#include <whiteout/utils/job_group.h>
+#include <whiteout/utils/task_chain.h>
 
 namespace whiteout::textures::mipmap {
 
@@ -79,16 +79,16 @@ void scaleImage(MipImage& img, f32 factor) {
 
 /// Create a PoolFilter that delegates to kaiserFilter with a fixed β value.
 PoolFilter makeKaiserFilter(f64 beta) {
-    return [beta](const MipImage& image, MipImage& dst, PipelineContext* ctx) {
+    return [beta](const MipImage& image, MipImage& dst, utils::TaskChain* ctx) {
         kaiserFilter(image, dst, beta, ctx);
     };
 }
 
 /// Wrap a stage function into a PoolStage (stages already accept ctx).
-using StageFn = void (*)(MipImage&, PipelineContext*);
+using StageFn = void (*)(MipImage&, utils::TaskChain*);
 
 /// Wrap a 3-arg filter function into a PoolFilter.
-using PoolFilterFn = void (*)(const MipImage&, MipImage&, PipelineContext*);
+using PoolFilterFn = void (*)(const MipImage&, MipImage&, utils::TaskChain*);
 
 MipmapPipeline pipelineForKind(TextureKind kind, bool srgb) {
     const PoolFilter lanczos3 = static_cast<PoolFilterFn>(lanczos3Filter);
@@ -127,8 +127,8 @@ MipmapPipeline pipelineForKind(TextureKind kind, bool srgb) {
         // copies in each lambda keep the f32 alive even after the pipeline
         // object (and this factory lambda) is destroyed.
         auto coverage = std::make_shared<f32>(0.5f);
-        PoolStage pre = [coverage](MipImage& img, PipelineContext* ctx) {
-            if (ctx && ctx->sem) {
+        PoolStage pre = [coverage](MipImage& img, utils::TaskChain* ctx) {
+            if (ctx && ctx->deferred()) {
                 // Safety: `&img` binds to the referent (state->input in
                 // executeAsync), not the PoolStage parameter's stack slot.
                 // submitSingleTask chains through the timeline, and
@@ -140,8 +140,8 @@ MipmapPipeline pipelineForKind(TextureKind kind, bool srgb) {
                 *coverage = preBlurAlpha(img, ctx);
             }
         };
-        PoolStage post = [coverage](MipImage& img, PipelineContext* ctx) {
-            if (ctx && ctx->sem) {
+        PoolStage post = [coverage](MipImage& img, utils::TaskChain* ctx) {
+            if (ctx && ctx->deferred()) {
                 submitSingleTask(
                     ctx, [&img, coverage]() { preserveAlphaCoverage(img, *coverage, nullptr); });
             } else {
@@ -200,8 +200,8 @@ MipmapPipeline pipelineForKind(TextureKind kind, bool srgb) {
         // Capture alpha coverage before bilateral smoothing,
         // then restore it after downsampling + clamping.
         auto coverage = std::make_shared<f32>(0.5f);
-        PoolStage pre = [coverage](MipImage& img, PipelineContext* ctx) {
-            if (ctx && ctx->sem) {
+        PoolStage pre = [coverage](MipImage& img, utils::TaskChain* ctx) {
+            if (ctx && ctx->deferred()) {
                 submitSingleTask(ctx, [&img, coverage]() {
                     *coverage = computeAlphaCoverage(img);
                     bilateralFilter(img, nullptr);
@@ -211,9 +211,9 @@ MipmapPipeline pipelineForKind(TextureKind kind, bool srgb) {
                 bilateralFilter(img, ctx);
             }
         };
-        PoolStage post = [coverage](MipImage& img, PipelineContext* ctx) {
+        PoolStage post = [coverage](MipImage& img, utils::TaskChain* ctx) {
             clampUnit(img, ctx);
-            if (ctx && ctx->sem) {
+            if (ctx && ctx->deferred()) {
                 submitSingleTask(
                     ctx, [&img, coverage]() { preserveAlphaCoverage(img, *coverage, nullptr); });
             } else {
@@ -327,37 +327,6 @@ std::optional<std::string> generateMipmaps(Texture& tex, interfaces::WorkerPool*
     const u32 layerCount = tex.layerCount();
     const bool usePool = pool != nullptr && pool->threadCount() > 1;
 
-    std::atomic<bool> hasError{false};
-
-    utils::JobGroup jobGroup;
-
-    auto submitJob = [&](const auto& job) {
-        if (hasError.load(std::memory_order_acquire))
-            return;
-        if (!usePool) {
-            job();
-            return;
-        }
-
-        interfaces::WorkerTask task;
-        task.fn = [&, job]() {
-            if (!hasError.load(std::memory_order_acquire)) {
-                job();
-            }
-            jobGroup.done();
-        };
-        jobGroup.add(1);
-        pool->submit(task);
-    };
-
-    // Check if the pool supports timeline semaphore creation.  When it does,
-    // compute and write tasks are chained through per-job semaphores so all
-    // (mip,layer) pairs run concurrently without nested-pool deadlock.
-    const bool useSemaphores = usePool && [&]() {
-        auto test = pool->createTimelineSemaphore();
-        return test != nullptr;
-    }();
-
     const TextureKind texKind = tex.kind();
     const bool texSrgb = tex.isSrgb();
     const bool isNormal = texKind == TextureKind::Normal;
@@ -392,122 +361,83 @@ std::optional<std::string> generateMipmaps(Texture& tex, interfaces::WorkerPool*
         }
     }
 
-    // Semaphore-based async path only supports 2D/cube textures.
-    if (useSemaphores && !is3D) {
+    // One chain per image for 2D and cube textures, so all of them run side by side.
+    if (!is3D && utils::TaskChain(usePool ? pool : nullptr).deferred()) {
         const size_t totalJobs = static_cast<size_t>(layerCount) * (mipCount - 1);
-        std::vector<std::unique_ptr<interfaces::TimelineSemaphore>> sems(totalJobs);
+        std::vector<utils::TaskChain> chains;
+        chains.reserve(totalJobs);
         std::vector<MipImage> results(totalJobs);
-        std::vector<interfaces::TimelineSemaphore::Value> finalVals(totalJobs);
 
-        for (size_t i = 0; i < totalJobs; ++i)
-            sems[i] = pool->createTimelineSemaphore();
-
-        // Submit flattened pipelines — each stage/filter is a series of
-        // tile tasks chained through the per-job timeline semaphore.
-        // No task ever blocks waiting for sub-tasks it spawned.
         for (u32 layer = 0; layer < layerCount; ++layer) {
             for (u32 mip = 1; mip < mipCount; ++mip) {
-                if (hasError.load(std::memory_order_acquire))
-                    break;
-
-                const size_t idx = static_cast<size_t>(layer) * (mipCount - 1) + (mip - 1);
-                auto* sem = sems[idx].get();
-
-                const MipmapPipeline pipeline = pipelineForKind(texKind, texSrgb);
                 const auto& targetLevel = tex.mipLevel(mip, layer);
-
-                // Seed the timeline so the first tile tasks can proceed.
-                const auto startVal = sem->next();
-                sem->signal(startVal);
-
-                // executeAsync submits all pipeline steps as individual tasks.
-                const auto computeDoneVal =
-                    pipeline.executeAsync(originalByLayer[layer], targetLevel.width,
-                                          targetLevel.height, pool, sem, startVal, &results[idx]);
-
-                // Submit write task.
-                const auto writeDoneVal = sem->next();
-                interfaces::WorkerTask writeTask;
-                writeTask.fn = [&, mip, layer, idx]() {
-                    if (!hasError.load(std::memory_order_acquire)) {
-                        if (needNormalExpansion)
-                            writeMip(tex, mip, layer,
-                                     collapseNormalFromRGBA(results[idx], originalChannelCount));
-                        else
-                            writeMip(tex, mip, layer, results[idx]);
-                    }
-                };
-                writeTask.waitSemaphore = sem;
-                writeTask.waitValue = computeDoneVal;
-                writeTask.signalSemaphore = sem;
-                writeTask.signalValue = writeDoneVal;
-                pool->submit(writeTask);
-
-                finalVals[idx] = writeDoneVal;
+                MipImage* const result = &results[chains.size()];
+                utils::TaskChain& chain = chains.emplace_back(pool);
+                pipelineForKind(texKind, texSrgb)
+                    .executeAsync(originalByLayer[layer], targetLevel.width, targetLevel.height,
+                                  chain, result);
+                chain.then([&, mip, layer, result] {
+                    if (needNormalExpansion)
+                        writeMip(tex, mip, layer,
+                                 collapseNormalFromRGBA(*result, originalChannelCount));
+                    else
+                        writeMip(tex, mip, layer, *result);
+                });
             }
         }
 
-        for (size_t i = 0; i < totalJobs; ++i)
-            sems[i]->wait(finalVals[i]);
-    } else {
-        // Fallback: single-task compute+write via submitJob.
-        // Each job builds its own pipeline for AlphaMask thread safety.
-        for (u32 layer = 0; layer < layerCount; ++layer) {
-            for (u32 mip = 1; mip < mipCount; ++mip) {
-                if (is3D) {
-                    // 3D textures: process each depth slice independently with
-                    // Z-dimension averaging from the mip-0 source slices.
-                    submitJob([&, layer, mip, texKind, texSrgb]() {
-                        const auto& targetLevel = tex.mipLevel(mip, layer);
-                        const u32 srcDepth = tex.mipLevel(0, layer).depth;
-                        const u32 tgtDepth = targetLevel.depth;
-                        const auto& srcSlices = srcSlicesByLayer[layer];
-
-                        for (u32 z = 0; z < tgtDepth; ++z) {
-                            // Map target slice z to source slice range.
-                            const f32 zStart = static_cast<f32>(z) * srcDepth / tgtDepth;
-                            const f32 zEnd = static_cast<f32>(z + 1) * srcDepth / tgtDepth;
-                            const u32 zMin = static_cast<u32>(zStart);
-                            const u32 zMax =
-                                std::min(static_cast<u32>(std::ceil(zEnd)), srcDepth) - 1;
-
-                            // Average contributing source slices for Z downsampling.
-                            MipImage src = srcSlices[zMin];
-                            for (u32 sz = zMin + 1; sz <= zMax; ++sz)
-                                accumulateSlice(src, srcSlices[sz]);
-                            const u32 sliceCount = zMax - zMin + 1;
-                            if (sliceCount > 1)
-                                scaleImage(src, 1.0f / static_cast<f32>(sliceCount));
-
-                            const MipmapPipeline pipeline = pipelineForKind(texKind, texSrgb);
-                            MipImage const result =
-                                pipeline.execute(src, targetLevel.width, targetLevel.height);
-
-                            if (needNormalExpansion)
-                                writeSlice(tex, mip, layer, z,
-                                           collapseNormalFromRGBA(result, originalChannelCount));
-                            else
-                                writeSlice(tex, mip, layer, z, result);
-                        }
-                    });
-                } else {
-                    submitJob([&, layer, mip, texKind, texSrgb]() {
-                        const MipmapPipeline pipeline = pipelineForKind(texKind, texSrgb);
-                        const auto& targetLevel = tex.mipLevel(mip, layer);
-                        MipImage const mipResult = pipeline.execute(
-                            originalByLayer[layer], targetLevel.width, targetLevel.height);
-                        if (needNormalExpansion)
-                            writeMip(tex, mip, layer,
-                                     collapseNormalFromRGBA(mipResult, originalChannelCount));
-                        else
-                            writeMip(tex, mip, layer, mipResult);
-                    });
-                }
-            }
-        }
-        if (usePool)
-            jobGroup.wait();
+        for (auto& chain : chains)
+            chain.wait();
+        return std::nullopt;
     }
+
+    // Otherwise one task per image. Each builds its own pipeline: an AlphaMask one keeps a value.
+    const size_t perLayer = mipCount - 1;
+    utils::parallelFor(usePool ? pool : nullptr, layerCount * perLayer, [&](size_t job) {
+        const u32 layer = static_cast<u32>(job / perLayer);
+        const u32 mip = static_cast<u32>(job % perLayer) + 1;
+        const auto& targetLevel = tex.mipLevel(mip, layer);
+        const MipmapPipeline pipeline = pipelineForKind(texKind, texSrgb);
+        if (!is3D) {
+            const MipImage result =
+                pipeline.execute(originalByLayer[layer], targetLevel.width, targetLevel.height);
+            if (needNormalExpansion)
+                writeMip(tex, mip, layer, collapseNormalFromRGBA(result, originalChannelCount));
+            else
+                writeMip(tex, mip, layer, result);
+            return;
+        }
+
+        // 3D textures: process each depth slice independently with
+        // Z-dimension averaging from the mip-0 source slices.
+        const u32 srcDepth = tex.mipLevel(0, layer).depth;
+        const u32 tgtDepth = targetLevel.depth;
+        const auto& srcSlices = srcSlicesByLayer[layer];
+
+        for (u32 z = 0; z < tgtDepth; ++z) {
+            // Map target slice z to source slice range.
+            const f32 zStart = static_cast<f32>(z) * srcDepth / tgtDepth;
+            const f32 zEnd = static_cast<f32>(z + 1) * srcDepth / tgtDepth;
+            const u32 zMin = static_cast<u32>(zStart);
+            const u32 zMax = std::min(static_cast<u32>(std::ceil(zEnd)), srcDepth) - 1;
+
+            // Average contributing source slices for Z downsampling.
+            MipImage src = srcSlices[zMin];
+            for (u32 sz = zMin + 1; sz <= zMax; ++sz)
+                accumulateSlice(src, srcSlices[sz]);
+            const u32 sliceCount = zMax - zMin + 1;
+            if (sliceCount > 1)
+                scaleImage(src, 1.0f / static_cast<f32>(sliceCount));
+
+            MipImage const result = pipeline.execute(src, targetLevel.width, targetLevel.height);
+
+            if (needNormalExpansion)
+                writeSlice(tex, mip, layer, z,
+                           collapseNormalFromRGBA(result, originalChannelCount));
+            else
+                writeSlice(tex, mip, layer, z, result);
+        }
+    });
     return std::nullopt;
 }
 

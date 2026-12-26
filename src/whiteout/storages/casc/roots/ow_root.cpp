@@ -4,20 +4,24 @@
 #include "ow_root.h"
 
 #include "ow/ow_asset_types.h"
+#include "ow/ow_bundle.h"
 #include "ow/ow_manifest_crypto.h"
 
 #include "../../common/byte_order.h"
 #include "../../common/string_utils.h"
+#include "../storage/key_utils.h"
 
 #include <whiteout/interfaces.h>
 #include <whiteout/utils/job_group.h>
 
 #include <algorithm>
+#include <atomic>
 #include <cctype>
 #include <charconv>
 #include <cstring>
 #include <optional>
 #include <string_view>
+#include <unordered_map>
 
 namespace whiteout::storages::casc {
 
@@ -43,22 +47,10 @@ static constexpr u32 kMaxBuildVersion = 12923648;
 static constexpr u32 kBuild122Ptr = 47161;
 static constexpr u32 kBuild148Ptr = 68309;
 
-/// Overwatch 1.35 added the Unknown byte to the HashData record.
-static constexpr u32 kBuildHashData135 = 57230;
-
 /// CMF header sizes, one per layout.
 static constexpr size_t kCmfHeader100Size = 36;
 static constexpr size_t kCmfHeader122Size = 40;
 static constexpr size_t kCmfHeader148Size = 48;
-
-/// Pre-1.35 HashData record: GUID(8) + Size(4) + CKey(16) = 28.
-static constexpr size_t kHashDataOldSize = 28;
-
-/// 1.35+ HashData record: GUID(8) + Size(4) + Unknown(1) + CKey(16) = 29.
-static constexpr size_t kHashDataSize = 29;
-
-/// CMF entry size: index(4) + hashA(8) + hashB(8) = 20.
-static constexpr size_t kCmfEntrySize = 20;
 
 /// Parse a hex character to nibble value. Returns 0xFF on invalid input.
 static u8 hexNibble(char c) {
@@ -411,14 +403,13 @@ static std::optional<CmfHashBlock> locateHashBlock(std::span<const u8> data,
 
     // The CMF entry block is not needed for root lookup, but its size has to be
     // stepped over to reach the hash records.
-    size_t const entryBlockSize = size_t(header.entryCount) * kCmfEntrySize;
+    size_t const entryBlockSize = size_t(header.entryCount) * ow::kCmfEntrySize;
     if (entryBlockSize > body.size())
         return std::nullopt;
     auto hashBody = body.subspan(entryBlockSize);
 
     CmfHashBlock block;
-    block.recordSize =
-        (header.buildVersion >= kBuildHashData135) ? kHashDataSize : kHashDataOldSize;
+    block.recordSize = ow::cmfRecordSize(header.buildVersion);
     block.count = size_t(header.dataCount);
     if (block.count * block.recordSize > hashBody.size())
         return std::nullopt;
@@ -438,7 +429,7 @@ static void parseHashBlock(const CmfHashBlock& block, RootEntry* out) {
         RootEntry& re = out[i];
         re.fileNameHash = readLE64(p);
         re.fileSize = readLE32(p + 8);
-        std::memcpy(re.cKey.data(), p + (block.recordSize == kHashDataSize ? 13 : 12), 16);
+        std::memcpy(re.cKey.data(), p + block.recordSize - 16, 16); // the CKey ends the record
     }
 }
 
@@ -464,6 +455,41 @@ static bool decryptCmfInPlace(std::vector<u8>& data, CmfHeader& header, std::str
     header.encrypted = false;
     storages::common::writeLE32(data.data() + headerSize - 4, header.magic);
     return true;
+}
+
+/// For each of @p cmfRows, the position in it of the manifest to read instead,
+/// or npos.
+///
+/// Since 2.21.1 at the latest, every `Win_X.cmf` has a `WinPrism_X.cmf` beside
+/// it, for the client's Prism graphics backend. Both list a whole game: models,
+/// skeletons, animations and textures are the same files, and only shaders,
+/// materials and effects differ. The Prism one ships in the clear, which makes
+/// it the one that can be read on patch day, before anyone has ported that
+/// build's key schedule. Reading both would double the list to give every
+/// differing asset two answers under one path.
+static std::vector<size_t> findPrismTwins(const std::vector<OwRootFileEntry>& manifests,
+                                          const std::vector<size_t>& cmfRows) {
+    constexpr std::string_view kWin = "win_";
+    constexpr std::string_view kPrism = "winprism_";
+
+    std::unordered_map<std::string, size_t> prism; // name past the prefix -> position
+    std::vector<std::string> rest(cmfRows.size());
+    for (size_t i = 0; i < cmfRows.size(); ++i) {
+        std::string name = manifests[cmfRows[i]].fileName;
+        toLowerInPlace(name);
+        name.erase(0, name.find_last_of("\\/") + 1);
+        if (name.starts_with(kPrism))
+            prism.emplace(name.substr(kPrism.size()), i);
+        else if (name.starts_with(kWin))
+            rest[i] = name.substr(kWin.size());
+    }
+
+    std::vector<size_t> twins(cmfRows.size(), std::string::npos);
+    for (size_t i = 0; i < cmfRows.size(); ++i) {
+        if (auto it = prism.find(rest[i]); !rest[i].empty() && it != prism.end())
+            twins[i] = it->second;
+    }
+    return twins;
 }
 
 /// Recover the GUID from an asset path's trailing 16 hex digits.
@@ -598,11 +624,12 @@ std::unique_ptr<OwRoot> OwRoot::fromManifestEntries(std::vector<OwRootFileEntry>
     root->m_manifestEntries = std::move(manifestEntries);
 
     // For each manifest entry, create a root entry for the manifest file itself.
+    PathWriter paths(root->m_text);
     for (auto& mf : root->m_manifestEntries) {
         RootEntry re;
         re.cKey = mf.md5;
-        re.path = storages::common::normalizeCascPath(mf.fileName);
-        root->m_entries.push_back(std::move(re));
+        re.path = paths.add(storages::common::normalizeCascPath(mf.fileName));
+        root->m_entries.push_back(re);
     }
     root->m_manifestRowCount = root->m_entries.size();
 
@@ -664,7 +691,21 @@ std::unique_ptr<OwRoot> OwRoot::fromManifestEntries(std::vector<OwRootFileEntry>
             slot.ok = true;
         };
 
-        runOverIndices(cmfRows.size(), fetchOne, pool);
+        // A manifest with a Prism twin waits to see whether the twin loads.
+        auto const twins = findPrismTwins(root->m_manifestEntries, cmfRows);
+        std::vector<size_t> batch;
+        for (size_t i = 0; i < cmfRows.size(); ++i) {
+            if (twins[i] == std::string::npos)
+                batch.push_back(i);
+        }
+        runOverIndices(batch.size(), [&](size_t b) { fetchOne(batch[b]); }, pool);
+
+        batch.clear();
+        for (size_t i = 0; i < cmfRows.size(); ++i) {
+            if (twins[i] != std::string::npos && !pending[twins[i]].ok)
+                batch.push_back(i);
+        }
+        runOverIndices(batch.size(), [&](size_t b) { fetchOne(batch[b]); }, pool);
 
         // Every manifest's record count is known now, so each gets a range of
         // its own and the record walk can go wide without giving up the order
@@ -698,6 +739,168 @@ std::unique_ptr<OwRoot> OwRoot::fromManifestEntries(std::vector<OwRootFileEntry>
     return root;
 }
 
+size_t OwRoot::attachBundles(const CKeyLocator& locate, const CKeyResolver& read,
+                             interfaces::WorkerPool* pool) {
+    if (!locate || !read)
+        return 0;
+
+    auto const byGuid = [](const RootEntry& e, u64 guid) { return e.fileNameHash < guid; };
+    auto const findIn = [&](size_t cmf, u64 guid) {
+        auto const begin = m_entries.begin() + std::ptrdiff_t(m_cmfEntryStart[cmf]);
+        auto const end = m_entries.begin() + std::ptrdiff_t(m_cmfEntryStart[cmf + 1]);
+        return std::pair(std::lower_bound(begin, end, guid, byGuid), end);
+    };
+
+    // The regions mostly ship the same bundles, so they are listed by content
+    // and each is read once for all the manifests that carry it. A manifest is
+    // sorted by GUID and the type leads the GUID, so its bundles are one run.
+    struct Listing {
+        std::array<u8, 16> cKey;
+        size_t cmf;
+    };
+    std::vector<Listing> listings;
+    for (size_t cmf = 0; cmf < m_cmfPrefix.size(); ++cmf) {
+        for (auto [it, end] = findIn(cmf, ow::kBundleGuidBase);
+             it != end && ow::assetTypeId(it->fileNameHash) == ow::kBundleTypeId; ++it)
+            listings.push_back({it->cKey, cmf});
+    }
+    std::stable_sort(listings.begin(), listings.end(),
+                     [](const Listing& a, const Listing& b) { return a.cKey < b.cKey; });
+    std::vector<size_t> bounds;
+    for (size_t i = 0; i < listings.size(); ++i) {
+        if (i == 0 || listings[i].cKey != listings[i - 1].cKey)
+            bounds.push_back(i);
+    }
+    size_t const bundleCount = bounds.size();
+    bounds.push_back(listings.size());
+
+    // What a bundle holds is known by content key, not by entry: a key is the
+    // hash of the content, so one copy serves every manifest that lists it. An
+    // install carries the manifests of regions whose bundles it never got.
+    struct Slice {
+        std::array<u8, 16> cKey;
+        u32 offset;
+        u32 size;
+    };
+    struct Contents {
+        std::array<u8, 16> eKey{};
+        std::vector<Slice> assets;
+    };
+    std::vector<Contents> contents(bundleCount);
+    size_t const chunk = 64;
+    runOverIndices(
+        (bundleCount + chunk - 1) / chunk,
+        [&](size_t c) {
+            for (size_t b = c * chunk; b < std::min((c + 1) * chunk, bundleCount); ++b) {
+                auto const& cKey = listings[bounds[b]].cKey;
+                auto const eKey = locate(cKey);
+                if (!eKey)
+                    continue;
+                auto const data = read(cKey);
+                auto const table = ow::parseBundle(data);
+                if (!table)
+                    continue; // unreadable, most often for want of its key
+
+                contents[b].eKey = *eKey;
+                for (auto const& asset : *table) {
+                    std::optional<std::array<u8, 16>> last; // the regions mostly agree
+                    for (size_t l = bounds[b]; l < bounds[b + 1]; ++l) {
+                        auto const [it, end] = findIn(listings[l].cmf, asset.guid);
+                        if (it == end || it->fileNameHash != asset.guid || it->cKey == last ||
+                            asset.offset + it->fileSize > data.size() || locate(it->cKey))
+                            continue;
+                        last = it->cKey;
+                        contents[b].assets.push_back({it->cKey, asset.offset, u32(it->fileSize)});
+                    }
+                }
+            }
+        },
+        pool);
+
+    struct Placement {
+        const std::array<u8, 16>* eKey;
+        u32 offset;
+        u32 size;
+    };
+    size_t sliceCount = 0;
+    for (auto const& bundle : contents)
+        sliceCount += bundle.assets.size();
+    std::unordered_map<std::array<u8, 16>, Placement, KeyHash64> placements;
+    placements.reserve(sliceCount);
+    for (auto const& bundle : contents) {
+        for (auto const& asset : bundle.assets)
+            placements.try_emplace(asset.cKey, Placement{&bundle.eKey, asset.offset, asset.size});
+    }
+    if (placements.empty())
+        return 0;
+
+    std::atomic<size_t> attached{0};
+    size_t const run = 64 * 1024;
+    size_t const assetCount = m_entries.size() - m_manifestRowCount;
+    runOverIndices((assetCount + run - 1) / run,
+                   [&](size_t r) {
+                       size_t const begin = m_manifestRowCount + r * run;
+                       size_t const end = std::min(begin + run, m_entries.size());
+                       size_t count = 0;
+                       for (size_t i = begin; i < end; ++i) {
+                           RootEntry& e = m_entries[i];
+                           auto const it = placements.find(e.cKey);
+                           if (it == placements.end() || it->second.size != e.fileSize)
+                               continue;
+                           e.eKey = *it->second.eKey;
+                           e.containerOffset = it->second.offset;
+                           e.containerSize = it->second.size;
+                           ++count;
+                       }
+                       attached += count;
+                   },
+                   pool);
+    return attached;
+}
+
+size_t OwRoot::keepRegion(std::string_view region, interfaces::WorkerPool* pool) {
+    std::string folder = "windows-" + std::string(region) + "\\";
+    toLowerInPlace(folder);
+
+    std::vector<size_t> kept;
+    size_t total = m_manifestRowCount;
+    for (size_t cmf = 0; cmf < m_cmfPrefix.size(); ++cmf) {
+        if (m_cmfPrefix[cmf].find(folder) == std::string::npos)
+            continue;
+        kept.push_back(cmf);
+        total += m_cmfEntryStart[cmf + 1] - m_cmfEntryStart[cmf];
+    }
+    size_t const dropped = m_entries.size() - total;
+    if (kept.empty() || dropped == 0)
+        return 0;
+
+    // Into a vector of the final size: erasing in place would keep the memory
+    // this is here to give back.
+    std::vector<RootEntry> entries;
+    entries.reserve(total);
+    auto const take = [&](size_t begin, size_t end) {
+        entries.insert(entries.end(), m_entries.begin() + std::ptrdiff_t(begin),
+                       m_entries.begin() + std::ptrdiff_t(end));
+    };
+    take(0, m_manifestRowCount);
+    std::vector<std::string> prefixes;
+    std::vector<u32> starts;
+    for (size_t cmf : kept) {
+        starts.push_back(u32(entries.size()));
+        prefixes.push_back(std::move(m_cmfPrefix[cmf]));
+        take(m_cmfEntryStart[cmf], m_cmfEntryStart[cmf + 1]);
+    }
+    starts.push_back(u32(entries.size()));
+
+    m_entries = std::move(entries);
+    m_cmfPrefix = std::move(prefixes);
+    m_cmfEntryStart = std::move(starts);
+    m_byManifestPath = {};
+    m_byGuid = {};
+    buildIndices(pool);
+    return dropped;
+}
+
 size_t OwRoot::cmfForEntry(size_t index) const {
     if (index < m_manifestRowCount || m_cmfPrefix.empty())
         return m_cmfPrefix.size();
@@ -710,7 +913,7 @@ size_t OwRoot::cmfForEntry(size_t index) const {
 void OwRoot::buildAssetPath(size_t index, std::string& out) const {
     size_t const cmf = cmfForEntry(index);
     if (cmf >= m_cmfPrefix.size()) {
-        out.assign(m_entries[index].path);
+        m_entries[index].path.into(out);
         return;
     }
     appendAssetPath(m_cmfPrefix[cmf], m_entries[index].fileNameHash, out);
@@ -725,50 +928,30 @@ std::string OwRoot::assetPath(const RootEntry& entry) const {
     return out;
 }
 
-void OwRoot::enumerateIndexed(std::function<bool(const RootEntry&, size_t)> callback) const {
+void OwRoot::enumerateIndexed(
+    const std::function<bool(const RootEntry&, size_t, std::string_view path)>& callback) const {
     if (!callback)
         return;
+    std::string path;
     for (size_t i = 0; i < m_manifestRowCount; ++i) {
-        if (!callback(m_entries[i], i))
+        if (!callback(m_entries[i], i, m_entries[i].path.into(path)))
             return;
     }
 
-    // Assets carry no path of their own, so each is handed over as a copy with
-    // one filled in. Two things keep that from costing what storing the paths
-    // did: the path buffer is moved in and back out rather than assigned, so
-    // the walk allocates once rather than twenty-four million times, and the
-    // manifest a path belongs to is tracked as a cursor rather than looked up
-    // per entry — the walk is in entry order, so it only ever moves forward.
-    RootEntry scratch;
-    std::string buf;
+    // Assets carry no path of their own. The manifest a path belongs to is
+    // tracked as a cursor rather than looked up per entry — the walk is in
+    // entry order, so it only ever moves forward.
     size_t cmf = 0;
     for (size_t i = m_manifestRowCount; i < m_entries.size(); ++i) {
         while (cmf + 1 < m_cmfEntryStart.size() && m_cmfEntryStart[cmf + 1] <= i)
             ++cmf;
-
-        scratch = m_entries[i]; // its path is empty, so this allocates nothing
         if (cmf < m_cmfPrefix.size())
-            appendAssetPath(m_cmfPrefix[cmf], m_entries[i].fileNameHash, buf);
+            appendAssetPath(m_cmfPrefix[cmf], m_entries[i].fileNameHash, path);
         else
-            buf.clear();
-        scratch.path = std::move(buf);
-        bool const keepGoing = callback(scratch, i);
-        buf = std::move(scratch.path);
-        if (!keepGoing)
+            path.clear();
+        if (!callback(m_entries[i], i, path))
             return;
     }
-}
-
-void OwRoot::enumerateUnder(const std::string& normalizedPrefix,
-                            std::function<bool(const RootEntry&)> callback) const {
-    if (!callback)
-        return;
-    enumerate([&](const RootEntry& e) {
-        if (e.path.size() >= normalizedPrefix.size() &&
-            e.path.compare(0, normalizedPrefix.size(), normalizedPrefix) == 0)
-            return callback(e);
-        return true;
-    });
 }
 
 std::vector<const RootEntry*> OwRoot::findByPath(const std::string& path) const {
@@ -815,7 +998,7 @@ void OwRoot::buildIndices(interfaces::WorkerPool* pool) {
     m_byManifestPath.reserve(m_manifestRowCount);
     for (size_t i = 0; i < m_manifestRowCount; ++i) {
         if (!m_entries[i].path.empty())
-            m_byManifestPath.emplace(m_entries[i].path, i);
+            m_byManifestPath.emplace(m_entries[i].path.str(), i);
     }
 
     m_byGuid.reserve(m_entries.size() - m_manifestRowCount);

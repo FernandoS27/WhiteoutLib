@@ -189,7 +189,7 @@ TEST_CASE("Smooth keeps a flat grid flat and its border where it was", "[wem][re
     Mesh grid = MakePlane(params);
     const std::vector<Vector3f> before(Positions(grid).begin(), Positions(grid).end());
     // One interior point knocked off the lattice, in the plane.
-    const std::span<Vector3f> p = grid.attributes.get<Vector3f>(names::kPosition, Domain::Vertex);
+    const auto p = grid.attributes.edit<Vector3f>(names::kPosition, Domain::Vertex);
     u32 knocked = kInvalidId;
     for (u32 v = 0; v < p.size(); ++v)
         if (!grid.topology().isBoundary(VertexId(v)) && knocked == kInvalidId) {
@@ -225,13 +225,14 @@ TEST_CASE("Orient Outward turns an inside-out box", "[wem][refine]") {
     FaceSet reversed = cube.faceSet();
     u32 base = 0;
     for (const u32 valence : reversed.faceValence) {
-        std::reverse(reversed.cornerVertex.begin() + base, reversed.cornerVertex.begin() + base + valence);
+        const auto corners = reversed.cornerVertex.write();
+        std::reverse(corners.begin() + base, corners.begin() + base + valence);
         base += valence;
     }
     Mesh inside;
     inside.setFaceSet(reversed);
     const std::span<const Vector3f> from = Positions(cube);
-    const std::span<Vector3f> to =
+    const auto to =
         inside.attributes.getOrCreate<Vector3f>(names::kPosition, Domain::Vertex, AttrType::F32x3);
     std::copy(from.begin(), from.end(), to.begin());
     inside.attributes.getOrCreate<u32>(names::kSection, Domain::Face, AttrType::U32);

@@ -112,6 +112,30 @@ f32 bruteClosest(const Soup& soup, const Vector3f& from, u32& triangle) {
 
 } // namespace
 
+TEST_CASE("of two triangles met at one distance the first listed is hit", "[wem][geometry][bvh]") {
+    // Every triangle of the soup again.
+    Soup soup = makeSoup(300, 77);
+    const std::vector<u32> once = soup.indices;
+    for (std::size_t t = 0; t + 2 < once.size(); t += 3) {
+        soup.indices.insert(soup.indices.end(), {once[t], once[t + 1], once[t + 2]});
+    }
+    geom::TriangleBvh bvh;
+    bvh.build(soup.indices, soup.positions);
+    std::mt19937 random(5);
+    std::uniform_real_distribution<f32> place(-14.0f, 14.0f);
+    u32 hits = 0;
+    for (u32 i = 0; i < 1000; ++i) {
+        const Vector3f origin{place(random), place(random), place(random)};
+        const Vector3f target{place(random), place(random), place(random)};
+        const geom::RayHit got = bvh.raycast(origin, sub(target, origin));
+        if (got.hit()) {
+            ++hits;
+            CHECK(got.triangle < once.size() / 3);
+        }
+    }
+    CHECK(hits > 0u);
+}
+
 TEST_CASE("S4 the bvh finds what brute force finds", "[wem][geometry][bvh]") {
     const Soup soup = makeSoup(400, 1234);
     geom::TriangleBvh bvh;

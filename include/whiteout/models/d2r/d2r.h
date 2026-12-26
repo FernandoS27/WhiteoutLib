@@ -21,6 +21,7 @@
  */
 
 #include <whiteout/models/d2r/animation.h>
+#include <whiteout/models/d2r/item_colour.h>
 #include <whiteout/models/d2r/model.h>
 #include <whiteout/models/d2r/parser.h>
 #include <whiteout/models/d2r/skeleton.h>

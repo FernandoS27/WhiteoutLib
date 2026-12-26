@@ -289,6 +289,14 @@ struct PoseStage {
     bool alongCurve = false;
     /// IK: whether its bones keep their lengths, stretch or spring. PSTG v8.
     IkPhysics give;
+    /// Limb IK: the side the limb bends to is one answer in every pose. Past two
+    /// bones the pole is faced by the side the limb faces at rest; off, by its
+    /// farthest joint in each pose, and a zigzag leg turns over where its knee
+    /// and hock stand as far off the line. Of two, a limb all but straight bends
+    /// to its pole's side; off, to the side it rests on, then swings half round
+    /// to a pole on the other. PSTG v9; off on an older chunk, whose pole was
+    /// keyed for that, so a stage a file already holds plays as it did.
+    bool steadyFacing = false;
 
     template <class V>
     void reflect(V& v) {
@@ -318,6 +326,7 @@ struct PoseStage {
         v.since(6).field("aimLimit", aimLimit);
         v.since(7).field("alongCurve", alongCurve);
         v.since(8).field("give", give);
+        v.since(9).field("steadyFacing", steadyFacing);
     }
 };
 

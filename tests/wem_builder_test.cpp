@@ -542,14 +542,14 @@ TEST_CASE("wem checks catch a corrupted binding", "[wem][checks]") {
     REQUIRE_FALSE(validateMesh(outcome.mesh).hasErrors());
 
     SECTION("a section value out of range") {
-        outcome.mesh.faceSections()[0] = 7;
+        outcome.mesh.editFaceSections()[0] = 7;
         const auto diagnostics = validateMesh(outcome.mesh);
         CHECK(diagnostics.hasErrors());
         CHECK(diagnostics.countOf(DiagCode::IndexOutOfRange) == 1);
     }
 
     SECTION("non-monotonic skin offsets") {
-        outcome.mesh.skin.offsets[1] = 99;
+        outcome.mesh.skin.offsets.set(1, 99);
         const auto diagnostics = validateMesh(outcome.mesh);
         CHECK(diagnostics.hasErrors());
         CHECK(diagnostics.countOf(DiagCode::SkinBindingMalformed) > 0);

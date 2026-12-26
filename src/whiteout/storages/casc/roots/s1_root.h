@@ -58,6 +58,7 @@ protected:
 
 private:
     std::vector<RootEntry> m_entries;
+    TextPool m_text;
 
     /// Path-based lookup via Jenkins hash (fileNameHash).
     EntryIndex<u64> m_byNameHash;

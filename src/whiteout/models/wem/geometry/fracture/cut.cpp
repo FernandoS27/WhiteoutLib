@@ -15,6 +15,7 @@
 #include <whiteout/models/wem/geometry/repair.h>
 #include <whiteout/models/wem/geometry/triangulation.h>
 
+#include "../disjoint_set.h"
 #include "parallel.h"
 
 namespace whiteout {
@@ -1056,28 +1057,6 @@ struct PieceWork {
     u64 rank = 0;
 };
 
-struct UnionFind {
-    std::vector<u32> parent;
-    u32 add() {
-        parent.push_back(static_cast<u32>(parent.size()));
-        return static_cast<u32>(parent.size() - 1);
-    }
-    u32 find(u32 x) {
-        while (parent[x] != x) {
-            parent[x] = parent[parent[x]];
-            x = parent[x];
-        }
-        return x;
-    }
-    void join(u32 a, u32 b) {
-        a = find(a);
-        b = find(b);
-        if (a != b) {
-            parent[std::max(a, b)] = std::min(a, b);
-        }
-    }
-};
-
 /// An outside face of a part, for `Parts::Touch`: its box, and the source
 /// points whose bones it rides.
 struct Shard {
@@ -1161,7 +1140,7 @@ void CellPieces(u32 c, const Cell& work, const std::vector<InsideSet>& sets,
     if (faces.empty()) {
         return;
     }
-    UnionFind nodes;
+    DisjointSet nodes;
     std::unordered_map<Key, u32, KeyHash> byKey;
     std::unordered_map<PositionKey, u32, PositionHash> byPosition;
     const auto node = [&](const Key& key, const Vector3d& position) {
@@ -1175,7 +1154,7 @@ void CellPieces(u32 c, const Cell& work, const std::vector<InsideSet>& sets,
         }
         const auto [at, fresh] = byPosition.emplace(PositionBits(position), id);
         if (!fresh) {
-            nodes.join(at->second, id);
+            nodes.unite(at->second, id);
         }
         return id;
     };
@@ -1189,7 +1168,7 @@ void CellPieces(u32 c, const Cell& work, const std::vector<InsideSet>& sets,
                 if (first == kNone) {
                     first = id;
                 } else {
-                    nodes.join(first, id);
+                    nodes.unite(first, id);
                 }
             }
         } else {
@@ -1200,7 +1179,7 @@ void CellPieces(u32 c, const Cell& work, const std::vector<InsideSet>& sets,
                 if (first == kNone) {
                     first = id;
                 } else {
-                    nodes.join(first, id);
+                    nodes.unite(first, id);
                 }
             }
         }
@@ -1267,10 +1246,7 @@ void CellPieces(u32 c, const Cell& work, const std::vector<InsideSet>& sets,
     // two pillars, stay two pieces.
     const Vector3d size = cellHigh - cellLow;
     const f64 reach = 0.01 * Length(size);
-    UnionFind joined;
-    for (std::size_t i = 0; i < parts.size(); ++i) {
-        joined.add();
-    }
+    DisjointSet joined(parts.size());
     // `Parts::Touch`: each part's outside faces, made when first asked for.
     std::vector<std::vector<Shard>> shards(parts.size());
     std::vector<u8> listed(parts.size(), 0);
@@ -1323,7 +1299,7 @@ void CellPieces(u32 c, const Cell& work, const std::vector<InsideSet>& sets,
                     continue;
                 }
             }
-            joined.join(static_cast<u32>(i), static_cast<u32>(j));
+            joined.unite(static_cast<u32>(i), static_cast<u32>(j));
         }
     }
     std::map<u32, PieceWork> pieces;
@@ -1589,7 +1565,8 @@ void BlendVertexLayer(const AttrLayer& source, AttrLayer& out, const OutVertex& 
             heaviest = i;
         }
     }
-    u8* target = out.data.data() + static_cast<std::size_t>(to) * stride;
+    const auto written = out.data.write();
+    u8* target = written.data() + static_cast<std::size_t>(to) * stride;
     const auto at = [&](u32 vertex) {
         return source.data.data() + static_cast<std::size_t>(vertex) * stride;
     };
@@ -1757,11 +1734,11 @@ Mesh Assemble(const Target& t, std::vector<OutVertex>& vertices, std::vector<Out
     // --- faces and corners ---
     const Topology& topology = std::as_const(mesh).topology();
     const Topology& sourceTopology = source.topology();
-    auto sections = mesh.faceSections();
+    const auto sections = mesh.editFaceSections();
     auto made = mesh.attributes.getOrCreate<u8>(names::kFractureMade, Domain::Face, AttrType::Bool);
     auto from = mesh.attributes.getOrCreate<u32>(names::kFractureSource, Domain::Face,
                                                  AttrType::U32);
-    auto normal = mesh.attributes.get<Vector3f>(names::kNormal, Domain::Halfedge);
+    auto normal = mesh.attributes.edit<Vector3f>(names::kNormal, Domain::Halfedge);
     // Every layer is made by now, so these pointers hold.
     using LayerPair = std::pair<const AttrLayer*, AttrLayer*>;
     std::vector<LayerPair> faceLayers;
@@ -1790,7 +1767,7 @@ Mesh Assemble(const Target& t, std::vector<OutVertex>& vertices, std::vector<Out
         const u32 stride = AttrTypeSize(s.type);
         if ((fromIndex + 1) * static_cast<std::size_t>(stride) <= s.data.size() &&
             (toIndex + 1) * static_cast<std::size_t>(stride) <= o.data.size()) {
-            std::memcpy(o.data.data() + static_cast<std::size_t>(toIndex) * stride,
+            std::memcpy(o.data.write().data() + static_cast<std::size_t>(toIndex) * stride,
                         s.data.data() + static_cast<std::size_t>(fromIndex) * stride, stride);
         }
     };
@@ -1905,7 +1882,7 @@ Mesh Assemble(const Target& t, std::vector<OutVertex>& vertices, std::vector<Out
 void UniteClosePoints(std::vector<Cell>& cells, std::vector<InsideSet>& sets) {
     std::unordered_map<Key, u32, KeyHash> ids;
     std::vector<Vector3d> at;
-    UnionFind classes;
+    DisjointSet classes;
     const auto id = [&](const InsidePoint& p) {
         const auto [found, fresh] = ids.emplace(p.key, static_cast<u32>(at.size()));
         if (fresh) {
@@ -1918,7 +1895,7 @@ void UniteClosePoints(std::vector<Cell>& cells, std::vector<InsideSet>& sets) {
         for (const std::array<u32, 2>& pair : set.merged) {
             const u32 a = id(set.points[pair[0]]);
             const u32 b = id(set.points[pair[1]]);
-            classes.join(a, b);
+            classes.unite(a, b);
         }
     }
     if (ids.empty()) {
@@ -2004,16 +1981,13 @@ u32 JoinUnreached(std::vector<PieceWork>& pieces, const std::vector<InsideSet>& 
             }
         }
     }
-    UnionFind one;
-    for (std::size_t p = 0; p < pieces.size(); ++p) {
-        one.add();
-    }
+    DisjointSet one(pieces.size());
     for (std::size_t s = 0; s < sets.size(); ++s) {
         for (std::size_t t = 0; t < sets[s].open.size(); ++t) {
             const u32 a = side[s][2 * t];
             const u32 b = side[s][2 * t + 1];
             if (sets[s].open[t] != 0 && a != kNone && b != kNone) {
-                one.join(a, b);
+                one.unite(a, b);
             }
         }
     }
@@ -2830,7 +2804,8 @@ CutResult CutPieces(std::span<const CutTarget> inputs, const CellComplex& diagra
 // Thicken (§5.7)
 // ============================================================================
 
-u32 ThickenOpen(Mesh& mesh, f64 thickness) {
+u32 ThickenOpen(Mesh& mesh, f64 thickness, std::span<const u32> chosen,
+                std::vector<ThickenedVertex>* made) {
     if (!(thickness > 0.0)) {
         return 0;
     }
@@ -2866,23 +2841,26 @@ u32 ThickenOpen(Mesh& mesh, f64 thickness) {
         }
     }
     // Parts, and the point edges used once.
-    UnionFind parts;
-    for (u32 p = 0; p < pointCount; ++p) {
-        parts.add();
-    }
+    DisjointSet parts(pointCount);
     std::map<std::pair<u32, u32>, u32> uses;
     for (u32 f = 0; f < faceCount; ++f) {
         for (u32 c = offset[f]; c < offset[f + 1]; ++c) {
             const u32 a = point[faces.cornerVertex[c]];
             const u32 b = point[faces.cornerVertex[next(f, c)]];
-            parts.join(a, b);
+            parts.unite(a, b);
             ++uses[{std::min(a, b), std::max(a, b)}];
+        }
+    }
+    std::vector<bool> wanted(pointCount, chosen.empty());
+    for (const u32 f : chosen) {
+        if (f < faceCount) {
+            wanted[parts.find(point[faces.cornerVertex[offset[f]]])] = true;
         }
     }
     std::vector<bool> open(pointCount, false);
     u32 thickened = 0;
     for (const auto& [edge, count] : uses) {
-        if (count == 1 && !open[parts.find(edge.first)]) {
+        if (count == 1 && wanted[parts.find(edge.first)] && !open[parts.find(edge.first)]) {
             open[parts.find(edge.first)] = true;
             ++thickened;
         }
@@ -3055,7 +3033,7 @@ u32 ThickenOpen(Mesh& mesh, f64 thickness) {
         const u32 stride = AttrTypeSize(s.type);
         if ((from + 1) * static_cast<std::size_t>(stride) <= s.data.size() &&
             (to + 1) * static_cast<std::size_t>(stride) <= o.data.size()) {
-            std::memcpy(o.data.data() + static_cast<std::size_t>(to) * stride,
+            std::memcpy(o.data.write().data() + static_cast<std::size_t>(to) * stride,
                         s.data.data() + static_cast<std::size_t>(from) * stride, stride);
         }
     };
@@ -3099,8 +3077,8 @@ u32 ThickenOpen(Mesh& mesh, f64 thickness) {
         }
     }
     {
-        auto position = result.attributes.get<Vector3f>(names::kPosition, Domain::Vertex);
-        auto groups = result.attributes.get<u32>(names::kMergeGroup, Domain::Vertex);
+        auto position = result.attributes.edit<Vector3f>(names::kPosition, Domain::Vertex);
+        auto groups = result.attributes.edit<u32>(names::kMergeGroup, Domain::Vertex);
         // The copies are points of their own, one group per welded point.
         std::vector<u32> pointGroup(pointCount, kNone);
         u32 fresh = FreshMergeGroup(source);
@@ -3117,11 +3095,11 @@ u32 ThickenOpen(Mesh& mesh, f64 thickness) {
             }
         }
     }
-    auto made = result.attributes.get<u8>(names::kFractureMade, Domain::Face);
-    auto normal = result.attributes.get<Vector3f>(names::kNormal, Domain::Halfedge);
+    auto added = result.attributes.edit<u8>(names::kFractureMade, Domain::Face);
+    auto normal = result.attributes.edit<Vector3f>(names::kNormal, Domain::Halfedge);
     for (u32 f = 0; f < survivor.size(); ++f) {
         const u32 was = survivor[f];
-        made[f] = was >= faceCount ? 1 : 0;
+        added[f] = was >= faceCount ? 1 : 0;
         if (was < faceCount || normal.empty()) {
             continue;
         }
@@ -3168,6 +3146,14 @@ u32 ThickenOpen(Mesh& mesh, f64 thickness) {
     }
     MaterialiseRows(result);
     result.recomputeBounds();
+    if (made != nullptr) {
+        made->assign(vertexFrom.size(), {});
+        for (u32 v = 0; v < vertexFrom.size(); ++v) {
+            if (open[parts.find(point[vertexFrom[v]])]) {
+                (*made)[v] = ThickenedVertex{vertexFrom[v], isCopy[v]};
+            }
+        }
+    }
     mesh = std::move(result);
     return thickened;
 }

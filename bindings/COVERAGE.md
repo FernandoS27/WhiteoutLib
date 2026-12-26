@@ -135,14 +135,15 @@ listed in `tools/codegen/coverage.allow`.
 
 | Backend | Fields | Methods |
 |---|---|---|
-| Python | 1117 of 1146 | 89 of 96 |
-| JS | 1117 of 1146 | 94 of 96 |
+| Python | 1121 of 1151 | 89 of 96 |
+| JS | 1121 of 1151 | 94 of 96 |
 
 - parser: field `AnimChannel.valueType`: its type is not bound (whiteout::models::wem::geom::AttrType)
 - parser: field `AttachmentPayload.sc2Volumes`: its type is not bound (std::vector<whiteout::models::wem::native::M3AttachmentVolume>)
 - parser: field `BakeWorldForce.kind`: its type is not bound (whiteout::models::wem::BakeWorldForce::Kind)
 - parser: field `ClothPreset.name`: a pointer (const char *)
 - parser: field `CommonMaterial.body`: its type is not bound (std::variant<whiteout::models::wem::CompositeBody, whiteout::models::wem::CombinersBody, whiteout::models::wem::LegacyDeferredBody, whiteout::models::wem::PbrDeferredBody>)
+- parser: field `Document.references`: its type is not bound (whiteout::models::wem::ReferenceSetup)
 - parser: field `LegacyDeferredBody.slots`: its type is not bound (std::vector<std::pair<whiteout::models::wem::LegacySlot, whiteout::models::wem::TextureInput>>)
 - parser: field `MaterialFeature.payload`: its type is not bound (std::variant<whiteout::models::wem::FresnelFeature, whiteout::models::wem::UvAnimationFeature, whiteout::models::wem::LayerShadingFeature>)
 - parser: field `Matrix3x2f.m`: its type is not bound (float[2][3])
@@ -166,7 +167,7 @@ listed in `tools/codegen/coverage.allow`.
 - parser: field `ProfileDesc.formatId`: a pointer (const char *)
 - parser: field `ProfileDesc.name`: a pointer (const char *)
 - parser: field `ProjectorPayload.record`: its type is not bound (whiteout::models::wem::native::M3Projector)
-- parser: field `SkinBinding.influences`: its type is not bound (std::vector<whiteout::models::wem::geom::Influence>)
+- parser: field `SkinBinding.influences`: its type is not bound (whiteout::utils::SharedArray<whiteout::models::wem::geom::Influence>)
 - parser: field `TextureRef.key`: its type is not bound (std::variant<std::monostate, whiteout::models::wem::TexturePath, whiteout::models::wem::TextureFileDataId, whiteout::models::wem::TextureSnoId>)
 - parser: field `TrackTarget.kind`: its type is not bound (whiteout::models::wem::TrackTarget::Kind)
 - pybind11: method `Material.Native`: its return type std::variant<std::monostate, whiteout::models::wem::native::MdxMaterial, whiteout::models::wem::native::M2Material, whiteout::models::wem::native::M3Material, whiteout::models::wem::native::D3Material> has no Python conversion

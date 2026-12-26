@@ -52,16 +52,31 @@ struct MdlValue {
         return std::holds_alternative<Array>(data);
     }
 
+    // Total: a value of another kind reads as 0, "" or an empty list. The file
+    // is someone's text, and `convertMdlToModel` reports what it misread.
     f64 asNumber() const {
-        return std::get<f64>(data);
+        const f64* number = std::get_if<f64>(&data);
+        return number ? *number : 0.0;
     }
     const std::string& asString() const {
-        return std::get<std::string>(data);
+        static const std::string kNone;
+        const std::string* text = std::get_if<std::string>(&data);
+        return text ? *text : kNone;
     }
     const Array& asArray() const {
-        return std::get<Array>(data);
+        static const Array kNone;
+        const Array* list = std::get_if<Array>(&data);
+        return list ? *list : kNone;
     }
 };
+
+/// @p value as an integer field holds it: -1 is all bits set, as the game
+/// writes a missing id, and one no 64-bit integer states is 0.
+template <typename T>
+T mdlInteger(f64 value) {
+    constexpr f64 kEnd = 9223372036854775808.0; // 2^63
+    return value > -kEnd && value < kEnd ? static_cast<T>(static_cast<i64>(value)) : T{};
+}
 
 // ─── Keyframe ────────────────────────────────────────────────────────────────
 

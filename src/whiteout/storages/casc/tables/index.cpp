@@ -179,7 +179,7 @@ static void parseIdxFile(const u8* data, size_t fileSize, std::vector<IndexEntry
         IndexEntry ie;
 
         // EKey (first eKeyLen bytes).
-        std::memcpy(ie.eKey.data(), entry, hdr.eKeyLen);
+        std::memcpy(ie.eKey.data(), entry, std::min<size_t>(hdr.eKeyLen, ie.eKey.size()));
 
         // Storage offset (storageOffsetLen bytes, BIG-ENDIAN per CascLib).
         const u8* offBytes = entry + hdr.eKeyLen;
@@ -200,7 +200,7 @@ static void parseIdxFile(const u8* data, size_t fileSize, std::vector<IndexEntry
         // Skip zero/empty entries.
         bool allZero = true;
         for (size_t b = 0; b < hdr.eKeyLen; ++b) {
-            if (ie.eKey[b] != 0) {
+            if (entry[b] != 0) {
                 allZero = false;
                 break;
             }
@@ -407,29 +407,6 @@ IndexTable IndexTable::load(const std::string& dataDir, interfaces::WorkerPool* 
         idxByDir[path_to_utf8(p.parent_path())].push_back(p);
     }
 
-    // Move the parsed buckets in, sized once so no rehash lands in the middle.
-    // WoW retail inserts 1.5M entries into a table far larger than cache, so
-    // warming the bucket a few entries ahead is worth about a third of the fill.
-    auto fillTable = [&table](const std::vector<std::vector<IndexEntry>>& perFileEntries) {
-        size_t total = 0;
-        for (auto& entries : perFileEntries)
-            total += entries.size();
-        table.m_entries.reserve(table.m_entries.size() + total);
-
-        constexpr size_t kPrefetchDistance = 12;
-        for (auto& entries : perFileEntries) {
-            size_t const n = entries.size();
-            for (size_t i = 0; i < n; ++i) {
-                if (i + kPrefetchDistance < n) {
-                    table.m_entries.prefetch(
-                        eKeyHash(std::span(entries[i + kPrefetchDistance].eKey.data(), 9)));
-                }
-                table.m_entries.insertOrAssign(eKeyHash(std::span(entries[i].eKey.data(), 9)),
-                                               entries[i]);
-            }
-        }
-    };
-
     // Within each directory, pick the best (highest-version) per bucket.
     std::vector<std::filesystem::path> filesToParse;
     for (auto& [dir, paths] : idxByDir) {
@@ -467,12 +444,11 @@ IndexTable IndexTable::load(const std::string& dataDir, interfaces::WorkerPool* 
         }
         jobGroup.wait();
 
-        fillTable(perFileEntries);
+        table.putAll(perFileEntries, Twice::KeepLast);
     } else {
         // Sequential parse. The buckets are collected before any of them is
         // inserted for the same reason the pooled branch does it: the table is
-        // sized once from the real total, so the build neither rehashes an
-        // 80 MB table nor loses the prefetch that a fixed layout allows.
+        // sized once from the real total.
         std::vector<std::vector<IndexEntry>> perFileEntries(filesToParse.size());
         u64 done = 0;
         for (size_t i = 0; i < filesToParse.size(); ++i) {
@@ -483,7 +459,7 @@ IndexTable IndexTable::load(const std::string& dataDir, interfaces::WorkerPool* 
                 !(*sink)(++done, filesToParse.size(), path_to_utf8(filesToParse[i].filename())))
                 break;
         }
-        fillTable(perFileEntries);
+        table.putAll(perFileEntries, Twice::KeepLast);
     }
 
     return table;
@@ -594,12 +570,13 @@ static void parseArchiveIndexFile(const u8* data, size_t fileSize, u32 archiveIn
             IndexEntry ie;
 
             // EKey (eKeyLength bytes).
-            std::memcpy(ie.eKey.data(), entry, std::min<u8>(footer.eKeyLength, 16));
+            std::memcpy(ie.eKey.data(), entry,
+                        std::min<size_t>(footer.eKeyLength, ie.eKey.size()));
 
             // Skip zero EKeys.
             bool allZero = true;
             for (u8 b = 0; b < footer.eKeyLength && b < 16; ++b) {
-                if (ie.eKey[b] != 0) {
+                if (entry[b] != 0) {
                     allZero = false;
                     break;
                 }
@@ -685,8 +662,6 @@ void IndexTable::loadArchiveIndices(const std::string& dataDir,
     if (jobs.empty())
         return;
 
-    [[maybe_unused]] size_t const prevEntries = m_entries.size();
-
     if (pool && jobs.size() > 1) {
         // Parallel parse.
         utils::JobGroup jobGroup;
@@ -705,25 +680,7 @@ void IndexTable::loadArchiveIndices(const std::string& dataDir,
         }
         jobGroup.wait();
 
-        size_t totalNew = 0;
-        for (auto& entries : perFileEntries)
-            totalNew += entries.size();
-        m_entries.reserve(m_entries.size() + totalNew);
-
-        // The table is far larger than cache, so every insert is a DRAM miss.
-        // Reserving up front rules out a rehash, which makes it safe to warm
-        // the bucket a few entries ahead of where the loop is writing.
-        constexpr size_t kPrefetchDistance = 12;
-        for (auto& entries : perFileEntries) {
-            size_t const n = entries.size();
-            for (size_t i = 0; i < n; ++i) {
-                if (i + kPrefetchDistance < n) {
-                    m_entries.prefetch(
-                        eKeyHash(std::span(entries[i + kPrefetchDistance].eKey.data(), 9)));
-                }
-                m_entries.emplace(eKeyHash(std::span(entries[i].eKey.data(), 9)), entries[i]);
-            }
-        }
+        putAll(perFileEntries, Twice::KeepFirst);
     } else {
         // Sequential parse.
         for (auto& job : jobs) {
@@ -734,7 +691,7 @@ void IndexTable::loadArchiveIndices(const std::string& dataDir,
             std::vector<IndexEntry> entries;
             parseArchiveIndexFile(mf->ptr(), mf->size(), job.archiveIndex, entries);
             for (auto& e : entries)
-                m_entries.emplace(eKeyHash(std::span(e.eKey.data(), 9)), e);
+                put(e, Twice::KeepFirst);
         }
     }
 }
@@ -744,7 +701,7 @@ void IndexTable::loadArchiveIndices(const std::string& dataDir,
 // ============================================================================
 
 void IndexTable::prefetch(std::span<const u8> eKeyPrefix) const {
-    m_entries.prefetch(eKeyHash(eKeyPrefix));
+    m_byEKey.prefetch(eKeyHash(eKeyPrefix));
 }
 
 const IndexEntry* IndexTable::find(std::span<const u8> eKeyPrefix) const {
@@ -753,7 +710,7 @@ const IndexEntry* IndexTable::find(std::span<const u8> eKeyPrefix) const {
 
     // Eager m_entries first — populated at open, frozen thereafter (no lock).
     // u64 hash collisions fall through to the lazy maps below.
-    if (auto* ptr = m_entries.find(h)) {
+    if (auto* ptr = m_byEKey.find(m_entries, h)) {
         if (std::memcmp(ptr->eKey.data(), eKeyPrefix.data(), cmpLen) == 0)
             return ptr;
     }
@@ -930,7 +887,7 @@ void IndexTable::loadArchive(u32 archiveIdx) const {
 
         std::unique_lock<std::shared_mutex> const lk(m_lazyArchives->mutex);
         for (auto& e : entries) {
-            u64 const h = eKeyHash(std::span(e.eKey.data(), 9));
+            u64 const h = eKeyOf(e);
             m_lazyArchives->entries.emplace(h, e);
         }
     });
@@ -990,7 +947,7 @@ void IndexTable::loadBucket(u8 bucket) const {
 
         std::unique_lock<std::shared_mutex> const lk(m_lazyBuckets->mutex);
         for (auto& e : entries) {
-            u64 const h = eKeyHash(std::span(e.eKey.data(), 9));
+            u64 const h = eKeyOf(e);
             m_lazyBuckets->entries.emplace(h, e);
         }
     });
@@ -1004,7 +961,7 @@ void IndexTable::ensureAllBucketsLoaded() const {
 }
 
 bool IndexTable::isValid() const {
-    if (m_entries.size() > 0)
+    if (!m_entries.empty())
         return true;
     if (m_lazyBuckets && m_lazyBuckets->nonEmpty)
         return true;
@@ -1018,8 +975,38 @@ bool IndexTable::isValid() const {
 // ============================================================================
 
 void IndexTable::insert(const IndexEntry& entry) {
-    u64 const h = eKeyHash(std::span(entry.eKey.data(), 9));
-    m_entries.insertOrAssign(h, entry);
+    put(entry, Twice::KeepLast);
+}
+
+void IndexTable::put(const IndexEntry& entry, Twice twice) {
+    u32 const row = static_cast<u32>(m_entries.size());
+    m_entries.push_back(entry);
+    u32 const kept = m_byEKey.add(m_entries, row);
+    if (kept == row)
+        return;
+    if (twice == Twice::KeepLast)
+        m_entries[kept] = entry;
+    m_entries.pop_back();
+}
+
+/// Sized once, so that nothing moves in the middle. WoW retail puts 1.5M
+/// entries into an index far larger than cache: warming the slot a few entries
+/// ahead is worth about a third of the fill.
+void IndexTable::putAll(const std::vector<std::vector<IndexEntry>>& lists, Twice twice) {
+    size_t total = m_entries.size();
+    for (auto& list : lists)
+        total += list.size();
+    m_entries.reserve(total);
+    m_byEKey.reserve(m_entries, total);
+
+    constexpr size_t kAhead = 12;
+    for (auto& list : lists) {
+        for (size_t i = 0; i < list.size(); ++i) {
+            if (i + kAhead < list.size())
+                m_byEKey.prefetch(eKeyOf(list[i + kAhead]));
+            put(list[i], twice);
+        }
+    }
 }
 
 // ============================================================================
@@ -1039,7 +1026,8 @@ std::vector<std::pair<std::string, std::vector<u8>>> IndexTable::serialize() con
         buckets[idxBucketOf(entry.eKey)].push_back(&entry);
     };
 
-    m_entries.forEach([&add](u64 /*key*/, const IndexEntry& entry) { add(entry); });
+    for (const IndexEntry& entry : m_entries)
+        add(entry);
     if (m_lazyBuckets) {
         std::shared_lock<std::shared_mutex> const lk(m_lazyBuckets->mutex);
         for (auto& [_, entry] : m_lazyBuckets->entries)

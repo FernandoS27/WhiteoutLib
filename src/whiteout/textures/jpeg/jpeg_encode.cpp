@@ -485,7 +485,7 @@ struct JpegEncoder {
     u32 mcuRowsCount = 0;
 
     std::string* errorOutput = nullptr;
-    JpegContext* ctx = nullptr;
+    utils::TaskChain* ctx = nullptr;
 
     // -- Helpers --
 
@@ -1079,7 +1079,7 @@ void JpegEncoder::writeBaselineStream(
 using CoeffBlocks = std::array<std::vector<std::array<i32, BLOCK_PIXELS>>, MAX_COMPONENTS>;
 
 std::vector<u8> encode_raw(const Image& image, i32 quality, std::string* out_error,
-                           bool progressive, JpegContext* ctx, std::vector<u8>* asyncOutput) {
+                           bool progressive, utils::TaskChain* ctx, std::vector<u8>* asyncOutput) {
     auto enc = std::make_shared<JpegEncoder>();
     enc->errorOutput = out_error;
     enc->ctx = ctx;
@@ -1099,7 +1099,7 @@ std::vector<u8> encode_raw(const Image& image, i32 quality, std::string* out_err
 
     // --- Entropy encoding stages ---
     // Determine whether parallel entropy encoding is feasible.
-    bool const canParallel = ctx && ctx->pool && ctx->pool->threadCount() > 1;
+    bool const canParallel = isParallel(ctx);
     bool const useParallelBaseline = canParallel && !progressive && enc->mcuRowsCount >= 2;
     bool const useParallelProgressive = canParallel && progressive && enc->componentCount >= 2;
 
@@ -1283,7 +1283,7 @@ std::vector<u8> encode_raw(const Image& image, i32 quality, std::string* out_err
     }
 
     // --- Optional output transfer for async callers ---
-    if (asyncOutput && ctx && ctx->sem) {
+    if (asyncOutput && ctx && ctx->deferred()) {
         submitSingleTask(ctx,
                          [enc, asyncOutput]() { *asyncOutput = std::move(enc->outputBuffer); });
         return {};

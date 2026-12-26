@@ -298,7 +298,7 @@ TEST_CASE("WEM render view emits one range per section", "[wem][geometry][render
     mesh.mesh.sections.push_back(MeshSection{});
     mesh.mesh.sections.back().name = "second";
     mesh.mesh.sections.back().materialSlot = 7;
-    mesh.mesh.faceSections()[1] = 1;
+    mesh.mesh.editFaceSections()[1] = 1;
 
     const geom::RenderMesh render =
         geom::BuildRenderMesh(mesh.mesh, geom::RenderMeshDesc::Standard());
@@ -363,7 +363,7 @@ TEST_CASE("WEM render view folds surplus influences only over a skeleton it is g
           "[wem][geometry][render]") {
     const ClothHub hub;
     test::IngestedMesh mesh = makeFixture(3, {0, 1, 2}, "hub");
-    mesh.mesh.attributes.get<Vector3f>(geom::names::kPosition, geom::Domain::Vertex)[0] =
+    mesh.mesh.attributes.edit<Vector3f>(geom::names::kPosition, geom::Domain::Vertex)[0] =
         hub.vertex;
     mesh.mesh.skin.offsets = {0, 6, 7, 8};
     mesh.mesh.skin.influences = hub.influences;
@@ -417,7 +417,7 @@ TEST_CASE("WEM render view splits a seam into two GPU vertices", "[wem][geometry
     const geom::Topology& topology = mesh.mesh.topology();
     // Corner 0 of face 1 is vertex 0; give it a different UV from face 0's.
     const geom::HalfedgeId corner = topology.halfedge(geom::FaceId(1));
-    auto uvs = mesh.mesh.attributes.get<Vector2f>(geom::names::uv(0), geom::Domain::Halfedge);
+    auto uvs = mesh.mesh.attributes.edit<Vector2f>(geom::names::uv(0), geom::Domain::Halfedge);
     REQUIRE(topology.from(corner) == geom::VertexId(0));
     uvs[corner.index()] = Vector2f{9.0f, 9.0f};
 
@@ -498,11 +498,11 @@ TEST_CASE("WEM render view is exact through the SC2 basis change", "[wem][geomet
 
     test::IngestedMesh mesh = makeFixture(4, {0, 1, 3, 0, 3, 2}, "sc2_basis");
     auto positions =
-        mesh.mesh.attributes.get<Vector3f>(geom::names::kPosition, geom::Domain::Vertex);
+        mesh.mesh.attributes.edit<Vector3f>(geom::names::kPosition, geom::Domain::Vertex);
     for (Vector3f& p : positions) {
         p = rebase(p);
     }
-    auto normals = mesh.mesh.attributes.get<Vector3f>(geom::names::kNormal, geom::Domain::Halfedge);
+    auto normals = mesh.mesh.attributes.edit<Vector3f>(geom::names::kNormal, geom::Domain::Halfedge);
     for (Vector3f& n : normals) {
         n = rebase(n);
     }

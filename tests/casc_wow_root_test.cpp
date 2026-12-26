@@ -478,11 +478,11 @@ TEST_CASE("Enumerate all entries", "[casc][wow_root]") {
     REQUIRE(root != nullptr);
 
     size_t count = 0;
-    root->enumerate([&](const RootEntry&) { ++count; return true; });
+    root->enumerate([&](const RootEntry&, std::string_view) { ++count; return true; });
     CHECK(count == 20);
 
     size_t partial = 0;
-    root->enumerate([&](const RootEntry&) {
+    root->enumerate([&](const RootEntry&, std::string_view) {
         ++partial;
         return partial < 5;
     });
