@@ -9,6 +9,10 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include "../src/whiteout/storages/common/md5.h"
+
+#include <array>
+#include <cctype>
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
@@ -284,3 +288,74 @@ TEST_CASE("Multiple Saves", "[casc][round_trip]") {
 // ============================================================================
 // Main
 // ============================================================================
+
+TEST_CASE("Entries listed under their CKey read back by that name", "[casc][round_trip]") {
+    // enumerate() lists ENCODING entries no root names (here the root manifest's own blob) under
+    // their CKey as 32 hex digits; the path-taking calls must accept the name it hands out.
+    const std::string testDir = "test_casc_ckey_names";
+    cleanDir(testDir);
+    {
+        auto storage = StorageWritable::create();
+        storage.writeFile("a/one.bin", makeTestData(300, 1));
+        storage.writeFile("b/two.bin", makeTestData(5000, 2));
+        REQUIRE(storage.save(testDir));
+    }
+    auto s = Storage::open(testDir);
+    REQUIRE(s.has_value());
+
+    struct Listed {
+        std::string path;
+        std::array<u8, 16> cKey;
+        u64 fileSize;
+    };
+    std::vector<Listed> unnamed;
+    s->enumerate([&](const EnumerateEntry& e) {
+        bool hex = e.path.size() == 32;
+        for (char c : e.path)
+            hex = hex && std::isxdigit(static_cast<unsigned char>(c));
+        if (hex)
+            unnamed.push_back({std::string(e.path), e.cKey, e.fileSize});
+        return true;
+    });
+    REQUIRE_FALSE(unnamed.empty());
+
+    for (const auto& u : unnamed) {
+        INFO(u.path);
+        auto data = s->readFile(u.path);
+        REQUIRE(data.has_value());
+        CHECK(storages::common::md5Hash(*data) == u.cKey);
+        CHECK(s->fileExists(u.path));
+        CHECK(s->fileSize(u.path) == std::optional<u64>(u.fileSize));
+        auto info = s->fileInfo(u.path);
+        REQUIRE(info.has_value());
+        CHECK(info->cKey == u.cKey);
+        CHECK(info->fileSize == u.fileSize);
+    }
+
+    // A well-formed key that no ENCODING entry has stays unknown. (All zeros would not do: a zero
+    // key is turned away before the lookup.)
+    const std::string absent(32, '1');
+
+    // A batch takes the same names, next to ordinary ones.
+    std::vector<BatchReadRequest> requests(1);
+    requests[0].path = "a/one.bin";
+    for (const auto& u : unnamed)
+        requests.emplace_back().path = u.path;
+    requests.emplace_back().path = absent;
+    auto const batch = s->readBatch(requests);
+    REQUIRE(batch.size() == unnamed.size() + 2);
+    CHECK(batch.front().data == makeTestData(300, 1));
+    for (size_t i = 0; i < unnamed.size(); ++i) {
+        INFO(unnamed[i].path << ": " << batch[i + 1].error);
+        CHECK(batch[i + 1].success);
+        CHECK(storages::common::md5Hash(batch[i + 1].data) == unnamed[i].cKey);
+    }
+    CHECK_FALSE(batch.back().success);
+
+    CHECK_FALSE(s->readFile(absent).has_value());
+    CHECK_FALSE(s->fileExists(absent));
+    CHECK_FALSE(s->fileSize(absent).has_value());
+    CHECK_FALSE(s->fileInfo(absent).has_value());
+
+    cleanDir(testDir);
+}
