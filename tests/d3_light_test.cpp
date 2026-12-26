@@ -170,6 +170,8 @@ TEST_CASE("D3 light: a weather names the lights it draws under", "[d3][light][in
     CHECK(s.snoSunLightActor.id == 20384);  // trOut_Sun_noRain_Actor
     CHECK(s.snoHeadLight.id == 20366);      // trOut_HeadLight
     CHECK(s.snoSunLightActor.group == d3n::Group::Light);
+    CHECK(s.flSunZenith == 35.0f);
+    CHECK(s.flSunAzimuth == 170.0f);
 
     // Hero select leaves the hero light to the engine's default.
     auto select = d3n::parseWeather(

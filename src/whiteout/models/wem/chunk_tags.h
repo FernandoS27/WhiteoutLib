@@ -177,11 +177,11 @@ struct ChunkTagTraits<std::array<u8, 4>> {
 /// one of these. The field exists so a later build can add a `v.since(2)` field
 /// and bump exactly the chunk it changed.
 
-/// v2 adds `assetProfile`.
+/// v2 adds `assetProfile`; v3 the reference planes, their setup inline.
 template <>
 struct ChunkTagTraits<Document> {
     static constexpr u32 value = kTag("WDOC");
-    static constexpr u32 max_version = 2;
+    static constexpr u32 max_version = 3;
     static constexpr bool is_trivial = false;
 };
 
@@ -217,8 +217,9 @@ struct ChunkTagTraits<SlotBinding> {
 template <>
 struct ChunkTagTraits<Mesh> {
     static constexpr u32 value = kTag("MESH");
-    // v3: StarCraft II's `MSEC` records (EDIT_MODE_SC2_PROFILE_PLAN.md S1.5).
-    static constexpr u32 max_version = 3;
+    // v3: StarCraft II's `MSEC` records (EDIT_MODE_SC2_PROFILE_PLAN.md S1.5). v4: the
+    // symmetry the mesh is kept in (EDIT_MODE_SYMMETRY_DESIGN.md).
+    static constexpr u32 max_version = 4;
     static constexpr bool is_trivial = false;
 };
 
@@ -568,8 +569,9 @@ struct ChunkTagTraits<PoseStage> {
     // v5: `restWeight` and `jointStiffness` (EDIT_MODE_LIMB_IK_DESIGN.md §8);
     // v6: a Spline's `holds` and an Aim's `aimLimit` (EDIT_MODE_IK_SOLVERS_DESIGN.md §7);
     // v7: a Spline's `alongCurve`, and an `NChainIk` is a `ChainIk` (§15);
-    // v8: an IK chain's `give`, whether it stretches or springs (§17, §19).
-    static constexpr u32 max_version = 8;
+    // v8: an IK chain's `give`, whether it stretches or springs (§17, §19);
+    // v9: a limb's `steadyFacing` (EDIT_MODE_LIMB_IK_DESIGN.md §14).
+    static constexpr u32 max_version = 9;
     static constexpr bool is_trivial = false;
 };
 
@@ -594,6 +596,14 @@ struct ChunkTagTraits<NodeGroup> {
 template <>
 struct ChunkTagTraits<SavedPose> {
     static constexpr u32 value = kTag("SPOS");
+    static constexpr u32 max_version = 1;
+    static constexpr bool is_trivial = false;
+};
+
+/// One of the pictures the model is made over (`Document::references`).
+template <>
+struct ChunkTagTraits<ReferencePlane> {
+    static constexpr u32 value = kTag("RPLN");
     static constexpr u32 max_version = 1;
     static constexpr bool is_trivial = false;
 };
@@ -790,6 +800,7 @@ inline constexpr u32 kKnownChunkTags[] = {
     ChunkTagTraits<PoseStage>::value,
     ChunkTagTraits<StageSource>::value,
     ChunkTagTraits<SavedPose>::value,
+    ChunkTagTraits<ReferencePlane>::value,
     ChunkTagTraits<ClipTrackSet>::value,
     ChunkTagTraits<PhysicsBody>::value,
     ChunkTagTraits<PhysicsShape>::value,

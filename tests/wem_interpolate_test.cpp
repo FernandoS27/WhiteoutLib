@@ -61,13 +61,13 @@ Mesh square() {
     faces.addTriangle(0, 2, 3);
     Mesh mesh;
     mesh.setFaceSet(faces);
-    const std::span<Vector3f> positions = mesh.attributes.getOrCreate<Vector3f>(
+    const auto positions = mesh.attributes.getOrCreate<Vector3f>(
         geom::names::kPosition, Domain::Vertex, geom::AttrType::F32x3);
     positions[0] = Vector3f{0, 0, 0};
     positions[1] = Vector3f{1, 0, 0};
     positions[2] = Vector3f{1, 1, 0};
     positions[3] = Vector3f{0, 1, 0};
-    const std::span<u32> groups = mesh.attributes.getOrCreate<u32>(
+    const auto groups = mesh.attributes.getOrCreate<u32>(
         geom::names::kMergeGroup, Domain::Vertex, geom::AttrType::U32);
     for (u32 v = 0; v < 4; ++v) {
         groups[v] = v;
@@ -82,9 +82,9 @@ Mesh square() {
     REQUIRE(mesh.ensureConnectivity().ok());
     const Mesh& readable = mesh;
     const Topology& topology = readable.topology();
-    const std::span<Vector2f> uvs = mesh.attributes.getOrCreate<Vector2f>(
+    const auto uvs = mesh.attributes.getOrCreate<Vector2f>(
         geom::names::uv(0), Domain::Halfedge, geom::AttrType::F32x2);
-    const std::span<Vector3f> normals = mesh.attributes.getOrCreate<Vector3f>(
+    const auto normals = mesh.attributes.getOrCreate<Vector3f>(
         geom::names::kNormal, Domain::Halfedge, geom::AttrType::F32x3);
     for (u32 h = 0; h < topology.halfedgeCount(); ++h) {
         if (topology.isBoundary(HalfedgeId(h))) {
@@ -171,9 +171,9 @@ TEST_CASE("wem interpolate BlendInfluences with no positive weight takes the nea
 TEST_CASE("wem interpolate BlendCorners renormalises normals and keeps the heaviest tangent sign",
           "[wem][geometry][interpolate]") {
     Mesh mesh = square();
-    const std::span<Vector4f> tangents = mesh.attributes.getOrCreate<Vector4f>(
+    const auto tangents = mesh.attributes.getOrCreate<Vector4f>(
         geom::names::kTangent, Domain::Halfedge, geom::AttrType::F32x4);
-    const std::span<u32> ids = mesh.attributes.getOrCreate<u32>("authoringId", Domain::Halfedge,
+    const auto ids = mesh.attributes.getOrCreate<u32>("authoringId", Domain::Halfedge,
                                                                 geom::AttrType::U32);
     const Topology& topology = std::as_const(mesh).topology();
     const HalfedgeId a = topology.halfedge(FaceId(0));
@@ -282,7 +282,7 @@ Mesh strip(u32 quads, f32 bend, bool modelled, UvOf uvOf) {
     }
     Mesh mesh;
     mesh.setFaceSet(faces);
-    const std::span<Vector3f> positions = mesh.attributes.getOrCreate<Vector3f>(
+    const auto positions = mesh.attributes.getOrCreate<Vector3f>(
         geom::names::kPosition, Domain::Vertex, geom::AttrType::F32x3);
     Vector3f at{0, 0, 0};
     f32 heading = 0.0f;
@@ -301,7 +301,7 @@ Mesh strip(u32 quads, f32 bend, bool modelled, UvOf uvOf) {
     }
     REQUIRE(mesh.ensureConnectivity().ok());
     const Topology& topology = std::as_const(mesh).topology();
-    const std::span<Vector2f> uvs = mesh.attributes.getOrCreate<Vector2f>(
+    const auto uvs = mesh.attributes.getOrCreate<Vector2f>(
         geom::names::uv(0), Domain::Halfedge, geom::AttrType::F32x2);
     for (u32 f = 0; f < topology.faceCount(); ++f) {
         for (const HalfedgeId h : topology.fh(FaceId(f))) {
@@ -360,9 +360,11 @@ TEST_CASE("wem interpolate a 70 degree crease on a modelled mesh shades as one",
     CHECK(t0.w == t1.w);
 
     SECTION("unmodelled, the 60 degree default splits it") {
-        mesh.attributes.get<u8>(geom::names::kModelled, Domain::Mesh)[0] = 0;
+        mesh.attributes.edit<u8>(geom::names::kModelled, Domain::Mesh)[0] = 0;
         geom::RecomputeNormals(mesh, faces, geom::ShadingAngle(mesh));
-        CHECK_FALSE(near(normals[corners[0].index()], normals[corners[1].index()]));
+        const std::span<const Vector3f> split =
+            std::as_const(mesh).attributes.get<const Vector3f>(geom::names::kNormal, Domain::Halfedge);
+        CHECK_FALSE(near(split[corners[0].index()], split[corners[1].index()]));
     }
 }
 
@@ -521,7 +523,7 @@ TEST_CASE("wem interpolate one value per class at a moved vertex", "[wem][geomet
     faces.addFace(std::vector<u32>{0, 1, 3}); // v, w, b
     Mesh mesh;
     mesh.setFaceSet(faces);
-    const std::span<Vector3f> p = mesh.attributes.getOrCreate<Vector3f>(
+    const auto p = mesh.attributes.getOrCreate<Vector3f>(
         geom::names::kPosition, Domain::Vertex, geom::AttrType::F32x3);
     p[0] = {0, 0, 0};
     p[1] = {0, 1, 0};
@@ -530,7 +532,7 @@ TEST_CASE("wem interpolate one value per class at a moved vertex", "[wem][geomet
     mesh.attributes.getOrCreate<u32>(geom::names::kSection, Domain::Face, geom::AttrType::U32);
     mesh.sections.emplace_back();
     REQUIRE(mesh.ensureConnectivity().ok());
-    const std::span<Vector2f> uv = mesh.attributes.getOrCreate<Vector2f>(
+    const auto uv = mesh.attributes.getOrCreate<Vector2f>(
         geom::names::uv(0), Domain::Halfedge, geom::AttrType::F32x2);
     const Topology& topology = std::as_const(mesh).topology();
     for (u32 f = 0; f < 2; ++f) {

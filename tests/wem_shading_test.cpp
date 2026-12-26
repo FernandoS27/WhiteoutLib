@@ -63,7 +63,7 @@ Mesh trianglesOf(const std::vector<Vector3f>& points, const std::vector<std::arr
 
 std::vector<u8> bytesOf(const Mesh& mesh, const char* layer, Domain domain) {
     const geom::AttrLayer* found = mesh.attributes.layer(layer, domain);
-    return found != nullptr ? found->data : std::vector<u8>{};
+    return found != nullptr ? found->data.vector() : std::vector<u8>{};
 }
 
 std::span<const Vector3f> normalsOf(const Mesh& mesh) {
@@ -90,7 +90,7 @@ Mesh lumpy() {
     params.sides = 16;
     params.segments = 8;
     Mesh mesh = geom::MakeSphere(params);
-    for (Vector3f& p : mesh.attributes.get<Vector3f>(geom::names::kPosition, Domain::Vertex)) {
+    for (Vector3f& p : mesh.attributes.edit<Vector3f>(geom::names::kPosition, Domain::Vertex)) {
         const f32 r = 1.0f + 0.2f * std::sin(3.0f * p.x + 1.0f) * std::cos(2.0f * p.y) + 0.12f * std::sin(4.0f * p.z);
         p = Vector3f{p.x * r, p.y * r * 1.3f, p.z * r};
     }
@@ -108,7 +108,7 @@ std::array<Mesh, 2> halves() {
     Mesh whole = geom::MakeSphere(params);
     geom::RecomputeTangents(whole, 0);
     whole.sections.push_back(whole.sections[0]);
-    const std::span<u32> sectionOf = whole.faceSections();
+    const auto sectionOf = whole.editFaceSections();
     const auto positions = std::as_const(whole).attributes.get<const Vector3f>(geom::names::kPosition, Domain::Vertex);
     for (u32 f = 0; f < whole.faceCount(); ++f) {
         f32 height = 0.0f;
@@ -247,7 +247,7 @@ TEST_CASE("shading: the fit finds the rule that made a mesh's normals", "[wem][g
     }
     SECTION("normals no rule made take By angle") {
         Mesh mesh = lumpy();
-        for (Vector3f& n : mesh.attributes.get<Vector3f>(geom::names::kNormal, Domain::Halfedge)) {
+        for (Vector3f& n : mesh.attributes.edit<Vector3f>(geom::names::kNormal, Domain::Halfedge)) {
             n = Vector3f{1.0f, 0.0f, 0.0f};
         }
         const shading::WeightingFit fit = shading::FitWeighting(mesh);
@@ -334,7 +334,7 @@ TEST_CASE("shading: adopting a mesh folds its smoothing groups into hard edges",
     {
         const std::span<const Vector3f> positions =
             std::as_const(mesh).attributes.get<const Vector3f>(geom::names::kPosition, Domain::Vertex);
-        const std::span<u32> groups =
+        const auto groups =
             mesh.attributes.getOrCreate<u32>(geom::names::kSmoothGroup, Domain::Face, geom::AttrType::U32);
         for (u32 f = 0; f < topology.faceCount(); ++f) {
             groups[f] = positions[topology.from(topology.halfedge(geom::FaceId(f))).index()].x < 0.0f ? 1u : 2u;
@@ -381,7 +381,7 @@ TEST_CASE("shading: a custom normal turns with its face", "[wem][geometry][shadi
     shading::SetNormals(surface, corners, values);
 
     // The whole quad stood up about x: y goes to z.
-    const auto positions = mesh.attributes.get<Vector3f>(geom::names::kPosition, Domain::Vertex);
+    const auto positions = mesh.attributes.edit<Vector3f>(geom::names::kPosition, Domain::Vertex);
     const std::vector<Vector3f> before(positions.begin(), positions.end());
     for (Vector3f& p : positions) {
         p = Vector3f{p.x, -p.z, p.y};
@@ -549,7 +549,7 @@ TEST_CASE("shading: a sphere cut in two shades as one where its halves are adopt
     SECTION("the first write marks hard the partners the file drew apart") {
         // The lower half's border corners pulled 20 degrees off the upper's.
         const Topology& topology = std::as_const(parts[1]).topology();
-        const auto normals = parts[1].attributes.get<Vector3f>(geom::names::kNormal, Domain::Halfedge);
+        const auto normals = parts[1].attributes.edit<Vector3f>(geom::names::kNormal, Domain::Halfedge);
         for (u32 f = 0; f < topology.faceCount(); ++f) {
             for (const HalfedgeId h : topology.fh(FaceId(f))) {
                 if (topology.isBoundary(topology.from(h))) {
@@ -574,7 +574,7 @@ TEST_CASE("shading: a smoothing command moves nothing outside the fans it change
     for (Mesh& part : parts) {
         const Topology& topology = std::as_const(part).topology();
         const auto positions = std::as_const(part).attributes.get<const Vector3f>(geom::names::kPosition, Domain::Vertex);
-        const auto normals = part.attributes.get<Vector3f>(geom::names::kNormal, Domain::Halfedge);
+        const auto normals = part.attributes.edit<Vector3f>(geom::names::kNormal, Domain::Halfedge);
         for (u32 f = 0; f < topology.faceCount(); ++f) {
             for (const HalfedgeId h : topology.fh(FaceId(f))) {
                 const Vector3f& p = positions[topology.from(h).index()];
@@ -851,8 +851,8 @@ TEST_CASE("shading: Check finds each kind of fault and nothing on a clean mesh",
     const Topology& topology = std::as_const(mesh).topology();
     const u32 edge = innerEdge(mesh);
     const HalfedgeId corner = Topology::halfedge(geom::EdgeId(edge), 0);
-    const auto normals = mesh.attributes.get<Vector3f>(geom::names::kNormal, Domain::Halfedge);
-    const auto tangents = mesh.attributes.get<Vector4f>(geom::names::kTangent, Domain::Halfedge);
+    const auto normals = mesh.attributes.edit<Vector3f>(geom::names::kNormal, Domain::Halfedge);
+    const auto tangents = mesh.attributes.edit<Vector4f>(geom::names::kTangent, Domain::Halfedge);
     const Vector3f was = normals[corner.index()];
     const Vector4f wasTangent = tangents[corner.index()];
 

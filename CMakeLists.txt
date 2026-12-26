@@ -534,6 +534,7 @@ if(WHITEOUT_ENABLE_CASC)
         src/whiteout/storages/casc/roots/ow_root.cpp
         src/whiteout/storages/casc/roots/ow/ow_manifest_providers.cpp
         src/whiteout/storages/casc/roots/ow/ow_manifest_crypto.cpp
+        src/whiteout/storages/casc/roots/ow/ow_bundle.cpp
         src/whiteout/storages/casc/roots/ow/ow_resource_graph.cpp
         src/whiteout/storages/casc/roots/s1_root.cpp
         src/whiteout/storages/casc/roots/install_root.cpp

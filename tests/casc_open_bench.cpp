@@ -227,14 +227,14 @@ struct PhaseOpts {
     bool reportVfsShape = false;
 };
 
-void indexExperiment(std::vector<RootEntry>& entries, interfaces::WorkerPool* pool, int reps,
-                     Results& res);
+void indexExperiment(const std::vector<std::string>& paths, const std::vector<u32>& fileDataIds,
+                     interfaces::WorkerPool* pool, int reps, Results& res);
 
 u64 countEntries(const RootManifest* root) {
     if (!root)
         return 0;
     u64 n = 0;
-    root->enumerate([&](const RootEntry&) {
+    root->enumerate([&](const RootEntry&, std::string_view) {
         ++n;
         return true;
     });
@@ -543,28 +543,23 @@ void instrumentedOpen(const Paths& paths, const PhaseOpts& opts, Results& res,
     }
 
     if (opts.indexExperiment) {
-        auto entries = tvfsRoot->takeEntries();
+        EntryTable const table = tvfsRoot->takeEntries();
         ListfileIndex lf;
         if (!opts.listfile.empty())
             lf = parseListfile(opts.listfile, opts.pool);
-        bool const haveLf = !lf.empty();
-        for (auto& e : entries) {
+        std::vector<std::string> paths;
+        std::vector<u32> fileDataIds;
+        for (const RootEntry& e : table.entries) {
+            std::string& path = paths.emplace_back(e.path.str());
+            u32& fileDataId = fileDataIds.emplace_back(e.fileDataId);
             wow_tvfs_path::Info info;
-            bool const decoded = wow_tvfs_path::tryDecode(e.path, info);
-            if (decoded) {
-                e.cKey = info.cKey;
-                e.localeFlags = info.localeFlags;
-                e.contentFlags = info.contentFlags;
-                e.fileDataId = info.fileDataId;
-            }
-            if (haveLf) {
-                std::string np;
-                if (decoded)
-                    np.assign(lf.find(info.fileDataId));
-                e.path = std::move(np);
-            }
+            bool const decoded = wow_tvfs_path::tryDecode(path, info);
+            if (decoded)
+                fileDataId = info.fileDataId;
+            if (!lf.empty())
+                path = decoded ? std::string(lf.find(info.fileDataId)) : std::string();
         }
-        indexExperiment(entries, opts.pool, 1, res);
+        indexExperiment(paths, fileDataIds, opts.pool, 1, res);
         return;
     }
 
@@ -630,9 +625,9 @@ void normalizeInto(const std::string& in, std::string& out) {
     }
 }
 
-void indexExperiment(std::vector<RootEntry>& entries, interfaces::WorkerPool* pool, int reps,
-                     Results& res) {
-    const size_t n = entries.size();
+void indexExperiment(const std::vector<std::string>& paths, const std::vector<u32>& fileDataIds,
+                     interfaces::WorkerPool* pool, int reps, Results& res) {
+    const size_t n = paths.size();
     const size_t threads = std::max<size_t>(pool ? pool->threadCount() : 1, 1);
 
     for (int r = 0; r < reps; ++r) {
@@ -641,8 +636,8 @@ void indexExperiment(std::vector<RootEntry>& entries, interfaces::WorkerPool* po
             auto t = Clock::now();
             std::unordered_multimap<std::string, size_t> m;
             for (size_t i = 0; i < n; ++i) {
-                if (!entries[i].path.empty())
-                    m.emplace(storages::common::normalizeCascPath(entries[i].path), i);
+                if (!paths[i].empty())
+                    m.emplace(storages::common::normalizeCascPath(paths[i]), i);
             }
             res.add("index", "path A: multimap<string> (current)", msSince(t), 0, m.size());
         }
@@ -653,8 +648,8 @@ void indexExperiment(std::vector<RootEntry>& entries, interfaces::WorkerPool* po
             std::unordered_multimap<std::string, size_t> m;
             m.reserve(n);
             for (size_t i = 0; i < n; ++i) {
-                if (!entries[i].path.empty())
-                    m.emplace(storages::common::normalizeCascPath(entries[i].path), i);
+                if (!paths[i].empty())
+                    m.emplace(storages::common::normalizeCascPath(paths[i]), i);
             }
             res.add("index", "path B: multimap<string> + reserve", msSince(t), 0, m.size());
         }
@@ -666,9 +661,9 @@ void indexExperiment(std::vector<RootEntry>& entries, interfaces::WorkerPool* po
             m.reserve(n);
             std::string buf;
             for (size_t i = 0; i < n; ++i) {
-                if (entries[i].path.empty())
+                if (paths[i].empty())
                     continue;
-                normalizeInto(entries[i].path, buf);
+                normalizeInto(paths[i], buf);
                 m.emplace(hashPath(buf), u32(i));
             }
             res.add("index", "path C: multimap<u64 hash> + reserve", msSince(t), 0, m.size());
@@ -689,11 +684,11 @@ void indexExperiment(std::vector<RootEntry>& entries, interfaces::WorkerPool* po
                         std::string buf;
                         size_t const b = c * chunk, e = std::min(b + chunk, n);
                         for (size_t i = b; i < e; ++i) {
-                            if (entries[i].path.empty()) {
+                            if (paths[i].empty()) {
                                 flat[i] = {~0ULL, u32(i)};
                                 continue;
                             }
-                            normalizeInto(entries[i].path, buf);
+                            normalizeInto(paths[i], buf);
                             flat[i] = {hashPath(buf), u32(i)};
                         }
                         jg.done();
@@ -704,11 +699,11 @@ void indexExperiment(std::vector<RootEntry>& entries, interfaces::WorkerPool* po
             } else {
                 std::string buf;
                 for (size_t i = 0; i < n; ++i) {
-                    if (entries[i].path.empty()) {
+                    if (paths[i].empty()) {
                         flat[i] = {~0ULL, u32(i)};
                         continue;
                     }
-                    normalizeInto(entries[i].path, buf);
+                    normalizeInto(paths[i], buf);
                     flat[i] = {hashPath(buf), u32(i)};
                 }
             }
@@ -722,8 +717,8 @@ void indexExperiment(std::vector<RootEntry>& entries, interfaces::WorkerPool* po
             std::unordered_multimap<u32, size_t> m;
             m.reserve(n);
             for (size_t i = 0; i < n; ++i) {
-                if (entries[i].fileDataId != kInvalidFileDataId)
-                    m.emplace(entries[i].fileDataId, i);
+                if (fileDataIds[i] != kInvalidFileDataId)
+                    m.emplace(fileDataIds[i], i);
             }
             res.add("index", "fdid A: multimap<u32> (current)", msSince(t), 0, m.size());
         }
@@ -734,7 +729,7 @@ void indexExperiment(std::vector<RootEntry>& entries, interfaces::WorkerPool* po
             std::vector<std::pair<u32, u32>> flat;
             flat.resize(n);
             for (size_t i = 0; i < n; ++i)
-                flat[i] = {entries[i].fileDataId, u32(i)};
+                flat[i] = {fileDataIds[i], u32(i)};
             std::sort(flat.begin(), flat.end());
             res.add("index", "fdid B: sorted flat vector", msSince(t), 0, flat.size());
         }

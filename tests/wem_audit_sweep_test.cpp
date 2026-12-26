@@ -92,7 +92,7 @@ Mesh Transformed(const Mesh& mesh, const Xf& xf) {
     for (Vector3f& p : Positions(out)) {
         p = xf.point(p);
     }
-    for (Vector3f& n : out.attributes.get<Vector3f>(geom::names::kNormal, Domain::Halfedge)) {
+    for (Vector3f& n : out.attributes.edit<Vector3f>(geom::names::kNormal, Domain::Halfedge)) {
         n = Unit(xf.turn(n));
     }
     out.recomputeBounds();
@@ -1352,7 +1352,7 @@ const std::vector<Op>& Ops() {
         add({"WeldOnto", 'A', Sets({S::V}),
              [](Mesh& m, const PointTable& p, const Input& in, u32 k, f32 s, Mesh*) {
                  const ElementSet targets = AllBut(m, in.set);
-                 return geom::PlanWeld(m, p, in.set, targets, Threshold(m, k, s));
+                 return geom::PlanWeld(m, in.set, targets, Threshold(m, k, s));
              },
              {"default", "0.1", "1.5"}, Amt::None, 0, 0, true, {S::V}});
         add({"TargetWeld", 'A', TargetWeldInputs,
@@ -1360,11 +1360,17 @@ const std::vector<Op>& Ops() {
                  return geom::PlanTargetWeld(m, p, VertexId(in.ids[0]), VertexId(in.ids[1]));
              },
              {""}, Amt::None, 0, 0, true});
-        add({"TargetWeldEdges", 'A', TargetWeldEdgeInputs,
+        add({"TargetWeldEdges",
+             'A',
+             TargetWeldEdgeInputs,
              [](Mesh& m, const PointTable& p, const Input& in, u32, f32, Mesh*) {
-                 return geom::PlanTargetWeldEdges(m, p, EdgeId(in.ids[0]), EdgeId(in.ids[1]));
+                 return geom::PlanTargetWeldEdges(m, EdgeId(in.ids[0]), EdgeId(in.ids[1]));
              },
-             {""}, Amt::None, 0, 0, true});
+             {""},
+             Amt::None,
+             0,
+             0,
+             true});
         add({"Remove", 'A', Sets({S::V, S::E}),
              [](Mesh& m, const PointTable& p, const Input& in, u32 k, f32, Mesh*) {
                  geom::RemoveParams params;
@@ -1388,14 +1394,14 @@ const std::vector<Op>& Ops() {
              [](Mesh& m, const PointTable& p, const Input& in, u32 k, f32, Mesh*) {
                  geom::JoinTrianglesParams params;
                  params.delimitFlagged = k == 0;
-                 return geom::PlanJoinTriangles(m, p, in.set, params);
+                 return geom::PlanJoinTriangles(m, in.set, params);
              },
              {"", "unflagged"}, Amt::None, 0, 3, false, {S::F}});
         add({"ToPolygons", 'A', Sets({S::F}),
              [](Mesh& m, const PointTable& p, const Input& in, u32 k, f32, Mesh*) {
                  geom::LimitedDissolveParams params;
                  params.angle = k == 0 ? 0.0872664626f : 0.523598776f;
-                 return geom::PlanLimitedDissolve(m, p, in.set, params);
+                 return geom::PlanLimitedDissolve(m, in.set, params);
              },
              {"5deg", "30deg"}, Amt::None, 0, 3, false, {S::F}});
         add({"Retriangulate", 'A', Sets({S::F}),
@@ -1418,19 +1424,48 @@ const std::vector<Op>& Ops() {
              [](Mesh& m, const PointTable&, const Input& in, u32, f32, Mesh*) { return geom::PlanTurnEdge(m, EdgeId(in.ids[0])); },
              {""}, Amt::None, 0, 1});
         // ---- B: tools that add topology
-        add({"Extrude", 'B', Sets({S::F}),
+        add({"Extrude",
+             'B',
+             Sets({S::F}),
              [](Mesh& m, const PointTable& p, const Input& in, u32 k, f32, Mesh*) {
-                 return geom::PlanExtrudeFaces(m, p, in.set, static_cast<geom::ExtrudeType>(k));
+                 return geom::PlanExtrudeFaces(m, p, in.set,
+                                               {.type = static_cast<geom::ExtrudeType>(k)});
              },
-             {"Group", "Local", "ByPolygon"}, Amt::Ladder, 0.5f, 0, false, {S::F}});
+             {"Group", "Local", "ByPolygon"},
+             Amt::Ladder,
+             0.5f,
+             0,
+             false,
+             {S::F}});
         add({"ExtrudeBorder", 'B', Sets({S::B}),
              [](Mesh& m, const PointTable& p, const Input& in, u32, f32, Mesh*) { return geom::PlanExtrudeBorder(m, p, in.set); },
              {""}, Amt::Ladder, 0.5f, 0, false, {S::B}});
-        add({"Inset", 'B', Sets({S::F}),
+        add({"Inset",
+             'B',
+             Sets({S::F}),
              [](Mesh& m, const PointTable& p, const Input& in, u32 k, f32, Mesh*) {
-                 return geom::PlanInset(m, p, in.set, static_cast<geom::InsetType>(k));
+                 return geom::PlanInset(m, p, in.set, {.type = static_cast<geom::InsetType>(k)});
              },
-             {"Group", "ByPolygon"}, Amt::Ladder, 0.5f, 3, false, {S::F}});
+             {"Group", "ByPolygon"},
+             Amt::Ladder,
+             0.5f,
+             3,
+             false,
+             {S::F}});
+        add({"InsetEdges",
+             'B',
+             Sets({S::E, S::B}),
+             [](Mesh& m, const PointTable& p, const Input& in, u32 k, f32, Mesh*) {
+                 geom::EdgeInsetParams params;
+                 params.side = static_cast<geom::InsetSide>(k);
+                 return geom::PlanInsetEdges(m, p, in.set, params);
+             },
+             {"Inside", "Outside", "Both"},
+             Amt::Ladder,
+             0.5f,
+             3,
+             false,
+             {S::E}});
         add({"HingeFaces", 'B', HingeFaceInputs,
              [](Mesh& m, const PointTable& p, const Input& in, u32, f32, Mesh*) {
                  return geom::PlanHingeFaces(m, p, in.set, in.ids.empty() ? 0u : in.ids[0]);
@@ -1474,9 +1509,16 @@ const std::vector<Op>& Ops() {
                  return geom::PlanConnectEdges(m, p, in.set, params);
              },
              {"seg1", "seg2"}, Amt::Slide, 0, 3, false, {S::E}});
-        add({"Cut", 'B', CutInputs,
-             [](Mesh& m, const PointTable& p, const Input& in, u32, f32, Mesh*) { return geom::PlanCut(m, p, in.from, in.to, in.normal); },
-             {""}, Amt::None, 0, 1});
+        add({"Cut",
+             'B',
+             CutInputs,
+             [](Mesh& m, const PointTable& p, const Input& in, u32, f32, Mesh*) {
+                 return geom::PlanCut(m, in.from, in.to, in.normal);
+             },
+             {""},
+             Amt::None,
+             0,
+             1});
         add({"Slice", 'B', SliceInputs,
              [](Mesh& m, const PointTable& p, const Input& in, u32 k, f32, Mesh*) {
                  geom::SliceParams params;
@@ -1484,7 +1526,7 @@ const std::vector<Op>& Ops() {
                  params.normal = in.normal;
                  params.mode = k == 0 ? geom::SliceMode::Cut : k == 1 ? geom::SliceMode::Split : geom::SliceMode::Remove;
                  params.keepPositive = k != 3;
-                 return geom::PlanSlice(m, p, in.set, params);
+                 return geom::PlanSlice(m, in.set, params);
              },
              {"Cut", "Split", "Remove+", "Remove-"}, Amt::None, 0, 15, false, {S::F}});
         add({"Bridge", 'B', BridgeInputs,
@@ -1501,9 +1543,17 @@ const std::vector<Op>& Ops() {
                  return geom::PlanBridgeFaces(m, p, FaceId(in.ids[0]), FaceId(in.ids[1]), params);
              },
              {"t0", "t1"}, Amt::None, 0, 0, true});
-        add({"CreatePolygon", 'B', PolygonInputs,
-             [](Mesh& m, const PointTable& p, const Input& in, u32, f32, Mesh*) { return geom::PlanCreatePolygon(m, p, in.ids); },
-             {""}, Amt::None, 0, 1, true});
+        add({"CreatePolygon",
+             'B',
+             PolygonInputs,
+             [](Mesh& m, const PointTable& p, const Input& in, u32, f32, Mesh*) {
+                 return geom::PlanCreatePolygon(m, in.ids);
+             },
+             {""},
+             Amt::None,
+             0,
+             1,
+             true});
         // ---- C: placement and whole-mesh tools
         add({"Symmetrize", 'C', [](const Info& in, const auto&) { return WholeInputs(in, true); },
              [](Mesh& m, const PointTable& p, const Input& in, u32 k, f32, Mesh*) {
@@ -1512,7 +1562,7 @@ const std::vector<Op>& Ops() {
                  params.fromPositive = k == 0;
                  params.origin = in.origin;
                  params.normal = in.normal;
-                 return geom::PlanSymmetrize(m, p, params);
+                 return geom::PlanSymmetrize(m, params);
              },
              {"+", "-"}, Amt::None, 0, 0});
         add({"Mirror", 'C', [](const Info& in, const auto&) { return WholeInputs(in, false); },
@@ -1716,7 +1766,7 @@ Mesh Assemble(const Mesh& src, const std::vector<Copy>& copies, u32 vertexCount)
     Mesh out = FromFaces(faces, places, sections, std::max<u32>(1, static_cast<u32>(src.sections.size())));
     const auto sharp = src.attributes.get<const u8>(geom::names::kSharp, Domain::Edge);
     if (!sharp.empty()) {
-        std::span<u8> put = out.attributes.getOrCreate<u8>(geom::names::kSharp, Domain::Edge, geom::AttrType::Bool);
+        auto put = out.attributes.getOrCreate<u8>(geom::names::kSharp, Domain::Edge, geom::AttrType::Bool);
         for (u32 e = 0; e < sharp.size(); ++e) {
             if (sharp[e] == 0 || src.topology().isDeleted(EdgeId(e))) {
                 continue;
@@ -2210,6 +2260,7 @@ MESH_AUDIT_OP("TurnEdge")
 MESH_AUDIT_OP("Extrude")
 MESH_AUDIT_OP("ExtrudeBorder")
 MESH_AUDIT_OP("Inset")
+MESH_AUDIT_OP("InsetEdges")
 MESH_AUDIT_OP("HingeFaces")
 MESH_AUDIT_OP("HingeBorder")
 MESH_AUDIT_OP("ChamferEdges")
@@ -2419,7 +2470,8 @@ TEST_CASE("audit MTX-1: a refused Cut leaves the mesh as it was", "[wem][audit][
     const CutPoint to = OnEdge(EdgeAt(mesh, 0, 0, 1, 0), 0.5f);
     Mesh out;
     const Verdict v = Run(
-        mesh, [&](Mesh& m, const PointTable& p) { return geom::PlanCut(m, p, from, to, V3(1, 0, 0)); }, {}, &out);
+        mesh, [&](Mesh& m, const PointTable& p) { return geom::PlanCut(m, from, to, V3(1, 0, 0)); },
+        {}, &out);
     INFO(geom::ToString(v.refusal) << " | " << v.failed << " | vertices " << LiveVertices(out) << " faces "
                                    << LiveFaces(out));
     REQUIRE(v.refused);
@@ -2463,8 +2515,9 @@ TEST_CASE("audit MTX-4: a refused Create Polygon leaves the mesh as it was", "[w
     for (const auto& [edges, verts] : BorderLoops(info)) {
         for (std::size_t k = 0; k < verts.size(); ++k) {
             const std::vector<u32> run = {verts[k], verts[(k + 1) % verts.size()], verts[(k + 2) % verts.size()]};
-            const Verdict v =
-                Run(mesh, [&](Mesh& m, const PointTable& p) { return geom::PlanCreatePolygon(m, p, run); });
+            const Verdict v = Run(mesh, [&](Mesh& m, const PointTable& p) {
+                return geom::PlanCreatePolygon(m, run);
+            });
             INFO(run[0] << " " << run[1] << " " << run[2] << ": " << geom::ToString(v.refusal) << " | " << v.failed);
             refusals += v.refused ? 1u : 0u;
             CHECK((!v.refused || v.failed == ""));
@@ -2495,7 +2548,8 @@ TEST_CASE("audit MTX-6: Slice through a concave face's reflex corner cuts it in 
     params.normal = V3(1, 0, 0);
     Mesh out;
     const Verdict v = Run(
-        mesh, [&](Mesh& m, const PointTable& p) { return geom::PlanSlice(m, p, Faces({0}), params); }, {}, &out);
+        mesh, [&](Mesh& m, const PointTable& p) { return geom::PlanSlice(m, Faces({0}), params); },
+        {}, &out);
     INFO(geom::ToString(v.refusal) << " | " << v.failed << " | faces " << LiveFaces(out));
     REQUIRE_FALSE(v.refused);
     CHECK(v.failed == "");
@@ -2532,7 +2586,8 @@ TEST_CASE("audit MTX-9: Cut between two corners in line with a third makes no ze
     const CutPoint from = OnVertex(VertexAt(mesh, 4, 2)), to = OnVertex(VertexAt(mesh, 3, 2));
     Mesh out;
     const Verdict v = Run(
-        mesh, [&](Mesh& m, const PointTable& p) { return geom::PlanCut(m, p, from, to, V3(0, 1, 0)); }, {}, &out);
+        mesh, [&](Mesh& m, const PointTable& p) { return geom::PlanCut(m, from, to, V3(0, 1, 0)); },
+        {}, &out);
     INFO(geom::ToString(v.refusal) << " | " << v.failed << " | faces " << LiveFaces(out));
     CHECK(v.failed == "");
 }

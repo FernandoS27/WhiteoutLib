@@ -240,7 +240,7 @@ FlattenResult LscmPinning(Mesh& mesh, const UvIslands& islands, u32 island, u32 
     const Topology& topology = std::as_const(mesh).topology();
     const std::span<const Vector3f> positions =
         std::as_const(mesh).attributes.get<const Vector3f>(names::kPosition, Domain::Vertex);
-    const std::span<Vector2f> uvs =
+    const auto uvs =
         mesh.attributes.getOrCreate<Vector2f>(names::uv(set), Domain::Halfedge, AttrType::F32x2);
     const std::span<const u8> pins =
         std::as_const(mesh).attributes.get<const u8>(names::uvPin(set), Domain::Halfedge);
@@ -759,7 +759,7 @@ FlattenResult MinimumStretch(Mesh& mesh, const UvIslands& islands, u32 island, u
     const Topology& topology = std::as_const(mesh).topology();
     const std::span<const Vector3f> positions =
         std::as_const(mesh).attributes.get<const Vector3f>(names::kPosition, Domain::Vertex);
-    const std::span<Vector2f> uvs =
+    const auto uvs =
         mesh.attributes.getOrCreate<Vector2f>(names::uv(set), Domain::Halfedge, AttrType::F32x2);
     const std::span<const u8> pins =
         std::as_const(mesh).attributes.get<const u8>(names::uvPin(set), Domain::Halfedge);
@@ -1342,7 +1342,7 @@ FlattenResult Relax(Mesh& mesh, const UvIslands& islands, std::span<const u32> w
     const Topology& topology = std::as_const(mesh).topology();
     const std::span<const Vector3f> positions =
         std::as_const(mesh).attributes.get<const Vector3f>(names::kPosition, Domain::Vertex);
-    const std::span<Vector2f> uvs =
+    const auto uvs =
         mesh.attributes.getOrCreate<Vector2f>(names::uv(set), Domain::Halfedge, AttrType::F32x2);
     const std::span<const u8> pins =
         std::as_const(mesh).attributes.get<const u8>(names::uvPin(set), Domain::Halfedge);
@@ -1544,7 +1544,7 @@ FlattenResult Straighten(Mesh& mesh, const UvIslands& islands,
         return result;
     }
     const Topology& topology = std::as_const(mesh).topology();
-    const std::span<Vector2f> uvs =
+    const auto uvs =
         mesh.attributes.getOrCreate<Vector2f>(names::uv(set), Domain::Halfedge, AttrType::F32x2);
 
     // The runs, as a graph over wedges: a UV edge is a pair of wedges, and a
@@ -1694,7 +1694,7 @@ RectangleResult Rectangle(Mesh& mesh, const UvIslands& islands, u32 island, u32 
     const Topology& topology = std::as_const(mesh).topology();
     const std::span<const Vector3f> positions =
         std::as_const(mesh).attributes.get<const Vector3f>(names::kPosition, Domain::Vertex);
-    const std::span<Vector2f> uvs =
+    const auto uvs =
         mesh.attributes.getOrCreate<Vector2f>(names::uv(set), Domain::Halfedge, AttrType::F32x2);
 
     const std::span<const HalfedgeId> loop = islands.boundaryOf(island);
@@ -1813,7 +1813,7 @@ void toExtent(Mesh& mesh, std::span<const FaceId> faces, u32 set, f32 extent) {
         return;
     }
     const Topology& topology = std::as_const(mesh).topology();
-    const std::span<Vector2f> uvs =
+    const auto uvs =
         mesh.attributes.getOrCreate<Vector2f>(names::uv(set), Domain::Halfedge, AttrType::F32x2);
     const f32 scale = 1.0f / extent;
     for (const FaceId face : faces) {
@@ -1834,7 +1834,7 @@ FlattenResult projectBox(Mesh& mesh, std::span<const FaceId> faces, u32 set, con
     const Topology& topology = std::as_const(mesh).topology();
     const std::span<const Vector3f> positions =
         std::as_const(mesh).attributes.get<const Vector3f>(names::kPosition, Domain::Vertex);
-    const std::span<Vector2f> uvs =
+    const auto uvs =
         mesh.attributes.getOrCreate<Vector2f>(names::uv(set), Domain::Halfedge, AttrType::F32x2);
     constexpr u8 kNone = 0xFF;
     std::vector<u8> side(topology.faceCount(), kNone);
@@ -1957,7 +1957,7 @@ FlattenResult Project(Mesh& mesh, std::span<const FaceId> faces, u32 set, Projec
     const Topology& topology = std::as_const(mesh).topology();
     const std::span<const Vector3f> positions =
         std::as_const(mesh).attributes.get<const Vector3f>(names::kPosition, Domain::Vertex);
-    const std::span<Vector2f> uvs =
+    const auto uvs =
         mesh.attributes.getOrCreate<Vector2f>(names::uv(set), Domain::Halfedge, AttrType::F32x2);
 
     // Round the V axis: 0 at the front (-N), a quarter turn at the right (+U),

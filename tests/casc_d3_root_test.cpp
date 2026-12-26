@@ -190,7 +190,7 @@ TEST_CASE("D3Root", "[casc][d3_root][corpus]") {
 
     // Step 8: Enumerate and count.
     size_t enumCount = 0;
-    root->enumerate([&](const RootEntry& e) {
+    root->enumerate([&](const RootEntry&, std::string_view) {
         ++enumCount;
         return true;
     });
@@ -199,11 +199,11 @@ TEST_CASE("D3Root", "[casc][d3_root][corpus]") {
     // Step 9: Verify some entries have non-empty paths.
     size_t withPath = 0;
     size_t withNamedPath = 0; // paths that look CascLib-compatible (contain a '.')
-    root->enumerate([&](const RootEntry& e) {
-        if (!e.path.empty()) {
+    root->enumerate([&](const RootEntry&, std::string_view path) {
+        if (!path.empty()) {
             ++withPath;
             // CascLib-compatible paths have extensions: Actor\SomeName.acr
-            if (e.path.find('.') != std::string::npos)
+            if (path.find('.') != std::string_view::npos)
                 ++withNamedPath;
         }
         return true;
@@ -215,14 +215,14 @@ TEST_CASE("D3Root", "[casc][d3_root][corpus]") {
 
     // Step 10: Verify CascLib-compatible path structure.
     // Asset paths should follow: [SubDir\]GroupDir\Name.ext
-    // Note: enumerateUnder compares against raw e.path (case-sensitive).
+    // Note: enumerateUnder compares to the letter.
     size_t actorCount = 0;
-    root->enumerateUnder("Base\\Actor\\", [&](const RootEntry&) {
+    root->enumerateUnder("Base\\Actor\\", [&](const RootEntry&, std::string_view) {
         ++actorCount;
         return true;
     });
     size_t texturesCount = 0;
-    root->enumerateUnder("Base\\Textures\\", [&](const RootEntry&) {
+    root->enumerateUnder("Base\\Textures\\", [&](const RootEntry&, std::string_view) {
         ++texturesCount;
         return true;
     });
@@ -235,25 +235,25 @@ TEST_CASE("D3Root", "[casc][d3_root][corpus]") {
     // Print a few example paths for visual inspection.
     size_t printed = 0;
     std::cout << "  Sample asset paths:\n";
-    root->enumerateUnder("Base\\Actor\\", [&](const RootEntry& e) {
+    root->enumerateUnder("Base\\Actor\\", [&](const RootEntry&, std::string_view path) {
         if (printed < 5) {
-            std::cout << "    " << e.path << "\n";
+            std::cout << "    " << path << "\n";
             ++printed;
         }
         return printed < 5;
     });
     printed = 0;
-    root->enumerateUnder("Base\\Textures\\", [&](const RootEntry& e) {
+    root->enumerateUnder("Base\\Textures\\", [&](const RootEntry&, std::string_view path) {
         if (printed < 5) {
-            std::cout << "    " << e.path << "\n";
+            std::cout << "    " << path << "\n";
             ++printed;
         }
         return printed < 5;
     });
     printed = 0;
-    root->enumerateUnder("Base\\SoundBank\\", [&](const RootEntry& e) {
+    root->enumerateUnder("Base\\SoundBank\\", [&](const RootEntry&, std::string_view path) {
         if (printed < 5) {
-            std::cout << "    " << e.path << "\n";
+            std::cout << "    " << path << "\n";
             ++printed;
         }
         return printed < 5;

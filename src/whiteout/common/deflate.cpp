@@ -795,8 +795,11 @@ private:
         u32 const total = litLenUsed + distanceUsed;
         for (u32 i = 0; i < total;) {
             u8 const length = lengths[i];
+            // A run ends with its table, as zlib's do: RFC 1951 lets one go on
+            // into the distances, but some inflaters (Blender 5's) refuse it.
+            u32 const stop = i < litLenUsed ? litLenUsed : total;
             u32 same = 1;
-            while (i + same < total && lengths[i + same] == length)
+            while (i + same < stop && lengths[i + same] == length)
                 ++same;
             i += same;
             if (length == 0) {

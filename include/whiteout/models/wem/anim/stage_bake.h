@@ -23,7 +23,7 @@ namespace wem {
 /// `BakeStageKeys` after `FitPhysicsToProfile`: the rigs and cages first, so a
 /// stage over a rig overrides its start. Returns the clips rewritten by both.
 u32 BakeStages(Document& document, ProfileId target, const StageHooks* hooks,
-               Diagnostics& diagnostics);
+               Diagnostics& diagnostics, const StageBakeWatch* watch = nullptr);
 
 } // namespace wem
 } // namespace models

@@ -392,6 +392,14 @@ struct OpenOptions {
     /// in memory to avoid redundant BLTE decodes when reading multiple sub-entries.
     size_t memoryCacheSize = 0;
 
+    /// Optional region whose assets alone are indexed, for a game whose install
+    /// ships one manifest set a region. Overwatch's are "rdev" (global), "rcn"
+    /// and "rkr", nearly the same files three times over, so one region is a
+    /// third of the memory. Matched case-insensitively against the
+    /// `windows-<region>` folder; empty, or a region the install lacks, keeps
+    /// them all.
+    std::string region;
+
     /// Optional external listfile (e.g. community-listfile.csv).
     /// Format: "FileDataId;path\n" per line.  When provided, roots that lack
     /// human-readable paths (e.g. WoW TVFS) use it to enrich entries.

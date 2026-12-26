@@ -475,6 +475,7 @@ ChainSolve SolveBend(std::span<const Vector3f> press, const BendSetup& setup, co
     // stiff joint is bent, and the free ones leaning against it first
     // lengthen the chain (a Hock's leg, whose knee lines up with the hock's
     // chord before it folds).
+    f64 past = high; // Past where it stops: between `high` and here it is nearest.
     {
         constexpr int kScan = 64;
         const f64 span = high - low;
@@ -505,6 +506,7 @@ ChainSolve SolveBend(std::span<const Vector3f> press, const BendSetup& setup, co
         for (int step = 1; step <= kScan; ++step) {
             const f64 d = lay(from + (high - from) * step / kScan);
             if (d >= last) {
+                past = from + (high - from) * step / kScan;
                 high = from + (high - from) * (step - 1) / kScan;
                 break;
             }
@@ -521,10 +523,29 @@ ChainSolve SolveBend(std::span<const Vector3f> press, const BendSetup& setup, co
     const f64 reach = SoftReach(dist, Len(was[count - 1] - root), longest);
     f64 s = low;
     if (reach < longest) {
+        f64 lo = low, hi = high;
+        if (reach <= lay(high) && past > high) {
+            // Folded as far as it goes, or all but: refined between the steps
+            // beside the nearest one, so a goal that near folds the limb a
+            // little and not by a step of the scan.
+            const f64 step = past - high;
+            lo = std::max(low, high - step);
+            hi = past;
+            for (int pass = 0; pass < 48; ++pass) {
+                const f64 m1 = lo + (hi - lo) / 3.0;
+                const f64 m2 = hi - (hi - lo) / 3.0;
+                if (lay(m1) <= lay(m2))
+                    hi = m2;
+                else
+                    lo = m1;
+            }
+            high = 0.5 * (lo + hi);
+            lo = std::max(low, high - 2.0 * step);
+            hi = high;
+        }
         if (reach <= lay(high)) {
             s = high;
         } else {
-            f64 lo = low, hi = high;
             for (int pass = 0; pass < 60; ++pass) {
                 const f64 mid = 0.5 * (lo + hi);
                 (lay(mid) > reach ? lo : hi) = mid;
@@ -542,16 +563,24 @@ ChainSolve SolveBend(std::span<const Vector3f> press, const BendSetup& setup, co
             xs[i] = x;
         }
     };
-    // Which side of the plane faces `side`: the profile's farthest joint off
-    // its line. Taken from the profile, not the solved shape, so a zigzag whose
-    // farthest joint changes as s moves does not flip over.
+    // Which side of the plane faces `side`: the way the limb rests, else the
+    // profile's farthest joint off its line. Taken from the profile, not the
+    // solved shape, so a zigzag whose farthest joint changes as s moves does
+    // not flip over.
     lay(1.0);
     level();
-    std::size_t knee = 1;
-    for (std::size_t i = 2; i + 1 < count; ++i)
-        if (std::abs(ys[i]) > std::abs(ys[knee]))
-            knee = i;
-    const f64 flip = ys[knee] < 0.0 ? -1.0 : 1.0;
+    f64 leans = 0.0;
+    if (setup.facing.size() == inner) {
+        for (std::size_t j = 0; j < inner; ++j)
+            leans += setup.facing[j] * ys[j + 1];
+    } else {
+        std::size_t knee = 1;
+        for (std::size_t i = 2; i + 1 < count; ++i)
+            if (std::abs(ys[i]) > std::abs(ys[knee]))
+                knee = i;
+        leans = ys[knee];
+    }
+    const f64 flip = leans < 0.0 ? -1.0 : 1.0;
     const f64 tip = lay(s);
     level();
 

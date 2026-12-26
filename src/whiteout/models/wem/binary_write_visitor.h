@@ -183,6 +183,10 @@ public:
 private:
     template <class T>
     void writeVector(const std::vector<T>& container);
+    template <class T>
+    void writeVector(const utils::SharedArray<T>& container) {
+        writeVector(container.vector());
+    }
     void writeString(const std::string& text);
     void transferLevel();
 

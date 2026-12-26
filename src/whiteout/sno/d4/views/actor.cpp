@@ -9,20 +9,21 @@ namespace whiteout::sno::d4 {
 
 using views::Obj;
 
+static void readOffsets(const Obj& o, const char* field, std::vector<HardpointOffset>& list) {
+    for (const SnoValue& v : o.list(field)) {
+        Obj h(&v, "HardpointOffset", o.issues());
+        list.push_back({h.link("tHardpointLink"), h.vec3("vecOffset"), h.quat("qRotationOffset")});
+    }
+}
+
 HardpointOffsets views::readHardpointOffsets(const Obj& o) {
     HardpointOffsets out;
-    auto read = [&](const char* field, std::vector<HardpointOffset>& list) {
-        for (const SnoValue& v : o.list(field)) {
-            Obj h(&v, "HardpointOffset", o.issues());
-            list.push_back({h.link("tHardpointLink"), h.vec3("vecOffset"), h.quat("qRotationOffset")});
-        }
-    };
     if (o.valid()) {
         // Only an item actor's (HardpointOffsets) has the flag.
         if (o.opt("fHardpointOffsetsHinting"))
             out.hinting = o.b("fHardpointOffsetsHinting");
-        read("arMaleOffsets", out.male);
-        read("arFemaleOffsets", out.female);
+        readOffsets(o, "arMaleOffsets", out.male);
+        readOffsets(o, "arFemaleOffsets", out.female);
     }
     return out;
 }
@@ -65,6 +66,11 @@ static ActorItemData readItemData(const Obj& d) {
     out.sheathed.fill(-1);
     std::copy_n(drawn.begin(), std::min(drawn.size(), out.drawn.size()), out.drawn.begin());
     std::copy_n(sheathed.begin(), std::min(sheathed.size(), out.sheathed.size()), out.sheathed.begin());
+    out.icon = d.u("hDefaultImage");
+    out.attachHardpoint = d.link("tAttachmentHardpointLink");
+    std::span<const SnoValue> const mounts = d.list("tHardpointOffsetsForMounts");
+    for (size_t i = 0; i < mounts.size() && i < out.mountOffsets.size(); ++i)
+        readOffsets(Obj(&mounts[i], "MountHardpointOffsets", d.issues()), "arMountOffsetsPerType", out.mountOffsets[i]);
     return out;
 }
 
@@ -112,6 +118,19 @@ std::optional<Actor> readActor(const Game&, std::shared_ptr<const SnoFile> file,
         Obj player(&p[0], "ActorPlayerData", issues);
         out.gender = static_cast<i32>(player.i("eGender"));
         out.playerClass = static_cast<i32>(player.i("ePlayerClass"));
+        out.irisSize = player.f("flIrisSize");
+        for (const SnoValue& v : player.list("arSkinColorChoices")) {
+            Obj s(&v, "PersonaSkinColor", issues);
+            SkinColor skin;
+            skin.base = static_cast<i32>(s.i("eBase"));
+            skin.hue = s.f("flHue");
+            skin.saturation = s.f("flSaturation");
+            skin.value = s.f("flValue");
+            skin.darken = s.f("flDarken");
+            skin.display = views::rgbaOf(s.get("rgbaUIDisplayColor"));
+            skin.label = views::textOf(s.get("szLabel"));
+            out.skinColors.push_back(std::move(skin));
+        }
     }
     if (std::span<const SnoValue> d = root.list("ptItemData"); !d.empty())
         out.item = readItemData(Obj(&d[0], "ActorItemData", issues));

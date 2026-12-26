@@ -33,19 +33,20 @@ std::unique_ptr<InstallRoot> InstallRoot::parse(std::span<const u8> data,
         root->m_tags.push_back({std::move(tag.name), static_cast<i16>(tag.type)});
 
     root->m_entries.reserve(layout->files.size());
+    PathWriter paths(root->m_text);
     for (const auto& file : layout->files) {
         RootEntry entry{};
 
         // CKey: first 16 bytes of the hash (even if hashSize > 16).
         std::memcpy(entry.cKey.data(), file.hash, entry.cKey.size());
         entry.fileSize = file.size;
-        entry.path = std::string(file.name);
+        entry.path = paths.add(file.name);
         entry.fileDataId = kInvalidFileDataId;
         entry.localeFlags = 0xFFFFFFFF; // All locales.
         entry.contentFlags = 0;
 
         // Compute Jenkins hash for path lookup.
-        auto hash = jenkinsHash(entry.path);
+        auto hash = jenkinsHash(std::string(file.name));
         entry.fileNameHash = u64(hash.pc) | (u64(hash.pb) << 32);
 
         root->m_entries.push_back(std::move(entry));

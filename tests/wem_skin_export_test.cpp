@@ -769,21 +769,27 @@ TEST_CASE("S1 node indices past 255 reach the right bones in m3 and m2",
             CHECK(seen.count(NamesOf(document, influences)) == 1u);
         }
     }
-    // `.m2`: only bones become bones, so node 256 is the 57th bone when the
-    // first 200 nodes are helpers. A byte index would have named a helper.
+    // `.m2`: a vertex names its bones by a byte, so of 300 the skinned ones are
+    // written first. Each bone says which node it was.
     {
         const std::vector<std::vector<geom::Influence>> skin = {Rigid(200), Rigid(255),
                                                                 Rigid(256), Rigid(299)};
-        const Document document = SkinDocument(300, 200, skin, {ProfileId::Wow});
+        Document document = SkinDocument(300, 200, skin, {ProfileId::Wow});
+        std::vector<Node>& nodes = document.models[0].nodes.nodes;
+        for (std::size_t n = 0; n < nodes.size(); ++n) {
+            nodes[n].native.set("keyBoneId", static_cast<i64>(n));
+        }
         const M2Converter converter;
         const Result<m2::Model> file = converter.toM2(document, ProfileId::Wow);
         REQUIRE(file.ok());
-        std::set<u32> bones;
+        CHECK(file->bones.size() == 300);
+        std::multiset<i32> read;
         for (const m2::Vertex& vertex : file->vertices) {
             CHECK(vertex.boneWeights[0] == 255);
-            bones.insert(vertex.boneIndices[0]);
+            read.insert(file->bones[vertex.boneIndices[0]].keyBoneId);
         }
-        CHECK(bones == std::set<u32>{0, 55, 56, 99});
+        // The last influence fills the second triangle.
+        CHECK(read == std::multiset<i32>{200, 255, 256, 299, 299, 299});
     }
 }
 
@@ -990,7 +996,7 @@ TEST_CASE("S1 Validate says what a skin may hold", "[wem][skin][validate]") {
     // One outside the tree is an error.
     {
         Document document = SkinDocument(3, 0, skin, {ProfileId::Wc3Classic});
-        document.models[0].meshes[0].skin.influences[0].bone = 40;
+        document.models[0].meshes[0].skin.influences.write()[0].bone = 40;
         const Diagnostics report = Validate(document, ValidateLevel::Structural);
         CHECK(errorsOf(report, DiagCode::DanglingNodeReference) == 1u);
     }
@@ -1011,7 +1017,7 @@ TEST_CASE("S1 Validate says what a skin may hold", "[wem][skin][validate]") {
         CHECK(errorsOf(report, DiagCode::SkinInfluencesUnsorted) == 0u);
         CHECK(errorsOf(report, DiagCode::SkinInfluenceDuplicated) == 0u);
 
-        binding.forVertex(1)[0].weight = std::nanf("");
+        binding.influences.write()[binding.offsets[1]].weight = std::nanf("");
         CHECK(errorsOf(Validate(document, ValidateLevel::Structural),
                        DiagCode::SkinWeightInvalid) == 1u);
     }

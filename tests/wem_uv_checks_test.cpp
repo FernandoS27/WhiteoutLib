@@ -54,13 +54,13 @@ Mesh quads(const std::vector<std::array<Vector2f, 4>>& list) {
     }
     Mesh mesh;
     mesh.setFaceSet(set);
-    const std::span<Vector3f> at =
+    const auto at =
         mesh.attributes.getOrCreate<Vector3f>(geom::names::kPosition, Domain::Vertex, geom::AttrType::F32x3);
     std::copy(positions.begin(), positions.end(), at.begin());
     REQUIRE(mesh.ensureConnectivity().ok());
     mesh.faceSections();
     mesh.sections.emplace_back();
-    const std::span<Vector2f> uvs =
+    const auto uvs =
         mesh.attributes.getOrCreate<Vector2f>(geom::names::uv(0), Domain::Halfedge, geom::AttrType::F32x2);
     const Topology& topology = std::as_const(mesh).topology();
     for (u32 i = 0; i < list.size(); ++i) {
@@ -104,7 +104,7 @@ Mesh tube(u32 around) {
     }
     Mesh mesh;
     mesh.setFaceSet(set);
-    const std::span<Vector3f> positions =
+    const auto positions =
         mesh.attributes.getOrCreate<Vector3f>(geom::names::kPosition, Domain::Vertex, geom::AttrType::F32x3);
     for (u32 a = 0; a < around; ++a) {
         const f32 angle = 2.0f * kPi * static_cast<f32>(a) / static_cast<f32>(around);

@@ -105,18 +105,13 @@ bool flagged(const Mesh& mesh, const char* layer, u32 e) {
 
 /// A mesh's two shading layers, fetched once for a run of writes.
 struct Shaded {
-    std::span<Vector3f> normals;
-    std::span<u8> custom;
+    LayerWriter<Vector3f> normals;
+    LayerWriter<u8> custom;
 };
 
-Shaded shadedOf(Mesh& mesh, bool makeCustom) {
-    Shaded out;
-    out.normals = mesh.attributes.getOrCreate<Vector3f>(names::kNormal, Domain::Halfedge, AttrType::F32x3);
-    out.custom = makeCustom ? mesh.attributes.getOrCreate<u8>(names::kNormalCustom, Domain::Halfedge, AttrType::Bool)
-                            : mesh.attributes.get<u8>(names::kNormalCustom, Domain::Halfedge);
-    // A layer made second may have moved the first.
-    out.normals = mesh.attributes.get<Vector3f>(names::kNormal, Domain::Halfedge);
-    return out;
+Shaded shadedOf(Mesh& mesh) {
+    return {mesh.attributes.getOrCreate<Vector3f>(names::kNormal, Domain::Halfedge, AttrType::F32x3),
+            mesh.attributes.getOrCreate<u8>(names::kNormalCustom, Domain::Halfedge, AttrType::Bool)};
 }
 
 std::vector<shading::Corner> sortedUnique(std::vector<shading::Corner> corners) {
@@ -174,7 +169,7 @@ bool IsAdopted(const Mesh& mesh) {
 }
 
 void SetWeighting(Mesh& mesh, Weighting weighting) {
-    const std::span<u16> stored = mesh.attributes.getOrCreate<u16>(names::kShading, Domain::Mesh, AttrType::U16);
+    const auto stored = mesh.attributes.getOrCreate<u16>(names::kShading, Domain::Mesh, AttrType::U16);
     if (!stored.empty()) {
         stored[0] = static_cast<u16>(weighting);
     }
@@ -604,23 +599,36 @@ void retangent(Surface& surface, std::span<const Corner> written) {
 /// Each of @p fans given its automatic normal. With @p clearCustom every corner
 /// takes it and stops being custom; without, a custom corner keeps its own.
 std::vector<Corner> writeFans(Surface& surface, std::span<const u32> fans, bool clearCustom) {
-    std::vector<Shaded> layers(surface.meshCount());
+    struct Layers {
+        LayerWriter<Vector3f> normals;
+        std::span<const u8> custom;
+        LayerWriter<u8> cleared; ///< `custom` to write, opened by the first corner cleared.
+    };
+    std::vector<Layers> layers(surface.meshCount());
     std::vector<u8> fetched(surface.meshCount(), 0);
     std::vector<Corner> written;
     for (const u32 fan : fans) {
         const Vector3f value = surface.fanNormal(fan);
         for (const Corner& corner : surface.fan(fan)) {
             if (fetched[corner.mesh] == 0) {
-                layers[corner.mesh] = shadedOf(surface.mesh(corner.mesh), false);
+                AttributeSet& attributes = surface.mesh(corner.mesh).attributes;
+                layers[corner.mesh].normals =
+                    attributes.getOrCreate<Vector3f>(names::kNormal, Domain::Halfedge, AttrType::F32x3);
+                layers[corner.mesh].custom = attributes.get<u8>(names::kNormalCustom, Domain::Halfedge);
                 fetched[corner.mesh] = 1;
             }
-            Shaded& layer = layers[corner.mesh];
+            Layers& layer = layers[corner.mesh];
             const bool custom = corner.halfedge < layer.custom.size() && layer.custom[corner.halfedge] != 0;
             if (custom && !clearCustom) {
                 continue;
             }
             if (custom) {
-                layer.custom[corner.halfedge] = 0;
+                if (layer.cleared.empty()) {
+                    layer.cleared =
+                        surface.mesh(corner.mesh).attributes.edit<u8>(names::kNormalCustom, Domain::Halfedge);
+                    layer.custom = {layer.cleared.data(), layer.cleared.size()};
+                }
+                layer.cleared[corner.halfedge] = 0;
             }
             if (corner.halfedge < layer.normals.size()) {
                 layer.normals[corner.halfedge] = value;
@@ -682,7 +690,7 @@ void setEdge(Surface& surface, MeshEdge edge, bool hard, ShadingChange& change) 
     const bool was = surface.hard(edge);
     const auto write = [&](MeshEdge e) {
         Mesh& mesh = surface.mesh(e.mesh);
-        std::span<u8> sharp = mesh.attributes.get<u8>(names::kSharp, Domain::Edge);
+        auto sharp = mesh.attributes.edit<u8>(names::kSharp, Domain::Edge);
         if (sharp.empty() && hard) {
             sharp = mesh.attributes.getOrCreate<u8>(names::kSharp, Domain::Edge, AttrType::Bool);
         }
@@ -794,7 +802,7 @@ AdoptReport Adopt(Surface& surface) {
                 }
             }
             if (!between.empty()) {
-                const std::span<u8> sharp = mesh.attributes.getOrCreate<u8>(names::kSharp, Domain::Edge, AttrType::Bool);
+                const auto sharp = mesh.attributes.getOrCreate<u8>(names::kSharp, Domain::Edge, AttrType::Bool);
                 for (const u32 e : between) {
                     sharp[e] = 1;
                 }
@@ -1008,7 +1016,7 @@ void SetNormals(Surface& surface, std::span<const Corner> corners, std::span<con
             continue;
         }
         if (fetched[corner.mesh] == 0) {
-            layers[corner.mesh] = shadedOf(surface.mesh(corner.mesh), true);
+            layers[corner.mesh] = shadedOf(surface.mesh(corner.mesh));
             fetched[corner.mesh] = 1;
         }
         Shaded& layer = layers[corner.mesh];
@@ -1030,7 +1038,7 @@ u32 KeepNormals(Surface& surface, std::span<const Corner> corners) {
             continue;
         }
         if (fetched[corner.mesh] == 0) {
-            layers[corner.mesh] = shadedOf(surface.mesh(corner.mesh), true);
+            layers[corner.mesh] = shadedOf(surface.mesh(corner.mesh));
             fetched[corner.mesh] = 1;
         }
         Shaded& layer = layers[corner.mesh];
@@ -1077,7 +1085,7 @@ void TurnCustomNormals(Mesh& mesh, std::span<const FaceId> faces, std::span<cons
         return;
     }
     const std::span<const u8> custom = std::as_const(mesh).attributes.get<const u8>(names::kNormalCustom, Domain::Halfedge);
-    const std::span<Vector3f> normals = mesh.attributes.get<Vector3f>(names::kNormal, Domain::Halfedge);
+    const auto normals = mesh.attributes.edit<Vector3f>(names::kNormal, Domain::Halfedge);
     if (custom.empty() || normals.empty()) {
         return;
     }

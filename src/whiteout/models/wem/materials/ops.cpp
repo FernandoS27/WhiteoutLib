@@ -613,6 +613,8 @@ struct TextureReferencer {
     TextureRow row;
     ElementRef where;
     bool mirrored = false;
+    u32 model = 0;
+    ProfileId profile = ProfileId::Generic;
 };
 
 /// The document texture an `.m3` layer names by @p path, or `kInvalidIndex`.
@@ -652,10 +654,29 @@ void forEachM3TexturePath(const native::M3Material& block, F&& f) {
     }
 }
 
+constexpr u16 kNoM2Texture = 0xFFFF;
+
+/// @p material's native block with other numbers in it. The sync state is
+/// carried over: renumbering both halves together edits neither out of step
+/// with the other.
+template <class Block>
+void SetRenumbered(Material& material, Block block) {
+    const NativeSync sync = material.sync();
+    if (sync == NativeSync::NativeAuthoritative) {
+        material.SetNativeAuthoritative(std::move(block));
+        return;
+    }
+    material.SetNativeInSync(std::move(block));
+    if (sync == NativeSync::CommonEdited) {
+        material.MutableCommon();
+    }
+}
+
 template <class DocumentT, class F>
 void forEachTextureReferencer(DocumentT& document, F&& f) {
     for (std::size_t m = 0; m < document.models.size(); ++m) {
         auto& model = document.models[m];
+        const u32 modelIndex = static_cast<u32>(m);
         for (auto& set : model.profileSets) {
             for (auto& material : set.materials) {
                 // Through `InitCommon` on the mutable walk: the removal renumbers
@@ -675,18 +696,21 @@ void forEachTextureReferencer(DocumentT& document, F&& f) {
                 const native::M3Material* m3 = material.sync() != NativeSync::CommonEdited
                                                    ? std::get_if<native::M3Material>(&material.Native())
                                                    : nullptr;
+                const native::M2Material* m2 = std::get_if<native::M2Material>(&material.Native());
                 for (u32 ordinal = 0; ordinal < common.ordinalCount(); ++ordinal) {
                     if (auto* input = common.inputAt(ordinal)) {
                         f(input->texture,
                           TextureReferencer{TextureRow::CommonInput,
                                             ElementRef(ElementKind::Layer, index, ordinal),
-                                            block != nullptr || m3 != nullptr});
+                                            block != nullptr || m3 != nullptr || m2 != nullptr, modelIndex,
+                                            set.profile});
                     }
                 }
                 if (m3 != nullptr) {
                     if constexpr (std::is_const_v<DocumentT>) {
                         const TextureReferencer where{TextureRow::NativePath,
-                                                      ElementRef(ElementKind::Material, index)};
+                                                      ElementRef(ElementKind::Material, index), false,
+                                                      modelIndex, set.profile};
                         forEachM3TexturePath(*m3, [&](const std::string& path) {
                             if (const u32 texture = textureByPath(document, path); texture != kInvalidIndex) {
                                 f(texture, where);
@@ -695,11 +719,27 @@ void forEachTextureReferencer(DocumentT& document, F&& f) {
                     }
                     continue;
                 }
-                if (block == nullptr) {
+                if (block == nullptr && m2 == nullptr) {
                     continue;
                 }
                 const TextureReferencer where{TextureRow::NativeLayer,
-                                              ElementRef(ElementKind::Material, index)};
+                                              ElementRef(ElementKind::Material, index), false, modelIndex,
+                                              set.profile};
+                [[maybe_unused]] const auto renumbered = [&](auto edited) {
+                    if constexpr (!std::is_const_v<DocumentT>) {
+                        SetRenumbered(material, std::move(edited));
+                    }
+                };
+                if (m2 != nullptr) {
+                    native::M2Material edited = *m2;
+                    for (native::M2TextureUnit& unit : edited.units) {
+                        u32 texture = unit.texture == kNoM2Texture ? kInvalidIndex : unit.texture;
+                        f(texture, where);
+                        unit.texture = texture == kInvalidIndex ? kNoM2Texture : static_cast<u16>(texture);
+                    }
+                    renumbered(std::move(edited));
+                    continue;
+                }
                 if constexpr (std::is_const_v<DocumentT>) {
                     for (const native::MdxLayer& layer : block->layers) {
                         if (layer.subTextures.empty()) {
@@ -719,24 +759,15 @@ void forEachTextureReferencer(DocumentT& document, F&& f) {
                             f(sub.textureId, where);
                         }
                     }
-                    // The sync state is carried over: renumbering both halves
-                    // together edits neither out of step with the other.
-                    const NativeSync sync = material.sync();
-                    if (sync == NativeSync::NativeAuthoritative) {
-                        material.SetNativeAuthoritative(std::move(edited));
-                    } else {
-                        material.SetNativeInSync(std::move(edited));
-                        if (sync == NativeSync::CommonEdited) {
-                            material.MutableCommon();
-                        }
-                    }
+                    renumbered(std::move(edited));
                 }
             }
         }
         for (std::size_t n = 0; n < model.nodes.nodes.size(); ++n) {
             ForEachTextureLink(model.nodes.nodes[n].payload, [&](auto& texture) {
                 f(texture, TextureReferencer{TextureRow::PayloadLink,
-                                             ElementRef(ElementKind::Node, static_cast<u32>(n))});
+                                             ElementRef(ElementKind::Node, static_cast<u32>(n)), false,
+                                             modelIndex});
             });
         }
         // KMTF: a Warcraft III flipbook's keys are texture indices, on the
@@ -753,7 +784,8 @@ void forEachTextureReferencer(DocumentT& document, F&& f) {
                 continue;
             }
             const TextureReferencer where{TextureRow::FlipbookKey,
-                                          ElementRef(ElementKind::Channel, channel.id)};
+                                          ElementRef(ElementKind::Channel, channel.id), false, modelIndex,
+                                          profile};
             const auto each = [&](auto& bytes) {
                 for (std::size_t at = 0; at + sizeof(u32) <= bytes.size(); at += sizeof(u32)) {
                     u32 value = 0;
@@ -790,7 +822,8 @@ const ProfileMaterialSet* unauditedSet(const Document& document) {
         for (const ProfileMaterialSet& set : model.profileSets) {
             for (const Material& material : set.materials) {
                 const NativeKind kind = material.nativeKind();
-                if (kind != NativeKind::None && kind != NativeKind::Mdx && kind != NativeKind::M3) {
+                if (kind != NativeKind::None && kind != NativeKind::Mdx && kind != NativeKind::M3 &&
+                    kind != NativeKind::M2) {
                     return &set;
                 }
             }
@@ -846,28 +879,6 @@ u32 AppendDocument(Document& into, Document&& from, Diagnostics& out) {
 
     forEachTextureReferencer(from, [&](u32& index, const TextureReferencer&) { shift(index, textureBase); });
     for (Model& model : from.models) {
-        for (ProfileMaterialSet& set : model.profileSets) {
-            for (Material& material : set.materials) {
-                const auto* block = std::get_if<native::M2Material>(&material.Native());
-                if (block == nullptr) {
-                    continue;
-                }
-                native::M2Material edited = *block;
-                for (native::M2TextureUnit& unit : edited.units) {
-                    unit.texture = static_cast<u16>(unit.texture + textureBase);
-                }
-                // Both halves renumbered, so the sync state carries over.
-                const NativeSync sync = material.sync();
-                if (sync == NativeSync::NativeAuthoritative) {
-                    material.SetNativeAuthoritative(std::move(edited));
-                } else {
-                    material.SetNativeInSync(std::move(edited));
-                    if (sync == NativeSync::CommonEdited) {
-                        material.MutableCommon();
-                    }
-                }
-            }
-        }
         for (Node& node : model.nodes.nodes) {
             if (auto* attachment = std::get_if<AttachmentPayload>(&node.payload)) {
                 shift(attachment->model, modelBase);
@@ -903,6 +914,46 @@ u32 AppendDocument(Document& into, Document&& from, Diagnostics& out) {
     append(into.clips, from.clips);
     append(into.animSets, from.animSets);
     return modelBase;
+}
+
+void RenumberM2Tracks(Document& donor, const Document& host) {
+    const auto forEach = [](auto& document, auto&& f) {
+        for (auto& model : document.models) {
+            for (auto& set : model.profileSets) {
+                for (auto& material : set.materials) {
+                    if (material.nativeKind() == NativeKind::M2) {
+                        f(material);
+                    }
+                }
+            }
+        }
+    };
+    // 0xFFFF is "none" for a transform.
+    u32 weights = 0, transforms = 0, colours = 0;
+    forEach(host, [&](const Material& material) {
+        const auto& block = std::get<native::M2Material>(material.Native());
+        colours = std::max(colours, static_cast<u32>(block.colorIndex + 1));
+        for (const native::M2TextureUnit& unit : block.units) {
+            weights = std::max(weights, unit.weight + 1u);
+            transforms = std::max(transforms, unit.transform == 0xFFFFu ? 0u : unit.transform + 1u);
+        }
+    });
+    if (weights == 0 && transforms == 0 && colours == 0) {
+        return;
+    }
+    forEach(donor, [&](Material& material) {
+        native::M2Material block = std::get<native::M2Material>(material.Native());
+        if (block.colorIndex >= 0) {
+            block.colorIndex = static_cast<i16>(block.colorIndex + colours);
+        }
+        for (native::M2TextureUnit& unit : block.units) {
+            unit.weight = static_cast<u16>(unit.weight + weights);
+            if (unit.transform != 0xFFFFu) {
+                unit.transform = static_cast<u16>(unit.transform + transforms);
+            }
+        }
+        SetRenumbered(material, std::move(block));
+    });
 }
 
 RemovalResult RemoveTexture(Document& document, u32 texture, u32 replacement) {
@@ -1001,6 +1052,26 @@ TextureReferencerCount CountTextureReferencers(const Document& document, u32 tex
         }
     });
     return count;
+}
+
+std::vector<TextureUser> FindTextureUsers(const Document& document, u32 texture) {
+    std::vector<TextureUser> users;
+    forEachTextureReferencer(document, [&](const u32& index, const TextureReferencer& ref) {
+        if (index != texture || ref.mirrored) {
+            return;
+        }
+        TextureUser user;
+        user.kind = ref.row == TextureRow::PayloadLink   ? TextureUser::Kind::Node
+                    : ref.row == TextureRow::FlipbookKey ? TextureUser::Kind::Flipbook
+                                                         : TextureUser::Kind::Material;
+        user.model = ref.model;
+        user.profile = ref.profile;
+        user.index = ref.where.index;
+        if (std::find(users.begin(), users.end(), user) == users.end()) {
+            users.push_back(user);
+        }
+    });
+    return users;
 }
 
 // ============================================================================

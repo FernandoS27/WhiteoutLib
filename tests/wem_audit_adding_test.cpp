@@ -150,13 +150,18 @@ PlanFn Slice(const ElementSet& faces, Vector3f origin, Vector3f normal, geom::Sl
     params.origin = origin;
     params.normal = normal;
     params.mode = mode;
-    return [faces, params](Mesh& m, const PointTable& p) { return geom::PlanSlice(m, p, faces, params); };
+    return
+        [faces, params](Mesh& m, const PointTable& p) { return geom::PlanSlice(m, faces, params); };
 }
 PlanFn Extrude(const ElementSet& faces, geom::ExtrudeType type = geom::ExtrudeType::Group) {
-    return [faces, type](Mesh& m, const PointTable& p) { return geom::PlanExtrudeFaces(m, p, faces, type); };
+    return [faces, type](Mesh& m, const PointTable& p) {
+        return geom::PlanExtrudeFaces(m, p, faces, {.type = type});
+    };
 }
 PlanFn Inset(const ElementSet& faces, geom::InsetType type = geom::InsetType::Group) {
-    return [faces, type](Mesh& m, const PointTable& p) { return geom::PlanInset(m, p, faces, type); };
+    return [faces, type](Mesh& m, const PointTable& p) {
+        return geom::PlanInset(m, p, faces, {.type = type});
+    };
 }
 PlanFn Chamfer(const ElementSet& edges, geom::ChamferParams params = {}) {
     return [edges, params](Mesh& m, const PointTable& p) { return geom::PlanChamferEdges(m, p, edges, params); };
@@ -656,7 +661,8 @@ TEST_CASE("audit INS-2: Inset's range stops at 0 (Q4)", "[wem][audit][inset]") {
 TEST_CASE("audit INS-3: Inset applied at its max leaves an inner face with area", "[wem][audit][inset]") {
     const Mesh mesh = QuadGrid(1, 1);
     Mesh planned = mesh;
-    const ModelPlan plan = geom::PlanInset(planned, PointsOf(planned), Faces({0}), geom::InsetType::Group);
+    const ModelPlan plan =
+        geom::PlanInset(planned, PointsOf(planned), Faces({0}), {.type = geom::InsetType::Group});
     REQUIRE_FALSE(plan.refused());
     INFO("amountMax " << plan.amountMax);
     Mesh out;
@@ -672,14 +678,15 @@ TEST_CASE("audit INS-4: Inset's inner corners interpolate their face, far past h
     Mesh mesh = FromFaces({{0, 1, 2}}, {{0, 0, 0}, {2, 0, 0}, {0, 2, 0}});
     const std::array<Vector2f, 3> at = {Vector2f{0.1f, 0.7f}, Vector2f{0.9f, 0.2f}, Vector2f{0.3f, 0.95f}};
     {
-        std::span<Vector2f> uv =
+        auto uv =
             mesh.attributes.getOrCreate<Vector2f>(geom::names::uv(0), Domain::Halfedge, geom::AttrType::F32x2);
         for (const HalfedgeId h : mesh.topology().fh(FaceId(0))) {
             uv[h.index()] = at[mesh.topology().from(h).value()];
         }
     }
     Mesh planned = mesh;
-    const ModelPlan range = geom::PlanInset(planned, PointsOf(planned), Faces({0}), geom::InsetType::Group);
+    const ModelPlan range =
+        geom::PlanInset(planned, PointsOf(planned), Faces({0}), {.type = geom::InsetType::Group});
     REQUIRE_FALSE(range.refused());
     const Done done = Apply(mesh, Inset(Faces({0})), 0.9f * range.amountMax);
     REQUIRE(done.plan.selection.faces.size() == 1u);
@@ -697,7 +704,8 @@ TEST_CASE("audit INS-4: Inset's inner corners interpolate their face, far past h
 
 TEST_CASE("audit INS-5: Inset of a whole closed mesh reports that it did nothing", "[wem][audit][inset]") {
     Mesh mesh = Box();
-    const ModelPlan plan = geom::PlanInset(mesh, PointsOf(mesh), AllFaces(mesh), geom::InsetType::Group);
+    const ModelPlan plan =
+        geom::PlanInset(mesh, PointsOf(mesh), AllFaces(mesh), {.type = geom::InsetType::Group});
     INFO(geom::ToString(plan.refusal) << " changed " << plan.changed << " motions " << plan.motions.size());
     CHECK((plan.refused() || plan.changed == 0u));
 }
@@ -831,7 +839,9 @@ TEST_CASE("audit CON-4: Connect's slide keeps a crack's twins together, wherever
 
 namespace {
 PlanFn Cut(geom::CutPoint from, geom::CutPoint to, Vector3f plane) {
-    return [from, to, plane](Mesh& m, const PointTable& p) { return geom::PlanCut(m, p, from, to, plane); };
+    return [from, to, plane](Mesh& m, const PointTable& p) {
+        return geom::PlanCut(m, from, to, plane);
+    };
 }
 geom::CutPoint OnEdge(u32 edge, f32 t) {
     geom::CutPoint point;
@@ -1324,12 +1334,533 @@ TEST_CASE("audit BRG-4: Bridge joins loops of different edge counts", "[wem][aud
 }
 
 // ============================================================================
+// Bridge at the Edge level (§3.16)
+// ============================================================================
+
+namespace {
+PlanFn BridgeOf(std::vector<u32> edges, i32 twist = 0, geom::BandRungs* rungs = nullptr) {
+    return [edges, twist, rungs](Mesh& m, const PointTable& p) {
+        return geom::PlanBridgeEdges(m, p, edges, {1, twist}, rungs);
+    };
+}
+/// A strip of @p n unit quads along x with its open side at y = @p edge, its
+/// body @p depth away from it; appended to @p p and @p faces, facing +z.
+/// Returns the ids of the open side's vertices, x ascending.
+std::vector<u32> Strip(std::vector<Vector3f>& p, std::vector<std::vector<u32>>& faces, u32 n, f32 edge, f32 depth,
+                       f32 step = 1.0f, bool flipped = false) {
+    const u32 base = static_cast<u32>(p.size());
+    std::vector<u32> side;
+    for (u32 i = 0; i <= n; ++i) {
+        p.push_back(Vector3f{static_cast<f32>(i) * step, edge, 0.0f});
+        side.push_back(base + i);
+    }
+    for (u32 i = 0; i <= n; ++i) {
+        p.push_back(Vector3f{static_cast<f32>(i) * step, edge + depth, 0.0f});
+    }
+    for (u32 i = 0; i < n; ++i) {
+        std::vector<u32> face{base + i, base + i + 1, base + n + 2 + i, base + n + 1 + i};
+        if ((depth < 0.0f) != flipped) {
+            std::reverse(face.begin(), face.end());
+        }
+        faces.push_back(face);
+    }
+    return side;
+}
+std::vector<u32> EdgesAlong(const Mesh& mesh, const std::vector<u32>& side) {
+    std::vector<u32> out;
+    for (std::size_t i = 1; i < side.size(); ++i) {
+        const u32 e = EdgeOf(mesh, side[i - 1], side[i]);
+        out.push_back(e != kInvalidId ? e : EdgeOf(mesh, side[i], side[i - 1]));
+    }
+    return out;
+}
+/// Two strips facing each other across y = 0..1, @p a and @p b quads long over
+/// one length, and every edge of their facing sides.
+struct Facing {
+    Mesh mesh;
+    std::vector<u32> low, high, edges;
+};
+Facing FacingStrips(u32 a, u32 b, bool flipped = false) {
+    std::vector<Vector3f> p;
+    std::vector<std::vector<u32>> faces;
+    Facing out;
+    out.low = Strip(p, faces, a, 0.0f, -1.0f, 1.0f);
+    out.high = Strip(p, faces, b, 1.0f, 1.0f, static_cast<f32>(a) / static_cast<f32>(b), flipped);
+    out.mesh = FromFaces(faces, p);
+    out.edges = EdgesAlong(out.mesh, out.low);
+    for (const u32 e : EdgesAlong(out.mesh, out.high)) {
+        out.edges.push_back(e);
+    }
+    return out;
+}
+/// Every live face's normal points up: nothing was built inside out.
+bool AllUp(const Mesh& mesh) {
+    const auto at = mesh.attributes.get<const Vector3f>(geom::names::kPosition, Domain::Vertex);
+    const Topology& t = mesh.topology();
+    for (u32 f = 0; f < t.faceCount(); ++f) {
+        if (t.isDeleted(FaceId(f))) {
+            continue;
+        }
+        Vector3f sum{0.0f, 0.0f, 0.0f};
+        for (const HalfedgeId h : t.fh(FaceId(f))) {
+            sum = sum + cross(at[t.from(h).value()], at[t.to(h).value()]);
+        }
+        if (sum.z <= 0.0f) {
+            return false;
+        }
+    }
+    return true;
+}
+u32 Valence(const Mesh& mesh, u32 sides) {
+    u32 count = 0;
+    for (const u32 f : AllFaces(mesh).faces) {
+        count += mesh.topology().valence(FaceId(f)) == sides ? 1u : 0u;
+    }
+    return count;
+}
+} // namespace
+
+TEST_CASE("Bridge joins two border edges with one quad", "[wem][audit][bridge][bridge-edges]") {
+    const Facing strips = FacingStrips(1, 1);
+    Mesh out;
+    geom::BandRungs rungs;
+    const Verdict verdict = Run(strips.mesh, BridgeOf(strips.edges, 0, &rungs), {}, &out);
+    INFO(geom::ToString(verdict.refusal) << " " << verdict.failed);
+    REQUIRE_FALSE(verdict.refused);
+    CHECK(verdict.failed == "");
+    CHECK(LiveFaces(out) == 3u);
+    CHECK(Valence(out, 4) == 3u);
+    CHECK(AllUp(out));
+    CHECK(rungs.open);
+    CHECK(rungs.start[0] != rungs.start[1]);
+}
+
+TEST_CASE("Bridge joins two runs edge for edge, and other counts with triangles",
+          "[wem][audit][bridge][bridge-edges]") {
+    for (const auto& [a, b, quads, triangles] :
+         {std::array<u32, 4>{3, 3, 3, 0}, std::array<u32, 4>{4, 2, 2, 2}, std::array<u32, 4>{1, 3, 1, 2}}) {
+        INFO(a << " to " << b);
+        const Facing strips = FacingStrips(a, b);
+        Mesh out;
+        const Verdict verdict = Run(strips.mesh, BridgeOf(strips.edges), {}, &out);
+        INFO(geom::ToString(verdict.refusal) << " " << verdict.failed);
+        REQUIRE_FALSE(verdict.refused);
+        CHECK(verdict.failed == "");
+        CHECK(Valence(out, 4) == a + b + quads);
+        CHECK(Valence(out, 3) == triangles);
+        CHECK(AllUp(out));
+    }
+}
+
+TEST_CASE("Bridge's twist slides an open run, and turns one quad's diagonal", "[wem][audit][bridge][bridge-edges]") {
+    const Facing one = FacingStrips(1, 1);
+    for (const i32 twist : {1, -1, 5}) {
+        INFO("twist " << twist);
+        Mesh out;
+        const Verdict verdict = Run(one.mesh, BridgeOf(one.edges, twist), {}, &out);
+        REQUIRE_FALSE(verdict.refused);
+        CHECK(verdict.failed == "");
+        CHECK(Valence(out, 3) == 2u);
+        // One way or the other: the two diagonals differ.
+        const bool rising = EdgeAt(out, 0, 0, 1, 1) != kInvalidId || EdgeAt(out, 1, 1, 0, 0) != kInvalidId;
+        const bool falling = EdgeAt(out, 1, 0, 0, 1) != kInvalidId || EdgeAt(out, 0, 1, 1, 0) != kInvalidId;
+        CHECK(rising != falling);
+        CHECK(rising == (twist > 0));
+    }
+    const Facing three = FacingStrips(3, 3);
+    Mesh out;
+    const Verdict verdict = Run(three.mesh, BridgeOf(three.edges, 1), {}, &out);
+    REQUIRE_FALSE(verdict.refused);
+    CHECK(verdict.failed == "");
+    CHECK(Valence(out, 4) == 6u + 2u);
+    CHECK(Valence(out, 3) == 2u);
+}
+
+TEST_CASE("Bridge fills a notch from its corner", "[wem][audit][bridge][bridge-edges]") {
+    // Two quads sharing (0, 0), a thin wedge open between them toward +x.
+    const std::vector<Vector3f> p{{0, 0, 0},       {4, -0.15f, 0}, {4, -1, 0}, {0, -1, 0},
+                                  {4, 0.15f, 0},   {4, 1, 0},      {0, 1, 0},  {-1, 0, 0}};
+    const Mesh mesh = FromFaces({{0, 3, 2, 1}, {0, 4, 5, 6}, {0, 6, 7}, {0, 7, 3}}, p);
+    const std::vector<u32> edges{EdgeOf(mesh, 0, 1), EdgeOf(mesh, 0, 4)};
+    const geom::BridgeRuns runs = geom::FindBridgeRuns(mesh, PointsOf(mesh), edges);
+    CHECK(runs.refusal == ModelRefusal::None);
+    CHECK(runs.parted);
+    CHECK(runs.count == 1u);
+    CHECK(runs.turn > 170.0f);
+    Mesh out;
+    geom::BandRungs rungs;
+    const Verdict verdict = Run(mesh, BridgeOf(edges, 0, &rungs), {}, &out);
+    INFO(geom::ToString(verdict.refusal) << " " << verdict.failed);
+    REQUIRE_FALSE(verdict.refused);
+    CHECK(verdict.failed == "");
+    CHECK(LiveFaces(out) == 5u);
+    CHECK(rungs.start[0] == rungs.start[1]);
+    CHECK(rungs.end[0] != rungs.end[1]);
+}
+
+TEST_CASE("Bridge joins a notch whose sides meet on two vertices of one point", "[wem][audit][bridge][bridge-edges]") {
+    // The notch above with the lower side on its own copy of the corner.
+    const std::vector<Vector3f> p{{0, 0, 0}, {4, -0.15f, 0}, {4, -1, 0}, {0, -1, 0},
+                                  {4, 0.15f, 0}, {4, 1, 0},  {0, 1, 0},  {0, 0, 0}};
+    const Mesh mesh = FromFaces({{0, 3, 2, 1}, {7, 4, 5, 6}}, p);
+    Mesh out;
+    const Verdict verdict =
+        Run(mesh, BridgeOf({EdgeOf(mesh, 0, 1), EdgeOf(mesh, 7, 4)}), {}, &out);
+    INFO(geom::ToString(verdict.refusal) << " " << verdict.failed);
+    REQUIRE_FALSE(verdict.refused);
+    CHECK(LiveFaces(out) == 3u);
+    CHECK(LiveVertices(out) == 7u);
+}
+
+TEST_CASE("Bridge between two sides of a hole closes it", "[wem][audit][bridge][bridge-edges]") {
+    const Mesh grid = QuadGrid(3, 3);
+    Mesh holed = grid;
+    ElementSet middle;
+    middle.faces = {4};
+    ModelPlan gone = geom::PlanDelete(holed, middle);
+    REQUIRE_FALSE(gone.refused());
+    geom::FinishTool(holed, gone);
+    const u32 bottom = EdgeAt(holed, 1, 1, 2, 1) != kInvalidId ? EdgeAt(holed, 1, 1, 2, 1) : EdgeAt(holed, 2, 1, 1, 1);
+    const u32 top = EdgeAt(holed, 1, 2, 2, 2) != kInvalidId ? EdgeAt(holed, 1, 2, 2, 2) : EdgeAt(holed, 2, 2, 1, 2);
+    const u32 left = EdgeAt(holed, 1, 1, 1, 2) != kInvalidId ? EdgeAt(holed, 1, 1, 1, 2) : EdgeAt(holed, 1, 2, 1, 1);
+    Mesh out;
+    Verdict verdict = Run(holed, BridgeOf({bottom, top}), {}, &out);
+    INFO(geom::ToString(verdict.refusal) << " " << verdict.failed);
+    REQUIRE_FALSE(verdict.refused);
+    CHECK(verdict.failed == "");
+    CHECK(LiveFaces(out) == 9u);
+    CHECK(AllUp(out));
+    // Two sides that share a corner: half the hole.
+    verdict = Run(holed, BridgeOf({bottom, left}), {}, &out);
+    REQUIRE_FALSE(verdict.refused);
+    CHECK(Valence(out, 3) == 1u);
+    // All four sides close round: there are no two runs in them.
+    const u32 right = EdgeAt(holed, 2, 1, 2, 2) != kInvalidId ? EdgeAt(holed, 2, 1, 2, 2) : EdgeAt(holed, 2, 2, 2, 1);
+    verdict = Run(holed, BridgeOf({bottom, top, left, right}));
+    CHECK(verdict.refusal == ModelRefusal::NeedsTwoRuns);
+}
+
+TEST_CASE("Bridge takes two closed runs as loops", "[wem][audit][bridge][bridge-edges]") {
+    const Tubes tubes = TwoTubes(6, 6, false);
+    std::vector<u32> edges;
+    for (u32 s = 0; s < 6; ++s) {
+        const u32 a = EdgeOf(tubes.mesh, 6 + s, 6 + (s + 1) % 6);
+        const u32 b = EdgeOf(tubes.mesh, tubes.firstB + s, tubes.firstB + (s + 1) % 6);
+        edges.insert(edges.end(), {a, b});
+    }
+    geom::BandRungs rungs;
+    Mesh out;
+    const Verdict verdict = Run(tubes.mesh, BridgeOf(edges, 0, &rungs), {}, &out);
+    REQUIRE_FALSE(verdict.refused);
+    CHECK(verdict.failed == "");
+    CHECK(LiveFaces(out) == 18u);
+    CHECK_FALSE(rungs.open);
+}
+
+TEST_CASE("Bridge says why it cannot join these edges", "[wem][audit][bridge][bridge-edges]") {
+    const Facing strips = FacingStrips(2, 2);
+    const auto refusalOf = [](const Mesh& mesh, std::vector<u32> edges) { return Run(mesh, BridgeOf(edges)).refusal; };
+    CHECK(refusalOf(strips.mesh, {}) == ModelRefusal::EmptySelection);
+    CHECK(refusalOf(strips.mesh, {strips.edges[0]}) == ModelRefusal::NeedsTwoRuns);
+    // A straight run has no corner to part it at.
+    CHECK(refusalOf(strips.mesh, {strips.edges[0], strips.edges[1]}) == ModelRefusal::NeedsTwoRuns);
+    // Inside the lower strip, and one border edge beside it.
+    const u32 inner = EdgeOf(strips.mesh, strips.low[1], strips.low[1] + 3) != kInvalidId
+                          ? EdgeOf(strips.mesh, strips.low[1], strips.low[1] + 3)
+                          : EdgeOf(strips.mesh, strips.low[1] + 3, strips.low[1]);
+    REQUIRE(inner != kInvalidId);
+    CHECK(refusalOf(strips.mesh, {inner}) == ModelRefusal::InteriorEdges);
+    CHECK(refusalOf(strips.mesh, {inner, strips.edges[0]}) == ModelRefusal::InteriorEdges);
+    // Facing opposite ways, the band would be a bow tie.
+    const Facing opposed = FacingStrips(1, 1, true);
+    CHECK(refusalOf(opposed.mesh, opposed.edges) == ModelRefusal::RunsCross);
+    const Facing longer = FacingStrips(3, 3, true);
+    CHECK(refusalOf(longer.mesh, longer.edges) == ModelRefusal::RunsCross);
+    // A lone quad's two ends: the same four corners again.
+    const Mesh card = QuadGrid(1, 1);
+    const u32 low = EdgeOf(card, 0, 1) != kInvalidId ? EdgeOf(card, 0, 1) : EdgeOf(card, 1, 0);
+    const u32 high = EdgeOf(card, 2, 3) != kInvalidId ? EdgeOf(card, 2, 3) : EdgeOf(card, 3, 2);
+    CHECK(refusalOf(card, {low, high}) == ModelRefusal::WouldDuplicateFace);
+    // Its corner, from outside: the triangle would lie back over it.
+    const u32 side = EdgeOf(card, 0, 2) != kInvalidId ? EdgeOf(card, 0, 2) : EdgeOf(card, 2, 0);
+    CHECK(refusalOf(card, {low, side}) == ModelRefusal::WouldFold);
+}
+
+// ===================== Inset at the Edge level: a rim along chosen edges =====================
+
+namespace {
+PlanFn InsetE(std::vector<u32> edges, geom::EdgeInsetParams params = {}) {
+    return [edges, params](Mesh& m, const PointTable& p) { return geom::PlanInsetEdges(m, p, Edges(edges), params); };
+}
+geom::EdgeInsetParams Toward(geom::InsetSide side, u32 segments = 1) {
+    geom::EdgeInsetParams params;
+    params.side = side;
+    params.segments = segments;
+    return params;
+}
+/// The edge between two places, whichever way it runs.
+u32 EdgeNear(const Mesh& mesh, f32 ax, f32 ay, f32 bx, f32 by) {
+    const u32 e = EdgeAt(mesh, ax, ay, bx, by);
+    return e != kInvalidId ? e : EdgeAt(mesh, bx, by, ax, ay);
+}
+/// The unit edges through @p places, one after the other.
+std::vector<u32> Path(const Mesh& mesh, const std::vector<std::array<f32, 2>>& places) {
+    std::vector<u32> out;
+    for (std::size_t i = 1; i < places.size(); ++i) {
+        out.push_back(EdgeNear(mesh, places[i - 1][0], places[i - 1][1], places[i][0], places[i][1]));
+    }
+    return out;
+}
+f32 WholeArea(const Mesh& mesh) {
+    f32 area = 0.0f;
+    for (const u32 f : AllFaces(mesh).faces) {
+        area += FaceArea(mesh, f);
+    }
+    return area;
+}
+/// A rim laid at @p amount on a flat sheet: it is sound, faces up, covers what
+/// the sheet did and opens no hole in it.
+Mesh Rimmed(const Mesh& mesh, const std::vector<u32>& edges, f32 amount, const geom::EdgeInsetParams& params = {}) {
+    for (const u32 e : edges) {
+        REQUIRE(e != kInvalidId);
+    }
+    Mesh out;
+    const Verdict verdict = Run(mesh, InsetE(edges, params), {}, &out, geom::kDefaultShadingAngle, amount);
+    INFO(geom::ToString(verdict.refusal) << " " << verdict.failed);
+    REQUIRE_FALSE(verdict.refused);
+    CHECK(verdict.failed == "");
+    CHECK(AllUp(out));
+    CHECK(WholeArea(out) == Catch::Approx(WholeArea(mesh)));
+    const auto rim = [](const Mesh& m) {
+        f32 length = 0.0f;
+        for (const u32 e : BorderEdges(m).edges) {
+            const HalfedgeId h = Topology::halfedge(EdgeId(e), 0);
+            length += Length(Positions(m)[m.topology().to(h).value()] - Positions(m)[m.topology().from(h).value()]);
+        }
+        return length;
+    };
+    CHECK(rim(out) == Catch::Approx(rim(mesh)));
+    return out;
+}
+} // namespace
+
+TEST_CASE("Inset of one border edge lays a quad along it", "[wem][audit][inset][inset-edges]") {
+    const Mesh grid = QuadGrid(3, 3);
+    const std::vector<u32> edge = Path(grid, {{1, 0}, {2, 0}});
+    const Mesh out = Rimmed(grid, edge, 0.25f);
+    CHECK(LiveFaces(out) == 10u);
+    CHECK(Valence(out, 4) == 8u);
+    CHECK(Valence(out, 5) == 2u); // the faces past its ends take the new corners
+    CHECK(EdgeNear(out, 1, 0.25f, 2, 0.25f) != kInvalidId);
+    // The new line is what comes out selected.
+    const Done done = Apply(grid, InsetE(edge), 0.25f);
+    REQUIRE(done.plan.selection.edges.size() == 1u);
+    CHECK(done.plan.selection.edges[0] == EdgeNear(done.mesh, 1, 0.25f, 2, 0.25f));
+}
+
+TEST_CASE("Inset along a side of a sheet ends on the sheet's border", "[wem][audit][inset][inset-edges]") {
+    const Mesh grid = QuadGrid(3, 3);
+    const std::vector<u32> side = Path(grid, {{0, 0}, {1, 0}, {2, 0}, {3, 0}});
+    const Mesh out = Rimmed(grid, side, 0.25f);
+    CHECK(LiveFaces(out) == 12u);
+    CHECK(Valence(out, 4) == 12u);
+    for (const f32 x : {0.0f, 1.0f, 2.0f, 3.0f}) {
+        CHECK(CountAt(out, x, 0.25f) == 1u);
+    }
+    const Mesh rows = Rimmed(grid, side, 0.6f, Toward(geom::InsetSide::Inside, 3));
+    CHECK(Valence(rows, 4) == 18u);
+    for (const f32 y : {0.2f, 0.4f, 0.6f}) {
+        CHECK(CountAt(rows, 1.0f, y) == 1u);
+    }
+}
+
+TEST_CASE("Inset round a border keeps one width at its corners", "[wem][audit][inset][inset-edges]") {
+    const Mesh grid = QuadGrid(3, 3);
+    Mesh out = Rimmed(grid, BorderEdges(grid).edges, 0.25f);
+    CHECK(LiveFaces(out) == 9u + 12u);
+    CHECK(Valence(out, 4) == 21u);
+    CHECK(CountAt(out, 0.25f, 0.25f) == 1u);
+    CHECK(CountAt(out, 1.0f, 0.25f) == 1u);
+    // Not even: a corner goes the amount itself.
+    geom::EdgeInsetParams loose;
+    loose.even = false;
+    out = Rimmed(grid, BorderEdges(grid).edges, 0.5f, loose);
+    const f32 off = 0.5f / std::sqrt(2.0f);
+    CHECK(CountAt(out, off, off) == 1u);
+
+    // A hole's border: the rim goes out from it, into the sheet.
+    Mesh holed = grid;
+    ModelPlan gone = geom::PlanDelete(holed, Faces({4}));
+    geom::FinishTool(holed, gone);
+    out = Rimmed(holed, Path(holed, {{1, 1}, {2, 1}, {2, 2}, {1, 2}, {1, 1}}), 0.25f);
+    CHECK(LiveFaces(out) == 8u + 4u);
+    CHECK(CountAt(out, 0.75f, 0.75f) == 1u);
+    CHECK(CountAt(out, 2.25f, 2.25f) == 1u);
+}
+
+TEST_CASE("Inset of an inner loop goes inside it, outside it or both ways", "[wem][audit][inset][inset-edges]") {
+    const Mesh grid = QuadGrid(6, 6);
+    const std::vector<u32> loop =
+        Path(grid, {{2, 2}, {3, 2}, {4, 2}, {4, 3}, {4, 4}, {3, 4}, {2, 4}, {2, 3}, {2, 2}});
+    const Mesh inside = Rimmed(grid, loop, 0.25f);
+    CHECK(LiveFaces(inside) == 36u + 8u);
+    CHECK(CountAt(inside, 2.25f, 2.25f) == 1u);
+    CHECK(CountAt(inside, 1.75f, 1.75f) == 0u);
+    const Mesh outside = Rimmed(grid, loop, 0.25f, Toward(geom::InsetSide::Outside));
+    CHECK(LiveFaces(outside) == 36u + 8u);
+    CHECK(CountAt(outside, 2.25f, 2.25f) == 0u);
+    CHECK(CountAt(outside, 1.75f, 1.75f) == 1u);
+    const Mesh both = Rimmed(grid, loop, 0.25f, Toward(geom::InsetSide::Both));
+    CHECK(LiveFaces(both) == 36u + 16u);
+    CHECK(CountAt(both, 2.25f, 2.25f) == 1u);
+    CHECK(CountAt(both, 1.75f, 1.75f) == 1u);
+}
+
+TEST_CASE("Inset of an open run inside a sheet goes into its bend, and away from a border",
+          "[wem][audit][inset][inset-edges]") {
+    const Mesh grid = QuadGrid(6, 6);
+    // An L whose inside is up and to the right.
+    const std::vector<u32> bent = Path(grid, {{3, 5}, {3, 4}, {3, 3}, {4, 3}, {5, 3}});
+    CHECK(CountAt(Rimmed(grid, bent, 0.25f), 3.25f, 3.25f) == 1u);
+    CHECK(CountAt(Rimmed(grid, bent, 0.25f, Toward(geom::InsetSide::Outside)), 2.75f, 2.75f) == 1u);
+    // One row off the bottom: a second inset of a border goes on inward.
+    const std::vector<u32> low = Path(grid, {{0, 1}, {1, 1}, {2, 1}, {3, 1}, {4, 1}, {5, 1}, {6, 1}});
+    const Mesh out = Rimmed(grid, low, 0.25f);
+    CHECK(CountAt(out, 2, 1.25f) == 1u);
+    CHECK(Valence(out, 4) == 36u + 6u);
+    // An inset pressed again takes the line the last one left selected.
+    Done first = Apply(QuadGrid(3, 3), InsetE(BorderEdges(QuadGrid(3, 3)).edges), 0.2f);
+    const Mesh second = Rimmed(first.mesh, first.plan.selection.edges, 0.2f);
+    CHECK(CountAt(second, 0.4f, 0.4f) == 1u);
+}
+
+TEST_CASE("Inset of edges that branch lays a rim round every part", "[wem][audit][inset][inset-edges]") {
+    // Two lines crossing in the middle of a sheet: four quarters, a rim in each.
+    const Mesh grid = QuadGrid(2, 2);
+    const std::vector<u32> cross = {EdgeNear(grid, 0, 1, 1, 1), EdgeNear(grid, 1, 1, 2, 1), EdgeNear(grid, 1, 0, 1, 1),
+                                    EdgeNear(grid, 1, 1, 1, 2)};
+    for (const geom::InsetSide side : {geom::InsetSide::Inside, geom::InsetSide::Outside, geom::InsetSide::Both}) {
+        const Mesh out = Rimmed(grid, cross, 0.25f, Toward(side));
+        CHECK(LiveFaces(out) == 4u + 8u);
+        CHECK(CountAt(out, 0.75f, 0.75f) == 1u);
+        CHECK(CountAt(out, 1.25f, 1.25f) == 1u);
+    }
+}
+
+TEST_CASE("Inset where a side only runs straight on ends square in the face", "[wem][audit][inset][inset-edges]") {
+    // One wide quad under two: its top edge is in halves, and one is chosen.
+    const Mesh mesh = FromFaces({{0, 1, 2, 3, 4}, {4, 3, 6, 5}, {3, 2, 7, 6}}, {{0, 0, 0},
+                                                                              {2, 0, 0},
+                                                                              {2, 1, 0},
+                                                                              {1, 1, 0},
+                                                                              {0, 1, 0},
+                                                                              {0, 2, 0},
+                                                                              {1, 2, 0},
+                                                                              {2, 2, 0}});
+    const std::vector<u32> half = Path(mesh, {{0, 1}, {1, 1}});
+    for (const geom::InsetSide side : {geom::InsetSide::Inside, geom::InsetSide::Outside, geom::InsetSide::Both}) {
+        for (const u32 rows : {1u, 3u}) {
+            INFO("side " << static_cast<u32>(side) << " rows " << rows);
+            const Mesh out = Rimmed(mesh, half, 0.3f, Toward(side, rows));
+            const u32 below = CountAt(out, 1, 0.7f);
+            const u32 above = CountAt(out, 1, 1.3f);
+            CHECK(below + above == (side == geom::InsetSide::Both ? 2u : 1u));
+        }
+    }
+}
+
+TEST_CASE("Inset takes a crack's two edges as one", "[wem][audit][inset][inset-edges]") {
+    const Mesh crack = Crack(4, 4, 2);
+    // The left side's edge alone, and both twins: the same rim.
+    const std::vector<u32> left = {EdgeOf(crack, 5 + 2, 10 + 2), EdgeOf(crack, 10 + 2, 5 + 2)};
+    const u32 one = left[0] != kInvalidId ? left[0] : left[1];
+    const u32 twin = EdgeOf(crack, 25 + 1, 25 + 2) != kInvalidId ? EdgeOf(crack, 25 + 1, 25 + 2)
+                                                                 : EdgeOf(crack, 25 + 2, 25 + 1);
+    REQUIRE(one != kInvalidId);
+    REQUIRE(twin != kInvalidId);
+    for (const std::vector<u32>& edges : {std::vector<u32>{one}, std::vector<u32>{one, twin}}) {
+        Mesh out;
+        const Verdict verdict = Run(crack, InsetE(edges, Toward(geom::InsetSide::Both)), {}, &out,
+                                    geom::kDefaultShadingAngle, 0.25f);
+        REQUIRE_FALSE(verdict.refused);
+        CHECK(verdict.failed == "");
+        CHECK(LiveFaces(out) == 18u);
+        CHECK(WholeArea(out) == Catch::Approx(16.0f));
+    }
+    // A line that ends on it: the far side takes the new corner too, on a vertex
+    // of its own.
+    Contract contract;
+    contract.joinsShellsOk = true; // as the crack's other points do
+    Mesh across;
+    const Verdict verdict = Run(crack, InsetE(Path(crack, {{1, 2}, {2, 2}})), contract, &across,
+                                geom::kDefaultShadingAngle, 0.25f);
+    REQUIRE_FALSE(verdict.refused);
+    CHECK(verdict.failed == "");
+    CHECK(LiveFaces(across) == 17u);
+    CHECK(CountAt(across, 2, 1.75f) + CountAt(across, 2, 2.25f) == 2u);
+}
+
+TEST_CASE("Inset's depth lifts the new line, and its relative amount follows the edges",
+          "[wem][audit][inset][inset-edges]") {
+    const Mesh grid = QuadGrid(3, 3);
+    geom::EdgeInsetParams params;
+    params.depth = 0.5f;
+    params.segments = 2;
+    const Done raised = Apply(grid, InsetE(BorderEdges(grid).edges, params), 0.4f);
+    REQUIRE_FALSE(raised.plan.refused());
+    CHECK(CountAt(raised.mesh, 0.4f, 0.4f, 0.5f) == 1u);
+    CHECK(CountAt(raised.mesh, 0.2f, 0.2f, 0.25f) == 1u);
+    CHECK(CountAt(raised.mesh, 0, 0) == 1u);
+
+    std::vector<Vector3f> wide;
+    for (const Vector3f& p : Positions(grid)) {
+        wide.push_back({p.x * 2.0f, p.y * 2.0f, 0.0f});
+    }
+    const Mesh doubled = FromFaces(CornerLists(grid.faceSet()), wide);
+    geom::EdgeInsetParams relative;
+    relative.relative = true;
+    const Mesh out = Rimmed(doubled, BorderEdges(doubled).edges, 0.25f, relative);
+    CHECK(CountAt(out, 0.5f, 0.5f) == 1u);
+}
+
+TEST_CASE("Inset round an open box's rim stays on its walls", "[wem][audit][inset][inset-edges]") {
+    Mesh box = Box();
+    ModelPlan gone = geom::PlanDelete(box, Faces({1}));
+    REQUIRE_FALSE(gone.refused());
+    geom::FinishTool(box, gone);
+    const Done done = Apply(box, InsetE(BorderEdges(box).edges), 0.25f);
+    REQUIRE_FALSE(done.plan.refused());
+    CHECK(CheckStructure(done.mesh) == "");
+    CHECK(LiveFaces(done.mesh) == 9u);
+    CHECK(WholeArea(done.mesh) == Catch::Approx(5.0f));
+    for (const f32 x : {0.0f, 1.0f}) {
+        for (const f32 y : {0.0f, 1.0f}) {
+            CHECK(CountAt(done.mesh, x, y, 0.75f) == 1u);
+        }
+    }
+}
+
+TEST_CASE("Inset stops where its rim would turn a face over, unless told not to",
+          "[wem][audit][inset][inset-edges]") {
+    const Mesh grid = QuadGrid(1, 1);
+    ModelPlan plan = Apply(grid, InsetE(BorderEdges(grid).edges)).plan;
+    REQUIRE_FALSE(plan.refused());
+    CHECK(plan.amountMin == 0.0f);
+    CHECK(plan.amountMax > 0.4f);
+    CHECK(plan.amountMax <= 0.5f);
+    geom::EdgeInsetParams loose;
+    loose.clamp = false;
+    CHECK(Apply(grid, InsetE(BorderEdges(grid).edges, loose)).plan.amountMax > 1000.0f);
+    CHECK(Apply(grid, InsetE({})).plan.refusal == ModelRefusal::EmptySelection);
+}
+
+// ============================================================================
 // Create Polygon (CP-2..CP-4)
 // ============================================================================
 
 namespace {
 PlanFn CreatePolygon(std::vector<u32> loop) {
-    return [loop](Mesh& m, const PointTable& p) { return geom::PlanCreatePolygon(m, p, loop); };
+    return [loop](Mesh& m, const PointTable& p) { return geom::PlanCreatePolygon(m, loop); };
 }
 } // namespace
 

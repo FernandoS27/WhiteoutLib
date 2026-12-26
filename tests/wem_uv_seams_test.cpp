@@ -52,7 +52,7 @@ Mesh sleeve(u32 around, u32 along, f32 radius) {
     }
     Mesh mesh;
     mesh.setFaceSet(set);
-    const std::span<Vector3f> positions = mesh.attributes.getOrCreate<Vector3f>(
+    const auto positions = mesh.attributes.getOrCreate<Vector3f>(
         geom::names::kPosition, Domain::Vertex, geom::AttrType::F32x3);
     for (u32 a = 0; a < around; ++a) {
         const f32 angle = 2.0f * kPi * static_cast<f32>(a) / static_cast<f32>(around);
@@ -80,7 +80,7 @@ Mesh twoShells() {
     set.addFace(std::span<const u32>(b, 4));
     Mesh mesh;
     mesh.setFaceSet(set);
-    const std::span<Vector3f> positions = mesh.attributes.getOrCreate<Vector3f>(
+    const auto positions = mesh.attributes.getOrCreate<Vector3f>(
         geom::names::kPosition, Domain::Vertex, geom::AttrType::F32x3);
     const Vector3f places[8] = {{0, 0, 0}, {1, 0, 0}, {1, 1, 0}, {0, 1, 0},
                                 {5, 0, 0}, {6, 0, 0}, {6, 1, 0}, {5, 1, 0}};

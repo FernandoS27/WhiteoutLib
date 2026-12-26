@@ -431,7 +431,7 @@ TEST_CASE("WEM WeldVertices respects merge groups by default", "[wem][geometry][
 TEST_CASE("WEM SplitVertexByHalfedgeAttr materialises a seam", "[wem][geometry][ops]") {
     Mesh mesh = buildMesh(4, {{0, 1, 3}, {0, 3, 2}});
     // Give one corner of vertex 0 a different UV; that is the seam.
-    auto uvs = mesh.attributes.get<Vector2f>(geom::names::uv(0), geom::Domain::Halfedge);
+    auto uvs = mesh.attributes.edit<Vector2f>(geom::names::uv(0), geom::Domain::Halfedge);
     const geom::HalfedgeId corner = mesh.topology().halfedge(geom::FaceId(1));
     REQUIRE(mesh.topology().from(corner) == geom::VertexId(0));
     uvs[corner.index()] = Vector2f{9.0f, 9.0f};
@@ -506,7 +506,7 @@ TEST_CASE("WEM SplitMesh yields one mesh per section", "[wem][geometry][ops]") {
     Mesh mesh = buildMesh(7, {{0, 1, 3}, {0, 3, 2}, {4, 5, 6}});
     mesh.sections.push_back(MeshSection{});
     mesh.sections.back().name = "second";
-    mesh.faceSections()[2] = 1;
+    mesh.editFaceSections()[2] = 1;
 
     std::vector<Mesh> parts = geom::SplitMesh(mesh);
     REQUIRE(parts.size() == 2);
@@ -798,7 +798,7 @@ TEST_CASE("WEM a round primitive carries its creases as flags", "[wem][geometry]
         CHECK(two == made.vertexCount());
 
         // The move a Mesh edit makes: the rim stays hard and the side smooth.
-        auto positions = mesh.attributes.get<Vector3f>(geom::names::kPosition, geom::Domain::Vertex);
+        auto positions = mesh.attributes.edit<Vector3f>(geom::names::kPosition, geom::Domain::Vertex);
         positions[0].z += 0.25f;
         const std::vector<geom::FaceId> faces = everyFace(mesh);
         geom::RecomputeNormals(mesh, faces, geom::ShadingAngle(mesh));
@@ -826,7 +826,7 @@ TEST_CASE("WEM RecomputeTangents writes an orthogonal frame", "[wem][geometry][o
     Mesh mesh = buildMesh(4, {{0, 1, 3}, {0, 3, 2}});
     // The fixture's UVs are (vertexIndex, 0.5) — degenerate in v, so give the
     // mesh a real parameterisation first.
-    auto uvs = mesh.attributes.get<Vector2f>(geom::names::uv(0), geom::Domain::Halfedge);
+    auto uvs = mesh.attributes.edit<Vector2f>(geom::names::uv(0), geom::Domain::Halfedge);
     const auto positions =
         mesh.attributes.get<const Vector3f>(geom::names::kPosition, geom::Domain::Vertex);
     for (u32 f = 0; f < mesh.topology().faceCount(); ++f) {
@@ -1162,15 +1162,15 @@ Mesh markedGrid(u32 w, u32 h) {
     Mesh mesh = grid(w, h);
     REQUIRE(mesh.ensureConnectivity().ok());
     const u32 edges = std::as_const(mesh).topology().edgeCount();
-    const std::span<f32> crease = mesh.attributes.getOrCreate<f32>(
+    const auto crease = mesh.attributes.getOrCreate<f32>(
         geom::names::kCrease, geom::Domain::Edge, geom::AttrType::F32);
-    const std::span<u8> sharp = mesh.attributes.getOrCreate<u8>(
+    const auto sharp = mesh.attributes.getOrCreate<u8>(
         geom::names::kSharp, geom::Domain::Edge, geom::AttrType::Bool);
     for (u32 e = 0; e < edges; ++e) {
         crease[e] = static_cast<f32>(e + 1);
         sharp[e] = static_cast<u8>(e % 2);
     }
-    const std::span<u32> smoothing = mesh.attributes.getOrCreate<u32>(
+    const auto smoothing = mesh.attributes.getOrCreate<u32>(
         geom::names::kSmoothGroup, geom::Domain::Face, geom::AttrType::U32);
     for (u32 f = 0; f < smoothing.size(); ++f) {
         smoothing[f] = 100 + f;
@@ -1199,7 +1199,7 @@ Mesh fromFaces(u32 vertexCount, const std::vector<std::vector<u32>>& corners,
     }
     Mesh mesh;
     mesh.setFaceSet(faces);
-    const std::span<Vector3f> written = mesh.attributes.getOrCreate<Vector3f>(
+    const auto written = mesh.attributes.getOrCreate<Vector3f>(
         geom::names::kPosition, geom::Domain::Vertex, geom::AttrType::F32x3);
     for (u32 i = 0; i < vertexCount; ++i) {
         written[i] = positions[i];
@@ -1275,7 +1275,7 @@ TEST_CASE("WEM DissolveEdge refuses across sections", "[wem][geometry][ops]") {
     REQUIRE(mesh.ensureConnectivity().ok());
     mesh.sections.emplace_back();
     mesh.sections.emplace_back();
-    mesh.faceSections()[1] = 1;
+    mesh.editFaceSections()[1] = 1;
     CHECK_FALSE(geom::DissolveEdge(mesh, firstInterior(mesh)));
     CHECK(liveFaces(mesh) == 2);
 }

@@ -23,6 +23,9 @@
 #include <whiteout/models/wem/geometry/repair.h>
 #include <whiteout/models/wem/geometry/triangulation.h>
 
+#include "disjoint_set.h"
+#include "fracture/parallel.h"
+
 namespace whiteout {
 namespace models {
 namespace wem {
@@ -311,7 +314,8 @@ struct Points {
     std::vector<Vector3d> position;
     std::vector<Grid> grid; ///< Vertex points only.
     std::unordered_map<Key, u32, KeyHash> index;
-    std::vector<u32> parent;
+    DisjointSet sets; ///< Points one weld made the same.
+    std::vector<u32> settled; ///< Every point's root once the cut is done: read from any thread.
 
     u32 find(const Key& key) const {
         const auto found = index.find(key);
@@ -323,24 +327,23 @@ struct Points {
         if (fresh) {
             position.push_back(at);
             grid.push_back(g);
-            parent.push_back(it->second);
+            sets.add();
         }
         return it->second;
     }
 
     u32 root(u32 p) {
-        while (parent[p] != p) {
-            parent[p] = parent[parent[p]];
-            p = parent[p];
-        }
-        return p;
+        return sets.find(p);
     }
 
     void unite(u32 a, u32 b) {
-        a = root(a);
-        b = root(b);
-        if (a != b) {
-            parent[std::max(a, b)] = std::min(a, b);
+        sets.unite(a, b);
+    }
+
+    void settle() {
+        settled.resize(position.size());
+        for (u32 p = 0; p < settled.size(); ++p) {
+            settled[p] = sets.find(p);
         }
     }
 };
@@ -539,6 +542,8 @@ public:
 
     void cut(BooleanResult& result);
     void classify(BooleanResult& result);
+    /// The parts with a kept face on an edge the kept faces leave open.
+    std::vector<u32> openParts(u32& openEdges) const;
 
     std::vector<PartOutcome> outcomes;
     std::vector<Part*> parts_;
@@ -590,12 +595,25 @@ public:
                     u32 edgeB0, u32 edgeB1);
     void triples();
     void triangulate(u32 face);
-    std::vector<u32> chain(u32 c0, u32 c1);
+    std::vector<u32> chain(u32 c0, u32 c1) const;
+
+    /// What one input's patches add to the result.
+    struct Tally {
+        u32 nearOpening = 0;
+        u32 coplanar = 0;
+        u32 patches = 0;
+    };
+    void classifyPart(u32 p, Tally& tally);
 
     const BooleanOptions& options_;
     Vector3d low_;
     f64 step_ = 1.0;
 };
+
+bool BoxesMeet(const Extent& a, const Extent& b, f32 pad) {
+    return a.minimum.x - pad <= b.maximum.x && b.minimum.x <= a.maximum.x + pad && a.minimum.y - pad <= b.maximum.y &&
+           b.minimum.y <= a.maximum.y + pad && a.minimum.z - pad <= b.maximum.z && b.minimum.z <= a.maximum.z + pad;
+}
 
 bool Run::cutAgainst(u32 a, u32 b) const {
     if (options_.op == BooleanOp::Union) {
@@ -1083,7 +1101,7 @@ void Run::triples() {
 }
 
 /// The points along the edge from @p c0 to @p c1, both ends included.
-std::vector<u32> Run::chain(u32 c0, u32 c1) {
+std::vector<u32> Run::chain(u32 c0, u32 c1) const {
     std::vector<u32> out{c0};
     const auto found = edges_.find(PairKey(c0, c1));
     if (found != edges_.end()) {
@@ -1230,6 +1248,9 @@ void Run::cut(BooleanResult& result) {
             const Part& pa = *parts_[a];
             const Part& pb = *parts_[b];
             const f32 pad = static_cast<f32>(step_ * 4.0);
+            if (!BoxesMeet(pa.box, pb.box, pad)) {
+                continue;
+            }
             for (u32 t = 0; t < pa.tri.size() / 3; ++t) {
                 const Vector3f& p0 = pa.positionsF[pa.tri[3 * t]];
                 const Vector3f& p1 = pa.positionsF[pa.tri[3 * t + 1]];
@@ -1349,32 +1370,12 @@ void Run::cut(BooleanResult& result) {
                                            static_cast<f32>(points_.position[s.b].z)));
     }
     result.failedFaces += failed_;
+    points_.settle();
 }
 
 // ============================================================================
 // Patches and what each operation keeps
 // ============================================================================
-
-struct UnionFind {
-    std::vector<u32> parent;
-    explicit UnionFind(u32 n) : parent(n) {
-        std::iota(parent.begin(), parent.end(), 0u);
-    }
-    u32 find(u32 x) {
-        while (parent[x] != x) {
-            parent[x] = parent[parent[x]];
-            x = parent[x];
-        }
-        return x;
-    }
-    void unite(u32 a, u32 b) {
-        a = find(a);
-        b = find(b);
-        if (a != b) {
-            parent[std::max(a, b)] = std::min(a, b);
-        }
-    }
-};
 
 /// Per input, the faces of another it lies on: bit 1 the same way, bit 2 the
 /// opposite way.
@@ -1439,299 +1440,384 @@ bool Keeps(BooleanOp op, bool closeCut, u32 self, std::span<const u8> isTarget, 
 
 void Run::classify(BooleanResult& result) {
     outcomes.assign(parts_.size(), {});
-    for (u32 p = 0; p < parts_.size(); ++p) {
-        const Part& part = *parts_[p];
-        const u32 triangles = static_cast<u32>(part.tri.size() / 3);
-        // Nodes: a whole triangle is one, a cut one a node per region.
-        std::vector<u32> nodeBase(triangles + 1, 0);
-        for (u32 t = 0; t < triangles; ++t) {
-            const TriWork& work = tris_[triBase_[p] + t];
-            nodeBase[t + 1] = nodeBase[t] + (work.cut ? work.regionCount : 1);
-        }
-        const u32 nodes = nodeBase[triangles];
-        UnionFind find(nodes);
-        std::vector<OnSignature> on(nodes);
-        std::vector<u8> onDone(nodes, 0);
+    std::vector<Tally> tallies(parts_.size());
+    fracture::Parallel(parts_.size(), 0, [&](std::size_t p) { classifyPart(static_cast<u32>(p), tallies[p]); });
+    for (const Tally& tally : tallies) {
+        result.nearOpening += tally.nearOpening;
+        result.coplanar += tally.coplanar;
+        result.patches += tally.patches;
+    }
+}
 
-        // Regions lying on a coplanar partner.
-        for (u32 t = 0; t < triangles; ++t) {
-            const u32 face = triBase_[p] + t;
-            const TriWork& work = tris_[face];
-            if (!work.cut || work.coplanar.empty()) {
+void Run::classifyPart(u32 p, Tally& tally) {
+    const Part& part = *parts_[p];
+    const u32 triangles = static_cast<u32>(part.tri.size() / 3);
+    // Nodes: a whole triangle is one, a cut one a node per region.
+    std::vector<u32> nodeBase(triangles + 1, 0);
+    for (u32 t = 0; t < triangles; ++t) {
+        const TriWork& work = tris_[triBase_[p] + t];
+        nodeBase[t + 1] = nodeBase[t] + (work.cut ? work.regionCount : 1);
+    }
+    const u32 nodes = nodeBase[triangles];
+    DisjointSet find(nodes);
+    std::vector<OnSignature> on(nodes);
+    std::vector<u8> onDone(nodes, 0);
+
+    // Regions lying on a coplanar partner.
+    for (u32 t = 0; t < triangles; ++t) {
+        const u32 face = triBase_[p] + t;
+        const TriWork& work = tris_[face];
+        if (!work.cut || work.coplanar.empty()) {
+            continue;
+        }
+        const std::array<u32, 3> c = cornersOf(face);
+        const Vector3d& c0 = points_.position[c[0]];
+        const Vector3d n = Cross(Sub(points_.position[c[1]], c0), Sub(points_.position[c[2]], c0));
+        const u32 axis = std::fabs(n.x) >= std::fabs(n.y) && std::fabs(n.x) >= std::fabs(n.z)
+                             ? 0
+                             : (std::fabs(n.y) >= std::fabs(n.z) ? 1 : 2);
+        std::vector<f64> best(work.regionCount, -1.0);
+        std::vector<Vector3d> sample(work.regionCount);
+        for (std::size_t i = 0; i < work.fragments.size(); ++i) {
+            const auto& f = work.fragments[i];
+            const Vector3d& a = points_.position[f[0]];
+            const Vector3d& b = points_.position[f[1]];
+            const Vector3d& d = points_.position[f[2]];
+            const f64 area = Length(Cross(Sub(b, a), Sub(d, a)));
+            const u32 r = work.region[i];
+            if (r < best.size() && area > best[r]) {
+                best[r] = area;
+                sample[r] = Scale(AddV(AddV(a, b), d), 1.0 / 3.0);
+            }
+        }
+        for (u32 r = 0; r < work.regionCount; ++r) {
+            if (best[r] < 0.0) {
                 continue;
             }
-            const std::array<u32, 3> c = cornersOf(face);
-            const Vector3d& c0 = points_.position[c[0]];
-            const Vector3d n = Cross(Sub(points_.position[c[1]], c0), Sub(points_.position[c[2]], c0));
-            const u32 axis = std::fabs(n.x) >= std::fabs(n.y) && std::fabs(n.x) >= std::fabs(n.z)
-                                 ? 0
-                                 : (std::fabs(n.y) >= std::fabs(n.z) ? 1 : 2);
-            std::vector<f64> best(work.regionCount, -1.0);
-            std::vector<Vector3d> sample(work.regionCount);
-            for (std::size_t i = 0; i < work.fragments.size(); ++i) {
-                const auto& f = work.fragments[i];
-                const Vector3d& a = points_.position[f[0]];
-                const Vector3d& b = points_.position[f[1]];
-                const Vector3d& d = points_.position[f[2]];
-                const f64 area = Length(Cross(Sub(b, a), Sub(d, a)));
-                const u32 r = work.region[i];
-                if (r < best.size() && area > best[r]) {
-                    best[r] = area;
-                    sample[r] = Scale(AddV(AddV(a, b), d), 1.0 / 3.0);
-                }
-            }
-            for (u32 r = 0; r < work.regionCount; ++r) {
-                if (best[r] < 0.0) {
-                    continue;
-                }
-                const Vector2<f64> q = Project(sample[r], axis);
-                OnSignature sig;
-                for (const Partner& partner : work.coplanar) {
-                    const std::array<u32, 3> pc = cornersOf(partner.face);
-                    std::array<Vector2<f64>, 3> tp{};
-                    for (u32 k = 0; k < 3; ++k) {
-                        tp[k] = Project(points_.position[pc[k]], axis);
-                    }
-                    const f64 o = (tp[1].x - tp[0].x) * (tp[2].y - tp[0].y) - (tp[1].y - tp[0].y) * (tp[2].x - tp[0].x);
-                    bool inside = o != 0.0;
-                    for (u32 k = 0; k < 3 && inside; ++k) {
-                        const Vector2<f64>& u = tp[k];
-                        const Vector2<f64>& v = tp[(k + 1) % 3];
-                        inside = ((v.x - u.x) * (q.y - u.y) - (v.y - u.y) * (q.x - u.x)) * o > 0.0;
-                    }
-                    if (!inside) {
-                        continue;
-                    }
-                    const u32 other = partOf(partner.face);
-                    // A mesh read as wound inward has its faces turned.
-                    const bool flipped = (parts_[other]->winding.sign < 0.0) != (part.winding.sign < 0.0);
-                    const u8 bit = (partner.same != flipped) ? u8{1} : u8{2};
-                    auto it = std::find_if(sig.begin(), sig.end(), [&](const auto& e) { return e.first == other; });
-                    if (it == sig.end()) {
-                        sig.emplace_back(other, bit);
-                    } else {
-                        it->second |= bit;
-                    }
-                }
-                std::sort(sig.begin(), sig.end());
-                on[nodeBase[t] + r] = std::move(sig);
-            }
-        }
-
-        // Joined across every stretch of a triangle's edge that no cut runs along.
-        std::unordered_map<u64, std::vector<u32>> trianglesOf;
-        for (u32 t = 0; t < triangles; ++t) {
-            const std::array<u32, 3> c = cornersOf(triBase_[p] + t);
-            for (u32 k = 0; k < 3; ++k) {
-                trianglesOf[PairKey(c[k], c[(k + 1) % 3])].push_back(t);
-            }
-        }
-        std::vector<std::unordered_map<u64, u32>> regionByEdge(triangles);
-        for (u32 t = 0; t < triangles; ++t) {
-            const TriWork& work = tris_[triBase_[p] + t];
-            if (!work.cut) {
-                continue;
-            }
-            for (std::size_t i = 0; i < work.fragments.size(); ++i) {
-                const auto& f = work.fragments[i];
+            const Vector2<f64> q = Project(sample[r], axis);
+            OnSignature sig;
+            for (const Partner& partner : work.coplanar) {
+                const std::array<u32, 3> pc = cornersOf(partner.face);
+                std::array<Vector2<f64>, 3> tp{};
                 for (u32 k = 0; k < 3; ++k) {
-                    regionByEdge[t].emplace(PairKey(f[k], f[(k + 1) % 3]), work.region[i]);
+                    tp[k] = Project(points_.position[pc[k]], axis);
                 }
-            }
-        }
-        const auto regionOf = [&](u32 t, u32 x, u32 y) -> u32 {
-            const TriWork& work = tris_[triBase_[p] + t];
-            if (!work.cut) {
-                return 0;
-            }
-            const auto found = regionByEdge[t].find(PairKey(x, y));
-            return found == regionByEdge[t].end() ? kNone : found->second;
-        };
-        for (const auto& [edgeKey, list] : trianglesOf) {
-            if (list.size() < 2) {
-                continue;
-            }
-            const u32 e0 = static_cast<u32>(edgeKey >> 32);
-            const u32 e1 = static_cast<u32>(edgeKey & 0xFFFFFFFFu);
-            std::vector<u32> along = chain(e0, e1);
-            for (u32& x : along) {
-                x = points_.root(x);
-            }
-            along.erase(std::unique(along.begin(), along.end()), along.end());
-            // Stretches a cut runs along, by their ends' places on the chain.
-            std::vector<u8> cutPiece(along.size(), 0);
-            if (const auto found = edges_.find(edgeKey); found != edges_.end()) {
-                for (const auto& [sa, sb] : found->second.spans) {
-                    const auto ia = std::find(along.begin(), along.end(), points_.root(sa));
-                    const auto ib = std::find(along.begin(), along.end(), points_.root(sb));
-                    if (ia == along.end() || ib == along.end()) {
-                        continue;
-                    }
-                    std::size_t lo = static_cast<std::size_t>(std::min(ia, ib) - along.begin());
-                    std::size_t hi = static_cast<std::size_t>(std::max(ia, ib) - along.begin());
-                    for (std::size_t i = lo; i < hi; ++i) {
-                        cutPiece[i] = 1;
-                    }
+                const f64 o = (tp[1].x - tp[0].x) * (tp[2].y - tp[0].y) - (tp[1].y - tp[0].y) * (tp[2].x - tp[0].x);
+                bool inside = o != 0.0;
+                for (u32 k = 0; k < 3 && inside; ++k) {
+                    const Vector2<f64>& u = tp[k];
+                    const Vector2<f64>& v = tp[(k + 1) % 3];
+                    inside = ((v.x - u.x) * (q.y - u.y) - (v.y - u.y) * (q.x - u.x)) * o > 0.0;
                 }
-            }
-            for (std::size_t i = 0; i + 1 < along.size(); ++i) {
-                if (cutPiece[i] != 0) {
+                if (!inside) {
                     continue;
                 }
-                const u32 x = along[i];
-                const u32 y = along[i + 1];
-                const u32 first = list[0];
-                const u32 r0 = regionOf(first, x, y);
-                if (r0 == kNone) {
-                    continue;
-                }
-                for (std::size_t k = 1; k < list.size(); ++k) {
-                    const u32 r1 = regionOf(list[k], x, y);
-                    if (r1 == kNone) {
-                        continue;
-                    }
-                    const u32 n0 = nodeBase[first] + r0;
-                    const u32 n1 = nodeBase[list[k]] + r1;
-                    if (on[n0] == on[n1]) {
-                        find.unite(n0, n1);
-                    }
+                const u32 other = partOf(partner.face);
+                // A mesh read as wound inward has its faces turned.
+                const bool flipped = (parts_[other]->winding.sign < 0.0) != (part.winding.sign < 0.0);
+                const u8 bit = (partner.same != flipped) ? u8{1} : u8{2};
+                auto it = std::find_if(sig.begin(), sig.end(), [&](const auto& e) { return e.first == other; });
+                if (it == sig.end()) {
+                    sig.emplace_back(other, bit);
+                } else {
+                    it->second |= bit;
                 }
             }
-        }
-
-        // Each patch read against each other input.
-        struct Sample {
-            f64 area = 0.0;
-            Vector3d centre{0, 0, 0};
-        };
-        std::unordered_map<u32, std::vector<Sample>> samples;
-        std::unordered_map<u32, u32> patchOn;
-        for (u32 t = 0; t < triangles; ++t) {
-            const TriWork& work = tris_[triBase_[p] + t];
-            const auto add = [&](u32 node, const Vector3d& a, const Vector3d& b, const Vector3d& d) {
-                const f64 area = 0.5 * Length(Cross(Sub(b, a), Sub(d, a)));
-                const u32 root = find.find(node);
-                samples[root].push_back(Sample{area, Scale(AddV(AddV(a, b), d), 1.0 / 3.0)});
-                patchOn.emplace(root, node);
-            };
-            if (!work.cut) {
-                add(nodeBase[t], part.positions[part.tri[3 * t]], part.positions[part.tri[3 * t + 1]],
-                    part.positions[part.tri[3 * t + 2]]);
-                continue;
-            }
-            for (std::size_t i = 0; i < work.fragments.size(); ++i) {
-                const auto& f = work.fragments[i];
-                add(nodeBase[t] + work.region[i], points_.position[f[0]], points_.position[f[1]],
-                    points_.position[f[2]]);
-            }
-        }
-        std::unordered_map<u32, std::pair<u8, u8>> decision; // root -> keep, turn
-        std::vector<u32> roots;
-        roots.reserve(samples.size());
-        for (const auto& entry : samples) {
-            roots.push_back(entry.first);
-        }
-        std::sort(roots.begin(), roots.end());
-        bool anyDropped = false;
-        bool anyKept = false;
-        for (u32 root : roots) {
-            std::vector<Sample>& list = samples[root];
-            std::sort(list.begin(), list.end(), [](const Sample& l, const Sample& r) { return l.area > r.area; });
-            if (list.size() > kReadings) {
-                list.resize(kReadings);
-            }
-            const OnSignature& sig = on[patchOn[root]];
-            std::vector<Class> classes(parts_.size(), Class::Outside);
-            for (u32 j = 0; j < parts_.size(); ++j) {
-                if (j == p) {
-                    continue;
-                }
-                const auto it = std::find_if(sig.begin(), sig.end(), [&](const auto& e) { return e.first == j; });
-                if (it != sig.end()) {
-                    classes[j] = (it->second & 1) != 0 ? Class::Same : Class::Opposite;
-                    continue;
-                }
-                if (!parts_[j]->holds) {
-                    continue;
-                }
-                // Outside a closed mesh's box its winding number is 0, so no
-                // reading there is Inside: with many inputs, this sum is most
-                // of the run. The operand-on-target reading is still taken,
-                // for `nearOpening`.
-                if (!(isTarget_[j] && !isTarget_[p])) {
-                    const Extent& box = parts_[j]->box;
-                    const f64 pad = 1e-6 * (static_cast<f64>(box.maximum.x) - box.minimum.x +
-                                            static_cast<f64>(box.maximum.y) - box.minimum.y +
-                                            static_cast<f64>(box.maximum.z) - box.minimum.z) +
-                                    1e-9;
-                    const bool outside = std::all_of(list.begin(), list.end(), [&](const Sample& s) {
-                        return s.centre.x < box.minimum.x - pad || s.centre.x > box.maximum.x + pad ||
-                               s.centre.y < box.minimum.y - pad || s.centre.y > box.maximum.y + pad ||
-                               s.centre.z < box.minimum.z - pad || s.centre.z > box.maximum.z + pad;
-                    });
-                    if (outside) {
-                        continue;
-                    }
-                }
-                f64 sum = 0.0;
-                f64 weight = 0.0;
-                for (const Sample& s : list) {
-                    sum += s.area * fracture::WindingNumber(parts_[j]->winding, s.centre);
-                    weight += s.area;
-                }
-                const f64 reading = weight > 0.0 ? sum / weight
-                                                 : fracture::WindingNumber(parts_[j]->winding, list.front().centre);
-                classes[j] = reading >= 0.5 ? Class::Inside : Class::Outside;
-                if (!isTarget_[p] && isTarget_[j] && reading >= 0.25 && reading < 0.75) {
-                    ++result.nearOpening;
-                }
-            }
-            if (!sig.empty()) {
-                ++result.coplanar;
-            }
-            bool turn = false;
-            const bool keep = Keeps(options_.op, options_.closeCut, p, isTarget_, classes, turn);
-            // A mesh read as wound inward is turned once before anything.
-            if (part.winding.sign < 0.0) {
-                turn = !turn;
-            }
-            decision[root] = {keep ? u8{1} : u8{0}, turn ? u8{1} : u8{0}};
-            anyDropped = anyDropped || !keep;
-            anyKept = anyKept || keep;
-        }
-        result.patches += static_cast<u32>(roots.size());
-
-        PartOutcome& out = outcomes[p];
-        out.wholeKept.assign(triangles, 0);
-        out.wholeTurned.assign(triangles, 0);
-        out.fragmentKept.resize(triangles);
-        out.fragmentTurned.resize(triangles);
-        for (u32 t = 0; t < triangles; ++t) {
-            const TriWork& work = tris_[triBase_[p] + t];
-            if (!work.cut) {
-                const auto& d = decision[find.find(nodeBase[t])];
-                out.wholeKept[t] = d.first;
-                out.wholeTurned[t] = d.second;
-                out.keptFaces += d.first;
-                continue;
-            }
-            out.fragmentKept[t].resize(work.fragments.size());
-            out.fragmentTurned[t].resize(work.fragments.size());
-            for (std::size_t i = 0; i < work.fragments.size(); ++i) {
-                const auto& d = decision[find.find(nodeBase[t] + work.region[i])];
-                out.fragmentKept[t][i] = d.first;
-                out.fragmentTurned[t][i] = d.second;
-                out.keptFaces += d.first;
-            }
-        }
-        // What counts as a change: a target that lost something, an operand
-        // that gave something. A Union changes whatever it drops.
-        if (options_.op == BooleanOp::Union) {
-            out.changed = anyDropped;
-        } else {
-            out.changed = isTarget_[p] ? anyDropped : anyKept;
+            std::sort(sig.begin(), sig.end());
+            on[nodeBase[t] + r] = std::move(sig);
         }
     }
+
+    // Joined across every stretch of a triangle's edge that no cut runs along.
+    // Edge and triangle, sorted: an edge's triangles stand together, ascending.
+    std::vector<std::pair<u64, u32>> sides;
+    sides.reserve(static_cast<std::size_t>(triangles) * 3);
+    for (u32 t = 0; t < triangles; ++t) {
+        const std::array<u32, 3> c = cornersOf(triBase_[p] + t);
+        for (u32 k = 0; k < 3; ++k) {
+            sides.emplace_back(PairKey(c[k], c[(k + 1) % 3]), t);
+        }
+    }
+    std::sort(sides.begin(), sides.end());
+    std::unordered_map<u32, std::unordered_map<u64, u32>> regionByEdge; // Of the cut triangles.
+    for (u32 t = 0; t < triangles; ++t) {
+        const TriWork& work = tris_[triBase_[p] + t];
+        if (!work.cut) {
+            continue;
+        }
+        for (std::size_t i = 0; i < work.fragments.size(); ++i) {
+            const auto& f = work.fragments[i];
+            for (u32 k = 0; k < 3; ++k) {
+                regionByEdge[t].emplace(PairKey(f[k], f[(k + 1) % 3]), work.region[i]);
+            }
+        }
+    }
+    const auto regionOf = [&](u32 t, u32 x, u32 y) -> u32 {
+        const TriWork& work = tris_[triBase_[p] + t];
+        if (!work.cut) {
+            return 0;
+        }
+        const auto regions = regionByEdge.find(t);
+        if (regions == regionByEdge.end()) {
+            return kNone;
+        }
+        const auto found = regions->second.find(PairKey(x, y));
+        return found == regions->second.end() ? kNone : found->second;
+    };
+    std::vector<u32> list;
+    for (std::size_t from = 0, to = 0; from < sides.size(); from = to) {
+        const u64 edgeKey = sides[from].first;
+        list.clear();
+        for (to = from; to < sides.size() && sides[to].first == edgeKey; ++to) {
+            list.push_back(sides[to].second);
+        }
+        if (list.size() < 2) {
+            continue;
+        }
+        const u32 e0 = static_cast<u32>(edgeKey >> 32);
+        const u32 e1 = static_cast<u32>(edgeKey & 0xFFFFFFFFu);
+        std::vector<u32> along = chain(e0, e1);
+        for (u32& x : along) {
+            x = points_.settled[x];
+        }
+        along.erase(std::unique(along.begin(), along.end()), along.end());
+        // Stretches a cut runs along, by their ends' places on the chain.
+        std::vector<u8> cutPiece(along.size(), 0);
+        if (const auto found = edges_.find(edgeKey); found != edges_.end()) {
+            for (const auto& [sa, sb] : found->second.spans) {
+                const auto ia = std::find(along.begin(), along.end(), points_.settled[sa]);
+                const auto ib = std::find(along.begin(), along.end(), points_.settled[sb]);
+                if (ia == along.end() || ib == along.end()) {
+                    continue;
+                }
+                std::size_t lo = static_cast<std::size_t>(std::min(ia, ib) - along.begin());
+                std::size_t hi = static_cast<std::size_t>(std::max(ia, ib) - along.begin());
+                for (std::size_t i = lo; i < hi; ++i) {
+                    cutPiece[i] = 1;
+                }
+            }
+        }
+        for (std::size_t i = 0; i + 1 < along.size(); ++i) {
+            if (cutPiece[i] != 0) {
+                continue;
+            }
+            const u32 x = along[i];
+            const u32 y = along[i + 1];
+            const u32 first = list[0];
+            const u32 r0 = regionOf(first, x, y);
+            if (r0 == kNone) {
+                continue;
+            }
+            for (std::size_t k = 1; k < list.size(); ++k) {
+                const u32 r1 = regionOf(list[k], x, y);
+                if (r1 == kNone) {
+                    continue;
+                }
+                const u32 n0 = nodeBase[first] + r0;
+                const u32 n1 = nodeBase[list[k]] + r1;
+                if (on[n0] == on[n1]) {
+                    find.unite(n0, n1);
+                }
+            }
+        }
+    }
+
+    // Each patch read against each other input.
+    struct Sample {
+        f64 area = 0.0;
+        Vector3d centre{0, 0, 0};
+    };
+    std::unordered_map<u32, std::vector<Sample>> samples;
+    std::unordered_map<u32, u32> patchOn;
+    for (u32 t = 0; t < triangles; ++t) {
+        const TriWork& work = tris_[triBase_[p] + t];
+        const auto add = [&](u32 node, const Vector3d& a, const Vector3d& b, const Vector3d& d) {
+            const f64 area = 0.5 * Length(Cross(Sub(b, a), Sub(d, a)));
+            const u32 root = find.find(node);
+            samples[root].push_back(Sample{area, Scale(AddV(AddV(a, b), d), 1.0 / 3.0)});
+            patchOn.emplace(root, node);
+        };
+        if (!work.cut) {
+            add(nodeBase[t], part.positions[part.tri[3 * t]], part.positions[part.tri[3 * t + 1]],
+                part.positions[part.tri[3 * t + 2]]);
+            continue;
+        }
+        for (std::size_t i = 0; i < work.fragments.size(); ++i) {
+            const auto& f = work.fragments[i];
+            add(nodeBase[t] + work.region[i], points_.position[f[0]], points_.position[f[1]],
+                points_.position[f[2]]);
+        }
+    }
+    std::unordered_map<u32, std::pair<u8, u8>> decision; // root -> keep, turn
+    std::vector<u32> roots;
+    roots.reserve(samples.size());
+    for (const auto& entry : samples) {
+        roots.push_back(entry.first);
+    }
+    std::sort(roots.begin(), roots.end());
+    bool anyDropped = false;
+    bool anyKept = false;
+    for (u32 root : roots) {
+        std::vector<Sample>& list = samples[root];
+        std::sort(list.begin(), list.end(), [](const Sample& l, const Sample& r) { return l.area > r.area; });
+        if (list.size() > kReadings) {
+            list.resize(kReadings);
+        }
+        const OnSignature& sig = on[patchOn[root]];
+        std::vector<Class> classes(parts_.size(), Class::Outside);
+        for (u32 j = 0; j < parts_.size(); ++j) {
+            if (j == p) {
+                continue;
+            }
+            const auto it = std::find_if(sig.begin(), sig.end(), [&](const auto& e) { return e.first == j; });
+            if (it != sig.end()) {
+                classes[j] = (it->second & 1) != 0 ? Class::Same : Class::Opposite;
+                continue;
+            }
+            if (!parts_[j]->holds) {
+                continue;
+            }
+            // Outside a closed mesh's box its winding number is 0, so no
+            // reading there is Inside: with many inputs, this sum is most
+            // of the run. The operand-on-target reading is still taken,
+            // for `nearOpening`.
+            if (!(isTarget_[j] && !isTarget_[p])) {
+                const Extent& box = parts_[j]->box;
+                const f64 pad = 1e-6 * (static_cast<f64>(box.maximum.x) - box.minimum.x +
+                                        static_cast<f64>(box.maximum.y) - box.minimum.y +
+                                        static_cast<f64>(box.maximum.z) - box.minimum.z) +
+                                1e-9;
+                const bool outside = std::all_of(list.begin(), list.end(), [&](const Sample& s) {
+                    return s.centre.x < box.minimum.x - pad || s.centre.x > box.maximum.x + pad ||
+                           s.centre.y < box.minimum.y - pad || s.centre.y > box.maximum.y + pad ||
+                           s.centre.z < box.minimum.z - pad || s.centre.z > box.maximum.z + pad;
+                });
+                if (outside) {
+                    continue;
+                }
+            }
+            f64 sum = 0.0;
+            f64 weight = 0.0;
+            for (const Sample& s : list) {
+                sum += s.area * fracture::WindingNumber(parts_[j]->winding, s.centre);
+                weight += s.area;
+            }
+            const f64 reading = weight > 0.0 ? sum / weight
+                                             : fracture::WindingNumber(parts_[j]->winding, list.front().centre);
+            classes[j] = reading >= 0.5 ? Class::Inside : Class::Outside;
+            if (!isTarget_[p] && isTarget_[j] && reading >= 0.25 && reading < 0.75) {
+                ++tally.nearOpening;
+            }
+        }
+        if (!sig.empty()) {
+            ++tally.coplanar;
+        }
+        bool turn = false;
+        const bool keep = Keeps(options_.op, options_.closeCut, p, isTarget_, classes, turn);
+        // A mesh read as wound inward is turned once before anything.
+        if (part.winding.sign < 0.0) {
+            turn = !turn;
+        }
+        decision[root] = {keep ? u8{1} : u8{0}, turn ? u8{1} : u8{0}};
+        anyDropped = anyDropped || !keep;
+        anyKept = anyKept || keep;
+    }
+    tally.patches = static_cast<u32>(roots.size());
+
+    PartOutcome& out = outcomes[p];
+    out.wholeKept.assign(triangles, 0);
+    out.wholeTurned.assign(triangles, 0);
+    out.fragmentKept.resize(triangles);
+    out.fragmentTurned.resize(triangles);
+    for (u32 t = 0; t < triangles; ++t) {
+        const TriWork& work = tris_[triBase_[p] + t];
+        if (!work.cut) {
+            const auto& d = decision[find.find(nodeBase[t])];
+            out.wholeKept[t] = d.first;
+            out.wholeTurned[t] = d.second;
+            out.keptFaces += d.first;
+            continue;
+        }
+        out.fragmentKept[t].resize(work.fragments.size());
+        out.fragmentTurned[t].resize(work.fragments.size());
+        for (std::size_t i = 0; i < work.fragments.size(); ++i) {
+            const auto& d = decision[find.find(nodeBase[t] + work.region[i])];
+            out.fragmentKept[t][i] = d.first;
+            out.fragmentTurned[t][i] = d.second;
+            out.keptFaces += d.first;
+        }
+    }
+    // What counts as a change: a target that lost something, an operand
+    // that gave something. A Union changes whatever it drops.
+    if (options_.op == BooleanOp::Union) {
+        out.changed = anyDropped;
+    } else {
+        out.changed = isTarget_[p] ? anyDropped : anyKept;
+    }
+}
+
+std::vector<u32> Run::openParts(u32& openEdges) const {
+    // Every kept side, by its edge: closed when as many run one way as the other.
+    struct Side {
+        u64 edge;
+        u32 part;
+        bool forward;
+    };
+    std::vector<Side> sides;
+    const auto add = [&](u32 p, std::array<u32, 3> c, bool turned) {
+        if (turned) {
+            std::swap(c[1], c[2]);
+        }
+        for (u32 k = 0; k < 3; ++k) {
+            const u32 a = c[k];
+            const u32 b = c[(k + 1) % 3];
+            if (a != b) {
+                sides.push_back({PairKey(a, b), p, a < b});
+            }
+        }
+    };
+    for (u32 p = 0; p < parts_.size(); ++p) {
+        const PartOutcome& outcome = outcomes[p];
+        for (u32 t = 0; t < outcome.wholeKept.size(); ++t) {
+            const TriWork& work = tris_[triBase_[p] + t];
+            if (work.cut) {
+                for (std::size_t i = 0; i < work.fragments.size(); ++i) {
+                    if (outcome.fragmentKept[t][i] != 0) {
+                        add(p, work.fragments[i], outcome.fragmentTurned[t][i] != 0);
+                    }
+                }
+            } else if (outcome.wholeKept[t] != 0) {
+                std::array<u32, 3> c = cornersOf(triBase_[p] + t);
+                for (u32& x : c) {
+                    x = points_.settled[x];
+                }
+                add(p, c, outcome.wholeTurned[t] != 0);
+            }
+        }
+    }
+    std::sort(sides.begin(), sides.end(), [](const Side& l, const Side& r) { return l.edge < r.edge; });
+    std::vector<u8> open(parts_.size(), 0);
+    openEdges = 0;
+    for (std::size_t from = 0, to = 0; from < sides.size(); from = to) {
+        i64 balance = 0;
+        for (to = from; to < sides.size() && sides[to].edge == sides[from].edge; ++to) {
+            balance += sides[to].forward ? 1 : -1;
+        }
+        if (balance == 0) {
+            continue;
+        }
+        ++openEdges;
+        for (std::size_t i = from; i < to; ++i) {
+            open[sides[i].part] = 1;
+        }
+    }
+    std::vector<u32> out;
+    for (u32 p = 0; p < open.size(); ++p) {
+        if (open[p] != 0) {
+            out.push_back(p);
+        }
+    }
+    return out;
 }
 
 // ============================================================================
@@ -1778,7 +1864,7 @@ void CopyElement(const AttrLayer& s, AttrLayer& o, u32 from, u32 to) {
     const u32 stride = AttrTypeSize(s.type);
     if ((from + 1) * static_cast<std::size_t>(stride) <= s.data.size() &&
         (to + 1) * static_cast<std::size_t>(stride) <= o.data.size()) {
-        std::memcpy(o.data.data() + static_cast<std::size_t>(to) * stride,
+        std::memcpy(o.data.write().data() + static_cast<std::size_t>(to) * stride,
                     s.data.data() + static_cast<std::size_t>(from) * stride, stride);
     }
 }
@@ -1794,7 +1880,8 @@ void BlendVertexLayer(const AttrLayer& s, AttrLayer& o, const std::array<u32, 3>
     if (stride == 0 || (to + 1) * static_cast<std::size_t>(stride) > o.data.size()) {
         return;
     }
-    u8* target = o.data.data() + static_cast<std::size_t>(to) * stride;
+    const auto out = o.data.write();
+    u8* target = out.data() + static_cast<std::size_t>(to) * stride;
     const auto at = [&](u32 vertex) { return s.data.data() + static_cast<std::size_t>(vertex) * stride; };
     const auto valid = [&](u32 vertex) {
         return vertex != kNone && (vertex + 1) * static_cast<std::size_t>(stride) <= s.data.size();
@@ -2169,7 +2256,7 @@ Mesh Assembler::build(std::span<const Contribution> contributions, u32 wallSecti
         if (!IsVertexReferenceLayer(layer)) {
             continue;
         }
-        const auto lanes = mesh.attributes.get<std::array<u32, 4>>(layer.name, Domain::Vertex);
+        const auto lanes = mesh.attributes.edit<std::array<u32, 4>>(layer.name, Domain::Vertex);
         for (u32 v = 0; v < vertexCount && v < lanes.size(); ++v) {
             const auto& map = sourceMap_[vertices_[v].part];
             for (u32& named : lanes[v]) {
@@ -2286,9 +2373,9 @@ Mesh Assembler::build(std::span<const Contribution> contributions, u32 wallSecti
 
     // --- faces and corners ---
     const Topology& topology = std::as_const(mesh).topology();
-    auto sectionsOut = mesh.faceSections();
-    auto normal = mesh.attributes.get<Vector3f>(names::kNormal, Domain::Halfedge);
-    auto tangent = mesh.attributes.get<Vector4f>(names::kTangent, Domain::Halfedge);
+    const auto sectionsOut = mesh.editFaceSections();
+    auto normal = mesh.attributes.edit<Vector3f>(names::kNormal, Domain::Halfedge);
+    auto tangent = mesh.attributes.edit<Vector4f>(names::kTangent, Domain::Halfedge);
     std::unordered_map<u64, SourcePolygon> captured;
     FaceTriangulationBuilder rows(static_cast<u32>(survivor.size()));
     bool anyRow = false;
@@ -2311,7 +2398,7 @@ Mesh Assembler::build(std::span<const Contribution> contributions, u32 wallSecti
             if (part.mesh.attributes.layer(name, Domain::Halfedge) != nullptr) {
                 continue;
             }
-            const auto white = mesh.attributes.get<std::array<u8, 4>>(name, Domain::Halfedge);
+            const auto white = mesh.attributes.edit<std::array<u8, 4>>(name, Domain::Halfedge);
             for (const HalfedgeId c : topology.fh(FaceId(outFace))) {
                 if (c.index() < white.size()) {
                     white[c.index()] = {255, 255, 255, 255};
@@ -2514,13 +2601,17 @@ BooleanResult BooleanMeshes(std::span<const BooleanInput> inputs, const BooleanO
     std::vector<Part> parts(n);
     Extent joint;
     ResetExtent(joint);
+    fracture::Parallel(n, 0, [&](std::size_t i) {
+        if (inputs[i].mesh != nullptr) {
+            Prepare(parts[i], *inputs[i].mesh);
+            ReadVolume(parts[i]);
+        }
+    });
     for (u32 i = 0; i < n; ++i) {
         if (inputs[i].mesh == nullptr) {
             continue;
         }
         parts[i].operand = inputs[i].operand;
-        Prepare(parts[i], *inputs[i].mesh);
-        ReadVolume(parts[i]);
         result.holds[i] = parts[i].holds ? 1 : 0;
         if (parts[i].usable) {
             GrowExtent(joint, parts[i].box.minimum);
@@ -2575,6 +2666,18 @@ BooleanResult BooleanMeshes(std::span<const BooleanInput> inputs, const BooleanO
             return result;
         }
         run.classify(result);
+        if (options.closedOnly) {
+            for (u32 r : run.openParts(result.openEdges)) {
+                result.openInputs.push_back(members[r]);
+            }
+            std::sort(result.openInputs.begin(), result.openInputs.end());
+            if (!result.openInputs.empty()) {
+                return result;
+            }
+        }
+        if (options.countOnly) {
+            return result;
+        }
         Assembler assembler(run, options);
         if (options.faces == OperandFaces::JoinTarget) {
             std::vector<Contribution> all;
@@ -2692,7 +2795,7 @@ BooleanResult BooleanMeshes(std::span<const BooleanInput> inputs, const BooleanO
                 merged.sc2Bounds = first.sc2Bounds;
                 const u32 own = static_cast<u32>(first.sections.size());
                 if (own > 0 && merged.sections.size() > own) {
-                    for (u32& s : merged.faceSections()) {
+                    for (u32& s : merged.editFaceSections()) {
                         s %= own;
                     }
                     merged.sections.erase(merged.sections.begin() + own, merged.sections.end());

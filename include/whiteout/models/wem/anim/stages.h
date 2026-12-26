@@ -73,6 +73,8 @@ std::vector<std::size_t> StageRunOrder(const Model& model);
 /// Every node a constraint or IK stage of @p model reads where it stands, on
 /// or off, ascending: what a stage answers for when a node's keys change.
 std::vector<u32> StageReadNodes(const Model& model);
+/// The same of one of them, @p stage; empty for a physics stage or a game's own.
+std::vector<u32> StageReadNodes(const Model& model, const PoseStage& stage);
 
 /// @p source's share of @p stage in @p pose: its channel's value, its own
 /// `weight` where it has none.
@@ -294,6 +296,15 @@ private:
     f32 keep_ = 0.0f;
 };
 
+/// What a stage bake says as it goes, and asks.
+struct StageBakeWatch {
+    /// The clips baked so far of @p total. One call at a time, from any of its threads.
+    std::function<void(u32 done, u32 total)> progress;
+    /// Asked as each clip runs: true stops, and the document is then half baked,
+    /// for the caller to drop. From any of its threads.
+    std::function<bool()> cancelled;
+};
+
 /// Bakes @p document for an export to @p target: every clip's stages written
 /// as keys on the nodes they drive, at 60 keys a second, each clip played
 /// alone with the global loops under it; the stages and their weight channels
@@ -301,12 +312,13 @@ private:
 /// @p target's game plays layers. A ragdoll or cloth stage needs @p hooks, and
 /// without them is reported (`AnimStageNotBaked`) and left out. Idempotent: a
 /// document with nothing to bake comes back unchanged. Returns the clips
-/// rewritten.
+/// rewritten. Clips are baked side by side where no stage needs @p hooks, to
+/// the same keys as one after another.
 ///
 /// The physics is left as it stands: `BakeStages` (`stage_bake.h`, the editing
 /// module) fits it to @p target first and then runs this.
 u32 BakeStageKeys(Document& document, ProfileId target, const StageHooks* hooks,
-                  Diagnostics& diagnostics);
+                  Diagnostics& diagnostics, const StageBakeWatch* watch = nullptr);
 
 } // namespace wem
 } // namespace models

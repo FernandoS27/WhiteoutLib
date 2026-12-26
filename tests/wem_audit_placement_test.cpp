@@ -82,10 +82,10 @@ std::vector<Similarity> P15Transforms() {
 /// @p mesh with every position through @p t, its normals turned with it, re-shaded.
 Mesh Transformed(const Mesh& mesh, const Similarity& t) {
     Mesh out = mesh;
-    for (Vector3f& p : out.attributes.get<Vector3f>(geom::names::kPosition, Domain::Vertex)) {
+    for (Vector3f& p : out.attributes.edit<Vector3f>(geom::names::kPosition, Domain::Vertex)) {
         p = t.point(p);
     }
-    for (Vector3f& n : out.attributes.get<Vector3f>(geom::names::kNormal, Domain::Halfedge)) {
+    for (Vector3f& n : out.attributes.edit<Vector3f>(geom::names::kNormal, Domain::Halfedge)) {
         n = t.turn(n);
     }
     out.recomputeBounds();
@@ -145,7 +145,7 @@ Mesh Cube(f32 half, const Vector3f& at = {0, 0, 0}, const Vector3f& halves = {0,
     geom::PrimitiveParams p;
     p.size = halves.x > 0.0f ? halves : Vector3f{half, half, half};
     Mesh mesh = geom::MakeBox(p);
-    for (Vector3f& v : mesh.attributes.get<Vector3f>(geom::names::kPosition, Domain::Vertex)) {
+    for (Vector3f& v : mesh.attributes.edit<Vector3f>(geom::names::kPosition, Domain::Vertex)) {
         v = Vector3f{v.x + at.x, v.y + at.y, v.z + at.z};
     }
     mesh.recomputeBounds();
@@ -238,7 +238,7 @@ TEST_CASE("audit BOO-2: a Union joined into the target maps the operand's sectio
     operand.sections.push_back(operand.sections.front());
     operand.sections.back().materialSlot = 7;
     {
-        const std::span<u32> sections = operand.faceSections();
+        const auto sections = operand.editFaceSections();
         for (u32 f = 0; f < sections.size(); ++f) {
             sections[f] = f >= 3 ? 1u : 0u;
         }
@@ -261,7 +261,7 @@ TEST_CASE("audit BOO-2 case: a Subtract joined into the target puts a two-sectio
     Mesh operand = Cube(0.5f, {1.0f, 0.0f, 0.0f});
     operand.sections.push_back(operand.sections.front());
     {
-        const std::span<u32> sections = operand.faceSections();
+        const auto sections = operand.editFaceSections();
         for (u32 f = 0; f < sections.size(); ++f) {
             sections[f] = f >= 3 ? 1u : 0u;
         }
@@ -614,7 +614,9 @@ Mesh Sheet(u32 w, u32 h, f32 dx, f32 dy, const std::function<f32(f32, f32)>& hei
 
 std::function<ModelPlan(Mesh&, const PointTable&)> Symmetrize(const geom::SymmetrizeParams& params,
                                                                std::vector<u32> bones = {}) {
-    return [params, bones](Mesh& m, const PointTable& p) { return geom::PlanSymmetrize(m, p, params, bones); };
+    return [params, bones](Mesh& m, const PointTable& p) {
+        return geom::PlanSymmetrize(m, params, bones);
+    };
 }
 
 geom::SymmetrizeParams AcrossX() {
@@ -802,7 +804,7 @@ TEST_CASE("audit SYM-5 case: a skinned half maps its paired bones and counts the
     const Verdict verdict = Run(
         mesh,
         [&](Mesh& m, const PointTable& p) {
-            plan = geom::PlanSymmetrize(m, p, AcrossX(), mirror);
+            plan = geom::PlanSymmetrize(m, AcrossX(), mirror);
             return plan;
         },
         {}, &out);
@@ -845,7 +847,7 @@ TEST_CASE("audit SYM-10: a refused Symmetrize leaves the mesh as it was", "[wem]
         geom::FinishTool(finished, settle);
     }
     Mesh work = finished;
-    const ModelPlan plan = geom::PlanSymmetrize(work, PointsOf(work), AcrossX());
+    const ModelPlan plan = geom::PlanSymmetrize(work, AcrossX());
     INFO(geom::ToString(plan.refusal) << ": " << LiveFaces(finished) << " faces before, " << LiveFaces(work)
                                       << " after");
     REQUIRE(plan.refused());

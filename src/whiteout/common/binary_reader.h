@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include <algorithm>
 #include <array>
 #include <cstring>
 #include <istream>
@@ -18,16 +19,12 @@ namespace common {
 class BinaryReader {
 public:
     BinaryReader(std::istream& inputStream) : file(inputStream) {
-        file.seekg(0, std::ios::end);
-        fileSize = static_cast<u32>(file.tellg());
-        file.seekg(0, std::ios::beg);
+        measure();
     }
 
     explicit BinaryReader(std::streambuf& buf)
         : ownedStream_(std::make_unique<std::istream>(&buf)), file(*ownedStream_) {
-        file.seekg(0, std::ios::end);
-        fileSize = static_cast<u32>(file.tellg());
-        file.seekg(0, std::ios::beg);
+        measure();
     }
 
     ~BinaryReader() {
@@ -41,11 +38,17 @@ public:
         return value;
     }
 
+    /// @p count elements, or as many as the file still holds: a damaged count
+    /// must not decide how much memory is taken. A short read fails the stream,
+    /// as every other one does.
     template <TrivialContiguousRange C>
     C read(std::size_t count) {
-        C container(count); // works for std::vector
+        const std::size_t held = std::min(count, bytesLeft() / sizeof(typename C::value_type));
+        C container(held); // works for std::vector
         file.read(reinterpret_cast<char*>(std::data(container)),
-                  std::size(container) * sizeof(typename C::value_type));
+                  held * sizeof(typename C::value_type));
+        if (held < count)
+            file.setstate(std::ios::failbit);
         return container;
     }
 
@@ -60,10 +63,13 @@ public:
         file.read(buffer, count);
     }
 
-    // Read string with fixed size
+    // Read string with fixed size, or what the file still holds of it
     std::string readString(std::size_t size, bool trimNulls = true) {
-        std::string str(size, '\0');
-        file.read(str.data(), size);
+        const std::size_t held = std::min(size, bytesLeft());
+        std::string str(held, '\0');
+        file.read(str.data(), held);
+        if (held < size)
+            file.setstate(std::ios::failbit);
         if (trimNulls) {
             auto nullPos = str.find('\0');
             if (nullPos != std::string::npos)
@@ -91,9 +97,9 @@ public:
         file.seekg(pos, std::ios::beg);
     }
 
-    // Skip bytes
-    void skip(u32 count) {
-        file.seekg(count, std::ios::cur);
+    // Skip bytes, to the end of the file at most
+    void skip(u64 count) {
+        file.seekg(static_cast<std::streamoff>(std::min<u64>(count, bytesLeft())), std::ios::cur);
     }
 
     // True once a read has run past the end (or otherwise failed). A failed
@@ -115,10 +121,7 @@ public:
 
     // Get remaining bytes
     u32 getRemainingBytes() {
-        const std::streampos at = file.tellg();
-        if (at < 0 || static_cast<u64>(at) >= fileSize)
-            return 0;
-        return fileSize - static_cast<u32>(at);
+        return static_cast<u32>(std::min<std::size_t>(bytesLeft(), ~0u));
     }
 
     // Check if stream is valid
@@ -127,9 +130,23 @@ public:
     }
 
 private:
+    void measure() {
+        file.seekg(0, std::ios::end);
+        const std::streampos end = file.tellg();
+        fileSize = end < 0 ? 0 : static_cast<u64>(end);
+        file.seekg(0, std::ios::beg);
+    }
+
+    std::size_t bytesLeft() const {
+        const std::streampos at = file.tellg();
+        if (at < 0 || static_cast<u64>(at) >= fileSize)
+            return 0;
+        return static_cast<std::size_t>(fileSize - static_cast<u64>(at));
+    }
+
     std::unique_ptr<std::istream> ownedStream_;
     std::istream& file;
-    u32 fileSize = 0;
+    u64 fileSize = 0;
 };
 
 } // namespace common

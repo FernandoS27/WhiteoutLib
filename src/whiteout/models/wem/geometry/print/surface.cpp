@@ -270,8 +270,8 @@ Mesh ToMesh(const Surface& surface) {
             survivors.push_back(t);
         }
     }
-    std::span<u32> part = mesh.attributes.getOrCreate<u32>(kPartLayer, Domain::Face, AttrType::U32);
-    std::span<u32> made = mesh.attributes.getOrCreate<u32>(kMadeLayer, Domain::Face, AttrType::U32);
+    auto part = mesh.attributes.getOrCreate<u32>(kPartLayer, Domain::Face, AttrType::U32);
+    auto made = mesh.attributes.getOrCreate<u32>(kMadeLayer, Domain::Face, AttrType::U32);
     for (std::size_t f = 0; f < survivors.size() && f < part.size(); ++f) {
         part[f] = surface.part[survivors[f]];
         made[f] = static_cast<u32>(surface.made[survivors[f]]);

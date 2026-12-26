@@ -2,7 +2,7 @@
 # Copyright (c) 2026 Fernando Sahmkow
 #
 # whiteout_models: every raw model format (MDX/MDL, M2, WMO, M3, glTF, FBX, OBJ)
-# and the Diablo III and Diablo II Resurrected model readers. WHITEOUT_ENABLE_MODELS.
+# and the Diablo III, Diablo II Resurrected and Overwatch model readers. WHITEOUT_ENABLE_MODELS.
 
 if(NOT WHITEOUT_ENABLE_MODELS)
     return()
@@ -14,6 +14,7 @@ set(_whiteout_models_sources
     src/whiteout/models/d2r/curves.cpp
     src/whiteout/models/d2r/granny_file.cpp
     src/whiteout/models/d2r/granny_views.cpp
+    src/whiteout/models/d2r/item_colour.cpp
     src/whiteout/models/d2r/parser.cpp
     src/whiteout/models/d2r/state_machine_json.cpp
     src/whiteout/models/d2r/timeline_json.cpp
@@ -79,6 +80,15 @@ set(_whiteout_models_sources
 
     src/whiteout/models/obj/parser.cpp
     src/whiteout/models/obj/writer.cpp
+
+    src/whiteout/models/ow/animation.cpp
+    src/whiteout/models/ow/chunk_file.cpp
+    src/whiteout/models/ow/cloth.cpp
+    src/whiteout/models/ow/guid.cpp
+    src/whiteout/models/ow/mesh.cpp
+    src/whiteout/models/ow/parser.cpp
+    src/whiteout/models/ow/skeleton.cpp
+    src/whiteout/models/ow/structured_data.cpp
 
     src/whiteout/models/stl/parser.cpp
     src/whiteout/models/stl/writer.cpp
