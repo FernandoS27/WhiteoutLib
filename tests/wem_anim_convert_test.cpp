@@ -109,6 +109,8 @@ void CheckConversion(const Document& source, ReadRule to, Game fromStorage, Game
 TEST_CASE("wem corpus .mdx clips convert to StarCraft II and play the same",
           "[wem][anim][convert][corpus]") {
     const auto files = test::gather("WEM_MDX_CORPUS_DIR", ".mdx", {"MDL", "Wc3Mdx"});
+    if (files.empty())
+        SKIP("MDX corpus not found");
     const std::size_t limit = test::sweepLimit(files.size(), 8);
     const MdxConverter converter;
     u32 documents = 0;
@@ -137,6 +139,8 @@ TEST_CASE("wem corpus .m3 clips convert to Warcraft III and play the same",
           "[wem][anim][convert][corpus]") {
     const auto files =
         test::gather("WEM_M3_CORPUS_DIR", ".m3", {"Sc2M3", "Sc2BetaM3", "HotSM3", "StarM3"});
+    if (files.empty())
+        SKIP("M3 corpus not found");
     const std::size_t limit = test::sweepLimit(files.size(), 8);
     const M3Converter converter;
     u32 documents = 0;

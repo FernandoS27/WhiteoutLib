@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: BSD-3-Clause
 # Copyright (c) 2026 Fernando Sahmkow
-"""Regenerate Corpus/TIFF/ref/ fixtures + .golden.json sidecars.
+"""Regenerate tests/data/tiff/ fixtures + .golden.json sidecars.
 
 The fixtures drive the TDD loop for the TIFF parser. Each fixture pairs a
 .tif file with a hand-checked .golden.json describing expected width/height,
@@ -24,7 +24,7 @@ from pathlib import Path
 
 from PIL import Image, TiffImagePlugin
 
-REF_DIR = Path(__file__).resolve().parent.parent / "Corpus" / "TIFF" / "ref"
+REF_DIR = Path(__file__).resolve().parent.parent / "tests" / "data" / "tiff"
 W, H = 32, 32
 
 
