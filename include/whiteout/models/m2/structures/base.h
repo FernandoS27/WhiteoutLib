@@ -126,14 +126,15 @@ struct GlobalSequence {
 /// @bind flags
 enum class SequenceFlag : u32 {
     None = 0,
-    Unk_0x1 = 0x00000001,
+    /// The clock stops at the end of the sequence. Without it the client loops.
+    PlaysOnce = 0x00000001,
     /// Ground alignment ramps to full over the first half of the play.
     GroundAlignRampIn = 0x00000002,
     /// Ground alignment ramps from full over the first half of the play.
     GroundAlignRampOut = 0x00000004,
     /// Full ground alignment for the whole play.
     GroundAlignFull = 0x00000008,
-    Looping = 0x00000020,
+    KeysInFile = 0x00000020, ///< Keys in the `.m2`, not a `.anim`, as under any bit of 0x130; no loop flag.
     IsAlias = 0x00000040,
     AnimatedSetup = 0x00000080,
     StoredAnimated = 0x00000100,

@@ -705,7 +705,7 @@ void RidesByClips(Work& work, const RigPoses& poses, const std::vector<u32>& rid
     struct Host {
         u32 node = kInvalidNode;
         Vector3f at{0, 0, 0};
-        Quaternion turn;
+        Quaternion turn{0, 0, 0, 1};
         f32 moved = 0.0f;
         f32 turned = 0.0f;
     };

@@ -1393,7 +1393,7 @@ size_t whiteout_m3_M3ParticleEmitter_get_copyIndices_count(const whiteout_M3Part
 void whiteout_m3_M3ParticleEmitter_resize_copyIndices(whiteout_M3ParticleEmitter* self, size_t count);
 const uint32_t* whiteout_m3_M3ParticleEmitter_get_copyIndices_data(const whiteout_M3ParticleEmitter* self);
 void whiteout_m3_M3ParticleEmitter_assign_copyIndices(whiteout_M3ParticleEmitter* self, const uint32_t* data, size_t count);
-/* The model particles' legacy orientation (v23+), read by the model pose (SC2_PARTICLE_RE.md §16.15); the community layout's "ribbon spawned on a bounce", which the runtime never spawns. */
+/* The model particles' legacy orientation, read by the model pose (SC2_PARTICLE_RE.md §16.15); the community layout's "ribbon spawned on a bounce", which the runtime never spawns. Stored from v23, but the client skips a v23 record's two words at load, so only v24 carries them. */
 float whiteout_m3_M3ParticleEmitter_get_spawnRibbonOnBounceChance(const whiteout_M3ParticleEmitter* self);
 void whiteout_m3_M3ParticleEmitter_set_spawnRibbonOnBounceChance(whiteout_M3ParticleEmitter* self, float value);
 /* That orientation's variant, raw (v23+): no ribbon index, whatever the name says. A v22 or older record's instance type is moved here on read. */

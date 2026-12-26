@@ -9,6 +9,7 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <set>
 
@@ -22,7 +23,7 @@
 #include "whiteout/models/wem/rigging/ik.h"
 #include "whiteout/models/wem/rigging/limb_setup.h"
 
-#include "key_reduce_work.h"
+#include "parallel.h"
 
 namespace whiteout {
 namespace models {

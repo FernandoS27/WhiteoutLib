@@ -3591,7 +3591,7 @@ The most complex M3 chunk type. Contains bone/material binding, emission shape/r
         {"splat_chance", R"doc(Splat spawn probability)doc"},
         {"model_paths", R"doc(Model particle paths (SCHR))doc"},
         {"copy_indices", R"doc(Emitter copy indices (U32_))doc"},
-        {"spawn_ribbon_on_bounce_chance", R"doc(The model particles' legacy orientation (v23+), read by the model pose (SC2_PARTICLE_RE.md §16.15); the community layout's "ribbon spawned on a bounce", which the runtime never spawns.)doc"},
+        {"spawn_ribbon_on_bounce_chance", R"doc(The model particles' legacy orientation, read by the model pose (SC2_PARTICLE_RE.md §16.15); the community layout's "ribbon spawned on a bounce", which the runtime never spawns. Stored from v23, but the client skips a v23 record's two words at load, so only v24 carries them.)doc"},
         {"ribbon_link_index", R"doc(That orientation's variant, raw (v23+): no ribbon index, whatever the name says. A v22 or older record's instance type is moved here on read.)doc"},
         {"deprecated", nullptr},
         {"version", R"doc(The value `getVersion()` reads and `forceVersion()` sets.)doc"},

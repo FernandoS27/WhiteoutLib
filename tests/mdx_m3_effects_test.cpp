@@ -654,11 +654,21 @@ TEST_CASE("wem m3 a Warcraft III billboard flag is a BBSC record on the node's b
     CHECK(lockY->up.w == Catch::Approx(1.0f));
     CHECK(lockX->up.w == Catch::Approx(1.0f));
 
-    // Not for any other source: the `.m2` importer sets the same bits and
-    // means something else by them.
+    // World of Warcraft means the same by the free one and the Z lock. Its X
+    // and Y locks turn another side to the camera, and wait for
+    // `CrossM2Billboards`.
     Document other = stage(model);
     other.defaultProfile = ProfileId::Wow;
-    CHECK(writeAndRead(other, false).model.billboardBehaviors.empty());
+    for (Node& node : other.models.front().nodes.nodes) {
+        node.native.set("m2FlagBits", i64{0});
+    }
+    const Written wow = writeAndRead(other, false);
+    std::vector<u32> types;
+    for (const m3::BillboardBehavior& record : wow.model.billboardBehaviors) {
+        types.push_back(static_cast<u32>(record.billboardType));
+    }
+    std::sort(types.begin(), types.end());
+    CHECK(types == std::vector<u32>{2, 6, 6});
 }
 
 // ============================================================================

@@ -109,6 +109,8 @@ struct M2Material {
     /// `Batch::flags`, including 0x40 — which changes what `BeginDraw`
     /// multiplies, so it is not a rendering hint that can be inferred later.
     u8 batchFlags = 0;
+    /// `Batch::flags2` as the file's version reads it (`m2::BatchFlags2`).
+    u16 batchFlags2 = 0;
 
     std::vector<M2TextureUnit> units;
 
@@ -123,15 +125,31 @@ struct M2Material {
         v.field("colorIndex", colorIndex);
         v.field("batchFlags", batchFlags);
         v.inlineList("units", units);
+        v.since(2).field("batchFlags2", batchFlags2);
     }
 };
+
+/// How the 12.1 client puts a batch on the ground under it instead of drawing
+/// its geometry.
+enum class M2Projection : u8 {
+    None,
+    Projector, ///< `flags & 4`: re-draws what it lies on.
+    Decal,     ///< `flags2 & 2`: a box over what is behind it.
+};
+
+inline M2Projection ProjectionOf(const M2Material& block) {
+    if ((block.batchFlags2 & 0x2) != 0) {
+        return M2Projection::Decal;
+    }
+    return (block.batchFlags & 0x4) != 0 ? M2Projection::Projector : M2Projection::None;
+}
 
 } // namespace native
 
 template <>
 struct ChunkTagTraits<native::M2Material> {
     static constexpr u32 value = kTag("NM2_");
-    static constexpr u32 max_version = 1;
+    static constexpr u32 max_version = 2;
     static constexpr bool is_trivial = false;
 };
 

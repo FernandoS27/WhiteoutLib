@@ -1313,6 +1313,16 @@ std::vector<const mdx::Node*> nodesById(const mdx::Model& model, u32& duplicates
     return byId;
 }
 
+/// Whether @p written is @p node's name in the file. The export moves the
+/// fourth letter of an event object's, which the game skips, on where two are
+/// named alike.
+bool writtenAs(const Node& node, std::string written) {
+    if (node.kind == NodeKind::Event && written.size() >= 4 && node.name.size() >= 4) {
+        written[3] = node.name[3];
+    }
+    return written == node.name;
+}
+
 /// How many of @p document's nodes and clips @p map puts somewhere other than
 /// where @p exported has them.
 u32 mapMismatches(const Document& document, const MdxExportMap& map, const mdx::Model& exported) {
@@ -1325,10 +1335,12 @@ u32 mapMismatches(const Document& document, const MdxExportMap& map, const mdx::
     }
     for (std::size_t i = 0; i < model.nodes.size(); ++i) {
         const u32 id = map.nodeObjectId[i];
-        if (model.nodes.nodes[i].kind == NodeKind::Camera) {
+        const NodeKind kind = model.nodes.nodes[i].kind;
+        // Neither a camera nor a FaceFX actor is an object with an id.
+        if (kind == NodeKind::Camera || kind == NodeKind::Wc3FaceFx) {
             wrong += id != kInvalidIndex ? 1u : 0u;
         } else if (id >= byId.size() || byId[id] == nullptr ||
-                   byId[id]->name != model.nodes.nodes[i].name) {
+                   !writtenAs(model.nodes.nodes[i], byId[id]->name)) {
             ++wrong;
         }
     }

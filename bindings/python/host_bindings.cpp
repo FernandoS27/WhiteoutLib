@@ -110,7 +110,9 @@ Example: utils::OsFileSystem fs("C:/Games/Warcraft III/Data"); auto data = fs.re
 
     py::class_<whiteout::utils::SimpleThreadPool, whiteout::interfaces::WorkerPool>(m, "SimpleThreadPool", R"doc(Basic CPU worker pool implementation of interfaces::WorkerPool.
 
-Tasks are executed by a fixed number of worker threads created at construction time.)doc")
+Tasks are executed by a fixed number of worker threads created at construction time.
+
+A task that waits for a semaphore takes no worker until its value is reached. A task submitted by one of the pool's own tasks runs at once, in place of being queued: the submitting task may wait for it, and a worker that waits for queued work can leave nobody to do it. Background tasks run on at most half of the workers.)doc")
         .def(py::init<size_t>(), py::arg("n_threads"))
         .def("wait_idle", &whiteout::utils::SimpleThreadPool::waitIdle, R"doc(Block until the pool has no pending or running tasks.)doc")
         .def("thread_count", &whiteout::utils::SimpleThreadPool::threadCount, R"doc(Number of worker threads in this pool.)doc")

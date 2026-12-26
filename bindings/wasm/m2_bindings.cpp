@@ -116,11 +116,11 @@ EMSCRIPTEN_BINDINGS(m2) {
     constant("M2GlobalFlag$LastLodReducedEffect", static_cast<std::underlying_type_t<whiteout::m2::GlobalFlag>>(whiteout::m2::GlobalFlag::LastLodReducedEffect));
     constant("M2GlobalFlag$DecalsPaintModels", static_cast<std::underlying_type_t<whiteout::m2::GlobalFlag>>(whiteout::m2::GlobalFlag::DecalsPaintModels));
     constant("M2SequenceFlag$None", static_cast<std::underlying_type_t<whiteout::m2::SequenceFlag>>(whiteout::m2::SequenceFlag::None));
-    constant("M2SequenceFlag$Unk_0x1", static_cast<std::underlying_type_t<whiteout::m2::SequenceFlag>>(whiteout::m2::SequenceFlag::Unk_0x1));
+    constant("M2SequenceFlag$PlaysOnce", static_cast<std::underlying_type_t<whiteout::m2::SequenceFlag>>(whiteout::m2::SequenceFlag::PlaysOnce));
     constant("M2SequenceFlag$GroundAlignRampIn", static_cast<std::underlying_type_t<whiteout::m2::SequenceFlag>>(whiteout::m2::SequenceFlag::GroundAlignRampIn));
     constant("M2SequenceFlag$GroundAlignRampOut", static_cast<std::underlying_type_t<whiteout::m2::SequenceFlag>>(whiteout::m2::SequenceFlag::GroundAlignRampOut));
     constant("M2SequenceFlag$GroundAlignFull", static_cast<std::underlying_type_t<whiteout::m2::SequenceFlag>>(whiteout::m2::SequenceFlag::GroundAlignFull));
-    constant("M2SequenceFlag$Looping", static_cast<std::underlying_type_t<whiteout::m2::SequenceFlag>>(whiteout::m2::SequenceFlag::Looping));
+    constant("M2SequenceFlag$KeysInFile", static_cast<std::underlying_type_t<whiteout::m2::SequenceFlag>>(whiteout::m2::SequenceFlag::KeysInFile));
     constant("M2SequenceFlag$IsAlias", static_cast<std::underlying_type_t<whiteout::m2::SequenceFlag>>(whiteout::m2::SequenceFlag::IsAlias));
     constant("M2SequenceFlag$AnimatedSetup", static_cast<std::underlying_type_t<whiteout::m2::SequenceFlag>>(whiteout::m2::SequenceFlag::AnimatedSetup));
     constant("M2SequenceFlag$StoredAnimated", static_cast<std::underlying_type_t<whiteout::m2::SequenceFlag>>(whiteout::m2::SequenceFlag::StoredAnimated));

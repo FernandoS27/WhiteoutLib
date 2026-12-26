@@ -104,6 +104,10 @@ enum class LoadRule : u32 {
     /// (`CreateGeoset`) and reads through the null one. Reported, not
     /// repaired -- `toMdx` cuts such a section before it gets here.
     GeosetVertexCount,
+    /// A vertex whose position, normal or UV holds a NaN or an infinity: the
+    /// geoset draws as noise, or not at all. Made 0, which is no better a
+    /// picture -- whatever wrote the model has a fault.
+    NonFiniteVertex,
 };
 
 /// One rule that fired, over every place it did.

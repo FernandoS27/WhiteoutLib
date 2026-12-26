@@ -4939,7 +4939,7 @@ pub struct ParticleEmitter {
     pub model_paths: Vec<String>,
     /// Emitter copy indices (U32_)
     pub copy_indices: Vec<u32>,
-    /// The model particles' legacy orientation (v23+), read by the model pose (SC2_PARTICLE_RE.md §16.15); the community layout's "ribbon spawned on a bounce", which the runtime never spawns.
+    /// The model particles' legacy orientation, read by the model pose (SC2_PARTICLE_RE.md §16.15); the community layout's "ribbon spawned on a bounce", which the runtime never spawns. Stored from v23, but the client skips a v23 record's two words at load, so only v24 carries them.
     pub spawn_ribbon_on_bounce_chance: f32,
     /// That orientation's variant, raw (v23+): no ribbon index, whatever the name says. A v22 or older record's instance type is moved here on read.
     pub ribbon_link_index: i32,

@@ -8,7 +8,10 @@ namespace Whiteout.M2;
 public enum SequenceFlag : int
 {
     None = 0,
-    Unk0x1 = 1,
+    /// <summary>
+    /// The clock stops at the end of the sequence. Without it the client loops.
+    /// </summary>
+    PlaysOnce = 1,
     /// <summary>
     /// Ground alignment ramps to full over the first half of the play.
     /// </summary>
@@ -22,23 +25,11 @@ public enum SequenceFlag : int
     /// </summary>
     GroundAlignFull = 8,
     /// <summary>
-    /// Full ground alignment for the whole play.
+    /// Keys in the `.m2`, not a `.anim`, as under any bit of 0x130; no loop flag.
     /// </summary>
-    Looping = 32,
-    /// <summary>
-    /// Full ground alignment for the whole play.
-    /// </summary>
+    KeysInFile = 32,
     IsAlias = 64,
-    /// <summary>
-    /// Full ground alignment for the whole play.
-    /// </summary>
     AnimatedSetup = 128,
-    /// <summary>
-    /// Full ground alignment for the whole play.
-    /// </summary>
     StoredAnimated = 256,
-    /// <summary>
-    /// Full ground alignment for the whole play.
-    /// </summary>
     EnableComposite = 512,
 }

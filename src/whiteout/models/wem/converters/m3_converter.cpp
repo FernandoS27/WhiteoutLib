@@ -2139,9 +2139,8 @@ Result<m3::Model> M3Converter::toM3(const Document& document, ProfileId profile,
     //
     // A node that carries StarCraft II's own record writes it as it is
     // (EDIT_MODE_SC2_PROFILE_PLAN.md P2); any other crosses from its flags --
-    // but not from a World of Warcraft document's, whose importer sets the
-    // same bits with its own semantics.
-    const bool crossFlags = document.defaultProfile != ProfileId::Wow;
+    // but for a World of Warcraft bone locked to its X or Y, which turns
+    // another side to the camera until `CrossM2Billboards` has restated it.
     std::vector<i64> billboardOrder;
     {
         constexpr i64 kCameraAnchored = 0x80;
@@ -2176,13 +2175,17 @@ Result<m3::Model> M3Converter::toM3(const Document& document, ProfileId profile,
                 }
                 continue;
             }
-            if (!crossFlags) {
-                continue;
-            }
             const bool full = hasFlag(node.flags, NodeFlags::Billboarded);
             const bool lockX = hasFlag(node.flags, NodeFlags::BillboardLockX);
             const bool lockY = hasFlag(node.flags, NodeFlags::BillboardLockY);
             const bool lockZ = hasFlag(node.flags, NodeFlags::BillboardLockZ);
+            if (!full && (lockX || lockY) && node.native.find("m2FlagBits") != nullptr) {
+                diagnostics.warn(DiagCode::FeatureDropped,
+                                 "node '" + node.name + "' is locked to an axis as World of Warcraft does it; "
+                                                        "the bone does not face the camera",
+                                 ElementRef(ElementKind::Node, n), profile);
+                continue;
+            }
             const bool anchored = (node.native.value("mdxFlagBits", 0) & kCameraAnchored) != 0;
             if (!full && !lockX && !lockY && !lockZ) {
                 if (anchored) {

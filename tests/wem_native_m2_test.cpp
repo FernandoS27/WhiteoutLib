@@ -166,6 +166,72 @@ TEST_CASE("wem shaderId names the combiner chain", "[wem][materials][m2]") {
     CHECK(diagnostics.countOf(DiagCode::UnknownShaderCombo) == 0);
 }
 
+TEST_CASE("wem a projected batch multiplies its textures whatever its shader id", "[wem][materials][m2]") {
+    m2::Model model = makeModel();
+    model.fileVersion = 0x112;
+    model.textureCombos = {99, 0, 1, 2};
+    model.textureTransformCombos = {99, 7, 8, 9};
+    model.textureWeightCombos = {99, 3, 4, 5};
+    Diagnostics diagnostics;
+    const auto import = [&](u8 flags, u16 flags2, u16 textures) {
+        // Row 1 of the explicit table: a masked add, its second unit on an env map.
+        m2::Batch batch = makeBatch(0x8000 | 1, textures);
+        batch.flags = flags;
+        batch.geosetIndex = flags2;
+        return m2_core::ImportBatch(model, batch, makeContext(), diagnostics);
+    };
+    for (const auto& [flags, flags2] : {std::pair<u8, u16>{4, 0}, {0, 2}}) {
+        for (const u16 textures : {1, 2, 3}) {
+            const Material decal = import(flags, flags2, textures);
+            const auto& stages = decal.Common().combiners()->stages;
+            REQUIRE(stages.size() == textures);
+            CHECK(stages[0].alpha == CombinerOp::Mod);
+            for (std::size_t i = 0; i < stages.size(); ++i) {
+                CHECK(stages[i].input.uvSet == 0u);
+                CHECK(stages[i].input.mapping == UVMappingMode::ExplicitUV);
+                CHECK(stages[i].input.texture == 10u + i);
+                if (i > 0) {
+                    CHECK(stages[i].rgb == CombinerOp::Mod2x);
+                    CHECK(stages[i].alpha == CombinerOp::Mod2x);
+                }
+            }
+            // The first two of several move; a projector's only one does not.
+            const auto& block = std::get<native::M2Material>(decal.Native());
+            CHECK(m2_core::UnitMoves(block, 0) == (textures > 1 || flags2 == 2));
+            CHECK(m2_core::UnitMoves(block, 1) == (textures > 1 || flags2 == 2));
+            CHECK_FALSE(m2_core::UnitMoves(block, 2));
+            // The record is kept whole, and goes out as it came in.
+            m2::Model rebuilt;
+            const m2::Batch back = m2_core::ExportMaterial(decal, makeContext(), rebuilt, diagnostics);
+            CHECK(back.flags == flags);
+            CHECK(back.geosetIndex == flags2);
+            CHECK(back.shaderId == (0x8000 | 1));
+        }
+    }
+    CHECK(import(0, 0, 2).Common().combiners()->stages[1].input.mapping == UVMappingMode::EnvSphere);
+    // Before 0x112 the word is a geoset index and no decal.
+    model.fileVersion = 0x110;
+    CHECK(native::ProjectionOf(std::get<native::M2Material>(import(0, 2, 2).Native())) ==
+          native::M2Projection::None);
+}
+
+TEST_CASE("wem a box decal blends unless its record adds", "[wem][materials][m2]") {
+    m2::Model model = makeModel();
+    model.fileVersion = 0x112;
+    Diagnostics diagnostics;
+    m2::Batch batch = makeBatch(0);
+    batch.geosetIndex = 2;
+    const auto blendOf = [&](u16 mode) {
+        model.materials[0].blendingMode = mode;
+        return m2_core::ImportBatch(model, batch, makeContext(), diagnostics).Common().blend;
+    };
+    CHECK(blendOf(0) == BlendMode::AlphaBlend);
+    CHECK(blendOf(1) == BlendMode::AlphaBlend);
+    CHECK(blendOf(4) == BlendMode::AdditiveAlpha);
+    CHECK(blendOf(5) == BlendMode::AlphaBlend);
+    CHECK(blendOf(7) == BlendMode::BlendAdd);
+}
+
 TEST_CASE("wem the bit-field path answers when there is no explicit combo",
           "[wem][materials][m2]") {
     const m2::Model model = makeModel();

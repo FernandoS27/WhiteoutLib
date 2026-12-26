@@ -171,9 +171,10 @@ TEST_CASE("wem node poses live on the node, schema on the tree", "[wem][nodes]")
         CHECK(nearlyEqual(composed.translation, Vector3f{0, 0, 0}));
     }
 
-    // Non-bone kinds carry none.
-    CHECK(tree.nodes[4].poses.empty());
-    CHECK(tree.nodes[5].poses.empty());
+    // The other kinds carry them too: MDX indexes its bind poses by object id,
+    // whatever the object is.
+    CHECK(tree.nodes[4].poses.size() == 3);
+    CHECK(tree.nodes[5].poses.size() == 3);
 }
 
 TEST_CASE("wem node payload matches its kind", "[wem][nodes]") {

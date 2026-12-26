@@ -58,11 +58,11 @@ typedef enum {
 
 typedef enum {
     whiteout_m2_SequenceFlag_None,
-    whiteout_m2_SequenceFlag_Unk_0x1,
+    whiteout_m2_SequenceFlag_PlaysOnce,
     whiteout_m2_SequenceFlag_GroundAlignRampIn,
     whiteout_m2_SequenceFlag_GroundAlignRampOut,
     whiteout_m2_SequenceFlag_GroundAlignFull,
-    whiteout_m2_SequenceFlag_Looping,
+    whiteout_m2_SequenceFlag_KeysInFile,
     whiteout_m2_SequenceFlag_IsAlias,
     whiteout_m2_SequenceFlag_AnimatedSetup,
     whiteout_m2_SequenceFlag_StoredAnimated,

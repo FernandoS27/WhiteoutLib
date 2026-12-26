@@ -11,7 +11,7 @@
 #include <tuple>
 
 #include "key_reduce_common.h"
-#include "key_reduce_work.h"
+#include "parallel.h"
 
 namespace whiteout {
 namespace models {

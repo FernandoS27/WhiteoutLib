@@ -53,12 +53,13 @@ m2::Model makeModel() {
     m2::Sequence stand;
     stand.id = 0;
     stand.duration = 1000;
-    stand.flags = m2::SequenceFlag::Looping;
+    stand.flags = m2::SequenceFlag::KeysInFile;
     model.sequences.push_back(stand);
 
     m2::Sequence walk;
     walk.id = 4;
     walk.duration = 800;
+    walk.flags = m2::SequenceFlag::KeysInFile | m2::SequenceFlag::PlaysOnce;
     model.sequences.push_back(walk);
 
     m2::Bone bone;
@@ -160,6 +161,49 @@ TEST_CASE("wem m2 a sequence is a clip and its inner array is the sub-track", "[
     CHECK(trackIn(document.clips[0], channel->id)->times.size() == 2u);
     CHECK(trackIn(document.clips[1], channel->id)->times.size() == 3u);
     CHECK(trackIn(document.clips[1], channel->id)->times[1] == 0.4f);
+}
+
+TEST_CASE("wem m2 bit 0 of a sequence's flags is what plays once", "[wem][anim][m2]") {
+    using Flag = m2::SequenceFlag;
+    m2::Model model = makeModel(); // Stand loops, Walk plays once
+    m2::Sequence streamed;         // Its keys came from a `.anim`.
+    streamed.id = 1;
+    streamed.duration = 500;
+    streamed.flags = Flag::PlaysOnce | Flag::GroundAlignFull;
+    model.sequences.push_back(streamed);
+
+    Document document = convert(model);
+    REQUIRE(document.clips.size() == 3u);
+    CHECK(document.clips[0].looping);
+    CHECK_FALSE(document.clips[1].looping);
+    CHECK_FALSE(document.clips[2].looping);
+
+    const M2Converter converter;
+    const auto flagsOf = [&](const Document& from) {
+        const Result<m2::Model> written = converter.toM2(from, ProfileId::Wow);
+        std::vector<Flag> flags;
+        for (const m2::Sequence& sequence : written.value->sequences) {
+            flags.push_back(sequence.flags);
+        }
+        return flags;
+    };
+    CHECK(flagsOf(document) == std::vector<Flag>{model.sequences[0].flags, model.sequences[1].flags,
+                                                 model.sequences[2].flags});
+
+    // Turned over in the document, bit 0 follows and no other bit moves. A clip
+    // no `.m2` made says its keys are in the file.
+    for (Clip& clip : document.clips) {
+        clip.looping = !clip.looping;
+    }
+    Clip made;
+    made.model = 0;
+    made.name = "made";
+    made.duration = 1.0f;
+    made.looping = false;
+    document.clips.push_back(made);
+    CHECK(flagsOf(document) == std::vector<Flag>{Flag::KeysInFile | Flag::PlaysOnce, Flag::KeysInFile,
+                                                 Flag::GroundAlignFull,
+                                                 Flag::KeysInFile | Flag::PlaysOnce});
 }
 
 TEST_CASE("wem m2 a clip is named for its animation id", "[wem][anim][m2]") {
@@ -607,7 +651,7 @@ TEST_CASE("wem m2 an animation takes Warcraft III's name and whether it loops",
     CHECK(document.clips[5].name == "Spell");
     CHECK(document.clips[6].name == "Spell - 1");
     CHECK(document.clips[7].name == "EmoteTalkFrustrated");
-    // The `.m2` does not say what plays once; the table does.
+    // Whatever the `.m2` says, Warcraft III's table does.
     CHECK(document.clips[1].looping);
     CHECK_FALSE(document.clips[3].looping);
     CHECK_FALSE(document.clips[6].looping);

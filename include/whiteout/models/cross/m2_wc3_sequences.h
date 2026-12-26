@@ -12,9 +12,9 @@
  * sequence by the words in its name — `Attack`, `Stand Ready`, `Portrait
  * Talk` — so none of those would ever play in the game. The table behind this
  * gives each animation Warcraft III's name, the tags that tell the variants
- * apart (`First` for one-handed, `Fourth` for a bow) and whether it plays once,
- * which the `.m2` does not say. Anything the table does not name is left for
- * cinematics and triggers, as it was.
+ * apart (`First` for one-handed, `Fourth` for a bow) and whether Warcraft III
+ * plays it once, whatever the `.m2` says. Anything the table does not name is
+ * left for cinematics and triggers, as it was.
  *
  * StarCraft II reads the same names: the M3 export restates them through the
  * nomenclature it already applies to a Warcraft III model.
@@ -53,9 +53,9 @@ struct M2SequenceReport {
 /// `Stand - 1`, so that anything listing them can still tell them apart.
 M2SequenceReport CrossM2Sequences(wem::Document& document);
 
-/// Every `.m2` clip the table names takes its looping and keeps its name: what
-/// a physics bake reads to tell a loop from a clip played once (`BakeLoops`),
-/// which the `.m2` does not say. Returns how many changed.
+/// Every `.m2` clip the table names takes its looping and keeps its name, so a
+/// physics bake tells a loop from a clip played once (`BakeLoops`) as the
+/// Warcraft III file will. Returns how many changed.
 u32 CrossM2Looping(wem::Document& document);
 
 } // namespace cross

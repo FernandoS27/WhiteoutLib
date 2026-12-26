@@ -65,6 +65,10 @@ struct Context {
 Material ImportBatch(const m2::Model& model, const m2::Batch& batch, const Context& context,
                      Diagnostics& out);
 
+/// Whether the client moves texture @p unit of @p block's batch by its texture
+/// transform: a projected batch moves the first two of several alone.
+bool UnitMoves(const native::M2Material& block, std::size_t unit);
+
 /// The inverse. Appends this material's render record, texture entries and combo
 /// rows to @p model and returns the `Batch` that names them, so exporting a set
 /// of materials in order rebuilds the tables in order.

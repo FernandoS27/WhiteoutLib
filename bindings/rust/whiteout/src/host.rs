@@ -655,6 +655,8 @@ impl OsFileSystem {
 /// Basic CPU worker pool implementation of interfaces::WorkerPool.
 ///
 /// Tasks are executed by a fixed number of worker threads created at construction time.
+///
+/// A task that waits for a semaphore takes no worker until its value is reached. A task submitted by one of the pool's own tasks runs at once, in place of being queued: the submitting task may wait for it, and a worker that waits for queued work can leave nobody to do it. Background tasks run on at most half of the workers.
 pub struct SimpleThreadPool {
     pub(crate) raw: core::ptr::NonNull<ffi::whiteout_SimpleThreadPool>,
 }

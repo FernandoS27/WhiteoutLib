@@ -484,6 +484,8 @@ def run_all(args) -> int:
 
 def _emit_files(args, files: dict[str, str]) -> int:
     if args.stdout:
+        # The files are UTF-8, and a Windows console's code page is not.
+        sys.stdout.reconfigure(encoding='utf-8')
         for rel, text in files.items():
             if len(files) > 1:
                 sys.stdout.write(f'// ── {rel} ──\n')

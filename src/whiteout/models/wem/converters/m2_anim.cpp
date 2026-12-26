@@ -15,6 +15,7 @@
 #include <whiteout/models/wem/anim/clip.h>
 #include <whiteout/models/wem/native/m2_tables.h>
 #include "../../m2/legacy.h"
+#include "../materials/m2_core.h"
 
 namespace whiteout {
 namespace models {
@@ -188,7 +189,7 @@ private:
             clip.name = m2::sequenceName(sequence.id, sequence.variationIndex);
             clip.model = modelIndex_;
             clip.duration = Seconds(static_cast<f32>(sequence.duration));
-            clip.looping = m2::hasFlag(sequence.flags, m2::SequenceFlag::Looping);
+            clip.looping = !m2::hasFlag(sequence.flags, m2::SequenceFlag::PlaysOnce);
             clip.native.set("animationId", static_cast<i64>(sequence.id));
             clip.native.set("variationIndex", static_cast<i64>(sequence.variationIndex));
             clip.native.set("m2SeqFlags", static_cast<i64>(static_cast<u32>(sequence.flags)));
@@ -510,7 +511,8 @@ private:
                 addTrack(source_.textureWeights[resolved.weight].weight,
                          materialTarget(slot, Channel::Alpha, ordinal));
             }
-            if (resolved.transform >= source_.textureTransforms.size()) {
+            if (resolved.transform >= source_.textureTransforms.size() ||
+                !m2_core::UnitMoves(*block, unit)) {
                 continue;
             }
             const m2::TextureTransform& transform = source_.textureTransforms[resolved.transform];
@@ -858,10 +860,10 @@ private:
             sequence.variationIndex = static_cast<u16>(clip.native.value("variationIndex", 0));
             sequence.duration = MillisecondsOf(clip.duration);
             sequence.movespeed = ClipMoveSpeed(clip);
-            sequence.flags = static_cast<m2::SequenceFlag>(clip.native.value("m2SeqFlags", 0));
-            if (clip.looping) {
-                sequence.flags = sequence.flags | m2::SequenceFlag::Looping;
-            }
+            sequence.flags = static_cast<m2::SequenceFlag>(clip.native.value(
+                "m2SeqFlags", static_cast<i64>(m2::SequenceFlag::KeysInFile)));
+            sequence.flags = clip.looping ? sequence.flags & ~m2::SequenceFlag::PlaysOnce
+                                          : sequence.flags | m2::SequenceFlag::PlaysOnce;
             sequence.frequency = static_cast<i16>(clip.native.value("m2Frequency", 0));
             sequence.blendTimeIn = static_cast<u16>(clip.native.value("blendTimeIn", 0));
             sequence.blendTimeOut = static_cast<u16>(clip.native.value("blendTimeOut", 0));

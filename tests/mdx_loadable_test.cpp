@@ -999,6 +999,26 @@ TEST_CASE("mdx a material identical to another is the other", "[mdx][prune]") {
     }
 }
 
+TEST_CASE("mdx a vertex that is not a number is made one and said", "[mdx][loadable]") {
+    Model model = SoundModel();
+    const f32 nan = std::numeric_limits<f32>::quiet_NaN();
+    REQUIRE(!model.geosets.empty());
+    Geoset& geoset = model.geosets[0];
+    REQUIRE(geoset.vertexPositions.size() >= 2);
+    const Vector3f kept = geoset.vertexPositions[0];
+    geoset.vertexPositions[1].z = nan;
+    geoset.textureCoordinateSets = {
+        std::vector<Vector2f>(geoset.vertexPositions.size(), Vector2f(0.5f, nan))};
+
+    const LoadReport report = makeLoadable(model);
+    CHECK(Count(report, LoadRule::NonFiniteVertex) == geoset.vertexPositions.size() + 1);
+    CHECK(geoset.vertexPositions[0] == kept);
+    CHECK(geoset.vertexPositions[1] == Vector3f(0, 0, 0));
+    CHECK(geoset.textureCoordinateSets[0][0] == Vector2f(0, 0));
+    CHECK_FALSE(describe(*report.find(LoadRule::NonFiniteVertex)).empty());
+    CHECK(makeLoadable(model).empty());
+}
+
 TEST_CASE("mdx a global sequence nothing runs on is left out", "[mdx][prune]") {
     Model model = SoundModel();
     model.globalSequences = {100, 200, 300};

@@ -13,7 +13,6 @@
  */
 
 #include <array>
-#include <atomic>
 #include <condition_variable>
 #include <cstring>
 #include <functional>
@@ -29,6 +28,7 @@
 #include <whiteout/models/wem/anim/stages.h>
 
 #include "key_reduce_common.h"
+#include "parallel.h"
 
 namespace whiteout {
 namespace models {
@@ -291,33 +291,6 @@ void Rows(const KeyCounts& before, const KeyCounts& after, const std::vector<u32
           const std::vector<Measured>& measured, KeyReduceReport& report);
 
 std::vector<u32> ClipsOf(const Document& document, u32 model, const std::vector<u32>& wanted);
-
-/// The threads @p asked for: 0 is as many as the hardware runs.
-inline u32 HandsFor(u32 asked) {
-    return asked != 0 ? asked : std::max(1u, std::thread::hardware_concurrency());
-}
-
-template <class F>
-void Parallel(std::size_t count, u32 threads, F&& work) {
-    const u32 used = static_cast<u32>(std::min<std::size_t>(HandsFor(threads), count));
-    std::atomic<std::size_t> nextItem{0};
-    const auto run = [&] {
-        for (std::size_t i = nextItem++; i < count; i = nextItem++) {
-            work(i);
-        }
-    };
-    if (used <= 1) {
-        run();
-        return;
-    }
-    std::vector<std::thread> pool;
-    for (u32 t = 0; t < used; ++t) {
-        pool.emplace_back(run);
-    }
-    for (std::thread& thread : pool) {
-        thread.join();
-    }
-}
 
 /// `Parallel` whose items may themselves be split: a thread with nothing left
 /// to begin takes part in what the others are still at, so the longest clip is

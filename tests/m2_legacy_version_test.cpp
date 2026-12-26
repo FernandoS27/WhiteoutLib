@@ -26,13 +26,13 @@ Model buildModel() {
     Sequence stand;
     stand.id = 0;
     stand.duration = 1000;
-    stand.flags = SequenceFlag::Looping; // 0x20: keys live in the .m2
+    stand.flags = SequenceFlag::KeysInFile; // 0x20: keys live in the .m2
     stand.blendTimeIn = 150;
     stand.blendTimeOut = 150;
     Sequence walk;
     walk.id = 4;
     walk.duration = 2000;
-    walk.flags = SequenceFlag::Looping;
+    walk.flags = SequenceFlag::KeysInFile;
     walk.movespeed = 2.5f;
     walk.blendTimeIn = 150;
     walk.blendTimeOut = 150;

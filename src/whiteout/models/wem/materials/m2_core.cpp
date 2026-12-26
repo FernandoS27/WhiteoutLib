@@ -107,7 +107,33 @@ bool comboAt(const std::vector<u16>& table, u32 base, u32 unit, const char* name
     return true;
 }
 
+/// The most textures the client has a projected program for.
+constexpr std::size_t kMostProjectedUnits = 3;
+
+/// What `Projected_*` and the box decal draw: the units' product, at twice its
+/// strength for two and four times for three, every one on the first UV set.
+Chain ProjectedChain(u32 units) {
+    Chain chain;
+    chain.stageCount = static_cast<u8>(units);
+    chain.alpha[0] = CombinerOp::Mod;
+    for (u32 i = 1; i < units; ++i) {
+        chain.rgb[i] = chain.alpha[i] = CombinerOp::Mod2x;
+    }
+    return chain;
+}
+
 } // namespace
+
+bool UnitMoves(const native::M2Material& block, std::size_t unit) {
+    switch (native::ProjectionOf(block)) {
+    case native::M2Projection::Projector:
+        return unit < 2 && block.units.size() > 1;
+    case native::M2Projection::Decal:
+        return unit < 2;
+    default:
+        return true;
+    }
+}
 
 // ============================================================================
 // Context
@@ -145,6 +171,8 @@ Material ImportBatch(const m2::Model& model, const m2::Batch& batch, const Conte
     block.materialLayer = batch.materialLayer;
     block.colorIndex = batch.colorIndex;
     block.batchFlags = batch.flags;
+    block.batchFlags2 = batch.flags2(model.fileVersion);
+    const native::M2Projection projection = native::ProjectionOf(block);
 
     // --- the render record --------------------------------------------------
     if (batch.materialIndex < model.materials.size()) {
@@ -180,6 +208,12 @@ Material ImportBatch(const m2::Model& model, const m2::Batch& batch, const Conte
                   ElementRef(), ProfileId::Wow);
     }
     common.priorityPlane = batch.priorityPlane;
+    // A box decal blends whatever its record says, but for the two adds.
+    if (projection == native::M2Projection::Decal && common.blend != BlendMode::AdditiveAlpha &&
+        common.blend != BlendMode::BlendAdd) {
+        common.blend = BlendMode::AlphaBlend;
+        common.alphaTestThreshold = 0.0f;
+    }
 
     // --- the join -----------------------------------------------------------
     for (u32 unit = 0; unit < batch.textureCount; ++unit) {
@@ -217,6 +251,10 @@ Material ImportBatch(const m2::Model& model, const m2::Batch& batch, const Conte
     // --- the chain ----------------------------------------------------------
     bool outOfTable = false;
     const M2PixelShader shader = PixelShaderFor(batch.textureCount, batch.shaderId, outOfTable);
+    // A projected batch's program goes by its texture count, not its shader id.
+    const bool projected = projection != native::M2Projection::None && !block.units.empty() &&
+                           block.units.size() <= kMostProjectedUnits;
+    outOfTable = outOfTable && !projected;
     if (outOfTable) {
         out.warn(DiagCode::UnknownShaderCombo,
                  "shaderId 0x" + number(batch.shaderId) + " names explicit combo row " +
@@ -224,7 +262,8 @@ Material ImportBatch(const m2::Model& model, const m2::Batch& batch, const Conte
                      number(kNumShaderEffects) + "; using the bit-field path, not row 0",
                  ElementRef(), ProfileId::Wow);
     }
-    const Chain chain = ChainOf(shader);
+    const Chain chain =
+        projected ? ProjectedChain(static_cast<u32>(block.units.size())) : ChainOf(shader);
     if (chain.unexpressed != nullptr) {
         out.info(DiagCode::LossyKindConversion,
                  std::string(ToString(shader)) + ": " + chain.unexpressed);
@@ -235,7 +274,8 @@ Material ImportBatch(const m2::Model& model, const m2::Batch& batch, const Conte
                                                              : static_cast<u32>(block.units.size());
     // The vertex column is where WoW says which UV source feeds each unit; the
     // native block's `uvSet` is only the fallback past the shader's units.
-    const UvSources sources = UvSourcesFor(batch.textureCount, batch.shaderId);
+    const UvSources sources =
+        projected ? UvSources{static_cast<u8>(block.units.size())} : UvSourcesFor(batch.textureCount, batch.shaderId);
     if (sources.edgeFade) {
         out.info(DiagCode::LossyKindConversion,
                  "the batch's vertex shader edge-fades by view angle, which no combiner "
@@ -277,6 +317,11 @@ Material ImportBatch(const m2::Model& model, const m2::Batch& batch, const Conte
         // animation import reads it back through.
         stage.input.weight = 1.0f;
         body.stages.push_back(std::move(stage));
+    }
+    if (projected) {
+        out.info(DiagCode::LossyKindConversion,
+                 "the client projects this batch on the ground; it crosses as a flat card",
+                 ElementRef(), ProfileId::Wow);
     }
     if (block.units.size() > chain.stageCount) {
         out.info(DiagCode::LayerDropped,
@@ -345,6 +390,7 @@ m2::Batch ExportMaterial(const Material& material, const Context& context, m2::M
         material.nativeKind() == NativeKind::M2) {
         const auto& block = std::get<native::M2Material>(material.Native());
         batch.flags = block.batchFlags;
+        batch.geosetIndex = block.batchFlags2;
         batch.priorityPlane = static_cast<i8>(block.priorityPlane);
         batch.shaderId = block.shaderId;
         batch.colorIndex = block.colorIndex;

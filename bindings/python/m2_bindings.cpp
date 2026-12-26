@@ -174,11 +174,11 @@ void bind_m2(py::module_& m) {
 
     py::native_enum<whiteout::m2::SequenceFlag>(m, "SequenceFlag", "enum.IntFlag")
         .value("NONE", whiteout::m2::SequenceFlag::None)
-        .value("UNK_0X1", whiteout::m2::SequenceFlag::Unk_0x1)
+        .value("PLAYS_ONCE", whiteout::m2::SequenceFlag::PlaysOnce)
         .value("GROUND_ALIGN_RAMP_IN", whiteout::m2::SequenceFlag::GroundAlignRampIn)
         .value("GROUND_ALIGN_RAMP_OUT", whiteout::m2::SequenceFlag::GroundAlignRampOut)
         .value("GROUND_ALIGN_FULL", whiteout::m2::SequenceFlag::GroundAlignFull)
-        .value("LOOPING", whiteout::m2::SequenceFlag::Looping)
+        .value("KEYS_IN_FILE", whiteout::m2::SequenceFlag::KeysInFile)
         .value("IS_ALIAS", whiteout::m2::SequenceFlag::IsAlias)
         .value("ANIMATED_SETUP", whiteout::m2::SequenceFlag::AnimatedSetup)
         .value("STORED_ANIMATED", whiteout::m2::SequenceFlag::StoredAnimated)

@@ -2064,8 +2064,11 @@ TEST_CASE("wem an m2 axis lock faces the same side to the camera in Warcraft III
         }
         return kInvalidNode;
     };
-    const u32 helper = named("bone_0_billboard");
+    // An X lock lies across the helper that has the keys, as a Y lock.
+    const u32 facing = named("bone_0_billboard");
+    const u32 helper = lockX ? named("bone_0_place") : facing;
     const u32 bone = named("bone_0");
+    REQUIRE(facing != kInvalidNode);
     REQUIRE(helper != kInvalidNode);
     REQUIRE(bone != kInvalidNode);
     CHECK(model.nodes.parentsPrecedeChildren());
@@ -2073,9 +2076,14 @@ TEST_CASE("wem an m2 axis lock faces the same side to the camera in Warcraft III
     const Node& split = model.nodes.nodes[bone];
     CHECK(above.kind == NodeKind::Helper);
     CHECK(above.parent == kInvalidNode);
-    CHECK(above.flags == (lockX ? NodeFlags::BillboardLockX : NodeFlags::BillboardLockY));
+    CHECK(model.nodes.nodes[facing].flags == NodeFlags::BillboardLockY);
+    CHECK(model.nodes.nodes[facing].pivot.z == 1.0f);
+    if (lockX) {
+        CHECK(above.flags == NodeFlags::None);
+        CHECK(model.nodes.nodes[facing].parent == helper);
+    }
     CHECK(above.pivot.z == 1.0f);
-    CHECK(split.parent == helper);
+    CHECK(split.parent == facing);
     CHECK(split.flags == NodeFlags::None);
     CHECK(split.pivot.z == 1.0f);
     CHECK(model.nodes.worldBind(bone).translation.z == 1.0f);
@@ -2101,43 +2109,103 @@ TEST_CASE("wem an m2 axis lock faces the same side to the camera in Warcraft III
     CHECK(keyOf(helper, Channel::Scale) == nullptr);
     CHECK(keyOf(bone, Channel::Translation) == nullptr);
     CHECK(keyOf(bone, Channel::Scale) != nullptr);
-    const AnimChannel* turn = keyOf(bone, Channel::Rotation);
-    REQUIRE(turn != nullptr);
-    Quaternion q{};
-    u32 held = 0;
-    for (const Clip& clip : document.clips) {
-        if (hasFlag(clip.flags, ClipFlags::WorldClocked)) {
-            continue;
+    const auto heldTurn = [&](u32 node) {
+        const AnimChannel* turn = keyOf(node, Channel::Rotation);
+        REQUIRE(turn != nullptr);
+        Quaternion q{};
+        u32 held = 0;
+        for (const Clip& clip : document.clips) {
+            if (hasFlag(clip.flags, ClipFlags::WorldClocked)) {
+                continue;
+            }
+            const SubTrack* track = clip.containers.at(0).find(turn->id);
+            REQUIRE(track != nullptr);
+            REQUIRE(track->wellSized(turn->valueType));
+            std::memcpy(&q, track->values.data(), sizeof(q));
+            ++held;
         }
-        const SubTrack* track = clip.containers.at(0).find(turn->id);
-        REQUIRE(track != nullptr);
-        REQUIRE(track->wellSized(turn->valueType));
-        std::memcpy(&q, track->values.data(), sizeof(q));
-        ++held;
-    }
-    CHECK(held == 2u);
-
-    // An upright bone seen from +X. Warcraft III's frame, a row an axis: the
-    // kept one, the camera's, and Z = camera x kept.
-    const Vector3f camera{1, 0, 0};
-    const Vector3f kept = lockX ? Vector3f{0, 0, 1} : Vector3f{0, 1, 0};
-    const Vector3f z = whiteout::cross(camera, kept);
-    Transform rides;
-    rides.rotation = q;
-    const Matrix44f m = ToMatrix(rides);
-    const auto axis = [&](int r) {
-        const Vector3f& x = lockX ? kept : camera;
-        const Vector3f& y = lockX ? camera : kept;
-        return Vector3f{m.data[r][0] * x.x + m.data[r][1] * y.x + m.data[r][2] * z.x,
-                        m.data[r][0] * x.y + m.data[r][1] * y.y + m.data[r][2] * z.y,
-                        m.data[r][0] * x.z + m.data[r][1] * y.z + m.data[r][2] * z.z};
+        CHECK(held == 2u);
+        Transform turned;
+        turned.rotation = q;
+        return ToMatrix(turned);
     };
-    // World of Warcraft's: Z away from the camera and a right-handed frame, so
-    // Y = Z x X, or X = Y x Z.
-    const Vector3f away{-1, 0, 0};
-    const Vector3f other = lockX ? whiteout::cross(away, kept) : whiteout::cross(kept, away);
-    CHECK((axis(lockX ? 0 : 1) - kept).length() < 1e-5f);
-    CHECK((axis(lockX ? 1 : 0) - other).length() < 1e-5f);
-    // The X lock's mirrored frame turns Z round; the Y lock's is exact.
-    CHECK((axis(2) - (lockX ? camera : away)).length() < 1e-5f);
+    const auto row = [](const Matrix44f& m, int r, const Vector3f& x, const Vector3f& y, const Vector3f& z) {
+        return x * m.data[r][0] + y * m.data[r][1] + z * m.data[r][2];
+    };
+
+    // Seen square on, and at a slant to the kept axis, where a mirrored frame
+    // shows. World of Warcraft's: the axis kept, Z away from the camera as far
+    // as that allows, and a right-handed frame.
+    const Vector3f kept = lockX ? Vector3f{1, 0, 0} : Vector3f{0, 1, 0};
+    for (const Vector3f& toCamera : {Vector3f{0, 0, 1}, Vector3f{0.5f, 0.5f, 0.70710678f}}) {
+        Vector3f lying = kept;
+        if (lockX) {
+            lying = row(heldTurn(facing), 1, {1, 0, 0}, {0, 1, 0}, {0, 0, 1});
+        }
+        // Warcraft III's Y lock (`RotateViewYAxisBillboarded`).
+        const Vector3f z = whiteout::cross(toCamera, lying).normalized();
+        const Vector3f x = whiteout::cross(lying, z);
+        const Matrix44f m = heldTurn(bone);
+        const Vector3f got[3] = {row(m, 0, x, lying, z), row(m, 1, x, lying, z), row(m, 2, x, lying, z)};
+        const Vector3f away = x * -1.0f;
+        CHECK((got[lockX ? 0 : 1] - kept).length() < 1e-5f);
+        CHECK((got[2] - away).length() < 1e-5f);
+        CHECK((whiteout::cross(got[0], got[1]) - got[2]).length() < 1e-5f);
+    }
+}
+
+TEST_CASE("wem an m2 bone that faces the camera and spins does both in StarCraft II",
+          "[wem][node][emitter]") {
+    m2::Model source = makeM2WithEmitter();
+    m2::Bone glow;
+    glow.parentBoneId = 0;
+    glow.pivot = Vector3f{0, 0, 2};
+    glow.flags = 0x8; // faces it on every axis
+    glow.rotation.timestamps = {{0, 500}};
+    glow.rotation.values = {{m2::CompatQuaternion::fromFloats(0, 0, 0, 1),
+                             m2::CompatQuaternion::fromFloats(0.7071f, 0, 0, 0.7071f)}};
+    source.bones.push_back(glow);
+    m2::Bone post;
+    post.parentBoneId = 0;
+    post.flags = 0x40; // stands on its Z
+    source.bones.push_back(post);
+
+    M2Converter converter;
+    Result<Document> converted = converter.fromM2(source, 272);
+    REQUIRE(converted.ok());
+    Document& document = *converted.value;
+    Model& model = document.models[0];
+    CHECK(cross::CrossM2Billboards(document).spinning == 0u); // Warcraft III keeps the turn
+    const cross::M2BillboardReport report = cross::CrossM2Billboards(document, true);
+    CHECK(report.spinning == 1u);
+    CHECK(report.bones == 0u);
+    CHECK(cross::CrossM2Billboards(document, true).spinning == 0u);
+
+    REQUIRE(DeriveProfile(document, ProfileId::Wow, ProfileId::Sc2).ok);
+    M3Converter starcraft;
+    const Result<m3::Model> out = starcraft.toM3(document, ProfileId::Sc2);
+    REQUIRE(out.ok());
+    const auto facing = [&](const std::string& name) -> const m3::BillboardBehavior* {
+        for (const m3::BillboardBehavior& record : out->billboardBehaviors) {
+            if (out->bones.at(record.boneIndex).name == name) {
+                return &record;
+            }
+        }
+        return nullptr;
+    };
+    CHECK(out->billboardBehaviors.size() == 2u);
+    CHECK(facing("bone_1") == nullptr);
+    REQUIRE(facing("bone_1_billboard") != nullptr);
+    CHECK(facing("bone_1_billboard")->billboardType == 6);
+    REQUIRE(facing("bone_2") != nullptr);
+    CHECK(facing("bone_2")->billboardType == 2);
+    // The turn stayed with the bone the card hangs from.
+    bool turns = false;
+    for (const AnimChannel& c : model.animChannels.channels) {
+        if (c.target.kind == TrackTarget::Kind::Node && c.target.channel == Channel::Rotation) {
+            CHECK(model.nodes.nodes[c.target.node].name == "bone_1");
+            turns = true;
+        }
+    }
+    CHECK(turns);
 }

@@ -1045,6 +1045,7 @@ Result<m2::Model> M2Converter::toM2(const Document& document, ProfileId profile,
 
     Diagnostics& diagnostics = result.diagnostics;
     m2::Model out;
+    out.fileVersion = targetVersion;
     if (document.models.empty()) {
         result.value = std::move(out);
         return result;
@@ -1407,7 +1408,10 @@ Result<m2::Model> M2Converter::toM2(const Document& document, ProfileId profile,
                     batch = m2_core::ExportMaterial(*material, context, out, diagnostics);
                 }
                 batch.skinSectionIndex = static_cast<u16>(skin.submeshes.size());
-                batch.geosetIndex = batch.skinSectionIndex;
+                // The word is `flags2` from 0x112 on, and a geoset index before.
+                if (targetVersion < 0x112) {
+                    batch.geosetIndex = batch.skinSectionIndex;
+                }
                 skin.submeshes.push_back(std::move(submesh));
                 skin.batches.push_back(batch);
             }

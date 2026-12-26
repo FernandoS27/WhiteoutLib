@@ -216,22 +216,19 @@ pub struct SequenceFlag(pub i32);
 
 impl SequenceFlag {
     pub const NONE: Self = Self(0);
-    pub const UNK_0X1: Self = Self(1);
+    /// The clock stops at the end of the sequence. Without it the client loops.
+    pub const PLAYS_ONCE: Self = Self(1);
     /// Ground alignment ramps to full over the first half of the play.
     pub const GROUND_ALIGN_RAMP_IN: Self = Self(2);
     /// Ground alignment ramps from full over the first half of the play.
     pub const GROUND_ALIGN_RAMP_OUT: Self = Self(4);
     /// Full ground alignment for the whole play.
     pub const GROUND_ALIGN_FULL: Self = Self(8);
-    /// Full ground alignment for the whole play.
-    pub const LOOPING: Self = Self(32);
-    /// Full ground alignment for the whole play.
+    /// Keys in the `.m2`, not a `.anim`, as under any bit of 0x130; no loop flag.
+    pub const KEYS_IN_FILE: Self = Self(32);
     pub const IS_ALIAS: Self = Self(64);
-    /// Full ground alignment for the whole play.
     pub const ANIMATED_SETUP: Self = Self(128);
-    /// Full ground alignment for the whole play.
     pub const STORED_ANIMATED: Self = Self(256);
-    /// Full ground alignment for the whole play.
     pub const ENABLE_COMPOSITE: Self = Self(512);
 
     #[inline]

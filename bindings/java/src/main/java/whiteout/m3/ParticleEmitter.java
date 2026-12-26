@@ -1636,7 +1636,7 @@ public final class ParticleEmitter {
     }
 
     /**
-     * The model particles' legacy orientation (v23+), read by the model pose (SC2_PARTICLE_RE.md §16.15); the community layout's "ribbon spawned on a bounce", which the runtime never spawns.
+     * The model particles' legacy orientation, read by the model pose (SC2_PARTICLE_RE.md §16.15); the community layout's "ribbon spawned on a bounce", which the runtime never spawns. Stored from v23, but the client skips a v23 record's two words at load, so only v24 carries them.
      */
     public float getSpawnRibbonOnBounceChance() {
         return spawnRibbonOnBounceChance;

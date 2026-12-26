@@ -53,6 +53,7 @@ public:
         fixTextures();
         fixAttachments();
         fixCollisionBoxes();
+        fixVertices();
         reportLimits();
         return std::move(report_);
     }
@@ -504,6 +505,29 @@ private:
         }
     }
 
+    void fixVertices() {
+        for (std::size_t g = 0; g < model_.geosets.size(); ++g) {
+            Geoset& geoset = model_.geosets[g];
+            const auto fix = [&](auto& values, const char* what) {
+                u32 broken = 0;
+                for (auto& value : values) {
+                    if (!Finite(value)) {
+                        value = {};
+                        ++broken;
+                    }
+                }
+                if (broken != 0) {
+                    note(LoadRule::NonFiniteVertex, std::string(what) + " of geoset " + std::to_string(g), broken);
+                }
+            };
+            fix(geoset.vertexPositions, "a position");
+            fix(geoset.vertexNormals, "a normal");
+            for (std::vector<Vector2f>& set : geoset.textureCoordinateSets) {
+                fix(set, "a UV");
+            }
+        }
+    }
+
     void reportLimits() {
         if (model_.sequences.size() > 255) {
             note(LoadRule::SequenceCount, std::to_string(model_.sequences.size()), 1, false);
@@ -621,6 +645,8 @@ std::string describe(const LoadFinding& finding) {
                " geoset(s) hold more than 65535 vertices, which Warcraft III builds no "
                "geoset for. Not repaired" +
                first;
+    case LoadRule::NonFiniteVertex:
+        return n + " vertex value(s) were not a number, so their geosets draw wrong; made 0" + first;
     }
     return {};
 }

@@ -3540,7 +3540,7 @@ void FinishMdxExport(mdx::Model& model, Diagnostics& out) {
                  whole);
     }
     for (const mdx::LoadFinding& finding : mdx::makeLoadable(model).findings) {
-        if (finding.repaired) {
+        if (finding.repaired && finding.rule != mdx::LoadRule::NonFiniteVertex) {
             out.info(DiagCode::Unspecified, mdx::describe(finding), whole);
         } else {
             out.warn(DiagCode::Unspecified, mdx::describe(finding), whole);

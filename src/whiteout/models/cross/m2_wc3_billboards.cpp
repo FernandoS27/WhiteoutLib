@@ -21,7 +21,7 @@ namespace {
 using namespace wem;
 
 constexpr NodeFlags kLocks = NodeFlags::BillboardLockX | NodeFlags::BillboardLockY;
-constexpr NodeFlags kPlacement = kLocks | NodeFlags::BillboardLockZ |
+constexpr NodeFlags kPlacement = NodeFlags::Billboarded | kLocks | NodeFlags::BillboardLockZ |
                                  NodeFlags::DontInheritTranslation |
                                  NodeFlags::DontInheritRotation | NodeFlags::DontInheritScale;
 
@@ -32,19 +32,41 @@ bool IsLocked(const Node& node) {
            node.native.find("m2FlagBits") != nullptr;
 }
 
-/// The bone's axes in the frame Warcraft III's lock gives the helper, a row
-/// each. X lock: (X, toCamera, toCamera x X), a left-handed frame. Y lock:
-/// (toCamera, Y, toCamera x Y).
-Quaternion QuarterTurn(bool lockX) {
-    Matrix44f m = Matrix44f::identity();
-    if (lockX) {
-        m.data[1] = {0, 0, -1, 0};
-        m.data[2] = {0, 1, 0, 0};
-    } else {
-        m.data[0] = {0, 0, 1, 0};
-        m.data[2] = {-1, 0, 0, 0};
+/// Whether node @p n of @p model faces the camera on every axis and turns by
+/// keys of its own.
+bool FacesAndSpins(const Model& model, u32 n) {
+    const Node& node = model.nodes.nodes[n];
+    if (node.removed || !hasFlag(node.flags, NodeFlags::Billboarded) || node.parent == kInvalidNode ||
+        node.native.find("m2FlagBits") == nullptr) {
+        return false;
     }
+    for (const AnimChannel& channel : model.animChannels.channels) {
+        if (channel.target.kind == TrackTarget::Kind::Node && channel.target.node == n &&
+            channel.target.channel == Channel::Rotation) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/// A turn from its three axes, a row each.
+Quaternion TurnOf(const Vector3f& x, const Vector3f& y, const Vector3f& z) {
+    Matrix44f m = Matrix44f::identity();
+    m.data[0] = {x.x, x.y, x.z, 0};
+    m.data[1] = {y.x, y.y, y.z, 0};
+    m.data[2] = {z.x, z.y, z.z, 0};
     return FromMatrix(m).rotation;
+}
+
+/// The bone's axes in the frame the lock gives the helper above it. The Y lock
+/// is (toCamera, Y, toCamera x Y) in both games, and @p sideways that Y is the
+/// bone's X. StarCraft II's X lock is (X, awayFromCamera, toCamera x X).
+Quaternion QuarterTurn(bool lockX, bool sideways) {
+    if (!lockX) {
+        return TurnOf({0, 0, 1}, {0, 1, 0}, {-1, 0, 0});
+    }
+    return sideways ? TurnOf({0, 1, 0}, {0, 0, -1}, {-1, 0, 0})
+                    : TurnOf({1, 0, 0}, {0, 0, -1}, {0, 1, 0});
 }
 
 /// One key in every animation of @p model. A global sequence plays over them
@@ -66,7 +88,29 @@ void HoldRotation(Document& document, u32 model, u32 channel, const Quaternion& 
     }
 }
 
-void Split(Document& document, u32 modelIndex, u32 n) {
+/// Holds node @p n of @p model at @p turn in every animation.
+void KeyTurn(Document& document, u32 modelIndex, u32 n, const Quaternion& turn) {
+    Model& model = document.models[modelIndex];
+    AnimChannel channel;
+    channel.id = model.animChannels.nextFreeId();
+    channel.target.kind = TrackTarget::Kind::Node;
+    channel.target.node = n;
+    channel.target.channel = Channel::Rotation;
+    channel.valueType = geom::AttrType::Quat;
+    HoldRotation(document, modelIndex, model.animChannels.add(channel), turn);
+}
+
+void RestOnParent(NodeTree& tree, Node& node) {
+    node.local = Transform::identity();
+    for (std::size_t i = 0; i < node.poses.size() && i < tree.poseSchema.size(); ++i) {
+        if (tree.poseSchema[i].space == PoseSpace::ParentRelative) {
+            node.poses[i] = Transform::identity();
+        }
+    }
+}
+
+/// @p sideways puts an X lock on a second helper, as a Y lock.
+void Split(Document& document, u32 modelIndex, u32 n, bool sideways) {
     Model& model = document.models[modelIndex];
     NodeTree& tree = model.nodes;
     const u32 above = tree.size();
@@ -89,30 +133,39 @@ void Split(Document& document, u32 modelIndex, u32 n) {
 
         bone.parent = above;
         bone.flags = bone.flags & ~kPlacement;
-        bone.local = Transform::identity();
-        for (std::size_t i = 0; i < bone.poses.size() && i < tree.poseSchema.size(); ++i) {
-            if (tree.poseSchema[i].space == PoseSpace::ParentRelative) {
-                bone.poses[i] = Transform::identity();
-            }
-        }
+        RestOnParent(tree, bone);
     }
+    const bool spins = hasFlag(helper.flags, NodeFlags::Billboarded);
     const bool lockX = hasFlag(helper.flags, NodeFlags::BillboardLockX);
-    tree.add(std::move(helper));
+    sideways = sideways && lockX && !spins;
+    if (sideways) {
+        Node facing = helper;
+        facing.parent = above;
+        facing.flags = NodeFlags::BillboardLockY;
+        RestOnParent(tree, facing);
+        helper.name = tree.nodes[n].name + "_place";
+        helper.flags = helper.flags & ~kLocks;
+        tree.add(std::move(helper));
+        tree.nodes[n].parent = tree.size();
+        tree.add(std::move(facing));
+    } else {
+        tree.add(std::move(helper));
+    }
 
     for (AnimChannel& channel : model.animChannels.channels) {
         if (channel.target.kind == TrackTarget::Kind::Node && channel.target.node == n &&
             (channel.target.channel == Channel::Translation ||
-             channel.target.channel == Channel::Rotation)) {
+             (channel.target.channel == Channel::Rotation && !spins))) {
             channel.target.node = above;
         }
     }
-    AnimChannel turn;
-    turn.id = model.animChannels.nextFreeId();
-    turn.target.kind = TrackTarget::Kind::Node;
-    turn.target.node = n;
-    turn.target.channel = Channel::Rotation;
-    turn.valueType = geom::AttrType::Quat;
-    HoldRotation(document, modelIndex, model.animChannels.add(turn), QuarterTurn(lockX));
+    if (spins) {
+        return;
+    }
+    if (sideways) {
+        KeyTurn(document, modelIndex, above + 1, TurnOf({0, 1, 0}, {1, 0, 0}, {0, 0, -1}));
+    }
+    KeyTurn(document, modelIndex, n, QuarterTurn(lockX, sideways));
 }
 
 } // namespace
@@ -128,7 +181,7 @@ bool CarriesM2AxisLocks(const Document& document) {
     return false;
 }
 
-M2BillboardReport CrossM2Billboards(Document& document) {
+M2BillboardReport CrossM2Billboards(Document& document, bool forStarCraft2) {
     M2BillboardReport report;
     for (u32 m = 0; m < static_cast<u32>(document.models.size()); ++m) {
         Model& model = document.models[m];
@@ -136,13 +189,16 @@ M2BillboardReport CrossM2Billboards(Document& document) {
         const u32 before = tree.size();
         for (u32 n = 0; n < before; ++n) {
             if (IsLocked(tree.nodes[n])) {
-                Split(document, m, n);
+                Split(document, m, n, !forStarCraft2);
+                ++report.bones;
+            } else if (forStarCraft2 && FacesAndSpins(model, n)) {
+                Split(document, m, n, false);
+                ++report.spinning;
             }
         }
         if (tree.size() == before) {
             continue;
         }
-        report.bones += tree.size() - before;
 
         const std::vector<u32> remap = tree.sortParentsFirst();
         if (remap.empty()) { // a loop the import would have reported
@@ -166,6 +222,13 @@ M2BillboardReport CrossM2Billboards(Document& document) {
                                 std::to_string(report.bones) +
                                     " bone(s) locked to an axis face the camera from a helper of "
                                     "their own: Warcraft III turns another of a bone's sides to it",
+                                ElementRef(ElementKind::Document, 0));
+    }
+    if (report.spinning != 0) {
+        report.diagnostics.info(DiagCode::LossyKindConversion,
+                                std::to_string(report.spinning) +
+                                    " bone(s) that face the camera and turn by their own keys face it from "
+                                    "a helper: StarCraft II would drop the turn",
                                 ElementRef(ElementKind::Document, 0));
     }
     return report;

@@ -4,26 +4,23 @@ package whiteout.m2;
 
 public final class SequenceFlag {
     public static final SequenceFlag None = new SequenceFlag(0);
-    public static final SequenceFlag Unk_0x1 = new SequenceFlag(1);
+    /** The clock stops at the end of the sequence. Without it the client loops. */
+    public static final SequenceFlag PlaysOnce = new SequenceFlag(1);
     /** Ground alignment ramps to full over the first half of the play. */
     public static final SequenceFlag GroundAlignRampIn = new SequenceFlag(2);
     /** Ground alignment ramps from full over the first half of the play. */
     public static final SequenceFlag GroundAlignRampOut = new SequenceFlag(4);
     /** Full ground alignment for the whole play. */
     public static final SequenceFlag GroundAlignFull = new SequenceFlag(8);
-    /** Full ground alignment for the whole play. */
-    public static final SequenceFlag Looping = new SequenceFlag(32);
-    /** Full ground alignment for the whole play. */
+    /** Keys in the `.m2`, not a `.anim`, as under any bit of 0x130; no loop flag. */
+    public static final SequenceFlag KeysInFile = new SequenceFlag(32);
     public static final SequenceFlag IsAlias = new SequenceFlag(64);
-    /** Full ground alignment for the whole play. */
     public static final SequenceFlag AnimatedSetup = new SequenceFlag(128);
-    /** Full ground alignment for the whole play. */
     public static final SequenceFlag StoredAnimated = new SequenceFlag(256);
-    /** Full ground alignment for the whole play. */
     public static final SequenceFlag EnableComposite = new SequenceFlag(512);
 
-    private static final SequenceFlag[] NAMED = { None, Unk_0x1, GroundAlignRampIn, GroundAlignRampOut, GroundAlignFull, Looping, IsAlias, AnimatedSetup, StoredAnimated, EnableComposite };
-    private static final String[] NAMES = { "None", "Unk_0x1", "GroundAlignRampIn", "GroundAlignRampOut", "GroundAlignFull", "Looping", "IsAlias", "AnimatedSetup", "StoredAnimated", "EnableComposite" };
+    private static final SequenceFlag[] NAMED = { None, PlaysOnce, GroundAlignRampIn, GroundAlignRampOut, GroundAlignFull, KeysInFile, IsAlias, AnimatedSetup, StoredAnimated, EnableComposite };
+    private static final String[] NAMES = { "None", "PlaysOnce", "GroundAlignRampIn", "GroundAlignRampOut", "GroundAlignFull", "KeysInFile", "IsAlias", "AnimatedSetup", "StoredAnimated", "EnableComposite" };
 
     /** The value as C++ stores it. A word of flags keeps any value. */
     public final int value;
