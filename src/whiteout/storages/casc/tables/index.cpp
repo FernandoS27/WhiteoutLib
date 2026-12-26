@@ -35,9 +35,9 @@ struct IndexTable::LazyArchives {
     mutable std::shared_mutex mutex;
 };
 
-// Bucket from EKey is (eKey[0] >> 4) & 0x0F (matches serialize). find()
-// faults that bucket first, then fans out across the rest as a safety net
-// in case Blizzard's actual file assignment ever diverges from our formula.
+// An entry lives in bucket idxBucketOf(eKey) (matches serialize). find() faults
+// that bucket first, then fans out across the rest as a safety net for stores
+// whose files break the rule.
 struct IndexTable::LazyBuckets {
     interfaces::WorkerPool* pool = nullptr;
     std::array<std::vector<std::filesystem::path>, 16> bucketFiles;
@@ -46,6 +46,13 @@ struct IndexTable::LazyBuckets {
     mutable std::shared_mutex mutex;
     bool nonEmpty = false;
 };
+
+u8 idxBucketOf(std::span<const u8> eKey) {
+    u8 x = 0;
+    for (size_t i = 0; i < 9; ++i)
+        x ^= eKey[i];
+    return u8((x ^ (x >> 4)) & 0x0F);
+}
 
 IndexTable::IndexTable() = default;
 IndexTable::~IndexTable() = default;
@@ -66,7 +73,7 @@ static constexpr u8 kIdxDefaultOffsetLen = 5;
 static constexpr u8 kIdxDefaultSizeLen = 4;
 static constexpr u8 kIdxDefaultOffsetHighBits = 30;
 
-/// Number of index buckets (one per high nibble of EKey).
+/// Number of index buckets (see idxBucketOf).
 static constexpr int kIdxNumBuckets = 16;
 
 /// Index file version written during serialization.
@@ -721,10 +728,14 @@ const IndexEntry* IndexTable::find(std::span<const u8> eKeyPrefix) const {
             return hit;
 
         if (!eKeyPrefix.empty()) {
-            u8 const firstBucket = u8((eKeyPrefix[0] >> 4) & 0x0F);
-            loadBucket(firstBucket);
-            if (auto* hit = checkLazyBuckets())
-                return hit;
+            // A prefix shorter than 9 bytes has no known bucket: scan them all.
+            int firstBucket = -1;
+            if (eKeyPrefix.size() >= 9) {
+                firstBucket = idxBucketOf(eKeyPrefix);
+                loadBucket(u8(firstBucket));
+                if (auto* hit = checkLazyBuckets())
+                    return hit;
+            }
 
             for (u8 b = 0; b < 16; ++b) {
                 if (b == firstBucket)
@@ -1008,12 +1019,11 @@ std::vector<std::pair<std::string, std::vector<u8>>> IndexTable::serialize() con
     ensureAllBucketsLoaded();
     ensureAllArchivesLoaded();
 
-    // Group entries by bucket (first nibble of EKey).
+    // Group entries by bucket.
     std::vector<std::vector<const IndexEntry*>> buckets(kIdxNumBuckets);
 
     auto add = [&buckets](const IndexEntry& entry) {
-        u8 const bucket = (entry.eKey[0] >> 4) & 0x0F;
-        buckets[bucket].push_back(&entry);
+        buckets[idxBucketOf(entry.eKey)].push_back(&entry);
     };
 
     for (const IndexEntry& entry : m_entries)
