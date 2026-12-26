@@ -7,6 +7,7 @@
 #pragma once
 
 #include "common/entry_index.h"
+#include "common/path_index.h"
 #include "root.h"
 
 #include <span>
@@ -51,9 +52,9 @@ protected:
 private:
     /// All entries in flat storage.
     std::vector<RootEntry> m_entries;
+    TextPool m_text;
 
-    /// Path-based lookup (lowercase normalized).
-    EntryIndex<std::string> m_byPath;
+    PathIndex m_byPath;
 
     /// FileDataId-based lookup (fileIndex = SNO ID).
     EntryIndex<u32> m_byFileDataId;

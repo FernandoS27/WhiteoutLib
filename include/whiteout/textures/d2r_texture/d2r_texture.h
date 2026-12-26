@@ -24,6 +24,7 @@
  */
 
 #include <whiteout/textures/d2r_texture/parser.h>
+#include <whiteout/textures/d2r_texture/sprite.h>
 #include <whiteout/textures/d2r_texture/types.h>
 #include <whiteout/textures/d2r_texture/writer.h>
 

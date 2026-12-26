@@ -76,8 +76,25 @@ enum class NodeReference : u8 {
 /// @p mesh's rows: its skin, and each section's rigid node and visibility gate.
 template <class MeshT, class F>
 void ForEachMeshNodeReference(MeshT& mesh, u32 index, F&& f) {
-    for (auto& influence : mesh.skin.influences) {
-        f(NodeReference::Influence, influence.bone, index, kInvalidIndex);
+    if constexpr (std::is_const_v<MeshT>) {
+        for (const auto& influence : mesh.skin.influences) {
+            f(NodeReference::Influence, influence.bone, index, kInvalidIndex);
+        }
+    } else {
+        // Opened by the first row that changes: a visit that changes none leaves
+        // the influences shared.
+        utils::ArrayWriter<geom::Influence> changed;
+        for (std::size_t i = 0; i < mesh.skin.influences.size(); ++i) {
+            const u32 before = mesh.skin.influences[i].bone;
+            u32 bone = before;
+            f(NodeReference::Influence, bone, index, kInvalidIndex);
+            if (bone != before) {
+                if (changed.empty()) {
+                    changed = mesh.skin.influences.write();
+                }
+                changed[i].bone = bone;
+            }
+        }
     }
     for (u32 b = 0; b < mesh.sc2Bounds.size(); ++b) {
         f(NodeReference::MeshBounds, mesh.sc2Bounds[b].nodeIndex, index, b);

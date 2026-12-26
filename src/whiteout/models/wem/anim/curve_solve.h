@@ -285,28 +285,48 @@ inline D4 ReadD(bool quat, const D4& va, const D4& vc, const D4& wa, const D4& w
     return Plus(Plus(Scale(va, h00), Scale(vc, h01)), Plus(Scale(wa, h10), Scale(wc, h11)));
 }
 
+/// A time a span is solved at: how far along it, and what the original reads
+/// there, a rotation as its inverse.
+struct SolveSample {
+    f64 s = 0.0;
+    D4 was{};
+};
+
+/// @p t's original from @p from to @p to at @p samples, read once for every
+/// trial of a solve.
+inline std::vector<SolveSample> ReadOriginal(const Track& t, i32 from, i32 to, const std::vector<i32>& samples) {
+    std::vector<SolveSample> out;
+    out.reserve(samples.size());
+    for (const i32 ms : samples) {
+        const D4 was = ToD(OrigAt(t, ms));
+        out.push_back({to > from ? static_cast<f64>(ms - from) / static_cast<f64>(to - from) : 0.0,
+                       t.quat ? QConj(QUnit(was)) : was});
+    }
+    return out;
+}
+
 /// How far @p t read as a smooth span from key @p a to key @p c, slopes @p wa
 /// and @p wc, strays from its original at @p samples, appended to @p out: a
 /// vector's components, a rotation's turn as `2·log(original⁻¹ ⊗ read)`.
 inline void SpanResidual(const Track& t, const FKey& a, const FKey& c, const D4& wa, const D4& wc,
-                         const std::vector<i32>& samples, std::vector<f64>& out) {
+                         const std::vector<SolveSample>& samples, std::vector<f64>& out) {
     const std::size_t n = kFloatsOf(t.type);
     const f64 h = static_cast<f64>(c.ms - a.ms) / 1000.0;
     const D4 va = ToD(a.value);
     const D4 vc = ToD(c.value);
-    for (const i32 ms : samples) {
-        const f64 s = c.ms > a.ms ? static_cast<f64>(ms - a.ms) / static_cast<f64>(c.ms - a.ms) : 0.0;
-        const D4 read = ReadD(t.quat, va, vc, wa, wc, h, s);
-        const D4 was = ToD(OrigAt(t, ms));
-        if (t.quat) {
-            const D4 turn = QLog(QMul(QConj(QUnit(was)), QUnit(read)));
-            out.push_back(2.0 * turn[0]);
-            out.push_back(2.0 * turn[1]);
-            out.push_back(2.0 * turn[2]);
-        } else {
-            for (std::size_t i = 0; i < n; ++i) {
-                out.push_back(read[i] - was[i]);
-            }
+    if (t.quat) {
+        const D4 outA = OutTangent(true, va, vc, wa, h);
+        const D4 inC = InTangent(true, va, vc, wc, h);
+        for (const SolveSample& sample : samples) {
+            const D4 turn = QLog(QMul(sample.was, QUnit(SquadD(va, outA, inC, vc, sample.s))));
+            out.insert(out.end(), {2.0 * turn[0], 2.0 * turn[1], 2.0 * turn[2]});
+        }
+        return;
+    }
+    for (const SolveSample& sample : samples) {
+        const D4 read = ReadD(false, va, vc, wa, wc, h, sample.s);
+        for (std::size_t i = 0; i < n; ++i) {
+            out.push_back(read[i] - sample.was[i]);
         }
     }
 }
@@ -325,11 +345,12 @@ inline void RefitSquad(const Track& t, FKey& a, FKey& c, const std::vector<i32>&
     for (const D4& w : {OutSlope(true, qa, qc, ToD(a.out), h), InSlope(true, qa, qc, ToD(c.in), h)}) {
         x.insert(x.end(), {w[0], w[1], w[2]});
     }
+    const std::vector<SolveSample> original = ReadOriginal(t, a.ms, c.ms, samples);
     GaussNewton(
         x,
         [&](const std::vector<f64>& p, std::vector<f64>& out) {
             out.clear();
-            SpanResidual(t, a, c, {p[0], p[1], p[2], 0.0}, {p[3], p[4], p[5], 0.0}, samples, out);
+            SpanResidual(t, a, c, {p[0], p[1], p[2], 0.0}, {p[3], p[4], p[5], 0.0}, original, out);
         },
         3);
     a.out = ToFv(OutTangent(true, qa, qc, {x[0], x[1], x[2], 0.0}, h));

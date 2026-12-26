@@ -52,9 +52,11 @@ struct CurveFitOptions {
     std::vector<KeptKeys> kept;
     KeyCompanionTolerances companions;
     u32 threads = 0;
-    /// Asked before each clip and every few thousand spans of one: true stops,
-    /// and the clips not yet done stay as they were.
+    /// Asked ahead of every span, from any of the threads: true stops, and the
+    /// clips not yet done stay as they were.
     std::function<bool()> cancelled;
+    /// How many of the keys in scope are done with, one call at a time. A clip
+    /// fitted again at half the tolerance adds its keys to @p total again.
     std::function<void(u32 done, u32 total)> progress;
 };
 

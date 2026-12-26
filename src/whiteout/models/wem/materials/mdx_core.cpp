@@ -1093,6 +1093,12 @@ void exportCombiners(const CombinersBody& body, const CommonMaterial& common,
         if (stage.input.wrapV == WrapMode::Repeat) {
             layer.shadingFlags |= Layer::ShadingFlag::WrapHeight;
         }
+        // A chain is lit once, and its seed's pass carries that light: a
+        // multiplying pass lit as well darkens by it a second time.
+        if (!dst.layers.empty() &&
+            (*mode == Layer::FilterMode::Modulate || *mode == Layer::FilterMode::Modulate2x)) {
+            layer.shadingFlags |= Layer::ShadingFlag::Unshaded;
+        }
         pushLayer(std::move(layer), *mode, common.blend, dst, layerOfOrdinal, static_cast<u32>(i));
     }
 }

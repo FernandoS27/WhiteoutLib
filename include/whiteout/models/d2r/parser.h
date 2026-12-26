@@ -21,6 +21,7 @@
 
 #include <whiteout/common_types.h>
 #include <whiteout/models/d2r/animation.h>
+#include <whiteout/models/d2r/item_colour.h>
 #include <whiteout/models/d2r/model.h>
 #include <whiteout/models/d2r/skeleton.h>
 #include <whiteout/models/d2r/state_machine.h>
@@ -51,6 +52,8 @@ public:
     std::optional<StateMachine> parseStateMachine(std::span<const u8> bytes);
     std::optional<MonsterAliases> parseMonsterAliases(std::span<const u8> bytes);
     std::optional<LodTable> parseLodTable(std::span<const u8> bytes);
+    /// `data/hd/global/palette/itemtransforms.json`.
+    std::optional<ItemTransforms> parseItemTransforms(std::span<const u8> bytes);
     /// A folder's `combined.timelines`.
     std::optional<AnimationTimelines> parseTimelines(std::span<const u8> bytes);
 

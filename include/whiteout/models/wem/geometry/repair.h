@@ -133,6 +133,9 @@ struct RepairResult {
 RepairResult Repair(const FaceSet& faces, std::span<const u32> sections = {},
                     std::span<const Vector3f> positions = {});
 
+/// Whether `Repair` drops the face on @p corners for having no area.
+bool HasNoArea(std::span<const u32> corners, std::span<const Vector3f> positions);
+
 /**
  * @brief The exact inverse: merges every split back and restores every dropped
  *        face, reproducing the face set `Repair` was given.

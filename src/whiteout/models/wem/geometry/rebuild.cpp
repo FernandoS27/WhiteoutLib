@@ -241,7 +241,7 @@ RebuildResult rebuild(Mesh& mesh, RebuildMapping mapping, const std::vector<u32>
                 const std::size_t offFrom = stride * from;
                 const std::size_t offTo = stride * i;
                 if (offFrom + stride <= layer.data.size() && offTo + stride <= target.data.size()) {
-                    std::memcpy(target.data.data() + offTo, layer.data.data() + offFrom, stride);
+                    std::memcpy(target.data.write().data() + offTo, layer.data.data() + offFrom, stride);
                 }
             }
         }
@@ -290,7 +290,7 @@ RebuildResult rebuild(Mesh& mesh, RebuildMapping mapping, const std::vector<u32>
             const std::size_t offFrom = stride * oldCornerHalfedge[sourceCorner];
             const std::size_t offTo = stride * newCornerHalfedge[k];
             if (offFrom + stride <= layer.data.size() && offTo + stride <= target.data.size()) {
-                std::memcpy(target.data.data() + offTo, layer.data.data() + offFrom, stride);
+                std::memcpy(target.data.write().data() + offTo, layer.data.data() + offFrom, stride);
             }
         }
     }
@@ -361,6 +361,7 @@ RebuildResult rebuild(Mesh& mesh, RebuildMapping mapping, const std::vector<u32>
             return edge != kInvalidId && at + stride <= layer.data.size() ? layer.data.data() + at
                                                                           : nullptr;
         };
+        const auto written = target.data.write();
         for (u32 e = 0; e < sidesOf.size(); ++e) {
             const u8* first = valueAt(sidesOf[e][0]);
             const u8* second = valueAt(sidesOf[e][1]);
@@ -368,7 +369,7 @@ RebuildResult rebuild(Mesh& mesh, RebuildMapping mapping, const std::vector<u32>
             if (first == nullptr || offTo + stride > target.data.size()) {
                 continue;
             }
-            u8* out = target.data.data() + offTo;
+            u8* out = written.data() + offTo;
             std::memcpy(out, first, stride);
             if (second == nullptr) {
                 continue;

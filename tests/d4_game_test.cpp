@@ -9,6 +9,7 @@
 
 #include <whiteout/sno/d4/game.h>
 #include <whiteout/sno/d4/particle.h>
+#include <whiteout/sno/d4/weather.h>
 
 #include "d4_install.h"
 
@@ -159,4 +160,52 @@ TEST_CASE("d4 Game reads a vector field", "[sno][d4][install]") {
     CHECK(field->dimY == 5);
     CHECK(field->dimZ == 5);
     CHECK(field->samples.size() == 125);
+}
+
+TEST_CASE("d4 Game reads a weather and puts its parents' fields under it", "[sno][d4][install]") {
+    if (skip()) {
+        return;
+    }
+    REQUIRE(game());
+    const auto id = [](std::string_view name) {
+        const TocEntry* e = game()->find(SnoGroup::Weather, name);
+        REQUIRE(e);
+        return e->snoId;
+    };
+    std::vector<std::string> issues;
+    auto w = game()->weather(id("weather_default"), &issues);
+    REQUIRE(w);
+    CHECK(issues.empty());
+    CHECK(w->parent == -1);
+    CHECK(w->sunEnabled == true);
+    CHECK(w->sun.azimuth == 355.f);
+    CHECK(w->hero[0].altitude == 47.f);
+    CHECK_FALSE(w->hero[1].azimuth.has_value());
+    // The two paths the display reads: 2^EV / 8, and the tone map's white.
+    REQUIRE(w->paths.get("pathManualExposureEV"));
+    CHECK(w->paths.get("pathManualExposureEV")->nodes.front().min.x == 1.f);
+    REQUIRE(w->paths.get("pathTonemapWhiteLevel"));
+    CHECK(w->paths.get("pathTonemapWhiteLevel")->nodes.front().min.x == 20.f);
+
+    auto preview = game()->weather(id("weather_preview"), &issues);
+    REQUIRE(preview);
+    REQUIRE(preview->skylightTexture);
+    CHECK(game()->find(*preview->skylightTexture)->name == "uffizi_f32_pbr");
+
+    // A child keeps what it sets and takes the rest.
+    const i32 child = id("IGC_NBT_Weather_HarbingerArena_2110");
+    auto own = game()->weather(child, &issues);
+    REQUIRE(own);
+    REQUIRE(own->parent != -1);
+    auto parent = game()->weather(own->parent, &issues);
+    auto whole = d4::resolveWeather(*game(), child, &issues);
+    REQUIRE((parent && whole));
+    CHECK(issues.empty());
+    CHECK(whole->paths.paths.size() > own->paths.paths.size());
+    for (const auto& [name, path] : own->paths.paths) {
+        CHECK(whole->paths.get(name)->nodes.size() == path.nodes.size());
+    }
+    for (const auto& [name, path] : parent->paths.paths) {
+        CHECK(whole->paths.get(name) != nullptr);
+    }
 }

@@ -4,75 +4,103 @@
 #include "whiteout/utils/simple_thread_pool.h"
 #include "whiteout/utils/timeline_semaphore.h"
 
+#include <algorithm>
 #include <condition_variable>
-#include <functional>
+#include <deque>
 #include <mutex>
 #include <thread>
+#include <utility>
 #include <vector>
-#include <queue>
 
 namespace whiteout::utils {
 
 struct SimpleThreadPool::Impl {
     std::vector<std::thread> workers;
-    std::queue<interfaces::WorkerTask> jobs;
+    std::deque<interfaces::WorkerTask> jobs;
+    std::deque<interfaces::WorkerTask> backgroundJobs;
     std::mutex mutex;
     std::condition_variable cv;
     std::condition_variable doneCv;
-    int pendingCount = 0;
+    size_t pendingCount = 0;      ///< Submitted and not finished, parked ones included.
+    size_t backgroundRunning = 0; ///< Workers on a background task now.
+    size_t const backgroundLimit;
     bool stop = false;
 
-    explicit Impl(size_t nThreads) {
+    /// The pool whose worker this thread is.
+    static inline thread_local const Impl* t_pool = nullptr;
+
+    explicit Impl(size_t nThreads) : backgroundLimit(std::max<size_t>(nThreads / 2, 1)) {
         workers.reserve(nThreads);
-        for (size_t i = 0; i < nThreads; ++i) {
-            workers.emplace_back([this] {
-                for (;;) {
-                    interfaces::WorkerTask task;
-                    {
-                        std::unique_lock<std::mutex> lock(mutex);
-                        cv.wait(lock, [this] { return stop || !jobs.empty(); });
-                        if (stop && jobs.empty())
-                            return;
-                        task = std::move(jobs.front());
-                        jobs.pop();
-                    }
-
-                    if (task.waitSemaphore && task.waitSemaphore->value() < task.waitValue) {
-                        {
-                            std::unique_lock<std::mutex> const lock(mutex);
-                            jobs.push(std::move(task));
-                        }
-                        cv.notify_one();
-                        std::this_thread::yield();
-                        continue;
-                    }
-
-                    task.fn();
-
-                    if (task.signalSemaphore)
-                        task.signalSemaphore->signal(task.signalValue);
-
-                    {
-                        std::unique_lock<std::mutex> const lock(mutex);
-                        if (--pendingCount == 0)
-                            doneCv.notify_all();
-                    }
-                    // Wake threads that may now have runnable tasks
-                    // (dependencies satisfied by this task's signal).
-                    cv.notify_all();
-                }
-            });
-        }
+        for (size_t i = 0; i < nThreads; ++i)
+            workers.emplace_back([this] { work(); });
     }
 
     ~Impl() {
         {
-            std::unique_lock<std::mutex> const lock(mutex);
+            std::lock_guard<std::mutex> const lock(mutex);
             stop = true;
         }
         cv.notify_all();
         for (auto& w : workers)
             w.join();
+    }
+
+    static bool isReady(const interfaces::WorkerTask& task) {
+        return !task.waitSemaphore || task.waitSemaphore->value() >= task.waitValue;
+    }
+
+    static void run(const interfaces::WorkerTask& task) {
+        task.fn();
+        if (task.signalSemaphore)
+            task.signalSemaphore->signal(task.signalValue);
+    }
+
+    /// Queues a task already counted in pendingCount.
+    void queue(interfaces::WorkerTask task) {
+        std::lock_guard<std::mutex> const lock(mutex);
+        (task.background ? backgroundJobs : jobs).push_back(std::move(task));
+        // Under the lock: once it is released the task may run, and the pool may
+        // be gone before a later notify.
+        cv.notify_one();
+    }
+
+    bool hasWork() const {
+        return !jobs.empty() || (!backgroundJobs.empty() && backgroundRunning < backgroundLimit);
+    }
+
+    void work() {
+        t_pool = this;
+        std::unique_lock<std::mutex> lock(mutex);
+        for (;;) {
+            cv.wait(lock, [this] { return hasWork() || (stop && pendingCount == 0); });
+            if (!hasWork())
+                return;
+            const bool background = jobs.empty();
+            auto& from = background ? backgroundJobs : jobs;
+            interfaces::WorkerTask task = std::move(from.front());
+            from.pop_front();
+
+            // Only a semaphore without notifyAt() gets here before its value: look again later.
+            if (!isReady(task)) {
+                from.push_back(std::move(task));
+                lock.unlock();
+                std::this_thread::yield();
+                lock.lock();
+                continue;
+            }
+
+            backgroundRunning += background ? 1 : 0;
+            lock.unlock();
+            run(task);
+            task = {}; // What the task owns goes before it counts as finished.
+            lock.lock();
+            backgroundRunning -= background ? 1 : 0;
+            if (--pendingCount == 0) {
+                doneCv.notify_all();
+                if (stop)
+                    cv.notify_all();
+            }
+        }
     }
 };
 
@@ -81,12 +109,22 @@ SimpleThreadPool::SimpleThreadPool(size_t nThreads) : m_impl(std::make_unique<Im
 SimpleThreadPool::~SimpleThreadPool() = default;
 
 void SimpleThreadPool::submit(const interfaces::WorkerTask& task) {
-    {
-        std::unique_lock<std::mutex> const lock(m_impl->mutex);
-        ++m_impl->pendingCount;
-        m_impl->jobs.push(task);
+    if (onWorkerThread() && Impl::isReady(task)) {
+        Impl::run(task);
+        return;
     }
-    m_impl->cv.notify_one();
+    {
+        std::lock_guard<std::mutex> const lock(m_impl->mutex);
+        ++m_impl->pendingCount;
+    }
+    if (!Impl::isReady(task)) {
+        interfaces::WorkerTask ready = task;
+        ready.waitSemaphore = nullptr;
+        if (task.waitSemaphore->notifyAt(task.waitValue,
+                                         [impl = m_impl.get(), ready] { impl->queue(ready); }))
+            return;
+    }
+    m_impl->queue(task);
 }
 
 void SimpleThreadPool::waitIdle() {
@@ -96,6 +134,10 @@ void SimpleThreadPool::waitIdle() {
 
 size_t SimpleThreadPool::threadCount() const noexcept {
     return m_impl->workers.size();
+}
+
+bool SimpleThreadPool::onWorkerThread() const noexcept {
+    return Impl::t_pool == m_impl.get();
 }
 
 std::unique_ptr<interfaces::TimelineSemaphore> SimpleThreadPool::createTimelineSemaphore() {

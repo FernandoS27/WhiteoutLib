@@ -21,7 +21,7 @@
 #include <whiteout/common_types.h>
 #include <whiteout/interfaces.h>
 #include <whiteout/textures/texture.h>
-#include <whiteout/utils/job_group.h>
+#include <whiteout/utils/task_chain.h>
 
 namespace whiteout::textures {
 
@@ -298,8 +298,8 @@ void scatter_channel_block(const std::array<u8, 16>& values, u32 width, u32 heig
 // (64×64 pixels) and submits them to a WorkerPool.
 //
 //   pool = nullptr → serial execution on the calling thread
-//   pool != nullptr → each tile is submitted as a WorkerTask; pool->wait_idle()
-//                     is called before returning
+//   pool != nullptr → the pool's workers and the calling thread take tiles
+//                     until none is left
 //
 // TileFn signature: void(u32 bx_start, u32 by_start, u32 bx_end, u32 by_end)
 // Each invocation processes all blocks in [bx_start,bx_end) × [by_start,by_end).
@@ -314,36 +314,12 @@ void parallel_for_tiles(u32 blocks_wide, u32 blocks_tall, interfaces::WorkerPool
     const u32 tiles_tall = (blocks_tall + kTileBlocks - 1) / kTileBlocks;
     const u32 total_tiles = tiles_wide * tiles_tall;
 
-    if (!pool || total_tiles <= 1) {
-        // Serial path — no pool.
-        for (u32 ty = 0; ty < tiles_tall; ++ty) {
-            for (u32 tx = 0; tx < tiles_wide; ++tx) {
-                const u32 bx0 = tx * kTileBlocks;
-                const u32 by0 = ty * kTileBlocks;
-                tile_fn(bx0, by0, std::min(bx0 + kTileBlocks, blocks_wide),
-                        std::min(by0 + kTileBlocks, blocks_tall));
-            }
-        }
-        return;
-    }
-
-    utils::JobGroup jobGroup;
-    // Parallel path — submit each tile to the pool.
-    for (u32 ty = 0; ty < tiles_tall; ++ty) {
-        for (u32 tx = 0; tx < tiles_wide; ++tx) {
-            const u32 bx0 = tx * kTileBlocks;
-            const u32 by0 = ty * kTileBlocks;
-            const u32 bx1 = std::min(bx0 + kTileBlocks, blocks_wide);
-            const u32 by1 = std::min(by0 + kTileBlocks, blocks_tall);
-            jobGroup.add(1);
-            interfaces::WorkerTask task{[bx0, by0, bx1, by1, &tile_fn, &jobGroup]() {
-                tile_fn(bx0, by0, bx1, by1);
-                jobGroup.done();
-            }};
-            pool->submit(task);
-        }
-    }
-    jobGroup.wait();
+    utils::parallelFor(pool, total_tiles, [&](size_t tile) {
+        const u32 bx0 = static_cast<u32>(tile) % tiles_wide * kTileBlocks;
+        const u32 by0 = static_cast<u32>(tile) / tiles_wide * kTileBlocks;
+        tile_fn(bx0, by0, std::min(bx0 + kTileBlocks, blocks_wide),
+                std::min(by0 + kTileBlocks, blocks_tall));
+    });
 }
 
 // ============================================================================

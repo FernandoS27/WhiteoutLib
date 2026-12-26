@@ -10,15 +10,18 @@
 #include <whiteout/models/wem/anim/curve_fit.h>
 #include <whiteout/models/wem/anim/curves.h>
 #include <whiteout/models/wem/anim/key_reduce.h>
+#include <whiteout/models/wem/anim/stages.h>
 #include <whiteout/models/wem/anim/track_read.h>
 #include <whiteout/models/wem/converters.h>
 #include <whiteout/models/wem/parser.h>
 
 #include "../src/whiteout/models/wem/anim/curve_solve.h"
+#include "../src/whiteout/models/wem/anim/key_reduce_work.h"
 #include "test_helpers.h"
 #include "wem_corpus_files.h"
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <cstdlib>
@@ -81,7 +84,7 @@ struct Chain {
         }
         Mesh mesh;
         mesh.setFaceSet(faces);
-        const std::span<Vector3f> written = mesh.attributes.getOrCreate<Vector3f>(
+        const auto written = mesh.attributes.getOrCreate<Vector3f>(
             geom::names::kPosition, geom::Domain::Vertex, geom::AttrType::F32x3);
         for (std::size_t i = 0; i < points.size(); ++i) {
             written[i] = points[i];
@@ -221,6 +224,57 @@ std::vector<std::size_t> Thin(const std::vector<f32>& times, const std::vector<T
     }
     return out;
 }
+
+/// Two bones of a body over a leg on a goal whose knee and hock pass each
+/// other, the body and the leg swung on lines a curve rounds: @p rate is the
+/// body's first bone's.
+struct HockedLeg {
+    Chain chain{6, 10.0f};
+    u32 clip = 0;
+    u32 body[2] = {};
+    u32 bent[2] = {};
+
+    HockedLeg(f32 poleX, f32 rate) {
+        Model& model = chain.document.models[0];
+        const Vector3f leg[] = {{0, 0, 20}, {4, 0, 14}, {-3, 0, 6}, {0, 0, 0}};
+        for (std::size_t i = 0; i < std::size(leg); ++i) {
+            model.nodes.nodes[chain.bones[i + 2]].pivot = leg[i];
+        }
+        const auto helper = [&](const char* name, RigRole role, Vector3f pivot) {
+            Node made;
+            made.name = name;
+            made.kind = NodeKind::Helper;
+            made.parent = kInvalidNode;
+            made.pivot = pivot;
+            made.rig.role = role;
+            return model.nodes.add(made);
+        };
+        PoseStage stage;
+        stage.id = 1;
+        stage.name = "leg";
+        stage.kind = StageKind::LimbIk;
+        stage.driven.assign(chain.bones.begin() + 2, chain.bones.end());
+        stage.targets = {helper("goal", RigRole::Goal, {0, 0, 2}), helper("pole", RigRole::Pole, {poleX, 0, 12})};
+        model.poseStages.push_back(stage);
+        clip = chain.clip(2.0f);
+        body[0] = turns(0, 8.0f, rate);
+        body[1] = turns(1, 8.0f, 1.25f * rate);
+        bent[0] = turns(3, -35.0f, 1.5f * rate);
+        bent[1] = turns(4, -20.0f, 1.5f * rate);
+    }
+
+    u32 turns(u32 bone, f32 degrees, f32 rate) {
+        const u32 turn = chain.channel(chain.bones[bone], Channel::Rotation, geom::AttrType::Quat);
+        std::vector<f32> times;
+        std::vector<Quaternion> values;
+        for (int k = 0; k <= 20; ++k) {
+            times.push_back(static_cast<f32>(k) / 10.0f);
+            values.push_back(About(0.5f * degrees * (1.0f - std::cos(rate * times.back())), Vector3f{0, 1, 0}));
+        }
+        chain.key<Quaternion>(clip, turn, times, values);
+        return turn;
+    }
+};
 
 f32 Length(const Vector3f& v) {
     return std::sqrt(v.dot(v));
@@ -424,6 +478,66 @@ TEST_CASE("curve fit: a chain shares the tolerance", "[wem][curves]") {
     CHECK(MeasureKeyError(before, chain.document, 0, {}, true).maxError <= report.tolerance * 1.001f);
 }
 
+TEST_CASE("curve fit: an IK leg that jumps keeps its lines, and the rest of its animation lifts", "[wem][curves]") {
+    // SC2_CURVE_LIFT_DESIGN.md §15.7. Solved the older way the leg turns over
+    // where its knee and hock pass each other, and a curve a hair off its line
+    // turns it over a moment early. No tolerance mends that; the leg's own
+    // lines do.
+    HockedLeg leg(60.0f, 2.0f);
+    Chain& chain = leg.chain;
+
+    const Document before = chain.document;
+    const CurveFitReport report = FitCurves(chain.document, 0);
+    INFO("lifted " << report.tracksLifted << ", left " << report.tracksLeft << ", worst " << report.maxError << " of "
+                   << report.tolerance);
+    CHECK(report.kept.empty());
+    CHECK(report.repaired.empty());
+    CHECK(report.maxError <= report.tolerance * 1.001f);
+    for (const u32 turn : leg.body) {
+        CHECK(chain.track(leg.clip, turn).interp != Interpolation::Linear);
+    }
+    for (const u32 turn : leg.bent) {
+        CHECK(chain.track(leg.clip, turn).interp == Interpolation::Linear);
+        const bool same = chain.track(leg.clip, turn).values == FindSubTrack(before.clips[leg.clip], turn)->values;
+        CHECK(same);
+    }
+
+    // Faced as it rests the same leg does not jump, and lifts too.
+    Document faced = before;
+    faced.models[0].poseStages[0].steadyFacing = true;
+    const CurveFitReport whole = FitCurves(faced, 0);
+    CHECK(whole.tracksLifted > report.tracksLifted);
+    CHECK(whole.maxError <= whole.tolerance * 1.001f);
+}
+
+TEST_CASE("curve fit: a leg that turns over between two samples is within the tolerance there", "[wem][curves]") {
+    // SC2_CURVE_LIFT_DESIGN.md §15.9. Lines and curves turned this leg over a
+    // millisecond or two apart, 21 units off in between, and the check's
+    // samples stood on either side of it.
+    for (const f32 rate : {1.3f, 2.0f, 2.7f}) {
+        HockedLeg leg(-60.0f, rate);
+        const Document before = leg.chain.document;
+        const CurveFitReport report = FitCurves(leg.chain.document, 0);
+        REQUIRE(report.tracksLifted > 0u);
+        std::vector<i32> all;
+        for (i32 ms = 0; ms <= 2000; ++ms) {
+            all.push_back(ms);
+        }
+        const auto posed = [&](const Document& document) {
+            Animator animator(document, 0);
+            animator.normaliseRotations();
+            const StageRunner runner(document, 0);
+            return keys::Palettes(animator, leg.clip, all, &runner);
+        };
+        const Model& model = before.models[0];
+        const keys::Measured measured =
+            keys::Compare(keys::MeshesOf(model), model.nodes.size(), posed(before), posed(leg.chain.document));
+        INFO("rate " << rate << ": " << measured.maxError << " off, " << report.maxError << " reported, of "
+                     << report.tolerance);
+        CHECK(measured.maxError <= report.tolerance * 1.001f);
+    }
+}
+
 TEST_CASE("curve fit: a wide span lifts", "[wem][curves]") {
     // An even turn in 20 degree spans about a pose a quarter turn from none,
     // where a raw lerp sags the most (D8a): a unit turn only plays it.
@@ -582,6 +696,57 @@ TEST_CASE("curve fit: Refine keeps the tolerance", "[wem][curves]") {
     CHECK(MeasureKeyError(before, chain.document, 0, {}, true).maxError <= refined.tolerance * 1.001f);
 }
 
+TEST_CASE("curve fit: a long track whose every span fits is done in a moment", "[wem][curves]") {
+    // Fitting every pair of its keys over every check between them would be
+    // minutes; each key asks for the one span that pays.
+    for (const ReadRule rule : {ReadRule::Sc2, ReadRule::Wc3}) {
+        Chain chain;
+        const u32 move = chain.channel(chain.bones[0], Channel::Translation, geom::AttrType::F32x3);
+        const std::size_t keys = 1200;
+        const u32 clip = chain.clip(static_cast<f32>(keys - 1) / 30.0f, rule);
+        std::vector<f32> times;
+        for (std::size_t k = 0; k < keys; ++k) {
+            times.push_back(static_cast<f32>(k) / 30.0f);
+        }
+        chain.key<Vector3f>(clip, move, times, std::vector<Vector3f>(keys, Vector3f{1.0f, 2.0f, 3.0f}));
+        std::atomic<u64> told{0};
+        CurveFitOptions options;
+        options.progress = [&](u32 done, u32 total) {
+            CHECK(done <= total);
+            told = done;
+        };
+        const CurveFitReport report = FitCurves(chain.document, 0, options);
+        CHECK(report.tracksLifted == 1u);
+        CHECK(chain.track(clip, move).times.size() == 2u);
+        CHECK(told == keys);
+    }
+}
+
+TEST_CASE("curve fit: a stopped fit ends there and changes nothing", "[wem][curves]") {
+    for (const ReadRule rule : {ReadRule::Sc2, ReadRule::Wc3}) {
+        Wc3Pair pair;
+        Document& document = pair.chain.document;
+        for (Clip& clip : document.clips) {
+            clip.readRule = rule;
+        }
+        const Document before = document;
+        u32 asked = 0;
+        CurveFitOptions options;
+        options.threads = 1;
+        options.cancelled = [&] { return ++asked > 10; };
+        const CurveFitReport report = FitCurves(document, 0, options);
+        // Asked again where the span, the track and the clips after it leave.
+        CHECK(asked > 10u);
+        CHECK(asked <= 16u);
+        CHECK(report.kept.size() == 2u);
+        CHECK(report.tracksLifted == 0u);
+        for (const u32 clip : {pair.a, pair.b}) {
+            CHECK(pair.chain.track(clip, pair.move).interp == Interpolation::Linear);
+            CHECK(pair.chain.track(clip, pair.move).values == FindSubTrack(before.clips[clip], pair.move)->values);
+        }
+    }
+}
+
 TEST_CASE("curve fit: a half-lifted channel still reduces", "[wem][curves]") {
     Chain chain;
     const u32 move = chain.channel(chain.bones[0], Channel::Translation, geom::AttrType::F32x3);
@@ -667,6 +832,51 @@ TEST_CASE("curve fit: a flipped key bakes", "[wem][curves]") {
         nearest = std::min(nearest, std::sqrt(std::max(0.0f, 2.0f + 2.0f * a.dot(b))) * 0.5f);
     }
     CHECK(nearest > 0.9f);
+}
+
+TEST_CASE("curve fit: a quick turn keyed between milliseconds is baked where the game reads it", "[wem][curves]") {
+    // SC2_CURVE_LIFT_DESIGN.md §15.8: a game stamps a key on a whole
+    // millisecond, so a line that began at 12.4 ms with the curve's value there
+    // played it at 12, and at 3 degrees a millisecond that showed.
+    Chain chain;
+    const u32 turn = chain.channel(chain.bones[0], Channel::Rotation, geom::AttrType::Quat);
+    const u32 clip = chain.clip(0.1f);
+    const std::vector<f32> times{0.0f, 0.0252f, 0.0488f, 0.0744f, 0.1f};
+    std::vector<Quaternion> turns;
+    for (const f32 degrees : {0.0f, 40.0f, 5.0f, 45.0f, 0.0f}) {
+        turns.push_back(About(degrees, {1, 0, 0}));
+    }
+    chain.key<Quaternion>(clip, turn, times, SquadKeys(times, turns), Interpolation::Hermite);
+    const Document curves = chain.document;
+    for (const f32 grid : {0.0f, 1.0f / 30.0f}) {
+        chain.document = curves;
+        CurveBakeOptions options;
+        options.grid = grid;
+        Diagnostics diagnostics;
+        BakeCurves(chain.document, 0, options, diagnostics);
+        const SubTrack& baked = chain.track(clip, turn);
+        REQUIRE(baked.interp == Interpolation::Linear);
+        for (std::size_t k = 1; k < baked.times.size(); ++k) {
+            CHECK(std::lround(baked.times[k] * 1000.0f) > std::lround(baked.times[k - 1] * 1000.0f));
+        }
+        Animator was(curves, 0);
+        Animator now(chain.document, 0);
+        was.normaliseRotations();
+        now.normaliseRotations();
+        f32 worst = 0.0f;
+        for (int ms = 0; ms <= 100; ++ms) {
+            Mix mix;
+            mix.plays.push_back(Play{clip, static_cast<f32>(ms) / 1000.0f, 1.0f, false});
+            Pose a;
+            Pose b;
+            was.evaluate(mix, a);
+            now.evaluate(mix, b);
+            const f32 dot = std::fabs(a.local[chain.bones[0]].rotation.dot(b.local[chain.bones[0]].rotation));
+            worst = std::max(worst, 2.0f * std::acos(std::min(dot, 1.0f)) * 180.0f / kPi);
+        }
+        INFO("grid " << grid << ": " << baked.times.size() << " keys, off by " << worst << " degrees");
+        CHECK(worst < 0.4f);
+    }
 }
 
 TEST_CASE("curve fit: a thinned track's tolerance reads from its keys", "[wem][curves]") {

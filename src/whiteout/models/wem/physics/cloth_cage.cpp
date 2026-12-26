@@ -263,7 +263,7 @@ bool EraseSection(Document& document, u32 model, u32 mesh, u32 section, Diagnost
     for (u32 s = 0; s < count; ++s) {
         remap[s] = s < section ? s : s == section ? kInvalidIndex : s - 1;
     }
-    for (u32& s : target.faceSections()) {
+    for (u32& s : target.editFaceSections()) {
         s = Remapped(remap, s);
     }
     std::erase_if(target.repairLog.droppedFaces,
@@ -2572,7 +2572,7 @@ std::optional<std::pair<Cloth, std::size_t>> TakeClothGeometry(Document& documen
             *ownCage = SectionFaces(target, cage);
         }
         // Its pins and lanes go with it; its faces stay, the user's.
-        if (const std::span<u8> movable = target.attributes.get<u8>(geom::names::kClothMovable, geom::Domain::Vertex);
+        if (const auto movable = target.attributes.edit<u8>(geom::names::kClothMovable, geom::Domain::Vertex);
             !movable.empty()) {
             const FaceCorners corners(target);
             for (const u32 f : SectionFaces(target, cage)) {
@@ -2646,8 +2646,8 @@ std::optional<std::pair<Cloth, std::size_t>> TakeClothGeometry(Document& documen
             target.attributes.remove(layer, geom::Domain::Vertex);
         }
     } else {
-        const std::span<std::array<u32, 4>> lanes =
-            target.attributes.get<std::array<u32, 4>>(geom::names::kClothBindVertex, geom::Domain::Vertex);
+        const auto lanes =
+            target.attributes.edit<std::array<u32, 4>>(geom::names::kClothBindVertex, geom::Domain::Vertex);
         const FaceCorners corners(target);
         for (const u32 f : drawn) {
             if (f >= corners.first.size()) {
@@ -2671,7 +2671,7 @@ bool MakeOwnCage(Document& document, u32 model, u32 mesh, const ClothSource& sou
                  ClothRecipe kept, Cloth record, std::size_t index, Diagnostics& out) {
     Model& owner = document.models[model];
     Mesh& target = owner.meshes[mesh];
-    const std::span<u32> sections = target.faceSections();
+    const auto sections = target.editFaceSections();
     const u32 from = sections[cageFaces.front()];
     MeshSection section = target.sections[from];
     section.name = kept.name + " cage";
@@ -2707,7 +2707,7 @@ bool MakeOwnCage(Document& document, u32 model, u32 mesh, const ClothSource& sou
     if (target.skin.empty()) {
         target.skin.reset(target.vertexCount());
     }
-    const std::span<u8> movable =
+    const auto movable =
         target.attributes.getOrCreate<u8>(geom::names::kClothMovable, geom::Domain::Vertex, geom::AttrType::Bool);
     std::vector<u32> vertexOf(cage.points.size(), kInvalidIndex);
     for (u32 v = 0; v < own.pointOf.size(); ++v) {
@@ -2721,9 +2721,9 @@ bool MakeOwnCage(Document& document, u32 model, u32 mesh, const ClothSource& sou
     }
 
     const bool fresh = !target.attributes.has(geom::names::kClothBindVertex, geom::Domain::Vertex);
-    const std::span<std::array<u32, 4>> lanes = target.attributes.getOrCreate<std::array<u32, 4>>(
+    const auto lanes = target.attributes.getOrCreate<std::array<u32, 4>>(
         geom::names::kClothBindVertex, geom::Domain::Vertex, geom::AttrType::U32x4);
-    const std::span<std::array<f32, 4>> weights = target.attributes.getOrCreate<std::array<f32, 4>>(
+    const auto weights = target.attributes.getOrCreate<std::array<f32, 4>>(
         geom::names::kClothBindWeight, geom::Domain::Vertex, geom::AttrType::F32x4);
     constexpr std::array<u32, 4> kUnbound{geom::kInvalidId, geom::kInvalidId, geom::kInvalidId, geom::kInvalidId};
     if (fresh) {
@@ -2805,7 +2805,7 @@ bool MakeInto(Document& document, u32 model, u32 mesh, std::span<const u32> face
             MeshSection split = target.sections[section];
             split.name = (split.name.empty() ? std::string("Cloth") : split.name) + " (cloth)";
             target.sections.push_back(split);
-            const std::span<u32> sections = target.faceSections();
+            const auto sections = target.editFaceSections();
             for (const u32 f : chosen) {
                 sections[f] = bound;
             }
@@ -2923,11 +2923,11 @@ bool MakeInto(Document& document, u32 model, u32 mesh, std::span<const u32> face
 
     // 5. The layers: pins on the particles, lanes on the faces that draw.
     const bool fresh = !target.attributes.has(geom::names::kClothBindVertex, geom::Domain::Vertex);
-    const std::span<u8> movable =
+    const auto movable =
         target.attributes.getOrCreate<u8>(geom::names::kClothMovable, geom::Domain::Vertex, geom::AttrType::Bool);
-    const std::span<std::array<u32, 4>> lanes = target.attributes.getOrCreate<std::array<u32, 4>>(
+    const auto lanes = target.attributes.getOrCreate<std::array<u32, 4>>(
         geom::names::kClothBindVertex, geom::Domain::Vertex, geom::AttrType::U32x4);
-    const std::span<std::array<f32, 4>> weights = target.attributes.getOrCreate<std::array<f32, 4>>(
+    const auto weights = target.attributes.getOrCreate<std::array<f32, 4>>(
         geom::names::kClothBindWeight, geom::Domain::Vertex, geom::AttrType::F32x4);
     constexpr std::array<u32, 4> kUnbound{geom::kInvalidId, geom::kInvalidId, geom::kInvalidId, geom::kInvalidId};
     if (fresh) {

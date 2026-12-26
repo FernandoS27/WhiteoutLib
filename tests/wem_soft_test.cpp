@@ -635,9 +635,9 @@ TEST_CASE("wem soft every bone a region rides has a lump of its own", "[wem][sof
     made.id = model.physics.allocateId();
     made.meshes = {0};
     made.chainsAsTheyAre = true;
-    const std::span<u32> bodyOf = model.meshes[0].attributes.getOrCreate<u32>(
+    const auto bodyOf = model.meshes[0].attributes.getOrCreate<u32>(
         geom::names::kSoftBody, geom::Domain::Vertex, geom::AttrType::U32);
-    const std::span<f32> softness = model.meshes[0].attributes.getOrCreate<f32>(
+    const auto softness = model.meshes[0].attributes.getOrCreate<f32>(
         geom::names::kSoftSoftness, geom::Domain::Vertex, geom::AttrType::F32);
     std::fill(bodyOf.begin(), bodyOf.end(), made.id);
     std::fill(softness.begin(), softness.end(), 1.0f);
@@ -820,9 +820,9 @@ TEST_CASE("wem soft solved lanes give a point back from its lumps' anchors", "[w
     SoftBody made;
     made.id = model.physics.allocateId();
     made.meshes = {0};
-    const std::span<u32> bodyOf =
+    const auto bodyOf =
         mesh.attributes.getOrCreate<u32>(geom::names::kSoftBody, geom::Domain::Vertex, geom::AttrType::U32);
-    const std::span<f32> softness =
+    const auto softness =
         mesh.attributes.getOrCreate<f32>(geom::names::kSoftSoftness, geom::Domain::Vertex, geom::AttrType::F32);
     std::fill(bodyOf.begin(), bodyOf.end(), made.id);
     std::fill(softness.begin(), softness.end(), 1.0f);
@@ -978,7 +978,7 @@ TEST_CASE("wem soft a bone a point is painted down on is copied, so the point st
     const std::span<const Vector3f> rest =
         mesh.attributes.get<Vector3f>(geom::names::kPosition, geom::Domain::Vertex);
     const auto paint = [&](f32 value) {
-        const std::span<f32> softness = mesh.attributes.get<f32>(geom::names::kSoftSoftness, geom::Domain::Vertex);
+        const auto softness = mesh.attributes.edit<f32>(geom::names::kSoftSoftness, geom::Domain::Vertex);
         for (u32 v = 0; v < rest.size(); ++v) {
             if (std::abs(rest[v].z - 5.0f) < 1e-3f) {
                 softness[v] = value;
@@ -1288,7 +1288,7 @@ TEST_CASE("G-S1 a tree that lists a bone before its parent expands the same", "[
         model.nodes.nodes = turned;
         model.nodes.invalidateHierarchy();
         REQUIRE(!model.nodes.parentsPrecedeChildren());
-        for (geom::Influence& influence : model.meshes[0].skin.influences) {
+        for (geom::Influence& influence : model.meshes[0].skin.influences.write()) {
             influence.bone = count - 1 - influence.bone;
         }
         for (AnimChannel& channel : model.animChannels.channels) {
@@ -1349,7 +1349,8 @@ TEST_CASE("wem soft the edge blend rises from the region's border over the surfa
     }
     // A whole mesh has no border, and is soft everywhere.
     const SoftMeshPoints whole[] = {SoftPointsOfMesh(model, 0)};
-    for (const f32 softness : SoftBlendSoftness(model, whole, 0.25f)[0]) {
+    const std::vector<std::vector<f32>> soft = SoftBlendSoftness(model, whole, 0.25f);
+    for (const f32 softness : soft[0]) {
         CHECK(softness == 1.0f);
     }
 }
@@ -1447,7 +1448,7 @@ SoftBody& MakeRiders(Figure& f, u32 cap, bool equalShares) {
     SoftBody& body = Soften(f, 1.0f, 6, true, cap, equalShares);
     for (const u32 m : {1u, 2u}) {
         Mesh& mesh = model.meshes[m];
-        const std::span<u32> bodyOf =
+        const auto bodyOf =
             mesh.attributes.getOrCreate<u32>(geom::names::kSoftBody, geom::Domain::Vertex, geom::AttrType::U32);
         std::fill(bodyOf.begin(), bodyOf.end(), body.id);
         mesh.attributes.getOrCreate<f32>(geom::names::kSoftSoftness, geom::Domain::Vertex, geom::AttrType::F32);

@@ -53,7 +53,7 @@ Mesh sheet(u32 n, const UvOf& set0, const UvOf& set1) {
     }
     Mesh mesh;
     mesh.setFaceSet(faces);
-    const std::span<Vector3f> positions = mesh.attributes.getOrCreate<Vector3f>(
+    const auto positions = mesh.attributes.getOrCreate<Vector3f>(
         geom::names::kPosition, Domain::Vertex, geom::AttrType::F32x3);
     for (u32 y = 0; y <= n; ++y) {
         for (u32 x = 0; x <= n; ++x) {
@@ -66,7 +66,7 @@ Mesh sheet(u32 n, const UvOf& set0, const UvOf& set1) {
     const geom::Topology& topology = std::as_const(mesh).topology();
     for (u32 set = 0; set < 2; ++set) {
         const UvOf& of = set == 0 ? set0 : set1;
-        const std::span<Vector2f> uvs = mesh.attributes.getOrCreate<Vector2f>(
+        const auto uvs = mesh.attributes.getOrCreate<Vector2f>(
             geom::names::uv(set), Domain::Halfedge, geom::AttrType::F32x2);
         for (u32 f = 0; f < topology.faceCount(); ++f) {
             for (const HalfedgeId h : topology.fh(FaceId(f))) {
@@ -234,7 +234,7 @@ TEST_CASE("UV transfer: a stacked target counts where its sources disagree", "[w
         faces.addFace(std::vector<u32>{0, 1, 4, 3});
         faces.addFace(std::vector<u32>{1, 2, 5, 4});
         mesh.setFaceSet(faces);
-        const std::span<Vector3f> positions = mesh.attributes.getOrCreate<Vector3f>(
+        const auto positions = mesh.attributes.getOrCreate<Vector3f>(
             geom::names::kPosition, Domain::Vertex, geom::AttrType::F32x3);
         const Vector3f at[6] = {{0, 0, 0}, {0.5f, 0, 0}, {1, 0, 0}, {0, 1, 0}, {0.5f, 1, 0}, {1, 1, 0}};
         std::copy(at, at + 6, positions.begin());
@@ -242,7 +242,7 @@ TEST_CASE("UV transfer: a stacked target counts where its sources disagree", "[w
         mesh.sections.emplace_back();
         const geom::Topology& topology = std::as_const(mesh).topology();
         for (u32 set = 0; set < 2; ++set) {
-            const std::span<Vector2f> uvs = mesh.attributes.getOrCreate<Vector2f>(
+            const auto uvs = mesh.attributes.getOrCreate<Vector2f>(
                 geom::names::uv(set), Domain::Halfedge, geom::AttrType::F32x2);
             for (u32 f = 0; f < 2; ++f) {
                 for (const HalfedgeId h : topology.fh(FaceId(f))) {

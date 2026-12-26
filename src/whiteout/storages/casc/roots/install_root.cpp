@@ -111,6 +111,7 @@ std::unique_ptr<InstallRoot> InstallRoot::parse(std::span<const u8> data,
 
     // ── Read file entries ───────────────────────────────────────────────
     root->m_entries.reserve(numFiles);
+    PathWriter paths(root->m_text);
     for (u32 i = 0; i < numFiles; ++i) {
         auto name = readCString(data.data(), data.size(), pos);
         if (name.data() == nullptr)
@@ -128,13 +129,13 @@ std::unique_ptr<InstallRoot> InstallRoot::parse(std::span<const u8> data,
         entry.fileSize = readBE32(data.data() + pos);
         pos += 4;
 
-        entry.path = std::string(name);
+        entry.path = paths.add(name);
         entry.fileDataId = kInvalidFileDataId;
         entry.localeFlags = 0xFFFFFFFF; // All locales.
         entry.contentFlags = 0;
 
         // Compute Jenkins hash for path lookup.
-        auto hash = jenkinsHash(entry.path);
+        auto hash = jenkinsHash(std::string(name));
         entry.fileNameHash = u64(hash.pc) | (u64(hash.pb) << 32);
 
         // Collect tag names into a locale mask heuristic:

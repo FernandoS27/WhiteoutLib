@@ -46,7 +46,7 @@
 #include "blue_noise.h"
 
 #include <whiteout/interfaces.h>
-#include <whiteout/utils/job_group.h>
+#include <whiteout/utils/task_chain.h>
 #include <whiteout/vector_types.h>
 
 #include <algorithm>
@@ -346,105 +346,19 @@ inline f64 dither_offset(u32 x, u32 y, std::span<const u16, BLUE_NOISE_TOTAL> no
 }
 
 // ============================================================================
-// DAG scheduling context
+// Stages of the quantization
 // ============================================================================
 
-struct QuantizeContext {
-    interfaces::WorkerPool* pool = nullptr;
-    interfaces::TimelineSemaphore* sem = nullptr;
-    interfaces::TimelineSemaphore::Value currentValue = 0;
-};
+/// Fewer items than this are not split.
+constexpr u32 kMinItemsToSplit = 1024;
 
-// ============================================================================
-// Submit a single task through the timeline
-// (Defined before parallel_for_chunks for two-phase template lookup.)
-// ============================================================================
-
-inline void submitSingleTask(QuantizeContext* ctx, std::function<void()> fn) {
-    if (!ctx || !ctx->sem) {
-        fn();
-        return;
-    }
-    const auto waitVal = ctx->currentValue;
-    ctx->currentValue = ctx->sem->next();
-    interfaces::WorkerTask task;
-    task.fn = std::move(fn);
-    task.waitSemaphore = ctx->sem;
-    task.waitValue = waitVal;
-    task.signalSemaphore = ctx->sem;
-    task.signalValue = ctx->currentValue;
-    ctx->pool->submit(task);
-}
-
-// ============================================================================
-// Parallel for utility -- splits [0, count) into chunks
-// ============================================================================
-
-constexpr u32 kMinItemsPerTile = 1024;
-
+/// fn(begin, end) over the pieces of [0, count) as the chain's next stage.
 template <typename Fn>
-void parallel_for_chunks(u32 count, QuantizeContext* ctx, Fn&& fn) {
-    if (!ctx || !ctx->pool || ctx->pool->threadCount() <= 1 || count < kMinItemsPerTile) {
-        if (ctx && ctx->sem) {
-            submitSingleTask(ctx, [count, fn = std::forward<Fn>(fn)]() { fn(0u, count); });
-        } else {
-            fn(0u, count);
-        }
-        return;
-    }
-
-    const u32 nThreads = static_cast<u32>(ctx->pool->threadCount());
-    const u32 tilesWanted = std::min(nThreads * 2, count);
-    const u32 itemsPerTile = std::max(count / tilesWanted, 1u);
-    const u32 tileCount = (count + itemsPerTile - 1) / itemsPerTile;
-
-    if (tileCount <= 1) {
-        if (ctx->sem) {
-            submitSingleTask(ctx, [count, fn = std::forward<Fn>(fn)]() { fn(0u, count); });
-        } else {
-            fn(0u, count);
-        }
-        return;
-    }
-
-    if (ctx->sem) {
-        const auto waitVal = ctx->currentValue;
-        ctx->currentValue = ctx->sem->next();
-        const auto signalVal = ctx->currentValue;
-
-        auto jobGroup = std::make_shared<utils::JobGroup>();
-        jobGroup->add(tileCount);
-        jobGroup->signalOnComplete(ctx->sem, signalVal);
-
-        for (u32 t = 0; t < tileCount; ++t) {
-            const u32 begin = t * itemsPerTile;
-            const u32 end = std::min(begin + itemsPerTile, count);
-            interfaces::WorkerTask task;
-            task.fn = [begin, end, fn, jg = jobGroup]() {
-                fn(begin, end);
-                jg->done();
-            };
-            task.waitSemaphore = ctx->sem;
-            task.waitValue = waitVal;
-            ctx->pool->submit(task);
-        }
-    } else {
-        const u32 chunk = (count + nThreads - 1) / nThreads;
-        utils::JobGroup group;
-        for (u32 t = 0; t < nThreads; ++t) {
-            const u32 begin = t * chunk;
-            const u32 end = std::min(begin + chunk, count);
-            if (begin >= end)
-                break;
-            group.add(1);
-            interfaces::WorkerTask const task{[begin, end, &fn, &group]() {
-                fn(begin, end);
-                group.done();
-            }};
-            ctx->pool->submit(task);
-        }
-        group.wait();
-    }
+void parallel_for_chunks(u32 count, utils::TaskChain& chain, Fn&& fn) {
+    chain.thenRanges(count, kMinItemsToSplit,
+                     [fn = std::forward<Fn>(fn)](size_t begin, size_t end) {
+                         fn(static_cast<u32>(begin), static_cast<u32>(end));
+                     });
 }
 
 // ============================================================================
@@ -846,14 +760,14 @@ void sort_palette_hilbert(std::shared_ptr<QuantizeState> state) {
 // Tag volume -- uses precomputed bin-center Labs + SoA palette search
 // ============================================================================
 
-void build_tag_volume(std::shared_ptr<QuantizeState> state, QuantizeContext* ctx) {
+void build_tag_volume(std::shared_ptr<QuantizeState> state, utils::TaskChain& chain) {
     state->tag.assign(HIST_TOTAL, 0);
     state->palLabels = make_lab_palette(state->palette, state->colorCount, state->srgb);
 
     const auto& bin_labs = get_bin_center_labs(state->srgb);
     constexpr u32 rSlices = HIST_SIZE - 1;
 
-    parallel_for_chunks(rSlices, ctx, [state, &bin_labs](u32 begin, u32 end) {
+    parallel_for_chunks(rSlices, chain, [state, &bin_labs](u32 begin, u32 end) {
         const auto& pal = state->palLabels;
         auto& tag = state->tag;
 
@@ -932,76 +846,38 @@ Quantizer& Quantizer::workerPool(interfaces::WorkerPool* pool) {
 
 namespace {
 
-void build_quantize_dag(std::shared_ptr<QuantizeState> state, QuantizeContext* ctx) {
+void build_quantize_dag(std::shared_ptr<QuantizeState> state, utils::TaskChain& chain) {
     const u32 pixelCount = state->pixelCount;
     const u32 nThreads = state->nThreads;
 
     // -- 1. Histogram build --
-    if (nThreads > 1 && ctx->pool) {
+    if (nThreads > 1) {
         state->threadMoments.resize(nThreads);
         for (auto& m : state->threadMoments)
             std::memset(&m, 0, sizeof(Moments));
 
         const u32 chunk = (pixelCount + nThreads - 1) / nThreads;
-
-        if (ctx->sem) {
-            const auto waitVal = ctx->currentValue;
-            ctx->currentValue = ctx->sem->next();
-            const auto signalVal = ctx->currentValue;
-
-            auto jobGroup = std::make_shared<utils::JobGroup>();
-            jobGroup->add(nThreads);
-            jobGroup->signalOnComplete(ctx->sem, signalVal);
-
-            for (u32 t = 0; t < nThreads; ++t) {
-                const u32 begin = t * chunk;
-                const u32 end = std::min(begin + chunk, pixelCount);
-                if (begin >= end) {
-                    jobGroup->done();
-                    continue;
-                }
-                interfaces::WorkerTask task;
-                task.fn = [state, t, begin, end, jg = jobGroup]() {
-                    build_histogram_range(state->rgba, begin, end, state->threadMoments[t]);
-                    jg->done();
-                };
-                task.waitSemaphore = ctx->sem;
-                task.waitValue = waitVal;
-                ctx->pool->submit(task);
-            }
-        } else {
-            utils::JobGroup group;
-            for (u32 t = 0; t < nThreads; ++t) {
-                const u32 begin = t * chunk;
-                const u32 end = std::min(begin + chunk, pixelCount);
-                if (begin >= end)
-                    continue;
-                group.add(1);
-                interfaces::WorkerTask const task{[&, t, begin, end]() {
-                    build_histogram_range(state->rgba, begin, end, state->threadMoments[t]);
-                    group.done();
-                }};
-                ctx->pool->submit(task);
-            }
-            group.wait();
-        }
+        chain.thenEach(nThreads, [state, chunk](size_t t) {
+            const u32 begin = std::min(static_cast<u32>(t) * chunk, state->pixelCount);
+            const u32 end = std::min(begin + chunk, state->pixelCount);
+            build_histogram_range(state->rgba, begin, end, state->threadMoments[t]);
+        });
 
         // -- 2. Histogram merge --
-        submitSingleTask(ctx, [state]() {
+        chain.then([state]() {
             merge_moments(state->threadMoments, *state->moments);
             state->threadMoments.clear();
             state->threadMoments.shrink_to_fit();
         });
     } else {
-        submitSingleTask(
-            ctx, [state]() { build_histogram(state->rgba, state->pixelCount, *state->moments); });
+        chain.then([state]() { build_histogram(state->rgba, state->pixelCount, *state->moments); });
     }
 
     // -- 3. Prefix sums --
-    submitSingleTask(ctx, [state]() { compute_cumulative_moments(*state->moments); });
+    chain.then([state]() { compute_cumulative_moments(*state->moments); });
 
     // -- 4. Box splitting + palette extraction --
-    submitSingleTask(ctx, [state]() {
+    chain.then([state]() {
         auto& moments = *state->moments;
         auto& boxes = state->boxes;
         auto& variances = state->variances;
@@ -1060,7 +936,7 @@ void build_quantize_dag(std::shared_ptr<QuantizeState> state, QuantizeContext* c
     // -- 5. K-means refinement --
 
     // 5a. Init buffers + pixel Labs.
-    submitSingleTask(ctx, [state]() {
+    chain.then([state]() {
         state->kmeansConverged = std::make_shared<std::atomic<bool>>(false);
         state->lut = ToLinearLut(state->srgb);
 
@@ -1077,7 +953,7 @@ void build_quantize_dag(std::shared_ptr<QuantizeState> state, QuantizeContext* c
     });
 
     // 5b. Compute pixel Labs.
-    parallel_for_chunks(pixelCount, ctx, [state](u32 begin, u32 end) {
+    parallel_for_chunks(pixelCount, chain, [state](u32 begin, u32 end) {
         if (state->kmeansConverged->load(std::memory_order_acquire))
             return;
         for (u32 p = begin; p < end; ++p)
@@ -1087,7 +963,7 @@ void build_quantize_dag(std::shared_ptr<QuantizeState> state, QuantizeContext* c
     // 5c. K-means iterations.
     for (u32 iter = 0; iter < state->kmeansIterations; ++iter) {
         // Assignment.
-        parallel_for_chunks(pixelCount, ctx, [state](u32 begin, u32 end) {
+        parallel_for_chunks(pixelCount, chain, [state](u32 begin, u32 end) {
             if (state->kmeansConverged->load(std::memory_order_acquire))
                 return;
             const auto& pal = state->centroidPal;
@@ -1096,7 +972,7 @@ void build_quantize_dag(std::shared_ptr<QuantizeState> state, QuantizeContext* c
         });
 
         // Centroid update.
-        submitSingleTask(ctx, [state]() {
+        chain.then([state]() {
             if (state->kmeansConverged->load(std::memory_order_acquire))
                 return;
 
@@ -1150,14 +1026,14 @@ void build_quantize_dag(std::shared_ptr<QuantizeState> state, QuantizeContext* c
     }
 
     // 5d. Pack K-means result.
-    submitSingleTask(ctx, [state]() {
+    chain.then([state]() {
         const u32 colorCount = state->colorCount;
         if (colorCount > 1 && !state->centroids.empty())
             pack_palette(state->centroids.data(), colorCount, state->palette);
     });
 
     // -- 6. Tag volume --
-    submitSingleTask(ctx, [state]() {
+    chain.then([state]() {
         state->tag.assign(HIST_TOTAL, 0);
         state->palLabels = make_lab_palette(state->palette, state->colorCount, state->srgb);
         state->resultSrgb = state->srgb;
@@ -1166,7 +1042,7 @@ void build_quantize_dag(std::shared_ptr<QuantizeState> state, QuantizeContext* c
     {
         const auto& bin_labs = get_bin_center_labs(state->srgb);
         constexpr u32 rSlices = HIST_SIZE - 1;
-        parallel_for_chunks(rSlices, ctx, [state, &bin_labs](u32 begin, u32 end) {
+        parallel_for_chunks(rSlices, chain, [state, &bin_labs](u32 begin, u32 end) {
             const auto& pal = state->palLabels;
             auto& tag = state->tag;
             for (u32 s = begin; s < end; ++s) {
@@ -1191,7 +1067,7 @@ void build_quantize_dag(std::shared_ptr<QuantizeState> state, QuantizeContext* c
             std::min(state->ditherWidth * state->ditherHeight, state->pixelCount);
 
         // 7a. Allocate dither buffers.
-        submitSingleTask(ctx, [state, ditherPixelCount]() {
+        chain.then([state, ditherPixelCount]() {
             state->ditherConverged = std::make_shared<std::atomic<bool>>(false);
 
             const u32 colorCount = state->colorCount;
@@ -1216,7 +1092,7 @@ void build_quantize_dag(std::shared_ptr<QuantizeState> state, QuantizeContext* c
         // 7b. Compute dither offsets + pixel Labs.
         //     Always (re)compute pixelLabs here: kmeans may have been disabled
         //     (kmeansIterations == 0), leaving pixelLabs uninitialized.
-        parallel_for_chunks(ditherPixelCount, ctx, [state](u32 begin, u32 end) {
+        parallel_for_chunks(ditherPixelCount, chain, [state](u32 begin, u32 end) {
             if (state->ditherConverged->load(std::memory_order_acquire))
                 return;
             const auto noise = blueNoiseMap();
@@ -1230,7 +1106,7 @@ void build_quantize_dag(std::shared_ptr<QuantizeState> state, QuantizeContext* c
         // 7c. Dither iterations.
         for (u32 iter = 0; iter < state->ditherIterations; ++iter) {
             // Prepare centroid Labs.
-            submitSingleTask(ctx, [state]() {
+            chain.then([state]() {
                 if (state->ditherConverged->load(std::memory_order_acquire))
                     return;
                 if (state->colorCount <= 1) {
@@ -1242,7 +1118,7 @@ void build_quantize_dag(std::shared_ptr<QuantizeState> state, QuantizeContext* c
             });
 
             // Assignment with dithering.
-            parallel_for_chunks(ditherPixelCount, ctx, [state](u32 begin, u32 end) {
+            parallel_for_chunks(ditherPixelCount, chain, [state](u32 begin, u32 end) {
                 if (state->ditherConverged->load(std::memory_order_acquire))
                     return;
                 const auto& pal = state->centroidPal;
@@ -1256,7 +1132,7 @@ void build_quantize_dag(std::shared_ptr<QuantizeState> state, QuantizeContext* c
             });
 
             // Centroid update + convergence.
-            submitSingleTask(ctx, [state]() {
+            chain.then([state]() {
                 if (state->ditherConverged->load(std::memory_order_acquire))
                     return;
 
@@ -1303,20 +1179,20 @@ void build_quantize_dag(std::shared_ptr<QuantizeState> state, QuantizeContext* c
         }
 
         // 7d. Pack palette + rebuild tag volume.
-        submitSingleTask(ctx, [state]() {
+        chain.then([state]() {
             if (!state->palColors.empty() && state->colorCount > 1)
                 pack_palette(state->palColors.data(), state->colorCount, state->palette);
         });
 
         {
-            submitSingleTask(ctx, [state]() {
+            chain.then([state]() {
                 state->tag.assign(HIST_TOTAL, 0);
                 state->palLabels = make_lab_palette(state->palette, state->colorCount, state->srgb);
             });
 
             const auto& bin_labs = get_bin_center_labs(state->srgb);
             constexpr u32 rSlices = HIST_SIZE - 1;
-            parallel_for_chunks(rSlices, ctx, [state, &bin_labs](u32 begin, u32 end) {
+            parallel_for_chunks(rSlices, chain, [state, &bin_labs](u32 begin, u32 end) {
                 const auto& pal = state->palLabels;
                 auto& tag = state->tag;
                 for (u32 s = begin; s < end; ++s) {
@@ -1336,7 +1212,7 @@ void build_quantize_dag(std::shared_ptr<QuantizeState> state, QuantizeContext* c
     } // end doDither
 
     // -- 8. Hilbert sort --
-    submitSingleTask(ctx, [state]() { sort_palette_hilbert(state); });
+    chain.then([state]() { sort_palette_hilbert(state); });
 }
 
 } // anonymous namespace
@@ -1373,27 +1249,9 @@ QuantizeResult Quantizer::quantize(const u8* rgba, u32 pixel_count,
     state->moments = std::make_unique<Moments>();
     state->nThreads = (pool && pool->threadCount() > 1) ? static_cast<u32>(pool->threadCount()) : 1;
 
-    if (pool && pool->threadCount() > 1) {
-        auto sem = pool->createTimelineSemaphore();
-        if (sem) {
-            const auto startVal = sem->next();
-            sem->signal(startVal);
-            QuantizeContext ctx{pool, sem.get(), startVal};
-
-            build_quantize_dag(state, &ctx);
-            sem->wait(ctx.currentValue);
-
-            QuantizeResult result;
-            result.palette = state->palette;
-            result.color_count = state->colorCount;
-            result.tag_ = std::move(state->tag);
-            result.srgb_ = state->resultSrgb;
-            return result;
-        }
-    }
-
-    QuantizeContext ctx{pool, nullptr, 0};
-    build_quantize_dag(state, &ctx);
+    utils::TaskChain chain(state->nThreads > 1 ? pool : nullptr);
+    build_quantize_dag(state, chain);
+    chain.wait();
 
     QuantizeResult result;
     result.palette = state->palette;
@@ -1433,17 +1291,17 @@ interfaces::TimelineSemaphore::Value Quantizer::quantizeAsync(
     state->moments = std::make_unique<Moments>();
     state->nThreads = (pool && pool->threadCount() > 1) ? static_cast<u32>(pool->threadCount()) : 1;
 
-    QuantizeContext ctx{pool, sem, startValue};
-    build_quantize_dag(state, &ctx);
+    utils::TaskChain chain(pool, sem, startValue);
+    build_quantize_dag(state, chain);
 
-    submitSingleTask(&ctx, [state, outResult]() {
+    chain.then([state, outResult]() {
         outResult->palette = state->palette;
         outResult->color_count = state->colorCount;
         outResult->tag_ = std::move(state->tag);
         outResult->srgb_ = state->resultSrgb;
     });
 
-    return ctx.currentValue;
+    return chain.lastValue();
 }
 
 // ============================================================================
@@ -1469,7 +1327,7 @@ void QuantizeResult::mapPixels(const u8* rgba, u32 pixel_count, u8* out_indices)
 }
 
 void QuantizeResult::mapPixelsDithered(const u8* rgba, u32 width, u32 height, f32 strength,
-                                       u8* out_indices) const {
+                                       u8* out_indices, interfaces::WorkerPool* pool) const {
     if (color_count <= 1 || width == 0 || height == 0) {
         mapPixels(rgba, width * height, out_indices);
         return;
@@ -1480,11 +1338,13 @@ void QuantizeResult::mapPixelsDithered(const u8* rgba, u32 width, u32 height, f3
     const auto dp = make_dither_params(strength);
 
     const u32 pixel_count = width * height;
-    for (u32 i = 0; i < pixel_count; ++i) {
-        const f64 d = dither_offset(i % width, i / width, noise, dp);
-        const auto dithered = clamp_color(read_pixel_rgb(rgba, i) + ColorF{d, d, d});
-        out_indices[i] = static_cast<u8>(pal.findNearest(colorf_to_lab(dithered, srgb_)));
-    }
+    utils::parallelForRanges(pool, pixel_count, kMinItemsToSplit, [&](size_t begin, size_t end) {
+        for (u32 i = static_cast<u32>(begin); i < end; ++i) {
+            const f64 d = dither_offset(i % width, i / width, noise, dp);
+            const auto dithered = clamp_color(read_pixel_rgb(rgba, i) + ColorF{d, d, d});
+            out_indices[i] = static_cast<u8>(pal.findNearest(colorf_to_lab(dithered, srgb_)));
+        }
+    });
 }
 
 // ============================================================================
@@ -1506,9 +1366,8 @@ void QuantizeResult::refineDitherAware(const u8* rgba, u32 width, u32 height, f3
     std::vector<Lab> pixel_labs(pixel_count);
     std::vector<f64> offsets(pixel_count);
 
-    QuantizeContext ctx{pool, nullptr, 0};
-    parallel_for_chunks(pixel_count, &ctx, [&](u32 begin, u32 end) {
-        for (u32 i = begin; i < end; ++i) {
+    utils::parallelForRanges(pool, pixel_count, kMinItemsToSplit, [&](size_t begin, size_t end) {
+        for (u32 i = static_cast<u32>(begin); i < end; ++i) {
             pixel_labs[i] = pixel_to_lab(rgba, i, lut);
             offsets[i] = dither_offset(i % width, i / width, noise, dp);
         }
@@ -1535,42 +1394,21 @@ void QuantizeResult::refineDitherAware(const u8* rgba, u32 width, u32 height, f3
             thread_errors[t] = 0.0;
         }
 
-        if (usePool) {
-            const u32 chunk = (pixel_count + nThreads - 1) / nThreads;
-            utils::JobGroup group;
-            for (u32 t = 0; t < nThreads; ++t) {
-                const u32 begin = t * chunk;
-                const u32 end = std::min(begin + chunk, pixel_count);
-                if (begin >= end)
-                    break;
-                group.add(1);
-                interfaces::WorkerTask const task{[&, t, begin, end]() {
-                    f64 local_error = 0.0;
-                    for (u32 i = begin; i < end; ++i) {
-                        const auto px = read_pixel_rgb(rgba, i);
-                        const auto dithered =
-                            clamp_color(px + ColorF{offsets[i], offsets[i], offsets[i]});
-                        const u32 best = pal_lab.findNearest(colorf_to_lab(dithered, srgb_));
-                        local_error += pal_lab.distSq(best, pixel_labs[i]);
-                        thread_accum[t][best] += px;
-                        thread_counts[t][best]++;
-                    }
-                    thread_errors[t] = local_error;
-                    group.done();
-                }};
-                pool->submit(task);
-            }
-            group.wait();
-        } else {
-            for (u32 i = 0; i < pixel_count; ++i) {
+        const u32 chunk = (pixel_count + nThreads - 1) / nThreads;
+        utils::parallelFor(usePool ? pool : nullptr, nThreads, [&](size_t t) {
+            const u32 begin = std::min(static_cast<u32>(t) * chunk, pixel_count);
+            const u32 end = std::min(begin + chunk, pixel_count);
+            f64 local_error = 0.0;
+            for (u32 i = begin; i < end; ++i) {
                 const auto px = read_pixel_rgb(rgba, i);
                 const auto dithered = clamp_color(px + ColorF{offsets[i], offsets[i], offsets[i]});
                 const u32 best = pal_lab.findNearest(colorf_to_lab(dithered, srgb_));
-                thread_errors[0] += pal_lab.distSq(best, pixel_labs[i]);
-                thread_accum[0][best] += px;
-                thread_counts[0][best]++;
+                local_error += pal_lab.distSq(best, pixel_labs[i]);
+                thread_accum[t][best] += px;
+                thread_counts[t][best]++;
             }
-        }
+            thread_errors[t] = local_error;
+        });
 
         std::vector<ColorF> accum(color_count, ColorF{0, 0, 0});
         std::vector<u32> counts(color_count, 0u);
@@ -1610,7 +1448,8 @@ void QuantizeResult::refineDitherAware(const u8* rgba, u32 width, u32 height, f3
     state->palette = palette;
     state->colorCount = color_count;
     state->srgb = srgb_;
-    build_tag_volume(state, &ctx);
+    utils::TaskChain here(nullptr); // too few slices to split
+    build_tag_volume(state, here);
     sort_palette_hilbert(state);
     palette = state->palette;
     tag_ = std::move(state->tag);

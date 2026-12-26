@@ -48,6 +48,11 @@ public:
     static constexpr bool kReading = false;
 
     std::vector<u8> bytes;
+    /// With @ref keepArrays, the shared arrays' elements, left where they are
+    /// instead of copied into `bytes`: a comparison reads only those that are
+    /// not the same memory.
+    std::vector<std::span<const u8>> arrays;
+    bool keepArrays = false;
     /// Lists left out of the bytes while they are empty, and flags while they
     /// are off, by field name: for a key that must not move when a record
     /// gains one (`BakeInputs`). None for a comparison, which leaves nothing
@@ -136,6 +141,33 @@ public:
 
 private:
     template <class T>
+    void list(utils::SharedArray<T>& value) {
+        if (keepArrays && plain<T>()) {
+            arrays.emplace_back(reinterpret_cast<const u8*>(value.data()), value.size() * sizeof(T));
+        } else {
+            list(const_cast<std::vector<T>&>(value.vector())); // Only read here.
+        }
+    }
+
+    /// Whether an element's reflected bytes are its bytes in memory.
+    template <class T>
+    static bool plain() {
+        if constexpr (ClassifyField<T>() == FieldKind::Raw) {
+            return true;
+        } else if constexpr (std::is_trivially_copyable_v<T>) {
+            static const bool same = [] {
+                T element{};
+                ReflectBytesVisitor visitor;
+                visitor.field("", element);
+                return visitor.bytes.size() == sizeof(T);
+            }();
+            return same;
+        } else {
+            return false;
+        }
+    }
+
+    template <class T>
     void list(std::vector<T>& value) {
         raw(static_cast<u64>(value.size()));
         if constexpr (ClassifyField<T>() == FieldKind::Raw) {
@@ -176,7 +208,20 @@ std::vector<u8> ReflectBytes(const T& value) {
 /// Whether @p a and @p b hold the same values in every reflected field.
 template <class T>
 bool SameReflected(const T& a, const T& b) {
-    return ReflectBytes(a) == ReflectBytes(b);
+    if (&a == &b) {
+        return true;
+    }
+    ReflectBytesVisitor left;
+    ReflectBytesVisitor right;
+    left.keepArrays = right.keepArrays = true;
+    left.field("", const_cast<T&>(a));
+    right.field("", const_cast<T&>(b));
+    return left.bytes == right.bytes &&
+           std::equal(left.arrays.begin(), left.arrays.end(), right.arrays.begin(), right.arrays.end(),
+                      [](std::span<const u8> x, std::span<const u8> y) {
+                          return x.size() == y.size() &&
+                                 (x.data() == y.data() || std::equal(x.begin(), x.end(), y.begin()));
+                      });
 }
 
 } // namespace wem

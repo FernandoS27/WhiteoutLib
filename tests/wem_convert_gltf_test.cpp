@@ -559,6 +559,49 @@ TEST_CASE("gltf export places a model attached twice twice", "[wem][gltf]") {
     CHECK(animation.channels[1].targetNode != animation.channels[0].targetNode);
 }
 
+TEST_CASE("gltf export hangs a child model without a skin where it is attached", "[wem][gltf]") {
+    Document document;
+    document.name = "parent";
+    document.declare(ProfileId::Generic);
+    Model parent;
+    parent.name = "parent";
+    for (const f32 x : {10.0f, -10.0f}) {
+        Node at;
+        at.name = "at";
+        at.kind = NodeKind::Attachment;
+        at.resetPayloadForKind();
+        at.local.translation = Vector3f{x, 0, 0};
+        parent.nodes.add(at);
+    }
+    document.models.push_back(std::move(parent));
+    Diagnostics appended;
+    const u32 child = AppendDocument(document, makeFixture(), appended);
+    REQUIRE(child == 1);
+    for (Mesh& mesh : document.models[child].meshes) {
+        mesh.skin = {};
+        for (MeshSection& section : mesh.sections) {
+            section.rigidNode.reset();
+        }
+    }
+    for (Node& node : document.models[0].nodes.nodes) {
+        std::get<AttachmentPayload>(node.payload).model = child;
+    }
+
+    Result<gltf::Asset> exported = GltfConverter{}.toGltf(document, ProfileId::Generic);
+    REQUIRE(exported.ok());
+    const std::vector<Matrix44f> world = gltfWorldTransforms(*exported);
+    std::vector<f32> at;
+    for (u32 i = 0; i < exported->nodes.size(); ++i) {
+        if (exported->nodes[i].mesh == 0) {
+            CHECK(exported->nodes[i].skin == gltf::kNone);
+            at.push_back(world[i].data[0][3] + world[i].data[1][3] + world[i].data[2][3]);
+        }
+    }
+    REQUIRE(at.size() == 2);
+    CHECK(std::fabs(at[0]) == Catch::Approx(10.0f));
+    CHECK(at[0] + at[1] == Catch::Approx(0.0f).margin(1e-5));
+}
+
 TEST_CASE("gltf export is byte-stable and refuses honestly", "[wem][gltf]") {
     const Document document = makeFixture();
     const GltfConverter converter;

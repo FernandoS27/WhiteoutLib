@@ -1341,9 +1341,9 @@ std::vector<MndxRecord> MndxRoot::records() const {
         const MndxRecordInfo& info = m_info[i];
         MndxRecord rec;
         rec.cKey = m_entries[i].cKey;
-        rec.path = m_entries[i].path;
+        rec.path = m_entries[i].path.str();
         rec.packageIndex = info.packageIndex;
-        rec.nameOffset = info.relPathOffset;
+        rec.nameOffset = static_cast<u32>(m_entries[i].path.folder().size());
         rec.size = info.contentSize;
         rec.tier = info.tier;
         rec.group = info.groupIndex;
@@ -1379,8 +1379,9 @@ void MndxRoot::buildFullNames() const {
         byLower.emplace(lowered(m_fullNames[i]), i);
 
     m_entryFullName.assign(m_entries.size(), kInvalidIndex);
+    std::string path;
     for (size_t i = 0; i < m_entries.size(); ++i) {
-        auto it = byLower.find(lowered(m_entries[i].path));
+        auto it = byLower.find(lowered(m_entries[i].path.into(path)));
         if (it != byLower.end())
             m_entryFullName[i] = it->second;
     }
@@ -1593,6 +1594,12 @@ std::unique_ptr<MndxRoot> MndxRoot::parse(std::span<const u8> data,
         root->m_entries.reserve(ckeyCount);
         root->m_info.reserve(ckeyCount);
 
+        // A path is "<package>/<name>": both texts are held once, however many
+        // packages have a file of the name.
+        std::vector<const char*> packageText;
+        for (const std::string& package : packages)
+            packageText.push_back(package.empty() ? nullptr : root->m_text.add(package + '/'));
+
         SearchState search;
         search.searchMask = "";
         search.cchSearchMask = 0;
@@ -1605,6 +1612,8 @@ std::unique_ptr<MndxRoot> MndxRoot::parse(std::span<const u8> data,
             // Get all CKey entries for this file name (across packages).
             const MndxCKeyEntry* entryPtr = fileNameToCKey[search.nIndex];
             const MndxCKeyEntry* ckeyEnd = ckeyEntries + ckeyCount;
+            const char* const nameText =
+                root->m_text.add(std::string_view(search.foundPath, search.cchFoundPath));
 
             while (entryPtr < ckeyEnd) {
                 u32 const packageIndex = entryPtr->flags & kPackageIndexMask;
@@ -1620,17 +1629,9 @@ std::unique_ptr<MndxRoot> MndxRoot::parse(std::span<const u8> data,
                 info.groupIndex = search.nIndex;
                 info.tier = static_cast<u8>((entryPtr->flags & kMndxTierMask) >> kMndxTierShift);
 
-                // Full path: packageName/strippedName, in one allocation.
-                if (packageIndex < packages.size() && !packages[packageIndex].empty()) {
-                    const std::string& pkg = packages[packageIndex];
-                    entry.path.reserve(pkg.size() + 1 + search.cchFoundPath);
-                    entry.path.append(pkg);
-                    entry.path.push_back('/');
-                    info.relPathOffset = static_cast<u32>(entry.path.size());
-                    entry.path.append(search.foundPath, search.cchFoundPath);
-                } else {
-                    entry.path.assign(search.foundPath, search.cchFoundPath);
-                }
+                entry.path = EntryPath(
+                    packageIndex < packageText.size() ? packageText[packageIndex] : nullptr,
+                    nameText);
                 root->m_info.push_back(info);
 
                 bool const isLast = (entryPtr->flags & kMndxLastCKeyEntry) != 0;
@@ -1666,40 +1667,18 @@ std::unique_ptr<MndxRoot> MndxRoot::parse(std::span<const u8> data,
 }
 
 std::vector<const RootEntry*> MndxRoot::findByPath(const std::string& path) const {
-    return findByPathKey(normalizeCascPath(path));
+    return findByNormalizedPath(normalizeCascPath(path));
 }
 
 std::vector<const RootEntry*> MndxRoot::findByNormalizedPath(
     const std::string& normalizedPath) const {
-    return findByPathKey(normalizedPath);
-}
-
-std::vector<const RootEntry*> MndxRoot::findByPathKey(const std::string& normalizedKey) const {
     ensurePathIndex();
-
-    auto* head = m_byPathHead.find(storages::common::cascPathHash64(normalizedKey));
-    if (!head)
-        return {};
-
-    std::vector<const RootEntry*> results;
-    for (u32 i = *head; i != kNoPathChain; i = m_pathChain[i]) {
-        if (storages::common::normalizedCascPathEquals(m_entries[i].path, normalizedKey))
-            results.push_back(&m_entries[i]);
-    }
-    return results;
+    return m_byPath.findAll(m_entries, normalizedPath);
 }
 
 bool MndxRoot::hasPath(const std::string& normalizedPath) const {
     ensurePathIndex();
-
-    auto* head = m_byPathHead.find(storages::common::cascPathHash64(normalizedPath));
-    if (!head)
-        return false;
-    for (u32 i = *head; i != kNoPathChain; i = m_pathChain[i]) {
-        if (storages::common::normalizedCascPathEquals(m_entries[i].path, normalizedPath))
-            return true;
-    }
-    return false;
+    return m_byPath.contains(m_entries, normalizedPath);
 }
 
 std::vector<const RootEntry*> MndxRoot::findByFileDataId(u32 /*fileDataId*/,
@@ -1709,63 +1688,14 @@ std::vector<const RootEntry*> MndxRoot::findByFileDataId(u32 /*fileDataId*/,
 }
 
 void MndxRoot::buildPathIndex(interfaces::WorkerPool* pool) {
-    std::call_once(m_pathIndexOnce, [&]() { buildPathIndexImpl(pool); });
+    std::call_once(m_pathIndexOnce, [&]() { m_byPath.build(m_entries, pool); });
 }
 
 void MndxRoot::ensurePathIndex() const {
     // No pool here: this runs on whichever thread first calls findByPath, which
     // may itself be one of the pool's workers — fanning out and waiting would
     // deadlock once the other workers block on this same call_once.
-    std::call_once(m_pathIndexOnce, [this]() { buildPathIndexImpl(nullptr); });
-}
-
-void MndxRoot::buildPathIndexImpl(interfaces::WorkerPool* pool) const {
-    size_t const n = m_entries.size();
-
-    // Hashing normalises on the fly, so no per-entry string is materialised.
-    // A zero hash means "no path" — cascPathHash64 never returns 0.
-    std::vector<u64> hashes(n, 0);
-    auto hashRange = [&](size_t begin, size_t end) {
-        for (size_t i = begin; i < end; ++i) {
-            if (!m_entries[i].path.empty())
-                hashes[i] = storages::common::normalizedCascPathHash64(m_entries[i].path);
-        }
-    };
-
-    if (pool && n > 10000) {
-        size_t const numThreads = std::max<size_t>(pool->threadCount(), 1);
-        size_t const chunkSize = (n + numThreads - 1) / numThreads;
-        size_t const chunks = (n + chunkSize - 1) / chunkSize;
-
-        utils::JobGroup jobGroup;
-        jobGroup.add(chunks);
-        for (size_t c = 0; c < chunks; ++c) {
-            interfaces::WorkerTask task;
-            task.fn = [&, c]() {
-                hashRange(c * chunkSize, std::min((c + 1) * chunkSize, n));
-                jobGroup.done();
-            };
-            pool->submit(task);
-        }
-        jobGroup.wait();
-    } else {
-        hashRange(0, n);
-    }
-
-    // Chained back to front so each chain reads out in ascending entry order —
-    // manifest order, which is what selectBestEntry's first-match rule sees.
-    m_pathChain.assign(n, kNoPathChain);
-    m_byPathHead.reserve(n);
-    for (size_t i = n; i-- > 0;) {
-        if (hashes[i] == 0)
-            continue;
-        if (auto* head = m_byPathHead.find(hashes[i])) {
-            m_pathChain[i] = *head;
-            m_byPathHead.insertOrAssign(hashes[i], u32(i));
-        } else {
-            m_byPathHead.emplace(hashes[i], u32(i));
-        }
-    }
+    std::call_once(m_pathIndexOnce, [this]() { m_byPath.build(m_entries, nullptr); });
 }
 
 } // namespace whiteout::storages::casc

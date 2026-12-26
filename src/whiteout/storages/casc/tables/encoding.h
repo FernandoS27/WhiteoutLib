@@ -16,7 +16,8 @@
 #include <string_view>
 #include <vector>
 
-#include "flat_hash_map.h"
+#include "../storage/key_utils.h"
+#include "row_index.h"
 
 namespace whiteout::storages::casc {
 
@@ -27,7 +28,6 @@ struct EncodingEntry {
     std::array<u8, 16> cKey{};
     std::array<u8, 16> eKey{}; ///< Primary EKey (first encoding key).
     u64 fileSize = 0;          ///< Uncompressed file size.
-    std::string eSpec;         ///< BLTE encoding specification (e.g. "z", "n", "b:{65536*=z}").
     /// Size of the BLTE blob stored under eKey, written to the EKey pages by serialize().
     /// Set by writers; parsing does not read the EKey pages, so parsed entries leave it 0.
     u64 encodedSize = 0;
@@ -76,7 +76,10 @@ public:
 
     const EncodingEntry* findByEKey(std::span<const u8, 16> eKey, size_t matchBytes = 0) const;
 
-    void insert(const EncodingEntry& entry);
+    /// Add @p entry for @ref serialize to write, with its BLTE encoding
+    /// specification ("z", "n", "b:{65536*=z}"). Parsing a table leaves the
+    /// specifications out: only a writer needs them.
+    void insert(const EncodingEntry& entry, std::string eSpec = "n");
     /// Serialize in Blizzard's layout: CKey and EKey pages filled greedily, the last EKey page,
     /// unless full, ended by an end-marker slot (Blizzard's clients reject an EKey page that is
     /// neither full nor ended by one), and @p trailingESpec (the ESpec the table itself will be
@@ -88,9 +91,17 @@ public:
     const std::vector<EncodingEntry>& entries() const;
 
 private:
+    static u64 cKeyOf(const EncodingEntry& entry) {
+        return keyHash64(entry.cKey);
+    }
+    static u64 eKeyOf(const EncodingEntry& entry) {
+        return keyHash64(entry.eKey);
+    }
+
     mutable std::vector<EncodingEntry> m_entries;
-    mutable FlatHashMap<size_t> m_cKeyIndex;
-    mutable FlatHashMap<size_t> m_eKeyIndex;
+    mutable RowIndex<EncodingEntry, cKeyOf> m_byCKey;
+    mutable RowIndex<EncodingEntry, eKeyOf> m_byEKey;
+    std::vector<std::string> m_eSpecs; ///< Of the first entries, as inserted.
 
     struct LazyState;
     mutable std::unique_ptr<LazyState> m_lazy;

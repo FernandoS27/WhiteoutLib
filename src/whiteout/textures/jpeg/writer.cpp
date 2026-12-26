@@ -92,19 +92,8 @@ std::vector<u8> Writer::Impl::write(const Texture& texture) {
 
     // --- Optionally set up parallel context ---
 
-    std::unique_ptr<interfaces::TimelineSemaphore> sem;
-    JpegContext jctx;
-    JpegContext* ctxPtr = nullptr;
-
-    if (pool && pool->threadCount() > 1) {
-        sem = pool->createTimelineSemaphore();
-        if (sem) {
-            jctx.pool = pool;
-            jctx.sem = sem.get();
-            jctx.currentValue = sem->value();
-            ctxPtr = &jctx;
-        }
-    }
+    utils::TaskChain chain(pool && pool->threadCount() > 1 ? pool : nullptr);
+    utils::TaskChain* const ctxPtr = chain.deferred() ? &chain : nullptr;
 
     if (ctxPtr) {
         // --- DAG node 1: RGB → Y'CbCr colour conversion (parallel) ---
@@ -123,7 +112,7 @@ std::vector<u8> Writer::Impl::write(const Texture& texture) {
                                              &encodedOutput);
 
         // Wait for the entire DAG to complete.
-        jctx.sem->wait(jctx.currentValue);
+        chain.wait();
 
         if (encodedOutput.empty()) {
             fail("JPEG encode failed: " + encodeError);

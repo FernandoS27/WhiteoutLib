@@ -11,56 +11,10 @@
 #include "../root.h"
 #include "entry_index.h"
 
-#include <whiteout/interfaces.h>
-#include <whiteout/utils/job_group.h>
-
-#include <algorithm>
 #include <string>
 #include <vector>
 
 namespace whiteout::storages::casc {
-
-/// Normalize all entry paths in parallel (when a pool is available and the
-/// entry count exceeds a threshold). Returns a vector of lowercased,
-/// normalized path strings aligned 1:1 with @p entries.
-inline std::vector<std::string> normalizeEntryPaths(const std::vector<RootEntry>& entries,
-                                                    interfaces::WorkerPool* pool) {
-
-    using storages::common::normalizeCascPath;
-
-    size_t n = entries.size();
-    std::vector<std::string> result(n);
-
-    if (pool && n > 1000) {
-        size_t numThreads = std::max<size_t>(pool->threadCount(), 1);
-        size_t chunkSize = (n + numThreads - 1) / numThreads;
-        size_t chunks = (n + chunkSize - 1) / chunkSize;
-
-        utils::JobGroup jobGroup;
-        jobGroup.add(chunks);
-        for (size_t c = 0; c < chunks; ++c) {
-            interfaces::WorkerTask task;
-            task.fn = [&, c]() {
-                size_t start = c * chunkSize;
-                size_t end = std::min(start + chunkSize, n);
-                for (size_t i = start; i < end; ++i) {
-                    if (!entries[i].path.empty())
-                        result[i] = normalizeCascPath(entries[i].path);
-                }
-                jobGroup.done();
-            };
-            pool->submit(task);
-        }
-        jobGroup.wait();
-    } else {
-        for (size_t i = 0; i < n; ++i) {
-            if (!entries[i].path.empty())
-                result[i] = normalizeCascPath(entries[i].path);
-        }
-    }
-
-    return result;
-}
 
 /// Look up entries by path, trying exact-path index first, then falling
 /// back to Jenkins hash lookup.  Used by roots that maintain both a
@@ -100,7 +54,7 @@ inline void buildPathAndHashIndex(EntryIndex<std::string>& byPath, EntryIndex<u6
         if (e.fileNameHash != 0)
             byNameHash.emplace(e.fileNameHash, i);
         if (!e.path.empty())
-            byPath.emplace(normalizePath(e.path), i);
+            byPath.emplace(normalizePath(e.path.str()), i);
     }
 }
 

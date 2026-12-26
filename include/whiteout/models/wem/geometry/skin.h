@@ -24,10 +24,9 @@
  *   to 0.998 keeps them; `Validate` reports it, `Normalize` fixes it if asked.
  */
 
-#include <vector>
-
 #include <whiteout/common_types.h>
 #include <whiteout/compatibility.h>
+#include <whiteout/utils/shared_array.h>
 
 #include "ids.h"
 
@@ -57,8 +56,8 @@ struct Influence {
  */
 /// @bind methods
 struct SkinBinding {
-    std::vector<u32> offsets;
-    std::vector<Influence> influences;
+    utils::SharedArray<u32> offsets;
+    utils::SharedArray<Influence> influences;
 
     template <class V>
     void reflect(V& v) {
@@ -74,7 +73,6 @@ struct SkinBinding {
     }
 
     std::span<const Influence> forVertex(u32 vertex) const;
-    std::span<Influence> forVertex(u32 vertex);
 
     /// Widest influence count over all vertices — what an exporter compares
     /// against `ProfileDesc::maxBoneInfluences`.

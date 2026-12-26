@@ -1376,10 +1376,10 @@ EMSCRIPTEN_BINDINGS(wem) {
 
     class_<whiteout::models::wem::geom::SkinBinding>("WemSkinBinding")
         .constructor<>()
-        .property("offsets", &whiteout::models::wem::geom::SkinBinding::offsets)
+        .property("offsets", optional_override([](const whiteout::models::wem::geom::SkinBinding& self) { return self.offsets.vector(); }), optional_override([](whiteout::models::wem::geom::SkinBinding& self, const std::vector<whiteout::u32>& v) { self.offsets = v; }))
         .function("empty", &whiteout::models::wem::geom::SkinBinding::empty)
         .function("vertexCount", &whiteout::models::wem::geom::SkinBinding::vertexCount)
-        .function("forVertex", select_overload<std::span<const whiteout::models::wem::geom::Influence>(whiteout::u32) const>(&whiteout::models::wem::geom::SkinBinding::forVertex))
+        .function("forVertex", &whiteout::models::wem::geom::SkinBinding::forVertex)
         .function("maxInfluences", &whiteout::models::wem::geom::SkinBinding::maxInfluences)
         .function("reset", &whiteout::models::wem::geom::SkinBinding::reset)
         .function("appendVertex", &whiteout::models::wem::geom::SkinBinding::appendVertex)
@@ -1444,7 +1444,7 @@ EMSCRIPTEN_BINDINGS(wem) {
                   }), allow_raw_pointers())
         .function("vertexCount", &whiteout::models::wem::Mesh::vertexCount)
         .function("faceCount", &whiteout::models::wem::Mesh::faceCount)
-        .function("faceSections", select_overload<std::span<const unsigned int>() const>(&whiteout::models::wem::Mesh::faceSections))
+        .function("faceSections", &whiteout::models::wem::Mesh::faceSections)
         .function("facesOfSection", &whiteout::models::wem::Mesh::facesOfSection)
         .function("recomputeBounds", &whiteout::models::wem::Mesh::recomputeBounds)
     ;

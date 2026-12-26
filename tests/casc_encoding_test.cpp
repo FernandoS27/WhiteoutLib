@@ -235,8 +235,7 @@ TEST_CASE("Encoding serialize meets the client's EKey page rules", "[casc][encod
             e.eKey[0] = u8(i * 7);
             e.fileSize = 1000 + i;
             e.encodedSize = 500 + i;
-            e.eSpec = i % 3 ? "z" : "b:{65536*=z}";
-            table.insert(e);
+            table.insert(e, i % 3 ? "z" : "b:{65536*=z}");
         }
         std::string const trailer = "b:{65536*=z}";
         auto bytes = table.serialize(trailer);

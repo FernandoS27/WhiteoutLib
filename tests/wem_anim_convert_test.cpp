@@ -34,10 +34,16 @@ namespace {
 /// model's height. The conversion holds each rotation to 0.1 degree, which a
 /// bone 250 units out turns into 0.44 of translation on a Warcraft III rig, so
 /// a fixed 0.01 there would ask for a thousandth of the design's tolerance.
+/// Leaving StarCraft II the original is read with unit turns: between two keys
+/// far apart its raw lerp shrinks the bone, by 2% on AdjutantPortrait.m3, which
+/// Warcraft III has no way to play.
 f32 PaletteDelta(const Document& before, const Document& after, u32 clip, Game fromStorage,
                  Game toStorage) {
     const u32 model = before.clips[clip].model;
-    const Animator old(before, model, fromStorage);
+    Animator old(before, model, fromStorage);
+    if (fromStorage == Game::StarCraft && toStorage != Game::StarCraft) {
+        old.normaliseRotations();
+    }
     const Animator now(after, model, toStorage);
     const f32 duration = before.clips[clip].duration;
     const f32 reach = 5.0f * TolerancesOf(before.models[model]).translation;

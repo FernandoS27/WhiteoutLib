@@ -81,7 +81,7 @@ Mesh grid(u32 columns, u32 rows, u32 valence) {
     }
     Mesh mesh;
     mesh.setFaceSet(faces);
-    const std::span<Vector3f> positions =
+    const auto positions =
         mesh.attributes.getOrCreate<Vector3f>(geom::names::kPosition, Domain::Vertex,
                                               geom::AttrType::F32x3);
     for (u32 y = 0; y <= rows; ++y) {
@@ -104,15 +104,15 @@ void paint(Mesh& mesh) {
     const Topology& topology = readable.topology();
     const std::span<const Vector3f> positions =
         readable.attributes.get<const Vector3f>(geom::names::kPosition, Domain::Vertex);
-    const std::span<Vector3f> normals = mesh.attributes.getOrCreate<Vector3f>(
+    const auto normals = mesh.attributes.getOrCreate<Vector3f>(
         geom::names::kNormal, Domain::Halfedge, geom::AttrType::F32x3);
-    const std::span<Vector2f> uvs = mesh.attributes.getOrCreate<Vector2f>(
+    const auto uvs = mesh.attributes.getOrCreate<Vector2f>(
         geom::names::uv(0), Domain::Halfedge, geom::AttrType::F32x2);
-    const std::span<f32> crease =
+    const auto crease =
         mesh.attributes.getOrCreate<f32>(geom::names::kCrease, Domain::Edge, geom::AttrType::F32);
-    const std::span<u8> sharp =
+    const auto sharp =
         mesh.attributes.getOrCreate<u8>(geom::names::kSharp, Domain::Edge, geom::AttrType::Bool);
-    const std::span<u32> smoothing = mesh.attributes.getOrCreate<u32>(
+    const auto smoothing = mesh.attributes.getOrCreate<u32>(
         geom::names::kSmoothGroup, Domain::Face, geom::AttrType::U32);
     for (u32 f = 0; f < topology.faceCount(); ++f) {
         Vector3f centre{0, 0, 0};
@@ -392,8 +392,8 @@ TEST_CASE("wem canonical every rebuilding op leaves the mesh canonical",
           "[wem][geometry][canonical]") {
     SECTION("WeldVertices") {
         Mesh mesh = grid(2, 2, 3);
-        std::span<Vector3f> positions =
-            mesh.attributes.get<Vector3f>(geom::names::kPosition, Domain::Vertex);
+        auto positions =
+            mesh.attributes.edit<Vector3f>(geom::names::kPosition, Domain::Vertex);
         positions[1] = positions[0];
         (void)geom::WeldVertices(mesh, 1e-3f, false);
         CHECK(geom::IsCanonical(mesh));
@@ -414,7 +414,7 @@ TEST_CASE("wem canonical every rebuilding op leaves the mesh canonical",
         std::vector<Mesh> parts{grid(2, 1, 3), grid(1, 2, 4)};
         // Apart, so no position is in both and the tables key one way.
         for (Vector3f& p :
-             parts[1].attributes.get<Vector3f>(geom::names::kPosition, Domain::Vertex)) {
+             parts[1].attributes.edit<Vector3f>(geom::names::kPosition, Domain::Vertex)) {
             p.x += 10.0f;
         }
         for (Mesh& part : parts) {
@@ -485,7 +485,7 @@ TEST_CASE("wem canonical a collapse that would repeat a vertex in a polygon is r
     faces.addFace(back2);
     Mesh mesh;
     mesh.setFaceSet(faces);
-    const std::span<Vector3f> positions = mesh.attributes.getOrCreate<Vector3f>(
+    const auto positions = mesh.attributes.getOrCreate<Vector3f>(
         geom::names::kPosition, Domain::Vertex, geom::AttrType::F32x3);
     for (u32 i = 0; i < 6; ++i) {
         const f32 angle = 1.0471975f * static_cast<f32>(i);
@@ -510,7 +510,7 @@ TEST_CASE("wem canonical SplitFaceAt refuses a diagonal that is already an edge"
     faces.addFace(cap);
     Mesh mesh;
     mesh.setFaceSet(faces);
-    const std::span<Vector3f> positions = mesh.attributes.getOrCreate<Vector3f>(
+    const auto positions = mesh.attributes.getOrCreate<Vector3f>(
         geom::names::kPosition, Domain::Vertex, geom::AttrType::F32x3);
     positions[0] = Vector3f{0, 0, 0};
     positions[1] = Vector3f{1, 0, 0};
@@ -535,7 +535,7 @@ TEST_CASE("wem canonical a weld carries every Edge value, and a closed edge comb
     faces.addFace(right);
     Mesh mesh;
     mesh.setFaceSet(faces);
-    const std::span<Vector3f> positions = mesh.attributes.getOrCreate<Vector3f>(
+    const auto positions = mesh.attributes.getOrCreate<Vector3f>(
         geom::names::kPosition, Domain::Vertex, geom::AttrType::F32x3);
     positions[0] = Vector3f{0, 0, 0};
     positions[1] = Vector3f{1, 0, 0};
@@ -549,9 +549,9 @@ TEST_CASE("wem canonical a weld carries every Edge value, and a closed edge comb
     mesh.sections.emplace_back();
     REQUIRE(mesh.ensureConnectivity().ok());
     const Topology& topology = std::as_const(mesh).topology();
-    const std::span<f32> crease =
+    const auto crease =
         mesh.attributes.getOrCreate<f32>(geom::names::kCrease, Domain::Edge, geom::AttrType::F32);
-    const std::span<u8> sharp =
+    const auto sharp =
         mesh.attributes.getOrCreate<u8>(geom::names::kSharp, Domain::Edge, geom::AttrType::Bool);
     const auto edgeOf = [&](u32 a, u32 b) {
         const HalfedgeId h = topology.findHalfedge(VertexId(a), VertexId(b));

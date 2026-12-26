@@ -11,6 +11,7 @@
 #include <tuple>
 
 #include "key_reduce_common.h"
+#include "key_reduce_work.h"
 
 namespace whiteout {
 namespace models {
@@ -316,22 +317,60 @@ void CollapseConstants(Document& document, u32 model, const std::vector<u32>& sc
 
 // ---- Step 4: keys the game reproduces --------------------------------------------------
 
+/// What a track reads with all its keys, each millisecond computed once: the
+/// search for a span reads the same stretch several times.
+template <class T>
+class OriginalCurve {
+public:
+    explicit OriginalCurve(const PreparedTrack<T>& p) : p_(p) {
+        const i64 span = static_cast<i64>(p.times.back()) - p.times.front();
+        kept_ = span <= kMostKept;
+    }
+
+    /// At @p t, which key @p j is the last one not after.
+    T at(i32 t, std::size_t j) {
+        if (!kept_) {
+            return between(t, j);
+        }
+        // Asked for in order, from wherever the span before it ended.
+        const std::size_t slot = static_cast<std::size_t>(t - p_.times.front());
+        while (read_.size() <= slot) {
+            const i32 next = p_.times.front() + static_cast<i32>(read_.size());
+            while (key_ + 2 < p_.times.size() && p_.times[key_ + 1] <= next) {
+                ++key_;
+            }
+            read_.push_back(between(next, key_));
+        }
+        return read_[slot];
+    }
+
+    T between(i32 t, std::size_t j) const {
+        return Pair(p_.rule, PairInterpolation(p_), p_.keys[j], p_.keys[j + 1],
+                    SpanFraction(t, p_.times[j], p_.times[j + 1]), false);
+    }
+
+private:
+    static constexpr i64 kMostKept = 1 << 20; ///< Some 17 minutes, 16 MB of quaternions.
+
+    const PreparedTrack<T>& p_;
+    std::vector<T> read_;
+    std::size_t key_ = 0;
+    bool kept_ = false;
+};
+
 /// Whether @p p read with keys @p a and @p c adjacent reads, every millisecond
 /// between them, what it reads with all its keys. The keys between are checked
 /// first; a curve is then checked at every millisecond, a line needing no more.
 template <class T>
-bool Reproduced(const PreparedTrack<T>& p, std::size_t a, std::size_t c, bool curved, f64 noise) {
+bool Reproduced(const PreparedTrack<T>& p, OriginalCurve<T>& curve, std::size_t a, std::size_t c,
+                bool curved, f64 noise) {
     const Interpolation interp = PairInterpolation(p);
-    const auto original = [&](i32 t, std::size_t j) {
-        return Pair(p.rule, interp, p.keys[j], p.keys[j + 1],
-                    SpanFraction(t, p.times[j], p.times[j + 1]), false);
-    };
     const auto candidate = [&](i32 t) {
         return Pair(p.rule, interp, p.keys[a], p.keys[c], SpanFraction(t, p.times[a], p.times[c]),
                     false);
     };
     for (std::size_t j = a + 1; j < c; ++j) {
-        if (!Near(original(p.times[j], j), candidate(p.times[j]), noise)) {
+        if (!Near(curve.between(p.times[j], j), candidate(p.times[j]), noise)) {
             return false;
         }
     }
@@ -349,12 +388,35 @@ bool Reproduced(const PreparedTrack<T>& p, std::size_t a, std::size_t c, bool cu
             while (j + 1 < c && p.times[j + 1] <= t) {
                 ++j;
             }
-            if (!Near(original(t, j), candidate(t), noise)) {
+            if (!Near(curve.at(t, j), candidate(t), noise)) {
                 return false;
             }
         }
     }
     return true;
+}
+
+/// The farthest key, no farther than @p limit, that @p reproduced allows after
+/// @p a with none kept between. The span doubles until one fails, then halves
+/// in on it: every span taken has passed whole, at some 2 log2 K checks for one
+/// of K keys. A longer one past a failure is not looked for.
+template <class Reproduced>
+std::size_t LongestSpan(std::size_t a, std::size_t limit, Reproduced&& reproduced) {
+    std::size_t good = a + 1;
+    std::size_t bad = limit + 1;
+    for (std::size_t length = 2; good < limit; length *= 2) {
+        const std::size_t c = std::min(a + length, limit);
+        if (!reproduced(c)) {
+            bad = c;
+            break;
+        }
+        good = c;
+    }
+    while (bad - good > 1) {
+        const std::size_t c = good + (bad - good) / 2;
+        (reproduced(c) ? good : bad) = c;
+    }
+    return good;
 }
 
 /// Clears @p keep for every stored key the rule reproduces from its
@@ -391,18 +453,32 @@ void ReproducedKeys(const Clip& clip, const PreparedTrack<T>& p, bool quat, std:
     const bool curved = (quat && p.rule != ReadRule::Sc2) || interp == Interpolation::Hermite ||
                         interp == Interpolation::Bezier;
     const f64 noise = Noise(Magnitude(p.keys));
-    std::size_t a = 0;
-    for (std::size_t k = 1; k + 1 < n; ++k) {
-        if (fixed[k] == 0 && Reproduced(p, a, k + 1, curved, noise)) {
-            keep[static_cast<std::size_t>(p.keys[k].source)] = 0;
-        } else {
-            a = k;
+    OriginalCurve<T> curve(p);
+    for (std::size_t a = 0; a + 1 < n;) {
+        std::size_t limit = a + 1;
+        while (fixed[limit] == 0) {
+            ++limit;
         }
+        const std::size_t c = LongestSpan(a, limit, [&](std::size_t end) {
+            return Reproduced(p, curve, a, end, curved, noise);
+        });
+        for (std::size_t k = a + 1; k < c; ++k) {
+            keep[static_cast<std::size_t>(p.keys[k].source)] = 0;
+        }
+        a = c;
     }
 }
 
-void DropReproduced(Document& document, u32 model, ExactKeyReport& report) {
+void DropReproduced(Document& document, u32 model, const std::function<bool()>& cancelled,
+                    ExactKeyReport& report) {
     const std::set<u32> agreeing = keys::AgreeingChannels(document, model);
+    struct Work {
+        const Clip* clip = nullptr;
+        SubTrack* track = nullptr;
+        geom::AttrType type{};
+        std::vector<u8> keep;
+    };
+    std::vector<Work> work;
     for (Clip& clip : document.clips) {
         if (clip.model != model) {
             continue;
@@ -410,20 +486,30 @@ void DropReproduced(Document& document, u32 model, ExactKeyReport& report) {
         for (SubTrackContainer& container : clip.containers) {
             for (SubTrack& track : container.subTracks) {
                 const AnimChannel* channel = Eligible(document, model, track);
-                if (channel == nullptr || track.times.size() < 3 || agreeing.count(track.channel) == 0) {
-                    continue;
-                }
-                std::vector<u8> keep(track.times.size(), 1);
-                WithType(channel->valueType, [&]<class T>(bool quat) {
-                    ReproducedKeys(clip, Prepare<T>(clip, track, quat), quat, keep);
-                });
-                const auto removed =
-                    static_cast<u32>(std::count(keep.begin(), keep.end(), u8{0}));
-                if (removed != 0) {
-                    report.keysRemoved += removed;
-                    Filter(track, channel->valueType, keep);
+                if (channel != nullptr && track.times.size() >= 3 &&
+                    agreeing.count(track.channel) != 0) {
+                    work.push_back({&clip, &track, channel->valueType,
+                                    std::vector<u8>(track.times.size(), 1)});
                 }
             }
+        }
+    }
+    // A track is read from its own keys and its clip's length alone, so the
+    // threads share nothing they write.
+    keys::Parallel(work.size(), 0, [&](std::size_t i) {
+        Work& at = work[i];
+        if (cancelled && cancelled()) {
+            return;
+        }
+        WithType(at.type, [&]<class T>(bool quat) {
+            ReproducedKeys(*at.clip, Prepare<T>(*at.clip, *at.track, quat), quat, at.keep);
+        });
+    });
+    for (Work& at : work) {
+        const auto removed = static_cast<u32>(std::count(at.keep.begin(), at.keep.end(), u8{0}));
+        if (removed != 0) {
+            report.keysRemoved += removed;
+            Filter(*at.track, at.type, at.keep);
         }
     }
 }
@@ -494,7 +580,8 @@ ExactKeyReport DropRestTracks(Document& document, u32 model, Game storage) {
     return report;
 }
 
-ExactKeyReport ReduceKeysExactly(Document& document, u32 model) {
+ExactKeyReport ReduceKeysExactly(Document& document, u32 model,
+                                 const std::function<bool()>& cancelled) {
     ExactKeyReport report;
     if (model >= document.models.size()) {
         return report;
@@ -502,7 +589,7 @@ ExactKeyReport ReduceKeysExactly(Document& document, u32 model) {
     DropUnread(document, model, {}, {}, report);
     DropRestsOfStorage(document, model, report);
     CollapseConstants(document, model, {}, {}, report);
-    DropReproduced(document, model, report);
+    DropReproduced(document, model, cancelled, report);
     DropUnkeyed(document, model, report);
     return report;
 }

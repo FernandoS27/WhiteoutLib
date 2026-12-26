@@ -36,6 +36,7 @@
 #include "whiteout/models/wem/converters.h"
 #include "whiteout/models/wem/geometry/builder.h"
 #include "whiteout/models/wem/geometry/render_view.h"
+#include "whiteout/models/wem/nodes/presence.h"
 #include "whiteout/models/wem/skinning/quantize.h"
 
 #include "../../../common/checksum.h"
@@ -46,8 +47,10 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstring>
 #include <map>
+#include <numeric>
 #include <string>
 #include <unordered_set>
 #include <variant>
@@ -274,6 +277,213 @@ M2ParticleEmitterPayload ImportParticle(const m2::Model& source, std::size_t ind
     p.trailModel = model(source.recursiveParticleModelIds, e.childEmittersModelFilename);
     return p;
 }
+
+template <class T>
+m2::AnimationTrack<T> Constant(const T& value) {
+    m2::AnimationTrack<T> track;
+    track.timestamps.push_back({0});
+    track.values.push_back({value});
+    return track;
+}
+
+template <class T, class U, class Fn>
+m2::ParticleAnimationTrack<T> LifetimeBlock(const std::vector<f32>& times, const std::vector<U>& values, Fn&& value) {
+    m2::ParticleAnimationTrack<T> block;
+    for (std::size_t k = 0; k < values.size(); ++k) {
+        const f32 time = k < times.size() ? std::clamp(times[k], 0.0f, 1.0f) : 1.0f;
+        unorm16 at;
+        at.value = static_cast<u16>(time * 32767.0f + 0.5f);
+        block.timestamps.push_back(at);
+        block.values.push_back(value(values[k]));
+    }
+    return block;
+}
+
+/// The inverse of @ref ImportParticle. @p textures is `.m2` texture ->
+/// document texture.
+m2::ParticleEmitter ExportParticle(const M2ParticleEmitterPayload& p, const std::vector<u32>& textures, u32 node,
+                                   Diagnostics& diagnostics) {
+    const auto texture = [&](u32 id) {
+        const auto found = std::find(textures.begin(), textures.end(), id);
+        return id == kInvalidIndex || found == textures.end() ? u32{0xFFFF}
+                                                              : static_cast<u32>(found - textures.begin());
+    };
+    const auto share = [](f32 value) {
+        unorm16 out;
+        out.value = static_cast<u16>(std::clamp(value, 0.0f, 1.0f) * 32767.0f + 0.5f);
+        return out;
+    };
+    const auto cell = [](u32 value) {
+        unorm16 out;
+        out.value = static_cast<u16>(value);
+        return out;
+    };
+
+    m2::ParticleEmitter e;
+    e.particleId = static_cast<u32>(p.particleId);
+    u32 flags = p.flags;
+    // A plain gravity key is a magnitude down; any other way takes the packed form.
+    if (std::abs(p.gravity.x) > 1e-5f || std::abs(p.gravity.y) > 1e-5f) {
+        flags |= static_cast<u32>(m2::ParticleFlag::CompressedGravity);
+    }
+    e.flags = static_cast<m2::ParticleFlag>(flags);
+    const auto has = [flags](m2::ParticleFlag bit) { return (flags & static_cast<u32>(bit)) != 0; };
+    if (has(m2::ParticleFlag::MultiTexture)) {
+        const std::array<u32, 3> layers = {texture(p.texture), texture(p.texture2), texture(p.texture3)};
+        u32 packed = 0;
+        for (std::size_t k = 0; k < layers.size(); ++k) {
+            if (layers[k] > 0x1Fu && layers[k] != 0xFFFFu) {
+                diagnostics.warn(DiagCode::IndexWidthExceeded,
+                                 "a particle's layer " + std::to_string(k) + " is texture " +
+                                     std::to_string(layers[k]) + ", past the 32 its record can name",
+                                 ElementRef(ElementKind::Node, node), ProfileId::Wow);
+            }
+            packed |= (layers[k] & 0x1Fu) << (5 * k);
+        }
+        e.textureId = static_cast<u16>(packed);
+    } else {
+        e.textureId = static_cast<u16>(texture(p.texture));
+    }
+    e.blendingType = static_cast<m2::ParticleBlending>(p.blend);
+    e.emitterType = static_cast<m2::ParticleEmitterType>(p.emitterType);
+    e.particleColorIndex = static_cast<u16>(p.colorIndex);
+    e.rows = static_cast<u16>(p.rows);
+    e.columns = static_cast<u16>(p.columns);
+    e.textureTilerotation = static_cast<i16>(p.priorityPlane);
+
+    e.emissionSpeed = Constant(p.speed);
+    e.speedVariation = Constant(p.speedVariation);
+    e.verticalRange = Constant(p.verticalRange);
+    e.horizontalRange = Constant(p.horizontalRange);
+    e.gravity = Constant(m2_anim::PackParticleGravity(p.gravity, has(m2::ParticleFlag::CompressedGravity)));
+    e.lifespan = Constant(p.lifespan);
+    e.lifespanVariation = p.lifespanVariation;
+    e.emissionRate = Constant(p.emissionRate);
+    e.emissionRateVariation = p.emissionRateVariation;
+    e.emissionAreaWidth = Constant(p.width);
+    e.emissionAreaLength = Constant(p.length);
+    e.zSource = Constant(p.zSource);
+
+    const auto same = [](const auto& value) { return value; };
+    e.colorTrack = LifetimeBlock<Vector3f>(p.colorTimes, p.colors, [](const Vector3f& c) {
+        return Vector3f{c.x * 255.0f, c.y * 255.0f, c.z * 255.0f};
+    });
+    e.alphaTrack = LifetimeBlock<unorm16>(p.alphaTimes, p.alphas, share);
+    e.scaleTrack = LifetimeBlock<Vector2f>(p.scaleTimes, p.scales, same);
+    e.scaleVary = p.scaleVariation;
+    e.headUVScroll = LifetimeBlock<unorm16>(p.headCellTimes, p.headCells, cell);
+    e.tailUVScroll = LifetimeBlock<unorm16>(p.tailCellTimes, p.tailCells, cell);
+    e.tailLength = p.tailLength;
+    e.twinkleSpeed = p.twinkleSpeed;
+    e.twinklePercent = p.twinklePercent;
+    e.twinkleScale = p.twinkleScale;
+    e.drag = p.drag;
+    e.baseSpin = p.baseSpin;
+    e.baseSpinVariation = p.baseSpinVariation;
+    e.spinSpeed = p.spin;
+    e.spinSpeedVariation = p.spinVariation;
+    e.windVector = p.wind;
+    e.windTime = p.windTime;
+    e.splinePoints = p.splinePoints;
+
+    const auto scale = [](f32 value) {
+        return fixed8_5::from_raw(
+            static_cast<i8>(static_cast<u8>(std::clamp(std::round(value * 32.0f), 0.0f, 255.0f))));
+    };
+    const auto scroll = [](const Vector2f& value) {
+        const auto word = [](f32 v) {
+            const u16 magnitude = static_cast<u16>(std::min(std::round(std::abs(v) * 512.0f), 32767.0f));
+            return fixed16_9::from_raw(static_cast<u16>(magnitude | (v < 0.0f ? 0x8000u : 0u)));
+        };
+        return std::array<fixed16_9, 2>{word(value.x), word(value.y)};
+    };
+    e.multiTexScale = {scale(p.texture2Scale), scale(p.texture3Scale)};
+    e.multiTexScrollMid = {scroll(p.texture2ScrollMid), scroll(p.texture3ScrollMid)};
+    e.multiTexScrollRange = {scroll(p.texture2ScrollRange), scroll(p.texture3ScrollRange)};
+
+    e.inheritVelocityScale = p.inheritVelocityScale;
+    e.followSpeed1 = p.followSpeed1;
+    e.followScale1 = p.followScale1;
+    e.followSpeed2 = p.followSpeed2;
+    e.followScale2 = p.followScale2;
+    e.tumble.minimum = p.tumbleMin;
+    e.tumble.maximum = p.tumbleMax;
+    m2::ParticleEmitterExtension extension;
+    extension.zSource = p.zSource;
+    extension.colorMult = p.colorMult;
+    extension.alphaMult = p.alphaMult;
+    extension.alphaCutoff = LifetimeBlock<unorm16>(p.alphaCutoffTimes, p.alphaCutoffs, share);
+    e.extension = std::move(extension);
+    e.particleModelFilename = p.particleModel.path;
+    e.childEmittersModelFilename = p.trailModel.path;
+    return e;
+}
+
+/// How many bones a vertex, which names each by a byte, can reach.
+constexpr u32 kVertexBones = 256;
+constexpr u32 kNoBone = 0xFFFFu;
+
+/// Which bone each node is written as.
+struct BoneNumbers {
+    const NodeTree& tree;
+    std::vector<u32> nodes; ///< bone -> node
+    std::vector<u32> of;    ///< node -> bone, or kNoBone
+
+    /// A helper is a bone with nothing skinned to it, so what hangs under one
+    /// follows it. In node order, unless there are more than a vertex can name:
+    /// then those the vertices read and the ones above them come first, as in
+    /// the game's own models (the Dracthyr's 345).
+    explicit BoneNumbers(const Model& model) : tree(model.nodes), of(model.nodes.size(), kNoBone) {
+        const auto isBone = [&](std::size_t n) {
+            return tree.nodes[n].kind == NodeKind::Bone || tree.nodes[n].kind == NodeKind::Helper;
+        };
+        std::vector<bool> first(tree.size(), false);
+        const std::size_t count = static_cast<std::size_t>(
+            std::count_if(tree.nodes.begin(), tree.nodes.end(), [](const Node& node) {
+                return node.kind == NodeKind::Bone || node.kind == NodeKind::Helper;
+            }));
+        if (count > kVertexBones) {
+            const auto reach = [&](u32 n) {
+                for (; n < first.size() && !first[n]; n = tree.nodes[n].parent) {
+                    first[n] = true;
+                }
+            };
+            for (const Mesh& mesh : model.meshes) {
+                for (const geom::Influence& influence : mesh.skin.influences) {
+                    reach(influence.bone);
+                }
+                for (const MeshSection& section : mesh.sections) {
+                    reach(section.rigidNode.value_or(kInvalidNode));
+                }
+            }
+        }
+        for (const bool pass : {true, false}) {
+            for (std::size_t n = 0; n < tree.size(); ++n) {
+                if (isBone(n) && first[n] == pass) {
+                    of[n] = static_cast<u32>(nodes.size());
+                    nodes.push_back(static_cast<u32>(n));
+                }
+            }
+        }
+    }
+
+    /// The bone @p node hangs under, over what no bone is written for.
+    u32 above(u32 node) const {
+        u32 n = tree.nodes[node].parent;
+        while (n < of.size() && of[n] == kNoBone) {
+            n = tree.nodes[n].parent;
+        }
+        return n < of.size() ? of[n] : kNoBone;
+    }
+
+    /// The bone a vertex on @p node names: the nearest one up it can.
+    u32 forVertex(u32 node) const {
+        while (node < of.size() && of[node] >= kVertexBones) {
+            node = tree.nodes[node].parent;
+        }
+        return node < of.size() ? of[node] : 0u;
+    }
+};
 
 /// Bones first, then every record that hangs off one.
 ///
@@ -725,12 +935,32 @@ Result<m2::Model> M2Converter::toM2(const Document& document, ProfileId profile,
     // --- textures -----------------------------------------------------------
     m2_core::Context context;
     context.sourceVersion = targetVersion;
-    for (const TextureRef& ref : document.textures) {
+    // A multi-texture particle names its three by five bits each, so past 32
+    // textures those come first.
+    context.textureIndexMap.resize(document.textures.size());
+    std::iota(context.textureIndexMap.begin(), context.textureIndexMap.end(), 0u);
+    if (document.textures.size() > 32) {
+        std::vector<bool> layered(document.textures.size(), false);
+        for (const Node& node : model.nodes.nodes) {
+            const auto* particle = std::get_if<M2ParticleEmitterPayload>(&node.payload);
+            if (particle != nullptr &&
+                (particle->flags & static_cast<u32>(m2::ParticleFlag::MultiTexture)) != 0) {
+                M2ParticleEmitterPayload::forEachTextureLink(*particle, [&](u32 texture) {
+                    if (texture < layered.size()) {
+                        layered[texture] = true;
+                    }
+                });
+            }
+        }
+        std::stable_partition(context.textureIndexMap.begin(), context.textureIndexMap.end(),
+                              [&](u32 texture) { return static_cast<bool>(layered[texture]); });
+    }
+    for (const u32 index : context.textureIndexMap) {
+        const TextureRef& ref = document.textures[index];
         m2::Texture texture;
         texture.filename = ref.path;
         texture.flags = ref.flags;
         texture.type = ref.slotType;
-        context.textureIndexMap.push_back(static_cast<u32>(out.textures.size()));
         out.textures.push_back(std::move(texture));
         const auto* fileId = std::get_if<TextureFileDataId>(&ref.key);
         out.texture_ids.push_back(fileId == nullptr ? 0u : fileId->value);
@@ -738,22 +968,18 @@ Result<m2::Model> M2Converter::toM2(const Document& document, ProfileId profile,
 
     // --- bones --------------------------------------------------------------
     //
-    // Only Bone nodes become bones, and they keep their WEM order, so a vertex's
-    // influence index is the bone index. The attached kinds are written from the
-    // same tree below, their local translation composed back into model space.
+    // Bones and helpers become bones (`BoneNumbers`). The attached kinds are
+    // written from the same tree below, their local translation composed back
+    // into model space.
     // Where each node lands, for the animation export below: an `.m2` keeps a
     // record's tracks ON the record, and only this walk knows which array a
     // node went into.
     m2_anim::ExportContext animContext;
     animContext.nodeSlots.assign(model.nodes.size(), m2_anim::ExportContext::NodeSlot{});
 
-    std::vector<u32> boneOf(model.nodes.size(), 0xFFFFu);
-    for (std::size_t n = 0; n < model.nodes.size(); ++n) {
-        if (model.nodes.nodes[n].kind != NodeKind::Bone) {
-            continue;
-        }
+    const BoneNumbers bones(model);
+    for (const u32 n : bones.nodes) {
         const Node& node = model.nodes.nodes[n];
-        boneOf[n] = static_cast<u32>(out.bones.size());
         animContext.nodeSlots[n] = {m2_anim::ExportContext::Slot::Bone,
                                     static_cast<u32>(out.bones.size())};
         m2::Bone bone;
@@ -761,26 +987,21 @@ Result<m2::Model> M2Converter::toM2(const Document& document, ProfileId profile,
         bone.flags = static_cast<u32>(node.native.value("m2FlagBits"));
         bone.submeshId = static_cast<u16>(node.native.value("submeshId"));
         bone.boneNameCRC = static_cast<u32>(node.native.value("boneNameCRC"));
-        bone.parentBoneId = -1;
-        if (node.parent != kInvalidNode && node.parent < boneOf.size() &&
-            boneOf[node.parent] != 0xFFFFu) {
-            bone.parentBoneId = static_cast<i16>(boneOf[node.parent]);
-        }
+        const u32 above = bones.above(n);
+        bone.parentBoneId = above == kNoBone ? i16{-1} : static_cast<i16>(above);
         // A pivot rig states the rest as the pivot, which composing the local
         // offsets gives back only to the last bit (as `toMdx`'s `PIVT`).
         bone.pivot = model.nodes.rig == RigConvention::PivotRelative
                          ? node.pivot
-                         : model.nodes.worldBind(static_cast<u32>(n)).translation;
+                         : model.nodes.worldBind(n).translation;
         out.bones.push_back(std::move(bone));
     }
 
     for (std::size_t n = 0; n < model.nodes.size(); ++n) {
         const Node& node = model.nodes.nodes[n];
         const Vector3f world = model.nodes.worldBind(static_cast<u32>(n)).translation;
-        const u16 parentBone = node.parent != kInvalidNode && node.parent < boneOf.size() &&
-                                       boneOf[node.parent] != 0xFFFFu
-                                   ? static_cast<u16>(boneOf[node.parent])
-                                   : 0u;
+        const u32 above = bones.above(static_cast<u32>(n));
+        const u16 parentBone = above == kNoBone ? u16{0} : static_cast<u16>(above);
         switch (node.kind) {
         case NodeKind::Attachment: {
             m2::Attachment attachment;
@@ -830,8 +1051,31 @@ Result<m2::Model> M2Converter::toM2(const Document& document, ProfileId profile,
             out.cameras.push_back(std::move(camera));
             break;
         }
+        case NodeKind::M2ParticleEmitter: {
+            const auto* payload = std::get_if<M2ParticleEmitterPayload>(&node.payload);
+            if (payload == nullptr) {
+                break;
+            }
+            m2::ParticleEmitter emitter =
+                ExportParticle(*payload, context.textureIndexMap, static_cast<u32>(n), diagnostics);
+            emitter.boneId = parentBone;
+            emitter.position = world;
+            animContext.nodeSlots[n] = {m2_anim::ExportContext::Slot::Particle,
+                                        static_cast<u32>(out.particleEmitters.size())};
+            out.particleEmitters.push_back(std::move(emitter));
+            const auto idOf = [](const AssetKey& key) { return key.id == AssetKey::kNoId ? 0u : key.id; };
+            out.geometryParticleModelIds.push_back(idOf(payload->particleModel));
+            out.recursiveParticleModelIds.push_back(idOf(payload->trailModel));
+            break;
+        }
         default:
             break;
+        }
+    }
+    // One id per emitter, or no list.
+    for (std::vector<u32>* ids : {&out.geometryParticleModelIds, &out.recursiveParticleModelIds}) {
+        if (std::all_of(ids->begin(), ids->end(), [](u32 id) { return id == 0; })) {
+            ids->clear();
         }
     }
 
@@ -841,7 +1085,7 @@ Result<m2::Model> M2Converter::toM2(const Document& document, ProfileId profile,
     // model carries. A dynamic body's bone must be flagged kinematic for the
     // animation to leave it to the body; a bone from another game has no
     // flags to say so, and gets it.
-    const auto boneOfNode = [&](u32 node) { return node < boneOf.size() ? boneOf[node] : 0xFFFFu; };
+    const auto boneOfNode = [&](u32 node) { return node < bones.of.size() ? bones.of[node] : kNoBone; };
     if (std::optional<m2::PhysicsData> physics = m2_physics::Export(model, profile, boneOfNode, diagnostics)) {
         for (const PhysicsBody& body : model.physics.bodies) {
             const u32 bone = boneOfNode(body.node);
@@ -879,7 +1123,7 @@ Result<m2::Model> M2Converter::toM2(const Document& document, ProfileId profile,
     desc.includeSkin = true;
     desc.maxInfluences = Profile(profile).maxBoneInfluences;
     // Node indices, not bone slots: a byte wraps node 256 onto node 0 before
-    // `boneOf` ever sees it.
+    // `BoneNumbers` ever sees it.
     desc.blendIndexEncoding = utils::AttributeEncoding::UInt16;
     desc.wantU16Indices = true;
     const SkinSkeleton skinSkeleton(model.nodes);
@@ -893,12 +1137,31 @@ Result<m2::Model> M2Converter::toM2(const Document& document, ProfileId profile,
         meshesOfProfile[profileOf].push_back(m);
     }
 
+    const auto drawn = [&](const Mesh& mesh, u32 section) {
+        return section >= mesh.sections.size() || (!hasFlag(mesh.sections[section].flags, SectionFlags::Hidden) &&
+                                                   SectionDrawnIn(mesh.sections[section], profile));
+    };
+    std::vector<geom::RenderMesh> renders;
+    std::size_t vertexCount = 0;
+    for (const Mesh& mesh : model.meshes) {
+        renders.push_back(geom::BuildRenderMesh(mesh, desc));
+        diagnostics.append(renders.back().diagnostics);
+        vertexCount += renders.back().vertices.getPositions().size();
+    }
+    // Every wardrobe piece a model has besides the ones it wears may be more
+    // than an index reaches: then what nothing draws stays out.
+    const bool drawnOnly = vertexCount > 0x10000u;
+    if (drawnOnly) {
+        diagnostics.info(DiagCode::SectionUndrawn,
+                         "more than 65536 vertices: the sections nothing draws are left out", ElementRef(), profile);
+    }
+
+    bool bonePastByte = false;
     for (const auto& [skinProfile, meshes] : meshesOfProfile) {
         m2::SkinProfile skin;
         for (const u32 m : meshes) {
             const Mesh& mesh = model.meshes[m];
-            const geom::RenderMesh render = geom::BuildRenderMesh(mesh, desc);
-            diagnostics.append(render.diagnostics);
+            const geom::RenderMesh& render = renders[m];
 
             const u32 vertexBase = static_cast<u32>(out.vertices.size());
             const u32 skinBase = static_cast<u32>(skin.vertices.size());
@@ -909,7 +1172,18 @@ Result<m2::Model> M2Converter::toM2(const Document& document, ProfileId profile,
             const std::vector<std::array<u32, 4>> boneIndices = render.vertices.getBoneIndices();
             const std::vector<std::array<f32, 4>> boneWeights = render.vertices.getBoneWeights();
 
+            std::vector<u32> written(positions.size(), drawnOnly ? kInvalidIndex : 0u);
+            for (const geom::RenderRange& range : render.ranges) {
+                for (u32 i = 0; drawnOnly && i < range.indexCount && drawn(mesh, range.section); ++i) {
+                    written[render.indices[range.firstIndex + i]] = 0;
+                }
+            }
+            u32 kept = 0;
             for (std::size_t v = 0; v < positions.size(); ++v) {
+                if (written[v] == kInvalidIndex) {
+                    continue;
+                }
+                written[v] = kept++;
                 m2::Vertex vertex;
                 vertex.position = positions[v];
                 vertex.normal = v < normals.size() ? normals[v] : Vector3f{0, 0, 1};
@@ -920,8 +1194,9 @@ Result<m2::Model> M2Converter::toM2(const Document& document, ProfileId profile,
                     std::array<f32, 4> shares{};
                     for (std::size_t k = 0; k < 4; ++k) {
                         const u32 node = boneIndices[v][k];
-                        const u32 bone = node < boneOf.size() ? boneOf[node] : 0xFFFFu;
-                        vertex.boneIndices[k] = bone == 0xFFFFu ? 0u : static_cast<u8>(bone);
+                        const u32 bone = bones.forVertex(node);
+                        bonePastByte |= boneWeights[v][k] > 0.0f && node < bones.of.size() && bones.of[node] != bone;
+                        vertex.boneIndices[k] = static_cast<u8>(bone);
                         shares[k] = std::clamp(boneWeights[v][k], 0.0f, 1.0f);
                     }
                     const std::array<u8, 4> bytes = skinning::QuantizeWeights(shares, 4);
@@ -930,12 +1205,12 @@ Result<m2::Model> M2Converter::toM2(const Document& document, ProfileId profile,
                     }
                 }
                 out.vertices.push_back(vertex);
-                if (vertexBase + v > 0xFFFFu) {
+                if (vertexBase + written[v] > 0xFFFFu) {
                     diagnostics.warn(DiagCode::IndexWidthExceeded,
                                      "more than 65535 vertices across all meshes",
                                      ElementRef(ElementKind::Mesh, static_cast<u32>(m)));
                 }
-                skin.vertices.push_back(static_cast<u16>(vertexBase + v));
+                skin.vertices.push_back(static_cast<u16>(vertexBase + written[v]));
             }
 
             for (const geom::RenderRange& range : render.ranges) {
@@ -945,6 +1220,10 @@ Result<m2::Model> M2Converter::toM2(const Document& document, ProfileId profile,
                     hasFlag(mesh.sections[range.section].flags, SectionFlags::ClothSimulated)) {
                     continue;
                 }
+                const bool draws = drawn(mesh, range.section);
+                if (drawnOnly && !draws) {
+                    continue;
+                }
                 m2::SkinSection submesh;
                 // The split form: low word in `indexStart`, high word in `level`.
                 const std::size_t start = skin.indices.size();
@@ -952,17 +1231,31 @@ Result<m2::Model> M2Converter::toM2(const Document& document, ProfileId profile,
                 submesh.level = static_cast<u16>(start >> 16);
                 submesh.indexCount = static_cast<u16>(range.indexCount);
                 submesh.vertexStart = static_cast<u16>(skinBase);
-                submesh.vertexCount = static_cast<u16>(positions.size());
+                submesh.vertexCount = static_cast<u16>(kept);
                 if (range.section < mesh.sections.size()) {
                     const MeshSection& section = mesh.sections[range.section];
                     submesh.skinSectionId = static_cast<u16>(section.native.value(
                         "skinSectionId", static_cast<i64>(section.selectionGroup)));
                 }
+                Extent box;
+                ResetExtent(box);
                 for (u32 i = 0; i < range.indexCount; ++i) {
-                    const u32 index = render.indices[range.firstIndex + i];
-                    skin.indices.push_back(static_cast<u16>(skinBase + index));
+                    const u32 vertex = render.indices[range.firstIndex + i];
+                    skin.indices.push_back(static_cast<u16>(skinBase + written[vertex]));
+                    GrowExtent(box, positions[vertex]);
+                }
+                // Where the client sorts a translucent one from.
+                if (range.indexCount != 0) {
+                    FinishExtent(box);
+                    submesh.centerPosition = submesh.sortCenterPosition = (box.minimum + box.maximum) * 0.5f;
+                    submesh.sortRadius = box.sphereRadius;
                 }
 
+                // A submesh no batch names is one the client never draws.
+                if (!draws) {
+                    skin.submeshes.push_back(std::move(submesh));
+                    continue;
+                }
                 const Material* material = range.materialSlot < model.materialSlots.size()
                                                ? Resolve(model, range.materialSlot, profile)
                                                : nullptr;
@@ -979,6 +1272,11 @@ Result<m2::Model> M2Converter::toM2(const Document& document, ProfileId profile,
         out.skinProfiles.push_back(std::move(skin));
     }
     out.numSkinProfiles = static_cast<u32>(out.skinProfiles.size());
+    if (bonePastByte) {
+        diagnostics.warn(DiagCode::IndexWidthExceeded,
+                         "more than 256 skinned bones: the vertices of the rest follow the nearest one above",
+                         ElementRef(), profile);
+    }
 
     // Last, because a material track is placed through the native block's
     // resolved indices and the batches that carry them are written above.
