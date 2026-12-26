@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <iterator>
 
 namespace whiteout {
 namespace models {
@@ -53,6 +54,36 @@ bool IsStarCraftEngineBoneName(const std::string& name) {
 bool IsWarcraftLookAtBoneName(const std::string& name) {
     static constexpr const char* kTokens[] = {"bone_head", "bone_chest", "bone_turret"};
     return HasBoneToken(name, kTokens);
+}
+
+bool IsFaceBoneName(const std::string& name) {
+    // In any word, so that `eyelid` and `Lefteyebrow` count.
+    static constexpr const char* kWithin[] = {"jaw",   "eye",   "brow",  "mouth",  "nose",     "nostril", "cheek",
+                                              "teeth", "tooth", "tongue", "mandible", "upperlip", "lowerlip"};
+    // Short enough to be in other words (`clip`, `machine`, `surface`).
+    static constexpr const char* kWhole[] = {"lip", "lips", "lid", "lids", "chin", "face"};
+    std::string word;
+    const auto isFace = [&] {
+        return std::any_of(std::begin(kWithin), std::end(kWithin),
+                           [&](const char* part) { return word.find(part) != std::string::npos; }) ||
+               std::any_of(std::begin(kWhole), std::end(kWhole), [&](const char* whole) { return word == whole; });
+    };
+    // Words end at anything but a letter, and where a capital follows a small one.
+    bool small = false;
+    for (const char at : name) {
+        const auto c = static_cast<unsigned char>(at);
+        if (std::isalpha(c) == 0 || (small && std::isupper(c) != 0)) {
+            if (isFace()) {
+                return true;
+            }
+            word.clear();
+        }
+        if (std::isalpha(c) != 0) {
+            word += static_cast<char>(std::tolower(c));
+        }
+        small = std::islower(c) != 0;
+    }
+    return isFace();
 }
 
 } // namespace wem

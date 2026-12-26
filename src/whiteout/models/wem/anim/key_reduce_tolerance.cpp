@@ -167,6 +167,7 @@ bool CarriesUndescribed(NodeKind kind) {
     case NodeKind::Sc2RibbonEmitter:
     case NodeKind::Wc3CornEmitter:
     case NodeKind::M2ParticleEmitter:
+    case NodeKind::M2RibbonEmitter:
         return true;
     default:
         return false;

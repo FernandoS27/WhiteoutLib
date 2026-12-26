@@ -33,7 +33,9 @@ struct BoneReduceOptions {
     f32 worstShare = 0.0f; ///< Of the height: no vertex strays further in any frame; 0: none.
     u32 maxInfluences = 4;
     f32 rate = 30.0f;          ///< Samples a second over each clip.
-    std::vector<u32> locked;   ///< Nodes that stay, beside those the model needs.
+    /// Nodes that stay, beside those the model needs, each with the weight it
+    /// has on every vertex: what moves them need not be in the clips.
+    std::vector<u32> locked;
     u32 threads = 0;           ///< 0: one per hardware thread.
     std::function<bool()> cancelled;
 };
@@ -51,11 +53,13 @@ struct BoneReducePlan {
 
 /// Per node of @p model: a bone the reduction may drop. Nothing but its own
 /// weights and keys may name it, neither Warcraft III nor StarCraft II may
-/// find it by name, and it carries no billboard or shadow box.
+/// find it by name, it is no face's by name (`IsFaceBoneName`), and it carries
+/// no billboard or shadow box.
 std::vector<u8> ReducibleBones(const Document& document, u32 model);
 
 /// Which of @p model's bones go and how its vertices are weighted after, for
-/// the caller to apply in one step. @p document is not changed.
+/// the caller to apply in one step. A face's bones hold their weights as the
+/// locked ones do. @p document is not changed.
 BoneReducePlan PlanBoneReduction(const Document& document, u32 model, const BoneReduceOptions& options);
 
 /// The tiers (BONE_REDUCTION_RESEARCH.md §7.4), @p tier 0 Low to 3 Ultra: the

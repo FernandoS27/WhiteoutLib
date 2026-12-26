@@ -1116,6 +1116,50 @@ TEST_CASE("wem mdx export numbers the global loops as they are listed", "[wem][a
     CHECK(exported->globalSequences[1] == 4000u);
 }
 
+TEST_CASE("wem mdx export leaves a loop's keys off the animations' own track", "[wem][anim][mdx]") {
+    // StarCraft II's `GLstand` keys bones its animations key too. One track has
+    // one clock: the loop's times read as the timeline's would play in `Stand`.
+    mdx::Model model = makeModel();
+    model.globalSequences.push_back(1500);
+    model.bones[0].node.translationTracks = makeTrack<Vector3f>(
+        mdx::InterpolationType::Linear, {0, 1500}, {Vector3f{0, 0, 9}, Vector3f{0, 0, 9}});
+    model.bones[0].node.translationTracks.globalSequenceId = 0;
+    for (const bool loopFirst : {false, true}) {
+        INFO("the loop listed " << (loopFirst ? "first" : "last"));
+        Document document = convert(model);
+        const auto loop = std::find_if(document.clips.begin(), document.clips.end(),
+                                       [](const Clip& clip) { return IsGlobalLoop(clip); });
+        const auto walk = std::find_if(document.clips.begin(), document.clips.end(),
+                                       [](const Clip& clip) { return clip.name == "Walk"; });
+        REQUIRE(loop != document.clips.end());
+        REQUIRE(walk != document.clips.end());
+        walk->containers[0].subTracks.push_back(loop->containers[0].subTracks[0]);
+        SubTrack& keyed = walk->containers[0].subTracks.back();
+        const Vector3f value{0, 0, 5};
+        keyed.times = {0.0f};
+        keyed.values.assign(reinterpret_cast<const u8*>(&value), reinterpret_cast<const u8*>(&value + 1));
+        if (loopFirst) {
+            std::rotate(document.clips.begin(), loop, loop + 1);
+        }
+
+        MdxConverter converter;
+        const Result<mdx::Model> exported = converter.toMdx(document, ProfileId::Wc3Classic);
+        REQUIRE(exported.ok());
+        const mdx::Track<Vector3f>& track = exported->bones[0].node.translationTracks;
+        CHECK(track.globalSequenceId == mdx::Track<Vector3f>::kNoGlobalSequence);
+        REQUIRE_FALSE(track.timestamps.empty());
+        const auto written = std::find_if(exported->sequences.begin(), exported->sequences.end(),
+                                          [](const mdx::Sequence& sequence) { return sequence.name == "Walk"; });
+        REQUIRE(written != exported->sequences.end());
+        for (std::size_t k = 0; k < track.timestamps.size(); ++k) {
+            CHECK(track.timestamps[k] >= written->intervalStart);
+            CHECK(track.timestamps[k] <= written->intervalEnd);
+            CHECK(track.keys_data[k].z == 5.0f);
+        }
+        CHECK(exported.diagnostics.countOf(DiagCode::AnimTrackDropped) == 1u);
+    }
+}
+
 TEST_CASE("wem mdx export keys a global loop at both ends", "[wem][anim][mdx]") {
     // A 1500 ms loop keyed at 300 and 900: written with keys at 0 and 1500 that
     // hold what it plays there, so the file states the whole cycle and no

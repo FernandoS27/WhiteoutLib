@@ -278,6 +278,56 @@ M2ParticleEmitterPayload ImportParticle(const m2::Model& source, std::size_t ind
     return p;
 }
 
+M2RibbonEmitterPayload ImportRibbon(const m2::Model& source, const m2::RibbonEmitter& r) {
+    M2RibbonEmitterPayload p;
+    p.ribbonId = static_cast<i32>(r.ribbonId);
+    u32* const textures[] = {&p.texture, &p.texture2, &p.texture3};
+    for (std::size_t k = 0; k < std::size(textures) && k < r.textureIndices.size(); ++k) {
+        if (r.textureIndices[k] < source.textures.size()) {
+            *textures[k] = r.textureIndices[k];
+        }
+    }
+    // One strip, one draw: the client reads the first material and no other.
+    if (!r.materialIndices.empty() && r.materialIndices[0] < source.materials.size()) {
+        const m2::Material& material = source.materials[r.materialIndices[0]];
+        p.blend = material.blendingMode;
+        p.materialFlags = material.flags;
+    }
+    p.rows = r.textureRows > 0 ? r.textureRows : 1;
+    p.columns = r.textureCols > 0 ? r.textureCols : 1;
+    p.priorityPlane = r.priorityPlane;
+    p.colorIndex = r.ribbonColorIndex;
+    p.heightAbove = RestOf(r.heightAbove, 0.0f);
+    p.heightBelow = RestOf(r.heightBelow, 0.0f);
+    p.alpha = static_cast<f32>(RestOf(r.alphaTrack, i16{0x7FFF})) / 32767.0f;
+    p.color = RestOf(r.colorTrack, Vector3f{1, 1, 1});
+    p.textureSlot = RestOf(r.texSlot, u16{0});
+    p.edgesPerSecond = r.edgesPerSecond;
+    p.lifetime = r.edgeLifetime;
+    p.gravity = r.gravity;
+
+    const bool transforms = (static_cast<u32>(source.globalFlags.value) &
+                             static_cast<u32>(m2::GlobalFlag::RibbonTextureTransforms)) != 0;
+    if (transforms) {
+        Vector2f* const scales[] = {&p.textureScale, &p.texture2Scale, &p.texture3Scale};
+        Vector2f* const scrolls[] = {&p.textureScroll, &p.texture2Scroll, &p.texture3Scroll};
+        for (std::size_t k = 0; k < std::size(scales); ++k) {
+            // The client reads the index unsigned, past the combos where there is none.
+            const std::size_t at = static_cast<u8>(r.textureTransformIndex) + k;
+            if (at >= source.textureTransformCombos.size() ||
+                source.textureTransformCombos[at] >= source.textureTransforms.size()) {
+                continue;
+            }
+            const m2::TextureTransform& t = source.textureTransforms[source.textureTransformCombos[at]];
+            const Vector3f scale = RestOf(t.scaling, Vector3f{1, 1, 1});
+            const Vector3f scroll = RestOf(t.translation, Vector3f{0, 0, 0});
+            *scales[k] = {scale.x, scale.y};
+            *scrolls[k] = {scroll.x, scroll.y};
+        }
+    }
+    return p;
+}
+
 template <class T>
 m2::AnimationTrack<T> Constant(const T& value) {
     m2::AnimationTrack<T> track;
@@ -297,6 +347,85 @@ m2::ParticleAnimationTrack<T> LifetimeBlock(const std::vector<f32>& times, const
         block.values.push_back(value(values[k]));
     }
     return block;
+}
+
+/// The inverse of @ref ImportRibbon, but for its texture transforms.
+/// @p textures is `.m2` texture -> document texture.
+m2::RibbonEmitter ExportRibbon(const M2RibbonEmitterPayload& p, const std::vector<u32>& textures,
+                               m2::Model& out) {
+    m2::RibbonEmitter r;
+    r.ribbonId = static_cast<u32>(p.ribbonId);
+    for (const u32 id : {p.texture, p.texture2, p.texture3}) {
+        const auto found = std::find(textures.begin(), textures.end(), id);
+        if (id == kInvalidIndex || found == textures.end()) {
+            break;
+        }
+        r.textureIndices.push_back(static_cast<u16>(found - textures.begin()));
+    }
+    r.materialIndices.push_back(static_cast<u16>(out.materials.size()));
+    out.materials.push_back({static_cast<u16>(p.materialFlags), static_cast<u16>(p.blend)});
+    r.textureRows = static_cast<u16>(p.rows);
+    r.textureCols = static_cast<u16>(p.columns);
+    r.priorityPlane = static_cast<i16>(p.priorityPlane);
+    r.ribbonColorIndex = static_cast<i8>(p.colorIndex);
+    r.colorTrack = Constant(p.color);
+    r.alphaTrack = Constant(static_cast<i16>(std::clamp(p.alpha, 0.0f, 1.0f) * 32767.0f + 0.5f));
+    r.heightAbove = Constant(p.heightAbove);
+    r.heightBelow = Constant(p.heightBelow);
+    r.texSlot = Constant(static_cast<u16>(p.textureSlot));
+    r.visibility = Constant(u8{1});
+    r.edgesPerSecond = p.edgesPerSecond;
+    r.edgeLifetime = p.lifetime;
+    r.gravity = p.gravity;
+    return r;
+}
+
+/// The layers' scales and scrolls as texture transforms. The client reads them
+/// from a model with the flag alone, and then every ribbon's.
+void ExportRibbonTransforms(const std::vector<const M2RibbonEmitterPayload*>& ribbons, m2::Model& out) {
+    const auto still = [](const Vector2f& scale, const Vector2f& scroll) {
+        return scale.x == 1.0f && scale.y == 1.0f && scroll.x == 0.0f && scroll.y == 0.0f;
+    };
+    const auto plain = [&](const M2RibbonEmitterPayload* p) {
+        return still(p->textureScale, p->textureScroll) && still(p->texture2Scale, p->texture2Scroll) &&
+               still(p->texture3Scale, p->texture3Scroll);
+    };
+    u32 flags = static_cast<u32>(out.globalFlags.value);
+    flags &= ~static_cast<u32>(m2::GlobalFlag::RibbonTextureTransforms);
+    if (!std::all_of(ribbons.begin(), ribbons.end(), plain)) {
+        flags |= static_cast<u32>(m2::GlobalFlag::RibbonTextureTransforms);
+        constexpr u16 kNone = 0xFFFF;
+        // A batch may name a transform no track wrote.
+        for (const u16 combo : out.textureTransformCombos) {
+            if (combo != kNone && combo >= out.textureTransforms.size()) {
+                out.textureTransforms.resize(combo + std::size_t{1});
+            }
+        }
+        for (std::size_t r = 0; r < ribbons.size(); ++r) {
+            const M2RibbonEmitterPayload& p = *ribbons[r];
+            const std::pair<Vector2f, Vector2f> layers[] = {{p.textureScale, p.textureScroll},
+                                                            {p.texture2Scale, p.texture2Scroll},
+                                                            {p.texture3Scale, p.texture3Scroll}};
+            const std::size_t first = out.textureTransformCombos.size();
+            // The record's index is a byte.
+            if (first > 0xFF) {
+                break;
+            }
+            out.ribbonEmitters[r].textureTransformIndex = static_cast<i8>(first);
+            for (const auto& [scale, scroll] : layers) {
+                if (still(scale, scroll)) {
+                    out.textureTransformCombos.push_back(kNone);
+                    continue;
+                }
+                out.textureTransformCombos.push_back(static_cast<u16>(out.textureTransforms.size()));
+                m2::TextureTransform transform;
+                transform.translation = Constant(Vector3f{scroll.x, scroll.y, 0.0f});
+                transform.scaling = Constant(Vector3f{scale.x, scale.y, 1.0f});
+                out.textureTransforms.push_back(std::move(transform));
+            }
+        }
+    }
+    out.globalFlags.value = static_cast<m2::GlobalFlag>(flags);
 }
 
 /// The inverse of @ref ImportParticle. @p textures is `.m2` texture ->
@@ -653,9 +782,8 @@ NodeTree ImportNodes(const m2::Model& source) {
         const m2::RibbonEmitter& ribbon = source.ribbonEmitters[r];
         Node node;
         node.name = "ribbon_" + std::to_string(r);
-        node.kind = NodeKind::RibbonEmitter;
-        node.resetPayloadForKind();
-        std::get<RibbonPayload>(node.payload).system.id = ribbon.ribbonId;
+        node.kind = NodeKind::M2RibbonEmitter;
+        node.payload = ImportRibbon(source, ribbon);
         attach(ribbon.boneId, ribbon.position, node);
         tree.add(std::move(node));
     }
@@ -997,6 +1125,7 @@ Result<m2::Model> M2Converter::toM2(const Document& document, ProfileId profile,
         out.bones.push_back(std::move(bone));
     }
 
+    std::vector<const M2RibbonEmitterPayload*> ribbons; // parallel to `out.ribbonEmitters`
     for (std::size_t n = 0; n < model.nodes.size(); ++n) {
         const Node& node = model.nodes.nodes[n];
         const Vector3f world = model.nodes.worldBind(static_cast<u32>(n)).translation;
@@ -1066,6 +1195,20 @@ Result<m2::Model> M2Converter::toM2(const Document& document, ProfileId profile,
             const auto idOf = [](const AssetKey& key) { return key.id == AssetKey::kNoId ? 0u : key.id; };
             out.geometryParticleModelIds.push_back(idOf(payload->particleModel));
             out.recursiveParticleModelIds.push_back(idOf(payload->trailModel));
+            break;
+        }
+        case NodeKind::M2RibbonEmitter: {
+            const auto* payload = std::get_if<M2RibbonEmitterPayload>(&node.payload);
+            if (payload == nullptr) {
+                break;
+            }
+            m2::RibbonEmitter ribbon = ExportRibbon(*payload, context.textureIndexMap, out);
+            ribbon.boneId = parentBone;
+            ribbon.position = world;
+            animContext.nodeSlots[n] = {m2_anim::ExportContext::Slot::Ribbon,
+                                        static_cast<u32>(out.ribbonEmitters.size())};
+            out.ribbonEmitters.push_back(std::move(ribbon));
+            ribbons.push_back(payload);
             break;
         }
         default:
@@ -1281,6 +1424,8 @@ Result<m2::Model> M2Converter::toM2(const Document& document, ProfileId profile,
     // Last, because a material track is placed through the native block's
     // resolved indices and the batches that carry them are written above.
     m2_anim::Export(document, 0, animContext, out, diagnostics);
+    // After every index a batch and a track hold is taken.
+    ExportRibbonTransforms(ribbons, out);
 
     result.value = std::move(out);
     return result;

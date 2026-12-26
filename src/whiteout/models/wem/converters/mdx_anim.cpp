@@ -1150,6 +1150,25 @@ private:
             return merged;
         }
 
+        // One MDX track runs on one clock. A StarCraft II loop may key what the
+        // animations key too, and it plays under them, so theirs are written:
+        // the loop's own times would land inside whichever sequence is there.
+        const auto clockOf = [](const Part& part) { return part.window->globalSequenceId; };
+        const bool played = std::any_of(parts.begin(), parts.end(), [&](const Part& part) {
+            return clockOf(part) == kNoGlobalSequence;
+        });
+        const u32 clock = played ? kNoGlobalSequence : clockOf(parts.front());
+        std::erase_if(parts, [&](const Part& part) {
+            if (clockOf(part) == clock) {
+                return false;
+            }
+            diagnostics_.warn(DiagCode::AnimTrackDropped,
+                              "loop '" + part.clip->name +
+                                  "' keys a channel that plays on another clock; its keys are left out",
+                              ElementRef(ElementKind::Track, channel.id), profile_);
+            return true;
+        });
+
         // One MDX track has one interpolation type, so clips that disagree
         // cannot all be written. The first clip that MOVES between its keys
         // names it: a step written over a ramp turns every key into a jolt,
@@ -1172,7 +1191,7 @@ private:
             }
         }
         merged.valuesPerKey = ValuesPerKey(merged.interp);
-        merged.globalSequenceId = parts.front().window->globalSequenceId;
+        merged.globalSequenceId = clock;
         for (const Part& part : parts) {
             if (MdxInterp(part.track->interp) != MdxInterp(merged.interp)) {
                 diagnostics_.warn(DiagCode::AnimTrackApproximated,

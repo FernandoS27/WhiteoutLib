@@ -215,6 +215,8 @@ const char* ToString(NodeKind kind) {
         return "wc3_face_fx";
     case NodeKind::Projector:
         return "projector";
+    case NodeKind::M2RibbonEmitter:
+        return "m2_ribbon_emitter";
     case NodeKind::Count:
         break;
     }
@@ -322,6 +324,9 @@ void Node::resetPayloadForKind() {
         break;
     case NodeKind::Projector:
         payload = ProjectorPayload{};
+        break;
+    case NodeKind::M2RibbonEmitter:
+        payload = M2RibbonEmitterPayload{};
         break;
     case NodeKind::Count:
         break;

@@ -32,8 +32,11 @@ struct Point {
     u32 mesh = 0;
     u32 vertex = 0;
     Vector3f rest{0, 0, 0};
+    std::vector<geom::Influence> held; ///< What the held bones carry, which never changes.
+    f32 share = 1.0f;                  ///< What the others carry; `truth` and `now` are shares of it.
     std::vector<geom::Influence> truth;
     std::vector<geom::Influence> now;
+    bool changed = false;
     f64 error = 0.0; ///< Squared distance from where it went, summed over the frames.
     f32 worst = 0.0f;
 };
@@ -63,6 +66,24 @@ std::vector<geom::Influence> Normalised(std::span<const geom::Influence> influen
     return out;
 }
 
+/// @p point's weights as they are now, a bone both held and refitted once.
+std::vector<geom::Influence> WeightsOf(const Point& point) {
+    std::vector<geom::Influence> out = point.held;
+    for (const geom::Influence& influence : point.now) {
+        const f32 weight = influence.weight * point.share;
+        const auto held = std::find_if(out.begin(), out.end(),
+                                       [&](const geom::Influence& other) { return other.bone == influence.bone; });
+        if (held != out.end()) {
+            held->weight += weight;
+        } else {
+            out.push_back(geom::Influence{influence.bone, weight});
+        }
+    }
+    std::stable_sort(out.begin(), out.end(),
+                     [](const geom::Influence& a, const geom::Influence& b) { return a.weight > b.weight; });
+    return out;
+}
+
 } // namespace
 
 std::vector<u8> ReducibleBones(const Document& document, u32 model) {
@@ -79,7 +100,8 @@ std::vector<u8> ReducibleBones(const Document& document, u32 model) {
     for (u32 n = 0; n < nodes; ++n) {
         const Node& node = tree.nodes[n];
         out[n] = !node.removed && node.kind == NodeKind::Bone && !IsWarcraftEngineBoneName(node.name) &&
-                         !IsStarCraftEngineBoneName(node.name) && node.native.value("keyBoneId", -1) < 0 &&
+                         !IsStarCraftEngineBoneName(node.name) && !IsFaceBoneName(node.name) &&
+                         node.native.value("keyBoneId", -1) < 0 &&
                          (node.flags & kBillboard) == NodeFlags::None && node.sc2Billboards.empty() &&
                          !node.sc2ShadowBox.has_value()
                      ? 1
@@ -112,9 +134,16 @@ BoneReducePlan PlanBoneReduction(const Document& document, u32 model, const Bone
     const u32 nodes = tree.size();
     plan.weights.resize(owner.meshes.size());
     std::vector<u8> droppable = ReducibleBones(document, model);
+    // The bones something outside the clips may move. In the clips one can look
+    // the same as its neighbour, and a fit free to trade their weights would.
+    std::vector<u8> held(nodes, 0);
+    for (u32 n = 0; n < nodes; ++n) {
+        held[n] = tree.nodes[n].kind == NodeKind::Bone && IsFaceBoneName(tree.nodes[n].name) ? 1 : 0;
+    }
     for (const u32 n : options.locked) {
         if (n < nodes) {
             droppable[n] = 0;
+            held[n] = 1;
         }
     }
     std::vector<u32> children(nodes, 0);
@@ -191,6 +220,17 @@ BoneReducePlan PlanBoneReduction(const Document& document, u32 model, const Bone
             point.mesh = m;
             point.vertex = v;
             point.rest = positions[v];
+            const auto firstHeld = std::stable_partition(
+                influences.begin(), influences.end(), [&](const geom::Influence& i) { return held[i.bone] == 0; });
+            if (firstHeld != influences.end()) {
+                point.held.assign(firstHeld, influences.end());
+                influences.erase(firstHeld, influences.end());
+                point.share = 0.0f;
+                for (const geom::Influence& influence : influences) {
+                    point.share += influence.weight;
+                }
+                influences = Normalised(influences, nodes);
+            }
             point.truth = influences;
             point.now = std::move(influences);
             points.push_back(std::move(point));
@@ -225,8 +265,11 @@ BoneReducePlan PlanBoneReduction(const Document& document, u32 model, const Bone
                 return option;
             }
             std::sort(candidates.begin(), candidates.end());
-            const PointFit fit =
-                FitPointWeights(point.rest, point.truth, palette, nodes, frames, candidates, options.maxInfluences);
+            const u32 taken = static_cast<u32>(point.held.size());
+            PointFit fit = FitPointWeights(point.rest, point.truth, palette, nodes, frames, candidates,
+                                           options.maxInfluences > taken ? options.maxInfluences - taken : 1u);
+            fit.error *= static_cast<f64>(point.share) * point.share;
+            fit.worst *= point.share;
             std::vector<geom::Influence> next;
             for (std::size_t c = 0; c < candidates.size(); ++c) {
                 if (fit.weights[c] > 1e-6f) {
@@ -300,6 +343,7 @@ BoneReducePlan PlanBoneReduction(const Document& document, u32 model, const Bone
                 std::erase(moves[influence.bone], affected[i]);
             }
             point.now = option.next[i];
+            point.changed = true;
             point.error = option.error[i];
             point.worst = option.worstOf[i];
             for (const geom::Influence& influence : point.now) {
@@ -318,12 +362,8 @@ BoneReducePlan PlanBoneReduction(const Document& document, u32 model, const Bone
         }
     }
     for (Point& point : points) {
-        bool same = point.now.size() == point.truth.size();
-        for (std::size_t i = 0; same && i < point.now.size(); ++i) {
-            same = point.now[i].bone == point.truth[i].bone && point.now[i].weight == point.truth[i].weight;
-        }
-        if (!same) {
-            plan.weights[point.mesh].emplace_back(point.vertex, std::move(point.now));
+        if (point.changed) {
+            plan.weights[point.mesh].emplace_back(point.vertex, WeightsOf(point));
         }
     }
     plan.rms = static_cast<f32>(std::sqrt(total / samples));

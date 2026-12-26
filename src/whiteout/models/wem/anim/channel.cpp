@@ -70,6 +70,12 @@ constexpr EmitterPropertyDesc kM2Particle[] = {
 };
 static_assert(std::size(kM2Particle) == static_cast<std::size_t>(M2ParticleProperty::Count));
 
+constexpr EmitterPropertyDesc kM2Ribbon[] = {
+    {"heightAbove", AttrType::F32, false, kLength},
+    {"heightBelow", AttrType::F32, false, kLength},
+};
+static_assert(std::size(kM2Ribbon) == static_cast<std::size_t>(M2RibbonProperty::Count));
+
 constexpr EmitterPropertyDesc kSc2Particle[] = {
     {"initialSpeed", AttrType::F32, false, kLength},
     {"initialSpeedRandom", AttrType::F32, false, kLength},
@@ -220,6 +226,8 @@ std::span<const EmitterPropertyDesc> PropertiesOf(NodeKind kind) {
         return kSc2Ribbon;
     case NodeKind::M2ParticleEmitter:
         return kM2Particle;
+    case NodeKind::M2RibbonEmitter:
+        return kM2Ribbon;
     case NodeKind::ForceField:
         return kForceField;
     case NodeKind::VertexWarp:

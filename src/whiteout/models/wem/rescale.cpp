@@ -433,6 +433,10 @@ void rescaleEmitter(NodePayload& payload, f32 factor) {
         // The follow line's speeds are the emitter's, a length a second.
         m2->followSpeed1 *= factor;
         m2->followSpeed2 *= factor;
+    } else if (auto* m2Ribbon = std::get_if<M2RibbonEmitterPayload>(&payload)) {
+        m2Ribbon->heightAbove *= factor;
+        m2Ribbon->heightBelow *= factor;
+        m2Ribbon->gravity *= factor;
     } else if (auto* r = std::get_if<Wc3RibbonEmitterPayload>(&payload)) {
         r->heightAbove *= factor;
         r->heightBelow *= factor;

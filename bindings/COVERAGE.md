@@ -135,8 +135,8 @@ listed in `tools/codegen/coverage.allow`.
 
 | Backend | Fields | Methods |
 |---|---|---|
-| Python | 1121 of 1151 | 89 of 96 |
-| JS | 1121 of 1151 | 94 of 96 |
+| Python | 1145 of 1175 | 89 of 96 |
+| JS | 1145 of 1175 | 94 of 96 |
 
 - parser: field `AnimChannel.valueType`: its type is not bound (whiteout::models::wem::geom::AttrType)
 - parser: field `AttachmentPayload.sc2Volumes`: its type is not bound (std::vector<whiteout::models::wem::native::M3AttachmentVolume>)
@@ -158,7 +158,7 @@ listed in `tools/codegen/coverage.allow`.
 - parser: field `NativeBag.entries`: its type is not bound (std::vector<whiteout::models::wem::NativeBag::Entry>)
 - parser: method `NativeBag.find`: returns a pointer (const Entry *)
 - parser: field `Node.display`: its type is not bound (whiteout::models::wem::NodeDisplay)
-- parser: field `Node.payload`: its type is not bound (std::variant<whiteout::models::wem::HelperPayload, whiteout::models::wem::BonePayload, whiteout::models::wem::AttachmentPayload, whiteout::models::wem::LightPayload, whiteout::models::wem::CameraPayload, whiteout::models::wem::ParticlePayload, whiteout::models::wem::RibbonPayload, whiteout::models::wem::EventPayload, whiteout::models::wem::CollisionPayload, whiteout::models::wem::Wc3ParticleEmitter1Payload, whiteout::models::wem::Wc3ParticleEmitter2Payload, whiteout::models::wem::Wc3RibbonEmitterPayload, whiteout::models::wem::Sc2ParticleEmitterPayload, whiteout::models::wem::Sc2RibbonEmitterPayload, whiteout::models::wem::Wc3CornEmitterPayload, whiteout::models::wem::M2ParticleEmitterPayload, whiteout::models::wem::ForceFieldPayload, whiteout::models::wem::VertexWarpPayload, whiteout::models::wem::Wc3FaceFxPayload, whiteout::models::wem::ProjectorPayload>)
+- parser: field `Node.payload`: its type is not bound (std::variant<whiteout::models::wem::HelperPayload, whiteout::models::wem::BonePayload, whiteout::models::wem::AttachmentPayload, whiteout::models::wem::LightPayload, whiteout::models::wem::CameraPayload, whiteout::models::wem::ParticlePayload, whiteout::models::wem::RibbonPayload, whiteout::models::wem::EventPayload, whiteout::models::wem::CollisionPayload, whiteout::models::wem::Wc3ParticleEmitter1Payload, whiteout::models::wem::Wc3ParticleEmitter2Payload, whiteout::models::wem::Wc3RibbonEmitterPayload, whiteout::models::wem::Sc2ParticleEmitterPayload, whiteout::models::wem::Sc2RibbonEmitterPayload, whiteout::models::wem::Wc3CornEmitterPayload, whiteout::models::wem::M2ParticleEmitterPayload, whiteout::models::wem::ForceFieldPayload, whiteout::models::wem::VertexWarpPayload, whiteout::models::wem::Wc3FaceFxPayload, whiteout::models::wem::ProjectorPayload, whiteout::models::wem::M2RibbonEmitterPayload>)
 - parser: field `Node.rig`: its type is not bound (whiteout::models::wem::NodeRig)
 - parser: field `Node.skin`: its type is not bound (whiteout::models::wem::NodeSkinSetup)
 - parser: field `PbrDeferredBody.slots`: its type is not bound (std::vector<std::pair<whiteout::models::wem::PbrSlot, whiteout::models::wem::TextureInput>>)

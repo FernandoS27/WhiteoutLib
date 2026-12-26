@@ -206,6 +206,7 @@ void bind_wem_1(py::module_& m) {
         .value("VERTEX_WARP", whiteout::models::wem::NodeKind::VertexWarp, R"doc(M3 `WRP_`. `NODE` v14.)doc")
         .value("WC3_FACE_FX", whiteout::models::wem::NodeKind::Wc3FaceFx, R"doc(MDX `FAFX`: the FaceFX actor a model names (Reforged). `NODE` v18.)doc")
         .value("PROJECTOR", whiteout::models::wem::NodeKind::Projector, R"doc(M3 `PROJ`: a decal projected from its bone. `NODE` v22.)doc")
+        .value("M2_RIBBON_EMITTER", whiteout::models::wem::NodeKind::M2RibbonEmitter, R"doc(M2 `M2Ribbon`. `NODE` v29.)doc")
         .value("COUNT", whiteout::models::wem::NodeKind::Count)
     ;
 

@@ -93,7 +93,7 @@ f32 PackParticleGravity(const Vector3f& gravity, bool compressed);
 /// every later base would be wrong. The map is the honest form of the same
 /// join.
 struct ExportContext {
-    enum class Slot : u8 { None = 0, Bone, Attachment, Light, Event, Camera, Particle };
+    enum class Slot : u8 { None = 0, Bone, Attachment, Light, Event, Camera, Particle, Ribbon };
 
     struct NodeSlot {
         Slot slot = Slot::None;

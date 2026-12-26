@@ -5,7 +5,7 @@
 
 /**
  * @file m2_wc3_emitters.h
- * @brief World of Warcraft's particle emitters restated as Warcraft III's, inside WEM.
+ * @brief World of Warcraft's particle and ribbon emitters restated as Warcraft III's, inside WEM.
  *
  * WoW's `M2Particle` descends from Warcraft III's `PRE2` and still reads like
  * one: a cone of textured quads with a head, a tail and a sprite-sheet
@@ -19,6 +19,12 @@
  * `PRE2` has no field for — a sphere or a spline shape, a second and third
  * texture, spin, twinkle, drag, wind, a random cell per particle — is
  * approximated or dropped, each with a diagnostic.
+ *
+ * `M2Ribbon` is Warcraft III's `RIBB` in all but its material, so each
+ * `M2RibbonEmitter` node becomes a `Wc3RibbonEmitter` that draws with one of
+ * its own: unshaded and unfogged, one texture, the record's blend. A host that
+ * can bake the product of a three-texture ribbon first leaves the crossing a
+ * ribbon of one.
  */
 
 #include <whiteout/models/wem/diagnostics.h>
@@ -34,6 +40,7 @@ namespace cross {
 
 struct M2EmitterReport {
     u32 particles = 0;     ///< `Wc3ParticleEmitter2` nodes written.
+    u32 ribbons = 0;       ///< `Wc3RibbonEmitter` nodes written.
     u32 keyedChannels = 0; ///< Of their `EmitterProperty` channels, the ones kept.
     wem::Diagnostics diagnostics;
 };
@@ -50,8 +57,9 @@ struct M2EmitterOptions {
 
 /// After staging for a Warcraft III profile — every length in its units — and
 /// before `toMdx`: every `M2ParticleEmitter` node becomes a
-/// `Wc3ParticleEmitter2` in place, keeping its bone, its visibility and its
-/// children.
+/// `Wc3ParticleEmitter2` in place and every `M2RibbonEmitter` a
+/// `Wc3RibbonEmitter`, keeping its bone, its visibility and its children. A
+/// ribbon's material is added to each Warcraft III set the model carries.
 M2EmitterReport CrossM2Emitters(wem::Document& staged, const M2EmitterOptions& options = {});
 
 /// Where on the particle's life (0..1) the crossing puts `PRE2`'s middle

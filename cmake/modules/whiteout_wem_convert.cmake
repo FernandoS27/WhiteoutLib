@@ -11,6 +11,7 @@ endif()
 
 set(_whiteout_wem_convert_sources
     src/whiteout/models/cross/m2_wc3_attachments.cpp
+    src/whiteout/models/cross/m2_wc3_billboards.cpp
     src/whiteout/models/cross/m2_wc3_emitters.cpp
     src/whiteout/models/cross/m2_wc3_lights.cpp
     src/whiteout/models/cross/m2_wc3_sequences.cpp

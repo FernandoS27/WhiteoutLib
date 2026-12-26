@@ -6,7 +6,8 @@
 /**
  * @file engine_names.h
  * @brief The bone names a game's engine looks a bone up by: what an export, the
- *        key and bone reductions and the MDX bind all leave alone.
+ *        key and bone reductions and the MDX bind all leave alone. And a face's,
+ *        which the bone reduction leaves alone.
  */
 
 #include <string>
@@ -31,6 +32,13 @@ bool IsStarCraftEngineBoneName(const std::string& name);
 /// target, the turret turning about bind +Z, so its `BPOS` turn changes where
 /// it looks.
 bool IsWarcraftLookAtBoneName(const std::string& name);
+
+/// Whether @p name is a face's bone, as the games spell theirs: a jaw, an eye
+/// and its lid or brow, a lip, a mouth, a nose or nostril, a cheek, a chin,
+/// teeth, a tongue (`EyeLid_Upper_R`, `L_otr_eyebrow_bind_jnt`). What moves one
+/// is often outside the clips, a FaceFX actor or a game's own emotes, and a
+/// blink is too small to measure against a whole figure.
+bool IsFaceBoneName(const std::string& name);
 
 } // namespace wem
 } // namespace models

@@ -735,6 +735,36 @@ The lifetime curves are the record's fake-animation blocks: times over the parti
         .def_readwrite("trail_model", &whiteout::models::wem::M2ParticleEmitterPayload::trailModel, R"doc(The `.m2` whose emitters trail every particle of this one (RPID, or `childEmittersModelFilename`); the client adopts its first four.)doc")
     ;
 
+    py::class_<whiteout::models::wem::M2RibbonEmitterPayload>(m, "M2RibbonEmitterPayload", R"doc(`M2Ribbon`: one World of Warcraft ribbon emitter, whole.
+
+Seconds, model units, 0..1 colours and alphas. The client draws a ribbon unlit and unfogged whatever its material says, the picture once along the strip by arc length: `texture` alone, or with all three bound `texture * texture2 * texture3 * 4`, colour and alpha alike. The first layer starts at 0; the second and third each start at an offset the emitter draws at random. Its colour, alpha, cell and visibility key on the shared channels, its heights as `M2RibbonProperty`.)doc")
+        .def(py::init<>())
+        .def_readwrite("ribbon_id", &whiteout::models::wem::M2RibbonEmitterPayload::ribbonId)
+        .def_readwrite("texture", &whiteout::models::wem::M2RibbonEmitterPayload::texture, R"doc(-> `Document::textures`. Two of the three draw as the first alone.)doc")
+        .def_readwrite("texture2", &whiteout::models::wem::M2RibbonEmitterPayload::texture2)
+        .def_readwrite("texture3", &whiteout::models::wem::M2RibbonEmitterPayload::texture3)
+        .def_readwrite("blend", &whiteout::models::wem::M2RibbonEmitterPayload::blend, R"doc(The M2 material blend numbering: 2 alpha, 4 add, 7 premultiplied.)doc")
+        .def_readwrite("material_flags", &whiteout::models::wem::M2RibbonEmitterPayload::materialFlags, R"doc(`m2::MaterialFlag`, raw.)doc")
+        .def_readwrite("rows", &whiteout::models::wem::M2RibbonEmitterPayload::rows)
+        .def_readwrite("columns", &whiteout::models::wem::M2RibbonEmitterPayload::columns)
+        .def_readwrite("priority_plane", &whiteout::models::wem::M2RibbonEmitterPayload::priorityPlane)
+        .def_readwrite("color_index", &whiteout::models::wem::M2RibbonEmitterPayload::colorIndex, R"doc(The record's `ribbonColorIndex`, raw.)doc")
+        .def_readwrite("height_above", &whiteout::models::wem::M2RibbonEmitterPayload::heightAbove)
+        .def_readwrite("height_below", &whiteout::models::wem::M2RibbonEmitterPayload::heightBelow)
+        .def_readwrite("alpha", &whiteout::models::wem::M2RibbonEmitterPayload::alpha)
+        .def_readwrite("color", &whiteout::models::wem::M2RibbonEmitterPayload::color)
+        .def_readwrite("texture_slot", &whiteout::models::wem::M2RibbonEmitterPayload::textureSlot, R"doc(The flipbook cell.)doc")
+        .def_readwrite("edges_per_second", &whiteout::models::wem::M2RibbonEmitterPayload::edgesPerSecond)
+        .def_readwrite("lifetime", &whiteout::models::wem::M2RibbonEmitterPayload::lifetime, R"doc(Seconds an edge lives.)doc")
+        .def_readwrite("gravity", &whiteout::models::wem::M2RibbonEmitterPayload::gravity, R"doc(An edge of age t has risen 1.5 * gravity * t^2.)doc")
+        .def_readwrite("texture_scale", &whiteout::models::wem::M2RibbonEmitterPayload::textureScale, R"doc(Each layer's repeats over the strip, and how far it scrolls a second: a texture transform's scaling and translation, read from a model that sets `GlobalFlag::RibbonTextureTransforms` and from no other.)doc")
+        .def_readwrite("texture2_scale", &whiteout::models::wem::M2RibbonEmitterPayload::texture2Scale)
+        .def_readwrite("texture3_scale", &whiteout::models::wem::M2RibbonEmitterPayload::texture3Scale)
+        .def_readwrite("texture_scroll", &whiteout::models::wem::M2RibbonEmitterPayload::textureScroll)
+        .def_readwrite("texture2_scroll", &whiteout::models::wem::M2RibbonEmitterPayload::texture2Scroll)
+        .def_readwrite("texture3_scroll", &whiteout::models::wem::M2RibbonEmitterPayload::texture3Scroll)
+    ;
+
     py::class_<whiteout::models::wem::Sc2Variation>(m, "Sc2Variation", R"doc(One of the per-particle variation channels: a curve type, and the amplitude and frequency it runs at.)doc")
         .def(py::init<>())
         .def_readwrite("type", &whiteout::models::wem::Sc2Variation::type)

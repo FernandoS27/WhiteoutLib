@@ -139,6 +139,7 @@ enum class NodeKind : u8 {
     VertexWarp,          ///< M3 `WRP_`. `NODE` v14.
     Wc3FaceFx,           ///< MDX `FAFX`: the FaceFX actor a model names (Reforged). `NODE` v18.
     Projector,           ///< M3 `PROJ`: a decal projected from its bone. `NODE` v22.
+    M2RibbonEmitter,     ///< M2 `M2Ribbon`. `NODE` v29.
     Count
 };
 
@@ -185,8 +186,9 @@ inline constexpr NodeKindMask kSc2FieldKinds =
 /// StarCraft II's projectors — `Sc2` and `Heroes`, as the fields are.
 inline constexpr NodeKindMask kSc2SceneKinds = NodeKindBit(NodeKind::Projector);
 
-/// World of Warcraft's — `Wow`. Its ribbons stay the generic reference.
-inline constexpr NodeKindMask kWowNodeKinds = NodeKindBit(NodeKind::M2ParticleEmitter);
+/// World of Warcraft's two — `Wow`.
+inline constexpr NodeKindMask kWowNodeKinds =
+    NodeKindBit(NodeKind::M2ParticleEmitter) | NodeKindBit(NodeKind::M2RibbonEmitter);
 
 /// Whether @p profile carries a node of @p kind — the §10.9 gate, read off
 /// `ProfileDesc::nodeKinds`.
@@ -205,7 +207,7 @@ constexpr bool IsParticleEmitterKind(NodeKind kind) {
 /// A ribbon system of any family.
 constexpr bool IsRibbonEmitterKind(NodeKind kind) {
     return kind == NodeKind::RibbonEmitter || kind == NodeKind::Wc3RibbonEmitter ||
-           kind == NodeKind::Sc2RibbonEmitter;
+           kind == NodeKind::Sc2RibbonEmitter || kind == NodeKind::M2RibbonEmitter;
 }
 
 constexpr bool IsEmitterKind(NodeKind kind) {
@@ -220,7 +222,7 @@ constexpr bool IsBindFrameCarrier(NodeKind kind) {
            kind != NodeKind::Wc3FaceFx;
 }
 
-/// A kind whose payload is a game's whole emitter system — the gated seven.
+/// A kind whose payload is a game's whole emitter system — the gated eight.
 constexpr bool IsEmitterSystemKind(NodeKind kind) {
     return HasNodeKind(kWc3NodeKinds | kSc2NodeKinds | kWowNodeKinds, kind);
 }
@@ -597,7 +599,7 @@ using NodePayload =
                  Wc3ParticleEmitter1Payload, Wc3ParticleEmitter2Payload, Wc3RibbonEmitterPayload,
                  Sc2ParticleEmitterPayload, Sc2RibbonEmitterPayload, Wc3CornEmitterPayload,
                  M2ParticleEmitterPayload, ForceFieldPayload, VertexWarpPayload, Wc3FaceFxPayload,
-                 ProjectorPayload>;
+                 ProjectorPayload, M2RibbonEmitterPayload>;
 
 /// Every node index @p payload holds, as `f(u32& node, EmitterLink what)` — the
 /// §10.6 referencer row the emitter systems add. @p payload may be const.
@@ -652,6 +654,8 @@ void ForEachTextureLink(Payload& payload, F&& f) {
         Wc3ParticleEmitter2Payload::forEachTextureLink(*particle, f);
     } else if (auto* m2 = std::get_if<M2ParticleEmitterPayload>(&payload)) {
         M2ParticleEmitterPayload::forEachTextureLink(*m2, f);
+    } else if (auto* m2Ribbon = std::get_if<M2RibbonEmitterPayload>(&payload)) {
+        M2RibbonEmitterPayload::forEachTextureLink(*m2Ribbon, f);
     }
 }
 
@@ -905,6 +909,10 @@ struct Node {
         // v22, the same way.
         case NodeKind::Projector:
             v.field("projector", VariantAs<ProjectorPayload>(payload));
+            break;
+        // v29, the same way.
+        case NodeKind::M2RibbonEmitter:
+            v.field("m2Ribbon", VariantAs<M2RibbonEmitterPayload>(payload));
             break;
         case NodeKind::Count:
             break;

@@ -307,7 +307,8 @@ struct ChunkTagTraits<Matrix44f> {
 /// splat's projector as a node link, which an older chunk kept as the file's
 /// `PROJ` index (the `Parser` turns it into the node); v27 a StarCraft II
 /// event object's event and option (`EventPayload::sc2Event`, `sc2Option`);
-/// v28 the node's group (EDIT_MODE_NODE_GROUPS_DESIGN.md). An
+/// v28 the node's group (EDIT_MODE_NODE_GROUPS_DESIGN.md); v29 a World of
+/// Warcraft ribbon emitter, kind-gated like v3's. An
 /// older chunk holds none of them, so it reads unchanged. A NEWER one does
 /// not: records sit back to back, and nothing checks a chunk's version against
 /// this, so a build older than a field misreads every node after the first
@@ -315,7 +316,7 @@ struct ChunkTagTraits<Matrix44f> {
 template <>
 struct ChunkTagTraits<Node> {
     static constexpr u32 value = kTag("NODE");
-    static constexpr u32 max_version = 28;
+    static constexpr u32 max_version = 29;
     static constexpr bool is_trivial = false;
 };
 

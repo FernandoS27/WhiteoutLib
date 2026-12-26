@@ -380,8 +380,12 @@ private:
             addTrack(ribbon.alphaTrack, nodeTarget(node, Channel::Alpha));
             addTrack(ribbon.texSlot, nodeTarget(node, Channel::TextureIndex));
             addTrack(ribbon.visibility, nodeTarget(node, Channel::Visibility));
-            // `heightAbove` / `heightBelow` shape the ribbon itself, which §18
-            // keeps out of WEM along with the rest of the system.
+            const auto property = [&](M2RibbonProperty p) {
+                return nodeTarget(node, Channel::EmitterProperty,
+                                  EmitterPropertySub(static_cast<u32>(p)));
+            };
+            addTrack(ribbon.heightAbove, property(M2RibbonProperty::HeightAbove));
+            addTrack(ribbon.heightBelow, property(M2RibbonProperty::HeightBelow));
         }
         for (std::size_t c = 0; c < source_.cameras.size(); ++c) {
             const u32 node = context_.bases.camera + static_cast<u32>(c);
@@ -1042,6 +1046,36 @@ private:
         return true;
     }
 
+    bool emitRibbonChannel(const AnimChannel& channel, m2::RibbonEmitter& ribbon) {
+        switch (channel.target.channel) {
+        case Channel::Color:
+            emit(channel, ribbon.colorTrack);
+            return true;
+        case Channel::Alpha:
+            emit(channel, ribbon.alphaTrack);
+            return true;
+        case Channel::TextureIndex:
+            emit(channel, ribbon.texSlot);
+            return true;
+        case Channel::Visibility:
+            emit(channel, ribbon.visibility);
+            return true;
+        case Channel::EmitterProperty:
+            switch (static_cast<M2RibbonProperty>(EmitterPropertyOf(channel.target.sub))) {
+            case M2RibbonProperty::HeightAbove:
+                emit(channel, ribbon.heightAbove);
+                return true;
+            case M2RibbonProperty::HeightBelow:
+                emit(channel, ribbon.heightBelow);
+                return true;
+            default:
+                return false;
+            }
+        default:
+            return false;
+        }
+    }
+
     void emitNodeChannel(const AnimChannel& channel) {
         const u32 node = channel.target.node;
         if (node >= context_.nodeSlots.size()) {
@@ -1124,6 +1158,12 @@ private:
         case ExportContext::Slot::Particle:
             if (slot.index < out_.particleEmitters.size() &&
                 emitParticleChannel(channel, out_.particleEmitters[slot.index])) {
+                return;
+            }
+            break;
+        case ExportContext::Slot::Ribbon:
+            if (slot.index < out_.ribbonEmitters.size() &&
+                emitRibbonChannel(channel, out_.ribbonEmitters[slot.index])) {
                 return;
             }
             break;

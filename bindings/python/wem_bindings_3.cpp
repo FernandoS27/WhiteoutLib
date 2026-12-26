@@ -971,41 +971,4 @@ D3's `.ans` is the shape this exists for: 30 tag maps in one asset, one core and
         .def_readwrite("locked", &whiteout::models::wem::PhysicsBody::locked, R"doc(Tuned by hand: the editor's tools that run over a whole ragdoll leave its shapes alone (EDIT_MODE_PHYSICS_REDESIGN.md §8.7). Authoring state; no export reads it.)doc")
     ;
 
-    py::class_<whiteout::models::wem::JointSpring>(m, "JointSpring")
-        .def(py::init<>())
-        .def_readwrite("hz", &whiteout::models::wem::JointSpring::hz)
-        .def_readwrite("damping", &whiteout::models::wem::JointSpring::damping)
-    ;
-
-    py::class_<whiteout::models::wem::PhysicsJoint>(m, "PhysicsJoint")
-        .def(py::init<>())
-        .def_readwrite("id", &whiteout::models::wem::PhysicsJoint::id)
-        .def_readwrite("body_a", &whiteout::models::wem::PhysicsJoint::bodyA, R"doc(Body id, the parent side.)doc")
-        .def_readwrite("body_b", &whiteout::models::wem::PhysicsJoint::bodyB, R"doc(Body id.)doc")
-        .def_readwrite("kind", &whiteout::models::wem::PhysicsJoint::kind)
-        .def_readwrite("collide_connected", &whiteout::models::wem::PhysicsJoint::collideConnected)
-        .def_readwrite("limit_enabled", &whiteout::models::wem::PhysicsJoint::limitEnabled)
-        .def_readwrite("lower", &whiteout::models::wem::PhysicsJoint::lower, R"doc(Radians; a distance for Prismatic.)doc")
-        .def_readwrite("upper", &whiteout::models::wem::PhysicsJoint::upper, R"doc(Radians; a distance for Prismatic.)doc")
-        .def_readwrite("cone", &whiteout::models::wem::PhysicsJoint::cone, R"doc(Radians; a runtime clamps it to [10°, 170°] on use.)doc")
-        .def_readwrite("friction", &whiteout::models::wem::PhysicsJoint::friction)
-        .def_readwrite("friction_amount", &whiteout::models::wem::PhysicsJoint::frictionAmount)
-        .def_readwrite("angular_spring", &whiteout::models::wem::PhysicsJoint::angularSpring, R"doc(StarCraft II's weld spring; World of Warcraft's weld and motors.)doc")
-        .def_readwrite("linear_spring", &whiteout::models::wem::PhysicsJoint::linearSpring)
-        .def_readwrite("rest_length", &whiteout::models::wem::PhysicsJoint::restLength, R"doc(Distance joint.)doc")
-        .def_readwrite("break_force", &whiteout::models::wem::PhysicsJoint::breakForce, R"doc(0 = unbreakable.)doc")
-        .def_readwrite("break_torque", &whiteout::models::wem::PhysicsJoint::breakTorque, R"doc(0 = unbreakable.)doc")
-        .def_readwrite("motor", &whiteout::models::wem::PhysicsJoint::motor, R"doc(The motor of a ConeTwist, Revolute or Prismatic joint. Its spring is the free axis's: `angularSpring`, or `linearSpring` for Prismatic.)doc")
-        .def_readwrite("max_motor_force", &whiteout::models::wem::PhysicsJoint::maxMotorForce, R"doc(A torque; a force for Prismatic.)doc")
-        .def_readwrite("motor_speed", &whiteout::models::wem::PhysicsJoint::motorSpeed, R"doc(Prismatic: the target velocity.)doc")
-        .def_readwrite("reference_translation", &whiteout::models::wem::PhysicsJoint::referenceTranslation, R"doc(Prismatic: where the limits are measured from.)doc")
-        .def_readwrite("locked", &whiteout::models::wem::PhysicsJoint::locked, R"doc(Tuned by hand: the pivot, axes, kind and range stay through the editor's whole-ragdoll tools (§8.7). Authoring state; no export reads it.)doc")
-    ;
-
-    py::class_<whiteout::models::wem::SectionRef>(m, "SectionRef", R"doc(A section of a mesh of the same model.)doc")
-        .def(py::init<>())
-        .def_readwrite("mesh", &whiteout::models::wem::SectionRef::mesh)
-        .def_readwrite("section", &whiteout::models::wem::SectionRef::section)
-    ;
-
 }

@@ -740,6 +740,12 @@ Deliberate: Reforged HD is the only shipped PBR content among the six games, so 
         .value("COUNT", whiteout::models::wem::M2ParticleProperty::Count)
     ;
 
+    py::enum_<whiteout::models::wem::M2RibbonProperty>(m, "M2RibbonProperty", R"doc(`M2Ribbon` tracks beyond the shared channels.)doc")
+        .value("HEIGHT_ABOVE", whiteout::models::wem::M2RibbonProperty::HeightAbove)
+        .value("HEIGHT_BELOW", whiteout::models::wem::M2RibbonProperty::HeightBelow)
+        .value("COUNT", whiteout::models::wem::M2RibbonProperty::Count)
+    ;
+
     py::enum_<whiteout::models::wem::Sc2WaveCurve>(m, "Sc2WaveCurve", R"doc(A variation channel's curve, by the file's own value (`M3_SampleAnimValue`). Sine and cosine run at `frequency` radians a second, sawtooth and square at `frequency` cycles; random draws once a sample, noise reads the noise table.)doc")
         .value("NONE", whiteout::models::wem::Sc2WaveCurve::None)
         .value("SINE", whiteout::models::wem::Sc2WaveCurve::Sine)

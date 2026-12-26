@@ -14,6 +14,7 @@
 #include <whiteout/models/wem/anim/track_read.h>
 #include <whiteout/models/wem/geometry/attributes.h>
 #include <whiteout/models/wem/nodes/node.h>
+#include <whiteout/models/wem/rigging/engine_names.h>
 #include <whiteout/models/wem/skinning/reduce.h>
 
 using namespace whiteout;
@@ -200,6 +201,99 @@ TEST_CASE("bone reduction holds a bone something else names, and one asked to st
     CHECK(std::find(plan.dropped.begin(), plan.dropped.end(), body.wave) == plan.dropped.end());
     // The spine holds `still`, so nothing can go.
     CHECK(plan.dropped.empty());
+}
+
+TEST_CASE("a face's bone is known by its name", "[wem][skinning][reduce]") {
+    for (const char* name : {"Jaw", "Bone_Jaw", "EyeLid_Upper_R", "L_otr_eyebrow_bind_jnt", "Lefteyebrow", "UpperLip01",
+                             "lip", "Lip_Corner_L", "Bone_LidUp", "Face_Root", "chin", "Nostril", "tongue_02", "Cheek03"}) {
+        INFO(name);
+        CHECK(IsFaceBoneName(name));
+    }
+    for (const char* name : {"", "Bone_Head", "Clip", "machine", "Surface01", "Eclipse", "Spine_02", "Hair_L", "slider"}) {
+        INFO(name);
+        CHECK_FALSE(IsFaceBoneName(name));
+    }
+}
+
+TEST_CASE("bone reduction keeps a face's bones, and what each weighs", "[wem][skinning][reduce]") {
+    // `still` only rides the spine, so in the clips the two are one and the
+    // weights between them are free to trade.
+    for (const bool byName : {true, false}) {
+        INFO((byName ? "by name" : "asked to stay"));
+        Body body;
+        std::vector<Node>& nodes = body.document.models[0].nodes.nodes;
+        if (byName) {
+            nodes[body.still].name = "EyeLid_L";
+        }
+        auto& skin = body.document.models[0].meshes[0].skin;
+        skin.influences.clear();
+        skin.offsets.assign(1, 0);
+        const f32 lid[12] = {0, 0, 0, 0, 0, 0.1f, 0.6f, 0.7f, 1, 0, 0, 0};
+        for (u32 v = 0; v < 12; ++v) {
+            if (lid[v] > 0.0f) {
+                skin.influences.push_back(geom::Influence{body.still, lid[v]});
+            }
+            if (lid[v] < 1.0f) {
+                const u32 owner = v < 3 ? body.hip : v < 9 ? body.spine : body.wave;
+                skin.influences.push_back(geom::Influence{owner, 1.0f - lid[v]});
+            }
+            skin.offsets.push_back(static_cast<u32>(skin.influences.size()));
+        }
+        skinning::BoneReduceOptions options;
+        options.keep = 1;
+        if (!byName) {
+            options.locked = {body.still};
+        }
+        const skinning::BoneReducePlan plan = skinning::PlanBoneReduction(body.document, 0, options);
+        // The arm goes; the lid stays, and with it the spine it hangs from.
+        REQUIRE(plan.dropped == std::vector<u32>{body.wave});
+        REQUIRE(skinning::ApplyBoneReduction(body.document, 0, plan));
+        REQUIRE(nodes.size() == 3);
+        for (u32 v = 0; v < 12; ++v) {
+            f32 total = 0.0f, onLid = 0.0f;
+            for (const geom::Influence& influence : body.document.models[0].meshes[0].skin.forVertex(v)) {
+                total += influence.weight;
+                onLid += influence.bone == body.still ? influence.weight : 0.0f;
+            }
+            INFO("vertex " << v);
+            CHECK(std::fabs(total - 1.0f) < 1e-5f);
+            CHECK(std::fabs(onLid - lid[v]) < 1e-6f);
+        }
+    }
+}
+
+TEST_CASE("bone reduction leaves a face's weights beside a bone that goes", "[wem][skinning][reduce]") {
+    // A vertex half on the lid, half on an arm that is dropped: the arm's half
+    // finds other bones, the lid's half does not change.
+    Body body;
+    body.document.models[0].nodes.nodes[body.still].name = "EyeLid_L";
+    auto& skin = body.document.models[0].meshes[0].skin;
+    skin.influences.clear();
+    skin.offsets.assign(1, 0);
+    const u32 owners[4] = {body.hip, body.spine, body.still, body.wave};
+    for (u32 v = 0; v < 12; ++v) {
+        const f32 onLid = v == 9 ? 0.5f : 0.0f;
+        if (onLid > 0.0f) {
+            skin.influences.push_back(geom::Influence{body.still, onLid});
+        }
+        skin.influences.push_back(geom::Influence{owners[v / 3], 1.0f - onLid});
+        skin.offsets.push_back(static_cast<u32>(skin.influences.size()));
+    }
+    skinning::BoneReduceOptions options;
+    options.keep = 1;
+    const skinning::BoneReducePlan plan = skinning::PlanBoneReduction(body.document, 0, options);
+    REQUIRE(plan.dropped == std::vector<u32>{body.wave});
+    const auto changed = std::find_if(plan.weights[0].begin(), plan.weights[0].end(),
+                                      [](const auto& entry) { return entry.first == 9; });
+    REQUIRE(changed != plan.weights[0].end());
+    f32 total = 0.0f, onLid = 0.0f;
+    for (const geom::Influence& influence : changed->second) {
+        CHECK(influence.bone != body.wave);
+        total += influence.weight;
+        onLid += influence.bone == body.still ? influence.weight : 0.0f;
+    }
+    CHECK(std::fabs(total - 1.0f) < 1e-5f);
+    CHECK(std::fabs(onLid - 0.5f) < 1e-6f);
 }
 
 TEST_CASE("bone reduction with no bound leaves every bone", "[wem][skinning][reduce]") {

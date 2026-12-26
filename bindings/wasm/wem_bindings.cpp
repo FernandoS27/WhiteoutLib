@@ -114,6 +114,7 @@ WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::models::wem::Sc2RibbonProperty)
 WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::models::wem::Wc3ParticleFilter)
 WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::models::wem::Wc3ParticleHeadOrTail)
 WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::models::wem::M2ParticleProperty)
+WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::models::wem::M2RibbonProperty)
 WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::models::wem::Sc2WaveCurve)
 WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::models::wem::Sc2VelocityType)
 WHITEOUT_EMBIND_ENUM_AS_NUMBER(whiteout::models::wem::Sc2EmitterShape)
@@ -595,6 +596,9 @@ EMSCRIPTEN_BINDINGS(wem) {
     constant("WemM2ParticleProperty$Length", static_cast<std::underlying_type_t<whiteout::models::wem::M2ParticleProperty>>(whiteout::models::wem::M2ParticleProperty::Length));
     constant("WemM2ParticleProperty$ZSource", static_cast<std::underlying_type_t<whiteout::models::wem::M2ParticleProperty>>(whiteout::models::wem::M2ParticleProperty::ZSource));
     constant("WemM2ParticleProperty$Count", static_cast<std::underlying_type_t<whiteout::models::wem::M2ParticleProperty>>(whiteout::models::wem::M2ParticleProperty::Count));
+    constant("WemM2RibbonProperty$HeightAbove", static_cast<std::underlying_type_t<whiteout::models::wem::M2RibbonProperty>>(whiteout::models::wem::M2RibbonProperty::HeightAbove));
+    constant("WemM2RibbonProperty$HeightBelow", static_cast<std::underlying_type_t<whiteout::models::wem::M2RibbonProperty>>(whiteout::models::wem::M2RibbonProperty::HeightBelow));
+    constant("WemM2RibbonProperty$Count", static_cast<std::underlying_type_t<whiteout::models::wem::M2RibbonProperty>>(whiteout::models::wem::M2RibbonProperty::Count));
     constant("WemSc2WaveCurve$None", static_cast<std::underlying_type_t<whiteout::models::wem::Sc2WaveCurve>>(whiteout::models::wem::Sc2WaveCurve::None));
     constant("WemSc2WaveCurve$Sine", static_cast<std::underlying_type_t<whiteout::models::wem::Sc2WaveCurve>>(whiteout::models::wem::Sc2WaveCurve::Sine));
     constant("WemSc2WaveCurve$Cosine", static_cast<std::underlying_type_t<whiteout::models::wem::Sc2WaveCurve>>(whiteout::models::wem::Sc2WaveCurve::Cosine));
@@ -680,6 +684,7 @@ EMSCRIPTEN_BINDINGS(wem) {
     constant("WemNodeKind$VertexWarp", static_cast<std::underlying_type_t<whiteout::models::wem::NodeKind>>(whiteout::models::wem::NodeKind::VertexWarp));
     constant("WemNodeKind$Wc3FaceFx", static_cast<std::underlying_type_t<whiteout::models::wem::NodeKind>>(whiteout::models::wem::NodeKind::Wc3FaceFx));
     constant("WemNodeKind$Projector", static_cast<std::underlying_type_t<whiteout::models::wem::NodeKind>>(whiteout::models::wem::NodeKind::Projector));
+    constant("WemNodeKind$M2RibbonEmitter", static_cast<std::underlying_type_t<whiteout::models::wem::NodeKind>>(whiteout::models::wem::NodeKind::M2RibbonEmitter));
     constant("WemNodeKind$Count", static_cast<std::underlying_type_t<whiteout::models::wem::NodeKind>>(whiteout::models::wem::NodeKind::Count));
     constant("WemNodeFlags$None", static_cast<std::underlying_type_t<whiteout::models::wem::NodeFlags>>(whiteout::models::wem::NodeFlags::None));
     constant("WemNodeFlags$Hidden", static_cast<std::underlying_type_t<whiteout::models::wem::NodeFlags>>(whiteout::models::wem::NodeFlags::Hidden));
@@ -1608,6 +1613,34 @@ EMSCRIPTEN_BINDINGS(wem) {
         .property("alphaCutoffs", &whiteout::models::wem::M2ParticleEmitterPayload::alphaCutoffs)
         .property("particleModel", &whiteout::models::wem::M2ParticleEmitterPayload::particleModel)
         .property("trailModel", &whiteout::models::wem::M2ParticleEmitterPayload::trailModel)
+    ;
+
+    class_<whiteout::models::wem::M2RibbonEmitterPayload>("WemM2RibbonEmitterPayload")
+        .constructor<>()
+        .property("ribbonId", &whiteout::models::wem::M2RibbonEmitterPayload::ribbonId)
+        .property("texture", &whiteout::models::wem::M2RibbonEmitterPayload::texture)
+        .property("texture2", &whiteout::models::wem::M2RibbonEmitterPayload::texture2)
+        .property("texture3", &whiteout::models::wem::M2RibbonEmitterPayload::texture3)
+        .property("blend", &whiteout::models::wem::M2RibbonEmitterPayload::blend)
+        .property("materialFlags", &whiteout::models::wem::M2RibbonEmitterPayload::materialFlags)
+        .property("rows", &whiteout::models::wem::M2RibbonEmitterPayload::rows)
+        .property("columns", &whiteout::models::wem::M2RibbonEmitterPayload::columns)
+        .property("priorityPlane", &whiteout::models::wem::M2RibbonEmitterPayload::priorityPlane)
+        .property("colorIndex", &whiteout::models::wem::M2RibbonEmitterPayload::colorIndex)
+        .property("heightAbove", &whiteout::models::wem::M2RibbonEmitterPayload::heightAbove)
+        .property("heightBelow", &whiteout::models::wem::M2RibbonEmitterPayload::heightBelow)
+        .property("alpha", &whiteout::models::wem::M2RibbonEmitterPayload::alpha)
+        .property("color", &whiteout::models::wem::M2RibbonEmitterPayload::color)
+        .property("textureSlot", &whiteout::models::wem::M2RibbonEmitterPayload::textureSlot)
+        .property("edgesPerSecond", &whiteout::models::wem::M2RibbonEmitterPayload::edgesPerSecond)
+        .property("lifetime", &whiteout::models::wem::M2RibbonEmitterPayload::lifetime)
+        .property("gravity", &whiteout::models::wem::M2RibbonEmitterPayload::gravity)
+        .property("textureScale", &whiteout::models::wem::M2RibbonEmitterPayload::textureScale)
+        .property("texture2Scale", &whiteout::models::wem::M2RibbonEmitterPayload::texture2Scale)
+        .property("texture3Scale", &whiteout::models::wem::M2RibbonEmitterPayload::texture3Scale)
+        .property("textureScroll", &whiteout::models::wem::M2RibbonEmitterPayload::textureScroll)
+        .property("texture2Scroll", &whiteout::models::wem::M2RibbonEmitterPayload::texture2Scroll)
+        .property("texture3Scroll", &whiteout::models::wem::M2RibbonEmitterPayload::texture3Scroll)
     ;
 
     class_<whiteout::models::wem::Sc2Variation>("WemSc2Variation")

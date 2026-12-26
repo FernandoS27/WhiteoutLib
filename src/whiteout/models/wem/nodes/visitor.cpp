@@ -45,6 +45,8 @@ void AcceptNode(NodeTree& tree, u32 node, NodeVisitor& visitor) {
         visitor.OnWc3CornEmitter(node, target, *wc3Corn);
     } else if (auto* m2Particle = std::get_if<M2ParticleEmitterPayload>(&target.payload)) {
         visitor.OnM2ParticleEmitter(node, target, *m2Particle);
+    } else if (auto* m2Ribbon = std::get_if<M2RibbonEmitterPayload>(&target.payload)) {
+        visitor.OnM2RibbonEmitter(node, target, *m2Ribbon);
     } else {
         visitor.OnHelper(node, target);
     }

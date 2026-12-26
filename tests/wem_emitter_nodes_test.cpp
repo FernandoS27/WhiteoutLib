@@ -16,7 +16,9 @@
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
+#include <whiteout/models/cross/m2_wc3_billboards.h>
 #include <whiteout/models/cross/m2_wc3_emitters.h>
 #include <whiteout/models/m2/structures.h>
 #include <whiteout/models/mdx/parser.h>
@@ -495,6 +497,9 @@ TEST_CASE("wem emitter systems are gated by the profile registry", "[wem][node][
     CHECK(ProfilesCarryingNodeKind(NodeKind::M2ParticleEmitter) == ProfileBit(ProfileId::Wow));
     CHECK(IsEmitterSystemKind(NodeKind::M2ParticleEmitter));
     CHECK(IsParticleEmitterKind(NodeKind::M2ParticleEmitter));
+    CHECK(ProfilesCarryingNodeKind(NodeKind::M2RibbonEmitter) == ProfileBit(ProfileId::Wow));
+    CHECK(IsEmitterSystemKind(NodeKind::M2RibbonEmitter));
+    CHECK(IsRibbonEmitterKind(NodeKind::M2RibbonEmitter));
 }
 
 TEST_CASE("wem every emitter system declares a closed property table", "[wem][node][emitter]") {
@@ -512,6 +517,8 @@ TEST_CASE("wem every emitter system declares a closed property table", "[wem][no
           static_cast<u32>(Sc2RibbonProperty::Count));
     CHECK(EmitterPropertyCount(NodeKind::M2ParticleEmitter) ==
           static_cast<u32>(M2ParticleProperty::Count));
+    CHECK(EmitterPropertyCount(NodeKind::M2RibbonEmitter) ==
+          static_cast<u32>(M2RibbonProperty::Count));
     // WoW's gravity keys a vector, and a rescale restates it.
     const EmitterPropertyDesc* gravity = FindEmitterProperty(
         NodeKind::M2ParticleEmitter, EmitterPropertySub(static_cast<u32>(M2ParticleProperty::Gravity)));
@@ -1673,6 +1680,174 @@ Wc3ParticleEmitter2Payload crossEdited(const std::function<void(M2ParticleEmitte
 
 } // namespace
 
+namespace {
+
+/// Two sequences, one bone, one three-texture ribbon: its height keyed in both,
+/// its alpha in the first alone, its second layer scaled and scrolling.
+m2::Model makeM2WithRibbon() {
+    m2::Model model = makeM2WithEmitter();
+    model.particleEmitters.clear();
+    while (model.sequences.size() < 2) {
+        model.sequences.push_back(model.sequences.front());
+    }
+    while (model.textures.size() < 3) {
+        m2::Texture texture;
+        texture.filename = "layer" + std::to_string(model.textures.size()) + ".blp";
+        model.textures.push_back(texture);
+        model.texture_ids.push_back(0u);
+    }
+    m2::TextureTransform transform;
+    transform.scaling.timestamps = {{0}};
+    transform.scaling.values = {{Vector3f{2, 0.5f, 1}}};
+    transform.translation.timestamps = {{0}};
+    transform.translation.values = {{Vector3f{-1, 0.25f, 0}}};
+    model.textureTransforms = {transform};
+    model.textureTransformCombos = {0xFFFF, 0, 0xFFFF};
+    model.globalFlags.value = m2::GlobalFlag::RibbonTextureTransforms;
+    model.materials.push_back({static_cast<u16>(m2::MaterialFlag::TwoSided), 4});
+
+    m2::RibbonEmitter ribbon;
+    ribbon.ribbonId = 7;
+    ribbon.position = Vector3f{0, 0, 1};
+    ribbon.textureIndices = {0, 1, 2};
+    ribbon.materialIndices = {static_cast<u16>(model.materials.size() - 1)};
+    ribbon.heightAbove.timestamps = {{0, 100}, {0}};
+    ribbon.heightAbove.values = {{0.5f, 1.0f}, {0.25f}};
+    ribbon.heightBelow.timestamps = {{0}};
+    ribbon.heightBelow.values = {{0.125f}};
+    ribbon.alphaTrack.timestamps = {{0}, {}};
+    ribbon.alphaTrack.values = {{i16{16384}}, {}};
+    ribbon.texSlot.timestamps = {{0}};
+    ribbon.texSlot.values = {{u16{0}}};
+    ribbon.edgesPerSecond = 15.0f;
+    ribbon.edgeLifetime = 0.5f;
+    ribbon.gravity = 2.0f;
+    ribbon.priorityPlane = 3;
+    ribbon.textureTransformIndex = 0;
+    model.ribbonEmitters.push_back(ribbon);
+    return model;
+}
+
+u32 ribbonNode(const Model& model) {
+    for (u32 n = 0; n < model.nodes.size(); ++n) {
+        if (IsRibbonEmitterKind(model.nodes.nodes[n].kind)) {
+            return n;
+        }
+    }
+    return kInvalidNode;
+}
+
+} // namespace
+
+TEST_CASE("wem m2 a ribbon is a node on its bone, its record whole", "[wem][node][emitter]") {
+    M2Converter converter;
+    Result<Document> converted = converter.fromM2(makeM2WithRibbon(), 272);
+    REQUIRE(converted.ok());
+    const auto check = [](const Document& document) {
+        const Model& model = document.models[0];
+        const u32 n = ribbonNode(model);
+        REQUIRE(n != kInvalidNode);
+        REQUIRE(model.nodes.nodes[n].kind == NodeKind::M2RibbonEmitter);
+        const auto& p = std::get<M2RibbonEmitterPayload>(model.nodes.nodes[n].payload);
+        CHECK(p.ribbonId == 7);
+        CHECK(p.texture == 0u);
+        CHECK(p.texture2 == 1u);
+        CHECK(p.texture3 == 2u);
+        CHECK(p.blend == 4u);
+        CHECK(p.materialFlags == static_cast<u32>(m2::MaterialFlag::TwoSided));
+        CHECK(p.priorityPlane == 3);
+        CHECK(p.heightAbove == 0.5f);
+        CHECK(p.heightBelow == 0.125f);
+        CHECK(p.alpha == Catch::Approx(0.5f).margin(1e-3f));
+        CHECK(p.edgesPerSecond == 15.0f);
+        CHECK(p.lifetime == 0.5f);
+        CHECK(p.gravity == 2.0f);
+        CHECK(p.textureScale.x == 1.0f);
+        CHECK(p.texture2Scale.x == 2.0f);
+        CHECK(p.texture2Scale.y == 0.5f);
+        CHECK(p.texture2Scroll.x == -1.0f);
+        CHECK(p.texture2Scroll.y == 0.25f);
+        CHECK(p.texture3Scroll.x == 0.0f);
+        const AnimChannel* above = channelFor(
+            model, n, EmitterPropertySub(static_cast<u32>(M2RibbonProperty::HeightAbove)));
+        REQUIRE(above != nullptr);
+        u32 keyed = 0;
+        for (const Clip& clip : document.clips) {
+            keyed += clip.containers[0].find(above->id) != nullptr;
+        }
+        CHECK(keyed == 2u);
+        CHECK_FALSE(hasError(Validate(document, ValidateLevel::Structural), DiagCode::NodeKindNotCarried));
+    };
+    check(*converted.value);
+    check(read(write(*converted.value))); // NODE v29
+
+    // And back through an `.m2`.
+    Result<m2::Model> back = converter.toM2(*converted.value, ProfileId::Wow, 272);
+    REQUIRE(back.ok());
+    REQUIRE(back->ribbonEmitters.size() == 1u);
+    CHECK(back->ribbonEmitters[0].heightAbove.values.at(0).at(1) == 1.0f);
+    CHECK(back->ribbonEmitters[0].position.z == converted.value->models[0].nodes.nodes[ribbonNode(converted.value->models[0])].pivot.z);
+    Result<Document> again = converter.fromM2(*back, 272);
+    REQUIRE(again.ok());
+    check(*again.value);
+}
+
+TEST_CASE("wem an m2 ribbon crosses to a RIBB with a material of its own", "[wem][node][emitter]") {
+    for (const ProfileId profile : {ProfileId::Wc3Classic, ProfileId::Wc3Reforged}) {
+        INFO(ToString(profile));
+        M2Converter converter;
+        m2::Model source = makeM2WithRibbon();
+        source.ribbonEmitters.push_back(source.ribbonEmitters[0]);
+        source.ribbonEmitters.push_back(source.ribbonEmitters[0]);
+        source.materials.push_back({0, 2});
+        source.ribbonEmitters[2].materialIndices = {static_cast<u16>(source.materials.size() - 1)};
+        Result<Document> converted = converter.fromM2(source, 272);
+        REQUIRE(converted.ok());
+        Document& document = *converted.value;
+        document.declare(profile);
+        REQUIRE(DeriveProfile(document, ProfileId::Wow, profile).ok);
+
+        const cross::M2EmitterReport report = cross::CrossM2Emitters(document);
+        CHECK(report.ribbons == 3u);
+        CHECK(report.particles == 0u);
+        const Result<mdx::Model> exported = MdxConverter().toMdx(document, profile);
+        REQUIRE(exported.ok());
+        REQUIRE(exported->ribbonEmitters.size() == 3u);
+        const mdx::RibbonEmitter& r = exported->ribbonEmitters[0];
+        CHECK(r.lifespan == 0.5f);
+        CHECK(r.emissionRate == 30u); // the client lays an edge every update
+        CHECK(r.gravity == -3.0f);    // up by 1.5 g t^2, where RIBB falls by g t^2
+        CHECK(r.rows == 1u);
+        CHECK(r.textureSlotTracks.keys().empty());
+        CHECK_FALSE(r.heightAboveTracks.keys().empty());
+        // The second animation keys no alpha: 1 in WoW, 0 in Warcraft III.
+        REQUIRE(r.alphaTracks.keys().size() >= 2u);
+        CHECK(r.alphaTracks.keys().front() == Catch::Approx(0.5f).margin(1e-3f));
+        CHECK(r.alphaTracks.keys().back() == 1.0f);
+
+        // One material a look of a ribbon, shared by the ribbons that have it.
+        CHECK(exported->ribbonEmitters[1].materialId == r.materialId);
+        CHECK(exported->ribbonEmitters[2].materialId != r.materialId);
+        REQUIRE(r.materialId < exported->materials.size());
+        const mdx::Material& material = exported->materials[r.materialId];
+        CHECK(material.priorityPlane == 3);
+        REQUIRE(material.layers.size() == 1u);
+        const mdx::Layer& layer = material.layers[0];
+        CHECK(layer.filterMode == mdx::Layer::FilterMode::Additive);
+        using Flag = mdx::Layer::ShadingFlag;
+        CHECK(layer.shadingFlags == (Flag::Unshaded | Flag::Unfogged | Flag::TwoSided));
+        CHECK(exported->materials[exported->ribbonEmitters[2].materialId].layers.at(0).filterMode ==
+              mdx::Layer::FilterMode::Blend);
+        if (profile == ProfileId::Wc3Classic) {
+            CHECK(layer.textureId == 0u);
+        } else {
+            CHECK(layer.shader == mdx::Layer::ShaderType::SDOnHD);
+            REQUIRE(layer.subTextures.size() == 1u);
+            CHECK(layer.subTextures[0].textureId == 0u);
+        }
+    }
+}
+
 TEST_CASE("wem m2 a cell track interpolates and rounds as the client does",
           "[wem][node][emitter]") {
     // Retail InterpolateTrackU16: linear between the keys FindTrackKeys picks,
@@ -1851,4 +2026,118 @@ TEST_CASE("wem a rescale restates an m2 emitter's lengths", "[wem][node][emitter
     CHECK(p.scales[0].x == Catch::Approx(40.0f));
     CHECK(p.lifespan == 2.0f);
     CHECK(p.verticalRange == 0.5f);
+}
+
+TEST_CASE("wem an m2 axis lock faces the same side to the camera in Warcraft III",
+          "[wem][node][emitter]") {
+    const bool lockX = GENERATE(true, false);
+    m2::Model source = makeM2WithEmitter();
+    m2::Sequence walk;
+    walk.id = 4;
+    walk.duration = 500;
+    source.sequences.push_back(walk);
+    m2::Bone& root = source.bones[0];
+    root.flags = lockX ? 0x10u : 0x20u;
+    root.translation.timestamps = {{0}, {0}};
+    root.translation.values = {{Vector3f{1, 2, 3}}, {Vector3f{4, 5, 6}}};
+    root.scale.timestamps = {{0}, {0}};
+    root.scale.values = {{Vector3f{1, 2, 3}}, {Vector3f{1, 2, 3}}};
+    m2::Bone below;
+    below.parentBoneId = 0;
+    below.pivot = Vector3f{0, 0, 2};
+    source.bones.push_back(below);
+
+    M2Converter converter;
+    Result<Document> converted = converter.fromM2(source, 272);
+    REQUIRE(converted.ok());
+    Document& document = *converted.value;
+    Model& model = document.models[0];
+    REQUIRE(cross::CarriesM2AxisLocks(document));
+    CHECK(cross::CrossM2Billboards(document).bones == 1u);
+    CHECK_FALSE(cross::CarriesM2AxisLocks(document));
+
+    const auto named = [&](const std::string& name) {
+        for (u32 n = 0; n < model.nodes.size(); ++n) {
+            if (model.nodes.nodes[n].name == name) {
+                return n;
+            }
+        }
+        return kInvalidNode;
+    };
+    const u32 helper = named("bone_0_billboard");
+    const u32 bone = named("bone_0");
+    REQUIRE(helper != kInvalidNode);
+    REQUIRE(bone != kInvalidNode);
+    CHECK(model.nodes.parentsPrecedeChildren());
+    const Node& above = model.nodes.nodes[helper];
+    const Node& split = model.nodes.nodes[bone];
+    CHECK(above.kind == NodeKind::Helper);
+    CHECK(above.parent == kInvalidNode);
+    CHECK(above.flags == (lockX ? NodeFlags::BillboardLockX : NodeFlags::BillboardLockY));
+    CHECK(above.pivot.z == 1.0f);
+    CHECK(split.parent == helper);
+    CHECK(split.flags == NodeFlags::None);
+    CHECK(split.pivot.z == 1.0f);
+    CHECK(model.nodes.worldBind(bone).translation.z == 1.0f);
+    // What named the bone still does.
+    CHECK(model.nodes.nodes[named("bone_1")].parent == bone);
+    CHECK(model.nodes.nodes[m2EmitterNode(model)].parent == bone);
+    REQUIRE(!model.meshes.empty());
+    for (const geom::Influence& influence : model.meshes[0].skin.influences) {
+        CHECK((influence.weight == 0 || influence.bone == bone));
+    }
+
+    // The place is the helper's to key, the stretch and the turn the bone's.
+    const auto keyOf = [&](u32 node, Channel channel) -> const AnimChannel* {
+        for (const AnimChannel& c : model.animChannels.channels) {
+            if (c.target.kind == TrackTarget::Kind::Node && c.target.node == node &&
+                c.target.channel == channel) {
+                return &c;
+            }
+        }
+        return nullptr;
+    };
+    CHECK(keyOf(helper, Channel::Translation) != nullptr);
+    CHECK(keyOf(helper, Channel::Scale) == nullptr);
+    CHECK(keyOf(bone, Channel::Translation) == nullptr);
+    CHECK(keyOf(bone, Channel::Scale) != nullptr);
+    const AnimChannel* turn = keyOf(bone, Channel::Rotation);
+    REQUIRE(turn != nullptr);
+    Quaternion q{};
+    u32 held = 0;
+    for (const Clip& clip : document.clips) {
+        if (hasFlag(clip.flags, ClipFlags::WorldClocked)) {
+            continue;
+        }
+        const SubTrack* track = clip.containers.at(0).find(turn->id);
+        REQUIRE(track != nullptr);
+        REQUIRE(track->wellSized(turn->valueType));
+        std::memcpy(&q, track->values.data(), sizeof(q));
+        ++held;
+    }
+    CHECK(held == 2u);
+
+    // An upright bone seen from +X. Warcraft III's frame, a row an axis: the
+    // kept one, the camera's, and Z = camera x kept.
+    const Vector3f camera{1, 0, 0};
+    const Vector3f kept = lockX ? Vector3f{0, 0, 1} : Vector3f{0, 1, 0};
+    const Vector3f z = whiteout::cross(camera, kept);
+    Transform rides;
+    rides.rotation = q;
+    const Matrix44f m = ToMatrix(rides);
+    const auto axis = [&](int r) {
+        const Vector3f& x = lockX ? kept : camera;
+        const Vector3f& y = lockX ? camera : kept;
+        return Vector3f{m.data[r][0] * x.x + m.data[r][1] * y.x + m.data[r][2] * z.x,
+                        m.data[r][0] * x.y + m.data[r][1] * y.y + m.data[r][2] * z.y,
+                        m.data[r][0] * x.z + m.data[r][1] * y.z + m.data[r][2] * z.z};
+    };
+    // World of Warcraft's: Z away from the camera and a right-handed frame, so
+    // Y = Z x X, or X = Y x Z.
+    const Vector3f away{-1, 0, 0};
+    const Vector3f other = lockX ? whiteout::cross(away, kept) : whiteout::cross(kept, away);
+    CHECK((axis(lockX ? 0 : 1) - kept).length() < 1e-5f);
+    CHECK((axis(lockX ? 1 : 0) - other).length() < 1e-5f);
+    // The X lock's mirrored frame turns Z round; the Y lock's is exact.
+    CHECK((axis(2) - (lockX ? camera : away)).length() < 1e-5f);
 }

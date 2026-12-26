@@ -749,6 +749,7 @@ int ChunkRank(NodeKind kind) {
     case NodeKind::Sc2ParticleEmitter:
     case NodeKind::Sc2RibbonEmitter:
     case NodeKind::M2ParticleEmitter: // crossed to a PRE2 before export, or a helper
+    case NodeKind::M2RibbonEmitter:   // to a RIBB, the same way
     case NodeKind::ForceField:
     case NodeKind::VertexWarp:
     case NodeKind::Projector:
@@ -761,10 +762,10 @@ int ChunkRank(NodeKind kind) {
 constexpr int kLastChunkRank = 9;
 
 /// Whether @p kind is an emitter that is a placement and a reference to a
-/// system the document does not hold: a Diablo III bone's particle, an M2
-/// ribbon. Every profile carries the kind, and MDX has no record for it -- a
-/// `PRE2` names a texture and a `RIBB` a material, which the game indexes
-/// unchecked, and the reference is neither.
+/// system the document does not hold: a Diablo III bone's particle. Every
+/// profile carries the kind, and MDX has no record for it -- a `PRE2` names a
+/// texture and a `RIBB` a material, which the game indexes unchecked, and the
+/// reference is neither.
 bool IsForeignEmitter(NodeKind kind) {
     return kind == NodeKind::ParticleEmitter || kind == NodeKind::RibbonEmitter;
 }

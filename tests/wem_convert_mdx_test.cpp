@@ -523,7 +523,7 @@ TEST_CASE("wem mdx numbers object ids by chunk, not by node order",
 
 TEST_CASE("wem mdx an emitter that only names a system is written as a helper",
           "[wem][convert][mdx][nodes]") {
-    // A Diablo III bone's particle and an M2 ribbon are a placement and a
+    // A Diablo III bone's particle and a trail like it are a placement and a
     // reference to a system WEM does not hold. They were written as a `PRE2`
     // whose texture and a `RIBB` whose material was that reference's id -- two
     // indices Warcraft III follows unchecked, one of them 300,000 here.

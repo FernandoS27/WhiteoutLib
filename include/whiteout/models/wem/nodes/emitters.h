@@ -477,6 +477,9 @@ enum class M2ParticleProperty : u32 {
     Count
 };
 
+/// `M2Ribbon` tracks beyond the shared channels.
+enum class M2RibbonProperty : u32 { HeightAbove, HeightBelow, Count };
+
 /**
  * @brief `M2Particle`: WoW's emitter — Warcraft III's `PRE2` grown up.
  *
@@ -659,6 +662,87 @@ struct M2ParticleEmitterPayload {
         v.since(11).field("alphaCutoffs", alphaCutoffs);
         v.since(17).field("particleModel", particleModel);
         v.since(17).field("trailModel", trailModel);
+    }
+};
+
+/**
+ * @brief `M2Ribbon`: one World of Warcraft ribbon emitter, whole.
+ *
+ * Seconds, model units, 0..1 colours and alphas. The client draws a ribbon
+ * unlit and unfogged whatever its material says, the picture once along the
+ * strip by arc length: `texture` alone, or with all three bound
+ * `texture * texture2 * texture3 * 4`, colour and alpha alike. The first layer
+ * starts at 0; the second and third each start at an offset the emitter draws
+ * at random. Its colour, alpha, cell and visibility key on the shared
+ * channels, its heights as `M2RibbonProperty`.
+ */
+struct M2RibbonEmitterPayload {
+    i32 ribbonId = -1;
+    /// -> `Document::textures`. Two of the three draw as the first alone.
+    u32 texture = kInvalidIndex;
+    u32 texture2 = kInvalidIndex;
+    u32 texture3 = kInvalidIndex;
+    u32 blend = 2;         ///< The M2 material blend numbering: 2 alpha, 4 add, 7 premultiplied.
+    u32 materialFlags = 0; ///< `m2::MaterialFlag`, raw.
+    u32 rows = 1;
+    u32 columns = 1;
+    i32 priorityPlane = 0;
+    i32 colorIndex = -1; ///< The record's `ribbonColorIndex`, raw.
+
+    // --- where nothing keys them ---
+    f32 heightAbove = 0;
+    f32 heightBelow = 0;
+    f32 alpha = 1;
+    Vector3f color{1, 1, 1};
+    u32 textureSlot = 0; ///< The flipbook cell.
+
+    f32 edgesPerSecond = 0;
+    f32 lifetime = 0; ///< Seconds an edge lives.
+    f32 gravity = 0;  ///< An edge of age t has risen 1.5 * gravity * t^2.
+
+    /// Each layer's repeats over the strip, and how far it scrolls a second:
+    /// a texture transform's scaling and translation, read from a model that
+    /// sets `GlobalFlag::RibbonTextureTransforms` and from no other.
+    Vector2f textureScale{1, 1};
+    Vector2f texture2Scale{1, 1};
+    Vector2f texture3Scale{1, 1};
+    Vector2f textureScroll{0, 0};
+    Vector2f texture2Scroll{0, 0};
+    Vector2f texture3Scroll{0, 0};
+
+    template <class Self, class F>
+    static void forEachTextureLink(Self& self, F&& f) {
+        f(self.texture);
+        f(self.texture2);
+        f(self.texture3);
+    }
+
+    template <class V>
+    void reflect(V& v) {
+        v.field("ribbonId", ribbonId);
+        v.field("texture", texture);
+        v.field("texture2", texture2);
+        v.field("texture3", texture3);
+        v.field("blend", blend);
+        v.field("materialFlags", materialFlags);
+        v.field("rows", rows);
+        v.field("columns", columns);
+        v.field("priorityPlane", priorityPlane);
+        v.field("colorIndex", colorIndex);
+        v.field("heightAbove", heightAbove);
+        v.field("heightBelow", heightBelow);
+        v.field("alpha", alpha);
+        v.field("color", color);
+        v.field("textureSlot", textureSlot);
+        v.field("edgesPerSecond", edgesPerSecond);
+        v.field("lifetime", lifetime);
+        v.field("gravity", gravity);
+        v.field("textureScale", textureScale);
+        v.field("texture2Scale", texture2Scale);
+        v.field("texture3Scale", texture3Scale);
+        v.field("textureScroll", textureScroll);
+        v.field("texture2Scroll", texture2Scroll);
+        v.field("texture3Scroll", texture3Scroll);
     }
 };
 
