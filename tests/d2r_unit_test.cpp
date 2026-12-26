@@ -181,6 +181,55 @@ TEST_CASE("D2R tables: monster aliases and LODs", "[d2r]") {
     CHECK(lodPath("data/hd/x/torso.model", 0) == "data/hd/x/torso_lod0.model");
 }
 
+TEST_CASE("D2R item colours: the table, its codes and the formula", "[d2r]") {
+    // Class 1's second colour, among empty rows.
+    std::string text = R"({"classes":[{"transforms":[]},{"transforms":[{},{
+        "colorAdjustment":{"x":0.1,"y":-0.25,"z":0.2,"w":1.5},
+        "hueAdjustment0":{"x":0.05,"y":-0.1,"z":0.15,"w":0},"hueAdjustment1":{"x":-0.2,"y":0.3,"z":0.02,"w":0},
+        "satAdjustment0":{"x":0.5,"y":-0.3,"z":0.2,"w":0},"satAdjustment1":{"x":-0.6,"y":0.4,"z":0.1,"w":0},
+        "colorTint":{"x":0.9,"y":0.7,"z":0.4,"w":0.35}}]})";
+    for (int i = 2; i < 9; ++i) {
+        text += R"(,{"transforms":[]})";
+    }
+    Parser parser;
+    const auto table = parser.parseItemTransforms(bytes(text + "]}"));
+    REQUIRE(table);
+    CHECK_FALSE(parser.parseItemTransforms(bytes(R"({"classes":[]})")));
+
+    CHECK(itemColourOf("whit") == 0);
+    CHECK(itemColourOf("bwht") == 20);
+    CHECK_FALSE(itemColourOf("pink"));
+    // Classes 0, 3 and 4 are never coloured.
+    CHECK_FALSE(table->find(0, 1));
+    CHECK_FALSE(table->find(3, 1));
+    CHECK_FALSE(table->find(4, 1));
+    CHECK_FALSE(table->find(1, 21));
+    CHECK_FALSE(table->find(1, -1));
+    const ColorTransform* setting = table->find(1, 1);
+    REQUIRE(setting);
+
+    // From the game's compiled function, computed apart from this one: a colour
+    // of each band, a grey and black.
+    struct Case {
+        Vector3f in, out;
+    };
+    const Case cases[] = {{{0.6f, 0.2f, 0.1f}, {0.508625f, 0.546792f, 0.007541f}},
+                          {{0.1f, 0.5f, 0.2f}, {0.066449f, 0.129774f, 0.367159f}},
+                          {{0.15f, 0.2f, 0.7f}, {0.742927f, 0.194287f, 0.044525f}},
+                          {{0.5f, 0.45f, 0.1f}, {0.448491f, 0.383635f, 0.16218f}},
+                          {{0.3f, 0.3f, 0.3f}, {0.20844f, 0.19332f, 0.17064f}},
+                          {{0.4f, 0.05f, 0.45f}, {0.382929f, 0.048907f, 0.132663f}},
+                          {{0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 0.0f}},
+                          {{0.1f, 0.6f, 0.6f}, {0.382929f, 0.546792f, 0.378228f}}};
+    for (const Case& c : cases) {
+        const Vector3f got = applyItemColour(*setting, c.in);
+        INFO(c.in.x << " " << c.in.y << " " << c.in.z);
+        CHECK(got.x == Catch::Approx(c.out.x).margin(1e-4));
+        CHECK(got.y == Catch::Approx(c.out.y).margin(1e-4));
+        CHECK(got.z == Catch::Approx(c.out.z).margin(1e-4));
+    }
+}
+
 TEST_CASE("D2R assembly rules: slots, default bones, layers, rotations", "[d2r]") {
     CHECK(slotLocation("head") == 0);
     CHECK(slotLocation("rhand") == 5);
@@ -252,4 +301,10 @@ TEST_CASE("D2R unit: Fallen and the Barbarian from the install", "[d2r][install]
     REQUIRE(lods);
     CHECK(lods->masks.size() == 14310);
     CHECK(lods->hasLod("data/hd/character/enemy/fallen1/torso.model", 0));
+
+    const auto colours =
+        parser.parseItemTransforms(test::d2r::readInstallFile(*storage, "data:data/hd/global/palette/itemtransforms.json"));
+    REQUIRE(colours);
+    REQUIRE(colours->find(8, 20));
+    CHECK(colours->find(1, 0)->color.w > 0.0f);
 }

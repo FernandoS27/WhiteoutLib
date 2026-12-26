@@ -35,6 +35,7 @@
 #include "materials/texture.h"
 #include "model.h"
 #include "profile.h"
+#include "reference_planes.h"
 
 namespace whiteout {
 namespace models {
@@ -108,6 +109,10 @@ struct Document {
     /// today; `Model::animSet` is how a model says which one is its default.
     std::vector<AnimSet> animSets;
 
+    /// The pictures the model is made over (`ReferenceSetup`): the editor's, and
+    /// no game's file carries them.
+    ReferenceSetup references;
+
     /// Chunks this build did not understand, carried through unchanged (§11.4).
     ///
     /// The parser fills it and the writer reads it, so a read-edit-write round
@@ -144,6 +149,8 @@ struct Document {
         v.field("textures", textures);
         v.field("clips", clips);
         v.field("animSets", animSets);
+        // v3: the reference planes; an older file states none.
+        v.since(3).field("references", references);
     }
 };
 

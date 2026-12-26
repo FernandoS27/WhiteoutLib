@@ -636,8 +636,8 @@ void MoveMeshes(Model& owner, u32 bones, f32 size, PointOf point, TurnOf turn,
                 const std::vector<std::vector<Matrix44f>>& sampledOld,
                 const std::vector<std::vector<Matrix44f>>& sampledNew, RebindResult& result) {
     for (Mesh& mesh : owner.meshes) {
-        const std::span<Vector3f> positions =
-            mesh.attributes.get<Vector3f>(geom::names::kPosition, geom::Domain::Vertex);
+        const auto positions =
+            mesh.attributes.edit<Vector3f>(geom::names::kPosition, geom::Domain::Vertex);
         if (positions.empty()) {
             continue;
         }
@@ -706,10 +706,10 @@ void MoveMeshes(Model& owner, u32 bones, f32 size, PointOf point, TurnOf turn,
             }
         }
 
-        const std::span<Vector3f> normals =
-            mesh.attributes.get<Vector3f>(geom::names::kNormal, geom::Domain::Halfedge);
-        const std::span<Vector4f> tangents =
-            mesh.attributes.get<Vector4f>(geom::names::kTangent, geom::Domain::Halfedge);
+        const auto normals =
+            mesh.attributes.edit<Vector3f>(geom::names::kNormal, geom::Domain::Halfedge);
+        const auto tangents =
+            mesh.attributes.edit<Vector4f>(geom::names::kTangent, geom::Domain::Halfedge);
 
         // A normal and a tangent live on a corner, so they take the turn of
         // whichever bones their own vertex is bound to.

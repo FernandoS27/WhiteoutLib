@@ -367,11 +367,11 @@ u32 DecimateCage(Mesh& mesh, u32 section, u32 limit) {
         return count;
     }
     const auto positions = mesh.attributes.get<Vector3f>(geom::names::kPosition, geom::Domain::Vertex);
-    const std::span<u8> movable =
+    const auto movable =
         mesh.attributes.getOrCreate<u8>(geom::names::kClothMovable, geom::Domain::Vertex, geom::AttrType::Bool);
-    const std::span<std::array<u32, 4>> lanes = mesh.attributes.getOrCreate<std::array<u32, 4>>(
+    const auto lanes = mesh.attributes.getOrCreate<std::array<u32, 4>>(
         geom::names::kClothBindVertex, geom::Domain::Vertex, geom::AttrType::U32x4);
-    const std::span<std::array<f32, 4>> weights = mesh.attributes.getOrCreate<std::array<f32, 4>>(
+    const auto weights = mesh.attributes.getOrCreate<std::array<f32, 4>>(
         geom::names::kClothBindWeight, geom::Domain::Vertex, geom::AttrType::F32x4);
     const auto movableAt = [&](geom::VertexId v) { return v.value() < movable.size() && movable[v.value()] != 0; };
     const auto length = [&](geom::VertexId a, geom::VertexId b) {

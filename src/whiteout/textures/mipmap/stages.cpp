@@ -23,7 +23,7 @@ namespace {
 /// Apply a per-element transform to every float in the image.
 /// The flat inner loop auto-vectorizes well for simple arithmetic.
 template <typename F>
-void transformAllElements(MipImage& img, PipelineContext* ctx, F fn) {
+void transformAllElements(MipImage& img, utils::TaskChain* ctx, F fn) {
     f32* data = img.pixels.data();
     const u32 rowStride = img.width * img.channels;
     parallelForRows(img.height, ctx, [=](u32 y0, u32 y1) {
@@ -37,7 +37,7 @@ void transformAllElements(MipImage& img, PipelineContext* ctx, F fn) {
 /// Apply a per-element transform to the first `channelCount` channels of each
 /// pixel, leaving any remaining channels (e.g. alpha) untouched.
 template <typename F>
-void transformColorChannels(MipImage& img, PipelineContext* ctx, u32 channelCount, F fn) {
+void transformColorChannels(MipImage& img, utils::TaskChain* ctx, u32 channelCount, F fn) {
     const u32 channels = img.channels;
     f32* data = img.pixels.data();
     const u32 width = img.width;
@@ -147,11 +147,11 @@ f32 lengthSquared3(const f32* v) {
 // sRGB  ⇄  Linear
 // ============================================================================
 
-void linearize(MipImage& img, PipelineContext* ctx) {
+void linearize(MipImage& img, utils::TaskChain* ctx) {
     transformColorChannels(img, ctx, std::min(img.channels, 3u), srgbToLinear);
 }
 
-void delinearize(MipImage& img, PipelineContext* ctx) {
+void delinearize(MipImage& img, utils::TaskChain* ctx) {
     transformColorChannels(img, ctx, std::min(img.channels, 3u), linearToSrgb);
 }
 
@@ -159,7 +159,7 @@ void delinearize(MipImage& img, PipelineContext* ctx) {
 // Normal-map helpers
 // ============================================================================
 
-void unpackNormals(MipImage& img, PipelineContext* ctx) {
+void unpackNormals(MipImage& img, utils::TaskChain* ctx) {
     const u32 normalChannels = std::min(img.channels, 3u);
     auto unpack = [](f32 v) { return v * 2.0f - 1.0f; };
 
@@ -171,7 +171,7 @@ void unpackNormals(MipImage& img, PipelineContext* ctx) {
         transformColorChannels(img, ctx, normalChannels, unpack);
 }
 
-void packNormals(MipImage& img, PipelineContext* ctx) {
+void packNormals(MipImage& img, utils::TaskChain* ctx) {
     const u32 normalChannels = std::min(img.channels, 3u);
     auto pack = [](f32 v) { return (v + 1.0f) * 0.5f; };
 
@@ -181,7 +181,7 @@ void packNormals(MipImage& img, PipelineContext* ctx) {
         transformColorChannels(img, ctx, normalChannels, pack);
 }
 
-void renormalize(MipImage& img, PipelineContext* ctx) {
+void renormalize(MipImage& img, utils::TaskChain* ctx) {
     const u32 channels = img.channels;
     f32* data = img.pixels.data();
     const u32 width = img.width;
@@ -226,7 +226,7 @@ void renormalize(MipImage& img, PipelineContext* ctx) {
     }
 }
 
-void toksvigCorrection(MipImage& img, PipelineContext* ctx) {
+void toksvigCorrection(MipImage& img, utils::TaskChain* ctx) {
     if (img.channels < 4)
         return;
     const u32 channels = img.channels;
@@ -248,19 +248,19 @@ void toksvigCorrection(MipImage& img, PipelineContext* ctx) {
 // Roughness / Gloss helpers
 // ============================================================================
 
-void squareRoughness(MipImage& img, PipelineContext* ctx) {
+void squareRoughness(MipImage& img, utils::TaskChain* ctx) {
     transformAllElements(img, ctx, [](f32 v) { return v * v; });
 }
 
-void unsquareRoughness(MipImage& img, PipelineContext* ctx) {
+void unsquareRoughness(MipImage& img, utils::TaskChain* ctx) {
     transformAllElements(img, ctx, [](f32 v) { return std::sqrt(std::max(v, 0.0f)); });
 }
 
-void glossToRoughness(MipImage& img, PipelineContext* ctx) {
+void glossToRoughness(MipImage& img, utils::TaskChain* ctx) {
     transformAllElements(img, ctx, [](f32 v) { return 1.0f - v; });
 }
 
-void roughnessToGloss(MipImage& img, PipelineContext* ctx) {
+void roughnessToGloss(MipImage& img, utils::TaskChain* ctx) {
     glossToRoughness(img, ctx); // same operation: f(x) = 1 − x
 }
 
@@ -268,7 +268,7 @@ void roughnessToGloss(MipImage& img, PipelineContext* ctx) {
 // Lightmap helpers
 // ============================================================================
 
-void clampPositive(MipImage& img, PipelineContext* ctx) {
+void clampPositive(MipImage& img, utils::TaskChain* ctx) {
     const u32 colorChannels = std::min(img.channels, 3u);
     auto clampPos = [](f32 v) { return std::max(v, 0.0f); };
 
@@ -296,7 +296,7 @@ f32 computeAlphaCoverage(const MipImage& img, f32 scale) {
     return static_cast<f32>(aboveThreshold) / static_cast<f32>(pixelCount);
 }
 
-f32 preBlurAlpha(MipImage& img, PipelineContext* ctx) {
+f32 preBlurAlpha(MipImage& img, utils::TaskChain* ctx) {
     if (img.channels == 0)
         return 0.5f;
 
@@ -354,7 +354,7 @@ f32 preBlurAlpha(MipImage& img, PipelineContext* ctx) {
     return coverageTarget;
 }
 
-void preserveAlphaCoverage(MipImage& img, f32 coverageTarget, PipelineContext* ctx) {
+void preserveAlphaCoverage(MipImage& img, f32 coverageTarget, utils::TaskChain* ctx) {
     if (img.channels == 0)
         return;
 
@@ -393,7 +393,7 @@ void preserveAlphaCoverage(MipImage& img, f32 coverageTarget, PipelineContext* c
 // Mask stages
 // ============================================================================
 
-void medianFilter3x3(MipImage& img, PipelineContext* ctx) {
+void medianFilter3x3(MipImage& img, utils::TaskChain* ctx) {
     const u32 width = img.width;
     const u32 height = img.height;
     const u32 channels = img.channels;
@@ -436,7 +436,7 @@ void medianFilter3x3(MipImage& img, PipelineContext* ctx) {
     });
 }
 
-void bilateralFilter(MipImage& img, PipelineContext* ctx) {
+void bilateralFilter(MipImage& img, utils::TaskChain* ctx) {
     const u32 width = img.width;
     const u32 height = img.height;
     const u32 channels = img.channels;
@@ -504,11 +504,11 @@ void bilateralFilter(MipImage& img, PipelineContext* ctx) {
     });
 }
 
-void clampBinary(MipImage& img, PipelineContext* ctx) {
+void clampBinary(MipImage& img, utils::TaskChain* ctx) {
     transformAllElements(img, ctx, [](f32 v) { return (v >= 0.5f) ? 1.0f : 0.0f; });
 }
 
-void clampUnit(MipImage& img, PipelineContext* ctx) {
+void clampUnit(MipImage& img, utils::TaskChain* ctx) {
     transformAllElements(img, ctx, [](f32 v) { return std::clamp(v, 0.0f, 1.0f); });
 }
 

@@ -468,6 +468,7 @@ void RemapNodeReferencers(NodeTree& tree, std::span<const u32> remap, NodeRefere
                      number(dangling) + " node links named a node that no longer exists",
                      ElementRef());
         }
+        BreakRideLoops(tree, out);
     }
 
     for (u32 c = 0; c < referencers.clips.size(); ++c) {
@@ -500,6 +501,48 @@ void RemapClipWorldNodes(Clip& clip, std::span<const u32> remap) {
             node = node < remap.size() ? remap[node] : kInvalidNode;
         }
     });
+}
+
+bool RidesOn(const NodeTree& tree, u32 host, u32 rider) {
+    for (u32 at = host, steps = 0; at < tree.size() && steps <= tree.size(); ++steps) {
+        if (at == rider) {
+            return true;
+        }
+        at = tree.nodes[at].rig.ridesWith;
+    }
+    return false;
+}
+
+u32 BreakRideLoops(NodeTree& tree, Diagnostics& out) {
+    const u32 count = tree.size();
+    u32 broken = 0;
+    std::vector<u32> walk(count, kInvalidNode); // The start of the walk that came by.
+    for (u32 n = 0; n < count; ++n) {
+        u32 at = n;
+        while (at < count && walk[at] == kInvalidNode) {
+            walk[at] = n;
+            at = tree.nodes[at].rig.ridesWith;
+        }
+        if (at >= count || walk[at] != n) {
+            continue;
+        }
+        u32 closes = at;
+        for (u32 next = tree.nodes[at].rig.ridesWith; next != at; next = tree.nodes[next].rig.ridesWith) {
+            if (tree.nodes[closes].rig.ridesSource == RigSource::You &&
+                tree.nodes[next].rig.ridesSource != RigSource::You) {
+                closes = next;
+            }
+        }
+        tree.nodes[closes].rig.ridesWith = kInvalidNode;
+        tree.nodes[closes].rig.ridesSource = RigSource::None;
+        ++broken;
+    }
+    if (broken != 0) {
+        out.warn(DiagCode::DanglingNodeReference,
+                 number(broken) + " nodes rode in a loop with what rides them, and ride nothing now",
+                 ElementRef());
+    }
+    return broken;
 }
 
 void CheckEmitterLinks(const NodeTree& tree, Diagnostics& out) {

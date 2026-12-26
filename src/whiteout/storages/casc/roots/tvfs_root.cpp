@@ -4,7 +4,6 @@
 #include "../../common/byte_order.h"
 #include "../../common/string_utils.h"
 #include "../storage/constants.h"
-#include "common/root_build_utils.h"
 #include "common/wow_tvfs_path.h"
 #include "tvfs_root.h"
 
@@ -14,8 +13,8 @@
 #include <algorithm>
 #include <array>
 #include <cstring>
-#include <mutex>
 #include <string_view>
+#include <utility>
 
 namespace whiteout::storages::casc {
 
@@ -36,16 +35,8 @@ static constexpr u32 kTvfsFlagIncludeCKey = 0x0001;
 /// Maximum recursion depth for TVFS path tree traversal.
 static constexpr int kTvfsMaxTraversalDepth = 128;
 
-/// End-of-chain sentinel for m_chainNext.
-static constexpr u32 kNoChain = UINT32_MAX;
-
 /// TVFS EKey size. CascLib enforces this; parseHeader rejects anything else.
 static constexpr u32 kTvfsEKeySize = 9;
-
-/// Hash an already-normalized path for use as a FlatHashMap key.
-static u64 pathHash64(const std::string& s) {
-    return storages::common::cascPathHash64(s);
-}
 
 namespace {
 
@@ -211,12 +202,20 @@ struct VfsKeySet {
     }
 };
 
+/// Where a traversal puts the entries it finds and the text of their paths.
+struct EntrySink {
+    explicit EntrySink(EntryTable& into) : table(into), paths(into.text) {}
+
+    EntryTable& table;
+    PathWriter paths;
+};
+
 /// Context for recursive path-tree traversal.
 struct TraversalCtx {
     std::span<const u8> data;
     const TvfsHeader& hdr;
     u32 cftOffsSize;
-    std::vector<RootEntry>& entries;
+    EntrySink& out;
     const VfsResolver* resolver; ///< null when no sub-container resolution.
     const VfsKeySet* vfsKeys;    ///< null when no sub-container resolution.
     /// When non-null, sub-containers are queued here instead of recursed into
@@ -282,11 +281,11 @@ static bool tryEmitSubContainer(TraversalCtx& ctx, std::string_view path, size_t
     containerPath += ':';
 
     RootEntry containerEntry;
-    containerEntry.path = containerPath;
+    containerEntry.path = ctx.out.paths.add(containerPath);
     copyKey16(containerEntry.eKey, eKeyPtr, hdr.eKeySize);
     if (hasCKey)
         copyKey16(containerEntry.cKey, eKeyPtr + hdr.eKeySize, hdr.eKeySize);
-    ctx.entries.push_back(std::move(containerEntry));
+    ctx.out.table.entries.push_back(containerEntry);
 
     // Defer to the caller for parallel traversal when a job queue is set.
     if (ctx.pendingJobs) {
@@ -303,7 +302,7 @@ static bool tryEmitSubContainer(TraversalCtx& ctx, std::string_view path, size_t
         TvfsHeader subHdr;
         if (parseHeader(subData, subHdr)) {
             u32 const subCftOffsSize = getCftOffsSize(subHdr.cftTableSize);
-            TraversalCtx subCtx{subData,     subHdr,  subCftOffsSize, ctx.entries,   ctx.resolver,
+            TraversalCtx subCtx{subData,     subHdr,  subCftOffsSize, ctx.out,       ctx.resolver,
                                 ctx.vfsKeys, nullptr, nullptr,        ctx.leafDecode};
             parsePathTable(subCtx, containerPath);
         }
@@ -341,6 +340,7 @@ static void processFileEntry(TraversalCtx& ctx, std::string_view path, u32 vfsOf
     if (ctx.leafDecode != TvfsLeafDecode::None)
         wowDecoded = wow_tvfs_path::tryDecode(path, wowInfo);
     bool const keepPath = !wowDecoded || ctx.leafDecode != TvfsLeafDecode::WowDropPath;
+    EntryPath const kept = keepPath ? ctx.out.paths.add(path) : EntryPath();
 
     for (u8 s = 0; s < spanCount; ++s) {
         if (vfsPos + spanEntrySize > hdr.vfsTableSize)
@@ -354,12 +354,11 @@ static void processFileEntry(TraversalCtx& ctx, std::string_view path, u32 vfsOf
         if (cftOffset + cftEntrySize > hdr.cftTableSize)
             continue;
 
-        // Built in place: a local RootEntry would be zero-filled, then moved
-        // 128 bytes into the vector, for each of 3.2M entries. The keys need no
-        // clearing either — emplace_back already zeroed them.
-        auto& entry = ctx.entries.emplace_back();
-        if (keepPath)
-            entry.path = path;
+        // Built in place: a local RootEntry would be zero-filled, then copied
+        // into the vector, for each of 3.2M entries. The keys need no clearing
+        // either — emplace_back already zeroed them.
+        auto& entry = ctx.out.table.entries.emplace_back();
+        entry.path = kept;
         std::memcpy(entry.eKey.data(), cftBase + cftOffset, hdr.eKeySize);
         if (hasCKey)
             std::memcpy(entry.cKey.data(), cftBase + cftOffset + hdr.eKeySize, hdr.eKeySize);
@@ -553,8 +552,6 @@ static void parsePathTable(TraversalCtx& ctx, const std::string& pathPrefix) {
 
 } // anonymous namespace
 
-// Path trie helpers are now in common/path_trie.h.
-
 // ============================================================================
 // TvfsRoot public API
 // ============================================================================
@@ -586,15 +583,16 @@ struct ParallelTraverseState {
     /// job order. Entry order decides which variant a FileDataId with several
     /// locale/content candidates resolves to, so it has to be reproducible —
     /// collecting buffers as jobs finished made that depend on thread timing.
-    std::vector<std::vector<RootEntry>> buffers;
+    std::vector<EntryTable> buffers;
 };
 
 /// Traverse one (already small-enough) folder subtree fully into its slot.
 /// Entries accumulate in a local vector first — the slots are adjacent in one
 /// array, so growing them in place would false-share their control blocks.
 static void traverseSubtreeJob(ParallelTraverseState& st, const SubtreeJob& job, size_t slot) {
-    std::vector<RootEntry> local;
-    TraversalCtx ctx{job.data,   job.hdr, job.cftOffsSize, local,        st.resolver,
+    EntryTable local;
+    EntrySink out(local);
+    TraversalCtx ctx{job.data,   job.hdr, job.cftOffsSize, out,          st.resolver,
                      st.vfsKeys, nullptr, nullptr,         st.leafDecode};
     traversePathTree(ctx, job.node, job.nodeEnd, job.accumulated, job.depth);
     st.buffers[slot] = std::move(local);
@@ -603,13 +601,14 @@ static void traverseSubtreeJob(ParallelTraverseState& st, const SubtreeJob& job,
 /// Traverse a small whole sub-manifest blob fully into its slot.
 static void traverseSmallManifestJob(ParallelTraverseState& st, const SubManifestJob& job,
                                      size_t slot) {
-    std::vector<RootEntry> local;
+    EntryTable local;
+    EntrySink out(local);
     auto subData = (*st.resolver)(std::span<const u8>(job.eKey.data(), kTvfsEKeySize));
     if (!subData.empty()) {
         TvfsHeader subHdr;
         if (parseHeader(subData, subHdr)) {
             u32 const subCftOffsSize = getCftOffsSize(subHdr.cftTableSize);
-            TraversalCtx ctx{subData,    subHdr,  subCftOffsSize, local,        st.resolver,
+            TraversalCtx ctx{subData,    subHdr,  subCftOffsSize, out,          st.resolver,
                              st.vfsKeys, nullptr, nullptr,        st.leafDecode};
             parsePathTable(ctx, job.containerPath);
         }
@@ -617,7 +616,7 @@ static void traverseSmallManifestJob(ParallelTraverseState& st, const SubManifes
     st.buffers[slot] = std::move(local);
 }
 
-/// Fill @p outEntries by traversing a TVFS blob. Returns true on success.
+/// Fill @p table by traversing a TVFS blob. Returns true on success.
 ///
 /// With a resolver + worker pool the traversal runs in two strictly separate
 /// phases — no job ever spawns another job (that would risk a worker-pool
@@ -632,11 +631,13 @@ static void traverseSmallManifestJob(ParallelTraverseState& st, const SubManifes
 /// Without a pool it falls back to plain recursion.
 bool traverseTvfsBlob(std::span<const u8> data, const VfsResolver* resolver,
                       const std::vector<std::array<u8, 16>>* vfsEKeys,
-                      std::vector<RootEntry>& outEntries, interfaces::WorkerPool* pool,
-                      TvfsLeafDecode leafDecode) {
+                      EntryTable& table, interfaces::WorkerPool* pool, TvfsLeafDecode leafDecode) {
     TvfsHeader hdr;
     if (!parseHeader(data, hdr))
         return false;
+
+    std::vector<RootEntry>& outEntries = table.entries;
+    EntrySink out(table);
 
     // Each CFT entry is eKeySize bytes (eKeySize*2 with CKeys).
     if (hdr.eKeySize > 0)
@@ -673,7 +674,7 @@ bool traverseTvfsBlob(std::span<const u8> data, const VfsResolver* resolver,
             }
             outEntries.reserve(predicted);
         }
-        TraversalCtx ctx{data,    hdr,     cftOffsSize, outEntries, resolver,
+        TraversalCtx ctx{data,    hdr,     cftOffsSize, out,       resolver,
                          vfsKeys, nullptr, nullptr,     leafDecode};
         parsePathTable(ctx);
         return !outEntries.empty();
@@ -688,7 +689,7 @@ bool traverseTvfsBlob(std::span<const u8> data, const VfsResolver* resolver,
     // queues folder children onto the worklist, queues sub-containers as refs.
     auto seedBlob = [&](std::span<const u8> bd, const TvfsHeader& bh, u32 bc,
                         const std::string& prefix) {
-        TraversalCtx ctx{bd,        bh,        bc, outEntries, resolver, vfsKeys, &manifestRefs,
+        TraversalCtx ctx{bd,        bh,        bc, out, resolver, vfsKeys, &manifestRefs,
                          &worklist, leafDecode};
         parsePathTable(ctx, prefix);
     };
@@ -699,7 +700,7 @@ bool traverseTvfsBlob(std::span<const u8> data, const VfsResolver* resolver,
     // the root blob must be walked completely to collect every sub-container
     // ref. Sub-containers are deferred (pendingJobs); folders recurse inline.
     {
-        TraversalCtx ctx{data,      hdr,     cftOffsSize,   outEntries,
+        TraversalCtx ctx{data,      hdr,     cftOffsSize,   out,
                          resolver,  vfsKeys, &manifestRefs, /*pendingSubtrees=*/nullptr,
                          leafDecode};
         parsePathTable(ctx);
@@ -738,7 +739,7 @@ bool traverseTvfsBlob(std::span<const u8> data, const VfsResolver* resolver,
                 readyJobs.push_back(std::move(job));
                 continue;
             }
-            TraversalCtx ctx{job.data, job.hdr,       job.cftOffsSize, outEntries, resolver,
+            TraversalCtx ctx{job.data, job.hdr,       job.cftOffsSize, out, resolver,
                              vfsKeys,  &manifestRefs, &worklist,       leafDecode};
             traversePathTree(ctx, job.node, job.nodeEnd, job.accumulated, job.depth);
         }
@@ -779,11 +780,12 @@ bool traverseTvfsBlob(std::span<const u8> data, const VfsResolver* resolver,
     // Phase 3: concatenate in job order.
     size_t total = outEntries.size();
     for (auto& buf : st.buffers)
-        total += buf.size();
+        total += buf.entries.size();
     outEntries.reserve(total);
-    for (auto& buf : st.buffers)
-        outEntries.insert(outEntries.end(), std::make_move_iterator(buf.begin()),
-                          std::make_move_iterator(buf.end()));
+    for (auto& buf : st.buffers) {
+        outEntries.insert(outEntries.end(), buf.entries.begin(), buf.entries.end());
+        table.text.absorb(std::move(buf.text));
+    }
 
     return !outEntries.empty();
 }
@@ -794,10 +796,10 @@ std::unique_ptr<TvfsRoot> TvfsRoot::parse(std::span<const u8> data, interfaces::
                                           bool buildIdx, TvfsLeafDecode leafDecode) {
     auto root = std::make_unique<TvfsRoot>();
     root->m_leafDecode = leafDecode;
-    if (!traverseTvfsBlob(data, nullptr, nullptr, root->m_entries, pool, leafDecode))
+    if (!traverseTvfsBlob(data, nullptr, nullptr, root->m_table, pool, leafDecode))
         return nullptr;
     if (buildIdx)
-        root->buildIndices(pool, /*preNormalized=*/true);
+        root->buildIndex(pool);
     return root;
 }
 
@@ -807,45 +809,21 @@ std::unique_ptr<TvfsRoot> TvfsRoot::parse(std::span<const u8> data, const VfsRes
                                           TvfsLeafDecode leafDecode) {
     auto root = std::make_unique<TvfsRoot>();
     root->m_leafDecode = leafDecode;
-    if (!traverseTvfsBlob(data, &resolver, &vfsEKeys, root->m_entries, pool, leafDecode))
+    if (!traverseTvfsBlob(data, &resolver, &vfsEKeys, root->m_table, pool, leafDecode))
         return nullptr;
     if (buildIdx)
-        root->buildIndices(pool, /*preNormalized=*/true);
+        root->buildIndex(pool);
     return root;
 }
 
 void TvfsRoot::ensureIndexed(interfaces::WorkerPool* pool) {
-    if (m_byPathMap.size() != 0 || m_entries.empty())
-        return;
-    buildIndices(pool, /*preNormalized=*/true);
+    if (!m_byPath.built())
+        buildIndex(pool);
 }
 
-std::vector<RootEntry> TvfsRoot::takeEntries() {
-    m_byPathMap = {};
-    m_chainNext.clear();
-    m_trie.clear();
-    return std::move(m_entries);
-}
-
-void TvfsRoot::merge(const TvfsRoot& other) {
-    size_t const base = m_entries.size();
-    m_entries.insert(m_entries.end(), other.m_entries.begin(), other.m_entries.end());
-    m_chainNext.resize(m_entries.size(), kNoChain);
-    for (size_t i = base; i < m_entries.size(); ++i) {
-        if (m_entries[i].path.empty())
-            continue;
-        auto normalized = normalizeCascPath(m_entries[i].path);
-        m_entries[i].path = normalized;
-        u64 const h = pathHash64(normalized);
-        auto* head = m_byPathMap.find(h);
-        if (head) {
-            m_chainNext[i] = *head;
-            m_byPathMap.insertOrAssign(h, static_cast<u32>(i));
-        } else {
-            m_byPathMap.emplace(h, static_cast<u32>(i));
-        }
-    }
-    m_trie.clear(); // invalidate — rebuilt lazily on next enumerateUnder()
+EntryTable TvfsRoot::takeEntries() {
+    m_byPath = {};
+    return std::exchange(m_table, {});
 }
 
 std::vector<const RootEntry*> TvfsRoot::findByPath(const std::string& path) const {
@@ -854,26 +832,11 @@ std::vector<const RootEntry*> TvfsRoot::findByPath(const std::string& path) cons
 
 std::vector<const RootEntry*> TvfsRoot::findByNormalizedPath(
     const std::string& normalizedPath) const {
-    std::vector<const RootEntry*> results;
-    auto* head = m_byPathMap.find(pathHash64(normalizedPath));
-    if (!head)
-        return results;
-    for (u32 idx = *head; idx != kNoChain; idx = m_chainNext[idx]) {
-        if (m_entries[idx].path == normalizedPath)
-            results.push_back(&m_entries[idx]);
-    }
-    return results;
+    return m_byPath.findAll(m_table.entries, normalizedPath);
 }
 
 bool TvfsRoot::hasPath(const std::string& normalizedPath) const {
-    auto* head = m_byPathMap.find(pathHash64(normalizedPath));
-    if (!head)
-        return false;
-    for (u32 idx = *head; idx != kNoChain; idx = m_chainNext[idx]) {
-        if (m_entries[idx].path == normalizedPath)
-            return true;
-    }
-    return false;
+    return m_byPath.contains(m_table.entries, normalizedPath);
 }
 
 std::vector<const RootEntry*> TvfsRoot::findByFileDataId(u32 /*fileDataId*/,
@@ -881,56 +844,8 @@ std::vector<const RootEntry*> TvfsRoot::findByFileDataId(u32 /*fileDataId*/,
     return {};
 }
 
-void TvfsRoot::enumerateUnder(const std::string& normalizedPrefix,
-                              std::function<bool(const RootEntry&)> callback) const {
-    if (!callback)
-        return;
-    ensureTrie();
-    u32 const startNode = trieWalkTo(m_trie, normalizedPrefix);
-    if (startNode == UINT32_MAX)
-        return;
-    trieDfs(m_trie, startNode, m_entries, callback);
-}
-
-void TvfsRoot::buildIndices(interfaces::WorkerPool* pool, bool preNormalized) {
-    size_t const n = m_entries.size();
-    m_chainNext.assign(n, kNoChain);
-    m_byPathMap.reserve(n);
-
-    if (!preNormalized) {
-        // Lowercase + path-separator normalisation in parallel.
-        auto lowerPaths = normalizeEntryPaths(m_entries, pool);
-        for (size_t i = 0; i < n; ++i)
-            m_entries[i].path = std::move(lowerPaths[i]);
-    }
-
-    for (size_t i = 0; i < n; ++i) {
-        if (m_entries[i].path.empty())
-            continue;
-        u64 const h = pathHash64(m_entries[i].path);
-        auto* head = m_byPathMap.find(h);
-        if (head) {
-            m_chainNext[i] = *head;
-            m_byPathMap.insertOrAssign(h, static_cast<u32>(i));
-        } else {
-            m_byPathMap.emplace(h, static_cast<u32>(i));
-        }
-    }
-
-    m_trie.clear(); // built lazily on first enumerateUnder()
-}
-
-void TvfsRoot::ensureTrie() const {
-    std::call_once(m_trieOnce, [this]() {
-        size_t const n = m_entries.size();
-        m_trie.reserve(n / 4);
-        m_trie.emplace_back();
-        for (size_t i = 0; i < n; ++i) {
-            if (!m_entries[i].path.empty())
-                trieInsert(m_trie, m_entries[i].path, static_cast<u32>(i));
-        }
-        trieSortAll(m_trie);
-    });
+void TvfsRoot::buildIndex(interfaces::WorkerPool* pool) {
+    m_byPath.build(m_table.entries, pool, PathIndex::Ties::LastListed);
 }
 
 } // namespace whiteout::storages::casc

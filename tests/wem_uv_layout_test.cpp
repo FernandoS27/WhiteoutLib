@@ -58,16 +58,16 @@ Mesh patches(const std::vector<Patch>& list) {
     }
     Mesh mesh;
     mesh.setFaceSet(set);
-    const std::span<Vector3f> out = mesh.attributes.getOrCreate<Vector3f>(
+    const auto out = mesh.attributes.getOrCreate<Vector3f>(
         geom::names::kPosition, Domain::Vertex, geom::AttrType::F32x3);
     std::copy(positions.begin(), positions.end(), out.begin());
     REQUIRE(mesh.ensureConnectivity().ok());
     mesh.faceSections();
     mesh.sections.emplace_back();
 
-    const std::span<Vector2f> uvs = mesh.attributes.getOrCreate<Vector2f>(
+    const auto uvs = mesh.attributes.getOrCreate<Vector2f>(
         geom::names::uv(0), Domain::Halfedge, geom::AttrType::F32x2);
-    const std::span<u8> free = mesh.attributes.getOrCreate<u8>(
+    const auto free = mesh.attributes.getOrCreate<u8>(
         geom::names::uvFree(0), Domain::Face, geom::AttrType::Bool);
     mesh.attributes.getOrCreate<u8>(geom::names::uvPin(0), Domain::Halfedge, geom::AttrType::Bool);
     const Topology& topology = std::as_const(mesh).topology();
@@ -304,6 +304,91 @@ TEST_CASE("UV pack: a stack moves as one thing", "[wem][uv][layout]") {
     CHECK(after[0] == stacks[0]);
 }
 
+TEST_CASE("UV stacks: comparing boxes first finds what comparing every pair does",
+          "[wem][uv][layout][stacks]") {
+    constexpr f32 kSame = 1.0f / 131072.0f;
+    u32 seed = 7;
+    const auto next = [&](u32 below) {
+        seed = seed * 1664525u + 1013904223u;
+        return (seed >> 8) % below;
+    };
+    // The rule itself: every point of one within reach of its own of the other.
+    const auto stacked = [&](std::vector<Vector2f> a, std::vector<Vector2f> b) {
+        const auto once = [](std::vector<Vector2f>& of) {
+            std::sort(of.begin(), of.end(), [](const Vector2f& p, const Vector2f& q) {
+                return p.x != q.x ? p.x < q.x : p.y < q.y;
+            });
+            of.erase(std::unique(of.begin(), of.end(),
+                                 [](const Vector2f& p, const Vector2f& q) {
+                                     return p.x == q.x && p.y == q.y;
+                                 }),
+                     of.end());
+        };
+        once(a);
+        once(b);
+        if (a.size() != b.size()) {
+            return false;
+        }
+        std::vector<u8> used(b.size(), 0);
+        for (const Vector2f& p : a) {
+            bool found = false;
+            for (std::size_t k = 0; k < b.size() && !found; ++k) {
+                if (used[k] == 0 && b[k].x >= p.x - kSame && b[k].x <= p.x + kSame &&
+                    std::abs(b[k].y - p.y) <= kSame) {
+                    used[k] = 1;
+                    found = true;
+                }
+            }
+            if (!found) {
+                return false;
+            }
+        }
+        return true;
+    };
+    u32 groups = 0;
+    for (u32 round = 0; round < 60; ++round) {
+        // Few places and a jitter about the reach, near the tile and far off it.
+        const f32 far = round % 3 == 0 ? 100.0f : 0.0f;
+        std::vector<Patch> list;
+        for (u32 i = 0; i < 24; ++i) {
+            const f32 x = far + static_cast<f32>(next(3)) * 0.25f;
+            const f32 y = static_cast<f32>(next(2)) * 0.25f;
+            const f32 jitter = static_cast<f32>(next(5)) * 0.5f * kSame;
+            const f32 side = next(4) == 0 ? 0.25f : 0.125f;
+            list.push_back(Patch{{x + jitter, y}, {x + side + jitter, y + side}, 1.0f, true});
+        }
+        const Mesh mesh = patches(list);
+        const uv::UvIslands islands = uv::BuildUvIslands(mesh, 0);
+        const std::span<const Vector2f> uvs =
+            mesh.attributes.get<const Vector2f>(geom::names::uv(0), Domain::Halfedge);
+        std::vector<std::vector<Vector2f>> points(islands.count);
+        for (u32 i = 0; i < islands.count; ++i) {
+            for (const u32 face : islands.facesOf(i)) {
+                for (const HalfedgeId h : mesh.topology().fh(FaceId(face))) {
+                    points[i].push_back(uvs[h.index()]);
+                }
+            }
+        }
+        std::vector<std::vector<u32>> expected;
+        std::vector<u8> taken(islands.count, 0);
+        for (u32 i = 0; i < islands.count; ++i) {
+            std::vector<u32> group{i};
+            for (u32 j = i + 1; taken[i] == 0 && j < islands.count; ++j) {
+                if (taken[j] == 0 && stacked(points[i], points[j])) {
+                    taken[j] = 1;
+                    group.push_back(j);
+                }
+            }
+            if (group.size() > 1) {
+                expected.push_back(std::move(group));
+            }
+        }
+        CHECK(uv::FindStacks(mesh, islands, 0) == expected);
+        groups += static_cast<u32>(expected.size());
+    }
+    CHECK(groups > 100u);
+}
+
 TEST_CASE("UV stack: a mirrored pair is laid corner for corner", "[wem][uv][layout]") {
     // Two quads, the second the first mirrored in x: what a left and a right
     // arm are to the point mirror.
@@ -412,13 +497,13 @@ TEST_CASE("UV stack: a mirror with one quad split the other way is still paired 
     }
     Mesh mesh;
     mesh.setFaceSet(set);
-    const std::span<Vector3f> out =
+    const auto out =
         mesh.attributes.getOrCreate<Vector3f>(geom::names::kPosition, Domain::Vertex, geom::AttrType::F32x3);
     std::copy(positions.begin(), positions.end(), out.begin());
     REQUIRE(mesh.ensureConnectivity().ok());
     mesh.faceSections();
     mesh.sections.emplace_back();
-    const std::span<Vector2f> uvs =
+    const auto uvs =
         mesh.attributes.getOrCreate<Vector2f>(geom::names::uv(0), Domain::Halfedge, geom::AttrType::F32x2);
     const Topology& topology = std::as_const(mesh).topology();
     for (u32 face = 0; face < 8; ++face) {
@@ -526,13 +611,13 @@ TEST_CASE("UV stack: two shapes that do not pair are refused whole",
     set.addFace(std::span<const u32>(c, 4));
     Mesh mesh;
     mesh.setFaceSet(set);
-    const std::span<Vector3f> out = mesh.attributes.getOrCreate<Vector3f>(
+    const auto out = mesh.attributes.getOrCreate<Vector3f>(
         geom::names::kPosition, Domain::Vertex, geom::AttrType::F32x3);
     std::copy(positions.begin(), positions.end(), out.begin());
     REQUIRE(mesh.ensureConnectivity().ok());
     mesh.faceSections();
     mesh.sections.emplace_back();
-    const std::span<Vector2f> uvs = mesh.attributes.getOrCreate<Vector2f>(
+    const auto uvs = mesh.attributes.getOrCreate<Vector2f>(
         geom::names::uv(0), Domain::Halfedge, geom::AttrType::F32x2);
     const Topology& topology = std::as_const(mesh).topology();
     for (u32 face = 0; face < 3; ++face) {
@@ -580,7 +665,7 @@ TEST_CASE("UV density: matching brings two islands to one scale",
 namespace {
 
 void pinAll(Mesh& mesh, const uv::UvIslands& islands, u32 island) {
-    const std::span<u8> pins =
+    const auto pins =
         mesh.attributes.getOrCreate<u8>(geom::names::uvPin(0), Domain::Halfedge,
                                         geom::AttrType::Bool);
     for (const u32 face : islands.facesOf(island)) {
@@ -643,7 +728,7 @@ TEST_CASE("UV stacks: twins a hair apart are one stack whichever way their point
         Patch{{0.2f, 0.2f}, {0.5f, 0.6f}, 1.0f, true},
         Patch{{0.2f, 0.2f}, {0.5f, 0.6f}, 1.0f, true},
     });
-    const std::span<Vector2f> uvs = mesh.attributes.get<Vector2f>(geom::names::uv(0), Domain::Halfedge);
+    const auto uvs = mesh.attributes.edit<Vector2f>(geom::names::uv(0), Domain::Halfedge);
     for (const HalfedgeId h : std::as_const(mesh).topology().fh(FaceId(1))) {
         if (uvs[h.index()].y < 0.3f) {
             uvs[h.index()].x += 2e-6f;
@@ -913,7 +998,7 @@ TEST_CASE("UV pack: the MDX corpus, freed and packed", "[wem][uv][layout][corpus
                 continue; // a tiling layout: not a packing question
             }
             // Free every island and lay the whole thing out again.
-            const std::span<u8> free = mesh.attributes.getOrCreate<u8>(
+            const auto free = mesh.attributes.getOrCreate<u8>(
                 geom::names::uvFree(0), Domain::Face, geom::AttrType::Bool);
             std::fill(free.begin(), free.end(), static_cast<u8>(1));
 

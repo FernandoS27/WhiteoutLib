@@ -3,6 +3,7 @@
 
 #include <whiteout/models/mdx/parser.h>
 #include "../../common/binary_reader.h"
+#include "../../common/issue_log.h"
 #include "../../common/streams.h"
 #include "../../common/text.h"
 #include "../../common/unicode_path.h"
@@ -28,7 +29,8 @@ class Parser::Impl {
 public:
     UpgradeMode upgradeMode = UpgradeMode::UpgradeOldVersions;
     std::vector<std::string> issues;
-    bool failed = false; ///< The last parse produced no usable model.
+    common::IssueLog log; ///< What a binary parse is saying; `issues` once it is over.
+    bool failed = false;  ///< The last parse produced no usable model.
     static constexpr u32 CurrentVersion = 1800; ///< Newest MDX version this parser reads
     /// What UpgradeOldVersions rewrites a v900/v1000 model as. Deliberately not
     /// CurrentVersion: emitting 3.0 lights and wide skin weights would make the
@@ -48,6 +50,17 @@ public:
     ChunkHeader readChunkHeader(BinaryReader& reader);
 
     Model parse(BinaryReader& reader);
+    Model parseChunks(BinaryReader& reader);
+
+    /// Reads @p count records into @p out with @p read, one by one and no further
+    /// than the file goes: a damaged count takes neither memory nor time.
+    template <typename T, typename F>
+    void readRecords(BinaryReader& reader, std::vector<T>& out, u32 count, F&& read) {
+        out.clear();
+        for (u32 i = 0; i < count && !reader.failed(); ++i) {
+            read(out.emplace_back());
+        }
+    }
 
     // Chunk-specific parsers - each handles one MDX chunk type
     void parseVERS(BinaryReader& reader, u32 size, Model& mdx);
@@ -126,14 +139,13 @@ Track<T> Parser::Impl::readTrackChunk(BinaryReader& reader, u32 trackCount, u32 
     track.isUsed = true;
     track.interpolationType = static_cast<InterpolationType>(interpolationType);
     track.globalSequenceId = globalSequenceId;
-    track.keyCount = trackCount;
     // The game reads an integer track as a time and a value a key whatever its
     // header says (`ReadBinUintKeyFrames`), so one that claims tangents holds
     // none, and is stepped.
     if constexpr (std::is_same_v<T, u32>) {
         if (isSmoothInterpolation(track.interpolationType)) {
-            issues.push_back("An integer track claims tangents, which the file does not hold for "
-                             "one; read as stepped");
+            log.add("An integer track claims tangents, which the file does not hold for "
+                    "one; read as stepped");
             track.interpolationType = InterpolationType::None;
         }
     }
@@ -141,12 +153,18 @@ Track<T> Parser::Impl::readTrackChunk(BinaryReader& reader, u32 trackCount, u32 
     size_t stride = sizeof(u32) + sizeof(T);
     size_t keyStride = sizeof(T);
     size_t key_components = 1;
-    track.timestamps.resize(trackCount);
     if (isSmoothInterpolation(track.interpolationType)) {
         stride += 2 * sizeof(T); // Add tangents for Hermite/Bezier
         keyStride += 2 * sizeof(T);
         key_components = 3; // Value + inTan + outTan
     }
+    if (const size_t held = reader.getRemainingBytes() / stride; trackCount > held) {
+        // Leaves the reader at the end of the file: nothing after it can be placed.
+        log.add("A track of " + std::to_string(trackCount) + " keys runs past the end of the file");
+        trackCount = static_cast<u32>(held);
+    }
+    track.keyCount = trackCount;
+    track.timestamps.resize(trackCount);
     track.keys_data.resize((trackCount * keyStride) / sizeof(T));
     key_buffer.resize(trackCount * stride);
     reader.readBytes(reinterpret_cast<char*>(key_buffer.data()),
@@ -163,7 +181,7 @@ void Parser::Impl::SkipUnknownChunk(BinaryReader& reader, u32 tag, u32 size) {
     std::string const error =
         "Unknown chunk: " + text::Printable(std::string(reinterpret_cast<char*>(&tag), 4)) +
         " (size: " + std::to_string(size) + ")";
-    issues.push_back(error);
+    log.add(error);
     reader.skip(size);
 }
 
@@ -172,16 +190,16 @@ void Parser::Impl::SkipUnknownTrack(BinaryReader& reader, u32 tag, u32 trackCoun
     std::string const error =
         "Unknown track: " + text::Printable(std::string(reinterpret_cast<char*>(&tag), 4)) +
         " (count: " + std::to_string(trackCount) + ")";
-    issues.push_back(error);
+    log.add(error);
     // Conservative per-keyframe size: timestamp (u32) + value(u32) [+ 2*u32 tangents].
     // We don't know the actual T for an unknown track, so this assumes a 4-byte
     // value -- matches the prior behavior; large-typed unknown tracks (Vector3f,
     // Quaternion, ...) would still mis-skip just as before.
     const bool smooth = isSmoothInterpolation(static_cast<InterpolationType>(interpolationType));
-    size_t bytesPerKey = sizeof(u32) + sizeof(u32);
+    u64 bytesPerKey = sizeof(u32) + sizeof(u32);
     if (smooth)
         bytesPerKey += 2 * sizeof(u32);
-    reader.skip(static_cast<u32>(trackCount * bytesPerKey));
+    reader.skip(trackCount * bytesPerKey);
 }
 
 // ============================================================================
@@ -264,7 +282,14 @@ const std::vector<std::string>& Parser::getIssues() const {
 // ============================================================================
 
 Model Parser::Impl::parse(BinaryReader& reader) {
-    issues.clear();
+    log.clear();
+    Model mdx = parseChunks(reader);
+    log.close();
+    issues = log.lines();
+    return mdx;
+}
+
+Model Parser::Impl::parseChunks(BinaryReader& reader) {
     Model mdx;
 
     // Read magic number
@@ -273,7 +298,7 @@ Model Parser::Impl::parse(BinaryReader& reader) {
         std::string const error =
             "Invalid MDX file: expected magic 'MDLX', got '" +
             text::Printable(std::string(reinterpret_cast<char*>(&magic), 4)) + "'";
-        issues.push_back(error);
+        log.add(error);
         failed = true;
         return mdx; // Return empty MDX file on failure
     }
@@ -287,7 +312,7 @@ Model Parser::Impl::parse(BinaryReader& reader) {
             parseVERS(reader, header.size, mdx);
             if (mdx.version > CurrentVersion) {
                 std::string const error = "Unsupported MDX version: " + std::to_string(mdx.version);
-                issues.push_back(error);
+                log.add(error);
             }
             break;
         case MODL_TAG:
@@ -390,10 +415,7 @@ void Parser::Impl::parseMODL(BinaryReader& reader, u32 /*size*/, Model& mdx) {
 
 void Parser::Impl::parseSEQS(BinaryReader& reader, u32 size, Model& mdx) {
     u32 const count = size / 132;
-    mdx.sequences.resize(count);
-
-    for (u32 i = 0; i < count; i++) {
-        Sequence& seq = mdx.sequences[i];
+    readRecords(reader, mdx.sequences, count, [&](Sequence& seq) {
         seq.name = reader.readString(80);
         seq.intervalStart = reader.read<u32>();
         seq.intervalEnd = reader.read<u32>();
@@ -402,7 +424,7 @@ void Parser::Impl::parseSEQS(BinaryReader& reader, u32 size, Model& mdx) {
         seq.rarity = reader.read<f32>();
         seq.syncPoint = reader.read<u32>();
         seq.extent = reader.read<Extent>();
-    }
+    });
 }
 
 void Parser::Impl::parseGLBS(BinaryReader& reader, u32 size, Model& mdx) {
@@ -412,27 +434,22 @@ void Parser::Impl::parseGLBS(BinaryReader& reader, u32 size, Model& mdx) {
 
 void Parser::Impl::parseTEXS(BinaryReader& reader, u32 size, Model& mdx) {
     u32 const count = size / 268;
-    mdx.textures.resize(count);
-
-    for (u32 i = 0; i < count; i++) {
-        mdx.textures[i].replaceableId = reader.read<u32>();
-        mdx.textures[i].fileName = reader.readString(260);
-        mdx.textures[i].flags = reader.read<Texture::Flag>();
-    }
+    readRecords(reader, mdx.textures, count, [&](Texture& texture) {
+        texture.replaceableId = reader.read<u32>();
+        texture.fileName = reader.readString(260);
+        texture.flags = reader.read<Texture::Flag>();
+    });
 }
 
 void Parser::Impl::parseSNDS(BinaryReader& reader, u32 size, Model& mdx) {
     u32 const count = size / 56;
 
-    for (u32 i = 0; i < count; i++) {
-        Sound snd;
+    readRecords(reader, mdx.sounds, count, [&](Sound& snd) {
         snd.soundFile = reader.readString(44);
         snd.maximumDistance = reader.read<f32>();
         snd.minimumDistance = reader.read<f32>();
         snd.soundChannel = reader.read<u32>();
-
-        mdx.sounds.push_back(snd);
-    }
+    });
 }
 
 void Parser::Impl::parseSNEM(BinaryReader& reader, u32 size, Model& mdx) {
@@ -501,10 +518,8 @@ Material Parser::Impl::parseMaterial(BinaryReader& reader, u32 /*chunkSize*/, Mo
     [[maybe_unused]] u32 const laysTag = reader.read<u32>();
     u32 const layerCount = reader.read<u32>();
 
-    mat.layers.resize(layerCount);
-    for (u32 i = 0; i < layerCount; i++) {
-        mat.layers[i] = parseLayer(reader, mdx);
-    }
+    readRecords(reader, mat.layers, layerCount,
+                [&](Layer& layer) { layer = parseLayer(reader, mdx); });
 
     return mat;
 }
@@ -539,7 +554,7 @@ Layer Parser::Impl::parseLayer(BinaryReader& reader, Model& mdx) {
         layer.textureId = 0;
         layer.shader = reader.read<Layer::ShaderType>();
         const auto num_textures = reader.read<u32>();
-        for (u32 i = 0; i < num_textures; i++) {
+        for (u32 i = 0; i < num_textures && !reader.failed(); i++) {
             Layer::SubTexture subTex;
             subTex.textureId = reader.read<u32>();
             // HD-layer sub-textures are positional — index 0 = Diffuse,
@@ -738,13 +753,12 @@ Geoset Parser::Impl::parseGeoset(BinaryReader& reader, u32 /*maxSize*/, Model& m
 
     // Sequence extents
     u32 const extentsCount = reader.read<u32>();
-    geoset.sequenceExtents.resize(extentsCount);
-    for (u32 i = 0; i < extentsCount; i++) {
-        geoset.sequenceExtents[i] = reader.read<Extent>();
-    }
+    readRecords(reader, geoset.sequenceExtents, extentsCount,
+                [&](Extent& extent) { extent = reader.read<Extent>(); });
 
     // Parse UVAS - texture coordinate sets
     u32 currentPos = reader.getPosition();
+    u32 const fixedEnd = currentPos;
     u32 const endPos = startPos + inclusiveSize;
 
     while (currentPos < endPos) {
@@ -753,12 +767,12 @@ Geoset Parser::Impl::parseGeoset(BinaryReader& reader, u32 /*maxSize*/, Model& m
         case UVAS_TAG: {
             u32 const uvSetCount = reader.read<u32>();
 
-            geoset.textureCoordinateSets.resize(uvSetCount);
-            for (u32 i = 0; i < uvSetCount; i++) {
-                [[maybe_unused]] u32 const uvbsTag = reader.read<u32>();
-                u32 const uvCount = reader.read<u32>();
-                geoset.textureCoordinateSets[i] = reader.read<std::vector<Vector2f>>(uvCount);
-            }
+            readRecords(reader, geoset.textureCoordinateSets, uvSetCount,
+                        [&](std::vector<Vector2f>& set) {
+                            [[maybe_unused]] u32 const uvbsTag = reader.read<u32>();
+                            u32 const uvCount = reader.read<u32>();
+                            set = reader.read<std::vector<Vector2f>>(uvCount);
+                        });
             break;
         }
         case TANG_TAG: {
@@ -787,9 +801,9 @@ Geoset Parser::Impl::parseGeoset(BinaryReader& reader, u32 /*maxSize*/, Model& m
             std::string const error =
                 "Unknown chunk in geoset: " +
                 text::Printable(std::string(reinterpret_cast<char*>(&peekTag), 4));
-            issues.push_back(error);
+            log.add(error);
             reader.skip(4); // Skip the size field of the unknown chunk
-            u32 const unknownSize = reader.read<u32>();
+            u64 const unknownSize = reader.read<u32>();
             reader.skip(unknownSize * 4);
             break;
         }
@@ -797,8 +811,11 @@ Geoset Parser::Impl::parseGeoset(BinaryReader& reader, u32 /*maxSize*/, Model& m
         currentPos = reader.getPosition();
     }
 
-    // Ensure we're at the correct position
-    reader.setPosition(startPos + inclusiveSize);
+    // Ensure we're at the correct position. A size that ends inside what every
+    // geoset holds is damage, and going back to it would read this one again.
+    if (endPos >= fixedEnd) {
+        reader.setPosition(endPos);
+    }
 
     return geoset;
 }
@@ -885,14 +902,11 @@ Node Parser::Impl::parseNode(BinaryReader& reader) {
 void Parser::Impl::parseNodeTracks(BinaryReader& reader, Node& node, u32 nodeSize) {
     u32 const nodeDataSize =
         4 + 80 + 4 + 4 + 4; // inclusiveSize + name + objectId + parentId + flags
-    u32 const tracksSize = nodeSize - nodeDataSize;
+    // Compared as a place in the file, as every other record's is: a failed
+    // reader stands at ~0u, past any end, where a distance from the start wraps.
+    u32 const endPos = reader.getPosition() - nodeDataSize + nodeSize;
 
-    u32 const startPos = reader.getPosition();
-
-    while (reader.getPosition() - startPos < tracksSize) {
-        if (reader.getPosition() - startPos >= tracksSize)
-            break;
-
+    while (reader.getPosition() < endPos) {
         u32 const trackTag = reader.read<u32>();
         u32 const trackCount = reader.read<u32>();
         u32 const interpolationType = reader.read<u32>();
@@ -1107,11 +1121,7 @@ Attachment Parser::Impl::parseAttachment(BinaryReader& reader, u32 /*maxSize*/) 
 
 void Parser::Impl::parsePIVT(BinaryReader& reader, u32 size, Model& mdx) {
     u32 const count = size / 12;
-    mdx.pivotPoints.resize(count);
-
-    for (u32 i = 0; i < count; i++) {
-        mdx.pivotPoints[i] = reader.read<Vector3f>();
-    }
+    mdx.pivotPoints = reader.read<std::vector<Vector3f>>(count);
 }
 
 void Parser::Impl::parsePREM(BinaryReader& reader, u32 size, Model& mdx) {
@@ -1401,9 +1411,7 @@ void Parser::Impl::parseEVTS(BinaryReader& reader, u32 size, Model& mdx) {
         u32 const trackCount = reader.read<u32>();
         evt.globalSequenceId = reader.read<u32>();
 
-        for (u32 i = 0; i < trackCount; i++) {
-            evt.eventTrackTimes.push_back(reader.read<u32>());
-        }
+        evt.eventTrackTimes = reader.read<std::vector<u32>>(trackCount);
 
         mdx.eventObjects.push_back(evt);
 
@@ -1519,7 +1527,7 @@ CollisionShape Parser::Impl::parseCollisionShape(BinaryReader& reader) {
     if (!collisionShapeTypeOfFile(fileType, shape.type)) {
         // The game reads nothing for a type it does not know, and what is left
         // of the record is a box of no size.
-        issues.push_back("Unknown collision shape type: " + std::to_string(fileType));
+        log.add("Unknown collision shape type: " + std::to_string(fileType));
         shape.vertices.resize(2);
         return shape;
     }
@@ -1556,23 +1564,19 @@ CollisionShape Parser::Impl::parseCollisionShape(BinaryReader& reader) {
 
 void Parser::Impl::parseBPOS(BinaryReader& reader, u32 /*size*/, Model& mdx) {
     u32 const count = reader.read<u32>();
-    mdx.bindPoses.resize(count);
-
-    for (u32 i = 0; i < count; i++) {
+    readRecords(reader, mdx.bindPoses, count, [&](auto& pose) {
         for (int j = 0; j < 12; j++) {
-            mdx.bindPoses[i][j] = reader.read<f32>();
+            pose[j] = reader.read<f32>();
         }
-    }
+    });
 }
 
 void Parser::Impl::parseFAFX(BinaryReader& reader, u32 size, Model& mdx) {
     u32 const count = size / 340;
-    mdx.faceEffects.resize(count);
-
-    for (u32 i = 0; i < count; i++) {
-        mdx.faceEffects[i].name = reader.readString(80);
-        mdx.faceEffects[i].path = reader.readString(260);
-    }
+    readRecords(reader, mdx.faceEffects, count, [&](FaceEffect& effect) {
+        effect.name = reader.readString(80);
+        effect.path = reader.readString(260);
+    });
 }
 
 void Parser::Impl::parseCORN(BinaryReader& reader, u32 size, Model& mdx) {

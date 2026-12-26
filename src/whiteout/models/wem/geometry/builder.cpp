@@ -113,7 +113,7 @@ void MeshBuilder::setAttr(Domain domain, u32 element, const std::string& name, c
     if (offset + stride > layer.data.size()) {
         return;
     }
-    std::memcpy(layer.data.data() + offset, value, std::min(stride, size));
+    std::memcpy(layer.data.write().data() + offset, value, std::min(stride, size));
 }
 
 // ============================================================================
@@ -201,7 +201,7 @@ MeshBuilder::BuildOutcome MeshBuilder::build(RepairPolicy policy) {
         groupLayer[v] = groups[v];
     }
 
-    auto sectionLayer = mesh.faceSections();
+    const auto sectionLayer = mesh.editFaceSections();
     for (std::size_t f = 0; f < sectionLayer.size() && f < repaired.sections.size(); ++f) {
         sectionLayer[f] = repaired.sections[f];
     }
@@ -257,7 +257,7 @@ MeshBuilder::BuildOutcome MeshBuilder::build(RepairPolicy policy) {
                 const std::size_t to = pair.stride * h.index();
                 if (from + pair.stride <= source.data.size() &&
                     to + pair.stride <= target.data.size()) {
-                    std::memcpy(target.data.data() + to, source.data.data() + from, pair.stride);
+                    std::memcpy(target.data.write().data() + to, source.data.data() + from, pair.stride);
                 }
             }
             h = topology.next(h);
@@ -272,7 +272,7 @@ MeshBuilder::BuildOutcome MeshBuilder::build(RepairPolicy policy) {
         AttrLayer& target =
             mesh.attributes.create(source.name, Domain::Vertex, source.type, source.storage);
         const std::size_t copy = std::min(source.data.size(), target.data.size());
-        std::memcpy(target.data.data(), source.data.data(), copy);
+        std::memcpy(target.data.write().data(), source.data.data(), copy);
     }
 
     outcome.repairStats = repaired.log.stats();

@@ -65,6 +65,7 @@ std::optional<ParticleSystem> readParticleSystem(const Game&, std::shared_ptr<co
     out.spawnOnCollision = root.sno("snoSpawnOnCollision");
     out.vectorField = root.sno("snoVectorField");
     out.normalBias = root.f("flNormalBias");
+    out.collisionRadius = root.f("unk_471cfa5");
     out.windFactor = root.f("flWindFactor");
     out.explosionFactor = root.f("flExplosionFactor");
     out.explosionFriction = root.f("flExplosionFriction");
@@ -82,6 +83,7 @@ std::optional<ParticleSystem> readParticleSystem(const Game&, std::shared_ptr<co
     out.blendPercentage = root.f("flBlendPercentage", 1.f);
     out.alignment = static_cast<i32>(root.i("eAlignment"));
     out.alignmentOffset = root.vec3("alignmentOffset");
+    out.decalDepth = root.f("unk_a79a409");
     out.normalBend = root.f("unk_daaa964");
     out.boundingRadius = root.f("wdBoundingRadius");
     out.minSize = root.u("dwMinSize");

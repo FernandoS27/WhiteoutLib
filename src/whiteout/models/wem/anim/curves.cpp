@@ -11,7 +11,7 @@ namespace wem {
 
 namespace {
 
-constexpr f32 kMinSpan = 0.002f; ///< Two of the engine's milliseconds.
+constexpr i32 kMinSpan = 2;      ///< The shortest piece, in milliseconds.
 constexpr u32 kMaxDepth = 6;     ///< At most 64 lines per span.
 constexpr f32 kRotationTolerance = 0.1f * 3.14159265f / 180.0f;
 constexpr f32 kRelativeTolerance = 0.001f;
@@ -106,16 +106,21 @@ SubTrack LinearisedTrack(const SubTrack& track, geom::AttrType type, f32 from, f
         out.values.insert(out.values.end(), bytes, bytes + comps * sizeof(f32));
     };
 
+    // The games stamp a key on a whole millisecond and play the curve between
+    // two stamps, so that is where it is cut: a cut between two milliseconds
+    // would play its value up to half a one early or late.
+    const auto stamp = [](f32 time) { return static_cast<i32>(std::lround(time * 1000.0f)); };
     for (std::size_t k = 0; k < track.times.size(); ++k) {
         push(track.times[k], slot(k, 0));
         if (k + 1 == track.times.size()) {
             break;
         }
-        const f32 t0 = track.times[k];
-        const f32 t1 = track.times[k + 1];
-        if (t0 < from - 1e-4f || t1 > to + 1e-4f || t1 - t0 < kMinSpan) {
+        const i32 ms0 = stamp(track.times[k]);
+        const i32 ms1 = stamp(track.times[k + 1]);
+        if (track.times[k] < from - 1e-4f || track.times[k + 1] > to + 1e-4f || ms1 - ms0 < kMinSpan) {
             continue;
         }
+        const auto along = [&](i32 ms) { return static_cast<f32>(ms - ms0) / static_cast<f32>(ms1 - ms0); };
         const Span span{slot(k, 0), slot(k, 2), slot(k + 1, 1), slot(k + 1, 0)};
         f32 size = 0;
         for (u32 c = 0; c < comps; ++c) {
@@ -128,23 +133,24 @@ SubTrack LinearisedTrack(const SubTrack& track, geom::AttrType type, f32 from, f
         // points; the pieces' inner ends become keys, in time order. With a
         // grid, the span is cut on it first, later cuts pushed first.
         struct Piece {
-            f32 u0, u1;
+            i32 ms0, ms1;
             u32 depth;
         };
-        std::vector<f32> cuts{1.0f};
+        std::vector<i32> cuts{ms1};
         if (grid > 0.0f) {
-            for (i64 frame = static_cast<i64>(std::floor((t1 - kMinSpan) / grid)) + 1; frame >= 0; --frame) {
-                const f32 g = static_cast<f32>(static_cast<f64>(frame) * grid);
-                if (g > t1 - kMinSpan + 1e-6f) {
+            for (i64 frame = static_cast<i64>(std::floor(static_cast<f32>(ms1) / (1000.0f * grid))) + 1; frame >= 0;
+                 --frame) {
+                const i32 g = stamp(static_cast<f32>(static_cast<f64>(frame) * grid));
+                if (g > cuts.back() - kMinSpan) {
                     continue;
                 }
-                if (g < t0 + kMinSpan - 1e-6f) {
+                if (g < ms0 + kMinSpan) {
                     break;
                 }
-                cuts.push_back((g - t0) / (t1 - t0));
+                cuts.push_back(g);
             }
         }
-        cuts.push_back(0.0f);
+        cuts.push_back(ms0);
         std::vector<Piece> stack;
         for (std::size_t c = 0; c + 1 < cuts.size(); ++c) {
             stack.push_back({cuts[c + 1], cuts[c], 0});
@@ -153,26 +159,27 @@ SubTrack LinearisedTrack(const SubTrack& track, geom::AttrType type, f32 from, f
             const Piece piece = stack.back();
             stack.pop_back();
             f32 a[4], b[4];
-            CurveAt(span, track.interp, rotation, comps, piece.u0, a);
-            CurveAt(span, track.interp, rotation, comps, piece.u1, b);
+            const f32 u0 = along(piece.ms0);
+            const f32 u1 = along(piece.ms1);
+            CurveAt(span, track.interp, rotation, comps, u0, a);
+            CurveAt(span, track.interp, rotation, comps, u1, b);
             bool close = true;
             for (const f32 q : {0.25f, 0.5f, 0.75f}) {
                 f32 curve[4];
-                CurveAt(span, track.interp, rotation, comps,
-                        piece.u0 + (piece.u1 - piece.u0) * q, curve);
+                CurveAt(span, track.interp, rotation, comps, u0 + (u1 - u0) * q, curve);
                 close = close && Close(a, b, curve, rotation, comps, q, size);
             }
-            const f32 mid = 0.5f * (piece.u0 + piece.u1);
-            const bool atFloor = (piece.u1 - piece.u0) * (t1 - t0) < 2.0f * kMinSpan;
+            const i32 mid = piece.ms0 + (piece.ms1 - piece.ms0) / 2;
+            const bool atFloor = piece.ms1 - piece.ms0 < 2 * kMinSpan;
             if (close || piece.depth >= kMaxDepth || atFloor) {
-                if (piece.u1 < 1.0f) {
-                    push(t0 + (t1 - t0) * piece.u1, b);
+                if (piece.ms1 < ms1) {
+                    push(static_cast<f32>(piece.ms1) / 1000.0f, b);
                 }
                 continue;
             }
             // The later half goes on first so the earlier one is taken next.
-            stack.push_back({mid, piece.u1, piece.depth + 1});
-            stack.push_back({piece.u0, mid, piece.depth + 1});
+            stack.push_back({mid, piece.ms1, piece.depth + 1});
+            stack.push_back({piece.ms0, mid, piece.depth + 1});
         }
     }
     return out;

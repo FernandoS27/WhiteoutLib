@@ -6,6 +6,8 @@
 /// Internal header — not part of the public include path.
 #pragma once
 
+#include "common/entry_path.h"
+
 #include <whiteout/common_types.h>
 #include <whiteout/interfaces.h>
 #include <whiteout/storages/casc/types.h>
@@ -18,6 +20,7 @@
 #include <memory>
 #include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace whiteout::storages::casc {
@@ -33,26 +36,35 @@ constexpr u32 kInvalidFileDataId = 0xFFFFFFFF;
 /// (e.g. D3 sub-directories, Overwatch CMF files).
 using CKeyResolver = std::function<std::vector<u8>(std::span<const u8, 16> cKey)>;
 
-/// A single entry from a root manifest.
+/// A single entry from a root manifest. There are millions of them in one
+/// install, so it owns nothing: its path points into its root's text.
 struct RootEntry {
+    /// @ref snoFormat of an entry that needs no header made up.
+    static constexpr u32 kNoSnoHeader = 0xFFFFFFFF;
+
     std::array<u8, 16> cKey{};
-    std::array<u8, 16> eKey{};           ///< EKey (if available, e.g. from TVFS).
+    std::array<u8, 16> eKey{}; ///< EKey (if available, e.g. from TVFS).
+    u64 fileNameHash = 0;      ///< Jenkins hash (WoW path lookup).
+    u64 fileSize = 0;          ///< Cached uncompressed size (resolved from encoding).
+    EntryPath path;            ///< Resolved path (if available).
     u32 fileDataId = kInvalidFileDataId; ///< WoW-specific file-data ID.
-    u64 fileNameHash = 0;                ///< Jenkins hash (WoW path lookup).
     u32 localeFlags = 0;
     u32 contentFlags = 0;
-    u64 fileSize = 0; ///< Cached uncompressed size (resolved from encoding).
-    std::string path; ///< Resolved path (if available).
 
     /// Container sub-entry support.  When containerOffset != 0 this entry
     /// refers to a slice of a larger container file (e.g. D4 combined meta).
-    /// The storage layer will decode the full container, then return
-    /// headerPrefix[0..headerSize) + decoded[containerOffset..+containerSize).
-    u64 containerOffset = 0; ///< Byte offset within the decoded container (0 = whole file).
+    /// The storage layer decodes the full container and cuts the slice out of
+    /// it (sliceContainer, storage/container_slice.h).
+    u32 containerOffset = 0; ///< Byte offset within the decoded container (0 = whole file).
     u32 containerSize = 0;   ///< Size of the sub-entry within the container.
-    u8 headerSize = 0;       ///< Number of valid bytes in headerPrefix (0–16).
-    std::array<u8, 16>
-        headerPrefix{}; ///< Prepended to the extracted data (e.g. synthetic SNO header).
+    u32 snoFormat = kNoSnoHeader; ///< Format hash of the SNO header to put before the slice.
+};
+static_assert(sizeof(RootEntry) == 88);
+
+/// A root's entries, and the text their paths point into.
+struct EntryTable {
+    std::vector<RootEntry> entries;
+    TextPool text;
 };
 
 /// Select the best matching root entry based on locale/content flags.
@@ -132,39 +144,36 @@ public:
     /// Enumerate all entries, in @ref entries() order, with each entry's index
     /// into it. Callback returns false to stop.
     ///
-    /// The index is what lets a caller keep a side table keyed on entries —
-    /// pointer arithmetic on the reference does not work for a root that hands
-    /// over a synthesised entry rather than the stored one, which is how
-    /// Overwatch avoids storing a path per asset.
-    virtual void enumerateIndexed(std::function<bool(const RootEntry&, size_t)> callback) const {
+    /// The index is what lets a caller keep a side table keyed on entries. The
+    /// path is whole, and good until the callback returns; it is handed over
+    /// beside the entry because Overwatch's assets hold none, only what theirs
+    /// is made from.
+    virtual void enumerateIndexed(
+        const std::function<bool(const RootEntry&, size_t, std::string_view path)>& callback)
+        const {
         auto const& all = entries();
+        std::string path;
         for (size_t i = 0; i < all.size(); ++i) {
-            if (!callback(all[i], i))
+            if (!callback(all[i], i, all[i].path.into(path)))
                 break;
         }
     }
 
     /// Enumerate all entries. Callback returns false to stop.
-    void enumerate(const std::function<bool(const RootEntry&)>& callback) const {
-        enumerateIndexed([&callback](const RootEntry& e, size_t) { return callback(e); });
+    void enumerate(
+        const std::function<bool(const RootEntry&, std::string_view path)>& callback) const {
+        enumerateIndexed([&callback](const RootEntry& e, size_t, std::string_view path) {
+            return callback(e, path);
+        });
     }
 
-    /// Enumerate entries whose path starts with @p normalizedPrefix.
-    /// The prefix must already be normalized (lowercase, backslash-separated,
-    /// no leading/trailing separators). Default implementation does a linear
-    /// scan; subclasses with hierarchical indices (e.g. TVFS trie) override
-    /// for O(prefix-depth + matches) performance.
-    virtual void enumerateUnder(const std::string& normalizedPrefix,
-                                std::function<bool(const RootEntry&)> callback) const {
-        if (!callback)
-            return;
-        for (auto& e : entries()) {
-            if (e.path.size() >= normalizedPrefix.size() &&
-                e.path.compare(0, normalizedPrefix.size(), normalizedPrefix) == 0) {
-                if (!callback(e))
-                    break;
-            }
-        }
+    /// Enumerate entries whose path starts with @p prefix, to the letter.
+    void enumerateUnder(
+        std::string_view prefix,
+        const std::function<bool(const RootEntry&, std::string_view path)>& callback) const {
+        enumerate([&](const RootEntry& e, std::string_view path) {
+            return !path.starts_with(prefix) || callback(e, path);
+        });
     }
 
     /// Total number of root entries.

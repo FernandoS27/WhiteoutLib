@@ -14,6 +14,7 @@
 /// only self-consistency.
 
 #include <cmath>
+#include <cstring>
 #include <vector>
 
 #include <catch2/catch_all.hpp>
@@ -386,6 +387,42 @@ TEST_CASE("skeleton retarget splits a bone whose bind frame shears") {
     CHECK(WorstSkinError(before, after, kProbeTimes) < 1e-3f);
 }
 
+TEST_CASE("a rewritten turn's keys never change sign") {
+    // The middle bone turned once about X. A quaternion read out of a matrix
+    // comes back with either sign, and `Sc2` blends the two keys as they stand:
+    // of opposite sign, the bone shrinks to nothing between them. The evaluator
+    // here takes the shortest arc and cannot see it, so the keys are asked.
+    for (const Vector3f& middleScale : {Vector3f{1.5f, 1.5f, 1.5f}, Vector3f{2.0f, 1.0f, 0.5f}}) {
+        Document document = MakeExplicitRig(middleScale);
+        SubTrack& turn = document.clips[0].containers[0].subTracks[0];
+        std::vector<f32> values;
+        turn.times.clear();
+        for (u32 k = 0; k <= 12; ++k) {
+            const f32 half = 3.14159265f * static_cast<f32>(k) / 12.0f;
+            turn.times.push_back(static_cast<f32>(k) / 12.0f);
+            values.insert(values.end(), {std::sin(half), 0.0f, 0.0f, std::cos(half)});
+        }
+        turn.values.resize(values.size() * sizeof(f32));
+        std::memcpy(turn.values.data(), values.data(), turn.values.size());
+        REQUIRE(RetargetSkeleton(document, ProfileId::Wc3Classic).ok);
+
+        u32 pairs = 0;
+        for (const SubTrack& track : document.clips[0].containers[0].subTracks) {
+            if (document.models[0].animChannels.find(track.channel)->target.channel !=
+                Channel::Rotation) {
+                continue;
+            }
+            const f32* keys = reinterpret_cast<const f32*>(track.values.data());
+            for (std::size_t k = 4; k + 4 <= track.values.size() / sizeof(f32); k += 4, ++pairs) {
+                CHECK(keys[k] * keys[k - 4] + keys[k + 1] * keys[k - 3] + keys[k + 2] * keys[k - 2] +
+                          keys[k + 3] * keys[k - 1] >
+                      0.0f);
+            }
+        }
+        CHECK(pairs >= 12u);
+    }
+}
+
 TEST_CASE("a split non-bone stays where it sits") {
     // A turned attachment under a bone whose bind scales one axis shears, so it
     // splits and its pivot becomes zero -- and what it carries is found at
@@ -513,6 +550,42 @@ TEST_CASE("an explicit bind states the pivot rig's bind as T(-pivot)") {
         CHECK(bind.data[3][1] == Catch::Approx(-pivot.y).margin(1e-4f));
         CHECK(bind.data[3][2] == Catch::Approx(-pivot.z).margin(1e-4f));
     }
+}
+
+TEST_CASE("a bone rests where a global loop holds it still") {
+    Document document = MakePivotRig();
+    CHECK(RestStillLoops(document) == 0);
+    CHECK(document.models[0].nodes.rig == RigConvention::PivotRelative);
+
+    Clip loop;
+    loop.name = "globalLoop_0";
+    loop.model = 0;
+    loop.duration = 1.0f;
+    loop.flags = ClipFlags::AutoPlay | ClipFlags::WorldClocked;
+    loop.containers.emplace_back();
+    Model& model = document.models[0];
+    const u32 held = DeclareChannel(model, 2, Channel::Rotation, geom::AttrType::Quat);
+    const u32 size = DeclareChannel(model, 2, Channel::Scale, geom::AttrType::F32x3);
+    const u32 turning = DeclareChannel(model, 3, Channel::Rotation, geom::AttrType::Quat);
+    // The same turn twice, the second time by its negative.
+    AddTrack(loop.containers[0], held, {0.0f, 1.0f}, {0, 0, 0.6f, 0.8f, 0, 0, -0.6f, -0.8f});
+    AddTrack(loop.containers[0], size, {0.0f, 1.0f}, {0.9f, 0.9f, 0.9f, 0.9f, 0.9f, 0.9f});
+    AddTrack(loop.containers[0], turning, {0.0f, 1.0f}, {0, 0, 0, 1, 0, 0, 0.6f, 0.8f});
+    document.clips.push_back(std::move(loop));
+    const Vector3f pivot = model.nodes.nodes[2].pivot;
+
+    CHECK(RestStillLoops(document) == 1);
+    const NodeTree& tree = document.models[0].nodes;
+    REQUIRE(tree.rig == RigConvention::ExplicitBind);
+    CHECK(tree.nodes[2].local.rotation.z == Catch::Approx(0.6f));
+    CHECK(tree.nodes[2].local.rotation.w == Catch::Approx(0.8f));
+    CHECK(tree.nodes[2].local.scale.x == Catch::Approx(0.9f));
+    CHECK(tree.nodes[3].local.rotation.z == Catch::Approx(0.0f).margin(1e-6f));
+    // It stands where it stood, and its bind is still the pivot's.
+    const Vector3f stands = tree.worldBind(2).translation;
+    CHECK(Distance(stands, pivot) < 1e-4f);
+    CHECK(tree.inverseBindMatrix(2).data[3][0] == Catch::Approx(-pivot.x).margin(1e-4f));
+    CHECK(tree.inverseBindMatrix(2).data[0][0] == Catch::Approx(1.0f).margin(1e-6f));
 }
 
 TEST_CASE("skeleton retarget round trips through both conventions") {

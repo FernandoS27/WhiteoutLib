@@ -13,6 +13,7 @@
 #pragma once
 
 #include "../tables/flat_hash_map.h"
+#include "common/path_index.h"
 #include "root.h"
 #include "tvfs_root.h"
 
@@ -52,9 +53,6 @@ public:
         return RootFormat::Diablo4;
     }
 
-    void enumerateUnder(const std::string& normalizedPrefix,
-                        std::function<bool(const RootEntry&)> callback) const override;
-
 protected:
     const std::vector<RootEntry>& entries() const override;
     std::vector<RootEntry>& mutableEntries() override;
@@ -66,12 +64,9 @@ private:
     /// Enriched entries: the TVFS entries with SNO paths rewritten, followed by
     /// shared-payload aliases and combined-meta sub-entries.
     std::vector<RootEntry> m_entries;
+    TextPool m_text;
 
-    /// Hash of the normalized path → head index, collisions chained through
-    /// m_pathChain. The entries keep CoreTOC's capitalisation, so a lookup
-    /// confirms a hit by normalizing on the fly rather than comparing directly.
-    FlatHashMap<u32> m_byPathMap;
-    std::vector<u32> m_pathChain;
+    PathIndex m_byPath;
 
     /// snoId (stored as fileDataId) → head index, chained through m_snoChain.
     FlatHashMap<u32> m_bySnoMap;

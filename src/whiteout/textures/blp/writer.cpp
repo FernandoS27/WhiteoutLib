@@ -84,11 +84,11 @@ std::vector<u8> encode_alpha_data(const u8* rgba, u32 pixel_count, u32 alpha_bit
 
 std::vector<u8> encode_palettized_mip(const u8* rgba, u32 width, u32 height, u32 alpha_bits,
                                       const wu::QuantizeResult& quantization, bool dither,
-                                      f32 dither_strength) {
+                                      f32 dither_strength, interfaces::WorkerPool* pool) {
     const u32 pixel_count = width * height;
     std::vector<u8> indices(pixel_count);
     if (dither) {
-        quantization.mapPixelsDithered(rgba, width, height, dither_strength, indices.data());
+        quantization.mapPixelsDithered(rgba, width, height, dither_strength, indices.data(), pool);
     } else {
         quantization.mapPixels(rgba, pixel_count, indices.data());
     }
@@ -270,7 +270,7 @@ std::vector<std::vector<u8>> Writer::Impl::encodeMipPayloads(WriteContext& ctx) 
         case BlpEncoding::Palettized: {
             payloads[mip] = encode_palettized_mip(source.data(), mip_info.width, mip_info.height,
                                                   ctx.alpha_bits, quantized, ctx.opts.dither,
-                                                  ctx.opts.ditherStrength);
+                                                  ctx.opts.ditherStrength, pool);
             break;
         }
         case BlpEncoding::BGRA: {

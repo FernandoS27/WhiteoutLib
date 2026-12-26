@@ -30,6 +30,7 @@
 #include <array>
 #include <functional>
 #include <map>
+#include <set>
 #include <utility>
 #include <vector>
 
@@ -152,6 +153,8 @@ struct ClothEmission {
     std::map<std::pair<u32, u32>, u32> cageOf;
     /// (mesh, section) -> the cloth ids that bind it.
     std::map<std::pair<u32, u32>, std::vector<u32>> boundBy;
+    /// The cloths of sections this model does not wear: not written.
+    std::set<u32> unworn;
     std::map<std::pair<u32, u32>, CageRegion> cages;
     std::map<std::pair<u32, u32>, BoundRegion> bound;
 

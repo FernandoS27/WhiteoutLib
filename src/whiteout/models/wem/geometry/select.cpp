@@ -7,7 +7,7 @@
 #include <array>
 #include <cmath>
 #include <deque>
-#include <unordered_map>
+#include <numeric>
 #include <unordered_set>
 
 namespace whiteout {
@@ -46,8 +46,10 @@ bool flatten(const Vector3f& v, const Vector3f& normal, Vector3f& out) {
 }
 
 /// The mesh seen as points: each vertex's point, each point's members, and the
-/// edges realising each pair of points. A table that does not cover the mesh
-/// (stale, or never built) makes every vertex its own point.
+/// edges realising each pair of points, all read off the table and the
+/// connectivity, so a walk costs what it visits and not what the mesh holds. A
+/// table that does not cover the mesh (stale, or never built) makes every
+/// vertex its own point.
 ///
 /// With @p diagonals (`JoinDiagonals`), the faces are seen as the quads those
 /// edges cut: `next`, `prev`, `neighbours` and `turns` step over a marked edge.
@@ -55,27 +57,11 @@ class Walk {
 public:
     Walk(const Mesh& mesh, const PointTable& points, std::span<const u8> diagonals = {})
         : mesh_(mesh), topology_(mesh.topology()), diagonals_(diagonals),
-          positions_(mesh.attributes.get<const Vector3f>(names::kPosition, Domain::Vertex)) {
-        const u32 vertexCount = topology_.vertexCount();
-        const bool covers = points.pointOf.size() == vertexCount;
-        pointOf_.resize(vertexCount);
-        u32 pointCount = 0;
-        for (u32 v = 0; v < vertexCount; ++v) {
-            pointOf_[v] = covers ? points.pointOf[v] : v;
-            pointCount = std::max(pointCount, pointOf_[v] + 1);
-        }
-        members_.resize(pointCount);
-        for (u32 v = 0; v < vertexCount; ++v) {
-            if (!topology_.isDeleted(VertexId(v))) {
-                members_[pointOf_[v]].push_back(v);
-            }
-        }
-        for (u32 e = 0; e < topology_.edgeCount(); ++e) {
-            if (topology_.isDeleted(EdgeId(e))) {
-                continue;
-            }
-            const HalfedgeId h = Topology::halfedge(EdgeId(e), 0);
-            pairEdges_[key(h)].push_back(e);
+          positions_(mesh.attributes.get<const Vector3f>(names::kPosition, Domain::Vertex)),
+          points_(points), covers_(points.pointOf.size() == topology_.vertexCount()) {
+        if (!covers_) {
+            alone_.resize(topology_.vertexCount());
+            std::iota(alone_.begin(), alone_.end(), 0u);
         }
     }
 
@@ -84,12 +70,19 @@ public:
     }
 
     u32 point(u32 vertex) const {
-        return vertex < pointOf_.size() ? pointOf_[vertex] : kInvalidId;
+        if (vertex >= topology_.vertexCount()) {
+            return kInvalidId;
+        }
+        return covers_ ? points_.pointOf[vertex] : vertex;
     }
 
-    const std::vector<u32>& members(u32 point) const {
-        static const std::vector<u32> none;
-        return point < members_.size() ? members_[point] : none;
+    /// The vertices of @p point, ascending; a deleted one may be among them.
+    std::span<const u32> members(u32 point) const {
+        if (covers_) {
+            return point < points_.pointCount ? points_.membersOf(point) : std::span<const u32>{};
+        }
+        return point < alone_.size() ? std::span<const u32>(&alone_[point], 1)
+                                     : std::span<const u32>{};
     }
 
     u64 key(HalfedgeId h) const {
@@ -133,11 +126,24 @@ public:
         return at == h && sides[1] != h && sides[2] != h && sides[3] != h;
     }
 
-    /// Every edge realising the pair @p key (point ids).
-    const std::vector<u32>& edgesOf(u64 key) const {
-        static const std::vector<u32> none;
-        const auto found = pairEdges_.find(key);
-        return found == pairEdges_.end() ? none : found->second;
+    /// Every edge realising the pair @p key (point ids), ascending: the edges
+    /// around one point that end at the other.
+    std::vector<u32> edgesOf(u64 key) const {
+        std::vector<u32> out;
+        const u32 far = static_cast<u32>(key);
+        for (const u32 m : members(static_cast<u32>(key >> 32))) {
+            if (!topology_.outgoing(VertexId(m)).valid()) {
+                continue;
+            }
+            for (const HalfedgeId h : topology_.voh(VertexId(m))) {
+                if (point(topology_.to(h).value()) == far) {
+                    out.push_back(Topology::edge(h).value());
+                }
+            }
+        }
+        std::sort(out.begin(), out.end());
+        out.erase(std::unique(out.begin(), out.end()), out.end());
+        return out;
     }
 
     /// The points one edge away from @p point, sorted; @p cuts, across a
@@ -213,7 +219,8 @@ public:
                 if (!topology_.face(h).valid() || hidden(h)) {
                     continue;
                 }
-                out.push_back({this->point(topology_.to(h).value()), this->point(topology_.from(prev(h)).value())});
+                out.push_back({this->point(topology_.to(h).value()),
+                               this->point(topology_.from(prev(h)).value())});
             }
         }
         return out;
@@ -240,7 +247,7 @@ public:
     /// line round a limb is straight. kInvalidId when none is within
     /// kStraightLimit, or the next is within kStraightApart of it.
     u32 straightOn(u32 previous, u32 current) const {
-        if (members(previous).empty() || members(current).empty() || positions_.size() < topology_.vertexCount()) {
+        if (!holds(previous) || !holds(current) || positions_.size() < topology_.vertexCount()) {
             return kInvalidId;
         }
         const Vector3f at = place(current);
@@ -270,7 +277,7 @@ public:
             }
             f32 turn = std::acos(std::clamp(dot3(out, in), -1.0f, 1.0f));
             // A line of the quads before the cut beside it.
-            const std::vector<u32>& edges = edgesOf(pairKey(current, q));
+            const std::vector<u32> edges = edgesOf(pairKey(current, q));
             if (std::all_of(edges.begin(), edges.end(),
                             [&](u32 e) { return hidden(Topology::halfedge(EdgeId(e), 0)); })) {
                 turn += kDiagonalTurn;
@@ -299,19 +306,6 @@ public:
         for (const HalfedgeId h : topology_.fh(FaceId(face))) {
             out.push_back(Topology::edge(h).value());
         }
-        return out;
-    }
-
-    /// Every member of every point of @p vertices.
-    std::vector<u32> closePoints(std::span<const u32> vertices) const {
-        std::vector<u32> out;
-        for (const u32 v : vertices) {
-            for (const u32 m : members(point(v))) {
-                out.push_back(m);
-            }
-        }
-        std::sort(out.begin(), out.end());
-        out.erase(std::unique(out.begin(), out.end()), out.end());
         return out;
     }
 
@@ -349,18 +343,26 @@ public:
     }
 
 private:
-    /// Where @p point is: its first member's position.
+    /// Whether a live vertex is at @p point.
+    bool holds(u32 point) const {
+        const std::span<const u32> all = members(point);
+        return std::any_of(all.begin(), all.end(), [&](u32 v) { return liveVertex(v); });
+    }
+
+    /// Where @p point is: its first live member's position.
     const Vector3f& place(u32 point) const {
-        return positions_[members(point).front()];
+        const std::span<const u32> all = members(point);
+        return positions_[*std::find_if(all.begin(), all.end(),
+                                        [&](u32 v) { return liveVertex(v); })];
     }
 
     const Mesh& mesh_;
     const Topology& topology_;
     std::span<const u8> diagonals_;
     std::span<const Vector3f> positions_;
-    std::vector<u32> pointOf_;
-    std::vector<std::vector<u32>> members_;
-    std::unordered_map<u64, std::vector<u32>> pairEdges_; // looked up, never iterated
+    const PointTable& points_;
+    const bool covers_;
+    std::vector<u32> alone_; ///< Every vertex, where the table does not cover the mesh.
 };
 
 bool contains(const std::vector<u32>& sorted, u32 value) {
@@ -418,7 +420,9 @@ std::vector<u32> membersOf(const Walk& walk, const std::vector<u32>& points) {
     std::vector<u32> out;
     for (const u32 p : points) {
         for (const u32 m : walk.members(p)) {
-            out.push_back(m);
+            if (walk.liveVertex(m)) {
+                out.push_back(m);
+            }
         }
     }
     sortUnique(out);
@@ -508,7 +512,8 @@ ElementSet BorderLoop(const Mesh& mesh, const PointTable& points, EdgeId edge) {
     return out;
 }
 
-ElementSet EdgeLoop(const Mesh& mesh, const PointTable& points, EdgeId edge, std::span<const u8> diagonals) {
+ElementSet EdgeLoop(const Mesh& mesh, const PointTable& points, EdgeId edge,
+                    std::span<const u8> diagonals) {
     ElementSet out;
     if (!mesh.hasConnectivity()) {
         return out;
@@ -583,7 +588,8 @@ namespace {
 
 /// Across quads from @p edge's pair, both ways: the pairs reached and the quads
 /// crossed, a quad two triangles make as both.
-ElementSet ringOf(const Mesh& mesh, const PointTable& points, EdgeId edge, std::span<const u8> diagonals) {
+ElementSet ringOf(const Mesh& mesh, const PointTable& points, EdgeId edge,
+                  std::span<const u8> diagonals) {
     ElementSet out;
     if (!mesh.hasConnectivity()) {
         return out;
@@ -627,13 +633,15 @@ ElementSet ringOf(const Mesh& mesh, const PointTable& points, EdgeId edge, std::
 
 } // namespace
 
-ElementSet EdgeRing(const Mesh& mesh, const PointTable& points, EdgeId edge, std::span<const u8> diagonals) {
+ElementSet EdgeRing(const Mesh& mesh, const PointTable& points, EdgeId edge,
+                    std::span<const u8> diagonals) {
     ElementSet ring = ringOf(mesh, points, edge, diagonals);
     ring.faces.clear();
     return ring;
 }
 
-ElementSet FaceLoop(const Mesh& mesh, const PointTable& points, EdgeId edge, std::span<const u8> diagonals) {
+ElementSet FaceLoop(const Mesh& mesh, const PointTable& points, EdgeId edge,
+                    std::span<const u8> diagonals) {
     ElementSet ring = ringOf(mesh, points, edge, diagonals);
     ring.edges.clear();
     return ring;
@@ -734,10 +742,12 @@ f32 dihedralAcross(const Mesh& mesh, const Topology& topology, u32 edge) {
     const HalfedgeId right = Topology::opposite(left);
     const FaceId first = topology.face(left);
     const FaceId second = topology.face(right);
-    if (!first.valid() || !second.valid() || topology.isDeleted(first) || topology.isDeleted(second)) {
+    if (!first.valid() || !second.valid() || topology.isDeleted(first) ||
+        topology.isDeleted(second)) {
         return 0.0f;
     }
-    const std::span<const Vector3f> at = mesh.attributes.get<const Vector3f>(names::kPosition, Domain::Vertex);
+    const std::span<const Vector3f> at =
+        mesh.attributes.get<const Vector3f>(names::kPosition, Domain::Vertex);
     const auto normalOf = [&](FaceId face) {
         Vector3f sum{0.0f, 0.0f, 0.0f};
         for (const HalfedgeId h : topology.fh(face)) {
@@ -779,7 +789,9 @@ ElementSet FacesOfMaterials(const Mesh& mesh, std::span<const u32> slots) {
     ElementSet out;
     std::vector<u8> wanted(mesh.sections.size(), 0);
     for (std::size_t s = 0; s < mesh.sections.size(); ++s) {
-        wanted[s] = std::find(slots.begin(), slots.end(), mesh.sections[s].materialSlot) != slots.end() ? 1 : 0;
+        wanted[s] =
+            std::find(slots.begin(), slots.end(), mesh.sections[s].materialSlot) != slots.end() ? 1
+                                                                                                : 0;
     }
     const std::span<const u32> sections = mesh.faceSections();
     for (u32 f = 0; f < mesh.faceCount(); ++f) {
@@ -818,7 +830,8 @@ ElementSet LinkedWithin(const Mesh& mesh, const PointTable& points, const Elemen
     const auto stops = [&](u32 e) {
         return (HasDelimit(delimit, LinkDelimit::Seam) && e < seam.size() && seam[e] != 0) ||
                (HasDelimit(delimit, LinkDelimit::Sharp) && e < sharp.size() && sharp[e] != 0) ||
-               (HasDelimit(delimit, LinkDelimit::Angle) && dihedralAcross(mesh, topology, e) > angle);
+               (HasDelimit(delimit, LinkDelimit::Angle) &&
+                dihedralAcross(mesh, topology, e) > angle);
     };
     const auto sectionOf = [&](u32 f) { return f < sections.size() ? sections[f] : 0u; };
 
@@ -865,7 +878,8 @@ ElementSet LinkedWithin(const Mesh& mesh, const PointTable& points, const Elemen
                     if (!g.valid() || reached[g.value()] != 0 || !walk.liveFace(g.value())) {
                         continue;
                     }
-                    if (HasDelimit(delimit, LinkDelimit::Section) && sectionOf(g.value()) != sectionOf(f)) {
+                    if (HasDelimit(delimit, LinkDelimit::Section) &&
+                        sectionOf(g.value()) != sectionOf(f)) {
                         continue;
                     }
                     reached[g.value()] = 1;
@@ -972,15 +986,14 @@ ElementSet Convert(const Mesh& mesh, const PointTable& points, const ElementSet&
         }
         break;
     case ElementLevel::Border: {
-        std::vector<u32> seen;
+        std::unordered_set<u32> seen;
         for (const u32 e : edgesTouching(walk, chosenPoints)) {
-            if (!walk.realBorder(e) || contains(seen, e)) {
+            if (!walk.realBorder(e) || seen.count(e) != 0) {
                 continue;
             }
             const ElementSet loop = BorderLoop(mesh, points, EdgeId(e));
             out.edges.insert(out.edges.end(), loop.edges.begin(), loop.edges.end());
-            seen = out.edges;
-            sortUnique(seen);
+            seen.insert(loop.edges.begin(), loop.edges.end());
         }
         break;
     }

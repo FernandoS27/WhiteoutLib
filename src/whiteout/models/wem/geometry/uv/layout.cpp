@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <limits>
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
@@ -87,7 +88,7 @@ void TransformIsland(Mesh& mesh, const UvIslands& islands, u32 island, u32 set, 
     }
     const Vector2f centre{(bounds.low.x + bounds.high.x) * 0.5f,
                           (bounds.low.y + bounds.high.y) * 0.5f};
-    const std::span<Vector2f> uvs =
+    const auto uvs =
         mesh.attributes.getOrCreate<Vector2f>(names::uv(set), Domain::Halfedge, AttrType::F32x2);
     for (const u32 corner : cornersOfIsland(mesh, islands, island)) {
         if (corner >= uvs.size()) {
@@ -455,7 +456,7 @@ void transformGroup(Mesh& mesh, const UvIslands& islands, std::span<const u32> g
                     const Vector2f& centre, f32 scale, f32 radians, const Vector2f& delta) {
     const f32 sine = std::sin(radians);
     const f32 cosine = std::cos(radians);
-    const std::span<Vector2f> uvs =
+    const auto uvs =
         mesh.attributes.getOrCreate<Vector2f>(names::uv(set), Domain::Halfedge, AttrType::F32x2);
     for (const u32 island : group) {
         for (const u32 corner : cornersOfIsland(mesh, islands, island)) {
@@ -482,7 +483,7 @@ void TurnIsland(Mesh& mesh, const UvIslands& islands, u32 island, u32 set, f32 r
                           (bounds.low.y + bounds.high.y) * 0.5f};
     const f32 sine = std::sin(radians);
     const f32 cosine = std::cos(radians);
-    const std::span<Vector2f> uvs =
+    const auto uvs =
         mesh.attributes.getOrCreate<Vector2f>(names::uv(set), Domain::Halfedge, AttrType::F32x2);
     const Topology& topology = std::as_const(mesh).topology();
     std::vector<u32> corners;
@@ -525,39 +526,82 @@ std::vector<std::vector<u32>> FindStacks(const Mesh& mesh, const UvIslands& isla
     if (uvs.empty() || islands.count == 0) {
         return out;
     }
-    // Two islands are stacked when their UV points are the same points. The
-    // sorted list of them is the identity, rounded to the bit depth a file
-    // would have written anyway.
-    struct Key {
-        std::vector<Vector2f> points;
-        u32 island = 0;
-    };
-    std::vector<Key> keys;
-    keys.reserve(islands.count);
-    const Topology& topology = std::as_const(mesh).topology();
-    for (u32 island = 0; island < islands.count; ++island) {
-        Key key;
-        key.island = island;
-        for (const u32 face : islands.facesOf(island)) {
-            for (const HalfedgeId h : topology.fh(FaceId(face))) {
-                key.points.push_back(uvs[h.index()]);
-            }
-        }
-        std::sort(key.points.begin(), key.points.end(), [](const Vector2f& a, const Vector2f& b) {
-            return a.x != b.x ? a.x < b.x : a.y < b.y;
-        });
-        key.points.erase(std::unique(key.points.begin(), key.points.end(),
-                                     [](const Vector2f& a, const Vector2f& b) {
-                                         return a.x == b.x && a.y == b.y;
-                                     }),
-                         key.points.end());
-        keys.push_back(std::move(key));
-    }
     // Within half a texel of a 64k map. Two islands a file laid on one another
     // are the same points, and a point that has been through a scale and a turn
     // is the same point it was -- to a float, not to the bit, which is why this
     // is a tolerance and not a comparison.
     constexpr f32 kSame = 1.0f / 131072.0f;
+    const Topology& topology = std::as_const(mesh).topology();
+    // The same points have the same box, so only islands whose box another one
+    // shares have their points compared: a layout with no stacks sorts nothing.
+    // Twice the tolerance, which rounding far from the tile may reach.
+    constexpr f32 kSameBox = 2.0f * kSame;
+    struct Box {
+        Vector2f low{std::numeric_limits<f32>::max(), std::numeric_limits<f32>::max()};
+        Vector2f high{std::numeric_limits<f32>::lowest(), std::numeric_limits<f32>::lowest()};
+
+        bool empty() const {
+            return low.x > high.x || low.y > high.y;
+        }
+    };
+    std::vector<Box> boxes(islands.count);
+    for (u32 h = 0; h < islands.wedgeOfCorner.size() && h < uvs.size(); ++h) {
+        const u32 wedge = islands.wedgeOfCorner[h];
+        if (wedge == kInvalidId) {
+            continue;
+        }
+        Box& box = boxes[islands.wedgeIsland[wedge]];
+        box.low = {std::min(box.low.x, uvs[h].x), std::min(box.low.y, uvs[h].y)};
+        box.high = {std::max(box.high.x, uvs[h].x), std::max(box.high.y, uvs[h].y)};
+    }
+    std::vector<u32> byLeft;
+    for (u32 island = 0; island < islands.count; ++island) {
+        if (!boxes[island].empty()) {
+            byLeft.push_back(island);
+        }
+    }
+    std::sort(byLeft.begin(), byLeft.end(),
+              [&](u32 a, u32 b) { return boxes[a].low.x < boxes[b].low.x; });
+    const auto sameBox = [&](const Box& a, const Box& b) {
+        return std::abs(a.low.x - b.low.x) <= kSameBox && std::abs(a.low.y - b.low.y) <= kSameBox &&
+               std::abs(a.high.x - b.high.x) <= kSameBox && std::abs(a.high.y - b.high.y) <= kSameBox;
+    };
+    // The islands past @p island that share its box, ascending.
+    const auto alike = [&](u32 island) {
+        const Box& box = boxes[island];
+        std::vector<u32> out;
+        for (auto it = std::lower_bound(byLeft.begin(), byLeft.end(), box.low.x - kSameBox,
+                                        [&](u32 a, f32 left) { return boxes[a].low.x < left; });
+             it != byLeft.end() && boxes[*it].low.x <= box.low.x + kSameBox; ++it) {
+            if (*it > island && sameBox(box, boxes[*it])) {
+                out.push_back(*it);
+            }
+        }
+        std::sort(out.begin(), out.end());
+        return out;
+    };
+    // An island's points, sorted and once each, gathered when first compared.
+    std::vector<std::vector<Vector2f>> points(islands.count);
+    const auto pointsOf = [&](u32 island) -> const std::vector<Vector2f>& {
+        std::vector<Vector2f>& of = points[island];
+        if (!of.empty()) {
+            return of;
+        }
+        for (const u32 face : islands.facesOf(island)) {
+            for (const HalfedgeId h : topology.fh(FaceId(face))) {
+                of.push_back(uvs[h.index()]);
+            }
+        }
+        std::sort(of.begin(), of.end(), [](const Vector2f& a, const Vector2f& b) {
+            return a.x != b.x ? a.x < b.x : a.y < b.y;
+        });
+        of.erase(std::unique(of.begin(), of.end(),
+                             [](const Vector2f& a, const Vector2f& b) {
+                                 return a.x == b.x && a.y == b.y;
+                             }),
+                 of.end());
+        return of;
+    };
     // Each point of one matched to its own point of the other: not index by
     // index, since two points a hair apart in u sort one way in an island and
     // the other way in its twin, and a stack Pack kept would read as an overlap.
@@ -586,15 +630,15 @@ std::vector<std::vector<u32>> FindStacks(const Mesh& mesh, const UvIslands& isla
         return true;
     };
     std::vector<u8> taken(islands.count, 0);
-    for (u32 i = 0; i < keys.size(); ++i) {
-        if (taken[i] != 0 || keys[i].points.empty()) {
+    for (u32 i = 0; i < islands.count; ++i) {
+        if (taken[i] != 0 || boxes[i].empty()) {
             continue;
         }
-        std::vector<u32> group{keys[i].island};
-        for (u32 j = i + 1; j < keys.size(); ++j) {
-            if (taken[j] == 0 && samepoints(keys[i].points, keys[j].points)) {
+        std::vector<u32> group{i};
+        for (const u32 j : alike(i)) {
+            if (taken[j] == 0 && samepoints(pointsOf(i), pointsOf(j))) {
                 taken[j] = 1;
-                group.push_back(keys[j].island);
+                group.push_back(j);
             }
         }
         if (group.size() > 1) {
@@ -1478,7 +1522,7 @@ StackResult Stack(Mesh& mesh, const UvIslands& islands, u32 primary, u32 other, 
         return out;
     }
 
-    const std::span<Vector2f> uvs =
+    const auto uvs =
         mesh.attributes.getOrCreate<Vector2f>(names::uv(set), Domain::Halfedge, AttrType::F32x2);
     for (const auto& pair : pairing) {
         if (pair.first < uvs.size() && pair.second < uvs.size()) {

@@ -959,7 +959,7 @@ Result<Document> ObjConverter::fromObj(const obj::Asset& source,
                 for (const u32 f : facesOf[m]) {
                     nextLone = std::max(nextLone, source.faces[f].smoothing + 1);
                 }
-                std::span<u32> groups = mesh.attributes.getOrCreate<u32>(
+                auto groups = mesh.attributes.getOrCreate<u32>(
                     geom::names::kSmoothGroup, geom::Domain::Face, geom::AttrType::U32);
                 for (std::size_t i = 0; i < survivors.size() && i < groups.size(); ++i) {
                     const u32 smoothing = source.faces[facesOf[m][survivors[i]]].smoothing;

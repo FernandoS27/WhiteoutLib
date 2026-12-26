@@ -176,6 +176,29 @@ TEST_CASE("wem crossing a wide Warcraft III sweep to StarCraft II keeps it withi
     CHECK(worst <= 0.11f);
 }
 
+TEST_CASE("wem a wide StarCraft II sweep crosses to Warcraft III in a few keys", "[wem][anim][crossing]") {
+    // Halfway between two keys 70 degrees apart the raw lerp is 5% short, which
+    // Warcraft III plays no key as: the crossing keys the turn, not the sag.
+    Document document = RotationDocument(ReadRule::Sc2, {0.0f, 1.0f, 2.0f}, {AboutZ(0), AboutZ(70), AboutZ(0)});
+    const Document before = document;
+    Diagnostics diagnostics;
+    CHECK(ResampleForTarget(document, ProfileId::Wc3Reforged, Game::StarCraft, diagnostics) == 1);
+    REQUIRE(document.clips[0].readRule == ReadRule::Wc3);
+    const SubTrack& crossed = document.clips[0].containers[0].subTracks[0];
+    CHECK(crossed.times.size() < 60);
+    f32 worst = 0;
+    for (u32 ms = 0; ms < 2000; ms += 3) {
+        const Quaternion was = SampleQuat(before.clips[0], before.clips[0].containers[0].subTracks[0],
+                                          ClipWindow(before.clips[0], ms, -1), Quaternion{0, 0, 0, 1});
+        const Quaternion now = SampleQuat(document.clips[0], crossed, ClipWindow(document.clips[0], ms, -1),
+                                          Quaternion{0, 0, 0, 1});
+        worst = std::max(worst, Degrees(was, now));
+        CHECK(std::fabs(std::sqrt(now.dot(now)) - 1.0f) < 1e-3f);
+    }
+    INFO(crossed.times.size() << " keys");
+    CHECK(worst <= 0.11f);
+}
+
 TEST_CASE("wem an Sc2 rotation track is written key for key, hemispheres and all",
           "[wem][anim][crossing]") {
     // Two keys in opposite hemispheres: under the raw lerp that is a motion

@@ -370,8 +370,8 @@ void PlaceVertices(Model& model, const std::vector<u8>& member, const Placement&
             continue;
         }
         const bool whole = riding == owner.size();
-        const std::span<Vector3f> positions =
-            mesh.attributes.get<Vector3f>(geom::names::kPosition, geom::Domain::Vertex);
+        const auto positions =
+            mesh.attributes.edit<Vector3f>(geom::names::kPosition, geom::Domain::Vertex);
         for (u32 v = 0; v < positions.size() && v < rides.size(); ++v) {
             if (rides[v] != 0) {
                 positions[v] = placement.point(positions[v]);
@@ -395,14 +395,14 @@ void PlaceVertices(Model& model, const std::vector<u8>& member, const Placement&
             return i < of.size() && of[i] != 0;
         };
         for (const geom::Domain domain : {geom::Domain::Vertex, geom::Domain::Halfedge}) {
-            const std::span<Vector3f> normals = mesh.attributes.get<Vector3f>(geom::names::kNormal, domain);
+            const auto normals = mesh.attributes.edit<Vector3f>(geom::names::kNormal, domain);
             for (u32 i = 0; i < normals.size(); ++i) {
                 if (turnsAt(domain, i)) {
                     normals[i] = placement.rotation.rotate_vector(normals[i]);
                 }
             }
-            const std::span<std::array<f32, 4>> tangents =
-                mesh.attributes.get<std::array<f32, 4>>(geom::names::kTangent, domain);
+            const auto tangents =
+                mesh.attributes.edit<std::array<f32, 4>>(geom::names::kTangent, domain);
             for (u32 i = 0; i < tangents.size(); ++i) {
                 if (turnsAt(domain, i)) {
                     std::array<f32, 4>& t = tangents[i];
@@ -1330,6 +1330,7 @@ MergeResult MergeModel(Document& into, u32 model, Document donor, u32 from, cons
     // 5. In as a model of its own, every texture index rebased.
     const u32 clipBase = static_cast<u32>(into.clips.size());
     const u32 textureBase = static_cast<u32>(into.textures.size());
+    RenumberM2Tracks(donor, into);
     const u32 appended = AppendDocument(into, std::move(donor), result.diagnostics);
     if (appended == kInvalidIndex) {
         result.diagnostics.error(DiagCode::OperationUnsupported, "the model's materials cannot be merged");

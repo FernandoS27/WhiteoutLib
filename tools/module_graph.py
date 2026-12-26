@@ -55,6 +55,7 @@ MODULE_MAP = [
     (W + 'wem_edit', 'wem_edit'),
     (W + 'geometry/ops', 'wem_edit'),
     (W + 'geometry/modelling', 'wem_edit'),
+    (W + 'geometry/modelling/*', 'wem_edit'),
     (W + 'geometry/select', 'wem_edit'),
     (W + 'geometry/boolean', 'wem_edit'),
     (W + 'geometry/bvh', 'wem_edit'),

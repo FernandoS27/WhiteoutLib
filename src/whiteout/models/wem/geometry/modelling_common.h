@@ -20,15 +20,33 @@ namespace wem {
 namespace geom {
 namespace modellingdetail {
 
-inline f64 angleBetween(const std::array<f64, 3>& a, const std::array<f64, 3>& b) {
-    const f64 cx = a[1] * b[2] - a[2] * b[1];
-    const f64 cy = a[2] * b[0] - a[0] * b[2];
-    const f64 cz = a[0] * b[1] - a[1] * b[0];
-    return std::atan2(std::sqrt(cx * cx + cy * cy + cz * cz), a[0] * b[0] + a[1] * b[1] + a[2] * b[2]);
+inline Vector3d toDouble(const Vector3f& v) {
+    return Vector3d{static_cast<f64>(v.x), static_cast<f64>(v.y), static_cast<f64>(v.z)};
 }
 
-inline std::array<f64, 3> toArray(const Vector3f& v) {
-    return {static_cast<f64>(v.x), static_cast<f64>(v.y), static_cast<f64>(v.z)};
+/// Written out rather than `Vector3::dot`, whose sum starts from zero: that
+/// turns a -0 into +0, and `atan2` reads the sign of a zero.
+inline f64 dotOf(const Vector3d& a, const Vector3d& b) {
+    return a.x * b.x + a.y * b.y + a.z * b.z;
+}
+
+inline f64 lengthOf(const Vector3d& v) {
+    return std::sqrt(dotOf(v, v));
+}
+
+/// Each component divided: `Vector3::operator/` multiplies by the reciprocal,
+/// which rounds differently.
+inline Vector3d dividedBy(const Vector3d& v, f64 by) {
+    return Vector3d{v.x / by, v.y / by, v.z / by};
+}
+
+/// @p v's length, measured in f64.
+inline f64 lengthOf(const Vector3f& v) {
+    return lengthOf(toDouble(v));
+}
+
+inline f64 angleBetween(const Vector3d& a, const Vector3d& b) {
+    return std::atan2(lengthOf(cross(a, b)), dotOf(a, b));
 }
 
 inline std::span<const Vector3f> positionsOf(const Mesh& mesh) {
