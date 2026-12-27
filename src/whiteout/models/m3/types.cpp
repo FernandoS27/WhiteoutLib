@@ -4,6 +4,7 @@
 #include <cstring>
 #include <stdexcept>
 #include <whiteout/models/m3/types.h>
+#include <whiteout/models/m3/vertex_layout.h>
 
 namespace whiteout {
 namespace m3 {
@@ -13,12 +14,8 @@ namespace m3 {
 // ============================================================================
 
 struct VertexBuffer::Impl {
-    size_t stride = 0;
+    VertexLayout layout;
     size_t count = 0;
-    size_t numUVs = 0;
-    bool hasColor = false;
-    size_t colorOffset = 0;
-    size_t uvOffset = 0;
 };
 
 VertexBuffer::VertexBuffer() = default;
@@ -58,47 +55,8 @@ VertexBuffer& VertexBuffer::operator=(VertexBuffer&& other) noexcept {
 
 void VertexBuffer::initialize() {
     impl = std::make_unique<Impl>();
-
-    // Parse vertex format flags
-    impl->hasColor = hasFlag(flags, VertexFormatFlag::VertexColor);
-
-    // Count UV layers
-    impl->numUVs = 0;
-    if (hasFlag(flags, VertexFormatFlag::UV1))
-        impl->numUVs++;
-    if (hasFlag(flags, VertexFormatFlag::UV2))
-        impl->numUVs++;
-    if (hasFlag(flags, VertexFormatFlag::UV3))
-        impl->numUVs++;
-    if (hasFlag(flags, VertexFormatFlag::UV4))
-        impl->numUVs++;
-    if (hasFlag(flags, VertexFormatFlag::UV5))
-        impl->numUVs++;
-
-    // Calculate offsets and stride
-    // Base structure:
-    // - Vector3f position (12 bytes) at offset 0
-    // - u8 boneWeights[4] (4 bytes) at offset 12
-    // - u8 boneIndices[4] (4 bytes) at offset 16
-    // - i8 normal[3] (3 bytes) at offset 20
-    // - i8 sign (1 byte) at offset 23  (tangent handedness)
-    // Total base: 24 bytes
-    // Optional: color (4 bytes)
-    // UV layers: 4 bytes each (2 x i16)
-    // Trailing: tangent[3] (i8) + tangentSign (i8) = 4 bytes
-
-    impl->colorOffset = 24;
-    impl->uvOffset = impl->hasColor ? 28 : 24;
-
-    // Stride = 24 + (hasColor ? 4 : 0) + (numUVs * 4) + 4 (tangent + tangentSign)
-    impl->stride = 24 + (impl->hasColor ? 4 : 0) + (impl->numUVs * 4) + 4;
-
-    // Calculate vertex count
-    if (impl->stride > 0) {
-        impl->count = data.size() / impl->stride;
-    } else {
-        impl->count = 0;
-    }
+    impl->layout = VertexLayoutOf(flags);
+    impl->count = data.size() / impl->layout.stride;
 }
 
 size_t VertexBuffer::vertexCount() const {
@@ -112,21 +70,21 @@ size_t VertexBuffer::vertexSize() const {
     if (!impl) {
         return 0;
     }
-    return impl->stride;
+    return impl->layout.stride;
 }
 
 size_t VertexBuffer::UVsNum() const {
     if (!impl) {
         return 0;
     }
-    return impl->numUVs;
+    return impl->layout.uvCount;
 }
 
 bool VertexBuffer::hasVertexColors() const {
     if (!impl) {
         return false;
     }
-    return impl->hasColor;
+    return impl->layout.hasColor;
 }
 
 std::vector<Vector3f> VertexBuffer::getPositions() const {
@@ -138,7 +96,7 @@ std::vector<Vector3f> VertexBuffer::getPositions() const {
     positions.reserve(impl->count);
 
     for (size_t i = 0; i < impl->count; ++i) {
-        size_t const offset = i * impl->stride;
+        size_t const offset = i * impl->layout.stride;
         Vector3f pos;
         std::memcpy(&pos, &data[offset], sizeof(Vector3f));
         positions.push_back(pos);
@@ -165,7 +123,7 @@ std::vector<Vector3f> VertexBuffer::getNormals() const {
     normals.reserve(impl->count);
 
     for (size_t i = 0; i < impl->count; ++i) {
-        size_t const offset = i * impl->stride + 20; // Normal at offset 20
+        size_t const offset = i * impl->layout.stride + impl->layout.normal;
 
         Vector3f normal;
         normal.x = DecodeUnorm8(data[offset + 0]);
@@ -187,8 +145,8 @@ std::vector<Vector4f> VertexBuffer::getTangents() const {
     tangents.reserve(impl->count);
 
     for (size_t i = 0; i < impl->count; ++i) {
-        // Tangent xyz: the last 4 bytes of each vertex, UNORM like the normal.
-        size_t const offset = i * impl->stride + (impl->stride - 4);
+        // Tangent xyz, UNORM like the normal.
+        size_t const offset = i * impl->layout.stride + impl->layout.tangent;
 
         Vector4f tangent;
         tangent.x = DecodeUnorm8(data[offset + 0]);
@@ -198,7 +156,7 @@ std::vector<Vector4f> VertexBuffer::getTangents() const {
         // 255 -> +1): binormal = cross(normal, tangent) * sign(normal.w) in
         // model.fx EmitModelBinormal. The tangent's own fourth byte is 255 on
         // every shipped vertex and carries nothing.
-        tangent.w = (data[i * impl->stride + 23] >= 128) ? 1.0f : -1.0f;
+        tangent.w = (data[i * impl->layout.stride + impl->layout.normal + 3] >= 128) ? 1.0f : -1.0f;
 
         tangents.push_back(tangent);
     }
@@ -208,17 +166,16 @@ std::vector<Vector4f> VertexBuffer::getTangents() const {
 
 std::vector<Vector2f> VertexBuffer::getUVs(size_t which) const {
     std::vector<Vector2f> uvs;
-    if (!impl || impl->count == 0 || which >= impl->numUVs) {
+    if (!impl || impl->count == 0 || which >= impl->layout.uvCount) {
         return uvs;
     }
 
     uvs.reserve(impl->count);
 
-    // UV data starts at uvOffset, each UV layer is 4 bytes (2 x i16)
-    size_t const uvLayerOffset = impl->uvOffset + (which * 4);
+    size_t const uvLayerOffset = impl->layout.uvs[which]; // 2 x i16
 
     for (size_t i = 0; i < impl->count; ++i) {
-        size_t const offset = i * impl->stride + uvLayerOffset;
+        size_t const offset = i * impl->layout.stride + uvLayerOffset;
 
         // Read as signed 16-bit integers
         i16 u, v;
@@ -238,17 +195,16 @@ std::vector<Vector2f> VertexBuffer::getUVs(size_t which) const {
 
 std::vector<Vector2f> VertexBuffer::getUVs(size_t which, f32 uvMultiply, f32 uvOffset) const {
     std::vector<Vector2f> uvs;
-    if (!impl || impl->count == 0 || which >= impl->numUVs) {
+    if (!impl || impl->count == 0 || which >= impl->layout.uvCount) {
         return uvs;
     }
 
     uvs.reserve(impl->count);
 
-    // UV data starts at uvOffset, each UV layer is 4 bytes (2 x i16)
-    size_t const uvLayerOffset = impl->uvOffset + (which * 4);
+    size_t const uvLayerOffset = impl->layout.uvs[which]; // 2 x i16
 
     for (size_t i = 0; i < impl->count; ++i) {
-        size_t const offset = i * impl->stride + uvLayerOffset;
+        size_t const offset = i * impl->layout.stride + uvLayerOffset;
 
         // Read as signed 16-bit integers
         i16 u, v;
@@ -268,14 +224,14 @@ std::vector<Vector2f> VertexBuffer::getUVs(size_t which, f32 uvMultiply, f32 uvO
 
 std::vector<ColorBGRA> VertexBuffer::getColors() const {
     std::vector<ColorBGRA> colors;
-    if (!impl || impl->count == 0 || !impl->hasColor) {
+    if (!impl || impl->count == 0 || !impl->layout.hasColor) {
         return colors;
     }
 
     colors.reserve(impl->count);
 
     for (size_t i = 0; i < impl->count; ++i) {
-        size_t const offset = i * impl->stride + impl->colorOffset;
+        size_t const offset = i * impl->layout.stride + impl->layout.color;
         ColorBGRA color;
         std::memcpy(&color, &data[offset], sizeof(ColorBGRA));
         colors.push_back(color);
@@ -293,7 +249,7 @@ std::vector<std::array<u8, 4>> VertexBuffer::getBoneIndices() const {
     indices.reserve(impl->count);
 
     for (size_t i = 0; i < impl->count; ++i) {
-        size_t const offset = i * impl->stride + 16; // Bone indices at offset 16
+        size_t const offset = i * impl->layout.stride + impl->layout.boneIndices;
         std::array<u8, 4> boneIdx;
         std::memcpy(boneIdx.data(), &data[offset], 4);
         indices.push_back(boneIdx);
@@ -311,7 +267,7 @@ std::vector<std::array<u8, 4>> VertexBuffer::getBoneWeights() const {
     weights.reserve(impl->count);
 
     for (size_t i = 0; i < impl->count; ++i) {
-        size_t const offset = i * impl->stride + 12; // Bone weights at offset 12
+        size_t const offset = i * impl->layout.stride + impl->layout.boneWeights;
         std::array<u8, 4> boneWeight;
         std::memcpy(boneWeight.data(), &data[offset], 4);
         weights.push_back(boneWeight);

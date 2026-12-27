@@ -55,7 +55,7 @@ typedef enum {
     whiteout_m3_VertexFormatFlag_UV2,
     whiteout_m3_VertexFormatFlag_UV3,
     whiteout_m3_VertexFormatFlag_UV4,
-    whiteout_m3_VertexFormatFlag_UV5,
+    whiteout_m3_VertexFormatFlag_CustomData,
 } whiteout_m3_VertexFormatFlag;
 
 typedef enum {
@@ -696,7 +696,7 @@ int32_t whiteout_m3_M3VertexBuffer_hasVertexColors(const whiteout_M3VertexBuffer
 struct whiteout_Vector3fList* whiteout_m3_M3VertexBuffer_getPositions(const whiteout_M3VertexBuffer* self);
 /* Extract vertex normals (3 x u8 UNORM at offset 20: v / 255 * 2 - 1) */
 struct whiteout_Vector3fList* whiteout_m3_M3VertexBuffer_getNormals(const whiteout_M3VertexBuffer* self);
-/* Extract tangent vectors (3 x u8 UNORM at end of vertex; .w is the bitangent handedness, read from the normal's fourth byte: 0 -> -1, 255 -> +1) */
+/* Extract tangent vectors (3 x u8 UNORM after the UVs; .w is the bitangent handedness, read from the normal's fourth byte: 0 -> -1, 255 -> +1) */
 struct whiteout_Vector4fList* whiteout_m3_M3VertexBuffer_getTangents(const whiteout_M3VertexBuffer* self);
 /* Extract UV coordinates for a layer (i16 pairs, divided by 2048.0) */
 struct whiteout_Vector2fList* whiteout_m3_M3VertexBuffer_getUVs(const whiteout_M3VertexBuffer* self, uint64_t which);

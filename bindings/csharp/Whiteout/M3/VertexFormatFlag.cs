@@ -7,7 +7,7 @@ namespace Whiteout.M3;
 /// <summary>
 /// Vertex format flags determining vertex buffer layout
 ///
-/// These bitmask flags control the per-vertex data layout in the U8__ vertex blob. The vertex stride is: 24 + (hasColor ? 4 : 0) + (numUVs * 4) + 4 bytes.
+/// These bitmask flags control the per-vertex data layout in the U8__ vertex blob. The vertex stride of every shipped model is: 24 + (hasColor ? 4 : 0) + (numUVs * 4) + 4 + (hasCustomData ? 4 : 0) bytes. `vertex_layout.h` holds the whole rule, bits no shipped model sets included.
 /// </summary>
 [System.Flags]
 public enum VertexFormatFlag : int
@@ -34,7 +34,7 @@ public enum VertexFormatFlag : int
     /// </summary>
     UV4 = 1048576,
     /// <summary>
-    /// Bit 30 (1-based): Has UV layer 5 (adds 4 bytes)
+    /// Bit 31 (1-based): Has 4 custom bytes after the tangent (alpha = baked ambient occlusion)
     /// </summary>
-    UV5 = 536870912,
+    CustomData = 1073741824,
 }

@@ -117,7 +117,7 @@ EMSCRIPTEN_BINDINGS(m3) {
     constant("M3VertexFormatFlag$UV2", static_cast<std::underlying_type_t<whiteout::m3::VertexFormatFlag>>(whiteout::m3::VertexFormatFlag::UV2));
     constant("M3VertexFormatFlag$UV3", static_cast<std::underlying_type_t<whiteout::m3::VertexFormatFlag>>(whiteout::m3::VertexFormatFlag::UV3));
     constant("M3VertexFormatFlag$UV4", static_cast<std::underlying_type_t<whiteout::m3::VertexFormatFlag>>(whiteout::m3::VertexFormatFlag::UV4));
-    constant("M3VertexFormatFlag$UV5", static_cast<std::underlying_type_t<whiteout::m3::VertexFormatFlag>>(whiteout::m3::VertexFormatFlag::UV5));
+    constant("M3VertexFormatFlag$CustomData", static_cast<std::underlying_type_t<whiteout::m3::VertexFormatFlag>>(whiteout::m3::VertexFormatFlag::CustomData));
     constant("M3MaterialType$Standard", static_cast<std::underlying_type_t<whiteout::m3::MaterialType>>(whiteout::m3::MaterialType::Standard));
     constant("M3MaterialType$Displacement", static_cast<std::underlying_type_t<whiteout::m3::MaterialType>>(whiteout::m3::MaterialType::Displacement));
     constant("M3MaterialType$Composite", static_cast<std::underlying_type_t<whiteout::m3::MaterialType>>(whiteout::m3::MaterialType::Composite));

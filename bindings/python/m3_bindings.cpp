@@ -125,14 +125,14 @@ auto bindBufferVector(py::module_& m, const char* name) {
 void bind_m3(py::module_& m) {
     py::native_enum<whiteout::m3::VertexFormatFlag>(m, "VertexFormatFlag", "enum.IntFlag", R"doc(Vertex format flags determining vertex buffer layout
 
-These bitmask flags control the per-vertex data layout in the U8__ vertex blob. The vertex stride is: 24 + (hasColor ? 4 : 0) + (numUVs * 4) + 4 bytes.)doc")
+These bitmask flags control the per-vertex data layout in the U8__ vertex blob. The vertex stride of every shipped model is: 24 + (hasColor ? 4 : 0) + (numUVs * 4) + 4 + (hasCustomData ? 4 : 0) bytes. `vertex_layout.h` holds the whole rule, bits no shipped model sets included.)doc")
         .value("NONE", whiteout::m3::VertexFormatFlag::None)
         .value("VERTEX_COLOR", whiteout::m3::VertexFormatFlag::VertexColor)
         .value("UV1", whiteout::m3::VertexFormatFlag::UV1)
         .value("UV2", whiteout::m3::VertexFormatFlag::UV2)
         .value("UV3", whiteout::m3::VertexFormatFlag::UV3)
         .value("UV4", whiteout::m3::VertexFormatFlag::UV4)
-        .value("UV5", whiteout::m3::VertexFormatFlag::UV5)
+        .value("CUSTOM_DATA", whiteout::m3::VertexFormatFlag::CustomData)
         .finalize();
 
     py::enum_<whiteout::m3::MaterialType>(m, "MaterialType", R"doc(Identifies which material array a MATM entry references)doc")
@@ -600,7 +600,7 @@ Selects the base token the renderer seeds the effect-name hash with, before appe
         .def("has_vertex_colors", [](const whiteout::m3::VertexBuffer& self) { return wl_py::to_py(self.hasVertexColors()); }, R"doc(Check if vertex color data is present)doc")
         .def("get_positions", [](const whiteout::m3::VertexBuffer& self) { return wl_py::to_py(self.getPositions()); }, R"doc(Extract vertex positions (Vector3f, 12 bytes at offset 0))doc")
         .def("get_normals", [](const whiteout::m3::VertexBuffer& self) { return wl_py::to_py(self.getNormals()); }, R"doc(Extract vertex normals (3 x u8 UNORM at offset 20: v / 255 * 2 - 1))doc")
-        .def("get_tangents", [](const whiteout::m3::VertexBuffer& self) { return wl_py::to_py(self.getTangents()); }, R"doc(Extract tangent vectors (3 x u8 UNORM at end of vertex; .w is the bitangent handedness, read from the normal's fourth byte: 0 -> -1, 255 -> +1))doc")
+        .def("get_tangents", [](const whiteout::m3::VertexBuffer& self) { return wl_py::to_py(self.getTangents()); }, R"doc(Extract tangent vectors (3 x u8 UNORM after the UVs; .w is the bitangent handedness, read from the normal's fourth byte: 0 -> -1, 255 -> +1))doc")
         .def("get_u_vs", [](const whiteout::m3::VertexBuffer& self, size_t which) { return wl_py::to_py(self.getUVs(which)); }, py::arg("which"), R"doc(Extract UV coordinates for a layer (i16 pairs, divided by 2048.0))doc")
         .def("get_u_vs", [](const whiteout::m3::VertexBuffer& self, size_t which, whiteout::f32 uvMultiply, whiteout::f32 uvOffset) { return wl_py::to_py(self.getUVs(which, uvMultiply, uvOffset)); }, py::arg("which"), py::arg("uv_multiply"), py::arg("uv_offset"), R"doc(Extract UV coordinates using region-level scale/offset (REGN v5+)
 

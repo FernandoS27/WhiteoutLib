@@ -35,6 +35,7 @@
 #include "whiteout/models/m3/parser.h"
 #include "whiteout/models/m3/physics_upgrade.h"
 #include "whiteout/models/m3/vertex_encoding.h"
+#include "whiteout/models/m3/vertex_layout.h"
 #include "whiteout/models/m3/writer.h"
 #include "whiteout/models/wem/anim/rests.h"
 #include "whiteout/models/wem/converters.h"
@@ -335,25 +336,16 @@ struct RegionUvPair {
 
 /// One vertex of the `.m3` blob, as the parser reads it back.
 ///
-/// The layout is not declared anywhere in the file — it is derived from
-/// `MODL.vertexFlags` and hard-coded in `m3::VertexBuffer::initialize`, so this
-/// is that function read backwards. Position f32x3 at 0, weights and indices as
-/// raw bytes at 12 and 16, the normal as UNORM bytes at 20 with the tangent's
-/// handedness in its fourth, then one i16 pair per UV layer at 1/2048 units, and
-/// the tangent last in the same UNORM encoding. Each value is encoded by
+/// The file states no offsets: they follow from `MODL.vertexFlags` by the rule in
+/// `vertex_layout.h`, which the parser reads by too. Each value is encoded by
 /// `vertex_encoding.h`, which a renderer patching a record in place shares.
 struct M3VertexEncoder {
-    static constexpr std::size_t kBaseSize = 24;
-    static constexpr std::size_t kMaxUvSets = 5;
+    static constexpr std::size_t kMaxUvSets = m3::VertexLayout::kMaxUvSets;
 
     std::vector<u8> data;
-    std::size_t stride = 0;
-    std::size_t uvCount = 1;
-    bool hasColor = false;
+    m3::VertexLayout layout;
 
-    M3VertexEncoder(std::size_t uvSets, bool colored) : uvCount(uvSets), hasColor(colored) {
-        stride = kBaseSize + (hasColor ? 4 : 0) + uvCount * 4 + 4;
-    }
+    explicit M3VertexEncoder(m3::VertexFormatFlag flags) : layout(m3::VertexLayoutOf(flags)) {}
 
     using UvPair = RegionUvPair;
 
@@ -361,37 +353,39 @@ struct M3VertexEncoder {
               const std::array<Vector2f, kMaxUvSets>& uvs, const std::array<u8, 4>& color,
               const std::array<u8, 4>& boneIndices, const std::array<u8, 4>& boneWeights, UvPair pair = {}) {
         const std::size_t base = data.size();
-        data.resize(base + stride, 0);
+        data.resize(base + layout.stride, 0);
         u8* out = data.data() + base;
         std::memcpy(out + 0, &position, sizeof(Vector3f));
-        std::memcpy(out + 12, boneWeights.data(), 4);
-        std::memcpy(out + 16, boneIndices.data(), 4);
+        std::memcpy(out + layout.boneWeights, boneWeights.data(), 4);
+        std::memcpy(out + layout.boneIndices, boneIndices.data(), 4);
         // The bitangent's handedness rides the normal's fourth byte, not the
         // tangent's -- the tangent's own is unused and shipped as 255.
-        m3::EncodeNormal(out + 20, normal, tangent.w);
-        std::size_t at = kBaseSize;
-        if (hasColor) {
-            out[at + 0] = color[2]; // The blob is BGRA; the layer is RGBA.
-            out[at + 1] = color[1];
-            out[at + 2] = color[0];
-            out[at + 3] = color[3];
-            at += 4;
+        m3::EncodeNormal(out + layout.normal, normal, tangent.w);
+        if (layout.hasColor) {
+            u8* const bgra = out + layout.color; // The blob is BGRA; the layer is RGBA.
+            bgra[0] = color[2];
+            bgra[1] = color[1];
+            bgra[2] = color[0];
+            bgra[3] = color[3];
         }
-        for (std::size_t set = 0; set < uvCount; ++set) {
+        for (std::size_t set = 0; set < layout.uvCount; ++set) {
             if (pair.stock()) {
-                m3::EncodeStockUv(out + at, uvs[set]);
+                m3::EncodeStockUv(out + layout.uvs[set], uvs[set]);
             } else {
-                m3::EncodeRegionUv(out + at, uvs[set], pair.scale, pair.offset);
+                m3::EncodeRegionUv(out + layout.uvs[set], uvs[set], pair.scale, pair.offset);
             }
-            at += 4;
         }
-        m3::EncodeTangent(out + stride - 4, Vector3f{tangent.x, tangent.y, tangent.z});
+        m3::EncodeTangent(out + layout.tangent, Vector3f{tangent.x, tangent.y, tangent.z});
+        if (layout.hasCustomData) {
+            // Its alpha is baked ambient occlusion: all ones darkens nothing.
+            std::memset(out + layout.customData, 0xFF, 4);
+        }
     }
 };
 
 /// What the model's one vertex declaration holds.
 ///
-/// It follows the meshes, not a default: an `.m3` may carry none, one or five
+/// It follows the meshes, not a default: an `.m3` may carry none, one or four
 /// UV sets and an optional colour, and writing the one shape this converter
 /// used to assume both dropped sets a material samples and invented one for a
 /// model that had none. The buffer is one declaration for every mesh, so it
@@ -418,6 +412,22 @@ M3Declaration DeclarationOf(const Model& model, ProfileId profile) {
                     mesh.attributes.has(geom::names::color(0), geom::Domain::Vertex);
     }
     return out;
+}
+
+/// The flag word for a @p declaration, given the @p source model's own (0 where
+/// it had none). Of that word only the bits this writer can honour survive: the
+/// custom element, which it fills, and the three that take no bytes. Any other
+/// would declare an element the record does not hold.
+m3::VertexFormatFlag VertexFlagsOf(const M3Declaration& declaration, u32 source) {
+    constexpr u32 kCarried = 0x1Cu | static_cast<u32>(m3::VertexFormatFlag::CustomData);
+    u32 flags = m3::kBaseVertexFlags | (source & kCarried);
+    for (std::size_t u = 0; u < declaration.uvSets; ++u) {
+        flags |= static_cast<u32>(m3::VertexFormatFlag::UV1) << u;
+    }
+    if (declaration.color) {
+        flags |= static_cast<u32>(m3::VertexFormatFlag::VertexColor);
+    }
+    return static_cast<m3::VertexFormatFlag>(flags);
 }
 
 /// The render view a region is cut from, without its skin: every attribute the
@@ -1159,10 +1169,8 @@ Result<Document> M3Converter::fromM3(const m3::Model& source, ProfileId profileO
     // reads the model, not the geometry both games would share.
     set.native.set("modelVersion", static_cast<i64>(modelVersion));
     set.native.set("modelFlags", static_cast<i64>(static_cast<u32>(source.flags)));
-    // The vertex declaration, kept whole. Only its UV and colour bits describe
-    // the layout this reader understands; the rest tell the engine how to bind
-    // the buffer, and an export that rebuilt the word from what it could name
-    // would quietly re-declare every model as the one shape it knows.
+    // The vertex declaration, kept whole: the export takes from it what the
+    // meshes do not say (`VertexFlagsOf`).
     set.native.set("vertexFlags", static_cast<i64>(static_cast<u32>(source.vertices.flags)));
     // The 30 shipped models with no geometry and no `MSEC` (the story-mode
     // cameras): the export writes their empty division as the game does.
@@ -1202,7 +1210,7 @@ Result<Document> M3Converter::fromM3(const m3::Model& source, ProfileId profileO
     // --- geometry -----------------------------------------------------------
     const std::vector<Vector3f> positions = source.vertices.getPositions();
     const std::vector<Vector3f> normals = source.vertices.getNormals();
-    // The `.m3` tangent is three UNORM bytes at the end of the vertex; its `w`
+    // The `.m3` tangent is three UNORM bytes after the UVs; its `w`
     // is the bitangent handedness, which lives in the normal's fourth byte.
     // Nothing recomputes it as well as the file states it -- a rebuilt tangent
     // frame disagrees with the one the artist's normal map was baked against.
@@ -2794,7 +2802,9 @@ Result<m3::Model> M3Converter::toM3(const Document& document, ProfileId profile,
     const SkinSkeleton skinSkeleton(model.nodes);
     skinSkeleton.describe(desc);
 
-    M3VertexEncoder encoder(uvCount, hasColor);
+    const m3::VertexFormatFlag vertexFlags = VertexFlagsOf(
+        declaration, set != nullptr ? static_cast<u32>(set->native.value("vertexFlags", 0)) : 0u);
+    M3VertexEncoder encoder(vertexFlags);
     std::size_t writtenVertices = 0;
     m3::MeshDivision division;
 
@@ -3877,32 +3887,7 @@ Result<m3::Model> M3Converter::toM3(const Document& document, ProfileId profile,
         bone.visibility.nullValue = 1u;
     }
 
-    // The declaration the source stated, with only the bits this converter can
-    // actually account for rewritten.
-    constexpr u32 kLayoutBits =
-        static_cast<u32>(m3::VertexFormatFlag::VertexColor) |
-        static_cast<u32>(m3::VertexFormatFlag::UV1) | static_cast<u32>(m3::VertexFormatFlag::UV2) |
-        static_cast<u32>(m3::VertexFormatFlag::UV3) | static_cast<u32>(m3::VertexFormatFlag::UV4) |
-        static_cast<u32>(m3::VertexFormatFlag::UV5);
-    constexpr m3::VertexFormatFlag kUvBit[M3VertexEncoder::kMaxUvSets] = {
-        m3::VertexFormatFlag::UV1, m3::VertexFormatFlag::UV2, m3::VertexFormatFlag::UV3,
-        m3::VertexFormatFlag::UV4, m3::VertexFormatFlag::UV5};
-    // What every shipped declaration states besides its layout: 0x01800061 is
-    // set in all 5,510 corpus models and 0 of them omit any of its bits, so a
-    // source with nothing to say about the format (anything but an `.m3`) is
-    // given it rather than left declaring only its UV sets.
-    constexpr u32 kBaseVertexFlags = 0x01800061u;
-    u32 vertexFlags = kBaseVertexFlags;
-    if (set != nullptr) {
-        vertexFlags |= static_cast<u32>(set->native.value("vertexFlags", 0)) & ~kLayoutBits;
-    }
-    for (std::size_t u = 0; u < uvCount; ++u) {
-        vertexFlags |= static_cast<u32>(kUvBit[u]);
-    }
-    if (hasColor) {
-        vertexFlags |= static_cast<u32>(m3::VertexFormatFlag::VertexColor);
-    }
-    out.vertices.flags = static_cast<m3::VertexFormatFlag>(vertexFlags);
+    out.vertices.flags = vertexFlags;
     out.vertices.data = std::move(encoder.data);
     out.vertices.initialize();
 

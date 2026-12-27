@@ -814,13 +814,13 @@ Vertex data is stored as a raw byte blob in a `U8__` chunk. The format is determ
 by `MODL.vertexFlags`:
 
 ```cpp
-// Vertex format flags (1-based bit positions)
-// Bit 10: Has vertex color (adds 4 bytes)
+// Optional elements in shipped models (1-based bit positions, 4 bytes each)
+// Bit 10: Has vertex color
 // Bit 18: Has UV layer 1
 // Bit 19: Has UV layer 2
 // Bit 20: Has UV layer 3
 // Bit 21: Has UV layer 4
-// Bit 30: Has UV layer 5
+// Bit 31: Has custom data after the tangent
 
 struct Vertex {
     Vector3f    position;       // 12 bytes at offset 0
@@ -832,17 +832,47 @@ struct Vertex {
     i16         uv[N][2];       //  4×N bytes (N = number of UV sets)
     i8          tangent[3];     // tangent vector (divide by 127.0, see note)
     i8          tangentSign;    // tangent-space handedness (duplicate of sign)
+    u8          customData[4];  // only if bit 31 set (see note)
 };
-// Total = 24 + (hasColor ? 4 : 0) + (numUVs × 4) + 4
+// Total = 24 + (hasColor ? 4 : 0) + (numUVs × 4) + 4 + (hasCustomData ? 4 : 0)
 ```
 
-> **Tangent handedness**: The `sign` byte at offset 23 and the `tangentSign` at the end
-> of each vertex encode the tangent-space handedness. The GPU vertex format determines
+> **Custom data**: The shaders name it `cCustomUB4N1` (semantic `COLOR1`, four normalized
+> bytes). Its alpha is baked ambient occlusion, used by materials that ask for vertex-based
+> ambient occlusion; its first two bytes can hold a 16-bit Z offset. `FF FF FF FF` darkens
+> nothing, and is what to write when there is nothing to say. When the bit is clear, the
+> game takes that ambient occlusion from the vertex color's alpha instead.
+
+**The whole flag word.** The game adds up the elements below, in this order, to find every
+offset and the stride (StarCraft II 4.8). Every shipped model sets `0x01800061` (position,
+weights, indices, normal, tangent); of the others, shipped models only use the bits listed
+above and `0x4`, `0x8` and `0x10`, which add no bytes.
+
+| Bit | Element | Bytes |
+|-----|---------|-------|
+| 0x1 | Position, float3 | 12 |
+| 0x2 or 0x80000000 | Position, float4 | 16 |
+| 0x20 | Bone weights | 4 |
+| 0x40 | Bone indices | 4 |
+| 0x800000, or 0x80 as float3 | Normal | 4 or 12 |
+| 0x100 | Point size, float | 4 |
+| 0x200 | Vertex color | 4 |
+| 0x400 | Second color | 4 |
+| 0x800, 0x1000 | Packed texture coordinates | 4 each |
+| 0x20000 << i, or 0x2000 << i as float2 | UV layer i + 1, i = 0 to 3 | 4 or 8 |
+| 0x1000000, or 0x200000 as float3 | Tangent | 4 or 12 |
+| 0x2000000, or 0x400000 as float3 | Binormal | 4 or 12 |
+| 0x4000000, 0x8000000 | Texture coordinates, float3 | 12 each |
+| 0x10000000, 0x20000000 | Texture coordinates, one float | 4 each |
+| 0x40000000 | Custom data | 4 |
+
+> **Tangent handedness**: The `sign` byte at offset 23 and the `tangentSign` after the
+> tangent encode the tangent-space handedness. The GPU vertex format determines
 > interpretation: with `R8G8B8A8_SNORM`, values map to ≈-1.0 or ≈+1.0; with
 > `R8G8B8A8_UNORM`, `0x00`→0.0 and `0xFF`→1.0 (remapped to -1/+1 by shader logic).
 > The engine computes `binormal = cross(normal, tangent) * sign`.
 >
-> **Tangent vector**: The last 4 bytes of each vertex are the tangent vector (3 signed
+> **Tangent vector**: The 4 bytes after the UV layers are the tangent vector (3 signed
 > bytes) plus a redundant handedness sign byte. Present when `MODL.flags & 0x1`
 > (tangents computed) is set. Tangent vectors are not guaranteed to be perpendicular
 > to normals — they represent the UV-gradient direction. The binormal is derived via
@@ -990,8 +1020,9 @@ struct ATT {
    u32 vf = modl.vertexFlags;
    bool hasColor = (vf >> 9) & 1;  // bit 10 (1-based)
    int numUVs = ((vf >> 17) & 1) + ((vf >> 18) & 1) +
-                ((vf >> 19) & 1) + ((vf >> 20) & 1) + ((vf >> 29) & 1);
-   int stride = 24 + (hasColor ? 4 : 0) + (numUVs * 4) + 4;
+                ((vf >> 19) & 1) + ((vf >> 20) & 1);
+   bool hasCustomData = (vf >> 30) & 1;  // bit 31 (1-based)
+   int stride = 24 + (hasColor ? 4 : 0) + (numUVs * 4) + 4 + (hasCustomData ? 4 : 0);
    ```
 
 2. **Read the vertex blob** via `MODL.vertices` → U8__ chunk.
@@ -1010,7 +1041,8 @@ struct ATT {
            // sign: i8 at offset 23 (tangent handedness)
            // vertexColor (if present): 4 bytes at offset 24
            // UVs: i16 pairs starting at offset 24 or 28
-           // tangent: 3 × i8 + 1 × i8 sign at end of vertex
+           // tangent: 3 × i8 + 1 × i8 sign after the UVs
+           // customData (if present): 4 bytes after the tangent
        }
        for (u32 i = 0; i < region.indexCount; i += 3) {
            u16 i0 = indexBuffer[region.firstIndex + i + 0];

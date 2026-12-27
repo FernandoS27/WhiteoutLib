@@ -116,6 +116,7 @@ whiteout_add_test(environment_map_test environment_map_test.cpp)
 
 # Model Tests
 set(WHITEOUT_TEST_LINK whiteout_models)
+whiteout_add_test(m3_vertex_layout_test m3_vertex_layout_test.cpp)
 whiteout_add_test(m3_upgrade_corpus_test m3_upgrade_corpus_test.cpp)
 whiteout_add_test(m3_physics_cook_test m3_physics_cook_test.cpp)
 whiteout_add_test(m3_data_driven_material_test m3_data_driven_material_test.cpp)

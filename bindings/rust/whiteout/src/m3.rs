@@ -12,7 +12,7 @@ use crate::support::{BorrowedSlice, Bytes};
 
 /// Vertex format flags determining vertex buffer layout
 ///
-/// These bitmask flags control the per-vertex data layout in the U8__ vertex blob. The vertex stride is: 24 + (hasColor ? 4 : 0) + (numUVs * 4) + 4 bytes.
+/// These bitmask flags control the per-vertex data layout in the U8__ vertex blob. The vertex stride of every shipped model is: 24 + (hasColor ? 4 : 0) + (numUVs * 4) + 4 + (hasCustomData ? 4 : 0) bytes. `vertex_layout.h` holds the whole rule, bits no shipped model sets included.
 /// Bit flags. Combine with `|`, test with [`VertexFormatFlag::contains`].
 #[repr(transparent)]
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Default)]
@@ -30,8 +30,8 @@ impl VertexFormatFlag {
     pub const UV3: Self = Self(524288);
     /// Bit 21 (1-based): Has UV layer 4 (adds 4 bytes)
     pub const UV4: Self = Self(1048576);
-    /// Bit 30 (1-based): Has UV layer 5 (adds 4 bytes)
-    pub const UV5: Self = Self(536870912);
+    /// Bit 31 (1-based): Has 4 custom bytes after the tangent (alpha = baked ambient occlusion)
+    pub const CUSTOM_DATA: Self = Self(1073741824);
 
     #[inline]
     pub const fn contains(self, other: Self) -> bool {
@@ -3297,7 +3297,7 @@ impl VertexBuffer {
         __r
     }
 
-    /// Extract tangent vectors (3 x u8 UNORM at end of vertex; .w is the bitangent handedness, read from the normal's fourth byte: 0 -> -1, 255 -> +1)
+    /// Extract tangent vectors (3 x u8 UNORM after the UVs; .w is the bitangent handedness, read from the normal's fourth byte: 0 -> -1, 255 -> +1)
     pub fn tangents(&self) -> Vec<crate::math::Vector4f> {
         let __self = unsafe { self.to_native() };
         #[allow(clippy::redundant_closure_call)]

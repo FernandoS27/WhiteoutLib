@@ -21,6 +21,7 @@
 
 #include <whiteout/models/m3/engine_compat.h>
 #include <whiteout/models/m3/parser.h>
+#include <whiteout/models/m3/vertex_layout.h>
 #include <whiteout/models/m3/writer.h>
 #include <whiteout/models/wem/converters.h>
 #include <whiteout/models/wem/profile.h>
@@ -1142,8 +1143,7 @@ TEST_CASE("wem m3 carries the vertex declaration it was given", "[wem][convert][
     Result<m3::Model> back = converter.toM3(*doc.value, ProfileId::Heroes, 30);
     REQUIRE(back.ok());
 
-    // The word itself, opaque bits included: only the UV and colour bits are
-    // this converter's to decide.
+    // The word itself, with the bits that take no bytes.
     CHECK(static_cast<u32>(back->vertices.flags) == kRichFlags);
     CHECK(back->vertices.vertexSize() == kRichStride);
     REQUIRE(back->vertices.vertexCount() == 4);
@@ -1187,6 +1187,78 @@ TEST_CASE("wem m3 carries the vertex declaration it was given", "[wem][convert][
         }
     }
     CHECK(matched == 4);
+}
+
+TEST_CASE("wem m3 writes the custom element it declares", "[wem][convert][m3]") {
+    // 258 shipped models set this bit, every one with all ones behind it. An
+    // export that kept the bit and not the bytes left the game reading each
+    // vertex four bytes further off than the last.
+    constexpr u32 kFlags = kRichFlags | 0x40000000u;
+    constexpr std::size_t kStride2 = kRichStride + 4;
+    m3::Model source = makeRichModel();
+    std::vector<u8> blob;
+    for (std::size_t v = 0; v < 4; ++v) {
+        const auto from = source.vertices.data.begin() + static_cast<std::ptrdiff_t>(v * kRichStride);
+        blob.insert(blob.end(), from, from + kRichStride);
+        blob.insert(blob.end(), 4, u8{0xFF});
+    }
+    source.vertices.flags = static_cast<m3::VertexFormatFlag>(kFlags);
+    source.vertices.data = std::move(blob);
+    source.vertices.initialize();
+    REQUIRE(source.vertices.vertexCount() == 4);
+
+    const M3Converter converter;
+    Result<Document> doc = converter.fromM3(source);
+    REQUIRE(doc.ok());
+    Result<m3::Model> back = converter.toM3(*doc.value, ProfileId::Heroes, 30);
+    REQUIRE(back.ok());
+
+    CHECK(static_cast<u32>(back->vertices.flags) == kFlags);
+    REQUIRE(back->vertices.data.size() == 4 * kStride2);
+    REQUIRE(back->vertices.vertexCount() == 4);
+    const std::vector<Vector3f> positions = back->vertices.getPositions();
+    const std::vector<Vector4f> tangents = back->vertices.getTangents();
+    const std::vector<Vector3f> srcPositions = source.vertices.getPositions();
+    const std::vector<Vector4f> srcTangents = source.vertices.getTangents();
+    std::size_t matched = 0;
+    for (std::size_t v = 0; v < 4; ++v) {
+        for (std::size_t c = 0; c < 4; ++c) {
+            CHECK(back->vertices.data[v * kStride2 + kRichStride + c] == 0xFF);
+        }
+        for (std::size_t s = 0; s < 4; ++s) {
+            if (positions[v].x == srcPositions[s].x && positions[v].y == srcPositions[s].y) {
+                ++matched;
+                CHECK(tangents[v].x == srcTangents[s].x);
+                CHECK(tangents[v].y == srcTangents[s].y);
+            }
+        }
+    }
+    CHECK(matched == 4);
+}
+
+TEST_CASE("wem m3 declares no element the record does not hold", "[wem][convert][m3]") {
+    // Bits that take bytes and that this writer has nothing for, from a source
+    // that stated them; and a mesh with more UV sets than the game has.
+    Document document = wemfix::makeDocument(ProfileId::Sc2);
+    Model& model = document.models[0];
+    for (u32 set = 0; set < 5; ++set) {
+        model.meshes[0].attributes.getOrCreate<Vector2f>(geom::names::uv(set), geom::Domain::Halfedge,
+                                                         geom::AttrType::F32x2);
+    }
+    ProfileMaterialSet* set = model.setFor(ProfileId::Sc2);
+    REQUIRE(set != nullptr);
+    set->native.set("vertexFlags", static_cast<i64>(0x3180017Du));
+
+    const M3Converter converter;
+    Result<m3::Model> written = converter.toM3(document, ProfileId::Sc2, 29);
+    REQUIRE(written.ok());
+    CHECK(static_cast<u32>(written->vertices.flags) == 0x019E007Du);
+    CHECK(written->vertices.UVsNum() == 4);
+    std::size_t vertices = 0;
+    for (const m3::Region& region : written->divisions[0].regions) {
+        vertices += region.vertexCount;
+    }
+    CHECK(written->vertices.data.size() == vertices * written->vertices.vertexSize());
 }
 
 // ── the Warcraft III crossings, against Blizzard's own answer key ────────────

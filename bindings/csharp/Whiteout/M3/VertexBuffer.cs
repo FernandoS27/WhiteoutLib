@@ -248,7 +248,7 @@ public sealed class VertexBuffer : IEquatable<VertexBuffer>
 
 
     /// <summary>
-    /// Extract tangent vectors (3 x u8 UNORM at end of vertex; .w is the bitangent handedness, read from the normal's fourth byte: 0 -&gt; -1, 255 -&gt; +1)
+    /// Extract tangent vectors (3 x u8 UNORM after the UVs; .w is the bitangent handedness, read from the normal's fourth byte: 0 -&gt; -1, 255 -&gt; +1)
     /// </summary>
     public Vector4f[] GetTangents()
     {

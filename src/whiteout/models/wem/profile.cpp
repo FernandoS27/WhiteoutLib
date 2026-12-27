@@ -210,7 +210,7 @@ const std::array<ProfileDesc, static_cast<std::size_t>(ProfileId::Count)>& descs
                  4, 0, IndexWidth::U16, false, /*vcolor*/ true, modes(kM2BlendModes), kCombiners,
                  NativeKind::M2, /*looks*/ true, false),
 
-        // StarCraft II. Five UV sets; the 256-entry bone palette is the M3 ceiling.
+        // StarCraft II. Four UV sets; the 256-entry bone palette is the M3 ceiling.
         // Combiners is accepted so a WoW or Diablo III derive keeps its chain
         // intact for the M3 exporter's own crossing (WOW_TO_SC2_DESIGN.md §3)
         // -- squeezed through `toComposite` first, every stage landed on the
@@ -224,7 +224,7 @@ const std::array<ProfileDesc, static_cast<std::size_t>(ProfileId::Count)>& descs
         // and a draw whose palette overruns the vertex shader's matrix
         // registers fails with D3DERR_INVALIDCALL, which the Galaxy editor
         // answers by resetting the device every frame onto a black viewport.
-        makeDesc(ProfileId::Sc2, "sc2", "StarCraft II", "m3", CoordSpace::Sc2, 100.0f, 4, 5, 63,
+        makeDesc(ProfileId::Sc2, "sc2", "StarCraft II", "m3", CoordSpace::Sc2, 100.0f, 4, 4, 63,
                  IndexWidth::U16, false, true, modes(kM3BlendModes),
                  kComposite | kCombiners | kLegacy, NativeKind::M3, false, false,
                  RigConvention::ExplicitBind),
@@ -232,7 +232,7 @@ const std::array<ProfileDesc, static_cast<std::size_t>(ProfileId::Count)>& descs
         // Heroes of the Storm. Same container and space; the difference is the
         // version range and therefore the available material kinds (MADD at v30).
         makeDesc(ProfileId::Heroes, "heroes", "Heroes of the Storm", "m3", CoordSpace::Sc2, 100.0f,
-                 4, 5, 63, IndexWidth::U16, false, true, modes(kM3BlendModes),
+                 4, 4, 63, IndexWidth::U16, false, true, modes(kM3BlendModes),
                  kComposite | kCombiners | kLegacy, NativeKind::M3, false, false,
                  RigConvention::ExplicitBind),
 

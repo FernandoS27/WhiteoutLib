@@ -158,7 +158,9 @@ struct Extent {
  * @brief Vertex format flags determining vertex buffer layout
  *
  * These bitmask flags control the per-vertex data layout in the U8__ vertex blob.
- * The vertex stride is: 24 + (hasColor ? 4 : 0) + (numUVs * 4) + 4 bytes.
+ * The vertex stride of every shipped model is:
+ * 24 + (hasColor ? 4 : 0) + (numUVs * 4) + 4 + (hasCustomData ? 4 : 0) bytes.
+ * `vertex_layout.h` holds the whole rule, bits no shipped model sets included.
  */
 /// @bind flags
 enum class VertexFormatFlag : u32 {
@@ -168,7 +170,7 @@ enum class VertexFormatFlag : u32 {
     UV2 = 0x40000,        ///< Bit 19 (1-based): Has UV layer 2 (adds 4 bytes)
     UV3 = 0x80000,        ///< Bit 20 (1-based): Has UV layer 3 (adds 4 bytes)
     UV4 = 0x100000,       ///< Bit 21 (1-based): Has UV layer 4 (adds 4 bytes)
-    UV5 = 0x20000000,     ///< Bit 30 (1-based): Has UV layer 5 (adds 4 bytes)
+    CustomData = 0x40000000, ///< Bit 31 (1-based): Has 4 custom bytes after the tangent (alpha = baked ambient occlusion)
 };
 
 // Bitwise operators for VertexFormatFlag
@@ -223,7 +225,7 @@ struct VertexBuffer {
     std::vector<Vector3f> getPositions() const;
     /// @brief Extract vertex normals (3 x u8 UNORM at offset 20: v / 255 * 2 - 1)
     std::vector<Vector3f> getNormals() const;
-    /// @brief Extract tangent vectors (3 x u8 UNORM at end of vertex; .w is the
+    /// @brief Extract tangent vectors (3 x u8 UNORM after the UVs; .w is the
     /// bitangent handedness, read from the normal's fourth byte: 0 -> -1, 255 -> +1)
     std::vector<Vector4f> getTangents() const;
     /// @brief Extract UV coordinates for a layer (i16 pairs, divided by 2048.0)
