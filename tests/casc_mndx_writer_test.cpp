@@ -247,6 +247,38 @@ TEST_CASE("MNDX writer: random name sets survive the trie builder", "[casc][mndx
     }
 }
 
+TEST_CASE("MNDX root: thousands of numbered names in one folder read back",
+          "[casc][mndx][writer]") {
+    // Names that differ only in digits make a trie whose collision table holds long runs of set
+    // bits. Its select index then spans ten or more groups, which the reader searches by halves.
+    MndxBuildInput in;
+    in.packages = {"mods/a.sc2mod/base.sc2data"};
+    for (u32 i = 0; i < 20000; ++i) {
+        MndxBuildFile f;
+        f.path = "file" + std::to_string(i);
+        MndxBuildFile::Record r;
+        r.size = i + 1;
+        r.cKey = keyFor(i);
+        f.records.push_back(r);
+        in.files.push_back(f);
+        in.fullNames.push_back(in.packages[0] + "/" + f.path);
+    }
+    std::vector<u8> bytes;
+    REQUIRE(buildMndxRoot(in, bytes));
+    auto root = MndxRoot::parse(bytes);
+    REQUIRE(root);
+    REQUIRE(root->recordCount() == in.files.size());
+    auto const package = root->findPackage(in.packages[0]);
+    REQUIRE(package);
+    size_t wrong = 0;
+    for (u32 i = 0; i < in.files.size(); ++i) {
+        const RootEntry* e = root->findInPackage(*package, in.files[i].path);
+        wrong += !e || e->cKey != keyFor(i);
+    }
+    CHECK(wrong == 0);
+    CHECK(root->searchFullNames("").size() == in.files.size());
+}
+
 TEST_CASE("MNDX writer: bad input is rejected", "[casc][mndx][writer]") {
     std::vector<u8> out;
     MarDatabase mar;
