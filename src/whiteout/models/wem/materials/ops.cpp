@@ -725,7 +725,7 @@ void forEachTextureReferencer(DocumentT& document, F&& f) {
                 const TextureReferencer where{TextureRow::NativeLayer,
                                               ElementRef(ElementKind::Material, index), false, modelIndex,
                                               set.profile};
-                [[maybe_unused]] const auto renumbered = [&](auto edited) {
+                [[maybe_unused]] const auto renumbered = [&]([[maybe_unused]] auto edited) {
                     if constexpr (!std::is_const_v<DocumentT>) {
                         SetRenumbered(material, std::move(edited));
                     }
