@@ -375,6 +375,8 @@ std::optional<TextureLayer> DisplacementLayer(const Properties& props, const Dat
         std::memcpy(&layer.rgbMultiply.initValue, ch->data.data() + 4, sizeof(f32));
         std::memcpy(&layer.rgbAdd.initValue, ch->data.data() + 8, sizeof(f32));
         std::memcpy(&layer.mapAlpha.initValue, ch->data.data() + 12, sizeof(f32));
+        // The bits the game reads the two under; the clamp needs one of them too.
+        layer.flags |= TextureLayerFlag::ColorAdd | TextureLayerFlag::ColorMultiply;
         if (ch->data[16]) {
             layer.flags |= TextureLayerFlag::ColorInvert;
         }

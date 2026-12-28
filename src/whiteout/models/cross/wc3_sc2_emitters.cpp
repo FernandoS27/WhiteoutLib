@@ -477,6 +477,12 @@ struct MaterialKey {
     }
 };
 
+/// The multiply that scales a diffuse layer by @p gain. The game adds the
+/// diffuse as `rgb * alpha` and the multiply scales both, so it counts twice.
+f32 DiffuseMultiply(f32 gain) {
+    return std::sqrt(std::max(gain, 0.0f));
+}
+
 /// A textured layer at the rests every shipped textured layer states, addressed
 /// the way the source's texture @p wrap word says.
 m3::TextureLayer TexturedLayer(const std::string& path, bool particle, u32 wrap,
@@ -656,7 +662,7 @@ public:
         // `sample * multiply`, then clamps (psmateriallayer.fx), so a gain
         // above 1 needs the clamp off.
         if (key.gain != 1.0f && mat.diffuseLayer.has_value()) {
-            mat.diffuseLayer->rgbMultiply.initValue = key.gain;
+            mat.diffuseLayer->rgbMultiply.initValue = DiffuseMultiply(key.gain);
             mat.diffuseLayer->flags = mat.diffuseLayer->flags & ~m3::TextureLayerFlag::ColorClamp;
         }
         // A placed record's team glow: the team op reads only the layer's
@@ -1087,6 +1093,7 @@ public:
                 return;
             }
             const f32 rest = layer->rgbMultiply.initValue;
+            const bool diffuse = mat.diffuseLayer.has_value() && layer == &*mat.diffuseLayer;
             AnimChannel channel;
             channel.id = nextId_++;
             channel.target.kind = TrackTarget::Kind::Native;
@@ -1106,7 +1113,7 @@ public:
                      at += sizeof(f32)) {
                     f32 v = 0.0f;
                     std::memcpy(&v, copy.values.data() + at, sizeof v);
-                    v *= rest;
+                    v = rest * (diffuse ? DiffuseMultiply(v) : v);
                     std::memcpy(copy.values.data() + at, &v, sizeof v);
                 }
                 wem::Clip& target = document_.clips[clip];
@@ -1616,9 +1623,12 @@ public:
             mat.hdrEmissiveMultiplier = 1.0f / kCoreEmissive;
         }
         const auto keyLayer = [&](m3::TextureLayer* layer, const Sc2Loop<f32>& loop) {
-            const std::vector<f32>& values = loop.keys;
+            std::vector<f32> values = loop.keys;
             if (layer == nullptr) {
                 return;
+            }
+            if (mat.diffuseLayer.has_value() && layer == &*mat.diffuseLayer) {
+                std::transform(values.begin(), values.end(), values.begin(), DiffuseMultiply);
             }
             layer->rgbMultiply.initValue = values.front();
             f32 peak = 0.0f;

@@ -254,6 +254,8 @@ void applyChannelSelection(const PropertyMap& props, const LayerSpec& spec, Text
         layer.colorType = kChannel[selector];
     layer.rgbMultiply.initValue = multiply;
     layer.rgbAdd.initValue = add;
+    // The bits the game reads the two under; the clamp needs one of them too.
+    layer.flags |= TextureLayerFlag::ColorAdd | TextureLayerFlag::ColorMultiply;
     // `AlphaMultiplier`, the layer's map alpha (LAYR+328 in the converter).
     layer.mapAlpha.initValue = alpha;
     // Two booleans at byte 16/17; the two bytes after them are uninitialised.

@@ -419,6 +419,7 @@ TEST_CASE("wem m3 an exported chunk states the version its client reads",
         // not.
         m3::Model source = makeModel(30);
         source.standardMaterials[0].hdrEnvironmentConstant = 2.0f;
+        source.standardMaterials[0].hdrEnvironmentDiffuse = 1.0f; // alone, nobody reads the constant
         Result<Document> heroes = converter.fromM3(source, ProfileId::Heroes);
         REQUIRE(heroes.ok());
         Result<m3::Model> written = converter.toM3(*heroes, ProfileId::Heroes, 30);

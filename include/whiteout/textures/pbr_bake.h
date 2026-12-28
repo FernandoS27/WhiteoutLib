@@ -155,7 +155,7 @@ struct ColorInput {
     /// The alpha a StarCraft II layer hands an op that weighs by it: the one
     /// its channel select leaves (@ref splat's, or 1 for an RGB select), times
     /// @ref scale, plus @ref bias, clamped with the colour. Absent reads the
-    /// texel's own as it is.
+    /// texel's own as it is; on a base colour, absent leaves it unweighed.
     struct LayerAlpha {
         bool whole = false; ///< An RGB select, whose alpha is 1.
         f32 scale = 1.0f;   ///< The alpha factor times the layer's multiply.

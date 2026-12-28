@@ -138,6 +138,17 @@ f32 colorWithAlphaAt(const ColorInput& input, const Plane& plane, f32 u, f32 v, 
     return std::clamp(alpha, 0.0f, input.clamped ? 1.0f : std::max(alpha, 0.0f));
 }
 
+/// The base colour: a StarCraft II diffuse is added as `rgb * alpha`.
+void baseColorAt(const ColorInput& input, const Plane& plane, f32 u, f32 v, f32 out[3]) {
+    const f32 alpha = colorWithAlphaAt(input, plane, u, v, out);
+    if (!input.alpha.has_value()) {
+        return;
+    }
+    for (i32 c = 0; c < 3; ++c) {
+        out[c] *= alpha;
+    }
+}
+
 /// `CombineLayerColor`, the albedo half: fold @p decal into @p albedo in
 /// linear light. The op vocabulary is M3's `layerBlendMode`.
 void foldDecal(const ColorInput& decal, const Plane& plane, DecalOp op, f32 u, f32 v,
@@ -465,7 +476,7 @@ std::optional<Texture> BakeOrm(const OrmRecipe& recipe) {
             f32 metallic = 0.0f;
             if (recipe.baseColor.present() && !baseColor.empty()) {
                 f32 albedo[3];
-                colorAt(recipe.baseColor, baseColor, u, v, albedo);
+                baseColorAt(recipe.baseColor, baseColor, u, v, albedo);
                 foldDecal(recipe.decal, decal, recipe.decalOp, u, v, albedo);
                 f32 teamAlbedo[3];
                 teamAlbedoAt(albedo, share, recipe.teamColor, teamAlbedo);
@@ -548,7 +559,7 @@ std::optional<Texture> BakeBaseColor(const BaseColorRecipe& recipe) {
                 teamAt(recipe.teamMask, teamMask, recipe.teamMaskAlt, teamMaskAlt, u, v);
 
             f32 albedo[3];
-            colorAt(recipe.baseColor, baseColor, u, v, albedo);
+            baseColorAt(recipe.baseColor, baseColor, u, v, albedo);
             foldDecal(recipe.decal, decal, recipe.decalOp, u, v, albedo);
             f32 mixed[3];
             teamAlbedoAt(albedo, team, recipe.teamColor, mixed);

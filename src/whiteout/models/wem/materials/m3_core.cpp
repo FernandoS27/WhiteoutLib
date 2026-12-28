@@ -376,7 +376,14 @@ void importStandard(const m3::StandardMaterial& source, const Context& context,
                                    source.hdrSpecularMultiplier, 1.0f);
     body.emissiveFactor = Vector4f(source.hdrEmissiveMultiplier, source.hdrEmissiveMultiplier,
                                    source.hdrEmissiveMultiplier, 1.0f);
-    body.environmentFactor = source.hdrEnvironmentConstant;
+    // The game reads the constant only beside a lit part (0x102B36F9C); alone it
+    // adds the reflection at full strength, whatever the constant says.
+    const bool litEnvironment = source.hdrEnvironmentDiffuse > 0.0f || source.hdrEnvironmentSpecular > 0.0f;
+    body.environmentFactor = litEnvironment ? source.hdrEnvironmentConstant
+                                            : (std::min)(source.hdrEnvironmentConstant, 1.0f);
+    if (!litEnvironment && body.environmentFactor > 0.0f) {
+        body.environmentFactor = 1.0f;
+    }
     body.simulateRoughness = hasFlag(source.flags, m3::MaterialFlag::SimulateRoughness);
 
     const CompositeOp layerOp = opFor(source.layerBlendMode);
@@ -979,6 +986,32 @@ std::vector<Material> ImportMaterials(const m3::Model& model, ProfileId profile,
 
 namespace {
 
+/// `b_iEnvioMultipliers`: the condition under which the game reads any of the
+/// three HDR environment multipliers.
+bool EnvironmentLit(const m3::StandardMaterial& standard) {
+    return standard.hdrEnvironmentDiffuse > 0.0f || standard.hdrEnvironmentSpecular > 0.0f;
+}
+
+/// Carries `hdrEnvironmentConstant` where the game reads it. Alone it does
+/// nothing, so it moves into the layer's multiply, which weighs the colour and
+/// the alpha that masks it: hence the root. A lerp's alpha is its share, so
+/// there the constant stays, beside a specular part too small to see.
+void ScaleEnvironment(m3::StandardMaterial& standard) {
+    const f32 constant = standard.hdrEnvironmentConstant;
+    if (!standard.environmentLayer.has_value() || constant <= 0.0f || constant == 1.0f || EnvironmentLit(standard)) {
+        return;
+    }
+    if (standard.layerBlendMode == m3::LayerBlendOp::Lerp) {
+        standard.hdrEnvironmentSpecular = 1e-6f;
+        return;
+    }
+    m3::TextureLayer& layer = *standard.environmentLayer;
+    const bool stated = hasFlag(layer.flags, m3::TextureLayerFlag::ColorAdd);
+    layer.rgbMultiply.initValue = (stated ? layer.rgbMultiply.initValue : 1.0f) * std::sqrt(constant);
+    layer.flags |= m3::TextureLayerFlag::ColorAdd; // the bit the game reads the multiply under
+    standard.hdrEnvironmentConstant = 1.0f;
+}
+
 /// Writes @p standard into @p model and returns the map entry naming it.
 ///
 /// `MAT_` is one of the four chunks the two engines disagree about, and the one
@@ -1006,7 +1039,10 @@ m3::MaterialMap pushStandard(m3::StandardMaterial standard, m3::Model& model, Pr
     if (standard.getVersion() >= 19 && standard.normalBlendFactors.size() < 8) {
         standard.flags &= ~m3::MaterialFlag::NormalBlend2;
     }
-    if (profile == ProfileId::Heroes && standard.hdrEnvironmentConstant > 0.0f) {
+    if (versions == nullptr) {
+        ScaleEnvironment(standard);
+    }
+    if (profile == ProfileId::Heroes && EnvironmentLit(standard)) {
         // Heroes keeps these as properties of a MADD blob instead, and this
         // export writes typed materials. §18.2.
         out.warn(DiagCode::FeatureDropped,

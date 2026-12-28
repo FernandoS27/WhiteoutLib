@@ -1605,9 +1605,13 @@ void WithLayerRef(m3::TextureLayer& layer, const TrackTarget& target, F&& f) {
             return f(layer.color);
         case Channel::TextureIndex:
             return f(layer.currentFrame);
+        // The game reads each under a bit of its own, and the two bits' names
+        // are the other way round.
         case Channel::Weight:
+            layer.flags |= m3::TextureLayerFlag::ColorAdd;
             return f(layer.rgbMultiply);
         case Channel::ColorAdd:
+            layer.flags |= m3::TextureLayerFlag::ColorMultiply;
             return f(layer.rgbAdd);
         case Channel::UvWTranslate:
             return f(layer.wOffset);
