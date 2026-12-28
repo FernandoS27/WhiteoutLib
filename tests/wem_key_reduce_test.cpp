@@ -655,6 +655,30 @@ TEST_CASE("exact: the rest step alone drops tracks at rest and no other key", "[
     RequireSameReads(before, f.document);
 }
 
+TEST_CASE("exact: a whole material hidden through one clip stays keyed there", "[wem][keys]") {
+    // Written as its geosets' alpha, which Warcraft III plays at 1 in every
+    // sequence that does not key it: the elemental's hand swirl was hidden at 0
+    // through Birth, lost those keys as a rest, and showed.
+    Fixture f;
+    AnimChannel entry;
+    entry.id = f.model().animChannels.nextFreeId();
+    entry.target.kind = TrackTarget::Kind::MaterialLayer;
+    entry.target.material.profile = ProfileId::Wc3Reforged;
+    entry.target.sub = kWholeMaterial;
+    entry.target.channel = Channel::Alpha;
+    entry.valueType = geom::AttrType::F32;
+    const u32 alpha = f.model().animChannels.add(entry);
+    const u32 fades = f.clip(ReadRule::Wc3);
+    const u32 hidden = f.clip(ReadRule::Wc3);
+    const u32 shown = f.clip(ReadRule::Wc3);
+    f.key<f32>(fades, alpha, {0.0f, 1.0f}, {0.0f, 1.0f});
+    f.key<f32>(hidden, alpha, {0.0f, 1.0f}, {0.0f, 0.0f});
+    f.key<f32>(shown, alpha, {0.0f, 1.0f}, {1.0f, 1.0f});
+    DropRestTracks(f.document, 0, Game::Warcraft);
+    CHECK(f.track(f.document, hidden, alpha) != nullptr);
+    CHECK(f.track(f.document, shown, alpha) == nullptr);
+}
+
 TEST_CASE("exact: a step equal to the one before it goes", "[wem][keys]") {
     Fixture f;
     const u32 v = f.channel(0, Channel::Visibility, geom::AttrType::F32);

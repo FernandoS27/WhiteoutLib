@@ -831,6 +831,67 @@ TEST_CASE("a modulated reflection is a metal in the albedo's colour", "[pbr_bake
     }
 }
 
+TEST_CASE("an added reflection keeps its hue over dark paint", "[pbr_bake]") {
+    // Jaina's water elemental: a blue reflection over a film that is black but
+    // for a few levels of blue. Raised in the paint's hue the film came out
+    // white, and then in cracks of pure blue beside the black.
+    const Texture black = solid(0, 0, 0, 255);
+    const Texture film = solid(0, 0, 40, 255);
+    pbr::BaseColorRecipe base;
+    base.reflectance.envHue[0] = 0.2f;
+    base.reflectance.envHue[1] = 1.0f;
+    base.reflectance.envHue[2] = 3.36f; // luminance 1
+    const auto bake = [&](const Texture& paint, f32 level) {
+        base.baseColor.texture = &paint;
+        base.reflectance.envReflectance = level;
+        std::optional<Texture> out = pbr::BakeBaseColor(base);
+        REQUIRE(out.has_value());
+        return std::move(*out);
+    };
+
+    SECTION("over black it is the albedo") {
+        const Texture out = bake(black, 0.25f);
+        CHECK(std::abs(linearOf(out, Channel::R) - 0.05f) < 0.01f);
+        CHECK(std::abs(linearOf(out, Channel::G) - 0.25f) < 0.01f);
+        CHECK(std::abs(linearOf(out, Channel::B) - 0.84f) < 0.01f);
+    }
+    SECTION("past a full channel it is not white") {
+        const Texture out = bake(black, 2.0f);
+        CHECK(channelOf(out, Channel::B) == 255);
+        CHECK(std::abs(linearOf(out, Channel::G) - 1.0f / 3.36f) < 0.01f);
+        CHECK(linearOf(out, Channel::R) < 0.1f);
+    }
+    SECTION("the last levels of the paint do not show") {
+        for (const f32 level : {0.25f, 2.0f}) {
+            const Texture over = bake(film, level);
+            const Texture beside = bake(black, level);
+            for (const Channel channel : {Channel::R, Channel::G, Channel::B})
+                CHECK(std::abs(linearOf(over, channel) - linearOf(beside, channel)) < 0.05f);
+        }
+    }
+    SECTION("the metalness parts the two") {
+        const auto light = [](const Texture& texture) {
+            return 0.2126f * linearOf(texture, Channel::R) +
+                   0.7152f * linearOf(texture, Channel::G) +
+                   0.0722f * linearOf(texture, Channel::B);
+        };
+        const Texture paint = solid(90, 60, 30, 255);
+        for (const f32 level : {0.15f, 2.0f}) {
+            const Texture albedo = bake(paint, level);
+            pbr::OrmRecipe recipe;
+            recipe.baseColor.texture = &paint;
+            recipe.reflectance = base.reflectance;
+            const std::optional<Texture> orm = pbr::BakeOrm(recipe);
+            REQUIRE(orm.has_value());
+            const f32 metal = unitOf(*orm, Channel::B);
+            CHECK(std::abs(metal - level / (level + light(paint))) < 0.01f);
+            // Where the sum fits, the paint keeps its light.
+            if (level < 1.0f)
+                CHECK(std::abs((1.0f - metal) * light(albedo) - light(paint)) < 0.005f);
+        }
+    }
+}
+
 TEST_CASE("an RGB envio mask reads its decoded luminance", "[pbr_bake]") {
     // `ApplyEnv` multiplies the reflection by `cMaskValue.rgb`, sampled
     // through the spec map's sRGB view; the hue cannot survive Reforged's

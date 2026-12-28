@@ -428,8 +428,15 @@ TrackRests WarcraftRests(const Document& document, u32 model, const TrackTarget&
     }
     case TrackTarget::Kind::MaterialLayer: {
         const native::MdxLayer* layer = NativeLayerOf(source, target.material, target.sub);
-        if (!layer)
+        if (!layer) {
+            // The whole material's are written as its geosets' (`mdx_anim`),
+            // and another game's layer rests as the one `toMdx` makes of it.
+            if (channel == Channel::Alpha || channel == Channel::Emissive)
+                return Same(AsType(type, 1.0f));
+            if (channel == Channel::Color && target.sub == kWholeMaterial)
+                return Pair(AsType(type, 1.0f, Vector3f{1, 1, 1}), AsType(type, 0.0f));
             return none;
+        }
         switch (channel) {
         case Channel::Alpha:
             return Pair(AsType(type, layer->alpha), AsType(type, 1.0f));

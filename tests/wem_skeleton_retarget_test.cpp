@@ -693,6 +693,46 @@ TEST_CASE("skeleton retarget keys what a clip shows where it keys a bone not at 
     CHECK(WorstSkinError(before, after, kProbeTimes) < 1e-3f);
 }
 
+TEST_CASE("skeleton retarget keys no rest over a global loop") {
+    // The loop plays beside every clip and moves the head itself. The rest
+    // each clip gained as keys stood in its way: the purifier beam's spears
+    // hung under the ground.
+    Document document = MakeExplicitRig(Vector3f{1.5f, 1.5f, 1.5f});
+    Model& model = document.models[0];
+    const AnimChannel* moved = FindChannel(model.animChannels, 2, Channel::Translation);
+    REQUIRE(moved != nullptr);
+    const u32 head = moved->id;
+    Clip loop;
+    loop.name = "GLstand";
+    loop.model = 0;
+    loop.duration = 1.0f;
+    loop.flags = ClipFlags::AutoPlay | ClipFlags::WorldClocked;
+    loop.containers.emplace_back();
+    AddTrack(loop.containers[0], head, {0.0f, 1.0f}, {0, 0, 1, 0, 0, 5});
+    for (Clip& clip : document.clips)
+        for (SubTrackContainer& container : clip.containers)
+            std::erase_if(container.subTracks,
+                          [&](const SubTrack& track) { return track.channel == head; });
+    document.clips.push_back(std::move(loop));
+
+    REQUIRE(RetargetSkeleton(document, ProfileId::Wc3Classic).ok);
+    const auto keys = [&](const Clip& clip, u32 node) {
+        for (const Channel channel : {Channel::Translation, Channel::Rotation, Channel::Scale}) {
+            const AnimChannel* entry =
+                FindChannel(document.models[0].animChannels, node, channel);
+            if (entry != nullptr && clip.containers[0].find(entry->id) != nullptr)
+                return true;
+        }
+        return false;
+    };
+    REQUIRE(document.clips.size() == 2);
+    CHECK(keys(document.clips[1], 2));
+    CHECK_FALSE(keys(document.clips[0], 2));
+    // What the clip moves is the clip's alone.
+    CHECK(keys(document.clips[0], 1));
+    CHECK_FALSE(keys(document.clips[1], 1));
+}
+
 TEST_CASE("skeleton retarget writes new tracks that carry no TCB") {
     // The retarget samples every source curve at the union of its key times
     // and writes Linear, Slerp or Step, so it keeps no parameters that would no

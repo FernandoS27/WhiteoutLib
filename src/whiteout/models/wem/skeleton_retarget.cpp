@@ -579,6 +579,7 @@ struct NodePlan {
     bool restIsIdentity = true;
     bool sheared = false;
     bool needsTracks = false;
+    bool looped = false;   ///< A global loop keys it.
     bool detached = false; ///< `ModelSpace`: the parent contributes nothing.
 
     /// `inverse(B(parent))`, or the identity where there is no parent to cancel.
@@ -635,6 +636,8 @@ void ToPivotRelative(Model& model, std::vector<Clip*>& clips, const ElementRef& 
 
     // --- pass one: which nodes shear, over every key the source holds ---------
     u32 smoothTracks = 0;
+    const bool animated = std::any_of(clips.begin(), clips.end(),
+                                      [](const Clip* clip) { return !IsGlobalLoop(*clip); });
     for (const Clip* clip : clips) {
         for (const SubTrackContainer& container : clip->containers) {
             for (u32 n = 0; n < sourceCount; ++n) {
@@ -645,6 +648,7 @@ void ToPivotRelative(Model& model, std::vector<Clip*>& clips, const ElementRef& 
                     continue;
                 }
                 plan[n].needsTracks = true;
+                plan[n].looped = plan[n].looped || IsGlobalLoop(*clip);
                 for (int c = 0; c < 3; ++c) {
                     if (slots[c].track != nullptr &&
                         (slots[c].interp == Interpolation::Hermite ||
@@ -931,8 +935,11 @@ void ToPivotRelative(Model& model, std::vector<Clip*>& clips, const ElementRef& 
                 if (!keyed) {
                     // A pivot rig rests at the identity and has no other way to
                     // say otherwise, so a rest the conjugation moved off it has
-                    // to become a key.
-                    if (plan[n].restIsIdentity) {
+                    // to become a key. Not over a global loop, which plays beside
+                    // every clip and moves the node itself, nor in one where a
+                    // clip is there to hold it.
+                    if (plan[n].restIsIdentity || plan[n].looped ||
+                        (animated && IsGlobalLoop(*clip))) {
                         continue;
                     }
                     times.push_back(0.0f);

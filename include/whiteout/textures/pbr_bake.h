@@ -146,6 +146,22 @@ struct ColorInput {
     f32 scale[3] = {1.0f, 1.0f, 1.0f};
     f32 bias = 0.0f;
 
+    /// Hold the result to [0, 1], as a StarCraft II layer's `ColorClamp` does.
+    bool clamped = false;
+
+    /// Applied last, past the clamp: what weighs the layer as a whole.
+    f32 gain = 1.0f;
+
+    /// The alpha a StarCraft II layer hands an op that weighs by it: the one
+    /// its channel select leaves (@ref splat's, or 1 for an RGB select), times
+    /// @ref scale, plus @ref bias, clamped with the colour. Absent reads the
+    /// texel's own as it is.
+    struct LayerAlpha {
+        bool whole = false; ///< An RGB select, whose alpha is 1.
+        f32 scale = 1.0f;   ///< The alpha factor times the layer's multiply.
+    };
+    std::optional<LayerAlpha> alpha;
+
     bool present() const {
         return texture != nullptr;
     }
@@ -199,6 +215,10 @@ struct SpecularReflectance {
     /// `ApplyEnv` does too). Zero reflectance disables the whole term.
     ScalarInput envMask{nullptr, Channel::A, false, 1.0f};
     f32 envReflectance = 0.0f;
+    /// The reflection's own hue, at a luminance of one. Reforged has one colour
+    /// for the paint and the metal over it, so this shows by the reflection's
+    /// share of the two: all of it over black.
+    f32 envHue[3] = {1.0f, 1.0f, 1.0f};
 
     /// What lobe width the reflection reads as, where the mask is live. The
     /// source samples its env map UNBLURRED (mip 0 in the renderer), which is

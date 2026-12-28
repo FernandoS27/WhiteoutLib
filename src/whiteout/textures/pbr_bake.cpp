@@ -110,13 +110,15 @@ void colorAt(const ColorInput& input, const Plane& plane, f32 u, f32 v, f32 out[
     const f32 splat =
         input.splat.has_value() ? texel[static_cast<u32>(*input.splat)] : 0.0f;
     for (i32 c = 0; c < 3; ++c) {
-        const f32 value = input.splat.has_value() ? splat : texel[c];
-        out[c] = value * input.scale[c] + input.bias;
+        const f32 value =
+            (input.splat.has_value() ? splat : texel[c]) * input.scale[c] + input.bias;
+        out[c] = (input.clamped ? std::clamp(value, 0.0f, 1.0f) : value) * input.gain;
     }
 }
 
 /// Like `colorAt`, but hands back the sample's ALPHA too (raw — an sRGB view
-/// never decodes alpha), for the ops that weight by it.
+/// never decodes alpha), or the one the layer makes of it, for the ops that
+/// weight by it.
 f32 colorWithAlphaAt(const ColorInput& input, const Plane& plane, f32 u, f32 v, f32 out[3]) {
     colorAt(input, plane, u, v, out);
     if (!input.present() || plane.empty()) {
@@ -124,7 +126,16 @@ f32 colorWithAlphaAt(const ColorInput& input, const Plane& plane, f32 u, f32 v, 
     }
     f32 texel[4];
     sample(plane, u, v, texel);
-    return texel[3];
+    if (!input.alpha.has_value()) {
+        return texel[3];
+    }
+    const Channel channel = input.splat.value_or(Channel::A);
+    f32 alpha = texel[static_cast<u32>(channel)];
+    if (input.srgb && channel != Channel::A) {
+        alpha = srgbToLinear(alpha);
+    }
+    alpha = (input.alpha->whole ? 1.0f : alpha) * input.alpha->scale + input.bias;
+    return std::clamp(alpha, 0.0f, input.clamped ? 1.0f : std::max(alpha, 0.0f));
 }
 
 /// `CombineLayerColor`, the albedo half: fold @p decal into @p albedo in
@@ -258,6 +269,34 @@ MetalSplit metalSplit(f32 albedoLum, f32 specLum) {
     return split;
 }
 
+/// The base colour that carries @p albedo and the reflectance over it, into
+/// @p written, and the metalness that parts them again. Both bakes read this,
+/// so they part the same albedo.
+///
+/// Over a dark albedo a live reflection IS the surface, and the raise would
+/// show it in whatever hue the last bits of the paint hold. The more of the
+/// sum is reflection, the more of the raise is added in its own hue, as it is
+/// over black. Past a full channel the sum keeps its hue, not its level.
+f32 splitAlbedo(const f32 albedo[3], const Reflectance& reflectance, f32 written[3]) {
+    const f32 lum = std::max(0.0f, luminance(albedo));
+    const MetalSplit split = metalSplit(lum, luminance(reflectance.f0));
+    // `f0` holds the live reflection, so the share is at most the metalness.
+    const f32 live = split.metallic > 0.0f
+                         ? std::min(reflectance.env / (lum + luminance(reflectance.f0)), 1.0f)
+                         : 0.0f;
+    const f32 added = split.gain > 0.0f ? live : 1.0f;
+    f32 peak = 1.0f;
+    for (i32 c = 0; c < 3; ++c) {
+        const f32 sum = albedo[c] + reflectance.f0[c];
+        written[c] = added * sum + (1.0f - added) * albedo[c] * split.gain;
+        peak = std::max(peak, written[c]);
+    }
+    for (i32 c = 0; c < 3 && reflectance.env > 0.0f; ++c) {
+        written[c] /= peak;
+    }
+    return split.metallic;
+}
+
 Reflectance reflectanceAt(const SpecularReflectance& source, const Plane& specular,
                           const Plane& exponentScale, const Plane& envMask, f32 u, f32 v) {
     Reflectance out;
@@ -283,8 +322,8 @@ Reflectance reflectanceAt(const SpecularReflectance& source, const Plane& specul
             out.f0[c] = std::max(0.0f, spec[c]) * scale;
         }
     }
-    // The envio layer, as an F0 bump. Grey on purpose: Reforged reads
-    // F0 = m * albedo, so a hue here could not survive anyway. A modulated
+    // The envio layer, as an F0 bump. Reforged reads F0 = m * albedo, so its
+    // hue shows only as far as the albedo takes it (`splitAlbedo`). A modulated
     // one waits for the albedo (`foldModulatedEnv`). The mask is not clamped
     // above 1 — the league skins bias theirs past it, and a reflection
     // brighter than its cube is what the source drew.
@@ -293,7 +332,7 @@ Reflectance reflectanceAt(const SpecularReflectance& source, const Plane& specul
         out.envModulates = source.envModulates;
         if (!out.envModulates) {
             for (i32 c = 0; c < 3; ++c) {
-                out.f0[c] += out.env;
+                out.f0[c] += out.env * source.envHue[c];
             }
         }
         // A live reflection reads sharper than the material's flat width,
@@ -435,9 +474,8 @@ std::optional<Texture> BakeOrm(const OrmRecipe& recipe) {
                     modulatedAlbedo(reflectance, teamAlbedo, metal);
                     metallic = luminance(metal) > 1e-6f ? 1.0f : 0.0f;
                 } else {
-                    metallic = metalSplit(std::max(0.0f, luminance(teamAlbedo)),
-                                          luminance(reflectance.f0))
-                                   .metallic;
+                    f32 raised[3];
+                    metallic = splitAlbedo(teamAlbedo, reflectance, raised);
                 }
 
                 // Warcraft III's team mask is coverage where StarCraft II's is
@@ -524,12 +562,7 @@ std::optional<Texture> BakeBaseColor(const BaseColorRecipe& recipe) {
             if (reflectance.envModulates) {
                 modulatedAlbedo(reflectance, mixed, written);
             } else {
-                const MetalSplit split =
-                    metalSplit(std::max(0.0f, luminance(mixed)), luminance(reflectance.f0));
-                for (i32 c = 0; c < 3; ++c) {
-                    written[c] = split.gain > 0.0f ? mixed[c] * split.gain
-                                                   : mixed[c] + reflectance.f0[c];
-                }
+                splitAlbedo(mixed, reflectance, written);
             }
 
             const std::size_t offset =
