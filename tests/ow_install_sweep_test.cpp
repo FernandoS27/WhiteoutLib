@@ -650,6 +650,79 @@ TEST_CASE("OW sweep: maps and environments", "[ow][install][maps]") {
     CHECK(lit * 2 > maps.read);
 }
 
+TEST_CASE("OW sweep: blend trees and their sets", "[ow][install][trees]") {
+    REQUIRE_INSTALL(install);
+    using Kind = models::ow::BlendNode::Kind;
+    std::atomic<size_t> machines{0}, states{0}, clips{0}, once{0}, treeTests{0}, setTests{0};
+    std::atomic<size_t> items{0}, roots{0};
+    const auto testsFit = [](const std::vector<models::ow::TreeTest>& tests) {
+        for (const models::ow::TreeTest& test : tests) {
+            for (const models::ow::TreeTest::Part& part : test.parts) {
+                if (part.test >= tests.size()) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    };
+    const Tally trees =
+        sweep(*install, AssetType::BlendTree, [&](auto& parser, const auto& bytes) -> std::string {
+            const auto tree = parser.parseBlendTree(bytes);
+            if (!tree) {
+                return firstIssue(parser);
+            }
+            treeTests += tree->tests.size();
+            for (const models::ow::BlendNode& node : tree->nodes) {
+                machines += node.kind == Kind::StateMachine;
+                states += node.kind == Kind::StateMachine ? node.children.size() : 0;
+                clips += node.kind == Kind::Clip;
+                once += node.kind == Kind::Clip && !node.loops;
+                for (const auto* list : {&node.children, &node.transitions, &node.layers}) {
+                    for (const models::ow::BlendNode::Child& child : *list) {
+                        if (child.condition.value_or(0) > static_cast<i32>(tree->tests.size())) {
+                            return "a condition past the tree's tests";
+                        }
+                    }
+                }
+            }
+            return testsFit(tree->tests) ? "" : "a part past the tree's tests";
+        });
+    CHECK(trees.failures.empty());
+    const Tally sets = sweep(
+        *install, AssetType::BlendTreeSet, [&](auto& parser, const auto& bytes) -> std::string {
+            const auto set = parser.parseBlendTreeSet(bytes);
+            if (!set) {
+                return firstIssue(parser);
+            }
+            items += set->items.size();
+            roots += set->root != 0;
+            setTests += set->tests.size();
+            if (set->root != 0 && set->find(set->root) != &set->items.front()) {
+                return "a root that is not the first item";
+            }
+            return testsFit(set->tests) ? "" : "a part past the set's tests";
+        });
+    CHECK(sets.failures.empty());
+    WARN(trees.read << " trees: " << machines << " state machines with " << states << " states, "
+                    << clips << " clips, " << once << " of them played once, " << treeTests
+                    << " tests; " << sets.read << " sets: " << items << " items, " << roots
+                    << " roots, " << setTests << " tests");
+    CHECK(states > 2 * machines);
+    CHECK(once > 0);
+    CHECK(once < clips);
+    if (install->pinned()) {
+        CHECK(machines == 920);
+        CHECK(states == 2278);
+        CHECK(clips == 4100);
+        CHECK(treeTests == 3067);
+        CHECK(setTests == 97);
+        CHECK(items == 15991);
+        CHECK(roots == 654);
+    } else {
+        WARN("not build " << test::ow::kPinnedBuild << ": the totals MADE NO CLAIMS");
+    }
+}
+
 // The chain a viewer walks, from the hero list to a texture that is there.
 TEST_CASE("OW sweep: heroes lead to models, materials and clips", "[ow][install][heroes]") {
     REQUIRE_INSTALL(install);

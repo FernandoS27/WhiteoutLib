@@ -181,6 +181,13 @@ std::optional<u32> Instance::u32At(u32 field) const {
     return f && f->size == 4 ? std::optional(file_->bytes_.at<u32>(f->offset)) : std::nullopt;
 }
 
+Vector2f Instance::vector2(u32 field) const {
+    const auto f = find(field);
+    return f && f->size == 8
+               ? Vector2f{file_->bytes_.at<f32>(f->offset), file_->bytes_.at<f32>(f->offset + 4)}
+               : Vector2f{0.0f, 0.0f};
+}
+
 Vector3f Instance::vector3(u32 field) const {
     const auto f = find(field);
     return f && f->size >= 12 ? file_->bytes_.vector3(f->offset) : Vector3f{0.0f, 0.0f, 0.0f};
@@ -212,6 +219,22 @@ std::vector<Guid> Instance::references(u32 field) const {
 
 std::vector<u64> Instance::rawArray(u32 field) const {
     return values(field, 8, 0);
+}
+
+std::vector<u32> Instance::u32Array(u32 field) const {
+    std::vector<u32> items(elements(field, 4).count);
+    for (size_t i = 0; i < items.size(); ++i) {
+        items[i] = file_->dynamic_.at<u32>(elements(field, 4).at + i * 4);
+    }
+    return items;
+}
+
+std::vector<u8> Instance::u8Array(u32 field) const {
+    std::vector<u8> items(elements(field, 1).count);
+    for (size_t i = 0; i < items.size(); ++i) {
+        items[i] = file_->dynamic_.at<u8>(elements(field, 1).at + i);
+    }
+    return items;
 }
 
 Instance::Elements Instance::elements(u32 field, u32 stride) const {

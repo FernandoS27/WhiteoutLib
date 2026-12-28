@@ -20,6 +20,7 @@
  */
 
 #include <whiteout/models/ow/animation.h>
+#include <whiteout/models/ow/blend_tree.h>
 #include <whiteout/models/ow/cloth.h>
 #include <whiteout/models/ow/entity.h>
 #include <whiteout/models/ow/environment.h>

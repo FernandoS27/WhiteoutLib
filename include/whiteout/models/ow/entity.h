@@ -5,8 +5,8 @@
 
 /**
  * @file entity.h
- * @brief What ties Overwatch's files together: heroes, entities and the sets
- *        that name an entity's clips.
+ * @brief What ties Overwatch's files together: heroes, entities and what they
+ *        carry and wear.
  */
 
 #include <vector>
@@ -34,12 +34,10 @@ struct Entity {
     Guid look = 0;
     Guid blendTreeSet = 0;
     Guid animation = 0; ///< A single clip, on entities without a set.
+    /// What a clip that is played without a set was made for; 0 for this model.
+    Guid clipSkeleton = 0;
     RagdollSettings ragdoll;
     std::vector<ChildEntity> children;
-};
-
-struct BlendTreeSet {
-    std::vector<Guid> clips; ///< Each once, in stored order.
 };
 
 struct Hero {

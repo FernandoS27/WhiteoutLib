@@ -82,6 +82,7 @@ set(_whiteout_models_sources
     src/whiteout/models/obj/writer.cpp
 
     src/whiteout/models/ow/animation.cpp
+    src/whiteout/models/ow/blend_tree.cpp
     src/whiteout/models/ow/chunk_file.cpp
     src/whiteout/models/ow/cloth.cpp
     src/whiteout/models/ow/guid.cpp

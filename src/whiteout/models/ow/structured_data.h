@@ -36,10 +36,15 @@ public:
     u32 type() const {
         return type_;
     }
+    /// The same for the same instance of a file.
+    u64 id() const {
+        return at_;
+    }
     bool has(u32 field) const;
     std::optional<u8> u8At(u32 field) const;
     std::optional<u32> u32At(u32 field) const;
     std::optional<f32> f32At(u32 field) const;
+    Vector2f vector2(u32 field) const;
     Vector3f vector3(u32 field) const;
     Quaternion quaternion(u32 field) const;
 
@@ -51,6 +56,8 @@ public:
     std::vector<Guid> references(u32 field) const;
     /// An array of plain 64-bit values, which the game does not scramble.
     std::vector<u64> rawArray(u32 field) const;
+    std::vector<u32> u32Array(u32 field) const;
+    std::vector<u8> u8Array(u32 field) const;
     /// An instance stored inside this one.
     Instance object(u32 field) const;
     /// An array of them.

@@ -22,6 +22,7 @@
 
 #include <whiteout/common_types.h>
 #include <whiteout/models/ow/animation.h>
+#include <whiteout/models/ow/blend_tree.h>
 #include <whiteout/models/ow/cloth.h>
 #include <whiteout/models/ow/entity.h>
 #include <whiteout/models/ow/environment.h>
@@ -78,6 +79,7 @@ public:
 
     std::optional<Entity> parseEntity(std::span<const u8> bytes);
     std::optional<BlendTreeSet> parseBlendTreeSet(std::span<const u8> bytes);
+    std::optional<BlendTree> parseBlendTree(std::span<const u8> bytes);
     std::optional<Hero> parseHero(std::span<const u8> bytes);
     std::optional<Skin> parseSkin(std::span<const u8> bytes);
     std::optional<TeamColors> parseTeamColors(std::span<const u8> bytes);

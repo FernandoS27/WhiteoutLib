@@ -7,6 +7,7 @@
 #include <utility>
 
 #include "animation_reader.h"
+#include "blend_tree_reader.h"
 #include "bytes.h"
 #include "chunk_file.h"
 #include "model_reader.h"
@@ -50,7 +51,7 @@ constexpr u32 kChildEntity = 0x436BEFE6;
 constexpr u32 kChildHardpoint = 0x2D3CDFA9;
 constexpr u32 kChildIdentifier = 0x49F782CE;
 constexpr u32 kChildStartsHidden = 0x2263EA37;
-constexpr u32 kSetReferences = 0xE1FA44F9; ///< Every file a blend tree set needs.
+constexpr u32 kClipSkeleton = 0x9C3F817E;
 } // namespace entity
 namespace hero {
 constexpr u32 kName = 0x0EDCE350;
@@ -406,6 +407,7 @@ std::optional<Entity> Parser::parseEntity(std::span<const u8> bytes) {
                 result.look = heroLook;
             }
             result.blendTreeSet = component.reference(entity::kBlendTreeSet);
+            result.clipSkeleton = component.reference(entity::kClipSkeleton);
             result.animation = component.reference(entity::kAnimation);
             const detail::Instance ragdoll = component.object(entity::kRagdoll);
             RagdollSettings& settings = result.ragdoll;
@@ -436,12 +438,19 @@ std::optional<BlendTreeSet> Parser::parseBlendTreeSet(std::span<const u8> bytes)
     std::string why;
     const bool read = impl_->readObject(bytes, data, &why);
     if (read) {
-        for (const Guid guid : data.root().rawArray(entity::kSetReferences)) {
-            if (assetType(guid) == AssetType::Animation &&
-                std::find(result.clips.begin(), result.clips.end(), guid) == result.clips.end()) {
-                result.clips.push_back(guid);
-            }
-        }
+        detail::readBlendTreeSet(data, result);
+    }
+    return impl_->result(read, std::move(result), why);
+}
+
+std::optional<BlendTree> Parser::parseBlendTree(std::span<const u8> bytes) {
+    impl_->issues.clear();
+    detail::StructuredData data;
+    BlendTree result;
+    std::string why;
+    const bool read = impl_->readObject(bytes, data, &why);
+    if (read) {
+        detail::readBlendTree(data, result);
     }
     return impl_->result(read, std::move(result), why);
 }

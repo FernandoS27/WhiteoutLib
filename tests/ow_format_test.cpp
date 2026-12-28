@@ -126,13 +126,14 @@ public:
         set(dynamic_, dynamic_.size() - 8 * values.size() - 16, static_cast<u32>(guids.size()));
         return field;
     }
-    /// A plain array of 64-bit values in the dynamic data; the field's value.
-    Bytes dynamicArray(const std::vector<u64>& values) {
+    /// A plain array of values in the dynamic data; the field's value.
+    template <typename T = u64>
+    Bytes dynamicArray(const std::vector<T>& values) {
         const u32 header = static_cast<u32>(append(dynamic_, {}));
         put(dynamic_, static_cast<u32>(values.size()));
         put(dynamic_, u32{0});
         put(dynamic_, u64{header} + 16);
-        for (const u64 value : values) {
+        for (const T value : values) {
             put(dynamic_, value);
         }
         Bytes out;
@@ -1205,6 +1206,98 @@ TEST_CASE("OW clips of one stream decode to the same tracks", "[ow]") {
           {0, 1, op(0, 3)}, {0, 2, op(16 + 4, 0), 41}}) {
         CHECK_FALSE(parser.parseClip(streamClipFile(broken)));
     }
+}
+
+TEST_CASE("OW blend trees are read with what an item has of its own", "[ow]") {
+    constexpr Guid kTree = 0x0400000000000021ull, kSkeleton = 0x0E00000000000005ull;
+    const auto bytes32 = [](u32 value) {
+        Bytes out;
+        put(out, value);
+        return out;
+    };
+    const auto link = [&](u32 field, u32 instance) { return Field{field, bytes32(instance)}; };
+    const auto operand = [](u64 value, u64 own = 0) { return value << 32 | own << 16; };
+
+    StructuredBuilder t;
+    const Bytes tests = t.dynamicArray(
+        {14 | 0x1002ull << 16 | 1ull << 32 | 0x4002ull << 48, 0, 0, 0,        //
+         9 | 2ull << 16, operand(0x18), operand(0, 1), 0,                     //
+         5 | 1ull << 16 | 4096ull << 32 | 4ull << 48, operand(26), operand(0, 2), 0});
+    t.add(0x01010101, {{0xBCAD245E, tests}, link(0xD6497916, 1)});
+    t.add(0x01010102, {link(0x436BEFE6, 2)});
+    t.add(0x01010103, {link(0xAF632ACD, 3)});
+    t.add(0xBB7A7240, {{0x134EE5BB, t.dynamicArray({4, 5})}, {0x0DE1BA16, t.dynamicArray({6})}});
+    t.add(0x01010104, {link(0xEF947AB4, 7), link(0xAF632ACD, 8)});
+    t.add(0x01010104, {link(0xAF632ACD, 9)});
+    t.add(0x01010105, {link(0xAF632ACD, 10)});
+    t.add(0x01010106, {{0x5953467C, bytes32(static_cast<u32>(-1))}});
+    t.add(0xCB6035BA, {{0x3F5B86A4, t.object({reference(0x07DD813E, kGuidClip)}), true},
+                       link(0x881F239A, 11)});
+    t.add(0xD5A67786, {{0xB4FF0E2F, t.object({{0x76158B9E, bytes64(0x0C70000000000077ull)}}), true}});
+    t.add(0xC8B1D2D7, {{0x3F5B86A4, t.object({{0x63DEDAC0, bytes32(2)}}), true}});
+    t.add(0xAFE10726, {{0xAD995C09, bytes32(0)}});
+    Parser parser;
+    const auto tree = parser.parseBlendTree(t.build());
+    REQUIRE(tree);
+    REQUIRE(tree->nodes.size() == 4);
+    const BlendNode& root = tree->nodes[0];
+    CHECK(root.kind == BlendNode::Kind::StateMachine);
+    REQUIRE(root.children.size() == 2);
+    REQUIRE(root.layers.size() == 1);
+    CHECK(root.children[0].condition == -1);
+    CHECK_FALSE(root.children[1].condition);
+    const BlendNode& clip = tree->nodes[root.children[0].node];
+    CHECK(clip.kind == BlendNode::Kind::Clip);
+    CHECK(clip.clip.of(std::vector<Guid>{}) == kGuidClip);
+    CHECK_FALSE(clip.loops);
+    const BlendNode& alias = tree->nodes[root.children[1].node];
+    CHECK(alias.kind == BlendNode::Kind::Alias);
+    CHECK(alias.alias.value == 0x77);
+    const BlendNode& poses = tree->nodes[root.layers[0].node];
+    CHECK(poses.kind == BlendNode::Kind::Poses);
+    CHECK(poses.loops);
+
+    REQUIRE(tree->tests.size() == 3);
+    CHECK(tree->tests[0].kind == TreeTest::Kind::Combine);
+    CHECK(tree->tests[0].any);
+    CHECK_FALSE(tree->tests[0].negated);
+    REQUIRE(tree->tests[0].parts.size() == 2);
+    CHECK(tree->tests[0].parts[0].test == 1);
+    CHECK_FALSE(tree->tests[0].parts[0].negated);
+    CHECK(tree->tests[0].parts[1].test == 2);
+    CHECK(tree->tests[0].parts[1].negated);
+    CHECK(tree->tests[1].kind == TreeTest::Kind::Category);
+    CHECK(tree->tests[1].exact);
+    CHECK_FALSE(tree->tests[1].negated);
+    CHECK(tree->tests[1].operands[0].value.value == 0x18);
+    CHECK(tree->tests[2].negated);
+    CHECK(tree->tests[2].tolerance == 0.5f);
+    CHECK(tree->tests[2].compare == TreeTest::Compare::AtMost);
+
+    StructuredBuilder s;
+    const Bytes items = s.array({{reference(0xC0214513, kTree), reference(0x95877FC5, kSkeleton),
+                                  link(0xF6E6D4B1, 1)},
+                                 {}});
+    s.add(0x02020202, {{0x6AFCD1A5, items, true},
+                       {0x0F898B40, s.dynamicArray<u32>({0x55, 0x66})},
+                       {0x1C7DF2B9, bytes32(0x66)}});
+    s.add(0x3B150012, {s.references(0x5AD927D3, {kGuidClip, kGuidClip + 1}),
+                       {0xC486B05D, s.dynamicArray<f32>({1.0f, 2.5f})},
+                       s.references(0xB4975FA6, {0x0150000000000009ull}),
+                       {0xC76F0FE9, s.dynamicArray<u8>({0, 1})}});
+    const auto set = parser.parseBlendTreeSet(s.build());
+    REQUIRE(set);
+    REQUIRE(set->items.size() == 2);
+    CHECK(set->find(set->root) == &set->items[1]);
+    CHECK(set->find(0) == nullptr);
+    const BlendTreeItem* item = set->find(0x55);
+    REQUIRE(item);
+    CHECK(item->tree == kTree);
+    CHECK(item->skeleton == kSkeleton);
+    CHECK(poses.clip.of(item->clips) == kGuidClip + 1);
+    CHECK(tree->tests[1].operands[1].value.of(item->categories) == 9);
+    CHECK(tree->tests[2].operands[1].number(item->numbers) == 2.5f);
+    CHECK(item->switches == std::vector<u8>{0, 1});
 }
 
 TEST_CASE("OW rigid bodies are read with the game's own defaults", "[ow]") {
