@@ -384,24 +384,50 @@ bool readClip(std::span<const u8> bytes, Clip& clip, std::string* why) {
     return true;
 }
 
-void readChildCommands(const ChunkFile& file, std::vector<ChildCommand>& commands) {
+namespace {
+
+RagdollCommand readRagdollCommand(const Bytes& in) {
+    RagdollCommand command;
+    command.mode = static_cast<RagdollMode>(in.at<u32>(0x10));
+    command.allBut = in.at<u8>(0x1F) != 0;
+    const u64 bones = in.at<u64>(0x08);
+    const u32 count = in.at<u16>(0x1C);
+    if (in.has(bones, count, sizeof(u32))) {
+        for (u32 i = 0; i < count; ++i) {
+            command.bones.push_back(in.at<u32>(bones + i * sizeof(u32)));
+        }
+    }
+    return command;
+}
+
+} // namespace
+
+void readClipEffect(const ChunkFile& file, ClipEffect& result) {
     for (const ChunkFile::Chunk& effect : file.chunks()) {
         for (const ChunkFile::Chunk& part : ChunkFile::inside(effect)) {
             for (const ChunkFile::Chunk& what : ChunkFile::inside(part)) {
-                if (what.tag != kChildCommandChunk) {
+                if (what.tag != kChildCommandChunk && what.tag != kRagdollCommandChunk) {
                     continue;
                 }
                 // The part around it has when: without a time it waits for the game.
                 const Bytes when(part.data), in(what.data);
-                const u64 starts = when.at<u64>(0x00);
+                const u64 starts = when.at<u64>(0x00), durations = when.at<u64>(0x08);
                 const u32 count = when.at<u8>(0x66);
                 if (!when.has(starts, count, 4)) {
                     continue;
                 }
                 for (u32 i = 0; i < count; ++i) {
+                    const f32 start = when.at<f32>(starts + i * 4);
+                    if (what.tag == kRagdollCommandChunk) {
+                        RagdollCommand& command =
+                            result.ragdoll.emplace_back(readRagdollCommand(in));
+                        command.start = start;
+                        command.duration = durations != 0 ? when.at<f32>(durations + i * 4) : 0.0f;
+                        continue;
+                    }
                     // The bytes above the action are its options.
-                    commands.push_back({in.at<u64>(0x00), in.at<u64>(0x10), in.at<u8>(0x20),
-                                        when.at<f32>(starts + i * 4)});
+                    result.children.push_back(
+                        {in.at<u64>(0x00), in.at<u64>(0x10), in.at<u8>(0x20), start});
                 }
             }
         }

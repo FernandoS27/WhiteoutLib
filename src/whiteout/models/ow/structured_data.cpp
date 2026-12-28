@@ -214,22 +214,48 @@ std::vector<u64> Instance::rawArray(u32 field) const {
     return values(field, 8, 0);
 }
 
-std::vector<u64> Instance::values(u32 field, u32 stride, u32 offset) const {
-    std::vector<u64> values;
+Instance::Elements Instance::elements(u32 field, u32 stride) const {
     const auto header = u32At(field);
     if (!header || *header == kNoFields || !file_->dynamic_.has(*header, kArrayHeaderSize)) {
-        return values;
+        return {};
     }
-    const Bytes& dynamic = file_->dynamic_;
-    const u32 count = dynamic.at<u32>(*header);
-    const u64 at = dynamic.at<u64>(*header + 8);
-    if (dynamic.has(at, count, stride)) {
-        values.reserve(count);
-        for (u32 i = 0; i < count; ++i) {
-            values.push_back(dynamic.at<u64>(at + u64(i) * stride + offset));
-        }
+    const Elements found{file_->dynamic_.at<u64>(*header + 8), file_->dynamic_.at<u32>(*header)};
+    return file_->dynamic_.has(found.at, found.count, stride) ? found : Elements{};
+}
+
+std::vector<u64> Instance::values(u32 field, u32 stride, u32 offset) const {
+    std::vector<u64> values;
+    const Elements in = elements(field, stride);
+    values.reserve(in.count);
+    for (u32 i = 0; i < in.count; ++i) {
+        values.push_back(file_->dynamic_.at<u64>(in.at + u64(i) * stride + offset));
     }
     return values;
+}
+
+std::vector<Vector3f> Instance::vector3Array(u32 field) const {
+    std::vector<Vector3f> points;
+    const Elements in = elements(field, 12);
+    points.reserve(in.count);
+    for (u32 i = 0; i < in.count; ++i) {
+        points.push_back(file_->dynamic_.vector3(in.at + u64(i) * 12));
+    }
+    return points;
+}
+
+Instance Instance::embedded(u32 field) const {
+    const auto f = find(field);
+    return f && f->size >= 4 ? file_->instance(file_->bytes_.at<u32>(f->offset)) : Instance();
+}
+
+std::vector<Instance> Instance::embeddedArray(u32 field) const {
+    std::vector<Instance> items;
+    for (const u64 value : values(field, 8, 0)) {
+        if (static_cast<u32>(value) < file_->count()) {
+            items.push_back(file_->instance(static_cast<u32>(value)));
+        }
+    }
+    return items;
 }
 
 Instance Instance::object(u32 field) const {

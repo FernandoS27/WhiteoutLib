@@ -22,6 +22,7 @@
 #include <whiteout/common_types.h>
 #include <whiteout/models/ow/cloth.h>
 #include <whiteout/models/ow/guid.h>
+#include <whiteout/models/ow/ragdoll.h>
 #include <whiteout/models/ow/skeleton.h>
 #include <whiteout/vector_types.h>
 
@@ -101,6 +102,7 @@ struct Model {
     Skeleton skeleton; ///< No bones on a rigid model.
     std::vector<Hardpoint> hardpoints;
     std::vector<Cloth> cloths;
+    Ragdoll ragdoll;
 
     /// The numbers of the parts @p submesh belongs to.
     std::vector<u32> partsOf(const Submesh& submesh) const;

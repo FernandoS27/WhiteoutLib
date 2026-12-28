@@ -13,6 +13,7 @@
 
 #include <whiteout/common_types.h>
 #include <whiteout/models/ow/guid.h>
+#include <whiteout/models/ow/ragdoll.h>
 #include <whiteout/vector_types.h>
 
 namespace whiteout::models::ow {
@@ -38,6 +39,13 @@ struct ChildCommand {
     Guid child = 0; ///< A ChildEntity::identifier.
     u8 action = 0;
     f32 start = 0.0f; ///< Seconds into the clip that has the effect.
+};
+
+/// What a clip's effect does that is understood; its sounds, lights and particles are
+/// passed over.
+struct ClipEffect {
+    std::vector<ChildCommand> children;
+    std::vector<RagdollCommand> ragdoll;
 };
 
 /// Keys in ascending frame order. No keys means the clip leaves that part of

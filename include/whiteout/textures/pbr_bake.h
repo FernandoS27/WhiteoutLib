@@ -197,11 +197,11 @@ struct SpecularReflectance {
     f32 factor = 1.0f;
 
     /// Whether the source dims the highlight by its own relative area —
-    /// StarCraft II's `FakeEnergyConservingSpec`, which is on unless the
-    /// material sets `SimulateRoughness` (76 of 13,091 measured materials do).
+    /// StarCraft II's `FakeEnergyConservingSpec`, which the material's
+    /// `SimulateRoughness` turns on (76 of 13,091 measured materials).
     /// It is a normalisation, so it belongs in the reflectance and not in the
     /// lobe; see @ref ReflectanceScale.
-    bool energyConserving = true;
+    bool energyConserving = false;
 
     /// The envio layer, restated as reflectance — 26,894 shipped materials
     /// carry one, and in Reforged the probe reflection's amplitude is
@@ -232,7 +232,7 @@ struct SpecularReflectance {
     /// styling (the StarTools guide): the spec map doubles as the envio
     /// mask, the gloss layer's alpha is a PERCEPTUAL gloss (255 mirror, 32
     /// chalk) the engine blurs the reflection by (`mip = (1 - gloss) *
-    /// range`), and the fake energy dim is off. With a gloss layer present
+    /// range`), and the fake energy dim is on. With a gloss layer present
     /// the baked roughness is `1 - gloss` per texel — Reforged picks its
     /// reflection mip by the perceptual roughness, so that reproduces the
     /// blur exactly, and it is what the artist's scale meant: 32 is chalk,
@@ -420,10 +420,10 @@ f32 GlossCeilingExponent(f32 roughness);
  * ```
  *
  * where `dim` is StarCraft II's own `FakeEnergyConservingSpec` polynomial
- * (`psmaterial.fx:203`), itself very nearly proportional to `n` — which is why
- * the whole scale comes out **flat across the shipped exponents**: 0.032 at
- * 20, 0.032 at 40, 0.031 at 80. A StarCraft II specular white is about a
- * thirtieth of a mirror.
+ * (`psmaterial.fx:203`), on under `SimulateRoughness` alone and else one. It is
+ * itself very nearly proportional to `n`, so under the flag the whole scale
+ * comes out **flat across the shipped exponents**: 0.032 at 20, 0.032 at 40,
+ * 0.031 at 80. Without it a specular white is 0.36, 0.19 and 0.10.
  *
  * Peak-referenced rather than energy-referenced because the gray-sphere
  * harness measured it: the energy form (`8*pi/(n+8)`) rendered the exported

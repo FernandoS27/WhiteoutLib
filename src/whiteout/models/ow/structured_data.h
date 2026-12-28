@@ -55,6 +55,12 @@ public:
     Instance object(u32 field) const;
     /// An array of them.
     std::vector<Instance> inlineArray(u32 field) const;
+    /// One stored beside this one, which has a type of its own.
+    Instance embedded(u32 field) const;
+    /// An array of them; one that is not there is left out.
+    std::vector<Instance> embeddedArray(u32 field) const;
+    /// An array of points.
+    std::vector<Vector3f> vector3Array(u32 field) const;
 
 private:
     friend class StructuredData;
@@ -64,6 +70,12 @@ private:
     };
     Instance(const StructuredData* file, u64 at, u32 type) : file_(file), at_(at), type_(type) {}
     std::optional<Field> find(u32 field) const;
+    /// Where an array's elements of @p stride bytes are in the dynamic data.
+    struct Elements {
+        u64 at = 0;
+        u32 count = 0;
+    };
+    Elements elements(u32 field, u32 stride) const;
     /// The 64-bit value at @p offset in each element of an array of @p stride bytes.
     std::vector<u64> values(u32 field, u32 stride, u32 offset) const;
 

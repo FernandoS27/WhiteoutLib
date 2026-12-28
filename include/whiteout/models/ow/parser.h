@@ -72,8 +72,8 @@ public:
     /// Type `0BC`: what a map places, of the kinds that are models or entities.
     std::optional<std::vector<Placement>> parsePlacements(std::span<const u8> bytes,
                                                           PlacementKind kind);
-    /// What ClipInfo::effect commands; its sounds, lights and particles are passed over.
-    std::optional<std::vector<ChildCommand>> parseClipEffect(std::span<const u8> bytes);
+    /// The file ClipInfo::effect is.
+    std::optional<ClipEffect> parseClipEffect(std::span<const u8> bytes);
     std::optional<ClothSettings> parseClothSettings(std::span<const u8> bytes);
 
     std::optional<Entity> parseEntity(std::span<const u8> bytes);

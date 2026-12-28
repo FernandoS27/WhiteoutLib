@@ -455,15 +455,7 @@ bool readMeshes(std::span<const u8> chunk, const Skeleton& skeleton, const Fetch
     return MeshReader(chunk, skeleton.meshBones, fetch, model, issues, why).read(lods);
 }
 
-bool readHardpoints(std::span<const u8> chunk, Model& model, std::string* why) {
-    const Bytes in(chunk);
-    if (chunk.empty()) {
-        return true;
-    }
-    StructuredData data;
-    if (!data.read(in.sub(in.at<u64>(0), in.at<u64>(8)), why)) {
-        return false;
-    }
+void readHardpoints(const StructuredData& data, Model& model) {
     for (const u32 type : kHardpointTypes) {
         for (const Instance& item : data.all(type)) {
             Hardpoint& hardpoint = model.hardpoints.emplace_back();
@@ -473,7 +465,6 @@ bool readHardpoints(std::span<const u8> chunk, Model& model, std::string* why) {
             hardpoint.rotation = item.quaternion(kHardpointRotation);
         }
     }
-    return true;
 }
 
 } // namespace detail

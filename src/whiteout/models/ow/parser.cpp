@@ -41,6 +41,10 @@ constexpr u32 kHeroModel = 0xF5ADE169;
 constexpr u32 kHeroLook = 0xEE77FFF9;
 constexpr u32 kBlendTreeSet = 0x523339C1;
 constexpr u32 kAnimation = 0xFD090EAD;
+constexpr u32 kRagdoll = 0x14256239;
+constexpr u32 kRagdollMode = 0xFE263D30;
+constexpr u32 kInheritedMotion = 0x055B5368;
+constexpr u32 kSettleSeconds = 0xF611CC22;
 constexpr u32 kChildren = 0xF29E4995;
 constexpr u32 kChildEntity = 0x436BEFE6;
 constexpr u32 kChildHardpoint = 0x2D3CDFA9;
@@ -171,6 +175,11 @@ std::optional<Model> Parser::parseModel(std::span<const u8> bytes, const FetchFi
     Model model;
     std::string why;
     std::span<const u8> modelChunk, meshChunk, skeletonChunk, clothChunk, structuredChunk;
+    detail::StructuredData structured;
+    const auto ofChunk = [](std::span<const u8> chunk) {
+        const detail::Bytes in(chunk);
+        return in.sub(in.at<u64>(0), in.at<u64>(8));
+    };
     const auto file = detail::ChunkFile::read(bytes, &why);
     const bool read =
         file && file->find(detail::kModelChunk, kModelVersion, modelChunk, &why) &&
@@ -183,7 +192,11 @@ std::optional<Model> Parser::parseModel(std::span<const u8> bytes, const FetchFi
         (meshChunk.empty() ||
          detail::readMeshes(meshChunk, skeleton ? *skeleton : model.skeleton, fetch, lods, model,
                             impl_->issues, &why)) &&
-        detail::readHardpoints(structuredChunk, model, &why);
+        (structuredChunk.empty() || structured.read(ofChunk(structuredChunk), &why));
+    if (read) {
+        detail::readHardpoints(structured, model);
+        detail::readRagdoll(structured, model);
+    }
     // A model is of use without its cloth.
     std::string cloth;
     if (read && !(file->find(detail::kClothChunk, kClothVersion, clothChunk, &cloth) &&
@@ -351,15 +364,15 @@ std::optional<Clip> Parser::parseClip(std::span<const u8> bytes) {
     return impl_->result(read, std::move(clip), why);
 }
 
-std::optional<std::vector<ChildCommand>> Parser::parseClipEffect(std::span<const u8> bytes) {
+std::optional<ClipEffect> Parser::parseClipEffect(std::span<const u8> bytes) {
     impl_->issues.clear();
-    std::vector<ChildCommand> commands;
+    ClipEffect effect;
     std::string why;
     const auto file = detail::ChunkFile::read(bytes, &why);
     if (file) {
-        detail::readChildCommands(*file, commands);
+        detail::readClipEffect(*file, effect);
     }
-    return impl_->result(file.has_value(), std::move(commands), why);
+    return impl_->result(file.has_value(), std::move(effect), why);
 }
 
 std::optional<ClothSettings> Parser::parseClothSettings(std::span<const u8> bytes) {
@@ -394,6 +407,14 @@ std::optional<Entity> Parser::parseEntity(std::span<const u8> bytes) {
             }
             result.blendTreeSet = component.reference(entity::kBlendTreeSet);
             result.animation = component.reference(entity::kAnimation);
+            const detail::Instance ragdoll = component.object(entity::kRagdoll);
+            RagdollSettings& settings = result.ragdoll;
+            settings.mode =
+                static_cast<RagdollMode>(ragdoll.u32At(entity::kRagdollMode).value_or(0));
+            settings.inheritedMotion =
+                ragdoll.f32At(entity::kInheritedMotion).value_or(settings.inheritedMotion);
+            settings.settleSeconds =
+                ragdoll.f32At(entity::kSettleSeconds).value_or(settings.settleSeconds);
             if (result.model != 0) {
                 break;
             }

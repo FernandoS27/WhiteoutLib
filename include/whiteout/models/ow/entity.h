@@ -13,6 +13,7 @@
 
 #include <whiteout/common_types.h>
 #include <whiteout/models/ow/guid.h>
+#include <whiteout/models/ow/ragdoll.h>
 
 namespace whiteout::models::ow {
 
@@ -33,6 +34,7 @@ struct Entity {
     Guid look = 0;
     Guid blendTreeSet = 0;
     Guid animation = 0; ///< A single clip, on entities without a set.
+    RagdollSettings ragdoll;
     std::vector<ChildEntity> children;
 };
 

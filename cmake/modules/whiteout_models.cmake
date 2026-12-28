@@ -88,6 +88,7 @@ set(_whiteout_models_sources
     src/whiteout/models/ow/mesh.cpp
     src/whiteout/models/ow/parser.cpp
     src/whiteout/models/ow/placement.cpp
+    src/whiteout/models/ow/ragdoll.cpp
     src/whiteout/models/ow/shader.cpp
     src/whiteout/models/ow/skeleton.cpp
     src/whiteout/models/ow/structured_data.cpp

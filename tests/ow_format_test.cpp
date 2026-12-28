@@ -393,14 +393,8 @@ Bytes clothChunk(u16 moved = 2) {
     return out;
 }
 
-Bytes modelFile(const Bytes& mesh, u16 meshVersion = 31, const Bytes& cloth = clothChunk()) {
-    Bytes header(112), keys;
-    put(keys, u64{77}), put(keys, u64{78});
-    set(header, 8, append(header, keys)), set(header, 104, u16{2});
-    Bytes parts;
-    put(parts, u32{0xA0}), put(parts, u32{0xBA}), put(parts, u32{0x1000011A});
-    set(header, 0, append(header, parts)), set(header, 106, u8{3});
-
+/// A model's structured data: a hardpoint.
+Bytes hardpointData() {
     StructuredBuilder b;
     Bytes place, turn;
     put(place, 1.0f), put(place, 2.0f), put(place, 3.0f);
@@ -409,7 +403,18 @@ Bytes modelFile(const Bytes& mesh, u16 meshVersion = 31, const Bytes& cloth = cl
                        {0xFF592924, bytes64(0x123400000000BBBBull)},
                        {0x7DC1550F, place},
                        {0xAF9D3A0C, turn}});
-    const Bytes data = b.build();
+    return b.build();
+}
+
+Bytes modelFile(const Bytes& mesh, u16 meshVersion = 31, const Bytes& cloth = clothChunk(),
+                const Bytes& data = hardpointData()) {
+    Bytes header(112), keys;
+    put(keys, u64{77}), put(keys, u64{78});
+    set(header, 8, append(header, keys)), set(header, 104, u16{2});
+    Bytes parts;
+    put(parts, u32{0xA0}), put(parts, u32{0xBA}), put(parts, u32{0x1000011A});
+    set(header, 0, append(header, parts)), set(header, 106, u8{3});
+
     Bytes structured(16);
     set(structured, 8, static_cast<u64>(data.size())), set(structured, 0, append(structured, data));
     return chunkFile({{"MDLC", 357, header},
@@ -1202,6 +1207,82 @@ TEST_CASE("OW clips of one stream decode to the same tracks", "[ow]") {
     }
 }
 
+TEST_CASE("OW rigid bodies are read with the game's own defaults", "[ow]") {
+    const auto number = [](auto value) {
+        Bytes out;
+        put(out, value);
+        return out;
+    };
+    const auto point = [](f32 x, f32 y, f32 z) {
+        Bytes out;
+        put(out, x), put(out, y), put(out, z);
+        return out;
+    };
+    StructuredBuilder b;
+    // Two shapes that swing, one for hits and one on no bone of the model; a weld as
+    // it is by default, and a hinge.
+    b.add(0x1, {{0xCB4D298D, b.dynamicArray({1, 2, 3, 4})}, {0x8289A6C9, b.dynamicArray({5, 6})}});
+    const auto shape = [&](u8 use, u32 bone, i32 geometry, i32 body) {
+        return Object{{0xB7C8314A, number(geometry)}, {0xD833F59A, number(u32{2})},
+                      {0x30F925F4, number(bone)},     {0x89AABA94, number(use)},
+                      {0x9B0424EB, number(body)}};
+    };
+    Object masked = shape(4, 0xBBBB, 7, 8);
+    masked.push_back({0xBD18CD91, number(u64{6})});
+    b.add(0x2, masked);
+    b.add(0x2, shape(4, 0xAAAA, 7, 9));
+    b.add(0x2, shape(1, 0xAAAA, 7, 9));
+    b.add(0x2, shape(4, 0xDDDD, 7, 9));
+    b.add(0x3, {{0x4E9118C5, number(i32{10})}, {0xEC5AB3D6, number(u32{3})}});
+    b.add(0x3, {{0x4E9118C5, number(i32{11})}, {0xEC5AB3D6, number(u32{2})}});
+    b.add(0x4, {{0xC320C90B, point(0, 0.5f, 0)}, {0xED61D926, number(0.25f)}});
+    b.add(0x5, {{0x8C9E3EE1, number(u8{1})},
+                {0xDDD741A0, number(u8{1})},
+                {0x7ACAB593, number(0.5f)},
+                {0xCBCB2AB9, b.object({{0xED819119, number(u8{0})}})}});
+    b.add(0x5, {{0xDDD741A0, number(u8{2})}});
+    const Object bones{{0xDC32CB90, number(u64{0x012000000000AAAA})},
+                       {0x9FF21908, number(u64{0x012000000000BBBB})}};
+    b.add(0x6, bones);
+    Object hinge = bones;
+    hinge.push_back({0x36DFA655, number(-0.5f)}), hinge.push_back({0x9C86233B, number(u8{1})});
+    b.add(0x7, hinge);
+
+    Parser parser;
+    const auto model = parser.parseModel(modelFile(meshChunk(false), 31, clothChunk(), b.build()));
+    REQUIRE(model);
+    const Ragdoll& ragdoll = model->ragdoll;
+    REQUIRE(ragdoll.shapes.size() == 2);
+    const RagdollShape &swings = ragdoll.shapes[0], &holds = ragdoll.shapes[1];
+    CHECK(model->skeleton.bones[swings.bone].id == 0xBBBB);
+    CHECK(swings.whole == BodyMotion::Dynamic);
+    CHECK(swings.partial == BodyMotion::Dynamic);
+    CHECK(swings.parts == 6);
+    CHECK(swings.b.y == 0.5f);
+    CHECK(swings.radius == 0.25f);
+    CHECK(swings.density == 0.5f);
+    CHECK(swings.friction == 0.6f);
+    CHECK_FALSE(swings.collides);
+    CHECK(holds.whole == BodyMotion::Static);
+    CHECK(holds.partial == BodyMotion::Kinematic);
+    CHECK(holds.parts == ~u64{0});
+    CHECK(holds.collides);
+    CHECK(ragdoll.hasPartial());
+    CHECK(ragdoll.hasWhole());
+
+    REQUIRE(ragdoll.joints.size() == 2);
+    CHECK(ragdoll.joints[0].kind == RagdollJoint::Kind::Weld);
+    CHECK(model->skeleton.bones[ragdoll.joints[0].parent].id == 0xAAAA);
+    CHECK(model->skeleton.bones[ragdoll.joints[0].child].id == 0xBBBB);
+    CHECK(ragdoll.joints[0].frame.w == 1.0f);
+    CHECK(ragdoll.joints[0].angularHertz == 5.0f);
+    CHECK(ragdoll.joints[0].linearHertz == 0.0f);
+    CHECK(ragdoll.joints[1].kind == RagdollJoint::Kind::Revolute);
+    CHECK(ragdoll.joints[1].lower == -0.5f);
+    CHECK(ragdoll.joints[1].motor == RagdollJoint::Motor::Spring);
+    CHECK(ragdoll.joints[1].friction == 0.5f);
+}
+
 TEST_CASE("OW clip effects say what the children play", "[ow]") {
     const auto part = [](const std::vector<f32>& starts, u64 clip, u64 child, u8 action) {
         Bytes command(0x40), when(0x70);
@@ -1226,8 +1307,10 @@ TEST_CASE("OW clip effects say what the children play", "[ow]") {
     Bytes file = chunkFile({{"EFCT", 5, effect}});
     set(file, 16 + 8, u32{0x90});
     Parser parser;
-    const auto commands = parser.parseClipEffect(file);
-    REQUIRE(commands);
+    const auto read = parser.parseClipEffect(file);
+    REQUIRE(read);
+    const std::vector<ChildCommand>* commands = &read->children;
+    CHECK(read->ragdoll.empty());
     REQUIRE(commands->size() == 3);
     CHECK((*commands)[0].clip == kGuidClip);
     CHECK((*commands)[0].child == 0x55);
@@ -1237,6 +1320,39 @@ TEST_CASE("OW clip effects say what the children play", "[ow]") {
     CHECK((*commands)[2].child == 0x56);
     CHECK((*commands)[2].action == 1);
     CHECK_FALSE(parser.parseClipEffect(Bytes(64)));
+}
+
+TEST_CASE("OW clip effects say which bones stop swinging", "[ow]") {
+    Bytes command(0x20), when(0x70);
+    set(command, 0x08, u64{0x20}), set(command, 0x10, u32{1}), set(command, 0x1C, u16{2}),
+        set(command, 0x1F, u8{1});
+    put(command, u32{0xAAAA}), put(command, u32{0xCCCC});
+    set(when, 0x00, u64{0x70}), set(when, 0x08, u64{0x78}), set(when, 0x66, u8{2});
+    put(when, 0.0f), put(when, 2.0f), put(when, 1.0f), put(when, 0.0f);
+    const auto own = static_cast<u32>(when.size());
+    const Bytes effect = nested(Bytes(0x90), "ECMP",
+                                nested(when, "ECRM", command, static_cast<u32>(command.size())), own);
+    Bytes file = chunkFile({{"EFCT", 5, effect}});
+    set(file, 16 + 8, u32{0x90});
+    Parser parser;
+    const auto read = parser.parseClipEffect(file);
+    REQUIRE(read);
+    CHECK(read->children.empty());
+    REQUIRE(read->ragdoll.size() == 2);
+    const RagdollCommand& first = read->ragdoll[0];
+    CHECK(first.mode == RagdollMode::Partial);
+    CHECK(first.duration == 1.0f);
+    CHECK(read->ragdoll[1].start == 2.0f);
+    CHECK_FALSE(first.simulates(0xAAAA));
+    CHECK(first.simulates(0xBBBB));
+    RagdollCommand other = first;
+    other.allBut = false;
+    CHECK(other.simulates(0xAAAA));
+    CHECK_FALSE(other.simulates(0xBBBB));
+    other.bones.clear();
+    CHECK(other.simulates(0xBBBB));
+    other.mode = RagdollMode::None;
+    CHECK_FALSE(other.simulates(0xBBBB));
 }
 
 TEST_CASE("OW cloth settings are the game's own where the file has none", "[ow]") {

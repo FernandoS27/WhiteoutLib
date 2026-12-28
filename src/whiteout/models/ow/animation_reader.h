@@ -17,6 +17,6 @@ class ChunkFile;
 
 bool readClipInfo(std::span<const u8> bytes, ClipInfo& info, std::string* why);
 bool readClip(std::span<const u8> bytes, Clip& clip, std::string* why);
-void readChildCommands(const ChunkFile& file, std::vector<ChildCommand>& commands);
+void readClipEffect(const ChunkFile& file, ClipEffect& effect);
 
 } // namespace whiteout::models::ow::detail

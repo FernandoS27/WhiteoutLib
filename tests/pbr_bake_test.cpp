@@ -151,7 +151,7 @@ TEST_CASE("the metal split gives back exactly what it takes", "[pbr_bake]") {
     REQUIRE(albedo.has_value());
 
     const f32 sourceDiffuse = srgbToLinear(96.0f / 255.0f);
-    const f32 f0 = srgbToLinear(150.0f / 255.0f) * pbr::ReflectanceScale(40.0f, true);
+    const f32 f0 = srgbToLinear(150.0f / 255.0f) * pbr::ReflectanceScale(40.0f, false);
     const f32 metal = unitOf(*map, Channel::B);
     const f32 written = linearOf(*albedo, Channel::R);
 
@@ -180,7 +180,7 @@ TEST_CASE("the specular is measured linear, not encoded", "[pbr_bake]") {
     // 0.502 encoded is 0.216 linear: reading the byte more than doubles the
     // reflectance the source states.
     CHECK(channelOf(*asEncoded, Channel::B) > channelOf(*linear, Channel::B));
-    const f32 f0 = srgbToLinear(128.0f / 255.0f) * pbr::ReflectanceScale(20.0f, true);
+    const f32 f0 = srgbToLinear(128.0f / 255.0f) * pbr::ReflectanceScale(20.0f, false);
     const f32 albedo = srgbToLinear(96.0f / 255.0f);
     CHECK(unitOf(*linear, Channel::B) == Catch::Approx(f0 / (f0 + albedo)).margin(0.004f));
 }
@@ -200,7 +200,7 @@ TEST_CASE("a splat of alpha is read encoded, because an sRGB view leaves it so",
 
     const std::optional<Texture> orm = pbr::BakeOrm(recipe);
     REQUIRE(orm.has_value());
-    const f32 f0 = (128.0f / 255.0f) * pbr::ReflectanceScale(20.0f, true);
+    const f32 f0 = (128.0f / 255.0f) * pbr::ReflectanceScale(20.0f, false);
     const f32 albedo = srgbToLinear(96.0f / 255.0f);
     CHECK(unitOf(*orm, Channel::B) == Catch::Approx(f0 / (f0 + albedo)).margin(0.004f));
 }
@@ -235,7 +235,7 @@ TEST_CASE("the layer's own tint is part of the reflectance", "[pbr_bake]") {
     CHECK(channelOf(*tinted, Channel::B) == channelOf(*boosted, Channel::B));
 }
 
-TEST_CASE("a StarCraft II specular white is a thirtieth of a mirror", "[pbr_bake]") {
+TEST_CASE("under the energy dim a StarCraft II specular white is a thirtieth of a mirror", "[pbr_bake]") {
     // dim(n) * 8 / (n + 2): peak-referenced against Reforged's pi-scaled lobe
     // (the gray-sphere measurement), and nearly flat across the three shipped
     // exponents because FakeEnergyConservingSpec is itself ~linear in n.
@@ -441,6 +441,7 @@ TEST_CASE("a target with no team slot gets the team colour composited", "[pbr_ba
     }
     SECTION("the metal split pays out of the same composited albedo") {
         base.reflectance.specular.texture = &specular;
+        base.reflectance.exponent = 80.0f; // a wider one takes more than white pays
         pbr::OrmRecipe orm;
         orm.reflectance = base.reflectance;
         orm.baseColor = base.baseColor;

@@ -29,6 +29,7 @@ inline constexpr u32 kSkeletonChunk = chunkTag("mskl");
 inline constexpr u32 kStructuredChunk = chunkTag("MSTU");
 inline constexpr u32 kClothChunk = chunkTag("CLTH");
 inline constexpr u32 kChildCommandChunk = chunkTag("ECEC");
+inline constexpr u32 kRagdollCommandChunk = chunkTag("ECRM");
 inline constexpr u32 kEffectModelChunk = chunkTag("ECMD");
 
 class ChunkFile {
