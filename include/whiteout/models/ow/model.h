@@ -16,6 +16,7 @@
 #include <array>
 #include <functional>
 #include <optional>
+#include <span>
 #include <vector>
 
 #include <whiteout/common_types.h>
@@ -33,6 +34,7 @@ using LodMask = u8;
 /// models only the parts every level shares have it.
 inline constexpr LodMask kMostDetailed = 0;
 inline constexpr LodMask kAllLods = 0xFF;
+inline constexpr LodMask kFinestLod = 1;
 
 inline constexpr u32 kMaxUvSets = 3;
 
@@ -50,11 +52,17 @@ struct Submesh {
     LodMask lods = 0;
     u16 flags = 0;
     u32 material = 0; ///< Index into Model::materialKeys.
-    /// The parts it belongs to, a bit for each of Model::partIds: it is drawn only
-    /// while all of them are shown. With every bit set it belongs to none, and is
-    /// always drawn.
+    /// The parts it belongs to, a bit for each of Model::partIds: it is drawn while
+    /// one of them is shown. With every bit set it belongs to none, and is always
+    /// drawn.
     static constexpr u64 kNoPart = ~u64{0};
     u64 parts = kNoPart;
+    /// Those that have to be shown besides, all of them.
+    u64 neededParts = 0;
+    /// Whether it is drawn while @p shown are, a bit for each of Model::partIds.
+    bool drawnWith(u64 shown) const {
+        return parts == kNoPart || ((parts & shown) != 0 && (shown & neededParts) == neededParts);
+    }
     /// The views that draw it, a bit for each. A hero model's props are in all
     /// three, and its body and its arms in one.
     u8 views = 0;
@@ -96,6 +104,13 @@ struct Model {
 
     /// The numbers of the parts @p submesh belongs to.
     std::vector<u32> partsOf(const Submesh& submesh) const;
+    /// The bits of the parts that @p ids name, as Submesh::drawnWith takes them.
+    u64 partBits(std::span<const u32> ids) const;
+    /// @brief Leave this model, read with every level, with its most detailed alone,
+    ///        most of which is in @p finest, a file of its own (kFinestLevel) read
+    ///        with this model's skeleton. That one has keys of its own and this model's
+    ///        parts.
+    void setFinestLevel(const Model& finest);
     /// The bit of the level with the most triangles; 0 without submeshes.
     LodMask mostDetailed() const;
 };

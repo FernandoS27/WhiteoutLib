@@ -4,14 +4,14 @@
 #include <whiteout/models/ow/parser.h>
 
 #include <algorithm>
-#include <string_view>
 #include <utility>
 
-#include "../../common/deflate.h"
 #include "animation_reader.h"
 #include "bytes.h"
 #include "chunk_file.h"
 #include "model_reader.h"
+#include "placement_reader.h"
+#include "shader_reader.h"
 #include "structured_data.h"
 
 namespace whiteout::models::ow {
@@ -58,7 +58,11 @@ constexpr u32 kProgression = 0x485AA39C;
 namespace skin {
 constexpr u32 kHero = 0x16051DC7;
 constexpr u32 kBase = 0x02F889AE;
+constexpr u32 kTeam = 0xB8DC6D46;
 } // namespace skin
+namespace team {
+constexpr u32 kConstants = 0x939ABB2C;
+} // namespace team
 namespace unlock {
 constexpr u32 kName = 0xB48F1D22;
 constexpr u32 kTheme = 0x4C167404;
@@ -104,57 +108,6 @@ constexpr u32 kGradingTable = 0x450286A4;
 constexpr u64 kMapReflections = 0xC0;
 constexpr u64 kMapHeaderEnd = 0x800;
 
-/// A shader file is a header, then a DXBC container in a gzip member with no
-/// name, a few words into what that unpacks to.
-std::optional<u32> shaderUvSets(const detail::Bytes& file) {
-    constexpr u64 kGzipHeader = 10, kGzipEnd = 8, kPrefix = 56;
-    constexpr u64 kMaxRatio = 1032; // Deflate's own.
-    const u64 at = file.at<u64>(112);
-    const u32 packed = file.at<u32>(132), size = file.at<u32>(136);
-    if (packed <= kGzipHeader + kGzipEnd || !file.has(at, packed) ||
-        file.at<u32>(at) != 0x00088B1F || size > packed * kMaxRatio) {
-        return std::nullopt;
-    }
-    const std::vector<u8> code = deflate_raw_decompress(
-        file.sub(at + kGzipHeader, packed - kGzipHeader - kGzipEnd), size);
-    const detail::Bytes unpacked(code);
-    const detail::Bytes in(unpacked.sub(kPrefix, code.size() - std::min<u64>(code.size(), kPrefix)));
-    const auto tag = [](const char (&name)[5]) {
-        return u32(name[0]) | u32(name[1]) << 8 | u32(name[2]) << 16 | u32(name[3]) << 24;
-    };
-    const u32 parts = in.at<u32>(28);
-    if (in.at<u32>(0) != tag("DXBC") || !in.has(32, parts, 4)) {
-        return std::nullopt;
-    }
-    for (u32 i = 0; i < parts; ++i) {
-        const u64 part = in.at<u32>(32 + u64(i) * 4);
-        const u64 list = part + 8;
-        if (in.at<u32>(part) != tag("ISG1")) {
-            continue;
-        }
-        const u32 count = in.at<u32>(list);
-        const u64 first = list + in.at<u32>(list + 4);
-        if (!in.has(first, count, 32)) {
-            return std::nullopt;
-        }
-        u32 sets = 0;
-        constexpr std::string_view kName = "TEXCOORD";
-        for (u32 e = 0; e < count; ++e) {
-            const u64 input = first + u64(e) * 32;
-            const u32 index = in.at<u32>(input + 8);
-            const auto name = in.sub(list + in.at<u32>(input + 4), kName.size() + 1);
-            const bool texcoord = name.size() == kName.size() + 1 && name.back() == 0 &&
-                                  std::equal(kName.begin(), kName.end(), name.begin());
-            // Beyond the sets, the same name is every other input's.
-            if (texcoord && index < kMaxUvSets && in.at<u8>(input + 25) != 0) {
-                sets |= 1u << index;
-            }
-        }
-        return sets;
-    }
-    return std::nullopt;
-}
-
 } // namespace
 
 Guid Look::find(u64 key) const {
@@ -167,6 +120,13 @@ const Constant* MaterialData::constant(u32 id) const {
     const auto found = std::find_if(constants.begin(), constants.end(),
                                     [&](const Constant& c) { return c.id == id; });
     return found == constants.end() ? nullptr : &*found;
+}
+
+const ConstantBlock* MaterialData::graph() const {
+    const auto it = std::find_if(blocks.begin(), blocks.end(), [](const ConstantBlock& block) {
+        return block.kind == ConstantBlock::kGraph;
+    });
+    return it == blocks.end() ? nullptr : &*it;
 }
 
 Guid MaterialData::texture(u32 slot) const {
@@ -206,12 +166,11 @@ Parser::Parser() : impl_(std::make_unique<Impl>()) {}
 Parser::~Parser() = default;
 
 std::optional<Model> Parser::parseModel(std::span<const u8> bytes, const FetchFile& fetch,
-                                        LodMask lods) {
+                                        LodMask lods, const Skeleton* skeleton) {
     impl_->issues.clear();
     Model model;
     std::string why;
     std::span<const u8> modelChunk, meshChunk, skeletonChunk, clothChunk, structuredChunk;
-    std::vector<u16> remap;
     const auto file = detail::ChunkFile::read(bytes, &why);
     const bool read =
         file && file->find(detail::kModelChunk, kModelVersion, modelChunk, &why) &&
@@ -220,9 +179,10 @@ std::optional<Model> Parser::parseModel(std::span<const u8> bytes, const FetchFi
         file->find(detail::kStructuredChunk, kStructuredVersion, structuredChunk, &why) &&
         detail::readModelLists(modelChunk, model, &why) &&
         (skeletonChunk.empty() ||
-         detail::readSkeleton(skeletonChunk, model.skeleton, remap, &why)) &&
+         detail::readSkeleton(skeletonChunk, model.skeleton, &why)) &&
         (meshChunk.empty() ||
-         detail::readMeshes(meshChunk, remap, fetch, lods, model, impl_->issues, &why)) &&
+         detail::readMeshes(meshChunk, skeleton ? *skeleton : model.skeleton, fetch, lods, model,
+                            impl_->issues, &why)) &&
         detail::readHardpoints(structuredChunk, model, &why);
     // A model is of use without its cloth.
     std::string cloth;
@@ -238,10 +198,9 @@ std::optional<Skeleton> Parser::parseSkeleton(std::span<const u8> bytes) {
     Skeleton skeleton;
     std::string why = "no skeleton";
     std::span<const u8> chunk;
-    std::vector<u16> remap;
     const auto file = detail::ChunkFile::read(bytes, &why);
     const bool read = file && file->find(detail::kSkeletonChunk, kSkeletonVersion, chunk, &why) &&
-                      !chunk.empty() && detail::readSkeleton(chunk, skeleton, remap, &why);
+                      !chunk.empty() && detail::readSkeleton(chunk, skeleton, &why);
     return impl_->result(read, std::move(skeleton), why);
 }
 
@@ -269,7 +228,8 @@ std::optional<Material> Parser::parseMaterial(std::span<const u8> bytes) {
     impl_->issues.clear();
     const detail::Bytes in(bytes);
     return impl_->result(in.has(0, 32),
-                         Material{in.at<u64>(0), in.at<u64>(8), in.at<u64>(24), in.at<u32>(112)},
+                         Material{in.at<u64>(0), in.at<u64>(8), in.at<u64>(24), in.at<u32>(112),
+                                  in.at<u8>(125)},
                          "material: no header");
 }
 
@@ -288,37 +248,91 @@ std::optional<MaterialData> Parser::parseMaterialData(std::span<const u8> bytes)
     const u32 recordCount = in.at<u16>(56);
     for (u32 i = 0; read && in.has(records, recordCount, 8) && i < recordCount; ++i) {
         const u64 record = records + u64(i) * 8;
-        Constant constant{in.at<u32>(record), {}, u32(in.at<u16>(record + 6)) / 4};
+        const u32 size = in.at<u16>(record + 6) / 4;
         const u64 value = record + in.at<u16>(record + 4); // from the record itself
-        if (constant.size == 0 || constant.size > constant.value.size() ||
-            !in.has(value, constant.size, 4)) {
+        if (size == 0 || !in.has(value, size, 4)) {
             continue;
         }
-        for (u32 c = 0; c < constant.size; ++c) {
-            constant.value[c] = in.at<f32>(value + c * 4);
+        Constant& constant = data.constants.emplace_back();
+        constant.id = in.at<u32>(record);
+        for (u32 c = 0; c < size; ++c) {
+            constant.value.push_back(in.at<f32>(value + c * 4));
         }
-        data.constants.push_back(constant);
+    }
+    const u64 blocks = in.at<u64>(24);
+    const u32 blockCount = in.at<u8>(61);
+    for (u32 i = 0; read && blocks != 0 && in.has(blocks, blockCount, 16) && i < blockCount; ++i) {
+        const u64 row = blocks + u64(i) * 16;
+        const auto value = in.sub(row + in.at<u32>(row), in.at<u16>(row + 10)); // from the row
+        if (!value.empty()) {
+            data.blocks.push_back({in.at<u8>(row + 8), in.at<u8>(row + 9), in.at<u32>(row + 12),
+                                   {value.begin(), value.end()}});
+        }
+    }
+    const u64 runtime = in.at<u64>(8);
+    const u32 runtimeCount = in.at<u16>(58);
+    for (u32 i = 0; read && runtime != 0 && in.has(runtime, runtimeCount, 16) && i < runtimeCount;
+         ++i) {
+        const u64 row = runtime + u64(i) * 16;
+        data.runtime.push_back({in.at<u64>(row), in.at<u16>(row + 8)});
     }
     return impl_->result(read, std::move(data), "material data: the textures are outside the file");
 }
 
 std::optional<ShaderGroup> Parser::parseShaderGroup(std::span<const u8> bytes) {
     impl_->issues.clear();
-    const detail::Bytes in(bytes);
-    const u32 count = in.at<u32>(100);
-    const u64 at = in.at<u64>(104);
-    const bool read = in.has(0, 112) && in.has(at, count, 8);
     ShaderGroup group;
-    for (u32 i = 0; read && i < count; ++i) {
-        group.shaders.push_back(in.at<u64>(at + u64(i) * 8));
-    }
+    const bool read = detail::readShaderGroup(detail::Bytes(bytes), group);
     return impl_->result(read, std::move(group), "shader group: the shaders are outside the file");
 }
 
-std::optional<u32> Parser::parseShaderUvSets(std::span<const u8> bytes) {
+std::optional<ShaderReflection> Parser::parseShaderReflection(std::span<const u8> bytes,
+                                                              std::span<const u8> shader) {
     impl_->issues.clear();
-    const auto uvSets = shaderUvSets(detail::Bytes(bytes));
-    return impl_->result(uvSets.has_value(), uvSets.value_or(0), "shader: no list of inputs");
+    ShaderReflection reflection;
+    const bool read =
+        detail::readShaderReflection(detail::Bytes(bytes), detail::Bytes(shader), reflection);
+    return impl_->result(read, std::move(reflection),
+                         "shader reflection: a list is outside the file");
+}
+
+std::optional<ShaderCode> Parser::parseShader(std::span<const u8> bytes) {
+    impl_->issues.clear();
+    ShaderCode shader;
+    const bool read = detail::readShaderCode(detail::Bytes(bytes), shader);
+    return impl_->result(read, std::move(shader), "shader: no program that can be unpacked");
+}
+
+std::optional<ShaderSignature> Parser::parseShaderSignature(std::span<const u8> bytes) {
+    impl_->issues.clear();
+    auto signature = detail::shaderSignature(detail::Bytes(bytes));
+    const bool read = signature.has_value();
+    return impl_->result(read, std::move(signature).value_or(ShaderSignature{}), "shader: no list of inputs");
+}
+
+std::optional<ShaderInputs> Parser::parseShaderInputs(std::span<const u8> bytes) {
+    impl_->issues.clear();
+    const auto inputs = detail::shaderInputs(detail::Bytes(bytes));
+    return impl_->result(inputs.has_value(), inputs.value_or(ShaderInputs{}), "shader: no list of inputs");
+}
+
+std::optional<std::vector<Placement>> Parser::parseEffectModels(std::span<const u8> bytes) {
+    impl_->issues.clear();
+    std::vector<Placement> models;
+    std::string why;
+    const auto file = detail::ChunkFile::read(bytes, &why);
+    if (file) {
+        detail::readEffectModels(*file, models);
+    }
+    return impl_->result(file.has_value(), std::move(models), why);
+}
+
+std::optional<std::vector<Placement>> Parser::parsePlacements(std::span<const u8> bytes,
+                                                              PlacementKind kind) {
+    impl_->issues.clear();
+    std::vector<Placement> placed;
+    const bool read = detail::readPlacements(detail::Bytes(bytes), kind, placed);
+    return impl_->result(read, std::move(placed), "placements: a record is not as it should be");
 }
 
 std::optional<ClipInfo> Parser::parseClipInfo(std::span<const u8> bytes) {
@@ -444,6 +458,19 @@ std::optional<Skin> Parser::parseSkin(std::span<const u8> bytes) {
             result.hero = hero;
         }
         result.base = object.reference(skin::kBase);
+        result.team = object.reference(skin::kTeam);
+    }
+    return impl_->result(read, std::move(result), why);
+}
+
+std::optional<TeamColors> Parser::parseTeamColors(std::span<const u8> bytes) {
+    impl_->issues.clear();
+    detail::StructuredData data;
+    TeamColors result;
+    std::string why;
+    const bool read = impl_->readObject(bytes, data, &why);
+    if (read) {
+        result.constants = data.root().reference(team::kConstants);
     }
     return impl_->result(read, std::move(result), why);
 }

@@ -74,6 +74,11 @@ public:
     ///         small to hold one.
     static u32 payloadCount(std::span<const u8> header);
 
+    /// What a header says of its surface, without a look at the pixels: every field
+    /// of TxtrInfo but the last two.
+    /// @return `std::nullopt` for a header parse() would refuse for what it says.
+    static std::optional<TxtrInfo> inspect(std::span<const u8> header);
+
     /// Derive the GUIDs of the external payloads @p textureGuid needs.
     ///
     /// Payload 0 lives inside the header and is skipped, so the result holds

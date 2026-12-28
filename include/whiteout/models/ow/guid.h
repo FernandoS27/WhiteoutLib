@@ -28,17 +28,24 @@ enum class AssetType : u16 {
     Skeleton = 0x007,
     Material = 0x008,
     Model = 0x00C,
+    Effect = 0x00D,
     Look = 0x01A,
     BlendTree = 0x020,
     BlendTreeSet = 0x021,
+    ShaderReflection = 0x040,
     Hero = 0x075,
     Text = 0x07C,
     ClothSettings = 0x081,
     ShaderGroup = 0x085,
     Shader = 0x087,
+    ShaderSource = 0x088,
+    EffectPart = 0x08E,
     ClipEffect = 0x08F,
     Skin = 0x0A6,
     MaterialData = 0x0B3,
+    MapPlacements = 0x0BC,
+    TeamColors = 0x0CE,
+    LocalizedTexture = 0x0F1, ///< A Texture with words in it, stored by language.
     Environment = 0x117,
     HeroModel = 0x118, ///< What heroes since Overwatch 2 have in place of a Model.
     HeroLook = 0x119,
@@ -58,6 +65,14 @@ constexpr AssetType assetType(Guid guid) {
 /// What tells two files of one type apart.
 constexpr u64 assetIndex(Guid guid) {
     return guid & 0xFFFFFFFFFFFFull;
+}
+
+/// A model may have its most detailed level in a file of its own. That one's GUID
+/// has this bit, and is otherwise the model's.
+inline constexpr Guid kFinestLevel = 0x200000000ull;
+constexpr bool isFinestLevel(Guid guid) {
+    const AssetType type = assetType(guid);
+    return (type == AssetType::Model || type == AssetType::HeroModel) && (guid & kFinestLevel) != 0;
 }
 
 /// The region every install carries: the global one.

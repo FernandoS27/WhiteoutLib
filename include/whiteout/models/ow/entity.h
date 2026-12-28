@@ -57,6 +57,13 @@ struct Hero {
 struct Skin {
     Guid hero = 0;
     Guid base = 0; ///< The skin this is a variant of; 0 on most.
+    Guid team = 0; ///< Of a variant, the team it is for: a TeamColors file.
+};
+
+/// What a league team dyes its clothes with. Type `0CE`.
+struct TeamColors {
+    /// A MaterialData whose constants stand before those of what the team wears.
+    Guid constants = 0;
 };
 
 /// Something a player can unlock and put on: a skin, a charm, a souvenir. Type `0A5`.

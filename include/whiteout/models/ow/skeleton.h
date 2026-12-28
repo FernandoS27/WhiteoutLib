@@ -47,6 +47,8 @@ struct Bone {
 
 struct Skeleton {
     std::vector<Bone> bones;
+    /// The bone each index in a mesh's vertices stands for.
+    std::vector<u16> meshBones;
 
     std::optional<u32> find(u32 boneId) const;
 };

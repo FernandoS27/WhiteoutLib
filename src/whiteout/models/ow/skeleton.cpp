@@ -42,8 +42,7 @@ BoneTransform transformAt(const Bytes& in, u64 at) {
 
 } // namespace
 
-bool readSkeleton(std::span<const u8> chunk, Skeleton& skeleton, std::vector<u16>& remap,
-                  std::string* why) {
+bool readSkeleton(std::span<const u8> chunk, Skeleton& skeleton, std::string* why) {
     const Bytes in(chunk);
     const auto broken = [&](const char* what) {
         *why = std::string("skeleton: ") + what;
@@ -79,10 +78,10 @@ bool readSkeleton(std::span<const u8> chunk, Skeleton& skeleton, std::vector<u16
         bone.world = transformAt(in, world + i * kTransformStride);
     }
 
-    remap.resize(remapCount);
+    skeleton.meshBones.resize(remapCount);
     for (u32 i = 0; i < remapCount; ++i) {
-        remap[i] = in.at<u16>(remapAt + i * 2);
-        if (remap[i] >= boneCount) {
+        skeleton.meshBones[i] = in.at<u16>(remapAt + i * 2);
+        if (skeleton.meshBones[i] >= boneCount) {
             return broken("the mesh uses a bone it does not have");
         }
     }

@@ -16,6 +16,9 @@
 #include <atomic>
 #include <cmath>
 #include <map>
+#include <array>
+#include <bit>
+#include <type_traits>
 #include <mutex>
 #include <set>
 
@@ -84,8 +87,8 @@ struct Tally {
     std::map<std::string, Failure> failures; ///< By issue.
 };
 
-/// Runs @p parse over every file of @p type on several threads. It returns an
-/// empty string, or what is wrong.
+/// Runs @p parse over every file of @p type on several threads, with its GUID
+/// when it takes one. It returns an empty string, or what is wrong.
 template <typename Parse>
 Tally sweep(const Install& install, AssetType type, Parse&& parse) {
     const std::vector<Guid>& files = install.of(type);
@@ -104,7 +107,15 @@ Tally sweep(const Install& install, AssetType type, Parse&& parse) {
                     continue;
                 }
                 ++mine.read;
-                if (const std::string wrong = parse(parser, bytes); !wrong.empty()) {
+                const std::string wrong = [&] {
+                    if constexpr (std::is_invocable_v<Parse&, models::ow::Parser&,
+                                                      const std::vector<u8>&, Guid>) {
+                        return parse(parser, bytes, files[i]);
+                    } else {
+                        return parse(parser, bytes);
+                    }
+                }();
+                if (!wrong.empty()) {
                     ++mine.failures[wrong].count;
                     mine.failures[wrong].example = files[i];
                 }
@@ -253,6 +264,104 @@ TEST_CASE("OW sweep: models", "[ow][install][models]") {
                 clothBones.load());
 }
 
+TEST_CASE("OW sweep: a model's finest level fits the model", "[ow][install][finest]") {
+    REQUIRE_INSTALL(install);
+    using namespace models::ow;
+    const auto read = [&](Guid guid) { return test::ow::readAsset(install->storage(), guid); };
+    std::atomic<size_t> more{0}, keys{0}, own{0}, skinned{0}, asNear{0}, notNear{0}, bothMasks{0},
+        anyOf{0}, inModels{0};
+    for (const AssetType type : {AssetType::Model, AssetType::HeroModel}) {
+        CHECK(sweep(*install, type, [&](auto& parser, const auto& bytes, Guid guid) -> std::string {
+                  const auto finest = parser.parseModel(bytes, read, kMostDetailed);
+                  if (!finest) {
+                      return {}; // another case's
+                  }
+                  size_t several = 0;
+                  for (const Submesh& mesh : finest->submeshes) {
+                      const bool any = mesh.parts != Submesh::kNoPart && std::popcount(mesh.parts) > 1;
+                      several += any && mesh.neededParts == 0;
+                      bothMasks += mesh.neededParts != 0;
+                  }
+                  anyOf += several;
+                  inModels += several != 0;
+                  if (!isFinestLevel(guid)) {
+                      return {};
+                  }
+                  const std::vector<u8> base = read(guid & ~kFinestLevel);
+                  auto model = parser.parseModel(base, read, kAllLods);
+                  const auto next = parser.parseModel(base, read, kMostDetailed);
+                  if (!model || !next) {
+                      return "its model cannot be read";
+                  }
+                  const auto triangles = [](const Model& m) {
+                      size_t n = 0;
+                      for (const Submesh& mesh : m.submeshes) {
+                          n += mesh.indices.size() / 3;
+                      }
+                      return n;
+                  };
+                  own += std::ranges::any_of(model->submeshes, [](const Submesh& mesh) {
+                      return (mesh.lods & kFinestLod) != 0;
+                  });
+                  const auto joined =
+                      parser.parseModel(bytes, read, kMostDetailed, &model->skeleton);
+                  if (!joined || !finest->skeleton.bones.empty()) {
+                      return "it does not fit its model's skeleton";
+                  }
+                  const size_t had = model->materialKeys.size();
+                  model->setFinestLevel(*joined);
+                  keys += model->materialKeys.size() == had;
+                  more += triangles(*model) >= triangles(*next);
+                  // A vertex hangs from the bone of the vertex next to it on the level below.
+                  const auto strongest = [](const Influence& influence) {
+                      const auto at = std::ranges::max_element(influence.weights);
+                      return influence.bones[static_cast<size_t>(at - influence.weights.begin())];
+                  };
+                  bool all = true;
+                  for (const Submesh& mesh : model->submeshes) {
+                      all = all && mesh.influences.size() == mesh.positions.size();
+                      const auto like = std::ranges::find_if(next->submeshes, [&](const auto& other) {
+                          return next->materialKeys[other.material] ==
+                                     model->materialKeys[mesh.material] &&
+                                 other.parts == mesh.parts && !other.influences.empty();
+                      });
+                      if (like == next->submeshes.end() || mesh.influences.empty()) {
+                          continue;
+                      }
+                      for (size_t v = 0; v < mesh.positions.size();
+                           v += 1 + mesh.positions.size() / 16) {
+                          size_t near = 0;
+                          float best = 1e30f;
+                          for (size_t o = 0; o < like->positions.size(); ++o) {
+                              const auto d = like->positions[o] - mesh.positions[v];
+                              const float length = d.x * d.x + d.y * d.y + d.z * d.z;
+                              if (length < best) {
+                                  best = length, near = o;
+                              }
+                          }
+                          const bool same = strongest(like->influences[near]) ==
+                                            strongest(mesh.influences[v]);
+                          ++(same ? asNear : notNear);
+                      }
+                  }
+                  skinned += all;
+                  return {};
+              }).failures.empty());
+    }
+    WARN(more << " have more triangles than the model without it, " << skinned
+              << " are skinned throughout, " << keys << " have only its keys; " << own
+              << " models have some of that level; " << asNear << " of " << asNear + notNear
+              << " vertices hang from the bone of the one next to them; " << anyOf
+              << " submeshes of " << inModels << " models are shown with any of several parts, "
+              << bothMasks << " need one");
+    CHECK(notNear * 5 < asNear);
+    if (install->pinned()) {
+        CHECK(more == 640);
+        CHECK(skinned == 640);
+        CHECK(inModels == 83);
+    }
+}
+
 TEST_CASE("OW sweep: clips", "[ow][install][clips]") {
     REQUIRE_INSTALL(install);
     std::atomic<size_t> second{0};
@@ -309,6 +418,173 @@ TEST_CASE("OW sweep: looks, materials and their data", "[ow][install][materials]
               .failures.empty());
 }
 
+// A graph's constants are stored as its program has them in memory: a wrong place
+// in the file, or a wrong program, gives another size.
+TEST_CASE("OW sweep: a graph's constants fill the buffer of its program",
+          "[ow][install][shaders]") {
+    REQUIRE_INSTALL(install);
+    using namespace models::ow;
+    const auto read = [&](Guid guid) { return test::ow::readAsset(install->storage(), guid); };
+    std::mutex mutex;
+    std::set<Guid> seen;
+    struct Block {
+        u32 reg;
+        size_t size;
+    };
+    std::map<Guid, std::vector<Block>> graphs; // by group: those of its materials
+    size_t others = 0, runtime = 0, longOnes = 0, sets[4] = {};
+    sweep(*install, AssetType::Material, [&](auto& parser, const auto& bytes, Guid guid) {
+        const auto material = parser.parseMaterial(bytes);
+        const auto data = material ? parser.parseMaterialData(read(material->data)) : std::nullopt;
+        if (!data) {
+            return std::string();
+        }
+        const std::scoped_lock lock(mutex);
+        if (!seen.insert(guid).second) {
+            return std::string();
+        }
+        for (const ConstantBlock& block : data->blocks) {
+            others += &block != data->graph();
+        }
+        if (data->graph()) {
+            graphs[material->shaderGroup].push_back({data->graph()->reg, data->graph()->bytes.size()});
+        }
+        runtime += !data->runtime.empty();
+        ++sets[std::min<u8>(material->uvSets, 3)];
+        longOnes += std::ranges::any_of(data->constants,
+                                        [](const Constant& c) { return c.value.size() > 12; });
+        return std::string();
+    });
+    // By the register: a surface's is 5, an effect's 4.
+    enum { Filled, OtherSize, NotRead, NoProgram, Locked, Cases };
+    std::map<u32, std::array<size_t, Cases>> fill;
+    size_t registers = 0, unknown = 0;
+    std::map<u32, size_t> passes;
+    Parser parser;
+    for (const auto& [guid, blocks] : graphs) {
+        const auto count = [&](size_t what) {
+            for (const Block& block : blocks) {
+                ++fill[block.reg][what];
+            }
+        };
+        const auto group = parser.parseShaderGroup(read(guid));
+        const ShaderProgram* program = group ? group->main() : nullptr;
+        if (!program) {
+            count(group ? NoProgram : Locked);
+            continue;
+        }
+        ++passes[program->pass];
+        const std::vector<u8> shader = read(program->shader);
+        const std::vector<u8> layout = read(program->reflection);
+        if (shader.empty() || layout.empty()) {
+            count(Locked);
+            continue;
+        }
+        const auto reflection = parser.parseShaderReflection(layout, shader);
+        REQUIRE(reflection);
+        const auto code = parser.parseShader(shader);
+        REQUIRE(code);
+        CHECK(code->stage == ShaderCode::Stage::Pixel);
+        for (const ShaderReflection::Texture& texture : reflection->textures) {
+            ++(texture.reg ? registers : unknown);
+        }
+        for (const Block& block : blocks) {
+            const auto buffer =
+                std::ranges::find(reflection->buffers, block.reg, &ShaderReflection::Buffer::reg);
+            ++fill[block.reg][buffer == reflection->buffers.end() ? NotRead
+                              : buffer->size == block.size        ? Filled
+                                                                  : OtherSize];
+        }
+    }
+    std::string of;
+    for (const auto& [pass, count] : passes) {
+        of += " " + std::to_string(pass >> 24) + "/" + std::to_string(pass & 0xFFFFFF) + ":" + std::to_string(count);
+    }
+    for (const auto& [reg, n] : fill) {
+        WARN("graphs on register " << reg << ": " << n[Filled] << " fill the buffer, "
+                                   << n[OtherSize] << " do not, " << n[NotRead]
+                                   << " are not read, " << n[NoProgram] << " have no program, "
+                                   << n[Locked] << " a locked one");
+        CHECK(n[OtherSize] == 0);
+    }
+    WARN(seen.size() << " materials; " << others
+                     << " other blocks; " << runtime << " with values of the running game; "
+                     << longOnes << " with a long constant; UV sets " << sets[0] << " " << sets[1]
+                     << " " << sets[2] << " " << sets[3] << "; textures " << registers << ", "
+                     << unknown << " without a register; main passes" << of);
+    CHECK(fill[5][Filled] > 0);
+    CHECK(fill[5][NoProgram] == 0);
+    if (install->pinned()) {
+        CHECK(fill[5][Filled] == 22770);
+        CHECK(fill[5][NotRead] == 4897);
+    }
+    CHECK(unknown == 0);
+}
+
+TEST_CASE("OW sweep: what maps and effects place", "[ow][install][placements]") {
+    REQUIRE_INSTALL(install);
+    using namespace models::ow;
+    std::mutex mutex;
+    std::set<Guid> seen;
+    std::map<PlacementKind, std::array<size_t, 3>> counts; // records, placed, with a look
+    size_t wrongModel = 0, wrongLook = 0;
+    const auto count = [&](PlacementKind kind, const std::vector<Placement>& placed) {
+        auto& [records, stands, dressed] = counts[kind];
+        records += placed.size();
+        for (const Placement& p : placed) {
+            stands += p.count;
+            dressed += p.look != 0;
+            const AssetType type = assetType(p.object), look = assetType(p.look);
+            wrongModel += type != AssetType::Model && type != AssetType::HeroModel &&
+                          type != AssetType::Entity;
+            wrongLook += p.look != 0 && look != AssetType::Look && look != AssetType::HeroLook;
+        }
+    };
+    CHECK(sweep(*install, AssetType::MapPlacements, [&](auto& parser, const auto& bytes, Guid guid) {
+              const PlacementKind kind = placementKind(guid);
+              if (kind != PlacementKind::ModelGroups && kind != PlacementKind::Models &&
+                  kind != PlacementKind::Entities) {
+                  return std::string();
+              }
+              const auto placed = parser.parsePlacements(bytes, kind);
+              if (!placed) {
+                  return firstIssue(parser);
+              }
+              const std::scoped_lock lock(mutex);
+              if (seen.insert(guid).second) {
+                  count(kind, *placed);
+              }
+              return std::string();
+          }).failures.empty());
+    for (const auto& [kind, n] : counts) {
+        WARN("kind " << static_cast<u32>(kind) << ": " << n[0] << " records, " << n[1]
+                     << " placed, " << n[2] << " with a look");
+    }
+    if (install->pinned()) {
+        CHECK(counts[PlacementKind::ModelGroups][1] == 5810461);
+        CHECK(counts[PlacementKind::Models][0] == 2063);
+        CHECK(counts[PlacementKind::Entities][0] == 1821252);
+        CHECK(counts[PlacementKind::Entities][2] == 649982);
+    }
+    counts.clear();
+    for (const AssetType type : {AssetType::Effect, AssetType::EffectPart, AssetType::ClipEffect}) {
+        CHECK(sweep(*install, type, [&](auto& parser, const auto& bytes, Guid guid) {
+                  const auto models = parser.parseEffectModels(bytes);
+                  const std::scoped_lock lock(mutex);
+                  if (models && seen.insert(guid).second) {
+                      count(PlacementKind::Models, *models);
+                  }
+                  return models ? std::string() : firstIssue(parser);
+              }).failures.empty());
+    }
+    WARN("effects: " << counts[PlacementKind::Models][0] << " models drawn");
+    CHECK(wrongModel == 0);
+    CHECK(wrongLook == 0);
+    if (install->pinned()) {
+        CHECK(counts[PlacementKind::Models][0] == 3430);
+    }
+}
+
 // Hair names no UV set for its opacity, but its depth shader reads one.
 TEST_CASE("OW sweep: hair's shaders say where its opacity is", "[ow][install][materials]") {
     REQUIRE_INSTALL(install);
@@ -330,10 +606,10 @@ TEST_CASE("OW sweep: hair's shaders say where its opacity is", "[ow][install][ma
         const auto group = parser.parseShaderGroup(read(guid));
         REQUIRE(group);
         const size_t place = models::ow::ShaderGroup::kDepth;
-        const auto sets = group->shaders.size() > place
-                              ? parser.parseShaderUvSets(read(group->shaders[place]))
+        const auto sets = group->programs.size() > place
+                              ? parser.parseShaderInputs(read(group->programs[place].shader))
                               : std::nullopt;
-        (!sets || *sets == 0 ? unknown : *sets == 1 ? first : later) += materials;
+        (!sets || sets->uvSets == 0 ? unknown : sets->uvSets == 1 ? first : later) += materials;
     }
     WARN(groups.size() << " groups; opacity on the first set " << first << ", on a later one "
                        << later << ", unknown " << unknown);

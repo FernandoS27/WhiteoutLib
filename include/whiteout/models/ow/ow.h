@@ -27,6 +27,8 @@
 #include <whiteout/models/ow/material.h>
 #include <whiteout/models/ow/model.h>
 #include <whiteout/models/ow/parser.h>
+#include <whiteout/models/ow/placement.h>
+#include <whiteout/models/ow/shader.h>
 #include <whiteout/models/ow/skeleton.h>
 
 namespace whiteout {

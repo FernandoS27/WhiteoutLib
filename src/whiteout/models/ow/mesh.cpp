@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <array>
+#include <iterator>
 #include <map>
 
 #include "bytes.h"
@@ -51,6 +52,32 @@ std::vector<u32> Model::partsOf(const Submesh& submesh) const {
         }
     }
     return ids;
+}
+
+u64 Model::partBits(std::span<const u32> ids) const {
+    u64 bits = 0;
+    for (size_t i = 0; i < partIds.size() && i < 64; ++i) {
+        if (std::find(ids.begin(), ids.end(), partIds[i]) != ids.end()) {
+            bits |= u64{1} << i;
+        }
+    }
+    return bits;
+}
+
+void Model::setFinestLevel(const Model& finest) {
+    std::vector<u32> keys;
+    for (const u64 key : finest.materialKeys) {
+        const auto it = std::find(materialKeys.begin(), materialKeys.end(), key);
+        keys.push_back(static_cast<u32>(it - materialKeys.begin()));
+        if (it == materialKeys.end()) {
+            materialKeys.push_back(key);
+        }
+    }
+    std::erase_if(submeshes, [](const Submesh& mesh) { return (mesh.lods & kFinestLod) == 0; });
+    for (const Submesh& from : finest.submeshes) {
+        Submesh& mesh = submeshes.emplace_back(from);
+        mesh.material = from.material < keys.size() ? keys[from.material] : from.material;
+    }
 }
 
 namespace detail {
@@ -123,9 +150,9 @@ Vector4f unorm4(const Attribute& a, u32 vertex) {
 
 class MeshReader {
 public:
-    MeshReader(std::span<const u8> chunk, const std::vector<u16>& remap, const FetchFile& fetch,
-               Model& model, std::vector<std::string>& issues, std::string* why)
-        : in_(chunk), remap_(remap), fetch_(fetch), model_(model), issues_(issues), why_(why) {}
+    MeshReader(std::span<const u8> chunk, const std::vector<u16>& meshBones,
+               const FetchFile& fetch, Model& model, std::vector<std::string>& issues, std::string* why)
+        : in_(chunk), meshBones_(meshBones), fetch_(fetch), model_(model), issues_(issues), why_(why) {}
 
     bool read(LodMask lods) {
         if (!in_.has(0, kMeshHeaderSize)) {
@@ -280,6 +307,7 @@ private:
         mesh.material = in_.at<u8>(at + 119);
         mesh.lods = in_.at<u8>(at + 120);
         mesh.parts = in_.at<u64>(at + 40);
+        mesh.neededParts = in_.at<u64>(at + 48);
         mesh.views = in_.at<u8>(at + 123);
         if (vb->missing) {
             issues_.push_back("mesh: the external vertices of submesh " +
@@ -348,7 +376,7 @@ private:
             });
         }
         // A rigid model can carry bone lanes it has no skeleton for.
-        if (!vb.bones[0].present || !vb.weights[0].present || remap_.empty()) {
+        if (!vb.bones[0].present || !vb.weights[0].present || meshBones_.empty()) {
             return true;
         }
         mesh.influences.reserve(used.size());
@@ -366,10 +394,10 @@ private:
                     continue;
                 }
                 const u32 bone = bones.stream.at<u16>(bones.at(v) + (lane % 4) * 2) + boneOffset;
-                if (bone >= remap_.size()) {
+                if (bone >= meshBones_.size()) {
                     return broken("a vertex uses a bone the skeleton does not have");
                 }
-                influence.bones[lane] = remap_[bone];
+                influence.bones[lane] = meshBones_[bone];
                 influence.weights[lane] = static_cast<f32>(weight);
                 total += influence.weights[lane];
             }
@@ -381,7 +409,7 @@ private:
     }
 
     const Bytes in_;
-    const std::vector<u16>& remap_;
+    const std::vector<u16>& meshBones_;
     const FetchFile& fetch_;
     Model& model_;
     std::vector<std::string>& issues_;
@@ -422,9 +450,9 @@ bool readModelLists(std::span<const u8> modelChunk, Model& model, std::string* w
     return true;
 }
 
-bool readMeshes(std::span<const u8> chunk, const std::vector<u16>& remap, const FetchFile& fetch,
+bool readMeshes(std::span<const u8> chunk, const Skeleton& skeleton, const FetchFile& fetch,
                 LodMask lods, Model& model, std::vector<std::string>& issues, std::string* why) {
-    return MeshReader(chunk, remap, fetch, model, issues, why).read(lods);
+    return MeshReader(chunk, skeleton.meshBones, fetch, model, issues, why).read(lods);
 }
 
 bool readHardpoints(std::span<const u8> chunk, Model& model, std::string* why) {

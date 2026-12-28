@@ -16,9 +16,7 @@ namespace whiteout::models::ow::detail {
 
 class StructuredData;
 
-/// @p remap is what a mesh's bone indices go through to reach a bone.
-bool readSkeleton(std::span<const u8> chunk, Skeleton& skeleton, std::vector<u16>& remap,
-                  std::string* why);
+bool readSkeleton(std::span<const u8> chunk, Skeleton& skeleton, std::string* why);
 
 /// The model's cloths, and the holds of the bones they drive.
 bool readCloth(std::span<const u8> chunk, Model& model, std::string* why);
@@ -29,7 +27,7 @@ bool readModelLists(std::span<const u8> modelChunk, Model& model, std::string* w
 
 /// A submesh whose external vertices are not to be had is reported in @p issues
 /// and left out.
-bool readMeshes(std::span<const u8> chunk, const std::vector<u16>& remap, const FetchFile& fetch,
+bool readMeshes(std::span<const u8> chunk, const Skeleton& skeleton, const FetchFile& fetch,
                 LodMask lods, Model& model, std::vector<std::string>& issues, std::string* why);
 
 bool readHardpoints(std::span<const u8> chunk, Model& model, std::string* why);

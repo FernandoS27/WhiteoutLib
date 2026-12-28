@@ -13,6 +13,7 @@
 #include <catch2/generators/catch_generators.hpp>
 
 #include <array>
+#include <bit>
 #include <cmath>
 #include <cstring>
 #include <map>
@@ -537,21 +538,23 @@ void checkClose(const Quaternion& a, const Quaternion& b, f32 within) {
 
 /// A shader file whose inputs are a position and one `TEXCOORD` for each of
 /// @p used, read when it is true.
-Bytes shaderFile(const std::vector<bool>& used) {
+Bytes shaderFile(const std::vector<bool>& used, u8 color = 0) {
     constexpr size_t kPrefix = 56, kList = 36 + 8;
     Bytes code(32);
     set(code, 0, u32(0x43425844)); // DXBC
     set(code, 28, u32(1)), set(code, 32, u32(36));
     set(code, 36, u32(0x31475349)); // ISG1
-    const u32 count = u32(used.size()) + 1, names = 8 + count * 32;
+    const u32 count = u32(used.size()) + 2, names = 8 + count * 32;
     set(code, kList, count), set(code, kList + 4, u32(8));
-    for (u32 i = 0; i < count; ++i) {
+    set(code, kList + 8 + (count - 1) * 32 + 4, names + 21);
+    set(code, kList + 8 + (count - 1) * 32 + 25, color);
+    for (u32 i = 0; i + 1 < count; ++i) {
         const size_t input = kList + 8 + i * 32;
         set(code, input + 4, i == 0 ? names : names + 12), set(code, input + 8, i == 0 ? 0u : i - 1);
         set(code, input + 24, u8(3)), set(code, input + 25, u8(i == 0 || used[i - 1] ? 3 : 0));
     }
-    std::memcpy((code.resize(kList + names + 21), code.data() + kList + names),
-                "SV_Position\0TEXCOORD", 21);
+    std::memcpy((code.resize(kList + names + 27), code.data() + kList + names),
+                "SV_Position\0TEXCOORD\0COLOR", 27);
     code.insert(code.begin(), kPrefix, u8(0));
 
     const Bytes packed = zlib_compress(code); // Two bytes, what deflate made, and four.
@@ -574,11 +577,13 @@ void parseEverything(const Bytes& bytes) {
         (void)parser.parseClip(bytes);
     (void)parser.parseEntity(bytes), (void)parser.parseBlendTreeSet(bytes),
         (void)parser.parseHero(bytes);
-    (void)parser.parseSkin(bytes), (void)parser.parseUnlock(bytes);
+    (void)parser.parseSkin(bytes), (void)parser.parseTeamColors(bytes);
+    (void)parser.parseUnlock(bytes);
     (void)parser.parseMapHeader(bytes);
     (void)parser.parseClipEffect(bytes), (void)parser.parseClothSettings(bytes);
     (void)parser.parseMap(bytes), (void)parser.parseEnvironment(bytes);
-    (void)parser.parseShaderGroup(bytes), (void)parser.parseShaderUvSets(bytes);
+    (void)parser.parseShaderGroup(bytes), (void)parser.parseShaderInputs(bytes);
+    (void)parser.parseShaderSignature(bytes);
     (void)parser.parseText(bytes), (void)Parser::isModel(bytes);
 }
 
@@ -602,17 +607,18 @@ TEST_CASE("OW GUIDs carry their type", "[ow]") {
 }
 
 TEST_CASE("OW materials give their textures and constants", "[ow]") {
-    Bytes material(116);
+    Bytes material(128);
     set(material, 0, u64(1)), set(material, 24, u64(3)),
-        set(material, 112, u32(Material::kBlended));
+        set(material, 112, u32(Material::kNotDrawn)), set(material, 125, u8(2));
     Parser parser;
     const auto read = parser.parseMaterial(material);
     REQUIRE(read);
     CHECK(read->shaderGroup == 1);
     CHECK(read->data == 3);
-    CHECK(read->state == Material::kBlended);
+    CHECK(read->state == Material::kNotDrawn);
+    CHECK(read->uvSets == 2);
 
-    Bytes data(144);
+    Bytes data(256);
     set(data, 0, u64(80)), set(data, 16, u64(64)), set(data, 56, u16(3)), set(data, 60, u8(1));
     set(data, 64, u64(9)), set(data, 72, slots::kBaseColor);
     set(data, 80, constants::kUvScale), set(data, 84, u16(24)),
@@ -620,40 +626,205 @@ TEST_CASE("OW materials give their textures and constants", "[ow]") {
     set(data, 88, constants::kEmissiveScale), set(data, 92, u16(24)), set(data, 94, u16(4));
     set(data, 96, u32(5)), set(data, 100, u16(4000)), set(data, 102, u16(4)); // outside the file
     set(data, 104, 2.0f), set(data, 108, 3.0f), set(data, 112, 10.0f);
+    // The graph's constants, the data of the second behind its own row and a gap.
+    set(data, 24, u64(144)), set(data, 61, u8(3));
+    set(data, 144, u32(56)), set(data, 152, u8(3)), set(data, 153, u8(8)), set(data, 154, u16(8));
+    set(data, 160, u32(48)), set(data, 168, ConstantBlock::kGraph), set(data, 169, u8(5)),
+        set(data, 170, u16(16)), set(data, 172, u32(0xAB));
+    set(data, 176, u32(4000)), set(data, 186, u16(4)); // outside the file
+    set(data, 208, 7.0f), set(data, 220, 8.0f);
+    set(data, 8, u64(224)), set(data, 58, u16(2));
+    set(data, 224, u64(0xC1)), set(data, 232, u16(4)), set(data, 240, u64(0xC2));
     const auto values = parser.parseMaterialData(data);
     REQUIRE(values);
+    REQUIRE(values->blocks.size() == 2);
+    CHECK(values->blocks[0].reg == 8);
+    REQUIRE(values->graph());
+    CHECK(values->graph()->reg == 5);
+    CHECK(values->graph()->id == 0xAB);
+    REQUIRE(values->graph()->bytes.size() == 16);
+    CHECK(std::bit_cast<f32>(std::array<u8, 4>{values->graph()->bytes[12], values->graph()->bytes[13],
+                                               values->graph()->bytes[14],
+                                               values->graph()->bytes[15]}) == 8.0f);
+    REQUIRE(values->runtime.size() == 2);
+    CHECK(values->runtime[0].id == 0xC1);
+    CHECK(values->runtime[0].index == 4);
     CHECK(values->texture(slots::kBaseColor) == 9);
     CHECK(values->texture(slots::kNormal) == 0);
     const Constant* scale = values->constant(constants::kUvScale);
     REQUIRE(scale);
-    CHECK(scale->size == 2);
-    CHECK(scale->value[1] == 3.0f);
+    CHECK(scale->value == std::vector<f32>{2.0f, 3.0f});
+    CHECK(scale->at(2, 9.0f) == 9.0f);
     REQUIRE(values->constant(constants::kEmissiveScale));
     CHECK(values->constant(constants::kEmissiveScale)->value[0] == 10.0f);
     CHECK(values->constant(5) == nullptr);
 }
 
-TEST_CASE("OW shaders say which UV sets they read", "[ow]") {
-    Bytes group(128);
-    set(group, 100, u32(2)), set(group, 104, u64(112));
-    set(group, 112, u64(7)), set(group, 120, u64(8));
+TEST_CASE("OW shader groups say how a surface is blended and what draws it", "[ow]") {
+    using P = ShaderProgram;
+    // A program for vertices, then four for pixels.
+    Bytes group(128 + 5 * 24);
+    constexpr u64 kKeys = 128, kShaders = 168, kReflections = 208;
+    set(group, 0x10, kKeys), set(group, 0x68, kShaders), set(group, 0x78, kReflections);
+    set(group, 0x40, u16(1)), set(group, 0x42, u16(4));
+    set(group, 0x60, ShaderGroup::kAlpha | ShaderGroup::kLitItself), set(group, 0x64, u32(5));
+    const std::pair<u32, u32> keys[] = {{0x7000000, 0},      // of the vertices
+                                        {0x7000001, 0},      // with the lamps
+                                        {0x7000000, 0x2000}, // not the plain one
+                                        {0x7040000, 0},      // for another view
+                                        {0x7000000, 0}};
+    for (u64 i = 0; i < 5; ++i) {
+        set(group, kKeys + i * 8, keys[i].second), set(group, kKeys + i * 8 + 4, keys[i].first);
+        set(group, kShaders + i * 8, u64(10 + i)), set(group, kReflections + i * 8, u64(20 + i));
+    }
     Parser parser;
-    const auto shaders = parser.parseShaderGroup(group);
-    REQUIRE(shaders);
-    CHECK(shaders->shaders == std::vector<Guid>{7, 8});
-    set(group, 100, u32(3));
-    CHECK_FALSE(parser.parseShaderGroup(group));
+    const auto read = parser.parseShaderGroup(group);
+    REQUIRE(read);
+    CHECK(read->flags == (ShaderGroup::kAlpha | ShaderGroup::kLitItself));
+    REQUIRE(read->programs.size() == 5);
+    CHECK_FALSE(read->programs[0].pixel);
+    CHECK(read->programs[2].permutation == 0x2000);
+    REQUIRE(read->main());
+    CHECK(read->main()->shader == 14);
+    CHECK(read->main()->reflection == 24);
 
-    CHECK(parser.parseShaderUvSets(shaderFile({true, false})) == 1u);
-    CHECK(parser.parseShaderUvSets(shaderFile({false, true})) == 2u);
+    // The best settings come before a pass of the lesser ones.
+    set(group, kKeys + 4 * 8 + 4, u32(0x1000000)), set(group, kKeys + 2 * 8, u32(0)),
+        set(group, kKeys + 2 * 8 + 4, u32(0x6000000)), set(group, kKeys + 1 * 8 + 4, u32(0x16400000)),
+        set(group, kKeys + 3 * 8 + 4, u32(0));
+    CHECK(parser.parseShaderGroup(group)->main()->shader == 12);
+    static_assert(P::kBestColor != P::kDrawsColor);
+
+    set(group, 0x64, u32(6));
+    CHECK_FALSE(parser.parseShaderGroup(group));
+}
+
+TEST_CASE("OW reflections name what a program reads", "[ow]") {
+    Bytes file(64 + 32 + 24 + 16);
+    set(file, 0, u64(64)), set(file, 8, u64(120));
+    set(file, 0x3C, u8(1)), set(file, 0x3D, u8(2));
+    set(file, 64, u32(32)), set(file, 64 + 0x18, u16(32)), set(file, 64 + 0x1A, u16(2)),
+        set(file, 64 + 0x1C, u32(5));
+    set(file, 96, constants::kUvScale), set(file, 100, u16(8)), set(file, 102, u16(16));
+    set(file, 108, constants::kEmissiveScale), set(file, 112, u16(4)), set(file, 114, u16(24));
+    set(file, 120, slots::kBaseColor), set(file, 128, slots::kNormal);
+    Parser parser;
+    const auto alone = parser.parseShaderReflection(file);
+    REQUIRE(alone);
+    CHECK(alone->reads(slots::kNormal));
+    CHECK_FALSE(alone->reads(slots::kBaseAo));
+    CHECK_FALSE(alone->textures[0].reg);
+    REQUIRE(alone->constant(constants::kEmissiveScale));
+    CHECK(alone->constant(constants::kEmissiveScale)->offset == 24);
+    CHECK(alone->constant(constants::kUvScale)->size == 8);
+    CHECK(alone->buffers[0].reg == 5);
+
+    // The material's textures are counted from the 55th register on.
+    Bytes shader(64);
+    set(shader, 0x18, u64(48)), set(shader, 0x20, u64(60));
+    set(shader, 0x29, u8(2)), set(shader, 0x2A, u8(1));
+    set(shader, 52, u8(3)), set(shader, 53, u8(0x38));
+    set(shader, 58, u8(14)), set(shader, 59, u8(0x28));
+    set(shader, 50, u8(6)); // and how they are read is before that
+    set(shader, 62, u8(26));
+    const auto both = parser.parseShaderReflection(file, shader);
+    REQUIRE(both);
+    CHECK(both->textures[0].reg == 58u);
+    CHECK(both->textures[1].reg == 14u);
+    CHECK(both->textures[0].shape == ShaderReflection::Shape::Planes);
+    CHECK(both->textures[1].shape == ShaderReflection::Shape::Buffer);
+    CHECK(both->samplers == std::vector<u32>{26});
+
+    set(file, 0x3D, u8(9));
+    CHECK_FALSE(parser.parseShaderReflection(file));
+}
+
+TEST_CASE("OW maps and effects say which look a model wears", "[ow]") {
+    Parser parser;
+    // One model in two looks, twice and once.
+    constexpr u64 kStands = 96;
+    Bytes groups(16 + 56 + 16 + 2 * kStands + 16 + kStands);
+    set(groups, 0, u32(1)), set(groups, 8, u32(16)), set(groups, 36, u32(groups.size() - 16));
+    set(groups, 40, u64(kGuidModel)), set(groups, 48, u32(2));
+    set(groups, 72, u64(1)), set(groups, 84, u32(2));
+    set(groups, 88 + 2 * kStands, u64(2)), set(groups, 88 + 2 * kStands + 12, u32(1));
+    const auto grouped = parser.parsePlacements(groups, PlacementKind::ModelGroups);
+    REQUIRE(grouped);
+    REQUIRE(grouped->size() == 2);
+    CHECK((*grouped)[0].object == kGuidModel);
+    CHECK((*grouped)[0].look == 1);
+    CHECK((*grouped)[0].count == 2);
+    CHECK((*grouped)[1].look == 2);
+    CHECK((*grouped)[1].count == 1);
+    set(groups, 84, u32(9)); // more than the record has
+    CHECK_FALSE(parser.parsePlacements(groups, PlacementKind::ModelGroups));
+
+    // Two entities; the second has two blocks of data, the last one with a look.
+    constexpr u64 kRecord = 96;
+    Bytes entities(16 + 2 * kRecord + 24 + 2 * 64);
+    set(entities, 0, u32(2)), set(entities, 4, u32(16 + 2 * kRecord)), set(entities, 8, u32(16));
+    for (u64 i = 0; i < 2; ++i) {
+        const u64 at = 16 + i * kRecord;
+        set(entities, at + 20, u32(kRecord)), set(entities, at + 24, u64(100 + i));
+        set(entities, at + 0x50, u32(i * 2));
+        const u64 block = 16 + 2 * kRecord + 24 + i * 64;
+        set(entities, block, u32(0x53545544)), set(entities, block + 4, u32(1));
+        set(entities, block + 0x20, u32(i == 0 ? 5 : 0x02DEEEA0)), set(entities, block + 0x30, u64(77));
+    }
+    const auto placed = parser.parsePlacements(entities, PlacementKind::Entities);
+    REQUIRE(placed);
+    REQUIRE(placed->size() == 2);
+    CHECK((*placed)[0].object == 100);
+    CHECK((*placed)[0].look == 0);
+    CHECK((*placed)[1].object == 101);
+    CHECK((*placed)[1].look == 77);
+    set(entities, 16 + 0x50, u32(1)); // a block too many
+    CHECK_FALSE(parser.parsePlacements(entities, PlacementKind::Entities));
+    CHECK_FALSE(parser.parsePlacements(Bytes(8), PlacementKind::Models));
+    CHECK_FALSE(parser.parseEffectModels(Bytes(8)));
+}
+
+TEST_CASE("OW submeshes are drawn with one of their parts and all they need", "[ow]") {
+    Submesh mesh;
+    CHECK(mesh.drawnWith(0));
+    mesh.parts = 0b0110;
+    CHECK_FALSE(mesh.drawnWith(0b1001));
+    CHECK(mesh.drawnWith(0b0010));
+    mesh.neededParts = 0b1000;
+    CHECK_FALSE(mesh.drawnWith(0b0010));
+    CHECK(mesh.drawnWith(0b1100));
+    Model model;
+    model.partIds = {7, 8, 9};
+    CHECK(model.partBits(std::array<u32, 3>{9, 7, 1}) == 0b101);
+}
+
+TEST_CASE("OW shaders say what they read of the vertices", "[ow]") {
+    Parser parser;
+    const auto uvSets = [&](const Bytes& file) { return parser.parseShaderInputs(file).value().uvSets; };
+    CHECK(uvSets(shaderFile({true, false})) == 1u);
+    CHECK(uvSets(shaderFile({false, true})) == 2u);
     // The fourth is no UV set.
-    CHECK(parser.parseShaderUvSets(shaderFile({true, false, true, true})) == 5u);
-    CHECK(parser.parseShaderUvSets(shaderFile({})) == 0u);
+    CHECK(uvSets(shaderFile({true, false, true, true})) == 5u);
+    CHECK(uvSets(shaderFile({})) == 0u);
+
+    CHECK(parser.parseShaderInputs(shaderFile({true}))->color == 0);
+    CHECK(parser.parseShaderInputs(shaderFile({true}, 9))->color == 9);
+    CHECK(uvSets(shaderFile({true}, 9)) == 1u);
+
+    const auto signature = parser.parseShaderSignature(shaderFile({true, false}, 9));
+    REQUIRE(signature);
+    REQUIRE(signature->inputs.size() == 4);
+    CHECK(signature->inputs[0].name == "SV_Position");
+    CHECK(signature->inputs[2].name == "TEXCOORD");
+    CHECK(signature->inputs[2].index == 1);
+    CHECK(signature->inputs[2].mask == 3);
+    CHECK(signature->inputs[2].used == 0);
+    CHECK(signature->outputs.empty());
 
     Bytes broken = shaderFile({true});
     set(broken, 136, u32(0xFFFFFFFF)); // More than deflate can make of it.
-    CHECK_FALSE(parser.parseShaderUvSets(broken));
-    CHECK_FALSE(parser.parseShaderUvSets(Bytes(200)));
+    CHECK_FALSE(parser.parseShaderInputs(broken));
+    CHECK_FALSE(parser.parseShaderInputs(Bytes(200)));
 }
 
 TEST_CASE("OW structured data finds fields by hash", "[ow]") {
@@ -714,11 +885,20 @@ TEST_CASE("OW structured data finds fields by hash", "[ow]") {
     CHECK(unlock->souvenir == 0x0400000000000009ull);
 
     StructuredBuilder t;
-    t.add(0x05050505, {Field{0x16051DC7, bytes64(0x02E000000000013Bull)}, reference(0x02F889AE, 0x0A500000000049A7ull)});
+    t.add(0x05050505, {Field{0x16051DC7, bytes64(0x02E000000000013Bull)}, reference(0x02F889AE, 0x0A500000000049A7ull),
+                       reference(0xB8DC6D46, 0x0B30000000000019ull)});
     const auto skin = parser.parseSkin(t.build());
     REQUIRE(skin);
     CHECK(skin->hero == 0x02E000000000013Bull);
     CHECK(skin->base == 0x0A500000000049A7ull);
+    CHECK(skin->team == 0x0B30000000000019ull);
+    CHECK(assetType(skin->team) == AssetType::TeamColors);
+
+    StructuredBuilder c;
+    c.add(0x8880FCB0, {reference(0x939ABB2C, 0x04D08000D4BF96B5ull)});
+    const auto team = parser.parseTeamColors(c.build());
+    REQUIRE(team);
+    CHECK(team->constants == 0x04D08000D4BF96B5ull);
 
     StructuredBuilder m;
     const Bytes variants = m.array({{reference(0x364ADD04, 0x0800010000000011ull)},

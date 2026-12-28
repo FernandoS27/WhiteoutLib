@@ -128,6 +128,84 @@ std::optional<PayloadView> Parser::Impl::readPayload(std::span<const u8> buffer,
     return view;
 }
 
+/// What @p h says of the surface; empty, with the reason in @p why, for a header
+/// that cannot be used.
+static std::optional<TxtrInfo> describe(const Header& h, std::string& why) {
+    if (h.format > TXTR_MAX_FORMAT_CODE) {
+        why = "TXTR surface format code " + std::to_string(h.format) + " is out of range";
+        return std::nullopt;
+    }
+    if (h.mipCount == 0 || h.mipCount > TXTR_MAX_MIP_COUNT) {
+        why = "TXTR mip count " + std::to_string(h.mipCount) + " is out of range";
+        return std::nullopt;
+    }
+    if (h.width == 0 || h.height == 0) {
+        why = "TXTR has zero dimensions";
+        return std::nullopt;
+    }
+    if (h.payloadCount > kMaxPayloadCount) {
+        why = "TXTR payload count " + std::to_string(h.payloadCount) + " exceeds " +
+             std::to_string(kMaxPayloadCount);
+        return std::nullopt;
+    }
+    if (h.headerMipCount > h.mipCount) {
+        why = "TXTR header mip count " + std::to_string(h.headerMipCount) +
+             " exceeds the chain length " + std::to_string(h.mipCount);
+        return std::nullopt;
+    }
+
+    const auto dimension = txtr_dimension(h.flags);
+    if (!dimension) {
+        why = "TXTR flags 0x" + hex8(h.flags).substr(12) +
+             " name no surface dimension (expected exactly one of 1D/2D/3D/Cube)";
+        return std::nullopt;
+    }
+
+    if (hasFlag(h.flags, TxtrFlags::PlatformTiled)) {
+        why = "TXTR pixel data is in a platform-specific tiled layout (flag 0x800), which this "
+             "parser cannot detile";
+        return std::nullopt;
+    }
+
+    const auto formatInfo = txtr_format_info(h.format);
+    const auto mapping = txtr_format_mapping(h.format);
+    if (!formatInfo || !mapping) {
+        why = "Unsupported TXTR surface format code " + std::to_string(h.format) + " (DXGI " +
+             std::to_string(dxgiFormatFor(h.format)) + ")";
+        return std::nullopt;
+    }
+
+    const Geometry geom = txtr_geometry(h, *dimension);
+    if (geom.arraySize == 0) {
+        why = "TXTR declares " + std::to_string(h.surfaces) +
+             " surfaces, too few for its array dimension";
+        return std::nullopt;
+    }
+
+    TxtrInfo info;
+    info.flags = h.flags;
+    info.dimension = *dimension;
+    info.formatCode = h.format;
+    info.dxgiFormat = dxgiFormatFor(h.format);
+    info.pixelFormat = mapping->format;
+    info.isSrgb = mapping->isSrgb;
+    info.width = geom.width;
+    info.height = geom.height;
+    info.surfaces = h.surfaces;
+    info.depth = geom.depth;
+    info.arraySize = geom.arraySize;
+    info.faceCount = geom.faceCount;
+    info.mipCount = h.mipCount;
+    info.payloadCount = h.payloadCount;
+    info.headerMipCount = h.headerMipCount;
+    info.inlineSize = h.inlineSize;
+    info.streamMask = h.streamMask;
+    info.unknown05 = h.unknown05;
+    info.unknown07 = h.unknown07;
+    info.unknown12 = h.unknown12;
+    return info;
+}
+
 std::optional<Texture> Parser::Impl::parse(std::span<const u8> headerBuffer,
                                            std::span<const std::span<const u8>> payloads,
                                            TxtrInfo* outInfo) {
@@ -141,56 +219,15 @@ std::optional<Texture> Parser::Impl::parse(std::span<const u8> headerBuffer,
     }
     const Header& h = *header;
 
-    if (h.format > TXTR_MAX_FORMAT_CODE) {
-        fail("TXTR surface format code " + std::to_string(h.format) + " is out of range");
+    std::string why;
+    const std::optional<TxtrInfo> info = describe(h, why);
+    if (!info) {
+        fail(why);
         return std::nullopt;
     }
-    if (h.mipCount == 0 || h.mipCount > TXTR_MAX_MIP_COUNT) {
-        fail("TXTR mip count " + std::to_string(h.mipCount) + " is out of range");
-        return std::nullopt;
-    }
-    if (h.width == 0 || h.height == 0) {
-        fail("TXTR has zero dimensions");
-        return std::nullopt;
-    }
-    if (h.payloadCount > kMaxPayloadCount) {
-        fail("TXTR payload count " + std::to_string(h.payloadCount) + " exceeds " +
-             std::to_string(kMaxPayloadCount));
-        return std::nullopt;
-    }
-    if (h.headerMipCount > h.mipCount) {
-        fail("TXTR header mip count " + std::to_string(h.headerMipCount) +
-             " exceeds the chain length " + std::to_string(h.mipCount));
-        return std::nullopt;
-    }
-
-    const auto dimension = txtr_dimension(h.flags);
-    if (!dimension) {
-        fail("TXTR flags 0x" + hex8(h.flags).substr(12) +
-             " name no surface dimension (expected exactly one of 1D/2D/3D/Cube)");
-        return std::nullopt;
-    }
-
-    if (hasFlag(h.flags, TxtrFlags::PlatformTiled)) {
-        fail("TXTR pixel data is in a platform-specific tiled layout (flag 0x800), which this "
-             "parser cannot detile");
-        return std::nullopt;
-    }
-
     const auto formatInfo = txtr_format_info(h.format);
     const auto mapping = txtr_format_mapping(h.format);
-    if (!formatInfo || !mapping) {
-        fail("Unsupported TXTR surface format code " + std::to_string(h.format) + " (DXGI " +
-             std::to_string(dxgiFormatFor(h.format)) + ")");
-        return std::nullopt;
-    }
-
-    const Geometry geom = txtr_geometry(h, *dimension);
-    if (geom.arraySize == 0) {
-        fail("TXTR declares " + std::to_string(h.surfaces) +
-             " surfaces, too few for its array dimension");
-        return std::nullopt;
-    }
+    const Geometry geom = txtr_geometry(h, info->dimension);
 
     // -- Gather every run of mips we were given -----------------------------
 
@@ -263,7 +300,7 @@ std::optional<Texture> Parser::Impl::parse(std::span<const u8> headerBuffer,
     // -- Allocate and fill --------------------------------------------------
 
     Texture result;
-    switch (*dimension) {
+    switch (info->dimension) {
     case TxtrDimension::Texture1D:
     case TxtrDimension::Texture2D:
         result = Texture::create2D(mapping->format, baseWidth, baseHeight, storedMips);
@@ -333,26 +370,7 @@ std::optional<Texture> Parser::Impl::parse(std::span<const u8> headerBuffer,
     }
 
     if (outInfo) {
-        outInfo->flags = h.flags;
-        outInfo->dimension = *dimension;
-        outInfo->formatCode = h.format;
-        outInfo->dxgiFormat = dxgiFormatFor(h.format);
-        outInfo->pixelFormat = mapping->format;
-        outInfo->isSrgb = mapping->isSrgb;
-        outInfo->width = geom.width;
-        outInfo->height = geom.height;
-        outInfo->surfaces = h.surfaces;
-        outInfo->depth = geom.depth;
-        outInfo->arraySize = geom.arraySize;
-        outInfo->faceCount = geom.faceCount;
-        outInfo->mipCount = h.mipCount;
-        outInfo->payloadCount = h.payloadCount;
-        outInfo->headerMipCount = h.headerMipCount;
-        outInfo->inlineSize = h.inlineSize;
-        outInfo->streamMask = h.streamMask;
-        outInfo->unknown05 = h.unknown05;
-        outInfo->unknown07 = h.unknown07;
-        outInfo->unknown12 = h.unknown12;
+        *outInfo = *info;
         outInfo->baseMip = baseMip;
         outInfo->missingPayloads = missing;
     }
@@ -421,6 +439,12 @@ u32 Parser::payloadCount(std::span<const u8> header) {
     if (!h)
         return 0;
     return h->payloadCount;
+}
+
+std::optional<TxtrInfo> Parser::inspect(std::span<const u8> header) {
+    std::string why;
+    const auto h = txtr_read_header(header);
+    return h ? describe(*h, why) : std::nullopt;
 }
 
 std::vector<u64> Parser::payloadGuids(std::span<const u8> header, u64 textureGuid) {
