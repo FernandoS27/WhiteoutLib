@@ -40,8 +40,8 @@ struct Light {
     AnimRef<f32> intensityMultiplier;  ///< Animated intensity multiplier
     AnimRef<Vector3f> specularColor;   ///< Animated specular color (RGB)
     AnimRef<f32> specularMultiplier;   ///< Animated specular multiplier
-    AnimRef<f32> decay;                ///< Animated distance decay exponent
-    f32 attenuationEnd = 0.0f;         ///< Attenuation end distance
+    AnimRef<f32> decay;                ///< Animated range: where the light ends
+    f32 attenuationEnd = 0.0f;         ///< Unread by the game; the range is `decay`
     AnimRef<f32> attenuationStart;     ///< Animated attenuation start distance
     AnimRef<f32> hotSpot;              ///< Animated spot inner cone angle
     AnimRef<f32> falloff;              ///< Animated spot outer cone falloff
