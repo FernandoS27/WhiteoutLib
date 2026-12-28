@@ -644,10 +644,9 @@ public:
                           const std::vector<u8>* textureAlphaClasses = nullptr) const;
 
     /// A new material's block for @p profile's set of @p model, over document
-    /// texture @p colourMap: the set's first Standard material for its class,
-    /// blend, flags and HDR terms, the model's own style, with one diffuse
-    /// layer as the export writes a fresh one. A set with no Standard material
-    /// gets the shipped floor, drawn and opaque.
+    /// texture @p colourMap: a Standard material at the Art Tools' defaults,
+    /// drawn and opaque, with one diffuse layer as the export writes a fresh
+    /// one. Only the record versions are the set's own.
     native::M3Material defaultMaterialBlock(const Document& document, u32 model, ProfileId profile,
                                             u32 colourMap) const;
 

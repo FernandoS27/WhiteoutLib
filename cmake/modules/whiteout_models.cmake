@@ -65,6 +65,7 @@ set(_whiteout_models_sources
     src/whiteout/models/m3/engine_compat.cpp
     src/whiteout/models/m3/parser.cpp
     src/whiteout/models/m3/physics_cook.cpp
+    src/whiteout/models/m3/material_upgrade.cpp
     src/whiteout/models/m3/physics_upgrade.cpp
     src/whiteout/models/m3/types.cpp
     src/whiteout/models/m3/writer.cpp

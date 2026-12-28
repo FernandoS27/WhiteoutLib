@@ -4337,48 +4337,24 @@ native::M3Material M3Converter::defaultMaterialBlock(const Document& document, u
     native::M3Material block;
     block.kind = native::M3MaterialKind::Standard;
     const ProfileMaterialSet* set = model < document.models.size() ? document.models[model].setFor(profile) : nullptr;
-    native::M3Standard standard;
-    const native::M3Material* style = nullptr;
-    for (std::size_t m = 0; set && m < set->materials.size() && style == nullptr; ++m) {
+    const native::M3Material* sibling = nullptr;
+    for (std::size_t m = 0; set && m < set->materials.size() && sibling == nullptr; ++m) {
         const auto* candidate = std::get_if<native::M3Material>(&set->materials[m].Native());
         if (candidate && std::holds_alternative<native::M3Standard>(candidate->body)) {
-            style = candidate;
+            sibling = candidate;
         }
     }
-    if (style != nullptr) {
-        // The style, not its layers or its keys. The normal-blend bits go with
-        // the factors they read: set over an empty array they crash the
-        // Galaxy editor (`reference_m3_normal_blend_flag`).
-        standard = std::get<native::M3Standard>(style->body);
-        standard.name.clear();
-        for (std::optional<native::M3TextureLayer>* layer :
-             {&standard.diffuseLayer, &standard.decalLayer, &standard.specularLayer, &standard.glossLayer,
-              &standard.emissiveLayer1, &standard.emissiveLayer2, &standard.environmentLayer,
-              &standard.environmentMaskLayer, &standard.alphaLayer1, &standard.alphaLayer2, &standard.normalLayer,
-              &standard.heightLayer, &standard.lightMapLayer, &standard.ambientOcclusionLayer,
-              &standard.normalBlend1MaskLayer, &standard.normalBlend2MaskLayer, &standard.normalBlend1Layer,
-              &standard.normalBlend2Layer}) {
-            layer->reset();
-        }
-        standard.normalBlendFactors.clear();
-        standard.flags = static_cast<native::M3MaterialFlag>(
-            static_cast<u32>(standard.flags) &
-            ~static_cast<u32>(m3::MaterialFlag::NormalBlend | m3::MaterialFlag::NormalBlend2));
-        for (native::M3AnimRef<f32>* ref : {&standard.parallaxHeight, &standard.motionBlurAmount}) {
-            ref->animId = 0;
-            ref->flags = 0;
-            ref->interpType = 0;
-        }
-        block.sourceVersion = style->sourceVersion;
-        block.recordVersions = style->recordVersions;
+    // The model's record versions and nothing else of its materials: the first
+    // may be hidden, blended or older than GeometryVisible (v17).
+    if (sibling != nullptr) {
+        block.sourceVersion = sibling->sourceVersion;
+        block.recordVersions = sibling->recordVersions;
     } else {
-        // The floor a drawn, opaque material states (`m3_core`'s own export).
-        standard.flags = static_cast<native::M3MaterialFlag>(static_cast<u32>(m3::MaterialFlag::GeometryVisible));
-        standard.specularExponent = 20.0f;
-        standard.hdrSpecularMultiplier = 1.0f;
         block.sourceVersion = set ? static_cast<u32>(set->native.value("modelVersion", ExportVersionFor(profile)))
                                   : ExportVersionFor(profile);
     }
+    native::M3Standard standard;
+    CopyToNative(m3_core::NewStandardMaterial(), standard);
     m3_core::Context context;
     for (const TextureRef& ref : document.textures) {
         context.texturesByPath.emplace_back(ref.path, static_cast<u32>(context.texturesByPath.size()));

@@ -4,6 +4,7 @@
 #include "m3_core.h"
 
 #include <whiteout/models/m3/engine_compat.h>
+#include <whiteout/models/m3/material_upgrade.h>
 #include <whiteout/models/wem/anim/m3_uv.h>
 
 #include "../native/m3_copy.h"
@@ -682,7 +683,9 @@ Material ImportMaterial(const m3::Model& model, const m3::MaterialMap& entry, Pr
             outOfRange(model.standardMaterials.size());
             break;
         }
-        const m3::StandardMaterial& source = model.standardMaterials[index];
+        // As the game reads it: an old record's flag bits mean other things.
+        m3::StandardMaterial source = model.standardMaterials[index];
+        m3::UpgradeStandardMaterial(source);
         result.name = source.name;
         importStandard(source, context, common, out, layerOrdinals);
         native::M3Standard mirror;
@@ -2746,11 +2749,20 @@ m3::TextureLayer TexturedLayer(u32 texture, const Context& context) {
     return layerFrom(input, context);
 }
 
-m3::MaterialMap ExportBlankMaterial(m3::Model& model, ProfileId profile, Diagnostics& out) {
+m3::StandardMaterial NewStandardMaterial() {
+    // `CStar2Material`'s parameter defaults where the record's own differ. A
+    // zero emissive multiplier would draw an emissive layer added later black.
     m3::StandardMaterial standard;
-    standard.name = "Default";
     standard.specularExponent = 20.0f;
     standard.hdrSpecularMultiplier = 1.0f;
+    standard.hdrEmissiveMultiplier = 1.0f;
+    standard.hdrEnvironmentConstant = 1.0f;
+    return standard;
+}
+
+m3::MaterialMap ExportBlankMaterial(m3::Model& model, ProfileId profile, Diagnostics& out) {
+    m3::StandardMaterial standard = NewStandardMaterial();
+    standard.name = "Default";
     // A colour layer, not a layer naming no texture: both engines draw its
     // colour, where an empty path is a slot each may read as absent.
     standard.diffuseLayer = carrierLayer(1.0f);

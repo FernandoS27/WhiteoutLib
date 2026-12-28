@@ -1503,12 +1503,48 @@ TEST_CASE("wem m3 a channel the block does not name binds to its layer on export
     CHECK(written->standardMaterials[0].specularLayer->mapAlpha.flags == 0);
 }
 
-TEST_CASE("wem m3 a new material takes the model's style and one diffuse over its colour map", "[wem][m3][s4]") {
+TEST_CASE("wem m3 an old material is imported as the game's loader upgrades it", "[wem][m3][s4]") {
+    using Flag = m3::MaterialFlag;
+    const auto imported = [](i32 version, u32 flags) {
+        m3::Model model = paintedModel();
+        m3::StandardMaterial& old = model.standardMaterials[0];
+        old.flags = static_cast<Flag>(flags);
+        old.emissiveBlendMode1 = m3::LayerBlendOp::Lerp;
+        old.environmentMaskLayer = old.diffuseLayer;
+        old.environmentMaskLayer->colorType = m3::ColorChannelSelect::RGBA;
+        old.forceVersion(version);
+        Result<Document> read = M3Converter{}.fromM3(model, ProfileId::Sc2);
+        REQUIRE(read.ok());
+        return std::get<native::M3Material>(read->models[0].setFor(ProfileId::Sc2)->materials[0].Native());
+    };
+    const auto body = [](const native::M3Material& block) { return std::get<native::M3Standard>(block.body); };
+    constexpr u32 kVisible = 0x80000000u;
+
+    // v15: drawn, and four reused bits dropped; its own flags stay.
+    const native::M3Material v15 = imported(15, 0x08001804u | 0x8u);
+    CHECK(static_cast<u32>(body(v15).flags) == (kVisible | 0x8u));
+    CHECK(body(v15).emissiveBlendMode1 == native::M3LayerBlendOp::Add);
+    CHECK(body(v15).environmentMaskLayer->colorType == native::M3ColorChannelSelect::Alpha);
+    CHECK(v15.recordVersions.at(0) == 19);
+    // The old shadow-only mesh stays undrawn.
+    CHECK(static_cast<u32>(body(imported(16, 0x500u)).flags) == 0x4420u);
+    // v18 already has the bit: off is off.
+    const native::M3Material v18 = imported(18, 0x800u);
+    CHECK(static_cast<u32>(body(v18).flags) == 0u);
+    CHECK(body(v18).emissiveBlendMode1 == native::M3LayerBlendOp::Lerp);
+    // A current record is kept to the bit.
+    const native::M3Material v20 = imported(20, 0x1800u);
+    CHECK(static_cast<u32>(body(v20).flags) == 0x1800u);
+    CHECK(body(v20).environmentMaskLayer->colorType == native::M3ColorChannelSelect::RGBA);
+    CHECK(v20.recordVersions.at(0) == 20);
+}
+
+TEST_CASE("wem m3 a new material starts at the Art Tools' defaults, one diffuse over its colour map", "[wem][m3][s4]") {
     const M3Converter converter;
     m3::Model styled = paintedModel();
     styled.standardMaterials[0].blendMode = m3::BlendMode::AlphaBlend;
-    styled.standardMaterials[0].flags = m3::MaterialFlag::GeometryVisible | m3::MaterialFlag::TwoSided |
-                                        m3::MaterialFlag::NormalBlend;
+    styled.standardMaterials[0].flags = m3::MaterialFlag::TwoSided | m3::MaterialFlag::NormalBlend;
+    styled.standardMaterials[0].forceVersion(18);
     Result<Document> read = converter.fromM3(styled, ProfileId::Sc2);
     REQUIRE(read.ok());
     const Document& document = *read.value;
@@ -1516,16 +1552,24 @@ TEST_CASE("wem m3 a new material takes the model's style and one diffuse over it
 
     native::M3Material made = converter.defaultMaterialBlock(document, 0, ProfileId::Sc2, 1);
     const native::M3Standard& standard = standardOf(made);
-    CHECK(standard.blendMode == static_cast<native::M3BlendMode>(m3::BlendMode::AlphaBlend));
-    // The style's flags, but not the normal blend: no factors came with it.
-    CHECK(static_cast<u32>(standard.flags) ==
-          static_cast<u32>(m3::MaterialFlag::GeometryVisible | m3::MaterialFlag::TwoSided));
+    // The model's record version, and none of its first material's settings.
+    REQUIRE_FALSE(made.recordVersions.empty());
+    CHECK(made.recordVersions[0] == 19);
+    CHECK(standard.blendMode == native::M3BlendMode::Opaque);
+    CHECK(standard.flags == native::M3MaterialFlag::GeometryVisible);
+    CHECK(standard.specularExponent == 20.0f);
+    CHECK(standard.hdrSpecularMultiplier == 1.0f);
+    CHECK(standard.hdrEmissiveMultiplier == 1.0f);
+    CHECK(standard.hdrEnvironmentConstant == 1.0f);
+    CHECK(standard.layerBlendMode == native::M3LayerBlendOp::Add);
+    CHECK(standard.emissiveBlendMode1 == native::M3LayerBlendOp::Add);
+    CHECK(standard.emissiveBlendMode2 == native::M3LayerBlendOp::Add);
     REQUIRE(standard.diffuseLayer.has_value());
     CHECK(standard.diffuseLayer->texturePath == document.textures[1].path);
     CHECK(standard.diffuseLayer->rgbMultiply.initValue == 1.0f);
     CHECK_FALSE(standard.specularLayer.has_value());
 
-    // A model with no material yet gets the drawn floor.
+    // A model with no material yet gets the same.
     Result<Document> bare = converter.fromM3(shippedModel(), ProfileId::Sc2);
     REQUIRE(bare.ok());
     Document empty = *bare.value;
@@ -1533,6 +1577,8 @@ TEST_CASE("wem m3 a new material takes the model's style and one diffuse over it
     empty.textures.back().path = "a.dds";
     native::M3Material floor = converter.defaultMaterialBlock(empty, 0, ProfileId::Sc2, 0);
     CHECK(static_cast<u32>(standardOf(floor).flags) == static_cast<u32>(m3::MaterialFlag::GeometryVisible));
+    CHECK(standardOf(floor).hdrEmissiveMultiplier == 1.0f);
+    CHECK(standardOf(floor).emissiveBlendMode1 == native::M3LayerBlendOp::Add);
     CHECK(standardOf(floor).diffuseLayer->texturePath == "a.dds");
 }
 
