@@ -773,3 +773,51 @@ TEST_CASE("OW sweep: heroes lead to models, materials and clips", "[ow][install]
         WARN("not build " << test::ow::kPinnedBuild << ": the totals MADE NO CLAIMS");
     }
 }
+
+TEST_CASE("OW sweep: heroes' unlocks lead to emotes, intros and poses", "[ow][install][unlocks]") {
+    REQUIRE_INSTALL(install);
+    const auto read = [&](Guid guid) { return test::ow::readAsset(install->storage(), guid); };
+    models::ow::Parser parser;
+    size_t emotes = 0, intros = 0;
+    std::set<Guid> posing;
+    for (const Guid guid : install->of(AssetType::Hero)) {
+        const auto hero = parser.parseHero(read(guid));
+        if (!hero || !hero->playable) {
+            continue;
+        }
+        INFO(models::ow::assetPath(guid));
+        CHECK(hero->galleryEntity != 0);
+        CHECK(hero->emoteEntity != 0);
+        const auto unlocks = parser.parseHeroUnlocks(read(hero->unlocks));
+        REQUIRE(unlocks);
+        size_t itsEmotes = 0;
+        for (const Guid file : *unlocks) {
+            CHECK(models::ow::assetType(file) == AssetType::Unlock);
+            const std::vector<u8> bytes = read(file);
+            if (bytes.empty()) {
+                continue; // encrypted: not out yet
+            }
+            const auto unlock = parser.parseUnlock(bytes);
+            REQUIRE(unlock);
+            itsEmotes += models::ow::assetType(unlock->emote) == AssetType::BlendTreeSet;
+            intros += models::ow::assetType(unlock->intro) == AssetType::Animation;
+            if (unlock->pose != 0) {
+                CHECK(models::ow::assetType(unlock->pose) == AssetType::HeroPose);
+                const auto pose = parser.parseHeroPose(read(unlock->pose));
+                REQUIRE(pose);
+                posing.insert(pose->begin(), pose->end());
+            }
+        }
+        CHECK(itsEmotes > 0);
+        emotes += itsEmotes;
+    }
+    WARN(emotes << " emotes, " << intros << " highlight intros, " << posing.size()
+                << " clips of poses");
+    if (install->pinned()) {
+        CHECK(emotes == 761);
+        CHECK(intros == 392);
+        CHECK(posing.size() == 837);
+    } else {
+        WARN("not build " << test::ow::kPinnedBuild << ": the totals MADE NO CLAIMS");
+    }
+}

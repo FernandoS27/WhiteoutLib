@@ -584,7 +584,8 @@ void parseEverything(const Bytes& bytes) {
     (void)parser.parseEntity(bytes), (void)parser.parseBlendTreeSet(bytes),
         (void)parser.parseHero(bytes);
     (void)parser.parseSkin(bytes), (void)parser.parseTeamColors(bytes);
-    (void)parser.parseUnlock(bytes);
+    (void)parser.parseUnlock(bytes), (void)parser.parseHeroUnlocks(bytes),
+        (void)parser.parseHeroPose(bytes);
     (void)parser.parseMapHeader(bytes);
     (void)parser.parseClipEffect(bytes), (void)parser.parseClothSettings(bytes);
     (void)parser.parseMap(bytes), (void)parser.parseEnvironment(bytes);
@@ -879,6 +880,9 @@ TEST_CASE("OW structured data finds fields by hash", "[ow]") {
     CHECK(hero->entity == 5);
     CHECK(hero->otherEntities == std::vector<Guid>{6});
     CHECK(hero->playable);
+    CHECK(hero->galleryEntity == 0);
+    CHECK(hero->emoteEntity == 6);
+    CHECK(hero->unlocks == 7);
 
     StructuredBuilder u;
     u.add(0x04040404, {reference(0xB48F1D22, 0x0DE0000000000002ull), reference(0x4C167404, 8),
@@ -889,6 +893,38 @@ TEST_CASE("OW structured data finds fields by hash", "[ow]") {
     CHECK(unlock->theme == 8);
     CHECK(unlock->charm == 0);
     CHECK(unlock->souvenir == 0x0400000000000009ull);
+    CHECK(unlock->emote == 0);
+
+    // By themselves, by level and by loot box; one of them twice.
+    StructuredBuilder p;
+    const auto group = [&](std::vector<u64> unlocks) {
+        return p.object({p.references(0xDB803F2F, unlocks)});
+    };
+    p.add(0x06060606,
+          {Field{0xBF482AA3, group({21, 22})}, Field{0x9135A4B2, group({23})},
+           Field{0x7846C401, p.array({{Field{0xDB803F2F, group({24, 21})}}})},
+           Field{0x473494FF, p.array({{Field{0xDB803F2F, group({25})}},
+                                      {Field{0xDB803F2F, group({26, 0})}}})}});
+    const auto unlocks = parser.parseHeroUnlocks(p.build());
+    REQUIRE(unlocks);
+    CHECK(*unlocks == std::vector<Guid>{23, 21, 22, 24, 25, 26});
+
+    StructuredBuilder does;
+    does.add(0x07070707, {reference(0x2B8351DA, 31), reference(0x3F5B86A4, kGuidClip),
+                          reference(0x2E5FBA99, 32)});
+    const auto done = parser.parseUnlock(does.build());
+    REQUIRE(done);
+    CHECK(done->emote == 31);
+    CHECK(done->intro == kGuidClip);
+    CHECK(done->pose == 32);
+
+    StructuredBuilder stands;
+    const auto place = [&](Guid clip) { return stands.object({reference(0x11E0A658, clip)}); };
+    stands.add(0x875F19AE, {Field{0xBEF008DE, place(kGuidClip)}, Field{0x0189332F, place(kGuidClip)},
+                            Field{0xDE70F501, place(kGuidClip + 1)}});
+    const auto pose = parser.parseHeroPose(stands.build());
+    REQUIRE(pose);
+    CHECK(*pose == std::vector<Guid>{kGuidClip, kGuidClip + 1});
 
     StructuredBuilder t;
     t.add(0x05050505, {Field{0x16051DC7, bytes64(0x02E000000000013Bull)}, reference(0x02F889AE, 0x0A500000000049A7ull),

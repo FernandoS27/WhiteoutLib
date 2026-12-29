@@ -101,6 +101,8 @@ BlendNode::Kind kindOf(u32 type) {
     case 0xEAF06763:
     case 0xD5A67786:
         return Kind::Alias;
+    case 0xF7384072:
+        return Kind::Sequence;
     default:
         return Kind::Other;
     }

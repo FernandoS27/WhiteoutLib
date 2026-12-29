@@ -81,6 +81,11 @@ public:
     std::optional<BlendTreeSet> parseBlendTreeSet(std::span<const u8> bytes);
     std::optional<BlendTree> parseBlendTree(std::span<const u8> bytes);
     std::optional<Hero> parseHero(std::span<const u8> bytes);
+    /// The file Hero::unlocks is: its Unlock files, in stored order, each once.
+    std::optional<std::vector<Guid>> parseHeroUnlocks(std::span<const u8> bytes);
+    /// The file Unlock::pose is: its clips, each once. A pose has up to three, for where
+    /// in the line-up the hero stands.
+    std::optional<std::vector<Guid>> parseHeroPose(std::span<const u8> bytes);
     std::optional<Skin> parseSkin(std::span<const u8> bytes);
     std::optional<TeamColors> parseTeamColors(std::span<const u8> bytes);
     std::optional<Unlock> parseUnlock(std::span<const u8> bytes);

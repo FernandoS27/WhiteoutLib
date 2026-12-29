@@ -46,6 +46,11 @@ struct Hero {
     /// The same hero in the gallery, menus and so on: the same model and look,
     /// each with clips of its own.
     std::vector<Guid> otherEntities;
+    // Two of those, 0 for none.
+    Guid galleryEntity = 0; ///< Only looked at: the root of its set is the hero's idle.
+    /// Does the emotes. The same model on every hero but D.Va, whose mech does hers.
+    Guid emoteEntity = 0;
+    Guid unlocks = 0; ///< Type `058`, for Parser::parseHeroUnlocks; 0 on one not playable.
     /// Has unlocks and levels, which only the playable roster does; the other
     /// heroes are bosses and test files.
     bool playable = false;
@@ -66,12 +71,15 @@ struct TeamColors {
     Guid constants = 0;
 };
 
-/// Something a player can unlock and put on: a skin, a charm, a souvenir. Type `0A5`.
+/// Something a player can unlock: to put on, or to have a hero do. Type `0A5`.
 struct Unlock {
     Guid name = 0;     ///< A `07C` text.
     Guid theme = 0;    ///< Of a skin, its Skin file: casc::OwSkin::theme.
     Guid charm = 0;    ///< The entity a weapon charm is.
     Guid souvenir = 0; ///< The entity a souvenir is.
+    Guid emote = 0;    ///< The blend tree set of an emote.
+    Guid intro = 0;    ///< The clip of a highlight intro.
+    Guid pose = 0;     ///< Of a victory pose, type `0BF`, for Parser::parseHeroPose.
 };
 
 /// What a place is called, and the maps made for it: one for each mode and time of

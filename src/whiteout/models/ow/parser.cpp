@@ -56,10 +56,22 @@ constexpr u32 kClipSkeleton = 0x9C3F817E;
 namespace hero {
 constexpr u32 kName = 0x0EDCE350;
 constexpr u32 kGameplayEntity = 0x950BBA06;
-constexpr u32 kOtherEntities[] = {0x322C521A, 0x26D71549, 0x8125713E,
-                                  0xAC91BECC, 0xC837EB47, 0xD207D258};
+constexpr u32 kGalleryEntity = 0x322C521A;
+constexpr u32 kEmoteEntity = 0xAC91BECC;
+constexpr u32 kOtherEntities[] = {kGalleryEntity, 0x26D71549, 0x8125713E,
+                                  kEmoteEntity,   0xC837EB47, 0xD207D258};
 constexpr u32 kProgression = 0x485AA39C;
 } // namespace hero
+namespace hero_unlocks {
+constexpr u32 kGroups[] = {0x9135A4B2, 0xBF482AA3};
+constexpr u32 kGroupLists[] = {0x7846C401, 0x473494FF}; ///< By level, and by loot box.
+constexpr u32 kGroup = 0xDB803F2F;                      ///< Of each in such a list.
+constexpr u32 kUnlocks = 0xDB803F2F;                    ///< Of a group.
+} // namespace hero_unlocks
+namespace hero_pose {
+constexpr u32 kPlaces[] = {0x0189332F, 0xBEF008DE, 0xDE70F501};
+constexpr u32 kClip = 0x11E0A658;
+} // namespace hero_pose
 namespace skin {
 constexpr u32 kHero = 0x16051DC7;
 constexpr u32 kBase = 0x02F889AE;
@@ -73,6 +85,9 @@ constexpr u32 kName = 0xB48F1D22;
 constexpr u32 kTheme = 0x4C167404;
 constexpr u32 kCharm = 0xF1F888F9;
 constexpr u32 kSouvenir = 0xF76EE871;
+constexpr u32 kEmote = 0x2B8351DA;
+constexpr u32 kIntro = 0x3F5B86A4;
+constexpr u32 kPose = 0x2E5FBA99;
 } // namespace unlock
 namespace map_header {
 constexpr u32 kName = 0x5DB91CE2;
@@ -112,6 +127,12 @@ constexpr u32 kGradingTable = 0x450286A4;
 // a few words apart from one map to another.
 constexpr u64 kMapReflections = 0xC0;
 constexpr u64 kMapHeaderEnd = 0x800;
+
+void addOnce(std::vector<Guid>& guids, Guid guid) {
+    if (guid != 0 && std::find(guids.begin(), guids.end(), guid) == guids.end()) {
+        guids.push_back(guid);
+    }
+}
 
 } // namespace
 
@@ -465,11 +486,53 @@ std::optional<Hero> Parser::parseHero(std::span<const u8> bytes) {
         const detail::Instance object = data.root();
         result.name = object.reference(hero::kName);
         result.entity = object.reference(hero::kGameplayEntity);
-        result.playable = object.reference(hero::kProgression) != 0;
+        result.galleryEntity = object.reference(hero::kGalleryEntity);
+        result.emoteEntity = object.reference(hero::kEmoteEntity);
+        result.unlocks = object.reference(hero::kProgression);
+        result.playable = result.unlocks != 0;
         for (const u32 field : hero::kOtherEntities) {
             if (const Guid other = object.reference(field); other != 0) {
                 result.otherEntities.push_back(other);
             }
+        }
+    }
+    return impl_->result(read, std::move(result), why);
+}
+
+std::optional<std::vector<Guid>> Parser::parseHeroUnlocks(std::span<const u8> bytes) {
+    impl_->issues.clear();
+    detail::StructuredData data;
+    std::vector<Guid> result;
+    std::string why;
+    const bool read = impl_->readObject(bytes, data, &why);
+    if (read) {
+        const detail::Instance object = data.root();
+        const auto add = [&](const detail::Instance& group) {
+            for (const Guid unlock : group.references(hero_unlocks::kUnlocks)) {
+                addOnce(result, unlock);
+            }
+        };
+        for (const u32 field : hero_unlocks::kGroups) {
+            add(object.object(field));
+        }
+        for (const u32 field : hero_unlocks::kGroupLists) {
+            for (const detail::Instance& entry : object.inlineArray(field)) {
+                add(entry.object(hero_unlocks::kGroup));
+            }
+        }
+    }
+    return impl_->result(read, std::move(result), why);
+}
+
+std::optional<std::vector<Guid>> Parser::parseHeroPose(std::span<const u8> bytes) {
+    impl_->issues.clear();
+    detail::StructuredData data;
+    std::vector<Guid> result;
+    std::string why;
+    const bool read = impl_->readObject(bytes, data, &why);
+    if (read) {
+        for (const u32 field : hero_pose::kPlaces) {
+            addOnce(result, data.root().object(field).reference(hero_pose::kClip));
         }
     }
     return impl_->result(read, std::move(result), why);
@@ -517,6 +580,9 @@ std::optional<Unlock> Parser::parseUnlock(std::span<const u8> bytes) {
         result.theme = object.reference(unlock::kTheme);
         result.charm = object.reference(unlock::kCharm);
         result.souvenir = object.reference(unlock::kSouvenir);
+        result.emote = object.reference(unlock::kEmote);
+        result.intro = object.reference(unlock::kIntro);
+        result.pose = object.reference(unlock::kPose);
     }
     return impl_->result(read, std::move(result), why);
 }
@@ -531,10 +597,7 @@ std::optional<MapHeader> Parser::parseMapHeader(std::span<const u8> bytes) {
         const detail::Instance object = data.root();
         result.name = object.reference(map_header::kName);
         const auto add = [&](const detail::Instance& in) {
-            const Guid map = in.reference(map_header::kMap);
-            if (map != 0 && std::find(result.maps.begin(), result.maps.end(), map) == result.maps.end()) {
-                result.maps.push_back(map);
-            }
+            addOnce(result.maps, in.reference(map_header::kMap));
         };
         add(object);
         for (const detail::Instance& variant : object.inlineArray(map_header::kVariants)) {

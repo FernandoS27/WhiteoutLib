@@ -33,6 +33,7 @@ enum class AssetType : u16 {
     BlendTree = 0x020,
     BlendTreeSet = 0x021,
     ShaderReflection = 0x040,
+    HeroUnlocks = 0x058,
     Hero = 0x075,
     Text = 0x07C,
     ClothSettings = 0x081,
@@ -43,7 +44,9 @@ enum class AssetType : u16 {
     ClipEffect = 0x08F,
     Skin = 0x0A6,
     MaterialData = 0x0B3,
+    Unlock = 0x0A5,
     MapPlacements = 0x0BC,
+    HeroPose = 0x0BF,
     TeamColors = 0x0CE,
     LocalizedTexture = 0x0F1, ///< A Texture with words in it, stored by language.
     Environment = 0x117,

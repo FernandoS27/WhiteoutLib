@@ -74,6 +74,7 @@ struct BlendNode {
         StateMachine, ///< The first child whose condition holds; the last to begin with.
         ByCategory,   ///< The first child whose category @ref variable is, or is below.
         Alias,        ///< The tree of the set's item that answers to it.
+        Sequence,     ///< Its children one after another, each until it is over.
         Other,        ///< All of its children, each by a weight, or one of them at a time.
     };
     struct Child {
