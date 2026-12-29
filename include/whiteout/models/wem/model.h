@@ -124,9 +124,8 @@ struct ProfileMaterialSet {
 struct LodExport {
     /// Generate LOD 1-3 at export. Off until the user turns it on (U7).
     bool generate = false;
-    /// LOD 1-3 triangles over LOD 0's: the source's own when it had a ladder,
-    /// otherwise the shipped HD corpus's (LOD 1's median, LOD 2's and 3's means).
-    std::array<f32, 3> ratios{1.00f, 0.88f, 0.71f};
+    /// LOD 1-3 triangles over LOD 0's: the source's own when it had a ladder.
+    std::array<f32, 3> ratios{0.85f, 0.70f, 0.55f};
     /// `meshopt_SimplifyLockBorder`: off, since it stalls the open shells
     /// Warcraft III models are full of.
     bool lockBorders = false;

@@ -220,7 +220,7 @@ TEST_CASE("wem lod drop an mdx import keeps LOD 0 and every-level meshes, in ord
         CHECK_FALSE(lods.generate);
         CHECK(lods.sourceHadLevels);
         // LOD 0 is 4 + 2 triangles; LOD 1 holds 2 and LOD 2 holds 1. LOD 3 is
-        // absent, and keeps the corpus's ratio.
+        // absent, and keeps the default ratio.
         CHECK(std::abs(lods.ratios[0] - 2.0f / 6.0f) < 1e-6f);
         CHECK(std::abs(lods.ratios[1] - 1.0f / 6.0f) < 1e-6f);
         CHECK(lods.ratios[2] == LodExport{}.ratios[2]);
