@@ -22,6 +22,7 @@
 
 #include <whiteout/models/cross/m2_wc3_attachments.h>
 #include <whiteout/models/cross/m2_wc3_sequences.h>
+#include <whiteout/models/m2/animation_names.h>
 #include <whiteout/models/m2/parser.h>
 #include <whiteout/models/wem/converters.h>
 #include <whiteout/models/wem/retarget.h>
@@ -673,6 +674,76 @@ TEST_CASE("wem m2 an animation takes Warcraft III's name and whether it loops",
     CHECK(out.value->sequences[3].name == "Attack First");
     CHECK(mdx::hasFlag(out.value->sequences[3].flags, mdx::Sequence::Flag::NonLooping));
     CHECK_FALSE(mdx::hasFlag(out.value->sequences[0].flags, mdx::Sequence::Flag::NonLooping));
+}
+
+TEST_CASE("wem m2 an effect's Stand, Hold and Decay are Warcraft III's Birth, Stand and Death",
+          "[wem][anim][m2][mdx]") {
+    constexpr u16 kStand = 0, kDeath = 1, kWalk = 4, kBirth = 127, kHold = 158, kDecay = 159;
+    REQUIRE(m2::animationName(kBirth) == "Birth");
+    REQUIRE(m2::animationName(kHold) == "Hold");
+    REQUIRE(m2::animationName(kDecay) == "Decay");
+    // Every sequence loops in the file, as most of the client's effects have it.
+    const auto effect = [](const std::vector<u16>& ids) {
+        m2::Model model = makeModel();
+        model.sequences.clear();
+        for (const u16 id : ids) {
+            m2::Sequence sequence;
+            sequence.id = id;
+            sequence.duration = 500;
+            model.sequences.push_back(sequence);
+        }
+        return convert(model);
+    };
+    // "Birth!" is one that plays once.
+    const auto names = [&](const std::vector<u16>& ids) {
+        Document document = effect(ids);
+        Document looped = document;
+        models::cross::CrossM2Sequences(document);
+        models::cross::CrossM2Looping(looped);
+        std::vector<std::string> out;
+        for (std::size_t c = 0; c < ids.size(); ++c) {
+            // The physics bake reads the looping before the names are given.
+            CHECK(looped.clips[c].looping == document.clips[c].looping);
+            out.push_back(document.clips[c].name + (document.clips[c].looping ? "" : "!"));
+        }
+        return out;
+    };
+    using Names = std::vector<std::string>;
+
+    CHECK(names({kStand, kHold, kDecay}) == Names{"Birth!", "Stand", "Death!"});
+    CHECK(names({kDecay, kHold, kStand}) == Names{"Death!", "Stand", "Birth!"});
+    CHECK(names({kStand, kDecay}) == Names{"Stand", "Death!"});
+    CHECK(names({kStand, kHold}) == Names{"Birth!", "Stand"});
+    // One with its own birth or death keeps it.
+    CHECK(names({kBirth, kStand, kDecay}) == Names{"Birth!", "Stand", "Death!"});
+    CHECK(names({kBirth, kStand, kHold, kDecay}) == Names{"Birth!", "Stand", "Stand - 1", "Death!"});
+    CHECK(names({kStand, kHold, kDeath}) == Names{"Birth!", "Stand", "Death!"});
+    CHECK(names({kStand, kHold, kDeath, kDecay}) == Names{"Birth!", "Stand", "Death!", "Decay"});
+    // What walks is no effect, and what has neither word is as the table has it.
+    CHECK(names({kStand, kWalk, kHold}) == Names{"Stand", "Walk", "Hold"});
+    CHECK(names({kStand, kBirth, kDeath}) == Names{"Stand", "Birth", "Death!"});
+
+    // Another model's clips decide nothing of this one's.
+    Document two = effect({kStand, kHold});
+    two.clips[1].model = two.clips[0].model + 1;
+    const auto apart = models::cross::M2Wc3SequencesOf(two);
+    REQUIRE(apart.size() == 2u);
+    CHECK(apart[0]->name == "Stand");
+    CHECK(apart[1]->name == "Stand");
+
+    Document document = effect({kStand, kHold, kDecay});
+    models::cross::CrossM2Sequences(document);
+    REQUIRE(DeriveProfile(document, ProfileId::Wow, ProfileId::Wc3Classic).ok);
+    MdxConverter mdx;
+    Result<mdx::Model> out = mdx.toMdx(document, ProfileId::Wc3Classic);
+    REQUIRE(out.ok());
+    REQUIRE(out.value->sequences.size() == 3u);
+    CHECK(out.value->sequences[0].name == "Birth");
+    CHECK(out.value->sequences[1].name == "Stand");
+    CHECK(out.value->sequences[2].name == "Death");
+    CHECK(mdx::hasFlag(out.value->sequences[0].flags, mdx::Sequence::Flag::NonLooping));
+    CHECK_FALSE(mdx::hasFlag(out.value->sequences[1].flags, mdx::Sequence::Flag::NonLooping));
+    CHECK(mdx::hasFlag(out.value->sequences[2].flags, mdx::Sequence::Flag::NonLooping));
 }
 
 TEST_CASE("wem m2 an attachment takes Warcraft III's name and its place as its id",

@@ -16,12 +16,17 @@
  * plays it once, whatever the `.m2` says. Anything the table does not name is
  * left for cinematics and triggers, as it was.
  *
+ * A spell effect is named by the clips it has rather than one by one: the
+ * client starts an effect on `Stand`, keeps it on `Hold` and ends it on
+ * `Decay`, which are Warcraft III's `Birth`, `Stand` and `Death`.
+ *
  * StarCraft II reads the same names: the M3 export restates them through the
  * nomenclature it already applies to a Warcraft III model.
  */
 
 #include <optional>
 #include <string_view>
+#include <vector>
 
 #include <whiteout/common_types.h>
 #include <whiteout/models/wem/diagnostics.h>
@@ -41,6 +46,15 @@ struct M2Wc3Sequence {
 ///        nothing when the table does not name it.
 std::optional<M2Wc3Sequence> M2Wc3SequenceFor(u16 animationId);
 
+/// @brief Warcraft III's sequence for each clip of @p document, or nothing for
+///        one no `.m2` import made or the table does not name.
+///
+/// A model with a `Hold` or a `Decay` that neither walks nor runs is an effect:
+/// `Hold` is its `Stand`, and `Decay` its `Death` unless it has one. Its
+/// `Stand` is the `Birth` before a `Hold`, unless it has one of those, and
+/// stays `Stand` where there is no `Hold`.
+std::vector<std::optional<M2Wc3Sequence>> M2Wc3SequencesOf(const wem::Document& document);
+
 struct M2SequenceReport {
     u32 renamed = 0; ///< Clips that took a Warcraft III name.
     u32 kept = 0;    ///< `.m2` clips the table does not name, which kept theirs.
@@ -53,7 +67,7 @@ struct M2SequenceReport {
 /// `Stand - 1`, so that anything listing them can still tell them apart.
 M2SequenceReport CrossM2Sequences(wem::Document& document);
 
-/// Every `.m2` clip the table names takes its looping and keeps its name, so a
+/// Every `.m2` clip `M2Wc3SequencesOf` names takes its looping and keeps its name, so a
 /// physics bake tells a loop from a clip played once (`BakeLoops`) as the
 /// Warcraft III file will. Returns how many changed.
 u32 CrossM2Looping(wem::Document& document);

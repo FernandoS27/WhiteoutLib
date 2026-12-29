@@ -3,6 +3,7 @@
 
 #include "whiteout/models/cross/m2_wc3_sequences.h"
 
+#include <map>
 #include <set>
 #include <string>
 #include <vector>
@@ -385,6 +386,43 @@ constexpr Row kRows[] = {
 };
 // clang-format on
 
+/// The client's word for the animation @p clip is; empty where no `.m2` import
+/// made it.
+std::string_view WowNameOf(const wem::Clip& clip) {
+    const wem::NativeBag::Entry* id = clip.native.find("animationId");
+    if (id == nullptr || id->value < 0 || id->value > 0xFFFF) {
+        return {};
+    }
+    return m2::animationName(static_cast<u16>(id->value));
+}
+
+/// Which of the words that tell an effect a model's clips have.
+struct EffectWords {
+    bool birth = false;
+    bool death = false;
+    bool hold = false;
+    bool decay = false;
+    bool moves = false; ///< A creature or a vehicle, whose `Hold` is its own affair.
+};
+
+/// Warcraft III's sequence for @p wow in an effect whose clips are @p has, or
+/// nothing where the table's row stands.
+std::optional<M2Wc3Sequence> EffectSequence(const EffectWords& has, std::string_view wow) {
+    if ((!has.hold && !has.decay) || has.moves) {
+        return std::nullopt;
+    }
+    if (wow == "Birth" || (wow == "Stand" && has.hold && !has.birth)) {
+        return M2Wc3Sequence{"Birth", true};
+    }
+    if (wow == "Hold") {
+        return M2Wc3Sequence{"Stand", false};
+    }
+    if (wow == "Decay" && !has.death) {
+        return M2Wc3Sequence{"Death", true};
+    }
+    return std::nullopt;
+}
+
 } // namespace
 
 std::optional<M2Wc3Sequence> M2Wc3SequenceFor(u16 animationId) {
@@ -400,24 +438,46 @@ std::optional<M2Wc3Sequence> M2Wc3SequenceFor(u16 animationId) {
     return std::nullopt;
 }
 
+std::vector<std::optional<M2Wc3Sequence>> M2Wc3SequencesOf(const wem::Document& document) {
+    std::map<u32, EffectWords> words; // By model: another's clips say nothing of this one.
+    for (const wem::Clip& clip : document.clips) {
+        const std::string_view wow = WowNameOf(clip);
+        EffectWords& has = words[clip.model];
+        has.birth |= wow == "Birth";
+        has.death |= wow == "Death";
+        has.hold |= wow == "Hold";
+        has.decay |= wow == "Decay";
+        has.moves |= wow == "Walk" || wow == "Run";
+    }
+    std::vector<std::optional<M2Wc3Sequence>> out;
+    out.reserve(document.clips.size());
+    for (const wem::Clip& clip : document.clips) {
+        const std::string_view wow = WowNameOf(clip);
+        std::optional<M2Wc3Sequence> named = EffectSequence(words[clip.model], wow);
+        if (!named && !wow.empty()) {
+            named = M2Wc3SequenceFor(static_cast<u16>(clip.native.value("animationId", 0)));
+        }
+        out.push_back(named);
+    }
+    return out;
+}
+
 M2SequenceReport CrossM2Sequences(wem::Document& document) {
     M2SequenceReport report;
-    std::vector<std::optional<M2Wc3Sequence>> named(document.clips.size());
+    const std::vector<std::optional<M2Wc3Sequence>> named = M2Wc3SequencesOf(document);
     // The names that stay, taken before any is given, so a renamed clip can
     // never land on one of them.
     std::set<std::string> taken;
     for (std::size_t c = 0; c < document.clips.size(); ++c) {
         const wem::Clip& clip = document.clips[c];
+        if (named[c]) {
+            continue;
+        }
         const wem::NativeBag::Entry* id = clip.native.find("animationId");
         if (id != nullptr && id->value >= 0 && id->value <= 0xFFFF) {
-            named[c] = M2Wc3SequenceFor(static_cast<u16>(id->value));
-            if (!named[c]) {
-                ++report.kept;
-            }
+            ++report.kept;
         }
-        if (!named[c]) {
-            taken.insert(clip.name);
-        }
+        taken.insert(clip.name);
     }
     for (std::size_t c = 0; c < document.clips.size(); ++c) {
         if (!named[c]) {
@@ -453,14 +513,11 @@ M2SequenceReport CrossM2Sequences(wem::Document& document) {
 
 u32 CrossM2Looping(wem::Document& document) {
     u32 changed = 0;
-    for (wem::Clip& clip : document.clips) {
-        const wem::NativeBag::Entry* id = clip.native.find("animationId");
-        if (id == nullptr || id->value < 0 || id->value > 0xFFFF) {
-            continue;
-        }
-        if (const std::optional<M2Wc3Sequence> named = M2Wc3SequenceFor(static_cast<u16>(id->value));
-            named && clip.looping == named->nonLooping) {
-            clip.looping = !named->nonLooping;
+    const std::vector<std::optional<M2Wc3Sequence>> named = M2Wc3SequencesOf(document);
+    for (std::size_t c = 0; c < document.clips.size(); ++c) {
+        wem::Clip& clip = document.clips[c];
+        if (named[c] && clip.looping == named[c]->nonLooping) {
+            clip.looping = !named[c]->nonLooping;
             ++changed;
         }
     }
