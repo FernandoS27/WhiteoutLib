@@ -35,8 +35,8 @@ const SubTrack* Keyed(const Clip* clip, u32 channel) {
 }
 
 f32 Sample(const Clip& clip, const SubTrack& track, f32 seconds, f32 fallback, bool held) {
-    // Read over the clip, never wrapped: a StarCraft II loop wraps each track
-    // at its own last key, which would turn a switch left on back off.
+    // Read over the clip, never wrapped: a StarCraft II loop read at its end is
+    // at its start again, which would turn a switch left on back off.
     SampleWindow window = ClipWindow(clip, Milliseconds(seconds), -1);
     window.loop = false;
     const std::vector<u8> value =

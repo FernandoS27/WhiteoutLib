@@ -94,8 +94,8 @@ i32 WholeMs(f32 seconds) {
     return static_cast<i32>(std::lround(seconds * 1000.0f));
 }
 
-/// Where a host play of @p clip reads: its own time, which a looping `Sc2`
-/// track wraps itself (or, @p holdEnd, holds at); a `Wc3` or `Wow` clip past
+/// Where a host play of @p clip reads: its own time, which the `Sc2` read
+/// wraps when it loops (or, @p holdEnd, holds at); a `Wc3` or `Wow` clip past
 /// its end wraps as the host's playlist wraps it, or holds its last frame.
 SampleWindow HostWindow(const Clip& clip, const Play& play, bool holdEnd) {
     const i32 duration = static_cast<i32>(ClipMs(clip));

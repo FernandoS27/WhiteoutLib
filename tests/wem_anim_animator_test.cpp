@@ -168,7 +168,7 @@ TEST_CASE("wem animator reads a wide Sc2 span as the pieces the export writes",
     CHECK(stamps[8] == 500);
     for (const i32 ms : {0, 40, 83, 125, 250, 400, 500, 640, 999}) {
         INFO(ms << " ms");
-        const M3KeySpan span = M3LocateKey(stamps, ms, false, true);
+        const M3KeySpan span = M3LocateKey(stamps, ms, true);
         const Quaternion want = M3LerpQuatRaw(keys[span.i0], keys[span.i1], span.frac);
         const Quaternion got = f.pose({Play{sc2, static_cast<f32>(ms) / 1000.0f}}).local[0].rotation;
         CHECK(got.z == Approx(want.z).margin(1e-5));
@@ -210,7 +210,7 @@ TEST_CASE("wem animator holds every node transform at its key before when the mi
     CHECK(played.local[0].rotation.z > 0.1f);
 }
 
-TEST_CASE("wem animator wraps an Sc2 track at its own last key and holds a Wc3 one",
+TEST_CASE("wem animator holds an Sc2 track past its last key and wraps it at the clip's end",
           "[wem][anim][animator]") {
     Fixture f;
     const u32 wc3 = f.clip(ReadRule::Wc3, 0, false, 2.0f);
@@ -218,16 +218,42 @@ TEST_CASE("wem animator wraps an Sc2 track at its own last key and holds a Wc3 o
     for (const u32 c : {wc3, sc2}) {
         f.key<Vector3f>(c, f.translation, {0.0f, 1.0f}, {Vector3f{0, 0, 0}, Vector3f{10, 0, 0}});
     }
-    // At 1.5 s the M3 track has wrapped to its own 0.5 s; `toMdx` keys the
-    // windowless clip's end with the value it holds.
-    CHECK(f.t(f.pose({Play{sc2, 1.5f}})).x == Approx(5.0f));
+    // `toM3` ends every block at its clip's end, which is where the game wraps
+    // it; `toMdx` keys the windowless clip's end with the value it holds.
+    CHECK(f.t(f.pose({Play{sc2, 1.5f}})).x == Approx(10.0f));
+    CHECK(f.t(f.pose({Play{sc2, 2.5f}})).x == Approx(5.0f));
     CHECK(f.t(f.pose({Play{wc3, 1.5f}})).x == Approx(10.0f));
 }
 
-TEST_CASE("wem animator holds an Sc2 track's last key on its wrap while the plays stand still",
+TEST_CASE("wem animator plays the same loop every time from an Sc2 track keyed past its clip",
+          "[wem][anim][animator]") {
+    // The Marine's Attack: 1 s long, with tracks keyed on to 26.7 s.
+    Fixture f;
+    const u32 sc2 = f.clip(ReadRule::Sc2);
+    f.key<Vector3f>(sc2, f.translation, {0.0f, 0.5f, 26.7f},
+                    {Vector3f{0, 0, 0}, Vector3f{10, 0, 0}, Vector3f{10, 0, 0}});
+    for (const f32 at : {0.0f, 0.25f, 0.5f, 0.75f}) {
+        INFO(at << " s");
+        CHECK(f.t(f.pose({Play{sc2, at + 1.0f}})).x == Approx(f.t(f.pose({Play{sc2, at}})).x).margin(1e-6));
+    }
+}
+
+TEST_CASE("wem animator ends an Sc2 one-shot on its last key, stepped or not",
+          "[wem][anim][animator]") {
+    // The game steps onto it a millisecond later; a clip read at its end is
+    // asked for its last state.
+    Fixture f;
+    const u32 sc2 = f.clip(ReadRule::Sc2);
+    f.document.clips[sc2].looping = false;
+    f.key<Vector3f>(sc2, f.translation, {0.0f, 1.0f}, {Vector3f{0, 0, 0}, Vector3f{10, 0, 0}}, Interpolation::Step);
+    CHECK(f.t(f.pose({Play{sc2, 0.999f}})).x == Approx(0.0f).margin(1e-6));
+    CHECK(f.t(f.pose({Play{sc2, 1.0f}})).x == Approx(10.0f));
+}
+
+TEST_CASE("wem animator holds an Sc2 clip's end on its wrap while the plays stand still",
           "[wem][anim][animator]") {
     Fixture f;
-    const u32 sc2 = f.clip(ReadRule::Sc2, 0, false, 3.0f);
+    const u32 sc2 = f.clip(ReadRule::Sc2, 0, false, 1.7f);
     f.key<Vector3f>(sc2, f.translation, {0.0f, 1.7f}, {Vector3f{0, 0, 0}, Vector3f{10, 0, 0}});
     const auto still = [&](f32 seconds) {
         Mix mix;

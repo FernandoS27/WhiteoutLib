@@ -12,52 +12,31 @@ namespace whiteout {
 namespace models {
 namespace wem {
 
-M3KeySpan M3LocateKey(std::span<const i32> times, i32 timeMs, bool loop, bool interpolate) {
-    M3KeySpan span;
+M3KeySpan M3LocateKey(std::span<const i32> times, i32 timeMs, bool interpolate) {
     if (times.empty())
-        return span;
-    span.valid = true;
+        return {};
+    const auto on = [](std::size_t key) { return M3KeySpan{key, key, 0.0f, true}; };
 
-    if (times.size() == 1) {
-        span.i0 = span.i1 = 0;
-        return span;
+    std::size_t lo = 0;
+    std::size_t hi = times.size() - 1;
+    if (timeMs < times[lo])
+        return on(lo);
+    if (timeMs > times[hi])
+        return on(hi);
+
+    while (hi - lo > 1) {
+        const std::size_t mid = (lo + hi) / 2;
+        if (times[mid] == timeMs)
+            return on(mid);
+        (times[mid] < timeMs ? lo : hi) = mid;
     }
 
-    // A looping track wraps on its own last key, which is why the caller hands
-    // in unwrapped time rather than the sequence-windowed value.
-    if (loop) {
-        const i32 period = times.back();
-        if (period > 0) {
-            timeMs %= period;
-            if (timeMs < 0)
-                timeMs += period;
-        }
-    }
-
-    if (timeMs <= times.front()) {
-        span.i0 = span.i1 = 0;
-        return span;
-    }
-    if (timeMs >= times.back()) {
-        span.i0 = span.i1 = times.size() - 1;
-        return span;
-    }
-
-    const auto it = std::upper_bound(times.begin(), times.end(), timeMs);
-    const std::size_t hi = static_cast<std::size_t>(it - times.begin());
-    span.i0 = hi - 1;
-    span.i1 = hi;
-
-    if (!interpolate) {
-        span.i1 = span.i0; // step: hold the left key
-        return span;
-    }
-    const i32 t0 = times[span.i0];
-    const i32 t1 = times[span.i1];
-    const i32 dt = t1 - t0;
-    span.frac = dt > 0 ? static_cast<f32>(timeMs - t0) / static_cast<f32>(dt)
-                       : 0.0f;
-    return span;
+    const i32 span = times[hi] - times[lo];
+    if (span == 0)
+        return on(hi);
+    if (!interpolate)
+        return on(lo);
+    return {lo, hi, static_cast<f32>(timeMs - times[lo]) / static_cast<f32>(span), true};
 }
 
 Quaternion M3LerpQuatRaw(const Quaternion& a,

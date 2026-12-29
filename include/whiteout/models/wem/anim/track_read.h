@@ -42,8 +42,8 @@ const SubTrack* FindSubTrack(const Clip& clip, u32 channelId);
 
 /// Where a sub-track is read, in milliseconds on the clip's own timeline.
 /// `Wc3` reads @ref timeMs in the window `[startMs, endMs]`; `Sc2` reads it
-/// unwrapped and wraps a track at its own last key when @ref loop; `Wow` holds
-/// at either end.
+/// unwrapped and wraps it at the clip's end when @ref loop; `Wow` holds at
+/// either end.
 struct SampleWindow {
     i32 timeMs = 0;
     i32 startMs = 0;
@@ -54,15 +54,14 @@ struct SampleWindow {
 
 /// The window @p clip is played in: `[0, duration]` at @p ms for an animation;
 /// for a global loop, `[0, duration]` at @p globalMs modulo the duration (the
-/// clock unwrapped for `Sc2`, which wraps per track), and an unbounded window
+/// clock unwrapped for `Sc2`, whose read wraps it), and an unbounded window
 /// at 0 for a loop of no length — `MdxHierarchy`'s `effTime`. A negative
 /// @p globalMs reads a global loop at @p ms.
 ///
 /// With @p holdEnd, a global loop the clock stands at the end of (a whole
 /// number of its lengths past 0) is read at its end, where the modulo reads
 /// its start: an editor's still clock on a loop's last frame. A `Sc2` clip,
-/// a loop or an animation, wraps per track and holds per track
-/// (`SampleWindow::holdEnd`).
+/// a loop or an animation, holds in the read (`SampleWindow::holdEnd`).
 SampleWindow ClipWindow(const Clip& clip, u32 ms, i32 globalMs, bool holdEnd = false);
 
 /// One element of @p valueType: @p track read by @p clip's rule at @p window,
@@ -82,8 +81,8 @@ std::vector<u8> SampleSubTrack(const Clip& clip, const SubTrack& track, geom::At
 /// in the window `ClipWindow` gives each time with no global clock — a global
 /// loop at the times themselves — and the keys prepared once for the batch.
 /// One element of @p valueType per time, back to back. @p holdEnd is
-/// `ClipWindow`'s: a global loop's own timeline, its last frame included, and
-/// a `Sc2` track's last key at its own wrap.
+/// `ClipWindow`'s: a global loop's own timeline, and a looping `Sc2` clip's,
+/// the last frame included.
 std::vector<u8> SampleSubTrackBatch(const Clip& clip, const SubTrack& track,
                                     geom::AttrType valueType, std::span<const i32> timesMs,
                                     std::span<const u8> fallback, bool held = false,

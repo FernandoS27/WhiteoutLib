@@ -252,7 +252,7 @@ using ClipNative = NativeBag;
  */
 enum class ReadRule : u8 {
     Wc3, ///< Warcraft III: keys inside the window, the MDX curves, the window's wrap.
-    Sc2, ///< StarCraft II: a raw quaternion lerp; a looping track wraps at its own last key.
+    Sc2, ///< StarCraft II: a raw quaternion lerp; a looping track wraps at its clip's end.
     Wow, ///< World of Warcraft: a quaternion nlerp without a sign flip; the ends hold.
 };
 

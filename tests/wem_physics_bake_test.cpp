@@ -151,7 +151,7 @@ TEST_CASE("G-SW a body's own key decides even where its ragdoll does not run", "
 }
 
 TEST_CASE("G-SW a switch holds its last key to a StarCraft II loop's end", "[physics][bake][switches]") {
-    // StarCraft II wraps a looping track at its own last key; the rule reads
+    // A StarCraft II loop read at its end is at its start again; the rule reads
     // a clip's switches over the clip.
     Rig rig(RigStart::OnDeath, {true}, {"Stand"});
     rig.document.clips[0].readRule = ReadRule::Sc2;

@@ -33,12 +33,22 @@ struct M3KeySpan {
     bool valid = false;
 };
 
-/// @brief Bracket @p timeMs inside @p times.
+/// @brief Bracket @p timeMs inside @p times, by the engine's own bisection
+///        (SC2 4.8 `0x10292B160`), so its answers on a stamp are the engine's:
 ///
-/// @param loop wrap on the block's own last timestamp: a looping track wraps
-///        on its own duration, not the sequence's.
+///  - two keys on a track's first stamp: the second;
+///  - two keys on a later stamp: whichever the bisection lands on;
+///  - a step track on its last stamp: still the key before it.
+///
 /// @param interpolate false ⇒ hold the left key (a step track).
-M3KeySpan M3LocateKey(std::span<const i32> times, i32 timeMs, bool loop, bool interpolate);
+M3KeySpan M3LocateKey(std::span<const i32> times, i32 timeMs, bool interpolate);
+
+/// @brief @p timeMs on a looping track's block, which wraps on the end frame
+///        the block states and not on its last key. One that states none never
+///        wraps.
+inline i32 M3WrapTime(i32 timeMs, i32 endFrame) {
+    return endFrame > 0 ? timeMs % endFrame : timeMs;
+}
 
 /// @brief Componentwise quaternion lerp — deliberately not a slerp.
 ///

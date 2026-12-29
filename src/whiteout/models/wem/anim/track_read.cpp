@@ -96,7 +96,7 @@ SampleWindow ClipWindow(const Clip& clip, u32 ms, i32 globalMs, bool holdEnd) {
         }
         const i32 clock = globalMs >= 0 ? globalMs : static_cast<i32>(ms);
         window.endMs = static_cast<i32>(duration);
-        // M3 wraps each track at its own last key, so the clock stays whole.
+        // The `Sc2` read wraps the clock itself, so it stays whole.
         window.timeMs = clip.readRule == ReadRule::Sc2
                             ? clock
                             : static_cast<i32>(std::fmod(static_cast<f32>(clock),

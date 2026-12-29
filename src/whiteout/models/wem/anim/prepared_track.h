@@ -238,6 +238,7 @@ struct PreparedTrack {
     Interpolation interp = Interpolation::Linear;
     ReadRule rule = ReadRule::Wc3;
     i32 origin = 0; ///< `Sc2`: the sequence's start frame, which the stamps carry.
+    i32 end = 0;    ///< `Sc2`: the end frame the export gives the block.
     bool valid = false;
 };
 
@@ -248,6 +249,7 @@ void PrepareInto(PreparedTrack<T>& out, const Clip& clip, const SubTrack& track,
     out.keys.clear();
     out.times.clear();
     out.origin = 0;
+    out.end = 0;
     out.valid = false;
     out.interp = track.interp;
     out.rule = clip.readRule;
@@ -262,6 +264,7 @@ void PrepareInto(PreparedTrack<T>& out, const Clip& clip, const SubTrack& track,
         // As M3 stamps a key: the sequence's start frame plus its offset.
         out.origin =
             clip.readRule == ReadRule::Sc2 ? static_cast<i32>(clip.native.value("startFrame", 0)) : 0;
+        out.end = out.origin + static_cast<i32>(ClipMs(clip));
         out.keys.resize(track.times.size());
         const std::size_t stride = perKey * sizeof(T);
         for (std::size_t k = 0; k < track.times.size(); ++k) {
@@ -352,24 +355,27 @@ std::optional<T> EvaluateWc3(const PreparedTrack<T>& track, const SampleWindow& 
     return Pair(ReadRule::Wc3, track.interp, a, b, br.t, held);
 }
 
-/// `Sc2`: `M3LocateKey` on the stamps, wrapping at the track's own last key,
-/// and the raw componentwise lerp `M3Anim_EvalTrackQuat` does — no normalise,
+/// `Sc2`: `M3LocateKey` on the stamps, a looping track wrapped on its block's
+/// end, and the raw componentwise lerp `M3Anim_EvalTrackQuat` does — no normalise,
 /// no sign fix — over the keys the export writes, a wide span cut into its arc.
 /// A smooth track plays its curve, which the export restates as those lines.
 template <class T>
 std::optional<T> EvaluateSc2(const PreparedTrack<T>& track, const SampleWindow& window, bool held) {
     const bool interpolate =
         !held && track.interp != Interpolation::Step && !std::is_same_v<T, u32>;
-    const i32 at = track.origin + window.timeMs;
-    // A still clock on the wrap: the key it wraps from, where the game reads
-    // the first and a key on the track's end could never be seen.
-    if (window.holdEnd && window.loop && window.timeMs > 0 && !track.times.empty() &&
-        track.times.back() > 0 && at % track.times.back() == 0) {
-        return track.keys.back().value;
+    i32 at = track.origin + window.timeMs;
+    if (window.loop) {
+        at = M3WrapTime(at, track.end);
+        // A still clock on the wrap reads the end it wraps from, where the game
+        // reads the start and a key on the end could never be seen.
+        if (window.holdEnd && at == 0 && window.timeMs > 0)
+            at = track.end;
     }
-    const M3KeySpan span = M3LocateKey(track.times, at, window.loop, interpolate);
-    if (!span.valid)
-        return std::nullopt;
+    // The game steps onto a track's last key a millisecond late. A clip read at
+    // its end is asked for its last state, so here the key counts on its stamp.
+    if (at >= track.times.back())
+        return track.keys.back().value;
+    const M3KeySpan span = M3LocateKey(track.times, at, interpolate);
     const std::size_t last = track.keys.size() - 1;
     const Key<T>& a = track.keys[std::min(span.i0, last)];
     const Key<T>& b = track.keys[std::min(span.i1, last)];

@@ -154,7 +154,7 @@ i32 LastKeyMs(const Clip& clip) {
 
 /// The milliseconds a clip is compared at: every one of a short clip; every
 /// key time, the midpoints between them and a 7 ms stride of a long one. An
-/// `Sc2` clip is read on past its last key, where a looping track wraps.
+/// `Sc2` clip is read on past its end, where a looping one wraps.
 std::vector<i32> TimesOf(const Clip& clip) {
     i32 end = static_cast<i32>(ClipWindow(clip, 0, -1).endMs);
     if (end > 0x3FFFFFF) {
@@ -466,13 +466,13 @@ TEST_CASE("exact: a key that loses its millisecond goes", "[wem][keys]") {
     RequireSameReads(before, f.document);
 }
 
-TEST_CASE("exact: StarCraft II's loop is as long as its last key", "[wem][keys]") {
+TEST_CASE("exact: a StarCraft II key past the clip's end stays", "[wem][keys]") {
     Fixture f;
     f.document.defaultProfile = ProfileId::Sc2;
     const u32 t = f.channel(0, Channel::Translation, geom::AttrType::F32x3);
     const u32 clip = f.clip(ReadRule::Sc2, 1.0f);
     // Past the clip's end, on one line: the inner keys go, and the last, which
-    // sets where the loop wraps, stays.
+    // the clip's end is read on the way to, stays.
     f.key<Vector3f>(clip, t, {0.0f, 0.5f, 1.0f, 1.5f}, {V(0, 0, 0), V(1, 0, 0), V(2, 0, 0), V(3, 0, 0)});
     const Document before = f.document;
     const ExactKeyReport report = ReduceKeysExactly(f.document, 0);
