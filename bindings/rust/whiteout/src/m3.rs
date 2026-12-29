@@ -4739,7 +4739,7 @@ pub struct ParticleEmitter {
     pub mass: f32,
     /// Random mass variation multiplier
     pub mass_random: f32,
-    /// Mass–size coupling (v12+)
+    /// Mass–size coupling
     pub mass_size_multiplier: f32,
     /// Local force channel bitmask
     pub local_forces: u16,
@@ -5599,7 +5599,7 @@ impl ParticleEmitter {
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 pub struct ParticleEmitterDeprecated {
-    /// Deprecated noise smoothness (removed after v11)
+    /// Never read: v10 and v11 have a mass-size word instead
     pub noise_smoothness: f32,
 }
 

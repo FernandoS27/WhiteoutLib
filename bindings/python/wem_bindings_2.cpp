@@ -896,7 +896,7 @@ Field names are the M3 record's. The bit words keep the file's own bits: `flags`
         .def_readwrite("model_orientation", &whiteout::models::wem::Sc2ParticleEmitterPayload::modelOrientation, R"doc(`PAR_+0x5D0` and `+0x5D4`, raw: the model particles' legacy orientation and its variant (SC2_PARTICLE_RE.md §16.15), which the community layout read as a ribbon a bounce spawns and nothing spawns. `NODE` v26.)doc")
         .def_readwrite("model_orientation_variant", &whiteout::models::wem::Sc2ParticleEmitterPayload::modelOrientationVariant)
         .def_readwrite("ribbon_link", &whiteout::models::wem::Sc2ParticleEmitterPayload::ribbonLink, R"doc(Retired at `NODE` v26: the variant word read as a link to the ribbon it indexed. Written as none; an older chunk's turns back into that ribbon's index on read, and one that indexed no ribbon into -1.)doc")
-        .def_readwrite("noise_smoothness", &whiteout::models::wem::Sc2ParticleEmitterPayload::noiseSmoothness, R"doc(Pre-v12 only; the upgrade has nowhere to put it.)doc")
+        .def_readwrite("noise_smoothness", &whiteout::models::wem::Sc2ParticleEmitterPayload::noiseSmoothness, R"doc(Never read: v10 and v11 have a mass-size word instead.)doc")
     ;
 
 }

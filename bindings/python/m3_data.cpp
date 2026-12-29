@@ -3489,7 +3489,7 @@ The most complex M3 chunk type. Contains bone/material binding, emission shape/r
         {"drag", R"doc(Air drag coefficient)doc"},
         {"mass", R"doc(Particle mass)doc"},
         {"mass_random", R"doc(Random mass variation multiplier)doc"},
-        {"mass_size_multiplier", R"doc(Mass–size coupling (v12+))doc"},
+        {"mass_size_multiplier", R"doc(Mass–size coupling)doc"},
         {"local_forces", R"doc(Local force channel bitmask)doc"},
         {"world_forces", R"doc(World force channel bitmask)doc"},
         {"local_forces_fallback", R"doc(Fallback local force channels)doc"},
@@ -3597,7 +3597,7 @@ The most complex M3 chunk type. Contains bone/material binding, emission shape/r
         {"version", R"doc(The value `getVersion()` reads and `forceVersion()` sets.)doc"},
     });
     define<whiteout::m3::ParticleEmitter::Deprecated>(m, "ParticleEmitterDeprecated", R"doc(Deprecated fields (cannot be migrated to canonical fields))doc", {
-        {"noise_smoothness", R"doc(Deprecated noise smoothness (removed after v11))doc"},
+        {"noise_smoothness", R"doc(Never read: v10 and v11 have a mass-size word instead)doc"},
     });
     define<whiteout::m3::ParticleEmitterCopy>(m, "ParticleEmitterCopy", R"doc(PARC — Particle emitter copy (v0, 40 bytes)
 

@@ -34,6 +34,7 @@
 #include "whiteout/models/m3/engine_compat.h"
 #include "whiteout/models/m3/parser.h"
 #include "whiteout/models/m3/physics_upgrade.h"
+#include "whiteout/models/m3/projector_upgrade.h"
 #include "whiteout/models/m3/vertex_encoding.h"
 #include "whiteout/models/m3/vertex_layout.h"
 #include "whiteout/models/m3/writer.h"
@@ -718,6 +719,8 @@ NodeTree ImportNodes(const m3::Model& source) {
         payload.nearClip = camera.nearClip.initValue;
         payload.farClip = camera.farClip.initValue;
         payload.sc2 = MirrorOf<native::M3Camera>(camera);
+        // The current record, which has room for every lens field an edit sets.
+        payload.sc2->sourceVersion = std::max(payload.sc2->sourceVersion, 5u);
         tree.add(std::move(node));
     }
 
@@ -811,6 +814,12 @@ NodeTree ImportNodes(const m3::Model& source) {
         node.parent = record.bone < boneCount ? record.bone : kInvalidNode;
         auto& payload = std::get<ProjectorPayload>(node.payload);
         payload.record = MirrorOf<native::M3Projector>(record);
+        // The fade the game uses, stated in the field an edit changes.
+        if (m3::HasFixedFade(record)) {
+            payload.record.attenuationDistance = m3::FadeDistance(record);
+            payload.record.flags &= ~native::M3ProjectorFlag::UnknownFlag0x2;
+            payload.record.sourceVersion = std::max(payload.record.sourceVersion, 5u);
+        }
         payload.materialSlot = record.materialReferenceIndex;
         tree.add(std::move(node));
     }

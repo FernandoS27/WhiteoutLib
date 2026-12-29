@@ -170,7 +170,7 @@ public sealed class ParticleEmitter : IEquatable<ParticleEmitter>
     public float MassRandom { get; set; }
 
     /// <summary>
-    /// Mass–size coupling (v12+)
+    /// Mass–size coupling
     /// </summary>
     public float MassSizeMultiplier { get; set; }
 

@@ -1039,7 +1039,7 @@ struct Sc2ParticleEmitterPayload {
     /// ribbon's index on read, and one that indexed no ribbon into -1.
     u32 ribbonLink = kInvalidNode;
 
-    f32 noiseSmoothness = 0; ///< Pre-v12 only; the upgrade has nowhere to put it.
+    f32 noiseSmoothness = 0; ///< Never read: v10 and v11 have a mass-size word instead.
 
     bool isCopy() const {
         return copyOf != kInvalidNode;

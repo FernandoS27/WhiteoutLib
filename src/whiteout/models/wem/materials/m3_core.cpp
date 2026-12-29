@@ -225,6 +225,10 @@ void RestoreStandardVersions(m3::StandardMaterial& material, const std::vector<i
     material.forceVersion(versions[0]);
     for (std::size_t k = 0; k < std::size(kStandardLayerSlots) && k + 1 < versions.size(); ++k) {
         if (auto& layer = material.*kStandardLayerSlots[k]; layer.has_value() && versions[k + 1] >= 0) {
+            // Below v25 the record has no room for a fresnel turned or masked since.
+            if (versions[k + 1] < 25 && hasFlag(layer->flags, m3::TextureLayerFlag::FresnelTransform)) {
+                continue;
+            }
             layer->forceVersion(versions[k + 1]);
         }
     }
@@ -378,13 +382,10 @@ void importStandard(const m3::StandardMaterial& source, const Context& context,
     body.emissiveFactor = Vector4f(source.hdrEmissiveMultiplier, source.hdrEmissiveMultiplier,
                                    source.hdrEmissiveMultiplier, 1.0f);
     // The game reads the constant only beside a lit part (0x102B36F9C); alone it
-    // adds the reflection at full strength, whatever the constant says.
+    // adds the reflection at full strength, whatever the constant says. Below
+    // v20 the record has no constant at all.
     const bool litEnvironment = source.hdrEnvironmentDiffuse > 0.0f || source.hdrEnvironmentSpecular > 0.0f;
-    body.environmentFactor = litEnvironment ? source.hdrEnvironmentConstant
-                                            : (std::min)(source.hdrEnvironmentConstant, 1.0f);
-    if (!litEnvironment && body.environmentFactor > 0.0f) {
-        body.environmentFactor = 1.0f;
-    }
+    body.environmentFactor = litEnvironment ? source.hdrEnvironmentConstant : 1.0f;
     body.simulateRoughness = hasFlag(source.flags, m3::MaterialFlag::SimulateRoughness);
 
     const CompositeOp layerOp = opFor(source.layerBlendMode);

@@ -83,6 +83,8 @@ void checkUpgradeInvariants(const fs::path& file, const Model& model, Stats& sta
     for (const auto& p : model.particleEmitters) {
         const i32 v = p.getVersion();
         stats.chunkVersions["PAR_ v" + std::to_string(v)]++;
+        if (v <= 11 && hasFlag(p.additionalFlags, ParticleAdditionalFlag::WorldSpace))
+            stats.chunkVersions["PAR_ v" + std::to_string(v) + " in world space"]++;
         if (v < 24 && p.worldForcesMassMultiplier != 1.0f)
             stats.violation(file, "PAR_ v" + std::to_string(v) + " worldForcesMassMultiplier != 1");
         if (v < 18 && !hasFlag(p.rotationFlags, ParticleRotationFlag::Unknown6))
@@ -105,6 +107,20 @@ void checkUpgradeInvariants(const fs::path& file, const Model& model, Stats& sta
                 stats.violation(file, "RIB_ v" + std::to_string(v) + " colorSmoothing != Linear");
         }
     }
+    // A version of -1 is an old conversion's 0xFFFFFFFF, which no game loads.
+    const auto below = [](const auto& record, i32 version) {
+        return record.getVersion() >= 0 && record.getVersion() < version;
+    };
+    for (const auto& c : model.cameras)
+        if (below(c, 5) && (c.bokehFStop.initValue != 1.0f || c.bokehMaxCoCDiameter.initValue != 27.0f))
+            stats.violation(file, "CAM_ bokeh rests not the client's");
+    for (const auto& m : model.standardMaterials)
+        for (const auto* layer : {&m.diffuseLayer, &m.emissiveLayer1, &m.environmentLayer})
+            if (layer->has_value() && below(**layer, 25) && (*layer)->fresnelMask.x != 1.0f)
+                stats.violation(file, "LAYR fresnelMask not 1");
+    for (const auto& f : model.lensFlareMaterials)
+        if (below(f, 3) && (f.intensity.initValue != 1.0f || f.size.initValue != 1.0f || f.color.initValue.a != 255))
+            stats.violation(file, "LFLR draws nothing");
     // Physics: m3_physics_cook_test's G-U gate.
 }
 

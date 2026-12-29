@@ -628,7 +628,7 @@ public final class ParticleEmitter {
     }
 
     /**
-     * Mass–size coupling (v12+)
+     * Mass–size coupling
      */
     public float getMassSizeMultiplier() {
         return massSizeMultiplier;

@@ -2009,9 +2009,7 @@ struct PAR {
     }
     f32                 mass;
     f32                 massRandom;
-    if (version >= 12) {
-        f32             massSizeMultiplier;
-    }
+    f32                 massSizeMultiplier;
     if (version <= 14) {
         u32             worldSpaceLegacy;
     }
@@ -2030,9 +2028,6 @@ struct PAR {
     f32                 noiseFrequency;
     f32                 noiseCoherence;
     f32                 noiseEdge;
-    if (version <= 11) {
-        f32             noiseSmoothness;
-    }
     if (version >= 11) {
         u32             indexPlusLength;
     }

@@ -78,9 +78,7 @@ void BinaryParseVisitor::visit(ParticleEmitter& value, u32 version) {
     }
     value.mass = reader.read<f32>();
     value.massRandom = reader.read<f32>();
-    if (version >= 12) {
-        value.massSizeMultiplier = reader.read<f32>();
-    }
+    value.massSizeMultiplier = reader.read<f32>();
     if (version <= 16) {
         if (reader.read<u32>())
             value.additionalFlags |= ParticleAdditionalFlag::WorldSpace;
@@ -100,9 +98,6 @@ void BinaryParseVisitor::visit(ParticleEmitter& value, u32 version) {
     value.noiseFrequency = reader.read<f32>();
     value.noiseCoherence = reader.read<f32>();
     value.noiseEdge = reader.read<f32>();
-    if (version <= 11) {
-        value.deprecated.noiseSmoothness = reader.read<f32>();
-    }
     if (version >= 11) {
         value.indexPlusLength = reader.read<u32>();
     }
@@ -372,14 +367,8 @@ void BinaryParseVisitor::visit(RibbonEmitter& value, u32 version) {
             value.additionalFlags |= RibbonAdditionalFlag::SpeedRandomize;
     }
 
-    // till v6: pitch then yaw, since v8: yaw then pitch
-    if (version <= 6) {
-        value.initialPitch = reader.read<AnimRef<f32>>();
-        value.initialYaw = reader.read<AnimRef<f32>>();
-    } else {
-        value.initialYaw = reader.read<AnimRef<f32>>();
-        value.initialPitch = reader.read<AnimRef<f32>>();
-    }
+    value.initialYaw = reader.read<AnimRef<f32>>();
+    value.initialPitch = reader.read<AnimRef<f32>>();
     value.initialHorizontal = reader.read<AnimRef<f32>>();
     value.initialVertical = reader.read<AnimRef<f32>>();
 
@@ -500,22 +489,12 @@ void BinaryParseVisitor::visit(RibbonEmitter& value, u32 version) {
     value.lodCut = reader.read<u32>();
 
     // Variation channels
-    // till v6: pitch then yaw, since v8: yaw then pitch
-    if (version <= 6) {
-        value.pitchType = reader.read<u32>();
-        value.pitchAmplitude = reader.read<AnimRef<f32>>();
-        value.pitchFrequency = reader.read<AnimRef<f32>>();
-        value.yawType = reader.read<u32>();
-        value.yawAmplitude = reader.read<AnimRef<f32>>();
-        value.yawFrequency = reader.read<AnimRef<f32>>();
-    } else {
-        value.yawType = reader.read<u32>();
-        value.yawAmplitude = reader.read<AnimRef<f32>>();
-        value.yawFrequency = reader.read<AnimRef<f32>>();
-        value.pitchType = reader.read<u32>();
-        value.pitchAmplitude = reader.read<AnimRef<f32>>();
-        value.pitchFrequency = reader.read<AnimRef<f32>>();
-    }
+    value.yawType = reader.read<u32>();
+    value.yawAmplitude = reader.read<AnimRef<f32>>();
+    value.yawFrequency = reader.read<AnimRef<f32>>();
+    value.pitchType = reader.read<u32>();
+    value.pitchAmplitude = reader.read<AnimRef<f32>>();
+    value.pitchFrequency = reader.read<AnimRef<f32>>();
 
     // length, scale, alpha variation
     value.speedType = reader.read<u32>();

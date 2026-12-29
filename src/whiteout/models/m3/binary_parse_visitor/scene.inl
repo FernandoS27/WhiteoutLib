@@ -66,6 +66,10 @@ void BinaryParseVisitor::visit(Camera& value, u32 version) {
     if (version >= 5) {
         value.bokehFStop = reader.read<AnimRef<f32>>();
         value.bokehMaxCoCDiameter = reader.read<AnimRef<f32>>();
+    } else {
+        // As the client upgrades it.
+        value.bokehFStop.initValue = 1.0f;
+        value.bokehMaxCoCDiameter.initValue = 27.0f;
     }
 }
 

@@ -1084,7 +1084,7 @@ void whiteout_m3_M3ParticleEmitter_set_mass(whiteout_M3ParticleEmitter* self, fl
 /* Random mass variation multiplier */
 float whiteout_m3_M3ParticleEmitter_get_massRandom(const whiteout_M3ParticleEmitter* self);
 void whiteout_m3_M3ParticleEmitter_set_massRandom(whiteout_M3ParticleEmitter* self, float value);
-/* Mass–size coupling (v12+) */
+/* Mass–size coupling */
 float whiteout_m3_M3ParticleEmitter_get_massSizeMultiplier(const whiteout_M3ParticleEmitter* self);
 void whiteout_m3_M3ParticleEmitter_set_massSizeMultiplier(whiteout_M3ParticleEmitter* self, float value);
 /* Local force channel bitmask */
@@ -1411,7 +1411,7 @@ void whiteout_m3_M3ParticleEmitter_set_version(whiteout_M3ParticleEmitter* self,
 whiteout_M3ParticleEmitterDeprecated* whiteout_m3_M3ParticleEmitterDeprecated_new(void);
 void whiteout_m3_M3ParticleEmitterDeprecated_delete(whiteout_M3ParticleEmitterDeprecated* self);
 
-/* Deprecated noise smoothness (removed after v11) */
+/* Never read: v10 and v11 have a mass-size word instead */
 float whiteout_m3_M3ParticleEmitterDeprecated_get_noiseSmoothness(const whiteout_M3ParticleEmitterDeprecated* self);
 void whiteout_m3_M3ParticleEmitterDeprecated_set_noiseSmoothness(whiteout_M3ParticleEmitterDeprecated* self, float value);
 

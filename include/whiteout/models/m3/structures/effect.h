@@ -84,7 +84,7 @@ struct ParticleEmitter {
     f32 drag = 0.0f;               ///< Air drag coefficient
     f32 mass = 0.001f;             ///< Particle mass
     f32 massRandom = 1.0f;         ///< Random mass variation multiplier
-    f32 massSizeMultiplier = 0.0f; ///< Mass–size coupling (v12+)
+    f32 massSizeMultiplier = 0.0f; ///< Mass–size coupling
 
     // Forces
     u16 localForces = 0;                  ///< Local force channel bitmask
@@ -241,7 +241,7 @@ struct ParticleEmitter {
     /// Deprecated fields (cannot be migrated to canonical fields)
     /// @bind
     struct Deprecated {
-        f32 noiseSmoothness = 0.0f; ///< Deprecated noise smoothness (removed after v11)
+        f32 noiseSmoothness = 0.0f; ///< Never read: v10 and v11 have a mass-size word instead
     } deprecated;
     M3_DEFINE_VERSION_ACCESSORS()
 };

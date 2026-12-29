@@ -68,9 +68,7 @@ void BinaryWriterVisitor::visit(const ParticleEmitter& emitter, u32 version) {
     }
     writer.write(emitter.mass);
     writer.write(emitter.massRandom);
-    if (version >= 12) {
-        writer.write(emitter.massSizeMultiplier);
-    }
+    writer.write(emitter.massSizeMultiplier);
     if (version <= 16) {
         writer.write<u32>(
             hasFlag(emitter.additionalFlags, ParticleAdditionalFlag::WorldSpace) ? 1u : 0u);
@@ -88,9 +86,6 @@ void BinaryWriterVisitor::visit(const ParticleEmitter& emitter, u32 version) {
     writer.write(emitter.noiseFrequency);
     writer.write(emitter.noiseCoherence);
     writer.write(emitter.noiseEdge);
-    if (version <= 11) {
-        writer.write(emitter.deprecated.noiseSmoothness);
-    }
     if (version >= 11) {
         writer.write(emitter.indexPlusLength);
     }
@@ -272,14 +267,8 @@ void BinaryWriterVisitor::visit(const RibbonEmitter& emitter, u32 version) {
             hasFlag(emitter.additionalFlags, RibbonAdditionalFlag::SpeedRandomize) ? 1u : 0u);
     }
 
-    // till v6: pitch then yaw, since v8: yaw then pitch
-    if (version <= 6) {
-        writer.write(emitter.initialPitch);
-        writer.write(emitter.initialYaw);
-    } else {
-        writer.write(emitter.initialYaw);
-        writer.write(emitter.initialPitch);
-    }
+    writer.write(emitter.initialYaw);
+    writer.write(emitter.initialPitch);
     writer.write(emitter.initialHorizontal);
     writer.write(emitter.initialVertical);
 
@@ -377,21 +366,12 @@ void BinaryWriterVisitor::visit(const RibbonEmitter& emitter, u32 version) {
     writer.write(emitter.lodReduce);
     writer.write(emitter.lodCut);
 
-    if (version <= 6) {
-        writer.write(emitter.pitchType);
-        writer.write(emitter.pitchAmplitude);
-        writer.write(emitter.pitchFrequency);
-        writer.write(emitter.yawType);
-        writer.write(emitter.yawAmplitude);
-        writer.write(emitter.yawFrequency);
-    } else {
-        writer.write(emitter.yawType);
-        writer.write(emitter.yawAmplitude);
-        writer.write(emitter.yawFrequency);
-        writer.write(emitter.pitchType);
-        writer.write(emitter.pitchAmplitude);
-        writer.write(emitter.pitchFrequency);
-    }
+    writer.write(emitter.yawType);
+    writer.write(emitter.yawAmplitude);
+    writer.write(emitter.yawFrequency);
+    writer.write(emitter.pitchType);
+    writer.write(emitter.pitchAmplitude);
+    writer.write(emitter.pitchFrequency);
 
     writer.write(emitter.speedType);
     writer.write(emitter.speedAmplitude);

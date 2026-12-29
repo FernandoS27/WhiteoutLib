@@ -51,6 +51,8 @@ void BinaryParseVisitor::visit(TextureLayer& value, u32 version) {
         value.fresnelTranslation = reader.read<Vector3f>();
         value.fresnelMask = reader.read<Vector3f>();
         value.fresnelRotation = reader.read<Vector2f>();
+    } else {
+        value.fresnelMask = Vector3f(1.0f, 1.0f, 1.0f); // as the client upgrades it
     }
     if (version < 26) {
         value.uvDensity = reader.read<u32>();
@@ -255,6 +257,11 @@ void BinaryParseVisitor::visit(LensFlare& value, u32 version) {
         value.color = reader.read<AnimRef<ColorBGRA>>();
         value.intensity = reader.read<AnimRef<f32>>();
         value.size = reader.read<AnimRef<f32>>();
+    } else {
+        // As the client upgrades it; left at zero the flare draws nothing.
+        value.color.initValue = ColorBGRA{255, 255, 255, 255};
+        value.intensity.initValue = 1.0f;
+        value.size.initValue = 1.0f;
     }
 }
 

@@ -16,7 +16,7 @@ namespace Whiteout.M3;
 public sealed class ParticleEmitterDeprecated : IEquatable<ParticleEmitterDeprecated>
 {
     /// <summary>
-    /// Deprecated noise smoothness (removed after v11)
+    /// Never read: v10 and v11 have a mass-size word instead
     /// </summary>
     public float NoiseSmoothness { get; set; }
 

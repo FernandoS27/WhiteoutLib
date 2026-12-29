@@ -1539,6 +1539,58 @@ TEST_CASE("wem m3 an old material is imported as the game's loader upgrades it",
     CHECK(v20.recordVersions.at(0) == 20);
 }
 
+TEST_CASE("wem m3 a reflection with no lit part is at full strength, whatever its constant", "[wem][m3][s4]") {
+    const auto factor = [](i32 version, f32 constant, f32 specular) {
+        m3::Model model = paintedModel();
+        m3::StandardMaterial& material = model.standardMaterials[0];
+        material.environmentLayer = paintLayer("reflect.dds");
+        material.hdrEnvironmentConstant = constant;
+        material.hdrEnvironmentSpecular = specular;
+        material.forceVersion(version);
+        Result<Document> read = M3Converter{}.fromM3(model, ProfileId::Sc2);
+        REQUIRE(read.ok());
+        const CompositeBody* body = read->models[0].setFor(ProfileId::Sc2)->materials[0].Common().composite();
+        REQUIRE(body != nullptr);
+        return body->environmentFactor;
+    };
+    CHECK(factor(15, 0.0f, 0.0f) == 1.0f);
+    CHECK(factor(19, 0.0f, 0.0f) == 1.0f);
+    CHECK(factor(20, 0.0f, 0.0f) == 1.0f);
+    CHECK(factor(20, 0.25f, 0.0f) == 1.0f);
+    CHECK(factor(20, 0.25f, 2.0f) == 0.25f);
+}
+
+TEST_CASE("wem m3 an old record is written with room for what an edit adds", "[wem][m3][s4]") {
+    m3::Model model = paintedModel();
+    model.standardMaterials[0].forceVersion(15);
+    model.standardMaterials[0].diffuseLayer->forceVersion(22);
+    model.standardMaterials[0].specularLayer->forceVersion(22);
+    REQUIRE(model.cameras.size() == 1u);
+    REQUIRE(model.projections.size() == 1u);
+    model.cameras[0].forceVersion(3);
+    model.projections[0].forceVersion(4);
+    model.projections[0].attenuationDistance = 4.0f;
+    const M3Converter converter;
+    Result<Document> read = converter.fromM3(model, ProfileId::Sc2);
+    REQUIRE(read.ok());
+    Document document = *read.value;
+
+    native::M3Material block = blockOf(document);
+    native::M3TextureLayer& layer = *standardOf(block).diffuseLayer;
+    layer.flags |= native::M3TextureLayerFlag::FresnelTransform;
+    layer.fresnelMask = Vector3f(1.0f, 1.0f, 0.5f);
+    REQUIRE(converter.setMaterialBlock(document, {0, ProfileId::Sc2, 0, block}).ok);
+    const m3::Model back = m3::Parser().parse(std::span<const u8>(writtenM3(document)));
+    REQUIRE(back.standardMaterials.size() == 1u);
+    CHECK(back.standardMaterials[0].diffuseLayer->fresnelMask.z == 0.5f);
+    CHECK(back.standardMaterials[0].specularLayer->getVersion() == 22);
+    REQUIRE(back.cameras.size() == 1u);
+    CHECK(back.cameras[0].getVersion() == 5);
+    REQUIRE(back.projections.size() == 1u);
+    CHECK(back.projections[0].getVersion() == 5);
+    CHECK(back.projections[0].attenuationDistance == 1.0f);
+}
+
 TEST_CASE("wem m3 a new material starts at the Art Tools' defaults, one diffuse over its colour map", "[wem][m3][s4]") {
     const M3Converter converter;
     m3::Model styled = paintedModel();
