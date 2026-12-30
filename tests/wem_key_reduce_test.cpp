@@ -679,6 +679,26 @@ TEST_CASE("exact: a whole material hidden through one clip stays keyed there", "
     CHECK(f.track(f.document, shown, alpha) == nullptr);
 }
 
+TEST_CASE("exact: a PopcornFX emitter's still colour keeps its two keys", "[wem][keys]") {
+    // Warcraft III plays the track only from two keys a sequence on, and shows
+    // the unit's tint for the static.
+    Fixture f;
+    Wc3CornEmitterPayload corn;
+    corn.color = V(3, 1, 1);
+    f.model().nodes.nodes[0].kind = NodeKind::Wc3CornEmitter;
+    f.model().nodes.nodes[0].payload = corn;
+    const u32 colour = f.channel(0, Channel::Color, geom::AttrType::F32x3);
+    const u32 first = f.clip(ReadRule::Wc3);
+    const u32 second = f.clip(ReadRule::Wc3);
+    for (const u32 clip : {first, second}) {
+        f.key<Vector3f>(clip, colour, {0.0f, 1.0f}, {V(3, 1, 1), V(3, 1, 1)});
+    }
+    CHECK(DropRestTracks(f.document, 0, Game::Warcraft).subTracksDropped == 0);
+    CHECK(ReduceKeysExactly(f.document, 0).keysRemoved == 0);
+    CHECK(f.keys(f.document, first, colour) == 2);
+    CHECK(f.keys(f.document, second, colour) == 2);
+}
+
 TEST_CASE("exact: a step equal to the one before it goes", "[wem][keys]") {
     Fixture f;
     const u32 v = f.channel(0, Channel::Visibility, geom::AttrType::F32);

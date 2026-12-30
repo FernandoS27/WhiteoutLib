@@ -130,8 +130,10 @@ bool NearTurn(const T& a, const T& b, f64 noise) {
 /// Whether a channel's keys are never touched (§3.2): a squirt's, whose every
 /// key fires a burst; a pose stage's, which the export bakes; and a physics
 /// switch's, whose clip reads a missing track apart from its rest
-/// (EDIT_MODE_PHYSICS_BAKE_DESIGN.md §4.5); and an `.m3` record's own stream,
-/// which nothing here can read the rest of.
+/// (EDIT_MODE_PHYSICS_BAKE_DESIGN.md §4.5); an `.m3` record's own stream,
+/// which nothing here can read the rest of; and a PopcornFX emitter's colour,
+/// which the game plays only where a sequence holds two keys, and else shows the
+/// unit's tint for: two equal ones are not one, nor the static.
 inline bool Untouchable(const Document& document, u32 model, const AnimChannel& channel) {
     const TrackTarget& target = channel.target;
     if (IsStageChannel(target) || IsPhysicsChannel(target) || target.kind == TrackTarget::Kind::Native ||
@@ -139,6 +141,10 @@ inline bool Untouchable(const Document& document, u32 model, const AnimChannel& 
         return true;
     }
     const NodeTree& tree = document.models[model].nodes;
+    if (target.kind == TrackTarget::Kind::Node && target.channel == Channel::Color &&
+        target.node < tree.size() && tree.nodes[target.node].kind == NodeKind::Wc3CornEmitter) {
+        return true;
+    }
     if (target.kind == TrackTarget::Kind::Node && target.channel == Channel::EmitterProperty &&
         target.node < tree.size() && tree.nodes[target.node].kind == NodeKind::Sc2ParticleEmitter &&
         EmitterPropertyOf(target.sub) == static_cast<u32>(Sc2ParticleProperty::SquirtAmount)) {
