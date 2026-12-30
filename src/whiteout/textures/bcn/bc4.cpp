@@ -131,6 +131,9 @@ u64 bc4_refine_mode(const u8* values, u32& best_e0, u32& best_e1,
                     std::array<u8, 16>& best_indices) {
     u32 value_min = 255, value_max = 0;
     for (u32 i = 0; i < 16; ++i) {
+        // The 4-interp palette holds 0 and 255 already: its endpoints are for the rest.
+        if (!e0_gt_e1 && (values[i] == 0 || values[i] == 255))
+            continue;
         value_min = std::min(value_min, static_cast<u32>(values[i]));
         value_max = std::max(value_max, static_cast<u32>(values[i]));
     }
