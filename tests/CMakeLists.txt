@@ -71,6 +71,7 @@ whiteout_add_test(vertex_buffer_test vertex_buffer_test.cpp)
 whiteout_add_test(half_float_test half_float_test.cpp)
 whiteout_add_test(deflate_test deflate_test.cpp)
 whiteout_test_src(deflate_test)
+whiteout_add_test(zip_test zip_test.cpp)
 
 whiteout_add_test(unicode_path_test unicode_path_test.cpp LINK whiteout_textures whiteout_models)
 whiteout_test_src(unicode_path_test)

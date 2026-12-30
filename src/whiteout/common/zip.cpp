@@ -6,6 +6,8 @@
 #include <algorithm>
 #include <cstring>
 
+#include "../storages/common/codecs/bzip2.h"
+#include "../storages/common/codecs/lzma.h"
 #include "checksum.h"
 #include "deflate.h"
 
@@ -23,6 +25,10 @@ constexpr u16 kUtf8Names = 0x0800;
 constexpr u16 kDosTime = 0;
 constexpr u16 kDosDate = (1u << 5) | 1u;
 constexpr u64 kLimit = 0xFFFFFFFFull;
+// Before an LZMA entry's stream: the packer's version, the properties' size
+// (both u16), then the properties.
+constexpr std::size_t kLzmaHeaderSize = 4;
+constexpr std::size_t kLzmaPropsSize = 5;
 
 void Put16(std::vector<u8>& out, u16 v) {
     out.push_back(static_cast<u8>(v));
@@ -67,6 +73,16 @@ void SetError(std::string* error, std::string message) {
     if (error != nullptr) {
         *error = std::move(message);
     }
+}
+
+/// An LZMA entry's @p size bytes; empty when @p stored is damaged.
+std::vector<u8> UnpackLzma(std::span<const u8> stored, std::size_t size) {
+    if (stored.size() < kLzmaHeaderSize + kLzmaPropsSize || Get16(stored, 2) != kLzmaPropsSize) {
+        return {};
+    }
+    const std::span<const u8> packed = stored.subspan(kLzmaHeaderSize);
+    return storages::common::lzmaDecompress(packed.first(kLzmaPropsSize),
+                                            packed.subspan(kLzmaPropsSize), size);
 }
 
 } // namespace
@@ -285,28 +301,36 @@ std::optional<std::vector<u8>> Reader::read(const EntryInfo& entry, std::string*
         archive_.subspan(static_cast<std::size_t>(data), entry.compressedSize);
 
     std::vector<u8> bytes;
-    if (entry.method == static_cast<u16>(Method::Stored)) {
+    std::string reason;
+    switch (static_cast<Method>(entry.method)) {
+    case Method::Stored:
         if (entry.compressedSize != entry.size) {
             SetError(error, entry.name + ": a stored entry whose sizes differ");
             return std::nullopt;
         }
         bytes.assign(stored.begin(), stored.end());
-    } else if (entry.method == static_cast<u16>(Method::Deflate)) {
-        std::string inflateError;
-        bytes = deflate_raw_decompress(stored, entry.size, &inflateError);
-        if (bytes.empty() && entry.size != 0) {
-            SetError(error, entry.name + ": " +
-                                (inflateError.empty() ? std::string("does not inflate")
-                                                      : inflateError));
-            return std::nullopt;
-        }
-    } else {
+        break;
+    case Method::Deflate:
+        bytes = deflate_raw_decompress(stored, entry.size, &reason);
+        break;
+    case Method::BZip2:
+        bytes = storages::common::bzip2Decompress(stored, entry.size);
+        break;
+    case Method::Lzma:
+        bytes = UnpackLzma(stored, entry.size);
+        break;
+    default:
         SetError(error, entry.name + ": compression method " + std::to_string(entry.method) +
                             " is not read");
         return std::nullopt;
     }
+    if (bytes.empty() && entry.size != 0) {
+        SetError(error, entry.name + ": " +
+                            (reason.empty() ? std::string("does not decompress") : reason));
+        return std::nullopt;
+    }
     if (bytes.size() != entry.size) {
-        SetError(error, entry.name + ": inflates to another size than its header says");
+        SetError(error, entry.name + ": decompresses to another size than its header says");
         return std::nullopt;
     }
     if (crc32(bytes.data(), bytes.size()) != located.crc) {

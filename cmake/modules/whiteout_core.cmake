@@ -1,9 +1,10 @@
 # SPDX-License-Identifier: BSD-3-Clause
 # Copyright (c) 2026 Fernando Sahmkow
 #
-# whiteout_core: the common types, vector maths, the DEFLATE codec and, off the
-# web, the host helpers (threads, files, HTTP, game finders). Every other module
-# builds on it; it is always built.
+# whiteout_core: the common types, vector maths, the codecs a ZIP needs
+# (DEFLATE, BZip2 and LZMA, which the MPQ module uses too) and, off the web, the
+# host helpers (threads, files, HTTP, game finders). Every other module builds on
+# it; it is always built.
 
 set(_whiteout_core_sources
     src/whiteout/common/bit_io.cpp
@@ -14,6 +15,9 @@ set(_whiteout_core_sources
     src/whiteout/common/zip.cpp
 
     src/whiteout/common_types.cpp
+
+    src/whiteout/storages/common/codecs/bzip2.cpp
+    src/whiteout/storages/common/codecs/lzma.cpp
 
     src/whiteout/utils/job_group.cpp
     src/whiteout/utils/task_chain.cpp

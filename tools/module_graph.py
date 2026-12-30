@@ -112,7 +112,6 @@ MODULE_MAP = [
     ('storages/common/mapped_file', 'storage'),
     ('storages/common/md5', 'storage'),
     ('storages/common/sha1', 'storage'),
-    ('storages/common/codecs/*', 'storage'),
     ('database/*', 'database'),
     ('*', 'core'),
 ]

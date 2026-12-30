@@ -512,8 +512,6 @@ if(WHITEOUT_ENABLE_CASC)
         src/whiteout/storages/common/jenkins.cpp
         src/whiteout/storages/common/md5.cpp
         src/whiteout/storages/common/sha1.cpp
-        src/whiteout/storages/common/codecs/bzip2.cpp
-        src/whiteout/storages/common/codecs/lzma.cpp
         src/whiteout/storages/casc/codec/crypto.cpp
         src/whiteout/storages/casc/codec/blte.cpp
         src/whiteout/storages/casc/tables/config.cpp
@@ -613,8 +611,6 @@ if(WHITEOUT_ENABLE_MPQ)
         src/whiteout/storages/mpq/codecs/sparse.cpp
         src/whiteout/storages/mpq/codecs/adpcm.cpp
         src/whiteout/storages/mpq/codecs/huffman.cpp
-        src/whiteout/storages/common/codecs/bzip2.cpp
-        src/whiteout/storages/common/codecs/lzma.cpp
         src/whiteout/storages/mpq/file_data.cpp
         src/whiteout/storages/mpq/special_files.cpp
         src/whiteout/storages/mpq/writer.cpp

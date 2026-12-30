@@ -8,8 +8,9 @@
  * @brief A small ZIP archive writer and reader: the container of a 3MF package
  *        and of a zipped OBJ (PRINT_EXPORT_DESIGN §13).
  *
- * Plain ZIP only: entries stored or Deflated, sizes in the local headers, no
- * data descriptors, no ZIP64, no encryption. The writer is deterministic (one
+ * Plain ZIP only: no ZIP64, no encryption. The writer stores or Deflates, with
+ * the sizes in the local headers and no data descriptors; the reader also takes
+ * BZip2 and LZMA entries. The writer is deterministic (one
  * fixed timestamp, entries in the order added), so two writes of one archive
  * are the same bytes. The reader is bounded and never trusts a size it has
  * not checked against the archive; an entry it cannot read is refused by name.
@@ -26,15 +27,19 @@
 namespace whiteout {
 namespace zip {
 
+/// How an entry is packed, by its number in the ZIP format.
 enum class Method : u16 {
     Stored = 0,
     Deflate = 8,
+    BZip2 = 12, ///< Read only.
+    Lzma = 14,  ///< Read only.
 };
 
 class Writer {
 public:
     /// Adds an entry named @p name (forward slashes, no leading slash).
-    /// `Deflate` falls back to `Stored` when compression does not pay.
+    /// `Deflate` falls back to `Stored` when compression does not pay; a
+    /// method that is only read is `Stored` too.
     void add(std::string_view name, std::span<const u8> bytes, Method method = Method::Deflate);
     void add(std::string_view name, std::string_view text, Method method = Method::Deflate);
 
