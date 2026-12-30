@@ -16,6 +16,7 @@ set(_whiteout_wem_convert_sources
     src/whiteout/models/cross/m2_wc3_lights.cpp
     src/whiteout/models/cross/m2_wc3_sequences.cpp
     src/whiteout/models/cross/mdx_m3_effects.cpp
+    src/whiteout/models/cross/sc2_wc3_lights.cpp
     src/whiteout/models/cross/wc3_sc2_emitters.cpp
 
     src/whiteout/models/wem/converter_registry.cpp

@@ -9,6 +9,7 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstring>
@@ -16,6 +17,7 @@
 #include <vector>
 
 #include <whiteout/models/cross/m2_wc3_lights.h>
+#include <whiteout/models/cross/sc2_wc3_lights.h>
 #include <whiteout/models/wem/anim/track_read.h>
 #include <whiteout/models/wem/inline_models.h>
 #include <whiteout/models/wem/materials/ops.h>
@@ -558,6 +560,53 @@ TEST_CASE("a WMO light falls off where 12.1's does, its colour and intensity squ
     const f32 bulbHalf = 4.0f * (1.0f - std::sqrt(0.5f));
     CHECK(Wc3Falls(cross::Wc3Falloff{bulbLight.quadraticFalloff, bulbLight.linearFalloff, bulbLight.damping},
                    bulbHalf) == Catch::Approx(0.5f).margin(1e-4));
+}
+
+TEST_CASE("a StarCraft II light ends about where its range does, in linear light", "[wem][m3]") {
+    // Seen in gamma: near the game's window over the range, and all but gone past it.
+    // Warcraft III's curve has no flat top, so one is met less closely.
+    for (const f32 start : {0.0f, 4.0f}) {
+        const auto falloff = cross::Wc3FalloffForGamma(start, 10.0f);
+        REQUIRE(falloff);
+        for (const f32 d : {1.0f, 3.0f, 5.0f, 7.0f, 9.0f}) {
+            const f32 window = std::clamp((10.0f - d) / (10.0f - start), 0.0f, 1.0f);
+            const f32 seen = std::pow(Wc3Falls(*falloff, d), 1.0f / cross::kSc2LightGamma);
+            CHECK(seen == Catch::Approx(window * window).margin(start > 0.0f ? 0.22 : 0.15));
+        }
+        CHECK(Wc3Falls(*falloff, 15.0f) < 0.002f);
+    }
+    CHECK_FALSE(cross::Wc3FalloffForGamma(0.0f, 0.0f));
+
+    Document document;
+    document.models.emplace_back();
+    const auto add = [&](LightKind kind, bool sc2) {
+        Node node;
+        node.kind = NodeKind::Light;
+        node.resetPayloadForKind();
+        auto& light = std::get<LightPayload>(node.payload);
+        light.kind = kind;
+        light.color = {1.0f, 0.5f, 0.0f};
+        light.intensity = 2.0f;
+        light.attenuationEnd = 90.0f; // read by nothing
+        if (sc2) {
+            light.sc2.emplace();
+            light.sc2->decay.initValue = 10.0f;
+        }
+        return document.models[0].nodes.add(node);
+    };
+    const u32 omni = add(LightKind::Omni, true), wc3 = add(LightKind::Omni, false);
+    CHECK(cross::CarriesSc2Lights(document));
+    const cross::Sc2LightReport report = cross::CrossSc2Lights(document);
+    CHECK(report.restated == 1);
+    const auto& lit = std::get<LightPayload>(document.models[0].nodes.nodes[omni].payload);
+    CHECK(lit.attenuationEnd == Catch::Approx(10.0f));
+    CHECK(lit.intensity == Catch::Approx(std::pow(2.0f, cross::kSc2LightGamma)));
+    CHECK(lit.color.y == Catch::Approx(std::pow(0.5f, cross::kSc2LightGamma)));
+    CHECK(Wc3Falls(cross::Wc3Falloff{lit.quadraticFalloff, lit.linearFalloff, lit.damping}, 15.0f) < 0.002f);
+    // A light of Warcraft III's own is as authored.
+    const auto& kept = std::get<LightPayload>(document.models[0].nodes.nodes[wc3].payload);
+    CHECK(kept.intensity == 2.0f);
+    CHECK(kept.damping == LightPayload{}.damping);
 }
 
 TEST_CASE("an attached model goes into the model where it stands, keyed on a global loop", "[wem][wmo]") {

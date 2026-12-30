@@ -10,28 +10,13 @@
 #include <variant>
 #include <vector>
 
+#include "light_keys.h"
+
 namespace whiteout {
 namespace models {
 namespace cross {
 
 namespace {
-
-/// Squares every value of a run of keys, and their tangents by the chain rule.
-void SquareKeys(std::vector<u8>& bytes, u32 components, u32 valuesPerKey) {
-    const std::size_t perKey = static_cast<std::size_t>(components) * valuesPerKey;
-    std::vector<f32> values(bytes.size() / sizeof(f32));
-    std::memcpy(values.data(), bytes.data(), values.size() * sizeof(f32));
-    for (std::size_t key = 0; key + perKey <= values.size(); key += perKey) {
-        for (u32 c = 0; c < components; ++c) {
-            const f32 value = values[key + c];
-            for (u32 t = 1; t < valuesPerKey; ++t) {
-                values[key + t * components + c] *= 2.0f * value;
-            }
-            values[key + c] = value * value;
-        }
-    }
-    std::memcpy(bytes.data(), values.data(), values.size() * sizeof(f32));
-}
 
 /// A `.m2` light's reach is keyed, not stated: its first key in any of the
 /// model's clips.
@@ -109,17 +94,7 @@ M2LightReport CrossM2Lights(wem::Document& document) {
                 }
                 const wem::Channel what = channel.target.channel;
                 if ((what == wem::Channel::Color || what == wem::Channel::Intensity) && channel.target.sub == 0) {
-                    const u32 components = what == wem::Channel::Color ? 3u : 1u;
-                    SquareKeys(channel.initValue, components, 1);
-                    for (wem::Clip& clip : document.clips) {
-                        for (wem::SubTrackContainer& container : clip.containers) {
-                            for (wem::SubTrack& track : container.subTracks) {
-                                if (clip.model == m && track.channel == channel.id) {
-                                    SquareKeys(track.values, components, wem::ValuesPerKey(track.interp));
-                                }
-                            }
-                        }
-                    }
+                    RaiseChannel(document, m, channel, what == wem::Channel::Color ? 3u : 1u, 2.0f);
                 } else if (what == wem::Channel::AttenuationStart || what == wem::Channel::AttenuationEnd) {
                     if (const std::optional<f32> key = FirstKey(document, m, channel)) {
                         (what == wem::Channel::AttenuationStart ? start : end) = *key;
@@ -129,11 +104,8 @@ M2LightReport CrossM2Lights(wem::Document& document) {
             light->color = Vector3f{light->color.x * light->color.x, light->color.y * light->color.y,
                                     light->color.z * light->color.z};
             light->intensity *= light->intensity;
-            // Warcraft III has no spot: the omni light it becomes carries the
-            // share of the sphere the cone lights, between its two angles.
             if (light->kind == wem::LightKind::Spot) {
-                const f32 halfAngle = 0.25f * (light->hotSpot + light->falloff);
-                light->intensity *= 0.5f * (1.0f - std::cos(halfAngle));
+                light->intensity *= ConeShare(*light);
                 ++report.spots;
             }
             const std::optional<Wc3Falloff> falloff = Wc3FalloffFor(start, end);

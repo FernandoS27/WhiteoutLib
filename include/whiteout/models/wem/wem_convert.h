@@ -16,6 +16,7 @@
 #include "../cross/m2_wc3_lights.h"
 #include "../cross/m2_wc3_sequences.h"
 #include "../cross/mdx_m3_effects.h"
+#include "../cross/sc2_wc3_lights.h"
 #include "../cross/wc3_sc2_emitters.h"
 #include "converter_base.h"
 #include "converters.h"
