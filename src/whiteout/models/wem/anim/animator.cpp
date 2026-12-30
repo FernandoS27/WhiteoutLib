@@ -260,10 +260,17 @@ std::vector<Animator::Layer> Animator::layersFor(const Mix& mix) const {
             }
             // A concurrent global starts at init and so sits ahead of every
             // host play of its priority; one that is not is the model's own
-            // animation and sits behind them (`ClipPlaylist`).
+            // animation and sits behind them (`ClipPlaylist`). They start in
+            // the file's order, and StarCraft II puts the newest first.
             Entry entry{c, ClipWindow(clip, 0, static_cast<i32>(worldMs), mix.holdLoopEnds),
                         1.0f};
-            (Concurrent(clip) ? overlays : under).push_back(entry);
+            if (!Concurrent(clip)) {
+                under.push_back(entry);
+            } else if (storage_ == Game::StarCraft) {
+                overlays.insert(overlays.begin(), entry);
+            } else {
+                overlays.push_back(entry);
+            }
         }
     }
     for (const Play& play : mix.plays) {
