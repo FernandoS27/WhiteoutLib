@@ -18,8 +18,9 @@
  *      along the axis/plane that maximally reduces total variance, until the
  *      desired number of boxes (palette entries) is reached.
  *   5. Each box's weighted-mean color becomes its palette entry.
- *   6. Build a 33^3 "tag" volume mapping every quantized RGB triplet to its
- *      palette index, enabling O(1) per-pixel lookup.
+ *   6. A dim picture fills few 5-bit bins, and runs out of boxes to cut long
+ *      before it runs out of colors: the entries left go to the colors furthest
+ *      from the palette, by how much of the picture they cover.
  *
  * Parallelism strategy:
  *   All parallel work is expressed as a flat DAG of timeline-semaphore-linked
@@ -34,11 +35,9 @@
  *     with f32 CIELAB components (LabPalette).  The two-pass design (compute
  *     all distances, then argmin) has no loop-carried dependencies in the
  *     first pass, enabling wide SIMD auto-vectorization (8-wide with AVX2).
- *   - Per-pixel Lab values use f32 (12 bytes vs 24), halving cache pressure
+ *   - K-means runs over the distinct colors, each weighed by its pixels.
+ *   - Lab values use f32 (12 bytes vs 24), halving cache pressure
  *     and doubling the effective SIMD throughput.
- *   - Bin-center Lab values for the 32^3 tag volume are lazily computed once
- *     and cached in a process-wide static, eliminating repeated pow/cbrt
- *     calls on tag-volume rebuilds.
  */
 
 #include "quantize.h"
@@ -80,6 +79,12 @@ using MomentArray = std::array<f64, HIST_TOTAL>;
 struct Lab {
     f32 L, a, b;
 };
+
+/// Squared CIELAB distance.
+inline f32 dist_sq(const Lab& x, const Lab& y) {
+    const f32 dL = x.L - y.L, da = x.a - y.a, db = x.b - y.b;
+    return dL * dL + da * da + db * db;
+}
 
 // ============================================================================
 // sRGB / CIELAB conversion  (internal math in f64, stored as f32)
@@ -159,10 +164,6 @@ inline u32 idx(i32 r, i32 g, i32 b) {
     return static_cast<u32>((r * HIST_SIZE + g) * HIST_SIZE + b);
 }
 
-inline i32 quantize_channel(u8 val) {
-    return (static_cast<i32>(val) >> QUANT_SHIFT) + 1;
-}
-
 enum class Axis { R, G, B };
 
 // ============================================================================
@@ -219,32 +220,6 @@ struct LabPalette {
         return dL * dL + da * da + db * db;
     }
 };
-
-// ============================================================================
-// Precomputed bin-center Lab values for the tag volume
-//
-// 32^3 bin centers are fixed ({4,12,...,252} per axis).  Lab conversion
-// involves pow/cbrt -- we cache once (lazily, thread-safe) and reuse.
-// ============================================================================
-
-const std::array<Lab, 32 * 32 * 32>& get_bin_center_labs(bool srgb) {
-    auto build = [](bool s) {
-        std::array<Lab, 32 * 32 * 32> result{};
-        for (i32 r = 0; r < 32; ++r) {
-            const f64 rc = r * 8.0 + 4.0;
-            for (i32 g = 0; g < 32; ++g) {
-                const f64 gc = g * 8.0 + 4.0;
-                for (i32 b = 0; b < 32; ++b) {
-                    result[(r * 32 + g) * 32 + b] = rgb_to_lab(rc, gc, b * 8.0 + 4.0, s);
-                }
-            }
-        }
-        return result;
-    };
-    static const auto linear_labs = build(false);
-    static const auto srgb_labs = build(true);
-    return srgb ? srgb_labs : linear_labs;
-}
 
 // ============================================================================
 // Color helpers
@@ -632,6 +607,13 @@ bool cut(const Moments& moments, Box& lower, Box& upper) {
 // Shared state for the async quantization pipeline
 // ============================================================================
 
+/// A color the pixels wear, and how many of them do.
+struct UsedColor {
+    u32 packed;
+    u32 count;
+    Lab lab;
+};
+
 struct QuantizeState {
     // --- Config (immutable after construction) ---
     const u8* rgba = nullptr;
@@ -658,22 +640,19 @@ struct QuantizeState {
     // --- Result ---
     std::array<u32, MAX_COLORS> palette{};
     u32 colorCount = 0;
-    std::vector<u8> tag;
-    bool resultSrgb = false;
 
     // --- K-means ---
     ToLinearLut lut{false};
+    std::vector<UsedColor> colors; // each once: a picture has far fewer than pixels
+    std::vector<u8> colorClusters;
     std::vector<ColorF> centroids;
-    LabPalette centroidPal;     // SoA for vectorized nearest search
-    std::vector<Lab> pixelLabs; // f32 per-pixel Labs (12 B each)
-    std::vector<u8> assignments;
+    LabPalette centroidPal; // SoA for vectorized nearest search
     u32 kmeansWeightThreshold = 1;
     std::shared_ptr<std::atomic<bool>> kmeansConverged;
 
-    // --- Tag volume ---
-    LabPalette palLabels; // SoA palette Labs for tag build
-
     // --- Dither refine ---
+    std::vector<Lab> pixelLabs; // f32 per-pixel Labs (12 B each)
+    std::vector<u8> assignments;
     std::vector<ColorF> palColors;
     std::vector<f64> ditherOffsets;
     f64 ditherPrevError = std::numeric_limits<f64>::max();
@@ -743,45 +722,10 @@ void sort_palette_hilbert(std::shared_ptr<QuantizeState> state) {
     std::sort(order.begin(), order.end(),
               [&](u32 a, u32 b) { return hilbertKeys[a] < hilbertKeys[b]; });
 
-    std::vector<u8> remap(colorCount);
     std::array<u32, MAX_COLORS> newPalette{};
-    for (u32 newIdx = 0; newIdx < colorCount; ++newIdx) {
-        const u32 oldIdx = order[newIdx];
-        remap[oldIdx] = static_cast<u8>(newIdx);
-        newPalette[newIdx] = state->palette[oldIdx];
-    }
+    for (u32 newIdx = 0; newIdx < colorCount; ++newIdx)
+        newPalette[newIdx] = state->palette[order[newIdx]];
     state->palette = newPalette;
-
-    for (auto& t : state->tag)
-        t = remap[t];
-}
-
-// ============================================================================
-// Tag volume -- uses precomputed bin-center Labs + SoA palette search
-// ============================================================================
-
-void build_tag_volume(std::shared_ptr<QuantizeState> state, utils::TaskChain& chain) {
-    state->tag.assign(HIST_TOTAL, 0);
-    state->palLabels = make_lab_palette(state->palette, state->colorCount, state->srgb);
-
-    const auto& bin_labs = get_bin_center_labs(state->srgb);
-    constexpr u32 rSlices = HIST_SIZE - 1;
-
-    parallel_for_chunks(rSlices, chain, [state, &bin_labs](u32 begin, u32 end) {
-        const auto& pal = state->palLabels;
-        auto& tag = state->tag;
-
-        for (u32 s = begin; s < end; ++s) {
-            const i32 ri = static_cast<i32>(s) + 1;
-            for (i32 gi = 1; gi < HIST_SIZE; ++gi) {
-                for (i32 bi = 1; bi < HIST_SIZE; ++bi) {
-                    const u32 lab_idx =
-                        static_cast<u32>(((ri - 1) * 32 + (gi - 1)) * 32 + (bi - 1));
-                    tag[idx(ri, gi, bi)] = static_cast<u8>(pal.findNearest(bin_labs[lab_idx]));
-                }
-            }
-        }
-    });
 }
 
 } // anonymous namespace
@@ -846,6 +790,70 @@ Quantizer& Quantizer::workerPool(interfaces::WorkerPool* pool) {
 
 namespace {
 
+/// The distinct colors of the picture, their Labs still to be computed.
+void gather_colors(QuantizeState& state) {
+    std::vector<u32> packed(state.pixelCount);
+    for (u32 p = 0; p < state.pixelCount; ++p) {
+        const u8* px = state.rgba + static_cast<size_t>(p) * 4;
+        packed[p] = (static_cast<u32>(px[0]) << 16) | (static_cast<u32>(px[1]) << 8) | px[2];
+    }
+    std::sort(packed.begin(), packed.end());
+    for (size_t p = 0; p < packed.size();) {
+        size_t end = p;
+        while (end < packed.size() && packed[end] == packed[p])
+            ++end;
+        state.colors.push_back({packed[p], static_cast<u32>(end - p), {}});
+        p = end;
+    }
+}
+
+/// Give the entries the box splitting left over to the colors furthest from the
+/// palette, weighed by the pixels that wear them.
+void fill_palette(QuantizeState& state) {
+    const std::vector<UsedColor>& colors = state.colors;
+    if (state.colorCount >= state.maxColors || colors.empty())
+        return;
+    // Few enough to keep each as it is.
+    if (colors.size() <= state.maxColors) {
+        state.colorCount = static_cast<u32>(colors.size());
+        for (u32 c = 0; c < state.colorCount; ++c)
+            state.palette[c] = colors[c].packed;
+        return;
+    }
+    const auto pal = make_lab_palette(state.palette, state.colorCount, state.srgb);
+    std::vector<f32> errors(colors.size());
+    for (size_t i = 0; i < colors.size(); ++i)
+        errors[i] = pal.distSq(pal.findNearest(colors[i].lab), colors[i].lab);
+    while (state.colorCount < state.maxColors) {
+        size_t worst = 0;
+        f32 most = 0.0f;
+        for (size_t i = 0; i < colors.size(); ++i) {
+            const f32 error = errors[i] * static_cast<f32>(colors[i].count);
+            if (error > most) {
+                most = error;
+                worst = i;
+            }
+        }
+        if (most <= 0.0f)
+            break;
+        state.palette[state.colorCount++] = colors[worst].packed;
+        for (size_t i = 0; i < colors.size(); ++i)
+            errors[i] = std::min(errors[i], dist_sq(colors[worst].lab, colors[i].lab));
+    }
+}
+
+/// fn(color) over the colors a chunk of the pixels stands for: the stages are
+/// laid out before the colors are counted.
+template <typename Fn>
+void each_color(const QuantizeState& state, u32 begin, u32 end, Fn&& fn) {
+    const auto at = [&](u32 pixel) {
+        return static_cast<size_t>(static_cast<u64>(pixel) * state.colors.size() /
+                                   state.pixelCount);
+    };
+    for (size_t i = at(begin); i < at(end); ++i)
+        fn(i);
+}
+
 void build_quantize_dag(std::shared_ptr<QuantizeState> state, utils::TaskChain& chain) {
     const u32 pixelCount = state->pixelCount;
     const u32 nThreads = state->nThreads;
@@ -891,15 +899,9 @@ void build_quantize_dag(std::shared_ptr<QuantizeState> state, utils::TaskChain& 
         boxes[0].vol = (HIST_SIZE - 1) * (HIST_SIZE - 1) * (HIST_SIZE - 1);
 
         u32 boxCount = 1;
+        variances[0] = variance(moments, boxes[0]);
 
-        for (u32 i = 1; i < maxColors; ++i) {
-            if (boxCount >= 2) {
-                variances[boxCount - 2] = variance(moments, boxes[boxCount - 2]);
-                variances[boxCount - 1] = variance(moments, boxes[boxCount - 1]);
-            } else {
-                variances[0] = variance(moments, boxes[0]);
-            }
-
+        while (boxCount < maxColors) {
             u32 best_idx = 0;
             f64 best_variance = variances[0];
             for (u32 j = 1; j < boxCount; ++j) {
@@ -912,8 +914,11 @@ void build_quantize_dag(std::shared_ptr<QuantizeState> state, utils::TaskChain& 
             if (best_variance <= 0.0)
                 break;
 
-            if (!cut(moments, boxes[best_idx], boxes[boxCount]))
-                break;
+            // One bin is as small as a box gets; the others may still be cut.
+            if (!cut(moments, boxes[best_idx], boxes[boxCount])) {
+                variances[best_idx] = 0.0;
+                continue;
+            }
 
             variances[best_idx] = variance(moments, boxes[best_idx]);
             variances[boxCount] = variance(moments, boxes[boxCount]);
@@ -931,14 +936,27 @@ void build_quantize_dag(std::shared_ptr<QuantizeState> state, utils::TaskChain& 
         state->colorCount = boxCount;
         state->boxCount = boxCount;
         state->moments.reset();
+        state->lut = ToLinearLut(state->srgb);
+        if (state->kmeansIterations > 0 || boxCount < maxColors)
+            gather_colors(*state);
     });
 
     // -- 5. K-means refinement --
 
-    // 5a. Init buffers + pixel Labs.
+    // 5a. Compute the colors' Labs.
+    parallel_for_chunks(pixelCount, chain, [state](u32 begin, u32 end) {
+        each_color(*state, begin, end, [&](size_t i) {
+            const u32 packed = state->colors[i].packed;
+            state->colors[i].lab =
+                rgb_to_lab_lut(static_cast<u8>(packed >> 16), static_cast<u8>(packed >> 8),
+                               static_cast<u8>(packed), state->lut);
+        });
+    });
+
+    // 5b. Fill the palette + init buffers.
     chain.then([state]() {
+        fill_palette(*state);
         state->kmeansConverged = std::make_shared<std::atomic<bool>>(false);
-        state->lut = ToLinearLut(state->srgb);
 
         const u32 colorCount = state->colorCount;
         if (colorCount <= 1 || state->pixelCount == 0 || state->kmeansIterations == 0) {
@@ -947,17 +965,8 @@ void build_quantize_dag(std::shared_ptr<QuantizeState> state, utils::TaskChain& 
         }
         state->centroids = unpack_palette(state->palette, colorCount);
         state->centroidPal = make_lab_palette(state->centroids.data(), colorCount, state->srgb);
-        state->pixelLabs.resize(state->pixelCount);
-        state->assignments.resize(state->pixelCount);
+        state->colorClusters.resize(state->colors.size());
         state->kmeansWeightThreshold = std::max(state->pixelCount / (colorCount * 16u), 1u);
-    });
-
-    // 5b. Compute pixel Labs.
-    parallel_for_chunks(pixelCount, chain, [state](u32 begin, u32 end) {
-        if (state->kmeansConverged->load(std::memory_order_acquire))
-            return;
-        for (u32 p = begin; p < end; ++p)
-            state->pixelLabs[p] = pixel_to_lab(state->rgba, p, state->lut);
     });
 
     // 5c. K-means iterations.
@@ -967,8 +976,9 @@ void build_quantize_dag(std::shared_ptr<QuantizeState> state, utils::TaskChain& 
             if (state->kmeansConverged->load(std::memory_order_acquire))
                 return;
             const auto& pal = state->centroidPal;
-            for (u32 p = begin; p < end; ++p)
-                state->assignments[p] = static_cast<u8>(pal.findNearest(state->pixelLabs[p]));
+            each_color(*state, begin, end, [&](size_t i) {
+                state->colorClusters[i] = static_cast<u8>(pal.findNearest(state->colors[i].lab));
+            });
         });
 
         // Centroid update.
@@ -980,14 +990,15 @@ void build_quantize_dag(std::shared_ptr<QuantizeState> state, utils::TaskChain& 
             if (colorCount <= 1)
                 return;
 
-            const u32 pc = state->pixelCount;
+            const std::vector<UsedColor>& colors = state->colors;
+            const std::vector<u8>& clusters = state->colorClusters;
 
             std::vector<ColorF> sums(colorCount, ColorF{0, 0, 0});
             std::vector<u32> counts(colorCount, 0u);
-            for (u32 p = 0; p < pc; ++p) {
-                const u32 c = state->assignments[p];
-                sums[c] += read_pixel_rgb(state->rgba, p);
-                counts[c]++;
+            for (size_t i = 0; i < colors.size(); ++i) {
+                sums[clusters[i]] +=
+                    unpack_color(colors[i].packed) * static_cast<f64>(colors[i].count);
+                counts[clusters[i]] += colors[i].count;
             }
 
             bool changed = false;
@@ -1001,23 +1012,26 @@ void build_quantize_dag(std::shared_ptr<QuantizeState> state, utils::TaskChain& 
                 }
             }
 
-            // Reinitialize starved clusters from highest-error pixel.
+            // Reinitialize starved clusters from the color furthest off, each
+            // from what the ones before it leave.
+            std::vector<f32> errors;
             for (u32 c = 0; c < colorCount; ++c) {
                 if (counts[c] >= state->kmeansWeightThreshold)
                     continue;
-                f32 worst_err = -1.0f;
-                u32 worst_px = 0;
-                for (u32 p = 0; p < pc; ++p) {
-                    const f32 err =
-                        state->centroidPal.distSq(state->assignments[p], state->pixelLabs[p]);
-                    if (err > worst_err) {
-                        worst_err = err;
-                        worst_px = p;
-                    }
+                if (errors.empty()) {
+                    errors.resize(colors.size());
+                    for (size_t i = 0; i < colors.size(); ++i)
+                        errors[i] = state->centroidPal.distSq(clusters[i], colors[i].lab);
                 }
-                state->centroids[c] = read_pixel_rgb(state->rgba, worst_px);
-                state->centroidPal.set(c, state->pixelLabs[worst_px]);
+                const auto worst = std::max_element(errors.begin(), errors.end());
+                if (*worst <= 0.0f)
+                    break;
+                const UsedColor& color = colors[static_cast<size_t>(worst - errors.begin())];
+                state->centroids[c] = unpack_color(color.packed);
+                state->centroidPal.set(c, color.lab);
                 changed = true;
+                for (size_t i = 0; i < colors.size(); ++i)
+                    errors[i] = std::min(errors[i], dist_sq(color.lab, colors[i].lab));
             }
 
             if (!changed)
@@ -1032,33 +1046,7 @@ void build_quantize_dag(std::shared_ptr<QuantizeState> state, utils::TaskChain& 
             pack_palette(state->centroids.data(), colorCount, state->palette);
     });
 
-    // -- 6. Tag volume --
-    chain.then([state]() {
-        state->tag.assign(HIST_TOTAL, 0);
-        state->palLabels = make_lab_palette(state->palette, state->colorCount, state->srgb);
-        state->resultSrgb = state->srgb;
-    });
-
-    {
-        const auto& bin_labs = get_bin_center_labs(state->srgb);
-        constexpr u32 rSlices = HIST_SIZE - 1;
-        parallel_for_chunks(rSlices, chain, [state, &bin_labs](u32 begin, u32 end) {
-            const auto& pal = state->palLabels;
-            auto& tag = state->tag;
-            for (u32 s = begin; s < end; ++s) {
-                const i32 ri = static_cast<i32>(s) + 1;
-                for (i32 gi = 1; gi < HIST_SIZE; ++gi) {
-                    for (i32 bi = 1; bi < HIST_SIZE; ++bi) {
-                        const u32 lab_idx =
-                            static_cast<u32>(((ri - 1) * 32 + (gi - 1)) * 32 + (bi - 1));
-                        tag[idx(ri, gi, bi)] = static_cast<u8>(pal.findNearest(bin_labs[lab_idx]));
-                    }
-                }
-            }
-        });
-    }
-
-    // -- 7. Dither-aware refinement --
+    // -- 6. Dither-aware refinement --
     const bool doDither = state->ditherAwareEnabled && state->ditherWidth > 0 &&
                           state->ditherHeight > 0 && state->ditherStrength > 0.0f;
     if (doDither) {
@@ -1066,7 +1054,7 @@ void build_quantize_dag(std::shared_ptr<QuantizeState> state, utils::TaskChain& 
         const u32 ditherPixelCount =
             std::min(state->ditherWidth * state->ditherHeight, state->pixelCount);
 
-        // 7a. Allocate dither buffers.
+        // 6a. Allocate dither buffers.
         chain.then([state, ditherPixelCount]() {
             state->ditherConverged = std::make_shared<std::atomic<bool>>(false);
 
@@ -1083,15 +1071,11 @@ void build_quantize_dag(std::shared_ptr<QuantizeState> state, utils::TaskChain& 
             state->ditherPrevError = std::numeric_limits<f64>::max();
             state->ditherLr = 1.0;
 
-            if (state->pixelLabs.size() < ditherPixelCount)
-                state->pixelLabs.resize(ditherPixelCount);
-            if (state->assignments.size() < ditherPixelCount)
-                state->assignments.resize(ditherPixelCount);
+            state->pixelLabs.resize(ditherPixelCount);
+            state->assignments.resize(ditherPixelCount);
         });
 
-        // 7b. Compute dither offsets + pixel Labs.
-        //     Always (re)compute pixelLabs here: kmeans may have been disabled
-        //     (kmeansIterations == 0), leaving pixelLabs uninitialized.
+        // 6b. Compute dither offsets + pixel Labs.
         parallel_for_chunks(ditherPixelCount, chain, [state](u32 begin, u32 end) {
             if (state->ditherConverged->load(std::memory_order_acquire))
                 return;
@@ -1103,7 +1087,7 @@ void build_quantize_dag(std::shared_ptr<QuantizeState> state, utils::TaskChain& 
             }
         });
 
-        // 7c. Dither iterations.
+        // 6c. Dither iterations.
         for (u32 iter = 0; iter < state->ditherIterations; ++iter) {
             // Prepare centroid Labs.
             chain.then([state]() {
@@ -1178,40 +1162,14 @@ void build_quantize_dag(std::shared_ptr<QuantizeState> state, utils::TaskChain& 
             });
         }
 
-        // 7d. Pack palette + rebuild tag volume.
+        // 6d. Pack palette.
         chain.then([state]() {
             if (!state->palColors.empty() && state->colorCount > 1)
                 pack_palette(state->palColors.data(), state->colorCount, state->palette);
         });
-
-        {
-            chain.then([state]() {
-                state->tag.assign(HIST_TOTAL, 0);
-                state->palLabels = make_lab_palette(state->palette, state->colorCount, state->srgb);
-            });
-
-            const auto& bin_labs = get_bin_center_labs(state->srgb);
-            constexpr u32 rSlices = HIST_SIZE - 1;
-            parallel_for_chunks(rSlices, chain, [state, &bin_labs](u32 begin, u32 end) {
-                const auto& pal = state->palLabels;
-                auto& tag = state->tag;
-                for (u32 s = begin; s < end; ++s) {
-                    const i32 ri = static_cast<i32>(s) + 1;
-                    for (i32 gi = 1; gi < HIST_SIZE; ++gi) {
-                        for (i32 bi = 1; bi < HIST_SIZE; ++bi) {
-                            const u32 lab_idx =
-                                static_cast<u32>(((ri - 1) * 32 + (gi - 1)) * 32 + (bi - 1));
-                            tag[idx(ri, gi, bi)] =
-                                static_cast<u8>(pal.findNearest(bin_labs[lab_idx]));
-                        }
-                    }
-                }
-            });
-        }
-
     } // end doDither
 
-    // -- 8. Hilbert sort --
+    // -- 7. Hilbert sort --
     chain.then([state]() { sort_palette_hilbert(state); });
 }
 
@@ -1256,8 +1214,7 @@ QuantizeResult Quantizer::quantize(const u8* rgba, u32 pixel_count,
     QuantizeResult result;
     result.palette = state->palette;
     result.color_count = state->colorCount;
-    result.tag_ = std::move(state->tag);
-    result.srgb_ = state->resultSrgb;
+    result.srgb_ = state->srgb;
     return result;
 }
 
@@ -1297,8 +1254,7 @@ interfaces::TimelineSemaphore::Value Quantizer::quantizeAsync(
     chain.then([state, outResult]() {
         outResult->palette = state->palette;
         outResult->color_count = state->colorCount;
-        outResult->tag_ = std::move(state->tag);
-        outResult->srgb_ = state->resultSrgb;
+        outResult->srgb_ = state->srgb;
     });
 
     return chain.lastValue();
@@ -1309,27 +1265,37 @@ interfaces::TimelineSemaphore::Value Quantizer::quantizeAsync(
 // ============================================================================
 
 u8 QuantizeResult::mapPixel(u8 r, u8 g, u8 b) const {
-    if (tag_.empty())
-        return 0;
-    return tag_[idx(quantize_channel(r), quantize_channel(g), quantize_channel(b))];
+    const u8 rgba[4] = {r, g, b, 255};
+    u8 index = 0;
+    mapPixels(rgba, 1, &index);
+    return index;
 }
 
-void QuantizeResult::mapPixels(const u8* rgba, u32 pixel_count, u8* out_indices) const {
-    if (tag_.empty()) {
+void QuantizeResult::mapPixels(const u8* rgba, u32 pixel_count, u8* out_indices,
+                               interfaces::WorkerPool* pool) const {
+    if (color_count <= 1) {
         std::memset(out_indices, 0, pixel_count);
         return;
     }
-    for (u32 i = 0; i < pixel_count; ++i) {
-        const u32 base = i * 4;
-        out_indices[i] = tag_[idx(quantize_channel(rgba[base]), quantize_channel(rgba[base + 1]),
-                                  quantize_channel(rgba[base + 2]))];
-    }
+    // Every pixel at its full depth: palette colours sit closer together than
+    // any coarser grid's cells, a dim picture's above all.
+    const auto pal = make_lab_palette(palette, color_count, srgb_);
+    const ToLinearLut lut(srgb_);
+    utils::parallelForRanges(pool, pixel_count, kMinItemsToSplit, [&](size_t begin, size_t end) {
+        for (size_t i = begin; i < end; ++i) {
+            // A flat run is looked up once.
+            out_indices[i] = i > begin && std::memcmp(rgba + i * 4, rgba + (i - 1) * 4, 3) == 0
+                                 ? out_indices[i - 1]
+                                 : static_cast<u8>(pal.findNearest(
+                                       pixel_to_lab(rgba, static_cast<u32>(i), lut)));
+        }
+    });
 }
 
 void QuantizeResult::mapPixelsDithered(const u8* rgba, u32 width, u32 height, f32 strength,
                                        u8* out_indices, interfaces::WorkerPool* pool) const {
     if (color_count <= 1 || width == 0 || height == 0) {
-        mapPixels(rgba, width * height, out_indices);
+        mapPixels(rgba, width * height, out_indices, pool);
         return;
     }
 
@@ -1448,11 +1414,8 @@ void QuantizeResult::refineDitherAware(const u8* rgba, u32 width, u32 height, f3
     state->palette = palette;
     state->colorCount = color_count;
     state->srgb = srgb_;
-    utils::TaskChain here(nullptr); // too few slices to split
-    build_tag_volume(state, here);
     sort_palette_hilbert(state);
     palette = state->palette;
-    tag_ = std::move(state->tag);
 }
 
 } // namespace whiteout::textures::wu

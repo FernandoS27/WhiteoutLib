@@ -63,7 +63,8 @@ const char* ToString(FeatureKind kind);
  * `outMin`/`outMax` keep M3's **measured** meaning: they remap the *result* of
  * the fresnel term, they are not an input clamp. MDX Reforged's
  * `{fresnelColor, fresnelOpacity, fresnelTeamColor}` maps as `color`,
- * `outMax = opacity` with `outMin = 0`, and `teamColor`.
+ * `outMax = opacity` with `outMin = 0`, and `teamColor`. That opacity is added
+ * to the surface's alpha as well, so one below 0 fades it out at its silhouette.
  */
 struct FresnelFeature {
     Vector3f color{1, 1, 1};

@@ -122,6 +122,19 @@ Chain ProjectedChain(u32 units) {
     return chain;
 }
 
+/// The {end, start, exponent} an `EdgeFade` vertex shader fades @p batch by:
+/// its material's EDGF entry under `flags2` 0x8, else the client's constant.
+Vector3f EdgeFadeOf(const m2::Model& model, const m2::Batch& batch, u16 flags2) {
+    if ((flags2 & 0x8) != 0) {
+        for (const m2::EdgeFadeData& entry : model.edgeFadeEntries) {
+            if (entry.valueC[2] == batch.materialIndex) {
+                return Vector3f(entry.value0[0], entry.value0[1], entry.value8);
+            }
+        }
+    }
+    return Vector3f(0.72f, 0.385f, 1.22f);
+}
+
 } // namespace
 
 bool UnitMoves(const native::M2Material& block, std::size_t unit) {
@@ -277,6 +290,7 @@ Material ImportBatch(const m2::Model& model, const m2::Batch& batch, const Conte
     const UvSources sources =
         projected ? UvSources{static_cast<u8>(block.units.size())} : UvSourcesFor(batch.textureCount, batch.shaderId);
     if (sources.edgeFade) {
+        block.edgeFade = EdgeFadeOf(model, batch, block.batchFlags2);
         out.info(DiagCode::LossyKindConversion,
                  "the batch's vertex shader edge-fades by view angle, which no combiner "
                  "stage expresses",
@@ -317,6 +331,21 @@ Material ImportBatch(const m2::Model& model, const m2::Batch& batch, const Conte
         // animation import reads it back through.
         stage.input.weight = 1.0f;
         body.stages.push_back(std::move(stage));
+        // The client adds a later unit once the light has multiplied the rest.
+        if (i > 0 && (chain.rgb[i] == CombinerOp::Add || chain.rgb[i] == CombinerOp::AddAlpha) &&
+            !hasFlag(common.flags, MaterialFlags::Unlit)) {
+            LayerShadingFeature shading;
+            shading.unlit = true;
+            shading.twoSided = common.cull == CullMode::None;
+            shading.unfogged = hasFlag(common.flags, MaterialFlags::Unfogged);
+            shading.noDepthTest = !common.depth.test;
+            shading.noDepthWrite = !common.depth.write;
+            MaterialFeature feature;
+            feature.id = NextFeatureId(common.features);
+            feature.layer = i;
+            feature.payload = shading;
+            common.features.push_back(std::move(feature));
+        }
     }
     if (projected) {
         out.info(DiagCode::LossyKindConversion,

@@ -1227,11 +1227,13 @@ void exportPbr(const PbrDeferredBody& body, const CommonMaterial& common, const 
     // feature. Only a WHOLE-MATERIAL feature is written out: a per-layer one
     // (the M3 import's) indexes the source stack, not this slot map, and its
     // default white colour says nothing a rim should show. A converter that
-    // wants a rim to survive puts one whole-material feature here.
+    // wants a rim to survive puts one whole-material feature here. The strength
+    // goes out as it stands: the game lerps by it unclamped, and one below 0
+    // thins the surface out towards its silhouette.
     if (const MaterialFeature* feature = common.feature(FeatureKind::Fresnel)) {
         if (const auto* fresnel = std::get_if<FresnelFeature>(&feature->payload)) {
             layer.fresnelColor = fresnel->color;
-            layer.fresnelOpacity = std::clamp(fresnel->outMax, 0.0f, 1.0f);
+            layer.fresnelOpacity = fresnel->outMax;
             layer.fresnelTeamColor = std::clamp(fresnel->teamColor, 0.0f, 1.0f);
         }
     }

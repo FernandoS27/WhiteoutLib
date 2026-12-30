@@ -1846,8 +1846,11 @@ private:
                               ElementRef(ElementKind::Slot, ref.slot), profile_);
             return;
         }
-        mdx::Layer* layer = layerRecord(ref, feature->layer);
-        if (layer == nullptr) {
+        // A rim over the whole material is written on its one HD layer.
+        const bool wholeRim =
+            feature->kind() == FeatureKind::Fresnel && feature->layer == kWholeMaterial;
+        mdx::Layer* layer = layerRecord(ref, wholeRim ? 0 : feature->layer);
+        if (layer == nullptr || (wholeRim && !layer->is_hd)) {
             return;
         }
 

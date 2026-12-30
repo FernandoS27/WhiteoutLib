@@ -90,7 +90,7 @@ std::vector<u8> encode_palettized_mip(const u8* rgba, u32 width, u32 height, u32
     if (dither) {
         quantization.mapPixelsDithered(rgba, width, height, dither_strength, indices.data(), pool);
     } else {
-        quantization.mapPixels(rgba, pixel_count, indices.data());
+        quantization.mapPixels(rgba, pixel_count, indices.data(), pool);
     }
     auto alpha = encode_alpha_data(rgba, pixel_count, alpha_bits);
     indices.insert(indices.end(), alpha.begin(), alpha.end());

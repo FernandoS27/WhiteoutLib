@@ -39,6 +39,7 @@
 #include <whiteout/common_types.h>
 #include <whiteout/models/wem/chunk_traits.h>
 #include <whiteout/models/wem/native/m2_tables.h>
+#include <whiteout/vector_types.h>
 
 namespace whiteout {
 namespace models {
@@ -114,6 +115,12 @@ struct M2Material {
 
     std::vector<M2TextureUnit> units;
 
+    /// The fade by view angle of an `EdgeFade` vertex shader, {end, start,
+    /// exponent}: alpha times `saturate((|n.v| - start) / (end - start)) ^
+    /// exponent`. The batch's own EDGF entry or the client's constant; an
+    /// exponent of 0 is a batch without one. Not written back to an `.m2`.
+    Vector3f edgeFade{0, 0, 0};
+
     template <class V>
     void reflect(V& v) {
         v.field("sourceVersion", sourceVersion);
@@ -126,6 +133,7 @@ struct M2Material {
         v.field("batchFlags", batchFlags);
         v.inlineList("units", units);
         v.since(2).field("batchFlags2", batchFlags2);
+        v.since(3).field("edgeFade", edgeFade);
     }
 };
 
@@ -149,7 +157,7 @@ inline M2Projection ProjectionOf(const M2Material& block) {
 template <>
 struct ChunkTagTraits<native::M2Material> {
     static constexpr u32 value = kTag("NM2_");
-    static constexpr u32 max_version = 2;
+    static constexpr u32 max_version = 3;
     static constexpr bool is_trivial = false;
 };
 

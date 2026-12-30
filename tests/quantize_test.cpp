@@ -89,13 +89,18 @@ bool results_equal(const QuantizeResult& a, const QuantizeResult& b) {
     for (u32 i = 0; i < a.color_count; ++i)
         if (a.palette[i] != b.palette[i])
             return false;
-    // Compare mapPixel outputs for a sampled subset of the color space
+    // Compare the mapping of a sampled subset of the color space
+    std::vector<u8> space;
     for (int ri = 0; ri < 256; ri += 8)
         for (int gi = 0; gi < 256; gi += 8)
             for (int bi = 0; bi < 256; bi += 8)
-                if (a.mapPixel(ri, gi, bi) != b.mapPixel(ri, gi, bi))
-                    return false;
-    return true;
+                for (const int c : {ri, gi, bi, 255})
+                    space.push_back(static_cast<u8>(c));
+    const u32 count = static_cast<u32>(space.size() / 4);
+    std::vector<u8> ofA(count), ofB(count);
+    a.mapPixels(space.data(), count, ofA.data());
+    b.mapPixels(space.data(), count, ofB.data());
+    return ofA == ofB;
 }
 
 
@@ -356,6 +361,35 @@ TEST_CASE("Wu quantizer", "[quantize]") {
             TEST_FAIL(12, "gradient MSE=%.2f too high", mse);
 
         TEST_PASS(12, "256-pixel gradient, MSE=%.2f", mse);
+    }
+
+    // Test 12b: a dim picture, which fills few of the histogram's bins, wears
+    // the whole palette and keeps its black
+    {
+        constexpr u32 W = 128, H = 128;
+        auto pixels = make_rgba(W, H, [](u32 x, u32 y, u8* out) {
+            const bool black = x < 32;
+            out[0] = black ? 0 : static_cast<u8>(x / 4);
+            out[1] = black ? 0 : static_cast<u8>(y / 8);
+            out[2] = black ? 0 : static_cast<u8>((x + y) / 16);
+            out[3] = 255;
+        });
+
+        auto result =
+            Quantizer().maxColors(256).kmeansIterations(10).quantize(pixels.data(), W * H);
+
+        std::vector<u8> indices(W * H);
+        result.mapPixels(pixels.data(), W * H, indices.data());
+        const double mse =
+            compute_palette_mse(pixels.data(), W * H, indices.data(), result.palette);
+        if (result.color_count != 256)
+            TEST_FAIL(12, "dim picture: %u of 256 colors", result.color_count);
+        if (mse > 1.0)
+            TEST_FAIL(12, "dim picture MSE=%.2f too high", mse);
+        if ((result.palette[result.mapPixel(0, 0, 0)] & 0xFFFFFF) != 0)
+            TEST_FAIL(12, "dim picture: black is not black");
+
+        TEST_PASS(12, "dim picture, %u colors, MSE=%.2f", result.color_count, mse);
     }
 
     // ====================================================================

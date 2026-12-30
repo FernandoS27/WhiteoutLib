@@ -110,6 +110,55 @@ TEST_CASE("wem an m2 batch resolves its four combo tables", "[wem][materials][m2
     CHECK(imported.Common().cull == CullMode::None);
 }
 
+TEST_CASE("wem an EdgeFade batch keeps the fade it draws by", "[wem][materials][m2]") {
+    u16 shaderId = 0x8000;
+    while (shaderId < 0x8100 && !m2_core::UvSourcesFor(1, shaderId).edgeFade) {
+        ++shaderId;
+    }
+    REQUIRE(shaderId < 0x8100);
+    m2::Model model = makeModel();
+    model.fileVersion = 274;
+    m2::EdgeFadeData entry;
+    entry.value0 = {0.25f, 0.5f};
+    entry.value8 = 2.0f;
+    entry.valueC[2] = 1; // another material's
+    model.edgeFadeEntries.push_back(entry);
+    entry.value0 = {0.5f, 0.125f};
+    entry.value8 = 3.0f;
+    entry.valueC[2] = 0;
+    model.edgeFadeEntries.push_back(entry);
+
+    const auto fadeOf = [&](u16 shader, u16 flags2) {
+        m2::Batch batch = makeBatch(shader, 1);
+        batch.geosetIndex = flags2;
+        Diagnostics diagnostics;
+        const Material imported = m2_core::ImportBatch(model, batch, makeContext(), diagnostics);
+        return std::get<native::M2Material>(imported.Native()).edgeFade;
+    };
+    CHECK(fadeOf(shaderId, 0x8) == Vector3f(0.5f, 0.125f, 3.0f));
+    CHECK(fadeOf(shaderId, 0x0) == Vector3f(0.72f, 0.385f, 1.22f)); // the client's own
+    CHECK(fadeOf(0, 0x8) == Vector3f(0.0f, 0.0f, 0.0f));
+}
+
+TEST_CASE("wem an m2 unit added over a lit surface is outside its light", "[wem][materials][m2]") {
+    m2::Model model = makeModel();
+    Diagnostics diagnostics;
+    // Row 1: Combiners_Opaque_AddAlpha, c*t0 + t1*t1.a.
+    const Material lit =
+        m2_core::ImportBatch(model, makeBatch(0x8000 | 1), makeContext(), diagnostics);
+    REQUIRE(!hasFlag(lit.Common().flags, MaterialFlags::Unlit));
+    const MaterialFeature* added = lit.Common().feature(FeatureKind::LayerShading, 1);
+    REQUIRE(added != nullptr);
+    CHECK(added->layerShading()->unlit);
+    CHECK(added->layerShading()->twoSided == (lit.Common().cull == CullMode::None));
+    CHECK(lit.Common().feature(FeatureKind::LayerShading, 0) == nullptr);
+
+    model.materials[0].flags |= static_cast<u16>(native::M2MaterialFlag::Unlit);
+    const Material unlit =
+        m2_core::ImportBatch(model, makeBatch(0x8000 | 1), makeContext(), diagnostics);
+    CHECK(unlit.Common().feature(FeatureKind::LayerShading, 1) == nullptr); // the header says so
+}
+
 TEST_CASE("wem header +0x88 is a bone map, not a UV-set table", "[wem][materials][m2]") {
     // 12.1 names the array `textureTransformBoneMap` and reads it only under global flag 0x800;
     // each unit's UV source comes from the shader id. Read as UV sets, these 1s would move both

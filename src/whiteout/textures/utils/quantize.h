@@ -36,8 +36,7 @@ namespace whiteout::textures::wu {
 /// Maximum number of palette entries produced.
 static constexpr u32 MAX_COLORS = 256;
 
-/// Result of quantization: the palette and a lookup table from quantized
-/// color coordinates to palette indices.
+/// Result of quantization: the palette, and the mapping of pixels to it.
 struct QuantizeResult {
     /// BGRX palette entries (32-bit; [23:16]=R, [15:8]=G, [7:0]=B, [31:24]=0).
     /// Matches the BLP palette entry format used by the decoder.
@@ -46,18 +45,22 @@ struct QuantizeResult {
     /// Actual number of palette entries produced (≤ 256).
     u32 color_count = 0;
 
-    /// Map a single pixel to its palette index.
+    /// Map a single pixel to its palette index. For many, use mapPixels():
+    /// each call prepares the palette anew.
     /// @param r  Red   channel [0, 255]
     /// @param g  Green channel [0, 255]
     /// @param b  Blue  channel [0, 255]
     /// @return Palette index in [0, color_count).
     u8 mapPixel(u8 r, u8 g, u8 b) const;
 
-    /// Map a full buffer of RGBA8 pixels to palette indices (alpha is ignored).
+    /// Map a full buffer of RGBA8 pixels, each to the palette color nearest to
+    /// it (alpha is ignored).
     /// @param rgba         Pointer to pixel_count × 4 bytes of RGBA8 data.
     /// @param pixel_count  Number of pixels.
     /// @param out_indices  Output buffer of at least pixel_count bytes.
-    void mapPixels(const u8* rgba, u32 pixel_count, u8* out_indices) const;
+    /// @param pool         Optional WorkerPool; the indices are the same with one.
+    void mapPixels(const u8* rgba, u32 pixel_count, u8* out_indices,
+                   interfaces::WorkerPool* pool = nullptr) const;
 
     /// Map RGBA8 pixels to palette indices with blue-noise ordered dithering.
     /// Uses a Void-and-Cluster threshold map to perturb pixel colors before
@@ -77,7 +80,6 @@ struct QuantizeResult {
     /// each pixel to its post-dither nearest palette entry, then shifts every
     /// palette color toward the mean of the *original* (undithered) pixels
     /// assigned to it, weighted by a geometrically decaying learning rate.
-    /// After all iterations the tag volume is rebuilt.
     ///
     /// @param rgba         Original RGBA8 pixel data (undithered).
     /// @param width        Image width in pixels.
@@ -93,11 +95,6 @@ private:
 
     /// Whether the pixel data the result was built from is sRGB-encoded.
     bool srgb_ = false;
-
-    /// 33³ tag volume: quantized-color → palette index.
-    /// Index 0 on each axis is unused (sentinels for prefix sums).
-    static constexpr u32 HIST_SIZE = 33;
-    std::vector<u8> tag_; // HIST_SIZE³ entries
 };
 
 /// Builder-pattern quantizer for Wu's variance-minimization algorithm.
