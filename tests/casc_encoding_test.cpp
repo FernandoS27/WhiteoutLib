@@ -328,6 +328,33 @@ TEST_CASE("Encoding openLazyOnline reads a multi-frame BLTE blob", "[casc][encod
     }
 }
 
+TEST_CASE("Encoding lazy lookup finds the first entry of a page by a shortened CKey",
+          "[casc][encoding]") {
+    EncodingTable original;
+    std::vector<std::array<u8, 16>> cKeys;
+    for (u32 i = 0; i < 300; ++i) {
+        EncodingEntry entry;
+        entry.cKey.fill(0xC0);
+        entry.cKey[0] = u8(i >> 8);
+        entry.cKey[1] = u8(i);
+        entry.eKey = entry.cKey;
+        original.insert(entry);
+        cKeys.push_back(entry.cKey);
+    }
+    auto const bytes = original.serialize();
+    for (auto const& cKey : cKeys) {
+        // As a TVFS root names it: 9 bytes, then zeros.
+        std::array<u8, 16> shortened{};
+        std::copy_n(cKey.begin(), 9, shortened.begin());
+        auto const lazy = EncodingTable::openLazy(bytes); // No page is loaded yet.
+        auto const* entry = lazy.findByCKey(shortened, 9);
+        CAPTURE(int(cKey[0]), int(cKey[1]));
+        REQUIRE(entry != nullptr);
+        CHECK(entry->cKey == cKey);
+        CHECK(lazy.findByCKey(shortened) == nullptr);
+    }
+}
+
 TEST_CASE("Encoding parse empty input", "[casc][encoding]") {
     auto table = EncodingTable::parse({});
     CHECK(table.entryCount() == 0);

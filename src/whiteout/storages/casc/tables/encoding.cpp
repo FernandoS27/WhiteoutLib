@@ -660,15 +660,17 @@ const EncodingEntry* EncodingTable::findByCKey(std::span<const u8, 16> cKey,
     }
 
     // pageFirstCKey[i] is the first CKey on page i; target lives on
-    // (upper_bound - 1).
+    // (upper_bound - 1). Only the first matchBytes count: a shortened key is
+    // filled up with zeros, and so sorts before the first entry of its page.
     if (m_lazy->pageFirstCKey.empty())
         return nullptr;
     std::array<u8, 16> target{};
     std::memcpy(target.data(), cKey.data(), 16);
-    auto it = std::upper_bound(m_lazy->pageFirstCKey.begin(), m_lazy->pageFirstCKey.end(), target,
-                               [](const std::array<u8, 16>& a, const std::array<u8, 16>& b) {
-                                   return std::memcmp(a.data(), b.data(), 16) < 0;
-                               });
+    auto it =
+        std::upper_bound(m_lazy->pageFirstCKey.begin(), m_lazy->pageFirstCKey.end(), target,
+                         [matchBytes](const std::array<u8, 16>& a, const std::array<u8, 16>& b) {
+                             return std::memcmp(a.data(), b.data(), matchBytes) < 0;
+                         });
     if (it == m_lazy->pageFirstCKey.begin())
         return nullptr;
     u32 const pageIdx = u32(std::distance(m_lazy->pageFirstCKey.begin(), it) - 1);
