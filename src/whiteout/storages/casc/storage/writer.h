@@ -10,6 +10,8 @@
 #include <whiteout/interfaces.h>
 #include <whiteout/storages/casc/types.h>
 
+#include "constants.h"
+
 #include <array>
 #include <string>
 #include <vector>
@@ -59,5 +61,12 @@ bool canWriteRoot(RootFormat format);
 /// @return true on success.
 bool writeStorage(const std::string& outputDir, std::vector<WriteEntry>& entries,
                   const WriterOptions& opts = {}, interfaces::WorkerPool* pool = nullptr);
+
+/// MNDX data.NNN header: reversed EKey, LE32 size
+/// including this header, two zero flag bytes, a Jenkins hash at +22 and an offset-salted fold
+/// at +26. @p archiveOffset is where the header itself starts in data.@p archiveIndex.
+std::array<u8, kArchiveEntryHeaderSize> makeLocalEntryHeader(const std::array<u8, 16>& eKey,
+                                                             u32 blobSize, u32 archiveIndex,
+                                                             u32 archiveOffset);
 
 } // namespace whiteout::storages::casc

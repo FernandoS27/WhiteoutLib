@@ -826,7 +826,9 @@ std::vector<u8> EncodingTable::serialize() const {
             u32 const specIdx = sortedESpecIndices[idx];
 
             // EKey page entry: eKey(16) + espec_index(4 BE) + file_size(5 BE) = 25 bytes.
-            constexpr size_t kEKeyEntrySize = kEKeySize + 4 + 5;
+            constexpr size_t kESpecIndexAt = kEKeySize;
+            constexpr size_t kFileSizeAt = kESpecIndexAt + sizeof(u32);
+            constexpr size_t kEKeyEntrySize = kFileSizeAt + 5; // The size has 40 bits.
 
             if (current.data.size() + kEKeyEntrySize > kPageSize) {
                 current.data.resize(kPageSize, 0);
@@ -834,16 +836,16 @@ std::vector<u8> EncodingTable::serialize() const {
                 current = PageData{};
             }
 
-            if (current.data.empty())
+            if (current.data.empty()) {
                 current.firstKey = entry.eKey;
-
-            current.data.insert(current.data.end(), entry.eKey.begin(), entry.eKey.end());
-            size_t off = current.data.size();
-            current.data.resize(off + 4);
-            writeBE32(current.data.data() + off, specIdx);
-            off = current.data.size();
-            current.data.resize(off + 5);
-            writeBE40(current.data.data() + off, entry.fileSize);
+                current.data.reserve(kPageSize);
+            }
+            size_t const off = current.data.size();
+            current.data.resize(off + kEKeyEntrySize);
+            u8* const slot = current.data.data() + off;
+            std::memcpy(slot, entry.eKey.data(), kEKeySize);
+            writeBE32(slot + kESpecIndexAt, specIdx);
+            writeBE40(slot + kFileSizeAt, entry.fileSize);
         }
         if (!current.data.empty()) {
             current.data.resize(kPageSize, 0);
