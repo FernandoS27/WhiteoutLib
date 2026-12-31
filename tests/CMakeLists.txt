@@ -445,6 +445,13 @@ if(WHITEOUT_ENABLE_CASC)
     whiteout_add_test(casc_static_layout_test casc_static_layout_test.cpp LINK whiteout_casc)
     whiteout_add_test(casc_index_test casc_index_test.cpp LINK whiteout_casc)
     whiteout_add_test(casc_encoding_test casc_encoding_test.cpp LINK whiteout_casc)
+    # The fixtures in tests/data/casc_encoding come from an independent Python writer.
+    whiteout_add_test(casc_encoding_editor_test casc_encoding_editor_test.cpp LINK whiteout_casc)
+    whiteout_test_src(casc_encoding_editor_test)
+    if(TARGET casc_encoding_editor_test)
+        target_compile_definitions(casc_encoding_editor_test PRIVATE
+            WHITEOUT_ENCODING_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data/casc_encoding")
+    endif()
     whiteout_add_test(casc_wow_root_test casc_wow_root_test.cpp LINK whiteout_casc)
     whiteout_add_test(casc_d3_root_test casc_d3_root_test.cpp LINK whiteout_casc)
     whiteout_add_test(casc_tvfs_root_test casc_tvfs_root_test.cpp LINK whiteout_casc)
@@ -460,10 +467,19 @@ if(WHITEOUT_ENABLE_CASC)
     endif()
     whiteout_add_test(casc_mndx_root_test casc_mndx_root_test.cpp LINK whiteout_casc)
     whiteout_add_test(casc_mndx_catalog_test casc_mndx_catalog_test.cpp LINK whiteout_casc)
+    whiteout_add_test(casc_manifests_test casc_manifests_test.cpp LINK whiteout_casc)
+    whiteout_test_src(casc_manifests_test)
     # Always-on checks against the committed synthetic root (tests/data/mndx/synthetic_mndx.mndx).
     whiteout_add_test(casc_mndx_synthetic_test casc_mndx_synthetic_test.cpp LINK whiteout_casc)
     if(TARGET casc_mndx_synthetic_test)
         target_compile_definitions(casc_mndx_synthetic_test PRIVATE
+            WHITEOUT_MNDX_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data/mndx")
+    endif()
+    # src/ only to check on a real root that records() keeps a file's records in table order.
+    whiteout_add_test(casc_mndx_builder_test casc_mndx_builder_test.cpp LINK whiteout_casc)
+    whiteout_test_src(casc_mndx_builder_test)
+    if(TARGET casc_mndx_builder_test)
+        target_compile_definitions(casc_mndx_builder_test PRIVATE
             WHITEOUT_MNDX_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data/mndx")
     endif()
     whiteout_add_test(casc_mar_stream_test casc_mar_stream_test.cpp LINK whiteout_casc)
