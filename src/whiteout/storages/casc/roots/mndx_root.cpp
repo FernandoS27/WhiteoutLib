@@ -493,7 +493,7 @@ private:
         } else {
             while ((minGroup + 1) < maxGroup) {
                 u32 const mid = (maxGroup + minGroup) >> 1;
-                if (index < (maxGroup << kSparseGroupBits) - m_baseVals[maxGroup].baseValue200)
+                if (index < (mid << kSparseGroupBits) - m_baseVals[mid].baseValue200)
                     maxGroup = mid;
                 else
                     minGroup = mid;
