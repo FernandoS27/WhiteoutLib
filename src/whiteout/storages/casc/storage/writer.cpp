@@ -18,6 +18,7 @@
 #include <whiteout/utils/job_group.h>
 
 #include <algorithm>
+#include <cstddef>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
@@ -47,29 +48,88 @@ static constexpr u8 kShmemVersion = 7;
 // Helpers
 // ============================================================================
 
-/// Build a 30-byte archive entry header.
-/// Layout per CASC reference: EKey(16 reversed) + encodedSize(4 LE) + flags(2) + checksum(8).
-/// Key bytes are reversed (big-endian key → little-endian storage order) per
-/// cas::MakeFileHeader convention.
-/// The checksum is MD5(header[0:22] + LE32(archiveOffset)), first 8 bytes.
-static std::array<u8, kArchiveEntryHeaderSize> makeArchiveEntryHeader(
-    const std::array<u8, 16>& eKey, u32 encodedSize, u32 archiveOffset) {
+namespace {
+
+/// The local entry header as it lies on disk. Only byte arrays, so there is no padding.
+struct LocalEntryHeader {
+    u8 eKey[kEKeySize]; ///< Reversed.
+    u8 encodedSize[sizeof(u32)];
+    u8 flags[2];
+    u8 hash[sizeof(u32)]; ///< Of everything before it.
+    u8 fold[sizeof(u32)]; ///< Of everything before it, salted with the header's position.
+};
+static_assert(sizeof(LocalEntryHeader) == kArchiveEntryHeaderSize);
+
+} // namespace
+
+/// A position is stored as in the client's .idx files: the offset in the low bits, the archive
+/// number above them.
+static constexpr u32 kLocalOffsetBits = 30;
+static constexpr u32 kLocalOffsetMask = (1u << kLocalOffsetBits) - 1;
+
+// Seed of the hash and xor table of the fold in the local entry header. CascLib documents
+// both (CascReadFile.cpp VerifyHeaderSpan, from Agent.exe); the archive bits in the fold's offset
+// match the clients' 30-bit .idx offsets.
+static constexpr u32 kLocalHeaderSeed = 0x3D6BE971;
+static constexpr std::array<u32, 16> kLocalHeaderXor = {
+    0x049396B8, 0x72A82A9B, 0xEE626CCA, 0x9917754F, 0x15DE40B1, 0xF5A8A9B6, 0x421EAC7E, 0xA9D55C9A,
+    0x317FD40C, 0x04FAF80D, 0x3D6BE971, 0x52933CFD, 0x27F64B7D, 0xC6F5C11B, 0xD5757E3A, 0x6C388745};
+
+std::array<u8, kArchiveEntryHeaderSize> makeLocalEntryHeader(const std::array<u8, 16>& eKey,
+                                                             u32 blobSize, u32 archiveIndex,
+                                                             u32 archiveOffset) {
     std::array<u8, kArchiveEntryHeaderSize> hdr{};
-    // Key bytes stored in reversed order per MakeFileHeader.
-    for (int i = 0; i < 16; ++i)
-        hdr[i] = eKey[15 - i];
-    writeLE32(hdr.data() + 16, encodedSize);
-    // Bytes 20–21: flags (channel byte + reserved) — zero for data channel.
-    hdr[20] = 0;
-    hdr[21] = 0;
-    // Bytes 22–29: header checksum = first 8 bytes of MD5(header[0:22] + LE32(offset)).
+    std::reverse_copy(eKey.begin(), eKey.end(), hdr.begin() + offsetof(LocalEntryHeader, eKey));
+    writeLE32(hdr.data() + offsetof(LocalEntryHeader, encodedSize),
+              blobSize + kArchiveEntryHeaderSize);
+    // The flags stay zero for a data entry.
+
+    constexpr u32 kHashAt = offsetof(LocalEntryHeader, hash);
+    constexpr u32 kFoldAt = offsetof(LocalEntryHeader, fold);
+
+    u32 pc = kLocalHeaderSeed;
+    u32 pb = 0;
+    storages::common::jenkinsHashlittle2(hdr.data(), kHashAt, pc, pb);
+    writeLE32(hdr.data() + kHashAt, pc);
+
+    // The fold XORs byte n of the data file into byte n % 4 of a u32.
+    constexpr u32 kFoldSize = sizeof(LocalEntryHeader::fold);
+    constexpr u32 kFoldMask = kFoldSize - 1;
+    static_assert((kFoldSize & kFoldMask) == 0);
+    static_assert((kLocalHeaderXor.size() & (kLocalHeaderXor.size() - 1)) == 0);
+    // Only the low bits of the archive number fit above the offset.
+    u32 const encodedOffset =
+        (archiveOffset & kLocalOffsetMask) | (archiveIndex << kLocalOffsetBits);
+    u32 const salt = encodedOffset + kArchiveEntryHeaderSize;
+    u8 saltBytes[kFoldSize];
+    writeLE32(saltBytes, kLocalHeaderXor[salt & (kLocalHeaderXor.size() - 1)] ^ salt);
+    u8 folded[kFoldSize] = {};
+    for (u32 i = 0; i < kFoldAt; ++i) {
+        folded[(i + encodedOffset) & kFoldMask] ^= hdr[i];
+    }
+    for (u32 i = 0; i < kFoldSize; ++i) {
+        u32 const k = (kFoldAt + i + encodedOffset) & kFoldMask;
+        hdr[kFoldAt + i] = folded[k] ^ saltBytes[k];
+    }
+    return hdr;
+}
+
+/// StorageWritable does not write MNDX roots. Its size excludes the header and its
+/// checksum is the first eight bytes of MD5(header prefix + little-endian offset).
+static std::array<u8, kArchiveEntryHeaderSize> makeArchiveEntryHeader(
+    const std::array<u8, kEKeySize>& eKey, u32 encodedSize, u32 archiveOffset) {
+    std::array<u8, kArchiveEntryHeaderSize> hdr{};
+    std::reverse_copy(eKey.begin(), eKey.end(), hdr.begin());
+    writeLE32(hdr.data() + offsetof(LocalEntryHeader, encodedSize), encodedSize);
+
+    constexpr size_t kChecksumAt = offsetof(LocalEntryHeader, hash);
     storages::common::MD5 hasher;
-    hasher.update(hdr.data(), 22);
-    u8 offsetLE[4];
+    hasher.update(hdr.data(), kChecksumAt);
+    u8 offsetLE[sizeof(archiveOffset)];
     writeLE32(offsetLE, archiveOffset);
-    hasher.update(offsetLE, 4);
-    auto hash = hasher.finalize();
-    std::memcpy(hdr.data() + 22, hash.data(), 8);
+    hasher.update(offsetLE, sizeof(offsetLE));
+    auto const hash = hasher.finalize();
+    std::memcpy(hdr.data() + kChecksumAt, hash.data(), hdr.size() - kChecksumAt);
     return hdr;
 }
 
