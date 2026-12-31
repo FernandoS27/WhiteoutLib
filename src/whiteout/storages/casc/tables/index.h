@@ -29,6 +29,11 @@ struct IndexEntry {
     u32 encodedSize = 0;      ///< BLTE-encoded size.
 };
 
+/// MNDX .idx bucket (0..15): XOR of the first 9 EKey bytes with the high nibble
+/// folded into the low one.
+/// @p eKey must hold at least 9 bytes.
+u8 idxBucketOf(std::span<const u8> eKey);
+
 class IndexTable {
 public:
     IndexTable();
