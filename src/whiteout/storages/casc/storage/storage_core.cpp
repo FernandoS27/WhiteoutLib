@@ -23,6 +23,7 @@
 #include <cctype>
 #include <condition_variable>
 #include <cstring>
+#include <deque>
 #include <memory>
 #include <mutex>
 #include <sstream>
@@ -324,6 +325,14 @@ const EncodingEntry* Storage::Impl::resolveEncoding(const RootEntry& re) const {
     if (!isZeroKey(re.eKey))
         return encodingTable.findByEKey(re.eKey, kEKeyTruncSize);
     return nullptr;
+}
+
+const EncodingEntry* Storage::Impl::encodingEntryByCKeyName(std::string_view name) const {
+    std::array<u8, 16> cKey{};
+    if (!storages::common::hexDecode(name, cKey.data(), cKey.size()) || isZeroKey(cKey)) {
+        return nullptr;
+    }
+    return encodingTable.findByCKey(cKey);
 }
 
 void Storage::Impl::ensureEncodingReferenced() const {
@@ -1016,7 +1025,20 @@ std::optional<std::vector<u8>> Storage::readFile(const std::string& cascPath, u3
     OverlayKey const key{normalized, std::nullopt};
     auto entries = m_impl->root ? m_impl->root->findByNormalizedPath(normalized)
                                 : std::vector<const RootEntry*>{};
-    return m_impl->readFileResolved(key, entries, localeFlags);
+    // Only fall back to a CKey name when neither the root nor a pending write has this path.
+    bool const pendingWrite =
+        m_impl->writeOverlay && m_impl->writeOverlay->pendingWrites.count(key) != 0;
+    const EncodingEntry* enc =
+        entries.empty() && !pendingWrite ? m_impl->encodingEntryByCKeyName(normalized) : nullptr;
+    if (!enc) {
+        return m_impl->readFileResolved(key, entries, localeFlags);
+    }
+    auto data = m_impl->resolveCKey(enc->cKey);
+    if (data.empty() && enc->fileSize != 0) {
+        s_lastError = kFileNotFound;
+        return std::nullopt;
+    }
+    return data;
 }
 
 std::optional<std::vector<u8>> Storage::readFile(i32 fileId, FileIdHint hint) const {
@@ -1067,6 +1089,7 @@ std::vector<BatchReadResult> Storage::readBatch(std::span<const BatchReadRequest
     // Phase 0: Overlay check + root lookup.
     std::vector<ResolveWork> toResolve;
     toResolve.reserve(requests.size());
+    std::deque<RootEntry> unnamedEntries; // toResolve points into it, so it must not reallocate.
 
     for (size_t i = 0; i < requests.size(); ++i) {
         auto& req = requests[i];
@@ -1109,8 +1132,16 @@ std::vector<BatchReadResult> Storage::readBatch(std::span<const BatchReadRequest
         }
 
         if (entries.empty()) {
-            results[i].error = "file not found in root manifest";
-            continue;
+            const EncodingEntry* enc =
+                byPath ? m_impl->encodingEntryByCKeyName(normalizeCascPath(req.path)) : nullptr;
+            if (!enc) {
+                results[i].error = "file not found in root manifest";
+                continue;
+            }
+            RootEntry& unnamed = unnamedEntries.emplace_back();
+            unnamed.cKey = enc->cKey;
+            unnamed.fileSize = enc->fileSize;
+            entries.push_back(&unnamed);
         }
 
         u32 const locale = req.localeFlags != 0 ? req.localeFlags : m_impl->localeMask;
@@ -1438,7 +1469,10 @@ bool Storage::fileExists(const std::string& cascPath) const {
             return false;
     }
 
-    return m_impl->root && m_impl->root->hasPath(normalized);
+    if (m_impl->root && m_impl->root->hasPath(normalized)) {
+        return true;
+    }
+    return m_impl->encodingEntryByCKeyName(normalized) != nullptr;
 }
 
 bool Storage::fileExists(i32 fileId, FileIdHint hint) const {
@@ -1470,9 +1504,12 @@ std::optional<u64> Storage::fileSize(const std::string& cascPath) const {
         return std::nullopt;
     std::shared_lock const lock(m_impl->mutex);
 
-    auto entries = m_impl->root->findByNormalizedPath(normalizeCascPath(cascPath));
-    if (entries.empty())
-        return std::nullopt;
+    auto normalized = normalizeCascPath(cascPath);
+    auto entries = m_impl->root->findByNormalizedPath(normalized);
+    if (entries.empty()) {
+        const EncodingEntry* enc = m_impl->encodingEntryByCKeyName(normalized);
+        return enc ? std::optional<u64>(enc->fileSize) : std::nullopt;
+    }
     if (entries[0]->fileSize > 0)
         return entries[0]->fileSize;
 
@@ -1511,8 +1548,21 @@ std::optional<FileFullInfo> Storage::fileInfo(const std::string& cascPath) const
     if (!m_impl->ensureLoaded())
         return std::nullopt;
     std::shared_lock const lock(m_impl->mutex);
-    return m_impl->fileInfoResolved(
-        m_impl->root->findByNormalizedPath(normalizeCascPath(cascPath)));
+    auto normalized = normalizeCascPath(cascPath);
+    auto entries = m_impl->root->findByNormalizedPath(normalized);
+    if (entries.empty()) {
+        const EncodingEntry* enc = m_impl->encodingEntryByCKeyName(normalized);
+        if (!enc) {
+            return std::nullopt;
+        }
+        FileFullInfo info;
+        info.cKey = enc->cKey;
+        info.eKey = enc->eKey;
+        info.fileSize = enc->fileSize;
+        info.path = normalized;
+        return info;
+    }
+    return m_impl->fileInfoResolved(entries);
 }
 
 std::optional<FileFullInfo> Storage::fileInfo(i32 fileId, FileIdHint hint) const {
