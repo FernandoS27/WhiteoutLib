@@ -276,3 +276,47 @@ TEST_CASE("Lazy find tries the folded bucket, then the first nibble, then the re
 
     fs::remove_all(dir, ec);
 }
+
+// A blob that is only partly on disk is listed several times under one key.
+TEST_CASE("Index keeps the largest record of a repeated key", "[casc][index]") {
+    namespace fs = std::filesystem;
+    fs::path const dir = fs::temp_directory_path() / "whiteout_casc_index_repeated";
+    std::error_code ec;
+    fs::remove_all(dir, ec);
+    fs::create_directories(dir / "data");
+
+    IndexEntry const full = makeEntry(0x02, 1000, 5000);
+    IndexEntry const shorter = makeEntry(0x02, 1000, 3000);
+    IndexEntry const inside = makeEntry(0x02, 3000, 1000);
+    IndexEntry const before = makeEntry(0x01, 0, 1000);
+    IndexEntry const after = makeEntry(0x03, 6000, 700);
+
+    std::vector<IndexEntry> records;
+    SECTION("client order") {
+        records = {before, full, shorter, inside, after};
+    }
+    SECTION("reverse order") {
+        records = {before, inside, shorter, full, after};
+    }
+    SECTION("equal sizes keep the first") {
+        records = {before, full, makeEntry(0x02, 9000, 5000), after};
+    }
+    // The first nibble of these keys is 0. The folded rule names other buckets, which have no file.
+    writeIdx(dir / "data" / "0000000001.idx", records);
+
+    auto const u8dir = dir.u8string();
+    std::string const dataDir(u8dir.begin(), u8dir.end());
+    for (bool const lazy : {false, true}) {
+        CAPTURE(lazy);
+        auto table = lazy ? IndexTable::loadLazyBuckets(dataDir) : IndexTable::load(dataDir);
+        for (auto const& want : {before, full, after}) {
+            auto const* got = table.find(std::span<const u8>(want.eKey.data(), 9));
+            REQUIRE(got != nullptr);
+            CHECK(got->archiveOffset == want.archiveOffset);
+            CHECK(got->encodedSize == want.encodedSize);
+        }
+        CHECK(table.entryCount() == 3);
+    }
+
+    fs::remove_all(dir, ec);
+}

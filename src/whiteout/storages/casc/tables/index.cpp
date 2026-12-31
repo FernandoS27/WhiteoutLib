@@ -171,6 +171,9 @@ static void parseIdxFile(const u8* data, size_t fileSize, std::vector<IndexEntry
     size_t const numEntries = segmentSize / eSz;
     entries.reserve(entries.size() + numEntries);
 
+    // Entries already in the vector come from other files.
+    size_t const firstOfFile = entries.size();
+
     u32 const offsetMask = (1u << hdr.offsetHighBits) - 1;
 
     for (size_t i = 0; i < numEntries; ++i) {
@@ -207,6 +210,15 @@ static void parseIdxFile(const u8* data, size_t fileSize, std::vector<IndexEntry
         }
         if (allZero)
             continue;
+
+        // A partly resident blob is listed several times, in adjacent records:
+        // only the largest one covers all of it.
+        if (entries.size() > firstOfFile && entries.back().eKey == ie.eKey) {
+            if (ie.encodedSize > entries.back().encodedSize) {
+                entries.back() = ie;
+            }
+            continue;
+        }
 
         entries.push_back(ie);
     }
