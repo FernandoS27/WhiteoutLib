@@ -5,8 +5,10 @@
 #include "config.h"
 
 #include <algorithm>
+#include <cctype>
 #include <charconv>
 #include <cstring>
+#include <iterator>
 #include <sstream>
 #include <string_view>
 
@@ -380,6 +382,26 @@ CdnConfig parseCdnConfig(std::span<const u8> data) {
         std::from_chars(fis.data(), fis.data() + fis.size(), cdn.fileIndexSize);
 
     return cdn;
+}
+
+std::vector<std::string> parseCdnIndexKeys(std::span<const u8> data) {
+    static constexpr std::string_view kNames[] = {"archives", "patch-archives", "file-index",
+                                                  "patch-file-index"};
+    std::vector<std::string> keys;
+    for (auto const& [name, value] : parseKeyValueFile(data)) {
+        if (std::find(std::begin(kNames), std::end(kNames), name) == std::end(kNames)) {
+            continue;
+        }
+        for (auto raw : split(value, ' ')) {
+            std::string key(trim(raw));
+            std::transform(key.begin(), key.end(), key.begin(),
+                           [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+            if (!key.empty()) {
+                keys.push_back(std::move(key));
+            }
+        }
+    }
+    return keys;
 }
 
 // ============================================================================

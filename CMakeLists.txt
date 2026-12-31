@@ -516,6 +516,7 @@ if(WHITEOUT_ENABLE_CASC)
         src/whiteout/storages/casc/codec/blte.cpp
         src/whiteout/storages/casc/tables/config.cpp
         src/whiteout/storages/casc/tables/index.cpp
+        src/whiteout/storages/casc/tables/local_idx.cpp
         src/whiteout/storages/casc/tables/encoding.cpp
         src/whiteout/storages/casc/roots/root.cpp
         src/whiteout/storages/casc/roots/wow_root.cpp
@@ -542,6 +543,8 @@ if(WHITEOUT_ENABLE_CASC)
         src/whiteout/storages/casc/storage/storage_online.cpp
         src/whiteout/storages/casc/storage/storage_writable.cpp
         src/whiteout/storages/casc/storage/writer.cpp
+        src/whiteout/storages/casc/raw_store_writer.cpp
+        src/whiteout/storages/casc/store_verify.cpp
         src/whiteout/storages/casc/cdn/cdn_cache.cpp
         src/whiteout/storages/casc/cdn/cdn_fetcher.cpp
         src/whiteout/storages/casc/cdn/online_index.cpp

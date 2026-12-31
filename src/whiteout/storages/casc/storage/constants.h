@@ -24,6 +24,10 @@ namespace whiteout::storages::casc {
 /// Layout: EKey(16 reversed) + encodedSize(4 LE) + flags(2) + checksum(8) = 30 bytes.
 static constexpr u32 kArchiveEntryHeaderSize = 30;
 
+/// The client keeps 16 local headers of its own at the start of each segment; zeros stand for
+/// none.
+static constexpr u32 kSegmentReserved = 16 * kArchiveEntryHeaderSize;
+
 /// Archive slots reserved per chunk in a static-build-config install, whose
 /// archives are named `data.<chunk>.<uid>` rather than `data.<n>`.
 static constexpr u32 kStaticArchiveUidSpan = 256;
