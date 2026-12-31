@@ -47,6 +47,10 @@ struct WriterOptions {
     std::string version = "1.0.0";
 };
 
+/// @return true if writeStorage() can write a root of this format. The formats it
+///         cannot write would come out as TVFS roots.
+bool canWriteRoot(RootFormat format);
+
 /// Build and persist a complete CASC storage to disk.
 /// @param outputDir  Directory to write the storage into.
 /// @param entries    All files to include.
