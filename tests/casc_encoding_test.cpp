@@ -4,10 +4,12 @@
 /// casc_encoding_test: Validates CASC ENCODING table parse/serialize round-trip.
 
 #include "../src/whiteout/storages/casc/tables/encoding.h"
+#include "../src/whiteout/storages/common/byte_order.h"
 #include "casc_encoding_test_http.h"
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
 #include <array>
 #include <cstring>
 #include <numeric>
@@ -117,6 +119,18 @@ TEST_CASE("Encoding lookup not found", "[casc][encoding]") {
     std::array<u8, 16> fakeEKey{};
     fakeEKey.fill(0xEE);
     CHECK(table.findByEKey(fakeEKey) == nullptr);
+}
+
+TEST_CASE("StorageWritable EKey pages retain decoded sizes and zero padding", "[casc][encoding]") {
+    EncodingTable table;
+    auto const entry = makeEntry(1);
+    table.insert(entry);
+    auto const bytes = table.serialize();
+    REQUIRE(bytes.size() >= 4096);
+    auto const* page = bytes.data() + bytes.size() - 4096;
+    CHECK(std::equal(entry.eKey.begin(), entry.eKey.end(), page));
+    CHECK(storages::common::readBE40(page + 20) == entry.fileSize);
+    CHECK(std::all_of(page + 25, page + 4096, [](u8 b) { return b == 0; }));
 }
 
 TEST_CASE("Encoding serialize round-trip", "[casc][encoding]") {
