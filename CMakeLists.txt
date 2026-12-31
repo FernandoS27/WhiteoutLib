@@ -542,6 +542,7 @@ if(WHITEOUT_ENABLE_CASC)
         src/whiteout/storages/casc/storage/storage_online.cpp
         src/whiteout/storages/casc/storage/storage_writable.cpp
         src/whiteout/storages/casc/storage/writer.cpp
+        src/whiteout/storages/casc/raw_store_writer.cpp
         src/whiteout/storages/casc/cdn/cdn_cache.cpp
         src/whiteout/storages/casc/cdn/cdn_fetcher.cpp
         src/whiteout/storages/casc/cdn/online_index.cpp

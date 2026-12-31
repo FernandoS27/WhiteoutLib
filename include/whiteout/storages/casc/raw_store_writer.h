@@ -1,0 +1,136 @@
+// SPDX-License-Identifier: BSD-3-Clause
+// Copyright (c) 2026 Fernando Sahmkow
+/**
+ * @file raw_store_writer.h
+ * @brief Writes a local MNDX store from blobs as the CDN serves them.
+ *
+ * A RawStoreWriter takes BLTE blobs one at a time and stores them unchanged, laid out the way the
+ * client lays out its own store. The caller owns the loop, so where the blobs come from, retries,
+ * progress and cancelling are up to it.
+ *
+ * @code
+ *   auto writer = RawStoreWriter::create("C:/Games/StarCraft II");
+ *   for (auto& blob : blobs)
+ *       if (!writer->addBlob(blob.eKey, blob.bytes))
+ *           ...                              // writer->error() says whether to fetch it again
+ *   writer->addConfig(buildKey, buildConfig);
+ *   writer->addConfig(cdnKey, cdnConfig);
+ *   for (auto& index : indices)              // every index the CDN config names; the two group
+ *                                            // indices may be left out
+ *       writer->addArchiveIndex(index.key, index.bytes);
+ *   writer->finish(buildInfo);
+ * @endcode
+ */
+#pragma once
+
+#if !defined(WHITEOUT_HAS_CASC)
+#error                                                                                             \
+    "<whiteout/storages/casc/raw_store_writer.h> requires CASC support. Configure with -DWHITEOUT_ENABLE_CASC=ON and link against the whiteout_casc target."
+#endif
+
+#include <whiteout/common_types.h>
+#include <whiteout/storages/casc/types.h>
+
+#include <memory>
+#include <optional>
+#include <span>
+#include <string>
+
+namespace whiteout::storages::casc {
+
+/// Why a RawStoreWriter call failed, by what the caller can do about it.
+enum class RawStoreError : u8 {
+    None = 0,     ///< The last call succeeded.
+    DamagedData,  ///< The bytes do not match their key. Fetch them again; nothing was written.
+    BadInput,     ///< The call or its arguments are wrong; a retry fails too. Nothing was written.
+    MissingPiece, ///< finish() needs something not added yet. Add it and call finish() again.
+    WriteFailed,  ///< The store could not be written. It is unusable and every later call fails.
+};
+
+struct RawStoreOptions {
+    /// Largest size of a data.NNN segment in bytes, at most the client's 1 GiB.
+    u32 segmentSize = 0x40000000;
+    /// Name of the store's folder below the root.
+    std::string dataFolder = "SC2Data";
+    /// Only MNDX roots (StarCraft II and Heroes of the Storm) use this layout.
+    /// The caller identifies the root format because blobs may be encrypted.
+    RootFormat rootFormat = RootFormat::Mndx;
+};
+
+/// Writer of a new local store. Not thread-safe.
+///
+/// Writes are buffered, so a failed write may be reported by a later call than the one that added
+/// the data. Each file is flushed to the disk (fsync(), on Windows FlushFileBuffers()) once it is
+/// complete, a segment when it is closed. finish() gives .build.info its name only after all files
+/// and, except on Windows, the folders holding them have been flushed, and flushes the root folder
+/// again afterwards. How safe that is against a power cut is up to the system and the drive: on
+/// Windows the new names are left to the file system, and on macOS fsync() does not empty the
+/// drive's cache. Destroying the writer before finish() leaves the blobs added so far in place,
+/// without the .idx files and .build.info that would make the folder a store.
+class RawStoreWriter {
+public:
+    ~RawStoreWriter();
+    RawStoreWriter(const RawStoreWriter&) = delete;
+    RawStoreWriter& operator=(const RawStoreWriter&) = delete;
+    RawStoreWriter(RawStoreWriter&& other) noexcept;
+    RawStoreWriter& operator=(RawStoreWriter&& other) noexcept;
+
+    /**
+     * @brief Start a store.
+     * @param root Install folder (UTF-8), which must be missing or empty. Created if missing.
+     *             A relative path is resolved here, once.
+     * @param opts Segment size and folder name.
+     * @return The writer, or std::nullopt if the folder is not empty or cannot be created, or an
+     *         option is out of range.
+     */
+    static std::optional<RawStoreWriter> create(const std::string& root,
+                                                const RawStoreOptions& opts = {});
+
+    /**
+     * @brief Store a BLTE blob.
+     *
+     * Checks the EKey, the size and the MD5 of every chunk, without decoding any.
+     * @param eKey The blob's 16-byte EKey. The first nine bytes must be new to the store. (Two
+     *             different keys can also collide in the index; the second is refused.)
+     * @param blte The blob, which with its 30-byte header must fit into one segment.
+     */
+    bool addBlob(std::span<const u8> eKey, std::span<const u8> blte);
+
+    /// Store a blob that is not BLTE, such as the patch manifest. Its content is NOT checked beyond
+    /// not being empty: the key of such a blob is not a plain hash of its bytes.
+    bool addRawBlob(std::span<const u8> eKey, std::span<const u8> bytes);
+
+    /// Store a build or CDN config. @p key is the MD5 of @p bytes in hex. Adding it twice is fine.
+    bool addConfig(const std::string& key, std::span<const u8> bytes);
+
+    /// Store a CDN index (archive, group, file or patch index). @p key is its name in the CDN
+    /// config, in hex; the footer and every block are checked. Adding it twice is fine.
+    bool addArchiveIndex(const std::string& key, std::span<const u8> bytes);
+
+    /**
+     * @brief Complete the store: write the .idx files, then .build.info.
+     *
+     * Every build in @p buildInfo must have its build config and CDN config in the store, and every
+     * index the CDN config names except `archive-group` and `patch-archive-group`, which the client
+     * makes itself; each of the 16 .idx buckets must hold a blob. All of that is checked before
+     * anything is written.
+     * @param buildInfo Content of .build.info, stored unchanged.
+     */
+    bool finish(std::span<const u8> buildInfo);
+
+    /// @return Why the last call failed.
+    RawStoreError error() const;
+
+    /// @return Details of the last failure, empty if there was none. For MissingPiece it lists
+    ///         everything known to be missing, separated by spaces: `config:<key>`, `index:<key>`
+    ///         and `bucket:<two hex digits>`. The indices of a CDN config that is itself missing
+    ///         are not known yet. For other errors it is a text for people.
+    std::string detail() const;
+
+private:
+    struct Impl;
+    explicit RawStoreWriter(std::unique_ptr<Impl> impl);
+    std::unique_ptr<Impl> m_impl;
+};
+
+} // namespace whiteout::storages::casc

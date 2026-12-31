@@ -77,7 +77,14 @@ public:
     /// Warm the bucket a later find of @p eKeyPrefix will probe.
     void prefetch(std::span<const u8> eKeyPrefix) const;
 
+    /// Replaces the entry in the same slot, if any (see insertWouldReplace).
     void insert(const IndexEntry& entry);
+
+    /// The inserted entry that insert() would replace for @p eKey, or null. Slots go by a 64-bit
+    /// hash of the first 9 key bytes, so it can be the entry of a different key, which find() does
+    /// not report. @p eKey must hold at least 9 bytes.
+    const IndexEntry* insertWouldReplace(std::span<const u8> eKey) const;
+
     /// Only MNDX stores use the folded buckets and journal layout.
     std::vector<std::pair<std::string, std::vector<u8>>> serialize(
         RootFormat format = RootFormat::Unknown) const;

@@ -1037,6 +1037,10 @@ void IndexTable::putAll(const std::vector<std::vector<IndexEntry>>& lists, Twice
     }
 }
 
+const IndexEntry* IndexTable::insertWouldReplace(std::span<const u8> eKey) const {
+    return m_byEKey.find(m_entries, eKeyHash(eKey.first(9)));
+}
+
 // ============================================================================
 // IndexTable::serialize
 // ============================================================================

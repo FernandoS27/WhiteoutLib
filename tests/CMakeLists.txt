@@ -496,6 +496,12 @@ if(WHITEOUT_ENABLE_CASC)
             WHITEOUT_MNDX_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data/mndx")
     endif()
     whiteout_add_test(casc_writer_accuracy_test casc_writer_accuracy_test.cpp LINK whiteout_casc)
+    whiteout_add_test(casc_raw_store_writer_test casc_raw_store_writer_test.cpp LINK whiteout_casc)
+    whiteout_test_src(casc_raw_store_writer_test)
+    if(TARGET casc_raw_store_writer_test)
+        target_compile_definitions(casc_raw_store_writer_test PRIVATE
+            WHITEOUT_CASC_RAW_STORE_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data/casc_raw_store")
+    endif()
     whiteout_add_test(online_storage_test online_storage_test.cpp LINK whiteout_casc)
 
     add_executable(online_cross_validate_test online_cross_validate_test.cpp)
