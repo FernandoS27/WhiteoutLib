@@ -8,6 +8,7 @@
 
 #include <whiteout/common_types.h>
 #include <whiteout/interfaces.h>
+#include <whiteout/storages/casc/types.h>
 
 #include <array>
 #include <memory>
@@ -28,6 +29,11 @@ struct IndexEntry {
     u32 archiveOffset = 0;    ///< Byte offset within data.XXX.
     u32 encodedSize = 0;      ///< BLTE-encoded size.
 };
+
+/// MNDX .idx bucket (0..15): XOR of the first 9 EKey bytes with the high nibble
+/// folded into the low one.
+/// @p eKey must hold at least 9 bytes.
+u8 idxBucketOf(std::span<const u8> eKey);
 
 class IndexTable {
 public:
@@ -72,7 +78,9 @@ public:
     void prefetch(std::span<const u8> eKeyPrefix) const;
 
     void insert(const IndexEntry& entry);
-    std::vector<std::pair<std::string, std::vector<u8>>> serialize() const;
+    /// Only MNDX stores use the folded buckets and journal layout.
+    std::vector<std::pair<std::string, std::vector<u8>>> serialize(
+        RootFormat format = RootFormat::Unknown) const;
 
     size_t entryCount() const;
 

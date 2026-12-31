@@ -28,6 +28,7 @@
 #include <vector>
 
 // Internal headers needed for low-level validation.
+#include "../src/whiteout/storages/casc/storage/writer.h"
 #include "../src/whiteout/storages/casc/tables/config.h"
 #include "../src/whiteout/storages/common/byte_order.h"
 #include "../src/whiteout/storages/common/hex.h"
@@ -341,6 +342,37 @@ TEST_CASE("Archive header checksum at non-zero offset", "[casc][writer_accuracy]
     CHECK(std::memcmp(secondHeader + 22, expectedHash.data(), 8) == 0);
 
     cleanDir(testDir);
+}
+
+// ============================================================================
+// Test 5b: Header bytes match headers Blizzard's client wrote
+// ============================================================================
+
+TEST_CASE("Archive header matches client-written headers", "[casc][writer_accuracy]") {
+    // Data-entry headers the StarCraft II client (build 98370) wrote into a local store while
+    // downloading, with the segment and offset each one sits at. Three are in data.001, where the
+    // archive number enters the +26 fold.
+    struct Case {
+        u32 archive;
+        u32 offset;
+        const char* hex;
+    };
+    const Case cases[] = {
+        {1, 1073536247, "2b65389d94b15c694ce6ef17cf9e70018b07000000009dae83a01218bea8"},
+        {1, 1073543752, "6324d88eafa0fda2d86903851ab9bf19d00500000000e6dcc1039d510704"},
+        {1, 1073531594, "48171ddb45e9b6deccb29422296a7822230800000000f65b95e55540dd85"},
+        {0, 1073645411, "07b9ec799006cd8218eb0981dd5bd84e5304000000005ca7279001c56b81"},
+    };
+    for (const auto& c : cases) {
+        std::array<u8, 30> want{};
+        for (size_t i = 0; i < 30; ++i)
+            want[i] = u8(std::stoul(std::string(c.hex + 2 * i, 2), nullptr, 16));
+        std::array<u8, 16> eKey;
+        for (int i = 0; i < 16; ++i)
+            eKey[i] = want[15 - i];
+        u32 const blobSize = storages::common::readLE32(want.data() + 16) - 30;
+        CHECK(makeLocalEntryHeader(eKey, blobSize, c.archive, c.offset) == want);
+    }
 }
 
 // ============================================================================

@@ -9,6 +9,7 @@
 #include <whiteout/common_types.h>
 #include <whiteout/interfaces.h>
 
+#include <array>
 #include <span>
 #include <string>
 #include <vector>
@@ -128,5 +129,10 @@ struct BlteEncodeOptions {
 /// @return The BLTE-encoded blob.
 std::vector<u8> blteEncode(std::span<const u8> rawData, const BlteEncodeOptions& opts = {},
                            interfaces::WorkerPool* pool = nullptr);
+
+/// EKey of a BLTE blob: MD5 of its first headerSize bytes (the header with its
+/// frame table), or of the whole blob when headerSize is 0. The game client
+/// checks blobs this way. A blob too short for its header is hashed whole.
+std::array<u8, 16> blteEKey(std::span<const u8> blteData);
 
 } // namespace whiteout::storages::casc

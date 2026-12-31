@@ -8,10 +8,13 @@
 #include <whiteout/storages/casc/storage_writable.h>
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <string>
 #include <vector>
 
@@ -279,6 +282,118 @@ TEST_CASE("Multiple Saves", "[casc][round_trip]") {
     }
 
     cleanDir(testDir);
+}
+
+// ============================================================================
+// Test 6: A key listed several times in its .idx (partly resident blob)
+// ============================================================================
+
+/// Find the .idx record of the largest blob under @p dataDir and list its key
+/// three times: whole, cut short at the same start, and a piece inside it.
+static bool addPartialRecords(const std::filesystem::path& dataDir, bool wholeFirst) {
+    namespace fs = std::filesystem;
+    fs::path bestPath;
+    std::vector<char> bestFile;
+    size_t bestPos = 0;
+    u32 bestSize = 0;
+    for (auto const& entry : fs::directory_iterator(dataDir)) {
+        if (entry.path().extension() != ".idx")
+            continue;
+        std::ifstream in(entry.path(), std::ios::binary);
+        std::vector<char> file(std::istreambuf_iterator<char>(in), {});
+        u32 length = 0;
+        std::memcpy(&length, file.data() + 0x20, 4);
+        for (size_t pos = 40; pos + 18 <= 40 + length; pos += 18) {
+            u32 size = 0;
+            std::memcpy(&size, file.data() + pos + 14, 4);
+            if (size > bestSize) {
+                bestPath = entry.path();
+                bestFile = file;
+                bestPos = pos;
+                bestSize = size;
+            }
+        }
+    }
+    if (bestSize <= 0x10000)
+        return false;
+
+    std::vector<char> const whole(bestFile.begin() + bestPos, bestFile.begin() + bestPos + 18);
+    auto shorter = whole;
+    u32 size = bestSize / 2;
+    std::memcpy(shorter.data() + 14, &size, 4);
+    auto inside = whole;
+    // Bytes 9..13 are a big-endian offset; move it into the blob.
+    u64 packed = 0;
+    for (int i = 9; i < 14; ++i)
+        packed = (packed << 8) | u8(inside[i]);
+    packed += 0x10000;
+    for (int i = 13; i >= 9; --i, packed >>= 8)
+        inside[i] = char(packed & 0xFF);
+    size = 0x1000;
+    std::memcpy(inside.data() + 14, &size, 4);
+
+    std::vector<char> records;
+    for (auto const& r :
+         wholeFirst ? std::vector{whole, shorter, inside} : std::vector{inside, shorter, whole})
+        records.insert(records.end(), r.begin(), r.end());
+
+    u32 length = 0;
+    std::memcpy(&length, bestFile.data() + 0x20, 4);
+    length += 36;
+    std::memcpy(bestFile.data() + 0x20, &length, 4);
+    bestFile.erase(bestFile.begin() + bestPos, bestFile.begin() + bestPos + 18);
+    bestFile.insert(bestFile.begin() + bestPos, records.begin(), records.end());
+    std::ofstream out(bestPath, std::ios::binary | std::ios::trunc);
+    out.write(bestFile.data(), std::streamsize(bestFile.size()));
+    return bool(out);
+}
+
+TEST_CASE("Repeated Index Keys", "[casc][round_trip]") {
+    namespace fs = std::filesystem;
+    auto const utf8 = [](const fs::path& p) {
+        auto const s = p.u8string();
+        return std::string(s.begin(), s.end());
+    };
+    fs::path const dir = fs::temp_directory_path() / "whiteout_casc_repeated_keys";
+    fs::path const copyDir = fs::temp_directory_path() / "whiteout_casc_repeated_keys_copy";
+    cleanDir(utf8(dir));
+
+    // Incompressible, so the blob stays larger than one 64 KiB BLTE frame.
+    std::vector<u8> data(256 * 1024);
+    u32 state = 1;
+    for (auto& b : data) {
+        state = state * 1664525u + 1013904223u;
+        b = u8(state >> 24);
+    }
+    {
+        auto storage = StorageWritable::create();
+        REQUIRE(storage.writeFile("partial.bin", data));
+        REQUIRE(storage.save(utf8(dir)));
+    }
+
+    bool const wholeFirst = GENERATE(true, false);
+    CAPTURE(wholeFirst);
+    REQUIRE(addPartialRecords(dir / "Data" / "data", wholeFirst));
+
+    for (u32 const flags : {StorageFeatureFlags::None, StorageFeatureFlags::LazyIdxBuckets}) {
+        CAPTURE(flags);
+        cleanDir(utf8(copyDir));
+        OpenOptions opts;
+        opts.path = utf8(dir);
+        opts.flags = flags;
+        {
+            auto storage = StorageWritable::open(opts);
+            REQUIRE(storage.has_value());
+            CHECK((storage->readFile("partial.bin") == data));
+            REQUIRE(storage->save(utf8(copyDir)));
+        }
+        auto copy = Storage::open(utf8(copyDir));
+        REQUIRE(copy.has_value());
+        CHECK((copy->readFile("partial.bin") == data));
+    }
+
+    cleanDir(utf8(dir));
+    cleanDir(utf8(copyDir));
 }
 
 // ============================================================================

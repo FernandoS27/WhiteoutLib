@@ -473,6 +473,13 @@ bool StorageWritable::save(const std::string& outputPath) {
 
             auto encEntry = m_impl->resolveEncoding(re);
             if (encEntry) {
+                // A TVFS root holds only the first bytes of a CKey, the rest is zero here.
+                bool const isSlice = re.containerOffset != 0 || re.containerSize != 0;
+                auto const rest = re.cKey.begin() + kEKeyTruncSize;
+                if (!isSlice && std::equal(re.cKey.begin(), rest, encEntry->cKey.begin()) &&
+                    std::all_of(rest, re.cKey.end(), [](u8 byte) { return byte == 0; })) {
+                    we.cKey = encEntry->cKey;
+                }
                 we.eKey = encEntry->eKey;
                 we.fileSize = encEntry->fileSize;
 

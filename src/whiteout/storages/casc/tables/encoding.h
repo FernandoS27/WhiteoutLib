@@ -75,7 +75,9 @@ public:
     /// Add @p entry for @ref serialize to write, with its BLTE encoding
     /// specification ("z", "n", "b:{65536*=z}"). Parsing a table leaves the
     /// specifications out: only a writer needs them.
+    /// Entries with the same CKey and size are written as one content with several encodings.
     void insert(const EncodingEntry& entry, std::string eSpec = "n");
+    /// @return The table, or nothing if a content has more encodings than fit in a page (254).
     std::vector<u8> serialize() const;
     size_t entryCount() const;
 
