@@ -287,6 +287,34 @@ TEST_CASE("A storage with a lazy ENCODING table can copy either encoding of a co
     CHECK(last->readFile(kept) == contents[0]);
 }
 
+TEST_CASE("A file added to a reopened storage joins the entry of its content",
+          "[casc][same_content]") {
+    TestDir const first("whiteout_same_content_first");
+    TestDir const second("whiteout_same_content_second");
+    std::vector<u8> const same(4096, 42);
+    auto writer = StorageWritable::create();
+    REQUIRE(writer.writeFile("one.bin", same));
+    REQUIRE(writer.save(first.path.string()));
+
+    // The TVFS root holds only 9 bytes of each CKey. ENCODING has to keep all 16.
+    auto reopened = StorageWritable::open(first.path.string());
+    REQUIRE(reopened);
+    REQUIRE(reopened->writeFile("two.bin", same));
+    REQUIRE(reopened->save(second.path.string()));
+
+    Saved const saved(second.path);
+    Pages const pages(saved.encoding);
+    pages.check();
+    saved.checkNoBlobIsStoredTwice();
+    CHECK(pages.eKeysOf(md5Hash(same)).size() == 1);
+    CHECK(pages.contents.size() == 3); // The file, the root and the download manifest.
+
+    auto const last = Storage::open(second.path.string());
+    REQUIRE(last);
+    CHECK(last->readFile("one.bin") == same);
+    CHECK(last->readFile("two.bin") == same);
+}
+
 namespace {
 
 EncodingEntry makeEntry(u8 cKey, u32 eKey, u64 size) {
