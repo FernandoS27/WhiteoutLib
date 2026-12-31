@@ -818,6 +818,378 @@ TEST_CASE("Dropping a RawStoreWriter keeps the blobs it took", "[casc][raw_store
         CHECK((kept[i].key == blobs[i].key && kept[i].bytes == blobs[i].bytes));
 }
 
+namespace {
+
+fs::path segmentFile(const TestDir& dir, u32 number) {
+    std::string const digits = std::to_string(number);
+    return dir.path / "SC2Data/data" / ("data." + std::string(3 - digits.size(), '0') + digits);
+}
+
+u32 segmentCount(const TestDir& dir) {
+    u32 count = 0;
+    while (fs::exists(segmentFile(dir, count)))
+        ++count;
+    return count;
+}
+
+void writeAll(const fs::path& path, const Bytes& bytes) {
+    std::ofstream out(path, std::ios::binary | std::ios::trunc);
+    out.write(reinterpret_cast<const char*>(bytes.data()), std::streamsize(bytes.size()));
+    REQUIRE(out.good());
+}
+
+void flipByte(const fs::path& path, size_t at) {
+    auto bytes = readAll(path);
+    REQUIRE(at < bytes.size());
+    bytes[at] ^= 1;
+    writeAll(path, bytes);
+}
+
+/// The folder a writer leaves that took @p blobs and was not finished.
+void leaveUnfinished(const TestDir& dir, const std::vector<Blob>& blobs) {
+    dir.clear();
+    auto writer = mustCreate(dir);
+    addAll(writer, blobs);
+}
+
+/// The store a writer makes of @p blobs without a stop.
+Tree finishedStore(const std::vector<Blob>& blobs, const Metadata& meta) {
+    // Several tests call this, and ctest runs them at the same time.
+    TestDir dir("uninterrupted_" + std::to_string(std::random_device{}()));
+    auto writer = mustCreate(dir);
+    addAll(writer, blobs);
+    meta.addTo(writer);
+    REQUIRE(writer.finish(meta.buildInfo));
+    return readTree(dir.path);
+}
+
+/// Resume, check that exactly the first blobs are there, add the others and finish.
+/// @return How many there were.
+size_t resumeAndFinish(const TestDir& dir, const std::vector<Blob>& blobs, const Metadata& meta,
+                       RawResumeDamage onDamage = RawResumeDamage::Refuse) {
+    auto why = RawResumeError::BadInput;
+    auto writer = RawStoreWriter::resume(dir.utf8(), smallSegments(), onDamage, &why);
+    CHECK(why == RawResumeError::None);
+    REQUIRE(writer);
+    auto const has = [&](const Blob& blob) { return writer->hasBlob(blob.key); };
+    auto const missing = std::find_if_not(blobs.begin(), blobs.end(), has);
+    CHECK(std::none_of(missing, blobs.end(), has));
+    addAll(*writer, {missing, blobs.end()});
+    meta.addTo(*writer);
+    INFO(writer->detail());
+    REQUIRE(writer->finish(meta.buildInfo));
+    return size_t(missing - blobs.begin());
+}
+
+/// That resume() gives no writer, for the reason @p expected, and changes nothing.
+void checkNotResumed(const TestDir& dir, RawResumeError expected,
+                     const RawStoreOptions& opts = smallSegments()) {
+    auto const before = readTree(dir.path);
+    auto why = RawResumeError::None;
+    CHECK_FALSE(RawStoreWriter::resume(dir.utf8(), opts, RawResumeDamage::Refuse, &why));
+    CHECK(why == expected);
+    checkSameTree(readTree(dir.path), before);
+}
+
+} // namespace
+
+TEST_CASE("RawStoreWriter::resume gives the store of an uninterrupted run", "[casc][raw_store]") {
+    TestDir dir("resume");
+    Metadata const meta;
+    auto const blobs = manyBlobs();
+    auto const expected = finishedStore(blobs, meta);
+
+    leaveUnfinished(dir, blobs);
+    u32 const segments = segmentCount(dir);
+    REQUIRE(segments >= 3);
+
+    SECTION("after the last blob") {
+        CHECK(resumeAndFinish(dir, blobs, meta) == blobs.size());
+        checkSameTree(readTree(dir.path), expected);
+    }
+    SECTION("after a cut anywhere") {
+        // Within the reserved start, a local header, a blob, and at the edges between them.
+        for (u32 const last : {0u, 1u, segments - 1}) {
+            for (size_t const size : {0, 100, 479, 480, 481, 509, 510, 511, 530, 700, 1111}) {
+                CAPTURE(last, size);
+                leaveUnfinished(dir, blobs);
+                for (u32 i = last + 1; i < segments; ++i)
+                    fs::remove(segmentFile(dir, i));
+                if (fs::file_size(segmentFile(dir, last)) < size)
+                    continue; // The last segment is short.
+                fs::resize_file(segmentFile(dir, last), size);
+                auto const kept = blobsOf([&] {
+                    auto tree = readTree(dir.path);
+                    // Only whole segments: what is left of the cut one is checked by the result.
+                    tree.erase("SC2Data/data/" + segmentFile(dir, last).filename().string());
+                    return tree;
+                }());
+                CHECK(resumeAndFinish(dir, blobs, meta) >= kept.size());
+                checkSameTree(readTree(dir.path), expected);
+            }
+        }
+    }
+    SECTION("before the first blob") {
+        leaveUnfinished(dir, {});
+        CHECK(resumeAndFinish(dir, blobs, meta) == 0);
+        checkSameTree(readTree(dir.path), expected);
+    }
+    SECTION("twice in a row") {
+        for (u32 i = 2; i < segments; ++i)
+            fs::remove(segmentFile(dir, i));
+        fs::resize_file(segmentFile(dir, 1), 600);
+        for (int i = 0; i < 2; ++i) {
+            auto writer = RawStoreWriter::resume(dir.utf8(), smallSegments());
+            REQUIRE(writer);
+            auto const next = std::find_if_not(blobs.begin(), blobs.end(), [&](auto const& blob) {
+                return writer->hasBlob(blob.key);
+            });
+            REQUIRE(next != blobs.end());
+            REQUIRE(writer->addBlob(next->key, next->bytes));
+        }
+        resumeAndFinish(dir, blobs, meta);
+        checkSameTree(readTree(dir.path), expected);
+    }
+    SECTION("with configs and indices of the first run") {
+        {
+            auto writer = RawStoreWriter::resume(dir.utf8(), smallSegments());
+            REQUIRE(writer);
+            meta.addTo(*writer);
+        }
+        CHECK(resumeAndFinish(dir, blobs, meta) == blobs.size());
+        checkSameTree(readTree(dir.path), expected);
+    }
+}
+
+TEST_CASE("RawStoreWriter::resume finds a damaged blob", "[casc][raw_store]") {
+    TestDir dir("resume_damage");
+    Metadata const meta;
+    auto const blobs = manyBlobs(); // The first has a chunk table.
+    auto const expected = finishedStore(blobs, meta);
+    leaveUnfinished(dir, blobs);
+
+    // Damaged in a completed segment or in the last one.
+    bool const completed = GENERATE(true, false);
+    if (!completed) {
+        for (u32 i = segmentCount(dir) - 1; i > 0; --i)
+            fs::remove(segmentFile(dir, i));
+    }
+    size_t const second = kSegmentStart + kLocalHeaderSize + blobs[0].bytes.size();
+    auto const [what, at, kept] = GENERATE_COPY(table<std::string, size_t, size_t>({
+        {"key", second, 1},
+        {"size", second + 18, 1},
+        {"checksums of the local header", second + 29, 1},
+        {"content", second + kLocalHeaderSize + 12, 1},
+        {"chunk, which the EKey does not cover", second - 1, 0},
+    }));
+    CAPTURE(completed, what);
+    flipByte(segmentFile(dir, 0), at);
+
+    if (completed)
+        checkNotResumed(dir, RawResumeError::Damaged);
+    CHECK(resumeAndFinish(dir, blobs, meta,
+                          completed ? RawResumeDamage::Drop : RawResumeDamage::Refuse) == kept);
+    checkSameTree(readTree(dir.path), expected);
+}
+
+TEST_CASE("RawStoreWriter::resume takes up a finish() that was cut off", "[casc][raw_store]") {
+    TestDir dir("resume_finish");
+    Metadata const meta;
+    auto blobs = manyBlobs();
+    auto const raw = noise(40, 5);
+    Key const rawKey = md5Hash(raw);
+    Tree expected;
+    {
+        auto writer = mustCreate(dir);
+        addAll(writer, blobs);
+        REQUIRE(writer.addRawBlob(rawKey, raw)); // In the last segment, which is complete too.
+        meta.addTo(writer);
+        REQUIRE(writer.finish(meta.buildInfo));
+        expected = readTree(dir.path);
+    }
+    fs::rename(dir.path / ".build.info", dir.path / ".build.info.tmp");
+    auto const data = dir.path / "SC2Data/data";
+
+    SECTION("before the rename") {}
+    SECTION("within the .idx files") {
+        fs::resize_file(data / "0700000001.idx", 100);
+        for (char const digit : std::string("89abcdef"))
+            fs::remove(data / (std::string("0") + digit + "00000001.idx"));
+    }
+    SECTION("before the first .idx file") {
+        for (char const digit : std::string("0123456789abcdef"))
+            fs::remove(data / (std::string("0") + digit + "00000001.idx"));
+        fs::resize_file(dir.path / ".build.info.tmp", 3);
+    }
+    SECTION("and the last segment is damaged") {
+        flipByte(segmentFile(dir, segmentCount(dir) - 1), kSegmentStart + 40);
+        checkNotResumed(dir, RawResumeError::Damaged);
+        return;
+    }
+    SECTION("but not a store the client has used") {
+        SECTION("with a newer .idx") {
+            writeAll(data / "0000000002.idx", toBytes("x"));
+        }
+        SECTION("with its shmem") {
+            writeAll(data / "shmem", {});
+        }
+        SECTION("with its local headers") {
+            flipByte(segmentFile(dir, 1), 7);
+        }
+        checkNotResumed(dir, RawResumeError::NotUnfinished);
+        return;
+    }
+    {
+        auto writer = RawStoreWriter::resume(dir.utf8(), smallSegments());
+        REQUIRE(writer);
+        CHECK(writer->hasBlob(rawKey));
+        CHECK(std::all_of(blobs.begin(), blobs.end(),
+                          [&](auto const& blob) { return writer->hasBlob(blob.key); }));
+        CHECK_FALSE(hasIdxOrBuildInfo(dir.path));
+        CHECK_FALSE(fs::exists(dir.path / ".build.info.tmp"));
+        meta.addTo(*writer);
+        REQUIRE(writer->finish(meta.buildInfo));
+    }
+    checkSameTree(readTree(dir.path), expected);
+}
+
+TEST_CASE("RawStoreWriter::resume keeps raw blobs of closed segments only", "[casc][raw_store]") {
+    TestDir dir("resume_raw");
+    auto const raw = noise(200, 5);
+    Key const key = md5Hash(raw);
+    auto const before = plainBlob(100, 1);
+    auto const after = plainBlob(100, 2);
+    bool const closed = GENERATE(false, true);
+    CAPTURE(closed);
+    {
+        auto writer = mustCreate(dir);
+        REQUIRE(writer.addBlob(before.key, before.bytes));
+        REQUIRE(writer.addRawBlob(key, raw));
+        REQUIRE(writer.addBlob(after.key, after.bytes));
+        auto const large = plainBlob(3500, 3); // Goes into the next segment.
+        if (closed)
+            REQUIRE(writer.addBlob(large.key, large.bytes));
+    }
+    auto writer = RawStoreWriter::resume(dir.utf8(), smallSegments());
+    REQUIRE(writer);
+    CHECK(writer->hasBlob(before.key));
+    CHECK(writer->hasBlob(key) == closed);
+    CHECK(writer->hasBlob(after.key) == closed);
+}
+
+TEST_CASE("RawStoreWriter::resume refuses other folders and leaves them alone",
+          "[casc][raw_store]") {
+    TestDir dir("resume_refuse");
+    leaveUnfinished(dir, manyBlobs());
+    // Damage that resume() would cut off if it took the folder.
+    fs::resize_file(segmentFile(dir, segmentCount(dir) - 1), 600);
+    auto const data = dir.path / "SC2Data/data";
+    auto opts = smallSegments();
+    auto expected = RawResumeError::NotUnfinished;
+
+    SECTION("a finished store") {
+        writeAll(dir.path / ".build.info", toBytes("x"));
+        expected = RawResumeError::Finished;
+    }
+    SECTION("an .idx file that no finish() announced") {
+        writeAll(data / "0000000001.idx", toBytes("x"));
+    }
+    SECTION("the client's shmem") {
+        writeAll(data / "shmem", {});
+    }
+    SECTION("a folder in place of a segment") {
+        fs::create_directory(data / "data.999");
+    }
+    SECTION("a missing segment") {
+        fs::remove(segmentFile(dir, 1));
+    }
+    SECTION("a segment with local headers of the client") {
+        flipByte(segmentFile(dir, 1), 7);
+    }
+    SECTION("such a segment behind a damaged one") {
+        flipByte(segmentFile(dir, 0), kSegmentStart);
+        flipByte(segmentFile(dir, 2), 7);
+    }
+    SECTION("a segment larger than the option") {
+        opts.segmentSize = 2048;
+    }
+    SECTION("a non-MNDX root") {
+        opts.rootFormat = RootFormat::Wow;
+        expected = RawResumeError::BadInput;
+    }
+    SECTION("an option out of range") {
+        opts.segmentSize = 0x40000001;
+        expected = RawResumeError::BadInput;
+    }
+    SECTION("another data folder") {
+        opts.dataFolder = "Data";
+    }
+#ifdef __linux__
+    SECTION("a segment that is a link") {
+        auto const target = dir.path / "elsewhere";
+        fs::rename(segmentFile(dir, 1), target);
+        fs::create_symlink(target, segmentFile(dir, 1));
+    }
+    SECTION("a segment that cannot be read") {
+        auto const before = readTree(dir.path);
+        auto const path = segmentFile(dir, 1);
+        fs::permissions(path, fs::perms::none);
+        bool const readable = std::ifstream(path).good();
+        auto why = RawResumeError::None;
+        bool const resumed =
+            RawStoreWriter::resume(dir.utf8(), opts, RawResumeDamage::Drop, &why).has_value();
+        fs::permissions(path, fs::perms::owner_all);
+        if (readable)
+            SKIP("permissions do not apply to this user");
+        CHECK_FALSE(resumed);
+        CHECK(why == RawResumeError::Inaccessible);
+        checkSameTree(readTree(dir.path), before);
+        return;
+    }
+#endif
+    checkNotResumed(dir, expected, opts);
+}
+
+TEST_CASE("RawStoreWriter::resume wants an existing store folder", "[casc][raw_store]") {
+    TestDir dir("resume_missing");
+    auto why = RawResumeError::None;
+    CHECK_FALSE(RawStoreWriter::resume(dir.utf8(), {}, RawResumeDamage::Refuse, &why));
+    CHECK(why == RawResumeError::NotUnfinished);
+    CHECK_FALSE(RawStoreWriter::resume("", {}, RawResumeDamage::Refuse, &why));
+    CHECK(why == RawResumeError::BadInput);
+    CHECK_FALSE(fs::exists(dir.path));
+    // Files next to the store's folder are fine.
+    leaveUnfinished(dir, {});
+    writeAll(dir.path / "StarCraft II.exe", toBytes("x"));
+    CHECK(RawStoreWriter::resume(dir.utf8()));
+}
+
+TEST_CASE("RawStoreWriter::hasBlob wants the whole key", "[casc][raw_store]") {
+    TestDir dir("has_blob");
+    auto writer = mustCreate(dir);
+    auto const blob = plainBlob(50, 1);
+    CHECK_FALSE(writer.hasBlob(blob.key));
+    REQUIRE(writer.addBlob(blob.key, blob.bytes));
+    CHECK(writer.hasBlob(blob.key));
+    auto other = blob.key;
+    other[15] ^= 1;
+    CHECK_FALSE(writer.hasBlob(other));
+    CHECK_FALSE(writer.hasBlob(std::span<const u8>(blob.key).first(9)));
+}
+
+TEST_CASE("RawStoreWriter::hasBlob knows keys whose short hashes are equal", "[casc][raw_store]") {
+    TestDir dir("has_blob_hash");
+    auto writer = mustCreate(dir);
+    // keyHash64 folds byte 8 into byte 7, the index into another one.
+    std::array<u8, 16> first{1, 2, 3, 4, 5, 6, 7, 9, 0, 1};
+    std::array<u8, 16> second{1, 2, 3, 4, 5, 6, 7, 0, 9, 1};
+    std::vector<u8> const bytes{'r', 'a', 'w', '!', '!'};
+    REQUIRE(writer.addRawBlob(first, bytes));
+    REQUIRE(writer.addRawBlob(second, bytes));
+    CHECK(writer.hasBlob(first));
+    CHECK(writer.hasBlob(second));
+}
+
 #ifdef __linux__
 // /dev/full accepts an open and fails every write with ENOSPC, like a disk that is full.
 TEST_CASE("RawStoreWriter reports a failed write and stops", "[casc][raw_store]") {
@@ -837,7 +1209,6 @@ TEST_CASE("RawStoreWriter reports a failed write and stops", "[casc][raw_store]"
                      RawStoreError::WriteFailed);
         checkRefused(writer, writer.finish(meta.buildInfo), RawStoreError::WriteFailed);
         CHECK_FALSE(fs::exists(dir.path / ".build.info"));
-        CHECK_FALSE(fs::exists(dir.path / ".build.info.tmp"));
     };
 
     SECTION("in a large blob, at once") {
@@ -895,6 +1266,27 @@ TEST_CASE("RawStoreWriter works below a folder that cannot be read", "[casc][raw
     CHECK(finished);
 }
 
+TEST_CASE("RawStoreWriter::resume takes up a finish() that failed", "[casc][raw_store]") {
+    if (!fs::exists("/dev/full"))
+        SKIP("no /dev/full");
+    TestDir dir("full_resume");
+    Metadata const meta;
+    auto const blobs = manyBlobs();
+    auto const target = dir.path / "SC2Data/data/0700000001.idx";
+    {
+        auto writer = mustCreate(dir);
+        fs::create_symlink("/dev/full", target);
+        addAll(writer, blobs);
+        meta.addTo(writer);
+        checkRefused(writer, writer.finish(meta.buildInfo), RawStoreError::WriteFailed);
+    }
+    CHECK(fs::exists(dir.path / "SC2Data/data/0000000001.idx"));
+    CHECK(readAll(dir.path / ".build.info.tmp") == meta.buildInfo);
+    fs::remove(target);
+    CHECK(resumeAndFinish(dir, blobs, meta) == blobs.size());
+    checkSameTree(readTree(dir.path), finishedStore(blobs, meta));
+}
+
 // /dev/null takes every write and fails fsync() with EINVAL: a flush that fails.
 TEST_CASE("RawStoreWriter reports a failed flush and stops", "[casc][raw_store]") {
     TestDir dir("flush");
@@ -904,7 +1296,6 @@ TEST_CASE("RawStoreWriter reports a failed flush and stops", "[casc][raw_store]"
         checkRefused(writer, result, RawStoreError::WriteFailed);
         checkRefused(writer, writer.finish(meta.buildInfo), RawStoreError::WriteFailed);
         CHECK_FALSE(fs::exists(dir.path / ".build.info"));
-        CHECK_FALSE(fs::exists(dir.path / ".build.info.tmp"));
     };
 
     SECTION("of a segment, when it is closed") {

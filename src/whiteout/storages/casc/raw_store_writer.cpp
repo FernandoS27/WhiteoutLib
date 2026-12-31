@@ -10,6 +10,7 @@
 #include "../common/md5.h"
 #include "codec/blte.h"
 #include "storage/constants.h"
+#include "storage/key_utils.h"
 #include "storage/store_checks.h"
 #include "storage/writer.h"
 #include "tables/config.h"
@@ -24,6 +25,7 @@
 #include <map>
 #include <set>
 #include <string_view>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -32,6 +34,7 @@ namespace whiteout::storages::casc {
 using storages::common::hexEncode16;
 using storages::common::md5Hash;
 using storages::common::readBE32;
+using storages::common::readLE32;
 
 namespace {
 
@@ -157,6 +160,12 @@ bool isFolderName(const std::string& name) {
            name.find_first_of("/\\:") == std::string::npos;
 }
 
+bool isValid(const RawStoreOptions& opts) {
+    return opts.rootFormat == RootFormat::Mndx && isFolderName(opts.dataFolder) &&
+           opts.segmentSize <= kMaxSegmentSize &&
+           opts.segmentSize > kSegmentReserved + kArchiveEntryHeaderSize;
+}
+
 bool writeSpan(std::ofstream& file, std::span<const u8> bytes) {
     file.write(reinterpret_cast<const char*>(bytes.data()),
                static_cast<std::streamsize>(bytes.size()));
@@ -177,6 +186,7 @@ struct RawStoreWriter::Impl {
     std::string detail;
 
     IndexTable index;
+    std::unordered_set<Key, KeyHash64> keys; ///< Whole, as the index keeps nine bytes of each.
     std::array<u32, kNumBuckets> bucketCounts{};
 
     std::ofstream segment;
@@ -224,10 +234,19 @@ struct RawStoreWriter::Impl {
         return true;
     }
 
-    std::string segmentPath() const {
+    static std::string segmentName(u32 number) {
         char name[16];
-        std::snprintf(name, sizeof(name), "data.%03u", segmentCount - 1);
-        return storeDir + "/data/" + name;
+        std::snprintf(name, sizeof(name), "data.%03u", number);
+        return name;
+    }
+
+    std::string segmentPath(u32 number) const {
+        return storeDir + "/data/" + segmentName(number);
+    }
+
+    /// The open one.
+    std::string segmentPath() const {
+        return segmentPath(segmentCount - 1);
     }
 
     // ---- Durability ----
@@ -344,9 +363,14 @@ struct RawStoreWriter::Impl {
         }
 
         segmentPosition += entry.encodedSize;
-        index.insert(entry);
-        ++bucketCounts[idxBucketOf(eKey)];
+        recordBlob(eKey, entry);
         return true;
+    }
+
+    void recordBlob(const Key& eKey, const IndexEntry& entry) {
+        index.insert(entry);
+        keys.insert(eKey);
+        ++bucketCounts[idxBucketOf(eKey)];
     }
 
     /// Whether the index has an entry for every blob taken. If not, the store cannot be saved.
@@ -360,6 +384,225 @@ struct RawStoreWriter::Impl {
         }
         state = State::Broken;
         return fail(RawStoreError::WriteFailed, "the index has lost a blob");
+    }
+
+    // ---- Taking up an unfinished store ----
+
+    /// What the folder of an unfinished store holds.
+    struct Found {
+        u32 segments = 0;
+        std::vector<std::string> idxFiles; ///< Paths.
+    };
+
+    static bool isMissing(const std::error_code& ec) {
+        return ec == std::errc::no_such_file_or_directory || ec == std::errc::not_a_directory;
+    }
+
+    /// List the folder. It may hold data.000 and so on without a gap and, if @p finishBegan, the
+    /// .idx files finish() writes. A store in use has the client's shmem there too, and in time
+    /// .idx files with higher numbers.
+    RawResumeError listFolder(bool finishBegan, Found& found) const {
+        namespace fs = std::filesystem;
+        std::set<std::string> idxNames;
+        for (unsigned bucket = 0; finishBegan && bucket < kNumBuckets; ++bucket) {
+            char name[24];
+            std::snprintf(name, sizeof(name), "%02x00000001.idx", bucket);
+            idxNames.insert(name);
+        }
+
+        std::error_code ec;
+        std::set<std::string> segments;
+        fs::directory_iterator it(whiteout::common::utf8_to_path(storeDir + "/data"), ec);
+        if (isMissing(ec)) {
+            return RawResumeError::NotUnfinished;
+        }
+        for (; !ec && it != fs::directory_iterator(); it.increment(ec)) {
+            auto const status = it->symlink_status(ec);
+            if (ec) {
+                break;
+            }
+            if (status.type() != fs::file_type::regular) {
+                return RawResumeError::NotUnfinished;
+            }
+            auto const name = whiteout::common::path_to_utf8(it->path().filename());
+            if (idxNames.find(name) != idxNames.end()) {
+                found.idxFiles.push_back(storeDir + "/data/" + name);
+            } else {
+                segments.insert(name);
+            }
+        }
+        if (ec) {
+            return RawResumeError::Inaccessible;
+        }
+        if (segments.size() > kMaxSegments) {
+            return RawResumeError::NotUnfinished;
+        }
+        for (u32 number = 0; number < segments.size(); ++number) {
+            if (segments.find(segmentName(number)) == segments.end()) {
+                return RawResumeError::NotUnfinished;
+            }
+        }
+        found.segments = static_cast<u32>(segments.size());
+        return RawResumeError::None;
+    }
+
+    /// Record the blobs of a segment up to the first one that is not whole, or none of them if
+    /// @p record is false. segmentCount and segmentPosition then say where the last blob recorded
+    /// ends.
+    /// @return None if all of it was recorded, Damaged if not, or why the store cannot be taken.
+    RawResumeError scanSegment(u32 number, bool isComplete, bool record) {
+        auto const path = segmentPath(number);
+        std::error_code ec;
+        auto const size = std::filesystem::file_size(whiteout::common::utf8_to_path(path), ec);
+        if (ec) {
+            return RawResumeError::Inaccessible;
+        }
+        if (size > opts.segmentSize) {
+            return RawResumeError::NotUnfinished;
+        }
+        auto file = whiteout::common::open_ifstream(path, std::ios::binary);
+        auto read = [&file](std::span<u8> out) {
+            file.read(reinterpret_cast<char*>(out.data()),
+                      static_cast<std::streamsize>(out.size()));
+            return file.good();
+        };
+
+        std::array<u8, kSegmentReserved> reserved{};
+        size_t const reservedSize = std::min<size_t>(size, kSegmentReserved);
+        if (!file || !read(std::span<u8>(reserved).first(reservedSize))) {
+            return RawResumeError::Inaccessible;
+        }
+        // The client has been here.
+        if (std::any_of(reserved.begin(), reserved.end(), [](u8 byte) { return byte != 0; })) {
+            return RawResumeError::NotUnfinished;
+        }
+        if (reservedSize < kSegmentReserved || !record) {
+            return RawResumeError::Damaged;
+        }
+
+        std::vector<u8> blob;
+        for (u32 position = kSegmentReserved; position < size;) {
+            size_t const left = size - position;
+            std::array<u8, kArchiveEntryHeaderSize> header;
+            if (left <= header.size()) {
+                return RawResumeError::Damaged;
+            }
+            if (!read(header)) {
+                return RawResumeError::Inaccessible;
+            }
+
+            Key eKey;
+            std::reverse_copy(header.begin(), header.begin() + kEKeySize, eKey.begin());
+            IndexEntry entry;
+            std::copy_n(eKey.begin(), entry.eKey.size(), entry.eKey.begin());
+            entry.archiveIndex = number;
+            entry.archiveOffset = position;
+            entry.encodedSize = readLE32(header.data() + kEKeySize);
+            if (entry.encodedSize <= header.size() || entry.encodedSize > left) {
+                return RawResumeError::Damaged;
+            }
+            blob.resize(entry.encodedSize - header.size());
+            // The header's checksums cover the key, the size and the place.
+            if (header !=
+                    makeLocalEntryHeader(eKey, static_cast<u32>(blob.size()), number, position) ||
+                index.insertWouldReplace(eKey)) {
+                return RawResumeError::Damaged;
+            }
+            if (!read(blob)) {
+                return RawResumeError::Inaccessible;
+            }
+            // A blob that is not BLTE cannot be checked. In a completed segment, which has been
+            // flushed to the disk, it is as good as when it was added.
+            bool const isBlte = blob.size() >= 4 && std::memcmp(blob.data(), "BLTE", 4) == 0;
+            if (isBlte ? !blobDefect(eKey, blob).empty() : !isComplete) {
+                return RawResumeError::Damaged;
+            }
+
+            recordBlob(eKey, entry);
+            position += entry.encodedSize;
+            segmentCount = number + 1;
+            segmentPosition = position;
+        }
+        return RawResumeError::None;
+    }
+
+    /// Find the blobs that are there, then delete what follows them and open the last segment.
+    RawResumeError takeUp(RawResumeDamage onDamage) {
+        namespace fs = std::filesystem;
+        auto const markerPath = whiteout::common::utf8_to_path(temporaryBuildInfoPath());
+        std::error_code ec;
+        auto const marker = fs::symlink_status(markerPath, ec).type();
+        if (marker == fs::file_type::none) {
+            return RawResumeError::Inaccessible;
+        }
+        bool const finishBegan = marker == fs::file_type::regular;
+        Found found;
+        if (auto const refusal = listFolder(finishBegan, found); refusal != RawResumeError::None) {
+            return refusal;
+        }
+
+        // All segments are looked at before anything is changed: one may turn out to be the
+        // client's. finish() completes the last one before it writes the marker.
+        auto scan = RawResumeError::None;
+        bool damaged = false;
+        for (u32 number = 0; number < found.segments; ++number) {
+            bool const isComplete = finishBegan || number + 1 < found.segments;
+            auto const refusal = scanSegment(number, isComplete, scan == RawResumeError::None);
+            if (refusal != RawResumeError::None && refusal != RawResumeError::Damaged) {
+                return refusal;
+            }
+            if (refusal == RawResumeError::Damaged && scan == RawResumeError::None) {
+                scan = refusal;
+                damaged = isComplete;
+            }
+        }
+        if (damaged && onDamage == RawResumeDamage::Refuse) {
+            return RawResumeError::Damaged;
+        }
+
+        // The marker says what the .idx files are and that the segments are complete, so it goes
+        // after the former and before a change to the latter.
+        auto remove = [&ec](const std::string& path) {
+            fs::remove(whiteout::common::utf8_to_path(path), ec);
+            return !ec;
+        };
+        for (auto const& path : found.idxFiles) {
+            if (!remove(path)) {
+                return RawResumeError::Inaccessible;
+            }
+        }
+        if (finishBegan &&
+            (!whiteout::common::flush_directory(storeDir + "/data") ||
+             !remove(temporaryBuildInfoPath()) || !whiteout::common::flush_directory(root))) {
+            return RawResumeError::Inaccessible;
+        }
+
+        // From the end, so that a stop in between leaves no gap.
+        for (u32 number = found.segments; number > segmentCount; --number) {
+            if (!remove(segmentPath(number - 1))) {
+                return RawResumeError::Inaccessible;
+            }
+        }
+        if (segmentCount == 0) {
+            return RawResumeError::None;
+        }
+        fs::resize_file(whiteout::common::utf8_to_path(segmentPath()), segmentPosition, ec);
+        if (ec) {
+            return RawResumeError::Inaccessible;
+        }
+        segment = whiteout::common::open_ofstream(segmentPath(), std::ios::binary | std::ios::app);
+        noteFolders(segmentPath());
+        buffer.reserve(kWriteBufferSize);
+        return segment.good() ? RawResumeError::None : RawResumeError::Inaccessible;
+    }
+
+    std::string buildInfoPath() const {
+        return root + "/.build.info";
+    }
+
+    /// Where finish() puts .build.info until the store is complete.
+    std::string temporaryBuildInfoPath() const {
+        return buildInfoPath() + ".tmp";
     }
 
     // ---- Whole files ----
@@ -442,9 +685,7 @@ RawStoreWriter& RawStoreWriter::operator=(RawStoreWriter&&) noexcept = default;
 std::optional<RawStoreWriter> RawStoreWriter::create(const std::string& root,
                                                      const RawStoreOptions& opts) {
     namespace fs = std::filesystem;
-    if (root.empty() || opts.rootFormat != RootFormat::Mndx || !isFolderName(opts.dataFolder) ||
-        opts.segmentSize > kMaxSegmentSize ||
-        opts.segmentSize <= kSegmentReserved + kArchiveEntryHeaderSize) {
+    if (root.empty() || !isValid(opts)) {
         return std::nullopt;
     }
 
@@ -482,6 +723,56 @@ std::optional<RawStoreWriter> RawStoreWriter::create(const std::string& root,
         whiteout::common::flush_directory(whiteout::common::path_to_utf8(parent));
     }
     return RawStoreWriter(std::move(impl));
+}
+
+std::optional<RawStoreWriter> RawStoreWriter::resume(const std::string& root,
+                                                     const RawStoreOptions& opts,
+                                                     RawResumeDamage onDamage,
+                                                     RawResumeError* why) {
+    namespace fs = std::filesystem;
+    auto refuse = [why](RawResumeError reason) {
+        if (why) {
+            *why = reason;
+        }
+        return std::nullopt;
+    };
+    if (root.empty() || !isValid(opts)) {
+        return refuse(RawResumeError::BadInput);
+    }
+    std::error_code ec;
+    auto const rootPath = fs::absolute(whiteout::common::utf8_to_path(root), ec);
+    if (ec) {
+        return refuse(RawResumeError::Inaccessible);
+    }
+
+    auto impl = std::make_unique<Impl>();
+    impl->opts = opts;
+    impl->root = whiteout::common::path_to_utf8(rootPath);
+    impl->storeDir = impl->root + "/" + opts.dataFolder;
+    auto const buildInfo =
+        fs::symlink_status(whiteout::common::utf8_to_path(impl->buildInfoPath()), ec).type();
+    if (buildInfo == fs::file_type::none) {
+        return refuse(RawResumeError::Inaccessible);
+    }
+    if (buildInfo != fs::file_type::not_found) {
+        return refuse(RawResumeError::Finished);
+    }
+    if (auto const error = impl->takeUp(onDamage); error != RawResumeError::None) {
+        return refuse(error);
+    }
+    if (why) {
+        *why = RawResumeError::None;
+    }
+    return RawStoreWriter(std::move(impl));
+}
+
+bool RawStoreWriter::hasBlob(std::span<const u8> eKey) const {
+    if (!m_impl || eKey.size() != kEKeySize) {
+        return false;
+    }
+    Key key;
+    std::copy(eKey.begin(), eKey.end(), key.begin());
+    return m_impl->keys.contains(key);
 }
 
 bool RawStoreWriter::addBlob(std::span<const u8> eKey, std::span<const u8> blte) {
@@ -567,31 +858,37 @@ bool RawStoreWriter::finish(std::span<const u8> buildInfo) {
     if (!m_impl->indexIsComplete() || !m_impl->closeSegment()) {
         return false;
     }
+    // Not under its own name before all is complete: this file is what makes the folder a store.
+    // Until then it tells resume() that the .idx files are ours, so it has to be on the disk before
+    // them, and it stays if anything fails from here on.
+    auto const temporaryPath = m_impl->temporaryBuildInfoPath();
+    if (!m_impl->writeFile(temporaryPath, buildInfo) || !m_impl->flushFolder(m_impl->root)) {
+        return false;
+    }
     for (auto const& [name, bytes] : m_impl->index.serialize(m_impl->opts.rootFormat)) {
         if (!m_impl->writeFile(m_impl->storeDir + "/data/" + name, bytes)) {
             return false;
         }
     }
-    // Last, and under its own name only once complete: this file is what makes the folder a store.
-    auto const buildInfoPath = m_impl->root + "/.build.info";
-    auto const temporaryPath = buildInfoPath + ".tmp";
-    bool written = m_impl->writeFile(temporaryPath, buildInfo);
     // The new names have to be on the disk before the one that says the store is complete.
-    for (auto it = m_impl->folders.begin(); written && it != m_impl->folders.end(); ++it) {
-        written = m_impl->flushFolder(*it);
+    for (auto const& folder : m_impl->folders) {
+        if (!m_impl->flushFolder(folder)) {
+            return false;
+        }
     }
+    auto const from = whiteout::common::utf8_to_path(temporaryPath);
+    auto const to = whiteout::common::utf8_to_path(m_impl->buildInfoPath());
     std::error_code ec;
-    if (written) {
-        std::filesystem::rename(whiteout::common::utf8_to_path(temporaryPath),
-                                whiteout::common::utf8_to_path(buildInfoPath), ec);
-    }
-    if (!written || ec) {
-        std::filesystem::remove(whiteout::common::utf8_to_path(temporaryPath), ec);
-        return m_impl->failWrite(buildInfoPath);
+    std::filesystem::rename(from, to, ec);
+    if (ec) {
+        return m_impl->failWrite(m_impl->buildInfoPath());
     }
     if (!m_impl->flushFolder(m_impl->root)) {
         // A failed finish() leaves no .build.info.
-        std::filesystem::remove(whiteout::common::utf8_to_path(buildInfoPath), ec);
+        std::filesystem::rename(to, from, ec);
+        if (ec) {
+            std::filesystem::remove(to, ec);
+        }
         return false;
     }
     m_impl->state = Impl::State::Finished;

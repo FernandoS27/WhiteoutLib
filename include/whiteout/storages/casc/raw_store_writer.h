@@ -57,16 +57,34 @@ struct RawStoreOptions {
     RootFormat rootFormat = RootFormat::Mndx;
 };
 
+/// Why RawStoreWriter::resume() gave no writer.
+enum class RawResumeError : u8 {
+    None = 0,      ///< It did.
+    BadInput,      ///< No root was given, or an option is out of range.
+    NotUnfinished, ///< Not a folder that a writer with these options left. It may be in use.
+    Finished,      ///< The folder has a .build.info.
+    Damaged,       ///< A blob in a completed segment is not as it was written.
+    Inaccessible,  ///< A file or folder cannot be read or changed.
+};
+
+/// What RawStoreWriter::resume() does about a damaged blob in a completed segment.
+enum class RawResumeDamage : u8 {
+    Refuse, ///< Change nothing and report RawResumeError::Damaged.
+    Drop,   ///< Delete that blob and all blobs added after it, which may be most of the store.
+};
+
 /// Writer of a new local store. Not thread-safe.
 ///
 /// Writes are buffered, so a failed write may be reported by a later call than the one that added
 /// the data. Each file is flushed to the disk (fsync(), on Windows FlushFileBuffers()) once it is
 /// complete, a segment when it is closed. finish() gives .build.info its name only after all files
 /// and, except on Windows, the folders holding them have been flushed, and flushes the root folder
-/// again afterwards. How safe that is against a power cut is up to the system and the drive: on
-/// Windows the new names are left to the file system, and on macOS fsync() does not empty the
-/// drive's cache. Destroying the writer before finish() leaves the blobs added so far in place,
-/// without the .idx files and .build.info that would make the folder a store.
+/// again afterwards. Until then the file is .build.info.tmp, which is there before the first .idx
+/// file and stays if finish() fails or is cut off. How safe that is against a power cut is up to
+/// the system and the drive: on Windows the new names are left to the file system, and on macOS
+/// fsync() does not empty the drive's cache. Destroying the writer before finish() leaves the blobs
+/// added so far in place, without the .idx files and .build.info that would make the folder a
+/// store; resume() takes it up from there.
 class RawStoreWriter {
 public:
     ~RawStoreWriter();
@@ -85,6 +103,35 @@ public:
      */
     static std::optional<RawStoreWriter> create(const std::string& root,
                                                 const RawStoreOptions& opts = {});
+
+    /**
+     * @brief Go on with a store whose writer stopped before the end of finish(), after a crash as
+     *        well.
+     *
+     * Reads all blobs back. In the segment that was being written, the first blob that is cut off,
+     * damaged or not BLTE, which cannot be checked, is deleted with all after it. The segments
+     * before it were complete and on the disk, so damage there is not from the stop; @p onDamage
+     * says what to do then. Blobs that are not BLTE are kept there unchecked. Once finish() has
+     * begun to write, all segments are complete; its .idx files are deleted.
+     *
+     * Adding the blobs hasBlob() does not know, in the order of the first run, gives the same store
+     * as a run without a stop. Configs and archive indices have to be added again.
+     *
+     * Reading takes as long as the disk needs for the store; one blob at a time is held in memory.
+     * @param root Install folder (UTF-8). It may hold other files next to the store's folder.
+     * @param opts As given to create().
+     * @param onDamage What to do about a damaged blob in a completed segment.
+     * @param why If not null, receives the reason if there is no writer, else None.
+     * @return The writer, or std::nullopt. Nothing has been changed then, unless the reason is
+     *         Inaccessible.
+     */
+    static std::optional<RawStoreWriter> resume(const std::string& root,
+                                                const RawStoreOptions& opts = {},
+                                                RawResumeDamage onDamage = RawResumeDamage::Refuse,
+                                                RawResumeError* why = nullptr);
+
+    /// @return Whether the store has the blob with this 16-byte EKey. Leaves error() alone.
+    bool hasBlob(std::span<const u8> eKey) const;
 
     /**
      * @brief Store a BLTE blob.
