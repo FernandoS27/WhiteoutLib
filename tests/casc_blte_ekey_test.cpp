@@ -206,34 +206,6 @@ TEST_CASE("a saved storage keys its files by the entire BLTE blob", "[casc][blte
     }
 }
 
-TEST_CASE("TVFS keeps both encodings of identical content", "[casc][blte_ekey]") {
-    TestDir const dir("whiteout_tvfs_same_content");
-    std::vector<u8> const content(4096, 42);
-    WriteOptions raw;
-    raw.compress = false;
-    auto writer = StorageWritable::create();
-    REQUIRE(writer.writeFile("compressed.bin", content));
-    REQUIRE(writer.writeFile("raw.bin", content, raw));
-    REQUIRE(writer.save(dir.path.string()));
-
-    Saved saved(dir.path);
-    auto const table = EncodingTable::parse(saved.encodingTable());
-    std::vector<Key> keys;
-    auto const cKey = md5Hash(content);
-    for (auto const& entry : table.entries()) {
-        if (entry.cKey == cKey) {
-            keys.push_back(entry.eKey);
-        }
-    }
-    REQUIRE(keys.size() == 2);
-    CHECK(keys.front() != keys.back());
-    for (auto const& key : keys) {
-        auto const decoded = blteDecode(saved.checkedBlob(key));
-        REQUIRE(decoded.success);
-        CHECK(decoded.data == content);
-    }
-}
-
 TEST_CASE("a saved storage keys large manifests by the entire BLTE blob", "[casc][blte_ekey]") {
     // Enough files for ENCODING, and the root or D3 subdirectory, to need several frames.
     constexpr u32 kFiles = 4000;

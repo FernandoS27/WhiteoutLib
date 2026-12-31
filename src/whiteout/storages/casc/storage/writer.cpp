@@ -23,6 +23,7 @@
 #include <filesystem>
 #include <fstream>
 #include <numeric>
+#include <set>
 
 namespace whiteout::storages::casc {
 
@@ -828,6 +829,9 @@ bool writeStorage(const std::string& outputDir, std::vector<WriteEntry>& entries
 
     // Serialize encoding table → BLTE-encode → get encoding CKey/EKey.
     auto encodingRaw = encodingTable.serialize();
+    if (encodingRaw.empty()) {
+        return false;
+    }
     auto encodingCKey = storages::common::md5Hash(encodingRaw);
 
     auto encodingBlte = blteEncode(encodingRaw, blteOpts, pool);
@@ -864,6 +868,11 @@ bool writeStorage(const std::string& outputDir, std::vector<WriteEntry>& entries
     blobs.push_back({downloadEKey, std::move(downloadBlte)});
     // Encoding blob.
     blobs.push_back({encodingEKey, std::move(encodingBlte)});
+
+    // Files with the same content and encoding share one blob.
+    std::set<std::array<u8, 16>> seenEKeys;
+    std::erase_if(blobs,
+                  [&](const ArchiveBlob& blob) { return !seenEKeys.insert(blob.eKey).second; });
 
     // Split into archives.
     IndexTable indexTable;

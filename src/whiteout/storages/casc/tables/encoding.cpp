@@ -743,12 +743,49 @@ std::vector<u8> EncodingTable::serialize() const {
     // CKey pages require CKey order.
     std::vector<size_t> sorted(m_entries.size());
     std::iota(sorted.begin(), sorted.end(), 0);
-    std::sort(sorted.begin(), sorted.end(), [this](size_t a, size_t b) {
+    std::stable_sort(sorted.begin(), sorted.end(), [this](size_t a, size_t b) {
         return cmpKey16(m_entries[a].cKey, m_entries[b].cKey) < 0;
     });
 
     constexpr u16 kPageSizeKB = kEncodingPageSizeKB;
     constexpr size_t kPageSize = kEncodingPageSize;
+
+    // --- Group the encodings of each content ---
+    // A CKey is listed once, with all its EKeys. Rows without a CKey stay apart, and so do rows of
+    // another size: one that names a bundle holding the content is not an encoding of it.
+    struct ContentEntry {
+        const EncodingEntry* first = nullptr;
+        std::vector<std::array<u8, 16>> eKeys;
+    };
+    constexpr size_t kContentHeadSize = 1 + 5 + kCKeySize; // keyCount, fileSize, CKey
+    constexpr size_t kMaxEKeys = (kPageSize - kContentHeadSize) / kEKeySize;
+    static_assert(kMaxEKeys <= 0xFF); // keyCount is one byte.
+    std::vector<ContentEntry> contents;
+    contents.reserve(sorted.size());
+    for (size_t const row : sorted) {
+        const EncodingEntry& entry = m_entries[row];
+        if (isZeroKey(entry.cKey)) {
+            contents.push_back({&entry, {entry.eKey}});
+            continue;
+        }
+        auto content = contents.rbegin();
+        while (content != contents.rend() && content->first->cKey == entry.cKey &&
+               content->first->fileSize != entry.fileSize) {
+            ++content;
+        }
+        if (content == contents.rend() || content->first->cKey != entry.cKey) {
+            contents.push_back({&entry, {entry.eKey}});
+            continue;
+        }
+        auto& eKeys = content->eKeys;
+        if (std::find(eKeys.begin(), eKeys.end(), entry.eKey) != eKeys.end()) {
+            continue;
+        }
+        if (eKeys.size() == kMaxEKeys) {
+            return {};
+        }
+        eKeys.push_back(entry.eKey);
+    }
 
     // --- Build ESpec string pool ---
     // Unique null-terminated strings. espec_index is a 0-based ordinal
@@ -783,26 +820,31 @@ std::vector<u8> EncodingTable::serialize() const {
     std::vector<PageData> cKeyPages;
     {
         PageData current;
-        for (size_t const row : sorted) {
-            const EncodingEntry& entry = m_entries[row];
-            // Entry: keyCount(1) + fileSize(5) + CKey(16) + EKey(16) = 38 bytes.
-            constexpr size_t kEntrySize = 1 + 5 + kCKeySize + kEKeySize;
+        for (const ContentEntry& content : contents) {
+            // Entry: keyCount(1) + fileSize(5) + CKey(16) + EKey(16) per encoding.
+            const EncodingEntry& entry = *content.first;
+            size_t const size = kContentHeadSize + content.eKeys.size() * kEKeySize;
 
-            if (current.data.size() + kEntrySize > kPageSize) {
+            if (current.data.size() + size > kPageSize) {
                 current.data.resize(kPageSize, 0);
                 cKeyPages.push_back(std::move(current));
                 current = PageData{};
             }
-
-            if (current.data.empty())
+            if (current.data.empty()) {
                 current.firstKey = entry.cKey;
-
-            current.data.push_back(1); // keyCount = 1
+                current.data.reserve(kPageSize);
+            }
             size_t const off = current.data.size();
-            current.data.resize(off + 5);
-            writeBE40(current.data.data() + off, entry.fileSize);
-            current.data.insert(current.data.end(), entry.cKey.begin(), entry.cKey.end());
-            current.data.insert(current.data.end(), entry.eKey.begin(), entry.eKey.end());
+            current.data.resize(off + size);
+            u8* const slot = current.data.data() + off;
+            slot[0] = static_cast<u8>(content.eKeys.size());
+            writeBE40(slot + 1, entry.fileSize);
+            std::memcpy(slot + kContentHeadSize - kCKeySize, entry.cKey.data(), kCKeySize);
+            u8* key = slot + kContentHeadSize;
+            for (const std::array<u8, 16>& eKey : content.eKeys) {
+                std::memcpy(key, eKey.data(), kEKeySize);
+                key += kEKeySize;
+            }
         }
         if (!current.data.empty()) {
             current.data.resize(kPageSize, 0);
@@ -812,13 +854,18 @@ std::vector<u8> EncodingTable::serialize() const {
 
     // --- Build EKey pages (EKeySpecPageTable) ---
     // Entries sorted by EKey: eKey(16) + espec_index(4 BE) + file_size(5 BE) = 25 bytes.
-    // Create EKey-sorted index.
+    // Create EKey-sorted index, with each EKey once: contents can lie in the same blob.
     std::vector<size_t> eKeySortOrder(sorted.size());
     std::iota(eKeySortOrder.begin(), eKeySortOrder.end(), 0);
-    std::sort(eKeySortOrder.begin(), eKeySortOrder.end(),
-              [&](size_t a, size_t b) {
-                  return cmpKey16(m_entries[sorted[a]].eKey, m_entries[sorted[b]].eKey) < 0;
-              });
+    std::stable_sort(eKeySortOrder.begin(), eKeySortOrder.end(), [&](size_t a, size_t b) {
+        return cmpKey16(m_entries[sorted[a]].eKey, m_entries[sorted[b]].eKey) < 0;
+    });
+    eKeySortOrder.erase(std::unique(eKeySortOrder.begin(), eKeySortOrder.end(),
+                                    [&](size_t a, size_t b) {
+                                        return m_entries[sorted[a]].eKey ==
+                                               m_entries[sorted[b]].eKey;
+                                    }),
+                        eKeySortOrder.end());
 
     std::vector<PageData> eKeyPages;
     {
