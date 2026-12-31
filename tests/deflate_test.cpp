@@ -269,6 +269,25 @@ TEST_CASE("inflate_fast round-trip 1 byte", "[inflate_fast]") {
     CHECK(result == data);
 }
 
+// A stream that holds more than the caller expects must not be written past the buffer, however
+// small that is.
+TEST_CASE("inflate_fast stays inside a small output buffer", "[inflate_fast]") {
+    using whiteout::storages::common::zlibInflateFastInto;
+    // One literal and the longest match, then enough input to keep the fast loop running.
+    std::vector<u8> data(259, u8{0x42});
+    auto const tail = randomData(4096);
+    data.insert(data.end(), tail.begin(), tail.end());
+    auto const compressed = zlib_compress(data);
+    for (size_t size = 0; size <= 300; ++size) {
+        INFO("buffer of " << size);
+        std::vector<u8> memory(size + 1024, u8{0xCC});
+        auto const written = zlibInflateFastInto(std::span<u8>(memory).first(size), compressed);
+        CHECK_FALSE(written);
+        CHECK(std::all_of(memory.begin() + static_cast<std::ptrdiff_t>(size), memory.end(),
+                          [](u8 byte) { return byte == 0xCC; }));
+    }
+}
+
 TEST_CASE("inflate_fast round-trip 64KB with known size", "[inflate_fast]") {
     std::vector<u8> data(65536);
     std::iota(data.begin(), data.end(), u8(0));

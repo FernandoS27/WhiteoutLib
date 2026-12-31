@@ -409,13 +409,15 @@ struct Inflater {
         // 258 = longest match, +8 for the chunked copy's overwrite past its end.
         constexpr size_t kOutMargin = 258 + 8;
         const size_t wpSafeEnd = outCap >= kOutMargin ? outCap - kOutMargin : 0;
+        // Without room for the margin even position 0 is not safe.
+        const bool hasOutMargin = outCap >= kOutMargin;
 
         // ==============================================================
         // FAST LOOP — runs while input/output safety margins hold.
         // Unconditional 8-byte refill + no output bounds checks let the
         // compiler emit tight, branch-prediction-friendly machine code.
         // ==============================================================
-        while (brPos <= brSafeEnd && wp <= wpSafeEnd) [[likely]] {
+        while (hasOutMargin && brPos <= brSafeEnd && wp <= wpSafeEnd) [[likely]] {
             // 64-bit refill — the outer while-condition guarantees
             // brPos + 8 <= brSize, so we skip that check here.
             // Guard on bitsLeft <= 56 prevents UB from shifting u64 by >= 64.
