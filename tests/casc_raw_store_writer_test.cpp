@@ -10,19 +10,24 @@
 #include "whiteout/common/file_sync.h"
 #include "whiteout/storages/casc/codec/blte.h"
 #include "whiteout/storages/casc/roots/mndx_writer.h"
+#include "whiteout/storages/casc/storage/writer.h"
 #include "whiteout/storages/casc/tables/encoding.h"
 #include "whiteout/storages/casc/tables/index.h"
+#include "whiteout/storages/casc/tables/local_idx.h"
 #include "whiteout/storages/common/hex.h"
+#include "whiteout/storages/common/jenkins.h"
 #include "whiteout/storages/common/md5.h"
 
 #include <whiteout/storages/casc/raw_store_writer.h>
 #include <whiteout/storages/casc/storage.h>
+#include <whiteout/storages/casc/store_verify.h>
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
@@ -1324,5 +1329,694 @@ TEST_CASE("RawStoreWriter reports a failed flush and stops", "[casc][raw_store]"
         meta.addTo(writer);
         checkStopped(writer, writer.finish(meta.buildInfo));
     }
+}
+#endif
+
+// ---- append() ----
+
+namespace {
+
+using SlotType = LocalIdxSlotType;
+
+/// A finished store of the first build, and the blobs and metadata that lead to the second.
+struct Update {
+    TestDir dir;
+    std::vector<Blob> old;
+    std::vector<Blob> added;
+    Metadata first;
+    Metadata second{"# Build Configuration\n\nroot = 01\n"};
+    Tree before;
+
+    explicit Update(const std::string& name) : dir("append_" + name) {
+        old = manyBlobs();
+        for (u32 i = 0; i < 12; ++i)
+            added.push_back(i % 3 ? plainBlob(700 + i, 5000 + i)
+                                  : chunkedBlob({rawChunk(400, 6000 + i), rawChunk(300, i)}));
+        auto writer = mustCreate(dir);
+        addAll(writer, old);
+        first.addTo(writer);
+        REQUIRE(writer.finish(first.buildInfo));
+        before = readTree(dir.path);
+    }
+
+    void write(const std::string& name, const Bytes& bytes) const {
+        fs::create_directories((dir.path / name).parent_path());
+        writeAll(dir.path / name, bytes);
+    }
+
+    void restore(const Tree& tree) const {
+        dir.clear();
+        for (auto const& [name, bytes] : tree)
+            write(name, bytes);
+    }
+
+    RawStoreWriter append(const RawStoreOptions& opts = smallSegments()) const {
+        auto why = RawAppendError::BadInput;
+        auto writer = RawStoreWriter::append(dir.utf8(), opts, &why);
+        CHECK(why == RawAppendError::None);
+        REQUIRE(writer);
+        return std::move(*writer);
+    }
+
+    /// Add what is missing of the second build and finish.
+    /// @return How many blobs of `added` were there already.
+    size_t appendAndFinish() const {
+        auto writer = append();
+        for (auto const& blob : old)
+            REQUIRE(writer.hasBlob(blob.key));
+        size_t held = 0;
+        for (auto const& blob : added) {
+            if (writer.hasBlob(blob.key)) {
+                ++held;
+                continue;
+            }
+            INFO(writer.detail());
+            REQUIRE(writer.addBlob(blob.key, blob.bytes));
+        }
+        REQUIRE(writer.addConfig(second.buildKey, second.build));
+        bool const finished = writer.finish(second.buildInfo);
+        INFO(writer.detail());
+        REQUIRE(finished);
+        return held;
+    }
+
+    /// Append gives no writer, for the reason @p expected, and changes nothing.
+    void checkRefusal(RawAppendError expected,
+                      const RawStoreOptions& opts = smallSegments()) const {
+        auto const tree = readTree(dir.path);
+        auto why = RawAppendError::None;
+        CHECK_FALSE(RawStoreWriter::append(dir.utf8(), opts, &why));
+        CHECK(why == expected);
+        checkSameTree(readTree(dir.path), tree);
+    }
+
+    void checkVerifies() const {
+        auto const report = verifyStore(dir.utf8());
+        for (auto const& problem : report.problems)
+            UNSCOPED_INFO(problem.file << ": " << problem.text);
+        CHECK(report.ok());
+    }
+
+    /// The store passes, holds every blob where its index says, and still has its old files.
+    void checkComplete(const Tree& earlier) const {
+        checkVerifies();
+        auto const tree = readTree(dir.path);
+        CHECK((tree.at(".build.info") == second.buildInfo));
+        for (auto const& [name, bytes] : earlier) {
+            if (name == ".build.info" || name == "SC2Data/data/shmem")
+                continue;
+            CAPTURE(name);
+            REQUIRE(tree.contains(name));
+            CHECK((tree.at(name) == bytes));
+        }
+        auto const index = IndexTable::load(dir.utf8() + "/SC2Data");
+        for (auto const* blobs : {&old, &added}) {
+            for (auto const& blob : *blobs) {
+                const IndexEntry* entry = index.find(std::span<const u8>(blob.key).first(9));
+                REQUIRE(entry);
+                auto const& data = tree.at(
+                    "SC2Data/data/" + segmentFile(dir, entry->archiveIndex).filename().string());
+                REQUIRE(entry->archiveOffset + kLocalHeaderSize + blob.bytes.size() <= data.size());
+                CHECK(std::equal(blob.bytes.begin(), blob.bytes.end(),
+                                 data.begin() + entry->archiveOffset + kLocalHeaderSize));
+            }
+        }
+    }
+
+    /// The newest .idx file of a bucket.
+    fs::path idx(u32 bucket) const {
+        u32 generation = 1;
+        while (fs::exists(dir.path / "SC2Data/data" / localIdxName(bucket, generation + 1)))
+            ++generation;
+        return dir.path / "SC2Data/data" / localIdxName(bucket, generation);
+    }
+};
+
+LocalIdxSlot slotOf(SlotType type, const Key& key, u64 position = 0, u32 size = 0) {
+    LocalIdxSlot slot;
+    std::copy_n(key.begin(), slot.key.size(), slot.key.begin());
+    slot.archive = u32(position >> 30);
+    slot.offset = u32(position & 0x3FFFFFFF);
+    slot.size = size;
+    slot.type = u8(type);
+    return slot;
+}
+
+/// Write journal slots behind those that are there, as the client does.
+void plantSlots(const fs::path& path, const std::vector<LocalIdxSlot>& slots) {
+    auto file = readAll(path);
+    size_t const journal = (0x28 + readLE32(&file[0x20]) + 0xFFF) & ~size_t{0xFFF};
+    size_t number = 0;
+    auto at = [&] { return &file[journal + number / 21 * 512 + number % 21 * 24]; };
+    while (readLE32(at()) != 0)
+        ++number;
+    for (auto const& slot : slots) {
+        u8* p = at();
+        ++number;
+        std::copy(slot.key.begin(), slot.key.end(), p + 4);
+        for (int b = 0; b < 5; ++b)
+            p[13 + b] = u8(slot.position() >> (8 * (4 - b)));
+        for (int b = 0; b < 4; ++b)
+            p[18 + b] = u8(slot.size >> (8 * b));
+        p[22] = slot.type;
+        u32 hash = 0;
+        u32 other = 0;
+        storages::common::jenkinsHashlittle2(p + 4, 19, hash, other);
+        hash |= 0x80000000;
+        for (int b = 0; b < 4; ++b)
+            p[b] = u8(hash >> (8 * b));
+    }
+    writeAll(path, file);
+}
+
+LocalIdx readIdx(const fs::path& path) {
+    auto const file = readAll(path);
+    auto const digits = path.filename().string().substr(0, 2);
+    auto idx = parseLocalIdx(file, u32(std::stoul(digits, nullptr, 16)));
+    REQUIRE(idx.problems.empty());
+    return idx;
+}
+
+LocalIdxRecord recordOf(const Update& store, const Blob& blob) {
+    for (auto const& record : readIdx(store.idx(idxBucketOf(blob.key))).records)
+        if (std::equal(record.key.begin(), record.key.end(), blob.key.begin()))
+            return record;
+    FAIL("no record");
+    return {};
+}
+
+} // namespace
+
+TEST_CASE("RawStoreWriter::append brings a store to another build", "[casc][raw_store]") {
+    Update const store("update");
+    store.write("SC2Data/data/shmem", noise(100, 1));
+    u32 const oldSegments = segmentCount(store.dir);
+    {
+        auto writer = store.append();
+        CHECK_FALSE(fs::exists(store.dir.path / "SC2Data/data/shmem"));
+        auto const& known = store.old[3];
+        checkRefused(writer, writer.addBlob(known.key, known.bytes), RawStoreError::BadInput);
+        CHECK(writer.detail().find("first nine bytes") != std::string::npos);
+    }
+    CHECK(store.appendAndFinish() == 0);
+    store.checkComplete(store.before);
+    CHECK(segmentCount(store.dir) > oldSegments + 1);
+
+    // Only buckets that got a blob have a new generation.
+    std::array<bool, 16> touched{};
+    for (auto const& blob : store.added)
+        touched[idxBucketOf(blob.key)] = true;
+    REQUIRE(std::find(touched.begin(), touched.end(), false) != touched.end());
+    auto const tree = readTree(store.dir.path);
+    for (u32 bucket = 0; bucket < 16; ++bucket)
+        CHECK(tree.contains("SC2Data/data/" + localIdxName(bucket, 2)) == touched[bucket]);
+    size_t added = 1; // The build config.
+    for (bool const isTouched : touched)
+        added += isTouched;
+    CHECK(tree.size() == store.before.size() + added + segmentCount(store.dir) - oldSegments);
+
+    // And once more.
+    auto const extra = plainBlob(40, 9999);
+    auto writer = store.append();
+    REQUIRE(writer.addBlob(extra.key, extra.bytes));
+    REQUIRE(writer.finish(store.second.buildInfo));
+    store.checkComplete(tree);
+    auto again = store.append();
+    CHECK(again.hasBlob(extra.key));
+}
+
+TEST_CASE("RawStoreWriter::append can go on after a stop anywhere", "[casc][raw_store]") {
+    Update const store("stop");
+    store.appendAndFinish();
+    auto const after = readTree(store.dir.path);
+
+    // The new files in the order in which they are written.
+    std::vector<std::string> segments;
+    std::vector<std::string> idxFiles;
+    for (auto const& [name, bytes] : after) {
+        if (store.before.contains(name))
+            continue;
+        if (name.ends_with(".idx"))
+            idxFiles.push_back(name);
+        else if (name.starts_with("SC2Data/data/"))
+            segments.push_back(name);
+    }
+    REQUIRE(segments.size() >= 2);
+    REQUIRE(idxFiles.size() >= 2);
+
+    SECTION("in a data file") {
+        for (size_t i = 0; i < segments.size(); ++i) {
+            auto const& whole = after.at(segments[i]);
+            for (size_t const size : {size_t(0), size_t(479), size_t(480), size_t(500), size_t(511),
+                                      whole.size() / 2, whole.size() - 1, whole.size()}) {
+                CAPTURE(i, size);
+                auto tree = store.before;
+                for (size_t k = 0; k < i; ++k)
+                    tree[segments[k]] = after.at(segments[k]);
+                tree[segments[i]] = {whole.begin(), whole.begin() + std::ptrdiff_t(size)};
+                store.restore(tree);
+                store.checkVerifies(); // The old build is still good.
+                store.appendAndFinish();
+                checkSameTree(readTree(store.dir.path), after);
+            }
+        }
+    }
+    SECTION("between the .idx files") {
+        for (size_t count = 0; count <= idxFiles.size(); ++count) {
+            CAPTURE(count);
+            auto tree = store.before;
+            for (auto const& name : segments)
+                tree[name] = after.at(name);
+            for (size_t k = 0; k < count; ++k)
+                tree[idxFiles[k]] = after.at(idxFiles[k]);
+            if (count < idxFiles.size())
+                tree[idxFiles[count] + ".tmp"] = Bytes(100, 7);
+            store.restore(tree);
+            store.checkVerifies();
+            size_t const held = store.appendAndFinish();
+            store.checkComplete(store.before);
+            if (count == 0 || count == idxFiles.size()) {
+                CHECK(held == store.added.size());
+                checkSameTree(readTree(store.dir.path), after);
+            } else {
+                CHECK(held < store.added.size());
+                CHECK(held > 0);
+            }
+        }
+    }
+}
+
+TEST_CASE("RawStoreWriter::append looks at left-over data files", "[casc][raw_store]") {
+    Update const store("leftover");
+    u32 const next = segmentCount(store.dir);
+    auto const file = "SC2Data/data/" + segmentFile(store.dir, next).filename().string();
+    auto const later = "SC2Data/data/" + segmentFile(store.dir, next + 1).filename().string();
+
+    SECTION("the client has written to it") {
+        auto bytes = Bytes(600);
+        bytes[200] = 1;
+        store.write(file, bytes);
+        store.checkRefusal(RawAppendError::Damaged);
+    }
+    SECTION("the client has written to a later one") {
+        store.write(file, Bytes(480));
+        store.write(later, noise(480, 1));
+        store.checkRefusal(RawAppendError::Damaged);
+    }
+    SECTION("a number is missing") {
+        store.write(later, Bytes(480));
+        store.checkRefusal(RawAppendError::Damaged);
+    }
+    SECTION("a blob the store has by now, before a new one") {
+        // The client may have fetched it between the two runs.
+        TestDir other("append_leftover_blobs");
+        std::vector<Blob> const blobs = {store.old[5], store.added[0]};
+        leaveUnfinished(other, blobs);
+        auto bytes = readAll(segmentFile(other, 0));
+        for (size_t pos = kSegmentStart; pos < bytes.size();) {
+            u32 const size = readLE32(&bytes[pos + 16]);
+            Key key{};
+            std::reverse_copy(&bytes[pos], &bytes[pos] + 16, key.begin());
+            auto const header = makeLocalEntryHeader(key, size - kLocalHeaderSize, next, u32(pos));
+            std::copy(header.begin(), header.end(), bytes.begin() + std::ptrdiff_t(pos));
+            pos += size;
+        }
+        store.write(file, bytes);
+        CHECK(store.appendAndFinish() == 1);
+        store.checkComplete(store.before);
+        // Its record is still the only one: the copy in the left-over file is dead weight.
+        auto const& twice = store.old[5];
+        auto const records = readIdx(store.idx(idxBucketOf(twice.key))).records;
+        CHECK(std::count_if(records.begin(), records.end(), [&](const LocalIdxRecord& record) {
+                  return std::equal(record.key.begin(), record.key.end(), twice.key.begin());
+              }) == 1);
+        auto const grown = readAll(store.dir.path / file);
+        REQUIRE(grown.size() > bytes.size());
+        CHECK(std::equal(bytes.begin(), bytes.end(), grown.begin()));
+    }
+}
+
+TEST_CASE("RawStoreWriter::append refuses a store it cannot extend", "[casc][raw_store]") {
+    Update const store("refuse");
+    std::string const data = "SC2Data/data/";
+    auto const slot = [&](u8 type) {
+        auto made = slotOf(SlotType::Complete, store.added[0].key, 1000, 50);
+        made.type = type;
+        return made;
+    };
+
+    SECTION("bad arguments") {
+        auto why = RawAppendError::None;
+        CHECK_FALSE(RawStoreWriter::append("", {}, &why));
+        CHECK(why == RawAppendError::BadInput);
+        store.checkRefusal(RawAppendError::BadInput, smallSegments(100));
+        RawStoreOptions other;
+        other.rootFormat = RootFormat::Diablo4;
+        store.checkRefusal(RawAppendError::BadInput, other);
+    }
+    SECTION("no folder") {
+        store.dir.clear();
+        auto why = RawAppendError::None;
+        CHECK_FALSE(RawStoreWriter::append(store.dir.utf8(), {}, &why));
+        CHECK(why == RawAppendError::NotFinished);
+        CHECK_FALSE(RawStoreWriter::append(store.dir.utf8()));
+    }
+    SECTION("no .build.info") {
+        fs::remove(store.dir.path / ".build.info");
+        store.checkRefusal(RawAppendError::NotFinished);
+    }
+    SECTION("no data folder") {
+        fs::remove_all(store.dir.path / "SC2Data/data");
+        store.checkRefusal(RawAppendError::Damaged);
+    }
+    SECTION("a missing bucket") {
+        fs::remove(store.idx(3));
+        store.checkRefusal(RawAppendError::Damaged);
+    }
+    SECTION("damaged entries") {
+        flipByte(store.idx(3), 0x28);
+        store.checkRefusal(RawAppendError::Damaged);
+    }
+    SECTION("a damaged newest generation") {
+        store.write(data + localIdxName(3, 2), Bytes(0x10000));
+        store.checkRefusal(RawAppendError::Damaged);
+    }
+    SECTION("a temporary file the client stops at") {
+        store.write(data + "0300000002._idx", Bytes(0x10000));
+        store.checkRefusal(RawAppendError::Damaged);
+    }
+    SECTION("the client's repair marker") {
+        store.write(data + "CASCRepair.mrk", {});
+        store.checkRefusal(RawAppendError::Damaged);
+    }
+    SECTION("a missing data file") {
+        fs::remove(segmentFile(store.dir, 1));
+        store.checkRefusal(RawAppendError::Damaged);
+    }
+    SECTION("a data file without its start") {
+        fs::resize_file(segmentFile(store.dir, 1), 479);
+        store.checkRefusal(RawAppendError::Damaged);
+    }
+    SECTION("a journal that names a missing data file") {
+        auto made = slot(1);
+        made.archive = segmentCount(store.dir);
+        plantSlots(store.idx(3), {made});
+        store.checkRefusal(RawAppendError::Damaged);
+    }
+    SECTION("a damaged journal slot") {
+        plantSlots(store.idx(3), {slot(1)});
+        flipByte(store.idx(3), 0x1000 + 8);
+        store.checkRefusal(RawAppendError::Damaged);
+    }
+    SECTION("unknown journal slots") {
+        u8 const type = GENERATE(0, 4, 5, 8, 255);
+        plantSlots(store.idx(3), {slot(type)});
+        store.checkRefusal(RawAppendError::Unsupported);
+    }
+}
+
+TEST_CASE("RawStoreWriter::append reads the client's journal", "[casc][raw_store]") {
+    Update const store("journal");
+    auto const& known = store.old[0];
+    auto const& fresh = store.added[1];
+    auto const place = recordOf(store, known);
+    // Any place will do for a blob that is not there: append() does not read it.
+    u64 const start = u64{1} << 30 | 600;
+    auto const plant = [&](const Blob& blob, const std::vector<LocalIdxSlot>& slots) {
+        plantSlots(store.idx(idxBucketOf(blob.key)), slots);
+    };
+    auto const checkBlocked = [&](const Blob& blob) {
+        auto writer = store.append();
+        CHECK_FALSE(writer.hasBlob(blob.key));
+        checkRefused(writer, writer.addBlob(blob.key, blob.bytes), RawStoreError::KeyBlocked);
+        checkRefused(writer, writer.addRawBlob(blob.key, noise(9, 1)), RawStoreError::KeyBlocked);
+        CHECK(writer.addBlob(store.added[2].key, store.added[2].bytes));
+    };
+    auto const checkHeld = [&](const Blob& blob) {
+        auto writer = store.append();
+        CHECK(writer.hasBlob(blob.key));
+        checkRefused(writer, writer.addBlob(blob.key, blob.bytes), RawStoreError::BadInput);
+    };
+    using enum LocalIdxSlotType;
+
+    SECTION("a new blob") {
+        plant(fresh, {slotOf(Complete, fresh.key, start, 100)});
+        checkHeld(fresh);
+    }
+    SECTION("a blob made whole by its spans, in any order") {
+        plant(fresh,
+              {slotOf(Allocated, fresh.key, start, 100), slotOf(Present, fresh.key, start, 40),
+               slotOf(Present, fresh.key, start + 70, 30),
+               slotOf(Present, fresh.key, start + 40, 30)});
+        checkHeld(fresh);
+    }
+    SECTION("nothing of it there") {
+        plant(fresh, {slotOf(Allocated, fresh.key, start, 100)});
+        checkBlocked(fresh);
+    }
+    SECTION("a span missing") {
+        plant(fresh,
+              {slotOf(Allocated, fresh.key, start, 100), slotOf(Present, fresh.key, start, 40),
+               slotOf(Present, fresh.key, start + 41, 59)});
+        checkBlocked(fresh);
+    }
+    SECTION("a span taken away again") {
+        plant(fresh,
+              {slotOf(Complete, fresh.key, start, 100), slotOf(Absent, fresh.key, start + 50, 1)});
+        checkBlocked(fresh);
+    }
+    SECTION("a span taken away and put back") {
+        plant(fresh,
+              {slotOf(Complete, fresh.key, start, 100), slotOf(Absent, fresh.key, start + 50, 10),
+               slotOf(Present, fresh.key, start + 45, 20)});
+        checkHeld(fresh);
+    }
+    SECTION("a span of an old blob taken away") {
+        plant(known, {slotOf(Absent, known.key, place.position() + 30, 5)});
+        checkBlocked(known);
+    }
+    SECTION("a removed blob") {
+        plant(known, {slotOf(Removed, known.key)});
+        checkBlocked(known);
+    }
+    SECTION("removed and fetched again by the client") {
+        plant(known, {slotOf(Removed, known.key), slotOf(Complete, known.key, start, 100)});
+        checkHeld(known);
+    }
+    SECTION("a blob with room, and nothing of it there") {
+        // The client lists the room, then an empty record at position 0.
+        auto const path = store.idx(idxBucketOf(known.key));
+        auto records = readIdx(path).records;
+        auto nothing = place;
+        nothing.archive = nothing.offset = nothing.size = 0;
+        records.push_back(nothing);
+        writeAll(path, makeLocalIdx(RootFormat::Mndx, idxBucketOf(known.key), records));
+        checkBlocked(known);
+        plant(known, {slotOf(Present, known.key, place.position(), place.size)});
+        checkHeld(known);
+    }
+    SECTION("a blob whose records say it is held in part") {
+        auto const path = store.idx(idxBucketOf(known.key));
+        auto records = readIdx(path).records;
+        auto prefix = place;
+        prefix.size = 40;
+        records.push_back(prefix);
+        writeAll(path, makeLocalIdx(RootFormat::Mndx, idxBucketOf(known.key), records));
+        checkBlocked(known);
+        prefix.offset += 40;
+        prefix.size = place.size - 40;
+        records.push_back(prefix);
+        writeAll(path, makeLocalIdx(RootFormat::Mndx, idxBucketOf(known.key), records));
+        checkHeld(known);
+    }
+}
+
+TEST_CASE("RawStoreWriter::append carries the journal over", "[casc][raw_store]") {
+    Update const store("carry");
+    // 24 slots, so that there is a second page.
+    u32 const bucket = 5;
+    std::vector<LocalIdxSlot> slots;
+    for (u32 i = 0; i < 24; ++i)
+        slots.push_back(slotOf(SlotType::Complete, md5Hash(noise(8, 7000 + i)), 2000 + i, 40));
+    plantSlots(store.idx(bucket), slots);
+    auto const old = readIdx(store.idx(bucket));
+    REQUIRE(old.slots.size() == 24);
+    CHECK(old.journal.size() == 1024);
+
+    // The records grow past 4 KiB, which moves the journal.
+    auto writer = store.append();
+    std::mt19937 rng(1);
+    for (u32 added = 0; added < 230;) {
+        Key key{};
+        for (u8& byte : key)
+            byte = u8(rng());
+        if (idxBucketOf(key) != bucket)
+            continue;
+        REQUIRE(writer.addRawBlob(key, noise(10, added)));
+        ++added;
+    }
+    REQUIRE(writer.finish(store.first.buildInfo));
+
+    auto const path = store.idx(bucket);
+    CHECK(path.filename() == localIdxName(bucket, 2));
+    CHECK(fs::file_size(path) == 0x10000);
+    auto const now = readIdx(path);
+    CHECK(now.records.size() == old.records.size() + 230);
+    CHECK((now.journal == old.journal));
+}
+
+TEST_CASE("RawStoreWriter::append uses the configs and indices that are there",
+          "[casc][raw_store]") {
+    Update const store("metadata");
+    auto const index = "SC2Data/indices/" + store.first.indices[0].first + ".index";
+    auto const& key = store.first.cdnKey;
+    auto const cdn = "SC2Data/config/" + key.substr(0, 2) + "/" + key.substr(2, 2) + "/" + key;
+    auto const missing = [&](RawStoreWriter& writer, const std::string& item) {
+        checkRefused(writer, writer.finish(store.second.buildInfo), RawStoreError::MissingPiece);
+        CHECK(writer.detail() == item);
+        CHECK((readAll(store.dir.path / ".build.info") == store.first.buildInfo));
+    };
+
+    SECTION("nothing added at all") {
+        auto writer = store.append();
+        REQUIRE(writer.finish(store.first.buildInfo));
+        checkSameTree(readTree(store.dir.path), store.before);
+    }
+    SECTION("the new config missing") {
+        auto writer = store.append();
+        missing(writer, "config:" + store.second.buildKey);
+        REQUIRE(writer.addConfig(store.second.buildKey, store.second.build));
+        REQUIRE(writer.finish(store.second.buildInfo));
+        store.checkVerifies();
+    }
+    SECTION("damaged ones are written anew") {
+        flipByte(store.dir.path / index, 7);
+        flipByte(store.dir.path / cdn, 7);
+        auto writer = store.append();
+        REQUIRE(writer.addConfig(store.second.buildKey, store.second.build));
+        missing(writer, "config:" + key);
+        REQUIRE(writer.addConfig(key, store.first.cdn));
+        missing(writer, "index:" + store.first.indices[0].first);
+        REQUIRE(
+            writer.addArchiveIndex(store.first.indices[0].first, store.first.indices[0].second));
+        REQUIRE(writer.finish(store.second.buildInfo));
+        store.checkVerifies();
+    }
+    SECTION("good ones are left alone") {
+        auto const then = fs::file_time_type::clock::now() - std::chrono::hours(1);
+        fs::last_write_time(store.dir.path / index, then);
+        fs::last_write_time(store.dir.path / cdn, then);
+        auto const indexTime = fs::last_write_time(store.dir.path / index);
+        auto const cdnTime = fs::last_write_time(store.dir.path / cdn);
+        auto writer = store.append();
+        store.second.addTo(writer);
+        REQUIRE(writer.finish(store.second.buildInfo));
+        // In brackets, as Catch2 cannot print a file time with libc++.
+        CHECK((fs::last_write_time(store.dir.path / index) == indexTime));
+        CHECK((fs::last_write_time(store.dir.path / cdn) == cdnTime));
+    }
+}
+
+TEST_CASE("RawStoreWriter::append notices a client that ran in between", "[casc][raw_store]") {
+    Update const store("raced");
+    auto const theirs = plainBlob(60, 4242);
+    u32 const bucket = idxBucketOf(theirs.key);
+    auto writer = store.append();
+    addAll(writer, store.added);
+    REQUIRE(writer.addConfig(store.second.buildKey, store.second.build));
+
+    SECTION("a journal grew") {
+        plantSlots(store.idx(bucket), {slotOf(SlotType::Complete, theirs.key, 600, 100)});
+    }
+    SECTION("a new generation") {
+        auto idx = readIdx(store.idx(bucket));
+        idx.records.push_back(slotOf(SlotType::Complete, theirs.key, 600, 100));
+        store.write("SC2Data/data/" + localIdxName(bucket, 2),
+                    makeLocalIdx(RootFormat::Mndx, bucket, idx.records));
+    }
+    checkRefused(writer, writer.finish(store.second.buildInfo), RawStoreError::WriteFailed);
+    CHECK((readAll(store.dir.path / ".build.info") == store.first.buildInfo));
+
+    store.appendAndFinish();
+    CHECK(store.append().hasBlob(theirs.key));
+}
+
+TEST_CASE("RawStoreWriter::append notices a client that was cut off", "[casc][raw_store]") {
+    // A client writes its data first and the journal after it. To it, the new data files are free
+    // space.
+    Update const store("cut_off");
+    u32 const next = segmentCount(store.dir);
+    auto writer = store.append();
+    addAll(writer, store.added);
+    REQUIRE(writer.addConfig(store.second.buildKey, store.second.build));
+    REQUIRE(segmentCount(store.dir) > next + 1);
+    auto const overwrite = [&](u32 segment, size_t at) {
+        std::fstream file(segmentFile(store.dir, segment),
+                          std::ios::binary | std::ios::in | std::ios::out);
+        file.seekp(std::streamoff(at));
+        file.put('Z');
+        REQUIRE(file.good());
+    };
+    auto const checkNoticed = [&] {
+        checkRefused(writer, writer.finish(store.second.buildInfo), RawStoreError::WriteFailed);
+        CHECK((readAll(store.dir.path / ".build.info") == store.first.buildInfo));
+        for (u32 bucket = 0; bucket < 16; ++bucket)
+            CHECK(store.idx(bucket).filename() == localIdxName(bucket, 1));
+    };
+
+    SECTION("it made its shmem") {
+        store.write("SC2Data/data/shmem", noise(100, 1));
+        checkNoticed();
+        store.appendAndFinish();
+        store.checkComplete(store.before);
+    }
+    SECTION("it wrote its headers into a new data file") {
+        u32 const segment = GENERATE_COPY(next, next + 1);
+        overwrite(segment, 100);
+        checkNoticed();
+        store.checkRefusal(RawAppendError::Damaged);
+    }
+}
+
+#ifdef _WIN32
+TEST_CASE("RawStoreWriter::append leaves a store alone that is in use", "[casc][raw_store]") {
+    Update const store("in_use");
+    store.write("SC2Data/data/shmem", noise(100, 1));
+    {
+        std::ifstream const client(store.dir.path / "SC2Data/data/shmem");
+        REQUIRE(client);
+        store.checkRefusal(RawAppendError::InUse);
+    }
+    CHECK(store.appendAndFinish() == 0);
+}
+#endif
+
+#ifdef __linux__
+TEST_CASE("RawStoreWriter::append leaves the store good when a write fails", "[casc][raw_store]") {
+    if (!fs::exists("/dev/full"))
+        SKIP("no /dev/full");
+    Update const store("full");
+    u32 const bucket = idxBucketOf(store.added.back().key);
+    // The disk is full, or, with /dev/null, a flush fails.
+    std::string const device = GENERATE("/dev/full", "/dev/null");
+    std::string const target =
+        GENERATE_COPY(std::string("segment"), "SC2Data/data/" + localIdxName(bucket, 2) + ".tmp",
+                      std::string(".build.info.tmp"));
+    CAPTURE(device, target);
+    auto writer = store.append();
+    auto const path = target == "segment" ? segmentFile(store.dir, segmentCount(store.dir) + 1)
+                                          : store.dir.path / target;
+    fs::create_symlink(device, path);
+    bool ok = true;
+    for (auto const& blob : store.added)
+        ok = ok && writer.addBlob(blob.key, blob.bytes);
+    ok = ok && writer.addConfig(store.second.buildKey, store.second.build);
+    checkRefused(writer, ok && writer.finish(store.second.buildInfo), RawStoreError::WriteFailed);
+    fs::remove(path);
+
+    CHECK((readAll(store.dir.path / ".build.info") == store.first.buildInfo));
+    store.checkVerifies();
+    store.appendAndFinish();
+    store.checkComplete(store.before);
 }
 #endif

@@ -44,7 +44,10 @@ enum class RawStoreError : u8 {
     DamagedData,  ///< The bytes do not match their key. Fetch them again; nothing was written.
     BadInput,     ///< The call or its arguments are wrong; a retry fails too. Nothing was written.
     MissingPiece, ///< finish() needs something not added yet. Add it and call finish() again.
-    WriteFailed,  ///< The store could not be written. It is unusable and every later call fails.
+    WriteFailed,  ///< The store could not be written, and every later call fails. A new store is
+                  ///< unusable; one that was added to still opens.
+    KeyBlocked,   ///< Only after append(): the client holds a part of this blob, or has removed it.
+                  ///< A retry fails too; a new store can take the blob. Nothing was written.
 };
 
 struct RawStoreOptions {
@@ -73,7 +76,19 @@ enum class RawResumeDamage : u8 {
     Drop,   ///< Delete that blob and all blobs added after it, which may be most of the store.
 };
 
-/// Writer of a new local store. Not thread-safe.
+/// Why RawStoreWriter::append() gave no writer.
+enum class RawAppendError : u8 {
+    None = 0,     ///< It did.
+    BadInput,     ///< No root was given, or an option is out of range.
+    NotFinished,  ///< There is no .build.info. See RawStoreWriter::resume().
+    Damaged,      ///< Something verifyStore() reports about the .idx or data files, or a client has
+                  ///< begun to write to a data file that no .idx file names.
+    Unsupported,  ///< The journal has an entry of an unknown type.
+    InUse,        ///< A client has the store open. Noticed on Windows only.
+    Inaccessible, ///< A file or folder cannot be read or changed.
+};
+
+/// Writer of a local store: a new one, or one to add to. Not thread-safe.
 ///
 /// Writes are buffered, so a failed write may be reported by a later call than the one that added
 /// the data. Each file is flushed to the disk (fsync(), on Windows FlushFileBuffers()) once it is
@@ -130,7 +145,37 @@ public:
                                                 RawResumeDamage onDamage = RawResumeDamage::Refuse,
                                                 RawResumeError* why = nullptr);
 
-    /// @return Whether the store has the blob with this 16-byte EKey. Leaves error() alone.
+    /**
+     * @brief Add to a finished store, also one a client has used, for example to bring it to
+     *        another build.
+     *
+     * Existing data.NNN and .idx files are never changed. New blobs go into new data files, and
+     * finish() writes the next generation of the .idx files they belong in, with the client's
+     * journal carried over, before it replaces .build.info. Wherever that is cut off, the store
+     * still opens with the old build, and calling append() again takes up the blobs in data files
+     * that no .idx file names yet; other blobs that hasBlob() does not know are added again. Old
+     * .idx files and blobs that no build needs any more stay.
+     *
+     * No client may run from this call to the end of finish(). One that already runs is noticed on
+     * Windows only, and none is kept from starting, so that is up to the caller. If one has used
+     * the store by the time of finish(), that fails with RawStoreError::WriteFailed and leaves the
+     * index as it is; call append() again. A client that starts during finish() is not noticed.
+     *
+     * The blobs already there are not read: run verifyStore() first if they may be damaged. Configs
+     * and archive indices already there count for finish() if they are good.
+     * @param root Install folder (UTF-8).
+     * @param opts The segment size limits new data files only.
+     * @param why If not null, receives the reason if there is no writer, else None.
+     * @return The writer, or std::nullopt. Nothing has been changed then, unless the reason is
+     *         InUse or Inaccessible, and then nothing the store needs.
+     */
+    static std::optional<RawStoreWriter> append(const std::string& root,
+                                                const RawStoreOptions& opts = {},
+                                                RawAppendError* why = nullptr);
+
+    /// @return Whether the store has the whole blob with this 16-byte EKey. Of the blobs there
+    ///         before append() only the first nine bytes are compared; the client's index has no
+    ///         more. Leaves error() alone.
     bool hasBlob(std::span<const u8> eKey) const;
 
     /**
@@ -159,8 +204,8 @@ public:
      *
      * Every build in @p buildInfo must have its build config and CDN config in the store, and every
      * index the CDN config names except `archive-group` and `patch-archive-group`, which the client
-     * makes itself; each of the 16 .idx buckets must hold a blob. All of that is checked before
-     * anything is written.
+     * makes itself; each of the 16 .idx buckets of a new store must hold a blob. All of that is
+     * checked before anything is written.
      * @param buildInfo Content of .build.info, stored unchanged.
      */
     bool finish(std::span<const u8> buildInfo);

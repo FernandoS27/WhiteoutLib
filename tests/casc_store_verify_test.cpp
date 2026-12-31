@@ -328,6 +328,23 @@ void plantSlot(const fs::path& path, size_t number, bool damaged = false) {
     writeAll(path, file);
 }
 
+/// Write a journal slot of @p type for a key and a span.
+void plantSlot(const fs::path& path, size_t number, u8 type, const Record& record) {
+    auto file = readAll(path);
+    size_t const journal = (0x28 + getLE32(&file[0x20]) + 0xFFF) & ~size_t{0xFFF};
+    u8* slot = &file[journal + number / 21 * 512 + number % 21 * 24];
+    std::copy(record.key.begin(), record.key.end(), slot + 4);
+    for (int b = 0; b < 5; ++b)
+        slot[13 + b] = static_cast<u8>(record.position >> (8 * (4 - b)));
+    putLE32(slot + 18, record.size);
+    slot[22] = type;
+    u32 pc = 0;
+    u32 pb = 0;
+    jenkinsHashlittle2(slot + 4, 19, pc, pb);
+    putLE32(slot, pc | 0x80000000);
+    writeAll(path, file);
+}
+
 std::string listing(const StoreVerifyReport& report) {
     std::string text;
     for (auto const& problem : report.problems)
@@ -501,6 +518,97 @@ TEST_CASE("verifyStore checks the journal", "[casc][store_verify]") {
     plantSlot(store.idx(5), 21, true);
     checkReports(store, Kind::Journal, "0500000001.idx");
     CHECK(store.verify().problems.front().text.find("slot 0 of page 1") != std::string::npos);
+}
+
+TEST_CASE("verifyStore reads the blobs the journal names", "[casc][store_verify]") {
+    Store const store("journal_blobs");
+    auto const before = store.verify();
+    REQUIRE(before.ok());
+    // Four chunks of 100 bytes behind a local header and a table of 108 bytes. From here on only
+    // the journal knows the blob.
+    auto const found = find(store, store.blobs[0]);
+    auto const idx = store.idx(found.bucket);
+    auto const segment = store.data(found.segment());
+    auto records = readRecords(idx);
+    std::erase_if(records, [&](const Record& r) { return r.key == found.record.key; });
+    writeRecords(idx, records);
+    CHECK(store.verify().blobs == before.blobs - 1);
+
+    auto part = [&](u32 from, u32 to) {
+        return Record{found.record.key, found.record.position + from, to - from};
+    };
+    u32 const size = found.record.size;
+    u32 const third = 30 + 108 + 200; // Start of the third chunk.
+
+    SECTION("as complete") {
+        plantSlot(idx, 0, 1, found.record);
+        auto const report = store.verify();
+        CHECK(report.ok());
+        CHECK(report.blobs == before.blobs);
+        CHECK(report.records == before.records - 1);
+        flip(segment, found.offset() + third + 5);
+        checkReports(store, Kind::DamagedBlob, found.segment());
+    }
+    SECTION("as parts that make up all of it") {
+        plantSlot(idx, 0, 2, found.record);
+        plantSlot(idx, 1, 6, part(third, size));
+        plantSlot(idx, 2, 6, part(0, third));
+        auto const report = store.verify();
+        CHECK(report.ok());
+        CHECK(report.blobs == before.blobs);
+        CHECK(report.partialBlobs == 0);
+        flip(segment, found.offset() + third + 5);
+        checkReports(store, Kind::DamagedBlob, found.segment());
+    }
+    SECTION("as parts with a gap") {
+        plantSlot(idx, 0, 2, found.record);
+        plantSlot(idx, 1, 6, part(0, third));
+        flip(segment, found.offset() + third + 5); // Not there yet, so not wrong.
+        auto const report = store.verify();
+        CHECK(report.ok());
+        CHECK(report.blobs == before.blobs - 1);
+        CHECK(report.partialBlobs == 1);
+        flip(segment, found.offset() + third - 5);
+        checkReports(store, Kind::DamagedBlob, found.segment());
+    }
+    SECTION("as room with nothing in it") {
+        plantSlot(idx, 0, 2, found.record);
+        auto const report = store.verify();
+        CHECK(report.ok());
+        CHECK(report.partialBlobs == 1);
+    }
+    SECTION("past the end of its data file") {
+        auto record = found.record;
+        record.position = (record.position >> 30 << 30) + 0x100000;
+        plantSlot(idx, 0, 1, record);
+        checkReports(store, Kind::OutOfSegment, found.segment());
+    }
+}
+
+TEST_CASE("verifyStore applies the journal to the records", "[casc][store_verify]") {
+    Store const store("journal_over_records");
+    auto const before = store.verify();
+    auto const found = find(store, store.blobs[0]);
+    auto const idx = store.idx(found.bucket);
+    flip(store.data(found.segment()), found.offset() + 30 + 108 + 5);
+    checkReports(store, Kind::DamagedBlob, found.segment());
+
+    SECTION("a removed blob is not looked at") {
+        plantSlot(idx, 0, 3, found.record);
+        auto const report = store.verify();
+        CHECK(report.ok());
+        CHECK(report.blobs == before.blobs - 1);
+        CHECK(report.partialBlobs == 0);
+    }
+    SECTION("nor is a part that is gone") {
+        auto gone = found.record;
+        gone.position += 30 + 108;
+        gone.size = 100;
+        plantSlot(idx, 0, 7, gone);
+        auto const report = store.verify();
+        CHECK(report.ok());
+        CHECK(report.partialBlobs == 1);
+    }
 }
 
 TEST_CASE("verifyStore reads the newest generation of a bucket", "[casc][store_verify]") {

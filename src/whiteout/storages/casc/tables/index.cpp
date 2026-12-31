@@ -5,8 +5,8 @@
 #include "../../common/bit_reader.h"
 #include "../../common/jenkins.h"
 #include "../../common/mapped_file.h"
-#include "../../common/md5.h"
 #include "index.h"
+#include "local_idx.h"
 
 #include <whiteout/utils/job_group.h>
 
@@ -72,21 +72,6 @@ static constexpr u8 kIdxDefaultEKeyLen = 9;
 static constexpr u8 kIdxDefaultOffsetLen = 5;
 static constexpr u8 kIdxDefaultSizeLen = 4;
 static constexpr u8 kIdxDefaultOffsetHighBits = 30;
-
-/// Number of index buckets (see idxBucketOf).
-static constexpr int kIdxNumBuckets = 16;
-
-/// Index file version written during serialization.
-static constexpr u16 kIdxWriteVersion = 7;
-
-/// Header value at +0x10 in the client's files: the offset span the index covers.
-static constexpr u64 kIdxSpan = 0x4000000000;
-
-/// The client appends to a journal behind the entries: it starts on a page
-/// boundary, needs this much zeroed room, and the file ends on a 64 KiB multiple.
-static constexpr size_t kIdxJournalAlign = 0x1000;
-static constexpr size_t kIdxJournalMinSize = 0x7800;
-static constexpr size_t kIdxFileAlign = 0x10000;
 
 // ============================================================================
 // Internal Structures
@@ -1052,12 +1037,18 @@ std::vector<std::pair<std::string, std::vector<u8>>> IndexTable::serialize(
     ensureAllBucketsLoaded();
     ensureAllArchivesLoaded();
 
-    bool const mndx = format == RootFormat::Mndx;
-    std::vector<std::vector<const IndexEntry*>> buckets(kIdxNumBuckets);
+    // Group entries by bucket.
+    std::array<std::vector<LocalIdxRecord>, kLocalIdxBuckets> buckets;
 
-    auto add = [&buckets, mndx](const IndexEntry& entry) {
-        u8 const bucket = mndx ? idxBucketOf(entry.eKey) : u8(entry.eKey[0] >> 4);
-        buckets[bucket].push_back(&entry);
+    auto add = [&buckets, format](const IndexEntry& entry) {
+        LocalIdxRecord record;
+        std::copy_n(entry.eKey.begin(), record.key.size(), record.key.begin());
+        record.archive = entry.archiveIndex;
+        record.offset = entry.archiveOffset;
+        record.size = entry.encodedSize;
+        u8 const bucket =
+            format == RootFormat::Mndx ? idxBucketOf(entry.eKey) : u8(entry.eKey[0] >> 4);
+        buckets[bucket].push_back(record);
     };
 
     for (const IndexEntry& entry : m_entries)
@@ -1074,108 +1065,9 @@ std::vector<std::pair<std::string, std::vector<u8>>> IndexTable::serialize(
     }
 
     std::vector<std::pair<std::string, std::vector<u8>>> result;
-
-    for (int b = 0; b < kIdxNumBuckets; ++b) {
-        // Sort entries by EKey for consistent output.
-        std::sort(buckets[b].begin(), buckets[b].end(),
-                  [](const IndexEntry* a, const IndexEntry* b) {
-                      return std::memcmp(a->eKey.data(), b->eKey.data(), 9) < 0;
-                  });
-
-        // Default params
-        constexpr u8 kEKeyLen = kIdxDefaultEKeyLen;
-        constexpr u8 kOffsetLen = kIdxDefaultOffsetLen;
-        constexpr u8 kSizeLen = kIdxDefaultSizeLen;
-        constexpr u8 kHighBits = kIdxDefaultOffsetHighBits;
-        constexpr size_t kEntrySize = kEKeyLen + kOffsetLen + kSizeLen;
-
-        size_t const numEntries = buckets[b].size();
-        u32 const dataSize = u32(numEntries * kEntrySize);
-
-        // CascLib's CaptureGuardedBlock2 rejects BlockSize=0.  For empty
-        // buckets we write BlockSize=1 so the guarded-block is accepted, but
-        // 1/18=0 entries are processed (hash stays 0, LoadIndexItems loops 0
-        // times).  This lets CascLib load all 16 buckets without hitting a gap.
-        u32 guardedBlockSize = (dataSize > 0) ? dataSize : 1;
-
-        // MNDX reserves journal space. Other roots keep the page-aligned MD5 footer.
-        constexpr size_t kFooterSize = 16;
-        constexpr size_t kPageSize = 4096;
-        constexpr size_t entryDataStart = kIdxEntryDataOffset;
-        size_t const end = entryDataStart + dataSize;
-        size_t const journalStart = (end + kIdxJournalAlign - 1) & ~(kIdxJournalAlign - 1);
-        size_t const fileSize =
-            mndx ? (journalStart + kIdxJournalMinSize + kIdxFileAlign - 1) & ~(kIdxFileAlign - 1)
-                 : (end + kFooterSize + kPageSize - 1) & ~(kPageSize - 1);
-
-        std::vector<u8> file(fileSize, 0);
-
-        // Write header block (16 bytes at offset 4).
-        u32 headerDataSize = 16;
-        std::memcpy(file.data(), &headerDataSize, 4);
-
-        // Inner checksum placeholder (offset 4, 4 bytes) — write zeros.
-        u16 version = kIdxWriteVersion;
-        std::memcpy(file.data() + 8, &version, 2);
-        file[10] = u8(b); // bucket
-        file[11] = 0;     // extraBytes
-        file[12] = kSizeLen;
-        file[13] = kOffsetLen;
-        file[14] = kEKeyLen;
-        file[15] = kHighBits;
-        if (mndx) {
-            std::memcpy(file.data() + 16, &kIdxSpan, sizeof(kIdxSpan));
-        }
-
-        // Segment size at offset 32 (GuardedBlock2.BlockSize).
-        std::memcpy(file.data() + 32, &guardedBlockSize, 4);
-
-        // Write entries.
-        for (size_t i = 0; i < numEntries; ++i) {
-            u8* dst = file.data() + entryDataStart + i * kEntrySize;
-            auto& e = *buckets[b][i];
-
-            std::memcpy(dst, e.eKey.data(), kEKeyLen);
-
-            u64 const offsetField = (u64(e.archiveIndex) << kHighBits) | u64(e.archiveOffset);
-            // Write storage offset in big-endian (parser reads BE byte-by-byte).
-            for (int j = kOffsetLen - 1; j >= 0; --j) {
-                dst[kEKeyLen + (kOffsetLen - 1 - j)] = u8(offsetField >> (j * 8));
-            }
-
-            std::memcpy(dst + kEKeyLen + kOffsetLen, &e.encodedSize, kSizeLen);
-        }
-
-        // Compute and write inner checksum (Jenkins hashlittle of header data block).
-        // GuardedBlock1: hashlittle(offset 8, headerDataSize, initval=0).
-        {
-            u32 pc = 0, pb = 0;
-            common::jenkinsHashlittle2(file.data() + 8, headerDataSize, pc, pb);
-            std::memcpy(file.data() + 4, &pc, 4);
-        }
-
-        // Segment hash at offset 36 (Jenkins hashlittle2 accumulated per-entry).
-        // GuardedBlock2: for each entry, hashlittle2(entry, entryLen, &pc, &pb); store pc.
-        {
-            u32 pc = 0, pb = 0;
-            for (size_t i = 0; i < numEntries; ++i) {
-                common::jenkinsHashlittle2(file.data() + entryDataStart + i * kEntrySize,
-                                           kEntrySize, pc, pb);
-            }
-            std::memcpy(file.data() + 36, &pc, 4);
-        }
-
-        if (!mndx) {
-            auto const hash = common::md5Hash(std::span(file.data() + entryDataStart, dataSize));
-            std::memcpy(file.data() + fileSize - hash.size(), hash.data(), hash.size());
-        }
-
-        // Filename: {bucket:02x}00000001.idx
-        char name[32];
-        std::snprintf(name, sizeof(name), "%02x00000001.idx", b);
-        result.emplace_back(name, std::move(file));
+    for (u32 b = 0; b < kLocalIdxBuckets; ++b) {
+        result.emplace_back(localIdxName(b, 1), makeLocalIdx(format, b, std::move(buckets[b])));
     }
-
     return result;
 }
 

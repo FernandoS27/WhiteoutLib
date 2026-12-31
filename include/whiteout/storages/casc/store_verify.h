@@ -40,7 +40,8 @@ enum class StoreProblemKind : u8 {
     IdxLayout,      ///< An .idx file has the wrong size, journal room, padding or order.
     WrongBucket,    ///< A record is filed in another bucket than its key's.
     Journal,        ///< A journal slot fails its hash.
-    OutOfSegment,   ///< A record points past the end of its data file, or into a missing one.
+    OutOfSegment,   ///< A record or journal slot points past the end of its data file, or into a
+                    ///< missing one.
     SegmentMissing, ///< A data file below the last one is missing, or too short for its headers.
     RepairMarker,   ///< The client marked the store as damaged.
     LocalHeader,    ///< The header in front of a blob fails a checksum.
@@ -88,8 +89,8 @@ struct StoreVerifyReport {
  * @brief Check the local store below an install folder. Nothing is written.
  *
  * Checks .build.info and the configs it names, the CDN indices, the newest .idx file of every
- * bucket with its journal, and every blob an .idx record points at. The two group indices may be
- * absent, as the client rebuilds them. Blobs that only the journal knows are not looked at.
+ * bucket with its journal, and every blob they say is there: the journal is applied to the
+ * records as the client does it. The two group indices may be absent, as the client rebuilds them.
  *
  * Also reported: what an interrupted change can leave behind that keeps the client from opening
  * the store (a temporary ._idx file, a gap in the data files), and the client's own repair marker.
