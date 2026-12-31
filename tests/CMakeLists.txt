@@ -502,6 +502,8 @@ if(WHITEOUT_ENABLE_CASC)
         target_compile_definitions(casc_raw_store_writer_test PRIVATE
             WHITEOUT_CASC_RAW_STORE_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data/casc_raw_store")
     endif()
+    whiteout_add_test(casc_store_verify_test casc_store_verify_test.cpp LINK whiteout_casc)
+    whiteout_test_src(casc_store_verify_test)
     whiteout_add_test(online_storage_test online_storage_test.cpp LINK whiteout_casc)
 
     add_executable(online_cross_validate_test online_cross_validate_test.cpp)

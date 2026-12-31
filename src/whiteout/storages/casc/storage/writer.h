@@ -69,4 +69,9 @@ std::array<u8, kArchiveEntryHeaderSize> makeLocalEntryHeader(const std::array<u8
                                                              u32 blobSize, u32 archiveIndex,
                                                              u32 archiveOffset);
 
+/// Set the two checksums, at +22 and +26, of the local header @p hdr from the 22 bytes before them
+/// and from where it sits.
+void sealLocalEntryHeader(std::array<u8, kArchiveEntryHeaderSize>& hdr, u32 archiveIndex,
+                          u32 archiveOffset);
+
 } // namespace whiteout::storages::casc

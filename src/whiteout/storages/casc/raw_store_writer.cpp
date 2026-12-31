@@ -10,6 +10,7 @@
 #include "../common/md5.h"
 #include "codec/blte.h"
 #include "storage/constants.h"
+#include "storage/store_checks.h"
 #include "storage/writer.h"
 #include "tables/config.h"
 #include "tables/index.h"
@@ -33,10 +34,6 @@ using storages::common::md5Hash;
 using storages::common::readBE32;
 
 namespace {
-
-/// The client keeps 16 local headers of its own at the start of each segment; zeros stand for
-/// none.
-constexpr u32 kSegmentReserved = 16 * kArchiveEntryHeaderSize;
 
 /// An .idx entry holds 30 bits of offset, and the span in its header covers 256 segments.
 constexpr u32 kMaxSegmentSize = 0x40000000;
@@ -78,8 +75,8 @@ std::string blobDefect(const Key& eKey, std::span<const u8> blte) {
     return {};
 }
 
-/// Why @p bytes is not the CDN index @p key names, or an empty string if it is.
-///
+} // namespace
+
 /// An index is a run of blocks, the last key of each block, a hash of each block, and a footer:
 /// hash of the last keys and block hashes (8), version (1), two zeros, block size in KiB (1),
 /// offset / size / key / hash bytes (1 each), entry count (4), footer hash (8). Its name is the MD5
@@ -128,14 +125,6 @@ std::string indexDefect(const Key& key, std::span<const u8> bytes) {
     return {};
 }
 
-/// The configs one row of .build.info names, as lowercase hex.
-struct BuildKeys {
-    std::string build;
-    std::string cdn;
-};
-
-/// The keys of every row, or nothing if there is no row or one lacks a valid key.
-/// parseBuildInfo() is no help here: it pads a cut-off key instead of reporting it.
 std::vector<BuildKeys> readBuildKeys(std::span<const u8> buildInfo) {
     auto const table = parseTsv(buildInfo);
     auto readKey = [&table](const std::vector<std::string>& row, std::string_view column,
@@ -160,6 +149,8 @@ std::vector<BuildKeys> readBuildKeys(std::span<const u8> buildInfo) {
     }
     return builds;
 }
+
+namespace {
 
 bool isFolderName(const std::string& name) {
     return !name.empty() && name != "." && name != ".." &&

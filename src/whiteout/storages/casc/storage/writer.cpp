@@ -84,6 +84,12 @@ std::array<u8, kArchiveEntryHeaderSize> makeLocalEntryHeader(const std::array<u8
               blobSize + kArchiveEntryHeaderSize);
     // The flags stay zero for a data entry.
 
+    sealLocalEntryHeader(hdr, archiveIndex, archiveOffset);
+    return hdr;
+}
+
+void sealLocalEntryHeader(std::array<u8, kArchiveEntryHeaderSize>& hdr, u32 archiveIndex,
+                          u32 archiveOffset) {
     constexpr u32 kHashAt = offsetof(LocalEntryHeader, hash);
     constexpr u32 kFoldAt = offsetof(LocalEntryHeader, fold);
 
@@ -111,7 +117,6 @@ std::array<u8, kArchiveEntryHeaderSize> makeLocalEntryHeader(const std::array<u8
         u32 const k = (kFoldAt + i + encodedOffset) & kFoldMask;
         hdr[kFoldAt + i] = folded[k] ^ saltBytes[k];
     }
-    return hdr;
 }
 
 /// StorageWritable does not write MNDX roots. Its size excludes the header and its
