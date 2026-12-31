@@ -146,8 +146,7 @@ f64 meanOf(const Texture& rgba, u32 mip, u32 face) {
 TEST_CASE("D3 tex: the shipped irradiance cubes decode", "[d3][tex][install]") {
     auto storage = test::d3::openInstall();
     if (!storage) {
-        WARN("no Diablo III install found (set WHITEOUT_CASC_D3); skipping");
-        return;
+        SKIP("no Diablo III install found (set WHITEOUT_CASC_D3)");
     }
 
     SECTION("the flat cubes are one value on every texel of every face and level") {
@@ -230,8 +229,7 @@ TEST_CASE("D3 tex: the shipped irradiance cubes decode", "[d3][tex][install]") {
 TEST_CASE("D3 tex: a shipped format 43 is a DXT5 normal map", "[d3][tex][install]") {
     auto storage = test::d3::openInstall();
     if (!storage) {
-        WARN("no Diablo III install found (set WHITEOUT_CASC_D3); skipping");
-        return;
+        SKIP("no Diablo III install found (set WHITEOUT_CASC_D3)");
     }
     // X in alpha, Y in green, R = 1 and B = 0: every texel of both. Read as BC5,
     // the colour half's 565 endpoints become a second channel of noise.
@@ -256,8 +254,7 @@ TEST_CASE("D3 tex: a shipped format 43 is a DXT5 normal map", "[d3][tex][install
 TEST_CASE("D3 tex: the projected layer's default mask", "[d3][tex][install]") {
     auto storage = test::d3::openInstall();
     if (!storage) {
-        WARN("no Diablo III install found (set WHITEOUT_CASC_D3); skipping");
-        return;
+        SKIP("no Diablo III install found (set WHITEOUT_CASC_D3)");
     }
     // CoreAssets 153, what a projected layer's receiver without a type-58
     // entry gates the layer by (its red channel): white, so it lets all of it

@@ -20,6 +20,8 @@
 // Usage: mpq_corpus_test [corpus_dir]
 //   corpus_dir defaults to Corpus/MPQ (searched relative to CWD + hard-coded).
 
+#include "test_helpers.h"
+
 #include <catch2/catch_all.hpp>
 
 #include <whiteout/storages/mpq/storage.h>
@@ -392,7 +394,7 @@ static ArchiveTestResult testArchive(const std::string& archivePath,
     // TEST 9: round-trip — save copy, reopen, verify all files
     // ---------------------------------------------------------------
     {
-        auto tempDir = fs::temp_directory_path() / "whiteout_mpq_corpus_test";
+        auto tempDir = whiteout::test::tempRoot() / "mpq_corpus";
         fs::create_directories(tempDir);
         auto tempFile = tempDir / "roundtrip.mpq";
 
@@ -454,7 +456,7 @@ static ArchiveTestResult testArchive(const std::string& archivePath,
     // TEST 10: selective modification round-trip
     // ---------------------------------------------------------------
     if (files.size() >= 2) {
-        auto tempDir = fs::temp_directory_path() / "whiteout_mpq_corpus_test";
+        auto tempDir = whiteout::test::tempRoot() / "mpq_corpus";
         fs::create_directories(tempDir);
         auto tempFile = tempDir / "modified.mpq";
 
@@ -524,7 +526,7 @@ static ArchiveTestResult testArchive(const std::string& archivePath,
     //          Verifies that saved archives are stable through multiple saves.
     // ---------------------------------------------------------------
     {
-        auto tempDir = fs::temp_directory_path() / "whiteout_mpq_corpus_test";
+        auto tempDir = whiteout::test::tempRoot() / "mpq_corpus";
         fs::create_directories(tempDir);
         auto tempFile1 = tempDir / "double_rt_1.mpq";
         auto tempFile2 = tempDir / "double_rt_2.mpq";

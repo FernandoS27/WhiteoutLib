@@ -123,8 +123,7 @@ std::string census(const Map& m) {
 TEST_CASE("D2R sweep: every Granny file reads at the layout table", "[.d2r-sweep]") {
     auto storage = test::d2r::openInstall();
     if (!storage) {
-        WARN("no Diablo II Resurrected install; set WHITEOUT_CASC_D2R");
-        return;
+        SKIP("no Diablo II Resurrected install; set WHITEOUT_CASC_D2R");
     }
     const Listing listing = listInstall(*storage);
     REQUIRE(listing.granny.size() > 50000);
@@ -237,8 +236,7 @@ TEST_CASE("D2R sweep: every Granny file reads at the layout table", "[.d2r-sweep
 TEST_CASE("D2R sweep: unit files, items and state machines", "[.d2r-sweep]") {
     auto storage = test::d2r::openInstall();
     if (!storage) {
-        WARN("no Diablo II Resurrected install; set WHITEOUT_CASC_D2R");
-        return;
+        SKIP("no Diablo II Resurrected install; set WHITEOUT_CASC_D2R");
     }
     const Listing listing = listInstall(*storage);
     Parser parser;
@@ -471,8 +469,7 @@ TEST_CASE("D2R sweep: unit files, items and state machines", "[.d2r-sweep]") {
 TEST_CASE("D2R sweep: every clip samples to finite transforms", "[.d2r-sweep]") {
     auto storage = test::d2r::openInstall();
     if (!storage) {
-        WARN("no Diablo II Resurrected install; set WHITEOUT_CASC_D2R");
-        return;
+        SKIP("no Diablo II Resurrected install; set WHITEOUT_CASC_D2R");
     }
     const Listing listing = listInstall(*storage);
     std::vector<std::string> paths;
@@ -656,8 +653,7 @@ TEST_CASE("D2R sweep: every clip samples to finite transforms", "[.d2r-sweep]") 
 TEST_CASE("D2R install: forty Granny files read at the layout table", "[d2r][install]") {
     auto storage = test::d2r::openInstall();
     if (!storage) {
-        WARN("no Diablo II Resurrected install; set WHITEOUT_CASC_D2R");
-        return;
+        SKIP("no Diablo II Resurrected install; set WHITEOUT_CASC_D2R");
     }
     auto doc = models::gltf::json::Parse(test::d2r::readTestData("bitknit_golden.json"));
     REQUIRE(doc.ok());

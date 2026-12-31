@@ -14,6 +14,8 @@
 #include <string>
 #include <vector>
 
+#include "test_helpers.h"
+
 using namespace whiteout;
 using namespace whiteout::storages::casc;
 
@@ -47,7 +49,7 @@ bool buildStorage(const std::string& dir, const std::string& product = "test") {
 } // namespace
 
 TEST_CASE("Open with .build.info missing", "[casc][open]") {
-    const std::string testDir = "test_casc_open_recovery_missing";
+    const std::string testDir = test::tempPath("test_casc_open_recovery_missing");
     REQUIRE(buildStorage(testDir));
     REQUIRE(std::filesystem::exists(testDir + "/.build.info"));
     REQUIRE(Storage::open(testDir).has_value());
@@ -78,7 +80,7 @@ TEST_CASE("Open with .build.info missing", "[casc][open]") {
 }
 
 TEST_CASE("Open with unusable .build.info", "[casc][open]") {
-    const std::string testDir = "test_casc_open_recovery_garbage";
+    const std::string testDir = test::tempPath("test_casc_open_recovery_garbage");
     REQUIRE(buildStorage(testDir));
 
     SECTION("contents do not parse as a build-info table") {
@@ -101,7 +103,7 @@ TEST_CASE("Open with unusable .build.info", "[casc][open]") {
 }
 
 TEST_CASE("Product selection without .build.info", "[casc][open]") {
-    const std::string testDir = "test_casc_open_recovery_product";
+    const std::string testDir = test::tempPath("test_casc_open_recovery_product");
     REQUIRE(buildStorage(testDir, "wow"));
     std::filesystem::remove(testDir + "/.build.info");
 
@@ -115,7 +117,7 @@ TEST_CASE("Product selection without .build.info", "[casc][open]") {
 }
 
 TEST_CASE("Open finds an Overwatch-style data/casc storage", "[casc][open]") {
-    const std::string testDir = "test_casc_open_layout_ow";
+    const std::string testDir = test::tempPath("test_casc_open_layout_ow");
     REQUIRE(buildStorage(testDir, "pro"));
 
     // Overwatch nests the storage one level deeper than every other product.
@@ -144,7 +146,7 @@ TEST_CASE("Open finds an Overwatch-style data/casc storage", "[casc][open]") {
 }
 
 TEST_CASE("Open fails without .build.info and without configs", "[casc][open]") {
-    const std::string testDir = "test_casc_open_recovery_nothing";
+    const std::string testDir = test::tempPath("test_casc_open_recovery_nothing");
     REQUIRE(buildStorage(testDir));
     std::filesystem::remove(testDir + "/.build.info");
 
@@ -163,7 +165,9 @@ namespace {
 // "光模型", the directory a user installed Warcraft III under. The paths the
 // library takes are UTF-8; handed to std::filesystem as a plain std::string,
 // Windows decodes them in the ANSI code page and the directory does not exist.
-constexpr const char8_t* kUnicodeDir = u8"test_casc_open_光模型";
+// One directory per test: ctest -j runs them at the same time.
+constexpr const char8_t* kUnicodeOpenDir = u8"test_casc_open_光模型";
+constexpr const char8_t* kUnicodeSaveDir = u8"test_casc_save_光模型";
 
 std::string utf8(const std::filesystem::path& p) {
     const std::u8string s = p.u8string();
@@ -174,11 +178,11 @@ std::string utf8(const std::filesystem::path& p) {
 
 TEST_CASE("Open a storage under a non-ASCII directory", "[casc][open][unicode]") {
     namespace fs = std::filesystem;
-    const std::string staging = "test_casc_open_unicode_staging";
+    const std::string staging = test::tempPath("test_casc_open_unicode_staging");
     REQUIRE(buildStorage(staging));
 
     // Written under an ASCII name and moved, so this measures the reader alone.
-    const fs::path parent(kUnicodeDir);
+    const fs::path parent = test::tempRoot() / kUnicodeOpenDir;
     const fs::path install = parent / "Warcraft III";
     std::error_code ec;
     fs::remove_all(parent, ec);
@@ -201,7 +205,7 @@ TEST_CASE("Open a storage under a non-ASCII directory", "[casc][open][unicode]")
 
 TEST_CASE("Save a storage into a non-ASCII directory", "[casc][write][unicode]") {
     namespace fs = std::filesystem;
-    const fs::path parent(kUnicodeDir);
+    const fs::path parent = test::tempRoot() / kUnicodeSaveDir;
     std::error_code ec;
     fs::remove_all(parent, ec);
     fs::create_directories(parent, ec);

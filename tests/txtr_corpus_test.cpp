@@ -10,6 +10,7 @@
 // to configure; WHITEOUT_OW_PATH overrides it. Without either, the test skips.
 
 #include "../src/whiteout/storages/casc/roots/ow/ow_asset_types.h"
+#include "test_data.h"
 
 #include <whiteout/storages/casc/storage.h>
 #include <whiteout/textures/txtr/txtr.h>
@@ -38,7 +39,7 @@ constexpr size_t kSampleSize = 400;
 constexpr size_t kStride = 1500;
 
 std::string installPath() {
-    if (const char* env = std::getenv("WHITEOUT_OW_PATH"))
+    if (const char* env = whiteout::test::pathFromEnv("WHITEOUT_OW_PATH"))
         return env;
     for (const auto& game : utils::findBlizzardGames()) {
         if (game.game == utils::BlizzardGame::Overwatch2)

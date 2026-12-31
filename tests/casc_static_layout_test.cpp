@@ -11,6 +11,7 @@
 
 #include "../src/whiteout/storages/casc/tables/config.h"
 #include "../src/whiteout/storages/common/md5.h"
+#include "test_data.h"
 
 #include <whiteout/storages/casc/storage.h>
 #include <whiteout/utils/blizzard_game_finder.h>
@@ -42,7 +43,7 @@ bool isStaticLayout(const std::string& installPath) {
 }
 
 std::string findStaticInstall() {
-    if (const char* env = std::getenv("WHITEOUT_STATIC_CASC_PATH"))
+    if (const char* env = whiteout::test::pathFromEnv("WHITEOUT_STATIC_CASC_PATH"))
         return env;
     for (const auto& game : utils::findBlizzardGames()) {
         if (isStaticLayout(game.path))
@@ -103,8 +104,7 @@ TEST_CASE("static-layout storage reads back what its content keys promise",
           "[casc][static][.corpus]") {
     std::string const path = findStaticInstall();
     if (path.empty()) {
-        WARN("No static-build-config install found — skipping.");
-        return;
+        SKIP("No static-build-config install found");
     }
     std::cout << "Static-layout install: " << path << "\n";
 

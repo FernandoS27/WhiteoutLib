@@ -9,8 +9,10 @@
 
 #include <cstring>
 #include <filesystem>
+#include <random>
 #include <span>
 #include <string>
+#include <system_error>
 
 namespace whiteout::test {
 
@@ -39,6 +41,32 @@ inline std::string findCorpusBase(const char* subdir = "Corpus") {
             return candidate;
     }
     return {};
+}
+
+/// This process's own directory for what tests write, under the system temp directory rather
+/// than the working directory, which is the source tree under CTest. Removed on normal exit.
+/// Its name is random because CTest runs every test case as a process of its own, in parallel.
+inline const std::filesystem::path& tempRoot() {
+    struct Root {
+        std::filesystem::path path;
+        Root() {
+            std::random_device random;
+            path = std::filesystem::temp_directory_path() /
+                   ("whiteout_test_" + std::to_string(random()) + "_" + std::to_string(random()));
+            std::filesystem::create_directories(path);
+        }
+        ~Root() {
+            std::error_code ec;
+            std::filesystem::remove_all(path, ec);
+        }
+    };
+    static const Root root;
+    return root.path;
+}
+
+/// The path of @p name in tempRoot().
+inline std::string tempPath(const std::string& name) {
+    return (tempRoot() / name).string();
 }
 
 } // namespace whiteout::test

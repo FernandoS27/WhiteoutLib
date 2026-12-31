@@ -7,7 +7,9 @@
 ///
 /// The loose corpus these tests used to read is gone; the shipped files are the
 /// evidence now. `WHITEOUT_CASC_D3` names the install, else the Battle.net
-/// records are asked. No install is not a failure: the caller warns and returns.
+/// records are asked. No install is not a failure: the caller skips.
+
+#include "test_data.h"
 
 #include <whiteout/common_types.h>
 #include <whiteout/storages/casc/storage.h>
@@ -23,7 +25,7 @@ namespace whiteout::test::d3 {
 
 inline std::optional<storages::casc::Storage> openInstall() {
     std::vector<std::string> dirs;
-    if (const char* env = std::getenv("WHITEOUT_CASC_D3")) {
+    if (const char* env = whiteout::test::pathFromEnv("WHITEOUT_CASC_D3")) {
         dirs.emplace_back(env);
     }
     for (const utils::BlizzardGameInfo& game : utils::findBlizzardGames()) {

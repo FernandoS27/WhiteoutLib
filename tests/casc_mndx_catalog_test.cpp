@@ -8,6 +8,8 @@
 /// WHITEOUT_MNDX_LISTING to a JSON-lines listing {CKey, EKey, Fullname, ContentSize} to
 /// cross-validate every name.
 
+#include "test_data.h"
+
 #include <whiteout/storages/casc/mndx_catalog.h>
 
 #include <catch2/catch_test_macros.hpp>
@@ -27,7 +29,7 @@ using namespace whiteout::storages::casc;
 namespace {
 
 std::vector<u8> readFile(const char* envName) {
-    const char* path = std::getenv(envName);
+    const char* path = whiteout::test::pathFromEnv(envName);
     if (!path)
         return {};
     std::ifstream f(path, std::ios::binary);
@@ -81,7 +83,7 @@ TEST_CASE("MndxCatalog rejects malformed input", "[casc][mndx][catalog]") {
     CHECK_FALSE(MndxCatalog::open({}, {}).has_value());
 }
 
-TEST_CASE("MndxCatalog resolves EKeys and matches a CascLib listing", "[casc][mndx][catalog]") {
+TEST_CASE("MndxCatalog resolves EKeys and matches a CascLib listing", "[casc][mndx][catalog][corpus]") {
     auto root = readFile("WHITEOUT_MNDX_ROOT");
     auto encoding = readFile("WHITEOUT_MNDX_ENCODING");
     if (root.empty() || encoding.empty())

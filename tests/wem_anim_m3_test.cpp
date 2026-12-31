@@ -590,8 +590,7 @@ TEST_CASE("wem m3 animation survives the corpus", "[wem][anim][m3][corpus]") {
     const auto files =
         test::gather("WEM_M3_CORPUS_DIR", ".m3", {"Sc2M3", "Sc2BetaM3", "HotSM3", "StarM3"});
     if (files.empty()) {
-        WARN("no .m3 corpus found; set WEM_M3_CORPUS_DIR");
-        return;
+        SKIP("no .m3 corpus found; set WEM_M3_CORPUS_DIR");
     }
     const std::size_t limit = test::sweepLimit(files.size(), 150);
 
@@ -2111,8 +2110,7 @@ TEST_CASE("wem m3 rests in the T-pose its mesh is stored in", "[wem][anim][m3][c
     const auto files =
         test::gather("WEM_M3_CORPUS_DIR", ".m3", {"Sc2M3", "Sc2BetaM3", "HotSM3", "StarM3"});
     if (files.empty()) {
-        WARN("no .m3 corpus found; set WEM_M3_CORPUS_DIR");
-        return;
+        SKIP("no .m3 corpus found; set WEM_M3_CORPUS_DIR");
     }
     const std::size_t limit = test::sweepLimit(files.size(), 150);
     const M3Converter converter;

@@ -6,6 +6,8 @@
 // paired into one vector in memory, so a byte-exact write is what proves the
 // split is being reversed correctly.
 
+#include "test_data.h"
+
 #include <catch2/catch_all.hpp>
 
 #include <cstdlib>
@@ -28,7 +30,7 @@ std::vector<u8> readFile(const fs::path& path) {
 }
 
 std::string corpusDir() {
-    if (const char* env = std::getenv("M2_CORPUS_DIR"); env && fs::is_directory(env)) {
+    if (const char* env = whiteout::test::pathFromEnv("M2_CORPUS_DIR"); env && fs::is_directory(env)) {
         return env;
     }
     for (auto candidate : {"Corpus/WoW", "../Corpus/WoW", "../../Corpus/WoW"}) {

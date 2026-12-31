@@ -28,8 +28,7 @@ TEST_CASE("D2R parser: refuses what D2R does not ship", "[d2r]") {
 TEST_CASE("D2R model: Fallen's torso", "[d2r][install]") {
     auto storage = test::d2r::openInstall();
     if (!storage) {
-        WARN("no Diablo II Resurrected install; set WHITEOUT_CASC_D2R");
-        return;
+        SKIP("no Diablo II Resurrected install; set WHITEOUT_CASC_D2R");
     }
     Parser parser;
     auto torso =
@@ -71,8 +70,7 @@ TEST_CASE("D2R model: Fallen's torso", "[d2r][install]") {
 TEST_CASE("D2R model: Fallen's skeleton and clips", "[d2r][install]") {
     auto storage = test::d2r::openInstall();
     if (!storage) {
-        WARN("no Diablo II Resurrected install; set WHITEOUT_CASC_D2R");
-        return;
+        SKIP("no Diablo II Resurrected install; set WHITEOUT_CASC_D2R");
     }
     Parser parser;
     auto skeleton = parser.parseSkeleton(

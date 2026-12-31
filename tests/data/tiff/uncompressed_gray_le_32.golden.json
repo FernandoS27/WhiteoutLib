@@ -1,0 +1,52 @@
+{
+  "width": 32,
+  "height": 32,
+  "format": "RGBA8",
+  "channels": 1,
+  "srgb": false,
+  "spots": [
+    [
+      0,
+      0,
+      [
+        76
+      ]
+    ],
+    [
+      24,
+      0,
+      [
+        150
+      ]
+    ],
+    [
+      0,
+      24,
+      [
+        29
+      ]
+    ],
+    [
+      24,
+      24,
+      [
+        192
+      ]
+    ],
+    [
+      15,
+      15,
+      [
+        76
+      ]
+    ],
+    [
+      16,
+      16,
+      [
+        128
+      ]
+    ]
+  ],
+  "notes": "Photometric=BlackIsZero, SamplesPerPixel=1, II byte order. Parser lifts to RGBA8."
+}

@@ -76,7 +76,7 @@ static bool genericInt(const SnoValue& root, const char* name, i64& out) {
     return false;
 }
 
-TEST_CASE("D3 native: Appearance matches the generic reader", "[d3][native]") {
+TEST_CASE("D3 native: Appearance matches the generic reader", "[d3][native][corpus]") {
     auto base = findCorpus();
     if (base.empty()) SKIP("D3 corpus not found");
     const fs::path dir = base / "Appearances";
@@ -260,7 +260,7 @@ TEST_CASE("D3 native: Appearance matches the generic reader", "[d3][native]") {
 /// it: a normal that is not unit length, a tangent that does not follow the UV
 /// gradient, or a cloth index that overruns the cloth it points into would all
 /// mean the 44-byte layout is wrong.
-TEST_CASE("D3 native: Appearance vertex packing", "[d3][native]") {
+TEST_CASE("D3 native: Appearance vertex packing", "[d3][native][corpus]") {
     auto base = findCorpus();
     if (base.empty()) SKIP("D3 corpus not found");
     const fs::path dir = base / "Appearances";
@@ -421,8 +421,7 @@ TEST_CASE("D3 native: the second UV set has its own decode", "[d3][native]") {
 TEST_CASE("D3 native: shipped UV set 1 is a lightmap coordinate", "[d3][native][install]") {
     auto storage = test::d3::openInstall();
     if (!storage) {
-        WARN("no Diablo III install found (set WHITEOUT_CASC_D3); skipping");
-        return;
+        SKIP("no Diablo III install found (set WHITEOUT_CASC_D3)");
     }
     std::vector<f32> us;
     size_t apps = 0, unset = 0;
@@ -462,7 +461,7 @@ TEST_CASE("D3 native: shipped UV set 1 is a lightmap coordinate", "[d3][native][
 /// .app embeds, and its shader-parameter block is a D3 TagMap -- a count-prefixed
 /// run of 12-byte {valueType, tagId, value} entries.  Both are checked here
 /// against the engine's own 23-entry tag table, whose ids no corpus file leaves.
-TEST_CASE("D3 native: Material tag map and texture slots", "[d3][native]") {
+TEST_CASE("D3 native: Material tag map and texture slots", "[d3][native][corpus]") {
     auto base = findCorpus();
     if (base.empty()) SKIP("D3 corpus not found");
     const fs::path dir = base / "Material";
@@ -536,7 +535,7 @@ TEST_CASE("D3 native: Material tag map and texture slots", "[d3][native]") {
 /// with rightChild = idx + (d>>6).  If that decode is wrong the DFS either
 /// revisits a node or leaves triangles uncovered, so tiling [0, triangleCount)
 /// exactly is a proof that the whole structure was read correctly.
-TEST_CASE("D3 native: PhysMesh collision meshes and BVH", "[d3][native]") {
+TEST_CASE("D3 native: PhysMesh collision meshes and BVH", "[d3][native][corpus]") {
     auto base = findCorpus();
     if (base.empty()) SKIP("D3 corpus not found");
     const fs::path dir = base / "PhysMesh";
@@ -641,7 +640,7 @@ TEST_CASE("D3 native: PhysMesh collision meshes and BVH", "[d3][native]") {
 /// misaligned layout: a path's node array is a whole number of nodes, and the
 /// triggered-event array's element count and byte length only agree at 412
 /// bytes per element if both were read from the right offsets.
-TEST_CASE("D3 native: Particle paths and payloads", "[d3][native]") {
+TEST_CASE("D3 native: Particle paths and payloads", "[d3][native][corpus]") {
     auto base = findCorpus();
     if (base.empty()) SKIP("D3 corpus not found");
     const fs::path dir = base / "Particle";
@@ -769,7 +768,7 @@ static const std::map<i32, nat::PayloadKind> kGroupPayloadKind = {
 /// layout cannot satisfy them by construction: the permutation count against
 /// the resolved array, and each permutation's bone count against the four
 /// per-bone arrays that hang off it.
-TEST_CASE("D3 native: Anim permutations", "[d3][native]") {
+TEST_CASE("D3 native: Anim permutations", "[d3][native][corpus]") {
     auto base = findCorpus();
     if (base.empty()) SKIP("D3 corpus not found");
     const fs::path dir = base / "Anim";
@@ -1055,7 +1054,7 @@ TEST_CASE("D3 native: Anim permutations", "[d3][native]") {
 /// entries, so `size == 4 + 12*count` is a layout proof.  Every override that
 /// is set overrides a tag the core map already carries -- the array introduces
 /// no new tags, which is what makes it an override layer rather than a peer.
-TEST_CASE("D3 native: AnimSet weapon-class tag maps", "[d3][native]") {
+TEST_CASE("D3 native: AnimSet weapon-class tag maps", "[d3][native][corpus]") {
     auto base = findCorpus();
     if (base.empty()) SKIP("D3 corpus not found");
     const fs::path dir = base / "AnimSet";
@@ -1143,7 +1142,7 @@ TEST_CASE("D3 native: AnimSet weapon-class tag maps", "[d3][native]") {
     CHECK(overridesInCore == overrides);
 }
 
-TEST_CASE("D3 native: AnimTree", "[d3][native]") {
+TEST_CASE("D3 native: AnimTree", "[d3][native][corpus]") {
     auto base = findCorpus();
     if (base.empty()) SKIP("D3 corpus not found");
     const fs::path dir = base / "AnimTree";
@@ -1173,7 +1172,7 @@ TEST_CASE("D3 native: AnimTree", "[d3][native]") {
     CHECK(countMismatch == 0);
 }
 
-TEST_CASE("D3 native: speed vs the generic reader", "[d3][native][!benchmark]") {
+TEST_CASE("D3 native: speed vs the generic reader", "[d3][native][!benchmark][corpus]") {
     auto base = findCorpus();
     if (base.empty()) SKIP("D3 corpus not found");
     const fs::path dir = base / "Appearances";
@@ -1244,7 +1243,7 @@ TEST_CASE("D3 native: speed vs the generic reader", "[d3][native][!benchmark]") 
 // the parsed struct -- the failure mode that survived every table-level test
 // the last time this was wired.
 // ---------------------------------------------------------------------------
-TEST_CASE("D3 native: every reference names a real SNO group", "[d3][native]") {
+TEST_CASE("D3 native: every reference names a real SNO group", "[d3][native][corpus]") {
     const fs::path corpus = findCorpus();
     if (corpus.empty()) SKIP("D3 corpus not found");
 

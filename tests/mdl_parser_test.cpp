@@ -520,8 +520,7 @@ TEST_CASE("whitespace_only_input", "[mdl_parser]") {
 TEST_CASE("v1000_corpus_zovaal", "[mdl_parser][corpus]") {
     auto source = readFile("Corpus/MDL/Zovaal/Zovaal the Banished One.mdl");
     if (source.empty()) {
-        WARN("Corpus file not found — skipping (Corpus/MDL/Zovaal/Zovaal the Banished One.mdl)");
-        return;
+        SKIP("no Corpus/MDL/Zovaal/Zovaal the Banished One.mdl");
     }
 
     auto doc = MdlParser::parse(source);
@@ -556,8 +555,7 @@ TEST_CASE("v1000_corpus_zovaal", "[mdl_parser][corpus]") {
 TEST_CASE("v800_corpus_saurus_warrior", "[mdl_parser][corpus]") {
     auto source = readFile("Corpus/MDL/saurus_warrior_unit_run.mdl");
     if (source.empty()) {
-        WARN("Corpus file not found — skipping (Corpus/MDL/saurus_warrior_unit_run.mdl)");
-        return;
+        SKIP("no Corpus/MDL/saurus_warrior_unit_run.mdl");
     }
 
     auto doc = MdlParser::parse(source);
