@@ -514,6 +514,8 @@ if(WHITEOUT_ENABLE_CASC)
         src/whiteout/storages/common/sha1.cpp
         src/whiteout/storages/casc/codec/crypto.cpp
         src/whiteout/storages/casc/codec/blte.cpp
+        src/whiteout/storages/casc/blte_encoder.cpp
+        src/whiteout/storages/casc/blte_decoder.cpp
         src/whiteout/storages/casc/tables/config.cpp
         src/whiteout/storages/casc/tables/index.cpp
         src/whiteout/storages/casc/tables/encoding.cpp
