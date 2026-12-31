@@ -8,6 +8,7 @@
 
 #include <whiteout/common_types.h>
 #include <whiteout/interfaces.h>
+#include <whiteout/storages/casc/types.h>
 
 #include <array>
 #include <memory>
@@ -77,7 +78,9 @@ public:
     void prefetch(std::span<const u8> eKeyPrefix) const;
 
     void insert(const IndexEntry& entry);
-    std::vector<std::pair<std::string, std::vector<u8>>> serialize() const;
+    /// Only MNDX stores use the folded buckets and journal layout.
+    std::vector<std::pair<std::string, std::vector<u8>>> serialize(
+        RootFormat format = RootFormat::Unknown) const;
 
     size_t entryCount() const;
 

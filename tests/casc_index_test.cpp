@@ -4,10 +4,12 @@
 /// casc_index_test: Validates CASC .idx file parsing against real corpus data.
 
 #include "../src/whiteout/storages/casc/tables/index.h"
+#include "../src/whiteout/storages/common/md5.h"
 
 #include "../src/whiteout/storages/casc/tables/row_index.h"
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
 #include <algorithm>
 #include <array>
@@ -275,6 +277,164 @@ TEST_CASE("Lazy find tries the folded bucket, then the first nibble, then the re
     CHECK(got->archiveOffset == files.back().offset);
 
     fs::remove_all(dir, ec);
+}
+
+TEST_CASE("Only MNDX uses folded buckets and a journal", "[casc][index]") {
+    IndexEntry entry;
+    entry.eKey[0] = 0x12; // First nibble 1, folded bucket 3.
+    entry.encodedSize = 100;
+    IndexTable table;
+    table.insert(entry);
+    for (auto format :
+         {RootFormat::Unknown, RootFormat::Tvfs, RootFormat::Wow, RootFormat::WowTvfs,
+          RootFormat::Diablo3, RootFormat::Diablo4, RootFormat::Overwatch, RootFormat::Mndx}) {
+        CAPTURE(static_cast<int>(format));
+        bool const mndx = format == RootFormat::Mndx;
+        auto const files = table.serialize(format);
+        REQUIRE(files.size() == 16);
+        auto const& bytes = files[mndx ? 3 : 1].second;
+        REQUIRE(bytes.size() == (mndx ? 65536 : 4096));
+        CHECK(bytes[40] == entry.eKey[0]);
+        if (!mndx) {
+            auto const digest = storages::common::md5Hash(std::span(bytes).subspan(40, 18));
+            CHECK(std::equal(digest.begin(), digest.end(), bytes.end() - digest.size()));
+        }
+    }
+}
+
+TEST_CASE("Index serialize files each key under its bucket and loads it back", "[casc][index]") {
+    IndexTable table;
+    std::vector<std::array<u8, 9>> keys;
+    for (u32 i = 0; i < 64; ++i) {
+        IndexEntry entry;
+        for (size_t j = 0; j < entry.eKey.size(); ++j)
+            entry.eKey[j] = u8(i * 37 + j * 11 + (i >> 2));
+        entry.archiveIndex = i % 3;
+        entry.archiveOffset = 0x1000 + i * 64;
+        entry.encodedSize = 30 + i;
+        table.insert(entry);
+        keys.push_back(entry.eKey);
+    }
+
+    auto files = table.serialize(RootFormat::Mndx);
+    REQUIRE(files.size() == 16);
+    auto dir = std::filesystem::temp_directory_path() / "whiteout_casc_idx_bucket";
+    std::filesystem::remove_all(dir);
+    std::filesystem::create_directories(dir);
+    for (auto& [name, bytes] : files) {
+        u8 const bucket = u8(std::stoul(name.substr(0, 2), nullptr, 16));
+        CHECK(bytes[10] == bucket);
+        u32 dataSize = 0;
+        std::memcpy(&dataSize, bytes.data() + 32, 4);
+        for (size_t off = 40; off + 18 <= 40 + dataSize; off += 18)
+            CHECK(idxBucketOf(std::span<const u8>(bytes.data() + off, 9)) == bucket);
+        std::ofstream(dir / name, std::ios::binary)
+            .write(reinterpret_cast<const char*>(bytes.data()), std::streamsize(bytes.size()));
+    }
+
+    for (bool lazy : {false, true}) {
+        auto loaded =
+            lazy ? IndexTable::loadLazyBuckets(dir.string()) : IndexTable::load(dir.string());
+        for (auto& k : keys) {
+            auto* hit = loaded.find(std::span<const u8>(k.data(), 9));
+            REQUIRE(hit != nullptr);
+            CHECK(std::memcmp(hit->eKey.data(), k.data(), 9) == 0);
+        }
+    }
+    std::filesystem::remove_all(dir);
+}
+
+// The client's layout: span in the header, records, zeros for its journal, no
+// footer. reference.bin holds the expected files (see its README).
+TEST_CASE("Index serialize writes the client's .idx layout", "[casc][index]") {
+    namespace fs = std::filesystem;
+    std::ifstream in(fs::path(WHITEOUT_CASC_IDX_FIXTURE_DIR) / "reference.bin", std::ios::binary);
+    REQUIRE(in);
+
+    std::vector<std::vector<u8>> expected(16);
+    std::vector<IndexEntry> entries;
+    IndexTable table;
+    for (auto& file : expected) {
+        u32 size = 0, prefix = 0;
+        in.read(reinterpret_cast<char*>(&size), 4);
+        in.read(reinterpret_cast<char*>(&prefix), 4);
+        REQUIRE(in);
+        file.assign(size, 0);
+        in.read(reinterpret_cast<char*>(file.data()), prefix);
+        REQUIRE(in);
+        for (size_t off = 40; off + 18 <= prefix; off += 18) {
+            IndexEntry e;
+            std::memcpy(e.eKey.data(), file.data() + off, 9);
+            u64 packed = 0;
+            for (int i = 9; i < 14; ++i)
+                packed = (packed << 8) | file[off + i];
+            e.archiveIndex = u32(packed >> 30);
+            e.archiveOffset = u32(packed & 0x3FFFFFFF);
+            std::memcpy(&e.encodedSize, file.data() + off + 14, 4);
+            table.insert(e);
+            entries.push_back(e);
+        }
+    }
+
+    auto files = table.serialize(RootFormat::Mndx);
+    REQUIRE(files.size() == 16);
+    fs::path const dir = fs::temp_directory_path() / "whiteout_casc_idx_layout";
+    std::error_code ec;
+    fs::remove_all(dir, ec);
+    fs::create_directories(dir / "data");
+    for (size_t b = 0; b < 16; ++b) {
+        auto const& [name, bytes] = files[b];
+        INFO(name);
+        CHECK(bytes.size() == expected[b].size());
+        CHECK((bytes == expected[b]));
+        std::ofstream(dir / "data" / name, std::ios::binary)
+            .write(reinterpret_cast<const char*>(bytes.data()), std::streamsize(bytes.size()));
+    }
+
+    auto const u8dir = dir.u8string();
+    std::string const dataDir(u8dir.begin(), u8dir.end());
+    for (bool const lazy : {false, true}) {
+        CAPTURE(lazy);
+        auto loaded = lazy ? IndexTable::loadLazyBuckets(dataDir) : IndexTable::load(dataDir);
+        for (auto const& want : entries) {
+            auto const* got = loaded.find(std::span<const u8>(want.eKey.data(), 9));
+            REQUIRE(got != nullptr);
+            CHECK(got->archiveIndex == want.archiveIndex);
+            CHECK(got->archiveOffset == want.archiveOffset);
+            CHECK(got->encodedSize == want.encodedSize);
+        }
+        CHECK(loaded.entryCount() == entries.size());
+    }
+    fs::remove_all(dir, ec);
+}
+
+TEST_CASE("Index serialize sizes files by their records", "[casc][index]") {
+    // 1818 records end just before 0x8000. One more moves the journal to the next
+    // page, and its room no longer fits in the first 64 KiB.
+    bool const oneMore = GENERATE(false, true);
+    IndexTable table;
+    for (u32 i = 0; i < (oneMore ? 1819u : 1818u); ++i) {
+        IndexEntry e;
+        e.archiveOffset = i * 64;
+        e.encodedSize = 64;
+        e.eKey[0] = e.eKey[1] = u8(i);
+        e.eKey[2] = e.eKey[3] = u8(i >> 8);
+        table.insert(e);
+    }
+    auto files = table.serialize(RootFormat::Mndx);
+    REQUIRE(files.size() == 16);
+    CHECK(files[0].second.size() == (oneMore ? 0x20000u : 0x10000u));
+
+    // Empty buckets claim one byte of records, which CascLib accepts.
+    for (size_t b = 1; b < 16; ++b) {
+        auto const& bytes = files[b].second;
+        CHECK(bytes.size() == 0x10000);
+        u32 length = 0, hash = 0;
+        std::memcpy(&length, bytes.data() + 32, 4);
+        std::memcpy(&hash, bytes.data() + 36, 4);
+        CHECK(length == 1);
+        CHECK(hash == 0);
+    }
 }
 
 // A blob that is only partly on disk is listed several times under one key.
