@@ -858,7 +858,8 @@ u32 SymmetryForm::copies() const {
 
 std::vector<SymmetryPlane> SymmetrySides(const SymmetryForm& form) {
     std::vector<SymmetryPlane> out;
-    for (const Plane& side : Copies(form).sides()) {
+    const Copies copies(form);
+    for (const Plane& side : copies.sides()) {
         out.push_back({side.origin, side.normal});
     }
     return out;
